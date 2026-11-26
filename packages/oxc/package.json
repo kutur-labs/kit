@@ -65,7 +65,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:tooling",
-    "@kutur-kit/foldkit-stylex": "workspace:*",
+    "@kutur-kit/effect-ui-stylex": "workspace:*",
     "@kutur-kit/tsconfig": "workspace:*",
     "@stylexjs/eslint-plugin": "catalog:tooling",
     "@types/node": "catalog:tooling",

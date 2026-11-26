@@ -8,8 +8,8 @@ const examples = {
   message: "Do not import examples. Import library code or test fixtures instead.",
 };
 
-// @kutur-kit/foldkit-stylex wraps @foldkit/ui's views and builds no elements of its own; sx.ts
-// imports inertHtml for its Class attribute alone.
+// Foldkit's tripwire, which the theme's override below still takes its restricted names from. The
+// theme's port to Effect UI replaces both.
 const buildsNoElements =
   "@kutur-kit/foldkit-stylex builds no elements, so its dist needs no Foldkit branding. Building one needs brandDistDirectory from @foldkit/vite-plugin after tsrs and a packed check of view identity; do that work, then delete this tripwire.";
 
@@ -25,11 +25,13 @@ const htmlBuilder = { object: "h", message: buildsNoElements };
 const marksOnly =
   "Draw the theme's marks in src/internal/marks.ts with inertHtml and call them from the namespace's helpers. Helpers take no h, and the marks share one size, stroke and motion.";
 
-const uiTypesOnly = {
-  name: "@foldkit/ui",
+// @kutur-kit/effect-ui-stylex calls the components the app passes in and the methods of the
+// builders the app made, so it needs none of Effect UI at runtime.
+const effectUiTypesOnly = {
+  regex: "^@effect/ui(-kit)?(/|$)",
   allowTypeImports: true,
   message:
-    "Import @foldkit/ui types only. The app passes @foldkit/ui's views in, so Vite dev, which serves this package unbundled, keeps one copy of @foldkit/ui.",
+    "Import @effect/ui and @effect/ui-kit types only. The app passes @effect/ui-kit's components in and builds every element, so Vite dev, which serves this package unbundled, keeps one copy of both.",
 };
 
 // Package tsconfigs list @stylexjs/stylex in namespaceImportPackages, so a named import of these
@@ -76,30 +78,25 @@ export default defineConfig({
     },
     {
       // An override's options replace the root's, so this restates the examples pattern.
-      files: ["packages/foldkit-stylex/src/**"],
+      files: ["packages/effect-ui-stylex/src/**"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [examples],
-            paths: [
-              uiTypesOnly,
-              { name: "foldkit/html", importNames: ["inertHtml"], message: buildsNoElements },
-              foldkitHtml,
-            ],
-          },
-        ],
-        "no-restricted-properties": ["error", ...styleDefinitions, htmlBuilder],
+        "no-restricted-imports": ["error", { patterns: [examples, effectUiTypesOnly] }],
+        "no-restricted-properties": ["error", ...styleDefinitions],
       },
     },
     {
-      // The files that may define styles: the core's functional CSS, marker and compile guard.
+      // The fixtures compile under tsconfig.errors.json, which the linter does not read, so they
+      // miss the tsconfig.json option that permits Effect UI's experimental API in this package.
+      files: ["packages/effect-ui-stylex/test/errors/**"],
+      rules: { "effecttsgo/experimental-api-usage": "off" },
+    },
+    {
+      // The files that may define styles: the core's functional CSS and compile guard.
       files: [
-        "packages/foldkit-stylex/src/internal/functional-styles.ts",
-        "packages/foldkit-stylex/src/internal/markers.stylex.ts",
-        "packages/foldkit-stylex/src/internal/compiled.ts",
+        "packages/effect-ui-stylex/src/internal/functional-styles.ts",
+        "packages/effect-ui-stylex/src/internal/compiled.ts",
       ],
-      rules: { "no-restricted-properties": ["error", htmlBuilder] },
+      rules: { "no-restricted-properties": "off" },
     },
     {
       // The theme imports @foldkit/ui's values to theme them: a peer, so it shares the app's copy.
@@ -124,21 +121,6 @@ export default defineConfig({
       rules: { "no-restricted-imports": ["error", { patterns: [examples] }] },
     },
     {
-      files: ["packages/foldkit-stylex/src/sx.ts"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          { patterns: [examples], paths: [uiTypesOnly, foldkitHtml] },
-        ],
-        "no-restricted-properties": [
-          "error",
-          ...styleDefinitions,
-          htmlBuilder,
-          { object: "inertHtml", allowProperties: ["Class"], message: buildsNoElements },
-        ],
-      },
-    },
-    {
       // The gallery, the looks and the core README's example use @kutur-kit/foldkit-stylex as an app
       // does, so they follow the preset an app extends. An override cannot extend, so it takes the
       // preset's plugins and rules.
@@ -154,7 +136,7 @@ export default defineConfig({
       // Playwright sends the exported functions of the testing modules to a page as source, where
       // neither their imports nor the module's other bindings exist.
       files: [
-        "packages/foldkit-stylex/src/testing.ts",
+        "packages/effect-ui-stylex/src/testing.ts",
         "packages/foldkit-stylex-theme/src/testing.ts",
       ],
       rules: {
