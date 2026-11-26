@@ -1,7 +1,7 @@
 // The README's Dialog, as an app writes it: compiles only while `DialogStyle.styled` keeps
 // `Dialog`'s call shape and each part's own.
 import { UiSchema } from "@effect/ui";
-import { Dialog } from "@effect/ui-kit";
+import { Dialog, DialogTrigger } from "@effect/ui-kit";
 import { Html } from "@effect/ui/html";
 import { Story } from "@effect/ui/testing";
 import { DialogStyle } from "@kutur-kit/effect-ui-stylex";
@@ -23,14 +23,22 @@ const styles = stylex.create({
   pressed: { fontWeight: 700 },
 });
 
-const Confirm = DialogStyle.styled(Dialog, {
+const look = {
   trigger: (state) => [styles.button, state.popupOpen && styles.pressed],
   backdrop: (state) => [styles.backdrop, state.transitionStatus !== null && styles.hidden],
   viewport: styles.viewport,
   popup: (state) => [styles.popup, state.transitionStatus !== null && styles.hidden],
   title: styles.title,
   close: styles.button,
-});
+} satisfies DialogStyle.Styles;
+
+const Confirm = DialogStyle.styled(Dialog, look);
+
+// A trigger drawn somewhere else takes the same styles object and reads its `trigger`.
+const Opener = DialogStyle.styledTrigger(DialogTrigger, look);
+
+// What `DialogTrigger` is assignable to, the styled one is too.
+export const sameCall: typeof DialogTrigger = Opener;
 
 const PageMessage = UiSchema.TaggedEnum({ RequestedOpen: {}, RequestedClose: {} });
 
@@ -55,6 +63,18 @@ export const Page = Html.component({
       view: (dialog) =>
         h.div(
           dialog.trigger(h.button).children("Delete"),
+          // The detached trigger's message is a function of the press, or the message itself.
+          Opener(h, {
+            props: { open: model.confirming },
+            onPress: () => PageMessage.RequestedOpen(),
+          })
+            .class("toolbar")
+            .children("Delete"),
+          Opener(h, {
+            props: { open: model.confirming },
+            element: h.button.attr("form", "project"),
+            onPress: PageMessage.RequestedOpen(),
+          }),
           // The optional parts stay optional, and the parts this package passes through stay.
           dialog
             .portal(h.dialog)

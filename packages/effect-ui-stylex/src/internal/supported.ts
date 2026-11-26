@@ -46,9 +46,13 @@ type Applied = object | undefined;
 /** In `Reads`: a headless part applied as `part(builder)`. */
 export type Positional = (element: Builder) => Applied;
 
-/** In `Reads`: a headless part applied as `part({ element, ...rest })`, with the keys of `rest`. */
-export type WithOptions<Rest extends string = never> = (
-  options: Readonly<{ element: Builder } & Record<Rest, never>>,
+/**
+ * In `Reads`: a headless part applied as `part({ element, ...rest })`, with the keys of `rest`.
+ * `Builders` names the keys that hold a second builder this package also hooks, such as `input`
+ * in `Slider.thumb({ element, input, index })`: `WithOptions<"index", "input">`.
+ */
+export type WithOptions<Rest extends string = never, Builders extends string = never> = (
+  options: Readonly<{ element: Builder } & Record<Builders, Builder> & Record<Rest, never>>,
 ) => Applied;
 
 /**

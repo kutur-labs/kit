@@ -11,6 +11,7 @@ export default mergeConfig(
       include: [
         "test/contract/**/*.test.ts",
         "test/class-list.test.ts",
+        "test/popup.test.ts",
         "test/slot.test.ts",
         "test/state.test.ts",
         "test/vite.test.ts",

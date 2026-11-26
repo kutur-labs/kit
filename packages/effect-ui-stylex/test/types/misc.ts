@@ -19,6 +19,19 @@ export const withTheme: string = sx(styles.a, theme);
 // A marker and a theme on a part, and on a part that takes no state.
 export const onPart = DialogStyle.styled(Dialog, { popup: [styles.a, row], title: theme });
 
+// The checks read a style's own properties, and not the ones under a condition key: this
+// compiles, though @effect/ui-kit writes `pointer-events` inline on the viewport while the dialog
+// closes, and a plain `pointerEvents` there is rejected (test/errors/owned-single.ts). The
+// README's Limitations say so; if a later check rejects it, they change with this case.
+const conditional = stylex.create({
+  hovered: { ":hover": { pointerEvents: "auto" } },
+  wide: { "@media (min-width: 40em)": { pointerEvents: "auto" } },
+});
+
+export const underConditionKey = DialogStyle.styled(Dialog, {
+  viewport: [conditional.hovered, conditional.wide],
+});
+
 // `sx` on an element of the app's own, a void one included, with a condition.
 export const Field = Html.component({
   name: "Field",

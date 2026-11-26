@@ -10,5 +10,6 @@ export const s = stylex.create({
   open: { fontWeight: 700 },
   clickable: { pointerEvents: "auto" },
   selectable: { userSelect: "text" },
+  pinned: { position: "fixed" },
   tilt: (deg: number) => ({ rotate: `${deg}deg` }),
 });

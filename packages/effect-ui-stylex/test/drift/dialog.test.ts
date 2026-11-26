@@ -1,9 +1,11 @@
 // What DialogStyle relies on that no type shows: the data attributes the view of @effect/ui-kit's
-// Dialog writes on each part, which the State types are read from, and the inline declarations it
-// writes, which `Owns` keeps out of the parts' styles. test/types/parts.ts checks the parts.
-import { Dialog } from "@effect/ui-kit";
+// Dialog writes on each part and on a DialogTrigger, which the State types are read from, and the
+// inline declarations it writes, which `Owns` keeps out of the parts' styles. test/types/parts.ts
+// checks the parts.
+import { Dialog, DialogTrigger } from "@effect/ui-kit";
 import { Html } from "@effect/ui/html";
 import { Locator, Scene } from "@effect/ui/testing";
+import { Schema } from "effect";
 import { expect, it } from "vitest";
 
 import { initialModel, observed } from "../scene.ts";
@@ -123,4 +125,67 @@ it("@effect/ui-kit writes inline what Dialog's parts own, and the custom propert
   );
 
   expect(found["popup"]?.custom()).toEqual(["--nested-dialogs"]);
+});
+
+it("@effect/ui-kit resets the portal's whole box inline, in the top layer and in place", () => {
+  const reset = [
+    "background",
+    "border",
+    "color",
+    "height",
+    "inset",
+    "margin",
+    "maxHeight",
+    "maxWidth",
+    "overflow",
+    "padding",
+    "position",
+    "width",
+  ];
+
+  // What DialogStyle leaves the portal without styles for.
+  for (const props of [
+    { open: true },
+    { open: true, topLayer: false },
+    { open: false, keepMounted: true },
+  ] as const) {
+    const found = observed();
+
+    found.add(scene(props).get(Locator.testId("portal")));
+
+    expect(found.inline()).toEqual(reset);
+  }
+});
+
+// DialogTrigger is a view function, so a component of the test's own draws it.
+const Toolbar = Html.component({
+  name: "Toolbar",
+  props: Schema.Struct({ open: Schema.Boolean }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    DialogTrigger(h, { props: { ...h.props, popupId: "confirm" } }).attr("data-testid", "trigger"),
+});
+
+it("@effect/ui-kit writes on a DialogTrigger what it writes on the trigger part, and nothing inline", () => {
+  const found = observed(["aria-expanded"]);
+
+  for (const open of [false, true]) {
+    found.add(Scene.start(Toolbar, { open }).get(Locator.testId("trigger")));
+  }
+
+  expect(
+    found.data(),
+    "The attributes DialogTrigger writes changed. DialogStyle.styledTrigger reads the trigger part's State from them.",
+  ).toEqual({
+    "aria-expanded": ["false", "true"],
+    "data-popup-open": [""],
+    // The dialog's id, which it finds its triggers by.
+    "data-dialog-trigger": ["confirm"],
+  });
+
+  expect({ trigger: found.inline() }).toEqual(writes<"Dialog">()({ trigger: [] }));
 });

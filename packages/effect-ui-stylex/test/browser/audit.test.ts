@@ -1028,6 +1028,14 @@ describe("settling", () => {
     expect(await audit()).toEqual([]);
   });
 
+  // @effect/ui-kit keeps data-starting-style on a closed panel with `hiddenUntilFound`, as the
+  // look a find-in-page reveal starts from.
+  it("does not wait for a panel that is hidden until found", async () => {
+    render(`<div id="answer" hidden="until-found" data-starting-style>${faint}</div>`);
+
+    expect(await audit()).toEqual([]);
+  });
+
   it(
     "throws when an element still carries data-ending-style after 5s",
     { timeout: 10_000 },

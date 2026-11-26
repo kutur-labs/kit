@@ -277,9 +277,11 @@ export const audit = async ({
       return { element: target ?? document.documentElement, reason: "was still animating" };
     }
 
+    // A closed panel with `hiddenUntilFound` keeps data-starting-style for as long as it is
+    // closed: it is the look a find-in-page reveal starts from, and nothing is in transition.
     const marked = [
       ...document.querySelectorAll("[data-starting-style], [data-ending-style]"),
-    ].find((element) => !isExcluded(element));
+    ].find((element) => !isExcluded(element) && element.getAttribute("hidden") !== "until-found");
 
     return marked === undefined
       ? undefined

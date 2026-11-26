@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { build, createServer, resolveConfig } from "vite";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { effectUiStylex, type Options } from "../src/vite.ts";
 
@@ -57,6 +57,57 @@ const built = async (plugins: Array<Plugin>, mode = "production") => {
     ),
     js: joined(bundle.output.flatMap((file) => (file.type === "chunk" ? [file.code] : []))),
   };
+};
+
+// A document with a script from public/, which Vite refuses to transform and the browser loads as
+// it is, written with its type last and unquoted, then the client entry twice, a script from
+// another origin, a relative one and Vite's client.
+const page =
+  '<!doctype html><html><head><meta charset="utf-8"><script src="/analytics.js" type=module></script></head><body><script type="module" src="/entry.ts"></script><script type="module" src="/entry.ts"></script><script type="module" src="//cdn.example/lib.js"></script><script type="module" src="./relative.ts"></script><script type="module" src="/@vite/client"></script></body></html>';
+
+// A dev server over an app whose entry imports stylesheets directly, as a value, through a
+// re-exported module and a named re-export, and a module from another origin, which Vite's module
+// graph does not know.
+const devServer = async (base: string) => {
+  const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-dev-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+
+  const files = {
+    "entry.ts":
+      'import "./first.css";\nimport inline from "./value.css?inline";\nimport "https://cdn.example/lib.js";\nexport * from "./reexported.ts";\nexport { b } from "./named.ts";\nexport const local = 1;\nconsole.log(inline);\n',
+    // A module that accepts updates imports Vite's client, which the walk must not follow. It
+    // imports a stylesheet the entry has too.
+    "reexported.ts":
+      'import "./first.css";\nimport "./second.css";\nimport "./shared.ts";\nexport const a = 1;\nimport.meta.hot?.accept();\n',
+    "named.ts": 'import "./third.css";\nimport "./shared.ts";\nexport const b = 2;\n',
+    "shared.ts": "export const shared = 1;\n",
+    "relative.ts": 'import "./relative.css";\n',
+    "public/analytics.js": "console.log(1);\n",
+  };
+
+  await mkdir(join(root, "public"));
+
+  for (const [name, code] of Object.entries(files)) await writeFile(join(root, name), code);
+
+  for (const name of ["first", "value", "second", "third", "relative"]) {
+    await writeFile(join(root, `${name}.css`), `.${name} { color: red; }\n`);
+  }
+
+  const server = await createServer({
+    configFile: false,
+    logLevel: "silent",
+    root,
+    base,
+    plugins: effectUiStylex(),
+    // Pre-transforms would transform the client's imports whatever the walk does.
+    server: { middlewareMode: true, ws: false, preTransformRequests: false },
+  });
+
+  onTestFinished(() => server.close());
+  // As a browser that loaded a page before does.
+  await server.transformRequest("/@vite/client");
+
+  return server;
 };
 
 describe("effectUiStylex", () => {
@@ -114,24 +165,23 @@ describe("effectUiStylex", () => {
   });
 
   // StyleX's Vite plugin keeps the packages it compiles out of dependency pre-bundling.
-  it("compiles the app's externalPackages along with both packages", async () => {
-    const config = await resolveConfig(
-      { configFile: false, plugins: effectUiStylex({ externalPackages: ["@acme/tokens"] }) },
-      "serve",
-    );
+  it("compiles the app's externalPackages along with both packages, and nothing else", async () => {
+    const excluded = async (options?: Options) =>
+      (await resolveConfig({ configFile: false, plugins: effectUiStylex(options) }, "serve"))
+        .optimizeDeps.exclude;
 
-    expect(config.optimizeDeps.exclude).toEqual(
-      expect.arrayContaining([
-        "@kutur-kit/effect-ui-stylex",
-        "@kutur-kit/effect-ui-stylex-theme",
-        "@acme/tokens",
-      ]),
-    );
+    expect({
+      byDefault: await excluded(),
+      withOne: await excluded({ externalPackages: ["@acme/tokens"] }),
+    }).toEqual({
+      byDefault: ["@kutur-kit/effect-ui-stylex", "@kutur-kit/effect-ui-stylex-theme"],
+      withOne: ["@kutur-kit/effect-ui-stylex", "@kutur-kit/effect-ui-stylex-theme", "@acme/tokens"],
+    });
   });
 
   // Pre-bundling would bundle an installed copy uncompiled. Vite serves a linked one as source,
   // and excluding it would hide its imports from the dependency scan, which reloads the tests.
-  it("keeps installed packages alone out of pre-bundling under Vitest", async () => {
+  it("keeps installed packages alone out of pre-bundling under Vitest, not a linked or a missing one", async () => {
     const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-vite-"));
     onTestFinished(() => rm(root, { recursive: true, force: true }));
     // Like both packages, neither exports ./package.json.
@@ -147,7 +197,9 @@ describe("effectUiStylex", () => {
         configFile: false,
         root,
         mode: "test",
-        plugins: effectUiStylex({ externalPackages: ["@acme/tokens", "@acme/linked"] }),
+        plugins: effectUiStylex({
+          externalPackages: ["@acme/tokens", "@acme/linked", "@acme/not-installed"],
+        }),
       },
       "serve",
     );
@@ -159,58 +211,143 @@ describe("effectUiStylex", () => {
   // client entry without `base`, and Vite adds it to the document's URLs after the plugin runs.
   for (const base of ["/", "/app/"]) {
     it(`links the stylesheets a document's scripts import ahead of StyleX's in dev, under base ${base}`, async () => {
-      const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-dev-"));
+      const server = await devServer(base);
+      // The modules the walk asks Vite to transform.
+      const walked = vi.spyOn(server.environments.client, "transformRequest");
+
+      const html = await server.transformIndexHtml("/", page);
+
+      // Each stylesheet once, in the order the browser evaluates the modules that import them:
+      // not the one imported as a value, and not the one behind a relative script.
+      expect(
+        Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
+      ).toEqual([
+        `${base}first.css`,
+        `${base}second.css`,
+        `${base}third.css`,
+        `${base}virtual:stylex.css`,
+      ]);
+
+      // The head's elements: Vite's client, the document's own two, then the links, at the end of
+      // the head and before the two StyleX adds.
+      expect(
+        Array.from(
+          html.slice(0, html.indexOf("</head>")).matchAll(/<([a-z]+)[ >]/g),
+          ([, tag]) => tag,
+        ),
+      ).toEqual([
+        "html",
+        "head",
+        "script",
+        "meta",
+        "script",
+        "link",
+        "link",
+        "link",
+        "script",
+        "link",
+      ]);
+
+      // Each module once, though the document names the entry twice and two modules import the
+      // shared one. Not Vite's client, nor a script from another origin or a relative one.
+      expect(walked.mock.calls.map(([url]) => url)).toEqual([
+        "/analytics.js",
+        "/entry.ts",
+        "/reexported.ts",
+        "/shared.ts",
+        "/named.ts",
+      ]);
+    });
+  }
+
+  // The dependency optimizer finishing mid-walk fails a transform with this code.
+  it("walks again when a transform fails on an outdated pre-bundle", async () => {
+    const server = await devServer("/");
+
+    const client = server.environments.client;
+    const transform = client.transformRequest.bind(client);
+    const transforms = vi.spyOn(client, "transformRequest");
+
+    // Fails the entry's first transform, and no transform after it.
+    transforms.mockImplementation((url) =>
+      url === "/entry.ts" && transforms.mock.calls.filter(([asked]) => asked === url).length === 1
+        ? Promise.reject(
+            Object.assign(new Error("outdated"), { code: "ERR_OUTDATED_OPTIMIZED_DEP" }),
+          )
+        : transform(url),
+    );
+
+    const html = await server.transformIndexHtml("/", page);
+
+    expect(
+      Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
+    ).toEqual(["/first.css", "/second.css", "/third.css", "/virtual:stylex.css"]);
+  });
+
+  it("walks once when the walk fails for another reason, and reports the failure", async () => {
+    const server = await devServer("/");
+
+    const graph = server.environments.client.moduleGraph;
+    const known = graph.getModuleByUrl.bind(graph);
+    const lookups = vi.spyOn(graph, "getModuleByUrl");
+
+    // Fails the walk's first lookup of the stylesheet, and no lookup after it.
+    lookups.mockImplementation((url) =>
+      url === "/first.css" && lookups.mock.calls.filter(([asked]) => asked === url).length === 1
+        ? Promise.reject(new Error("The module graph failed."))
+        : known(url),
+    );
+
+    await expect(server.transformIndexHtml("/", page)).rejects.toThrow("The module graph failed.");
+  });
+
+  it("links a document's stylesheets in dev alone", () => {
+    const links = effectUiStylex().find((plugin) => plugin.name.endsWith(":dev-stylesheets"));
+
+    expect({
+      dev: applies(links, dev),
+      vitest: applies(links, vitest),
+      build: applies(links, production),
+    }).toEqual({ dev: true, vitest: false, build: false });
+  });
+
+  it("names each plugin of its own after the package", () => {
+    expect(
+      effectUiStylex().flatMap(({ name }) => (name.startsWith("@kutur-kit/") ? [name] : [])),
+    ).toEqual([
+      "@kutur-kit/effect-ui-stylex:test-injection",
+      "@kutur-kit/effect-ui-stylex:ssr",
+      "@kutur-kit/effect-ui-stylex:dev-stylesheets",
+      "@kutur-kit/effect-ui-stylex:client-css",
+    ]);
+  });
+
+  // StyleX appends its rules to the client's CSS file, and a build without one links none.
+  describe("a build whose entry imports no CSS file", () => {
+    const bundled = async (ssr: boolean) => {
+      const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-build-"));
       onTestFinished(() => rm(root, { recursive: true, force: true }));
-      await writeFile(
-        join(root, "entry.ts"),
-        'import "./first.css";\nimport inline from "./inline.css?inline";\nexport * from "./reexported.ts";\nconsole.log(inline);\n',
-      );
-      // A module that accepts updates imports Vite's client, which the walk must not follow.
-      await writeFile(
-        join(root, "reexported.ts"),
-        'import "./second.css";\nexport const a = 1;\nimport.meta.hot?.accept();\n',
-      );
+      await writeFile(join(root, "entry.ts"), "console.log(1);\n");
 
-      // Vite refuses to transform a file in public/, which the browser loads as it is.
-      await mkdir(join(root, "public"));
-      await writeFile(join(root, "public/analytics.js"), "console.log(1);\n");
-
-      for (const name of ["first", "inline", "second"]) {
-        await writeFile(join(root, `${name}.css`), `.${name} { color: red; }\n`);
-      }
-
-      // The modules Vite transforms after the client below, the walk's included.
-      const transformed: Array<string> = [];
-
-      const server = await createServer({
+      return build({
         configFile: false,
         logLevel: "silent",
         root,
-        base,
-        plugins: [
-          ...effectUiStylex(),
-          { name: "transformed", transform: (_code, id) => void transformed.push(id) },
-        ],
-        // Pre-transforms would transform the client's imports whatever the walk does.
-        server: { middlewareMode: true, ws: false, preTransformRequests: false },
+        build: { write: false, ssr, rolldownOptions: { input: join(root, "entry.ts") } },
+        plugins: effectUiStylex(),
       });
+    };
 
-      onTestFinished(() => server.close());
-      // As a browser that loaded a page before does.
-      await server.transformRequest("/@vite/client");
-      transformed.length = 0;
-
-      const html = await server.transformIndexHtml(
-        "/",
-        '<!doctype html><html><head><script type="module" src="/analytics.js"></script></head><body><script type="module" src="/entry.ts"></script></body></html>',
+    it("fails for the client, and says what to add", async () => {
+      await expect(bundled(false)).rejects.toThrow(
+        "Import a CSS file from the client entry or link one from index.html, even an empty one. StyleX appends its rules, this package's included, to that file; without one, the pages link no StyleX CSS.",
       );
-
-      expect(
-        Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
-      ).toEqual([`${base}first.css`, `${base}second.css`, `${base}virtual:stylex.css`]);
-      expect(transformed.filter((id) => id.includes("/vite/dist/client/"))).toEqual([]);
     });
-  }
+
+    it("passes for a server, which links no CSS", async () => {
+      await expect(bundled(true)).resolves.toBeDefined();
+    });
+  });
 
   // Chrome 80 has neither inset, oklch() nor light-dark(). Its targets expand inset; the app's
   // exclude keeps oklch() and the package's keeps light-dark().

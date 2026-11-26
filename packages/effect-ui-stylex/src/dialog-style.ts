@@ -1,11 +1,11 @@
 import type { CheckedLayers, PartStyle, StatelessPart } from "./internal/part.ts";
+import type { TransitionStatus } from "./internal/state.ts";
 import type { PartReads, Supported } from "./internal/supported.ts";
-import type { Dialog, DialogTransitionStatus } from "@effect/ui-kit/Dialog";
+import type { Dialog, DialogTransitionStatus, DialogTrigger } from "@effect/ui-kit/Dialog";
 import type * as Component from "@effect/ui/Component";
 
-import { dialog as rules } from "./internal/functional-styles.ts";
-import { has, isTrue, transitionStatusOf, type TransitionStatus } from "./internal/state.ts";
-import { slot, staticSlot, withClass, type Attributes } from "./internal/styled.ts";
+import { styledParts, triggerState } from "./internal/dialog.ts";
+import { slot, withClass, type Styled } from "./internal/styled.ts";
 
 /** A trigger's state, read from the attributes @effect/ui-kit writes on it. */
 export interface TriggerState {
@@ -43,9 +43,12 @@ export interface PopupState extends BackdropState {
   readonly nestedDialogOpen: boolean;
 }
 
-/** Styles for each part of a Dialog. */
+/** Styles for each part of a Dialog, and for a `DialogTrigger`. */
 export interface Styles {
-  /** A `<button>` that opens the dialog, and closes it when pressed while it is open for it. */
+  /**
+   * A `<button>` that opens the dialog, and closes it when pressed while it is open for it.
+   * `styledTrigger` gives a `DialogTrigger` the same styles.
+   */
   readonly trigger?: PartStyle<TriggerState>;
   readonly portal?: "@effect/ui-kit resets the portal's <dialog> inline to an empty box and hides it while closed, so it takes no styles. Style backdrop, viewport and popup.";
   /**
@@ -84,20 +87,20 @@ type Has = Readonly<{
   Values: Readonly<{ transitionStatus: DialogTransitionStatus }>;
 }>;
 
-const triggerState = (attributes: Attributes): TriggerState => ({
-  popupOpen: isTrue(attributes, "aria-expanded"),
-});
+// What this module reads from @effect/ui-kit's DialogTrigger: the builder it hooks when the app
+// passes none, and the option it passes the hooked builder as.
+type TriggerReads = Readonly<{
+  Helper: Readonly<{ button: object }>;
+  Options: Readonly<{ element?: object | undefined }>;
+}>;
 
-const backdropState = (attributes: Attributes): BackdropState => ({
-  open: has(attributes, "data-open"),
-  transitionStatus: transitionStatusOf(attributes),
-});
+type TriggerHas = Readonly<{
+  Helper: Parameters<typeof DialogTrigger<never>>[0];
+  Options: Parameters<typeof DialogTrigger<never>>[1];
+}>;
 
-const popupState = (attributes: Attributes): PopupState => ({
-  ...backdropState(attributes),
-  nested: has(attributes, "data-nested"),
-  nestedDialogOpen: has(attributes, "data-nested-dialog-open"),
-});
+// The state readers and the slots of the parts are in internal/dialog.ts, which AlertDialogStyle
+// and DrawerStyle share. src/popover-style.ts has the two written out in one module.
 
 /**
  * Styles objects applied in order after the ones in `Before`, each checked against `Styles`, the
@@ -118,37 +121,34 @@ export const styled = <const List extends ReadonlyArray<Styles>>(
   dialog: Supported<"Dialog", Has, Reads, typeof Dialog>,
   ...layers: Layers<List>
 ) => {
-  const trigger = slot(layers, triggerState, (styles: Styles) => styles.trigger);
-
-  const backdrop = slot(layers, backdropState, (styles: Styles) => styles.backdrop, {
-    before: rules.backdrop,
-  });
-
-  const viewport = slot(layers, popupState, (styles: Styles) => styles.viewport, {
-    before: rules.viewport,
-  });
-
-  const popup = slot(layers, popupState, (styles: Styles) => styles.popup);
-  const title = staticSlot(layers, (styles: Styles) => styles.title);
-  const description = staticSlot(layers, (styles: Styles) => styles.description);
-  const close = staticSlot(layers, (styles: Styles) => styles.close);
+  const withClasses = styledParts(layers);
 
   return <Msg, RV = never, RF = never>(
     h: Parameters<typeof Dialog<Msg, RV, RF>>[0],
     options: Parameters<typeof Dialog<Msg, RV, RF>>[1],
   ): ReturnType<typeof Dialog<Msg, RV, RF>> =>
-    dialog(h, {
-      ...options,
-      view: (parts) =>
-        options.view({
-          ...parts,
-          trigger: (element) => parts.trigger(withClass(element, trigger)),
-          backdrop: (element) => parts.backdrop(withClass(element, backdrop)),
-          viewport: (element) => parts.viewport(withClass(element, viewport)),
-          popup: (element) => parts.popup(withClass(element, popup)),
-          title: (element) => parts.title(withClass(element, title)),
-          description: (element) => parts.description(withClass(element, description)),
-          close: (element) => parts.close(withClass(element, close)),
-        }),
-    });
+    dialog(h, { ...options, view: (parts) => options.view(withClasses(parts)) });
+};
+
+/**
+ * `DialogTrigger`, the button that opens a dialog drawn somewhere else, with the styles of the
+ * `trigger` part for its state as one class on the element it returns. Pass it the styles objects
+ * you pass `styled`: it reads their `trigger` and nothing else, so the two triggers look alike.
+ * Call it once at module scope and use the result as you would `DialogTrigger`. It takes
+ * @effect/ui-kit's `DialogTrigger`, not a styled one.
+ */
+export const styledTrigger = <const List extends ReadonlyArray<Styles>>(
+  dialogTrigger: Supported<"DialogTrigger", TriggerHas, TriggerReads, typeof DialogTrigger>,
+  ...layers: Layers<List>
+) => {
+  const trigger = slot(layers, triggerState, (styles: Styles) => styles.trigger);
+
+  const call = <Msg, R = never>(
+    h: Parameters<typeof DialogTrigger<Msg, R>>[0],
+    options: Parameters<typeof DialogTrigger<Msg, R>>[1],
+  ): ReturnType<typeof DialogTrigger<Msg, R>> =>
+    dialogTrigger(h, { ...options, element: withClass(options.element ?? h.button, trigger) });
+
+  // SAFETY: `Styled` adds an optional mark that exists as a type only.
+  return call as Styled<typeof call>;
 };

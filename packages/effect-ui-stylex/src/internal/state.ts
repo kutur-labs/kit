@@ -27,6 +27,18 @@ export const oneOf = <const Values extends readonly [string, ...ReadonlyArray<st
   values: Values,
 ): Values[number] => values.find((value) => value === attributes[name]) ?? values[0];
 
+/**
+ * The value of an enumerated attribute that some states leave out, such as `data-instant`: `null`
+ * without the attribute or with a value outside `values`. Type the State field as
+ * `(typeof values)[number] | null`, and hold the list against @effect/ui-kit's type as for
+ * `oneOf`.
+ */
+export const oneOfOrNull = <const Values extends ReadonlyArray<string>>(
+  attributes: Attributes,
+  name: string,
+  values: Values,
+): Values[number] | null => values.find((value) => value === attributes[name]) ?? null;
+
 /** A numeric attribute's value, such as `data-index`'s; `NaN` without the attribute. */
 export const numberOf = (attributes: Attributes, name: string): number =>
   Number(attributes[name] ?? Number.NaN);

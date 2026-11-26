@@ -12,7 +12,7 @@ import type { Component, View } from "@effect/ui";
 import type { SwitchButton, SwitchParts, SwitchSpan } from "@effect/ui-kit";
 import type { SwitchStyle, TabsStyle } from "@kutur-kit/effect-ui-stylex";
 
-import { Switch, Tabs } from "@effect/ui-kit";
+import { ScrollArea, Slider, Switch, Tabs } from "@effect/ui-kit";
 
 type Parts = Component.Headless.Parts<typeof Tabs>;
 
@@ -54,6 +54,28 @@ export const typed: Supported<
   SwitchReads,
   typeof Switch
 > = Switch;
+
+// A part that takes two builders, each of which gets a class, fits a read that names the second
+// one as a builder: the `<input>` of Slider's thumb and the thumb of ScrollArea's scrollbar.
+type SliderReads = Readonly<{ Parts: Readonly<{ thumb: WithOptions<"index", "input"> }> }>;
+
+export const twoBuilders: Supported<
+  "Slider",
+  Readonly<{ Parts: Component.Headless.Parts<typeof Slider> }>,
+  SliderReads,
+  typeof Slider
+> = Slider;
+
+type ScrollAreaReads = Readonly<{
+  Parts: Readonly<{ scrollbar: WithOptions<"orientation" | "keepMounted", "thumb"> }>;
+}>;
+
+export const optionalPart: Supported<
+  "ScrollArea",
+  Readonly<{ Parts: Component.Headless.Parts<typeof ScrollArea> }>,
+  ScrollAreaReads,
+  typeof ScrollArea
+> = ScrollArea;
 
 // `withClass` takes what a part takes and not the options object around it, so a wrapper line
 // that hands it the whole argument fails to compile.

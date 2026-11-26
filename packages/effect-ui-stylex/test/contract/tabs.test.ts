@@ -58,7 +58,9 @@ const Sections = TabsStyle.styled(Tabs, look);
 // A second styles object that sets, on each part, the property the first sets there.
 const later = stylex.create({
   root: { color: "navy" },
-  list: { gap: 8 },
+  // Also the property this package's rule sets there: the rule's class shows beside the first
+  // styles object's, and this one replaces it, as a rule applied before the app's styles must.
+  list: { gap: 8, position: "sticky" },
   tab: { padding: 12 },
   panel: { display: "flex" },
   indicator: { display: "inline" },

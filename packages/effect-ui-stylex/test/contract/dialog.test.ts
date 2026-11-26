@@ -1,4 +1,4 @@
-import { Dialog } from "@effect/ui-kit";
+import { Dialog, DialogTrigger } from "@effect/ui-kit";
 import { Html } from "@effect/ui/html";
 import { Locator, Scene } from "@effect/ui/testing";
 import * as stylex from "@stylexjs/stylex";
@@ -51,6 +51,8 @@ const look = {
 
 const Confirm = DialogStyle.styled(Dialog, look);
 
+const Opener = DialogStyle.styledTrigger(DialogTrigger, look);
+
 // A second styles object that sets, on each part, the property the first sets there.
 const later = stylex.create({
   trigger: { color: "navy" },
@@ -62,7 +64,7 @@ const later = stylex.create({
   close: { cursor: "default" },
 });
 
-const Relooked = DialogStyle.styled(Dialog, look, {
+const relook = {
   trigger: later.trigger,
   backdrop: later.backdrop,
   viewport: later.viewport,
@@ -70,7 +72,11 @@ const Relooked = DialogStyle.styled(Dialog, look, {
   title: later.title,
   description: later.description,
   close: later.close,
-});
+} satisfies DialogStyle.Styles;
+
+const Relooked = DialogStyle.styled(Dialog, look, relook);
+
+const RelookedOpener = DialogStyle.styledTrigger(DialogTrigger, look, relook);
 
 const Props = Schema.Struct({ open: Schema.Boolean, keepMounted: Schema.optional(Schema.Boolean) });
 
@@ -266,5 +272,55 @@ describe("DialogStyle.styled", () => {
       expect(classes(card, part)).toContain(absolute);
       expect(classes(card, part)).not.toContain(fixed);
     }
+  });
+});
+
+const toolbar = (Styled: typeof Opener) =>
+  Html.component({
+    name: "Toolbar",
+    props: Schema.Struct({ open: Schema.Boolean }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: ($) => $.model,
+    view: (h) =>
+      h.div(
+        Styled(h, { props: h.props }).attr("data-testid", "opener"),
+        // The app's own builder, found by what it holds, with a class chained after the call.
+        Styled(h, {
+          props: h.props,
+          element: h.button.attrs({ "data-testid": "chained", name: "delete" }),
+        }).class("after"),
+      ),
+  });
+
+const Toolbar = toolbar(Opener);
+
+describe("DialogStyle.styledTrigger", () => {
+  it("styles a detached trigger as the trigger part, by whether its dialog is open", () => {
+    const scene = Scene.start(Toolbar, { open: false });
+
+    expect(classes(scene, "opener")).toEqual(tokensOf(s.trigger));
+
+    scene.props({ open: true });
+    expect(classes(scene, "opener")).toEqual(tokensOf(s.trigger, s.popupOpen));
+  });
+
+  it("styles the builder the app passes as element, beside a class chained after the call", () => {
+    const scene = Scene.start(Toolbar, { open: true });
+
+    expect(scene.get(Locator.testId("chained")).attrs).toMatchObject({ name: "delete" });
+    expect(scene.get(Locator.testId("opener")).attrs).not.toHaveProperty("name");
+
+    expect(classes(scene, "chained")).toEqual(
+      ["after", ...tokensOf(s.trigger, s.popupOpen)].sort(),
+    );
+  });
+
+  it("lets a later styles object win property by property", () => {
+    const scene = Scene.start(toolbar(RelookedOpener), { open: true });
+
+    expect(classes(scene, "opener")).toEqual(tokensOf(later.trigger, s.popupOpen));
   });
 });

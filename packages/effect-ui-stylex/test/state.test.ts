@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { has, isTrue, numberOf, oneOf, transitionStatusOf } from "../src/internal/state.ts";
+import {
+  has,
+  isTrue,
+  numberOf,
+  oneOf,
+  oneOfOrNull,
+  transitionStatusOf,
+} from "../src/internal/state.ts";
 
 describe("state readers", () => {
   it("has: a presence attribute is on, whatever its value", () => {
@@ -20,6 +27,17 @@ describe("state readers", () => {
     expect(sides.map((side) => oneOf({ "data-side": side }, "data-side", sides))).toEqual(sides);
     expect(oneOf({ "data-side": "inline-end" }, "data-side", sides)).toBe("bottom");
     expect(oneOf({}, "data-side", sides)).toBe("bottom");
+  });
+
+  it("oneOfOrNull: each listed value reads as itself, and anything else as null", () => {
+    const instants = ["click", "dismiss"] as const;
+
+    expect(
+      instants.map((instant) => oneOfOrNull({ "data-instant": instant }, "data-instant", instants)),
+    ).toEqual(instants);
+
+    expect(oneOfOrNull({ "data-instant": "focus" }, "data-instant", instants)).toBeNull();
+    expect(oneOfOrNull({}, "data-instant", instants)).toBeNull();
   });
 
   it("numberOf: the attribute's number, and NaN without it, which equals no index", () => {

@@ -3,6 +3,9 @@
 // that longhand, and lose to an inline style or beat this package's shorthand. StyleX's
 // application-order compiler is the record of which properties share a longhand: it compiles a
 // logical alias to its physical property's key and resets each shorthand's longhands.
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { compileEach, typed, unexpanded } from "./properties.ts";
@@ -39,7 +42,8 @@ const aliases = new Map(
 );
 
 // The property names a family's type lists, through unions, intersections, template literals and
-// the file's own aliases. `Inline`, `Functional`, `Readonly` and `Record` take them first.
+// the file's own aliases. `Inline`, `Mounted`, `Functional`, `Readonly` and `Record` take them
+// first.
 const membersOf = (type: Node | undefined): ReadonlyArray<string> => {
   const found = kind(type) ?? "missing node";
 
@@ -74,7 +78,7 @@ const membersOf = (type: Node | undefined): ReadonlyArray<string> => {
 
       const [first] = children(child(type, "typeParameters"), "params");
 
-      return ["Inline", "Functional", "Readonly", "Record"].includes(name)
+      return ["Inline", "Mounted", "Functional", "Readonly", "Record"].includes(name)
         ? membersOf(first)
         : membersOf(child(aliases.get(name), "typeAnnotation"));
     }
@@ -92,8 +96,9 @@ type Writes = Readonly<{
   together: ReadonlyArray<string>;
 }>;
 
-// The `Inline` and `Functional` types a family is made of, through intersections and the file's
-// own aliases: the members of each, those it writes, and those it says work together with them.
+// The `Inline`, `Mounted` and `Functional` types a family is made of, through intersections and
+// the file's own aliases: the members of each, those it writes, and those it says work together
+// with them.
 const writesOf = (type: Node | undefined): ReadonlyArray<Writes> => {
   if (kind(type) === "TSIntersectionType") {
     return children(type, "types").flatMap(writesOf);
@@ -103,7 +108,7 @@ const writesOf = (type: Node | undefined): ReadonlyArray<Writes> => {
 
   const [members, written, , together] = children(child(type, "typeParameters"), "params");
 
-  return ["Inline", "Functional"].includes(name)
+  return ["Inline", "Mounted", "Functional"].includes(name)
     ? [
         {
           members: membersOf(members),
@@ -155,7 +160,7 @@ describe("owned families", () => {
     });
   }
 
-  // None owns nothing, so it has no Inline or Functional to read.
+  // None owns nothing, so it has no Inline, Mounted or Functional to read.
   for (const { family, writes } of families.filter(({ writes }) => writes.length > 0)) {
     it(`${family} says overlaps only of the members that share a longhand with what it writes`, () => {
       for (const { members: all, written, together } of writes) {
@@ -171,7 +176,7 @@ describe("owned families", () => {
             overlap: sorted(others.filter((member) => !together.includes(member))),
             together: sorted(together),
           },
-          `Pass exactly the expected together members as the fourth parameter of ${family}'s Inline or Functional in src/internal/owned.ts. They share no longhand with what it writes, so "overlaps what it sets" would be false for them.`,
+          `Pass exactly the expected together members as the fourth parameter of ${family}'s Inline, Mounted or Functional in src/internal/owned.ts. They share no longhand with what it writes, so "overlaps what it sets" would be false for them.`,
         ).toEqual({
           overlap: sorted(others.filter(overlaps)),
           together: sorted(others.filter((member) => !overlaps(member))),
@@ -179,4 +184,43 @@ describe("owned families", () => {
       }
     });
   }
+});
+
+// Every string literal type under a node that ends a sentence: a family's `Fix`, which says
+// where to style instead. A property's name has no full stop, nor has the word that joins two.
+const sentencesIn = (node: Node): ReadonlyArray<string> => {
+  const literal =
+    kind(node) === "TSLiteralType" ? text(child(node, "literal"), "value") : undefined;
+
+  return [
+    ...(literal?.endsWith(".") === true ? [literal] : []),
+    ...Object.keys(node).flatMap((key) =>
+      [
+        ...children(node, key),
+        ...[child(node, key)].filter((inner) => inner !== undefined),
+      ].flatMap(sentencesIn),
+    ),
+  ];
+};
+
+const fixtures = path.join(import.meta.dirname, "errors");
+
+// The message each error fixture expects, which test/diagnostics.test.ts holds against the
+// compiler's output and the README's table.
+const expectations = readdirSync(fixtures)
+  .filter((file) => file.endsWith(".ts"))
+  .map((file) => readFileSync(path.join(fixtures, file), "utf8").split("\n")[0] ?? "");
+
+describe("each family's fix", () => {
+  const fixes = sorted(declarations.flatMap(sentencesIn));
+
+  // A message no fixture quotes is in no row of the README's table either, and nothing shows
+  // that the family is wired to its part.
+  it.each(fixes)("is the end of an error fixture's message: %s", (fix) => {
+    expect(expectations.filter((expectation) => expectation.endsWith(`${fix}"`))).not.toEqual([]);
+  });
+
+  it("is read from the families", () => {
+    expect(fixes.length).toBeGreaterThan(families.length / 2);
+  });
 });
