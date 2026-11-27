@@ -1,79 +1,169 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Demo } from "../demo.ts";
 
-import { sx } from "@kutur-kit/foldkit-stylex";
-import { FileDrop } from "@kutur-kit/foldkit-stylex-theme/file-drop";
-import { fontSize, space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import { UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { sx } from "@kutur-kit/effect-ui-stylex";
+import { FileDrop } from "@kutur-kit/effect-ui-stylex-theme/file-drop";
+import {
+  color,
+  fontSize,
+  lineHeight,
+  space,
+} from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { Predicate, Schema } from "effect";
-import { Command, File, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
+import { Schema } from "effect";
 
-export const summary = "Takes files dropped on it or chosen in the file picker.";
-
-export const Model = Schema.Struct({
-  fileDrop: FileDrop.Model,
-  fileNames: Schema.Array(Schema.String),
-});
-
-export type Model = typeof Model.Type;
-
-export const Message = defineMessageUnion({ GotFileDropMessage: { message: FileDrop.Message } });
-
-export type Message = typeof Message.Type;
-
-export const init = (): Update.Return<Model, Message> => ({
-  model: { fileDrop: FileDrop.init({ id: "attachments" }), fileNames: [] },
-});
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    GotFileDropMessage: ({ message }) => {
-      const next = FileDrop.update(model.fileDrop, message);
-
-      const received = Predicate.isTagged(next.outMessage, "ReceivedFiles")
-        ? next.outMessage.files.map(File.name)
-        : [];
-
-      return {
-        model: { fileDrop: next.model, fileNames: [...model.fileNames, ...received] },
-        commands: Command.mapMessages(next.commands, (message) =>
-          Message.GotFileDropMessage({ message }),
-        ),
-      };
-    },
-  });
+import { canvas, example, sections } from "../demo.ts";
 
 const styles = stylex.create({
+  // The zone over what it took.
   root: { display: "grid", gap: space.sm, inlineSize: "100%", maxInlineSize: "24rem" },
-  files: { margin: 0, paddingInlineStart: space.lg, fontSize: fontSize.sm },
+  files: {
+    margin: 0,
+    paddingInlineStart: space.lg,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
+  },
+  // Why the zone took nothing of the last drop.
+  status: { margin: 0, color: color.muted, fontSize: fontSize.sm, lineHeight: lineHeight.sm },
 });
 
-export const view = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [sx(styles.root)],
-    [
-      h.submodel({
-        slotId: "attachments",
-        model: model.fileDrop,
-        view: FileDrop.view,
-        viewInputs: {
-          multiple: true,
-          accept: ["image/*", ".pdf"],
-          toView: ({ root, input }) =>
-            h.label(
-              [...root],
-              [
-                h.p([sx(FileDrop.text.title)], ["Drop scans here or choose them"]),
-                h.p([sx(FileDrop.text.hint)], ["Images or PDF"]),
-                h.input([...input]),
-              ],
-            ),
+const Zone = Schema.Literals(["scans", "cover"]);
+
+type Zone = typeof Zone.Type;
+
+const FileDropDemoMessage = UiSchema.TaggedEnum({
+  PickedFiles: { zone: Zone, names: Schema.Array(Schema.String) },
+  RejectedFiles: {
+    zone: Zone,
+    reason: Schema.Literals(["too-many-files", "invalid-type"]),
+  },
+});
+
+type FileDropDemoMessage = typeof FileDropDemoMessage.Type;
+
+// A zone's files, and why it rejected the last ones dropped on it, if it did.
+const Taken = Schema.Struct({
+  names: Schema.Array(Schema.String),
+  rejected: Schema.NullOr(Schema.Literals(["too-many-files", "invalid-type"])),
+});
+
+const reasons = {
+  "too-many-files": "One file at a time.",
+  "invalid-type": "That type is not taken here.",
+} satisfies Record<NonNullable<typeof Taken.Type.rejected>, string>;
+
+// What a zone emits, as this page's messages.
+const taking = (zone: Zone) => ({
+  Picked: ({ files }: Readonly<{ files: ReadonlyArray<File> }>) =>
+    FileDropDemoMessage.PickedFiles({ zone, names: files.map((file) => file.name) }),
+  Rejected: ({ reason }: Readonly<{ reason: "too-many-files" | "invalid-type" }>) =>
+    FileDropDemoMessage.RejectedFiles({ zone, reason }),
+});
+
+const FileDropDemo = Html.component({
+  name: "FileDropDemo",
+  model: Schema.Struct({ scans: Taken, cover: Taken }),
+  message: FileDropDemoMessage,
+}).make({
+  init: () => ({
+    scans: { names: [], rejected: null },
+    cover: { names: [], rejected: null },
+  }),
+  update: {
+    // The scans add up; a cover replaces the one before.
+    PickedFiles: ($, { zone, names }) =>
+      $.evolve({
+        [zone]: {
+          names: zone === "scans" ? [...$.model.scans.names, ...names] : names,
+          rejected: null,
         },
-        toParentMessage: (message) => Message.GotFileDropMessage({ message }),
       }),
-      h.ul(
-        [sx(styles.files)],
-        model.fileNames.map((name) => h.li([], [name])),
+    RejectedFiles: ($, { zone, reason }) =>
+      $.evolve({ [zone]: { names: $.model[zone].names, rejected: reason } }),
+  },
+  view: (h, model) =>
+    sections(h).children(
+      canvas(h, "demo").children(
+        h.div.class(sx(styles.root)).children(
+          FileDrop(h, {
+            key: "scans",
+            props: { accept: ["image/*", ".pdf"], multiple: true },
+            onEmit: taking("scans"),
+            view: (fileDrop) =>
+              fileDrop
+                .root(h.div)
+                .children(
+                  fileDrop.trigger(h.button).children("Choose scans"),
+                  "or drop them here. Images or PDF.",
+                ),
+          }),
+          h.ul.class(sx(styles.files)).children(model.scans.names.map((name) => h.li(name))),
+          h.p
+            .attr("role", "status")
+            .class(sx(styles.status))
+            .children(model.scans.rejected === null ? "" : reasons[model.scans.rejected]),
+        ),
       ),
-    ],
-  );
+      example(
+        h,
+        {
+          heading: "One file",
+          caption:
+            "Without multiple the zone takes one file per drop, and rejects a drop of several whole.",
+          code: 'FileDrop(h, { props: { accept: ["image/*"] }, onEmit, view })',
+        },
+        canvas(h, "one").children(
+          h.div.class(sx(styles.root)).children(
+            FileDrop(h, {
+              key: "cover",
+              props: { accept: ["image/*"] },
+              onEmit: taking("cover"),
+              view: (fileDrop) =>
+                fileDrop
+                  .root(h.div)
+                  .children(
+                    fileDrop.trigger(h.button).children("Choose a cover"),
+                    model.cover.names[0] ?? "or drop an image here.",
+                  ),
+            }),
+            h.p
+              .attr("role", "status")
+              .class(sx(styles.status))
+              .children(model.cover.rejected === null ? "" : reasons[model.cover.rejected]),
+          ),
+        ),
+      ),
+      example(
+        h,
+        {
+          heading: "Disabled",
+          caption:
+            "The button is dimmed and the zone's edge fades. The zone still catches a drop, so the browser does not open the file.",
+          code: "FileDrop(h, { props: { disabled: true }, view })",
+        },
+        canvas(h, "disabled").children(
+          h.div.class(sx(styles.root)).children(
+            FileDrop(h, {
+              key: "disabled",
+              props: { disabled: true },
+              onEmit: { Picked: () => undefined, Rejected: () => undefined },
+              view: (fileDrop) =>
+                fileDrop
+                  .root(h.div)
+                  .children(
+                    fileDrop.trigger(h.button).children("Choose scans"),
+                    "Uploads are closed for this draft.",
+                  ),
+            }),
+          ),
+        ),
+      ),
+    ),
+});
+
+export const demo: Demo = {
+  group: "Forms",
+  summary: "Takes files dropped on it or chosen in the file picker.",
+  page: (h) => FileDropDemo(h, {}),
+};

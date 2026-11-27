@@ -1,7 +1,7 @@
 import type { UserOptions } from "@stylexjs/unplugin";
 import type { ConfigEnv, Plugin, UserConfig } from "vite";
 
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve, sep } from "node:path";
 
@@ -31,8 +31,10 @@ const { Features } = Schema.decodeUnknownSync(
   Schema.Struct({ Features: Schema.Struct({ LightDark: Schema.Int }) }),
 )(createRequire(import.meta.resolve("@stylexjs/unplugin"))("lightningcss"));
 
+const core = "@kutur-kit/effect-ui-stylex";
+
 // Both ship `stylex.create` for the app's compiler. Listing one that is not installed is harmless.
-const packages = ["@kutur-kit/effect-ui-stylex", "@kutur-kit/effect-ui-stylex-theme"];
+const packages = [core, "@kutur-kit/effect-ui-stylex-theme"];
 
 type When = (config: UserConfig, env: ConfigEnv) => boolean;
 
@@ -84,6 +86,23 @@ const installedFrom = (root: string, names: ReadonlyArray<string>) => {
   });
 };
 
+// The modules @effect/ui-kit exports, one per component, as an app at `root` imports them:
+// `@effect/ui-kit/Dialog` for dist/Dialog.js. Its `./*` export names every file beside its entry,
+// and keeps the entry itself and `internal/` to the package. None where it is not installed.
+const uiKitModules = (root: string) => {
+  const dist = (createRequire(join(root, "package.json")).resolve.paths("@effect/ui-kit") ?? [])
+    .map((modules) => join(modules, "@effect/ui-kit/dist"))
+    .find(existsSync);
+
+  return dist === undefined
+    ? []
+    : readdirSync(dist).flatMap((file) =>
+        file.endsWith(".js") && file !== "index.js"
+          ? [`@effect/ui-kit/${file.slice(0, -".js".length)}`]
+          : [],
+      );
+};
+
 /**
  * StyleX for an Effect UI app that uses @kutur-kit/effect-ui-stylex, in dev, build and Vitest. Use
  * it in place of `@stylexjs/unplugin/vite`, in vite.config.ts and vitest.config.ts; it takes the
@@ -127,6 +146,26 @@ export const effectUiStylex = (options: Options = {}): Array<Plugin> => {
           exclude: installedFrom(resolve(config.root ?? ""), externalPackages),
         },
       }),
+    },
+    {
+      name: "@kutur-kit/effect-ui-stylex:shared-ui-kit",
+      apply: "serve",
+      // Vite serves a package that StyleX keeps out of pre-bundling as it is, and what such a
+      // package imports from node_modules as it is too. For an installed theme those are
+      // @effect/ui-kit's modules, and through them a second copy of @effect/ui beside the
+      // pre-bundled one the app's own imports get: a part then rejects the app's builders as
+      // none of its own. Pre-bundled, the modules share the app's copy. This package imports
+      // types only, and a linked package's imports are found as the app's own are.
+      config: (config) => {
+        const root = resolve(config.root ?? "");
+
+        const importers = installedFrom(
+          root,
+          externalPackages.filter((name) => name !== core),
+        );
+
+        return importers.length === 0 ? {} : { optimizeDeps: { include: uiKitModules(root) } };
+      },
     },
     {
       name: "@kutur-kit/effect-ui-stylex:ssr",

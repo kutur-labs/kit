@@ -1,99 +1,130 @@
-import type { Update } from "foldkit";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Demo } from "../demo.ts";
 
-import { sx } from "@kutur-kit/foldkit-stylex";
-import { Input } from "@kutur-kit/foldkit-stylex-theme/input";
-import { space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import { UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { sx } from "@kutur-kit/effect-ui-stylex";
+import { Field } from "@kutur-kit/effect-ui-stylex-theme/field";
+import { Input } from "@kutur-kit/effect-ui-stylex-theme/input";
+import {
+  color,
+  fontSize,
+  fontWeight,
+  lineHeight,
+  space,
+} from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
-import { defineMessageUnion } from "foldkit/message";
 
-export const summary = "A single-line text field with its label and description.";
-
-export const Model = Schema.Struct({ email: Schema.String, search: Schema.String });
-
-export type Model = typeof Model.Type;
-
-export const Message = defineMessageUnion({
-  ChangedEmail: { value: Schema.String },
-  ChangedSearch: { value: Schema.String },
-});
-
-export type Message = typeof Message.Type;
-
-export const init = (): Update.Return<Model, Message> => ({ model: { email: "", search: "" } });
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    ChangedEmail: ({ value }) => ({ model: { ...model, email: value } }),
-    ChangedSearch: ({ value }) => ({ model: { ...model, search: value } }),
-  });
+import { canvas, example, sections } from "../demo.ts";
 
 const styles = stylex.create({
   form: { display: "grid", gap: space.lg, inlineSize: "100%", maxInlineSize: "20rem" },
-  field: { display: "grid", gap: space.sm },
+  // A label over its input, for an input that needs no Field.
+  field: {
+    display: "grid",
+    gap: space.xs,
+    color: color.text,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    lineHeight: lineHeight.sm,
+  },
+  search: { display: "grid", gap: space.xs },
+  status: {
+    color: color.muted,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
+    overflowWrap: "anywhere",
+  },
 });
 
-export const view = (model: Model, h: HtmlBuilder<Message>): Html => {
-  const isInvalid = model.email !== "" && !model.email.includes("@");
+const InputDemoMessage = UiSchema.TaggedEnum({
+  UpdatedEmail: { value: Schema.String },
+  UpdatedSearch: { value: Schema.String },
+});
 
-  return h.div(
-    [sx(styles.form)],
-    [
-      Input.view(
+const InputDemo = Html.component({
+  name: "InputDemo",
+  model: Schema.Struct({ email: Schema.String, search: Schema.String }),
+  message: InputDemoMessage,
+}).make({
+  init: () => ({ email: "", search: "" }),
+  update: {
+    UpdatedEmail: ($, { value }) => $.evolve({ email: value }),
+    UpdatedSearch: ($, { value }) => $.evolve({ search: value }),
+  },
+  view: (h, model) =>
+    sections(h).children(
+      canvas(h, "demo").children(
+        h.div.class(sx(styles.form)).children(
+          // Inside the theme's Field the input takes the field's label, description and invalid
+          // edge.
+          Field(h, {
+            props: {
+              invalid: model.email !== "" && !model.email.includes("@"),
+              filled: model.email !== "",
+              described: true,
+            },
+            view: (field) =>
+              field.root(h.div).children(
+                field.label(h.label).children("Email"),
+                Input(h, {
+                  element: field.control(h.input),
+                  props: { value: model.email },
+                  onUpdate: ({ value }) => InputDemoMessage.UpdatedEmail({ value }),
+                }).attrs({ type: "email", name: "email", placeholder: "you@example.com" }),
+                field.description(h.p).children("We write once a month."),
+                field.error(h.div)?.children("An email address has an @ in it."),
+              ),
+          }),
+          // The status stands outside the label, whose text is the input's name.
+          h.div.class(sx(styles.search)).children(
+            h.label.class(sx(styles.field)).children(
+              "Search",
+              Input(h, {
+                props: { value: model.search },
+                onUpdate: ({ value }) => InputDemoMessage.UpdatedSearch({ value }),
+              }).attrs({ type: "search", name: "search", placeholder: "Poems, notes, people" }),
+            ),
+            h.output
+              .class(sx(styles.status))
+              .children(
+                model.search === "" ? "Nothing searched yet." : `Searching for “${model.search}”.`,
+              ),
+          ),
+        ),
+      ),
+      example(
+        h,
         {
-          id: "email",
-          type: "email",
-          value: model.email,
-          placeholder: "you@example.com",
-          isInvalid,
-          hasDescription: true,
-          onInput: (value) => Message.ChangedEmail({ value }),
-          toView: ({ input, label, description }) =>
-            h.div(
-              [sx(styles.field)],
-              [
-                h.label([...label], ["Email"]),
-                h.input([...input]),
-                h.p(
-                  [...description],
-                  [isInvalid ? "An email address has an @ in it." : "We write once a month."],
+          heading: "Read-only and disabled",
+          caption:
+            "A readonly attribute of yours draws the input as a well, which still takes focus. A disabled input is dimmed and skipped by Tab.",
+          code: 'Input(h, { props: { value } }).attr("readonly", "")',
+        },
+        canvas(h, "states").children(
+          h.div
+            .class(sx(styles.form))
+            .children(
+              h.label
+                .class(sx(styles.field))
+                .children(
+                  "Handle, chosen when you joined",
+                  Input(h, { props: { value: "reader" } }).attrs({ name: "handle", readonly: "" }),
                 ),
-              ],
+              h.label
+                .class(sx(styles.field))
+                .children(
+                  "Invite code, for new accounts",
+                  Input(h, { props: { value: "", disabled: true } }).attr("name", "invite"),
+                ),
             ),
-        },
-        h,
+        ),
       ),
-      Input.view(
-        {
-          id: "handle",
-          value: "reader",
-          isReadOnly: true,
-          hasDescription: true,
-          toView: ({ input, label, description }) =>
-            h.div(
-              [sx(styles.field)],
-              [
-                h.label([...label], ["Handle"]),
-                h.input([...input]),
-                h.p([...description], ["Chosen when you joined."]),
-              ],
-            ),
-        },
-        h,
-      ),
-      Input.view(
-        {
-          id: "search",
-          type: "search",
-          value: model.search,
-          placeholder: "Poems, notes, people",
-          onInput: (value) => Message.ChangedSearch({ value }),
-          toView: ({ input, label }) =>
-            h.div([sx(styles.field)], [h.label([...label], ["Search"]), h.input([...input])]),
-        },
-        h,
-      ),
-    ],
-  );
+    ),
+});
+
+export const demo: Demo = {
+  group: "Forms",
+  summary: "A single-line text field whose value lives in your Model.",
+  page: (h) => InputDemo(h, {}),
 };

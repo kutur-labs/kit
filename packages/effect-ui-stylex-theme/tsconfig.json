@@ -8,6 +8,10 @@
         "name": "@effect/language-service",
         "diagnostics": true,
         "includeSuggestionsInTsc": false,
+        // Every export of both is `@stability experimental`, and this package exists to style
+        // them. The core's Supported and drift tests catch what a snapshot changes.
+        "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"],
+        "allowedUnstableApis": ["@effect/vitest"],
         "overrides": [
           {
             "include": ["src/**/*.ts"],
@@ -21,6 +25,6 @@
     ],
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "*.config.ts"],
+  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts"],
   "exclude": ["test/errors/**"]
 }

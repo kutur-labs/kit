@@ -22,8 +22,8 @@ const unstyled = {
 };
 
 // Exports with elements to style that have no namespace yet, each with what its namespace waits
-// for. Empty since the port from Foldkit: a component a later @effect/ui-kit adds goes here until
-// the change that adds its namespace.
+// for: none. A component a later @effect/ui-kit adds goes here until the change that adds its
+// namespace.
 const notYet: Readonly<Record<string, string>> = {};
 
 // Exports styled by another function of a namespace than `styled`: a detached trigger by its

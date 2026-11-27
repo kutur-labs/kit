@@ -5,12 +5,8 @@
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/pnpm-workspace.yaml",
-        "$TURBO_ROOT$/packages/foldkit-stylex/README.md",
-        "$TURBO_ROOT$/packages/foldkit-stylex/package.json",
-        "$TURBO_ROOT$/packages/foldkit-stylex-theme/README.md",
-        "$TURBO_ROOT$/packages/foldkit-stylex-theme/package.json",
-        "$TURBO_ROOT$/packages/oxc/package.json"
+        "$TURBO_ROOT$/packages/effect-ui-stylex/src/index.ts",
+        "$TURBO_ROOT$/packages/effect-ui-stylex-theme/src/*.ts"
       ],
       "outputs": []
     },
@@ -20,7 +16,11 @@
     },
     "test:packed": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/pnpm-workspace.yaml"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/package.json"
+      ],
       "outputs": []
     }
   }

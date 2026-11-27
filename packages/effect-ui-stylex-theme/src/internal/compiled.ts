@@ -7,6 +7,6 @@ try {
   stylex.props(probe.compiled);
 } catch {
   throw new Error(
-    'StyleX did not compile @kutur-kit/foldkit-stylex-theme in this Vite or Vitest run. Add foldkitStylex() from "@kutur-kit/foldkit-stylex/vite" to the plugins of the config that ran it, vitest.config.ts included, in place of any other StyleX plugin.',
+    'StyleX did not compile @kutur-kit/effect-ui-stylex-theme in this Vite or Vitest run. Add effectUiStylex() from "@kutur-kit/effect-ui-stylex/vite" to the plugins of the config that ran it, vitest.config.ts included, in place of any other StyleX plugin.',
   );
 }

@@ -227,6 +227,8 @@ export const restyle = <const List extends ReadonlyArray<DialogStyle.Styles>>(
 ) => DialogStyle.styled(Dialog, look, ...layers);
 ```
 
+For a view function, such as `Button` or `Switch`, `styled` returns the function's type with a mark that keeps a second `styled` from taking it. A module that publishes declarations names that result with `Styled` from this package, as `Styled<typeof Button>`.
+
 ## State
 
 A part's state is typed: autocomplete lists every field and a misspelt one does not compile. Each field is read from an attribute @effect/ui-kit writes on that part's own element, and is named after its data attribute: `data-popup-open` is `popupOpen`, `data-open` and `data-closed` are `open`, and an enumerated attribute such as `data-orientation` holds its value.
@@ -464,12 +466,14 @@ happy-dom computes no styles or layout, so these checks run in Chromium. `@kutur
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `edge`       | A control's most contrasting border, fill or shown mark, and an icon button's mark, reach 3:1 (WCAG 1.4.11); a `hairline` field shows a fill                           | Image and gradient backdrops, reported as `unmeasured`; positioned siblings behind                                                                                     |
 | `focus`      | Keyboard focus shows, uncovered, as an outline or box-shadow ring of 3:1, at `kit` a 2px outline (2.4.7, 1.4.11, 2.4.11)                                               | The same backdrops                                                                                                                                                     |
-| `target`     | 24px targets, or at `AA` smaller ones whose 24px circles meet no other target; at `kit` 44px under a coarse pointer (2.5.8, 2.5.5); links in a line of text are exempt |                                                                                                                                                                        |
+| `target`     | 24px targets, or at `AA` smaller ones whose 24px circles meet no other target; at `kit` 44px under a coarse pointer (2.5.8, 2.5.5); links in a line of text are exempt | A control clipped to a pixel that takes no focus, which is there for screen readers alone                                                                              |
 | `reflow`     | No sideways scrolling, and no fixed box or its content past the viewport's edge (1.4.10)                                                                               | Content that an `overflow: hidden` ancestor cuts at the edge; text past the edge in a fixed box that holds it directly, such as a `nowrap` banner                      |
 | `clipped`    | No cut-off text, with or without 1.4.12's spacing                                                                                                                      |                                                                                                                                                                        |
 | `motion`     | No CSS transition or animation longer than a frame moves anything under reduced motion (2.3.3)                                                                         | `element.animate()` and smooth scrolling                                                                                                                               |
 | `state`      | States stay visible under forced colors (1.4.1)                                                                                                                        | A label that vanishes under forced colors once the browser replaces its fill, such as `color.onAccent` on `color.accent` in a part without `forcedColorAdjust: "none"` |
 | `unmeasured` | An edge, mark or focus ring over an image or gradient backdrop, which `audit` cannot measure: check its 3:1 by eye                                                     |                                                                                                                                                                        |
+
+No rule checks an input that is clipped to a pixel, out of the tab order and hidden from screen readers: it holds a form's value and nothing else, as the one @effect/ui-kit adds to a NumberField or an OTPField.
 
 `variations` holds one browser context per axis: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer raises the `target` rule to 44px. With `@vitest/browser-playwright`, make each a browser instance:
 

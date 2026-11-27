@@ -8,6 +8,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import * as Predicate from "effect/Predicate";
@@ -207,6 +208,49 @@ describe("effectUiStylex", () => {
     expect(config.optimizeDeps.exclude).toEqual(["@acme/tokens"]);
   });
 
+  // Vite serves an installed theme as it is, and with it the @effect/ui-kit modules the theme
+  // imports, each with a second copy of @effect/ui beside the app's pre-bundled one. The packed
+  // app of the gallery's test:packed holds the failure that follows; this holds the list.
+  it("pre-bundles @effect/ui-kit's modules for an installed theme, not for this package alone or a linked theme", async () => {
+    const theme = "@kutur-kit/effect-ui-stylex-theme";
+
+    const included = async (place: (root: string) => Promise<void>) => {
+      const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-vite-"));
+      onTestFinished(() => rm(root, { recursive: true, force: true }));
+      // The entry, two components, a declaration and a module the package keeps to itself.
+      await mkdir(join(root, "node_modules/@effect/ui-kit/dist/internal"), { recursive: true });
+
+      for (const file of ["index.js", "Dialog.js", "Dialog.d.ts", "Tabs.js", "internal/id.js"]) {
+        await writeFile(join(root, "node_modules/@effect/ui-kit/dist", file), "");
+      }
+
+      await mkdir(join(root, "node_modules/@kutur-kit/effect-ui-stylex"), { recursive: true });
+      await place(root);
+
+      const config = await resolveConfig(
+        { configFile: false, root, plugins: effectUiStylex() },
+        "serve",
+      );
+
+      return config.optimizeDeps.include ?? [];
+    };
+
+    expect({
+      installed: await included((root) =>
+        mkdir(join(root, "node_modules", theme), { recursive: true }).then(() => undefined),
+      ),
+      alone: await included(() => Promise.resolve()),
+      linked: await included(async (root) => {
+        await mkdir(join(root, "linked"));
+        await symlink(join(root, "linked"), join(root, "node_modules", theme));
+      }),
+    }).toEqual({
+      installed: ["@effect/ui-kit/Dialog", "@effect/ui-kit/Tabs"],
+      alone: [],
+      linked: [],
+    });
+  });
+
   // Vite's client adds a script's stylesheets only once the script runs. A document names its
   // client entry without `base`, and Vite adds it to the document's URLs after the plugin runs.
   for (const base of ["/", "/app/"]) {
@@ -259,6 +303,39 @@ describe("effectUiStylex", () => {
       ]);
     });
   }
+
+  // On a cold start Vite holds the first pre-bundle until the modules requested so far have been
+  // transformed, and StyleX's transform waits for the pre-bundle of what a module imports. A walk
+  // that transformed test/app's entry before then waited for itself, and the server answered
+  // nothing from then on, a stop signal included. A tab left open reloads as the server restarts.
+  it("answers a document that arrives as a server with no dependency cache starts", async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), "effect-ui-stylex-cache-"));
+    onTestFinished(() => rm(cacheDir, { recursive: true, force: true }));
+
+    const server = await createServer({
+      configFile: false,
+      logLevel: "silent",
+      root: fileURLToPath(new URL("app/", import.meta.url)),
+      cacheDir,
+      plugins: effectUiStylex(),
+      server: { middlewareMode: true, ws: false },
+    });
+
+    // A server whose walk waits for itself never closes either.
+    onTestFinished(() => {
+      void server.close();
+    });
+
+    const answered = await Promise.race([
+      server.transformIndexHtml(
+        "/",
+        '<!doctype html><html><head></head><body><script type="module" src="/index.ts"></script></body></html>',
+      ),
+      delay(5000, "No document after five seconds."),
+    ]);
+
+    expect(answered).toContain('<link rel="stylesheet" href="/virtual:stylex.css">');
+  });
 
   // The dependency optimizer finishing mid-walk fails a transform with this code.
   it("walks again when a transform fails on an outdated pre-bundle", async () => {
@@ -316,6 +393,7 @@ describe("effectUiStylex", () => {
       effectUiStylex().flatMap(({ name }) => (name.startsWith("@kutur-kit/") ? [name] : [])),
     ).toEqual([
       "@kutur-kit/effect-ui-stylex:test-injection",
+      "@kutur-kit/effect-ui-stylex:shared-ui-kit",
       "@kutur-kit/effect-ui-stylex:ssr",
       "@kutur-kit/effect-ui-stylex:dev-stylesheets",
       "@kutur-kit/effect-ui-stylex:client-css",

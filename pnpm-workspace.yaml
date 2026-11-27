@@ -58,7 +58,6 @@ catalogs:
     "@alchemy.run/cloudflare": 2.0.0-beta.87
     drizzle-orm: 1.0.0-rc.5
     effect: 4.1.4
-    "@effect/platform-browser": 4.1.4
     # Every Effect UI snapshot is version 0.0.0; `overrides` above names the commit.
     "@effect/ui": 0.0.0
     "@effect/ui-kit": 0.0.0
@@ -115,9 +114,13 @@ catalogs:
     alchemy: 2.0.0-beta.87
     "@alchemy.run/cloudflare": 2.0.0-beta.87
     drizzle-orm: 1.0.0-rc.5
+    # @kutur-kit/access, audit and assets share this range with the Effect UI packages, so it stays
+    # below the ^4.1.4 that @effect/ui and @effect/ui-kit ask for. Their own peer ranges hold an
+    # install that has them to it.
     effect: ^4.1.2
     # The range every Effect UI snapshot satisfies, and the one @effect/ui-kit declares for
     # @effect/ui. It cannot name the tested commit: the packages' READMEs do.
+    # .github/workflows/effect-ui-stylex-canary.yml tests the newest snapshot every day.
     "@effect/ui": ^0.0.0
     "@effect/ui-kit": ^0.0.0
     "@stylexjs/stylex": ~0.19.1

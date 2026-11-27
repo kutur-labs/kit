@@ -1,7 +1,7 @@
 // Layered styles the checks in src/internal/part.ts must keep accepting: each line compiles only
 // while no check rejects valid code.
 import { Button, Dialog } from "@effect/ui-kit";
-import { ButtonStyle, DialogStyle } from "@kutur-kit/effect-ui-stylex";
+import { ButtonStyle, DialogStyle, type Styled } from "@kutur-kit/effect-ui-stylex";
 import * as stylex from "@stylexjs/stylex";
 
 import { vars } from "./markers.stylex.ts";
@@ -48,12 +48,14 @@ const looks = [dialogLook, { backdrop: styles.paddingInline }];
 export const spreadLayers = DialogStyle.styled(Dialog, ...looks);
 
 // A library's own styles before an app's layers, as a theme's `restyle` puts them: a later layer
-// may set a longhand over the earlier shorthand, and a state function keeps its state type.
+// may set a longhand over the earlier shorthand, and a state function keeps its state type. The
+// library publishes declarations, which cannot spell out what `styled` returns for a view
+// function, so it names the result with `Styled` from the package's entry.
 const buttonLook = { root: styles.padding } satisfies ButtonStyle.Styles;
 
 const restyleButton = <const List extends ReadonlyArray<ButtonStyle.Styles>>(
   ...layers: ButtonStyle.Layers<List, [typeof buttonLook]>
-) => ButtonStyle.styled(Button, buttonLook, ...layers);
+): Styled<typeof Button> => ButtonStyle.styled(Button, buttonLook, ...layers);
 
 export const layersOverALook = restyleButton(
   { root: styles.paddingInline },

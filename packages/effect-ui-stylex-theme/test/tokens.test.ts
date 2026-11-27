@@ -18,7 +18,7 @@ const consts = new Map(
   ]),
 );
 
-const customProperty = (value: string) => /^var\((--fks-[\w-]+), (.+)\)$/.exec(value);
+const customProperty = (value: string) => /^var\((--eus-[\w-]+), (.+)\)$/.exec(value);
 
 // A template literal's `${name}` read as the const's value, or as `short` gives it.
 const substituted = (value: string, short: (value: string) => string) =>
@@ -49,7 +49,7 @@ describe("tokens", () => {
   // A token that varies by condition, such as size.control under a coarse pointer, reads its own
   // property in each, so one override sets them all. A key alone, such as `surface,`, reads its
   // const's.
-  it("reads its own --fks-* property in each condition, and no other", () => {
+  it("reads its own --eus-* property in each condition, and no other", () => {
     const entries = [...source.matchAll(groupPattern)].flatMap(([, group = "", body = ""]) =>
       body
         .split(/^ {2}(?=\w)/m)
@@ -60,7 +60,7 @@ describe("tokens", () => {
 
           return {
             token: `${group}.${key}`,
-            names: [...read.matchAll(/["`]var\((--fks-[\w-]+),/g)].map(([, name]) => name),
+            names: [...read.matchAll(/["`]var\((--eus-[\w-]+),/g)].map(([, name]) => name),
           };
         }),
     );
@@ -68,7 +68,7 @@ describe("tokens", () => {
     expect(tokens.length).toBeGreaterThan(0);
     expect(entries.map(({ token }) => token)).toEqual(tokens.map(({ token }) => token));
     expect(entries.flatMap(({ names }) => names)).toHaveLength(
-      source.match(/["`]var\(--fks-/g)?.length ?? 0,
+      source.match(/["`]var\(--eus-/g)?.length ?? 0,
     );
     expect(
       entries.filter(({ token, names }) =>
@@ -85,11 +85,11 @@ describe("tokens", () => {
     ]);
   });
 
-  // Each value starts `var(--fks-<group>-<key>, `, the shape tokenContrast finds the colors by in a
+  // Each value starts `var(--eus-<group>-<key>, `, the shape tokenContrast finds the colors by in a
   // page's CSS, where StyleX has hashed the tokens' own names.
-  it("names each property --fks-<group>-<key>, in kebab-case", () => {
+  it("names each property --eus-<group>-<key>, in kebab-case", () => {
     expect(
-      tokens.filter(({ group, key, name }) => name !== `--fks-${kebab(group)}-${kebab(key)}`),
+      tokens.filter(({ group, key, name }) => name !== `--eus-${kebab(group)}-${kebab(key)}`),
     ).toEqual([]);
   });
 
@@ -99,13 +99,13 @@ describe("tokens", () => {
     ).toEqual([]);
   });
 
-  // The README writes a const as its custom property alone: `var(--fks-color-text)`.
+  // The README writes a const as its custom property alone: `var(--eus-color-text)`.
   it("lists every token in the README, in source order", () => {
     const readme = readFileSync(path.join(root, "README.md"), "utf8");
 
     const section = readme.split(/^## /m).find((part) => part.startsWith("Tokens")) ?? "";
 
-    const rows = [...section.matchAll(/^\| `([\w.]+)` +\| `(--fks-[\w-]+)` +\| `(.+?)` +\|/gm)].map(
+    const rows = [...section.matchAll(/^\| `([\w.]+)` +\| `(--eus-[\w-]+)` +\| `(.+?)` +\|/gm)].map(
       ([, token, name, value]) => ({ token, name, value }),
     );
 

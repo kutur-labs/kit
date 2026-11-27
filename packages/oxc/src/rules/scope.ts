@@ -8,7 +8,7 @@ import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
  */
 export const variableOf = (
   sourceCode: SourceCode,
-  identifier: ESTree.IdentifierReference,
+  identifier: Extract<ESTree.Node, Readonly<{ type: "Identifier" }>>,
 ): Variable | undefined => {
   for (
     let scope: Scope | null = sourceCode.getScope(identifier);

@@ -1,59 +1,21 @@
-import type { Example } from "../demo.ts";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Demo } from "../demo.ts";
 
-import { sx } from "@kutur-kit/foldkit-stylex";
-import { Popover } from "@kutur-kit/foldkit-stylex-theme/popover";
-import { color, fontSize, fontWeight, space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import { UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { sx } from "@kutur-kit/effect-ui-stylex";
+import { Popover } from "@kutur-kit/effect-ui-stylex-theme/popover";
+import { color, space } from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
-import { Command, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
 
-import { viewportPadding } from "../anchor.ts";
+import { canvas, example, sections } from "../demo.ts";
 
-export const summary = "A panel anchored to its button that stays open until dismissed.";
-
-const Variant = Schema.Literals(["plain", "inverted"]);
-
-type Variant = typeof Variant.Type;
-
-export const Model = Schema.Struct({ plain: Popover.Model, inverted: Popover.Model });
-
-export type Model = typeof Model.Type;
-
-export const Message = defineMessageUnion({
-  GotPopoverMessage: { variant: Variant, message: Popover.Message },
-});
-
-export type Message = typeof Message.Type;
-
-export const init = (): Update.Return<Model, Message> => ({
-  model: {
-    plain: Popover.init({ id: "plain", isAnimated: true }),
-    inverted: Popover.init({ id: "inverted", isAnimated: true }),
-  },
-});
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    GotPopoverMessage: ({ variant, message }) => {
-      const next = Popover.update(model[variant], message);
-
-      return {
-        model: { ...model, [variant]: next.model },
-        commands: Command.mapMessages(next.commands, (message) =>
-          Message.GotPopoverMessage({ variant, message }),
-        ),
-      };
-    },
-  });
-
-// The inverted panel swaps surface and text. The greys mix those two, and the accent and the text
-// on it default to them, where the tokens are defined, at :root, so the panel sets them too. Danger
-// is a light-dark() pair of its own, so the panel swaps it. Forced colors replace a palette, so
-// there the panel keeps the theme's tokens, whose system colors it would otherwise replace. Chromium
-// also keeps an author's color in a forced element's computed -webkit-text-fill-color, which
-// axe-core measures as the text's.
+// The inverted popup swaps surface and text. The greys mix those two, and the accent and the text
+// on it default to them, where the tokens are defined, at :root, so the popup sets them too.
+// Danger is a light-dark() pair of its own, so the popup swaps it. Forced colors replace a
+// palette, so there the popup keeps the theme's tokens, whose system colors it would otherwise
+// replace. Chromium also keeps an author's color in a forced element's computed
+// -webkit-text-fill-color, which axe-core measures as the text's.
 const unforced = "@media (forced-colors: none)";
 
 const surface = "light-dark(#18181b, #fafafa)";
@@ -61,16 +23,11 @@ const surface = "light-dark(#18181b, #fafafa)";
 const text = "light-dark(#fafafa, #18181b)";
 
 const styles = stylex.create({
-  details: { display: "grid", gap: space.xs, margin: 0 },
-  title: { margin: 0, fontWeight: fontWeight.medium },
-  meta: {
-    margin: 0,
-    color: color.muted,
-    fontSize: fontSize.sm,
-    lineHeight: "1.125rem",
-    fontVariantNumeric: "tabular-nums",
-  },
-  // Tokens set on a part reach it in the portal root; the theme's panel and arrow read them.
+  // The description stands tabular, so its numbers line up with the next draft's.
+  meta: { fontVariantNumeric: "tabular-nums" },
+  actions: { display: "flex", justifyContent: "flex-end", marginBlockStart: space.sm },
+  // Tokens set on a part reach it in the top layer; the theme's popup and its arrow, which is
+  // drawn inside it, read them.
   inverted: {
     [color.surface]: { default: null, [unforced]: surface },
     [color.text]: { default: null, [unforced]: text },
@@ -84,52 +41,88 @@ const styles = stylex.create({
   },
 });
 
-const invertedView = Popover.restyle({ panel: styles.inverted }).view;
+const Variant = Schema.Literals(["plain", "inverted"]);
 
-const popover = (variant: Variant, model: Model, h: HtmlBuilder<Message>): Html =>
-  h.submodel({
-    slotId: variant,
-    model: model[variant],
-    view: variant === "plain" ? Popover.view : invertedView,
-    viewInputs: {
-      anchor: { placement: "bottom-start", gap: 12, padding: viewportPadding },
-      toView: ({ wrapper, button, panel, backdrop, arrow, isVisible }) =>
-        h.div(
-          [...wrapper],
-          [
-            h.button([...button], ["Details"]),
-            ...(isVisible
-              ? [
-                  h.div([...backdrop]),
-                  h.div(
-                    [...panel],
-                    [
-                      h.div([...arrow]),
-                      h.div(
-                        [sx(styles.details)],
-                        [
-                          h.p([sx(styles.title)], ["Spring notes"]),
-                          h.p([sx(styles.meta)], ["1,204 words, edited 12 minutes ago."]),
-                        ],
-                      ),
-                    ],
-                  ),
-                ]
-              : []),
-          ],
-        ),
+type Variant = typeof Variant.Type;
+
+const PopoverDemoMessage = UiSchema.TaggedEnum({
+  RequestedOpen: { variant: Variant },
+  RequestedClose: { variant: Variant },
+});
+
+type PopoverDemoMessage = typeof PopoverDemoMessage.Type;
+
+// The theme's Popover with a layer over it, made once.
+const Inverted = Popover.restyle({ popup: styles.inverted });
+
+// A button and the popup it opens under its start, with an arrow between the two.
+const details = (h: Html.H<PopoverDemoMessage>, variant: Variant, open: boolean) =>
+  (variant === "plain" ? Popover : Inverted)(h, {
+    key: variant,
+    // 12px leave the arrow room: its tip stands about 8.5px out of the popup.
+    props: { open, align: "start", sideOffset: 12 },
+    onEmit: {
+      RequestedOpen: () => PopoverDemoMessage.RequestedOpen({ variant }),
+      RequestedClose: () => PopoverDemoMessage.RequestedClose({ variant }),
+      Settled: () => undefined,
     },
-    toParentMessage: (message) => Message.GotPopoverMessage({ variant, message }),
+    view: (popover) =>
+      h.div.children(
+        // An id of its own: @effect/ui-kit numbers a trigger without one, and counts on when the
+        // dialog inside the popover renders by itself, so the open popover no longer knew its
+        // trigger and left it at aria-expanded="false".
+        popover.trigger({ element: h.button.id(`${variant}-details`) }).children("Details"),
+        popover
+          .portal(h.dialog)
+          ?.children(
+            popover
+              .positioner(h.div)
+              .children(
+                popover
+                  .popup(h.div)
+                  .children(
+                    popover.arrow(h.div),
+                    popover.title(h.h2).children("Spring notes"),
+                    popover
+                      .description(h.p.class(sx(styles.meta)))
+                      .children("1,204 words, edited 12 minutes ago."),
+                    h.div
+                      .class(sx(styles.actions))
+                      .children(popover.close(h.button).children("Done")),
+                  ),
+              ),
+          ),
+      ),
   });
 
-export const view = (model: Model, h: HtmlBuilder<Message>): Html => popover("plain", model, h);
-
-export const examples: ReadonlyArray<Example<Model, Message>> = [
-  {
-    heading: "Inverted panel",
-    code: "Popover.restyle({ panel: styles.inverted })",
-    caption:
-      "A layer on the panel sets every color token, which the panel and its arrow read in the portal.",
-    view: (model, h) => popover("inverted", model, h),
+const PopoverDemo = Html.component({
+  name: "PopoverDemo",
+  model: Schema.Struct({ plain: Schema.Boolean, inverted: Schema.Boolean }),
+  message: PopoverDemoMessage,
+}).make({
+  init: () => ({ plain: false, inverted: false }),
+  update: {
+    RequestedOpen: ($, { variant }) => $.evolve({ [variant]: true }),
+    RequestedClose: ($, { variant }) => $.evolve({ [variant]: false }),
   },
-];
+  view: (h, model) =>
+    sections(h).children(
+      canvas(h, "demo").children(details(h, "plain", model.plain)),
+      example(
+        h,
+        {
+          heading: "Inverted popup",
+          caption:
+            "A layer on the popup sets every color token, which the popup and the arrow inside it read in the top layer.",
+          code: "Popover.restyle({ popup: styles.inverted })",
+        },
+        canvas(h, "inverted").children(details(h, "inverted", model.inverted)),
+      ),
+    ),
+});
+
+export const demo: Demo = {
+  group: "Overlays",
+  summary: "A panel anchored to its button that stays open until dismissed.",
+  page: (h) => PopoverDemo(h, {}),
+};

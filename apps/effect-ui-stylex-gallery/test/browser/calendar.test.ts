@@ -2,79 +2,98 @@ import type { Locator } from "playwright";
 
 import { describe, expect, it } from "vitest";
 
-import { computed, schemes, useGallery } from "./gallery.ts";
+import { isFocused, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
-// The cell the keyboard cursor is on; @foldkit/ui marks it only while the grid has focus.
-const cursorIn = (grid: Locator) => grid.locator("[data-focused]");
+// A day's button, by the date its name spells out.
+const day = (canvas: Locator, name: string) => canvas.getByRole("button", { name, exact: true });
 
-// Where each cell of a grid sits, rounded to whole pixels, in document order.
-const cellPositions = (grid: Locator) =>
-  grid.locator('[role="gridcell"]').evaluateAll((cells) =>
-    cells.map((cell) => {
-      const { x, y } = cell.getBoundingClientRect();
-
-      return { x: Math.round(x), y: Math.round(y) };
-    }),
-  );
-
-// Where the cells would sit laid out row by row in `columns` columns, from the x of each cell in
-// the first row and the y of each row's first cell.
-const gridOf = (positions: ReadonlyArray<Readonly<{ x: number; y: number }>>, columns: number) => {
-  const xs = positions.slice(0, columns).map(({ x }) => x);
-  const ys = positions.flatMap(({ y }, index) => (index % columns === 0 ? [y] : []));
-
-  return { xs, ys, positions: ys.flatMap((y) => xs.map((x) => ({ x, y }))) };
-};
+const selected = (canvas: Locator) =>
+  canvas.locator('[role="gridcell"][aria-selected="true"]').allTextContents();
 
 describe.each(schemes)("Calendar in the $colorScheme scheme", (scheme) => {
-  // @foldkit/ui's up and down keys move the cursor by 7 days, or by 3 months or years, so the
-  // look must lay the cells out in as many columns for the cursor to move straight up or down.
-  it("lays the days out in seven columns of six weeks", async () => {
+  it("picks the day that is pressed and says which", async () => {
     const { page } = await open("/calendar", scheme);
-    const positions = await cellPositions(page.locator("#deadline-grid"));
-    const expected = gridOf(positions, 7);
+    const demo = page.locator("#demo");
 
-    expect(new Set(expected.xs).size).toBe(7);
-    expect(new Set(expected.ys).size).toBe(6);
-    expect(positions).toEqual(expected.positions);
+    expect(await selected(demo)).toEqual(["13"]);
+    expect(await demo.locator("p").textContent()).toBe("Selected 13 November 2026.");
+
+    await day(demo, "Friday, 20 November 2026").click();
+
+    await expect.poll(() => demo.locator("p").textContent()).toBe("Selected 20 November 2026.");
+    expect(await selected(demo)).toEqual(["20"]);
+    // The calendar under it keeps its own date.
+    expect(await page.locator("#limits p").textContent()).toBe("No visit booked.");
   });
 
-  it("lays the months out in three columns of four", async () => {
+  it("shows the next month and the one before with the arrows, and keeps the date", async () => {
     const { page } = await open("/calendar", scheme);
-    const grid = page.locator("#deadline-grid");
-    await page
-      .locator("#deadline")
-      .getByRole("button", { name: "November 2026, choose a month" })
-      .click();
-    await expect.poll(() => grid.getAttribute("aria-label")).toBe("Month picker, 2026");
-    const positions = await cellPositions(grid);
-    const expected = gridOf(positions, 3);
+    const demo = page.locator("#demo");
+    const heading = demo.getByRole("heading");
 
-    expect(new Set(expected.xs).size).toBe(3);
-    expect(new Set(expected.ys).size).toBe(4);
-    expect(positions).toEqual(expected.positions);
+    expect(await heading.textContent()).toBe("November 2026");
+    await demo.getByRole("button", { name: "Next month" }).click();
+    await expect.poll(() => heading.textContent()).toBe("December 2026");
+    // The 13th of November is not in December's grid.
+    expect(await selected(demo)).toEqual([]);
+
+    await demo.getByRole("button", { name: "Previous month" }).click();
+    await expect.poll(() => heading.textContent()).toBe("November 2026");
+    expect(await selected(demo)).toEqual(["13"]);
   });
 
-  it("rings the cursor cell while the grid has focus, as the grid draws none", async () => {
+  // @effect/ui-kit moves focus in a command, a moment after the key, so each check waits for it.
+  it("moves between the days with the arrow keys and picks with Enter", async () => {
     const { page } = await open("/calendar", scheme);
-    const grid = page.locator("#deadline-grid");
+    const demo = page.locator("#demo");
 
-    expect(await cursorIn(grid).count()).toBe(0);
-    await grid.focus();
-    await expect.poll(() => cursorIn(grid).count()).toBe(1);
+    await day(demo, "Friday, 13 November 2026").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => isFocused(day(demo, "Saturday, 14 November 2026"))).toBe(true);
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => isFocused(day(demo, "Saturday, 21 November 2026"))).toBe(true);
+    // Focus alone picks nothing.
+    expect(await selected(demo)).toEqual(["13"]);
 
-    expect(await computed(cursorIn(grid).locator("button"), "outline-style")).toBe("solid");
-    expect(await computed(grid, "outline-style")).toBe("none");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => demo.locator("p").textContent()).toBe("Selected 21 November 2026.");
   });
 
-  it("selects the day a click picks in the styled grid", async () => {
+  it("takes no press on a closed day or one before min, and stops the arrow at min's month", async () => {
     const { page } = await open("/calendar", scheme);
-    await page.locator("#deadline-cell-2026-11-20 button").click();
+    const limits = page.locator("#limits");
 
-    await expect
-      .poll(() => page.locator("#demo p").textContent())
-      .toBe("Selected November 20, 2026.");
+    // Before min, the day is disabled as a button is. A Sunday is closed: it keeps its place for
+    // the arrow keys, so it is marked disabled for a screen reader only, and the theme takes the
+    // pointer from it, so the click is sent to the button itself.
+    expect(await day(limits, "Friday, 6 November 2026").isDisabled()).toBe(true);
+    expect(await day(limits, "Sunday, 15 November 2026").getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    await day(limits, "Sunday, 15 November 2026").dispatchEvent("click");
+    await day(limits, "Monday, 16 November 2026").click();
+
+    // The Monday's press came after the Sunday's, which picked nothing.
+    await expect.poll(() => limits.locator("p").textContent()).toBe("Visit on 16 November 2026.");
+    expect(await selected(limits)).toEqual(["16"]);
+
+    expect(await limits.getByRole("button", { name: "Previous month" }).isDisabled()).toBe(true);
+    await limits.getByRole("button", { name: "Next month" }).click();
+    await expect.poll(() => limits.getByRole("heading").textContent()).toBe("December 2026");
+    // December is max's month.
+    expect(await limits.getByRole("button", { name: "Next month" }).isDisabled()).toBe(true);
+    expect(await day(limits, "Saturday, 19 December 2026").isDisabled()).toBe(true);
+  });
+
+  it("disables every day and both arrows of a disabled calendar", async () => {
+    const { page } = await open("/calendar", scheme);
+    const disabled = page.locator("#disabled");
+
+    expect(await disabled.getByRole("button").count()).toBe(44);
+    expect(await disabled.locator("button:not(:disabled)").count()).toBe(0);
+    // It still shows its date.
+    expect(await selected(disabled)).toEqual(["20"]);
   });
 });

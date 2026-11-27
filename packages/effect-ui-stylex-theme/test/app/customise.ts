@@ -1,22 +1,22 @@
-// The README's customising table, as an app writes it. `typecheck` checks the types and
-// test/customise.test.ts compiles the styles with StyleX.
-import { Checkbox as UiCheckbox } from "@foldkit/ui";
-import { CheckboxStyle } from "@kutur-kit/foldkit-stylex";
-import { Checkbox } from "@kutur-kit/foldkit-stylex-theme/checkbox";
-import { Popover } from "@kutur-kit/foldkit-stylex-theme/popover";
-import { color, radius, size } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+// The README's customising table, as an app writes it. `typecheck` checks the types, and
+// test/customise.test.ts renders each in a Scene.
+import { Switch as UiSwitch } from "@effect/ui-kit";
+import { SwitchStyle, type DialogStyle } from "@kutur-kit/effect-ui-stylex";
+import { Button } from "@kutur-kit/effect-ui-stylex-theme/button";
+import { Dialog, DialogTrigger } from "@kutur-kit/effect-ui-stylex-theme/dialog";
+import { color, radius, size } from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 
 const surface = "light-dark(#18181b, #ffffff)";
 
 const text = "light-dark(#ffffff, #18181b)";
 
-const styles = stylex.create({
+export const styles = stylex.create({
   wide: { maxInlineSize: "32rem" },
   // null drops the theme's value.
   unpadded: { padding: null },
-  // Tokens for one part, the portaled panel included. The greys, accent and onAccent resolve from
-  // surface and text at :root, so a part that swaps those two sets them too.
+  // Tokens for one part. The greys, accent and onAccent resolve from surface and text at :root, so
+  // a part that swaps those two sets them too.
   inverted: {
     [color.surface]: surface,
     [color.text]: text,
@@ -27,6 +27,7 @@ const styles = stylex.create({
     [color.accent]: text,
     [color.onAccent]: surface,
   },
+  pill: { borderRadius: 9999 },
   // An own look built on the tokens, so overrides and a theme picker restyle it too.
   stamp: {
     inlineSize: size.target,
@@ -39,23 +40,26 @@ const styles = stylex.create({
   inked: { backgroundColor: color.accent },
 });
 
-// Use a component, and the mark the app renders inside it.
-export const checkboxView = Checkbox.view;
-
-export const tick = (isChecked: boolean) => Checkbox.mark({ isChecked });
-
 // Extend some parts: later styles objects win property by property.
-export const widePopoverView = Popover.restyle({ panel: styles.wide }).view;
+export const WideDialog = Dialog.restyle({ popup: styles.wide });
 
 // Drop a property the theme sets.
-export const unpaddedPopoverView = Popover.restyle({ panel: styles.unpadded }).view;
+export const UnpaddedDialog = Dialog.restyle({ popup: styles.unpadded });
 
 // Change tokens for one part.
-export const invertedPopoverView = Popover.restyle({ panel: styles.inverted }).view;
+export const InvertedDialog = Dialog.restyle({ popup: styles.inverted });
 
-// An own look, without the theme's looks.
-export const stampTheme = {
-  checkbox: (state) => [styles.stamp, state.isChecked && styles.inked],
-} satisfies CheckboxStyle.Styles;
+// One of the theme's layers, and another over it.
+export const PrimaryPill = Button.restyle(Button.primary, { root: styles.pill });
 
-export const stampView = CheckboxStyle.view(UiCheckbox.view, stampTheme);
+// A layer kept apart from the call, for a dialog and the trigger that opens it from elsewhere.
+const pills = { trigger: styles.pill, close: styles.pill } satisfies DialogStyle.Styles;
+
+export const PillDialog = Dialog.restyle(pills);
+
+export const PillTrigger = DialogTrigger.restyle(pills);
+
+// An own look, without the theme's: the core and @effect/ui-kit's component.
+export const Stamp = SwitchStyle.styled(UiSwitch, {
+  root: (state) => [styles.stamp, state.checked && styles.inked],
+});

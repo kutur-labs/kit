@@ -1,50 +1,15 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Demo } from "../demo.ts";
 
-import { sx } from "@kutur-kit/foldkit-stylex";
-import { Button } from "@kutur-kit/foldkit-stylex-theme/button";
-import { Dialog } from "@kutur-kit/foldkit-stylex-theme/dialog";
-import { space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import { UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { sx } from "@kutur-kit/effect-ui-stylex";
+import { Dialog } from "@kutur-kit/effect-ui-stylex-theme/dialog";
+import { space } from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
-import { Command, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
 
-import { dangerView } from "./button.ts";
-
-export const summary = "A modal panel that keeps the rest of the page inert until it closes.";
-
-export const Model = Schema.Struct({ dialog: Dialog.Model });
-
-export type Model = typeof Model.Type;
-
-export const Message = defineMessageUnion({
-  ClickedOpen: {},
-  ClickedKeep: {},
-  ClickedDelete: {},
-  GotDialogMessage: { message: Dialog.Message },
-});
-
-export type Message = typeof Message.Type;
-
-export const init = (): Update.Return<Model, Message> => ({
-  model: { dialog: Dialog.init({ id: "confirm", isAnimated: true }) },
-});
-
-const lifted = (
-  next: Readonly<{ model: Dialog.Model; commands?: Update.Commands<Dialog.Message> }>,
-) => ({
-  model: { dialog: next.model },
-  commands: Command.mapMessages(next.commands, (message) => Message.GotDialogMessage({ message })),
-});
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    ClickedOpen: () => lifted(Dialog.open(model.dialog)),
-    // The demo has no draft to delete, so both answers close the dialog.
-    ClickedKeep: () => lifted(Dialog.close(model.dialog)),
-    ClickedDelete: () => lifted(Dialog.close(model.dialog)),
-    GotDialogMessage: ({ message }) => lifted(Dialog.update(model.dialog, message)),
-  });
+import { canvas, sections } from "../demo.ts";
+import { Danger } from "./button.ts";
 
 const styles = stylex.create({
   actions: {
@@ -56,64 +21,73 @@ const styles = stylex.create({
   },
 });
 
-export const view = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [],
-    [
-      Button.view(
-        {
-          onClick: Message.ClickedOpen(),
-          toView: ({ button }) => h.button([...button, h.Id("confirm-trigger")], ["Delete draft"]),
-        },
-        h,
-      ),
-      h.submodel({
-        slotId: "confirm",
-        model: model.dialog,
-        view: Dialog.view,
-        viewInputs: {
-          hasDescription: true,
-          toView: ({ dialog, backdrop, panel, title, description, closeButton, isVisible }) =>
-            h.dialog(
-              [...dialog],
-              isVisible
-                ? [
-                    h.div([...backdrop]),
-                    h.div(
-                      [...panel],
-                      [
-                        h.h2([...title], ["Delete this draft?"]),
-                        h.p(
-                          [...description],
-                          ["“Spring notes” and its 12 comments are deleted for good."],
-                        ),
-                        h.div(
-                          [sx(styles.actions)],
-                          [
-                            Button.view(
-                              {
-                                onClick: Message.ClickedKeep(),
-                                toView: ({ button }) => h.button([...button], ["Keep it"]),
-                              },
-                              h,
+const DialogDemoMessage = UiSchema.TaggedEnum({
+  RequestedOpen: {},
+  RequestedClose: {},
+  PressedDelete: {},
+});
+
+const DialogDemo = Html.component({
+  name: "DialogDemo",
+  model: Schema.Struct({ confirming: Schema.Boolean, deleted: Schema.Int }),
+  message: DialogDemoMessage,
+}).make({
+  init: () => ({ confirming: false, deleted: 0 }),
+  update: {
+    RequestedOpen: ($) => $.evolve({ confirming: true }),
+    RequestedClose: ($) => $.evolve({ confirming: false }),
+    PressedDelete: ($) => $.evolve({ confirming: false, deleted: (deleted) => deleted + 1 }),
+  },
+  view: (h, model) =>
+    sections(h).children(
+      canvas(h, "demo").children(
+        Dialog(h, {
+          props: { open: model.confirming },
+          onEmit: {
+            RequestedOpen: () => DialogDemoMessage.RequestedOpen(),
+            RequestedClose: () => DialogDemoMessage.RequestedClose(),
+            Settled: () => undefined,
+          },
+          view: (dialog) =>
+            h.div.children(
+              dialog.trigger(h.button).children("Delete draft"),
+              h.output
+                .attr("hidden", model.deleted === 0 ? "" : undefined)
+                .children(`Deleted ${model.deleted}`),
+              dialog
+                .portal(h.dialog)
+                ?.children(
+                  dialog.backdrop(h.div),
+                  dialog
+                    .viewport(h.div)
+                    .children(
+                      dialog
+                        .popup(h.div)
+                        .children(
+                          dialog.title(h.h2).children("Delete this draft?"),
+                          dialog
+                            .description(h.p)
+                            .children("“Spring notes” and its 12 comments are deleted for good."),
+                          dialog.close(Dialog.closeButton(h)).attr("aria-label", "Close"),
+                          h.div
+                            .class(sx(styles.actions))
+                            .children(
+                              dialog.close(h.button).children("Keep it"),
+                              Danger(h, { onPress: DialogDemoMessage.PressedDelete() }).children(
+                                "Delete",
+                              ),
                             ),
-                            dangerView(
-                              {
-                                onClick: Message.ClickedDelete(),
-                                toView: ({ button }) => h.button([...button], ["Delete"]),
-                              },
-                              h,
-                            ),
-                          ],
                         ),
-                        h.button([...closeButton, h.AriaLabel("Close")], [Dialog.closeIcon()]),
-                      ],
                     ),
-                  ]
-                : [],
+                ),
             ),
-        },
-        toParentMessage: (message) => Message.GotDialogMessage({ message }),
-      }),
-    ],
-  );
+        }),
+      ),
+    ),
+});
+
+export const demo: Demo = {
+  group: "Overlays",
+  summary: "A modal panel that keeps the rest of the page inert until it closes.",
+  page: (h) => DialogDemo(h, {}),
+};

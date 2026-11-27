@@ -21,10 +21,19 @@ export const devStylesheets: Plugin = {
   apply: "serve",
   transformIndexHtml: {
     order: "pre",
-    handler: (html, { server }) =>
-      server === undefined
-        ? []
-        : stylesheetLinks(server.environments.client, server.config.base, appScripts(html)),
+    handler: async (html, { server }) => {
+      if (server === undefined) return [];
+
+      // On a cold start Vite holds the first pre-bundle of the dependencies until the modules
+      // requested so far have been transformed, and StyleX's transform waits for the pre-bundle
+      // of what a module imports. A walk that started before then would wait for itself, and the
+      // server would answer nothing from then on, a stop signal included. This resolves once the
+      // first requests have settled, 50ms after the server starts when there are none, and at
+      // once for every document after that.
+      await server.waitForRequestsIdle();
+
+      return stylesheetLinks(server.environments.client, server.config.base, appScripts(html));
+    },
   },
 };
 

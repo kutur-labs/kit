@@ -18,7 +18,7 @@ import { closing } from "./closing.stylex.ts";
 export const base = stylex.create({
   // Every focusable part takes it. Only outline properties: StyleX ranks ':focus-visible' below
   // ':hover', so a ring drawn with a property that a hover style also sets would not show
-  // (kit/foldkit-stylex-condition-key reports such a pair).
+  // (kit/effect-ui-stylex-condition-key reports such a pair).
   focusRing: {
     outlineColor: color.accent,
     outlineOffset: 2,
@@ -31,7 +31,7 @@ export const base = stylex.create({
   // adjustment: every color it shows there is already one of the system's.
   systemColors: { forcedColorAdjust: "none" },
   // Keeps a control smaller than size.target at a size.target pointer target. The control must
-  // be positioned: give it `position: relative` unless @foldkit/ui positions it.
+  // be positioned: give it `position: relative` unless @effect/ui-kit positions it.
   hitArea: {
     "::before": {
       content: '""',
@@ -143,11 +143,12 @@ export const base = stylex.create({
   // base.hitArea, which gives back the corners its radius takes from the pointer.
   iconButton: { position: "relative", paddingInline: 0 },
   disabled: { opacity: 0.5, cursor: "not-allowed" },
-  // base.disabled for a part with a hover style, such as a button or a calendar day. @foldkit/ui
-  // keeps a disabled part hoverable, through aria-disabled, so this one takes no pointer and shows
-  // no hover style: the theme's, or one a layer adds. A ':hover' key that left disabled parts out
-  // would name a state hook, which kit/foldkit-stylex-condition-key rejects, and miss a layer's
-  // hover. With no pointer, no cursor shows either.
+  // base.disabled for a part with a hover style, such as a button or a calendar day. @effect/ui-kit
+  // keeps some disabled parts hoverable, through aria-disabled: a tab, and a button with
+  // `focusableWhenDisabled`. So this one takes no pointer and shows no hover style: the theme's, or
+  // one a layer adds. A ':hover' key that left disabled parts out would name a state attribute,
+  // which kit/effect-ui-stylex-condition-key rejects, and miss a layer's hover. With no pointer, no
+  // cursor shows either.
   disabledButton: { opacity: 0.5, pointerEvents: "none" },
   // A control that shows its value but takes no change, such as a read-only switch or list item.
   readOnly: { cursor: "default" },
@@ -157,11 +158,11 @@ export const base = stylex.create({
   borderFill: {
     backgroundColor: { default: color.border, "@media (forced-colors: active)": "GrayText" },
   },
-  // A floating or modal surface. Portaled panels inherit from <body>, so it sets its own color and
-  // text. shadow.panel's ring is its edge; forced colors drop shadows, so there it draws a border,
-  // in the browser's color. Its sizes include its padding and edge, so that the max-height
-  // Floating UI writes to keep an anchored panel in the viewport, and each look's `100vw - 2rem`
-  // cap, bound the whole panel.
+  // A floating or modal surface. It may open over any part of the page, so it sets its own color
+  // and text. shadow.panel's ring is its edge; forced colors drop shadows, so there it draws a
+  // border, in the browser's color. Its sizes include its padding and edge, so that a size from
+  // the `--available-height` @effect/ui-kit gives an anchored popup, and each look's
+  // `100vw - 2rem` cap, bound the whole panel.
   panel: {
     boxSizing: "border-box",
     borderWidth: { default: 0, "@media (forced-colors: active)": 1 },
@@ -173,28 +174,23 @@ export const base = stylex.create({
     fontSize: fontSize.md,
     lineHeight: lineHeight.md,
   },
-  // With `isClosed && base.closed`: fades and scales the part in and out. An anchored panel grows
-  // from the side that faces its trigger, which @foldkit/ui's anchor writes to `data-placement`;
-  // anything else grows from its centre. The attribute names the side alone, not the alignment
-  // along it, so a start-aligned panel wider than its trigger grows from its own centre: at a 0.97
-  // scale that moves it under 2px.
+  // With `state.transitionStatus !== null && base.closed`: fades and scales the part in and out.
+  // @effect/ui-kit gives a part `"starting"` for its first frame and `"ending"` while it leaves,
+  // and waits for the transition this style starts. An anchored popup grows from the point on its
+  // anchor that @effect/ui-kit's positioner writes as `--transform-origin`, which the popup
+  // inherits; anything else grows from its centre.
   transition: {
-    transformOrigin: {
-      default: "center",
-      ':is([data-placement="bottom"])': "top",
-      ':is([data-placement="top"])': "bottom",
-      ':is([data-placement="left"])': "right",
-      ':is([data-placement="right"])': "left",
-    },
+    transformOrigin: "var(--transform-origin, center)",
     transitionDuration: motion.fast,
     transitionProperty: "opacity, scale",
     transitionTimingFunction: motion.easing,
   },
   // After base.transition, for a large part such as a dialog or a toast, which enters more slowly.
   slowTransition: { transitionDuration: motion.slow },
-  // Under reduced motion the part still fades, at its open scale: none, not 1, which looks the same
-  // but differs, so the browser would still run a scale transition between them. A part leaves
-  // faster than it enters: the transition that runs takes the closed state's duration.
+  // The look of a part's first frame and of its exit. Under reduced motion the part still fades, at
+  // its open scale: none, not 1, which looks the same but differs, so the browser would still run
+  // a scale transition between them. A part leaves faster than it enters: a transition takes the
+  // duration of the style it runs to, this one's on the way out and the open part's on the way in.
   closed: {
     opacity: 0,
     scale: { default: closing.scale, "@media (prefers-reduced-motion: reduce)": "none" },

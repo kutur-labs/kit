@@ -1,7 +1,7 @@
 {
   "name": "@kutur-kit/oxc",
   "version": "0.1.0-alpha.7",
-  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect and @kutur-kit/foldkit-stylex rules and a prose check for Markdown.",
+  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect and @kutur-kit/effect-ui-stylex rules and a prose check for Markdown.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -21,7 +21,7 @@
     "./effect": "./src/effect.ts",
     "./format": "./src/format.ts",
     "./anti-slop": "./src/anti-slop.ts",
-    "./foldkit-stylex": "./src/foldkit-stylex.ts"
+    "./effect-ui-stylex": "./src/effect-ui-stylex.ts"
   },
   "publishConfig": {
     "bin": {
@@ -44,9 +44,9 @@
         "types": "./dist/anti-slop.d.ts",
         "default": "./dist/anti-slop.js"
       },
-      "./foldkit-stylex": {
-        "types": "./dist/foldkit-stylex.d.ts",
-        "default": "./dist/foldkit-stylex.js"
+      "./effect-ui-stylex": {
+        "types": "./dist/effect-ui-stylex.d.ts",
+        "default": "./dist/effect-ui-stylex.js"
       }
     },
     "access": "public"
@@ -66,6 +66,7 @@
   "devDependencies": {
     "@effect/tsgo": "catalog:tooling",
     "@kutur-kit/effect-ui-stylex": "workspace:*",
+    "@kutur-kit/effect-ui-stylex-theme": "workspace:*",
     "@kutur-kit/tsconfig": "workspace:*",
     "@stylexjs/eslint-plugin": "catalog:tooling",
     "@types/node": "catalog:tooling",

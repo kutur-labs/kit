@@ -1,14 +1,14 @@
 # @kutur-kit/oxc
 
-Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/foldkit-stylex` rules.
+Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/effect-ui-stylex` rules.
 
-| Export            | Required tools                      |
-| ----------------- | ----------------------------------- |
-| `/base`           | `oxlint`, `tsrs`                    |
-| `/effect`         | `oxlint`, `@effect/tsgo`, `tsrs`    |
-| `/format`         | `oxfmt`                             |
-| `/anti-slop`      | `oxlint`                            |
-| `/foldkit-stylex` | `oxlint`, `@stylexjs/eslint-plugin` |
+| Export              | Required tools                      |
+| ------------------- | ----------------------------------- |
+| `/base`             | `oxlint`, `tsrs`                    |
+| `/effect`           | `oxlint`, `@effect/tsgo`, `tsrs`    |
+| `/format`           | `oxfmt`                             |
+| `/anti-slop`        | `oxlint`                            |
+| `/effect-ui-stylex` | `oxlint`, `@stylexjs/eslint-plugin` |
 
 Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs).
 
@@ -42,26 +42,30 @@ In test files (`*.test.*`, `*.spec.*`, `test/**` and `tests/**`), `/effect` also
 
 `/anti-slop` is optional and includes the generic and Effect rules from [anti-slop](https://github.com/dmmulroy/anti-slop), and `kit/comment-prose` (see [Prose](#prose)).
 
-### @kutur-kit/foldkit-stylex
+### @kutur-kit/effect-ui-stylex
 
-`/foldkit-stylex` checks what the types of `@kutur-kit/foldkit-stylex` cannot see:
+`/effect-ui-stylex` checks what the types of `@kutur-kit/effect-ui-stylex` cannot see. Each rule is `kit/effect-ui-stylex-<name>`:
 
-- a second Class on an element, or a Class or Style that replaces a @foldkit/ui part's, on a bundle `toView` hands out or `DragAndDropStyle.draggable` returns, or in a `*Attributes` view input;
-- a @foldkit/ui view used unstyled, in place of the theme's namespace, such as `Listbox` from `@kutur-kit/foldkit-stylex-theme/listbox`, or a view wrapped with `XStyle.view` for a look of your own;
-- StyleX condition keys that never match or that rank differently than written, such as `:focus-visible` or `:has(:focus-visible)` next to `:hover` or `:user-invalid`;
-- `:hover` styles outside `@media (hover: hover)`, which touch browsers keep after a tap;
-- `createTheme`, `--fks-*` tokens set on an element, theme overrides without `satisfies ThemeOverrides`, styles objects annotated or cast with `as`, and arrays of them annotated, cast or typed as a parameter;
-- StyleX's own Vite plugin.
+| Rule            | Reports                                                                                                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unstyled`      | An @effect/ui-kit component drawn as @effect/ui-kit exports it, where the theme's component or the result of `XStyle.styled` belongs.                                                                                                       |
+| `module-scope`  | `XStyle.styled`, a sibling such as `styledTrigger`, or the theme's `restyle` called in a view, where it wraps the component again on every render.                                                                                          |
+| `class`         | A second `.class(...)` on an element, which replaces the first; two `sx(...)` calls in one class, whose styles StyleX does not resolve against each other; `stylex.props` and `stylex.attrs` in place of `sx`.                              |
+| `trigger-order` | A Tooltip's or a PreviewCard's trigger applied before another popup's trigger on the same element, as in `dialog.trigger(tooltip.trigger(h.button))`, where its `popupOpen` follows the other popup.                                        |
+| `condition-key` | A StyleX condition key that selects what a part's state says, such as `:is([data-open])` or `:disabled`; a bare attribute key; a media query that never matches; `:focus-visible` or `:has(:focus-visible)` next to a key that outranks it. |
+| `hover-gate`    | A `:hover` style outside `@media (hover: hover)`, which touch browsers keep after a tap.                                                                                                                                                    |
+| `styles`        | `createTheme`; an `--eus-*` token set on an element; theme overrides without `satisfies ThemeOverrides`; a styles object annotated or cast with `as`; an array of them annotated, cast or typed as a parameter.                             |
+| `vite`          | StyleX's own Vite plugin in place of `effectUiStylex()`.                                                                                                                                                                                    |
 
 It also turns on StyleX's ESLint rules. Each message names the fix. Add `@stylexjs/eslint-plugin` to your `devDependencies` beside Oxlint, then extend the preset in `oxlint.config.ts`:
 
 ```ts
 import effect from "@kutur-kit/oxc/effect";
-import foldkitStylex from "@kutur-kit/oxc/foldkit-stylex";
+import effectUiStylex from "@kutur-kit/oxc/effect-ui-stylex";
 import { defineConfig } from "oxlint";
 
 export default defineConfig({
-  extends: [effect, foldkitStylex],
+  extends: [effect, effectUiStylex],
   options: { typeAware: true, maxWarnings: 0 },
 });
 ```
@@ -70,13 +74,19 @@ Or in `.oxlintrc.json`, which extends configs by path:
 
 ```json
 {
-  "extends": ["./node_modules/@kutur-kit/oxc/dist/foldkit-stylex.json"]
+  "extends": ["./node_modules/@kutur-kit/oxc/dist/effect-ui-stylex.json"]
 }
 ```
 
-The rules recognise `sx`, the `XStyle` namespaces, StyleX, Effect and @foldkit/ui by their imports, named, aliased or as a namespace, and read each file on its own. They recognise @foldkit/ui parts by the names `toView`, `entryToView`, `toCalendarView` and `*Attributes`, so an app's own Submodel that uses those names is checked as a @foldkit/ui part. They follow bundles through `map`, `flatMap` and `filter` written in place, as array methods, Effect `Array` functions or `pipe` steps.
+The rules recognise `sx`, the `XStyle` namespaces, the theme's components, StyleX and @effect/ui-kit by their imports, named, aliased or as a namespace, and read each file on its own. They take three things from how a view is written:
 
-They miss a @foldkit/ui view, a `create()` result or a styled draggable that reaches the file through another module, a bundle kept in a variable or iterated another way, a Class that a helper adds to a bundle passed to it, and a `*Attributes` input whose `childAttributes([...])` call is not written in place.
+- A parts object is the parameter of a `view` option, as `dialog` in `Confirm(h, { view: (dialog) => … })`.
+- A view is a function passed as `view` or one with a parameter named `h`.
+- A part or a view function takes its element as its argument or as `element`, as in `tabs.tab({ element: h.button, value })`, and what is chained on its result reaches the same element.
+
+They miss a styled component that another module of the app exports, in `trigger-order`; a parts object that is destructured or passed to a function; a class on a builder kept in a variable; `styled` in a view whose element helper has another name than `h`; and an @effect/ui-kit component called through another binding, such as `const Draw = Dialog`.
+
+`condition-key` also reports a key for an attribute that a mount writes in the browser, which no state has, such as `data-starting-style` on a Collapsible's panel after find-in-page opened it. Keep that key and disable the rule for its line, with the reason.
 
 ### Suppression comments
 

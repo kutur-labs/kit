@@ -1,5 +1,5 @@
 import type { ThemePreset } from "./tokens.stylex.ts";
-import type { Finding } from "@kutur-kit/foldkit-stylex/testing";
+import type { Finding } from "@kutur-kit/effect-ui-stylex/testing";
 
 /**
  * The text fields the theme rests at a hairline on the subtle fill, for the core `audit`'s
@@ -16,7 +16,7 @@ export const hairline =
  * 4.5:1 on surface and subtle, onAccent 4.5:1 on accent, and control and accent 3:1 on surface and
  * subtle. A translucent color is measured over what it lies on: the surface over the page's
  * Canvas, the other backgrounds over the surface. A value that is no color gets a finding of its
- * own in place of its pairs. `preset` is set on `<html>` for the call, in place of the `--fks-*`
+ * own in place of its pairs. `preset` is set on `<html>` for the call, in place of the `--eus-*`
  * values there. `part` measures under that element, and reports a `derived` finding when it sets
  * surface or text but keeps the page's greys, accent or onAccent. An empty array means every pair
  * passes.
@@ -88,7 +88,7 @@ export const tokenContrast = (
     },
   ];
 
-  // StyleX hashes the tokens' names, so each is found by its value: `var(--fks-color-<key>, …)`.
+  // StyleX hashes the tokens' names, so each is found by its value: `var(--eus-color-<key>, …)`.
   // A cross-origin sheet throws on `cssRules`, and its rules stay hidden.
   const declared = new Map<string, Readonly<{ variable: string; value: string }>>();
 
@@ -103,7 +103,7 @@ export const tokenContrast = (
   const declare = (style: CSSStyleDeclaration) => {
     for (const variable of Array.from(style)) {
       const value = style.getPropertyValue(variable).trim();
-      const key = /^var\(--fks-color-([a-z-]+),/.exec(value)?.[1];
+      const key = /^var\(--eus-color-([a-z-]+),/.exec(value)?.[1];
 
       if (key !== undefined && !declared.has(key)) declared.set(key, { variable, value });
     }
@@ -218,9 +218,9 @@ export const tokenContrast = (
     };
   };
 
-  // `value` with each `var(--fks-color-<key>, …)` shortened to its key.
+  // `value` with each `var(--eus-color-<key>, …)` shortened to its key.
   const shorten = (value: string): string => {
-    const found = /var\(--fks-color-([a-z-]+),/.exec(value);
+    const found = /var\(--eus-color-([a-z-]+),/.exec(value);
 
     if (found === null) return value;
 
@@ -243,7 +243,7 @@ export const tokenContrast = (
   // The tokens a default reads, in order, such as text and surface for muted.
   const referencesOf = (key: Key) => {
     const value = (tokens.get(key)?.value ?? "").slice(1);
-    const at = (other: Key) => value.indexOf(`var(--fks-color-${kebab(other)},`);
+    const at = (other: Key) => value.indexOf(`var(--eus-color-${kebab(other)},`);
 
     return keys.filter((other) => at(other) !== -1).sort((a, b) => at(a) - at(b));
   };
@@ -261,15 +261,15 @@ export const tokenContrast = (
   const setterOf = (key: Key) => {
     if (partSets(key)) return `${options.part ?? ""} sets ${key}`;
 
-    const value = rootStyle.getPropertyValue(`--fks-color-${kebab(key)}`).trim();
+    const value = rootStyle.getPropertyValue(`--eus-color-${kebab(key)}`).trim();
 
-    return value === "" ? undefined : `the page sets --fks-color-${kebab(key)} to ${value}`;
+    return value === "" ? undefined : `the page sets --eus-color-${kebab(key)} to ${value}`;
   };
 
-  // Every token resolves its --fks-* property at :root, so one set below <html> changes nothing:
+  // Every token resolves its --eus-* property at :root, so one set below <html> changes nothing:
   // a part changes a token through the token itself.
   const nameOf = (key: Key) =>
-    part === root ? `--fks-color-${kebab(key)}` : `color.${key} on ${options.part ?? ""}`;
+    part === root ? `--eus-color-${kebab(key)}` : `color.${key} on ${options.part ?? ""}`;
 
   // Why a pair fails and what to change: the foreground's default, or who sets either side.
   const advice = (foreground: Key, background: Key) => {
@@ -372,7 +372,7 @@ export const tokenContrast = (
 
   try {
     for (const name of Array.from(style)) {
-      if (name.startsWith("--fks-")) style.removeProperty(name);
+      if (name.startsWith("--eus-")) style.removeProperty(name);
     }
 
     for (const [name, value] of Object.entries(options.preset)) {

@@ -1,4 +1,4 @@
-import { size, space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import { size, space } from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 
 import { media } from "./media.stylex.ts";

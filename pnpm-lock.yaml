@@ -179,9 +179,6 @@ catalogs:
     '@distilled.cloud/aws':
       specifier: 1.0.0-rc.20
       version: 1.0.0-rc.20
-    '@effect/platform-browser':
-      specifier: 4.1.4
-      version: 4.1.4
     '@fontsource-variable/inter':
       specifier: 5.3.0
       version: 5.3.0
@@ -520,9 +517,6 @@ importers:
 
   apps/effect-ui-stylex-gallery:
     dependencies:
-      '@effect/platform-browser':
-        specifier: catalog:runtime
-        version: 4.1.4(effect@4.1.4)
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@87a704bef41b40de8fa7bced97cae5d69c4233a0
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@87a704bef41b40de8fa7bced97cae5d69c4233a0(effect@4.1.4)
@@ -551,6 +545,9 @@ importers:
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.70.0
+      '@effect/vitest':
+        specifier: catalog:testing
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
       '@kutur-kit/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
@@ -842,9 +839,6 @@ importers:
 
   packages/effect-ui-stylex-theme:
     devDependencies:
-      '@effect/platform-browser':
-        specifier: catalog:runtime
-        version: 4.1.4(effect@4.1.4)
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.70.0
@@ -854,6 +848,9 @@ importers:
       '@effect/ui-kit':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@87a704bef41b40de8fa7bced97cae5d69c4233a0
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@87a704bef41b40de8fa7bced97cae5d69c4233a0(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@87a704bef41b40de8fa7bced97cae5d69c4233a0(effect@4.1.4))(effect@4.1.4)
+      '@effect/vitest':
+        specifier: catalog:testing
+        version: 4.1.4(effect@4.1.4)(vitest@5.1.0)
       '@kutur-kit/diagnostics':
         specifier: workspace:*
         version: link:../../tooling/diagnostics
@@ -915,6 +912,9 @@ importers:
       '@kutur-kit/effect-ui-stylex':
         specifier: workspace:*
         version: link:../effect-ui-stylex
+      '@kutur-kit/effect-ui-stylex-theme':
+        specifier: workspace:*
+        version: link:../effect-ui-stylex-theme
       '@kutur-kit/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -1686,11 +1686,6 @@ packages:
 
   '@dual-bundle/import-meta-resolve@4.2.1':
     resolution: {integrity: sha512-id+7YRUgoUX6CgV0DtuhirQWodeeA7Lf4i2x71JS/vtA5pRb/hIGWlw+G6MeXvsM+MXrz0VAydTGElX1rAfgPg==}
-
-  '@effect/platform-browser@4.1.4':
-    resolution: {integrity: sha512-oh6SxR62VaU8xzpVloHRJwK4ADBXCzlnjgcvV6zHc9h4PwmdhQvlfrXFu38tvqJTgK31Z1VnzbkLtymWHbEUSA==}
-    peerDependencies:
-      effect: ^4.1.4
 
   '@effect/platform-bun@4.1.4':
     resolution: {integrity: sha512-Vdq82GOrD5HVF43aXVwHeX+4uIOrgAnjju9MEyizzFZ3yt3A6x9prtmHej1q/zAOaeNddtkpPr2ExHEvZ13S6Q==}
@@ -7389,10 +7384,6 @@ snapshots:
       effect: 4.1.4
 
   '@dual-bundle/import-meta-resolve@4.2.1': {}
-
-  '@effect/platform-browser@4.1.4(effect@4.1.4)':
-    dependencies:
-      effect: 4.1.4
 
   '@effect/platform-bun@4.1.4(effect@4.1.4)':
     dependencies:

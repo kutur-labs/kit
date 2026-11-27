@@ -4,11 +4,11 @@ import { extname } from "node:path";
 
 import { Predicate, Schema } from "effect";
 
-/** The server entry @foldkit/vite-plugin builds to dist/server/fetch.js: a fetch handler. */
+/** What the server entry exports by default, built to dist/server/fetch.js: a fetch handler. */
 export type FetchHandler = Readonly<{ fetch: (request: Request) => Promise<Response> }>;
 
 // The bundle is plain JavaScript, so this checks the handler is a function and trusts
-// @foldkit/vite-plugin for its signature.
+// vite/server-rendering.ts for its signature.
 const isFetch = (input: unknown): input is FetchHandler["fetch"] => Predicate.isFunction(input);
 
 const Entry = Schema.Struct({
@@ -22,6 +22,7 @@ export const loadServerEntry = async (path: URL): Promise<FetchHandler> =>
 const contentTypes = new Map([
   [".css", "text/css"],
   [".js", "text/javascript"],
+  [".woff2", "font/woff2"],
 ]);
 
 const Listening = Schema.Struct({ port: Schema.Int });
@@ -53,9 +54,9 @@ const respond = async (
 };
 
 /**
- * Serves a production build, as a host would: assets from the build's `client` directory, such as
- * dist/client/, every other path through the server entry. Resolves with the base URL once it
- * listens on a free port.
+ * Serves a production build, as a host would: files from the build's `client` directory, such as
+ * dist/client/, under /assets/, and every other path through the server entry. Resolves with the
+ * base URL once it listens on a free port.
  */
 export const serve = (handler: FetchHandler, client: URL) =>
   new Promise<Readonly<{ url: string; close: () => Promise<void> }>>((resolve) => {

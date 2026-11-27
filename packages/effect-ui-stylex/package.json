@@ -1,6 +1,6 @@
 {
   "name": "@kutur-kit/effect-ui-stylex",
-  "version": "0.1.0-alpha.4",
+  "version": "0.0.0",
   "description": "StyleX for @effect/ui-kit components: typed styles per part and state, and the CSS each component needs to work.",
   "license": "MIT",
   "repository": {

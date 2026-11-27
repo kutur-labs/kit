@@ -440,16 +440,60 @@ export const audit = async ({
     element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
     element.closest('[disabled], [aria-disabled="true"], [data-disabled]') === null;
 
+  // An input clipped to a pixel that is out of the tab order and hidden from screen readers holds
+  // a form's value and nothing else, as the one @effect/ui-kit adds to a NumberField or an
+  // OTPField: nobody sees it, tabs to it or hears of it, so no rule has anything to check on it.
+  const isFormValue = (element: Element) => {
+    const { width, height } = element.getBoundingClientRect();
+
+    return (
+      element instanceof HTMLInputElement &&
+      width <= 1 &&
+      height <= 1 &&
+      element.tabIndex < 0 &&
+      element.closest('[aria-hidden="true"]') !== null
+    );
+  };
+
   const elements = [
     ...new Set(regions.flatMap((region) => [region, ...region.querySelectorAll("*")])),
-  ].filter((element) => !isExcluded(element) && isLive(element));
+  ].filter((element) => !isExcluded(element) && isLive(element) && !isFormValue(element));
 
-  // A visually hidden input, such as a file drop's, is the label people see.
+  // The positioned box an input larger than a pixel is clipped away over and lies inside, such
+  // as the thumb around the range input of @effect/ui-kit's Slider, which is sized to the thumb
+  // so that a screen reader's cursor frames it.
+  const boxOf = (element: Element) => {
+    const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+
+    if (!(element instanceof HTMLInputElement) || (width <= 1 && height <= 1)) return undefined;
+    const computed = style(element);
+    const box = element.offsetParent;
+
+    if (
+      box === null ||
+      computed.position !== "absolute" ||
+      !/^rect\((0px[, )]+){4}$/.test(computed.getPropertyValue("clip"))
+    ) {
+      return undefined;
+    }
+
+    const outer = box.getBoundingClientRect();
+
+    return left >= outer.left - 1 &&
+      top >= outer.top - 1 &&
+      right <= outer.right + 1 &&
+      bottom <= outer.bottom + 1
+      ? box
+      : undefined;
+  };
+
+  // A visually hidden input is measured as what people see in its place: its label, such as a
+  // file drop's, or the box it is clipped away over.
   const seen = (element: Element) => {
     const { width, height } = element.getBoundingClientRect();
     const label = element instanceof HTMLInputElement ? element.labels?.[0] : undefined;
 
-    return width <= 1 && height <= 1 && label !== undefined ? label : element;
+    return width <= 1 && height <= 1 && label !== undefined ? label : (boxOf(element) ?? element);
   };
 
   const reaches = (element: Element, hit: Element | null) =>
@@ -865,7 +909,11 @@ export const audit = async ({
   const waitsForApp: Array<HTMLElement | SVGElement> = [];
 
   const checkFocus = (element: HTMLElement | SVGElement) => {
-    const family = familyOf(element);
+    // The ring of an input clipped away over its box is clipped away with it: the box must change.
+    const family = familyOf(element).filter(
+      (member) => member !== element || boxOf(element) === undefined,
+    );
+
     const before = looksBefore(family);
 
     if (!focusAsKeyboard(element)) return;
@@ -942,7 +990,18 @@ export const audit = async ({
     return block !== undefined && [...block.childNodes].some(showsText);
   };
 
-  const isTarget = (element: Element) => element.matches(targetSelector) && !isLinkInText(element);
+  // An element clipped to a pixel that takes no keyboard focus is there for screen readers alone,
+  // as the dismiss button @effect/ui-kit adds to a modal popup: no pointer reaches it, and none
+  // has to. A visually hidden input is measured by its label, and a hidden control that takes
+  // focus shows once it has it, so both stay targets.
+  const isForScreenReaders = (element: Element) => {
+    const { width, height } = seen(element).getBoundingClientRect();
+
+    return width <= 1 && height <= 1 && element instanceof HTMLElement && element.tabIndex < 0;
+  };
+
+  const isTarget = (element: Element) =>
+    element.matches(targetSelector) && !isLinkInText(element) && !isForScreenReaders(element);
 
   const isCoarse = isKit && matchMedia("(pointer: coarse)").matches;
 
@@ -1474,8 +1533,21 @@ export const audit = async ({
       : containerOf(parent, peers);
   };
 
+  // What a shape draws besides its paint: its box and its length, which tell a dash from a tick
+  // that is painted like it.
+  const outlineOf = (element: Element) => {
+    if (!(element instanceof SVGGeometryElement)) return "";
+    const { x, y, width, height } = element.getBBox();
+
+    return [x, y, width, height, element.getTotalLength()]
+      .map((value) => value.toFixed(2))
+      .join(",");
+  };
+
   const lookOf = (element: Element) =>
-    [element, ...element.querySelectorAll("*")].map(paintOf).join("/");
+    [element, ...element.querySelectorAll("*")]
+      .map((part) => `${paintOf(part)}${outlineOf(part)}`)
+      .join("/");
 
   const checkState = (element: Element) => {
     const state = stateOf(element);

@@ -1,10 +1,10 @@
-// Writes dist/foldkit-stylex.json for `.oxlintrc.json`, which extends a config by path and resolves
+// Writes dist/effect-ui-stylex.json for `.oxlintrc.json`, which extends a config by path and resolves
 // its plugin specifiers from the directory of the file that declares them.
 import { existsSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import foldkitStylex from "../src/foldkit-stylex.ts";
+import effectUiStylex from "../src/effect-ui-stylex.ts";
 
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 
@@ -35,11 +35,11 @@ const specifierOf = (path: string) => {
 };
 
 const preset = {
-  ...foldkitStylex,
-  jsPlugins: foldkitStylex.jsPlugins.map(({ name, specifier }) => ({
+  ...effectUiStylex,
+  jsPlugins: effectUiStylex.jsPlugins.map(({ name, specifier }) => ({
     name,
     specifier: specifierOf(specifier),
   })),
 };
 
-writeFileSync(join(dist, "foldkit-stylex.json"), `${JSON.stringify(preset, null, 2)}\n`);
+writeFileSync(join(dist, "effect-ui-stylex.json"), `${JSON.stringify(preset, null, 2)}\n`);

@@ -1,170 +1,258 @@
-import { sx } from "@kutur-kit/foldkit-stylex";
-import { Combobox } from "@kutur-kit/foldkit-stylex-theme/combobox";
-import { color, fontSize, space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import type { Demo } from "../demo.ts";
+
+import { UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { sx } from "@kutur-kit/effect-ui-stylex";
+import { Combobox } from "@kutur-kit/effect-ui-stylex-theme/combobox";
+import { color, fontSize, space } from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { Array, Option, Schema } from "effect";
-import { Command, type Update } from "foldkit";
-import { childAttributes, type Html, type HtmlBuilder } from "foldkit/html";
-import { defineMessageUnion } from "foldkit/message";
+import { Schema } from "effect";
 
-import { viewportPadding } from "../anchor.ts";
-import { field } from "../field.ts";
-
-export const summary = "A text field that filters a list of choices as you type.";
-
-// Listed by region, so each region's cities sit together under one heading.
-const City = Schema.Literals(["Gdańsk", "Szczecin", "Poznań", "Warszawa", "Kraków", "Wrocław"]);
-
-type City = typeof City.Type;
-
-const regionOf = (city: City) =>
-  city === "Gdańsk" || city === "Szczecin"
-    ? "North"
-    : city === "Poznań" || city === "Warszawa"
-      ? "Centre"
-      : "South";
-
-const Fair = Schema.Literals(["Comics", "Poetry", "Prints", "Zines"]);
-
-type Fair = typeof Fair.Type;
+import { canvas, example, sections } from "../demo.ts";
 
 const styles = stylex.create({
-  row: { display: "flex", flexWrap: "wrap", alignItems: "start", gap: space.md },
+  // A label over its combobox, and what is chosen under it.
+  field: { display: "grid", justifyItems: "start", gap: space.xs, maxInlineSize: "100%" },
   chosen: { margin: 0, color: color.muted, fontSize: fontSize.sm },
+  // Chips need room beside the input.
+  roomy: { inlineSize: "min(20rem, 100%)" },
 });
 
-const Cities = Combobox.create<City>();
+// Listed by region, so each region's cities stand together under one heading.
+const cities = [
+  { value: "gdansk", label: "Gdańsk", group: "North" },
+  { value: "szczecin", label: "Szczecin", group: "North" },
+  { value: "poznan", label: "Poznań", group: "Centre" },
+  { value: "warszawa", label: "Warszawa", group: "Centre" },
+  { value: "krakow", label: "Kraków", group: "South" },
+  { value: "wroclaw", label: "Wrocław", group: "South" },
+];
 
-const Fairs = Combobox.Multi.create<Fair>();
+// No fair of zines is planned, so that option is disabled.
+const fairs = [
+  { value: "comics", label: "Comics" },
+  { value: "poetry", label: "Poetry" },
+  { value: "prints", label: "Prints" },
+  { value: "zines", label: "Zines", disabled: true },
+];
 
-export const Model = Schema.Struct({
-  cities: Combobox.Model,
-  city: Schema.Option(City),
-  fairs: Combobox.Multi.Model,
-  selectedFairs: Schema.Array(Fair),
+const Field = Schema.Literals(["city", "fairs"]);
+
+type Field = typeof Field.Type;
+
+const ComboboxDemoMessage = UiSchema.TaggedEnum({
+  RequestedOpen: { field: Field },
+  RequestedClose: { field: Field },
+  Picked: { field: Field, values: Schema.Array(Schema.String) },
+  Typed: { field: Field, text: Schema.String },
 });
 
-export type Model = typeof Model.Type;
+type ComboboxDemoMessage = typeof ComboboxDemoMessage.Type;
 
-export const Message = defineMessageUnion({
-  GotCitiesMessage: { message: Combobox.Message },
-  GotFairsMessage: { message: Combobox.Message },
+// One combobox's state: whether its popup shows, what is selected and the input's text.
+const Chosen = Schema.Struct({
+  open: Schema.Boolean,
+  values: Schema.Array(Schema.String),
+  text: Schema.String,
 });
 
-export type Message = typeof Message.Type;
+// The theme's Combobox with a layer over it, made once: wide enough for chips.
+const Roomy = Combobox.restyle({ inputGroup: styles.roomy });
 
-export const init = (): Update.Return<Model, Message> => ({
-  model: {
-    cities: Combobox.init({ id: "city", isAnimated: true }),
-    city: Option.none(),
-    fairs: Combobox.Multi.init({ id: "fairs", isAnimated: true }),
-    selectedFairs: [],
-  },
-});
+type Options = Readonly<{
+  /** The combobox's key: unique on the page. */
+  name: string;
+  label: string;
+  placeholder: string;
+  items: ReadonlyArray<Readonly<{ value: string; label: string; group?: string }>>;
+  /** Several values, shown as chips before the input. */
+  multiple?: boolean;
+  disabled?: boolean;
+  chosen: typeof Chosen.Type;
+  /** The page's field the combobox reports to; none for one that takes no input. */
+  field?: Field;
+}>;
 
-// ClearedSelection fires only for nullable comboboxes, which these are not.
-const selectedOf = <Item extends string>(outMessage: Combobox.OutMessage<Item> | undefined) =>
-  outMessage?._tag === "Selected" ? Option.some(outMessage.value) : Option.none();
-
-const toggled = (fairs: ReadonlyArray<Fair>, fair: Fair) =>
-  fairs.includes(fair) ? fairs.filter((current) => current !== fair) : [...fairs, fair];
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    GotCitiesMessage: ({ message }) => {
-      const next = Cities.update(model.cities, message);
-
-      return {
-        model: {
-          ...model,
-          cities: next.model,
-          city: Option.orElse(selectedOf(next.outMessage), () => model.city),
-        },
-        commands: Command.mapMessages(next.commands, (message) =>
-          Message.GotCitiesMessage({ message }),
-        ),
-      };
+// A labelled combobox with a clear button and a trigger, its options under their groups'
+// headings when they have groups.
+const combobox = (
+  h: Html.H<ComboboxDemoMessage>,
+  { name, label, placeholder, items, multiple = false, disabled = false, chosen, field }: Options,
+) =>
+  (multiple ? Roomy : Combobox)(h, {
+    key: name,
+    props: {
+      open: chosen.open,
+      value: multiple ? chosen.values : (chosen.values[0] ?? null),
+      inputValue: chosen.text,
+      items,
+      multiple,
+      disabled,
+      sideOffset: 4,
     },
-    GotFairsMessage: ({ message }) => {
-      const next = Fairs.update(model.fairs, message);
+    onEmit: {
+      RequestedOpen: () => field && ComboboxDemoMessage.RequestedOpen({ field }),
+      RequestedClose: () => field && ComboboxDemoMessage.RequestedClose({ field }),
+      Picked: ({ value }) =>
+        field &&
+        ComboboxDemoMessage.Picked({ field, values: value === null ? [] : [value].flat() }),
+      RequestedInputValue: ({ inputValue }) =>
+        field && ComboboxDemoMessage.Typed({ field, text: inputValue }),
+      Highlighted: () => undefined,
+      Settled: () => undefined,
+    },
+    view: (parts) => {
+      // Keyed, as the chips before it are: the input then stays the same element, and keeps its
+      // focus, as chips come and go.
+      const input = parts.input(h.input.key("input").attr("placeholder", placeholder));
 
-      return {
-        model: {
-          ...model,
-          fairs: next.model,
-          selectedFairs: Option.match(selectedOf(next.outMessage), {
-            onNone: () => model.selectedFairs,
-            onSome: (fair) => toggled(model.selectedFairs, fair),
-          }),
-        },
-        commands: Command.mapMessages(next.commands, (message) =>
-          Message.GotFairsMessage({ message }),
+      const option = ({ label, value }: Readonly<{ value: string; label: string }>) =>
+        parts
+          .item({ element: h.div, value })
+          .children(
+            label,
+            parts.itemIndicator({ element: h.span, value })?.children(Combobox.tick(h)),
+          );
+
+      return h.div.class(sx(styles.field)).children(
+        parts.label(h.div).children(label),
+        parts.inputGroup(h.div).children(
+          multiple
+            ? parts.chips(h.div).children(
+                parts.selectedItems.map(({ label, value }) =>
+                  parts
+                    .chip({ element: h.div.key(value), value })
+                    .children(
+                      label,
+                      parts
+                        .chipRemove({ element: h.button, value })
+                        .attr("aria-label", `Remove ${label}`)
+                        .children(Combobox.cross(h)),
+                    ),
+                ),
+                input,
+              )
+            : input,
+          parts
+            .clear({ element: h.button })
+            ?.attr("aria-label", `Clear ${label.toLowerCase()}`)
+            .children(Combobox.cross(h)),
+          parts
+            .trigger(h.button.attr("aria-label", `Show ${label.toLowerCase()}`))
+            .children(parts.icon(h.span).children(Combobox.chevron(h))),
         ),
-      };
+        parts.positioner(h.div).children(
+          parts.popup(h.div).children(
+            parts.empty(h.div).children("Nothing matches."),
+            parts.list(h.div).children(
+              parts.groups.flatMap(({ key, items }, index) =>
+                key === undefined
+                  ? items.map(option)
+                  : [
+                      // A listbox holds options and groups of them alone, so the line between two
+                      // groups is drawn for the eye only. The attributes are set after the part,
+                      // which writes `role="separator"` and its orientation.
+                      index > 0 &&
+                        parts
+                          .separator(h.div)
+                          .attrs({ role: "presentation", "aria-orientation": undefined }),
+                      parts
+                        .group({ element: h.div, group: key })
+                        .children(
+                          parts.groupLabel({ element: h.div, group: key }).children(key),
+                          items.map(option),
+                        ),
+                    ],
+              ),
+            ),
+          ),
+        ),
+      );
     },
   });
 
-// The items whose name contains what the user typed, in their order.
-const matching = <Item extends string>(items: ReadonlyArray<Item>, typed: string) =>
-  items.filter((item) => item.toLowerCase().includes(typed.trim().toLowerCase()));
+const labelOf = (items: ReadonlyArray<Readonly<{ value: string; label: string }>>, value: string) =>
+  items.find((item) => item.value === value)?.label ?? value;
 
-const itemToConfig = (value: string, state: Readonly<{ isSelected: boolean }>) => ({
-  content: Combobox.itemContent(value, state),
+const ComboboxDemo = Html.component({
+  name: "ComboboxDemo",
+  model: Schema.Struct({ city: Chosen, fairs: Chosen }),
+  message: ComboboxDemoMessage,
+}).make({
+  init: () => ({
+    city: { open: false, values: [], text: "" },
+    fairs: { open: false, values: ["poetry"], text: "" },
+  }),
+  update: {
+    RequestedOpen: ($, { field }) => $.evolve({ [field]: { ...$.model[field], open: true } }),
+    RequestedClose: ($, { field }) => $.evolve({ [field]: { ...$.model[field], open: false } }),
+    Picked: ($, { field, values }) => $.evolve({ [field]: { ...$.model[field], values } }),
+    Typed: ($, { field, text }) => $.evolve({ [field]: { ...$.model[field], text } }),
+  },
+  view: (h, model) =>
+    sections(h).children(
+      canvas(h, "demo").children(
+        h.div.class(sx(styles.field)).children(
+          combobox(h, {
+            name: "city",
+            label: "City",
+            placeholder: "Search cities",
+            items: cities,
+            chosen: model.city,
+            field: "city",
+          }),
+          h.p
+            .class(sx(styles.chosen))
+            .children(
+              model.city.values[0] === undefined
+                ? "No city chosen"
+                : `Chosen: ${labelOf(cities, model.city.values[0])}`,
+            ),
+        ),
+      ),
+      example(
+        h,
+        {
+          heading: "Several values",
+          caption:
+            "With multiple, each value is a chip before the input, which Backspace removes from the end. A layer on the input group gives the chips room.",
+          code: "Combobox.restyle({ inputGroup: styles.roomy })",
+        },
+        canvas(h, "several").children(
+          combobox(h, {
+            name: "fairs",
+            label: "Fairs",
+            placeholder: "Search fairs",
+            items: fairs,
+            multiple: true,
+            chosen: model.fairs,
+            field: "fairs",
+          }),
+        ),
+      ),
+      example(
+        h,
+        {
+          heading: "Disabled",
+          caption: "Dimmed, out of the tab order, and neither a press nor a key opens it.",
+          code: "Combobox(h, { props: { open, value, inputValue, items, disabled: true }, onEmit, view })",
+        },
+        canvas(h, "disabled").children(
+          combobox(h, {
+            name: "closed",
+            label: "City, set by your plan",
+            placeholder: "Search cities",
+            items: cities,
+            disabled: true,
+            chosen: { open: false, values: ["poznan"], text: "Poznań" },
+          }),
+        ),
+      ),
+    ),
 });
 
-export const view = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [sx(styles.row)],
-    [
-      field(h, { controlId: Combobox.inputId(model.cities.id), text: "City" }, [
-        h.submodel({
-          slotId: "city",
-          model: model.cities,
-          view: Cities.view,
-          viewInputs: {
-            items: matching(City.literals, model.cities.inputValue),
-            maybeSelectedValue: model.city,
-            restingInputValue: Option.getOrElse(model.city, () => ""),
-            itemToValue: (city) => city,
-            itemToDisplayText: (city) => city,
-            itemGroupKey: regionOf,
-            groupToHeading: (region) => ({ content: h.span([], [region]) }),
-            anchor: { gap: 4, padding: viewportPadding },
-            buttonContent: Combobox.buttonContent(model.cities),
-            // @foldkit/ui leaves the toggle, which shows only a chevron, without a name; as in
-            // WAI-ARIA's combobox pattern, it is named after its list.
-            buttonAttributes: childAttributes([h.AriaLabel("Cities")]),
-            itemToConfig,
-          },
-          toParentMessage: (message) => Message.GotCitiesMessage({ message }),
-        }),
-      ]),
-      field(h, { controlId: Combobox.inputId(model.fairs.id), text: "Fairs" }, [
-        h.submodel({
-          slotId: "fairs",
-          model: model.fairs,
-          view: Fairs.view,
-          viewInputs: {
-            items: matching(Fair.literals, model.fairs.inputValue),
-            selectedValues: model.selectedFairs,
-            restingInputValue: "",
-            itemToValue: (fair) => fair,
-            itemToDisplayText: (fair) => fair,
-            anchor: { gap: 4, padding: viewportPadding },
-            buttonContent: Combobox.buttonContent(model.fairs),
-            buttonAttributes: childAttributes([h.AriaLabel("Fairs")]),
-            itemToConfig,
-          },
-          toParentMessage: (message) => Message.GotFairsMessage({ message }),
-        }),
-        h.p(
-          [sx(styles.chosen)],
-          [
-            Array.isReadonlyArrayNonEmpty(model.selectedFairs)
-              ? model.selectedFairs.join(", ")
-              : "No fairs chosen",
-          ],
-        ),
-      ]),
-    ],
-  );
+export const demo: Demo = {
+  group: "Forms",
+  summary: "A text field that filters a list of choices as you type.",
+  page: (h) => ComboboxDemo(h, {}),
+};

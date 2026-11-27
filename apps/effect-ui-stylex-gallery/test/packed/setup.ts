@@ -1,55 +1,86 @@
 // Packs the core and the theme as they would publish, and installs them with their peers into an
-// app outside the workspace: exact versions from kit's catalogs, strict peers, the pnpm store
-// first. The test files then build, serve and test that app.
+// app outside the workspace: exact versions from kit's catalogs, Effect UI from the snapshot URLs
+// kit pins, strict peers, the pnpm store first. The test files then build, serve and test that app.
 import type { TestProject } from "vitest/node";
 
-import { cp, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { type Catalog, readCatalogs } from "../catalogs.ts";
-import { succeed } from "./run.ts";
+import { Schema } from "effect";
+
+import { succeed } from "../run.ts";
 
 declare module "vitest" {
   export interface ProvidedContext {
-    /** The installed app: a copy of consumer/, demos linked in, in a temporary directory. */
+    /** The installed app: a copy of consumer/, the READMEs' examples linked in, in a temporary directory. */
     consumer: string;
   }
 }
 
 const kit = fileURLToPath(new URL("../../../../", import.meta.url));
 
-const pinned = (catalog: typeof Catalog.Type, names: ReadonlyArray<string>) =>
+const Versions = Schema.Record(Schema.String, Schema.String);
+
+type Versions = typeof Versions.Type;
+
+const Catalogs = Schema.fromJsonString(
+  Schema.Struct({ runtime: Versions, tooling: Versions, testing: Versions }),
+);
+
+// A setting of kit's workspace, as pnpm reads it.
+const setting = (name: string) =>
+  execFileSync("pnpm", ["config", "get", name, "--json"], { cwd: kit, encoding: "utf8" });
+
+const pinned = (from: Versions, names: ReadonlyArray<string>, source: string) =>
   Object.fromEntries(
     names.map((name) => {
-      const version = catalog[name];
+      const version = from[name];
 
-      if (version === undefined) throw new Error(`Kit's catalogs pin no version of ${name}.`);
+      if (version === undefined) throw new Error(`Kit's ${source} pin no version of ${name}.`);
 
       return [name, version];
     }),
   );
 
+const Manifest = Schema.fromJsonString(Schema.Struct({ packageManager: Schema.String }));
+
+// Packs one package and returns the tarball. pnpm pack runs the package's build, applies
+// publishConfig and turns workspace and catalog ranges into versions.
+const pack = async (name: string, tarballs: string) => {
+  const output = await succeed(
+    "pnpm",
+    ["pack", "--pack-destination", tarballs, "--json"],
+    join(kit, "packages", name),
+  );
+
+  // The build's own output comes before the JSON, which pnpm prints last and indents.
+  const { filename } = Schema.decodeSync(
+    Schema.fromJsonString(Schema.Struct({ filename: Schema.String })),
+  )(output.slice(output.search(/^\{$/m)));
+
+  return filename;
+};
+
 export default async function setup(project: TestProject) {
-  const root = await mkdtemp(join(tmpdir(), "foldkit-stylex-packed-"));
+  const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-packed-"));
   const tarballs = join(root, "tarballs");
   const consumer = join(root, "consumer");
+  const core = await pack("effect-ui-stylex", tarballs);
+  const theme = await pack("effect-ui-stylex-theme", tarballs);
+  const catalogs = Schema.decodeSync(Catalogs)(setting("catalogs"));
 
-  // pnpm pack applies publishConfig and turns workspace and catalog ranges into versions.
-  for (const name of ["foldkit-stylex", "foldkit-stylex-theme"]) {
-    await succeed("pnpm", ["pack", "--pack-destination", tarballs], join(kit, "packages", name));
-  }
+  // Every Effect UI snapshot is version 0.0.0, so the app installs both from the URLs that name
+  // the commit, as the packages' READMEs tell it to.
+  const snapshots = pinned(
+    Schema.decodeSync(Schema.fromJsonString(Versions))(setting("overrides")),
+    ["@effect/ui", "@effect/ui-kit"],
+    "overrides",
+  );
 
-  const [core, theme] = (await readdir(tarballs)).sort().map((file) => join(tarballs, file));
-
-  if (core === undefined || theme === undefined) {
-    throw new Error(`pnpm pack wrote no tarballs to ${tarballs}.`);
-  }
-
-  const catalogs = readCatalogs();
-
-  // The links under src/ become copies of the files they point at, such as the gallery's demos.
+  // The links under src/ become copies of the files they point at: the READMEs' examples.
   await cp(new URL("../../consumer/", import.meta.url), consumer, {
     recursive: true,
     dereference: true,
@@ -60,52 +91,31 @@ export default async function setup(project: TestProject) {
       name: "consumer",
       private: true,
       type: "module",
+      // The pnpm kit installs with, whatever version is on the PATH outside the workspace.
+      packageManager: Schema.decodeSync(Manifest)(await readFile(join(kit, "package.json"), "utf8"))
+        .packageManager,
       dependencies: {
-        ...pinned(catalogs.runtime, [
-          "@effect/platform-browser",
-          "@foldkit/ui",
-          "@stylexjs/stylex",
-          "effect",
-          "foldkit",
-        ]),
-        "@kutur-kit/foldkit-stylex": `file:${core}`,
-        "@kutur-kit/foldkit-stylex-theme": `file:${theme}`,
+        ...snapshots,
+        ...pinned(catalogs.runtime, ["@stylexjs/stylex", "effect"], "catalogs"),
+        "@kutur-kit/effect-ui-stylex": `file:${core}`,
+        "@kutur-kit/effect-ui-stylex-theme": `file:${theme}`,
       },
       devDependencies: {
-        ...pinned(catalogs.tooling, [
-          "@foldkit/vite-plugin",
-          "@stylexjs/unplugin",
-          "tsrs",
-          "unplugin",
-          "vite",
-        ]),
-        ...pinned(catalogs.testing, [
-          "@vitest/browser-playwright",
-          "happy-dom",
-          "playwright",
-          "vitest",
-        ]),
+        ...pinned(catalogs.tooling, ["@stylexjs/unplugin", "tsrs", "unplugin", "vite"], "catalogs"),
+        ...pinned(
+          catalogs.testing,
+          ["@effect/vitest", "@vitest/browser-playwright", "playwright", "vitest"],
+          "catalogs",
+        ),
       },
     }),
   );
-  // An app's own settings: no peer installed for it, and a missing or mismatched peer fails. As
-  // in kit's workspace, redis is ignored: @foldkit/vite-plugin's @effect/platform-node requires it
-  // for its NodeRedis module alone. @foldkit/vite-plugin takes any 4.1 patch of the two
-  // @effect/platform-node packages, and each patch requires effect at that patch or later. Effect
-  // releases its packages together, so the app holds them at the effect it installs.
-  const { effect } = pinned(catalogs.runtime, ["effect"]);
-
+  // An app's own settings: no peer installed for it, and a missing or mismatched peer fails.
   await writeFile(
     join(consumer, "pnpm-workspace.yaml"),
     [
       "autoInstallPeers: false",
       "strictPeerDependencies: true",
-      "peerDependencyRules:",
-      "  ignoreMissing:",
-      "    - redis",
-      "overrides:",
-      `  "@effect/platform-node": ${effect}`,
-      `  "@effect/platform-node-shared": ${effect}`,
       "allowBuilds:",
       "  esbuild: true",
       "",

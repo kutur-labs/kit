@@ -1,6 +1,6 @@
 import antiSlop from "@kutur-kit/oxc/anti-slop";
 import effect from "@kutur-kit/oxc/effect";
-import foldkitStylex from "@kutur-kit/oxc/foldkit-stylex";
+import effectUiStylex from "@kutur-kit/oxc/effect-ui-stylex";
 import { defineConfig } from "oxlint";
 
 const examples = {
@@ -8,22 +8,15 @@ const examples = {
   message: "Do not import examples. Import library code or test fixtures instead.",
 };
 
-// Foldkit's tripwire, which the theme's override below still takes its restricted names from. The
-// theme's port to Effect UI replaces both.
-const buildsNoElements =
-  "@kutur-kit/foldkit-stylex builds no elements, so its dist needs no Foldkit branding. Building one needs brandDistDirectory from @foldkit/vite-plugin after tsrs and a packed check of view identity; do that work, then delete this tripwire.";
-
-// The foldkit root re-exports foldkit/html as Html, inertHtml included.
-const foldkitHtml = { name: "foldkit", importNames: ["Html"], message: buildsNoElements };
-
-// The HtmlBuilder a view gets, which Foldkit's views and this package's wrappers name `h`. A wrapper
-// only passes it on to @foldkit/ui's view.
-const htmlBuilder = { object: "h", message: buildsNoElements };
-
-// The theme's helpers take no `h`: inertHtml binds no handlers, so an app calls them anywhere in its
-// view. One module draws every mark, so they share one size, stroke and motion.
-const marksOnly =
-  "Draw the theme's marks in src/internal/marks.ts with inertHtml and call them from the namespace's helpers. Helpers take no h, and the marks share one size, stroke and motion.";
+// @effect/ui-kit's entry holds every component, and each component's own module holds the same
+// exports. Vite dev serves the theme unbundled, so a themed module that imported the entry would
+// load them all.
+const componentModule = {
+  name: "@effect/ui-kit",
+  allowTypeImports: true,
+  message:
+    "Import the component from its own module, such as @effect/ui-kit/Button. The entry holds every component, and a themed module loads only the one it styles.",
+};
 
 // @kutur-kit/effect-ui-stylex calls the components the app passes in and the methods of the
 // builders the app made, so it needs none of Effect UI at runtime.
@@ -91,6 +84,15 @@ export default defineConfig({
       rules: { "effecttsgo/experimental-api-usage": "off" },
     },
     {
+      // The app test:packed installs outside the workspace compiles under a plain app's tsconfig,
+      // with no Effect plugin in it to permit Effect UI's experimental API or @effect/vitest.
+      files: ["apps/effect-ui-stylex-gallery/consumer/**"],
+      rules: {
+        "effecttsgo/experimental-api-usage": "off",
+        "effecttsgo/unstable-api-usage": "off",
+      },
+    },
+    {
       // The files that may define styles: the core's functional CSS and compile guard.
       files: [
         "packages/effect-ui-stylex/src/internal/functional-styles.ts",
@@ -99,45 +101,33 @@ export default defineConfig({
       rules: { "no-restricted-properties": "off" },
     },
     {
-      // The theme imports @foldkit/ui's values to theme them: a peer, so it shares the app's copy.
-      // Its build brands dist with Foldkit's view identity, so it may build elements.
-      files: ["packages/foldkit-stylex-theme/src/**"],
+      // The theme imports @effect/ui-kit's components to style them: a peer, so it shares the
+      // app's copy. An override's options replace the root's, so this restates the examples
+      // pattern.
+      files: ["packages/effect-ui-stylex-theme/src/**"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [examples],
-            paths: [
-              { name: "foldkit/html", importNames: ["inertHtml"], message: marksOnly },
-              { ...foldkitHtml, message: marksOnly },
-            ],
-          },
-        ],
-        "no-restricted-properties": ["error", { ...htmlBuilder, message: marksOnly }],
+        "no-restricted-imports": ["error", { patterns: [examples], paths: [componentModule] }],
       },
     },
     {
-      files: ["packages/foldkit-stylex-theme/src/internal/marks.ts"],
-      rules: { "no-restricted-imports": ["error", { patterns: [examples] }] },
-    },
-    {
-      // The gallery, the looks and the core README's example use @kutur-kit/foldkit-stylex as an app
-      // does, so they follow the preset an app extends. An override cannot extend, so it takes the
-      // preset's plugins and rules.
+      // The gallery, the looks and both READMEs' examples use @kutur-kit/effect-ui-stylex as an
+      // app does, so they follow the preset an app extends. An override cannot extend, so it takes
+      // the preset's plugins and rules.
       files: [
-        "apps/foldkit-stylex-gallery/src/**",
-        "packages/foldkit-stylex-theme/src/**",
-        "packages/foldkit-stylex/test/app/checkbox.ts",
+        "apps/effect-ui-stylex-gallery/src/**",
+        "packages/effect-ui-stylex-theme/src/**",
+        "packages/effect-ui-stylex-theme/test/app/*.ts",
+        "packages/effect-ui-stylex/test/app/*.ts",
       ],
-      jsPlugins: foldkitStylex.jsPlugins,
-      rules: foldkitStylex.rules,
+      jsPlugins: effectUiStylex.jsPlugins,
+      rules: effectUiStylex.rules,
     },
     {
       // Playwright sends the exported functions of the testing modules to a page as source, where
       // neither their imports nor the module's other bindings exist.
       files: [
         "packages/effect-ui-stylex/src/testing.ts",
-        "packages/foldkit-stylex-theme/src/testing.ts",
+        "packages/effect-ui-stylex-theme/src/testing.ts",
       ],
       rules: {
         "no-restricted-imports": [

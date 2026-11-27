@@ -1,10 +1,10 @@
-// What every browser test shares: the gallery's pages, a browser connection per file, the
-// toolkit's checks with axe-core beside them and measurements taken from computed styles. A
-// component's own checks go in test/browser/<slug>.test.ts.
+// What every test of the production build shares: the gallery's pages, a browser connection per
+// file, the core's checks with axe-core beside them and reads of computed styles. A component's
+// own checks go in test/browser/<slug>.test.ts.
 import { readdirSync } from "node:fs";
 
 import AxeBuilder from "@axe-core/playwright";
-import { hairline } from "@kutur-kit/foldkit-stylex-theme/testing";
+import { hairline } from "@kutur-kit/effect-ui-stylex-theme/testing";
 import {
   audit,
   recordMotion,
@@ -12,15 +12,15 @@ import {
   type AuditOptions,
   type Finding,
   type Variation,
-} from "@kutur-kit/foldkit-stylex/testing";
-import { chromium, type Browser, type Locator, type Page } from "playwright";
+} from "@kutur-kit/effect-ui-stylex/testing";
+import { chromium, type Browser, type ConsoleMessage, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, inject } from "vitest";
 
-/** One of the toolkit's variations, by name. */
+/** One of the core's variations, by name. */
 export const variationNamed = (name: (typeof variations)[number]["name"]): Variation => {
   const found = variations.find((candidate) => candidate.name === name);
 
-  if (found === undefined) throw new Error(`The toolkit has no variation named ${name}.`);
+  if (found === undefined) throw new Error(`The core has no variation named ${name}.`);
 
   return found;
 };
@@ -28,23 +28,47 @@ export const variationNamed = (name: (typeof variations)[number]["name"]): Varia
 /** The light and dark variations, in which each component's own checks run. */
 export const schemes = [variationNamed("light"), variationNamed("dark")];
 
-/** One page per demo, as src/pages.ts discovers them. */
+/**
+ * One page per demo file. test/demos.test.ts holds the files to the registry in
+ * src/demos/index.ts, which this process cannot import: nothing here compiles StyleX.
+ */
 export const slugs = readdirSync(new URL("../../src/demos/", import.meta.url))
-  .filter((file) => file.endsWith(".ts"))
+  .filter((file) => file.endsWith(".ts") && file !== "index.ts")
   .map((file) => file.slice(0, -".ts".length))
   .sort();
+
+/**
+ * Whether a console message reports a problem: an error or a warning, or a line Effect's logger
+ * wrote at one of those levels. Effect UI logs a view, an update or a mount that failed that way,
+ * with `console.log`, and draws nothing of the component.
+ */
+export const isProblem = (message: ConsoleMessage) =>
+  message.type() === "error" ||
+  message.type() === "warning" ||
+  /^\[[\d:.]+\] (?:WARN|ERROR|FATAL) /.test(message.text());
 
 /** A page of the gallery, hydrated, with what it logged. */
 export type GalleryPage = Readonly<{
   page: Page;
-  /** Console errors and uncaught exceptions since the page started loading. */
+  /**
+   * Console errors and warnings, what Effect logged as one, and uncaught exceptions, since the
+   * page started loading.
+   */
   errors: ReadonlyArray<string>;
+}>;
+
+/** What `open` may change about how a page loads. */
+export type OpenOptions = Readonly<{
+  /** The status the server must answer with. 200 unless given. */
+  status?: number;
+  /** Rewrites the server's document before the browser reads it. */
+  rewrite?: (html: string) => string;
 }>;
 
 /**
  * Connects this test file to the browser that global-setup.ts starts. `open` loads a path in a
- * fresh context built from a variation, with no state shared with another test, and records
- * motion from the start for `findings`.
+ * fresh context built from a variation, with no state shared with another test, records motion
+ * from the start for `findings`, and resolves once the app has hydrated.
  */
 export const useGallery = () => {
   let browser: Browser | undefined;
@@ -60,6 +84,7 @@ export const useGallery = () => {
   const open = async (
     path: string,
     { name: _name, ...contextOptions }: Variation,
+    { status = 200, rewrite }: OpenOptions = {},
   ): Promise<GalleryPage> => {
     if (browser === undefined) throw new Error("Call open inside a test, after beforeAll ran.");
 
@@ -67,14 +92,28 @@ export const useGallery = () => {
     const page = await context.newPage();
     const errors: Array<string> = [];
     page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
+      if (isProblem(message)) errors.push(message.text());
     });
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript(recordHydration);
     await page.addInitScript(recordMotion);
-    const response = await page.goto(new URL(path, inject("galleryUrl")).href);
 
-    if (response?.status() !== 200) throw new Error(`${path} answered ${response?.status()}.`);
+    const url = new URL(path, inject("galleryUrl")).href;
+
+    if (rewrite !== undefined) {
+      await page.route(url, async (route) => {
+        const response = await route.fetch();
+
+        await route.fulfill({ response, body: rewrite(await response.text()) });
+      });
+    }
+
+    const response = await page.goto(url);
+
+    if (response?.status() !== status) {
+      throw new Error(`${path} answered ${response?.status()}, not ${status}.`);
+    }
+
     await page.waitForFunction(isHydrated);
 
     return { page, errors };
@@ -84,7 +123,7 @@ export const useGallery = () => {
 };
 
 /**
- * What the toolkit's `audit` and then axe-core find under `root`, once animations settle: control
+ * What the core's `audit` and then axe-core find under `root`, once animations settle: control
  * edges, keyboard focus, targets, reflow, clipped text, motion and forced-color states, then text
  * contrast, names, roles and ARIA. axe's findings carry its rule id after `axe:`. The theme's
  * fields rest at a hairline on a fill, which `hairline` tells the edge rule.
@@ -112,13 +151,13 @@ export const findings = async (
   ];
 };
 
-/** How the client's first render treated the server's HTML, recorded as hydration finished. */
+/** How hydration treated the server's HTML, recorded as the app marked itself hydrated. */
 export type Hydration = Readonly<{
-  /** The server's elements that Foldkit threw away, each the top of a detached subtree. */
+  /** The server's elements that left the page, each the top of a detached subtree. */
   discarded: ReadonlyArray<string>;
-  /** Elements of the client's first render that the server did not send. */
+  /** Elements in the app's root that the server did not send. */
   created: ReadonlyArray<string>;
-  /** Each attribute, class list or inline style that Foldkit changed on a server element it kept. */
+  /** Each attribute, class list or inline style that changed on a server element that stayed. */
   patched: ReadonlyArray<string>;
 }>;
 
@@ -128,20 +167,19 @@ declare global {
   }
 }
 
-// Runs before the page's scripts. Every element present when parsing ends came from the server's
-// HTML: the client entry is a module script, which runs only after that. Foldkit removes the root's
-// data-foldkit-app just before it hydrates, in the same task, and renders later updates in animation
-// frames. The observer runs once that task is done, so it sees the DOM as hydration left it, before
-// an update such as a VirtualList's first measurement changes it.
-const recordHydration = () => {
+/**
+ * Records in `window.hydration` what hydration changes in the server's HTML; pass it to
+ * `page.addInitScript`, so it runs before the page's scripts. Every element present when parsing
+ * ends came from the server's HTML: the client entry is a module script, which runs only after
+ * that. src/entry.ts sets data-hydrated on the root once every instance has adopted the server's
+ * nodes, and the observer runs right after that task, so it sees the page as hydration left it.
+ */
+export const recordHydration = () => {
   // What an element shows: its attributes, with class and style read through the DOM, so that
-  // classes in another order or a style spelled another way compare equal. Foldkit removes its
-  // data-foldkit-* markers from every element it adopts.
+  // classes in another order or a style spelled another way compare equal.
   const shownBy = (element: Element) =>
     new Map([
-      ...Array.from(element.attributes).flatMap(({ name, value }) =>
-        name.startsWith("data-foldkit-") ? [] : [[name, value] as const],
-      ),
+      ...Array.from(element.attributes, ({ name, value }) => [name, value] as const),
       ["class", [...element.classList].sort().join(" ")],
       [
         "style",
@@ -156,11 +194,11 @@ const recordHydration = () => {
   document.addEventListener("readystatechange", () => {
     if (document.readyState !== "interactive") return;
 
-    const root = document.querySelector("[data-foldkit-app]");
+    const root = document.querySelector("#root");
 
     if (root === null) return;
 
-    const sent = [root, ...root.querySelectorAll("*")];
+    const sent = [...root.querySelectorAll("*")];
     const isSent = new Set(sent);
     const shown = new Map(sent.map((element) => [element, shownBy(element)]));
 
@@ -189,18 +227,19 @@ const recordHydration = () => {
         created: listed([...root.querySelectorAll("*")], (element) => !isSent.has(element)),
         patched: [...shown].filter(([element]) => element.isConnected).flatMap(changes),
       };
-    }).observe(root, { attributeFilter: ["data-foldkit-app"] });
+    }).observe(root, { attributeFilter: ["data-hydrated"] });
   });
 };
 
-const isHydrated = () => window.hydration !== undefined;
+/** Whether `recordHydration` has seen the app mark itself hydrated; for `page.waitForFunction`. */
+export const isHydrated = () => window.hydration !== undefined;
 
 /**
  * What hydration changed in the server's HTML. Where the server's elements and the client's first
- * render disagree, Foldkit rebuilds the nearest parent's children, or the whole root, losing focus
- * and state, and appends what the server left out. Where only their attributes disagree, such as
- * a class, it keeps the element and patches them, after the page first painted the server's.
- * What later updates change is not listed.
+ * render disagree, Effect UI keeps the nodes before and builds the rest fresh, losing focus and
+ * what the user typed, and says nothing. Where only their attributes disagree, such as a class, it
+ * keeps the element and patches them, after the page first painted the server's. What later
+ * updates change is not listed.
  */
 export const hydration = (page: Page) => page.evaluate(() => window.hydration);
 
@@ -212,38 +251,28 @@ export const duplicateIds = (page: Page) =>
     return ids.filter((id, index) => ids.indexOf(id) !== index);
   });
 
-/**
- * Clicks a trigger and resolves with the panel it opens once the panel is in place: mounted, done
- * with @foldkit/ui's enter animation, and done fading in. The theme fades panels under reduced
- * motion too, and @foldkit/ui can clear `data-transition` while the fade still runs.
- */
-export const openPanel = async (trigger: Locator, panel: Locator) => {
-  await trigger.click();
-  await panel.and(panel.page().locator(":not([data-transition])")).waitFor();
-  await settled(panel);
-
-  return panel;
-};
-
 /** Resolves once the transitions and animations running on the element a locator finds end. */
 export const settled = (locator: Locator) =>
   locator.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map(({ finished }) => finished));
   });
 
-/** Opens a Listbox or Combobox by its id, such as the header's `scheme`, with its button. */
-export const openList = (page: Page, id: string) =>
-  openPanel(page.locator(`#${id}-button`), page.locator(`#foldkit-portal-root #${id}-items`));
+/**
+ * The popup of the open dialog. @effect/ui-kit gives a dialog's popup an id of its own, which ends
+ * in `-popup`, and draws a closed dialog's portal not at all, so a page has one at most.
+ */
+export const dialogPopup = (page: Page) => page.locator('dialog [id$="-popup"]');
 
 /**
- * Chooses a value in a single-select Listbox or Combobox by its id, as a user does, and resolves
- * once its list has left, so that nothing the list covered stays under its backdrop.
+ * Clicks a trigger and resolves with the popup it opens once the popup is in place: in the page,
+ * past the first frame @effect/ui-kit marks with `data-starting-style`, and done fading in.
  */
-export const pick = async (page: Page, id: string, value: string) => {
-  const items = await openList(page, id);
+export const openPopup = async (trigger: Locator, popup: Locator) => {
+  await trigger.click();
+  await popup.and(popup.page().locator(":not([data-starting-style])")).waitFor();
+  await settled(popup);
 
-  await items.getByRole("option", { name: value, exact: true }).click();
-  await items.waitFor({ state: "detached" });
+  return popup;
 };
 
 /**
@@ -294,22 +323,6 @@ export const contrast = (
   const [lighter = 0, darker = 0] = [luminance(first), luminance(second)].sort((a, b) => b - a);
 
   return (lighter + 0.05) / (darker + 0.05);
-};
-
-/**
- * The contrast of a field's edge against the canvas behind it. The theme rests a field at a
- * hairline, which the audit's `hairline` option allows only because a hover turns the edge to 3:1
- * (WCAG 1.4.11).
- */
-export const edgeContrast = async (field: Locator) => {
-  const page = field.page();
-
-  const [edge, canvas] = await Promise.all([
-    computed(field, "border-top-color").then((color) => rgba(page, color)),
-    computed(page.locator("#demo"), "background-color").then((color) => rgba(page, color)),
-  ]);
-
-  return contrast(edge, canvas);
 };
 
 /** One computed style property of the element a locator finds. */

@@ -5,13 +5,13 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite dev",
+    "preview": "vite preview",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
     "test:packed": "vitest run --config vitest.packed.config.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@effect/platform-browser": "catalog:runtime",
     "@effect/ui": "catalog:runtime",
     "@effect/ui-kit": "catalog:runtime",
     "@fontsource-variable/inter": "catalog:runtime",
@@ -23,6 +23,7 @@
   "devDependencies": {
     "@axe-core/playwright": "catalog:testing",
     "@effect/tsgo": "catalog:tooling",
+    "@effect/vitest": "catalog:testing",
     "@kutur-kit/tsconfig": "workspace:*",
     "@stylexjs/unplugin": "catalog:tooling",
     "@types/node": "catalog:tooling",

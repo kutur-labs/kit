@@ -1,10 +1,14 @@
 // Runs in Chromium: tokenContrast reads the theme's compiled CSS and measures colors as the browser
-// computes them. Loading tokens.stylex.ts inserts the tokens' :root rule.
+// computes them. Loading tokens.stylex.ts inserts the tokens' :root rule. Forced colors replace
+// the tokens' colors with the system's, which are the user's to choose, so those variations skip
+// the file.
 import * as stylex from "@stylexjs/stylex";
 import { afterEach, assert, describe, expect, it } from "vitest";
 
 import { tokenContrast } from "../../src/testing.ts";
 import { color } from "../../src/tokens.stylex.ts";
+import { presets } from "../app/presets.ts";
+import { media } from "./page.ts";
 
 const inverse = "light-dark(#18181b, #ffffff)";
 
@@ -39,33 +43,37 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("tokenContrast", () => {
+describe.runIf(!media.forcedColors)("tokenContrast", () => {
   it("passes the theme's defaults", () => {
     expect(tokenContrast()).toEqual([]);
   });
 
+  it.each(Object.entries(presets))("passes the README's %s preset", (_name, preset) => {
+    expect(tokenContrast({ preset })).toEqual([]);
+  });
+
   it("reports the one pair a preset breaks, with the scheme and the value to change", () => {
     expect(
-      tokenContrast({ preset: { "--fks-color-muted": "light-dark(#666668, #7e7e80)" } }),
+      tokenContrast({ preset: { "--eus-color-muted": "light-dark(#666668, #7e7e80)" } }),
     ).toEqual([
       {
         rule: "contrast",
         at: "color.muted on color.subtle",
         message:
-          "color.muted on color.subtle: 4.28:1 in dark (#7e7e80 on #1a1a1c). Secondary text needs 4.5:1 (WCAG 1.4.3). The page sets --fks-color-muted to light-dark(#666668, #7e7e80). Change --fks-color-muted.",
+          "color.muted on color.subtle: 4.28:1 in dark (#7e7e80 on #1a1a1c). Secondary text needs 4.5:1 (WCAG 1.4.3). The page sets --eus-color-muted to light-dark(#666668, #7e7e80). Change --eus-color-muted.",
       },
     ]);
   });
 
   it("explains a failing default by what it mixes and what the page sets", () => {
     expect(
-      tokenContrast({ preset: { "--fks-color-text": "light-dark(#18181b, #ccccd0)" } }),
+      tokenContrast({ preset: { "--eus-color-text": "light-dark(#18181b, #ccccd0)" } }),
     ).toEqual([
       {
         rule: "contrast",
         at: "color.muted on color.subtle",
         message:
-          "color.muted on color.subtle: 4.37:1 in dark (#7e7e81 on #18181b). Secondary text needs 4.5:1 (WCAG 1.4.3). muted is color-mix(in oklab, text 62%, surface), and the page sets --fks-color-text to light-dark(#18181b, #ccccd0). Move text and surface apart, or set --fks-color-muted.",
+          "color.muted on color.subtle: 4.37:1 in dark (#7e7e81 on #18181b). Secondary text needs 4.5:1 (WCAG 1.4.3). muted is color-mix(in oklab, text 62%, surface), and the page sets --eus-color-text to light-dark(#18181b, #ccccd0). Move text and surface apart, or set --eus-color-muted.",
       },
     ]);
   });
@@ -86,9 +94,9 @@ describe("tokenContrast", () => {
 
   it("measures a translucent foreground over its background", () => {
     const muted = "light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.1))";
-    const advice = `Secondary text needs 4.5:1 (WCAG 1.4.3). The page sets --fks-color-muted to ${muted}. Change --fks-color-muted.`;
+    const advice = `Secondary text needs 4.5:1 (WCAG 1.4.3). The page sets --eus-color-muted to ${muted}. Change --eus-color-muted.`;
 
-    expect(tokenContrast({ preset: { "--fks-color-muted": muted } })).toEqual([
+    expect(tokenContrast({ preset: { "--eus-color-muted": muted } })).toEqual([
       {
         rule: "contrast",
         at: "color.muted on color.surface",
@@ -116,9 +124,9 @@ describe("tokenContrast", () => {
   // surface, shows the accent under it.
   it("measures a transparent surface over the page's Canvas", () => {
     const advice =
-      "Text and marks on the accent need 4.5:1 (WCAG 1.4.3). onAccent is surface, and the page sets --fks-color-surface to transparent. Move surface apart, or set --fks-color-on-accent.";
+      "Text and marks on the accent need 4.5:1 (WCAG 1.4.3). onAccent is surface, and the page sets --eus-color-surface to transparent. Move surface apart, or set --eus-color-on-accent.";
 
-    expect(tokenContrast({ preset: { "--fks-color-surface": "transparent" } })).toEqual([
+    expect(tokenContrast({ preset: { "--eus-color-surface": "transparent" } })).toEqual([
       {
         rule: "contrast",
         at: "color.onAccent on color.accent",
@@ -133,29 +141,29 @@ describe("tokenContrast", () => {
   });
 
   it("reports a value that is no color instead of measuring it", () => {
-    expect(tokenContrast({ preset: { "--fks-color-muted": "notacolor" } })).toEqual([
+    expect(tokenContrast({ preset: { "--eus-color-muted": "notacolor" } })).toEqual([
       {
         rule: "contrast",
         at: "color.muted",
         message:
-          "color.muted is not a color, so its pairs cannot be measured: the page sets --fks-color-muted to notacolor. Change --fks-color-muted to a color.",
+          "color.muted is not a color, so its pairs cannot be measured: the page sets --eus-color-muted to notacolor. Change --eus-color-muted to a color.",
       },
     ]);
   });
 
   // The greys mix text, so they are no color either, and only text is reported.
   it("reports only the value that is no color, not the tokens that mix it", () => {
-    expect(tokenContrast({ preset: { "--fks-color-text": "notacolor" } })).toEqual([
+    expect(tokenContrast({ preset: { "--eus-color-text": "notacolor" } })).toEqual([
       {
         rule: "contrast",
         at: "color.text",
         message:
-          "color.text is not a color, so its pairs cannot be measured: the page sets --fks-color-text to notacolor. Change --fks-color-text to a color.",
+          "color.text is not a color, so its pairs cannot be measured: the page sets --eus-color-text to notacolor. Change --eus-color-text to a color.",
       },
     ]);
   });
 
-  // accent and onAccent default to text and surface as :root resolves them, and a --fks-* property
+  // accent and onAccent default to text and surface as :root resolves them, and a --eus-* property
   // set on the part would not reach them, so the advice names the token on the part.
   it("reports a part that swaps surface and text but keeps the page's accent", () => {
     partWith(stylex.props(styles.inverted).className);
@@ -194,7 +202,7 @@ describe("tokenContrast", () => {
   });
 
   it("measures the preset in place of the page's values and restores <html>'s style", () => {
-    const style = "--fks-color-muted: light-dark(#666668, #7e7e80); scroll-padding-top: 1px;";
+    const style = "--eus-color-muted: light-dark(#666668, #7e7e80); scroll-padding-top: 1px;";
     document.documentElement.setAttribute("style", style);
 
     expect(tokenContrast({ preset: {} })).toEqual([]);

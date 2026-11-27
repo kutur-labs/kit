@@ -1,35 +1,17 @@
-import type { Example } from "../demo.ts";
-import type { Update } from "foldkit";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Demo } from "../demo.ts";
 
-import { sx } from "@kutur-kit/foldkit-stylex";
-import { Button } from "@kutur-kit/foldkit-stylex-theme/button";
-import { color, fontSize, space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import { UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { sx } from "@kutur-kit/effect-ui-stylex";
+import { Button } from "@kutur-kit/effect-ui-stylex-theme/button";
+import { color, fontSize, space } from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
-import { defineMessageUnion } from "foldkit/message";
 
-export const summary =
-  "Triggers an action. Disabled, it stays in the tab order, marked aria-disabled.";
-
-export const Model = Schema.Struct({ count: Schema.Int });
-
-export type Model = typeof Model.Type;
-
-export const Message = defineMessageUnion({ ClickedAdd: {}, ClickedReset: {} });
-
-export type Message = typeof Message.Type;
-
-export const init = (): Update.Return<Model, Message> => ({ model: { count: 0 } });
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    ClickedAdd: () => ({ model: { count: model.count + 1 } }),
-    ClickedReset: () => ({ model: { count: 0 } }),
-  });
+import { canvas, example, sections } from "../demo.ts";
 
 const styles = stylex.create({
-  row: { display: "flex", alignItems: "center", gap: space.sm },
+  row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
   // Tabular digits keep the buttons still as the count grows.
   count: {
     marginInlineStart: space.xs,
@@ -44,58 +26,92 @@ const styles = stylex.create({
   },
 });
 
-const primaryView = Button.restyle(Button.primary).view;
+const Primary = Button.restyle(Button.primary);
 
-const quietView = Button.restyle(Button.quiet).view;
+const Quiet = Button.restyle(Button.quiet);
 
 /** The primary button in the danger color, for an action that destroys something. */
-export const dangerView = Button.restyle(Button.primary, { button: styles.danger }).view;
+export const Danger = Button.restyle(Button.primary, { root: styles.danger });
 
-type ButtonView = typeof Button.view;
+const ButtonDemoMessage = UiSchema.TaggedEnum({ PressedAdd: {}, PressedReset: {} });
 
-const add = (view: ButtonView, h: HtmlBuilder<Message>): Html =>
-  view(
-    { onClick: Message.ClickedAdd(), toView: ({ button }) => h.button([...button], ["Add one"]) },
-    h,
-  );
-
-const reset = (view: ButtonView, isDisabled: boolean, h: HtmlBuilder<Message>): Html =>
-  view(
-    {
-      onClick: Message.ClickedReset(),
-      isDisabled,
-      toView: ({ button }) => h.button([...button], ["Reset"]),
-    },
-    h,
-  );
-
-export const view = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [sx(styles.row)],
-    [
-      add(Button.view, h),
-      reset(Button.view, model.count === 0, h),
-      h.output([sx(styles.count)], [`Count: ${model.count}`]),
-    ],
-  );
-
-export const examples: ReadonlyArray<Example<Model, Message>> = [
-  {
-    heading: "Primary",
-    code: "Button.restyle(Button.primary)",
-    caption: "Fills the main action with the accent.",
-    view: (_model, h) => add(primaryView, h),
+const ButtonDemo = Html.component({
+  name: "ButtonDemo",
+  model: Schema.Struct({ count: Schema.Int }),
+  message: ButtonDemoMessage,
+}).make({
+  init: () => ({ count: 0 }),
+  update: {
+    PressedAdd: ($) => $.evolve({ count: (count) => count + 1 }),
+    PressedReset: ($) => $.evolve({ count: 0 }),
   },
-  {
-    heading: "Quiet",
-    code: "Button.restyle(Button.quiet)",
-    caption: "Draws the label alone, and fills it under the pointer.",
-    view: (_model, h) => reset(quietView, false, h),
-  },
-  {
-    heading: "Danger",
-    code: "Button.restyle(Button.primary, { button: styles.danger })",
-    caption: "A layer sets color.accent to color.danger on this button alone.",
-    view: (_model, h) => reset(dangerView, false, h),
-  },
-];
+  view: (h, model) =>
+    sections(h).children(
+      canvas(h, "demo").children(
+        h.div.class(sx(styles.row)).children(
+          Button(h, { onPress: ButtonDemoMessage.PressedAdd() }).children("Add one"),
+          // Disabled, it keeps its place in the tab order, so a keyboard finds it and hears why.
+          Button(h, {
+            props: { disabled: model.count === 0, focusableWhenDisabled: true },
+            onPress: ButtonDemoMessage.PressedReset(),
+          }).children("Reset"),
+          h.output.class(sx(styles.count)).children(`Count: ${model.count}`),
+        ),
+      ),
+      example(
+        h,
+        {
+          heading: "Primary",
+          caption: "Fills the main action with the accent.",
+          code: "Button.restyle(Button.primary)",
+        },
+        canvas(h, "primary").children(
+          Primary(h, { onPress: ButtonDemoMessage.PressedAdd() }).children("Add one"),
+        ),
+      ),
+      example(
+        h,
+        {
+          heading: "Quiet",
+          caption: "Draws the label alone, and fills it under the pointer.",
+          code: "Button.restyle(Button.quiet)",
+        },
+        canvas(h, "quiet").children(
+          Quiet(h, { onPress: ButtonDemoMessage.PressedReset() }).children("Reset"),
+        ),
+      ),
+      example(
+        h,
+        {
+          heading: "Danger",
+          caption: "A layer sets color.accent to color.danger on this button alone.",
+          code: "Button.restyle(Button.primary, { root: styles.danger })",
+        },
+        canvas(h, "danger").children(
+          Danger(h, { onPress: ButtonDemoMessage.PressedReset() }).children("Reset"),
+        ),
+      ),
+      example(
+        h,
+        {
+          heading: "Disabled",
+          caption: "Out of the tab order, as the browser leaves a disabled button.",
+          code: "Button(h, { props: { disabled: true } })",
+        },
+        canvas(h, "disabled").children(
+          h.div
+            .class(sx(styles.row))
+            .children(
+              Button(h, { props: { disabled: true } }).children("Archive"),
+              Primary(h, { props: { disabled: true } }).children("Publish"),
+            ),
+        ),
+      ),
+    ),
+});
+
+export const demo: Demo = {
+  group: "Forms",
+  summary: "Triggers an action. Disabled, it can stay in the tab order, marked aria-disabled.",
+  page: (h) => ButtonDemo(h, {}),
+};

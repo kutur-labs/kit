@@ -1,10 +1,10 @@
 // What each page opens, declared once: pages.test.ts audits every page closed and then with each
-// of these open, in every variation the toolkit ships, and checks that what opened stayed open
-// through the audit. A list opens with a value chosen, so its selected tick is on screen.
-import type { Variation } from "@kutur-kit/foldkit-stylex/testing";
+// of these open, in every variation the core ships, and checks that what opened stayed open
+// through the audit.
+import type { Variation } from "@kutur-kit/effect-ui-stylex/testing";
 import type { Locator, Page } from "playwright";
 
-import { openList, openPanel, pick } from "./gallery.ts";
+import { dialogPopup, openPopup, settled } from "./gallery.ts";
 
 /**
  * Something a page opens: how a user opens it, resolving with what it opened, and the part the
@@ -18,151 +18,267 @@ export type Overlay = Readonly<{
   isOfferedIn?: (variation: Variation) => boolean;
 }>;
 
-const portal = "#foldkit-portal-root";
-
-// A multi-select list stays open while it toggles, so the tick shows without reopening it.
-const toggle = async (page: Page, id: string, value: string) => {
-  const items = await openList(page, id);
-  const option = items.getByRole("option", { name: value, exact: true });
-  await option.click();
-  await option.and(page.locator('[aria-selected="true"]')).waitFor();
-
-  return items;
-};
-
-// Chosen, then the list reopened over its selected item.
-const chosen = async (page: Page, id: string, value: string) => {
-  await pick(page, id, value);
-
-  return openList(page, id);
-};
-
-// The header's Components popover replaces the sidebar below media.stylex.ts's wide, 64rem.
+// The header's Components dialog replaces the sidebar below media.stylex.ts's wide, 64rem.
 const isPhone = (variation: Variation) => variation.viewport.width < 1024;
 
 /** By page path; a page left out opens nothing. */
 export const overlays = {
   "/": [
-    { name: "the Scheme picker", open: (page) => openList(page, "scheme"), root: portal },
-    { name: "the Tokens picker", open: (page) => openList(page, "tokens"), root: portal },
     {
-      name: "the Components popover",
+      name: "the Components dialog",
       open: (page) =>
-        openPanel(page.locator("#components-button"), page.locator(`${portal} #components-panel`)),
-      root: portal,
+        openPopup(page.getByRole("button", { name: "Components" }), dialogPopup(page)),
+      root: "dialog",
       isOfferedIn: isPhone,
     },
   ],
-  "/combobox": [
-    { name: "the City list", open: (page) => chosen(page, "city", "Kraków"), root: portal },
-    { name: "the Fairs list", open: (page) => toggle(page, "fairs", "Poetry"), root: portal },
+  "/alert-dialog": [
+    {
+      name: "the alert dialog",
+      open: (page) =>
+        openPopup(
+          page.locator("#demo").getByRole("button", { name: "Discard draft" }),
+          dialogPopup(page),
+        ),
+      root: "dialog",
+    },
   ],
   "/date-picker": [
     {
       name: "the calendar",
       open: (page) =>
-        openPanel(
-          page.locator("#due-popover-button"),
-          page.locator(`${portal} #due-popover-panel`),
+        openPopup(
+          page.locator("#demo").getByRole("button", { name: "Choose the due date" }),
+          page.locator("#demo").getByRole("dialog", { name: "Due date" }),
         ),
-      root: portal,
+      // The positioner, the popover around the popup.
+      root: "#demo [popover]",
     },
   ],
   "/dialog": [
     {
       name: "the dialog",
-      open: (page) => openPanel(page.locator("#confirm-trigger"), page.locator("#confirm-panel")),
-      root: "#confirm-panel",
+      open: (page) =>
+        openPopup(
+          page.locator("#demo").getByRole("button", { name: "Delete draft" }),
+          dialogPopup(page),
+        ),
+      root: "dialog",
     },
   ],
-  "/disclosure": [
+  "/menubar": [
     {
-      name: "the answer",
+      name: "the File menu",
+      open: (page) =>
+        openPopup(
+          page.locator("#demo [data-menubar-trigger]").filter({ hasText: "File" }),
+          page.locator("#demo [data-menu-popup][data-open]"),
+        ),
+      // The closed menus of the bar stay in the page, so the root names the open one.
+      root: "#demo [data-menu-popup][data-open]",
+    },
+    {
+      name: "the Edit menu beside the vertical bar",
+      open: (page) =>
+        openPopup(
+          page.locator("#vertical [data-menubar-trigger]").filter({ hasText: "Edit" }),
+          page.locator("#vertical [data-menu-popup][data-open]"),
+        ),
+      root: "#vertical [data-menu-popup][data-open]",
+    },
+  ],
+  "/popover": [
+    {
+      name: "the popover",
+      open: (page) =>
+        openPopup(
+          page.locator("#demo").getByRole("button", { name: "Details" }),
+          dialogPopup(page),
+        ),
+      root: "dialog",
+    },
+    {
+      name: "the inverted popover",
+      open: (page) =>
+        openPopup(
+          page.locator("#inverted").getByRole("button", { name: "Details" }),
+          dialogPopup(page),
+        ),
+      root: "dialog",
+    },
+  ],
+  "/preview-card": [
+    {
+      name: "the card",
+      // A press would follow the link, so the pointer rests on it until the card is in place.
       open: async (page) => {
-        const button = page
-          .locator("#demo")
-          .getByRole("button", { name: "When will my order ship?" });
+        const popup = page.locator('[id$="PreviewCard_2j_dialog_2l_-popup"]');
 
-        await button.click();
-        await button.and(page.locator('[aria-expanded="true"]')).waitFor();
+        await page.locator("#demo").getByRole("link", { name: "dialog" }).hover();
+        await popup.and(page.locator(":not([data-starting-style])")).waitFor();
+        await settled(popup);
 
-        return page.locator(`#${await button.getAttribute("aria-controls")}`);
+        return popup;
       },
-      root: "#demo",
+      root: '[id$="PreviewCard_2j_dialog_2l_-popup"]',
     },
   ],
-  // Focus opens it at once; visibility, not mounting, shows it.
-  "/hover-intent": [
+  "/select": [
     {
-      name: "the panel",
-      open: async (page) => {
-        await page.locator("#related-trigger").focus();
-        const panel = page.locator("#related-panel");
-        await panel.waitFor({ state: "visible" });
-
-        return panel;
-      },
-      root: "#related-panel",
+      name: "the select over its trigger",
+      open: (page) =>
+        openPopup(
+          page.locator("#demo").getByRole("combobox", { name: "Language" }),
+          page.locator("#demo").getByRole("listbox"),
+        ),
+      root: "#demo [popover]",
     },
-  ],
-  "/listbox": [
     {
-      name: "the Language list",
-      open: (page) => chosen(page, "language", "Deutsch"),
-      root: portal,
+      name: "the select under its trigger",
+      open: (page) =>
+        openPopup(
+          page.locator("#size").getByRole("combobox", { name: "Edition" }),
+          page.locator("#size").getByRole("listbox"),
+        ),
+      root: "#size [popover]",
     },
-    { name: "the Tags list", open: (page) => toggle(page, "tags", "Prose"), root: portal },
   ],
-  // With its active item, which takes the highlight.
   "/menu": [
     {
       name: "the menu",
+      open: (page) =>
+        openPopup(
+          page.locator("#demo").getByRole("button", { name: "Actions" }),
+          page.locator("#demo [data-menu-popup]:not([data-nested])"),
+        ),
+      root: "#demo [popover]",
+    },
+    {
+      name: "the menu with its submenu",
       open: async (page) => {
-        const items = await openPanel(
-          page.locator("#actions-button"),
-          page.locator(`${portal} #actions-items`),
+        const menu = await openPopup(
+          page.locator("#demo").getByRole("button", { name: "Actions" }),
+          page.locator("#demo [data-menu-popup]:not([data-nested])"),
         );
 
-        await items.getByRole("menuitem", { name: "Rename" }).hover();
-        await items.locator("[data-active]").waitFor();
-
-        return items;
+        return openPopup(
+          menu.getByRole("menuitem", { name: "Share" }),
+          page.locator("#demo [data-menu-popup][data-nested]"),
+        );
       },
-      root: portal,
+      // The submenu alone: on a narrow screen it lies over the menu that opened it, whose items
+      // the entry above covers.
+      root: "#demo [popover] [popover]",
+    },
+    {
+      name: "the menu with a filter",
+      open: (page) =>
+        openPopup(
+          page.locator("#filter").getByRole("button", { name: "Commands" }),
+          page.locator("#filter [data-menu-popup]"),
+        ),
+      root: "#filter [popover]",
+    },
+    {
+      name: "the context menu",
+      open: async (page) => {
+        const popup = page.locator("#context [data-menu-popup]");
+
+        await page.locator("#context [data-menu-context]").click({ button: "right" });
+        await popup.and(page.locator("[data-open]:not([data-starting-style])")).waitFor();
+        await settled(popup);
+
+        return popup;
+      },
+      root: "#context [popover]",
     },
   ],
-  "/popover": ["plain", "inverted"].map((id) => ({
-    name: `the ${id} panel`,
-    open: (page: Page) =>
-      openPanel(page.locator(`#${id}-button`), page.locator(`${portal} #${id}-panel`)),
-    root: portal,
-  })),
-  // The sticky error first: the saved entry leaves after @foldkit/ui's 4 seconds.
+  "/combobox": [
+    {
+      name: "the combobox's list",
+      open: (page) =>
+        openPopup(
+          page.locator("#demo").getByRole("combobox", { name: "City" }),
+          page.locator("#demo [role=listbox]").locator(".."),
+        ),
+      root: "#demo [popover]",
+    },
+    {
+      name: "the list of a combobox with chips",
+      open: (page) =>
+        openPopup(
+          page.locator("#several").getByRole("combobox", { name: "Fairs" }),
+          page.locator("#several [role=listbox]").locator(".."),
+        ),
+      root: "#several [popover]",
+    },
+  ],
+  "/autocomplete": [
+    {
+      name: "the autocomplete's suggestions",
+      open: (page) =>
+        openPopup(
+          page.locator("#trigger").getByRole("button", { name: "Show tags" }),
+          page.locator("#trigger [role=listbox]").locator(".."),
+        ),
+      root: "#trigger [popover]",
+    },
+  ],
+  "/drawer": [
+    {
+      name: "the drawer at the bottom",
+      open: (page) =>
+        openPopup(
+          page.locator("#demo").getByRole("button", { name: "Filters" }),
+          dialogPopup(page),
+        ),
+      root: "dialog",
+    },
+    {
+      name: "the drawer at the side",
+      open: (page) =>
+        openPopup(
+          page.locator("#side").getByRole("button", { name: "Outline" }),
+          dialogPopup(page),
+        ),
+      root: "dialog",
+    },
+  ],
   "/toast": [
     {
-      name: "two entries",
+      // The toast of a failed save stays until closed, so it outlasts the audit.
+      name: "a toast",
       open: async (page) => {
-        const demo = page.locator("#demo");
-        const entries = page.locator("#notifications [data-variant]");
-        await openPanel(demo.getByRole("button", { name: "Fail to save" }), entries.nth(0));
-        await openPanel(demo.getByRole("button", { name: "Save", exact: true }), entries.nth(1));
+        const toast = page.getByRole("dialog", { name: "The draft could not be saved" });
 
-        return entries;
+        await page.locator("#demo").getByRole("button", { name: "Fail to save" }).click();
+        // @effect/ui-kit measures a toast and then lets it in, which cancels the transition its
+        // first frame started: `settled` would fail with that one.
+        await toast.and(page.locator(":not([data-starting-style])")).waitFor();
+        await toast.evaluate(async (element) => {
+          await Promise.allSettled(element.getAnimations().map(({ finished }) => finished));
+        });
+
+        return toast;
       },
-      root: "#notifications",
+      root: "main [popover]",
     },
   ],
   "/tooltip": [
     {
       name: "the tooltip",
+      // The pointer rests on the button until the tooltip is in place. Its popover stays in the
+      // page while closed, as the other buttons' do, so the root names the one that shows.
       open: async (page) => {
-        await page.locator("#save-trigger").focus();
-        const panel = page.locator(`${portal} #save-panel`);
-        await panel.waitFor({ state: "visible" });
+        const shown = page.locator("#demo [popover]:popover-open");
 
-        return panel;
+        await page.locator("#demo").getByRole("button", { name: "Bold" }).hover();
+        await shown.waitFor();
+        await settled(shown.locator('[role="tooltip"]'));
+
+        return shown;
       },
-      root: portal,
+      root: "#demo [popover]:popover-open",
     },
   ],
 } satisfies Readonly<Record<string, ReadonlyArray<Overlay>>>;

@@ -1,0 +1,16 @@
+---
+"@kutur-kit/oxc": minor
+---
+
+The `/effect-ui-stylex` preset replaces `/foldkit-stylex`, which is removed: it lints apps that use `@kutur-kit/effect-ui-stylex`, the successor of `@kutur-kit/foldkit-stylex`. When upgrading, import `@kutur-kit/oxc/effect-ui-stylex`, or extend `dist/effect-ui-stylex.json` in `.oxlintrc.json`, and rename the rules in your overrides and suppression comments:
+
+| Before                             | After                                                                                                                                                                                                                                                                        |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kit/foldkit-stylex-attributes`    | `kit/effect-ui-stylex-class`. It reports a second `.class(...)` on an element, two `sx(...)` calls in one class, and `stylex.props` or `stylex.attrs`. A class or a style on a part is fine now.                                                                             |
+| `kit/foldkit-stylex-unstyled-view` | `kit/effect-ui-stylex-unstyled`. It reports a call of an @effect/ui-kit component, where the theme's component or the result of `XStyle.styled` belongs.                                                                                                                     |
+| `kit/foldkit-stylex-condition-key` | `kit/effect-ui-stylex-condition-key`. Its state keys are the data attributes @effect/ui-kit writes, such as `:is([data-starting-style])`, with `:disabled` and `:enabled`. It no longer reports ARIA attributes or other native states, and no longer exempts a Toast entry. |
+| `kit/foldkit-stylex-hover-gate`    | `kit/effect-ui-stylex-hover-gate`, unchanged.                                                                                                                                                                                                                                |
+| `kit/foldkit-stylex-styles`        | `kit/effect-ui-stylex-styles`. Theme tokens are `--eus-*`, and `ThemeOverrides` comes from `@kutur-kit/effect-ui-stylex-theme/tokens.stylex`.                                                                                                                                |
+| `kit/foldkit-stylex-vite`          | `kit/effect-ui-stylex-vite`. It asks for `effectUiStylex()`.                                                                                                                                                                                                                 |
+
+Two rules are new. `kit/effect-ui-stylex-module-scope` reports `XStyle.styled`, a sibling such as `styledTrigger`, or the theme's `restyle` called in a view, where it wraps the component again on every render. `kit/effect-ui-stylex-trigger-order` reports a Tooltip's or a PreviewCard's trigger applied before another popup's trigger on the same element, as in `dialog.trigger(tooltip.trigger(h.button))`, where its `popupOpen` follows the other popup.

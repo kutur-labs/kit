@@ -1,175 +1,239 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Demo } from "../demo.ts";
+import type { Component } from "@effect/ui";
+import type { Calendar as UiCalendar } from "@effect/ui-kit/Calendar";
 
-import { sx } from "@kutur-kit/foldkit-stylex";
-import { Calendar } from "@kutur-kit/foldkit-stylex-theme/calendar";
-import { color, fontSize, space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import { UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { sx } from "@kutur-kit/effect-ui-stylex";
+import { Calendar } from "@kutur-kit/effect-ui-stylex-theme/calendar";
+import { color, fontSize, space } from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { Match, Option, Schema } from "effect";
-import { Command, type Update } from "foldkit";
-import * as Dates from "foldkit/calendar";
-import { defineMessageUnion } from "foldkit/message";
+import { DateTime, Schema } from "effect";
 
-export const summary = "A month grid for picking a date with the pointer or the keyboard.";
-
-export const Model = Schema.Struct({
-  calendar: Calendar.Model,
-  maybeSelectedDate: Schema.Option(Dates.CalendarDate),
-});
-
-export type Model = typeof Model.Type;
-
-export const Message = defineMessageUnion({ GotCalendarMessage: { message: Calendar.Message } });
-
-export type Message = typeof Message.Type;
-
-// A fixed today, so the server and the browser start from the same model.
-const today = Dates.make(2026, 11, 8);
-
-export const init = (): Update.Return<Model, Message> => ({
-  model: {
-    calendar: Calendar.init({ id: "deadline", today }),
-    maybeSelectedDate: Option.some(Dates.make(2026, 11, 13)),
-  },
-});
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    GotCalendarMessage: ({ message }) => {
-      const next = Calendar.update(model.calendar, message);
-
-      return {
-        model: {
-          calendar: next.model,
-          maybeSelectedDate:
-            next.outMessage?._tag === "SelectedDate"
-              ? Option.some(next.outMessage.date)
-              : model.maybeSelectedDate,
-        },
-        commands: Command.mapMessages(next.commands, (message) =>
-          Message.GotCalendarMessage({ message }),
-        ),
-      };
-    },
-  });
-
-const cellView =
-  <M>(h: HtmlBuilder<M>) =>
-  (cell: Calendar.DayCell | Calendar.MonthCell | Calendar.YearCell): Html =>
-    h.div([...cell.cellAttributes], [h.button([...cell.buttonAttributes], [cell.label])]);
-
-/**
- * Lays out each grid from the styled attributes, with the theme's `Calendar.header` and arrows.
- * DatePicker's `toCalendarView` takes the same function, so src/demos/date-picker.ts reuses it.
- */
-export const toCalendarView =
-  <M>(h: HtmlBuilder<M>) =>
-  (attributes: Calendar.CalendarAttributes): Html =>
-    Match.valueTags(attributes, {
-      Days: (days) =>
-        h.div(
-          [...days.root],
-          [
-            h.div(
-              [sx(Calendar.header.bar)],
-              [
-                h.button([...days.previousMonthButton], [Calendar.previousIcon()]),
-                h.button(
-                  [...days.headingButton],
-                  [h.span([h.Id(days.heading.id)], [days.heading.text])],
-                ),
-                h.button([...days.nextMonthButton], [Calendar.nextIcon()]),
-              ],
-            ),
-            h.div(
-              [...days.grid],
-              [
-                h.div(
-                  [...days.headerRow],
-                  days.columnHeaders.map((header) => h.div([...header.attributes], [header.name])),
-                ),
-                ...days.weeks.map((week) =>
-                  h.div([...week.attributes], week.cells.map(cellView(h))),
-                ),
-              ],
-            ),
-          ],
-        ),
-      Months: (months) =>
-        h.div(
-          [...months.root],
-          [
-            h.div(
-              [sx(Calendar.header.bar)],
-              [
-                h.button(
-                  [...months.headingButton],
-                  [h.span([h.Id(months.heading.id)], [months.heading.text])],
-                ),
-              ],
-            ),
-            // Short names: a full one such as "September" fills a third of the calendar's width.
-            // Each button's name still holds the full one.
-            h.div(
-              [...months.grid],
-              months.cells.map((cell) => cellView(h)({ ...cell, label: cell.shortLabel })),
-            ),
-          ],
-        ),
-      Years: (years) =>
-        h.div(
-          [...years.root],
-          [
-            h.div(
-              [sx(Calendar.header.bar)],
-              [
-                h.button([...years.previousPageButton], [Calendar.previousIcon()]),
-                h.span([h.Id(years.heading.id), sx(Calendar.header.title)], [years.heading.text]),
-                h.button([...years.nextPageButton], [Calendar.nextIcon()]),
-              ],
-            ),
-            h.div([...years.grid], years.cells.map(cellView(h))),
-          ],
-        ),
-    });
-
-/**
- * Names for the heading buttons that start with the month or year they show. @foldkit/ui's
- * defaults, such as "Switch to month picker", leave it out, but a control's name must hold the
- * text people see, so that speech input can say it (WCAG 2.5.3). DatePicker takes the same names.
- */
-export const headingLabels = ({ viewYear, viewMonth, locale }: Calendar.Model) => ({
-  daysHeadingButtonLabel: `${Dates.formatMonthYear(Dates.make(viewYear, viewMonth, 1), locale)}, choose a month`,
-  monthsHeadingButtonLabel: `${viewYear}, choose a year`,
-});
+import { canvas, example, sections } from "../demo.ts";
 
 const styles = stylex.create({
   demo: { display: "grid", justifyItems: "center", gap: space.md },
-  status: { margin: 0, color: color.muted, fontSize: fontSize.sm },
+  status: { margin: 0, color: color.muted, fontSize: fontSize.md },
 });
 
-export const view = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [sx(styles.demo)],
-    [
-      h.submodel({
-        slotId: "deadline",
-        model: model.calendar,
-        view: Calendar.view,
-        viewInputs: {
-          maybeSelectedDate: model.maybeSelectedDate,
-          toView: toCalendarView(h),
-          ...headingLabels(model.calendar),
-        },
-        toParentMessage: (message) => Message.GotCalendarMessage({ message }),
-      }),
-      h.p(
-        [sx(styles.status)],
-        [
-          Option.match(model.maybeSelectedDate, {
-            onNone: () => "No date selected.",
-            onSome: (date) => `Selected ${Dates.formatLong(date, model.calendar.locale)}.`,
+/**
+ * A fixed today, so the server and the browser draw the same month whenever each runs.
+ * src/demos/date-picker.ts takes it too.
+ */
+export const today = DateTime.makeUnsafe("2026-11-08T00:00:00Z");
+
+const months = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/**
+ * A date as `13 November 2026`. Spelled out here rather than by `Intl`, whose words may differ
+ * between the server's ICU data and the browser's.
+ */
+export const long = (date: DateTime.Utc) => {
+  const { day, month, year } = DateTime.toPartsUtc(date);
+
+  return `${day} ${months[month - 1] ?? ""} ${year}`;
+};
+
+/** The parts of a calendar that a `DatePicker` has too, for the month it draws in its popup. */
+export type MonthParts = Pick<
+  Component.Headless.Parts<typeof UiCalendar>,
+  | "root"
+  | "heading"
+  | "previous"
+  | "next"
+  | "grid"
+  | "weekday"
+  | "cell"
+  | "day"
+  | "weeks"
+  | "weekdays"
+  | "title"
+>;
+
+/**
+ * One month as the theme lays it out: the heading between the two arrows, over the grid. A
+ * `DatePicker` has the same parts, so src/demos/date-picker.ts draws its popup with this too.
+ * `isUnavailable` marks the days nobody can pick, which stay where the arrow keys reach them.
+ */
+export const month = <Msg>(
+  h: Html.H<Msg>,
+  calendar: MonthParts,
+  isUnavailable: (date: DateTime.Utc) => boolean = () => false,
+) =>
+  calendar
+    .root(h.div)
+    .children(
+      calendar.heading(h.h2).children(calendar.title),
+      calendar
+        .previous(h.button.attr("aria-label", "Previous month"))
+        .children(Calendar.previousIcon(h)),
+      calendar.next(h.button.attr("aria-label", "Next month")).children(Calendar.nextIcon(h)),
+      calendar
+        .grid(h.table)
+        .children(
+          h.thead(
+            h.tr(
+              calendar.weekdays.map((weekday, index) =>
+                calendar.weekday({ element: h.th, index }).children(weekday.short),
+              ),
+            ),
+          ),
+          h.tbody(
+            calendar.weeks.map((week) =>
+              h.tr(
+                week.map((date) =>
+                  calendar
+                    .cell({ element: h.td, date })
+                    .children(
+                      calendar
+                        .day({ element: h.button, date, unavailable: isUnavailable(date) })
+                        .children(String(DateTime.getPartUtc(date, "day"))),
+                    ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    );
+
+const Which = Schema.Literals(["deadline", "visit"]);
+
+const CalendarDemoMessage = UiSchema.TaggedEnum({
+  PickedDate: { calendar: Which, date: Schema.DateTimeUtc },
+  RequestedMonth: { calendar: Which, month: Schema.DateTimeUtc },
+});
+
+const Picked = Schema.Struct({
+  date: Schema.NullOr(Schema.DateTimeUtc),
+  month: Schema.DateTimeUtc,
+});
+
+const november = DateTime.makeUnsafe("2026-11-01T00:00:00Z");
+
+const isSunday = (date: DateTime.Utc) => DateTime.getPartUtc(date, "weekDay") === 0;
+
+const CalendarDemo = Html.component({
+  name: "CalendarDemo",
+  model: Schema.Struct({ deadline: Picked, visit: Picked }),
+  message: CalendarDemoMessage,
+}).make({
+  init: () => ({
+    deadline: { date: DateTime.makeUnsafe("2026-11-13T00:00:00Z"), month: november },
+    visit: { date: null, month: november },
+  }),
+  update: {
+    PickedDate: ($, { calendar, date }) =>
+      $.evolve({ [calendar]: (picked: typeof Picked.Type) => ({ ...picked, date }) }),
+    RequestedMonth: ($, { calendar, month }) =>
+      $.evolve({ [calendar]: (picked: typeof Picked.Type) => ({ ...picked, month }) }),
+  },
+  view: (h, model) =>
+    sections(h).children(
+      canvas(h, "demo").children(
+        h.div.class(sx(styles.demo)).children(
+          Calendar(h, {
+            key: "deadline",
+            props: {
+              value: model.deadline.date,
+              month: model.deadline.month,
+              today,
+              locale: "en-GB",
+            },
+            onEmit: {
+              Picked: ({ date }) => CalendarDemoMessage.PickedDate({ calendar: "deadline", date }),
+              RequestedMonth: ({ month }) =>
+                CalendarDemoMessage.RequestedMonth({ calendar: "deadline", month }),
+            },
+            view: (calendar) => month(h, calendar),
           }),
-        ],
+          h.p
+            .class(sx(styles.status))
+            .children(
+              model.deadline.date === null
+                ? "No date selected."
+                : `Selected ${long(model.deadline.date)}.`,
+            ),
+        ),
       ),
-    ],
-  );
+      example(
+        h,
+        {
+          heading: "Limits and closed days",
+          caption:
+            "Days before min and after max are disabled, and the arrows stop at their months. An unavailable day keeps its place for the arrow keys and cannot be picked.",
+          code: "Calendar(h, { props: { min, max, … }, view: (calendar) => calendar.day({ element: h.button, date, unavailable }) })",
+        },
+        canvas(h, "limits").children(
+          h.div.class(sx(styles.demo)).children(
+            Calendar(h, {
+              key: "visit",
+              props: {
+                value: model.visit.date,
+                month: model.visit.month,
+                today,
+                min: today,
+                max: DateTime.makeUnsafe("2026-12-18T00:00:00Z"),
+                locale: "en-GB",
+              },
+              onEmit: {
+                Picked: ({ date }) => CalendarDemoMessage.PickedDate({ calendar: "visit", date }),
+                RequestedMonth: ({ month }) =>
+                  CalendarDemoMessage.RequestedMonth({ calendar: "visit", month }),
+              },
+              // The reading room is closed on Sundays.
+              view: (calendar) => month(h, calendar, isSunday),
+            }),
+            h.p
+              .class(sx(styles.status))
+              .children(
+                model.visit.date === null
+                  ? "No visit booked."
+                  : `Visit on ${long(model.visit.date)}.`,
+              ),
+          ),
+        ),
+      ),
+      example(
+        h,
+        {
+          heading: "Disabled",
+          caption: "A disabled calendar is dimmed, and no day or arrow takes a press.",
+          code: "Calendar(h, { props: { disabled: true, … }, onEmit, view })",
+        },
+        canvas(h, "disabled").children(
+          Calendar(h, {
+            key: "closed",
+            props: {
+              value: DateTime.makeUnsafe("2026-11-20T00:00:00Z"),
+              month: november,
+              today,
+              locale: "en-GB",
+              disabled: true,
+            },
+            onEmit: { Picked: () => undefined, RequestedMonth: () => undefined },
+            view: (calendar) => month(h, calendar),
+          }),
+        ),
+      ),
+    ),
+});
+
+export const demo: Demo = {
+  group: "Forms",
+  summary: "A month grid for picking a date with the pointer or the keyboard.",
+  page: (h) => CalendarDemo(h, {}),
+};

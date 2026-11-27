@@ -2,7 +2,8 @@ import type { ESTree } from "@oxlint/plugins";
 
 /**
  * What a name refers to through an import: the module and the export path inside it. After
- * `import { Popover } from "@foldkit/ui"`, `Popover.view` is `@foldkit/ui` with `Popover.view`.
+ * `import { DialogStyle } from "@kutur-kit/effect-ui-stylex"`, `DialogStyle.styled` is
+ * `@kutur-kit/effect-ui-stylex` with `DialogStyle.styled`.
  */
 export type Imported = Readonly<{ source: string; path: string }>;
 
@@ -35,8 +36,8 @@ const pathOf = (specifier: ESTree.ImportDeclarationSpecifier) => {
 const join = (path: string, name: string) => (path === "" ? name : `${path}.${name}`);
 
 /**
- * Resolves an identifier, a member chain such as `Ui.Popover.view` or a qualified type name such as
- * `PopoverStyle.Styles` to the import it starts from, or `undefined` for anything else.
+ * Resolves an identifier, a member chain such as `Kit.DialogStyle.styled` or a qualified type name
+ * such as `PopoverStyle.Styles` to the import it starts from, or `undefined` for anything else.
  */
 export const resolve = (node: ESTree.Node, imports: Imports): Imported | undefined => {
   if (node.type === "Identifier") return imports.get(node.name);
@@ -74,14 +75,7 @@ export const effectMemberOf = (imported: Imported | undefined, module: string) =
     : undefined;
 };
 
-/** The identifier a member chain such as `tab.tab.attributes` starts from. */
-export const rootOf = (node: ESTree.Expression): ESTree.IdentifierReference | undefined => {
-  if (node.type === "Identifier") return node;
-
-  return node.type === "MemberExpression" ? rootOf(node.object) : undefined;
-};
-
-/** A call of a method named `name` on any object, such as `h.Class(...)`. */
+/** A call of a method named `name` on any object, such as `h.div.class(...)`. */
 export const isMethodCall = (node: ESTree.Node, name: string): node is ESTree.CallExpression =>
   node.type === "CallExpression" &&
   node.callee.type === "MemberExpression" &&

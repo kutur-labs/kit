@@ -1,6 +1,6 @@
 {
   "name": "@kutur-kit/effect-ui-stylex-theme",
-  "version": "0.1.0-alpha.4",
+  "version": "0.0.0",
   "description": "@effect/ui-kit's components, styled with @kutur-kit/effect-ui-stylex: a token-driven look with light and dark schemes.",
   "license": "MIT",
   "repository": {
@@ -32,7 +32,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node --input-type=module -e 'import { rmSync } from \"node:fs\"; rmSync(\"dist\", { recursive: true, force: true });' && tsrs -p tsconfig.build.json && node scripts/brand-dist.ts",
+    "build": "node --input-type=module -e 'import { rmSync } from \"node:fs\"; rmSync(\"dist\", { recursive: true, force: true });' && tsrs -p tsconfig.build.json",
     "lint:package": "publint --pack pnpm --strict",
     "prepack": "pnpm run build",
     "test": "vitest run",
@@ -40,10 +40,10 @@
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@effect/platform-browser": "catalog:runtime",
     "@effect/tsgo": "catalog:tooling",
     "@effect/ui": "catalog:runtime",
     "@effect/ui-kit": "catalog:runtime",
+    "@effect/vitest": "catalog:testing",
     "@kutur-kit/diagnostics": "workspace:*",
     "@kutur-kit/effect-ui-stylex": "workspace:*",
     "@kutur-kit/tsconfig": "workspace:*",
@@ -63,7 +63,6 @@
     "@effect/ui": "catalog:peers",
     "@effect/ui-kit": "catalog:peers",
     "@kutur-kit/effect-ui-stylex": "workspace:^",
-    "@stylexjs/stylex": "catalog:peers",
-    "effect": "catalog:peers"
+    "@stylexjs/stylex": "catalog:peers"
   }
 }

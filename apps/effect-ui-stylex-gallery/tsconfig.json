@@ -3,8 +3,20 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "noEmit": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": true,
+        "includeSuggestionsInTsc": false,
+        // Every export of both is `@stability experimental`, and the gallery is the app that
+        // shows them styled.
+        "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"],
+        // HtmlServerHttp serves through effect/http's router, as upstream's server rendering does.
+        "allowedUnstableApis": ["@effect/vitest", "effect/http"]
+      }
+    ],
     "types": ["node", "vite/client"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts"],
+  "include": ["src/**/*.ts", "test/**/*.ts", "vite/**/*.ts", "*.config.ts"],
   "exclude": ["consumer/**"]
 }

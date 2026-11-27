@@ -1,102 +1,130 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Demo } from "../demo.ts";
 
-import { sx } from "@kutur-kit/foldkit-stylex";
-import { Button } from "@kutur-kit/foldkit-stylex-theme/button";
-import { Toast } from "@kutur-kit/foldkit-stylex-theme/toast";
-import { space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import { UiSchema } from "@effect/ui";
+import { ToastData, ToastProvider as UiToastProvider } from "@effect/ui-kit";
+import { Html } from "@effect/ui/html";
+import { sx } from "@kutur-kit/effect-ui-stylex";
+import { Button } from "@kutur-kit/effect-ui-stylex-theme/button";
+import { ToastProvider } from "@kutur-kit/effect-ui-stylex-theme/toast";
+import { color, fontSize, space } from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { Option, Schema } from "effect";
-import { Command, Subscription, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
+import { Schema } from "effect";
 
-export const summary = "Brief notices stacked in a corner of the screen.";
-
-const Notices = Toast.make(Schema.Struct({ text: Schema.String }));
-
-export const Model = Schema.Struct({ toast: Notices.Model });
-
-export type Model = typeof Model.Type;
-
-export const Message = defineMessageUnion({
-  ClickedSave: {},
-  ClickedFail: {},
-  GotToastMessage: { message: Notices.Message },
-});
-
-export type Message = typeof Message.Type;
-
-export const init = (): Update.Return<Model, Message> => ({
-  model: { toast: Notices.init({ id: "notifications" }) },
-});
-
-const lifted = (
-  next: Readonly<{
-    model: Model["toast"];
-    commands?: Update.Commands<typeof Notices.Message.Type>;
-  }>,
-) => ({
-  model: { toast: next.model },
-  commands: Command.mapMessages(next.commands, (message) => Message.GotToastMessage({ message })),
-});
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    ClickedSave: () => lifted(Notices.show(model.toast, { payload: { text: "Draft saved." } })),
-    ClickedFail: () =>
-      lifted(
-        Notices.show(model.toast, {
-          payload: { text: "The draft could not be saved." },
-          variant: "Error",
-          sticky: true,
-        }),
-      ),
-    GotToastMessage: ({ message }) => lifted(Notices.update(model.toast, message)),
-  });
-
-export const subscriptions = Subscription.lift(Notices.subscriptions)<Model, Message>({
-  read: (model) => Option.some(model.toast),
-  toParentMessage: (message) => Message.GotToastMessage({ message }),
-});
+import { canvas, sections } from "../demo.ts";
 
 const styles = stylex.create({
-  actions: { display: "flex", gap: space.sm },
-  text: { margin: 0 },
+  // The buttons over the line that counts the retries.
+  demo: { display: "grid", justifyItems: "center", gap: space.md },
+  actions: { display: "flex", flexWrap: "wrap", justifyContent: "center", gap: space.sm },
+  // Tabular digits keep the line still as the count grows.
+  status: { color: color.muted, fontSize: fontSize.sm, fontVariantNumeric: "tabular-nums" },
 });
 
-export const view = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [sx(styles.actions)],
-    [
-      Button.view(
-        {
-          onClick: Message.ClickedSave(),
-          toView: ({ button }) => h.button([...button], ["Save"]),
-        },
-        h,
+// @effect/ui-kit exports the Schema of a toast, and no constructor for what its provider receives.
+const ToastRequest = UiSchema.TaggedEnum({ RequestedAdd: { toast: ToastData } });
+
+const SaveButtonsMessage = UiSchema.TaggedEnum({ PressedSave: {}, PressedFail: {} });
+
+// The buttons are a component below the provider, which is where a toast is sent from: its
+// `update` sends to @effect/ui-kit's own `ToastProvider`.
+const SaveButtons = Html.component({
+  name: "SaveButtons",
+  model: Schema.Struct({ saves: Schema.Int }),
+  message: SaveButtonsMessage,
+}).make({
+  init: () => ({ saves: 0 }),
+  update: {
+    // Each save is a toast of its own, which leaves after the provider's five seconds.
+    PressedSave: ($) =>
+      $.evolve({ saves: (saves) => saves + 1 }).send(
+        UiToastProvider,
+        ToastRequest.RequestedAdd({
+          toast: {
+            id: `saved-${$.model.saves}`,
+            title: "Draft saved",
+            description: "Every change is in the draft.",
+          },
+        }),
       ),
-      Button.view(
-        {
-          onClick: Message.ClickedFail(),
-          toView: ({ button }) => h.button([...button], ["Fail to save"]),
-        },
-        h,
+    // One toast, however often the save fails: it stays until closed.
+    PressedFail: ($) =>
+      $.send(
+        UiToastProvider,
+        ToastRequest.RequestedAdd({
+          toast: {
+            id: "failed",
+            title: "The draft could not be saved",
+            type: "error",
+            timeout: 0,
+          },
+        }),
       ),
-      h.submodel({
-        slotId: "notifications",
-        model: model.toast,
-        view: Notices.view,
-        viewInputs: {
-          position: "BottomRight",
-          entryToView: (entry, { dismiss }) =>
-            h.div(
-              [sx(Toast.content.body, entry.variant === "Error" && Toast.content.error)],
-              [
-                h.p([sx(styles.text)], [entry.payload.text]),
-                h.button([...dismiss, h.AriaLabel("Dismiss")], [Toast.closeIcon()]),
-              ],
+  },
+  view: (h) =>
+    h.div
+      .class(sx(styles.actions))
+      .children(
+        Button(h, { onPress: SaveButtonsMessage.PressedSave() }).children("Save"),
+        Button(h, { onPress: SaveButtonsMessage.PressedFail() }).children("Fail to save"),
+      ),
+});
+
+const ToastDemoMessage = UiSchema.TaggedEnum({ PressedRetry: {} });
+
+const ToastDemo = Html.component({
+  name: "ToastDemo",
+  model: Schema.Struct({ retries: Schema.Int }),
+  message: ToastDemoMessage,
+}).make({
+  init: () => ({ retries: 0 }),
+  update: {
+    PressedRetry: ($) => $.evolve({ retries: (retries) => retries + 1 }),
+  },
+  view: (h, model) =>
+    ToastProvider(h, {
+      props: {},
+      onEmit: { Dismissed: () => undefined },
+      view: (stack) =>
+        h.div.children(
+          sections(h).children(
+            canvas(h, "demo").children(
+              h.div.class(sx(styles.demo)).children(
+                SaveButtons(h, {}),
+                h.output
+                  .class(sx(styles.status))
+                  .attr("hidden", model.retries === 0 ? "" : undefined)
+                  .children(`Retried ${model.retries}`),
+              ),
             ),
-        },
-        toParentMessage: (message) => Message.GotToastMessage({ message }),
-      }),
-    ],
-  );
+          ),
+          // The stack is drawn in the top layer, in the corner at the end of the page's last
+          // line, and inherits its font from here.
+          stack.viewport(h.div.attr("aria-label", "Notifications")).children(
+            stack.toasts.map((toast) =>
+              stack.root({ element: h.div, toast }).children(
+                stack.content({ element: h.div, toast }).children(
+                  stack.title({ element: h.strong, toast }).children(toast.title),
+                  toast.description !== undefined &&
+                    stack.description({ element: h.p, toast }).children(toast.description),
+                  // The message of an action goes to the component that draws it.
+                  toast.type === "error" &&
+                    stack
+                      .action({ element: h.button, toast })
+                      .on("click", ToastDemoMessage.PressedRetry())
+                      .children("Retry"),
+                  stack
+                    .close({ element: h.button.attr("aria-label", "Dismiss"), toast })
+                    .children(ToastProvider.closeIcon(h)),
+                ),
+              ),
+            ),
+          ),
+        ),
+    }),
+});
+
+export const demo: Demo = {
+  group: "Feedback",
+  summary: "Brief notices stacked in a corner of the screen.",
+  page: (h) => ToastDemo(h, {}),
+};

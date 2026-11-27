@@ -2,71 +2,59 @@ import type { Locator } from "playwright";
 
 import { describe, expect, it } from "vitest";
 
-import { schemes, useGallery, variationNamed } from "./gallery.ts";
+import { computed, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
+// What a screen reader hears of a progress bar, and the text beside its label.
+const read = async (bar: Locator) => ({
+  now: await bar.getAttribute("aria-valuenow"),
+  text: await bar.getAttribute("aria-valuetext"),
+  shown: await bar.locator('span[aria-hidden="true"]').textContent(),
+});
+
 describe.each(schemes)("Progress in the $colorScheme scheme", (scheme) => {
-  it("fills the track to the value's share and its full height", async () => {
+  it("advances a quarter with each press up to done, and resets", async () => {
     const { page } = await open("/progress", scheme);
-    const track = page.locator("#upload > div");
-    const [t, i] = await Promise.all([track.boundingBox(), track.locator("> div").boundingBox()]);
+    const demo = page.locator("#demo");
+    const upload = demo.getByRole("progressbar", { name: "Uploading poems.zip" });
+    const advance = demo.getByRole("button", { name: "Advance" });
 
-    if (!t || !i) throw new Error("#upload rendered no track or indicator.");
+    expect(await read(upload)).toEqual({ now: "25", text: "25%", shown: "25%" });
 
-    expect(i.width / t.width).toBeCloseTo(0.25, 2);
-    expect(i.height).toBe(t.height);
+    await advance.click();
+    await expect.poll(() => read(upload)).toEqual({ now: "50", text: "50%", shown: "50%" });
+
+    await advance.click();
+    await advance.click();
+    // Complete, the bar says so in place of the percentage, which a screen reader still hears.
+    await expect.poll(() => read(upload)).toEqual({ now: "100", text: "100%", shown: "Done" });
+
+    // A press past the end changes nothing.
+    await advance.click();
+    await demo.getByRole("button", { name: "Reset" }).click();
+    await expect.poll(() => read(upload)).toEqual({ now: "0", text: "0%", shown: "0%" });
   });
-});
 
-// @foldkit/ui sets no width on an indeterminate indicator; the styles have to give it one. Under
-// reduced motion it pulses across the whole track instead of sweeping: a still part of the track
-// would read as a value.
-it("fills the track with the indeterminate indicator under reduced motion", async () => {
-  const { page } = await open("/progress", variationNamed("reduced-motion"));
-  const track = page.locator("#sync > div");
-  const [t, i] = await Promise.all([track.boundingBox(), track.locator("> div").boundingBox()]);
+  it("gives a bar without a value no place in its range, and sweeps its fill", async () => {
+    const { page } = await open("/progress", scheme);
 
-  if (!t || !i) throw new Error("#sync rendered no track or indicator.");
+    const sync = page
+      .locator("#indeterminate")
+      .getByRole("progressbar", { name: "Syncing library" });
 
-  expect(i).toEqual(t);
-});
+    const upload = page.locator("#demo").getByRole("progressbar", { name: "Uploading poems.zip" });
 
-// Where a track's indeterminate indicator lies, in track widths from the track's inline start,
-// with its sweep paused at a share of its duration.
-const sweptTo = (track: Locator, share: number) =>
-  track.locator("> div").evaluate((indicator, share) => {
-    const [sweep] = indicator.getAnimations();
+    const animation = (bar: Locator) =>
+      computed(bar.locator("div > div"), "animation-iteration-count");
 
-    if (sweep === undefined) throw new Error("The indicator runs no animation.");
-    sweep.pause();
-    sweep.currentTime = share * Number(sweep.effect?.getComputedTiming().duration);
-
-    const { left, right } = indicator.getBoundingClientRect();
-    const box = indicator.parentElement?.getBoundingClientRect();
-
-    if (box === undefined) throw new Error("The indicator has no track.");
-
-    const [start, end] =
-      document.documentElement.dir === "rtl"
-        ? [box.right - right, box.right - left]
-        : [left - box.left, right - box.left];
-
-    return { start: start / box.width, end: end / box.width };
-  }, share);
-
-describe.each(["ltr", "rtl"])("Progress in the %s direction", (dir) => {
-  it("sweeps the indeterminate indicator in from before the track's inline start", async () => {
-    const { page } = await open("/progress", variationNamed("light"));
-    await page.evaluate((direction) => {
-      document.documentElement.dir = direction;
-    }, dir);
-    const track = page.locator("#sync > div");
-    const start = await sweptTo(track, 0);
-    const quarter = await sweptTo(track, 0.25);
-
-    expect(start.end).toBeLessThanOrEqual(0);
-    expect(quarter.start).toBeGreaterThan(start.start);
-    expect(quarter.end).toBeGreaterThan(0);
+    expect(await read(sync)).toEqual({
+      now: null,
+      text: "Checking for changes",
+      shown: "Checking for changes",
+    });
+    expect(await animation(sync)).toBe("infinite");
+    // A bar with a value stands still.
+    expect(await animation(upload)).toBe("1");
   });
 });

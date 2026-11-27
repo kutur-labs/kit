@@ -1,60 +1,92 @@
+import type { Page } from "playwright";
+
 import { describe, expect, it } from "vitest";
 
-import { computed, openPanel, schemes, useGallery } from "./gallery.ts";
+import { isFocused, openPopup, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
+const input = (page: Page) => page.locator("#demo").getByRole("textbox", { name: "Due date" });
+
+const trigger = (page: Page) =>
+  page.locator("#demo").getByRole("button", { name: "Choose the due date" });
+
+const popup = (page: Page) => page.locator("#demo").getByRole("dialog", { name: "Due date" });
+
+const opened = (page: Page) => openPopup(trigger(page), popup(page));
+
+const status = (page: Page) => page.locator("#demo p").textContent();
+
 describe.each(schemes)("DatePicker in the $colorScheme scheme", (scheme) => {
-  it("raises the portaled panel over a backdrop that closes it on an outside click", async () => {
+  it("opens the calendar from the button, and a picked day closes it and fills the input", async () => {
     const { page } = await open("/date-picker", scheme);
-    const trigger = page.locator("#due-popover-button");
 
-    const panel = await openPanel(trigger, page.locator("#foldkit-portal-root #due-popover-panel"));
-    const backdrop = panel.locator("xpath=preceding-sibling::div[1]");
+    expect(await popup(page).isVisible()).toBe(false);
+    expect(await status(page)).toBe("No due date.");
 
-    expect(await computed(panel, "z-index")).toBe("10");
-    // The wrapper, around the plain div @foldkit/ui puts the trigger in.
-    expect(await computed(trigger.locator("../.."), "position")).toBe("relative");
-    expect(await backdrop.boundingBox()).toEqual({ x: 0, y: 0, ...scheme.viewport });
-    await page.mouse.click(scheme.viewport.width - 4, scheme.viewport.height - 4);
-    await expect.poll(() => panel.count()).toBe(0);
+    const calendar = await opened(page);
+
+    expect(await trigger(page).getAttribute("aria-expanded")).toBe("true");
+    await calendar.getByRole("button", { name: "Friday, 20 November 2026" }).click();
+
+    await expect.poll(() => status(page)).toBe("Due 20 November 2026.");
+    await popup(page).waitFor({ state: "hidden" });
+    expect(await input(page).inputValue()).toBe("20/11/2026");
   });
 
-  it("hands focus to the styled calendar and takes a day from the keyboard", async () => {
+  it("takes a date typed into the input, and opens the calendar on its month", async () => {
     const { page } = await open("/date-picker", scheme);
-    const trigger = page.locator("#due-popover-button");
-    const panel = await openPanel(trigger, page.locator("#foldkit-portal-root #due-popover-panel"));
 
-    await expect
-      .poll(() => page.evaluate(() => document.activeElement?.id))
-      .toBe("due-calendar-grid");
-    await page.keyboard.press("ArrowRight");
-    // Enter commits the day the last render marked, so wait for the cursor to move first.
-    await panel.locator("#due-calendar-cell-2026-11-9[data-focused]").waitFor();
-    await page.keyboard.press("Enter");
+    await input(page).fill("24/12/2026");
+    await input(page).press("Enter");
+    await expect.poll(() => status(page)).toBe("Due 24 December 2026.");
 
-    await expect.poll(() => panel.count()).toBe(0);
-    expect(await trigger.textContent()).toBe("November 9, 2026");
+    const calendar = await opened(page);
+
+    expect(await calendar.getByRole("heading").textContent()).toBe("December 2026");
+    expect(await calendar.locator('[role="gridcell"][aria-selected="true"]').textContent()).toBe(
+      "24",
+    );
   });
 
-  // WCAG 2.5.3: the trigger's name starts with the visible label, which stays once a date shows.
-  it("names the trigger by its visible label, then the date it shows", async () => {
+  it("offers no day before today", async () => {
+    const { page } = await open("/date-picker", scheme);
+    const calendar = await opened(page);
+
+    expect(
+      await calendar.getByRole("button", { name: "Saturday, 7 November 2026" }).isDisabled(),
+    ).toBe(true);
+    expect(
+      await calendar.getByRole("button", { name: "Sunday, 8 November 2026" }).isDisabled(),
+    ).toBe(false);
+    expect(await calendar.getByRole("button", { name: "Previous month" }).isDisabled()).toBe(true);
+  });
+
+  it("closes with Escape and with a press outside, and picks nothing", async () => {
     const { page } = await open("/date-picker", scheme);
 
-    const panel = await openPanel(
-      page.locator("#due-popover-button"),
-      page.locator("#foldkit-portal-root #due-popover-panel"),
-    );
+    await opened(page);
+    await page.keyboard.press("Escape");
+    await popup(page).waitFor({ state: "hidden" });
+    expect(await isFocused(trigger(page))).toBe(true);
 
-    await panel.locator("#due-calendar-cell-2026-11-9").click();
+    await opened(page);
+    await page.locator("h1").click();
+    await popup(page).waitFor({ state: "hidden" });
 
-    await expect
-      .poll(() =>
-        page.getByRole("button", { name: "Due date November 9, 2026", exact: true }).count(),
-      )
-      .toBe(1);
-    expect(await page.locator("#demo").getByText("Due date", { exact: true }).isVisible()).toBe(
-      true,
+    expect(await status(page)).toBe("No due date.");
+  });
+
+  it("disables the input and the button of a disabled picker", async () => {
+    const { page } = await open("/date-picker", scheme);
+    const disabled = page.locator("#disabled");
+
+    expect(await disabled.getByRole("textbox", { name: "Shipped" }).isDisabled()).toBe(true);
+    expect(await disabled.getByRole("textbox", { name: "Shipped" }).inputValue()).toBe(
+      "02/11/2026",
     );
+    expect(
+      await disabled.getByRole("button", { name: "Choose the shipping date" }).isDisabled(),
+    ).toBe(true);
   });
 });

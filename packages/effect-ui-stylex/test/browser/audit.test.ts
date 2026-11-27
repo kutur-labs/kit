@@ -583,6 +583,70 @@ describe("target", () => {
     },
   );
 
+  // How @effect/ui-kit hides the dismiss button it adds to a modal popup for screen readers.
+  const clipped =
+    "position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0";
+
+  it("passes a button clipped to a pixel that takes no focus, which no pointer can reach", async () => {
+    render(`<span role="button" aria-label="Dismiss" style="${clipped}"></span>`);
+
+    expect(await audit()).toEqual([]);
+  });
+
+  it("reports a button clipped to a pixel that takes focus", async () => {
+    render(`<button id="skip" style="${clipped}">Skip</button>`);
+
+    expect((await audit()).filter(({ rule }) => rule === "target").map(({ at }) => at)).toEqual([
+      'button#skip "Skip"',
+    ]);
+  });
+
+  // As @effect/ui-kit's Slider draws a thumb: the range input is clipped away and sized to the
+  // thumb around it, which is what people see, press and find the focus ring on.
+  const thumb = (hitArea: string, ring = "2px solid #000") =>
+    `<style>
+      .thumb { position: relative; box-sizing: border-box; width: 16px; height: 16px; margin: 24px; border: 1px solid #000; border-radius: 50%; }
+      .thumb::before { content: ""; position: absolute; inset: ${hitArea}; }
+      .thumb:has(:focus-visible) { outline: ${ring}; outline-offset: 2px; }
+      .thumb input { position: absolute; width: 100%; height: 100%; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+    </style><div class="own-colors"><div class="thumb"><input type="range" id="volume" aria-label="Volume"></div></div>`;
+
+  it("measures an input that is clipped away over the box it fills by that box", async () => {
+    // 44px across, from the thumb's 14px padding box.
+    render(thumb("-15px"));
+
+    expect(await audit()).toEqual([]);
+  });
+
+  it("reports an input that is clipped away over a box that looks the same under focus", async () => {
+    // The input has the browser's ring, which is clipped away with it.
+    render(thumb("-15px", "none"));
+
+    expect(await audit()).toEqual([
+      {
+        rule: "focus",
+        at: 'input#volume "Volume"',
+        message:
+          'input#volume "Volume" looks the same under keyboard focus, so keyboard users lose their place (WCAG 2.4.7). Give :focus-visible an outline; a box-shadow vanishes under forced colors.',
+      },
+    ]);
+  });
+
+  it("reports an input that is clipped away over a box smaller than a target", async () => {
+    render(thumb("0"));
+
+    // The thumb takes the pointer at its centre, where the input alone would at none of the 9.
+    expect(await audit()).toEqual([
+      {
+        rule: "target",
+        at: 'input#volume "Volume"',
+        message: isCoarse
+          ? 'input#volume "Volume" takes the pointer at 1 of 9 points within 21px of its centre. Kit asks for 44px targets under a coarse pointer, which a finger needs, so people with tremors can hit them (WCAG 2.5.5). Make it 44px square, or give it a 44px ::before hit area.'
+          : 'input#volume "Volume" takes the pointer at 1 of 9 points within 11px of its centre. Kit asks for 24px targets under a fine pointer, so people with tremors can hit them (WCAG 2.5.8). Make it 24px square, or give it a 24px ::before hit area.',
+      },
+    ]);
+  });
+
   it("passes links in a sentence that inline, inline-block and inline-flex boxes wrap", async () => {
     render(
       `<p>See <strong><a href="#a">A</a></strong>, <span style="display: inline-block"><a href="#b">B</a></span>, <span style="display: inline-flex"><a href="#c">C</a></span> and more.</p>`,
@@ -984,6 +1048,33 @@ describe.runIf(forcedColors)("state", () => {
     ]);
   });
 
+  // A checked box and a mixed one, painted alike, whose marks are a tick and the path `mixed`.
+  const boxes = (mixed: string) =>
+    `<div>${[
+      ["every", "Every draft", "true", "M3 8 7 12 13 4"],
+      ["some", "Some drafts", "mixed", mixed],
+    ]
+      .map(
+        ([id, label, checked, d]) =>
+          `<button role="checkbox" id="${id}" aria-label="${label}" aria-checked="${checked}"><svg viewBox="0 0 16 16" width="16" height="16"><path d="${d}" stroke="currentColor" fill="none" stroke-width="2"/></svg></button>`,
+      )
+      .join("")}</div>`;
+
+  it("passes a mixed checkbox whose mark differs from a checked one's in shape alone", async () => {
+    render(boxes("M4 8h8"));
+
+    expect(await audit()).toEqual([]);
+  });
+
+  it("reports a mixed checkbox that draws the mark of a checked one", async () => {
+    render(boxes("M3 8 7 12 13 4"));
+
+    expect((await audit()).map(({ rule, at }) => ({ rule, at }))).toEqual([
+      { rule: "state", at: 'button#every "Every draft"' },
+      { rule: "state", at: 'button#some "Some drafts"' },
+    ]);
+  });
+
   it("reports a state drawn in colors alone", async () => {
     render(tabs("background: #000; color: #fff;"));
 
@@ -1069,6 +1160,38 @@ describe("scope", () => {
     expect(await audit({ exclude: "#payment", level: "AA" })).toEqual([
       expect.objectContaining({ rule: "focus", at: 'button#save "Save"' }),
     ]);
+  });
+
+  // How @effect/ui-kit hides the input it adds to a NumberField or an OTPField for the form.
+  const clippedAway =
+    "position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0";
+
+  const formValue = (attributes: string, style: string) =>
+    `<div class="own-colors"><input id="amount" name="amount" value="3" ${attributes} style="${style}"></div>`;
+
+  it("skips an input clipped to a pixel that neither Tab nor a screen reader reaches", async () => {
+    render(formValue('tabindex="-1" aria-hidden="true"', clippedAway));
+
+    expect(await audit()).toEqual([]);
+  });
+
+  // Each of the three alone leaves an input that someone sees, tabs to or hears of.
+  it.each([
+    { name: "out of the tab order alone", attributes: 'tabindex="-1"', style: clippedAway },
+    {
+      name: "hidden from screen readers alone",
+      attributes: 'aria-hidden="true"',
+      style: clippedAway,
+    },
+    {
+      name: "that shows, whatever its attributes",
+      attributes: 'tabindex="-1" aria-hidden="true"',
+      style: "border: 1px solid #c8c8c8; background: #fff",
+    },
+  ])("checks an input $name", async ({ attributes, style }) => {
+    render(formValue(attributes, style));
+
+    expect((await audit()).map(({ rule, at }) => `${rule} ${at}`)).toContain("edge input#amount");
   });
 
   it("throws when root matches nothing", async () => {

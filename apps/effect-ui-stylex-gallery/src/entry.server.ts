@@ -1,21 +1,19 @@
-import { Effect, Option } from "effect";
-import { Server } from "foldkit/experimental";
+import { layerHttp } from "@effect/ui/html/HtmlServerHttp";
+import { HttpRouter } from "effect/http";
+import assets from "virtual:server-rendering/assets";
 
-import { programOf, screenAt } from "./main.ts";
+import { App } from "./app.ts";
+import { documentOf } from "./document.ts";
+import { AppRoute } from "./routes.ts";
 
-export const renderDocument: Server.DocumentRenderer = (application, assets) =>
-  Server.renderDocument(application, assets);
+// Renders the page at each request's URL: a 404 for a path with no page, a redirect to a path's
+// canonical form, and otherwise the document with the state the browser hydrates from.
+const Pages = layerHttp(App, {
+  routes: AppRoute,
+  document: (rendered) => documentOf(rendered, assets),
+});
 
-export const renderPage = (request: Request): Promise<Server.EntryResult> =>
-  Option.match(screenAt(new URL(request.url).pathname), {
-    onNone: () =>
-      Promise.resolve(
-        Server.Responded(new Response("No component has this page.", { status: 404 })),
-      ),
-    onSome: (screen) =>
-      Effect.runPromise(
-        Server.renderToString(programOf(screen), {}).pipe(
-          Effect.map((page) => Server.Rendered(page)),
-        ),
-      ),
-  });
+const { handler } = HttpRouter.toWebHandler(Pages, { disableLogger: true });
+
+/** What a host calls with each request that names no file of the client build. */
+export default { fetch: (request: Request): Promise<Response> => handler(request) };

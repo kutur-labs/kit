@@ -1,119 +1,112 @@
-import type { Update } from "foldkit";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Demo } from "../demo.ts";
 
-import { sx } from "@kutur-kit/foldkit-stylex";
-import { Button } from "@kutur-kit/foldkit-stylex-theme/button";
-import { Meter } from "@kutur-kit/foldkit-stylex-theme/meter";
-import { color, space } from "@kutur-kit/foldkit-stylex-theme/tokens.stylex";
+import { UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { sx } from "@kutur-kit/effect-ui-stylex";
+import { Button } from "@kutur-kit/effect-ui-stylex-theme/button";
+import { Meter } from "@kutur-kit/effect-ui-stylex-theme/meter";
+import { color, space } from "@kutur-kit/effect-ui-stylex-theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
-import { defineMessageUnion } from "foldkit/message";
 
-export const summary = "Shows a value within a known range, such as storage in use.";
-
-export const Model = Schema.Struct({ used: Schema.Int });
-
-export type Model = typeof Model.Type;
-
-export const Message = defineMessageUnion({ ClickedUse: {}, ClickedFree: {} });
-
-export type Message = typeof Message.Type;
-
-const capacity = 10;
-
-const battery = 15;
-
-export const init = (): Update.Return<Model, Message> => ({ model: { used: 4 } });
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    ClickedUse: () => ({ model: { used: Math.min(capacity, model.used + 2) } }),
-    ClickedFree: () => ({ model: { used: Math.max(0, model.used - 2) } }),
-  });
+import { canvas, example, sections } from "../demo.ts";
 
 const styles = stylex.create({
   root: { display: "grid", gap: space.lg, inlineSize: "100%", maxInlineSize: "20rem" },
-  field: { display: "grid", gap: space.sm },
-  value: { color: color.muted },
-  buttons: { display: "flex", gap: space.sm },
+  buttons: { display: "flex", flexWrap: "wrap", gap: space.sm },
+  // Under forced colors the fill keeps the accent's Highlight, which tells it from the track.
+  critical: {
+    backgroundColor: { default: color.danger, "@media (forced-colors: active)": "Highlight" },
+  },
 });
 
-export const view = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [sx(styles.root)],
-    [
-      // The best storage is empty: past `high` the look turns the fill to the danger color.
-      Meter.view(
-        {
-          id: "storage",
-          value: model.used,
-          max: capacity,
-          low: 5,
-          high: 8,
-          optimum: 0,
-          valueText: (value, max) => `${value} of ${max} GB`,
-          toView: ({ meter, label, fill }) =>
-            h.div(
-              [sx(styles.field)],
-              [
-                // The meter announces the value, so the label's copy of it is hidden from the name.
-                h.span(
-                  [...label],
-                  [
-                    "Storage",
-                    h.span(
-                      [h.AriaHidden(true), sx(styles.value)],
-                      [`${model.used} of ${capacity} GB used`],
-                    ),
-                  ],
-                ),
-                h.div([...meter], [h.div([...fill])]),
-              ],
-            ),
-        },
-        h,
-      ),
-      // The best battery is full, so a low charge is the worst region.
-      Meter.view(
-        {
-          id: "battery",
-          value: battery,
-          low: 20,
-          high: 80,
-          optimum: 100,
-          valueText: (value) => `${value}%`,
-          toView: ({ meter, label, fill }) =>
-            h.div(
-              [sx(styles.field)],
-              [
-                h.span(
-                  [...label],
-                  ["Battery", h.span([h.AriaHidden(true), sx(styles.value)], [`${battery}%`])],
-                ),
-                h.div([...meter], [h.div([...fill])]),
-              ],
-            ),
-        },
-        h,
-      ),
-      h.div(
-        [sx(styles.buttons)],
-        [
-          Button.view(
-            {
-              onClick: Message.ClickedUse(),
-              toView: ({ button }) => h.button([...button], ["Use 2 GB"]),
+// The theme's Meter with its fill in the danger color, for a value at its worst.
+const Critical = Meter.restyle({ indicator: styles.critical });
+
+const capacity = 10;
+
+const MeterDemoMessage = UiSchema.TaggedEnum({ PressedUse: {}, PressedFree: {} });
+
+const MeterDemo = Html.component({
+  name: "MeterDemo",
+  model: Schema.Struct({ used: Schema.Int }),
+  message: MeterDemoMessage,
+}).make({
+  init: () => ({ used: 4 }),
+  update: {
+    PressedUse: ($) => $.evolve({ used: (used) => Math.min(capacity, used + 2) }),
+    PressedFree: ($) => $.evolve({ used: (used) => Math.max(0, used - 2) }),
+  },
+  view: (h, model) =>
+    sections(h).children(
+      canvas(h, "demo").children(
+        h.div.class(sx(styles.root)).children(
+          Meter(h, {
+            key: "storage",
+            props: {
+              value: model.used,
+              max: capacity,
+              valueText: `${model.used} of ${capacity} GB`,
             },
-            h,
-          ),
-          Button.view(
-            {
-              onClick: Message.ClickedFree(),
-              toView: ({ button }) => h.button([...button], ["Free 2 GB"]),
-            },
-            h,
-          ),
-        ],
+            view: (meter) =>
+              meter
+                .root(h.div)
+                .children(
+                  meter.label(h.span).children("Storage"),
+                  meter.value(h.span).children(meter.valueText),
+                  meter.track(h.div).children(meter.indicator(h.div)),
+                ),
+          }),
+          // Without `valueText` the value reads as a percentage of the range.
+          Meter(h, {
+            key: "battery",
+            props: { value: 15 },
+            view: (meter) =>
+              meter
+                .root(h.div)
+                .children(
+                  meter.label(h.span).children("Battery"),
+                  meter.value(h.span).children(meter.valueText),
+                  meter.track(h.div).children(meter.indicator(h.div)),
+                ),
+          }),
+          h.div
+            .class(sx(styles.buttons))
+            .children(
+              Button(h, { onPress: MeterDemoMessage.PressedUse() }).children("Use 2 GB"),
+              Button(h, { onPress: MeterDemoMessage.PressedFree() }).children("Free 2 GB"),
+            ),
+        ),
       ),
-    ],
-  );
+      example(
+        h,
+        {
+          heading: "At its worst",
+          caption: "A layer on the indicator draws the fill in the danger color.",
+          code: "Meter.restyle({ indicator: styles.critical })",
+        },
+        canvas(h, "critical").children(
+          h.div.class(sx(styles.root)).children(
+            Critical(h, {
+              key: "backups",
+              props: { value: 9.5, max: capacity, valueText: `9.5 of ${capacity} GB` },
+              view: (meter) =>
+                meter
+                  .root(h.div)
+                  .children(
+                    meter.label(h.span).children("Backups"),
+                    meter.value(h.span).children(meter.valueText),
+                    meter.track(h.div).children(meter.indicator(h.div)),
+                  ),
+            }),
+          ),
+        ),
+      ),
+    ),
+});
+
+export const demo: Demo = {
+  group: "Feedback",
+  summary: "Shows a value within a known range, such as storage in use.",
+  page: (h) => MeterDemo(h, {}),
+};

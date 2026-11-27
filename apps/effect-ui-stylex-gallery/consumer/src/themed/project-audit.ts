@@ -1,0 +1,39 @@
+// The theme README's dialog, mounted in Chromium and audited: the installed theme draws
+// @effect/ui-kit's Dialog with the app's own builders, styled by the CSS its modules insert.
+import { BrowserHost } from "@effect/ui/html";
+import { it } from "@effect/vitest";
+import { audit, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
+import { Effect } from "effect";
+import { expect } from "vitest";
+import { page } from "vitest/browser";
+
+import { Project } from "./project.ts";
+
+recordMotion();
+
+// As the README's Setup has it at :root, so the colors follow each variation's scheme.
+document.documentElement.style.colorScheme = "light dark";
+
+const container = Effect.acquireRelease(
+  Effect.sync(() => document.body.appendChild(document.createElement("div"))),
+  (element) => Effect.sync(() => element.remove()),
+);
+
+it.live("the themed delete dialog", () =>
+  Effect.gen(function* () {
+    yield* BrowserHost.mountEffect(Project, {}, yield* container);
+
+    const title = page.getByRole("heading", { name: "Delete the project?" });
+    // Found before the dialog opens, which hides the page behind it from role queries.
+    const trigger = page.getByRole("button", { name: "Delete project" }).element();
+
+    yield* Effect.promise(() => page.elementLocator(trigger).click());
+    yield* Effect.promise(() => expect.element(title).toBeVisible());
+
+    // The look has loaded, so the audit measures it and not bare markup: the popup is padded.
+    const popup = title.element().parentElement ?? document.body;
+
+    expect(getComputedStyle(popup).paddingTop).not.toBe("0px");
+    expect(yield* Effect.promise(() => audit({ root: "dialog" }))).toEqual([]);
+  }),
+);

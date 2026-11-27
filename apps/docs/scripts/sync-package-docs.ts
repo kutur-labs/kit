@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
 import { z } from "zod";
 
@@ -8,8 +8,8 @@ const packages = [
   { name: "access", group: "libraries" },
   { name: "assets", group: "libraries" },
   { name: "audit", group: "libraries" },
-  { name: "foldkit-stylex", group: "libraries" },
-  { name: "foldkit-stylex-theme", group: "libraries" },
+  { name: "effect-ui-stylex", group: "libraries" },
+  { name: "effect-ui-stylex-theme", group: "libraries" },
   { name: "oxc", group: "tools" },
   { name: "strict", group: "tools" },
   { name: "tsconfig", group: "tools" },
@@ -35,7 +35,11 @@ const pages = await Promise.all(
   }),
 );
 
+// Both output directories hold generated pages only. Each is emptied first: the page of a package
+// that was renamed or removed would otherwise stay on disk and in the built site.
 const packageOutput = new URL("packages/", generated);
+
+await rm(packageOutput, { recursive: true, force: true });
 
 await mkdir(packageOutput, { recursive: true });
 
@@ -76,6 +80,8 @@ await writeFile(
 );
 
 const guideOutput = new URL("guides/", generated);
+
+await rm(guideOutput, { recursive: true, force: true });
 
 await mkdir(guideOutput, { recursive: true });
 

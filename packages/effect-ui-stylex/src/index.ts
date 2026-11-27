@@ -3,6 +3,9 @@ import "./internal/compiled.ts";
 
 export { sx, type SxStyles } from "./sx.ts";
 
+// What `styled` returns for a view function, for a library whose declarations must name it.
+export type { Styled } from "./internal/styled.ts";
+
 export * as AccordionStyle from "./accordion-style.ts";
 
 export * as AlertDialogStyle from "./alert-dialog-style.ts";

@@ -1,40 +1,32 @@
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { chromium, request, type APIRequestContext, type Browser } from "playwright";
+import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { startVite, type DevServer } from "./run.ts";
+import { startVite, type DevServer } from "../run.ts";
 
 const consumer = inject("consumer");
 
 const vite = join(consumer, "node_modules/vite/bin/vite.js");
 
-const guard = (name: string) => `StyleX did not compile ${name} in this Vite or Vitest run.`;
+const guard = (name: string) =>
+  `StyleX did not compile ${name} in this Vite or Vitest run. Add effectUiStylex() from "@kutur-kit/effect-ui-stylex/vite" to the plugins of the config that ran it, vitest.config.ts included, in place of any other StyleX plugin.`;
 
 let browser: Browser | undefined;
 
-let api: APIRequestContext | undefined;
-
 beforeAll(async () => {
   browser = await chromium.launch();
-  api = await request.newContext();
 });
 
 afterAll(async () => {
   await browser?.close();
-  await api?.dispose();
 });
 
-const get = (url: string) => {
-  if (api === undefined) throw new Error("The request context did not start.");
-
-  return api.get(url, { failOnStatusCode: false });
-};
-
-// Loads the page and returns the errors it logged, once Foldkit hydrated it, which removes
-// data-foldkit-app, or a script threw. Network idleness would not do: on a slow CPU the network
-// goes quiet while the browser still evaluates the module graph.
+// Loads the app and returns what it logged, once it has drawn its button or a script threw.
+// Network idleness would not do: on a slow CPU the network goes quiet while the browser still
+// evaluates the module graph. An app that draws nothing is reported with what it logged and
+// what its server printed, not as a timeout.
 const errorsOn = async (server: DevServer) => {
   if (browser === undefined) throw new Error("The browser did not start.");
   const page = await browser.newPage();
@@ -50,29 +42,40 @@ const errorsOn = async (server: DevServer) => {
     });
   });
 
+  const button = page.getByRole("button", { name: "Delete project" });
+
   try {
     await page.goto(server.url);
-    await Promise.race([
-      threw,
-      page.waitForFunction(() => document.querySelector("[data-foldkit-app]") === null),
+
+    const drawn = await Promise.race([
+      threw.then(() => false),
+      button.waitFor({ timeout: 20_000 }).then(
+        () => true,
+        () => false,
+      ),
     ]);
+
+    return {
+      errors: drawn || errors.length > 0 ? errors : [`The app drew nothing:\n${server.output()}`],
+      // The theme's button has an edge of its own; a bare one has the browser's 2px.
+      edge: drawn
+        ? await button.evaluate((element) => getComputedStyle(element).borderTopWidth)
+        : "no button",
+    };
   } finally {
     await page.close();
   }
-
-  return errors;
 };
 
 // Each server runs alone: they share the app's dependency cache in node_modules/.vite.
 describe("vite dev in an app that installed the packed packages", () => {
-  it("serves the app compiled when Vite starts in the parent directory", async () => {
+  // StyleX finds the packages to compile from the working directory's package.json, which a
+  // server started elsewhere, as Alchemy's is, does not have.
+  it("serves the app compiled and styled when Vite starts in the parent directory", async () => {
     const server = await startVite(vite, [consumer], dirname(consumer));
 
     try {
-      const html = await (await get(server.url)).text();
-
-      expect(html).toMatch(/<main[^>]*>/);
-      expect(await errorsOn(server)).toEqual([]);
+      expect(await errorsOn(server)).toEqual({ errors: [], edge: "1px" });
       expect(
         readdirSync(join(consumer, "node_modules/.vite/deps")).filter((file) =>
           file.includes("kutur"),
@@ -83,60 +86,14 @@ describe("vite dev in an app that installed the packed packages", () => {
     }
   });
 
-  // Vite's client adds a script's stylesheets only once the script runs, so without the link a
-  // server-rendered page first paints in the browser's default font.
-  it("links the client entry's stylesheet ahead of StyleX's, so the page paints styled before its scripts run", async () => {
-    if (browser === undefined) throw new Error("The browser did not start.");
-    const server = await startVite(vite, [], consumer);
+  // Each themed module imports the core before the theme's tokens, so the core's guard reports.
+  it("shows the core's guard in the browser when StyleX's own plugin replaces effectUiStylex()", async () => {
+    const server = await startVite(vite, ["--config", "vite.stylex.config.ts"], consumer);
 
     try {
-      const head = (await (await get(server.url)).text()).split("</head>")[0] ?? "";
-
-      const stylesheets = Array.from(
-        head.matchAll(/<link rel="stylesheet" href="([^"]+)"/g),
-        ([, href]) => href,
+      expect((await errorsOn(server)).errors.join("\n")).toContain(
+        guard("@kutur-kit/effect-ui-stylex"),
       );
-
-      expect(stylesheets).toEqual(["/src/styles.css", "/virtual:stylex.css"]);
-
-      const page = await browser.newPage();
-
-      try {
-        await page.route(/\.ts$/, (route) => route.abort());
-        await page.goto(server.url);
-
-        // The browser's default is a serif; src/styles.css sets the system font.
-        expect(
-          await page.evaluate(() => getComputedStyle(document.documentElement).fontFamily),
-        ).toBe("system-ui, sans-serif");
-      } finally {
-        await page.close();
-      }
-
-      expect(await errorsOn(server)).toEqual([]);
-    } finally {
-      await server.stop();
-    }
-  });
-
-  it("shows the core's guard in the browser when StyleX's own plugin replaces foldkitStylex()", async () => {
-    const server = await startVite(vite, ["--config", "vite.stylex-core.config.ts"], consumer);
-
-    try {
-      expect((await get(server.url)).status()).toBe(200);
-      expect((await errorsOn(server)).join("\n")).toContain(guard("@kutur-kit/foldkit-stylex"));
-    } finally {
-      await server.stop();
-    }
-  });
-
-  // Each theme namespace imports the core before its tokens, so the core's guard reports first.
-  it("shows the core's guard in the browser of an app with the theme when StyleX's own plugin replaces foldkitStylex()", async () => {
-    const server = await startVite(vite, ["--config", "vite.stylex-themed.config.ts"], consumer);
-
-    try {
-      expect((await get(server.url)).status()).toBe(200);
-      expect((await errorsOn(server)).join("\n")).toContain(guard("@kutur-kit/foldkit-stylex"));
     } finally {
       await server.stop();
     }
