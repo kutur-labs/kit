@@ -53,7 +53,8 @@ export const Account = Html.component({
     // Disables the fieldset, and with it every field inside, and each field after it.
     locked: Schema.Boolean,
     readOnly: Schema.Boolean,
-    // Draws the name as invalid before any submit.
+    // Draws each field as invalid before any submit: no name, fewer seats than a team's four, a
+    // code short of its six digits and no picture.
     validated: Schema.Boolean,
   }),
   model: Schema.Struct({
@@ -119,7 +120,10 @@ export const Account = Html.component({
             }),
             Field(h, {
               key: "seats",
-              props: { disabled: h.props.locked },
+              props: {
+                disabled: h.props.locked,
+                invalid: (h.props.validated || model.submitted) && (model.seats ?? 0) < 4,
+              },
               view: (field) =>
                 NumberField(h, {
                   props: {
@@ -161,7 +165,11 @@ export const Account = Html.component({
             }),
             Field(h, {
               key: "code",
-              props: { disabled: h.props.locked },
+              props: {
+                disabled: h.props.locked,
+                invalid:
+                  (h.props.validated || model.submitted) && Redacted.value(model.code).length < 6,
+              },
               view: (field) =>
                 OTPField(h, {
                   props: {
@@ -193,7 +201,11 @@ export const Account = Html.component({
             }),
             Field(h, {
               key: "avatar",
-              props: { disabled: h.props.locked, described: true },
+              props: {
+                disabled: h.props.locked,
+                invalid: (h.props.validated || model.submitted) && model.files.length === 0,
+                described: true,
+              },
               view: (field) =>
                 FileDrop(h, {
                   props: { accept: ["image/*"], disabled: field.disabled },

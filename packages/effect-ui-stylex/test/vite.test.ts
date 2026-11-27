@@ -440,4 +440,19 @@ describe("effectUiStylex", () => {
     expect(css).toContain("{background-color:oklch(");
     expect(css).toContain("{color:light-dark(");
   });
+
+  // Lightningcss lowers :dir(rtl) to a list of :lang() selectors, under StyleX's default targets
+  // too. A style then follows the page's language: Arabic text in a `dir="ltr"` element is drawn
+  // as right-to-left, and a `dir="rtl"` element of an English page as left-to-right.
+  for (const [targets, lightningcssOptions] of [
+    ["StyleX's default targets", {}],
+    ["Chrome 80", { targets: { chrome: 80 << 16 } }],
+  ] as const) {
+    it(`keeps a :dir() condition as written, under ${targets}`, async () => {
+      const { css } = await built(effectUiStylex({ lightningcssOptions }));
+
+      expect(css).toMatch(/:dir\(rtl\)[^{,]*\{rotate:-90deg/);
+      expect(css).not.toContain(":lang(");
+    });
+  }
 });

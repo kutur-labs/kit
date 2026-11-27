@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Share } from "../app/share.ts";
-import { container, media, transitions } from "./page.ts";
+import { container, media, raised, surfaceOf, transitions } from "./page.ts";
 import { arrowAt, facing } from "./popup.ts";
 
 const title = page.getByRole("heading", { name: "Share this page" });
@@ -46,6 +46,7 @@ it.live("fades and scales the popup in, and out faster", () =>
     const popup = popupOf(root);
 
     expect(drain()(popup)).toEqual(fadeAndScale("0.15s"));
+    expect(surfaceOf(popup ?? root)).toEqual(raised());
 
     yield* Effect.promise(() => page.getByRole("button", { name: "Copy link" }).click());
     yield* Effect.promise(() => expect.element(title).not.toBeInTheDocument());

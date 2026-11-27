@@ -12,11 +12,12 @@ const guard = (name: string) =>
   `StyleX did not compile ${name} in this Vite or Vitest run. Add effectUiStylex() from "@kutur-kit/effect-ui-stylex/vite" to the plugins of the config that ran it, vitest.config.ts included, in place of any other StyleX plugin.`;
 
 describe("Vitest in an app that installed the packed packages", () => {
+  // setup.ts writes the fourth, which loads every module of the installed theme.
   it("passes the app's tests, a Scene of the themed dialog among them, with effectUiStylex()", async () => {
     const { code, output } = await run(process.execPath, [vitest, "run"], consumer);
 
     expect(code, output).toBe(0);
-    expect(output).toMatch(/Tests\s+3 passed \(3\)/);
+    expect(output).toMatch(/Tests\s+4 passed \(4\)/);
   });
 
   // The themed dialog fails to draw where the installed theme and the app get two copies of

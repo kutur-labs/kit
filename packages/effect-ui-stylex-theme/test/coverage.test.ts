@@ -1,5 +1,6 @@
 // Every namespace of the core is themed by a module, src/<component>.ts, or waits in `notYet`, and
-// a themed module exports what the README's table says.
+// a themed module exports what the README's table says. test/types/restyle.ts holds the types of
+// each export's `restyle`.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,6 +86,14 @@ const rows = [
   helpers: [...helpers.matchAll(/`([A-Z]\w*\.\w+)`/g)].map(([, helper = ""]) => helper),
 }));
 
+// The type tests of every `restyle`, which `typecheck` compiles. Each module writes its `restyle`
+// out by hand, so one could lose the check against the theme's look, or its call's services, with
+// every other test green.
+const restyleTypes = readFileSync(path.join(src, "../test/types/restyle.ts"), "utf8");
+
+// The theme sets nothing on a form, so no layer of an app's can go under its look.
+const withoutLook = ["Form"];
+
 describe("coverage", () => {
   it("reads the core's namespaces", () => {
     expect(components.map(({ name }) => name)).toContain("Button");
@@ -115,6 +124,28 @@ describe("coverage", () => {
 
       expect(members, `Export ${name} from src/${file}, made with themed().`).toBeDefined();
       expect(members?.["restyle"]).toBeTypeOf("function");
+    },
+  );
+
+  it.each(expected.flatMap(({ exports }) => exports.map((name) => ({ name }))))(
+    "test/types/restyle.ts holds $name to @effect/ui-kit's call and its restyle to the theme's look",
+    ({ name }) => {
+      // A headless component's arguments and result, for services of the app's; or a view
+      // function's own type, with the core's `styled` rejecting it.
+      expect(restyleTypes).toMatch(
+        new RegExp(
+          String.raw`Parameters<typeof ${name}<[^;]+;\n\nexport const \w+: Same<\s+ReturnType<typeof ${name}<|: typeof \w+ = ${name};\n\n// @ts-expect-error -- .+\nexport const \w+ = \w+Style\.\w+\(${name}\);`,
+        ),
+      );
+
+      if (withoutLook.includes(name)) return;
+
+      expect(restyleTypes).toMatch(
+        new RegExp(
+          String.raw`^export const \w+ = ${name}\.restyle\([^;]+;\n\n// @ts-expect-error -- .+\nexport const \w+ = ${name}\.restyle\(`,
+          "m",
+        ),
+      );
     },
   );
 

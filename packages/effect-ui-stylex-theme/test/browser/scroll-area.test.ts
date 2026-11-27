@@ -1,5 +1,5 @@
 // Runs in Chromium: the themed ScrollArea's scrollbars, which key on `orientation`, and show on
-// the `hovering` and `scrolling` states.
+// the `hovering` and `scrolling` states, and the viewport's focus ring.
 import { BrowserHost } from "@effect/ui/html";
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -91,6 +91,23 @@ it.live.runIf(media.hover)("shows both scrollbars while the pointer is over the 
     yield* Effect.promise(() => userEvent.hover(viewport));
     yield* Effect.promise(() => expect.poll(() => opacityOf(vertical)).toBe("1"));
     yield* Effect.promise(() => expect.poll(() => opacityOf(horizontal)).toBe("1"));
+  }),
+);
+
+it.live("draws the keyboard's focus ring inside the viewport, where a root cannot clip it", () =>
+  Effect.gen(function* () {
+    const { viewport } = yield* area(yield* container());
+
+    expect(getComputedStyle(viewport).outlineStyle).toBe("none");
+
+    // @effect/ui-kit makes a viewport that scrolls a tab stop: the page's first.
+    yield* Effect.promise(() => userEvent.tab());
+    expect(document.activeElement).toBe(viewport);
+
+    const { outlineColor, outlineOffset, outlineStyle, outlineWidth } = getComputedStyle(viewport);
+
+    expect([outlineStyle, outlineWidth, outlineOffset]).toEqual(["solid", "2px", "-2px"]);
+    expect(outlineColor).toBe(colorOf("accent"));
   }),
 );
 

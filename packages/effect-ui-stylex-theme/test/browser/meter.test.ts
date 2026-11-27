@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import { Usage } from "../app/usage.ts";
-import { colorOf, container } from "./page.ts";
+import { borderFill, colorOf, container, fontOf } from "./page.ts";
 
 for (const dir of ["ltr", "rtl"] as const) {
   it.live(`fills the track from its start by the value's share, in ${dir}`, () =>
@@ -32,6 +32,7 @@ for (const dir of ["ltr", "rtl"] as const) {
         dir === "ltr" ? track?.left : track?.right,
       );
       expect(getComputedStyle(fill ?? meter).backgroundColor).toBe(colorOf("accent"));
+      expect(getComputedStyle(fill?.parentElement ?? meter).backgroundColor).toBe(borderFill());
 
       // The label and the value share a line over the track, the value at the track's end.
       expect(label?.bottom).toBeLessThanOrEqual(track?.top ?? 0);
@@ -42,6 +43,12 @@ for (const dir of ["ltr", "rtl"] as const) {
       expect(dir === "ltr" ? label?.left : label?.right).toBe(
         dir === "ltr" ? track?.left : track?.right,
       );
+
+      // Both in a field label's font, and the value's digits one width each.
+      const [name = meter, amount = meter] = meter.children;
+
+      expect([name, amount].map(fontOf)).toEqual(["13px/18px 500", "13px/18px 500"]);
+      expect(getComputedStyle(amount).fontVariantNumeric).toBe("tabular-nums");
     }),
   );
 }

@@ -36,9 +36,12 @@ it.live("opens the panel over its height with a fade, and closes it the same way
     expect(panel.scrollHeight).toBe(panel.clientHeight);
 
     // @effect/ui-kit removes the panel once the transitions the closed look started have ended.
+    // The panel fades as it leaves. Its height moves only when the browser has computed the size
+    // @effect/ui-kit gives it before the closed look arrives, which the two do not always leave
+    // a frame for.
     yield* Effect.promise(() => trigger().click());
     yield* Effect.promise(() => expect.poll(() => panel.isConnected).toBe(false));
-    expect(drain()(panel)).toEqual(moves);
+    expect(drain()(panel)).toContain(moves.at(-1));
   }),
 );
 

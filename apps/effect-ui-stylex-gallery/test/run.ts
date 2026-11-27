@@ -42,23 +42,50 @@ const freePort = () =>
     });
   });
 
+/**
+ * What StyleX's runtime throws from a `stylex.create` or `stylex.defineVars` call that no plugin
+ * compiled. A bundle holds the text only while such a call is left in it: once every call is
+ * compiled, nothing uses the functions that throw, and the bundler drops them. A pattern such as
+ * `stylex.create(` finds nothing either way, since a bundler binds the namespace's members.
+ */
+export const uncompiledStylex = "Styles must be compiled by '@stylexjs/babel-plugin'";
+
 /** A Vite dev server, running until `stop`. */
 export type DevServer = Readonly<{ url: string; output: () => string; stop: () => Promise<void> }>;
 
+/** What `startVite` may change about how the server starts. */
+export type StartOptions = Readonly<{
+  /**
+   * `"rebuilt"`, the default, starts with `--force`, as a first `vite dev` after an install.
+   * `"kept"` starts on the dependency cache the server before it left.
+   */
+  dependencyCache?: "rebuilt" | "kept";
+}>;
+
 /**
- * Starts `vite` with `args` in `cwd` on a free port, with its dependency cache rebuilt, and
- * resolves once it answers. A server that never answers rejects with its output.
+ * Starts `vite` with `args` in `cwd` on a free port and resolves once it answers. A server that
+ * never answers rejects with its output.
  */
 export const startVite = async (
   vite: string,
   args: ReadonlyArray<string>,
   cwd: string,
+  { dependencyCache = "rebuilt" }: StartOptions = {},
 ): Promise<DevServer> => {
   const port = await freePort();
 
   const child = spawn(
     process.execPath,
-    [vite, ...args, "--force", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+    [
+      vite,
+      ...args,
+      ...(dependencyCache === "rebuilt" ? ["--force"] : []),
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--strictPort",
+    ],
     { cwd, env: { ...process.env, NO_COLOR: "1" } },
   );
 
@@ -89,12 +116,6 @@ export const startVite = async (
 
     if (isAnswering) {
       await api.dispose();
-      // With no dependency cache, Vite holds its first pre-bundle until the modules requested in
-      // the server's first 50ms have been transformed, and StyleX's transform waits for the
-      // pre-bundle of what a module imports: a module a browser asks for inside that window is
-      // never answered, and the server no longer stops. effectUiStylex() keeps its own work out
-      // of the window; this keeps the tests' browsers out of it under StyleX's plugin alone.
-      await delay(500);
 
       return { url, output: () => output, stop };
     }

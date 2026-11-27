@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { startVite, type DevServer } from "../run.ts";
+import { startVite, succeed, type DevServer } from "../run.ts";
 
 const consumer = inject("consumer");
 
@@ -76,6 +76,8 @@ describe("vite dev in an app that installed the packed packages", () => {
 
     try {
       expect(await errorsOn(server)).toEqual({ errors: [], edge: "1px" });
+      // A first `vite dev` after an install: the server built its dependency cache as it started.
+      expect(server.output()).toMatch(/optimiz/i);
       expect(
         readdirSync(join(consumer, "node_modules/.vite/deps")).filter((file) =>
           file.includes("kutur"),
@@ -87,13 +89,26 @@ describe("vite dev in an app that installed the packed packages", () => {
   });
 
   // Each themed module imports the core before the theme's tokens, so the core's guard reports.
+  //
+  // Under StyleX's plugin alone, a server that starts with no dependency cache may never answer a
+  // module: Vite holds its first pre-bundle until the modules requested as it starts have been
+  // transformed, and StyleX's transform waits for the pre-bundle of what a module imports. No
+  // wait after the server answers keeps a browser out of that, and the server builds no cache
+  // until a browser asks. The guard is this test's subject, not the cold start, which is
+  // StyleX's to fix: Vite builds the cache first, with no server, and the server starts on it.
   it("shows the core's guard in the browser when StyleX's own plugin replaces effectUiStylex()", async () => {
-    const server = await startVite(vite, ["--config", "vite.stylex.config.ts"], consumer);
+    const config = ["--config", "vite.stylex.config.ts"];
+
+    await succeed(process.execPath, [vite, "optimize", "--force", ...config], consumer);
+
+    const server = await startVite(vite, config, consumer, { dependencyCache: "kept" });
 
     try {
       expect((await errorsOn(server)).errors.join("\n")).toContain(
         guard("@kutur-kit/effect-ui-stylex"),
       );
+      // The server found the cache whole: it built nothing as it started or as the page loaded.
+      expect(server.output()).not.toMatch(/optimiz/i);
     } finally {
       await server.stop();
     }

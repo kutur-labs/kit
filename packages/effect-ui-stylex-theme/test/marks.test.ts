@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { Dialog } from "../src/dialog.ts";
-import { chevron, labelled, tick } from "../src/internal/marks.ts";
+import { chevron, tick } from "../src/internal/marks.ts";
 import { classesOf } from "./scene.ts";
 
 const Marks = Html.component({
@@ -20,7 +20,6 @@ const Marks = Html.component({
     h.div(
       h.span.attr("data-testid", "chevron").children(chevron(h, h.props.on)),
       h.span.attr("data-testid", "tick").children(tick(h, h.props.on)),
-      h.span.attr("data-testid", "labelled").children(labelled(h, "Language", chevron(h, false))),
       Dialog.closeButton(h).attr("data-testid", "close"),
     ),
 });
@@ -51,12 +50,5 @@ describe("marks", () => {
       expect(resting, id).not.toEqual([]);
       expect(flagged.length, id).toBeGreaterThan(resting.length);
     }
-  });
-
-  it("puts a label before its mark in one element", () => {
-    const [content] =
-      Scene.start(Marks, { on: false }).get(Locator.testId("labelled")).children ?? [];
-
-    expect(content?.children?.map((child) => child.tag)).toEqual(["span", "svg"]);
   });
 });

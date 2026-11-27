@@ -117,18 +117,20 @@ const styles = stylex.create({
   indicator: {
     position: "absolute",
     pointerEvents: "none",
+    backgroundColor: color.accent,
+    transitionProperty: "left, top, width, height",
+  },
+  // Each orientation sets the insets of its own. A vertical one that reset the horizontal one's
+  // `left` would also reset its own end edge, which is the left one in a right-to-left list.
+  horizontalIndicator: {
     insetBlockEnd: -1,
     left: "var(--active-tab-left)",
     inlineSize: "var(--active-tab-width)",
     blockSize: 2,
-    backgroundColor: color.accent,
-    transitionProperty: "left, top, width, height",
   },
   verticalIndicator: {
-    insetBlockEnd: "auto",
     insetInlineEnd: -1,
     top: "var(--active-tab-top)",
-    left: "auto",
     inlineSize: 2,
     blockSize: "var(--active-tab-height)",
   },
@@ -158,7 +160,7 @@ const look = {
     tabsIndicator,
     styles.indicator,
     base.movement,
-    state.orientation === "vertical" && styles.verticalIndicator,
+    state.orientation === "vertical" ? styles.verticalIndicator : styles.horizontalIndicator,
   ],
 } satisfies TabsStyle.Styles;
 

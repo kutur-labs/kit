@@ -13,9 +13,6 @@ import { base } from "./base.ts";
 
 const styles = stylex.create({
   icon: { flexShrink: 0, inlineSize: size.mark, blockSize: size.mark },
-  // A label beside a mark ends in an ellipsis rather than pushing the mark out, such as a trigger
-  // that shows many chosen values.
-  label: { minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   quiet: { color: color.muted },
   turns: { transitionProperty: "rotate" },
   open: { rotate: "180deg" },
@@ -58,30 +55,6 @@ const icon = <Msg>(
     .children(paths);
 
 const chevronPath = "m4 6 4 4 4-4";
-
-/** The one element a trigger or an item shows: `label`, then `mark` at its end. */
-export const labelled = <Msg>(
-  h: Draws<Msg>,
-  label: View.ContainerBuilder<Msg> | string,
-  mark: View.ContainerBuilder<Msg>,
-) =>
-  h
-    .el("span")
-    .attrs({ class: sx(base.buttonContent) })
-    .children(
-      h
-        .el("span")
-        .attrs({ class: sx(styles.label) })
-        .children(label),
-      mark,
-    );
-
-/** What a trigger shows while nothing is chosen, muted as a field's placeholder is. */
-export const placeholder = <Msg>(h: Draws<Msg>, text: string) =>
-  h
-    .el("span")
-    .attrs({ class: sx(styles.quiet) })
-    .children(text);
 
 /** Points down; turns over while `open`, such as while its popup shows. */
 export const chevron = <Msg>(h: Draws<Msg>, open: boolean) =>

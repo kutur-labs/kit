@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import { Draft } from "../app/discard.ts";
-import { container, isClear, media, transitions } from "./page.ts";
+import { container, isClear, media, raised, surfaceOf, transitions } from "./page.ts";
 
 const title = page.getByRole("heading", { name: "Discard the draft?" });
 
@@ -35,6 +35,7 @@ it.live("centres a popup that fades in over a dimmed page, and leaves faster", (
     expect(box.left + box.width / 2).toBeCloseTo(innerWidth / 2, 0);
     expect(box.top + box.height / 2).toBeCloseTo(innerHeight / 2, 0);
     expect(isClear(getComputedStyle(backdrop).backgroundColor)).toBe(false);
+    expect(surfaceOf(popup)).toEqual(raised());
 
     // Under reduced motion the popup still fades and no longer scales.
     const entered = drain();

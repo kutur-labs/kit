@@ -15,9 +15,11 @@ type Call = <Msg, RV = never, RF = never>(
   options: Parameters<typeof UiDialog<Msg, RV, RF>>[1],
 ) => ReturnType<typeof UiDialog<Msg, RV, RF>>;
 
+// `Styled`, as a view function's: an AlertDialog has this call shape, and the mark is what keeps
+// `AlertDialogStyle.styled` from taking the themed Dialog.
 const restyle = <const List extends ReadonlyArray<DialogStyle.Styles>>(
   ...layers: DialogStyle.Layers<List, [typeof look]>
-): Call => DialogStyle.styled(UiDialog, look, ...layers);
+): Styled<Call> => DialogStyle.styled(UiDialog, look, ...layers);
 
 const restyleTrigger = <const List extends ReadonlyArray<DialogStyle.Styles>>(
   ...layers: DialogStyle.Layers<List, [typeof look]>

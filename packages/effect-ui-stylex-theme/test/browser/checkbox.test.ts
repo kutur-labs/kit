@@ -1,13 +1,32 @@
 // Runs in Chromium: the themed Checkbox's box and mark, which key on the `checked`,
 // `indeterminate`, `readOnly` and `disabled` states.
-import { BrowserHost } from "@effect/ui/html";
+import { BrowserHost, Html } from "@effect/ui/html";
 import { it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
+import { Checkbox } from "../../src/checkbox.ts";
 import { Preferences } from "../app/preferences.ts";
 import { colorOf, container } from "./page.ts";
+
+// A checkbox by itself, in whatever font the page gives the element around it.
+const Alone = Html.component({
+  name: "Alone",
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    Checkbox(h, {
+      props: { checked: true },
+      view: (checkbox) =>
+        checkbox
+          .root(h.button.attr("aria-label", "Alone"))
+          .children(checkbox.indicator(h.span).children(Checkbox.mark(h, checkbox))),
+    }),
+});
 
 const rest = { disabled: false, readOnly: false, validated: false, keepMounted: false };
 
@@ -73,6 +92,21 @@ it.live("keeps a size.mark box on the first line of its label, with the mark ins
     expect([mark?.width, mark?.height, (mark?.left ?? 0) - frame.left]).toEqual([14, 14, 1]);
     // The label is one line tall, and the box sits in its middle.
     expect(frame.top + frame.height / 2).toBe((label?.top ?? 0) + (label?.height ?? 0) / 2);
+  }),
+);
+
+// A label beside the box is set in a control's font, whatever the row around the two inherits.
+it.live("keeps the box one line of a control's font tall, its margins included", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    root.style.font = "24px / 2 system-ui";
+    yield* BrowserHost.mountEffect(Alone, {}, root);
+
+    const { marginTop, marginBottom } = getComputedStyle(box("Alone").element());
+
+    // A 16px box in a 20px line.
+    expect([marginTop, marginBottom]).toEqual(["2px", "2px"]);
   }),
 );
 

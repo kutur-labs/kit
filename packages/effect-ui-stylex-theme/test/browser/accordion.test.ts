@@ -56,7 +56,13 @@ for (const orientation of ["vertical", "horizontal"] as const) {
       );
 
       const first = question("How long does shipping take?").element().getBoundingClientRect();
-      const second = question("Can I return an item?").element().getBoundingClientRect();
+      const closed = question("Can I return an item?").element();
+      const second = closed.getBoundingClientRect();
+      const item = closed.closest("h3")?.parentElement?.getBoundingClientRect();
+
+      // A closed item is its trigger over a hairline: the heading around the trigger adds no
+      // margin and no line of its own.
+      expect([item?.top, item?.height]).toEqual([second.top, second.height + 1]);
 
       if (orientation === "vertical") {
         expect(second.left).toBe(first.left);

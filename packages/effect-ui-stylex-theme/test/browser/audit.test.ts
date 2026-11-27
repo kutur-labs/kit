@@ -3,7 +3,7 @@
 import { BrowserHost } from "@effect/ui/html";
 import { it } from "@effect/vitest";
 import { audit, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -31,15 +31,25 @@ import { Tags } from "../app/tags.ts";
 import { Trip } from "../app/trip.ts";
 import { Usage } from "../app/usage.ts";
 import { Workspace } from "../app/workspace.ts";
-import { container } from "./page.ts";
+import { container, media, unringed } from "./page.ts";
 
 recordMotion();
+
+// Each test, then the theme's focus ring on every tab stop of the page it left: the audit asks
+// for a visible focus, which the browser's own ring gives a part the theme forgot.
+const audited = <E>(name: string, test: () => Effect.Effect<void, E, Scope.Scope>) =>
+  it.live(name, () =>
+    Effect.gen(function* () {
+      yield* test();
+      expect(yield* unringed).toEqual([]);
+    }),
+  );
 
 // As the README's Setup has it at :root, so the colors follow each variation's scheme.
 document.documentElement.style.colorScheme = "light dark";
 
 for (const orientation of ["horizontal", "vertical"] as const) {
-  it.live(`${orientation} Tabs with a Switch and Buttons pass the audit`, () =>
+  audited(`${orientation} Tabs with a Switch and Buttons pass the audit`, () =>
     Effect.gen(function* () {
       const root = yield* container();
 
@@ -69,7 +79,7 @@ for (const orientation of ["horizontal", "vertical"] as const) {
   );
 }
 
-it.live("a Dialog passes the audit, closed and open", () =>
+audited("a Dialog passes the audit, closed and open", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(Project, {}, yield* container());
 
@@ -90,7 +100,7 @@ it.live("a Dialog passes the audit, closed and open", () =>
 );
 
 for (const aligned of [false, true]) {
-  it.live(
+  audited(
     `a Select passes the audit, closed and open ${aligned ? "over" : "under"} its trigger`,
     () =>
       Effect.gen(function* () {
@@ -131,7 +141,7 @@ const accounts = [
 ];
 
 for (const { name, props } of accounts) {
-  it.live(`a form of fields, a number, a code and a file drop passes the audit ${name}`, () =>
+  audited(`a form of fields, a number, a code and a file drop passes the audit ${name}`, () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Account, props, yield* container());
 
@@ -151,7 +161,7 @@ const preferences = [
 ];
 
 for (const { name, props } of preferences) {
-  it.live(`checkboxes and radios in fields pass the audit ${name}`, () =>
+  audited(`checkboxes and radios in fields pass the audit ${name}`, () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(
         Preferences,
@@ -168,7 +178,7 @@ for (const { name, props } of preferences) {
   );
 }
 
-it.live("a ticked checkbox and a picked radio pass the audit", () =>
+audited("a ticked checkbox and a picked radio pass the audit", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(
       Preferences,
@@ -191,7 +201,7 @@ it.live("a ticked checkbox and a picked radio pass the audit", () =>
 );
 
 for (const orientation of ["horizontal", "vertical"] as const) {
-  it.live(`a ${orientation} Toolbar of toggles, buttons and an input passes the audit`, () =>
+  audited(`a ${orientation} Toolbar of toggles, buttons and an input passes the audit`, () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Editor, { orientation, disabled: false }, yield* container());
 
@@ -215,7 +225,7 @@ for (const orientation of ["horizontal", "vertical"] as const) {
   );
 }
 
-it.live("a disabled Toolbar passes the audit", () =>
+audited("a disabled Toolbar passes the audit", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
@@ -232,7 +242,7 @@ for (const { orientation, uploaded } of [
   { orientation: "horizontal", uploaded: 30 },
   { orientation: "vertical", uploaded: null },
 ] as const) {
-  it.live(`a Meter, a Progress, ${orientation} Sliders and Avatars pass the audit`, () =>
+  audited(`a Meter, a Progress, ${orientation} Sliders and Avatars pass the audit`, () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Usage, { orientation, uploaded }, yield* container());
 
@@ -249,7 +259,7 @@ for (const { orientation, uploaded } of [
 }
 
 for (const orientation of ["vertical", "horizontal"] as const) {
-  it.live(`a Collapsible and a ${orientation} Accordion pass the audit, closed and open`, () =>
+  audited(`a Collapsible and a ${orientation} Accordion pass the audit, closed and open`, () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(
         Faq,
@@ -275,7 +285,7 @@ for (const orientation of ["vertical", "horizontal"] as const) {
   );
 }
 
-it.live("panels hidden until found pass the audit", () =>
+audited("panels hidden until found pass the audit", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
@@ -286,7 +296,7 @@ it.live("panels hidden until found pass the audit", () =>
   }),
 );
 
-it.live("a ScrollArea and a VirtualList pass the audit, at rest and scrolled", () =>
+audited("a ScrollArea and a VirtualList pass the audit, at rest and scrolled", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
@@ -315,7 +325,7 @@ it.live("a ScrollArea and a VirtualList pass the audit, at rest and scrolled", (
 );
 
 for (const multiple of [false, true]) {
-  it.live(
+  audited(
     `a Combobox ${multiple ? "with chips" : "with one value"} passes the audit, closed, open and without a match`,
     () =>
       Effect.gen(function* () {
@@ -349,7 +359,7 @@ for (const multiple of [false, true]) {
   );
 }
 
-it.live("an Autocomplete passes the audit, closed and open", () =>
+audited("an Autocomplete passes the audit, closed and open", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(Tags, { trigger: true }, yield* container());
 
@@ -370,7 +380,7 @@ it.live("an Autocomplete passes the audit, closed and open", () =>
   }),
 );
 
-it.live("an AlertDialog passes the audit, closed and open", () =>
+audited("an AlertDialog passes the audit, closed and open", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(Draft, {}, yield* container());
 
@@ -391,7 +401,7 @@ it.live("an AlertDialog passes the audit, closed and open", () =>
 );
 
 for (const swipeDirection of ["down", "left"] as const) {
-  it.live(`a Drawer that swipes ${swipeDirection} passes the audit, closed and open`, () =>
+  audited(`a Drawer that swipes ${swipeDirection} passes the audit, closed and open`, () =>
     Effect.gen(function* () {
       const root = yield* container();
 
@@ -413,7 +423,7 @@ for (const swipeDirection of ["down", "left"] as const) {
   );
 }
 
-it.live("a Popover passes the audit, closed and open", () =>
+audited("a Popover passes the audit, closed and open", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(Share, { side: "bottom", disabled: false }, yield* container());
 
@@ -430,7 +440,7 @@ it.live("a Popover passes the audit, closed and open", () =>
   }),
 );
 
-it.live("a PreviewCard passes the audit, closed and open", () =>
+audited("a PreviewCard passes the audit, closed and open", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(Article, {}, yield* container());
 
@@ -447,7 +457,7 @@ it.live("a PreviewCard passes the audit, closed and open", () =>
   }),
 );
 
-it.live("a Tooltip passes the audit, closed and open", () =>
+audited("a Tooltip passes the audit, closed and open", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(Formatting, { side: "bottom" }, yield* container());
 
@@ -467,7 +477,7 @@ it.live("a Tooltip passes the audit, closed and open", () =>
   }),
 );
 
-it.live("a stack of toasts passes the audit", () =>
+audited("a stack of toasts passes the audit", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
@@ -486,7 +496,7 @@ it.live("a stack of toasts passes the audit", () =>
   }),
 );
 
-it.live("a Calendar passes the audit, with a day picked", () =>
+audited("a Calendar passes the audit, with a day picked", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(Booking, { disabled: false }, yield* container());
 
@@ -502,7 +512,7 @@ it.live("a Calendar passes the audit, with a day picked", () =>
   }),
 );
 
-it.live("a RangeCalendar passes the audit, with a range and while another is picked", () =>
+audited("a RangeCalendar passes the audit, with a range and while another is picked", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(Stay, {}, yield* container());
 
@@ -522,7 +532,7 @@ for (const { name, props } of [
   { name: "read-only", props: { locked: true, disabled: false } },
   { name: "disabled", props: { locked: false, disabled: true } },
 ]) {
-  it.live(`a DateField and a DatePicker pass the audit ${name}`, () =>
+  audited(`a DateField and a DatePicker pass the audit ${name}`, () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Trip, props, yield* container());
 
@@ -535,7 +545,7 @@ for (const { name, props } of [
   );
 }
 
-it.live("a DatePicker passes the audit with its calendar open", () =>
+audited("a DatePicker passes the audit with its calendar open", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(Trip, { locked: false, disabled: false }, yield* container());
     yield* Effect.promise(() =>
@@ -547,7 +557,7 @@ it.live("a DatePicker passes the audit with its calendar open", () =>
   }),
 );
 
-it.live("a Menu passes the audit, closed and open", () =>
+audited("a Menu passes the audit, closed and open", () =>
   Effect.gen(function* () {
     yield* BrowserHost.mountEffect(
       Actions,
@@ -572,7 +582,7 @@ it.live("a Menu passes the audit, closed and open", () =>
   }),
 );
 
-it.live("a Menu with a filter passes the audit, open", () =>
+audited("a Menu with a filter passes the audit, open", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
@@ -590,7 +600,7 @@ it.live("a Menu with a filter passes the audit, open", () =>
   }),
 );
 
-it.live("a ContextMenu passes the audit, closed and open", () =>
+audited("a ContextMenu passes the audit, closed and open", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
@@ -612,7 +622,7 @@ it.live("a ContextMenu passes the audit, closed and open", () =>
 );
 
 for (const orientation of ["horizontal", "vertical"] as const) {
-  it.live(`a ${orientation} Menubar passes the audit, closed and with a menu open`, () =>
+  audited(`a ${orientation} Menubar passes the audit, closed and with a menu open`, () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Workspace, { orientation }, yield* container());
 
@@ -630,12 +640,43 @@ for (const orientation of ["horizontal", "vertical"] as const) {
     }),
   );
 
-  it.live(`a ${orientation} NavigationMenu passes the audit`, () =>
+  audited(`a ${orientation} NavigationMenu passes the audit`, () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(SiteNav, { orientation, path: "#docs" }, yield* container());
 
       expect(getComputedStyle(page.getByRole("list").element()).listStyleType).toBe("none");
       expect(yield* Effect.promise(() => audit())).toEqual([]);
     }),
+  );
+}
+
+// What `hairline` names, on inputs an app draws itself at the theme's resting edge and fill. A
+// text field may rest there. A control the app draws in place of the browser's own has no text
+// to mark it and no hover a finger gives it, so it still needs its 3:1 edge.
+const drawn = (type: string) =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    root.innerHTML = `<div style="padding: 16px; background: #ffffff; color-scheme: light"><input type="${type}" aria-label="Drawn by the app" style="appearance: none; box-sizing: border-box; inline-size: 44px; block-size: 44px; margin: 0; border: 1px solid #e5e5e5; background: #f2f2f2"></div>`;
+
+    return (yield* Effect.promise(() => audit({ hairline }))).map(({ rule }) => rule);
+  });
+
+// Forced colors draw every edge in a color of the system's, which passes whatever `hairline` says.
+it.live.runIf(!media.forcedColors)(
+  "hairline lets a text field rest at a faint edge on a fill",
+  () =>
+    Effect.gen(function* () {
+      expect(yield* drawn("text")).toEqual([]);
+    }),
+);
+
+for (const type of ["checkbox", "radio", "range", "color", "file"]) {
+  it.live.runIf(!media.forcedColors)(
+    `hairline leaves out a ${type} input that the app draws itself`,
+    () =>
+      Effect.gen(function* () {
+        expect(yield* drawn(type)).toEqual(["edge"]);
+      }),
   );
 }

@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, request } from "playwright";
 import { describe, expect, inject, it, onTestFinished } from "vitest";
 
+import { uncompiledStylex } from "../run.ts";
 import { loadServerEntry } from "../serve.ts";
 import { computed, useGallery, variationNamed } from "./gallery.ts";
 
@@ -56,11 +57,12 @@ describe("the production build", () => {
     expect(css).not.toContain("var(--lightningcss");
   });
 
+  // test/packed/build.test.ts holds the text to a bundle that no plugin compiled.
   it("compiles every StyleX call out of both bundles", () => {
     const bundles = [...filesIn("client/**/*.js"), ...filesIn("server/**/*.js")];
 
     expect(bundles.length).toBeGreaterThanOrEqual(2);
-    expect(bundles.filter((file) => /stylex\.(create|defineVars)\(/.test(read(file)))).toEqual([]);
+    expect(bundles.filter((file) => read(file).includes(uncompiledStylex))).toEqual([]);
   });
 
   // A host runs the entry without the workspace's node_modules.

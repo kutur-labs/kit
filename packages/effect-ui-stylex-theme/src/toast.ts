@@ -20,15 +20,19 @@ const still = "@media (prefers-reduced-motion: reduce)";
 
 const styles = stylex.create({
   // The browser centres a popover over the page: this puts the stack in the corner at the end of
-  // the last line instead. The toasts are positioned against its bottom edge, so it has no height
-  // of its own.
+  // the last line instead. The toasts are positioned against its bottom edge and give it no
+  // height, so it takes the front toast's, which @effect/ui-kit measures: F6 focuses the stack
+  // itself, and its ring then surrounds that toast, not an empty line under it. The ring is
+  // further out than a toast's own, which Tab moves to, and inside the room between two toasts.
   viewport: {
     insetBlockStart: "auto",
     insetBlockEnd: space.lg,
     insetInlineStart: "auto",
     insetInlineEnd: space.lg,
+    blockSize: "var(--toast-frontmost-height, 0px)",
     inlineSize: "min(22rem, 100vw - 2rem)",
     margin: 0,
+    outlineOffset: space.xs,
   },
   // Every toast sits on the viewport's bottom edge, moved up by the height @effect/ui-kit measured
   // of the toasts in front of it, so the newest is at the bottom and the stack slides as toasts
@@ -83,7 +87,7 @@ const styles = stylex.create({
 // stack collapsed behind its front toast would leave the toasts behind it, which take focus,
 // under that toast where no pointer reaches them.
 const look = {
-  viewport: [styles.viewport, base.focusRing],
+  viewport: [base.focusRing, styles.viewport],
   root: (state) => [
     base.panel,
     styles.root,

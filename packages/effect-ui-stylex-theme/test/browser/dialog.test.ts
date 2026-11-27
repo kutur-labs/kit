@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import { Project } from "../app/project.ts";
-import { container, isClear, media, transitions } from "./page.ts";
+import { container, isClear, media, raised, surfaceOf, transitions } from "./page.ts";
 
 const title = page.getByRole("heading", { name: "Delete the project?" });
 
@@ -56,6 +56,7 @@ it.live("fades and scales the popup in and out faster, and fades the backdrop wi
 
     expect(entered(popup)).toEqual(fadeAndScale("0.2s"));
     expect(entered(backdrop)).toEqual(fade("0.2s"));
+    expect(surfaceOf(popup ?? root)).toEqual(raised());
 
     const pressed = performance.now();
 

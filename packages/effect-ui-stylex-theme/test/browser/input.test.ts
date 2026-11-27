@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Input } from "../../src/input.ts";
-import { colorOf, container, isClear, media } from "./page.ts";
+import { colorOf, container, edgeEases, hoverMoves, isClear, media } from "./page.ts";
 
 const Inputs = Html.component({
   name: "Inputs",
@@ -68,6 +68,16 @@ it.live.runIf(media.hover && !media.forcedColors)(
         expect.poll(() => styleOf("Name").borderTopColor).toBe(colorOf("border")),
       );
       expect(isClear(styleOf("Email").borderTopColor)).toBe(true);
+    }),
+);
+
+it.live.runIf(media.hover && !media.forcedColors)(
+  "eases the edge in under the pointer, and snaps it back as the pointer leaves",
+  () =>
+    Effect.gen(function* () {
+      yield* BrowserHost.mountEffect(Inputs, {}, yield* container());
+
+      expect(yield* hoverMoves(input("Name").element())).toEqual(edgeEases);
     }),
 );
 

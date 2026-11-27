@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import { NumberField } from "../../src/number-field.ts";
-import { colorOf, container } from "./page.ts";
+import { colorOf, container, edgeEases, hoverMoves, media } from "./page.ts";
 
 const Seats = Html.component({
   name: "Seats",
@@ -94,9 +94,44 @@ for (const dir of ["ltr", "rtl"] as const) {
         frame?.right,
       ]);
       expect(boxes.map((box) => box.width > 0)).toEqual([true, true, true]);
+
+      // The row stands space.xs under the label, as a field's control does.
+      const area = root.querySelector("[data-testid=area]")?.getBoundingClientRect();
+
+      expect((frame?.top ?? 0) - (area?.bottom ?? 0)).toBe(4);
     }),
   );
 }
+
+// Forced colors replace the fill with the page's and draw every edge in the system's color.
+it.live.runIf(!media.forcedColors)(
+  "draws the input as a field: a hairline on the subtle fill",
+  () =>
+    Effect.gen(function* () {
+      yield* BrowserHost.mountEffect(Seats, rest, yield* container());
+
+      const { backgroundColor, borderTopColor, borderTopStyle, borderTopWidth } = getComputedStyle(
+        input.element(),
+      );
+
+      expect([backgroundColor, borderTopColor, borderTopStyle, borderTopWidth]).toEqual([
+        colorOf("subtle"),
+        colorOf("border"),
+        "solid",
+        "1px",
+      ]);
+    }),
+);
+
+it.live.runIf(media.hover && !media.forcedColors)(
+  "eases the input's edge in under the pointer, and snaps it back as the pointer leaves",
+  () =>
+    Effect.gen(function* () {
+      yield* BrowserHost.mountEffect(Seats, rest, yield* container());
+
+      expect(yield* hoverMoves(input.element())).toEqual(edgeEases);
+    }),
+);
 
 it.live("draws a minus and a plus in the buttons, and the number in digits of one width", () =>
   Effect.gen(function* () {

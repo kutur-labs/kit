@@ -8,7 +8,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Article } from "../app/article.ts";
-import { colorOf, container, media, transitions } from "./page.ts";
+import { colorOf, container, media, raised, surfaceOf, transitions } from "./page.ts";
 import { arrowAt, facing } from "./popup.ts";
 
 const link = page.getByRole("link", { name: "typography" });
@@ -47,6 +47,7 @@ it.live("fades and scales the card in, and out faster", () =>
     const popup = popupOf(root);
 
     expect(drain()(popup)).toEqual(fadeAndScale("0.15s"));
+    expect(surfaceOf(popup ?? root)).toEqual(raised());
 
     yield* Effect.promise(() => userEvent.unhover(link));
     yield* Effect.promise(() => expect.element(card).not.toBeInTheDocument());

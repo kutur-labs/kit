@@ -6,9 +6,11 @@ import * as stylex from "@stylexjs/stylex";
 import { afterEach, assert, describe, expect, it } from "vitest";
 
 import { tokenContrast } from "../../src/testing.ts";
-import { color } from "../../src/tokens.stylex.ts";
+import { color, type ThemePreset } from "../../src/tokens.stylex.ts";
 import { presets } from "../app/presets.ts";
-import { media } from "./page.ts";
+import { media, useDefaultColors } from "./page.ts";
+
+useDefaultColors();
 
 const inverse = "light-dark(#18181b, #ffffff)";
 
@@ -62,6 +64,54 @@ describe.runIf(!media.forcedColors)("tokenContrast", () => {
         message:
           "color.muted on color.subtle: 4.28:1 in dark (#7e7e80 on #1a1a1c). Secondary text needs 4.5:1 (WCAG 1.4.3). The page sets --eus-color-muted to light-dark(#666668, #7e7e80). Change --eus-color-muted.",
       },
+    ]);
+  });
+
+  // Each pair the README's Contrast section promises, broken alone by a preset: where it is
+  // reported, in which scheme, and the minimum it is held to.
+  const reported = (preset: ThemePreset) =>
+    tokenContrast({ preset }).map(({ at, message }) => {
+      const [, scheme = "", need = ""] =
+        /in (light|dark) .+ needs? (\S+ \(WCAG [\d.]+\))/.exec(message) ?? [];
+
+      return `${at} in ${scheme}: ${need}`;
+    });
+
+  it("holds the edges of controls to 3:1 on the surface and on the subtle fill", () => {
+    // About 2.6:1 on each surface: an edge, but too faint a one.
+    expect(reported({ "--eus-color-control": "light-dark(#a0a0a4, #555558)" })).toEqual([
+      "color.control on color.surface in light: 3:1 (WCAG 1.4.11)",
+      "color.control on color.surface in dark: 3:1 (WCAG 1.4.11)",
+      "color.control on color.subtle in light: 3:1 (WCAG 1.4.11)",
+      "color.control on color.subtle in dark: 3:1 (WCAG 1.4.11)",
+    ]);
+  });
+
+  it("holds error text to 4.5:1 on the surface and on the subtle fill", () => {
+    // Each scheme's red in the other scheme.
+    expect(reported({ "--eus-color-danger": "light-dark(#f87171, #b91c1c)" })).toEqual([
+      "color.danger on color.surface in light: 4.5:1 (WCAG 1.4.3)",
+      "color.danger on color.surface in dark: 4.5:1 (WCAG 1.4.3)",
+      "color.danger on color.subtle in light: 4.5:1 (WCAG 1.4.3)",
+      "color.danger on color.subtle in dark: 4.5:1 (WCAG 1.4.3)",
+    ]);
+  });
+
+  // The other colors are set too, so that none of them follows the text.
+  it("holds text to 4.5:1 on the surface and on the subtle fill", () => {
+    expect(
+      reported({
+        "--eus-color-text": "light-dark(#8a8a8e, #6f6f73)",
+        "--eus-color-subtle": "light-dark(#f2f2f2, #1a1a1c)",
+        "--eus-color-control": "light-dark(#18181b, #ededed)",
+        "--eus-color-muted": "light-dark(#18181b, #ededed)",
+        "--eus-color-accent": "light-dark(#18181b, #ededed)",
+      }),
+    ).toEqual([
+      "color.text on color.surface in light: 4.5:1 (WCAG 1.4.3)",
+      "color.text on color.surface in dark: 4.5:1 (WCAG 1.4.3)",
+      "color.text on color.subtle in light: 4.5:1 (WCAG 1.4.3)",
+      "color.text on color.subtle in dark: 4.5:1 (WCAG 1.4.3)",
     ]);
   });
 
@@ -209,6 +259,13 @@ describe.runIf(!media.forcedColors)("tokenContrast", () => {
     expect(document.documentElement.getAttribute("style")).toBe(style);
   });
 
+  it("leaves <html> without a style attribute when it had none", () => {
+    expect(
+      tokenContrast({ preset: { "--eus-color-muted": "light-dark(#666668, #7e7e80)" } }),
+    ).toHaveLength(1);
+    expect(document.documentElement.getAttribute("style")).toBeNull();
+  });
+
   it("throws when the part matches nothing", () => {
     expect(() => tokenContrast({ part: "#missing" })).toThrow(
       'No element matches the part "#missing".',
@@ -238,4 +295,22 @@ describe.runIf(!media.forcedColors)("tokenContrast", () => {
       "No stylesheet in this page defines the theme's color tokens. Load a themed component first, and serve its CSS from the page's origin: a cross-origin sheet hides its rules.",
     );
   });
+});
+
+// The browser paints every text in the system's colors there, and would compute each probe's
+// color to one of them. tokenContrast measures the values the stylesheet gives the tokens, so a
+// preset is checked on a machine that forces colors as on any other.
+it.runIf(media.forcedColors)("measures a preset's own colors under forced colors", () => {
+  const muted = "light-dark(#a1a1aa, #52525b)";
+
+  expect(
+    tokenContrast({ preset: { "--eus-color-muted": muted } }).flatMap(({ at, message }) =>
+      at.startsWith("color.muted on ") ? [message.split(". ")[0]] : [],
+    ),
+  ).toEqual([
+    "color.muted on color.surface: 2.56:1 in light (#a1a1aa on #ffffff)",
+    "color.muted on color.surface: 2.44:1 in dark (#52525b on #111113)",
+    "color.muted on color.subtle: 2.28:1 in light (#a1a1aa on #f2f2f2)",
+    "color.muted on color.subtle: 2.24:1 in dark (#52525b on #1a1a1c)",
+  ]);
 });

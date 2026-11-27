@@ -123,11 +123,17 @@ export const styled = <const List extends ReadonlyArray<Styles>>(
 ) => {
   const withClasses = styledParts(layers);
 
-  return <Msg, RV = never, RF = never>(
+  const call = <Msg, RV = never, RF = never>(
     h: Parameters<typeof Dialog<Msg, RV, RF>>[0],
     options: Parameters<typeof Dialog<Msg, RV, RF>>[1],
   ): ReturnType<typeof Dialog<Msg, RV, RF>> =>
     dialog(h, { ...options, view: (parts) => options.view(withClasses(parts)) });
+
+  // Marked as a styled view function is: @effect/ui-kit's `AlertDialog` is a function with this
+  // call shape, so `AlertDialogStyle.styled` would otherwise take a styled Dialog and style its
+  // parts a second time.
+  // SAFETY: `Styled` adds an optional mark that exists as a type only.
+  return call as Styled<typeof call>;
 };
 
 /**

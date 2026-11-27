@@ -381,7 +381,10 @@ export const tokenContrast = (
 
     return measure();
   } finally {
+    // Chromium writes a style attribute only when one is read, and removing one it has yet to
+    // write leaves `style=""` behind. So the attribute is written first, then removed.
+    root.setAttribute("style", saved ?? "");
+
     if (saved === null) root.removeAttribute("style");
-    else root.setAttribute("style", saved);
   }
 };

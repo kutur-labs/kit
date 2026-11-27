@@ -157,7 +157,10 @@ export type Hydration = Readonly<{
   discarded: ReadonlyArray<string>;
   /** Elements in the app's root that the server did not send. */
   created: ReadonlyArray<string>;
-  /** Each attribute, class list or inline style that changed on a server element that stayed. */
+  /**
+   * Each attribute, class list or inline style that changed on a server element that stayed, and
+   * each of the server's texts that changed, left or arrived inside one.
+   */
   patched: ReadonlyArray<string>;
 }>;
 
@@ -202,6 +205,47 @@ export const recordHydration = () => {
     const isSent = new Set(sent);
     const shown = new Map(sent.map((element) => [element, shownBy(element)]));
 
+    // The text nodes under the root now. An element's attributes say nothing of them, and text is
+    // where a server and a client most often disagree: a date, a number, a count.
+    const textsIn = () => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const texts: Array<Text> = [];
+
+      while (walker.nextNode() !== null) {
+        if (walker.currentNode instanceof Text) texts.push(walker.currentNode);
+      }
+
+      return texts;
+    };
+
+    const wrote = new Map(
+      textsIn().map((text) => [text, { data: text.data, parent: text.parentElement }] as const),
+    );
+
+    const within = (parent: Element | null) => parent?.outerHTML.slice(0, 120) ?? "no element";
+
+    // A text of an element that left or arrived is that element's, which is listed whole.
+    const textChanges = () => [
+      ...[...wrote].flatMap(([text, { data, parent }]) => {
+        if (text.isConnected) {
+          return text.data === data
+            ? []
+            : [
+                `text: ${JSON.stringify(data)} → ${JSON.stringify(text.data)}, in ${within(text.parentElement)}`,
+              ];
+        }
+
+        return parent?.isConnected === true
+          ? [`text: ${JSON.stringify(data)} → null, in ${within(parent)}`]
+          : [];
+      }),
+      ...textsIn().flatMap((text) =>
+        wrote.has(text) || text.parentElement === null || !isSent.has(text.parentElement)
+          ? []
+          : [`text: null → ${JSON.stringify(text.data)}, in ${within(text.parentElement)}`],
+      ),
+    ];
+
     const listed = (elements: ReadonlyArray<Element>, isListed: (element: Element) => boolean) =>
       elements.flatMap((element) => (isListed(element) ? [element.outerHTML.slice(0, 120)] : []));
 
@@ -225,7 +269,10 @@ export const recordHydration = () => {
           (element) => !element.isConnected && element.parentElement === null,
         ),
         created: listed([...root.querySelectorAll("*")], (element) => !isSent.has(element)),
-        patched: [...shown].filter(([element]) => element.isConnected).flatMap(changes),
+        patched: [
+          ...[...shown].filter(([element]) => element.isConnected).flatMap(changes),
+          ...textChanges(),
+        ],
       };
     }).observe(root, { attributeFilter: ["data-hydrated"] });
   });

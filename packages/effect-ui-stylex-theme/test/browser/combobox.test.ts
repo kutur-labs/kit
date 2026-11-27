@@ -201,9 +201,36 @@ for (const dir of ["ltr", "rtl"] as const) {
       expect(getComputedStyle(item.querySelector("path") ?? item).strokeDashoffset).toBe("0px");
       expect(fromEnd).toBeGreaterThan(0);
       expect(fromEnd).toBeLessThan(16);
+      // The tick is a box of its own, in the middle of the item's line.
+      expect((mark?.top ?? 0) + (mark?.height ?? 0) / 2).toBeCloseTo(
+        around.top + around.height / 2,
+        0,
+      );
     }),
   );
 }
+
+it.live("shows what is selected on one line that ends in an ellipsis, muted while nothing is", () =>
+  Effect.gen(function* () {
+    const empty = yield* mounted(plain);
+    const chosen = () => page.getByTestId("chosen").element();
+
+    expect(chosen().textContent).toBe("Nothing chosen");
+    // Longer than its cell: one line of the page's font, cut short.
+    expect(chosen().getBoundingClientRect().height).toBe(20);
+    expect(chosen().scrollWidth).toBeGreaterThan(chosen().clientWidth);
+    expect(getComputedStyle(chosen()).textOverflow).toBe("ellipsis");
+
+    // Forced colors draw every text in one color.
+    if (!media.forcedColors) expect(getComputedStyle(chosen()).color).toBe(colorOf("muted"));
+
+    empty.remove();
+    yield* mounted({ ...plain, initialFood: ["banana"] });
+
+    expect(chosen().textContent).toBe("Banana");
+    expect(getComputedStyle(chosen()).color).toBe(colorOf("text"));
+  }),
+);
 
 it.live("shows the message for a text that matches nothing, in the popup", () =>
   Effect.gen(function* () {
@@ -255,6 +282,22 @@ for (const dir of ["ltr", "rtl"] as const) {
     }),
   );
 }
+
+it.live("rings the chip the arrow keys move focus to", () =>
+  Effect.gen(function* () {
+    yield* mounted({ ...plain, multiple: true, initialFood: ["banana"] });
+
+    const chip = page.getByRole("button", { name: "Remove Banana" }).element().parentElement;
+
+    yield* Effect.promise(() => input.click());
+    yield* Effect.promise(() => userEvent.keyboard("{ArrowLeft}"));
+    expect(document.activeElement).toBe(chip);
+
+    const { outlineColor, outlineStyle, outlineWidth } = getComputedStyle(chip ?? document.body);
+
+    expect([outlineStyle, outlineWidth, outlineColor]).toEqual(["solid", "2px", colorOf("accent")]);
+  }),
+);
 
 it.live("dims the chips of a disabled combobox, whose remove buttons take no pointer", () =>
   Effect.gen(function* () {

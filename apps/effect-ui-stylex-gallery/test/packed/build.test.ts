@@ -12,7 +12,7 @@ import { Predicate, Schema } from "effect";
 import { chromium } from "playwright";
 import { describe, expect, inject, it, onTestFinished } from "vitest";
 
-import { run, succeed } from "../run.ts";
+import { run, succeed, uncompiledStylex } from "../run.ts";
 import { serveStatic } from "./static.ts";
 
 const consumer = inject("consumer");
@@ -61,13 +61,27 @@ describe("vite build of an app that installed the packed packages", () => {
     const css = read(join("dist", stylesheets[0] ?? "")).replaceAll(/\s/g, "");
 
     expect(bundles.length).toBeGreaterThan(0);
-    expect(bundles.filter((file) => /stylex\.(create|defineVars)\(/.test(read(file)))).toEqual([]);
+    expect(bundles.filter((file) => read(file).includes(uncompiledStylex))).toEqual([]);
     expect(stylesheets).toHaveLength(1);
     // The app's own stylesheet, the core's functional CSS and the theme's tokens.
     expect(css).toContain("font-family:system-ui");
     expect(css).toContain("position:fixed");
     expect(css).toContain("var(--eus-color-surface,light-dark(");
     expect(css).not.toContain("var(--lightningcss");
+  });
+
+  // What the check above looks for: a build with no StyleX plugin succeeds, and its bundle keeps
+  // the calls with the function that throws from them.
+  it("leaves StyleX's runtime error in a bundle that no plugin compiled", async () => {
+    await succeed(
+      process.execPath,
+      [vite, "build", "--config", "vite.uncompiled.config.ts"],
+      consumer,
+    );
+
+    const bundles = globSync("dist-uncompiled/**/*.js", { cwd: consumer });
+
+    expect(bundles.filter((file) => read(file).includes(uncompiledStylex))).toHaveLength(1);
   });
 
   it("fails when the client links no stylesheet, and says what to add", async () => {

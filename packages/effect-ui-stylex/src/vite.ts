@@ -28,7 +28,7 @@ const rollup: (options: Options) => Plugin = unplugin.rollup;
 // The Lightningcss that StyleX's plugin runs, so its feature flags match the transform they
 // configure; neither the app nor this package installs another.
 const { Features } = Schema.decodeUnknownSync(
-  Schema.Struct({ Features: Schema.Struct({ LightDark: Schema.Int }) }),
+  Schema.Struct({ Features: Schema.Struct({ LightDark: Schema.Int, DirSelector: Schema.Int }) }),
 )(createRequire(import.meta.resolve("@stylexjs/unplugin"))("lightningcss"));
 
 const core = "@kutur-kit/effect-ui-stylex";
@@ -124,8 +124,11 @@ export const effectUiStylex = (options: Options = {}): Array<Plugin> => {
     lightningcssOptions: {
       ...options.lightningcssOptions,
       // Under default browser targets Lightningcss rewrites light-dark() into variables that only
-      // a color-scheme declaration in StyleX's own CSS sets, which leaves those colors invalid.
-      exclude: (options.lightningcssOptions?.exclude ?? 0) | Features.LightDark,
+      // a color-scheme declaration in StyleX's own CSS sets, which leaves those colors invalid. It
+      // also rewrites :dir(rtl) into a list of :lang() selectors, so a style would follow the
+      // page's language where the app wrote its direction.
+      exclude:
+        (options.lightningcssOptions?.exclude ?? 0) | Features.LightDark | Features.DirSelector,
     },
   };
 

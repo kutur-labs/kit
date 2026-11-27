@@ -6,7 +6,7 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import { OTPField } from "../../src/otp-field.ts";
-import { container, isClear, media } from "./page.ts";
+import { container, edgeEases, hoverMoves, isClear, media } from "./page.ts";
 
 const Code = Html.component({
   name: "Code",
@@ -75,6 +75,22 @@ it.live("draws six slots in one row of a 320px page, each character in its middl
       "",
     ]);
   }),
+);
+
+it.live.runIf(media.hover && !media.forcedColors)(
+  "eases a slot's edge in under the pointer, and snaps it back as the pointer leaves",
+  () =>
+    Effect.gen(function* () {
+      yield* BrowserHost.mountEffect(
+        Code,
+        { disabled: false, readOnly: false },
+        yield* container(),
+      );
+
+      const [first = document.body] = slots();
+
+      expect(yield* hoverMoves(first)).toEqual(edgeEases);
+    }),
 );
 
 it.live("dims a disabled code's slots", () =>

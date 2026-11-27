@@ -43,7 +43,8 @@ const styles = stylex.create({
 // edges that show under the pointer and while it scrolls.
 const look = {
   root: styles.root,
-  viewport: [styles.viewport, base.focusRing],
+  // The viewport's inset offset comes after the ring's own.
+  viewport: [base.focusRing, styles.viewport],
   scrollbar: (state) => [
     styles.scrollbar,
     state.orientation === "vertical" ? styles.vertical : styles.horizontal,

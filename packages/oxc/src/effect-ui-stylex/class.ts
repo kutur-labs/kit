@@ -9,19 +9,62 @@ import { elementOf } from "./parts.ts";
 const isSx = (node: ESTree.Node, imports: Imports) =>
   node.type === "CallExpression" && exportOf(node.callee, imports, kit) === "sx";
 
-// Whether a class token can hold what `sx(...)` returned: the call, or one behind a condition, as
-// in `isOpen && sx(styles.open)`.
-const holdsSx = (node: ESTree.Node, imports: Imports): boolean => {
+// What a node that joins strings joins: the expressions of a template, both sides of `+`, an
+// array's elements, a call's arguments with its receiver, as the array in
+// `[sx(a), sx(b)].join(" ")`, or what a type assertion wraps.
+const joinedBy = (node: ESTree.Node): ReadonlyArray<ESTree.Node | null> => {
+  if (node.type === "TemplateLiteral") return node.expressions;
+
+  if (node.type === "BinaryExpression") return node.operator === "+" ? [node.left, node.right] : [];
+
+  if (node.type === "ArrayExpression") return node.elements;
+
+  if (node.type === "SpreadElement") return [node.argument];
+
+  if (node.type === "CallExpression") {
+    return [
+      ...node.arguments,
+      ...(node.callee.type === "MemberExpression" ? [node.callee.object] : []),
+    ];
+  }
+
+  return node.type === "TSAsExpression" ||
+    node.type === "TSSatisfiesExpression" ||
+    node.type === "TSNonNullExpression"
+    ? [node.expression]
+    : [];
+};
+
+// How many results of `sx(...)` a class token can hold at once. Of the two sides of a condition
+// or a fallback only one reaches the class, as in `isOpen ? sx(a) : sx(b)`; what joins strings
+// holds every result it is given, as `Html.classNames(sx(a), sx(b))`.
+const sxResults = (node: ESTree.Node, imports: Imports): number => {
+  const of = (inner: ESTree.Node | null) => (inner === null ? 0 : sxResults(inner, imports));
+
+  if (isSx(node, imports)) return 1;
+
   if (node.type === "LogicalExpression") {
-    return holdsSx(node.left, imports) || holdsSx(node.right, imports);
+    // `test && sx(a)` holds the right side or nothing of use.
+    return node.operator === "&&" ? of(node.right) : Math.max(of(node.left), of(node.right));
   }
 
   if (node.type === "ConditionalExpression") {
-    return holdsSx(node.consequent, imports) || holdsSx(node.alternate, imports);
+    return Math.max(of(node.consequent), of(node.alternate));
   }
 
-  return isSx(node, imports);
+  return joinedBy(node).reduce((total, inner) => total + of(inner), 0);
 };
+
+// The tokens of a call that sets a class: its arguments, or for `.attrs({ class: ... })` the
+// value of that key.
+const classTokens = (node: ESTree.CallExpression): ReadonlyArray<ESTree.Node> =>
+  node.arguments.flatMap((argument): ReadonlyArray<ESTree.Node> =>
+    argument.type === "ObjectExpression"
+      ? argument.properties.flatMap((property): ReadonlyArray<ESTree.Node> =>
+          property.type === "Property" && keyOf(property) === "class" ? [property.value] : [],
+        )
+      : [argument],
+  );
 
 // A call that sets an element's class: `.class(...)`, `.attr("class", ...)` or
 // `.attrs({ class: ... })`. Effect UI's `class` is `attr("class", ...)`, so each replaces the
@@ -108,9 +151,16 @@ export const classRule = defineRule({
           context.report({ node: at, messageId: "oneClass" });
         }
 
-        const calls = node.arguments.filter((token) => holdsSx(token, imports));
+        // Each token that brings a result beyond the element's first.
+        let results = 0;
 
-        for (const token of calls.slice(1)) context.report({ node: token, messageId: "oneCall" });
+        for (const token of classTokens(node)) {
+          const held = sxResults(token, imports);
+
+          if (held > 0 && results + held > 1) context.report({ node: token, messageId: "oneCall" });
+
+          results += held;
+        }
       },
     };
   },

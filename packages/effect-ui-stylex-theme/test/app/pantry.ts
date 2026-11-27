@@ -25,6 +25,8 @@ const styles = stylex.create({
   field: { display: "grid", justifyItems: "start", gap: space.xs },
   // Chips need room beside the input.
   roomy: { inlineSize: "min(20rem, 100%)" },
+  // A cell too narrow for a long label, as a button that shows the value may be.
+  chosen: { display: "flex", maxInlineSize: "5rem" },
 });
 
 const food = [
@@ -80,6 +82,7 @@ export const Pantry = Html.component({
         multiple: h.props.multiple,
         disabled: h.props.disabled,
         readOnly: h.props.readOnly,
+        placeholder: "Nothing chosen",
         sideOffset: 4,
       },
       onEmit: {
@@ -123,6 +126,9 @@ export const Pantry = Html.component({
                 .trigger(h.button.attr("aria-label", "Show food"))
                 .children(combobox.icon(h.span).children(Combobox.chevron(h))),
             ),
+            h.div
+              .class(sx(styles.chosen))
+              .children(combobox.value(h.span.attr("data-testid", "chosen"))),
           ),
           combobox.positioner(h.div).children(
             combobox.popup(h.div).children(

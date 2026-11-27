@@ -94,6 +94,43 @@ it.live("stands a vertical list beside its panel, the active tab's line at the l
   }),
 );
 
+for (const dir of ["ltr", "rtl"] as const) {
+  it.live(`draws a vertical list's indicator over the list's end edge, ${dir}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container(dir);
+
+      yield* BrowserHost.mountEffect(Settings, { orientation: "vertical", indicator: true }, root);
+
+      const indicator = root.querySelector<HTMLElement>("[role=tablist] > span");
+
+      // The line as the indicator draws it: from the list's end edge, 2px wide, beside the tab
+      // named and as tall as it.
+      const beside = (name: string) => {
+        const line = indicator?.getBoundingClientRect();
+        const list = page.getByRole("tablist").element().getBoundingClientRect();
+        const box = tab(name).getBoundingClientRect();
+
+        return line === undefined
+          ? "no indicator"
+          : [
+              dir === "ltr" ? list.right - line.right : line.left - list.left,
+              line.width,
+              line.top - box.top,
+              line.height - box.height,
+            ]
+              .map((distance) => Math.round(distance))
+              .join(" ");
+      };
+
+      yield* Effect.promise(() => expect.poll(() => indicator?.hidden).toBe(false));
+      yield* Effect.promise(() => expect.poll(() => beside("General")).toBe("0 2 0 0"));
+
+      yield* Effect.promise(() => page.getByRole("tab", { name: "Members" }).click());
+      yield* Effect.promise(() => expect.poll(() => beside("Members")).toBe("0 2 0 0"));
+    }),
+  );
+}
+
 it.live("fades the new panel in, and takes the one before it out of the layout at once", () =>
   Effect.gen(function* () {
     const root = yield* container();

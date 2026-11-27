@@ -123,9 +123,6 @@ export const field = stylex.create({
   // A number shown beside a control, such as a slider's value: its digits keep one width as it
   // changes.
   value: { fontVariantNumeric: "tabular-nums" },
-  // A label that holds its control's value after its text, as Slider, Meter and Progress show it:
-  // the value sits at the end, over the end of the track.
-  valueLabel: { display: "flex", justifyContent: "space-between", gap: space.sm },
   // What is wrong with the field, in the invalid edge's color.
   invalidDescription: { color: color.danger },
 });

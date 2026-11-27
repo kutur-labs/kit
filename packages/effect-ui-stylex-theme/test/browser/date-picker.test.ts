@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Trip } from "../app/trip.ts";
-import { colorOf, container, media, transitions } from "./page.ts";
+import { colorOf, container, media, raised, surfaceOf, transitions } from "./page.ts";
 import { animations } from "./popup.ts";
 
 const input = page.getByRole("textbox", { name: "Departure" });
@@ -84,6 +84,7 @@ it.live("fades the popup in, and out while the positioner stays shown", () =>
     expect(entered.drain()(popup)).toEqual(
       media.reducedMotion ? ["opacity 150"] : ["opacity 150", "scale 150"],
     );
+    expect(surfaceOf(popup ?? root)).toEqual(raised());
     drain();
 
     yield* Effect.promise(() => userEvent.keyboard("{Escape}"));

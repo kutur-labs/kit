@@ -110,8 +110,16 @@ export const own = <M>(h: Html.H<M>, isB: boolean) =>
   h.div.class(sx(styles.a), "p-4", isB && sx(styles.b));
 export const either = <M>(h: Html.H<M>, isB: boolean) =>
   h.div.class(isB ? sx(styles.a) : sx(styles.b), sx(styles.c));
+
+// Two results joined into one class string before the call that sets it.
+export const joined = <M>(h: Html.H<M>, names: (...tokens: ReadonlyArray<string>) => string) =>
+  h.div.class(names(sx(styles.a), sx(styles.b)));
+export const template = <M>(h: Html.H<M>) => h.div.class(\`\${sx(styles.a)} \${sx(styles.b)}\`);
+export const added = <M>(h: Html.H<M>) => h.div.attr("class", sx(styles.a) + " " + sx(styles.b));
+export const listed = <M>(h: Html.H<M>) => h.div.class([sx(styles.a), sx(styles.b)].join(" "));
+export const bag = <M>(h: Html.H<M>) => h.div.attrs({ id: "inbox", class: \`\${sx(styles.a)} \${sx(styles.b)}\` });
 `,
-    errors: ["effect-ui-stylex-class/oneCall", "effect-ui-stylex-class/oneCall"],
+    errors: Array.from({ length: 7 }, () => "effect-ui-stylex-class/oneCall"),
     messages: ["Pass every style of this element to one sx(...) call, conditions included."],
   },
   {
@@ -129,6 +137,12 @@ export const own = <M>(h: Html.H<M>, isB: boolean) =>
 // Only one of the two calls gives the element its class.
 export const either = <M>(h: Html.H<M>, isB: boolean) =>
   h.div.class(isB ? classOf(styles.a) : classOf(styles.b));
+export const fallback = <M>(h: Html.H<M>) => h.div.class(classOf(styles.a) || classOf(styles.b));
+
+// One result joined with other classes is one call still, and so is one behind another's test.
+export const joined = <M>(h: Html.H<M>, isB: boolean) =>
+  h.div.class(\`card \${classOf(styles.a, isB && styles.b)}\`);
+export const tested = <M>(h: Html.H<M>) => h.div.class(classOf(styles.a) && classOf(styles.b));
 `,
     errors: [],
   },
@@ -155,6 +169,29 @@ stylex.props(styles.a);
 export const own = <M>(h: Html.H<M>) => h.div.class(sx(styles.a)).children(component.props());
 `,
     errors: [],
+  },
+  {
+    // StyleX's default export holds what its namespace does, and its compiler takes both.
+    file: "default-import-bad.ts",
+    code: `import type { Html } from "@effect/ui/html";
+import stylex from "@stylexjs/stylex";
+import { default as legacy } from "@stylexjs/stylex";
+
+const styles = stylex.create({
+  a: { color: { default: "black", ":hover": "red", ":is([data-open])": "blue" } },
+  b: { "--eus-color-accent": "red" },
+});
+
+export const theme = legacy.createTheme({}, {});
+export const own = <M>(h: Html.H<M>) => h.div.attrs(stylex.props(styles.a, styles.b));
+`,
+    errors: [
+      "effect-ui-stylex-hover-gate/gate",
+      "effect-ui-stylex-condition-key/stateAttribute",
+      "effect-ui-stylex-styles/elementToken",
+      "effect-ui-stylex-styles/createTheme",
+      "effect-ui-stylex-class/stylexRuntime",
+    ],
   },
   {
     file: "module-scope-bad.ts",
@@ -658,8 +695,10 @@ export const brand = stylex.defineVars({ "--eus-acent": "#c2410c" });
 export const loose = stylex.defineVars({ "--eus-color-accent": "#c2410c" } satisfies Record<string, string>);
 export const cast = stylex.defineVars({ "--eus-acent": "#c2410c" } as ThemeOverrides);
 export const angle = stylex.defineVars(<ThemeOverrides>{ "--eus-acent": "#c2410c" });
+export const literal = stylex.defineVars({ "--eus-acent": "#c2410c" } as const);
+export const recast = stylex.defineVars({ "--eus-acent": "#c2410c" } as ThemeOverrides satisfies ThemeOverrides);
 `,
-    errors: Array.from({ length: 4 }, () => "effect-ui-stylex-styles/overrides"),
+    errors: Array.from({ length: 6 }, () => "effect-ui-stylex-styles/overrides"),
   },
   {
     file: "overrides-good.stylex.ts",
@@ -669,6 +708,7 @@ import { defineVars } from "@stylexjs/stylex";
 
 export const brand = defineVars({ "--eus-color-accent": "#c2410c" } satisfies Overrides);
 export const exported = defineVars({ "--eus-radius-control": "0" } satisfies Overrides as Overrides);
+export const literal = defineVars({ "--eus-space-md": "1rem" } as const satisfies Overrides);
 `,
     errors: [],
   },

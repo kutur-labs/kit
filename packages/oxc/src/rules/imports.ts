@@ -19,18 +19,31 @@ export const importsOf = (program: ESTree.Program): Imports =>
       statement.type === "ImportDeclaration"
         ? statement.specifiers.map((specifier): [string, Imported] => [
             specifier.local.name,
-            { source: statement.source.value, path: pathOf(specifier) },
+            {
+              source: statement.source.value,
+              path: pathOf(specifier, statement.source.value),
+            },
           ])
         : [],
     ),
   );
 
-const pathOf = (specifier: ESTree.ImportDeclarationSpecifier) => {
+// Modules whose default export holds what their namespace does. StyleX's compiler takes
+// `import stylex from "@stylexjs/stylex"` as it takes `import * as stylex`, so `stylex.create`
+// is the same export either way.
+const namespaceAsDefault: ReadonlySet<string> = new Set(["@stylexjs/stylex"]);
+
+const pathOf = (specifier: ESTree.ImportDeclarationSpecifier, source: string) => {
   if (specifier.type === "ImportNamespaceSpecifier") return "";
 
-  if (specifier.type === "ImportDefaultSpecifier") return "default";
+  const name =
+    specifier.type === "ImportDefaultSpecifier"
+      ? "default"
+      : specifier.imported.type === "Literal"
+        ? specifier.imported.value
+        : specifier.imported.name;
 
-  return specifier.imported.type === "Literal" ? specifier.imported.value : specifier.imported.name;
+  return name === "default" && namespaceAsDefault.has(source) ? "" : name;
 };
 
 const join = (path: string, name: string) => (path === "" ? name : `${path}.${name}`);

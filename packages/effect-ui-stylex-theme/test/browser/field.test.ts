@@ -8,7 +8,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { Field } from "../../src/field.ts";
 import { Input } from "../../src/input.ts";
-import { colorOf, container, media } from "./page.ts";
+import { colorOf, container, fontOf, media } from "./page.ts";
 
 const Fields = Html.component({
   name: "Fields",
@@ -154,14 +154,22 @@ it.live("stacks the label, the control, the description and the error in the dan
     expect(boxes).toHaveLength(4);
     expect(boxes.map((box) => box.left)).toEqual(boxes.map(() => boxes[0]?.left));
 
+    // space.xs apart, a <p>'s own margins included.
     for (const [index, box] of boxes.entries()) {
-      expect(box.top, `part ${index}`).toBeGreaterThanOrEqual(boxes[index - 1]?.bottom ?? 0);
+      if (index > 0) expect(box.top - (boxes[index - 1]?.bottom ?? 0), `part ${index}`).toBe(4);
     }
 
-    expect(getComputedStyle(page.getByRole("alert").element()).color).toBe(colorOf("danger"));
-    expect(getComputedStyle(page.getByText("Shown on your profile.").element()).color).toBe(
-      colorOf("muted"),
-    );
+    const error = page.getByRole("alert").element();
+    const description = page.getByText("Shown on your profile.").element();
+
+    expect(getComputedStyle(error).color).toBe(colorOf("danger"));
+    expect(getComputedStyle(description).color).toBe(colorOf("muted"));
+    // The label and a group's legend are set smaller than the control and heavier, and the two
+    // lines under the control as small.
+    expect(
+      [page.getByText("Field first").element(), page.getByText("Range").element()].map(fontOf),
+    ).toEqual(["13px/18px 500", "13px/18px 500"]);
+    expect([description, error].map(fontOf)).toEqual(["13px/18px 400", "13px/18px 400"]);
   }),
 );
 

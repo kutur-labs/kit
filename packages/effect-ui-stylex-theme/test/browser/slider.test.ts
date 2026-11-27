@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Usage } from "../app/usage.ts";
-import { colorOf, container } from "./page.ts";
+import { borderFill, colorOf, container, fontOf } from "./page.ts";
 
 // The parts of the slider around the input named `name`, as the page draws them.
 const partsOf = (name: string) => {
@@ -66,6 +66,14 @@ for (const { dir, share } of [
         1,
       );
       expect(getComputedStyle(indicator).backgroundColor).toBe(colorOf("accent"));
+      expect(getComputedStyle(track).backgroundColor).toBe(borderFill());
+
+      // The value over the control, in a field label's font, its digits one width each.
+      const value = page.getByRole("status").first().element();
+
+      expect(value.textContent).toBe("40");
+      expect(fontOf(value)).toBe("13px/18px 500");
+      expect(getComputedStyle(value).fontVariantNumeric).toBe("tabular-nums");
     }),
   );
 }

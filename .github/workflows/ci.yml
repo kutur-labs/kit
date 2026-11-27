@@ -77,9 +77,10 @@ jobs:
   browser:
     # The gallery's browser tests drive its production build in Chromium; its
     # packed tests install the packed core and theme into an app outside the
-    # workspace. `pnpm release` runs both before it publishes.
+    # workspace. `pnpm release` runs both before it publishes. The core's and
+    # the theme's suites run in Chromium once per variation, seven times each.
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

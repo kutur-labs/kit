@@ -1,10 +1,11 @@
 // Packs the core and the theme as they would publish, and installs them with their peers into an
 // app outside the workspace: exact versions from kit's catalogs, Effect UI from the snapshot URLs
-// kit pins, strict peers, the pnpm store first. The test files then build, serve and test that app.
+// kit pins, strict peers, the pnpm store first. The test files then build, serve and test that
+// app, which also gets a test that loads every module the theme's source has.
 import type { TestProject } from "vitest/node";
 
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,6 +65,60 @@ const pack = async (name: string, tarballs: string) => {
   return filename;
 };
 
+// A test for the app, written from the theme's source: it imports every module the theme has and
+// reads every value each exports. The theme publishes each file of src/ as an entry of its own,
+// and the README's examples import three, so a tarball that lost another module, or shipped one
+// that no longer loads or whose declarations no longer resolve, would otherwise pass.
+const themeModulesTest = async () => {
+  const src = join(kit, "packages/effect-ui-stylex-theme/src");
+
+  const modules = await Promise.all(
+    (await readdir(src))
+      .filter((file) => file.endsWith(".ts"))
+      .sort()
+      .map(async (file) => ({
+        name: file.slice(0, -".ts".length),
+        values: Array.from(
+          (await readFile(join(src, file), "utf8")).matchAll(/^export const (\w+)/gm),
+          ([, value = ""]) => value,
+        ),
+      })),
+  );
+
+  return [
+    "// Written by kit's test/packed/setup.ts: every module of the theme and every value it exports.",
+    ...modules.map(
+      ({ name }, index) =>
+        `import * as m${index} from "@kutur-kit/effect-ui-stylex-theme/${name}";`,
+    ),
+    'import { expect, it } from "vitest";',
+    "",
+    "// `never` for a value typed `any`, which a declaration that does not resolve gives its exports.",
+    "type Known<Type> = 0 extends 1 & Type ? never : Type;",
+    "",
+    "const known = <Type>(value: Known<Type>): unknown => value;",
+    "",
+    "const modules: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {",
+    ...modules.map(
+      ({ name, values }, index) =>
+        `  ${JSON.stringify(name)}: { ${values.map((value) => `${value}: known(m${index}.${value})`).join(", ")} },`,
+    ),
+    "};",
+    "",
+    `it("loads each of the theme's ${modules.length} modules with every value its source exports", () => {`,
+    "  const missing = Object.entries(modules).flatMap(([name, values]) =>",
+    "    Object.entries(values).flatMap(([value, exported]) =>",
+    "      exported === undefined ? [`${name}: ${value}`] : [],",
+    "    ),",
+    "  );",
+    "",
+    `  expect(Object.keys(modules)).toHaveLength(${modules.length});`,
+    "  expect(missing).toEqual([]);",
+    "});",
+    "",
+  ].join("\n");
+};
+
 export default async function setup(project: TestProject) {
   const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-packed-"));
   const tarballs = join(root, "tarballs");
@@ -110,6 +165,7 @@ export default async function setup(project: TestProject) {
       },
     }),
   );
+  await writeFile(join(consumer, "src/theme-modules.test.ts"), await themeModulesTest());
   // An app's own settings: no peer installed for it, and a missing or mismatched peer fails.
   await writeFile(
     join(consumer, "pnpm-workspace.yaml"),

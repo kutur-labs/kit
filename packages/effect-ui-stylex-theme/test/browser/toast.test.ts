@@ -5,11 +5,11 @@ import { it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
 import { expect } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { color } from "../../src/tokens.stylex.ts";
 import { Notifications } from "../app/notifications.ts";
-import { container, media, transitions } from "./page.ts";
+import { container, media, raised, surfaceOf, transitions } from "./page.ts";
 
 const save = page.getByRole("button", { name: "Save" });
 
@@ -79,6 +79,7 @@ it.live("fades a toast in, and out faster", () =>
     const timed = (duration: string) => (media.reducedMotion ? `${duration}, 0s, 0s` : duration);
 
     expect(drain()(toast)).toContain(`opacity ${timed("0.2s")}`);
+    expect(surfaceOf(toast ?? root)).toEqual(raised());
 
     yield* Effect.promise(() => page.getByRole("button", { name: "Dismiss" }).click());
     yield* Effect.promise(() => expect.poll(() => toastsOf(root).length).toBe(0));
@@ -113,6 +114,41 @@ it.live("stacks each toast above the ones in front of it, at its own height", ()
     );
     expect(second?.offsetHeight).toBeGreaterThan(front?.offsetHeight ?? 0);
     expect(Math.round(innerHeight - (front?.getBoundingClientRect().bottom ?? 0))).toBe(16);
+  }),
+);
+
+it.live("rings the front toast while the keyboard is on the stack itself", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Notifications, {}, root);
+    yield* add(root, save, 1);
+    yield* add(root, publish, 2);
+
+    const [front = root] = toastsOf(root);
+    const viewport = front.parentElement ?? root;
+
+    // F6 moves focus to the stack, which @effect/ui-kit names "Notifications".
+    yield* Effect.promise(() => userEvent.keyboard("{F6}"));
+    expect(document.activeElement).toBe(viewport);
+    expect(getComputedStyle(viewport).outlineStyle).toBe("solid");
+
+    // The ring is drawn around the stack's own box, which the toasts are positioned against and
+    // do not fill: it takes the front toast's place, once @effect/ui-kit has measured that toast.
+    const boxOf = (element: Element) => {
+      const { top, bottom, left, right } = element.getBoundingClientRect();
+
+      return [top, bottom, left, right].map(Math.round);
+    };
+
+    yield* Effect.promise(() => expect.poll(() => boxOf(viewport)).toEqual(boxOf(front)));
+    expect(front.offsetHeight).toBeGreaterThan(0);
+
+    // Further out than a toast's own ring, which Tab moves to, and inside the room between two.
+    expect(getComputedStyle(viewport).outlineOffset).toBe("4px");
+    yield* Effect.promise(() => userEvent.tab());
+    expect(document.activeElement).toBe(front);
+    expect(getComputedStyle(front).outlineOffset).toBe("2px");
   }),
 );
 

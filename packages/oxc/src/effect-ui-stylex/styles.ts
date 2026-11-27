@@ -44,6 +44,12 @@ const asserted = (node: ESTree.Expression): ESTree.Expression =>
     ? asserted(node.expression)
     : node;
 
+const isConstAssertion = (node: ESTree.Node): node is ESTree.TSAsExpression =>
+  node.type === "TSAsExpression" &&
+  node.typeAnnotation.type === "TSTypeReference" &&
+  node.typeAnnotation.typeName.type === "Identifier" &&
+  node.typeAnnotation.typeName.name === "const";
+
 const setsThemeTokens = (object: ESTree.Node) =>
   object.type === "ObjectExpression" &&
   object.properties.some(
@@ -133,10 +139,13 @@ export const styles = defineRule({
         if (name !== "defineVars" || vars === undefined || vars.type === "SpreadElement") return;
 
         const object = asserted(vars);
+        // `as const` keeps every key, so the `satisfies` around it checks them as it would the
+        // object's own.
+        const literal = isConstAssertion(object.parent) ? object.parent : object;
 
         const checked =
-          object.parent.type === "TSSatisfiesExpression" &&
-          isThemeOverrides(object.parent.typeAnnotation, imports);
+          literal.parent.type === "TSSatisfiesExpression" &&
+          isThemeOverrides(literal.parent.typeAnnotation, imports);
 
         if (!checked && setsThemeTokens(object)) {
           context.report({ node: vars, messageId: "overrides" });

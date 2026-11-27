@@ -8,7 +8,7 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import { Filters } from "../app/filters.ts";
-import { container, media, transitions } from "./page.ts";
+import { container, media, raised, surfaceOf, transitions } from "./page.ts";
 
 const title = page.getByRole("heading", { name: "Filters" });
 
@@ -100,6 +100,7 @@ for (const swipeDirection of ["down", "up", "left", "right"] as const) {
       expect(
         (["top", "bottom", "left", "right"] as const).filter((edge) => resting[edge] === 0),
       ).toEqual(touching[swipeDirection]);
+      expect(surfaceOf(popup)).toEqual(raised());
 
       // Twice motion.slow on the way in and motion.slow on the way out. Under reduced motion the
       // sheet fades where it rests and does not move.

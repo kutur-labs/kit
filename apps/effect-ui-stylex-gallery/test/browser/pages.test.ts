@@ -123,6 +123,24 @@ describe("a document that differs from the client's render", () => {
     });
   });
 
+  // Effect UI keeps the element and puts the client's text in the place of the server's.
+  it("is reported with the text hydration changed", async () => {
+    const { page, errors } = await open("/button", light, {
+      rewrite: (html) => html.replace(/(<h1 [^>]*>)[^<]*(<\/h1>)/, "$1Sent by the server$2"),
+    });
+
+    expect(await page.locator("h1").textContent()).toBe("Button");
+    expect(errors).toEqual([]);
+    expect(await hydration(page)).toEqual({
+      discarded: [],
+      created: [],
+      patched: [
+        expect.stringMatching(/^text: "Sent by the server" → null, in <h1 /),
+        expect.stringMatching(/^text: null → "Button", in <h1 /),
+      ],
+    });
+  });
+
   it("is reported with the elements hydration threw away and built", async () => {
     const { page } = await open("/button", light, {
       rewrite: (html) => html.replace(/<h1 ([^>]*)>([^<]*)<\/h1>/, "<h2 $1>$2</h2>"),

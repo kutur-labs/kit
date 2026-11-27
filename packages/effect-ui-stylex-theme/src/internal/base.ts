@@ -119,16 +119,6 @@ export const base = stylex.create({
     },
     transitionTimingFunction: motion.easing,
   },
-  // The one element a trigger's content input or an item's content returns, around a label and a
-  // mark such as a chevron or a tick. The button or item lays out that element alone, so this one
-  // fills it, keeps the button's gap and puts the mark at the end.
-  buttonContent: {
-    display: "flex",
-    flexGrow: 1,
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.sm,
-  },
   // A button drawn as its label or icon alone, such as a dismiss button.
   quietButton: {
     borderColor: "transparent",

@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Formatting } from "../app/formatting.ts";
-import { container, media, transitions } from "./page.ts";
+import { container, media, raised, surfaceOf, transitions } from "./page.ts";
 import { animations, arrowAt, facing } from "./popup.ts";
 
 const trigger = page.getByRole("button", { name: "Bold" });
@@ -52,6 +52,7 @@ it.live("fades the popup in, and out while the positioner stays shown", () =>
     const positioner = positionerOf(root);
 
     expect(entered.drain()(popup)).toEqual(entry);
+    expect(surfaceOf(popup ?? root)).toEqual(raised());
     drain();
 
     yield* Effect.promise(() => userEvent.unhover(trigger));
