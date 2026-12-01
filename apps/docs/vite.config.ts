@@ -31,7 +31,13 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       router: { generatedRouteTree: "./route-tree.gen.ts" },
-      prerender: { enabled: true, crawlLinks: true },
+      prerender: {
+        enabled: true,
+        crawlLinks: true,
+        // The crawler queues a link per fragment and writes each to the page's one file. With
+        // several at once, a slow runner read a file another task had just truncated.
+        filter: ({ path }) => !path.includes("#"),
+      },
       pages,
     }),
     react(),
