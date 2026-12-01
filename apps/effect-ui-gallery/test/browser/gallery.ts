@@ -249,8 +249,15 @@ export const recordHydration = () => {
       ),
     ];
 
+    // An element as its opening tag, so every attribute it has is in what a test reads.
+    const tagOf = (element: Element) => {
+      const html = element.outerHTML;
+
+      return html.slice(0, Math.min(html.indexOf(">") + 1, 400));
+    };
+
     const listed = (elements: ReadonlyArray<Element>, isListed: (element: Element) => boolean) =>
-      elements.flatMap((element) => (isListed(element) ? [element.outerHTML.slice(0, 120)] : []));
+      elements.flatMap((element) => (isListed(element) ? [tagOf(element)] : []));
 
     const changes = ([element, before]: readonly [Element, ReadonlyMap<string, string>]) => {
       const after = shownBy(element);
@@ -259,7 +266,7 @@ export const recordHydration = () => {
         before.get(name) === after.get(name)
           ? []
           : [
-              `${name}: ${JSON.stringify(before.get(name) ?? null)} → ${JSON.stringify(after.get(name) ?? null)}, on ${element.outerHTML.slice(0, 120)}`,
+              `${name}: ${JSON.stringify(before.get(name) ?? null)} → ${JSON.stringify(after.get(name) ?? null)}, on ${tagOf(element)}`,
             ],
       );
     };

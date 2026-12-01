@@ -12,10 +12,35 @@ import { page, userEvent } from "vitest/browser";
 
 import { Account } from "../app/account.ts";
 import { Actions } from "../app/actions.ts";
+import { ChoiceMeasures } from "../app/choice-measures.ts";
+import { City } from "../app/city.ts";
+import { Code } from "../app/code.ts";
+import { Discard } from "../app/discard.ts";
+import { Document } from "../app/document.ts";
+import { EditorBar } from "../app/editor-bar.ts";
+import { Editor } from "../app/editor.ts";
+import { Faq } from "../app/faq.ts";
+import { Filters } from "../app/filters.ts";
+import { Logs } from "../app/logs.ts";
 import { Measures } from "../app/measures.ts";
+import { Notices } from "../app/notices.ts";
+import { People } from "../app/people.ts";
+import { Preferences } from "../app/preferences.ts";
+import { Profile } from "../app/profile.ts";
 import { Project } from "../app/project.ts";
 import { Region } from "../app/region.ts";
+import { Seats } from "../app/seats.ts";
+import { Sections } from "../app/sections.ts";
 import { Settings } from "../app/settings.ts";
+import { Share } from "../app/share.ts";
+import { Signup } from "../app/signup.ts";
+import { Stay } from "../app/stay.ts";
+import { Tags } from "../app/tags.ts";
+import { Tips } from "../app/tips.ts";
+import { Trip } from "../app/trip.ts";
+import { Upload } from "../app/upload.ts";
+import { Usage } from "../app/usage.ts";
+import { Visit } from "../app/visit.ts";
 import { colorOf, container, eventually, media, unringed } from "./page.ts";
 
 recordMotion();
@@ -30,7 +55,19 @@ const audited = <E>(name: string, test: () => Effect.Effect<void, E, Scope.Scope
   );
 
 // @effect/ui-kit sizes a list laid over its trigger inline, and leaves both to the look beside it.
-const sometimes = { "[role=listbox]": ["max-height", "overflow-y"] };
+const sometimes = {
+  "[role=listbox]": ["max-height", "overflow-y"],
+  // A tooltip's positioner has no padding but on the side that faces its trigger, which
+  // @effect/ui-kit writes inline from the side it ends up on.
+  "[popover]:has(> [role=tooltip])": [
+    "padding-top",
+    "padding-right",
+    "padding-bottom",
+    "padding-left",
+  ],
+  // A menu hides the items its filter leaves out inline.
+  "[role=menuitem]": ["display"],
+};
 
 // `root` keeps the audit to a modal surface, which covers the page behind it.
 const passes = (root?: string) =>
@@ -93,7 +130,7 @@ audited("every size of control at every density passes the audit", () =>
     const root = yield* container();
 
     yield* BrowserHost.mountEffect(Measures, {}, root);
-    expect(root.querySelectorAll("input")).toHaveLength(18);
+    expect(root.querySelectorAll("[data-case]")).toHaveLength(9);
     yield* passes();
   }),
 );
@@ -171,5 +208,477 @@ audited("a page with themed regions, a Select and a Dialog passes the audit", ()
     yield* Effect.promise(() => page.elementLocator(remove).click());
     yield* shown(() => root.querySelector("dialog [id$=-popup]"));
     yield* passes("dialog");
+  }),
+);
+
+audited("Avatars, alone, beside their names and stacked, pass the audit", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(People, {}, root);
+    // The picture has loaded, so the audit measures it and the initials beside it.
+    yield* eventually(() => root.querySelector("img")?.complete, true);
+    yield* passes();
+  }),
+);
+
+audited("Meters and Progress bars pass the audit, known and unknown", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Usage, { used: 4, uploaded: null }, root);
+    expect(root.querySelectorAll("[role=meter], [role=progressbar]")).toHaveLength(4);
+    yield* passes();
+  }),
+);
+
+for (const props of [
+  { value: "2026-11-13", closed: true },
+  { value: null, min: "2026-11-08", max: "2026-12-18", tone: "neutral" },
+  { value: "2026-11-20", disabled: true },
+] as const) {
+  audited(`a Calendar passes the audit: ${JSON.stringify(props)}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Visit, props, root);
+      expect(root.querySelectorAll("td > button")).toHaveLength(42);
+      yield* passes();
+    }),
+  );
+}
+
+audited("a RangeCalendar passes the audit, with a range and while another is picked", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(
+      Stay,
+      { value: { start: "2026-11-10", end: "2026-11-18" } },
+      root,
+    );
+    yield* passes();
+
+    // A first press starts another range, and the value's days keep a faint fill.
+    yield* Effect.promise(() =>
+      page.getByRole("button", { name: "Friday, 20 November 2026", exact: true }).click(),
+    );
+    yield* passes();
+  }),
+);
+
+for (const props of [
+  { back: "2026-11-18", due: null, open: false },
+  { back: null, due: "2026-11-20", open: false, invalid: true, size: "lg" },
+  { back: "2026-11-18", due: "2026-11-20", open: false, disabled: true },
+] as const) {
+  audited(`a DateField and a DatePicker pass the audit: ${JSON.stringify(props)}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Trip, props, root);
+
+      // The looks have loaded: a bare input has a border.
+      const input = page.getByRole("textbox", { name: "Return" }).element();
+
+      expect(getComputedStyle(input).borderTopWidth).toBe("0px");
+      yield* passes();
+    }),
+  );
+}
+
+audited("a DatePicker passes the audit with its calendar open", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Trip, { back: null, due: "2026-11-20", open: false }, root);
+    yield* Effect.promise(() => page.getByRole("button", { name: "Choose the due date" }).click());
+    yield* shown(() => root.querySelector("[role=dialog]"));
+    yield* passes();
+
+    yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+    yield* eventually(() => root.querySelector("[popover]")?.matches(":popover-open"), false);
+  }),
+);
+
+for (const props of [
+  { open: ["shipping"], gifts: true },
+  { open: ["returns"], gifts: false, orientation: "horizontal", size: "sm" },
+] as const) {
+  audited(`an Accordion and a Collapsible pass the audit, ${props.orientation ?? "vertical"}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Faq, props, root);
+      // The open panels are done growing in.
+      yield* eventually(
+        () =>
+          [...root.querySelectorAll("[role=region]")].every(
+            (panel) => getComputedStyle(panel).opacity === "1",
+          ),
+        true,
+      );
+      yield* passes();
+    }),
+  );
+}
+
+for (const props of [
+  { value: "activity", indicator: true },
+  { value: "activity", variant: "line", indicator: true },
+  { value: "overview", variant: "line", orientation: "vertical", size: "lg" },
+] as const) {
+  audited(`Tabs pass the audit, ${props.variant ?? "segment"} ${props.orientation ?? ""}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Sections, props, root);
+      yield* eventually(
+        () => getComputedStyle(root.querySelector("[role=tabpanel]") ?? root).opacity,
+        "1",
+      );
+      yield* passes();
+    }),
+  );
+}
+
+for (const props of [
+  { current: "#published" },
+  { current: "#drafts", orientation: "vertical", disabled: true },
+] as const) {
+  audited(`a NavigationMenu, a Separator and a Toolbar pass the audit, ${props.current}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Editor, props, root);
+      expect(root.querySelector("[role=toolbar]")).not.toBeNull();
+      yield* passes();
+    }),
+  );
+}
+
+audited("ScrollAreas and a VirtualList pass the audit, measured", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Logs, {}, root);
+    yield* eventually(
+      () => root.querySelectorAll("[aria-hidden=true][data-orientation]").length,
+      3,
+    );
+    yield* eventually(() => root.querySelector("output")?.textContent, "1 to 7");
+    yield* passes();
+  }),
+);
+
+for (const state of [
+  { name: "at rest", props: {} },
+  { name: "ticked and on", props: { checked: true } },
+  { name: "invalid", props: { invalid: true } },
+  { name: "disabled", props: { disabled: true } },
+  { name: "read-only", props: { readOnly: true } },
+  { name: "small", props: { size: "sm" } },
+] as const) {
+  audited(`checkboxes, radios, a switch, toggles and sliders pass the audit, ${state.name}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Preferences, state.props, root);
+
+      // The looks have loaded, so the audit measures them and not bare markup: a bare button has
+      // a border.
+      const box = page.getByRole("checkbox", { name: "I accept the terms" }).element();
+
+      expect(getComputedStyle(box).borderTopWidth).toBe("0px");
+      yield* passes();
+    }),
+  );
+}
+
+audited("a Form around a Fieldset passes the audit, disabled", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Signup, { disabled: true }, root);
+    expect(root.querySelector("fieldset")?.disabled).toBe(true);
+    yield* passes();
+  }),
+);
+
+audited("a Form around a Fieldset passes the audit, and with its errors", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Signup, {}, root);
+    yield* passes();
+    yield* Effect.promise(() => page.getByRole("button", { name: "Sign up" }).click());
+    yield* eventually(() => root.querySelectorAll("[role=alert]").length, 2);
+    // The form focused the first invalid field. Field marks each of its parts while its control
+    // has focus, and draws no part of that mark but the control's ring, which the audit's state
+    // rule would take for a state lost under forced colors.
+    yield* eventually(() => document.activeElement?.getAttribute("name"), "name");
+    page.getByRole("textbox", { name: "Name" }).element().blur();
+    yield* eventually(() => root.querySelector("[data-focused]"), null);
+    yield* passes();
+  }),
+);
+
+for (const props of [
+  { value: 3 },
+  { value: 5, readOnly: true },
+  { value: null, invalid: true },
+  { value: 2, disabled: true },
+  { value: 2, size: "lg" as const },
+]) {
+  audited(`a NumberField passes the audit, ${JSON.stringify(props)}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Seats, props, root);
+
+      // The looks have loaded: a bare input has a border.
+      expect(getComputedStyle(root.querySelector("[inputmode]") ?? root).borderTopWidth).toBe(
+        "0px",
+      );
+      yield* passes();
+    }),
+  );
+}
+
+for (const props of [
+  { value: "" },
+  { value: "123", invalid: true },
+  { value: "4821", readOnly: true },
+  { value: "4821", disabled: true },
+]) {
+  audited(`an OTPField passes the audit, ${JSON.stringify(props)}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Code, props, root);
+      expect(root.querySelectorAll("[role=group] > input:not([aria-hidden])")).toHaveLength(6);
+      yield* passes();
+    }),
+  );
+}
+
+for (const props of [{}, { disabled: true }]) {
+  audited(`a FileDrop passes the audit${props.disabled === true ? ", disabled" : ""}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Upload, props, root);
+      expect(
+        getComputedStyle(root.querySelector("button")?.parentElement ?? root).borderTopStyle,
+      ).toBe("dashed");
+      yield* passes();
+    }),
+  );
+}
+
+for (const props of [
+  { values: [], text: "" },
+  { values: ["poznan"], text: "Poznań", invalid: true },
+  { values: ["gdansk", "krakow"], text: "", multiple: true },
+  { values: ["poznan"], text: "Poznań", disabled: true },
+]) {
+  audited(`a Combobox passes the audit, closed and open, ${JSON.stringify(props)}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(City, { open: false, ...props }, root);
+
+      const group = root.querySelector("[data-combobox-group]") ?? root;
+
+      // The looks have loaded: the field is the group, which a bare <div> is not.
+      expect(getComputedStyle(group).minHeight).not.toBe("auto");
+      yield* passes();
+
+      // A disabled field opens no list.
+      const opens = Effect.gen(function* () {
+        yield* Effect.promise(() => page.getByRole("combobox").click());
+        yield* shown(() => root.querySelector("[role=listbox]")?.parentElement);
+        yield* passes();
+        yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+        yield* eventually(() => root.querySelector("[popover]")?.matches(":popover-open"), false);
+      });
+
+      yield* Effect.when(opens, Effect.succeed(props.disabled !== true));
+    }),
+  );
+}
+
+audited("an Autocomplete passes the audit, closed and with its suggestions", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Tags, { open: false, text: "" }, root);
+    yield* passes();
+
+    yield* Effect.promise(() => page.getByRole("combobox").click());
+    yield* Effect.promise(() => userEvent.keyboard("pr"));
+    yield* shown(() => root.querySelector("[role=listbox]")?.parentElement);
+    yield* passes();
+    yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+    yield* eventually(() => root.querySelector("[popover]")?.matches(":popover-open"), false);
+  }),
+);
+
+audited("every size of choice control at every density passes the audit", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(ChoiceMeasures, {}, root);
+    expect(root.querySelectorAll("[role=switch]")).toHaveLength(9);
+    yield* passes();
+  }),
+);
+
+// The overlays: each passes closed and open. A modal one keeps the audit to itself.
+audited("an AlertDialog passes the audit, closed and open", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Discard, { open: false }, root);
+    yield* passes();
+    yield* Effect.promise(() => page.getByRole("button", { name: "Discard draft…" }).click());
+    yield* shown(() => root.querySelector("dialog [id$=-popup]"));
+    yield* passes("dialog");
+    yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+    yield* eventually(() => root.querySelector("dialog"), null);
+  }),
+);
+
+for (const edge of ["down", "right"] as const) {
+  audited(`a Drawer at the ${edge === "down" ? "bottom" : "side"} passes the audit, open`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Filters, { open: null }, root);
+      yield* passes();
+      yield* Effect.promise(() =>
+        page.getByRole("button", { name: edge === "down" ? "Filters" : "Outline" }).click(),
+      );
+      yield* eventually(
+        () => getComputedStyle(root.querySelector("[data-drawer-popup]") ?? root).translate,
+        "0px",
+      );
+      yield* passes("dialog");
+      yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+      yield* eventually(() => root.querySelector("dialog"), null);
+    }),
+  );
+}
+
+audited("a Popover passes the audit, closed and open", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Share, { open: false }, root);
+    yield* passes();
+    yield* Effect.promise(() => page.getByRole("button", { name: "Share…" }).click());
+    yield* shown(() => root.querySelector("dialog [id$=-popup]"));
+    yield* passes();
+    yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+    yield* eventually(() => root.querySelector("dialog"), null);
+  }),
+);
+
+audited("Tooltips pass the audit, hidden and shown", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Tips, { open: null, arrow: true }, root);
+    yield* passes();
+    yield* Effect.promise(() => page.getByRole("button", { name: "Bold" }).hover());
+    yield* shown(() =>
+      root.querySelector("[role=tooltip]")?.parentElement?.matches(":popover-open") === true
+        ? root.querySelector("[role=tooltip]")
+        : null,
+    );
+    yield* passes();
+    yield* Effect.promise(() =>
+      userEvent.unhover(page.getByRole("button", { name: "Bold" }).element()),
+    );
+  }),
+);
+
+audited("a PreviewCard passes the audit, closed and open", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Profile, { open: false }, root);
+    yield* passes();
+    yield* Effect.promise(() => page.getByRole("link", { name: "Ada Lovelace" }).hover());
+    yield* shown(() => root.querySelector("[popover] [id$=-popup]"));
+    yield* passes();
+    yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+  }),
+);
+
+audited("Menus pass the audit, closed, open, with a submenu and with a filter", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    const visible = () =>
+      [...root.querySelectorAll("[role=menu]")].find((menu) => menu.checkVisibility());
+
+    yield* BrowserHost.mountEffect(Document, { open: null }, root);
+    yield* passes();
+    // An open menu is modal: the audit keeps to it.
+    const menu = "[popover]:popover-open:has([role=menu])";
+
+    yield* Effect.promise(() => page.getByRole("button", { name: "Actions" }).click());
+    yield* shown(visible);
+    yield* passes(menu);
+    yield* Effect.promise(() => page.getByRole("menuitem", { name: /^Share/ }).hover());
+    yield* Effect.promise(() =>
+      expect.element(page.getByRole("menuitem", { name: "Email" })).toBeVisible(),
+    );
+    // The submenu, which a narrow screen lays over its menu.
+    yield* passes(`${menu} ${menu}`);
+    yield* Effect.promise(() => userEvent.keyboard("{Escape}{Escape}"));
+    yield* eventually(() => visible(), undefined);
+
+    yield* Effect.promise(() => page.getByRole("button", { name: "Commands" }).click());
+    yield* Effect.promise(() =>
+      page.getByRole("searchbox", { name: "Filter commands" }).fill("sav"),
+    );
+    yield* passes(menu);
+    yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+  }),
+);
+
+audited("a Menubar passes the audit, closed and with a menu open", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(EditorBar, { open: null }, root);
+    yield* passes();
+    yield* Effect.promise(() => page.getByRole("menuitem", { name: "Edit", exact: true }).click());
+    yield* shown(() =>
+      [...root.querySelectorAll("[role=menu]")].find((menu) => menu.checkVisibility()),
+    );
+    yield* passes("[popover]:popover-open:has([role=menu])");
+    yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+  }),
+);
+
+// Stacked, the toasts behind the front one lie under it, which the audit's focus rule reports:
+// the keyboard's focus spreads the stack, a moment after it arrives. Spread, they pass.
+audited("Toasts pass the audit, spread", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Notices, { timeout: 0 }, root);
+    yield* passes();
+    yield* Effect.promise(() => page.getByRole("button", { name: "Save", exact: true }).click());
+    yield* Effect.promise(() => page.getByRole("button", { name: "Fail to save" }).click());
+    yield* shown(() => root.querySelector("[role=region] [role=dialog]"));
+    yield* Effect.promise(() =>
+      userEvent.hover(root.querySelector("[role=region] [role=dialog]") ?? root),
+    );
+    yield* Effect.sleep("500 millis");
+    yield* passes();
   }),
 );

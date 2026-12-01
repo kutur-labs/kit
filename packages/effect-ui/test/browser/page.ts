@@ -214,11 +214,35 @@ export const unringed = Effect.gen(function* () {
       // A disabled control and one behind a modal dialog take no focus.
       if (document.activeElement !== element) return [];
 
-      // An invalid field's ring is the danger color, which forced colors have none of.
+      // An invalid field's ring is the danger color, which forced colors have none of, and so is
+      // that of each radio of an invalid group.
       const ink =
-        element.getAttribute("aria-invalid") === "true" && !media.forcedColors ? "danger" : "ring";
+        element.closest('[aria-invalid="true"]') !== null && !media.forcedColors
+          ? "danger"
+          : "ring";
 
-      if (ringOf(element, ink) !== undefined) return [];
+      // A visually hidden input, as a slider's, shows its focus on the box it is clipped over.
+      const shown =
+        element instanceof HTMLInputElement &&
+        getComputedStyle(element).getPropertyValue("clip") === "rect(0px, 0px, 0px, 0px)" &&
+        element.offsetParent !== null
+          ? element.offsetParent
+          : // An input a field frames draws no box of its own: the frame shows its focus.
+            (element.closest("[data-combobox-group]") ?? element);
+
+      if (ringOf(shown, ink) !== undefined) return [];
+
+      // Under forced colors a ring that lies on Highlight, as a pressed segment's does, is the
+      // selection's text color.
+      const onHighlight = getComputedStyle(shown);
+
+      if (
+        media.forcedColors &&
+        `${onHighlight.outlineStyle} ${onHighlight.outlineWidth} ${onHighlight.outlineColor}` ===
+          `solid 2px ${systemColor("HighlightText")}`
+      ) {
+        return [];
+      }
 
       const { boxShadow, outlineColor, outlineStyle, outlineWidth } = getComputedStyle(element);
 
@@ -233,3 +257,22 @@ export const unringed = Effect.gen(function* () {
     return found;
   });
 });
+
+/** A system color, such as `GrayText`, as the browser computes it, to compare under forced colors. */
+export const systemColor = (name: string): string => {
+  const swatch = document.body.appendChild(document.createElement("span"));
+  swatch.style.color = name;
+  const computed = getComputedStyle(swatch).color;
+  swatch.remove();
+
+  return computed;
+};
+
+/** The HTML element a locator finds, for the reads an SVG element has none of. */
+export const htmlElement = (locator: Readonly<{ element: () => Element }>): HTMLElement => {
+  const element = locator.element();
+
+  if (!(element instanceof HTMLElement)) throw new Error(`${element.tagName} is no HTML element.`);
+
+  return element;
+};

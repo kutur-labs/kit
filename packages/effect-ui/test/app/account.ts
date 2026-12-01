@@ -1,7 +1,8 @@
-import type { Size } from "@kutur-kit/effect-ui/looks";
-
 // A page with a Field as its drawn elements compose it: a label, an Input with an icon and a
 // clear button in its caps, a description and an error. The render and browser tests mount it.
+
+import type { Size } from "@kutur-kit/effect-ui/looks";
+
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";

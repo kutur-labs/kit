@@ -6,7 +6,22 @@ import type { Html } from "@effect/ui/html";
 
 import * as stylex from "@stylexjs/stylex";
 
+import {
+  AccordionItemHeader,
+  AccordionItemTrigger,
+  type Accordion,
+  type AccordionItem,
+} from "../../src/accordion.ts";
+import { AlertDialogPopup, type AlertDialogParts } from "../../src/alert-dialog.ts";
+import { AutocompleteContent, type Autocomplete } from "../../src/autocomplete.ts";
 import { Button } from "../../src/button.ts";
+import { CollapsiblePanel, type Collapsible } from "../../src/collapsible.ts";
+import {
+  ComboboxContent,
+  ComboboxInputGroup,
+  ComboboxPositioner,
+  type Combobox,
+} from "../../src/combobox.ts";
 import {
   Dialog,
   DialogBackdrop,
@@ -15,8 +30,25 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../../src/dialog.ts";
+import { DrawerPopup, type DrawerParts } from "../../src/drawer.ts";
 import { FieldError, FieldInput, FieldRoot, type Field } from "../../src/field.ts";
 import { Input, InputClear } from "../../src/input.ts";
+import { MenuContent, MenuItem, type MenuParts } from "../../src/menu.ts";
+import { NavigationMenuLink, type NavigationMenu } from "../../src/navigation-menu.ts";
+import {
+  NumberFieldDecrement,
+  NumberFieldInput,
+  NumberFieldScrubAreaCursor,
+  type NumberField,
+} from "../../src/number-field.ts";
+import { OTPFieldInput, type OTPField } from "../../src/otp-field.ts";
+import {
+  PopoverArrow,
+  PopoverPopup,
+  PopoverPositioner,
+  type PopoverParts,
+} from "../../src/popover.ts";
+import { ScrollAreaScrollbar, ScrollAreaViewport, type ScrollArea } from "../../src/scroll-area.ts";
 import {
   SelectContent,
   SelectItem,
@@ -24,7 +56,13 @@ import {
   SelectTrigger,
   type Select,
 } from "../../src/select.ts";
+import { Separator } from "../../src/separator.ts";
+import { TabsIndicator, TabsList, TabsTab, type Tabs } from "../../src/tabs.ts";
+import { ToastRoot, type ToastItem, type ToastParts } from "../../src/toast.ts";
 import { color, layers, palette, tone } from "../../src/tokens.stylex.ts";
+import { ToolbarButton, type Toolbar } from "../../src/toolbar.ts";
+import { TooltipPopup, type TooltipParts } from "../../src/tooltip.ts";
+import { VirtualListItem, VirtualListList, type VirtualList } from "../../src/virtual-list.ts";
 import { brand } from "../app/theme.ts";
 
 declare const h: Html.H<never>;
@@ -224,3 +262,164 @@ export const e36 = FieldInput(h, select, { props: { value: "" } });
 export const e37 = InputClear(h, { variant: "solid" });
 
 export const ok35 = FieldError(h, field)?.children("Wrong");
+
+// 14. Layout and navigation: closed looks, the parts of the right component, and the properties
+// @effect/ui-kit writes inline or a look needs, excluded per element.
+
+declare const accordion: Component.Headless.Parts<typeof Accordion>;
+
+declare const item: Component.Headless.Parts<typeof AccordionItem>;
+
+declare const collapsible: Component.Headless.Parts<typeof Collapsible>;
+
+declare const tabs: Component.Headless.Parts<typeof Tabs>;
+
+declare const navigation: Component.Headless.Parts<typeof NavigationMenu>;
+
+declare const toolbar: Component.Headless.Parts<typeof Toolbar>;
+
+declare const scrollArea: Component.Headless.Parts<typeof ScrollArea>;
+
+declare const virtualList: Component.Headless.Parts<typeof VirtualList>;
+
+// @ts-expect-error -- the accordion's own parts have no trigger: an item's do
+export const e38 = AccordionItemTrigger(h, accordion);
+
+export const ok38 = AccordionItemTrigger(h, item).children("Shipping");
+
+// @ts-expect-error -- a heading has six levels
+export const e39 = AccordionItemHeader(h, item, { level: 7 });
+
+// @ts-expect-error -- the panel clips and sizes itself while it moves
+export const e40 = CollapsiblePanel(h, collapsible, { style: s.scrolls });
+
+// @ts-expect-error -- @effect/ui-kit draws no panel while the collapsible is closed
+export const e41 = CollapsiblePanel(h, collapsible).children("Body");
+
+// @ts-expect-error -- the tabs have two looks
+export const e42 = TabsList(h, tabs, { variant: "pills" });
+
+// @ts-expect-error -- a tab needs its value
+export const e43 = TabsTab(h, tabs, { disabled: true });
+
+// @ts-expect-error -- a tab's shadow holds its focus ring and its raised edge
+export const e44 = TabsTab(h, tabs, { value: "a" }, { style: s.glowing });
+
+// @ts-expect-error -- @effect/ui-kit's measures place the indicator
+export const e45 = TabsIndicator(h, tabs, { style: s.pinned });
+
+// @ts-expect-error -- a link is an <a>
+export const e46 = NavigationMenuLink(h, navigation, { element: h.button });
+
+// @ts-expect-error -- a toolbar's button takes a Button's look, whose variants are closed
+export const e47 = ToolbarButton(h, toolbar, "bold", { variant: "primary" });
+
+// @ts-expect-error -- @effect/ui-kit scrolls the viewport inline
+export const e48 = ScrollAreaViewport(h, scrollArea, { style: s.scrolls });
+
+// @ts-expect-error -- @effect/ui-kit places a scrollbar inline
+export const e49 = ScrollAreaScrollbar(h, scrollArea, { style: s.fixed });
+
+// @ts-expect-error -- @effect/ui-kit pads the list for the rows it does not render
+export const e50 = VirtualListList(h, virtualList, { style: s.padded });
+
+// @ts-expect-error -- @effect/ui-kit places and sizes a row inline
+export const e51 = VirtualListItem(h, virtualList, 0, { style: s.pinned });
+
+// @ts-expect-error -- a separator is a <div>
+export const e52 = Separator(h, { element: h.span });
+
+export const ok52 = Separator(h, { props: { orientation: "vertical" }, style: s.red });
+
+// The fields of the forms batch: what each element's look owns, and what @effect/ui-kit writes.
+
+declare const numberField: Component.Headless.Parts<typeof NumberField>;
+
+declare const combobox: Component.Headless.Parts<typeof Combobox>;
+
+declare const autocomplete: Component.Headless.Parts<typeof Autocomplete>;
+
+declare const otpField: Component.Headless.Parts<typeof OTPField>;
+
+const forms = stylex.create({
+  unselectable: { userSelect: "text" },
+  moved: { transform: "none" },
+});
+
+// @ts-expect-error -- the input's shadow holds its focus ring
+export const f1 = NumberFieldInput(h, numberField, { style: s.glowing });
+
+// @ts-expect-error -- the input's padding is the room its buttons leave
+export const f2 = NumberFieldInput(h, numberField, { style: s.flush });
+
+// @ts-expect-error -- @effect/ui-kit keeps a held press from selecting text, inline
+export const f3 = NumberFieldDecrement(h, numberField, { style: forms.unselectable });
+
+// @ts-expect-error -- the cursor's mount moves it with transform
+export const f4 = NumberFieldScrubAreaCursor(h, numberField, { style: forms.moved });
+
+// @ts-expect-error -- the field's shadow holds its ring
+export const f5 = ComboboxInputGroup(h, combobox, { style: s.glowing });
+
+export const ok5 = ComboboxInputGroup(h, combobox, { style: s.edged });
+
+// @ts-expect-error -- the positioner's place is written inline
+export const f6 = ComboboxPositioner(h, combobox, { style: s.pinned });
+
+// @ts-expect-error -- the popup scrolls
+export const f7 = AutocompleteContent(h, autocomplete, { style: s.scrolls });
+
+// @ts-expect-error -- a display would show a closed popover
+export const f8 = ComboboxContent(h, combobox, { style: s.shown });
+
+// @ts-expect-error -- a slot's padding is none, so its character is in its middle
+export const f9 = OTPFieldInput(h, otpField, 0, { style: s.flush });
+
+// @ts-expect-error -- the group reads `multiple`, which an Autocomplete's parts lack
+export const f10 = ComboboxInputGroup(h, autocomplete);
+
+declare const alertDialog: AlertDialogParts;
+
+declare const drawer: DrawerParts;
+
+declare const menu: MenuParts;
+
+declare const popover: PopoverParts;
+
+declare const tooltip: TooltipParts;
+
+declare const toasts: ToastParts;
+
+declare const toast: ToastItem;
+
+// @ts-expect-error -- the alert dialog's popup scrolls
+export const o1 = AlertDialogPopup(h, alertDialog, { style: s.scrolls });
+
+// @ts-expect-error -- an alert dialog takes a modal width, not a size
+export const o2 = AlertDialogPopup(h, alertDialog, { width: "xl" });
+
+// @ts-expect-error -- the sheet scrolls
+export const o3 = DrawerPopup(h, drawer, { style: s.scrolls });
+
+// @ts-expect-error -- the positioner's place is written inline
+export const o4 = PopoverPositioner(h, popover, { style: s.pinned });
+
+// @ts-expect-error -- the arrow's place across the edge is the look's
+export const o5 = PopoverArrow(h, popover, { style: s.pinned });
+
+// @ts-expect-error -- a display would show a closed tooltip
+export const o6 = TooltipPopup(h, tooltip, { style: s.shown });
+
+// @ts-expect-error -- the menu scrolls
+export const o7 = MenuContent(h, menu, { style: s.scrolls });
+
+// @ts-expect-error -- an item names its value
+export const o8 = MenuItem(h, menu, { label: "Rename" });
+
+export const ok8 = MenuItem(h, menu, { value: "rename" }, { danger: true });
+
+// @ts-expect-error -- a toast's shadow holds its focus ring
+export const o9 = ToastRoot(h, toasts, toast, { style: s.glowing });
+
+// @ts-expect-error -- a tooltip's parts have no transition status, so a Popover's popup takes none of them
+export const o10 = PopoverPopup(h, tooltip);

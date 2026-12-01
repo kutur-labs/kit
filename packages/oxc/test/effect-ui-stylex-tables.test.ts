@@ -52,13 +52,16 @@ await test("effect-ui-raw-part knows every part the library has a drawn function
 
 await test("each drawn function the rule names is in the module named after its component", () => {
   for (const [component, parts] of drawnParts) {
-    // The module the rule's message names: the component in kebab-case.
-    const file = `${component
-      .replaceAll(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-      .replaceAll(/([a-z\d])([A-Z])/g, "$1-$2")
-      .toLowerCase()}.ts`;
+    // The module the rule's message names: the one an app imports the component from, which
+    // re-exports it. A second component of an upstream module, such as AccordionItem, is in the
+    // first one's.
+    const reexports = new RegExp(
+      `^export \\{ (?:[\\w, ]+, )?${component}(?:, [\\w, ]+)? \\} from "@effect/ui-kit/\\w+";$`,
+      "m",
+    );
 
-    const source = modules.find((module) => module.file === file)?.source ?? "";
+    const { file = `${component}.ts`, source = "" } =
+      modules.find((module) => reexports.test(module.source)) ?? {};
 
     for (const part of parts) {
       assert.match(

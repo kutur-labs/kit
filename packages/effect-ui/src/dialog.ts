@@ -1,7 +1,8 @@
-import type { Dialog } from "@effect/ui-kit/Dialog";
 // Dialog: the elements of @effect/ui-kit's Dialog, drawn. Each takes the view's `h` and the parts
 // `Dialog` hands its view, applies its own part and returns the builder, for the caller to chain
 // its children on.
+
+import type { Dialog } from "@effect/ui-kit/Dialog";
 import type * as Component from "@effect/ui/Component";
 import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
@@ -10,8 +11,7 @@ import * as stylex from "@stylexjs/stylex";
 
 import { Button } from "./button.ts";
 import { Cross } from "./icons.ts";
-import { motion, surface, text } from "./looks.ts";
-import { size, space } from "./tokens.stylex.ts";
+import { modal, modalWidths, motion, surface, text, type ModalWidth } from "./looks.ts";
 
 // The component itself is @effect/ui-kit's: its props, events, `Story.parts` and Scenes apply as
 // its documentation says.
@@ -20,55 +20,8 @@ export { Dialog, DialogTrigger } from "@effect/ui-kit/Dialog";
 /** What `Dialog`'s view gets: its parts, and its state as plain values. */
 export type DialogParts = Component.Headless.Parts<typeof Dialog>;
 
-const s = stylex.create({
-  // @effect/ui-kit resets the <dialog> to an empty box in the viewport's corner, so the layers
-  // inside it position themselves. Centres the popup, with room around it on a small screen.
-  viewport: {
-    position: "fixed",
-    inset: 0,
-    display: "grid",
-    placeItems: "center",
-    paddingBlock: space.x4,
-    paddingInline: space.x4,
-  },
-  // Positioned, for the corner button. A popup taller than the viewport scrolls inside it, and
-  // scrolling to its end leaves the page still.
-  popup: {
-    position: "relative",
-    display: "grid",
-    gap: space.x4,
-    inlineSize: "100%",
-    maxBlockSize: "100%",
-    paddingBlock: space.x6,
-    paddingInline: space.x6,
-    // oxlint-disable-next-line kit/effect-ui-look-level -- DialogPopup's `style` excludes overflow, so a popup taller than the viewport always scrolls
-    overflowY: "auto",
-    overscrollBehavior: "contain",
-  },
-  // The title and the description, clear of the corner button.
-  // oxlint-disable-next-line kit/effect-ui-look-level -- DialogHeader's `style` excludes paddingInline
-  header: { display: "grid", gap: space.x1, paddingInlineEnd: space.x8 },
-  // The actions, the main one last; they wrap under each other where they do not fit.
-  footer: { display: "flex", flexWrap: "wrap-reverse", justifyContent: "flex-end", gap: space.x2 },
-  // The cross centres on the title's first line, and its end edge meets the popup's padding: the
-  // button's own box hangs its cap into it.
-  corner: {
-    position: "absolute",
-    // oxlint-disable-next-line kit/effect-ui-look-level -- DialogClose takes no `style`, so no caller's inset meets these
-    insetBlockStart: space.x6,
-    // oxlint-disable-next-line kit/effect-ui-look-level -- DialogClose takes no `style`, so no caller's inset meets these
-    insetInlineEnd: `calc(${space.x6} - ${size.cap})`,
-  },
-});
-
-const widths = stylex.create({
-  sm: { maxInlineSize: "24rem" },
-  md: { maxInlineSize: "32rem" },
-  lg: { maxInlineSize: "44rem" },
-});
-
 /** The name of a width of `DialogPopup`: 24, 32 or 44rem at most. */
-export type DialogWidth = keyof typeof widths;
+export type DialogWidth = ModalWidth;
 
 // The backdrop covers the page, so a caller sets what it paints and nothing of its box: StyleX's
 // allow-list form of a style prop.
@@ -101,7 +54,7 @@ export const DialogViewport = <Msg>(
   h: Html.H<Msg>,
   dialog: Pick<DialogParts, "viewport">,
   options: Styled = {},
-) => dialog.viewport(h.div.attrs(stylex.attrs(s.viewport, options.style)));
+) => dialog.viewport(h.div.attrs(stylex.attrs(modal.viewport, options.style)));
 
 /** What `DialogPopup` and `DialogContent` take. The popup scrolls, so `overflow` stays its own. */
 export type DialogPopupOptions = Styled<Not<"overflow" | "overflowX" | "overflowY">> &
@@ -126,8 +79,8 @@ export const DialogPopup = <Msg>(
         surface.modal,
         motion.pop,
         motion.slow,
-        s.popup,
-        widths[options.width ?? "md"],
+        modal.popup,
+        modalWidths[options.width ?? "md"],
         dialog.transitionStatus !== null && motion.away,
         options.style,
       ),
@@ -136,7 +89,7 @@ export const DialogPopup = <Msg>(
 
 /** A `<div>` for the title and the description. Its end padding is the corner button's room. */
 export const DialogHeader = <Msg>(h: Html.H<Msg>, options: Styled<Not<"paddingInline">> = {}) =>
-  h.div.attrs(stylex.attrs(s.header, options.style));
+  h.div.attrs(stylex.attrs(modal.header, modal.clear, options.style));
 
 /** The `<h2>` that names the dialog. */
 export const DialogTitle = <Msg>(
@@ -154,7 +107,7 @@ export const DialogDescription = <Msg>(
 
 /** A `<div>` for the actions, at the popup's end. */
 export const DialogFooter = <Msg>(h: Html.H<Msg>, options: Styled = {}) =>
-  h.div.attrs(stylex.attrs(s.footer, options.style));
+  h.div.attrs(stylex.attrs(modal.footer, options.style));
 
 /** A quiet button with a cross in the popup's corner, named `label`. */
 export const DialogClose = <Msg>(
@@ -163,7 +116,7 @@ export const DialogClose = <Msg>(
   options: Readonly<{ label?: string | undefined }> = {},
 ) =>
   dialog
-    .close(Button(h, { variant: "ghost", size: "sm", icon: "only", style: s.corner }))
+    .close(Button(h, { variant: "ghost", size: "sm", icon: "only", style: modal.corner }))
     .attr("aria-label", options.label ?? "Close")
     .children(Cross(h));
 

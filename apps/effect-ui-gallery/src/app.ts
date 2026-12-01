@@ -18,12 +18,49 @@ import * as stylex from "@stylexjs/stylex";
 import { Match, Schema } from "effect";
 
 import { Sliders, pageHeader, stack } from "./kit.ts";
+import { AccordionPage } from "./pages/accordion.ts";
+import { AlertDialogPage } from "./pages/alert-dialog.ts";
+import { AutocompletePage } from "./pages/autocomplete.ts";
+import { AvatarPage } from "./pages/avatar.ts";
 import { ButtonPage } from "./pages/button.ts";
+import { CalendarPage } from "./pages/calendar.ts";
+import { CheckboxGroupPage } from "./pages/checkbox-group.ts";
+import { CheckboxPage } from "./pages/checkbox.ts";
+import { CollapsiblePage } from "./pages/collapsible.ts";
+import { ComboboxPage } from "./pages/combobox.ts";
+import { DateFieldPage } from "./pages/date-field.ts";
+import { DatePickerPage } from "./pages/date-picker.ts";
 import { DialogPage } from "./pages/dialog.ts";
+import { DrawerPage } from "./pages/drawer.ts";
 import { FieldPage } from "./pages/field.ts";
+import { FieldsetPage } from "./pages/fieldset.ts";
+import { FileDropPage } from "./pages/file-drop.ts";
+import { FormPage } from "./pages/form.ts";
 import { InputPage } from "./pages/input.ts";
+import { MenuPage } from "./pages/menu.ts";
+import { MenubarPage } from "./pages/menubar.ts";
+import { MeterPage } from "./pages/meter.ts";
+import { NavigationMenuPage } from "./pages/navigation-menu.ts";
+import { NumberFieldPage } from "./pages/number-field.ts";
+import { OTPFieldPage } from "./pages/otp-field.ts";
 import { OverviewPage } from "./pages/overview.ts";
+import { PopoverPage } from "./pages/popover.ts";
+import { PreviewCardPage } from "./pages/preview-card.ts";
+import { ProgressPage } from "./pages/progress.ts";
+import { RadioGroupPage } from "./pages/radio-group.ts";
+import { RangeCalendarPage } from "./pages/range-calendar.ts";
+import { ScrollAreaPage } from "./pages/scroll-area.ts";
 import { SelectPage } from "./pages/select.ts";
+import { SeparatorPage } from "./pages/separator.ts";
+import { SliderPage } from "./pages/slider.ts";
+import { SwitchPage } from "./pages/switch.ts";
+import { TabsPage } from "./pages/tabs.ts";
+import { ToastPage } from "./pages/toast.ts";
+import { ToggleGroupPage } from "./pages/toggle-group.ts";
+import { TogglePage } from "./pages/toggle.ts";
+import { ToolbarPage } from "./pages/toolbar.ts";
+import { TooltipPage } from "./pages/tooltip.ts";
+import { VirtualListPage } from "./pages/virtual-list.ts";
 import { AppRoute, ComponentPage } from "./routes.ts";
 import {
   Accent,
@@ -49,6 +86,43 @@ const titles = {
   field: "Field",
   input: "Input",
   select: "Select",
+  checkbox: "Checkbox",
+  "checkbox-group": "CheckboxGroup",
+  "radio-group": "RadioGroup",
+  slider: "Slider",
+  switch: "Switch",
+  toggle: "Toggle",
+  "toggle-group": "ToggleGroup",
+  autocomplete: "Autocomplete",
+  combobox: "Combobox",
+  fieldset: "Fieldset",
+  "file-drop": "FileDrop",
+  form: "Form",
+  "number-field": "NumberField",
+  "otp-field": "OTPField",
+  avatar: "Avatar",
+  calendar: "Calendar",
+  "date-field": "DateField",
+  "date-picker": "DatePicker",
+  meter: "Meter",
+  progress: "Progress",
+  "range-calendar": "RangeCalendar",
+  "alert-dialog": "AlertDialog",
+  drawer: "Drawer",
+  menu: "Menu",
+  menubar: "Menubar",
+  popover: "Popover",
+  "preview-card": "PreviewCard",
+  toast: "Toast",
+  tooltip: "Tooltip",
+  accordion: "Accordion",
+  collapsible: "Collapsible",
+  "navigation-menu": "NavigationMenu",
+  "scroll-area": "ScrollArea",
+  separator: "Separator",
+  tabs: "Tabs",
+  toolbar: "Toolbar",
+  "virtual-list": "VirtualList",
 } satisfies Record<Shown, string>;
 
 // The navigation's groups, in the order it lists them.
@@ -564,16 +638,59 @@ export const App = Html.component({
           ),
         ),
         h.main.attrs(stylex.attrs(s.main)).children(
-          Match.value(current).pipe(
-            Match.when("overview", () => OverviewPage(h, {})),
-            Match.when("button", () => ButtonPage(h, {})),
-            Match.when("dialog", () => DialogPage(h, {})),
-            Match.when("field", () => FieldPage(h, {})),
-            Match.when("input", () => InputPage(h, {})),
-            Match.when("select", () => SelectPage(h, {})),
-            Match.when(undefined, () => notFound(h)),
-            Match.exhaustive,
-          ),
+          Match.value(current)
+            .pipe(
+              Match.when("overview", () => OverviewPage(h, {})),
+              Match.when("button", () => ButtonPage(h, {})),
+              Match.when("dialog", () => DialogPage(h, {})),
+              Match.when("field", () => FieldPage(h, {})),
+              Match.when("input", () => InputPage(h, {})),
+              Match.when("select", () => SelectPage(h, {})),
+              Match.when("checkbox", () => CheckboxPage(h, {})),
+              Match.when("checkbox-group", () => CheckboxGroupPage(h, {})),
+              Match.when("radio-group", () => RadioGroupPage(h, {})),
+              Match.when("slider", () => SliderPage(h, {})),
+              Match.when("switch", () => SwitchPage(h, {})),
+              Match.when("toggle", () => TogglePage(h, {})),
+              Match.when("toggle-group", () => ToggleGroupPage(h, {})),
+              // A pipe takes 20 functions at most: the pages go on in a second one.
+            )
+            .pipe(
+              Match.when("autocomplete", () => AutocompletePage(h, {})),
+              Match.when("combobox", () => ComboboxPage(h, {})),
+              Match.when("fieldset", () => FieldsetPage(h, {})),
+              Match.when("file-drop", () => FileDropPage(h, {})),
+              Match.when("form", () => FormPage(h, {})),
+              Match.when("number-field", () => NumberFieldPage(h, {})),
+              Match.when("otp-field", () => OTPFieldPage(h, {})),
+              Match.when("avatar", () => AvatarPage(h, {})),
+              Match.when("calendar", () => CalendarPage(h, {})),
+              Match.when("date-field", () => DateFieldPage(h, {})),
+              Match.when("date-picker", () => DatePickerPage(h, {})),
+              Match.when("meter", () => MeterPage(h, {})),
+              Match.when("progress", () => ProgressPage(h, {})),
+              Match.when("range-calendar", () => RangeCalendarPage(h, {})),
+            )
+            .pipe(
+              Match.when("alert-dialog", () => AlertDialogPage(h, {})),
+              Match.when("drawer", () => DrawerPage(h, {})),
+              Match.when("menu", () => MenuPage(h, {})),
+              Match.when("menubar", () => MenubarPage(h, {})),
+              Match.when("popover", () => PopoverPage(h, {})),
+              Match.when("preview-card", () => PreviewCardPage(h, {})),
+              Match.when("toast", () => ToastPage(h, {})),
+              Match.when("tooltip", () => TooltipPage(h, {})),
+              Match.when("accordion", () => AccordionPage(h, {})),
+              Match.when("collapsible", () => CollapsiblePage(h, {})),
+              Match.when("navigation-menu", () => NavigationMenuPage(h, {})),
+              Match.when("scroll-area", () => ScrollAreaPage(h, {})),
+              Match.when("separator", () => SeparatorPage(h, {})),
+              Match.when("tabs", () => TabsPage(h, {})),
+              Match.when("toolbar", () => ToolbarPage(h, {})),
+              Match.when("virtual-list", () => VirtualListPage(h, {})),
+              Match.when(undefined, () => notFound(h)),
+              Match.exhaustive,
+            ),
         ),
         h.aside
           .attrs({ "aria-labelledby": "theme-panel", ...stylex.attrs(s.aside) })

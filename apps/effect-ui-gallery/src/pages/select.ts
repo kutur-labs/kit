@@ -1,7 +1,8 @@
-import type { Size } from "@kutur-kit/effect-ui/looks";
-
 // The Select page: the trigger and the raised list, its sizes, its placement,
 // groups, a list that scrolls and a region with a theme of its own.
+
+import type { Size } from "@kutur-kit/effect-ui/looks";
+
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { field as fieldLook, sizes as sizeLooks } from "@kutur-kit/effect-ui/looks";

@@ -76,7 +76,18 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
     Effect.gen(function* () {
       const part = yield* mounted;
 
-      for (const control of ["start", "end", "only", "label", "input", "bare"]) {
+      for (const control of [
+        "start",
+        "end",
+        "only",
+        "label",
+        "input",
+        "bare",
+        "number",
+        "decrement",
+        "combobox",
+        "trigger",
+      ]) {
         expect(boxOf(part(name, control)).height, control).toBe(height);
       }
     }),
@@ -156,6 +167,28 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
     }),
   );
 
+  it.live("a field's buttons fill its caps, their marks as far from its ends as an icon's", () =>
+    Effect.gen(function* () {
+      const part = yield* mounted;
+      const number = boxOf(part(name, "number"));
+      const minus = boxOf(part(name, "decrement").querySelector("svg"));
+      const plus = boxOf(part(name, "increment").querySelector("svg"));
+      const combobox = boxOf(part(name, "combobox"));
+      const chevron = boxOf(part(name, "trigger").querySelector("svg"));
+
+      expect([minus.width, minus.height]).toEqual([line, line]);
+      expect([minus.left - number.left, minus.top - number.top]).toEqual([cap, cap]);
+      expect(number.right - plus.right).toBeCloseTo(cap, 3);
+      expect(boxOf(part(name, "increment")).width).toBe(height);
+      expect(getComputedStyle(part(name, "number")).paddingLeft).toBe(`${cap + line + 6}px`);
+      expect([chevron.width, chevron.height]).toEqual([line, line]);
+      expect(combobox.right - chevron.right).toBeCloseTo(cap, 3);
+      expect(chevron.top - combobox.top).toBe(cap);
+      // A framed field's text starts at the cap, as an input's does.
+      expect(getComputedStyle(part(name, "combobox")).paddingLeft).toBe(`${cap}px`);
+    }),
+  );
+
   it.live("a field's label and caption start where its icon does, a gap from the field", () =>
     Effect.gen(function* () {
       const part = yield* mounted;
@@ -177,7 +210,7 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
     Effect.gen(function* () {
       const part = yield* mounted;
 
-      for (const control of ["label", "input"]) {
+      for (const control of ["label", "input", "number", "combobox"]) {
         const computed = getComputedStyle(part(name, control));
 
         expect(computed.borderRadius, control).toBe(cornerOf(measures[size].corner));

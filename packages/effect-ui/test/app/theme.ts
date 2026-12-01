@@ -1,6 +1,7 @@
+// An app's whole theme: a brand, two themes for regions, and the class of <html>.
+
 import { page } from "@kutur-kit/effect-ui/looks";
 import { palette, scale, corners } from "@kutur-kit/effect-ui/tokens.stylex";
-// An app's whole theme: a brand, two themes for regions, and the class of <html>.
 import * as stylex from "@stylexjs/stylex";
 
 /**

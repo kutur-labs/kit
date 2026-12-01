@@ -1,10 +1,18 @@
-import type { Size } from "@kutur-kit/effect-ui/looks";
-
 // Every size of control at every density, each with an icon in a cap, for the tests that hold
 // the geometry to its rules: an icon's box is the line, a cap is half of what the height leaves
 // around it, and a label and a caption start where the icon does.
+
+import type { Size } from "@kutur-kit/effect-ui/looks";
+
 import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
+import {
+  Combobox,
+  ComboboxClear,
+  ComboboxInput,
+  ComboboxInputGroup,
+  ComboboxTrigger,
+} from "@kutur-kit/effect-ui/combobox";
 import {
   Field,
   FieldDescription,
@@ -14,6 +22,14 @@ import {
 } from "@kutur-kit/effect-ui/field";
 import { Check, Chevron, Cross } from "@kutur-kit/effect-ui/icons";
 import { Input } from "@kutur-kit/effect-ui/input";
+import { sizes as sizeLooks } from "@kutur-kit/effect-ui/looks";
+import {
+  NumberField,
+  NumberFieldDecrement,
+  NumberFieldGroup,
+  NumberFieldIncrement,
+  NumberFieldInput,
+} from "@kutur-kit/effect-ui/number-field";
 import { scale, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
@@ -92,6 +108,45 @@ export const Measures = Html.component({
                 "data-part": "bare",
                 "aria-label": `Bare, ${name}`,
               }),
+              // A field whose caps hold buttons, and a field that frames its input.
+              h.div.attrs(stylex.attrs(sizeLooks[size], s.field)).children(
+                NumberField(h, {
+                  key: name,
+                  props: { value: 3 },
+                  onEmit: { Updated: () => undefined, Committed: () => undefined },
+                  view: (numberField) =>
+                    NumberFieldGroup(h, numberField).children(
+                      NumberFieldDecrement(h, numberField).attr("data-part", "decrement"),
+                      NumberFieldInput(h, numberField).attrs({
+                        "data-part": "number",
+                        "aria-label": `Number, ${name}`,
+                      }),
+                      NumberFieldIncrement(h, numberField).attr("data-part", "increment"),
+                    ),
+                }),
+              ),
+              h.div.attrs(stylex.attrs(sizeLooks[size], s.field)).children(
+                Combobox(h, {
+                  key: name,
+                  props: { open: false, inputValue: "Text", items: [], value: null },
+                  onEmit: {
+                    RequestedOpen: () => undefined,
+                    RequestedClose: () => undefined,
+                    Picked: () => undefined,
+                    RequestedInputValue: () => undefined,
+                    Highlighted: () => undefined,
+                    Settled: () => undefined,
+                  },
+                  view: (combobox) =>
+                    ComboboxInputGroup(h, combobox)
+                      .attr("data-part", "combobox")
+                      .children(
+                        ComboboxInput(h, combobox).attr("aria-label", `Combobox, ${name}`),
+                        ComboboxClear(h, combobox),
+                        ComboboxTrigger(h, combobox).attr("data-part", "trigger"),
+                      ),
+                }),
+              ),
             );
         }),
       ),

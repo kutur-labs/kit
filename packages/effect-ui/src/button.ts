@@ -1,6 +1,7 @@
-import type { Caps, Size, Tone, Variant } from "./looks.ts";
 // Button: @effect/ui-kit's Button, drawn. A variant, a tone and a size, the same three names every
 // pressable control of the library takes.
+
+import type { Caps, Size, Tone, Variant } from "./looks.ts";
 import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
 

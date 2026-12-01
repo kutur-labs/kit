@@ -1,7 +1,8 @@
-import type { Size, Tone, Variant } from "@kutur-kit/effect-ui/looks";
-
 // A page with every variant, tone and size of Button, and its other looks, which the browser
 // tests mount and audit.
+
+import type { Size, Tone, Variant } from "@kutur-kit/effect-ui/looks";
+
 import { Html } from "@effect/ui/html";
 import { Button, buttonStyles } from "@kutur-kit/effect-ui/button";
 import { Check, Chevron, Cross } from "@kutur-kit/effect-ui/icons";

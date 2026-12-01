@@ -39,9 +39,10 @@ Put the page's look on `<html>` and `<body>` from your root component's `head`, 
 <!-- demo: packages/effect-ui/test/app/theme.ts -->
 
 ```ts
+// An app's whole theme: a brand, two themes for regions, and the class of <html>.
+
 import { page } from "@kutur-kit/effect-ui/looks";
 import { palette, scale, corners } from "@kutur-kit/effect-ui/tokens.stylex";
-// An app's whole theme: a brand, two themes for regions, and the class of <html>.
 import * as stylex from "@stylexjs/stylex";
 
 /**
@@ -186,17 +187,55 @@ export const Project = Html.component({
 - `DialogContent` and `SelectContent` draw the elements around the popup and return the popup, so the children you chain go inside it. `DialogContent` is `undefined` while the dialog is closed. For another anatomy, compose `DialogBackdrop`, `DialogViewport` and `DialogPopup` yourself.
 - A component's own props, events, `Story.parts` and Scenes are @effect/ui-kit's, as its documentation describes them.
 
-| Module                               | Draws                                                                                                                                                  |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@kutur-kit/effect-ui/button`        | `Button`, and `buttonStyles` for its look on another element                                                                                           |
-| `@kutur-kit/effect-ui/dialog`        | `DialogContent`, `DialogBackdrop`, `DialogViewport`, `DialogPopup`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`  |
-| `@kutur-kit/effect-ui/field`         | `FieldRoot`, `FieldLabel`, `FieldInput`, `FieldDescription`, `FieldError`                                                                              |
-| `@kutur-kit/effect-ui/input`         | `Input`, and `InputClear` for its end cap                                                                                                              |
-| `@kutur-kit/effect-ui/select`        | `SelectLabel`, `SelectTrigger`, `SelectContent`, `SelectPositioner`, `SelectPopup`, `SelectItem`, `SelectGroup`, `SelectGroupLabel`, `SelectSeparator` |
-| `@kutur-kit/effect-ui/looks`         | The styles the components share, such as `focus.ring`, `surface.card` and `page`, for your own elements                                                |
-| `@kutur-kit/effect-ui/icons`         | The glyphs the components draw, and `Icon` for your own                                                                                                |
-| `@kutur-kit/effect-ui/testing`       | `hairline`, the fields to name in `audit`'s option                                                                                                     |
-| `@kutur-kit/effect-ui/tokens.stylex` | The tokens: the variables an app themes, and the formulas over them                                                                                    |
+| Module                                 | Draws                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@kutur-kit/effect-ui/accordion`       | `AccordionRoot`, and an item's `AccordionItemRoot`, `AccordionItemHeader`, `AccordionItemTrigger`, `AccordionItemPanel`                                                                                                                                                                                                                              |
+| `@kutur-kit/effect-ui/alert-dialog`    | `AlertDialogContent`, `AlertDialogBackdrop`, `AlertDialogViewport`, `AlertDialogPopup`, `AlertDialogHeader`, `AlertDialogTitle`, `AlertDialogDescription`, `AlertDialogFooter`, with a Dialog's looks and no corner button                                                                                                                           |
+| `@kutur-kit/effect-ui/autocomplete`    | `AutocompleteLabel`, `AutocompleteInputGroup`, `AutocompleteInput`, `AutocompleteClear`, `AutocompleteTrigger`, `AutocompleteContent`, `AutocompleteList`, `AutocompleteItem`, `AutocompleteEmpty`, `AutocompleteStatus`, and its group, separator and row                                                                                           |
+| `@kutur-kit/effect-ui/avatar`          | `AvatarContent`, `AvatarRoot`, `AvatarImage`, `AvatarFallback`, and `AvatarGroup` for a row or a stack                                                                                                                                                                                                                                               |
+| `@kutur-kit/effect-ui/button`          | `Button`, and `buttonStyles` for its look on another element                                                                                                                                                                                                                                                                                         |
+| `@kutur-kit/effect-ui/calendar`        | `CalendarContent`, `CalendarRoot`, `CalendarHeading`, `CalendarPrevious`, `CalendarNext`, `CalendarGrid`, `CalendarWeekday`, `CalendarCell`, `CalendarDay`                                                                                                                                                                                           |
+| `@kutur-kit/effect-ui/checkbox`        | `CheckboxRoot`, which draws `CheckboxIndicator` inside it                                                                                                                                                                                                                                                                                            |
+| `@kutur-kit/effect-ui/checkbox-group`  | `CheckboxGroupRoot`                                                                                                                                                                                                                                                                                                                                  |
+| `@kutur-kit/effect-ui/collapsible`     | `CollapsibleRoot`, `CollapsibleTrigger`, `CollapsiblePanel`; its trigger may also take a `Button`                                                                                                                                                                                                                                                    |
+| `@kutur-kit/effect-ui/combobox`        | As Autocomplete, and `ComboboxChips`, `ComboboxChip`, `ComboboxChipRemove` for several values; `ComboboxItem` ticks a selected item                                                                                                                                                                                                                  |
+| `@kutur-kit/effect-ui/date-field`      | `DateFieldInput`, drawn as `Input`                                                                                                                                                                                                                                                                                                                   |
+| `@kutur-kit/effect-ui/date-picker`     | `DatePickerInput`, `DatePickerTrigger` for its end cap, `DatePickerContent`, `DatePickerPositioner`, `DatePickerPopup`; the calendar's parts take Calendar's functions                                                                                                                                                                               |
+| `@kutur-kit/effect-ui/dialog`          | `DialogContent`, `DialogBackdrop`, `DialogViewport`, `DialogPopup`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`                                                                                                                                                                                                |
+| `@kutur-kit/effect-ui/drawer`          | `DrawerSheet`, `DrawerBackdrop`, `DrawerViewport`, `DrawerPopup`, `DrawerContent`, `DrawerHandle`, `DrawerHeader`, `DrawerTitle`, `DrawerDescription`, `DrawerFooter`, `DrawerClose`, `DrawerSwipeArea`                                                                                                                                              |
+| `@kutur-kit/effect-ui/drawer-provider` | `DrawerProviderIndent`, `DrawerProviderIndentBackground`: the page steps back while a drawer shows                                                                                                                                                                                                                                                   |
+| `@kutur-kit/effect-ui/field`           | `FieldRoot`, `FieldLabel`, `FieldInput`, `FieldDescription`, `FieldError`                                                                                                                                                                                                                                                                            |
+| `@kutur-kit/effect-ui/fieldset`        | `FieldsetRoot`, `FieldsetLegend`                                                                                                                                                                                                                                                                                                                     |
+| `@kutur-kit/effect-ui/file-drop`       | `FileDropRoot`; its trigger takes a `Button`                                                                                                                                                                                                                                                                                                         |
+| `@kutur-kit/effect-ui/form`            | `FormRoot`, and `FormActions` for its buttons                                                                                                                                                                                                                                                                                                        |
+| `@kutur-kit/effect-ui/input`           | `Input`, and `InputClear` for its end cap                                                                                                                                                                                                                                                                                                            |
+| `@kutur-kit/effect-ui/menu`            | `MenuContent`, `MenuPositioner`, `MenuPopup`, `MenuItem`, `MenuLinkItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem` and their indicators, `MenuSubmenuTrigger`, `MenuGroup`, `MenuGroupLabel`, `MenuSeparator`, `MenuShortcut`, `MenuChevron`, and `MenuInput`, `MenuClear`, `MenuList`, `MenuEmpty` for a filter; for `ContextMenu` too |
+| `@kutur-kit/effect-ui/menubar`         | `MenubarRoot`; its menus take Menu's functions, their triggers a ghost `Button`                                                                                                                                                                                                                                                                      |
+| `@kutur-kit/effect-ui/meter`           | `MeterContent`, `MeterRoot`, `MeterLabel`, `MeterValue`, `MeterTrack`, `MeterIndicator`                                                                                                                                                                                                                                                              |
+| `@kutur-kit/effect-ui/navigation-menu` | `NavigationMenuRoot`, `NavigationMenuList`, `NavigationMenuItem`, `NavigationMenuLink`                                                                                                                                                                                                                                                               |
+| `@kutur-kit/effect-ui/number-field`    | `NumberFieldRoot`, `NumberFieldGroup`, `NumberFieldInput`, `NumberFieldDecrement`, `NumberFieldIncrement`, `NumberFieldScrubArea`, `NumberFieldScrubAreaCursor`                                                                                                                                                                                      |
+| `@kutur-kit/effect-ui/otp-field`       | `OTPFieldRoot`, `OTPFieldInput`                                                                                                                                                                                                                                                                                                                      |
+| `@kutur-kit/effect-ui/popover`         | `PopoverContent`, `PopoverPositioner`, `PopoverPopup`, `PopoverArrow`, `PopoverTitle`, `PopoverDescription`, `PopoverBackdrop`                                                                                                                                                                                                                       |
+| `@kutur-kit/effect-ui/preview-card`    | `PreviewCardLink`, `PreviewCardContent`, `PreviewCardPositioner`, `PreviewCardPopup`, `PreviewCardArrow`                                                                                                                                                                                                                                             |
+| `@kutur-kit/effect-ui/progress`        | `ProgressContent`, `ProgressRoot`, `ProgressLabel`, `ProgressValue`, `ProgressTrack`, `ProgressIndicator`                                                                                                                                                                                                                                            |
+| `@kutur-kit/effect-ui/radio-group`     | `RadioGroupRoot`, `RadioGroupRadio`, which draws `RadioGroupIndicator` inside it                                                                                                                                                                                                                                                                     |
+| `@kutur-kit/effect-ui/range-calendar`  | `RangeCalendarContent`, `RangeCalendarDay`; the other parts take Calendar's functions                                                                                                                                                                                                                                                                |
+| `@kutur-kit/effect-ui/scroll-area`     | `ScrollAreaRoot`, `ScrollAreaViewport`, `ScrollAreaContent`, `ScrollAreaScrollbar` with its thumb, `ScrollAreaCorner`                                                                                                                                                                                                                                |
+| `@kutur-kit/effect-ui/select`          | `SelectLabel`, `SelectTrigger`, `SelectContent`, `SelectPositioner`, `SelectPopup`, `SelectItem`, `SelectGroup`, `SelectGroupLabel`, `SelectSeparator`                                                                                                                                                                                               |
+| `@kutur-kit/effect-ui/separator`       | `Separator`                                                                                                                                                                                                                                                                                                                                          |
+| `@kutur-kit/effect-ui/slider`          | `SliderRoot`, `SliderLabel`, `SliderValue`, and `SliderContent`, which draws `SliderControl`, `SliderTrack`, `SliderIndicator` and a `SliderThumb` for each input                                                                                                                                                                                    |
+| `@kutur-kit/effect-ui/switch`          | `SwitchRoot`, which draws `SwitchThumb` inside it                                                                                                                                                                                                                                                                                                    |
+| `@kutur-kit/effect-ui/tabs`            | `TabsRoot`, `TabsList`, `TabsTab`, `TabsIndicator`, `TabsPanel`, in the `segment` or the `line` look                                                                                                                                                                                                                                                 |
+| `@kutur-kit/effect-ui/toast`           | `ToastViewport`, `ToastRoot`, `ToastContent`, `ToastTitle`, `ToastDescription`, `ToastAction`, `ToastClose`                                                                                                                                                                                                                                          |
+| `@kutur-kit/effect-ui/toggle`          | `Toggle`: a `Button` that stays pressed                                                                                                                                                                                                                                                                                                              |
+| `@kutur-kit/effect-ui/toggle-group`    | `ToggleGroupRoot`, `ToggleGroupItem`                                                                                                                                                                                                                                                                                                                 |
+| `@kutur-kit/effect-ui/toolbar`         | `ToolbarRoot`, `ToolbarGroup`, `ToolbarButton`, `ToolbarLink`, `ToolbarInput`, `ToolbarSeparator`; another drawn control goes in `toolbar.button`                                                                                                                                                                                                    |
+| `@kutur-kit/effect-ui/tooltip`         | `TooltipContent`, `TooltipPositioner`, `TooltipPopup`, `TooltipArrow`                                                                                                                                                                                                                                                                                |
+| `@kutur-kit/effect-ui/virtual-list`    | `VirtualListViewport`, `VirtualListTable`, `VirtualListList`, `VirtualListItem`                                                                                                                                                                                                                                                                      |
+| `@kutur-kit/effect-ui/looks`           | The styles the components share, such as `focus.ring`, `surface.card` and `page`, for your own elements                                                                                                                                                                                                                                              |
+| `@kutur-kit/effect-ui/icons`           | The glyphs the components draw, and `Icon` for your own                                                                                                                                                                                                                                                                                              |
+| `@kutur-kit/effect-ui/testing`         | `hairline`, the fields to name in `audit`'s option                                                                                                                                                                                                                                                                                                   |
+| `@kutur-kit/effect-ui/tokens.stylex`   | The tokens: the variables an app themes, and the formulas over them                                                                                                                                                                                                                                                                                  |
 
 The types of the `style` option, for a drawn function of your own, are in `@kutur-kit/effect-ui-stylex/style`.
 
@@ -236,10 +275,11 @@ The measures are derived, so every control agrees on them:
 <!-- demo: packages/effect-ui/test/app/account.ts -->
 
 ```ts
-import type { Size } from "@kutur-kit/effect-ui/looks";
-
 // A page with a Field as its drawn elements compose it: a label, an Input with an icon and a
 // clear button in its caps, a description and an error. The render and browser tests mount it.
+
+import type { Size } from "@kutur-kit/effect-ui/looks";
+
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
@@ -353,6 +393,24 @@ export const Account = Html.component({
 
 Secondary text is quiet by its weight and its color, at the size of the text it sits by: a label and a value are drawn at `type.text` (380), a caption at `type.quiet` (360) in `color.fgMuted`, which is as low in contrast as 4.5:1 allows. A variable font draws both weights. With a static font set both to `400` in a theme of `type`, or the browser picks the nearest lighter face.
 
+## Checkboxes, radios and switches
+
+A checkbox's box, a radio's ring and a switch's track are the line of their label, as an icon is. Put each with its label in a row of `choice.row` from `/looks`: the mark lies in the start cap of a row as tall as a control, its `<label>` (`choice.label`) a gap after it and a caption (`choice.caption`) under the label. A column of rows stands at the pitch of a list's items, and a heading in `field.label` starts where the marks do:
+
+```ts
+h.div
+  .attrs(stylex.attrs(choice.row))
+  .children(
+    CheckboxRoot(h, checkbox).attr("aria-describedby", "terms-caption"),
+    h.label.attrs({ for: "terms", ...stylex.attrs(choice.label) }).children("I accept the terms"),
+    h.p
+      .attrs({ id: "terms-caption", ...stylex.attrs(choice.caption) })
+      .children("You can read them again."),
+  );
+```
+
+Pass the checkbox its `id` prop for the label to point at, and chain `id` on a radio or a switch. A mark is a field's fill in a hairline at 3:1 while off, and the accent, filled, while on; a `style` that sets `tone` gives it another color. A toggle group is a well as tall as a control with its items raised out of it while pressed, and a slider's control is as tall as a control with its thumb in the cap at either end, under a label that starts where the thumb does.
+
 ## Restyle an element
 
 Every function takes `style`: `stylex.create` entries, dynamic styles, themes, falsy conditions and lists of them. It is applied after the look in the same `stylex.attrs` call, so it wins property by property.
@@ -395,9 +453,34 @@ The `/effect-ui-stylex` preset of `@kutur-kit/oxc` reports what the types cannot
 ## Limitations
 
 - Five components. A part of another component used raw, such as `tooltip.popup(h.div)`, is unstyled.
+- Overlays: a trigger needs an id of its own, as `Button(h).id("share")`. @effect/ui-kit numbers one without, and an open Popover, PreviewCard or Menu can then lose track of it, so a second press does not close it.
+- An anchored popup's gap is @effect/ui-kit's `sideOffset` prop, which no drawn function sets: pass `sideOffset: 6`, the gap, for every popup to stand as far off its trigger, and 6 or more for an arrow.
+- `PopoverContent` and `MenuContent` draw no backdrop, so the page stays usable while they show; compose `PopoverBackdrop` or `MenuBackdrop` in for one that covers it. A backdrop over a menubar's page would also cover its other triggers.
+- @effect/ui-kit gives a tooltip no transition status: its label plays an entry as it shows and fades out while its popover stays shown. Its positioner's padding is the `sideOffset` @effect/ui-kit writes inline on one side, which `inlineOverrides` reports unless its `sometimes` names the four paddings.
+- A tooltip is a label, not a surface: it is drawn inverted, in the text's color, and does not grow to a finger's target.
+- Toasts lie stacked behind the front one until the pointer or the keyboard is on the stack. `audit`'s focus rule reports the ones behind as covered: audit a page with its toasts spread. A stacked toast keeps the front one's height, so text a user spaces wider is cut off until the stack spreads.
+- `ToastProvider`, `ContextMenu` and `DrawerProvider`'s raw parts are not in the lint's table: the functions that draw them are named after `Toast`, `Menu` and the provider's own module.
+- A Menu's items list at the `md` size whatever the trigger's, so a menubar's small triggers open menus at the page's size: pass `size` to `MenuContent` for another.
+- A PreviewCard's link does not wrap: the card is placed against the link's box.
+- A choice's row is a look, not a drawn function: the app draws the `<label>` and points it at the mark's id.
+- A toggle is `outline` or `ghost`: a solid or soft control has no look that tells pressed from not.
+- Under a finger a toggle group's items fill the well, with no inset, so each is a 44px target.
 - An input's adornment is as wide as an icon. It has no room for a unit or a prefix in text.
 - The looks need `light-dark()`, `round()` and the `lh` unit, which browsers released since mid-2024 have. `corner-shape` is an enhancement: a browser without it draws circles.
 - Only lint keeps a view to a drawn function where one exists: `dialog.popup(h.div)` draws a bare `<div>`.
 - A forbidden property in `style` fails with StyleX's own type error, `not assignable to type 'never'`. The alias in its first line, such as `Style<Placed>`, names the group.
 - Select draws no scroll arrows: a list taller than its room scrolls.
 - A dialog the server renders open stays at its first frame, invisible, until the page's script runs. That is @effect/ui-kit's design.
+- Combobox's `inputInPopup` anatomy, its `backdrop` and its `arrow`, and Autocomplete's, have no drawn function.
+- A Combobox's or an Autocomplete's input draws no box: its input group is the field. `audit` measures the input as the group when `hairline` from `@kutur-kit/effect-ui/testing` names it.
+- Under a finger an OTPField's slot is 52px square, 8px over a target: an input can draw no larger target around itself, and its round corners take the pointer from a 44px square's.
+- A calendar's day reads its state from the attributes @effect/ui-kit writes on it (`data-selected`, `data-today`, `data-in-range` and the rest): its parts hand the view no value per day. A day's `style` that sets `backgroundColor` or `color` replaces every state's.
+- Under a finger a calendar is seven 44px days, 308px wide. Keep its container that wide; a date picker's popup keeps a 1px inline padding there, so its days' corners are not concentric with its own.
+- @effect/ui-kit gives a date picker no transition status: its popup plays an entry as it shows and fades out while its popover stays shown, and a change from the keyboard is not instant.
+- An avatar takes no press, so it keeps its size under a finger, where a control grows to 44px.
+- @effect/ui-kit writes a NavigationMenu's orientation on no part: pass `orientation` to `NavigationMenuList` as well as to the menu.
+- The Tabs' list, tabs and indicator each take `variant`: pass the same one to the three. Before @effect/ui-kit has measured the active tab, as in the server's HTML, the active tab draws its own mark; the indicator takes it over once it shows.
+- A line tab list's hairline spans the list, not the row it stands in, and the list stands 5px taller than its tabs for it.
+- A VirtualList's row is one line, centred in its height: a row of several lines takes `measure` and a look of the app's.
+- ScrollArea draws no edge of its own: give its root one, such as `surface.card`.
+- A ScrollArea the server rendered changes as it hydrates: @effect/ui-kit measures the overflow in its mount, then adds the scrollbars and writes the overflow's attributes. The server cannot know the overflow.

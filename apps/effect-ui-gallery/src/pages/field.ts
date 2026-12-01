@@ -1,7 +1,8 @@
-import type { Size } from "@kutur-kit/effect-ui/looks";
-
 // The Field page: a label, a control, a description and an error as one stack, its sizes and
 // its states.
+
+import type { Size } from "@kutur-kit/effect-ui/looks";
+
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";

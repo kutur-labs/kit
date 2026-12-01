@@ -1,7 +1,8 @@
-import type { Size, Tone, Variant } from "@kutur-kit/effect-ui/looks";
-
 // The overview, at `/`: every variant, tone and size of Button, a form with Selects, a
 // Dialog and a region with themes of its own, laid out as an app's settings page would be.
+
+import type { Size, Tone, Variant } from "@kutur-kit/effect-ui/looks";
+
 import { UiSchema, type View } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Button, buttonStyles } from "@kutur-kit/effect-ui/button";

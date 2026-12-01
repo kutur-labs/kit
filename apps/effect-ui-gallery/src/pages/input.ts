@@ -1,7 +1,8 @@
-import type { Size } from "@kutur-kit/effect-ui/looks";
-
 // The Input page: the field's box, an icon and a clear button in its caps, its sizes and its
 // states.
+
+import type { Size } from "@kutur-kit/effect-ui/looks";
+
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";

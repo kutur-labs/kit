@@ -98,6 +98,9 @@ export const device = stylex.defineVars({
   target: { default: "0px", "@media (pointer: coarse)": "2.75rem" },
   // One device pixel where a CSS pixel holds two, and one CSS pixel where half of one would blur.
   hair: { default: "1px", "@media (min-resolution: 1.5dppx)": "0.5px" },
+  // How far a segment lies inside its well: 4px under a mouse, and none under a finger, where a
+  // segment as tall as the well is the 44px target.
+  segment: { default: "0.25rem", "@media (pointer: coarse)": "0px" },
 });
 
 /**
@@ -138,6 +141,8 @@ export const color = stylex.defineConsts({
   control: `light-dark(${palette.bg}, color-mix(in oklab, ${palette.fg} 7%, transparent))`,
   // Hairlines: separators.
   border: grey(9, 15),
+  // The hairline of a raised surface, as its shadow draws it: an arrow on a popup's edge takes it.
+  edge: wash(14, 16),
   // The edge of a hovered or open control.
   borderStrong: grey(20, 30),
   // Secondary text, captions and placeholders: as quiet as 4.5:1 allows on bg, on raised, on
@@ -177,9 +182,16 @@ export const radius = stylex.defineConsts({
   // Follows the control's size, so every size is as round for its height.
   control: `calc(${corners.radius} * ${box.corner})`,
   controlSmooth: `calc(${corners.radius} * ${box.corner} * ${smooth})`,
+  // A box 4px inside a control, such as a chip in a field: concentric with the control's corner.
+  inset: `max(0px, calc(${corners.radius} * ${box.corner} - 0.25rem))`,
+  insetSmooth: `max(0px, calc((${corners.radius} * ${box.corner} - 0.25rem) * ${smooth}))`,
   // An item in a popup: concentric with the popup's corner across its 4px padding.
   item: `calc(${popup} - 0.25rem)`,
   itemSmooth: `calc((${popup} - 0.25rem) * ${smooth})`,
+  // A checkbox's box, the line square: 3/8 of the theme's radius, so it squares off with the
+  // controls, and no rounder than 3/10 of the line, so a round theme does not turn it into a radio.
+  mark: `min(calc(${corners.radius} * 0.375), calc(1lh * 0.3))`,
+  markSmooth: `min(calc(${corners.radius} * 0.375 * ${smooth}), calc(1lh * 0.3 * ${smooth}))`,
   popup,
   popupSmooth: `calc(${popup} * ${smooth})`,
   card,
@@ -204,9 +216,12 @@ export const space = stylex.defineConsts({
   x12: "3rem",
 });
 
-// A control's height: its size's, times the density, on whole pairs of pixels so that what is
-// centred in it falls on a pixel, and the device's target at least.
-const height = `max(round(nearest, calc(${box.height} * ${scale.density}), 2px), ${device.target})`;
+// A control's height as it is drawn: its size's, times the density, on whole pairs of pixels so
+// that what is centred in it falls on a pixel.
+const drawn = `round(nearest, calc(${box.height} * ${scale.density}), 2px)`;
+
+// A control's height: the drawn one, and the device's target at least.
+const height = `max(${drawn}, ${device.target})`;
 
 // The space beside an icon that is as far from the control's end as from its top and bottom,
 // so the icon is concentric with the corner. `1lh` is the control's line, which is the icon's box.
@@ -225,11 +240,19 @@ export const size = stylex.defineConsts({
   capText: `calc((${height} - 1lh) / 2 + 1lh + ${space.gap})`,
   // An item in a popup: a control less the popup's padding, so the highlighted item is as tall
   // as the trigger is inside its edge.
-  item: `max(calc(round(nearest, calc(${box.height} * ${scale.density}), 2px) - 0.25rem), ${device.target})`,
+  item: `max(calc(${drawn} - 0.25rem), ${device.target})`,
+  // The cap of a box that takes no pointer, such as a tooltip's label: as a control's, at its
+  // size and density, but never grown to a finger's target.
+  labelCap: `calc((${drawn} - 1lh) / 2)`,
+  // The same, a gap further in: where a label's text starts.
+  labelPad: `calc((${drawn} - 1lh) / 2 + ${space.gap})`,
   // The smallest pointer target: WCAG 2.5.8 under a mouse, 2.5.5 under a finger.
   target: `max(1.5rem, ${device.target})`,
   // An icon's box: the line of the text beside it.
   icon: "1lh",
+  // A control's height with no target to meet, for what is drawn at a control's size and takes
+  // no press, such as an avatar: it lines up with the controls in its row under a mouse.
+  drawn,
 });
 
 export const font = stylex.defineConsts({
@@ -306,3 +329,9 @@ export const shadow = stylex.defineConsts({
   // Inside the box, for an element a scrolling popup would clip.
   ringInside: `inset 0 0 0 2px ${palette.accent}`,
 });
+
+/**
+ * On a Tabs indicator, so the active tab leaves its mark to the indicator once @effect/ui-kit has
+ * measured it and shows it: the server's HTML, and a list drawn without one, mark the tab itself.
+ */
+export const tabsIndicator = stylex.defineMarker();

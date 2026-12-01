@@ -1,5 +1,6 @@
-import type { Size } from "./looks.ts";
 // Input: @effect/ui-kit's Input, drawn: a field's box, with an icon or a button in either cap.
+
+import type { Size } from "./looks.ts";
 import type { View } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import type { Not, Style, Styled } from "@kutur-kit/effect-ui-stylex/style";
@@ -69,6 +70,8 @@ const s = stylex.create({
     },
     pointerEvents: "auto",
   },
+  // After `clear`: the color it has under the pointer, kept while its popup shows.
+  active: { color: color.fg },
   // Kept in its place and out of reach, so the text's room is the same with and without it.
   hidden: { visibility: "hidden" },
 });
@@ -95,6 +98,57 @@ export type InputLook<Msg, R = never> = Styled &
 export type InputOptions<Msg, R = never> = Parameters<typeof UiInput<Msg, R>>[1] &
   InputLook<Msg, R>;
 
+/** What an `<input>` drawn as a field is in: its adornments, its verdict and whether it is off. */
+export type InputState = Readonly<{
+  leading?: boolean | undefined;
+  trailing?: boolean | undefined;
+  invalid?: boolean | undefined;
+  disabled?: boolean | undefined;
+}>;
+
+/**
+ * An `Input`'s look as a value, for an `<input>` another component of @effect/ui-kit draws, such
+ * as DateField's: the field's box, the text's room beside the adornments `InputFrame` puts in
+ * its caps, the danger edge and the dimmed look. The input's own styles go after it.
+ */
+export const inputStyles = ({ leading, trailing, invalid, disabled }: InputState = {}) =>
+  [
+    focus.ring,
+    field.box,
+    s.input,
+    leading === true && trailing !== true && s.behindLeading,
+    leading !== true && trailing === true && s.beforeTrailing,
+    leading === true && trailing === true && s.between,
+    invalid === true && field.invalid,
+    disabled === true && control.disabled,
+  ] as const;
+
+/**
+ * The box an `Input` draws around its `<input>`, with the adornments over its caps, for an input
+ * another component draws: chain it in that input's `forward`, as `Input` does, and draw the
+ * input with `inputStyles` and the same adornments.
+ */
+export const InputFrame = <Msg, R = never>(
+  h: Html.H<Msg>,
+  input: View.Content<Msg, R>,
+  options: Pick<InputLook<Msg, R>, "size" | "leading" | "trailing" | "style"> &
+    Readonly<{ disabled?: boolean | undefined }> = {},
+) => {
+  const { size: sized, leading, trailing, style, disabled = false } = options;
+
+  return h.span
+    .attrs(stylex.attrs(s.root, sized !== undefined && sizes[sized], style))
+    .children(
+      leading !== undefined &&
+        h.span.attrs(stylex.attrs(s.adornment, s.leading, disabled && s.dimmed)).children(leading),
+      input,
+      trailing !== undefined &&
+        h.span
+          .attrs(stylex.attrs(s.adornment, s.trailing, disabled && s.dimmed))
+          .children(trailing),
+    );
+};
+
 /**
  * @effect/ui-kit's `Input`, drawn: call it as you would `Input`, with `size`, `leading`,
  * `trailing` and `style` beside `props` and `onUpdate`. It returns the `<input>` builder, so
@@ -102,40 +156,24 @@ export type InputOptions<Msg, R = never> = Parameters<typeof UiInput<Msg, R>>[1]
  * container. In a field, use `FieldInput`.
  */
 export const Input = <Msg, R = never>(h: Html.H<Msg>, options: InputOptions<Msg, R>) => {
-  const { size: sized, invalid, leading, trailing, style, inputStyle, ...input } = options;
+  const { size, invalid, leading, trailing, style, inputStyle, ...input } = options;
   const disabled = input.props.disabled === true;
 
   return UiInput(h, {
     ...input,
     element: (input.element ?? h.input).attrs(
       stylex.attrs(
-        focus.ring,
-        field.box,
-        s.input,
-        leading !== undefined && trailing === undefined && s.behindLeading,
-        leading === undefined && trailing !== undefined && s.beforeTrailing,
-        leading !== undefined && trailing !== undefined && s.between,
-        invalid === true && field.invalid,
-        disabled && control.disabled,
+        inputStyles({
+          leading: leading !== undefined,
+          trailing: trailing !== undefined,
+          invalid,
+          disabled,
+        }),
         inputStyle,
       ),
     ),
     // `forward` draws the box around the finished input, whatever the caller chains on it.
-  }).forward((node) =>
-    h.span
-      .attrs(stylex.attrs(s.root, sized !== undefined && sizes[sized], style))
-      .children(
-        leading !== undefined &&
-          h.span
-            .attrs(stylex.attrs(s.adornment, s.leading, disabled && s.dimmed))
-            .children(leading),
-        node,
-        trailing !== undefined &&
-          h.span
-            .attrs(stylex.attrs(s.adornment, s.trailing, disabled && s.dimmed))
-            .children(trailing),
-      ),
-  );
+  }).forward((node) => InputFrame(h, node, { size, leading, trailing, style, disabled }));
 };
 
 /** What `InputClear` takes: @effect/ui-kit's `Button` options, a name and whether it shows. */
@@ -151,6 +189,18 @@ export type InputClearOptions<Msg, R = never> = Pick<
   }>;
 
 /**
+ * The `style` of a ghost `Button` with `icon: "only"` that lies in an input's cap, as
+ * `InputClear` and a date picker's trigger do: it fills the cap, its ring is drawn inside it and
+ * it shows the pointer by its color alone. `active` keeps that color, for a trigger whose popup
+ * shows, and `hidden` keeps its place out of sight and reach.
+ */
+export const capButtonStyles = ({
+  active,
+  hidden,
+}: Readonly<{ active?: boolean | undefined; hidden?: boolean | undefined }> = {}) =>
+  [focus.inside, s.clear, active === true && s.active, hidden === true && s.hidden] as const;
+
+/**
  * A button with a cross for an input's `trailing`, which fills the end cap. Send the message
  * that empties the value from `onPress`, and pass `hidden` while there is nothing to clear.
  */
@@ -164,7 +214,7 @@ export const InputClear = <Msg, R = never>(
     ...button,
     variant: "ghost",
     icon: "only",
-    style: [focus.inside, s.clear, hidden === true && s.hidden],
+    style: capButtonStyles({ hidden }),
   })
     .attr("aria-label", label ?? "Clear")
     .children(Cross(h));

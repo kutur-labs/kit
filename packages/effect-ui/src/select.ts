@@ -1,7 +1,8 @@
-import type { Size } from "./looks.ts";
-import type { Select } from "@effect/ui-kit/Select";
 // Select: the elements of @effect/ui-kit's Select, drawn. Each takes the view's `h` and the parts
 // `Select` hands its view, applies its own part and returns the builder.
+
+import type { Size } from "./looks.ts";
+import type { Select } from "@effect/ui-kit/Select";
 import type * as Component from "@effect/ui/Component";
 import type { Html } from "@effect/ui/html";
 import type { Hideable, Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
@@ -29,9 +30,6 @@ const s = stylex.create({
   // A long label ends in an ellipsis rather than pushing the chevron out.
   value: { flexGrow: 1, minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis" },
   placeholder: { color: color.fgMuted },
-  // The chevron turns over while the popup shows.
-  icon: { transitionProperty: "rotate" },
-  iconOpen: { rotate: "180deg" },
   // The one state the parts object does not carry: @effect/ui-kit learns from its mount that the
   // trigger is scrolled out of view and says so with this attribute alone. The popup would
   // otherwise point at nothing.
@@ -86,7 +84,11 @@ export const SelectTrigger = <Msg, R = never>(
     .children(
       select.value(h.span.attrs(stylex.attrs(s.value, select.placeholder && s.placeholder))),
       select
-        .icon(h.span.attrs(stylex.attrs(list.mark, motion.move, s.icon, select.open && s.iconOpen)))
+        .icon(
+          h.span.attrs(
+            stylex.attrs(list.mark, motion.move, motion.turn, select.open && motion.turned),
+          ),
+        )
         .children(Chevron(h)),
     );
 

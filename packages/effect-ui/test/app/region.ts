@@ -1,7 +1,8 @@
-import type { Size } from "@kutur-kit/effect-ui/looks";
-
 // A page with a Select as `SelectContent` draws it: a label, a group with its heading, a
 // separator and a disabled item. The render and browser tests mount it.
+
+import type { Size } from "@kutur-kit/effect-ui/looks";
+
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import {

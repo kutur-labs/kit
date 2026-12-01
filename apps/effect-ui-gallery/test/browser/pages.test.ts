@@ -100,6 +100,32 @@ const opened: ReadonlyArray<Opened> = [
     root: "dialog",
   },
   {
+    path: "/combobox",
+    name: "the city list",
+    open: (page) => listOf(page, "#demo", "City"),
+    root: "[popover]:popover-open",
+  },
+  {
+    path: "/combobox",
+    name: "the list of a field with chips",
+    open: (page) => listOf(page, "#several", "Stack"),
+    root: "[popover]:popover-open",
+  },
+  {
+    path: "/autocomplete",
+    name: "the whole list of tags",
+    open: async (page) => {
+      await page.locator("#trigger").getByRole("button", { name: "Show the tags" }).click();
+      const list = page.getByRole("listbox");
+
+      await list.and(page.locator(":not([data-starting-style])")).waitFor();
+      await settled(list);
+
+      return list;
+    },
+    root: "[popover]:popover-open",
+  },
+  {
     path: "/select",
     name: "the list over its trigger",
     open: (page) => listOf(page, "#demo", "Fruit"),
@@ -117,13 +143,191 @@ const opened: ReadonlyArray<Opened> = [
     open: (page) => listOf(page, "#themed", "Fruit"),
     root: "[popover]:popover-open",
   },
+  {
+    path: "/date-picker",
+    name: "the due date's calendar",
+    open: (page) =>
+      openPopup(
+        page.locator("#demo").getByRole("button", { name: "Choose the due date" }),
+        page.locator("#demo").getByRole("dialog", { name: "Due date" }),
+      ),
+    root: "[popover]:popover-open",
+  },
+  {
+    path: "/date-picker",
+    name: "the large date's calendar",
+    open: (page) =>
+      openPopup(
+        page.locator("#sizes").getByRole("button", { name: "Choose the large date" }),
+        page.locator("#sizes").getByRole("dialog", { name: "Large date" }),
+      ),
+    root: "[popover]:popover-open",
+  },
+  {
+    path: "/alert-dialog",
+    name: "the question",
+    open: (page) => dialogOf(page, "#demo", "Discard draft…"),
+    root: "dialog",
+  },
+  {
+    path: "/drawer",
+    name: "the sheet from the bottom",
+    open: (page) =>
+      openPopup(
+        page.locator("#demo").getByRole("button", { name: "Tip the author" }),
+        page.locator("dialog [data-drawer-popup]"),
+      ),
+    root: "dialog",
+  },
+  {
+    path: "/drawer",
+    name: "the sheet from the side",
+    open: (page) =>
+      openPopup(
+        page.locator("#side").getByRole("button", { name: "Outline" }),
+        page.locator("dialog [data-drawer-popup]"),
+      ),
+    root: "dialog",
+  },
+  {
+    path: "/popover",
+    name: "the share popover",
+    open: (page) =>
+      openPopup(
+        page.locator("#demo").getByRole("button", { name: "Share…" }),
+        page.locator('dialog [id$="-popup"]'),
+      ),
+    root: "dialog",
+  },
+  {
+    path: "/tooltip",
+    name: "a tooltip",
+    open: async (page) => {
+      // The keyboard's focus shows a tooltip, as the pointer's rest does.
+      await page.keyboard.press("Shift");
+      await page.locator("#demo button").first().focus();
+
+      const label = page.locator("[popover]:popover-open > div");
+
+      await label.waitFor();
+      await settled(label);
+
+      return label;
+    },
+    root: "body",
+  },
+  {
+    path: "/preview-card",
+    name: "a preview card",
+    open: async (page) => {
+      await page.locator("#demo a").first().hover();
+
+      const card = page.locator('[popover] [id$="-popup"]');
+
+      await card.and(page.locator(":not([data-starting-style])")).waitFor();
+      await settled(card);
+
+      return card;
+    },
+    root: "body",
+  },
+  {
+    path: "/toast",
+    name: "the toasts, spread",
+    open: async (page) => {
+      const canvas = page.locator("#demo");
+
+      await canvas.getByRole("button", { name: "Save draft" }).click();
+      await canvas.getByRole("button", { name: "Fail to save" }).click();
+
+      const toasts = page.getByRole("region", { name: "Notifications" }).getByRole("dialog");
+
+      // F6 moves the keyboard into the stack, which spreads while focus is in it, as the audit
+      // moves focus from toast to toast.
+      await page.keyboard.press("F6");
+      await page.waitForTimeout(500);
+
+      return toasts;
+    },
+    root: '[role="region"]',
+  },
+  {
+    path: "/menu",
+    name: "the actions",
+    open: (page) =>
+      openPopup(
+        page.locator("#demo").getByRole("button", { name: "Actions" }),
+        page.getByRole("menu").filter({ visible: true }).first(),
+      ),
+    root: "[popover]:popover-open:has([role=menu])",
+  },
+  {
+    path: "/menu",
+    name: "the menu with a filter",
+    open: (page) =>
+      openPopup(
+        page.locator("#filter").getByRole("button", { name: "Commands" }),
+        page.getByRole("menu").filter({ visible: true }).first(),
+      ),
+    root: "[popover]:popover-open:has([role=menu])",
+  },
+  {
+    path: "/menubar",
+    name: "a menubar's menu",
+    open: (page) =>
+      openPopup(
+        page.locator("#demo").getByRole("menuitem", { name: "File", exact: true }),
+        page.getByRole("menu").filter({ visible: true }).first(),
+      ),
+    root: "[popover]:popover-open:has([role=menu])",
+  },
 ];
+
+// What a component can only learn in its mount, so that the server's HTML cannot hold it. Each
+// page is allowed its own and nothing else.
+//
+// @effect/ui-kit's Menubar learns its triggers there, then moves the tab stop from the bar to the
+// first of them: a change of `tabindex` alone.
+//
+// Its ScrollArea measures its viewport there, and only then knows which way the content overflows:
+// it draws the scrollbars, their thumbs and the corner, makes the viewport a tab stop and writes
+// the overflow on the root, the viewport and the content, as attributes and custom properties.
+const scrollAreaPart = /\sdata-(?:has-overflow-[xy]|orientation|scroll-area-corner)=/;
+
+const scrollAreaMeasure =
+  /^(?:data-(?:has-)?overflow-[xy](?:-(?:start|end))?: null → ""|tabindex: "-1" → "0"|style: "[^"]*" → "[^"]*--scroll-area-)/;
+
+const learnedOnMount = <
+  Changes extends Readonly<{ created: ReadonlyArray<string>; patched: ReadonlyArray<string> }>,
+>(
+  path: string,
+  changes: Changes | undefined,
+) => {
+  if (changes === undefined) return changes;
+
+  if (path === "/menubar") {
+    return {
+      ...changes,
+      patched: changes.patched.filter((patch) => !patch.startsWith("tabindex:")),
+    };
+  }
+
+  if (path === "/scroll-area") {
+    return {
+      ...changes,
+      created: changes.created.filter((element) => !scrollAreaPart.test(element)),
+      patched: changes.patched.filter((patch) => !scrollAreaMeasure.test(patch)),
+    };
+  }
+
+  return changes;
+};
 
 describe.each(variations)("in the $name variation", (variation) => {
   it.for(paths)("hydrates %s cleanly and passes the checks", async (path, { expect }) => {
     const { page, errors } = await open(path, variation);
 
-    expect(await hydration(page)).toEqual(untouched);
+    expect(learnedOnMount(path, await hydration(page))).toEqual(untouched);
     expect(await duplicateIds(page)).toEqual([]);
     expect(errors).toEqual([]);
     // The server's document has the theme on <html>, so the first paint is the styled page.
@@ -242,7 +446,7 @@ describe.each(schemes)("the gallery in the $colorScheme scheme", (scheme) => {
 
     await page
       .getByRole("navigation", { name: "Pages" })
-      .getByRole("link", { name: "Dialog" })
+      .getByRole("link", { name: "Dialog", exact: true })
       .click();
     await page.getByRole("heading", { name: "Dialog", level: 1 }).waitFor();
 

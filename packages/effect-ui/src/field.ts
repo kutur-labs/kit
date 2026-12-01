@@ -1,7 +1,8 @@
-import type { Size } from "./looks.ts";
-import type { Field } from "@effect/ui-kit/Field";
 // Field: the elements of @effect/ui-kit's Field, drawn. Each takes the view's `h` and the parts
 // `Field` hands its view, applies its own part and returns the builder.
+
+import type { Size } from "./looks.ts";
+import type { Field } from "@effect/ui-kit/Field";
 import type * as Component from "@effect/ui/Component";
 import type { Html } from "@effect/ui/html";
 import type { Styled } from "@kutur-kit/effect-ui-stylex/style";

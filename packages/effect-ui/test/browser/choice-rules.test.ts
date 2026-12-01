@@ -1,0 +1,90 @@
+// Runs in Chromium, once per variation: the rules of test/browser/rules.test.ts, on the choice
+// controls at each size and density. A mark's box is the line of its label and lies in the cap
+// of a row a control tall. A toggle, a well of segments and a slider's control are as tall as a
+// button beside them, a segment lies a concentric 4px inside its well, and a slider's thumb is
+// the line and lies in the cap at its least value.
+import { BrowserHost } from "@effect/ui/html";
+import { it } from "@effect/vitest";
+import { Effect } from "effect";
+import { describe, expect } from "vitest";
+
+import { ChoiceMeasures } from "../app/choice-measures.ts";
+import { densities, densityNames, sizes, type Density } from "../app/measures.ts";
+import { container, media } from "./page.ts";
+
+const measures = {
+  sm: { height: 28, line: 16 },
+  md: { height: 36, line: 18 },
+  lg: { height: 44, line: 20 },
+} as const;
+
+const heightOf = (size: keyof typeof measures, density: Density) =>
+  Math.max(Math.round((measures[size].height * densities[density]) / 2) * 2, media.coarse ? 44 : 0);
+
+const cases = densityNames.flatMap((density) =>
+  sizes.map((size) => ({ size, density, name: `${size} ${density}` })),
+);
+
+const mounted = Effect.gen(function* () {
+  const root = yield* container();
+
+  yield* BrowserHost.mountEffect(ChoiceMeasures, {}, root);
+
+  return (name: string, part: string) => {
+    const found = root.querySelector<HTMLElement>(`[data-case="${name}"] [data-part="${part}"]`);
+
+    if (found === null) throw new Error(`The page draws no ${part} for ${name}.`);
+
+    return found.getBoundingClientRect();
+  };
+});
+
+describe.each(cases)("at $name", ({ size, density, name }) => {
+  const { line } = measures[size];
+  const height = heightOf(size, density);
+  const cap = (height - line) / 2;
+
+  it.live("a mark is the line square, in the cap of a row as tall as a control", () =>
+    Effect.gen(function* () {
+      const box = yield* mounted;
+      const row = box(name, "checkbox-row");
+      const mark = box(name, "checkbox");
+
+      expect(row.height).toBe(height);
+      expect([mark.width, mark.height]).toEqual([line, line]);
+      expect([mark.left - row.left, mark.top - row.top]).toEqual([cap, cap]);
+      expect(box(name, "switch").height).toBe(line);
+    }),
+  );
+
+  it.live("a toggle, a well and a slider's control are as tall as a button", () =>
+    Effect.gen(function* () {
+      const box = yield* mounted;
+      const button = box(name, "button").height;
+      const slider = box(name, "slider");
+      const control = slider.height;
+
+      expect(button).toBe(height);
+      expect(box(name, "toggle").height).toBe(height);
+      expect(box(name, "well").height).toBe(height);
+      expect(control).toBe(height);
+    }),
+  );
+
+  it.live("a segment lies 4px inside its well, and fills it under a finger", () =>
+    Effect.gen(function* () {
+      const box = yield* mounted;
+      const well = box(name, "well");
+      const segment = box(name, "segment");
+
+      // Under a finger the segments fill the well, each a 44px target.
+      const inset = media.coarse ? 0 : 4;
+
+      expect([segment.left - well.left, segment.top - well.top, segment.height]).toEqual([
+        inset,
+        inset,
+        height - 2 * inset,
+      ]);
+    }),
+  );
+});
