@@ -312,7 +312,9 @@ export const SliderThumb = <Msg, I extends View.PartTarget<"input">>(
   slider: Pick<SliderParts, "thumb" | "orientation" | "dragging">,
   thumb: Readonly<{ input: I; index?: number | undefined }>,
   options: Styled<Counted & Not<"boxShadow" | "position">> = {},
-) =>
+  // Written out: @effect/ui-kit types the part's result with a helper of a module it does not
+  // export, which a declaration file of this package could not name.
+): Html.Element<Msg, View.Requirements<I>, Html.Events, HTMLDivElement, "div"> =>
   slider.thumb({
     element: h.div.attrs(
       stylex.attrs(
