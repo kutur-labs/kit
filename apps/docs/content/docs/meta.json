@@ -1,4 +1,4 @@
 {
   "title": "Documentation",
-  "pages": ["index", "guides", "architecture", "packages"]
+  "pages": ["index", "effect-ui", "guides", "architecture", "packages"]
 }

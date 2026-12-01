@@ -5,7 +5,15 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/*/README.md",
-        "$TURBO_ROOT$/packages/*/package.json"
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/packages/effect-ui/src/*.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/app/theme.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/browser/welcome.test.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/guide/**",
+        "$TURBO_ROOT$/packages/effect-ui/test/usage/**",
+        "$TURBO_ROOT$/packages/effect-ui-stylex/test/guide/**",
+        "$TURBO_ROOT$/apps/effect-ui-gallery/src/catalog.ts",
+        "$TURBO_ROOT$/apps/effect-ui-gallery/src/routes.ts"
       ],
       "outputs": [
         "dist/**",
@@ -14,6 +22,7 @@
         "src/route-tree.gen.ts",
         "content/docs/packages/**",
         "content/docs/guides/**",
+        "content/docs/effect-ui/**",
         "content/docs/index.mdx"
       ]
     },

@@ -1,0 +1,66 @@
+---
+title: Getting started
+description: Install @kutur-kit/effect-ui, set up StyleX and draw a first page.
+---
+
+`@kutur-kit/effect-ui` draws the components of [@effect/ui-kit](https://github.com/Effect-TS/ui) with [StyleX](https://stylexjs.com). @effect/ui-kit holds each component's behaviour and hands its view the parts of the component. This package has a function for each part: it creates the element, applies the part and sets the class.
+
+## Install
+
+Install the package with `@kutur-kit/effect-ui-stylex`, its peer, which holds the Vite preset, the reset stylesheet and the browser audit. Effect UI is not on npm: install `@effect/ui` and `@effect/ui-kit` from the commit this release is tested with, both from the same one.
+
+<!-- install -->
+
+The StyleX ranges are the peer ranges. pnpm otherwise installs the latest release, which strict peers reject once it falls outside them.
+
+## Add the Vite preset
+
+Use `effectUiStylex()` in place of `@stylexjs/unplugin/vite`, in `vite.config.ts` and in `vitest.config.ts`. It compiles your styles and the package's:
+
+<!-- demo: packages/effect-ui/test/guide/vite.config.ts -->
+
+## Import the reset
+
+Import the reset stylesheet from the CSS file your client entry imports. StyleX appends its rules to that file, and a build without one fails with a message that says so.
+
+```css
+@import "@kutur-kit/effect-ui-stylex/reset.css";
+```
+
+The reset holds the two rules StyleX cannot express: an element with `hidden` and a closed popover stay hidden whatever `display` a class sets.
+
+## Put the page's look on the document
+
+`page.root` holds the page's colors, its typeface and `color-scheme`, and `page.body` the size of its text. Compile both to class names once:
+
+<!-- demo: packages/effect-ui/test/guide/page.ts -->
+
+## Draw a first page
+
+The root component writes the two classes from its `head`, so the server renders them. Its view calls the drawn functions as it calls any other view function:
+
+<!-- demo: packages/effect-ui/test/guide/welcome.ts -->
+
+- `Button` is @effect/ui-kit's `Button` with a look. It takes `variant`, `tone` and `size` beside `props` and `onPress`, and returns the `<button>` builder, so you chain the children.
+- `Field` is @effect/ui-kit's own component, exported unchanged. `FieldRoot`, `FieldLabel` and `FieldInput` draw the parts it hands its view.
+- The app's own elements get their class from `stylex.attrs`, with the package's tokens.
+
+## Next
+
+<Cards>
+  <Card title="The design system" href="/docs/effect-ui/design-system">
+    Tokens, variant, tone and size, and the geometry every control shares.
+  </Card>
+  <Card title="Theming" href="/docs/effect-ui/theming">
+    The scheme, the accent, the radius and the density, for the page or for one region.
+  </Card>
+  <Card title="Styling your own" href="/docs/effect-ui/styling">
+    The `style` option, a tone or a variant of your own, and elements you draw yourself.
+  </Card>
+  <Card title="Accessibility and testing" href="/docs/effect-ui/accessibility">
+    What the components hold to, and the audit that checks your pages for it.
+  </Card>
+  <Card title="Components" href="/docs/effect-ui/components">
+    The 42 components by family, each with an example.
+  </Card>
+</Cards>
