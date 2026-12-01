@@ -7,7 +7,15 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Code } from "../app/code.ts";
-import { colorOf, container, eventually, focusByKeyboard, media, ringOf } from "./page.ts";
+import {
+  colorOf,
+  container,
+  eventually,
+  focusByKeyboard,
+  heightOf,
+  media,
+  ringOf,
+} from "./page.ts";
 
 type Props = typeof Code.props.Type;
 
@@ -78,9 +86,9 @@ it.live("lays the slots out as squares of the field's height, a gap apart, the d
   Effect.gen(function* () {
     const root = yield* mounted({ value: "4821" });
     const boxes = slots(root).map((slot) => slot.getBoundingClientRect());
-    // A control's height, and under a finger 8px more than its 44px target, which its round
-    // corners would otherwise take from it.
-    const height = media.coarse ? 52 : 36;
+    // A control's height, and 8px more than a pointer's target at least: 24px under a mouse and
+    // 44px under a finger, which its round corners would otherwise take from it.
+    const height = Math.max(heightOf("md"), (media.coarse ? 44 : 24) + 8);
 
     expect(boxes.map(({ height }) => height)).toEqual(Array(6).fill(height));
     // A narrow page shrinks a slot to its target before the row wraps; a finger's never shrinks.

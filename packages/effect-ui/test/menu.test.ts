@@ -5,10 +5,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
 
-import { control, surface } from "../src/looks.ts";
+import { control, surface, tones } from "../src/looks.ts";
 import { Document } from "./app/document.ts";
 import { EditorBar } from "./app/editor-bar.ts";
-import { elements, tokens, withAttribute, withText, type Rendered } from "./html.ts";
+import { elements, has, tokens, withAttribute, withText, type Rendered } from "./html.ts";
 
 const page = (open: "actions" | "commands" | null, query?: string) =>
   Effect.map(HtmlServer.renderToHtml(Document, { open, query }), ({ html }) => elements(html));
@@ -55,7 +55,8 @@ describe("Menu", () => {
 
       expect(item(all, "Print").classes).toEqual(expect.arrayContaining([...disabled]));
       expect(item(all, "Rename").classes).not.toEqual(expect.arrayContaining([...disabled]));
-      expect(item(all, "Delete").classes).not.toEqual(item(all, "Rename").classes);
+      expect(has(item(all, "Delete"), tones.danger)).toBe(true);
+      expect(has(item(all, "Rename"), tones.danger)).toBe(false);
       // The checked item and the picked radio hold a mark; the other radio none.
       expect(
         all.some((element) => element.ancestors[0] === checkbox && element.tag === "span"),

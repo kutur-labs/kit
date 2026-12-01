@@ -8,21 +8,18 @@ import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { describe, expect } from "vitest";
 
-import { densities, densityNames, Measures, sizes, type Density } from "../app/measures.ts";
-import { container, cornerOf, focusByKeyboard, media, ringOf, smooth } from "./page.ts";
-
-// A size's height before the density, the line of its text, which is its icon's box, and its
-// corner at the default radius.
-const measures = {
-  sm: { height: 28, line: 16, corner: 9 },
-  md: { height: 36, line: 18, corner: 12 },
-  lg: { height: 44, line: 20, corner: 15 },
-} as const;
-
-// A control's height: its size's times the density, on a whole pair of pixels, and 44px at least
-// under a finger.
-const heightOf = (size: keyof typeof measures, density: Density) =>
-  Math.max(Math.round((measures[size].height * densities[density]) / 2) * 2, media.coarse ? 44 : 0);
+import { densityNames, Measures, sizes } from "../app/measures.ts";
+import {
+  container,
+  cornerOf,
+  focusByKeyboard,
+  heightOf,
+  media,
+  radiusOf,
+  ringOf,
+  sized,
+  smooth,
+} from "./page.ts";
 
 const cases = densityNames.flatMap((density) =>
   sizes.map((size) => ({ size, density, name: `${size} ${density}` })),
@@ -33,13 +30,24 @@ const mounted = Effect.gen(function* () {
 
   yield* BrowserHost.mountEffect(Measures, {}, root);
 
-  return (name: string, part: string) => {
-    const found = root.querySelector<HTMLElement>(`[data-case="${name}"] [data-part="${part}"]`);
+  const part = (name: string, drawn: string) => {
+    const found = root.querySelector<HTMLElement>(`[data-case="${name}"] [data-part="${drawn}"]`);
 
-    if (found === null) throw new Error(`The page draws no ${part} for ${name}.`);
+    if (found === null) throw new Error(`The page draws no ${drawn} for ${name}.`);
 
     return found;
   };
+
+  // What the rules give a case, from the radius and the density of the theme it is drawn in: a
+  // control's height, the cap that leaves around its line, and its corner as a circle's radius.
+  const given = (name: string, size: (typeof sizes)[number]) => {
+    const within = root.querySelector(`[data-case="${name}"]`) ?? root;
+    const height = heightOf(size, within);
+
+    return { height, cap: (height - sized[size].line) / 2, corner: radiusOf(size, within) };
+  };
+
+  return Object.assign(part, { given });
 });
 
 const boxOf = (element: Element | null | undefined) => {
@@ -67,14 +75,13 @@ const textOf = (element: Element) => {
   return range.getBoundingClientRect();
 };
 
-describe.each(cases)("at $name", ({ size, density, name }) => {
-  const { line } = measures[size];
-  const height = heightOf(size, density);
-  const cap = (height - line) / 2;
+describe.each(cases)("at $name", ({ size, name }) => {
+  const { line } = sized[size];
 
   it.live("a control is as tall as its size times the density, on whole pixels", () =>
     Effect.gen(function* () {
       const part = yield* mounted;
+      const { height } = part.given(name, size);
 
       for (const control of [
         "start",
@@ -113,6 +120,7 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
   it.live("an icon in a button's cap is as far from the end as from the top and the bottom", () =>
     Effect.gen(function* () {
       const part = yield* mounted;
+      const { height, cap } = part.given(name, size);
       const start = boxOf(part(name, "start"));
       const startIcon = boxOf(part(name, "start").querySelector("svg"));
       const end = boxOf(part(name, "end"));
@@ -134,6 +142,7 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
   it.live("a label stands a gap further in than an icon, and a gap from the icon beside it", () =>
     Effect.gen(function* () {
       const part = yield* mounted;
+      const { cap } = part.given(name, size);
       const label = part(name, "label");
       const start = part(name, "start");
 
@@ -147,6 +156,7 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
   it.live("a field's icons sit in its caps, and its text a gap behind and before them", () =>
     Effect.gen(function* () {
       const part = yield* mounted;
+      const { cap } = part.given(name, size);
       const input = part(name, "input");
       const field = boxOf(input);
 
@@ -170,6 +180,7 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
   it.live("a field's buttons fill its caps, their marks as far from its ends as an icon's", () =>
     Effect.gen(function* () {
       const part = yield* mounted;
+      const { height, cap } = part.given(name, size);
       const number = boxOf(part(name, "number"));
       const minus = boxOf(part(name, "decrement").querySelector("svg"));
       const plus = boxOf(part(name, "increment").querySelector("svg"));
@@ -213,12 +224,39 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
       for (const control of ["label", "input", "number", "combobox"]) {
         const computed = getComputedStyle(part(name, control));
 
-        expect(computed.borderRadius, control).toBe(cornerOf(measures[size].corner));
+        expect(computed.borderRadius, control).toBe(cornerOf(part.given(name, size).corner));
 
         if (smooth) {
           expect(computed.getPropertyValue("corner-shape"), control).toBe("superellipse(1.5)");
         }
       }
+    }),
+  );
+});
+
+describe.each(densityNames)("at the %s density", (density) => {
+  it.live("sizes that a finger's target makes one height have one corner", () =>
+    Effect.gen(function* () {
+      const part = yield* mounted;
+
+      const drawn = sizes.map((size) => {
+        const label = part(`${size} ${density}`, "label");
+
+        return {
+          height: label.getBoundingClientRect().height,
+          corner: getComputedStyle(label).borderRadius,
+        };
+      });
+
+      for (const one of drawn) {
+        for (const other of drawn) {
+          if (one.height === other.height) expect(one.corner).toBe(other.corner);
+        }
+      }
+
+      // Under a mouse every size has a height of its own, so the rule compares nothing there.
+      // Under a finger the small and the medium size are both the target's height.
+      if (media.coarse) expect(drawn[0]?.height).toBe(drawn[1]?.height);
     }),
   );
 });
@@ -242,7 +280,7 @@ it.live("an edge is a shadow and takes no room, and forced colors draw it as an 
   }),
 );
 
-it.live("the focus ring is 2px of the page's color and 2px of the ring's, outside the box", () =>
+it.live("the focus ring is 2px of the fill behind and 2px of the ring's, outside the box", () =>
   Effect.gen(function* () {
     const part = yield* mounted;
 

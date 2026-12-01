@@ -15,6 +15,7 @@ import {
   rgba,
   settle,
   transitions,
+  heightOf,
 } from "./page.ts";
 
 const mounted = Effect.gen(function* () {
@@ -85,16 +86,22 @@ it.live("draws the other variants' labels in the tone, on an edge, a tint or not
   }),
 );
 
-it.live("sizes a control at 28, 36 and 44px, and at 44px at least under a finger", () =>
-  Effect.gen(function* () {
-    const button = yield* mounted;
+it.live(
+  "sizes a control at its size's height times the density, 44px at least under a finger",
+  () =>
+    Effect.gen(function* () {
+      const button = yield* mounted;
 
-    const heights = ["sm", "md", "lg"].map(
-      (size) => button(`outline neutral ${size}`).getBoundingClientRect().height,
-    );
+      const sizes = ["sm", "md", "lg"] as const;
 
-    expect(heights).toEqual(media.coarse ? [44, 44, 44] : [28, 36, 44]);
-  }),
+      const heights = sizes.map(
+        (size) => button(`outline neutral ${size}`).getBoundingClientRect().height,
+      );
+
+      expect(heights).toEqual(sizes.map((size) => heightOf(size)));
+      // Three heights under a mouse, and one under a finger.
+      expect(new Set(heights).size).toBe(media.coarse ? 1 : 3);
+    }),
 );
 
 it.live.runIf(media.hover)("eases a fill in under the pointer and snaps it back", () =>
@@ -148,6 +155,6 @@ it.live("draws the caller's style over the look, and the look on a link", () =>
     expect(wide.getBoundingClientRect().width).toBe(row);
     expect(getComputedStyle(link).fontWeight).toBe("500");
     expect(getComputedStyle(link).textDecorationLine).toBe("none");
-    expect(link.getBoundingClientRect().height).toBe(media.coarse ? 44 : 36);
+    expect(link.getBoundingClientRect().height).toBe(heightOf("md"));
   }),
 );

@@ -1,5 +1,6 @@
 // Reads the HTML a server render returns, without a DOM: its elements in document order, each
 // with its attributes and the elements around it.
+import * as stylex from "@stylexjs/stylex";
 
 /** An element of rendered HTML. */
 export type Rendered = Readonly<{
@@ -85,3 +86,11 @@ export const withText = (all: ReadonlyArray<Rendered>, text: string): Rendered =
 /** A style's class tokens, as `stylex.attrs` returns them. */
 export const tokens = (attributes: Readonly<{ class?: string }>): ReadonlyArray<string> =>
   (attributes.class ?? "").split(" ").filter((token) => token !== "");
+
+/**
+ * Whether an element carries every class of a look: the look is on it, and no later style has
+ * replaced a property of it. Assert it both ways for a state: on with the state, off without.
+ */
+export const has = (element: Rendered | undefined, look: stylex.StyleXStyles): boolean =>
+  element !== undefined &&
+  tokens(stylex.attrs(look)).every((token) => element.classes.includes(token));

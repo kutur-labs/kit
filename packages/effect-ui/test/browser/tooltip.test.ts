@@ -7,7 +7,16 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Tips } from "../app/tips.ts";
-import { colorOf, container, cornerOf, eventually, focusByKeyboard } from "./page.ts";
+import {
+  colorOf,
+  container,
+  cornerOf,
+  eventually,
+  focusByKeyboard,
+  drawnOf,
+  knobsOf,
+  sized,
+} from "./page.ts";
 
 const bold = page.getByRole("button", { name: "Bold" });
 
@@ -97,10 +106,18 @@ it.live("draws a small control's box, inverted, a gap over its button", () =>
     const { backgroundColor, borderTopLeftRadius, color, fontSize, lineHeight, paddingLeft } =
       getComputedStyle(label);
 
-    // One line of 16px with the cap around it: as tall as a small button.
-    expect(box.height).toBe(28);
-    expect([fontSize, lineHeight, paddingLeft]).toEqual(["13px", "16px", "12px"]);
-    expect(borderTopLeftRadius).toBe(cornerOf(9));
+    // One line of 16px with the cap around it: as tall as a small button under a mouse, and no
+    // taller under a finger. Its text stands the cap and a gap in, and its corner is a small
+    // control's share of the radius.
+    const small = drawnOf("sm");
+
+    expect(box.height).toBe(small);
+    expect([fontSize, lineHeight, paddingLeft]).toEqual([
+      "13px",
+      "16px",
+      `${(small - 16) / 2 + 6}px`,
+    ]);
+    expect(borderTopLeftRadius).toBe(cornerOf(knobsOf().radius * sized.sm.share));
     expect(anchor.top - box.bottom).toBe(6);
     expect(
       Math.abs(box.left + box.width / 2 - (anchor.left + anchor.width / 2)),

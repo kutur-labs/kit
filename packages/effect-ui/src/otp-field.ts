@@ -10,7 +10,7 @@ import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
 import * as stylex from "@stylexjs/stylex";
 
 import { control, field, focus, sizes } from "./looks.ts";
-import { box, radius, size, space } from "./tokens.stylex.ts";
+import { box, size, space } from "./tokens.stylex.ts";
 
 export { OTPField } from "@effect/ui-kit/OTPField";
 
@@ -44,12 +44,6 @@ const s = stylex.create({
     minInlineSize: { default: size.target, "@media (pointer: coarse)": slot },
     blockSize: slot,
     paddingInline: 0,
-    // A square at a control's corner would be a circle: the slot takes the corner of a box 4px
-    // inside one, as a chip does.
-    borderRadius: {
-      default: radius.inset,
-      "@supports (corner-shape: squircle)": radius.insetSmooth,
-    },
     fontVariantNumeric: "tabular-nums",
     textAlign: "center",
   },

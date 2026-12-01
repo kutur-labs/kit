@@ -385,7 +385,7 @@ const corners: ReadonlyArray<Choice<Corner>> = [
 
 const densities: ReadonlyArray<Choice<Density>> = [
   { value: "compact", label: "Compact" },
-  { value: "default", label: "Default" },
+  { value: "regular", label: "Regular" },
   { value: "roomy", label: "Roomy" },
 ];
 

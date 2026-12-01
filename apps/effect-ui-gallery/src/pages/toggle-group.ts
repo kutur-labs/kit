@@ -227,7 +227,7 @@ export const ToggleGroupPage = Html.component({
           id: "sizes",
           heading: "Sizes",
           caption:
-            "28, 36 and 44 pixels tall, as every control. A segment is four pixels inside the well, its corner concentric with the well's.",
+            "As tall as every control of its size. A segment is four pixels inside the well, its corner concentric with the well's.",
           code: 'ToggleGroupRoot(h, toggleGroup, { size: "lg" })',
         },
         h.div.attrs(stylex.attrs(s.rows)).children(

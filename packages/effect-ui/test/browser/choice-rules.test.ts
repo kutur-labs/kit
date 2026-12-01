@@ -9,17 +9,8 @@ import { Effect } from "effect";
 import { describe, expect } from "vitest";
 
 import { ChoiceMeasures } from "../app/choice-measures.ts";
-import { densities, densityNames, sizes, type Density } from "../app/measures.ts";
-import { container, media } from "./page.ts";
-
-const measures = {
-  sm: { height: 28, line: 16 },
-  md: { height: 36, line: 18 },
-  lg: { height: 44, line: 20 },
-} as const;
-
-const heightOf = (size: keyof typeof measures, density: Density) =>
-  Math.max(Math.round((measures[size].height * densities[density]) / 2) * 2, media.coarse ? 44 : 0);
+import { densityNames, sizes } from "../app/measures.ts";
+import { container, heightOf, media, sized } from "./page.ts";
 
 const cases = densityNames.flatMap((density) =>
   sizes.map((size) => ({ size, density, name: `${size} ${density}` })),
@@ -30,23 +21,32 @@ const mounted = Effect.gen(function* () {
 
   yield* BrowserHost.mountEffect(ChoiceMeasures, {}, root);
 
-  return (name: string, part: string) => {
+  const box = (name: string, part: string) => {
     const found = root.querySelector<HTMLElement>(`[data-case="${name}"] [data-part="${part}"]`);
 
     if (found === null) throw new Error(`The page draws no ${part} for ${name}.`);
 
     return found.getBoundingClientRect();
   };
+
+  // What the rules give a case, from the density of the theme it is drawn in: a control's height
+  // and the cap that leaves around its line.
+  const given = (name: string, size: (typeof sizes)[number]) => {
+    const height = heightOf(size, root.querySelector(`[data-case="${name}"]`) ?? root);
+
+    return { height, cap: (height - sized[size].line) / 2 };
+  };
+
+  return Object.assign(box, { given });
 });
 
-describe.each(cases)("at $name", ({ size, density, name }) => {
-  const { line } = measures[size];
-  const height = heightOf(size, density);
-  const cap = (height - line) / 2;
+describe.each(cases)("at $name", ({ size, name }) => {
+  const { line } = sized[size];
 
   it.live("a mark is the line square, in the cap of a row as tall as a control", () =>
     Effect.gen(function* () {
       const box = yield* mounted;
+      const { height, cap } = box.given(name, size);
       const row = box(name, "checkbox-row");
       const mark = box(name, "checkbox");
 
@@ -60,6 +60,7 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
   it.live("a toggle, a well and a slider's control are as tall as a button", () =>
     Effect.gen(function* () {
       const box = yield* mounted;
+      const { height } = box.given(name, size);
       const button = box(name, "button").height;
       const slider = box(name, "slider");
       const control = slider.height;
@@ -74,6 +75,7 @@ describe.each(cases)("at $name", ({ size, density, name }) => {
   it.live("a segment lies 4px inside its well, and fills it under a finger", () =>
     Effect.gen(function* () {
       const box = yield* mounted;
+      const { height } = box.given(name, size);
       const well = box(name, "well");
       const segment = box(name, "segment");
 

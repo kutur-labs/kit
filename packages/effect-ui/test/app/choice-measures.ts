@@ -12,17 +12,11 @@ import { Slider, SliderContent, SliderRoot } from "@kutur-kit/effect-ui/slider";
 import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";
 import { Toggle } from "@kutur-kit/effect-ui/toggle";
 import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
-import { scale, space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 
-import { densityNames, sizes, type Density } from "./measures.ts";
-
-const compact = stylex.createTheme(scale, { density: "0.875" });
-
-const roomy = stylex.createTheme(scale, { density: "1.125" });
-
-const themes = { compact, default: null, roomy } satisfies Record<Density, typeof compact | null>;
+import { densityNames, densityThemes, sizes } from "./measures.ts";
 
 const s = stylex.create({
   page: { display: "grid", gap: space.x6, paddingBlock: space.x6, paddingInline: space.x6 },
@@ -49,7 +43,10 @@ export const ChoiceMeasures = Html.component({
 
           return h.section
             .key(name)
-            .attrs({ "data-case": name, ...stylex.attrs(themes[density], sized[size], s.row) })
+            .attrs({
+              "data-case": name,
+              ...stylex.attrs(densityThemes[density], sized[size], s.row),
+            })
             .children(
               Button(h).attr("data-part", "button").children("Label"),
               h.div.attrs({ "data-part": "checkbox-row", ...stylex.attrs(choice.row) }).children(

@@ -6,9 +6,9 @@ import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
 
 import { buttonStyles } from "../src/button.ts";
-import { control } from "../src/looks.ts";
+import { control, rule } from "../src/looks.ts";
 import { Editor } from "./app/editor.ts";
-import { elements, tokens, withAttribute, withText, type Rendered } from "./html.ts";
+import { elements, has, tokens, withAttribute, withText, type Rendered } from "./html.ts";
 
 type Props = typeof Editor.props.Type;
 
@@ -96,7 +96,11 @@ describe("Toolbar", () => {
         );
 
       expect(separatorOf(column)?.attributes.get("aria-orientation")).toBe("horizontal");
-      expect(separatorOf(column)?.classes).not.toEqual(separatorOf(row)?.classes);
+      // A hairline across the toolbar's direction: under the items of a column, between a row's.
+      expect(has(separatorOf(column), rule.horizontal)).toBe(true);
+      expect(has(separatorOf(column), rule.vertical)).toBe(false);
+      expect(has(separatorOf(row), rule.vertical)).toBe(true);
+      expect(has(separatorOf(row), rule.horizontal)).toBe(false);
     }),
   );
 });

@@ -8,7 +8,7 @@ import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
 import * as stylex from "@stylexjs/stylex";
 
 import { corner, tones } from "./looks.ts";
-import { color, device, font, space } from "./tokens.stylex.ts";
+import { color, device, font, layers, space } from "./tokens.stylex.ts";
 
 export { FileDrop } from "@effect/ui-kit/FileDrop";
 
@@ -20,6 +20,7 @@ const s = stylex.create({
   // It is the one border of the library, so it is a real one, which forced colors keep. The zone
   // sets the type of what it holds: the size of a control's text, quiet by weight and color.
   zone: {
+    [layers.surface]: color.bgSubtle,
     boxSizing: "border-box",
     display: "grid",
     alignContent: "center",

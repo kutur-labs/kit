@@ -51,13 +51,16 @@ export const palette = stylex.defineVars({
 /**
  * The corner of a control, as a circle's radius. Items take 4px less, cards 4/3 of it and modal
  * surfaces 5/3. Where the browser draws `corner-shape`, every corner is a superellipse at 3/2 of
- * its radius, which turns into the straight edge more slowly: a 36px control is then close to
- * half its height round.
+ * its radius, which turns into the straight edge more slowly. `0.75rem` is half the height of a
+ * control drawn that way, and `9999px` a pill.
  */
-export const corners = stylex.defineVars({ radius: "0.75rem" });
+export const corners = stylex.defineVars({ radius: "0.375rem" });
 
-/** Multipliers: `density` for control heights, `motion` for durations. */
-export const scale = stylex.defineVars({ density: "1", motion: "1" });
+/**
+ * Multipliers: `density` for control heights, `motion` for durations. A size's height is written
+ * at a density of 1 (28, 36 and 44px); the default draws them at 24, 32 and 38px.
+ */
+export const scale = stylex.defineVars({ density: "0.875", motion: "1" });
 
 /**
  * The typefaces, and the two weights below 400 that quiet text takes. A variable font draws both.
@@ -101,14 +104,27 @@ export const device = stylex.defineVars({
   // How far a segment lies inside its well: 4px under a mouse, and none under a finger, where a
   // segment as tall as the well is the 44px target.
   segment: { default: "0.25rem", "@media (pointer: coarse)": "0px" },
+  // The least share of the radius a control's corner takes. A finger's target makes every size
+  // one height, so there every size takes the largest one's share and they have one corner.
+  corner: { default: "0", "@media (pointer: coarse)": "1.25" },
 });
 
 /**
  * The two layers of a control's `box-shadow`, which `focus.ring` in looks.ts draws: `ring` shows
  * its keyboard focus and `edge` is its outline at rest. Each is set alone, so a hover that
  * changes the edge leaves the ring. An element that reads them sets both.
+ *
+ * `surface` is the fill of the surface an element lies on, which a focus ring leaves between
+ * itself and the control. A surface that paints a fill other than the page's sets it on itself
+ * (`surface` in looks.ts does), and what it holds inherits it. It has no value on the page, where
+ * the ring falls back to `palette.bg` as the focused element sees it, so a region that themes
+ * the palette needs to set nothing.
  */
-export const layers = stylex.defineVars({ edge: "0 0 #0000", ring: "0 0 #0000" });
+export const layers = stylex.defineVars({
+  edge: "0 0 #0000",
+  ring: "0 0 #0000",
+  surface: "initial",
+});
 
 // A grey is the text color mixed into the page color in OKLab, so a brand that tints `bg` or `fg`
 // tints every grey. A dark page needs a larger share than a light one for the same step to show,
@@ -125,8 +141,15 @@ const wash = (light: number, dark: number) =>
 const tint = (light: number, dark: number) =>
   `light-dark(color-mix(in oklab, ${tone.base} ${light}%, transparent), color-mix(in oklab, ${tone.base} ${dark}%, transparent))`;
 
+// The fill behind an element: the surface's it lies on, and the page's where no surface sets one.
+// `layers.surface` is `var(--name)`, and a fallback goes inside those brackets.
+const behind = `var(${layers.surface.slice(4, -1)}, ${palette.bg})`;
+
 export const color = stylex.defineConsts({
   bg: palette.bg,
+  // The fill of whatever surface an element lies on: the page, a card, a popup, a sunken band.
+  // For what is cut out of that surface, such as the gap inside a focus ring.
+  surface: behind,
   // A surface off the page: a card, a popup, a dialog. On a dark page it is a step lighter, since
   // a shadow shows little there.
   raised: `light-dark(${palette.bg}, color-mix(in oklab, ${palette.fg} 4.5%, ${palette.bg}))`,
@@ -173,6 +196,10 @@ const card = `min(calc(${corners.radius} * 4 / 3), 1.75rem)`;
 
 const modal = `min(calc(${corners.radius} * 5 / 3), 2rem)`;
 
+// A control's share of the theme's radius: its size's, and the device's at least, so controls a
+// finger's target has made one height have one corner.
+const cornerShare = `max(${box.corner}, ${device.corner})`;
+
 // Each corner twice: as a circle's radius, and for `@supports (corner-shape: squircle)`. A look
 // writes both, with `cornerShape: radius.curve`, as `corner` in looks.ts does.
 export const radius = stylex.defineConsts({
@@ -180,11 +207,19 @@ export const radius = stylex.defineConsts({
   // which still closes a control of the largest radius into a pill.
   curve: "superellipse(1.5)",
   // Follows the control's size, so every size is as round for its height.
-  control: `calc(${corners.radius} * ${box.corner})`,
-  controlSmooth: `calc(${corners.radius} * ${box.corner} * ${smooth})`,
+  control: `calc(${corners.radius} * ${cornerShare})`,
+  controlSmooth: `calc(${corners.radius} * ${cornerShare} * ${smooth})`,
+  // A box that takes no pointer, such as a tooltip's label: its size's share whatever the device,
+  // since it never grows to a finger's target.
+  label: `calc(${corners.radius} * ${box.corner})`,
+  labelSmooth: `calc(${corners.radius} * ${box.corner} * ${smooth})`,
   // A box 4px inside a control, such as a chip in a field: concentric with the control's corner.
-  inset: `max(0px, calc(${corners.radius} * ${box.corner} - 0.25rem))`,
-  insetSmooth: `max(0px, calc((${corners.radius} * ${box.corner} - 0.25rem) * ${smooth}))`,
+  inset: `max(0px, calc(${corners.radius} * ${cornerShare} - 0.25rem))`,
+  insetSmooth: `max(0px, calc((${corners.radius} * ${cornerShare} - 0.25rem) * ${smooth}))`,
+  // A box 4px around a control, such as a bar of small buttons: concentric with the control's
+  // corner, and square where the control is.
+  outset: `min(calc(${corners.radius} * ${cornerShare} + 0.25rem), calc(${corners.radius} * ${cornerShare} * 2))`,
+  outsetSmooth: `min(calc((${corners.radius} * ${cornerShare} + 0.25rem) * ${smooth}), calc(${corners.radius} * ${cornerShare} * 2 * ${smooth}))`,
   // An item in a popup: concentric with the popup's corner across its 4px padding.
   item: `calc(${popup} - 0.25rem)`,
   itemSmooth: `calc((${popup} - 0.25rem) * ${smooth})`,
@@ -302,8 +337,9 @@ const glow = `inset 0 ${device.hair} 0 light-dark(rgb(255 255 255 / 0.2), rgb(25
 // A share of the palette's darkest drop, for the drops nearer the surface.
 const far = (share: number) => `color-mix(in srgb, ${palette.shadow} ${share}%, transparent)`;
 
-// A focus ring: 2px of the page's color, then 2px of the ring's, so it follows the corner 4px out.
-const ring = (ink: string) => `0 0 0 2px ${palette.bg}, 0 0 0 4px ${ink}`;
+// A focus ring: 2px of the fill behind the control, then 2px of the ring's color, so it follows
+// the corner 4px out and stands clear of the control on any surface.
+const ring = (ink: string) => `0 0 0 2px ${behind}, 0 0 0 4px ${ink}`;
 
 export const shadow = stylex.defineConsts({
   none: "0 0 #0000",
@@ -326,7 +362,7 @@ export const shadow = stylex.defineConsts({
   modal: `${line(wash(14, 16))}, ${glow}, 0 1px 1px ${far(25)}, 0 8px 16px -4px ${far(50)}, 0 24px 40px -8px ${palette.shadow}`,
   ring: ring(palette.accent),
   ringInvalid: ring(palette.danger),
-  // Inside the box, for an element a scrolling popup would clip.
+  // Inside the box, for an element with no room of its own outside it: `focus.inside` in looks.ts.
   ringInside: `inset 0 0 0 2px ${palette.accent}`,
 });
 

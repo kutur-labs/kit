@@ -9,7 +9,7 @@ import type { Hideable, Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/
 
 import * as stylex from "@stylexjs/stylex";
 
-import { arrows, popup, sizes, surface } from "./looks.ts";
+import { arrows, edge, popup, sizes, surface } from "./looks.ts";
 import { box, font, palette, radius, shadow, size } from "./tokens.stylex.ts";
 
 // The component itself is @effect/ui-kit's, and so is `TooltipProvider`, which draws nothing.
@@ -32,14 +32,10 @@ const s = stylex.create({
     paddingBlock: size.labelCap,
     paddingInline: size.labelPad,
     borderRadius: {
-      default: radius.control,
-      "@supports (corner-shape: squircle)": radius.controlSmooth,
+      default: radius.label,
+      "@supports (corner-shape: squircle)": radius.labelSmooth,
     },
     cornerShape: radius.curve,
-    outlineColor: "CanvasText",
-    outlineOffset: -1,
-    outlineStyle: { default: "none", "@media (forced-colors: active)": "solid" },
-    outlineWidth: 1,
     backgroundColor: palette.fg,
     boxShadow: shadow.lift,
     color: palette.bg,
@@ -81,7 +77,14 @@ export const TooltipPopup = <Msg>(
 ) =>
   tooltip.popup(
     h.div.attrs(
-      stylex.attrs(sizes.sm, s.popup, popup.appears, !tooltip.open && popup.gone, options.style),
+      stylex.attrs(
+        sizes.sm,
+        edge.forced,
+        s.popup,
+        popup.appears,
+        !tooltip.open && popup.gone,
+        options.style,
+      ),
     ),
   );
 

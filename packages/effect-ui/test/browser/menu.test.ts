@@ -16,6 +16,7 @@ import {
   media,
   settle,
   transitions,
+  drawnOf,
 } from "./page.ts";
 
 const actions = page.getByRole("button", { name: "Actions" });
@@ -95,7 +96,8 @@ it.live(
       const shortcut = rename.querySelector("kbd") ?? rename;
       const box = rename.getBoundingClientRect();
 
-      expect(box.height).toBe(media.coarse ? 44 : 32);
+      // The popup's padding is 4px, and a finger's target is the least height.
+      expect(box.height).toBe(Math.max(drawnOf("md") - 4, media.coarse ? 44 : 0));
       expect(Math.round(shortcut.getBoundingClientRect().right)).toBe(
         Math.round(box.right - Number.parseFloat(getComputedStyle(rename).paddingRight)),
       );

@@ -139,12 +139,15 @@ export const SelectContent = <Msg>(
 ) =>
   SelectPopup(h, select, options).forward((popup) => SelectPositioner(h, select).children(popup));
 
-/** One option: its label, and a tick at its end while it is selected. */
+/**
+ * One option: its label, and a tick at its end while it is selected. Its shadow holds its focus
+ * ring, so `boxShadow` is not a style's to set.
+ */
 export const SelectItem = <Msg>(
   h: Html.H<Msg>,
   select: Pick<SelectParts, "item" | "itemText" | "itemIndicator" | "highlighted">,
   item: Readonly<{ value: string; label: string; disabled?: boolean | undefined }>,
-  options: Styled = {},
+  options: Styled<Not<"boxShadow">> = {},
 ) => {
   const highlighted = select.highlighted === item.value;
 

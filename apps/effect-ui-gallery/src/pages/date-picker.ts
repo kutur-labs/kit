@@ -179,8 +179,7 @@ export const DatePickerPage = Html.component({
         {
           id: "sizes",
           heading: "Sizes",
-          caption:
-            "The field, its trigger and the calendar's days take the size around them: 28, 36 and 44 pixels.",
+          caption: "The field, its trigger and the calendar's days take the size around them.",
           code: "h.div.attrs(stylex.attrs(sizes.lg)).children(DatePickerInput(h, picker, { trailing }), DatePickerContent(h, picker, { label }))",
         },
         h.div

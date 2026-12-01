@@ -55,8 +55,14 @@ const s = stylex.create({
     lineHeight: box.line,
   },
   // A list's marks and margins would show inside the card. @effect/ui-kit writes the list's block
-  // padding, which stands in for the rows it does not render.
-  list: { margin: 0, paddingInline: 0, listStyleType: "none" },
+  // padding, which stands in for the rows it does not render. It names the card's fill for the
+  // focus rings of what its rows hold: the viewport's own ring lies on what is behind the card.
+  list: {
+    [layers.surface]: color.raised,
+    margin: 0,
+    paddingInline: 0,
+    listStyleType: "none",
+  },
   table: { inlineSize: "100%", borderCollapse: "collapse" },
   // One line, centred in the row's height without making the row a flex container, which a <tr>
   // cannot be, where a list's item starts its text. With `measure: false` @effect/ui-kit sizes

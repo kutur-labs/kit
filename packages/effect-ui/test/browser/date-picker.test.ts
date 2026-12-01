@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Trip } from "../app/trip.ts";
-import { container, eventually, media, ringOf, focusByKeyboard } from "./page.ts";
+import { container, eventually, media, ringOf, focusByKeyboard, heightOf } from "./page.ts";
 
 type Props = typeof Trip.props.Type;
 
@@ -40,7 +40,7 @@ it.live("lies in a field's box as tall as an input, its trigger filling the end 
 
     const input = due.element().getBoundingClientRect();
     const button = trigger.element().getBoundingClientRect();
-    const height = media.coarse ? 44 : 36;
+    const height = heightOf("md");
 
     expect(input.height).toBe(height);
     expect(

@@ -175,7 +175,9 @@ export const ToastRoot = <Msg>(
     element: h.div.attrs(
       stylex.attrs(
         surface.raised,
-        // After the surface, whose shadow and forced-colors outline would replace the ring's.
+        // After the surface, whose shadow and forced-colors outline would replace the ring's. The
+        // ring's gap is the toast's own fill, which the surface names: a toast lies over any part
+        // of the page.
         focus.ring,
         s.root,
         stack.expanded && s.spread,

@@ -174,8 +174,8 @@ export const MenuChevron = <Msg>(h: Html.H<Msg>, menu: Pick<MenuParts, "open">) 
 /** What an item of a menu is: its value, and whether it can be picked. */
 export type MenuItemValue = Readonly<{ value: string; disabled?: boolean | undefined }>;
 
-/** How an item is drawn. */
-export type MenuItemOptions = Styled &
+/** How an item is drawn. Its shadow holds its focus ring, so a style sets no `boxShadow`. */
+export type MenuItemOptions = Styled<Not<"boxShadow">> &
   Readonly<{
     /** A destructive action: the danger color, and its tint where highlighted. */
     danger?: boolean | undefined;

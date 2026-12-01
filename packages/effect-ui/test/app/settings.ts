@@ -22,7 +22,7 @@ import { color, space, tone } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 
-import { bodyClass, compact, htmlClass, soft } from "./theme.ts";
+import { bodyClass, htmlClass, roomy, soft } from "./theme.ts";
 
 const regions = [
   { value: "fra1", label: "Frankfurt" },
@@ -133,8 +133,8 @@ export const Settings = Html.component({
       }),
 
       // A region with two themes: its controls, and the dialog drawn inside it, are rounder and
-      // smaller. The brand on <html> still reaches it.
-      h.section.attrs(stylex.attrs(soft, compact, s.row)).children(
+      // larger. The brand on <html> still reaches it.
+      h.section.attrs(stylex.attrs(soft, roomy, s.row)).children(
         Dialog(h, {
           props: { open: model.deleteOpen },
           onEmit: {

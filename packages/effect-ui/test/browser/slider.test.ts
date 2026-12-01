@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Preferences } from "../app/preferences.ts";
-import { container, eventually, focusByKeyboard, media, ringOf } from "./page.ts";
+import { container, eventually, focusByKeyboard, ringOf, heightOf } from "./page.ts";
 
 const mounted = Effect.gen(function* () {
   const root = yield* container();
@@ -36,7 +36,7 @@ const track = () => {
   return found;
 };
 
-const height = media.coarse ? 44 : 36;
+const height = heightOf("md");
 
 const cap = (height - 18) / 2;
 

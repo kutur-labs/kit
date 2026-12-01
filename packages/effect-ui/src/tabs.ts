@@ -28,6 +28,34 @@ const below = space.x1;
 
 const bar = "2px";
 
+// How far from an end of a scrolled list its tabs fade out.
+const fade = "1.5rem";
+
+// The stops of the list's mask along its scroll: whole at an end it has reached, and fading at an
+// end tabs lie past. The mask is a pixel wider than the list at both ends, and repeats over and
+// under it, so the list's own hairline, a shadow outside its box, stays.
+const atStart = `#000 calc(100% - ${fade}), transparent calc(100% - 1px)`;
+
+const between = `transparent 1px, #000 ${fade}, #000 calc(100% - ${fade}), transparent calc(100% - 1px)`;
+
+const atEnd = `transparent 1px, #000 ${fade}`;
+
+// The mask by how far the list has scrolled. A mask is not interpolated, so each step holds
+// until the next: the first and the last for the two ends alone.
+const fadesLtr = stylex.keyframes({
+  "0%": { maskImage: `linear-gradient(to right, ${atStart})` },
+  "1%": { maskImage: `linear-gradient(to right, ${between})` },
+  "99%": { maskImage: `linear-gradient(to right, ${between})` },
+  "100%": { maskImage: `linear-gradient(to right, ${atEnd})` },
+});
+
+const fadesRtl = stylex.keyframes({
+  "0%": { maskImage: `linear-gradient(to left, ${atStart})` },
+  "1%": { maskImage: `linear-gradient(to left, ${between})` },
+  "99%": { maskImage: `linear-gradient(to left, ${between})` },
+  "100%": { maskImage: `linear-gradient(to left, ${atEnd})` },
+});
+
 const s = stylex.create({
   // One column as wide as the root, which a wide list scrolls inside rather than widen.
   root: {
@@ -52,6 +80,27 @@ const s = stylex.create({
     // oxlint-disable-next-line kit/effect-ui-look-level -- TabsList's `style` excludes overflow
     overflowX: "auto",
     scrollbarWidth: "none",
+    // Where the tabs do not fit, the list cuts them at its end, which in a well is a round one:
+    // they fade out before it instead, at each end more of them lie past. The scroll position
+    // drives it, where the browser has scroll timelines, and a list that fits has none, so it
+    // has no mask. Elsewhere the list cuts its tabs, and under reduced motion too: the mask
+    // changes as the list scrolls, which the audit of @kutur-kit/effect-ui-stylex counts as
+    // movement.
+    animationDuration: "1ms",
+    animationFillMode: "both",
+    animationName: {
+      default: null,
+      "@media (prefers-reduced-motion: no-preference)": {
+        default: null,
+        "@supports (animation-timeline: scroll())": { default: fadesLtr, ":dir(rtl)": fadesRtl },
+      },
+    },
+    animationTimingFunction: "linear",
+    animationTimeline: "scroll(self inline)",
+    maskClip: "no-clip",
+    maskPosition: "-1px 0",
+    maskRepeat: "repeat-y",
+    maskSize: "calc(100% + 2px) 100%",
   },
   vertical: { flexDirection: "column", alignItems: "stretch" },
   // A hairline under the tabs, a little room off them, which the active tab's bar lies over.

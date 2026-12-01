@@ -8,7 +8,16 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Visit } from "../app/visit.ts";
-import { colorOf, container, eventually, focusByKeyboard, isClear, media, ringOf } from "./page.ts";
+import {
+  colorOf,
+  container,
+  eventually,
+  focusByKeyboard,
+  isClear,
+  media,
+  ringOf,
+  heightOf,
+} from "./page.ts";
 
 type Props = typeof Visit.props.Type;
 
@@ -147,13 +156,9 @@ it.live("disables every day and both arrows of a disabled calendar, and keeps it
 
 it.live("draws days and arrows as tall as a control of the size around them", () =>
   Effect.gen(function* () {
-    for (const [size, height] of [
-      ["sm", 28],
-      ["md", 36],
-      ["lg", 44],
-    ] as const) {
+    for (const size of ["sm", "md", "lg"] as const) {
       const root = yield* mounted({ value: null, size });
-      const expected = media.coarse ? 44 : height;
+      const expected = heightOf(size);
       const grid = root.querySelector("table")?.getBoundingClientRect();
 
       expect(day("Monday, 9 November 2026").getBoundingClientRect().height).toBe(expected);

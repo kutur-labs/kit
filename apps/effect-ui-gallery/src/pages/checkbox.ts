@@ -19,9 +19,9 @@ const Draft = Schema.Literals(["Spring notes", "Second stanza", "Untitled"]);
 type Draft = typeof Draft.Type;
 
 const sizes = [
-  { size: "sm", label: "Small, 16px on a 28px row" },
-  { size: "md", label: "Medium, 18px on a 36px row" },
-  { size: "lg", label: "Large, 20px on a 44px row" },
+  { size: "sm", label: "Small, a 16px mark" },
+  { size: "md", label: "Medium, an 18px mark" },
+  { size: "lg", label: "Large, a 20px mark" },
 ] as const satisfies ReadonlyArray<Readonly<{ size: Size; label: string }>>;
 
 const s = stylex.create({

@@ -357,7 +357,7 @@ describe.each(schemes)("the gallery in the $colorScheme scheme", (scheme) => {
     page
       .getByRole("complementary")
       .getByRole("group", { name: group })
-      .getByRole("button", { name });
+      .getByRole("button", { name, exact: true });
 
   it("themes the page, and what the top layer holds, from the picker", async () => {
     const { page, errors } = await open("/", scheme);
@@ -370,16 +370,21 @@ describe.each(schemes)("the gallery in the $colorScheme scheme", (scheme) => {
     const smooth = await page.evaluate(() => CSS.supports("corner-shape: squircle"));
     const corner = (radius: number) => `${smooth ? radius * 1.5 : radius}px`;
 
-    expect(await computed(neutral, "height")).toBe("36px");
-    expect(await computed(neutral, "border-radius")).toBe(corner(12));
+    // The page starts with the package's own radius and density, which the picker marks.
+    expect(await picker(page, "Radius", "6").getAttribute("aria-pressed")).toBe("true");
+    expect(await picker(page, "Density", "Compact").getAttribute("aria-pressed")).toBe("true");
+    const height = await computed(neutral, "height");
+    const round = await computed(neutral, "border-radius");
 
     await picker(page, "Accent", "Violet").click();
     await picker(page, "Radius", "16").click();
-    await picker(page, "Density", "Compact").click();
-    // 36px times 0.875, on a whole pair of pixels.
-    await expect.poll(() => computed(neutral, "height")).toBe("32px");
-    // A control takes the radius.
+    await picker(page, "Density", "Regular").click();
+    // A medium control is 36px at a density of 1, and it takes the radius.
+    await expect.poll(() => computed(neutral, "height")).toBe("36px");
     expect(await computed(neutral, "border-radius")).toBe(corner(16));
+    // Both are other than the page started with.
+    expect([height, round]).not.toContain("36px");
+    expect([height, round]).not.toContain(corner(16));
     expect(await computed(accent, "background-color")).not.toBe(before);
 
     // The focus ring is the accent's: the second layer of the focused button's shadow.

@@ -112,7 +112,8 @@ const s = stylex.create({
   fields: {
     display: "flex",
     flexWrap: "wrap",
-    alignItems: "start",
+    // Triggers of three heights stand on one line, each label right over its own.
+    alignItems: "end",
     justifyContent: "center",
     gap: space.x4,
     inlineSize: "100%",
@@ -373,9 +374,9 @@ export const SelectPage = Html.component({
           heading: "In a themed region",
           caption:
             "The list is in the top layer and still inherits from where the view wrote it, so a theme on a region reaches it.",
-          code: "h.div.attrs(stylex.attrs(round, compact, violet)).children(Select(h, …))",
+          code: "h.div.attrs(stylex.attrs(round, roomy, violet)).children(Select(h, …))",
         },
-        h.div.attrs(stylex.attrs(region.round, region.compact, region.violet, s.fields)).children(
+        h.div.attrs(stylex.attrs(region.round, region.roomy, region.violet, s.fields)).children(
           Select(h, {
             key: "region",
             props: { ...held("region"), items: fruits, alignItemWithTrigger: false, sideOffset: 4 },

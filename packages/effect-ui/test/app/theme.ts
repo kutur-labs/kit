@@ -24,8 +24,8 @@ export const brand = stylex.createTheme(palette, {
 /** Rounder corners for one region, such as a marketing section. The brand around it stays. */
 export const soft = stylex.createTheme(corners, { radius: "1rem" });
 
-/** Smaller controls for a dense region, such as a table's toolbar. */
-export const compact = stylex.createTheme(scale, { density: "0.875" });
+/** Larger controls for a region with room to spare, such as a sign-up form. */
+export const roomy = stylex.createTheme(scale, { density: "1.125" });
 
 /** The scheme an app stores: the system's, or one the user chose. */
 export type Scheme = "system" | "light" | "dark";

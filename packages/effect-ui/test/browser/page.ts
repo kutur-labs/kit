@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { page as pageLook } from "../../src/looks.ts";
-import { color, palette } from "../../src/tokens.stylex.ts";
+import { color, corners, font, palette, scale } from "../../src/tokens.stylex.ts";
 
 // As the README's Setup has it: the two rules StyleX cannot express.
 import "@kutur-kit/effect-ui-stylex/reset.css";
@@ -48,6 +48,7 @@ const swatches = stylex.create({
   fg: { color: color.fg },
   fgMuted: { color: color.fgMuted },
   raised: { color: color.raised },
+  surface: { color: color.surface },
   ring: { color: color.ring },
   accent: { color: palette.accent },
   onAccent: { color: palette.onAccent },
@@ -84,6 +85,24 @@ export const rgba = (computed: string) => {
   const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data;
 
   return [r, g, b, a / 255] as const;
+};
+
+const weights = stylex.create({
+  quiet: { fontWeight: font.quiet },
+  text: { fontWeight: font.text },
+});
+
+/**
+ * A weight of the type scale as the browser computes it: `quiet` is a caption's and `text` a
+ * label's, both knobs of the theme.
+ */
+export const weightOf = (token: keyof typeof weights, within: Element = document.body): string => {
+  const swatch = within.appendChild(document.createElement("span"));
+  swatch.className = stylex.attrs(weights[token]).class ?? "";
+  const computed = getComputedStyle(swatch).fontWeight;
+  swatch.remove();
+
+  return computed;
 };
 
 /** Whether a computed color has no alpha, as `transparent` computes, under forced colors too. */
@@ -141,6 +160,60 @@ export const settle = Effect.promise(
 export const eventually = <Value>(read: () => Value, expected: Value) =>
   Effect.promise(() => expect.poll(read).toEqual(expected));
 
+const probe = stylex.create({
+  // The two knobs a control's geometry follows, on properties whose computed value is the knob's:
+  // the radius in pixels and the density as a number.
+  knobs: { display: "none", flexGrow: scale.density, borderRadius: corners.radius },
+});
+
+/**
+ * The theme's radius, in pixels, and its density, as the browser computes them under `within`,
+ * the page unless given. The tests derive every expected height and corner from these, so none
+ * states the package's defaults.
+ */
+export const knobsOf = (within: Element = document.body) => {
+  const probed = within.appendChild(document.createElement("span"));
+  probed.className = stylex.attrs(probe.knobs).class ?? "";
+  const { borderTopLeftRadius, flexGrow } = getComputedStyle(probed);
+  probed.remove();
+
+  return { radius: Number.parseFloat(borderTopLeftRadius), density: Number(flexGrow) };
+};
+
+/**
+ * The three sizes as `sizes` in looks.ts writes them: a control's height before the density, the
+ * line of its text, which is its icon's box, and its share of the theme's radius.
+ */
+export const sized = {
+  sm: { height: 28, line: 16, share: 0.75 },
+  md: { height: 36, line: 18, share: 1 },
+  lg: { height: 44, line: 20, share: 1.25 },
+} as const;
+
+/**
+ * A control's height under `within`: its size's times the density, on a whole pair of pixels, and
+ * 44px at least under a finger.
+ */
+export const heightOf = (size: keyof typeof sized, within?: Element) =>
+  Math.max(
+    Math.round((sized[size].height * knobsOf(within).density) / 2) * 2,
+    media.coarse ? 44 : 0,
+  );
+
+/**
+ * The height of what is drawn at a control's size and takes no press, such as an avatar or a
+ * tooltip's label, under `within`: a control's, without the finger's target.
+ */
+export const drawnOf = (size: keyof typeof sized, within?: Element) =>
+  Math.round((sized[size].height * knobsOf(within).density) / 2) * 2;
+
+/**
+ * A control's corner under `within`, as a circle's radius: its size's share of the theme's. A
+ * finger's target makes every size one height, so there each takes the largest size's share.
+ */
+export const radiusOf = (size: keyof typeof sized, within?: Element) =>
+  knobsOf(within).radius * Math.max(sized[size].share, media.coarse ? sized.lg.share : 0);
+
 /** Whether the browser draws `corner-shape`, so a corner is a superellipse at 3/2 of its radius. */
 export const smooth = CSS.supports("corner-shape: squircle");
 
@@ -148,8 +221,9 @@ export const smooth = CSS.supports("corner-shape: squircle");
 export const cornerOf = (radius: number) => `${smooth ? radius * 1.5 : radius}px`;
 
 /**
- * The focus ring an element shows, or `undefined`: `outside` is 2px of the page's color and 2px
- * of the ring's, as layers of its shadow, and `inside` is 2px of the ring's inside its box.
+ * The focus ring an element shows, or `undefined`: `outside` is 2px of the fill of the surface
+ * the element lies on and 2px of the ring's, as layers of its shadow, and `inside` is 2px of the
+ * ring's inside its box.
  * Forced colors drop shadows, so there it is a 2px outline in the ring's color. `ink` is the
  * ring's color: the accent, or the danger color of an invalid field.
  */
@@ -167,7 +241,7 @@ export const ringOf = (element: Element, ink: Token = "ring") => {
       : undefined;
   }
 
-  const gap = colorOf("bg", element.parentElement ?? document.body);
+  const gap = colorOf("surface", element.parentElement ?? document.body);
 
   if (boxShadow.startsWith(`${gap} 0px 0px 0px 2px, ${drawn} 0px 0px 0px 4px`)) return "outside";
 

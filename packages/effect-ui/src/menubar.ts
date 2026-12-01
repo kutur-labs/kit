@@ -9,7 +9,7 @@ import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
 
 import * as stylex from "@stylexjs/stylex";
 
-import { sizes } from "./looks.ts";
+import { edge, sizes } from "./looks.ts";
 import { color, layers, radius, shadow, space } from "./tokens.stylex.ts";
 
 // The component itself is @effect/ui-kit's. Draw each menu inside the root with `Menu`, its
@@ -20,10 +20,12 @@ export { Menubar } from "@effect/ui-kit/Menubar";
 export type MenubarParts = Component.Headless.Parts<typeof Menubar>;
 
 const s = stylex.create({
-  // A medium control's box around small ones: 36px tall with 4px around a 28px trigger. The edge
-  // is a field's hairline; forced colors drop it, so there an outline inside the box is.
+  // A medium control's box around small ones: 4px around each trigger, and a corner the
+  // triggers' own 4px out. The edge is a field's hairline; forced colors drop it, and
+  // `edge.forced`, before it, draws it there.
   root: {
     [layers.edge]: shadow.edge,
+    [layers.surface]: color.raised,
     boxSizing: "border-box",
     display: "flex",
     flexWrap: "wrap",
@@ -33,14 +35,10 @@ const s = stylex.create({
     paddingBlock: space.x1,
     paddingInline: space.x1,
     borderRadius: {
-      default: `calc(${radius.control} * 4 / 3)`,
-      "@supports (corner-shape: squircle)": `calc(${radius.controlSmooth} * 4 / 3)`,
+      default: radius.outset,
+      "@supports (corner-shape: squircle)": radius.outsetSmooth,
     },
     cornerShape: radius.curve,
-    outlineColor: "CanvasText",
-    outlineOffset: -1,
-    outlineStyle: { default: "none", "@media (forced-colors: active)": "solid" },
-    outlineWidth: 1,
     backgroundColor: color.raised,
     boxShadow: layers.edge,
   },
@@ -61,6 +59,7 @@ export const MenubarRoot = <Msg>(
     h.div.attrs(
       stylex.attrs(
         sizes.sm,
+        edge.forced,
         s.root,
         menubar.orientation === "vertical" && s.vertical,
         options.style,

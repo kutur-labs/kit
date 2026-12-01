@@ -8,7 +8,7 @@ import { Effect, Schema } from "effect";
 
 import { Button, buttonStyles } from "../src/button.ts";
 import { surface } from "../src/looks.ts";
-import { compact, soft } from "./app/theme.ts";
+import { roomy, soft } from "./app/theme.ts";
 import { Plan } from "./guide/card.ts";
 import { bodyClass, htmlClass } from "./guide/page.ts";
 import { Filters } from "./guide/region.ts";
@@ -92,7 +92,7 @@ describe("the guides' examples", () => {
       const card = one(all, ({ tag, text }) => tag === "h2" && text === "Pro").ancestors[0];
 
       expect(region.classes).toEqual(
-        expect.arrayContaining([...tokens(stylex.attrs(soft, compact))]),
+        expect.arrayContaining([...tokens(stylex.attrs(soft, roomy))]),
       );
       expect(card?.classes).toEqual(
         expect.arrayContaining([...tokens(stylex.attrs(surface.card))]),

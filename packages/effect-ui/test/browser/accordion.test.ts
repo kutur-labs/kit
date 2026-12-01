@@ -18,6 +18,9 @@ import {
   systemColor,
   transitions,
   htmlElement,
+  heightOf,
+  sized,
+  weightOf,
 } from "./page.ts";
 
 const [shipping, returns, signing] = questions;
@@ -29,16 +32,11 @@ const panelOf = (root: Element, text: string) =>
     (panel) => panel.textContent === text,
   );
 
-// A size's height, and the line its label and chevron share.
-const measures = {
-  sm: { height: 28, line: 16 },
-  md: { height: 36, line: 18 },
-  lg: { height: 44, line: 20 },
-} as const;
-
 describe.each(["sm", "md", "lg"] as const)("at %s", (size) => {
-  const height = Math.max(measures[size].height, media.coarse ? 44 : 0);
-  const cap = (height - measures[size].line) / 2;
+  // A size's height at the page's density, and the cap it leaves around the line its label and
+  // chevron share.
+  const height = heightOf(size);
+  const cap = (height - sized[size].line) / 2;
 
   it.live(
     "a trigger is a control's height, its chevron in the end cap, its panel under the label",
@@ -58,10 +56,7 @@ describe.each(["sm", "md", "lg"] as const)("at %s", (size) => {
         );
 
         expect(button.height).toBe(height);
-        expect([chevron?.width, chevron?.height]).toEqual([
-          measures[size].line,
-          measures[size].line,
-        ]);
+        expect([chevron?.width, chevron?.height]).toEqual([sized[size].line, sized[size].line]);
         expect(button.right - (chevron?.right ?? 0)).toBe(cap);
         expect((chevron?.top ?? 0) - button.top).toBe(cap);
         // The answer starts where the question does.
@@ -69,6 +64,11 @@ describe.each(["sm", "md", "lg"] as const)("at %s", (size) => {
           label.getBoundingClientRect().left,
           0,
         );
+        // It is secondary text: quiet by its weight, as a caption is, where the question is not.
+        const answer = panelOf(root, shipping.answer)?.querySelector("p") ?? root;
+
+        expect(getComputedStyle(answer).fontWeight).toBe(weightOf("quiet"));
+        expect(getComputedStyle(trigger(shipping.title)).fontWeight).not.toBe(weightOf("quiet"));
       }),
   );
 });

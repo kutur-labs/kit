@@ -31,16 +31,6 @@ const s = stylex.create({
   narrow: { inlineSize: "100%", maxInlineSize: "20rem" },
   form: { display: "grid", gap: space.x5, inlineSize: "100%", maxInlineSize: "20rem" },
   end: { justifySelf: "end" },
-  columns: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(3, minmax(0, 1fr))",
-      "@media (max-width: 48rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x4,
-    alignItems: "start",
-    inlineSize: "100%",
-  },
   pair: {
     display: "grid",
     gridTemplateColumns: {
@@ -168,7 +158,9 @@ export const FieldPage = Html.component({
             "The root takes the size, and the label, the control and the caption follow: each is indented by that size's cap.",
           code: 'FieldRoot(h, field, { size: "lg" })',
         },
-        h.div.attrs(stylex.attrs(s.columns)).children(
+        // One under the other: a field's three lines differ with its size, so no row of them
+        // has one line every part stands on.
+        h.div.attrs(stylex.attrs(s.form)).children(
           sizes.map(({ size, label }) =>
             Field(h, {
               key: size,

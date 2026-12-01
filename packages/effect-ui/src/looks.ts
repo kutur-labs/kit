@@ -40,9 +40,10 @@ export const tones = stylex.create({
 export type Tone = keyof typeof tones;
 
 /**
- * The three sizes every control comes in: 28, 36 and 44px tall, times the theme's density. Each
- * sets `box`, which a control reads, on the control or on an element around several: a field's
- * root, a toolbar. A finger gets at least 44px whatever the size.
+ * The three sizes every control comes in: 28, 36 and 44px tall, times the theme's density, which
+ * draws them at 24, 32 and 38px unless a theme sets another. Each sets `box`, which a control
+ * reads, on the control or on an element around several: a field's root, a toolbar. A finger gets
+ * at least 44px whatever the size.
  */
 export const sizes = stylex.create({
   sm: {
@@ -103,9 +104,25 @@ export const corner = stylex.create({
   },
 });
 
+/**
+ * The edge forced colors draw where a shadow draws it elsewhere: an outline of one pixel inside
+ * the box, so the box keeps its size. For a surface or a mark that takes no focus; a focusable
+ * element's look turns the same outline into its ring. A whole pixel and not `device.hair`: a
+ * forced palette is for an eye that needs the edge.
+ */
+const forcedEdge = {
+  outlineColor: "CanvasText",
+  outlineOffset: -1,
+  outlineStyle: { default: "none", "@media (forced-colors: active)": "solid" },
+  outlineWidth: 1,
+} as const;
+
+export const edge = stylex.create({ forced: forcedEdge });
+
 export const focus = stylex.create({
   // On every focusable element, before the look that sets its edge. The ring is the first layer
-  // of the element's shadow, 2px off its box, and follows its corner. `layers.ring` alone holds
+  // of the element's shadow: 2px of the fill behind the element (`layers.surface`), then 2px of
+  // the ring's color, so it follows the corner 4px out. `layers.ring` alone holds
   // ':focus-visible': StyleX 0.19 ranks it below ':hover', so a ring on a property a hover also
   // sets would not show. Forced colors drop shadows, so there the outline, which is transparent
   // elsewhere, is the ring.
@@ -118,7 +135,10 @@ export const focus = stylex.create({
     outlineWidth: 2,
     boxShadow: `${layers.ring}, ${layers.edge}`,
   },
-  // After `ring`, inside the box: for an element a scrolling popup would clip.
+  // After `ring`, inside the box: for an element with no room of its own outside it. That is
+  // one a scroller clips (an item of a list, a scroll area's viewport) and one that lies in
+  // another control's box (a segment in its well, a button in a field's cap, a chip in a frame),
+  // where a ring outside would lie over its neighbour or over the control's own edge.
   inside: {
     [layers.ring]: { default: shadow.none, ":focus-visible": shadow.ringInside },
     outlineOffset: -2,
@@ -380,11 +400,15 @@ export const field = stylex.create({
   error: { color: palette.danger },
 });
 
+// Each surface names its fill in `layers.surface` as it paints it, so the focus ring of what it
+// holds leaves a gap of that fill and not of the page's. An app's own surface does the same:
+// `{ [layers.surface]: color.bgSubtle, backgroundColor: color.bgSubtle }`.
 export const surface = stylex.create({
   // A floating panel beside its anchor. It may open over any part of the page, so it sets its
   // own colors and type. The shadow's hairline is its edge; forced colors drop shadows, so there
   // an outline inside the box is.
   raised: {
+    [layers.surface]: color.raised,
     boxSizing: "border-box",
     borderStyle: "none",
     borderRadius: {
@@ -392,10 +416,7 @@ export const surface = stylex.create({
       "@supports (corner-shape: squircle)": radius.popupSmooth,
     },
     cornerShape: radius.curve,
-    outlineColor: "CanvasText",
-    outlineOffset: -1,
-    outlineStyle: { default: "none", "@media (forced-colors: active)": "solid" },
-    outlineWidth: 1,
+    ...forcedEdge,
     backgroundColor: color.raised,
     boxShadow: shadow.popup,
     color: color.fg,
@@ -413,14 +434,12 @@ export const surface = stylex.create({
   },
   // A panel in the page's flow: a card. It sets no type, so it reads as the page does.
   card: {
+    [layers.surface]: color.raised,
     boxSizing: "border-box",
     borderStyle: "none",
     borderRadius: { default: radius.card, "@supports (corner-shape: squircle)": radius.cardSmooth },
     cornerShape: radius.curve,
-    outlineColor: "CanvasText",
-    outlineOffset: -1,
-    outlineStyle: { default: "none", "@media (forced-colors: active)": "solid" },
-    outlineWidth: 1,
+    ...forcedEdge,
     backgroundColor: color.raised,
     boxShadow: shadow.card,
   },
@@ -811,6 +830,11 @@ export const page = stylex.create({
   dark: { colorScheme: "dark" },
 });
 
+// How far a modal's corner button stands from the popup's top and from its end: the popup's
+// padding, and half of what the title's line has over the button's height, which is less than
+// nothing for a button taller than that line.
+const cornerInset = `calc(${space.x6} + (${font.lineXl} - ${size.height}) / 2)`;
+
 /**
  * The parts of a panel over a scrim, which Dialog, AlertDialog and Drawer share. The popup takes
  * `surface.raised` and `surface.modal` before `modal.popup`.
@@ -842,17 +866,23 @@ export const modal = stylex.create({
   },
   // The title over the description.
   header: { display: "grid", gap: space.x1 },
-  // After `header`: clear of the corner button.
-  // oxlint-disable-next-line kit/effect-ui-look-level -- a header's function excludes paddingInline from its `style`
-  clear: { paddingInlineEnd: space.x8 },
-  // A close button in the popup's top corner at its end. The cross centres on the title's first
-  // line, and its end edge meets the popup's padding: the button's own box hangs its cap into it.
+  // After `header`: clear of the corner button, which reaches half its height and half the
+  // title's line into the header. The header's own size is the button's at least, so its height
+  // stands for the button's.
+  clear: {
+    // oxlint-disable-next-line kit/effect-ui-look-level -- a header's function excludes paddingInline from its `style`
+    paddingInlineEnd: `calc((${size.height} + ${font.lineXl}) / 2 + ${space.x1})`,
+  },
+  // A close button in the popup's top corner at its end. Its middle lies on the middle of the
+  // title's first line, and as far from the popup's end as from its top, so the cross is
+  // concentric with the corner. A taller button, as a finger's target makes it, grows around
+  // that point.
   corner: {
     position: "absolute",
     // oxlint-disable-next-line kit/effect-ui-look-level -- the functions that draw a corner button take no `style`
-    insetBlockStart: space.x6,
+    insetBlockStart: cornerInset,
     // oxlint-disable-next-line kit/effect-ui-look-level -- the functions that draw a corner button take no `style`
-    insetInlineEnd: `calc(${space.x6} - ${size.cap})`,
+    insetInlineEnd: cornerInset,
   },
   // The actions, the main one last; they wrap under each other where they do not fit.
   footer: { display: "flex", flexWrap: "wrap-reverse", justifyContent: "flex-end", gap: space.x2 },
@@ -1005,7 +1035,7 @@ export const disclosure = stylex.create({
     scale: null,
   },
   // The panel, under its trigger, its text where the trigger's label starts: a cap and a gap in,
-  // on the trigger's line. @effect/ui-kit measures its content, writes the height as a custom
+  // on the trigger's line, and quiet by its weight and its color, as a caption is. @effect/ui-kit measures its content, writes the height as a custom
   // property, in pixels while it moves and `auto` otherwise, and waits for this transition before
   // it removes the panel. The height's is movement and snaps under reduced motion; the fade stays.
   // It clips its content along its height alone, so a long word that widened text spacing pushes
@@ -1025,6 +1055,7 @@ export const disclosure = stylex.create({
     paddingInline: size.pad,
     color: color.fgMuted,
     fontSize: box.font,
+    fontWeight: font.quiet,
     lineHeight: box.line,
     opacity: { default: null, ":is([data-starting-style])": 0 },
     transitionDuration: {
@@ -1120,10 +1151,7 @@ export const bar = stylex.create({
     blockSize: "0.375rem",
     overflow: "hidden",
     borderRadius: radius.full,
-    outlineColor: "CanvasText",
-    outlineOffset: -1,
-    outlineStyle: { default: "none", "@media (forced-colors: active)": "solid" },
-    outlineWidth: 1,
+    ...forcedEdge,
     backgroundColor: color.bgHover,
   },
   // The fill, in the tone. @effect/ui-kit writes its width as the value's share of the range; it

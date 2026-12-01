@@ -7,7 +7,17 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { EditorBar } from "../app/editor-bar.ts";
-import { colorOf, container, eventually, isClear, media, settle } from "./page.ts";
+import {
+  colorOf,
+  container,
+  eventually,
+  isClear,
+  media,
+  settle,
+  heightOf,
+  radiusOf,
+  cornerOf,
+} from "./page.ts";
 
 const trigger = (name: string) => page.getByRole("menuitem", { name, exact: true });
 
@@ -31,10 +41,21 @@ it.live("is a medium control tall, its triggers small, quiet and concentric with
     const box = bar.getBoundingClientRect();
     const inner = file.getBoundingClientRect();
 
-    expect(box.height).toBe(media.coarse ? 52 : 36);
-    expect(inner.height).toBe(media.coarse ? 44 : 28);
+    // 4px around a small control: a medium control's height under a mouse.
+    expect(inner.height).toBe(heightOf("sm"));
+    expect(box.height).toBe(heightOf("sm") + 8);
+
+    if (!media.coarse) expect(box.height).toBe(heightOf("md"));
+
     expect(inner.top - box.top).toBe(4);
     expect(inner.left - box.left).toBe(4);
+    // The bar's corner is its triggers' 4px out, and square where theirs is.
+    const small = radiusOf("sm", bar);
+
+    expect(getComputedStyle(file).borderTopLeftRadius).toBe(cornerOf(small));
+    expect(getComputedStyle(bar).borderTopLeftRadius).toBe(
+      cornerOf(Math.min(small + 4, small * 2)),
+    );
     expect(isClear(getComputedStyle(file).backgroundColor)).toBe(true);
     expect(getComputedStyle(bar).borderTopWidth).toBe("0px");
     expect(getComputedStyle(bar).boxShadow === "none").toBe(media.forcedColors);

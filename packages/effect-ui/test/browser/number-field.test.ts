@@ -8,7 +8,15 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Seats } from "../app/seats.ts";
-import { colorOf, container, eventually, focusByKeyboard, media, ringOf } from "./page.ts";
+import {
+  colorOf,
+  container,
+  eventually,
+  focusByKeyboard,
+  media,
+  ringOf,
+  heightOf,
+} from "./page.ts";
 
 type Props = typeof Seats.props.Type;
 
@@ -131,7 +139,7 @@ it.live(
       const plus = increase.element().getBoundingClientRect();
       const minusMark = decrease.element().querySelector("svg")?.getBoundingClientRect();
       const plusMark = increase.element().querySelector("svg")?.getBoundingClientRect();
-      const height = media.coarse ? 44 : 36;
+      const height = heightOf("md");
       const cap = (height - 18) / 2;
 
       expect(field.height).toBe(height);

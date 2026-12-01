@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { People } from "../app/people.ts";
-import { container, eventually, media } from "./page.ts";
+import { container, eventually, media, drawnOf } from "./page.ts";
 
 const mounted = Effect.gen(function* () {
   const root = yield* container();
@@ -63,7 +63,7 @@ it.live("is as tall as a control of each size, and draws its edge with a shadow"
     const heights = avatarsIn(root, "sizes").map((avatar) => avatar.getBoundingClientRect().height);
 
     // Under a finger too: an avatar takes no press, so it keeps its size.
-    expect(heights).toEqual([28, 36, 44]);
+    expect(heights).toEqual((["sm", "md", "lg"] as const).map((size) => drawnOf(size)));
 
     const [grace] = avatarsIn(root, "named").slice(1);
     const computed = getComputedStyle(grace ?? root);
@@ -82,8 +82,8 @@ it.live("overlaps a stacked avatar and cuts the one before it, so no ring hides 
     const a = first?.getBoundingClientRect();
     const b = second?.getBoundingClientRect();
 
-    // A quarter of a 36px avatar.
-    expect((a?.right ?? 0) - (b?.left ?? 0)).toBe(9);
+    // A quarter of the avatar.
+    expect((a?.right ?? 0) - (b?.left ?? 0)).toBe(drawnOf("md") / 4);
     expect(getComputedStyle(first ?? root).maskImage).toContain("radial-gradient");
     expect(getComputedStyle(last ?? root).maskImage).toBe("none");
   }),

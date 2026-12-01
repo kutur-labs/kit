@@ -95,6 +95,8 @@ export const Preferences = Html.component({
     size: Schema.optional(Schema.Literals(sizes)),
     /** Whether the terms are accepted and the switch on as the page starts. */
     checked: Schema.optional(Schema.Boolean),
+    /** Whether Bold is pressed as the page starts. It is unless this is `false`. */
+    bold: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({
     terms: Schema.Boolean,
@@ -113,7 +115,7 @@ export const Preferences = Html.component({
     topics: ["security"],
     plan: $.props.invalid === true ? null : "free",
     notify: $.props.checked ?? false,
-    bold: true,
+    bold: $.props.bold ?? true,
     align: ["left"],
     volume: 40,
     price: [20, 60],

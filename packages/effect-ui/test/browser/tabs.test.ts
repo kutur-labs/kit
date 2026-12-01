@@ -22,6 +22,8 @@ import {
   systemColor,
   transitions,
   htmlElement,
+  heightOf,
+  radiusOf,
 } from "./page.ts";
 
 const tab = (name: string) => htmlElement(page.getByRole("tab", { name }));
@@ -31,10 +33,6 @@ const listOf = (root: Element) => root.querySelector<HTMLElement>("[role=tablist
 const indicatorOf = (root: Element) => root.querySelector<HTMLElement>("[role=presentation]");
 
 const besideOf = (root: Element) => root.querySelector<HTMLElement>("[data-beside]") ?? root;
-
-const heights = { sm: 28, md: 36, lg: 44 } as const;
-
-const radii = { sm: 9, md: 12, lg: 15 } as const;
 
 // The indicator shows once @effect/ui-kit has measured the active tab, in the browser.
 const measured = (root: Element) =>
@@ -46,8 +44,51 @@ const box = (element: Element) => {
   return [left, top, width, height].map(Math.round);
 };
 
+// Which ends of a list its mask fades: a stop with no alpha at the mask's start, at its end.
+const fadedEnds = (list: Element) => {
+  const stops = getComputedStyle(list).maskImage.match(/rgba?\([^)]*\)/g) ?? [];
+  const clear = (stop: string | undefined) => stop !== undefined && isClear(stop);
+
+  return { start: clear(stops[0]), end: clear(stops.at(-1)) };
+};
+
+it.live("fades the tabs out at an end of a scrolled list that more of them lie past", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+    root.style.inlineSize = "60rem";
+
+    yield* BrowserHost.mountEffect(Sections, { value: "overview" }, root);
+
+    const list = listOf(root);
+
+    // A list that fits has no mask.
+    expect(list.scrollWidth).toBe(list.clientWidth);
+    expect(getComputedStyle(list).maskImage).toBe("none");
+
+    root.style.inlineSize = "12rem";
+    yield* settle;
+    expect(list.scrollWidth).toBeGreaterThan(list.clientWidth);
+
+    // The scroll position drives the mask where the browser has scroll timelines. Elsewhere,
+    // and under reduced motion, the list cuts its tabs.
+    if (!CSS.supports("animation-timeline: scroll()") || media.reducedMotion) {
+      expect(getComputedStyle(list).maskImage).toBe("none");
+
+      return;
+    }
+
+    yield* eventually(() => fadedEnds(list), { start: false, end: true });
+    list.scrollLeft = (list.scrollWidth - list.clientWidth) / 2;
+    yield* eventually(() => fadedEnds(list), { start: true, end: true });
+    list.scrollLeft = list.scrollWidth;
+    yield* eventually(() => fadedEnds(list), { start: true, end: false });
+    // The well's hairline is a shadow outside its box: the mask does not clip it.
+    expect(getComputedStyle(list).maskClip).toBe("no-clip");
+  }),
+);
+
 describe.each(["sm", "md", "lg"] as const)("at %s", (size) => {
-  const height = Math.max(heights[size], media.coarse ? 44 : 0);
+  const height = heightOf(size);
 
   it.live("a segmented list is as tall as a Button beside it, its tabs inside its padding", () =>
     Effect.gen(function* () {
@@ -68,9 +109,9 @@ describe.each(["sm", "md", "lg"] as const)("at %s", (size) => {
       expect(overview.height).toBe(height - 2 * inset);
       expect([overview.top - list.top, overview.left - list.left]).toEqual([inset, inset]);
       // The tab's corner is the list's less its inset: the two are concentric.
-      expect(getComputedStyle(listOf(root)).borderTopLeftRadius).toBe(cornerOf(radii[size]));
+      expect(getComputedStyle(listOf(root)).borderTopLeftRadius).toBe(cornerOf(radiusOf(size)));
       expect(getComputedStyle(tab("Overview")).borderTopLeftRadius).toBe(
-        cornerOf(radii[size] - inset),
+        cornerOf(Math.max(0, radiusOf(size) - inset)),
       );
     }),
   );

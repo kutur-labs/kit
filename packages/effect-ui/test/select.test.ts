@@ -5,9 +5,9 @@ import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
 
-import { control, motion } from "../src/looks.ts";
+import { control, field, motion, sizes } from "../src/looks.ts";
 import { Region } from "./app/region.ts";
-import { elements, tokens, withAttribute, withText, type Rendered } from "./html.ts";
+import { elements, has, tokens, withAttribute, withText, type Rendered } from "./html.ts";
 
 type Props = typeof Region.props.Type;
 
@@ -99,8 +99,10 @@ describe("Select", () => {
       const chevron = (all: ReadonlyArray<Rendered>) =>
         withAttribute(inside(all, trigger(all)), "aria-hidden", "true");
 
-      expect(trigger(showing).classes).not.toEqual(trigger(resting).classes);
-      expect(chevron(showing).classes).not.toEqual(chevron(resting).classes);
+      expect(has(trigger(showing), field.held)).toBe(true);
+      expect(has(trigger(resting), field.held)).toBe(false);
+      expect(has(chevron(showing), motion.turned)).toBe(true);
+      expect(has(chevron(resting), motion.turned)).toBe(false);
       // The list's own elements are in the page while it is closed, and the popover is not shown.
       expect(trigger(resting).attributes.get("aria-expanded")).toBe("false");
     }),
@@ -119,7 +121,8 @@ describe("Select", () => {
       expect(trigger(disabled).classes).toEqual(
         expect.arrayContaining([...tokens(stylex.attrs(control.disabled))]),
       );
-      expect(trigger(small).classes).not.toEqual(trigger(chosen).classes);
+      expect(has(trigger(small), sizes.sm)).toBe(true);
+      expect(has(trigger(chosen), sizes.sm)).toBe(false);
     }),
   );
 

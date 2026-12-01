@@ -6,9 +6,9 @@ import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
 
 import { buttonStyles } from "../src/button.ts";
-import { motion } from "../src/looks.ts";
+import { modalWidths, motion } from "../src/looks.ts";
 import { Project } from "./app/project.ts";
-import { elements, tokens, withAttribute, withText, type Rendered } from "./html.ts";
+import { elements, has, tokens, withAttribute, withText, type Rendered } from "./html.ts";
 
 type Props = typeof Project.props.Type;
 
@@ -96,7 +96,9 @@ describe("Dialog", () => {
       const small = yield* page({ open: true, width: "sm", closeLabel: "Dismiss" });
       const bare = yield* page({ open: true, closeLabel: null });
 
-      expect(popupOf(small)?.classes).not.toEqual(popupOf(medium)?.classes);
+      expect(has(popupOf(small), modalWidths.sm)).toBe(true);
+      expect(has(popupOf(medium), modalWidths.sm)).toBe(false);
+      expect(has(popupOf(medium), modalWidths.md)).toBe(true);
       expect(withAttribute(small, "aria-label", "Dismiss").tag).toBe("button");
       expect(bare.some((element) => element.attributes.has("aria-label"))).toBe(false);
     }),

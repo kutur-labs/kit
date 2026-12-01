@@ -7,7 +7,16 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Share } from "../app/share.ts";
-import { colorOf, container, cornerOf, eventually, fillOf, media, transitions } from "./page.ts";
+import {
+  colorOf,
+  container,
+  cornerOf,
+  eventually,
+  fillOf,
+  media,
+  transitions,
+  knobsOf,
+} from "./page.ts";
 
 const title = page.getByRole("heading", { name: "Share the draft" });
 
@@ -60,7 +69,8 @@ it.live("draws the popup on the raised surface, with every popup's corner and no
     expect(color).toBe(colorOf("fg"));
     expect(borderTopWidth).toBe("0px");
     expect(boxShadow === "none").toBe(media.forcedColors);
-    expect(borderTopLeftRadius).toBe(cornerOf(12));
+    // A popup's corner is the theme's radius, up to 20px.
+    expect(borderTopLeftRadius).toBe(cornerOf(Math.min(knobsOf().radius, 20)));
     expect(paddingTop).toBe("16px");
     expect(panel.getBoundingClientRect().width).toBeLessThanOrEqual(320);
   }),

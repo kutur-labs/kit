@@ -16,6 +16,7 @@ import {
   ringOf,
   settle,
   transitions,
+  heightOf,
 } from "./page.ts";
 
 type Props = typeof Preferences.props.Type;
@@ -39,8 +40,8 @@ const indicatorOf = (box: Element) => {
   return found;
 };
 
-// A row is a control tall: 36px, and 44px under a finger, with the line of 18px in its middle.
-const height = media.coarse ? 44 : 36;
+// A row is a control tall, and 44px at least under a finger, with the line of 18px in its middle.
+const height = heightOf("md");
 
 const cap = (height - 18) / 2;
 

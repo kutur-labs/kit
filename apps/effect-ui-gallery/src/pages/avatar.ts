@@ -157,7 +157,7 @@ export const AvatarPage = Html.component({
           id: "sizes",
           heading: "Sizes",
           caption:
-            "28, 36 and 44 pixels, the heights of the controls, so an avatar lines up with the buttons in its row. Its initials take the controls' text size. Under a finger it keeps its size: it takes no press.",
+            "The heights of the controls, so an avatar lines up with the buttons in its row. Its initials take the controls' text size. Under a finger it keeps its size: it takes no press.",
           code: 'AvatarContent(h, avatar, { size: "lg", label, fallback })',
         },
         h.div

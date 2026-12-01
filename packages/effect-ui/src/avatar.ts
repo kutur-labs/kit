@@ -10,7 +10,7 @@ import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
 
 import * as stylex from "@stylexjs/stylex";
 
-import { sizes } from "./looks.ts";
+import { edge, sizes } from "./looks.ts";
 import { box, color, font, radius, shadow, size, space } from "./tokens.stylex.ts";
 
 export { Avatar } from "@effect/ui-kit/Avatar";
@@ -23,8 +23,8 @@ const overlap = `calc(${size.drawn} / 4)`;
 
 const s = stylex.create({
   // A circle that clips its picture. Its edge is a field's: a hairline of shadow, which keeps a
-  // pale picture apart from the page, with a drop and a glow. Forced colors drop shadows, so
-  // there an outline inside the box is the edge.
+  // pale picture apart from the page, with a drop and a glow. Forced colors drop shadows:
+  // `edge.forced`, before it, draws the edge there.
   root: {
     boxSizing: "border-box",
     position: "relative",
@@ -36,10 +36,6 @@ const s = stylex.create({
     blockSize: size.drawn,
     overflow: "hidden",
     borderRadius: radius.full,
-    outlineColor: "CanvasText",
-    outlineOffset: -1,
-    outlineStyle: { default: "none", "@media (forced-colors: active)": "solid" },
-    outlineWidth: 1,
     backgroundColor: color.bgHover,
     boxShadow: shadow.edge,
     color: color.fg,
@@ -92,6 +88,7 @@ export const AvatarRoot = <Msg>(
   avatar.root(
     h.span.attrs(
       stylex.attrs(
+        edge.forced,
         s.root,
         options.size !== undefined && sizes[options.size],
         options.stacked === true && s.stacked,

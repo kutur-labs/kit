@@ -56,7 +56,8 @@ const s = stylex.create({
       "@media (max-width: 48rem)": "minmax(0, 1fr)",
     },
     gap: space.x4,
-    alignItems: "start",
+    // Controls of three heights stand on one line, each label right over its own.
+    alignItems: "end",
     inlineSize: "100%",
     maxInlineSize: "36rem",
   },

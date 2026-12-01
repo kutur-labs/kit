@@ -7,7 +7,19 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import { Project } from "../app/project.ts";
-import { colorOf, container, eventually, fillOf, isClear, media, transitions } from "./page.ts";
+import {
+  colorOf,
+  container,
+  eventually,
+  fillOf,
+  focusByKeyboard,
+  htmlElement,
+  isClear,
+  media,
+  rgba,
+  ringOf,
+  transitions,
+} from "./page.ts";
 
 const title = page.getByRole("heading", { name: "Delete the project?" });
 
@@ -94,6 +106,28 @@ it.live("raises the popup over a scrim, in the page's colors and no wider than i
   }),
 );
 
+it.live("leaves the popup's own fill between a focused button in it and its ring", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Project, { open: false }, root);
+    yield* open(root);
+
+    const cancel = htmlElement(page.getByRole("button", { name: "Cancel" }));
+
+    yield* focusByKeyboard(cancel);
+    expect(ringOf(cancel)).toBe("outside");
+
+    // The ring's first layer, 2px in the color of the gap. Forced colors drop the shadow.
+    if (!media.forcedColors) {
+      const [, gap = ""] =
+        /^(.+?) 0px 0px 0px 2px, /.exec(getComputedStyle(cancel).boxShadow) ?? [];
+
+      expect(rgba(gap)).toEqual(rgba(getComputedStyle(popupOf(root) ?? root).backgroundColor));
+    }
+  }),
+);
+
 it.live("draws the corner button quiet, in the popup's top corner at its end", () =>
   Effect.gen(function* () {
     for (const dir of ["ltr", "rtl"] as const) {
@@ -106,20 +140,30 @@ it.live("draws the corner button quiet, in the popup's top corner at its end", (
       const cancel = page.getByRole("button", { name: "Cancel" }).element();
       const box = corner.getBoundingClientRect();
       const around = (popupOf(root) ?? root).getBoundingClientRect();
-      // From the popup's end edge to the button's, on the side the direction puts the end.
-      const fromEnd = dir === "ltr" ? around.right - box.right : box.left - around.left;
-
+      const heading = title.element();
+      const named = heading.getBoundingClientRect();
       const cross = corner.querySelector("svg")?.getBoundingClientRect();
+      // From the popup's end edge, on the side the direction puts the end.
+      const fromEnd = (x: number) => (dir === "ltr" ? around.right - x : x - around.left);
+      const middle = box.top + box.height / 2 - around.top;
 
-      const crossFromEnd =
-        dir === "ltr" ? around.right - (cross?.right ?? 0) : (cross?.left ?? 0) - around.left;
-
-      // The button's top is the popup's padding, and so is its cross's end edge: the button
-      // hangs its cap into the padding. Under a finger the button is taller, and still inside.
-      expect(box.top - around.top, dir).toBe(24);
-      expect(crossFromEnd, dir).toBe(24);
-      expect(fromEnd, dir).toBeGreaterThan(0);
-      expect(fromEnd, dir).toBeLessThan(24);
+      // The button's middle lies on the middle of the title's first line, whatever its height:
+      // a finger's target grows around that point.
+      expect(middle, dir).toBe(
+        named.top + Number.parseFloat(getComputedStyle(heading).lineHeight) / 2 - around.top,
+      );
+      // It is as far from the popup's end as from its top, so the cross, in the button's middle,
+      // is concentric with the corner.
+      expect(fromEnd(box.left + box.width / 2), dir).toBe(middle);
+      expect(fromEnd(((cross?.left ?? 0) + (cross?.right ?? 0)) / 2), dir).toBe(middle);
+      // The whole button is inside the popup, and the title stops before it.
+      expect(
+        Math.min(box.top - around.top, fromEnd(dir === "ltr" ? box.right : box.left)),
+        dir,
+      ).toBeGreaterThan(0);
+      expect(fromEnd(dir === "ltr" ? named.right : named.left), dir).toBeGreaterThan(
+        fromEnd(dir === "ltr" ? box.left : box.right),
+      );
       // Quiet, with no fill, beside the dialog's other close button, which has the Button's.
       expect(isClear(getComputedStyle(corner).backgroundColor), dir).toBe(true);
       expect(isClear(getComputedStyle(cancel).backgroundColor), dir).toBe(false);

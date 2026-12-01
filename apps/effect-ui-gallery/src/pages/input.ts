@@ -38,7 +38,8 @@ const s = stylex.create({
       "@media (max-width: 48rem)": "minmax(0, 1fr)",
     },
     gap: space.x4,
-    alignItems: "start",
+    // Controls of three heights stand on one line, each label right over its own.
+    alignItems: "end",
     inlineSize: "100%",
   },
   // A field and the button beside it, which stays where it is as the clear button comes and goes.
@@ -144,7 +145,7 @@ export const InputPage = Html.component({
           id: "sizes",
           heading: "Sizes",
           caption:
-            "28, 36 and 44 pixels tall, times the theme's density, with a line of 16, 18 and 20. The cap follows: 6, 9 and 12. Under a finger every size is at least 44 tall and its text at least 16px.",
+            "24, 32 and 38 pixels tall at the package's density, with a line of 16, 18 and 20. The cap follows: half of what the height leaves around the line. Under a finger every size is at least 44 tall and its text at least 16px.",
           code: 'Input(h, { size: "lg", props, leading: At(h) })',
         },
         h.div.attrs(stylex.attrs(s.columns)).children(

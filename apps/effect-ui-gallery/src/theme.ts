@@ -17,7 +17,7 @@ export const Corner = Schema.Literals(["none", "small", "medium", "large", "full
 
 export type Corner = typeof Corner.Type;
 
-export const Density = Schema.Literals(["compact", "default", "roomy"]);
+export const Density = Schema.Literals(["compact", "regular", "roomy"]);
 
 export type Density = typeof Density.Type;
 
@@ -34,8 +34,8 @@ export type Theme = typeof Theme.Type;
 export const initial: Theme = {
   scheme: "system",
   accent: "blue",
-  corner: "medium",
-  density: "default",
+  corner: "small",
+  density: "compact",
 };
 
 // Each accent is the color of a fill under its `on` color and of a label on the page, so every
@@ -81,14 +81,14 @@ const roseTheme = stylex.createTheme(palette, {
 
 const square = stylex.createTheme(corners, { radius: "0rem" });
 
-const small = stylex.createTheme(corners, { radius: "0.375rem" });
+const medium = stylex.createTheme(corners, { radius: "0.75rem" });
 
 const large = stylex.createTheme(corners, { radius: "1rem" });
 
 // Every control a pill. A popup, a card and a modal surface stop at their own limits.
 const pill = stylex.createTheme(corners, { radius: "9999px" });
 
-const compact = stylex.createTheme(scale, { density: "0.875" });
+const regular = stylex.createTheme(scale, { density: "1" });
 
 const roomy = stylex.createTheme(scale, { density: "1.125" });
 
@@ -110,16 +110,13 @@ const accents = {
 
 const radii = {
   none: square,
-  small,
-  medium: null,
+  small: null,
+  medium,
   large,
   full: pill,
 } satisfies Record<Corner, typeof pill | null>;
 
-const densities = { compact, default: null, roomy } satisfies Record<
-  Density,
-  typeof compact | null
->;
+const densities = { compact: null, regular, roomy } satisfies Record<Density, typeof roomy | null>;
 
 /**
  * The class of `<html>`, for `HtmlHead.htmlClass`: the page's colors and type, the scheme and the
@@ -148,5 +145,5 @@ export const swatches = stylex.create({
   rose: { backgroundColor: rose },
 });
 
-/** Themes for one region of a page: rounder corners, smaller controls, another brand. */
-export const region = { round: large, compact, violet: violetTheme };
+/** Themes for one region of a page: rounder corners, larger controls, another brand. */
+export const region = { round: large, roomy, violet: violetTheme };

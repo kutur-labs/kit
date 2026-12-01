@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Trip } from "../app/trip.ts";
-import { colorOf, container, focusByKeyboard, media, ringOf } from "./page.ts";
+import { colorOf, container, focusByKeyboard, media, ringOf, heightOf } from "./page.ts";
 
 type Props = typeof Trip.props.Type;
 
@@ -67,6 +67,6 @@ it.live("draws the date in the text color, a muted placeholder, as tall as an in
       expect(getComputedStyle(back.element(), "::placeholder").color).toBe(colorOf("fgMuted"));
     }
 
-    expect(back.element().getBoundingClientRect().height).toBe(media.coarse ? 44 : 36);
+    expect(back.element().getBoundingClientRect().height).toBe(heightOf("md"));
   }),
 );

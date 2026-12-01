@@ -1,6 +1,6 @@
 # @kutur-kit/effect-ui
 
-[@effect/ui-kit](https://github.com/Effect-TS/ui)'s components, drawn with [StyleX](https://stylexjs.com). A drawn component is an ordinary Effect UI view function: it creates the element, applies @effect/ui-kit's part to it and sets its class with one `stylex.attrs` call. Every pressable control takes the same `variant`, `tone` and `size`, and a `style` of yours that is applied last. The tokens are StyleX variables that an app themes with `stylex.createTheme`, for the page or for one region. Colors follow `color-scheme`. Controls are 36px tall with a 24px pointer target under a mouse, and 44px for both under a finger.
+[@effect/ui-kit](https://github.com/Effect-TS/ui)'s components, drawn with [StyleX](https://stylexjs.com). A drawn component is an ordinary Effect UI view function: it creates the element, applies @effect/ui-kit's part to it and sets its class with one `stylex.attrs` call. Every pressable control takes the same `variant`, `tone` and `size`, and a `style` of yours that is applied last. The tokens are StyleX variables that an app themes with `stylex.createTheme`, for the page or for one region. Colors follow `color-scheme`. A medium control is 32px tall under a mouse and at least 44px under a finger, and the smallest pointer target is 24px.
 
 The package draws the 42 components of @effect/ui-kit, and `ContextMenu` with `Menu`'s functions. The [documentation](https://kit.kuturlabs.com/docs/effect-ui) has an example of each.
 
@@ -73,8 +73,8 @@ export const brand = stylex.createTheme(palette, {
 /** Rounder corners for one region, such as a marketing section. The brand around it stays. */
 export const soft = stylex.createTheme(corners, { radius: "1rem" });
 
-/** Smaller controls for a dense region, such as a table's toolbar. */
-export const compact = stylex.createTheme(scale, { density: "0.875" });
+/** Larger controls for a region with room to spare, such as a sign-up form. */
+export const roomy = stylex.createTheme(scale, { density: "1.125" });
 
 /** The scheme an app stores: the system's, or one the user chose. */
 export type Scheme = "system" | "light" | "dark";
@@ -244,7 +244,7 @@ The types of the `style` option, for a drawn function of your own, are in `@kutu
 | --------- | -------------------------------------- | ----------------------------------------------- |
 | `variant` | `solid`, `outline`, `soft`, `ghost`    | `outline`                                       |
 | `tone`    | `neutral`, `accent`, `danger`          | `neutral`                                       |
-| `size`    | `sm`, `md`, `lg`: 28, 36 and 44px tall | The size around the control, and `md` on a page |
+| `size`    | `sm`, `md`, `lg`: 24, 32 and 38px tall | The size around the control, and `md` on a page |
 
 A size is a set of custom properties, `box`, which a control reads. `size` sets it on the control. `stylex.attrs(sizes.sm)` sets it on any element, such as a toolbar, for every control inside without a size of its own, and `FieldRoot` takes `size` for its label, its control and its caption.
 
@@ -277,10 +277,10 @@ export const Upgrade = <Msg>(h: Html.H<Msg>, pressed: Msg) =>
 The measures are derived, so every control agrees on them:
 
 - An icon's box is the line of the text beside it: 16, 18 and 20px for the three sizes. `Icon(h, ...paths)` draws a glyph of yours in it.
-- The padding at an end that holds an icon is the cap: half of what the control's height leaves around that line, 9px for a 36px control. The icon is then as far from the end as from the top and the bottom, and one icon alone makes a square. Say which ends hold one: `Button(h, { icon: "start" })`, `"end"`, `"both"` or `"only"`.
+- The padding at an end that holds an icon is the cap: half of what the control's height leaves around that line, 7px for a 32px control. The icon is then as far from the end as from the top and the bottom, and one icon alone makes a square. Say which ends hold one: `Button(h, { icon: "start" })`, `"end"`, `"both"` or `"only"`.
 - A field's text starts at the cap, and its label and caption are indented by it, so they start where an icon in the cap does. The three are a 6px gap apart, the gap between an icon and its label.
 - An edge is a shadow, not a border, so it takes no room: a hairline of one device pixel, a drop under it and a glow inside its top. Forced colors drop shadows, so there an outline inside the box is the edge.
-- The focus ring is 2px of the page's color and 2px of the accent, as the first two layers of the same shadow. A `style` cannot set `boxShadow` on a control: set `layers.edge` for a shadow of your own at rest.
+- The focus ring is a 2px gap and 2px of the accent, as the first two layers of the same shadow. The gap is the fill of the surface the control lies on: `surface.card` and `surface.raised` name theirs in `layers.surface`, and a surface of your own does the same. A `style` cannot set `boxShadow` on a focusable element: set `layers.edge` for a shadow of your own at rest. An element inside another control's box, such as a segment in its well or a button in a field's cap, and an item a scroller clips draw the ring inside themselves.
 - Corners are superellipses at 3/2 of the radius where the browser draws `corner-shape`, and circles of the radius elsewhere. `corner` in `/looks` holds the scale for your own elements.
 
 `Input` draws a box that fills its container and returns the `<input>`, so chain `name`, `type` and `placeholder` on it. `leading` and `trailing` put an icon or an `InputClear` in its caps, over the input, so a press on an icon reaches the field and no adornment changes the box's size. Keep `trailing` in every render and pass `hidden` to `InputClear` while there is nothing to clear: the text then keeps its room.
@@ -430,8 +430,8 @@ The knobs are four groups of variables in `@kutur-kit/effect-ui/tokens.stylex`:
 | Group     | Knobs                                                            | Default                                                    |
 | --------- | ---------------------------------------------------------------- | ---------------------------------------------------------- |
 | `palette` | `bg`, `fg`, `accent`, `onAccent`, `danger`, `onDanger`, `shadow` | A neutral page with a blue accent, as `light-dark()` pairs |
-| `corners` | `radius`, a control's corner                                     | `0.75rem`                                                  |
-| `scale`   | `density` for control heights, `motion` for durations            | `1` and `1`                                                |
+| `corners` | `radius`, a control's corner                                     | `0.375rem`                                                 |
+| `scale`   | `density` for control heights, `motion` for durations            | `0.875` and `1`                                            |
 | `type`    | `sans`, `mono`, and the weights `text` and `quiet`               | The system's typefaces, `380` and `360`                    |
 
 Every other token is a formula over them that StyleX inlines where a style uses it, so a theme on any element reaches everything below it, in the top layer too. Light and dark are not themes: each color is a `light-dark()` pair, and `color-scheme` picks. `page.light`, `page.dark` and `page.system` set it on `<html>` or on any element.
@@ -441,7 +441,7 @@ A theme sets one group, so themes of different groups combine on one element, an
 <!-- demo: packages/effect-ui/test/guide/region.ts -->
 
 ```ts
-// A theme on a region: the controls in it are rounder and smaller, and so is what they open,
+// A theme on a region: the controls in it are rounder and larger, and so is what they open,
 // since a popup is drawn where the view wrote it. The brand on `<html>` still reaches the region.
 
 import type { Html } from "@effect/ui/html";
@@ -450,14 +450,14 @@ import type * as View from "@effect/ui/View";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 
-import { compact, soft } from "../app/theme.ts";
+import { roomy, soft } from "../app/theme.ts";
 
 const s = stylex.create({
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
 });
 
 export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) =>
-  h.section.attrs(stylex.attrs(soft, compact, s.row)).children(controls);
+  h.section.attrs(stylex.attrs(soft, roomy, s.row)).children(controls);
 ```
 
 A theme replaces a token under every condition. The palette takes the system's colors under forced colors, so a theme that sets one of its colors restates that value, as `brand` above does.
@@ -472,7 +472,7 @@ A field of this package rests at a hairline on a fill of its own, which the `edg
 
 ## Lint
 
-The `/effect-ui-stylex` preset of `@kutur-kit/oxc` reports what the types cannot see: a class chained on a drawn element, a part on a bare element where a drawn function exists, and a StyleX key on an attribute @effect/ui-kit does not write.
+The `/effect-ui-stylex` preset of `@kutur-kit/oxc` reports what the types cannot see: a class chained on a drawn element, a part on a bare element where a drawn function exists, and a StyleX key on an attribute @effect/ui-kit does not write. The rules read the direct form, `dialog.popup(h.div)`: a part kept in a variable or taken from a destructured parts object is not seen.
 
 ## Limitations
 

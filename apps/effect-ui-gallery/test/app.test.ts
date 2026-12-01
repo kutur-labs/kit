@@ -123,13 +123,13 @@ describe("the gallery", () => {
         yield* app.click(choice("Scheme", "Dark"));
         yield* app.click(choice("Accent", "Violet"));
         yield* app.click(choice("Radius", "Full"));
-        yield* app.click(choice("Density", "Compact"));
+        yield* app.click(choice("Density", "Roomy"));
 
         const picked = {
           scheme: "dark",
           accent: "violet",
           corner: "full",
-          density: "compact",
+          density: "roomy",
         } as const;
 
         yield* app.expect(choice("Accent", "Violet")).toHaveAttribute("aria-pressed", "true");

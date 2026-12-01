@@ -206,8 +206,10 @@ const s = stylex.create({
     paddingInline: { default: space.x6, "@media (max-width: 40rem)": space.x4 },
   },
   // The band under a card, a well inset by 4px whose corner is the card's less that: what the
-  // card does on its start side, its action on its end side.
+  // card does on its start side, its action on its end side. It names its fill as the surface
+  // its action lies on, so the action's focus ring stands clear of it by that fill.
   cardFooter: {
+    [layers.surface]: color.bgHover,
     display: "flex",
     flexWrap: "wrap",
     gap: space.x3,
@@ -774,27 +776,25 @@ export const OverviewPage = Html.component({
           h,
           {
             title: "A theme on a region",
-            text: "Three createTheme classes on one element: rounder corners, a tighter density and another brand. Everything below follows, and the page around it stays.",
+            text: "Three createTheme classes on one element: rounder corners, a looser density and another brand. Everything below follows, and the page around it stays.",
           },
           h.div
             .id("region")
             .attrs(stylex.attrs(s.cardBody))
             .children(
-              h.div
-                .attrs(stylex.attrs(region.round, region.compact, region.violet, s.row))
-                .children(
-                  Button(h, { variant: "solid", tone: "accent" }).children("Upgrade"),
-                  Button(h, { variant: "soft", tone: "accent" }).children("See plans"),
-                  Button(h, { variant: "outline" }).children("Later"),
-                  h.a
-                    .attrs({
-                      href: AppRoute.print(AppRoute.Component({ params: { page: "select" } })),
-                      ...stylex.attrs(
-                        buttonStyles({ variant: "ghost", tone: "accent", icon: "end" }),
-                      ),
-                    })
-                    .children("A Select in a region", ArrowRight(h)),
-                ),
+              h.div.attrs(stylex.attrs(region.round, region.roomy, region.violet, s.row)).children(
+                Button(h, { variant: "solid", tone: "accent" }).children("Upgrade"),
+                Button(h, { variant: "soft", tone: "accent" }).children("See plans"),
+                Button(h, { variant: "outline" }).children("Later"),
+                h.a
+                  .attrs({
+                    href: AppRoute.print(AppRoute.Component({ params: { page: "select" } })),
+                    ...stylex.attrs(
+                      buttonStyles({ variant: "ghost", tone: "accent", icon: "end" }),
+                    ),
+                  })
+                  .children("A Select in a region", ArrowRight(h)),
+              ),
             ),
         ),
       ),

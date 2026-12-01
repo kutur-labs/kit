@@ -16,6 +16,8 @@ import {
   ringOf,
   settle,
   systemColor,
+  heightOf,
+  radiusOf,
 } from "./page.ts";
 
 type Props = typeof Preferences.props.Type;
@@ -36,7 +38,7 @@ const well = () => page.getByRole("group", { name: "Alignment" }).element();
 const segment = (name: string) =>
   page.getByRole("group", { name: "Alignment" }).getByRole("button", { name }).element();
 
-const height = media.coarse ? 44 : 36;
+const height = heightOf("md");
 
 // Under a finger the segments fill the well, each a 44px target.
 const inset = media.coarse ? 0 : 4;
@@ -75,8 +77,10 @@ it.live("draws the group as a well a control tall, its segments inside it and co
       height - 2 * inset,
     ]);
     // The control's corner less the inset.
-    expect(getComputedStyle(segment("Left")).borderTopLeftRadius).toBe(cornerOf(12 - inset));
-    expect(getComputedStyle(well()).borderTopLeftRadius).toBe(cornerOf(12));
+    expect(getComputedStyle(segment("Left")).borderTopLeftRadius).toBe(
+      cornerOf(Math.max(0, radiusOf("md") - inset)),
+    );
+    expect(getComputedStyle(well()).borderTopLeftRadius).toBe(cornerOf(radiusOf("md")));
     expect(getComputedStyle(well()).borderTopWidth).toBe("0px");
   }),
 );

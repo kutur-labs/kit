@@ -2,20 +2,16 @@
 // segments in a well.
 import { HtmlServer } from "@effect/ui/html";
 import { describe, expect, it } from "@effect/vitest";
-import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
 
 import { control, pressed, segments, sizes } from "../src/looks.ts";
 import { Preferences } from "./app/preferences.ts";
-import { elements, tokens, withAttribute, type Rendered } from "./html.ts";
+import { elements, has, withAttribute, type Rendered } from "./html.ts";
 
 type Props = typeof Preferences.props.Type;
 
 const page = (props: Props = {}) =>
   Effect.map(HtmlServer.renderToHtml(Preferences, props), ({ html }) => elements(html));
-
-const has = (element: Rendered, look: stylex.StyleXStyles) =>
-  tokens(stylex.attrs(look)).every((token) => element.classes.includes(token));
 
 const within = (all: ReadonlyArray<Rendered>, parent: Rendered) =>
   all.filter((element) => element.ancestors.includes(parent));
@@ -40,7 +36,19 @@ describe("Toggle", () => {
       expect(bold(all).text).toBe("Bold");
       expect(bold(all).attributes.get("aria-pressed")).toBe("true");
       expect(has(bold(all), pressed.outline)).toBe(true);
+      expect(has(bold(all), control.disabled)).toBe(false);
       expect(has(bold(yield* page({ disabled: true })), control.disabled)).toBe(true);
+    }),
+  );
+
+  it.effect("draws the button without the pressed look while it is not pressed", () =>
+    Effect.gen(function* () {
+      const all = yield* page({ bold: false });
+
+      expect(bold(all).attributes.get("aria-pressed")).toBe("false");
+      expect(has(bold(all), pressed.outline)).toBe(false);
+      // Still the outlined button it is while pressed.
+      expect(has(bold(all), control.base)).toBe(true);
     }),
   );
 });

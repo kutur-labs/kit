@@ -15,6 +15,8 @@ import {
   media,
   ringOf,
   htmlElement,
+  heightOf,
+  sized,
 } from "./page.ts";
 
 const button = (name: string) => htmlElement(page.getByRole("button", { name, exact: true }));
@@ -24,14 +26,8 @@ const toolbarOf = (root: Element) => root.querySelector<HTMLElement>("[role=tool
 const separatorOf = (root: Element) =>
   toolbarOf(root).querySelector<HTMLElement>("[role=separator]") ?? root;
 
-const measures = {
-  sm: { height: 28, line: 16 },
-  md: { height: 36, line: 18 },
-  lg: { height: 44, line: 20 },
-} as const;
-
 describe.each(["sm", "md", "lg"] as const)("at %s", (size) => {
-  const height = Math.max(measures[size].height, media.coarse ? 44 : 0);
+  const height = heightOf(size);
 
   it.live("every item is as tall as a Button beside the toolbar, the separator as its labels", () =>
     Effect.gen(function* () {
@@ -48,7 +44,7 @@ describe.each(["sm", "md", "lg"] as const)("at %s", (size) => {
       expect(items.map((item) => item.getBoundingClientRect().height)).toEqual(
         items.map(() => height),
       );
-      expect([separator.width, separator.height]).toEqual([1, measures[size].line]);
+      expect([separator.width, separator.height]).toEqual([1, sized[size].line]);
       // Centred on the items it parts, as their labels are.
       const undo = button("Undo").getBoundingClientRect();
 

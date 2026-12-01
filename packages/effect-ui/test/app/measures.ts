@@ -36,23 +36,24 @@ import { Schema } from "effect";
 
 export const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
 
-/** The densities the page draws, by name: the scale's own, a tighter one and a looser one. */
-export const densities = { compact: 0.875, default: 1, roomy: 1.125 } as const;
+/**
+ * The densities the page draws, in its order: the package's own, which no theme sets, and two
+ * themes over it. A test reads each one's value from the page (`knobsOf` in test/browser/page.ts),
+ * so the default's is written nowhere.
+ */
+export const densityNames = ["default", "regular", "roomy"] as const;
 
-export type Density = keyof typeof densities;
+export type Density = (typeof densityNames)[number];
 
-/** The densities' names, in the order the page draws them. */
-export const densityNames = [
-  "compact",
-  "default",
-  "roomy",
-] as const satisfies ReadonlyArray<Density>;
-
-const compact = stylex.createTheme(scale, { density: "0.875" });
+const regular = stylex.createTheme(scale, { density: "1" });
 
 const roomy = stylex.createTheme(scale, { density: "1.125" });
 
-const themes = { compact, default: null, roomy } satisfies Record<Density, typeof compact | null>;
+/** The theme of each density, for a page of cases. */
+export const densityThemes = { default: null, regular, roomy } satisfies Record<
+  Density,
+  typeof regular | null
+>;
 
 const s = stylex.create({
   page: { display: "grid", gap: space.x6, paddingBlock: space.x6, paddingInline: space.x6 },
@@ -77,7 +78,7 @@ export const Measures = Html.component({
             .key(name)
             .attrs({
               "data-case": name,
-              ...stylex.attrs(themes[density], s.row),
+              ...stylex.attrs(densityThemes[density], s.row),
             })
             .children(
               Button(h, { size, icon: "start" })

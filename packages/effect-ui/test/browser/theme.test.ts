@@ -15,7 +15,10 @@ import {
   eventually,
   fillOf,
   focusByKeyboard,
+  heightOf,
+  knobsOf,
   media,
+  radiusOf,
   ringOf,
 } from "./page.ts";
 
@@ -31,13 +34,18 @@ it.live(
       const inside = page.getByRole("button", { name: "Delete project…" }).element();
       const outside = page.getByRole("button", { name: "Save changes" }).element();
 
-      // The region's radius is 1rem and its density 0.875: a control takes the one, and its
-      // 2.25rem height times the other, on a whole pair of pixels. The large button outside takes
-      // 5/4 of the page's 0.75rem. A finger gets 44px whatever the density.
-      expect(getComputedStyle(inside).borderRadius).toBe(cornerOf(16));
-      expect(getComputedStyle(outside).borderRadius).toBe(cornerOf(15));
-      expect(inside.getBoundingClientRect().height).toBe(media.coarse ? 44 : 32);
-      expect(outside.getBoundingClientRect().height).toBe(44);
+      const region = inside.closest("section") ?? root;
+
+      // The region's themes set a radius of 1rem and a density of 1.125, and the page around it
+      // keeps the package's.
+      expect(knobsOf(region)).toEqual({ radius: 16, density: 1.125 });
+      expect(knobsOf(root)).not.toEqual(knobsOf(region));
+      // A control takes its size's share of the radius around it and its height times the density
+      // around it: the medium button inside the region's, the large one outside the page's.
+      expect(getComputedStyle(inside).borderRadius).toBe(cornerOf(radiusOf("md", region)));
+      expect(getComputedStyle(outside).borderRadius).toBe(cornerOf(radiusOf("lg", root)));
+      expect(inside.getBoundingClientRect().height).toBe(heightOf("md", region));
+      expect(outside.getBoundingClientRect().height).toBe(heightOf("lg", root));
 
       yield* Effect.promise(() => page.elementLocator(inside).click());
       yield* eventually(() => root.querySelector("dialog [id$=-popup]") !== null, true);
@@ -48,7 +56,7 @@ it.live(
 
       // The page squares the popup's end corners on a narrow screen, where it sits at the edge.
       expect(Number.parseFloat(getComputedStyle(popup).borderStartStartRadius)).toBeCloseTo(
-        Number.parseFloat(cornerOf(80 / 3)),
+        Number.parseFloat(cornerOf((knobsOf(region).radius * 5) / 3)),
         1,
       );
       expect(getComputedStyle(popup).backgroundColor).toBe(

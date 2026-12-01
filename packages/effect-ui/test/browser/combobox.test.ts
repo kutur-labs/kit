@@ -9,7 +9,16 @@ import { page, userEvent } from "vitest/browser";
 
 import { City } from "../app/city.ts";
 import { Tags } from "../app/tags.ts";
-import { colorOf, container, eventually, focusByKeyboard, media, ringOf } from "./page.ts";
+import {
+  colorOf,
+  container,
+  eventually,
+  focusByKeyboard,
+  media,
+  ringOf,
+  heightOf,
+  sized,
+} from "./page.ts";
 
 type CityProps = typeof City.props.Type;
 
@@ -173,7 +182,7 @@ describe("Combobox", () => {
       Effect.gen(function* () {
         const root = yield* city({ values: ["poznan"], text: "Poznań" });
         const field = frameOf(root).getBoundingClientRect();
-        const height = media.coarse ? 44 : 36;
+        const height = heightOf("md");
         const cap = (height - 18) / 2;
         const trigger = button(root, "Show the cities").getBoundingClientRect();
 
@@ -299,7 +308,7 @@ describe("Combobox", () => {
         const root = yield* city({ multiple: true, values: ["gdansk"] });
         const field = frameOf(root).getBoundingClientRect();
         const chip = root.querySelector("[data-combobox-chip]")?.getBoundingClientRect();
-        const height = media.coarse ? 44 : 36;
+        const height = heightOf("md");
 
         expect([(chip?.left ?? 0) - field.left, (chip?.top ?? 0) - field.top]).toEqual([4, 4]);
         expect(chip?.height).toBe(height - 8);
@@ -428,7 +437,7 @@ describe("Autocomplete", () => {
       const field = frameOf(root).getBoundingClientRect();
       const icon = frameOf(root).querySelector("span > svg")?.getBoundingClientRect();
       const text = input.element().getBoundingClientRect();
-      const cap = ((media.coarse ? 44 : 36) - 18) / 2;
+      const cap = (heightOf("md") - sized.md.line) / 2;
 
       expect((icon?.left ?? 0) - field.left).toBe(cap);
       expect((icon?.top ?? 0) - field.top).toBe(cap);

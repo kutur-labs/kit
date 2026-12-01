@@ -131,7 +131,7 @@ export const CalendarPage = Html.component({
           id: "variants",
           heading: "Size and tone",
           caption:
-            "A calendar takes the size around it, as every control does: here small, with 28px days. The tone fills the picked day; the neutral one draws it in the text color.",
+            "A calendar takes the size around it, as every control does: here small, with days a small control tall. The tone fills the picked day; the neutral one draws it in the text color.",
           code: 'h.div.attrs(stylex.attrs(sizes.sm)).children(Calendar(h, { …, view: (calendar) => CalendarContent(h, calendar, { tone: "neutral" }) }))',
         },
         h.div

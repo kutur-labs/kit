@@ -116,7 +116,7 @@ export const ButtonPage = Html.component({
           id: "sizes",
           heading: "Sizes",
           caption:
-            "28, 36 and 44 pixels tall, times the theme's density. Under a finger every size is at least 44.",
+            "24, 32 and 38 pixels tall at the package's density, which a theme scales. Under a finger every size is at least 44.",
           code: 'Button(h, { size: "lg" })',
         },
         row(h).children(

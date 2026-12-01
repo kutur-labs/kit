@@ -5,9 +5,9 @@ import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
 
-import { control } from "../src/looks.ts";
+import { control, segments } from "../src/looks.ts";
 import { Sections, sections } from "./app/sections.ts";
-import { elements, tokens, withAttribute, withText, type Rendered } from "./html.ts";
+import { elements, has, tokens, withAttribute, withText, type Rendered } from "./html.ts";
 
 type Props = typeof Sections.props.Type;
 
@@ -49,6 +49,9 @@ describe("Tabs", () => {
         expect(tab(all, "Activity").classes, variant).not.toEqual(tab(all, "Settings").classes);
         // Two inactive tabs look alike.
         expect(tab(all, "Overview").classes, variant).toEqual(tab(all, "Settings").classes);
+        // A tab is quiet, in the color of a segment that is not pressed, until it is active.
+        expect(has(tab(all, "Settings"), segments.off), variant).toBe(true);
+        expect(has(tab(all, "Activity"), segments.off), variant).toBe(false);
       }
     }),
   );

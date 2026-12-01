@@ -33,7 +33,7 @@ import {
 import { DrawerPopup, type DrawerParts } from "../../src/drawer.ts";
 import { FieldError, FieldInput, FieldRoot, type Field } from "../../src/field.ts";
 import { Input, InputClear } from "../../src/input.ts";
-import { MenuContent, MenuItem, type MenuParts } from "../../src/menu.ts";
+import { MenuContent, MenuItem, MenuSubmenuTrigger, type MenuParts } from "../../src/menu.ts";
 import { NavigationMenuLink, type NavigationMenu } from "../../src/navigation-menu.ts";
 import {
   NumberFieldDecrement,
@@ -240,6 +240,9 @@ export const e31 = SelectTrigger(h, select, { style: s.glowing });
 // @ts-expect-error -- as above, on an input
 export const e32 = Input(h, { props: { value: "" }, inputStyle: s.glowing });
 
+// @ts-expect-error -- as above, on an option, whose ring is its shadow's first layer too
+export const e32a = SelectItem(h, select, { value: "light", label: "Light" }, { style: s.glowing });
+
 // @ts-expect-error -- the input's padding is its caps and its adornments' room
 export const e33 = Input(h, { props: { value: "" }, inputStyle: s.flush });
 
@@ -417,6 +420,12 @@ export const o7 = MenuContent(h, menu, { style: s.scrolls });
 export const o8 = MenuItem(h, menu, { label: "Rename" });
 
 export const ok8 = MenuItem(h, menu, { value: "rename" }, { danger: true });
+
+// @ts-expect-error -- an item's shadow holds its focus ring
+export const o8a = MenuItem(h, menu, { value: "rename" }, { style: s.glowing });
+
+// @ts-expect-error -- as above, on the item that opens a submenu
+export const o8b = MenuSubmenuTrigger(h, menu, menu, { value: "more" }, { style: s.glowing });
 
 // @ts-expect-error -- a toast's shadow holds its focus ring
 export const o9 = ToastRoot(h, toasts, toast, { style: s.glowing });

@@ -7,7 +7,19 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import { Faq, gifts } from "../app/faq.ts";
-import { container, eventually, isClear, media, settle, transitions, htmlElement } from "./page.ts";
+import {
+  container,
+  eventually,
+  isClear,
+  media,
+  settle,
+  transitions,
+  htmlElement,
+  heightOf,
+  sized,
+  weightOf,
+  colorOf,
+} from "./page.ts";
 
 const trigger = () => htmlElement(page.getByRole("button", { name: gifts.title }));
 
@@ -29,9 +41,9 @@ it.live("draws the trigger quiet, as wide as its root, the label at its start", 
     expect(button.getBoundingClientRect().width).toBe(
       button.parentElement?.getBoundingClientRect().width,
     );
-    // A cap and a gap in: `(36 - 18) / 2 + 6`, or `(44 - 18) / 2 + 6` under a finger.
+    // A cap and a gap in: half of what the control's height leaves around its line, and 6px.
     expect(label.getBoundingClientRect().left - button.getBoundingClientRect().left).toBe(
-      media.coarse ? 19 : 15,
+      (heightOf("md") - sized.md.line) / 2 + 6,
     );
   }),
 );
@@ -49,6 +61,10 @@ it.live("opens and closes on a press, turning the chevron, which snaps under red
     yield* eventually(() => getComputedStyle(chevron ?? root).rotate, "180deg");
     yield* eventually(() => answer(root)?.checkVisibility(), true);
     expect(drain()(chevron)).toEqual(media.reducedMotion ? [] : ["rotate 0.15s"]);
+    // The panel's text is secondary: quiet by its weight and its color, as a caption is.
+    expect(getComputedStyle(answer(root) ?? root).fontWeight).toBe(weightOf("quiet"));
+    expect(getComputedStyle(answer(root) ?? root).color).toBe(colorOf("fgMuted"));
+    expect(getComputedStyle(trigger()).fontWeight).not.toBe(weightOf("quiet"));
 
     yield* Effect.promise(() => page.elementLocator(trigger()).click());
     yield* eventually(() => answer(root), undefined);
