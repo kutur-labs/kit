@@ -39,9 +39,17 @@ const { peerDependencies: unpluginPeers } = Schema.decodeSync(
 describe("README", () => {
   it("has its examples", () => {
     expect(demos.map(({ file }) => file)).toEqual([
+      "packages/effect-ui-stylex/test/guide/vite.config.ts",
       "packages/effect-ui-stylex/test/app/dialog.ts",
+      "packages/effect-ui-stylex/test/guide/vitest.browser.config.ts",
       "packages/effect-ui-stylex/test/app/dialog-audit.ts",
+      "packages/effect-ui-stylex/test/guide/playwright.ts",
     ]);
+  });
+
+  // A block written into the README alone would be compiled by nothing.
+  it("shows no TypeScript but its examples", () => {
+    expect(readme.match(/^```(?:ts|tsx|typescript)$/gm)).toHaveLength(demos.length);
   });
 
   it.each(demos)("shows $file as it is", ({ file, code }) => {

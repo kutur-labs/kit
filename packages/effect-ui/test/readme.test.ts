@@ -34,10 +34,20 @@ const peerRange = (name: string) =>
 describe("README", () => {
   it("has its examples", () => {
     expect(demos.map(({ file }) => file)).toEqual([
+      "packages/effect-ui/test/guide/vite.config.ts",
       "packages/effect-ui/test/app/theme.ts",
-      "packages/effect-ui/test/app/project.ts",
-      "packages/effect-ui/test/app/account.ts",
+      "packages/effect-ui/test/usage/dialog.ts",
+      "packages/effect-ui/test/guide/tone.ts",
+      "packages/effect-ui/test/usage/input.ts",
+      "packages/effect-ui/test/usage/checkbox.ts",
+      "packages/effect-ui/test/guide/restyle.ts",
+      "packages/effect-ui/test/guide/region.ts",
     ]);
+  });
+
+  // A block written into the README alone would be compiled by nothing.
+  it("shows no TypeScript but its examples", () => {
+    expect(readme.match(/^```(?:ts|tsx|typescript)$/gm)).toHaveLength(demos.length);
   });
 
   it.each(demos)("shows $file as it is", ({ file, code }) => {

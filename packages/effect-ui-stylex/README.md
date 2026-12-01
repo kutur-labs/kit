@@ -23,13 +23,16 @@ The StyleX ranges are the peer ranges: pnpm otherwise installs the latest releas
 
 Put `effectUiStylex()` in `vite.config.ts` and in `vitest.config.ts`, in place of any other StyleX plugin. It takes StyleX's plugin options except `styleResolution`:
 
+<!-- demo: packages/effect-ui-stylex/test/guide/vite.config.ts -->
+
 ```ts
+// The preset in `vite.config.ts`, and the same in `vitest.config.ts`, in place of any other StyleX
+// plugin.
+
 import { effectUiStylex } from "@kutur-kit/effect-ui-stylex/vite";
 import { defineConfig } from "vite";
 
-export default defineConfig({
-  plugins: [effectUiStylex()],
-});
+export default defineConfig({ plugins: [effectUiStylex()] });
 ```
 
 - It compiles the app, this package and `@kutur-kit/effect-ui`. Name another library that ships StyleX in `externalPackages`.
@@ -216,13 +219,33 @@ No rule checks an input that is clipped to a pixel, out of the tab order and hid
 
 `variations` holds one browser context per axis: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer raises the `target` rule to 44px. With `@vitest/browser-playwright`, make each a browser instance:
 
+<!-- demo: packages/effect-ui-stylex/test/guide/vitest.browser.config.ts -->
+
 ```ts
-instances: variations.map(({ name, viewport, ...contextOptions }) => ({
-  browser: "chromium",
-  name,
-  viewport,
-  provider: playwright({ contextOptions }),
-})),
+// Vitest's browser mode with `@vitest/browser-playwright`: each variation is a browser instance,
+// so every test runs once in each.
+
+import { variations } from "@kutur-kit/effect-ui-stylex/testing";
+import { effectUiStylex } from "@kutur-kit/effect-ui-stylex/vite";
+import { playwright } from "@vitest/browser-playwright";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [effectUiStylex()],
+  test: {
+    include: ["test/browser/**/*.test.ts"],
+    browser: {
+      enabled: true,
+      headless: true,
+      instances: variations.map(({ name, viewport, ...contextOptions }) => ({
+        browser: "chromium",
+        name,
+        viewport,
+        provider: playwright({ contextOptions }),
+      })),
+    },
+  },
+});
 ```
 
 Call `recordMotion` before the app renders. Under Vitest, `effectUiStylex()` makes the compiled modules insert their CSS, so `audit` measures the app's look. The dialog above passes at WCAG 2.2 AA; `root` keeps `audit` to the dialog, because a modal dialog covers the page behind it:
@@ -301,15 +324,23 @@ it.live("the delete dialog", () =>
 );
 ```
 
-In Playwright Test, `projects: variations.map(({ name, ...use }) => ({ name, use }))`, then add `recordMotion` as an init script, which runs again on every navigation. `page.setContent` drops it: call `page.evaluate(recordMotion)` after it.
+In Playwright, add `recordMotion` as an init script, which runs again on every navigation, and evaluate `audit` in the page. `page.setContent` drops an init script: call `page.evaluate(recordMotion)` after it. In Playwright Test, each variation is a project: `projects: variations.map(({ name, ...use }) => ({ name, use }))`.
+
+<!-- demo: packages/effect-ui-stylex/test/guide/playwright.ts -->
 
 ```ts
-test.beforeEach(({ page }) => page.addInitScript(recordMotion));
+// The checks from Playwright, which runs them in the page with `page.evaluate`.
 
-test("checkout", async ({ page }) => {
-  await page.goto("/checkout");
-  expect(await page.evaluate(audit, { exclude: "#payment-frame" })).toEqual([]);
-});
+import type { Page } from "playwright";
+
+import { audit, recordMotion, type Finding } from "@kutur-kit/effect-ui-stylex/testing";
+
+/** Call it before the page's first navigation: an init script runs again on every one. */
+export const watchMotion = (page: Page) => page.addInitScript(recordMotion);
+
+/** What `audit` finds on the page as it is, outside a frame the app does not draw. */
+export const findings = (page: Page): Promise<ReadonlyArray<Finding>> =>
+  page.evaluate(audit, { exclude: "#payment-frame" });
 ```
 
 `audit` waits for animations and @effect/ui-kit's transitions to end, so call it before axe. A closed panel that is hidden until found counts as at rest. It hides the focus events it causes from the app and restores focus and scroll. Options:

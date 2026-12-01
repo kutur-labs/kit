@@ -2,7 +2,17 @@
 "@kutur-kit/effect-ui": minor
 ---
 
-First alpha release. [@effect/ui-kit](https://github.com/Effect-TS/ui)'s components, drawn with StyleX as Effect UI view functions: `Button`, `Input`, and the elements of `Dialog`, `Field` and `Select`, each with a typed `style` option that is applied last. For forms: the elements of `Autocomplete`, `Combobox`, `Fieldset`, `FileDrop`, `Form`, `NumberField` and `OTPField`, with a Combobox's values as chips in its field. For choices: `Toggle`, and the elements of `Checkbox`, `CheckboxGroup`, `RadioGroup`, `Switch`, `ToggleGroup` and `Slider`, each mark the line of its label in the cap of a row as tall as a control. Every pressable control takes the same `variant`, `tone` and `size`. An icon's box is the line of the text beside it and sits in the control's cap, a field's label and caption start where its icon does, edges are hairlines of shadow and corners are squircles where the browser draws them. The tokens in `/tokens.stylex` are StyleX variables that an app themes with `stylex.createTheme`, for the page or for one region. For display and dates: the elements of `Avatar`, `Meter`, `Progress`, `Calendar`, `RangeCalendar`, `DateField` and `DatePicker`, a date picker's trigger lying in its field's end cap. For layout and navigation: `Separator`, and the elements of `Accordion`, `Collapsible`, `Tabs`, `NavigationMenu`, `Toolbar`, `ScrollArea` and `VirtualList`, the tabs as a segmented well or over a hairline with an indicator that slides. For overlays: the elements of `AlertDialog`, `Drawer` with `DrawerProvider`, `Popover`, `Tooltip`, `PreviewCard`, `Toast`, `Menu` with `ContextMenu`, and `Menubar`: one raised surface, corner and motion for every popup, menu items that are a Select's, an inverted tooltip and toasts that stack in a corner and spread under the pointer. The other components of @effect/ui-kit follow in later alphas.
+First alpha release. The 42 components of [@effect/ui-kit](https://github.com/Effect-TS/ui), drawn with StyleX as Effect UI view functions: each element of a component has a function that creates it, applies @effect/ui-kit's part and sets its class, with a typed `style` option that is applied last.
+
+- Actions: `Button`, `Toggle`, `ToggleGroup`, `Toolbar`.
+- Forms: `Field`, `Fieldset`, `Form`, `Input`, `NumberField`, `OTPField`, `Select`, `Combobox`, `Autocomplete`, `FileDrop`.
+- Choices: `Checkbox`, `CheckboxGroup`, `RadioGroup`, `Switch`, `Slider`.
+- Dates: `Calendar`, `RangeCalendar`, `DateField`, `DatePicker`.
+- Overlays: `Dialog`, `AlertDialog`, `Drawer` with `DrawerProvider`, `Popover`, `Tooltip`, `PreviewCard`, `Toast`.
+- Navigation: `Menu` with `ContextMenu`, `Menubar`, `NavigationMenu`, `Tabs`.
+- Layout and display: `Accordion`, `Collapsible`, `ScrollArea`, `Separator`, `VirtualList`, `Avatar`, `Meter`, `Progress`.
+
+Every pressable control takes the same `variant`, `tone` and `size`. An icon's box is the line of the text beside it and sits in the control's cap, a field's label and caption start where its icon does, edges are hairlines of shadow and corners are squircles where the browser draws them. The tokens in `/tokens.stylex` are StyleX variables that an app themes with `stylex.createTheme`, for the page or for one region.
 
 Install it with `@kutur-kit/effect-ui-stylex`, a peer, which holds the Vite preset, the reset stylesheet and the browser audit.
 
