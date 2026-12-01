@@ -8,6 +8,7 @@ Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/ef
 | `/effect`           | `oxlint`, `@effect/tsgo`, `tsrs`    |
 | `/format`           | `oxfmt`                             |
 | `/anti-slop`        | `oxlint`                            |
+| `/app`              | `oxlint`                            |
 | `/effect-ui-stylex` | `oxlint`, `@stylexjs/eslint-plugin` |
 
 Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs).
@@ -41,6 +42,23 @@ Oxlint 1.92 and later finds an installed tsrs. `effect-tsgo --tsrs-lint` runs Ox
 In test files (`*.test.*`, `*.spec.*`, `test/**` and `tests/**`), `/effect` also reports manual Effect runners: `Effect.runPromise`, `Effect.runSync` and the other `run*` functions, their `*With` forms and the runners of a `ManagedRuntime` made in the same file. Run effects in tests with `it.effect` from `@effect/vitest`, which provides `TestClock`, and provide services with Layers. The rule also reports runners at module scope: compute a value that a test file needs before its tests run, such as an environment flag, in `vitest.config.ts` and read it with Vitest's `provide` and `inject`.
 
 `/anti-slop` is optional and includes the generic and Effect rules from [anti-slop](https://github.com/dmmulroy/anti-slop), and `kit/comment-prose` (see [Prose](#prose)).
+
+`/app` is optional and is for application code. It reports every type assertion (`value as T` and `<T>value`) and every `@ts-expect-error`, `@ts-ignore` and `@ts-nocheck` comment; `as const` and `satisfies` pass. Decode a value of unknown shape with a schema, or narrow it with a type guard. Extend it after `/base` or `/effect`, for the files of the app:
+
+```ts
+import app from "@kutur-kit/oxc/app";
+import effect from "@kutur-kit/oxc/effect";
+import { defineConfig } from "oxlint";
+
+export default defineConfig({
+  extends: [effect, app],
+  options: { typeAware: true, maxWarnings: 0 },
+});
+```
+
+A library whose generic API needs an assertion keeps `/base`, with `/anti-slop` to ask each one for a comment that says why it is safe.
+
+`/base` reports a `switch` over a union that misses a member, and a `default` on one that names them all: the `default` would hide a member added later.
 
 ### @kutur-kit/effect-ui-stylex
 

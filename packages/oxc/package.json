@@ -21,6 +21,7 @@
     "./effect": "./src/effect.ts",
     "./format": "./src/format.ts",
     "./anti-slop": "./src/anti-slop.ts",
+    "./app": "./src/app.ts",
     "./effect-ui-stylex": "./src/effect-ui-stylex.ts"
   },
   "publishConfig": {
@@ -43,6 +44,10 @@
       "./anti-slop": {
         "types": "./dist/anti-slop.d.ts",
         "default": "./dist/anti-slop.js"
+      },
+      "./app": {
+        "types": "./dist/app.d.ts",
+        "default": "./dist/app.js"
       },
       "./effect-ui-stylex": {
         "types": "./dist/effect-ui-stylex.d.ts",

@@ -25,7 +25,11 @@ const base: OxlintConfig = {
     "sonarjs/cognitive-complexity": ["error", 15],
     "max-depth": ["error", 3],
     "typescript/no-explicit-any": "error",
-    "typescript/switch-exhaustiveness-check": "error",
+    // A `default` on a switch that already names every member would hide a member added later.
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      { allowDefaultCaseForExhaustiveSwitch: false },
+    ],
     "typescript/no-deprecated": "error",
     "typescript/no-unsafe-assignment": "error",
     "typescript/no-unsafe-argument": "error",

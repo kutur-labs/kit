@@ -1,4 +1,5 @@
 import antiSlop from "@kutur-kit/oxc/anti-slop";
+import app from "@kutur-kit/oxc/app";
 import effect from "@kutur-kit/oxc/effect";
 import effectUiStylex from "@kutur-kit/oxc/effect-ui-stylex";
 import { defineConfig } from "oxlint";
@@ -63,6 +64,12 @@ export default defineConfig({
     "no-restricted-imports": ["error", { patterns: [examples] }],
   },
   overrides: [
+    {
+      // The apps are application code, so they take the preset an app extends. An override cannot
+      // extend, so it takes the preset's rules.
+      files: ["apps/*/src/**"],
+      rules: app.rules,
+    },
     {
       // The link check, the canary pins, the benches and `kit-prose` report by printing.
       files: [

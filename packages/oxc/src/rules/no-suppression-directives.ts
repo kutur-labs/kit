@@ -42,16 +42,16 @@ const words = (list: string, separator: RegExp) =>
 
 const directivesIn = (comment: string): Directive[] => {
   const effect = Array.from(comment.matchAll(effectDirective), (match): Directive => {
-    const { list, reason } = splitReason(match.groups?.text ?? "");
+    const { list, reason } = splitReason(match.groups?.["text"] ?? "");
 
     return { kind: "effect-diagnostics", entries: words(list, effectEntrySeparator), reason };
   });
 
   const lint = lintDirective.exec(comment);
 
-  if (lint?.groups?.disable === undefined) return effect;
+  if (lint?.groups?.["disable"] === undefined) return effect;
 
-  const { list, reason } = splitReason(lint.groups.text ?? "");
+  const { list, reason } = splitReason(lint.groups["text"] ?? "");
 
   return [{ kind: "lint-disable", rules: words(list, lintRuleSeparator), reason }, ...effect];
 };
