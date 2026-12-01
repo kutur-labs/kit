@@ -7,6 +7,7 @@ import type { Locator, Page } from "playwright";
 import { variations, type Variation } from "@kutur-kit/effect-ui-stylex/testing";
 import { describe, expect, inject, it } from "vitest";
 
+import { families } from "../../src/catalog.ts";
 import {
   computed,
   duplicateIds,
@@ -478,6 +479,20 @@ describe("the routes", () => {
       .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
 
     expect([...hrefs].sort()).toEqual([...paths].sort());
+  });
+
+  it("indexes every component on the overview, under its family", async () => {
+    const { page } = await open("/", light);
+
+    for (const family of families) {
+      const hrefs = await page
+        .getByRole("main")
+        .getByRole("region", { name: family.name, exact: true })
+        .getByRole("link")
+        .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
+
+      expect(hrefs, family.name).toEqual(family.pages.map((entry) => `/${entry.page}`));
+    }
   });
 
   it("answers a path that names no page with 404 and a page that says so", async () => {

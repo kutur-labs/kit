@@ -17,6 +17,7 @@ import { color, font, radius, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Match, Schema } from "effect";
 
+import { entries, families } from "./catalog.ts";
 import { Sliders, pageHeader, stack } from "./kit.ts";
 import { AccordionPage } from "./pages/accordion.ts";
 import { AlertDialogPage } from "./pages/alert-dialog.ts";
@@ -79,56 +80,18 @@ const Shown = Schema.Literals(["overview", ...ComponentPage.literals]);
 
 type Shown = typeof Shown.Type;
 
-const titles = {
-  overview: "Overview",
-  button: "Button",
-  dialog: "Dialog",
-  field: "Field",
-  input: "Input",
-  select: "Select",
-  checkbox: "Checkbox",
-  "checkbox-group": "CheckboxGroup",
-  "radio-group": "RadioGroup",
-  slider: "Slider",
-  switch: "Switch",
-  toggle: "Toggle",
-  "toggle-group": "ToggleGroup",
-  autocomplete: "Autocomplete",
-  combobox: "Combobox",
-  fieldset: "Fieldset",
-  "file-drop": "FileDrop",
-  form: "Form",
-  "number-field": "NumberField",
-  "otp-field": "OTPField",
-  avatar: "Avatar",
-  calendar: "Calendar",
-  "date-field": "DateField",
-  "date-picker": "DatePicker",
-  meter: "Meter",
-  progress: "Progress",
-  "range-calendar": "RangeCalendar",
-  "alert-dialog": "AlertDialog",
-  drawer: "Drawer",
-  menu: "Menu",
-  menubar: "Menubar",
-  popover: "Popover",
-  "preview-card": "PreviewCard",
-  toast: "Toast",
-  tooltip: "Tooltip",
-  accordion: "Accordion",
-  collapsible: "Collapsible",
-  "navigation-menu": "NavigationMenu",
-  "scroll-area": "ScrollArea",
-  separator: "Separator",
-  tabs: "Tabs",
-  toolbar: "Toolbar",
-  "virtual-list": "VirtualList",
-} satisfies Record<Shown, string>;
+// Each page's name: its link's text and the document's title.
+const titles: ReadonlyMap<Shown, string> = new Map<Shown, string>([
+  ["overview", "Overview"],
+  ...entries.map(({ page, title }) => [page, title] as const),
+]);
 
-// The navigation's groups, in the order it lists them.
+const titleOf = (shown: Shown) => titles.get(shown) ?? shown;
+
+// The navigation's groups, in the order it lists them: the overview, then each family.
 const groups: ReadonlyArray<Readonly<{ name: string; pages: ReadonlyArray<Shown> }>> = [
   { name: "Start", pages: ["overview"] },
-  { name: "Components", pages: ComponentPage.literals },
+  ...families.map(({ name, pages }) => ({ name, pages: pages.map(({ page }) => page) })),
 ];
 
 const hrefOf = (shown: Shown) =>
@@ -551,7 +514,7 @@ export const App = Html.component({
     const shown = shownOf(model.route);
 
     return [
-      Head.title(`${shown === undefined ? "Not found" : titles[shown]} · @kutur-kit/effect-ui`),
+      Head.title(`${shown === undefined ? "Not found" : titleOf(shown)} · @kutur-kit/effect-ui`),
       HtmlHead.lang("en"),
       HtmlHead.htmlClass(htmlClass(model.theme)),
       HtmlHead.bodyClass(bodyClass),
@@ -632,7 +595,7 @@ export const App = Html.component({
                         shown === current ? s.current : s.link,
                       ),
                     })
-                    .children(titles[shown]),
+                    .children(titleOf(shown)),
                 ),
               ),
           ),

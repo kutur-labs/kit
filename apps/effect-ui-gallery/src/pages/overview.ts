@@ -1,5 +1,6 @@
-// The overview, at `/`: every variant, tone and size of Button, a form with Selects, a
-// Dialog and a region with themes of its own, laid out as an app's settings page would be.
+// The overview, at `/`: every component by family, each a link to its page, then the components
+// laid out as an app's settings page would be: every variant, tone and size of Button, a form
+// with Selects, a Dialog and a region with themes of its own.
 
 import type { Size, Tone, Variant } from "@kutur-kit/effect-ui/looks";
 
@@ -22,7 +23,7 @@ import {
   FieldRoot,
 } from "@kutur-kit/effect-ui/field";
 import { Input, InputClear } from "@kutur-kit/effect-ui/input";
-import { field, surface } from "@kutur-kit/effect-ui/looks";
+import { corner, field, focus, surface } from "@kutur-kit/effect-ui/looks";
 import {
   Select,
   SelectContent,
@@ -32,10 +33,11 @@ import {
   SelectLabel,
   SelectTrigger,
 } from "@kutur-kit/effect-ui/select";
-import { color, font, radius, space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { color, font, layers, radius, shadow, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 
+import { anchorOf, families } from "../catalog.ts";
 import {
   ArrowRight,
   Globe,
@@ -110,8 +112,69 @@ const members = [
 ] as const;
 
 const s = stylex.create({
-  actions: { display: "flex", flexWrap: "wrap", gap: space.x3, paddingBlockStart: space.x2 },
   hero: { display: "grid", gap: space.x5 },
+  // The index: each family under its name and one sentence, its components side by side.
+  index: { display: "grid", gap: space.x10 },
+  family: { display: "grid", gap: space.x4 },
+  familyHeader: { display: "grid", gap: space.x1 },
+  entries: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 14rem), 1fr))",
+    gap: space.x3,
+    margin: 0,
+    paddingBlock: 0,
+    paddingInline: 0,
+    listStyleType: "none",
+  },
+  // A component's link, after `focus.ring`: a card as tall as its row, with a card's edge, which
+  // the pointer tints. Forced colors drop the edge, so there an outline inside the box is it.
+  entry: {
+    [layers.edge]: shadow.card,
+    boxSizing: "border-box",
+    display: "grid",
+    gap: space.x1,
+    alignContent: "start",
+    blockSize: "100%",
+    paddingBlock: space.x4,
+    paddingInline: space.x4,
+    outlineColor: {
+      default: "transparent",
+      "@media (forced-colors: active)": { default: "LinkText", ":focus-visible": "Highlight" },
+    },
+    outlineOffset: {
+      default: 2,
+      "@media (forced-colors: active)": { default: -1, ":focus-visible": 2 },
+    },
+    outlineStyle: {
+      default: "none",
+      ":focus-visible": "solid",
+      "@media (forced-colors: active)": "solid",
+    },
+    outlineWidth: {
+      default: 2,
+      "@media (forced-colors: active)": { default: 1, ":focus-visible": 2 },
+    },
+    backgroundColor: {
+      default: color.raised,
+      ":hover": { default: null, "@media (hover: hover)": color.bgHover },
+    },
+    color: color.fg,
+    textDecorationLine: "none",
+    transitionDuration: {
+      default: "0s",
+      ":hover": { default: null, "@media (hover: hover)": "100ms" },
+    },
+    transitionProperty: "background-color",
+  },
+  entryTitle: { fontSize: font.md, fontWeight: font.medium, lineHeight: font.lineMd },
+  // Quiet by its weight and its color, at the size of the name over it.
+  entrySummary: {
+    color: color.fgMuted,
+    fontSize: font.md,
+    fontWeight: font.quiet,
+    lineHeight: font.lineMd,
+    textWrap: "pretty",
+  },
   blocks: { display: "grid", gap: space.x6 },
   // A card: the library's raised surface in the page's flow.
   card: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)" },
@@ -257,7 +320,7 @@ const card = (
       h.div
         .attrs(stylex.attrs(s.cardHeader))
         .children(
-          h.h2.attrs(stylex.attrs(s.cardTitle)).children(title),
+          h.h3.attrs(stylex.attrs(s.cardTitle)).children(title),
           h.p.attrs(stylex.attrs(s.cardText)).children(text),
         ),
       content,
@@ -329,21 +392,54 @@ export const OverviewPage = Html.component({
           title: "Effect UI's components, drawn with StyleX",
           lead: "Typed view functions over @effect/ui-kit: one variant, tone and size for every control, state as values, and tokens an app themes with createTheme.",
         }),
-        h.div.attrs(stylex.attrs(s.actions)).children(
-          h.a
-            .attrs({
-              href: AppRoute.print(AppRoute.Component({ params: { page: "button" } })),
-              ...stylex.attrs(buttonStyles({ variant: "solid", size: "lg", icon: "end" })),
-            })
-            .children("Browse the components", ArrowRight(h)),
-          h.a
-            .attrs({
-              href: AppRoute.print(AppRoute.Component({ params: { page: "dialog" } })),
-              ...stylex.attrs(buttonStyles({ variant: "outline", size: "lg" })),
-            })
-            .children("Open a dialog"),
+        h.p
+          .attrs(stylex.attrs(s.cardText))
+          .children(
+            "Theme sets the scheme, the accent, the radius and the density of every page: beside the page on a wide screen, and behind the Theme button on a narrow one.",
+          ),
+      ),
+
+      h.div.attrs(stylex.attrs(s.index)).children(
+        families.map((family) =>
+          h.section
+            .key(family.name)
+            .attrs({ "aria-labelledby": anchorOf(family), ...stylex.attrs(s.family) })
+            .children(
+              h.div
+                .attrs(stylex.attrs(s.familyHeader))
+                .children(
+                  h.h2.id(anchorOf(family)).attrs(stylex.attrs(s.cardTitle)).children(family.name),
+                  h.p.attrs(stylex.attrs(s.cardText)).children(family.summary),
+                ),
+              h.ul.attrs(stylex.attrs(s.entries)).children(
+                family.pages.map(({ page, title, summary }) =>
+                  h.li.key(page).children(
+                    h.a
+                      .attrs({
+                        href: AppRoute.print(AppRoute.Component({ params: { page } })),
+                        ...stylex.attrs(focus.ring, corner.card, s.entry),
+                      })
+                      .children(
+                        h.span.attrs(stylex.attrs(s.entryTitle)).children(title),
+                        h.span.attrs(stylex.attrs(s.entrySummary)).children(summary),
+                      ),
+                  ),
+                ),
+              ),
+            ),
         ),
       ),
+
+      h.div
+        .attrs(stylex.attrs(s.familyHeader))
+        .children(
+          h.h2.attrs(stylex.attrs(s.cardTitle)).children("In an app"),
+          h.p
+            .attrs(stylex.attrs(s.cardText))
+            .children(
+              "The components as a settings page would lay them out, on cards of the page's own.",
+            ),
+        ),
 
       h.div.attrs(stylex.attrs(s.blocks)).children(
         card(

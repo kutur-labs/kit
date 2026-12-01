@@ -10,7 +10,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 
 import { App } from "../src/app.ts";
-import { AppRoute } from "../src/routes.ts";
+import { entries } from "../src/catalog.ts";
+import { AppRoute, ComponentPage } from "../src/routes.ts";
 import { htmlClass, initial } from "../src/theme.ts";
 
 const at = (url: string) =>
@@ -143,5 +144,12 @@ describe("the gallery", () => {
         expect(written()).toEqual(tokens(htmlClass(picked)));
       }),
     );
+  });
+});
+
+describe("the catalog", () => {
+  // The navigation and the overview's index list the components from it.
+  it("lists each component's page once, in a family", () => {
+    expect(entries.map(({ page }) => page).sort()).toEqual([...ComponentPage.literals].sort());
   });
 });
