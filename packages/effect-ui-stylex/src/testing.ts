@@ -1288,9 +1288,10 @@ export const audit = async ({
     });
 
   // An element's box and its own text, which runs past the box where a word is longer than the
-  // box is wide.
+  // box is wide, unless the box clips or scrolls it.
   const overflowOf = (element: Element) => {
-    const boxes = [element.getBoundingClientRect(), ...textBoxes(element)];
+    const isOpen = style(element).overflowX === "visible";
+    const boxes = [element.getBoundingClientRect(), ...(isOpen ? textBoxes(element) : [])];
     const left = Math.min(...boxes.map((box) => box.left));
     const right = Math.max(...boxes.map((box) => box.right));
 

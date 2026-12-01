@@ -873,6 +873,32 @@ describe("reflow", () => {
       },
     ]);
   });
+
+  // The label's text runs past the viewport, but its box hides it: only the wide box scrolls the
+  // page.
+  it("reports a box that truncates its text past the edge as clipped, not as making the page scroll", async () => {
+    render(
+      `<div id="prices" style="width: 2000px">Prices</div><p id="label" style="margin: 0 0 0 auto; inline-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Supercalifragilistic</p>`,
+    );
+    const width = document.documentElement.clientWidth;
+    const range = document.createRange();
+    range.selectNodeContents(element("#label"));
+
+    expect(range.getBoundingClientRect().right).toBeGreaterThan(width + 1);
+    expect(await audit()).toEqual([
+      {
+        rule: "reflow",
+        at: 'div#prices "Prices"',
+        message: `div#prices "Prices" reaches ${2000 - width}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+      },
+      {
+        rule: "clipped",
+        at: 'p#label "Supercalifragilistic"',
+        message:
+          'p#label "Supercalifragilistic" ends in an ellipsis, so part of its text cannot be read (WCAG 1.4.10). Let the text wrap instead of truncating it.',
+      },
+    ]);
+  });
 });
 
 describe("reflow, fixed boxes", () => {
