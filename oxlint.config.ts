@@ -43,6 +43,19 @@ const styleDefinitions = [
     "Put StyleX definitions in src/internal/functional-styles.ts, with the reason for each rule. Stryker's mutants inside stylex.create break StyleX's compile, so that file is outside `mutate`, and the CSS budget test compiles it.",
 }));
 
+// The preset for code that draws with @kutur-kit/ui: StyleX's rules and the rule that keeps
+// :hover under (hover: hover), without the rules for @kutur-kit/effect-ui-stylex's own API.
+const uiRules = {
+  ...effectUiStylex.rules,
+  "kit/effect-ui-stylex-class": "off",
+  "kit/effect-ui-stylex-condition-key": "off",
+  "kit/effect-ui-stylex-module-scope": "off",
+  "kit/effect-ui-stylex-styles": "off",
+  "kit/effect-ui-stylex-trigger-order": "off",
+  "kit/effect-ui-stylex-unstyled": "off",
+  "kit/effect-ui-stylex-vite": "off",
+} as const;
+
 export default defineConfig({
   extends: [effect, antiSlop],
   options: { typeAware: true, maxWarnings: 0 },
@@ -121,6 +134,27 @@ export default defineConfig({
       ],
       jsPlugins: effectUiStylex.jsPlugins,
       rules: effectUiStylex.rules,
+    },
+    {
+      // @kutur-kit/ui, its README's examples and the gallery's pages that show it set a class
+      // with stylex.attrs, on an element they create. They take StyleX's own rules and the one
+      // for :hover. The preset's other rules are about @kutur-kit/effect-ui-stylex's API, which
+      // this code does not call, and kit/effect-ui-stylex-class reports every stylex.attrs call.
+      // After the gallery's entry above, so it wins for the pages both name.
+      files: [
+        "packages/ui/src/**",
+        "packages/ui/test/app/*.ts",
+        "apps/effect-ui-stylex-gallery/src/ui/**",
+      ],
+      jsPlugins: effectUiStylex.jsPlugins,
+      rules: uiRules,
+    },
+    {
+      // Playwright sends inlineOverrides to a page as source, where the module's other bindings
+      // do not exist. The module re-exports the audit it shares with @kutur-kit/effect-ui-stylex,
+      // so it may import.
+      files: ["packages/ui/src/testing.ts"],
+      rules: { "kit/self-contained-function": "error" },
     },
     {
       // Playwright sends the exported functions of the testing modules to a page as source, where

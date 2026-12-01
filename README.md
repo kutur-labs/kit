@@ -28,6 +28,7 @@ Type checks and type-aware lint run on [tsrs](https://github.com/oxc-project/tsr
 - [@kutur-kit/audit](./packages/audit/README.md): Typed audit events with PostgreSQL storage.
 - [@kutur-kit/effect-ui-stylex](./packages/effect-ui-stylex/README.md): Typed StyleX styles for @effect/ui-kit components, with the CSS each component needs to work.
 - [@kutur-kit/effect-ui-stylex-theme](./packages/effect-ui-stylex-theme/README.md): @effect/ui-kit's components, styled with `@kutur-kit/effect-ui-stylex`, with light and dark schemes.
+- [@kutur-kit/ui](./packages/ui/README.md): @effect/ui-kit's components, drawn with StyleX as typed view functions, with tokens an app themes.
 - [@kutur-kit/tsconfig](./packages/tsconfig/README.md): TypeScript and Effect presets.
 - [@kutur-kit/oxc](./packages/oxc/README.md): Oxlint rules and Oxfmt configuration.
 - [@kutur-kit/strict](./packages/strict/README.md): A pnpm hook that requires exact catalog versions, exact release-age exclusions and script names that no pnpm command takes.

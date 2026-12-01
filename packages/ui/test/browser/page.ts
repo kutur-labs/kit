@@ -1,0 +1,179 @@
+// What the browser tests share: a container for a mounted page, the tokens as the browser
+// computes them, and the transitions that start. Each test file runs once per variation of
+// vitest.browser.config.ts.
+import * as stylex from "@stylexjs/stylex";
+import { Effect } from "effect";
+import { expect } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { page as pageLook } from "../../src/looks.ts";
+import { color, palette } from "../../src/tokens.stylex.ts";
+
+// As the README's Setup has it: the two rules StyleX cannot express.
+import "../../src/reset.css";
+
+// As an app sets them through `HtmlHead.htmlClass` and `HtmlHead.bodyClass`: the page's colors
+// and type, and the scheme each variation asks for.
+document.documentElement.className = stylex.attrs(pageLook.root).class ?? "";
+
+document.body.className = stylex.attrs(pageLook.body).class ?? "";
+
+/** The variation's media, for the cases that hold in some variations only. */
+export const media = {
+  reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+  forcedColors: matchMedia("(forced-colors: active)").matches,
+  hover: matchMedia("(hover: hover)").matches,
+  coarse: matchMedia("(pointer: coarse)").matches,
+};
+
+/** An element in the page for one test, removed when the test ends. `dir` sets its direction. */
+export const container = (dir: "ltr" | "rtl" = "ltr") =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const element = document.body.appendChild(document.createElement("div"));
+      element.dir = dir;
+
+      return element;
+    }),
+    (element) => Effect.sync(() => element.remove()),
+  );
+
+const swatches = stylex.create({
+  bg: { color: color.bg },
+  bgHover: { color: color.bgHover },
+  bgSubtle: { color: color.bgSubtle },
+  border: { color: color.border },
+  fg: { color: color.fg },
+  fgMuted: { color: color.fgMuted },
+  ring: { color: color.ring },
+  accent: { color: palette.accent },
+  onAccent: { color: palette.onAccent },
+  danger: { color: palette.danger },
+  onDanger: { color: palette.onDanger },
+});
+
+export type Token = keyof typeof swatches;
+
+/**
+ * A color token as the browser computes it under `within`, the page unless given, to compare
+ * with an element's computed color.
+ */
+export const colorOf = (token: Token, within: Element = document.body): string => {
+  const swatch = within.appendChild(document.createElement("span"));
+  swatch.className = stylex.attrs(swatches[token]).class ?? "";
+  const computed = getComputedStyle(swatch).color;
+  swatch.remove();
+
+  return computed;
+};
+
+/**
+ * A color as 8-bit channels and alpha, as Chromium paints it: a canvas parses every color syntax
+ * a computed style may hold, such as oklab().
+ */
+export const rgba = (computed: string) => {
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+
+  if (context === null) throw new Error("No 2D canvas to read colors with.");
+
+  context.fillStyle = computed;
+  context.fillRect(0, 0, 1, 1);
+  const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data;
+
+  return [r, g, b, a / 255] as const;
+};
+
+/** Whether a computed color has no alpha, as `transparent` computes, under forced colors too. */
+export const isClear = (computed: string): boolean => rgba(computed)[3] === 0;
+
+type Started = Readonly<{ target: EventTarget | null; property: string; duration: string }>;
+
+/**
+ * Every CSS transition that starts in the page while a test runs. `drain` takes the ones since
+ * the last call and returns a function that gives those of one element, each as
+ * `property duration`.
+ */
+export const transitions = Effect.acquireRelease(
+  Effect.sync(() => {
+    const started: Array<Started> = [];
+
+    const record = (event: TransitionEvent) => {
+      started.push({
+        target: event.target,
+        property: event.propertyName,
+        duration:
+          event.target instanceof Element ? getComputedStyle(event.target).transitionDuration : "",
+      });
+    };
+
+    document.addEventListener("transitionrun", record);
+
+    return {
+      drain: () => {
+        const taken = started.splice(0);
+
+        return (element: Element | null | undefined) =>
+          taken
+            .filter(({ target }) => target === element)
+            .map(({ property, duration }) => `${property} ${duration}`)
+            .sort();
+      },
+      stop: () => {
+        document.removeEventListener("transitionrun", record);
+      },
+    };
+  }),
+  ({ stop }) => Effect.sync(stop),
+);
+
+/** Two frames: the browser has computed the styles a change left and started their transitions. */
+export const settle = Effect.promise(
+  () =>
+    new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    }),
+);
+
+/** Resolves once `read` gives `expected`, as a value a transition or a command leads to. */
+export const eventually = <Value>(read: () => Value, expected: Value) =>
+  Effect.promise(() => expect.poll(read).toEqual(expected));
+
+const focusable = "a[href], button, input, select, textarea, [tabindex]";
+
+/**
+ * The tab stops in the page that do not show the library's ring under the keyboard's focus: a
+ * solid 2px outline in `color.ring`. The browser draws a ring of its own on an element without
+ * one, which satisfies the audit, so only this tells the two apart. Focus returns to where it
+ * was. Run it last in a test: a component may answer the focus it gets.
+ */
+export const unringed = Effect.gen(function* () {
+  // A script's focus() is the keyboard's, and matches :focus-visible, after a key was pressed.
+  yield* Effect.promise(() => userEvent.keyboard("{Shift}"));
+
+  return yield* Effect.sync(() => {
+    const before = document.activeElement;
+
+    const found = [...document.querySelectorAll<HTMLElement>(focusable)].flatMap((element) => {
+      if (element.tabIndex < 0 || !element.checkVisibility()) return [];
+
+      element.focus();
+
+      // A disabled control and one behind a modal dialog take no focus.
+      if (document.activeElement !== element) return [];
+
+      const { outlineColor, outlineStyle, outlineWidth } = getComputedStyle(element);
+      const shown = `${outlineStyle} ${outlineWidth} ${outlineColor}`;
+
+      return shown === `solid 2px ${colorOf("ring", element.parentElement ?? document.body)}`
+        ? []
+        : [
+            `${element.tagName.toLowerCase()} "${(element.getAttribute("aria-label") ?? element.textContent).trim().slice(0, 40)}": ${shown}`,
+          ];
+    });
+
+    if (before instanceof HTMLElement) before.focus();
+    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+
+    return found;
+  });
+});

@@ -14,9 +14,12 @@
   "dependencies": {
     "@effect/ui": "catalog:runtime",
     "@effect/ui-kit": "catalog:runtime",
+    "@fontsource-variable/geist": "catalog:runtime",
+    "@fontsource-variable/geist-mono": "catalog:runtime",
     "@fontsource-variable/inter": "catalog:runtime",
     "@kutur-kit/effect-ui-stylex": "workspace:*",
     "@kutur-kit/effect-ui-stylex-theme": "workspace:*",
+    "@kutur-kit/ui": "workspace:*",
     "@stylexjs/stylex": "catalog:runtime",
     "effect": "catalog:runtime"
   },

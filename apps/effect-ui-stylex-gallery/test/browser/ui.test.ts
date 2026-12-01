@@ -1,0 +1,250 @@
+// The /ui section against the production build: each of its pages in each of the core's
+// variations hydrates the server's HTML as the server sent it, logs no error and passes the audit
+// and axe-core, closed and with each thing it opens open. Then what the pages wire: the theme
+// picker, the section's links, a Select and a Dialog.
+import type { Locator, Page } from "playwright";
+
+import { variations, type Variation } from "@kutur-kit/effect-ui-stylex/testing";
+import { describe, expect, it } from "vitest";
+
+import {
+  computed,
+  duplicateIds,
+  findings,
+  hydration,
+  openPopup,
+  schemes,
+  settled,
+  useGallery,
+} from "./gallery.ts";
+
+const { open } = useGallery();
+
+const paths = ["/ui", "/ui/button", "/ui/dialog", "/ui/select"];
+
+const untouched = { discarded: [], created: [], patched: [] };
+
+// The picker is beside the page from 68rem, and in the Theme dialog below.
+const isPhone = (variation: Variation) => variation.viewport.width < 1088;
+
+// The list a Select shows, once it is past its first frame and done fading in.
+const listOf = async (page: Page, canvas: string, name: string) => {
+  const list = page.getByRole("listbox");
+
+  await page.locator(canvas).getByRole("combobox", { name }).click();
+  await list.and(page.locator(":not([data-starting-style])")).waitFor();
+  await settled(list);
+
+  return list;
+};
+
+// The popup of the open dialog: the viewport's child. A Select drawn inside a dialog has a popup
+// of its own there, which `dialogPopup` would find too.
+const popupOf = (page: Page) => page.locator('dialog > div > [id$="-popup"]');
+
+const dialogOf = (page: Page, canvas: string, name: string) =>
+  openPopup(page.locator(canvas).getByRole("button", { name }), popupOf(page));
+
+type Opened = Readonly<{
+  path: string;
+  name: string;
+  open: (page: Page) => Promise<Locator>;
+  root: string;
+  isOfferedIn?: (variation: Variation) => boolean;
+}>;
+
+// What each page opens: how a user opens it, and the part the audit then covers. A list and a
+// dialog are modal, so the audit keeps to them.
+const opened: ReadonlyArray<Opened> = [
+  {
+    path: "/ui",
+    name: "the Region list",
+    open: (page) => listOf(page, "#settings", "Region"),
+    root: "[popover]:popover-open",
+  },
+  {
+    path: "/ui",
+    name: "the Invite dialog",
+    open: (page) => dialogOf(page, "#members", "Invite"),
+    root: "dialog",
+  },
+  {
+    path: "/ui",
+    name: "the Theme dialog",
+    open: (page) => openPopup(page.getByRole("button", { name: "Theme" }), popupOf(page)),
+    root: "dialog",
+    isOfferedIn: isPhone,
+  },
+  {
+    path: "/ui/dialog",
+    name: "the confirmation",
+    open: (page) => dialogOf(page, "#demo", "Delete project…"),
+    root: "dialog",
+  },
+  {
+    path: "/ui/dialog",
+    name: "the large dialog",
+    open: (page) => dialogOf(page, "#widths", "Large"),
+    root: "dialog",
+  },
+  {
+    path: "/ui/dialog",
+    name: "the dialog that scrolls",
+    open: (page) => dialogOf(page, "#long", "Read the terms"),
+    root: "dialog",
+  },
+  {
+    path: "/ui/dialog",
+    name: "the sheet",
+    open: (page) => dialogOf(page, "#anatomy", "Open the sheet"),
+    root: "dialog",
+  },
+  {
+    path: "/ui/select",
+    name: "the list over its trigger",
+    open: (page) => listOf(page, "#demo", "Fruit"),
+    root: "[popover]:popover-open",
+  },
+  {
+    path: "/ui/select",
+    name: "the grouped list",
+    open: (page) => listOf(page, "#groups", "Time zone"),
+    root: "[popover]:popover-open",
+  },
+  {
+    path: "/ui/select",
+    name: "the list in a themed region",
+    open: (page) => listOf(page, "#themed", "Fruit"),
+    root: "[popover]:popover-open",
+  },
+];
+
+describe.each(variations)("in the $name variation", (variation) => {
+  it.for(paths)("hydrates %s cleanly and passes the checks", async (path, { expect }) => {
+    const { page, errors } = await open(path, variation);
+
+    expect(await hydration(page)).toEqual(untouched);
+    expect(await duplicateIds(page)).toEqual([]);
+    expect(errors).toEqual([]);
+    // The server's document has the theme on <html>, so the first paint is the styled page.
+    expect(await computed(page.locator("html"), "color-scheme")).toBe("light dark");
+    expect(await findings(page, { root: "body" })).toEqual([]);
+  });
+
+  // What opened is counted again after the audit, which fails the test if it closed before.
+  it.for(opened.filter((overlay) => overlay.isOfferedIn?.(variation) ?? true))(
+    "passes the checks on $path with $name open",
+    async (overlay, { expect }) => {
+      const { page, errors } = await open(overlay.path, variation);
+      const shown = await overlay.open(page);
+      const count = await shown.count();
+
+      expect(await findings(page, { root: overlay.root })).toEqual([]);
+      expect(await shown.count()).toBe(count);
+      expect(count).toBeGreaterThan(0);
+      expect(errors).toEqual([]);
+    },
+  );
+});
+
+describe.each(schemes)("the /ui section in the $colorScheme scheme", (scheme) => {
+  const picker = (page: Page, group: string, name: string) =>
+    page
+      .getByRole("complementary")
+      .getByRole("group", { name: group })
+      .getByRole("button", { name });
+
+  it("themes the page, and what the top layer holds, from the picker", async () => {
+    const { page, errors } = await open("/ui", scheme);
+    const solid = page.locator("#buttons").getByRole("button", { name: "Solid" });
+    const neutral = solid.nth(1);
+    const accent = solid.nth(4);
+    const before = await computed(accent, "background-color");
+
+    expect(await computed(neutral, "height")).toBe("32px");
+    expect(await computed(neutral, "border-radius")).toBe("6px");
+
+    await picker(page, "Accent", "Violet").click();
+    await picker(page, "Radius", "16").click();
+    await picker(page, "Density", "Compact").click();
+    await expect.poll(() => computed(neutral, "height")).toBe("28px");
+    // A control takes 3/4 of the radius.
+    expect(await computed(neutral, "border-radius")).toBe("12px");
+    expect(await computed(accent, "background-color")).not.toBe(before);
+    // The focus ring is the accent's, and the neutral buttons keep the text color.
+    expect(await computed(neutral, "outline-color")).toBe(
+      await computed(accent, "background-color"),
+    );
+
+    // Each scheme has a page color of its own, whatever the system's.
+    await picker(page, "Scheme", "Dark").click();
+    const dark = await computed(page.locator("html"), "background-color");
+
+    await picker(page, "Scheme", "Light").click();
+    expect(await computed(page.locator("html"), "background-color")).not.toBe(dark);
+
+    // A dialog is in the top layer and takes the theme: a modal surface is 3/2 of the radius.
+    const popup = await dialogOf(page, "#members", "Invite");
+
+    expect(await computed(popup, "border-radius")).toBe("24px");
+    expect(await computed(popup, "background-color")).toBe(
+      await computed(page.locator("html"), "background-color"),
+    );
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps the theme from page to page of the section, and loads no document", async () => {
+    const { page } = await open("/ui", scheme);
+
+    await picker(page, "Radius", "0").click();
+    await page.evaluate(() => {
+      document.documentElement.dataset["kept"] = "";
+    });
+    await page
+      .getByRole("navigation", { name: "Section" })
+      .getByRole("link", { name: "Button" })
+      .click();
+    await page.getByRole("heading", { name: "Button", level: 1 }).waitFor();
+
+    expect(await page.title()).toBe("Button · @kutur-kit/ui");
+    expect(await computed(page.locator("#demo button").first(), "border-radius")).toBe("0px");
+    // The mark is still on the document, so the Router followed the link in place.
+    expect(await page.locator("html").getAttribute("data-kept")).toBe("");
+  });
+
+  it("picks from a Select, and confirms in a Dialog", async () => {
+    const { page, errors } = await open("/ui/select", scheme);
+    const fruit = page.locator("#placement").getByRole("combobox", { name: "Fruit" });
+
+    await expect.poll(() => fruit.textContent()).toBe("Cherry");
+    await listOf(page, "#placement", "Fruit");
+    await page.getByRole("option", { name: "Plum" }).click();
+    await expect.poll(() => fruit.textContent()).toBe("Plum");
+    await expect.poll(() => page.getByRole("listbox").isVisible()).toBe(false);
+    // A disabled item is not picked.
+    await listOf(page, "#placement", "Fruit");
+    await page.getByRole("option", { name: "Quince" }).click({ force: true });
+    await page.keyboard.press("Escape");
+    await expect.poll(() => fruit.textContent()).toBe("Plum");
+
+    await page
+      .getByRole("navigation", { name: "Section" })
+      .getByRole("link", { name: "Dialog" })
+      .click();
+    await page.getByRole("heading", { name: "Dialog", level: 1 }).waitFor();
+
+    const status = page.locator("#demo output");
+
+    expect(await status.textContent()).toBe("Nothing deleted.");
+    await dialogOf(page, "#demo", "Delete project…");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await popupOf(page).waitFor({ state: "detached" });
+    expect(await status.textContent()).toBe("Nothing deleted.");
+
+    await dialogOf(page, "#demo", "Delete project…");
+    await page.getByRole("button", { name: "Delete project", exact: true }).click();
+    await popupOf(page).waitFor({ state: "detached" });
+    expect(await status.textContent()).toBe("Project deleted.");
+    expect(errors).toEqual([]);
+  });
+});

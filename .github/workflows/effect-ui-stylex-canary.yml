@@ -4,7 +4,7 @@ name: effect-ui-stylex canary
 # @effect/ui-kit, and every snapshot is version 0.0.0, so the peer ranges
 # accept commits kit never tested. This tests the newest snapshot of upstream's
 # main branch, with the newest StyleX in the peer range. A failure names a
-# change that @kutur-kit/effect-ui-stylex or its theme does not work with:
+# change that @kutur-kit/effect-ui-stylex, its theme or @kutur-kit/ui does not work with:
 # port to it, move the commit in pnpm-workspace.yaml's overrides and in the
 # READMEs' install lines, and release. A pass means the commit can move as the
 # packages are.
@@ -35,6 +35,10 @@ jobs:
       - run: pnpm install --no-frozen-lockfile
       - uses: ./.github/actions/chromium
       - run: pnpm exec turbo run typecheck test:contract test:browser test:packed --filter "@kutur-kit/effect-ui-stylex*"
+      # @kutur-kit/ui reads @effect/ui-kit's parts and their state by type, so
+      # its typecheck names what a snapshot renamed. Its test task is the
+      # server renders and the StyleX fixtures.
+      - run: pnpm exec turbo run typecheck test test:browser --filter @kutur-kit/ui
       # Lints its fixtures with the /effect-ui-stylex preset, which loads the
       # pinned @stylexjs/eslint-plugin. Only oxc's test: the core's test task
       # also runs the drift suite, which the drift workflow owns.

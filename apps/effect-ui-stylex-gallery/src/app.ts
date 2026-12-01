@@ -20,6 +20,7 @@ import { links } from "./nav.ts";
 import { pageAt, pagesByGroup, type Page } from "./pages.ts";
 import { AppRoute } from "./routes.ts";
 import { Scheme, schemeData, schemeSwitch } from "./scheme.ts";
+import { UiGallery, type Shown } from "./ui/shell.ts";
 
 // A shade below the surface, so a canvas reads as a surface on the page without a heavy edge. Dark
 // takes black rather than text, which would lighten it.
@@ -166,9 +167,21 @@ const hrefOf = (route: AppRoute) => AppRoute.print(route);
 const pageOf = (route: AppRoute): Option.Option<Page> =>
   AppRoute.guards.Component(route) ? pageAt(route.params.slug) : Option.none();
 
+// The page of the /ui section a route names, which draws its own shell and sets its own title.
+const shownOf = (route: AppRoute): Option.Option<Shown> =>
+  AppRoute.match(route, {
+    Home: () => Option.none<Shown>(),
+    Ui: () => Option.some<Shown>("overview"),
+    UiComponent: ({ params }) => Option.some<Shown>(params.page),
+    Component: () => Option.none(),
+    NotFound: () => Option.none(),
+  });
+
 const titleOf = (route: AppRoute): string =>
   AppRoute.match(route, {
     Home: () => "Components",
+    Ui: () => "@kutur-kit/ui",
+    UiComponent: () => "@kutur-kit/ui",
     Component: () =>
       Option.match(pageOf(route), {
         onNone: () => "Not found",
@@ -185,6 +198,15 @@ export const AppMessage = UiSchema.TaggedEnum({
 });
 
 export type AppMessage = typeof AppMessage.Type;
+
+const AppModel = Schema.Struct({
+  route: AppRoute,
+  // The server knows no scheme, so every page starts at the system's.
+  scheme: Scheme,
+  componentsOpen: Schema.Boolean,
+});
+
+type AppModel = typeof AppModel.Type;
 
 const pageHeader = (h: Html.H<AppMessage>, title: string, summary: string) =>
   h.div
@@ -229,48 +251,13 @@ const notFound = (h: Html.H<AppMessage>) => [
   ),
 ];
 
-/**
- * The gallery: a header with the scheme switch, the pages' links and the page the route names.
- * The server renders it at the request's URL and the browser hydrates it, then follows links
- * without loading a document.
- */
-export const App = Html.component({
-  name: "App",
-  props: Schema.Struct({ route: AppRoute }),
-  model: Schema.Struct({
-    route: AppRoute,
-    // The server knows no scheme, so every page starts at the system's.
-    scheme: Scheme,
-    componentsOpen: Schema.Boolean,
-  }),
-  message: AppMessage,
-}).make({
-  init: ($) => ({ route: $.props.route, scheme: "System" as const, componentsOpen: false }),
-
-  update: {
-    // A link in the Components dialog leaves it open over the new page otherwise.
-    ChangedRoute: ($, { route }) => $.evolve({ route, componentsOpen: false }),
-    ChoseScheme: ($, { scheme }) => $.evolve({ scheme }),
-    RequestedComponentsOpen: ($) => $.evolve({ componentsOpen: true }),
-    RequestedComponentsClose: ($) => $.evolve({ componentsOpen: false }),
-  },
-
-  subscriptions: ({ model }) => [
-    Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
-  ],
-
-  head: ({ model }) => {
-    const scheme = schemeData[model.scheme];
-
-    return [
-      Head.title(`${titleOf(model.route)} · @kutur-kit/effect-ui-stylex gallery`),
-      HtmlHead.lang("en"),
-      ...(scheme === undefined ? [] : [HtmlHead.htmlData("data-scheme", scheme)]),
-    ];
-  },
-
-  view: (h, model) =>
-    h.div.class(sx(styles.root)).children(
+// The pages that show the theme: a header with the scheme switch, the pages' links and the page
+// the route names.
+const classic = (h: Html.H<AppMessage>, model: AppModel) =>
+  h.div
+    .key("classic")
+    .class(sx(styles.root))
+    .children(
       h.header.class(sx(styles.header)).children(
         h.a
           .attr("href", hrefOf(AppRoute.Home()))
@@ -312,6 +299,8 @@ export const App = Html.component({
         h.main.class(sx(styles.main)).children(
           AppRoute.match(model.route, {
             Home: () => index(h),
+            Ui: () => notFound(h),
+            UiComponent: () => notFound(h),
             Component: (route) =>
               Option.match(pageOf(route), {
                 onNone: () => notFound(h),
@@ -324,5 +313,47 @@ export const App = Html.component({
           }),
         ),
       ),
-    ),
+    );
+
+/**
+ * The gallery: a header with the scheme switch, the pages' links and the page the route names.
+ * The server renders it at the request's URL and the browser hydrates it, then follows links
+ * without loading a document.
+ */
+export const App = Html.component({
+  name: "App",
+  props: Schema.Struct({ route: AppRoute }),
+  model: AppModel,
+  message: AppMessage,
+}).make({
+  init: ($) => ({ route: $.props.route, scheme: "System" as const, componentsOpen: false }),
+
+  update: {
+    // A link in the Components dialog leaves it open over the new page otherwise.
+    ChangedRoute: ($, { route }) => $.evolve({ route, componentsOpen: false }),
+    ChoseScheme: ($, { scheme }) => $.evolve({ scheme }),
+    RequestedComponentsOpen: ($) => $.evolve({ componentsOpen: true }),
+    RequestedComponentsClose: ($) => $.evolve({ componentsOpen: false }),
+  },
+
+  subscriptions: ({ model }) => [
+    Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
+  ],
+
+  head: ({ model }) => {
+    // The /ui section holds a scheme of its own, as a class on <html>.
+    const scheme = Option.isSome(shownOf(model.route)) ? undefined : schemeData[model.scheme];
+
+    return [
+      Head.title(`${titleOf(model.route)} · @kutur-kit/effect-ui-stylex gallery`),
+      HtmlHead.lang("en"),
+      ...(scheme === undefined ? [] : [HtmlHead.htmlData("data-scheme", scheme)]),
+    ];
+  },
+
+  view: (h, model) =>
+    Option.match(shownOf(model.route), {
+      onSome: (page) => h.div.key("ui").children(UiGallery(h, { props: { page } })),
+      onNone: () => classic(h, model),
+    }),
 });

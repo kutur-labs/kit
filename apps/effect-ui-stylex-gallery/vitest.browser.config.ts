@@ -1,4 +1,4 @@
-import { effectUiStylex } from "@kutur-kit/effect-ui-stylex/vite";
+import { ui } from "@kutur-kit/ui/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
@@ -18,8 +18,8 @@ export default defineConfig({
       },
       {
         // Chromium runs the tests itself, for a real DOM: Effect UI's `ssr` renders and hydrates
-        // the app's source, which effectUiStylex() compiles as it does for the theme's tests.
-        plugins: [effectUiStylex()],
+        // the app's source, which ui() compiles as it does for the theme's tests.
+        plugins: [ui()],
         test: {
           name: "ssr",
           include: ["test/ssr/**/*.test.ts"],
