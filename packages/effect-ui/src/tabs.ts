@@ -229,9 +229,12 @@ const s = stylex.create({
   // Fades in over the room the panel before it left. @effect/ui-kit hands the view no transition
   // status for a panel, so its first frame and its exit read the attributes it writes. It keeps
   // the panel that stopped being active until its transitions end; that one has none, and leaves
-  // at once rather than show over the new one.
+  // at once rather than show over the new one. It may shrink below its longest word, beside a
+  // vertical list in a narrow row: the word breaks there rather than reach past the panel and the
+  // page's edge.
   panel: {
     minInlineSize: 0,
+    overflowWrap: "break-word",
     color: color.fg,
     opacity: { default: null, ":is([data-starting-style])": 0 },
     display: { default: null, ":is([data-ending-style])": "none" },

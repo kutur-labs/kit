@@ -317,3 +317,22 @@ it.live("stands a vertical list beside its panels, its tabs as wide as the list"
     expect(panel?.left).toBeGreaterThan(listOf(root).getBoundingClientRect().right);
   }),
 );
+
+it.live("breaks a word a narrow panel beside a vertical list has no room for", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+    // The list and its button leave the panel narrower than "deployments" in any font.
+    root.style.inlineSize = "18rem";
+
+    yield* BrowserHost.mountEffect(
+      Sections,
+      { value: "overview", orientation: "vertical", variant: "line" },
+      root,
+    );
+
+    const text = root.querySelector("[role=tabpanel] p") ?? root;
+
+    expect(text.clientWidth).toBeGreaterThan(0);
+    expect(text.scrollWidth).toBe(text.clientWidth);
+  }),
+);
