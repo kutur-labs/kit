@@ -38,6 +38,10 @@ const shows = (button: Element, shown: boolean) =>
 
 const mounted = (arrow = false) =>
   Effect.gen(function* () {
+    // The pointer rests where an earlier test left it, over a button this page draws in the same
+    // place. Chromium hovers that button once it is drawn, and a label shown meanwhile lets its
+    // own open at once, in place of the one the test shows. Rest it in the page's corner.
+    yield* Effect.promise(() => userEvent.hover(document.body, { position: { x: 4, y: 4 } }));
     const root = yield* container();
 
     yield* BrowserHost.mountEffect(Tips, { open: null, arrow }, root);
