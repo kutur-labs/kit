@@ -1,20 +1,22 @@
 // The components by family, each with the path of its page and one sentence about it. The
-// navigation and the overview's index list them from here, and the documentation site reads this
-// file for its reference, so it holds data alone: no value is imported.
-import type { ComponentPage } from "./routes.ts";
+// routes, the navigation and the overview's index list them from here, and the documentation
+// site reads this file for its reference, so it holds data alone and imports nothing.
 
-/** One component: its page's path, its name and what it is. */
-export type Entry = Readonly<{ page: ComponentPage; title: string; summary: string }>;
+type Listed = Readonly<{
+  /** The path of the component's page, and the name of its module in the package. */
+  page: string;
+  title: string;
+  summary: string;
+}>;
 
-/** Components that do one kind of job, in the order the gallery lists them. */
-export type Family = Readonly<{
+type Group = Readonly<{
   /** The family's name, and its anchor on the overview once lowercased and hyphenated. */
   name: string;
   summary: string;
-  pages: ReadonlyArray<Entry>;
+  pages: ReadonlyArray<Listed>;
 }>;
 
-export const families: ReadonlyArray<Family> = [
+export const families = [
   {
     name: "Actions",
     summary: "Controls a press acts on, alone, in a group or in a bar.",
@@ -269,10 +271,18 @@ export const families: ReadonlyArray<Family> = [
       },
     ],
   },
-];
+] as const satisfies ReadonlyArray<Group>;
+
+/** Components that do one kind of job, in the order the gallery lists them. */
+export type Family = (typeof families)[number];
+
+/** One component: its page's path, its name and what it is. */
+export type Entry = Family["pages"][number];
 
 /** Every component's entry, in the order of the families. */
-export const entries: ReadonlyArray<Entry> = families.flatMap((family) => family.pages);
+export const entries: ReadonlyArray<Entry> = families.flatMap(
+  (family): ReadonlyArray<Entry> => family.pages,
+);
 
 /** A family's anchor on the overview: `layout-and-display`. */
 export const anchorOf = (family: Family): string => family.name.toLowerCase().replaceAll(" ", "-");
