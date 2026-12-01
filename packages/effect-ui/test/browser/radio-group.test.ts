@@ -68,6 +68,12 @@ it.live("grows the dot in on the radio picked, which arrows move and pick", () =
     yield* Effect.promise(() => userEvent.keyboard("{ArrowDown}"));
     yield* eventually(picked, ["Pro"]);
     yield* eventually(() => document.activeElement === radio("Pro"), true);
+    // The dot grows in once @effect/ui-kit has taken its first frame's attribute off, a frame and
+    // a message after it was drawn, and its transitions start on the frame after that.
+    yield* eventually(
+      () => radio("Pro").querySelector("span")?.hasAttribute("data-starting-style"),
+      false,
+    );
     yield* settle;
 
     const dot = radio("Pro").querySelector("span");
