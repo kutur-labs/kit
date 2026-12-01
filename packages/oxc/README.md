@@ -98,7 +98,7 @@ The rules recognise the drawn functions and StyleX by their imports, named, alia
 - A parts object is the parameter of a `view` option, as `dialog` in `Dialog(h, { view: (dialog) => … })`.
 - A part or a view function takes its element as its argument or as `element`, as in `select.item({ element: h.div, value })`, and what is chained on its result reaches the same element.
 
-They miss a function of your own that wraps a drawn one, a parts object that is destructured or passed to a function, and a class on a builder kept in a variable.
+They read the direct form, `dialog.popup(h.div)` and `Button(h).class(...)`, and miss what reaches the same element another way: a function of your own that wraps a drawn one, a parts object that is destructured or passed to a function, a part kept in a variable or read with a computed key, as `dialog["popup"]`, and a class on a builder kept in a variable.
 
 `kit/effect-ui-state-key` is for the few states @effect/ui-kit hands the view no value for. Every other state is a value: `stylex.attrs(styles.base, dialog.open && styles.open)`.
 
