@@ -10,18 +10,30 @@ import { page, userEvent } from "vitest/browser";
 
 import { Account } from "../app/account.ts";
 import { City } from "../app/city.ts";
+import { Code } from "../app/code.ts";
+import { Discard } from "../app/discard.ts";
 import { Document } from "../app/document.ts";
+import { EditorBar } from "../app/editor-bar.ts";
 import { Editor } from "../app/editor.ts";
 import { Faq, gifts, questions } from "../app/faq.ts";
 import { Filters } from "../app/filters.ts";
+import { Notices } from "../app/notices.ts";
+import { People } from "../app/people.ts";
 import { Preferences } from "../app/preferences.ts";
+import { Profile } from "../app/profile.ts";
 import { Project } from "../app/project.ts";
 import { Region } from "../app/region.ts";
 import { Seats } from "../app/seats.ts";
 import { Sections } from "../app/sections.ts";
 import { Share } from "../app/share.ts";
+import { Signup } from "../app/signup.ts";
+import { Stay } from "../app/stay.ts";
+import { Tags } from "../app/tags.ts";
 import { Tips } from "../app/tips.ts";
 import { Trip } from "../app/trip.ts";
+import { Upload } from "../app/upload.ts";
+import { Usage } from "../app/usage.ts";
+import { Visit } from "../app/visit.ts";
 import { container, eventually } from "./page.ts";
 
 // Puts the server's HTML in the page, and returns what became of its elements once `adopted`
@@ -368,5 +380,112 @@ it.live("adopts an open Menu and a Tooltip's label as the server drew them", () 
 
     yield* tipInstance.adopted;
     expect(tipChanges()).toEqual({ discarded: [], created: [] });
+  }),
+);
+
+// What became of the server's elements once the client has adopted them, in a root of its own.
+const adoption = <State, E, R>(
+  render: Effect.Effect<{ readonly html: string; readonly state: State }, E, R>,
+  hydrate: (
+    root: Element,
+    state: State,
+  ) => Effect.Effect<{ readonly adopted: Effect.Effect<unknown> }, E, R>,
+) =>
+  Effect.gen(function* () {
+    const root = yield* container();
+    const { html, state } = yield* render;
+    const changes = sentTo(root, html);
+    const instance = yield* hydrate(root, state);
+
+    yield* instance.adopted;
+
+    return changes();
+  });
+
+// The pages with no case above, each with its popup open where it has one: every composite draws
+// the same elements on the client's first render. A ScrollArea and a VirtualList are left out,
+// since they measure in their mount and draw their scrollbars and rows then.
+it.live("adopts the other overlays as the server drew them, open", () =>
+  Effect.gen(function* () {
+    const open = { open: true };
+    const typed = { open: true, text: "b" };
+
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Discard, open), (root, state) =>
+        HtmlHydrate.hydrateEffect(Discard, open, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Profile, open), (root, state) =>
+        HtmlHydrate.hydrateEffect(Profile, open, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Tags, typed), (root, state) =>
+        HtmlHydrate.hydrateEffect(Tags, typed, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Notices, {}), (root, state) =>
+        HtmlHydrate.hydrateEffect(Notices, {}, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+  }),
+);
+
+it.live("adopts a form, a code field and a drop zone as the server drew them", () =>
+  Effect.gen(function* () {
+    const code = { value: "123" };
+
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Signup, {}), (root, state) =>
+        HtmlHydrate.hydrateEffect(Signup, {}, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Code, code), (root, state) =>
+        HtmlHydrate.hydrateEffect(Code, code, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Upload, {}), (root, state) =>
+        HtmlHydrate.hydrateEffect(Upload, {}, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+  }),
+);
+
+it.live("adopts a menubar, avatars, bars and calendars as the server drew them", () =>
+  Effect.gen(function* () {
+    const bar = { open: null };
+    const usage = { used: 6.2, uploaded: null };
+    const visit = { value: "2026-03-14" };
+    const stay = { value: { start: "2026-03-14", end: "2026-03-18" } };
+
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(EditorBar, bar), (root, state) =>
+        HtmlHydrate.hydrateEffect(EditorBar, bar, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(People, {}), (root, state) =>
+        HtmlHydrate.hydrateEffect(People, {}, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Usage, usage), (root, state) =>
+        HtmlHydrate.hydrateEffect(Usage, usage, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Visit, visit), (root, state) =>
+        HtmlHydrate.hydrateEffect(Visit, visit, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
+    expect(
+      yield* adoption(HtmlServer.renderToHtml(Stay, stay), (root, state) =>
+        HtmlHydrate.hydrateEffect(Stay, stay, root, state),
+      ),
+    ).toEqual({ discarded: [], created: [] });
   }),
 );
