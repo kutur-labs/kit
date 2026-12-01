@@ -10,9 +10,11 @@ import { Button, buttonStyles } from "../src/button.ts";
 import { surface } from "../src/looks.ts";
 import { compact, soft } from "./app/theme.ts";
 import { Plan } from "./guide/card.ts";
+import { bodyClass, htmlClass } from "./guide/page.ts";
 import { Filters } from "./guide/region.ts";
 import { Footer } from "./guide/restyle.ts";
 import { Upgrade } from "./guide/tone.ts";
+import { Welcome } from "./guide/welcome.ts";
 import { elements, tokens, type Rendered } from "./html.ts";
 
 const Message = UiSchema.TaggedEnum({ Did: {} });
@@ -47,6 +49,17 @@ const one = (all: ReadonlyArray<Rendered>, isIt: (element: Rendered) => boolean)
 };
 
 describe("the guides' examples", () => {
+  it.effect("put the page's look on <html> and <body>, and draw the first page", () =>
+    Effect.gen(function* () {
+      const page = yield* HtmlServer.renderToHtml(Welcome, {});
+
+      expect(page.html).toContain("Not saved yet.");
+      expect(htmlClass).not.toBe("");
+      expect(page.htmlAttributes).toContain(`class="${htmlClass}"`);
+      expect(page.bodyAttributes).toContain(`class="${bodyClass}"`);
+    }),
+  );
+
   it.effect("give a button a tone of the app's own, over its variant", () =>
     Effect.gen(function* () {
       const all = yield* drawn;
