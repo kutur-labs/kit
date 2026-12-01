@@ -158,3 +158,11 @@ minimumReleaseAgeExclude:
   - "@tailwindcss/oxide@4.3.5"
   - "@tailwindcss/vite@4.3.5"
   - tailwindcss@4.3.5
+
+# Fixes a race in this workspace only; apps that install @kutur-kit/effect-ui keep it until Effect UI
+# fixes it. A mount's `changes` stream drops the args published between its check for unread args
+# and its wait for the next ones, when the fiber yields in between: a menu picked with the keyboard
+# right after its highlight moved stays mounted and closing. Every snapshot is version 0.0.0, so
+# the patch applies to whichever commit `overrides` names; drop it once that commit has the fix.
+patchedDependencies:
+  "@effect/ui@0.0.0": patches/@effect__ui@0.0.0.patch
