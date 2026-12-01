@@ -247,6 +247,11 @@ it.live("shows the commands its filter matches, says when none does, and empties
     const input = page.getByRole("searchbox", { name: "Filter commands" });
 
     yield* Effect.promise(() => expect.element(input).toBeVisible());
+    // Measured once the popup has grown in: it scales up as it shows, and the input with it.
+    yield* eventually(
+      () => input.element().closest("[popover]")?.getAnimations({ subtree: true }).length,
+      0,
+    );
 
     const before = input.element().getBoundingClientRect();
 
