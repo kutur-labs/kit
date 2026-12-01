@@ -856,6 +856,23 @@ describe("reflow", () => {
       },
     ]);
   });
+
+  it("reports the box whose word runs past its end and the page's", async () => {
+    render(`<p id="note" style="margin: 0 0 0 auto; inline-size: 1rem">Supercalifragilistic</p>`);
+    const width = document.documentElement.clientWidth;
+    const range = document.createRange();
+    range.selectNodeContents(element("#note"));
+    const past = Math.round(range.getBoundingClientRect().right - width);
+
+    expect(past).toBeGreaterThan(1);
+    expect(await audit()).toEqual([
+      {
+        rule: "reflow",
+        at: 'p#note "Supercalifragilistic"',
+        message: `p#note "Supercalifragilistic" reaches ${past}px past the right edge of a ${width}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+      },
+    ]);
+  });
 });
 
 describe("reflow, fixed boxes", () => {

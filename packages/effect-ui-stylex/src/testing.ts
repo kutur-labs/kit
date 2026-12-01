@@ -1287,8 +1287,12 @@ export const audit = async ({
       return position === "fixed" || (isBox && overflowX !== "visible");
     });
 
+  // An element's box and its own text, which runs past the box where a word is longer than the
+  // box is wide.
   const overflowOf = (element: Element) => {
-    const { left, right } = element.getBoundingClientRect();
+    const boxes = [element.getBoundingClientRect(), ...textBoxes(element)];
+    const left = Math.min(...boxes.map((box) => box.left));
+    const right = Math.max(...boxes.map((box) => box.right));
 
     return { left: -(left + scrollX), right: right + scrollX - page.clientWidth };
   };
@@ -1311,11 +1315,13 @@ export const audit = async ({
     for (const element of outermost.length === 0 ? [page] : outermost.filter(isInScope)) {
       const { left, right } = overflowOf(element);
       const side = left > 1 ? "left" : "right";
+      // The page itself lies within the viewport: what it scrolls is how far its content reaches.
+      const reach = element === page ? page.scrollWidth - page.clientWidth : Math.max(left, right);
 
       report(
         "reflow",
         element,
-        `reaches ${Math.round(Math.max(left, right))}px past the ${side} edge of a ${page.clientWidth}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
+        `reaches ${Math.round(reach)}px past the ${side} edge of a ${page.clientWidth}px wide viewport, so the page scrolls sideways and people who zoom must scroll both ways to read (WCAG 1.4.10). Let it wrap or shrink, or put it in a container with overflow-x: auto.`,
       );
     }
   };
