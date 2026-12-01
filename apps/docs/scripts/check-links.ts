@@ -18,6 +18,12 @@ const ids = (html: string) => new Set(Array.from(html.matchAll(/\sid="([^"]+)"/g
 const failures: string[] = [];
 
 for (const [page, html] of pages) {
+  // A page cut short loses the ids below the cut, which would read as broken links to it. Report
+  // the cut itself, with the size, so the cause is named.
+  if (!html.trimEnd().endsWith("</html>")) {
+    failures.push(`${page}: the HTML ends before </html>, after ${html.length} characters`);
+  }
+
   for (const [, href = ""] of html.matchAll(/<a\s[^>]*href="([^"]+)"/g)) {
     if (!href.startsWith("/") && !href.startsWith("#")) continue;
 
