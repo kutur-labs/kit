@@ -4,7 +4,7 @@ import type { Size, Tone, Variant } from "@kutur-kit/effect-ui/looks";
 // tests mount and audit.
 import { Html } from "@effect/ui/html";
 import { Button, buttonStyles } from "@kutur-kit/effect-ui/button";
-import { Cross } from "@kutur-kit/effect-ui/icons";
+import { Check, Chevron, Cross } from "@kutur-kit/effect-ui/icons";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
@@ -50,10 +50,27 @@ export const Actions = Html.component({
             ),
         ),
       ),
+      // An icon in each cap, by size: the tests measure where it is.
+      sizes.map((size) =>
+        h.div
+          .key(`icons-${size}`)
+          .attrs(stylex.attrs(s.row))
+          .children(
+            Button(h, { size, icon: "start" })
+              .attr("data-look", `start ${size}`)
+              .children(Check(h), "Done"),
+            Button(h, { size, icon: "end" })
+              .attr("data-look", `end ${size}`)
+              .children("More", Chevron(h)),
+            Button(h, { size, icon: "only" })
+              .attrs({ "data-look": `only ${size}`, "aria-label": `Close, ${size}` })
+              .children(Cross(h)),
+          ),
+      ),
       h.div
         .attrs(stylex.attrs(s.row))
         .children(
-          Button(h, { variant: "ghost", icon: true })
+          Button(h, { variant: "ghost", icon: "only" })
             .attr("aria-label", "Dismiss")
             .children(Cross(h)),
           Button(h, { props: { disabled: true } }).children("Disabled"),

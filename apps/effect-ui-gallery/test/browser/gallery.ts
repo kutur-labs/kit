@@ -12,6 +12,7 @@ import {
   type Finding,
   type Variation,
 } from "@kutur-kit/effect-ui-stylex/testing";
+import { hairline } from "@kutur-kit/effect-ui/testing";
 import { chromium, type Browser, type ConsoleMessage, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, inject } from "vitest";
 
@@ -132,7 +133,9 @@ export const findings = async (
   page: Page,
   options: Required<Pick<AuditOptions, "root">> & Pick<AuditOptions, "exclude">,
 ): Promise<ReadonlyArray<Finding<string>>> => {
-  const audited = await page.evaluate(audit, options);
+  // The library's fields rest at a hairline of shadow on a fill, which `hairline` tells the
+  // edge rule.
+  const audited = await page.evaluate(audit, { ...options, hairline });
   const axe = new AxeBuilder({ page }).include(options.root);
 
   if (options.exclude !== undefined) axe.exclude(options.exclude);

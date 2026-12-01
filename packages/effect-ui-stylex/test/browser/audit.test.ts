@@ -154,6 +154,29 @@ describe("edge", () => {
     expect(await audit()).toEqual([]);
   });
 
+  // A field whose edge at rest is an outline inside its box, which gives way to the focus ring.
+  const outlined = (color: string) =>
+    `<style>#name { height: 44px; border: 0; outline: 1px solid ${color}; outline-offset: -1px; background: #fff; } #name:focus-visible { outline: 2px solid #000; outline-offset: 2px; }</style><div class="own-colors"><input id="name" aria-label="Name"></div>`;
+
+  it("passes a field whose outline at rest reaches 3:1", async () => {
+    render(outlined("#555"));
+
+    expect(await audit()).toEqual([]);
+  });
+
+  it("reports a field whose outline at rest stays below 3:1", async () => {
+    render(outlined("#c8c8c8"));
+
+    expect(await audit()).toEqual([
+      {
+        rule: "edge",
+        at: 'input#name "Name"',
+        message:
+          'input#name "Name" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
+      },
+    ]);
+  });
+
   // A faint box with a black tick, which `svg` and `path` style.
   const ticked = (svg: string, path: string) =>
     `<div class="own-colors"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 0; background: #f4f4f4"><svg viewBox="0 0 16 16" width="16" height="16" style="${svg}"><path d="M2 8 6 12 14 4" pathLength="1" stroke="#000" fill="none" stroke-width="2" style="${path}"/></svg></button></div>`;

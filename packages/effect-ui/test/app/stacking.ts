@@ -2,10 +2,10 @@
 // sets the class, and parts stack around it: a part adds tokens to `class`, it never replaces it.
 import type { Html } from "@effect/ui/html";
 
-import { Field } from "@effect/ui-kit/Field";
 import { Tooltip } from "@effect/ui-kit/Tooltip";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { DialogTrigger } from "@kutur-kit/effect-ui/dialog";
+import { Field, FieldRoot } from "@kutur-kit/effect-ui/field";
 import { Cross } from "@kutur-kit/effect-ui/icons";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@kutur-kit/effect-ui/select";
 
@@ -22,7 +22,7 @@ export const Dismiss = <Msg>(h: Html.H<Msg>, open: boolean, onEmit: () => Msg) =
     onEmit: { RequestedOpen: onEmit, RequestedClose: onEmit },
     view: (tooltip) =>
       h.span.children(
-        tooltip.trigger(Button(h, { variant: "ghost", icon: true })).children(Cross(h)),
+        tooltip.trigger(Button(h, { variant: "ghost", icon: "only" })).children(Cross(h)),
         Button(h, { element: tooltip.trigger(h.button), variant: "ghost" }).children("Dismiss"),
         tooltip.positioner(h.div).children(tooltip.popup(h.div).children("Dismiss")),
       ),
@@ -47,17 +47,14 @@ export const Region = <Msg>(
           Settled: () => undefined,
         },
         view: (select) =>
-          field
-            .root(h.div)
-            .children(
-              field
-                .focusWithin(h.div)
-                .children(
-                  SelectTrigger(h, select, { element: field.member(h.button) }),
-                  SelectContent(h, select).children(
-                    items.map((item) => SelectItem(h, select, item)),
-                  ),
-                ),
+          FieldRoot(h, field).children(
+            field.focusWithin(h.div).children(
+              SelectTrigger(h, select, {
+                element: field.member(h.button),
+                invalid: field.invalid,
+              }),
+              SelectContent(h, select).children(items.map((item) => SelectItem(h, select, item))),
             ),
+          ),
       }),
   });

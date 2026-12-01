@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import { Project } from "../app/project.ts";
-import { colorOf, container, eventually, isClear, media, transitions } from "./page.ts";
+import { colorOf, container, eventually, fillOf, isClear, media, transitions } from "./page.ts";
 
 const title = page.getByRole("heading", { name: "Delete the project?" });
 
@@ -74,13 +74,18 @@ it.live("raises the popup over a scrim, in the page's colors and no wider than i
     yield* open(root);
 
     const popup = popupOf(root) ?? root;
-    const { backgroundColor, borderTopWidth, boxShadow, color } = getComputedStyle(popup);
+
+    const { backgroundColor, borderTopWidth, boxShadow, color, outlineStyle, outlineWidth } =
+      getComputedStyle(popup);
+
     const backdrop = backdropOf(root)?.getBoundingClientRect();
 
-    // Forced colors drop shadows, so there a border in the system's color edges the popup.
+    // Its edge is a shadow, which takes no room. Forced colors drop shadows, so there an outline
+    // in the system's color edges the popup.
     expect(boxShadow === "none").toBe(media.forcedColors);
-    expect(borderTopWidth).toBe(media.forcedColors ? "1px" : "0px");
-    expect(backgroundColor).toBe(colorOf("bg"));
+    expect(borderTopWidth).toBe("0px");
+    expect(`${outlineStyle} ${outlineWidth}`).toBe(media.forcedColors ? "solid 1px" : "none 1px");
+    expect(backgroundColor).toBe(fillOf("raised"));
     expect(color).toBe(colorOf("fg"));
     // 24rem, or what a narrow screen leaves between the viewport's gutters.
     expect(popup.getBoundingClientRect().width).toBe(Math.min(384, innerWidth - 32));
@@ -104,11 +109,17 @@ it.live("draws the corner button quiet, in the popup's top corner at its end", (
       // From the popup's end edge to the button's, on the side the direction puts the end.
       const fromEnd = dir === "ltr" ? around.right - box.right : box.left - around.left;
 
-      // Inside the popup's padding, which forced colors widen by the border they draw.
-      expect(box.top - around.top, dir).toBeGreaterThan(0);
-      expect(box.top - around.top, dir).toBeLessThan(32);
+      const cross = corner.querySelector("svg")?.getBoundingClientRect();
+
+      const crossFromEnd =
+        dir === "ltr" ? around.right - (cross?.right ?? 0) : (cross?.left ?? 0) - around.left;
+
+      // The button's top is the popup's padding, and so is its cross's end edge: the button
+      // hangs its cap into the padding. Under a finger the button is taller, and still inside.
+      expect(box.top - around.top, dir).toBe(24);
+      expect(crossFromEnd, dir).toBe(24);
       expect(fromEnd, dir).toBeGreaterThan(0);
-      expect(fromEnd, dir).toBeLessThan(32);
+      expect(fromEnd, dir).toBeLessThan(24);
       // Quiet, with no fill, beside the dialog's other close button, which has the Button's.
       expect(isClear(getComputedStyle(corner).backgroundColor), dir).toBe(true);
       expect(isClear(getComputedStyle(cancel).backgroundColor), dir).toBe(false);

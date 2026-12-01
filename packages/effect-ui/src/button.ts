@@ -1,13 +1,13 @@
-import type { Size, Tone, Variant } from "./looks.ts";
+import type { Caps, Size, Tone, Variant } from "./looks.ts";
 // Button: @effect/ui-kit's Button, drawn. A variant, a tone and a size, the same three names every
 // pressable control of the library takes.
 import type { Html } from "@effect/ui/html";
-import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
 
 import { Button as UiButton } from "@effect/ui-kit/Button";
 import * as stylex from "@stylexjs/stylex";
 
-import { control, focus, held, sizes, tones, variants } from "./looks.ts";
+import { caps, control, focus, held, sizes, tones, variants } from "./looks.ts";
 
 /** How a button is drawn. */
 export interface ButtonLook {
@@ -15,10 +15,14 @@ export interface ButtonLook {
   readonly variant?: Variant | undefined;
   /** `neutral` (default), `accent` for the brand's action, `danger` for one that destroys. */
   readonly tone?: Tone | undefined;
-  /** `md` when left out. */
+  /** Left out, the size around the button: its field's or its toolbar's, and `md` on a page. */
   readonly size?: Size | undefined;
-  /** One icon and no label: square. Name the button with `aria-label`. */
-  readonly icon?: boolean | undefined;
+  /**
+   * Which ends hold an icon: `start`, `end`, `both`, or `only` for one icon and no label, which
+   * `aria-label` then names. That end's padding is the cap, so the icon is concentric with the
+   * corner and an icon alone makes a square.
+   */
+  readonly icon?: Caps | undefined;
   /**
    * Keeps the look it has under the pointer: the trigger of an open popup, a pressed toggle.
    * Pass the value @effect/ui-kit gives the view, as `active: dialog.open`.
@@ -33,24 +37,27 @@ export interface ButtonLook {
 export const buttonStyles = ({
   variant = "outline",
   tone = "neutral",
-  size = "md",
-  icon = false,
+  size,
+  icon,
   active = false,
 }: ButtonLook = {}) =>
   [
-    control.base,
     focus.ring,
-    sizes[size],
-    icon && control.icon,
+    control.base,
+    size !== undefined && sizes[size],
+    icon !== undefined && caps[icon],
     tones[tone],
     variants[variant],
     active && held[variant],
   ] as const;
 
-/** @effect/ui-kit's `Button` options, with the look and styles of the caller's over it. */
+/**
+ * @effect/ui-kit's `Button` options, with the look and styles of the caller's over it. The
+ * button's shadow holds its focus ring, so a style sets `layers.edge` and not `boxShadow`.
+ */
 export type ButtonOptions<Msg, R = never> = NonNullable<Parameters<typeof UiButton<Msg, R>>[1]> &
   ButtonLook &
-  Styled;
+  Styled<Not<"boxShadow">>;
 
 /**
  * @effect/ui-kit's `Button`, drawn: call it as you would `Button`, with `variant`, `tone`, `size`

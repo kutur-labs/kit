@@ -1,14 +1,16 @@
 // The tokens. Two kinds, one file:
 //
 //   knobs     custom properties an app themes: `palette`, `corners`, `scale`, `type`
-//             (stylex.defineVars), and `tone`, the two colors a control sets on itself
+//             (stylex.defineVars), and the ones an element sets on itself: `tone`, `box`, `layers`
 //   formulas  everything else (stylex.defineConsts): values written over the knobs, which StyleX
 //             inlines where a style uses them
 //
 // A formula is inlined, so it resolves on the element that uses it, with the knobs that element
 // inherits. A `stylex.createTheme` on any element, and a `color-scheme` on any element, reach
 // every formula below it, in the top layer too: @effect/ui-kit draws a popover where the view
-// wrote it. A derived custom property declared at :root would keep the root's knobs.
+// wrote it. A derived custom property declared at :root would keep the root's knobs, so a knob
+// an element inherits holds a plain value, and one that names another knob, as `tone` does, is
+// set by each element that reads it.
 //
 // A theme re-declares its whole group on the element it is applied to, so the knobs are several
 // small groups: a region that rounds its corners keeps the brand around it.
@@ -46,15 +48,28 @@ export const palette = stylex.defineVars({
   shadow: "light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.6))",
 });
 
-/** The corner of a card. Items take 1/2 of it, controls 3/4, modal surfaces 3/2. */
-export const corners = stylex.defineVars({ radius: "0.5rem" });
+/**
+ * The corner of a control, as a circle's radius. Items take 4px less, cards 4/3 of it and modal
+ * surfaces 5/3. Where the browser draws `corner-shape`, every corner is a superellipse at 3/2 of
+ * its radius, which turns into the straight edge more slowly: a 36px control is then close to
+ * half its height round.
+ */
+export const corners = stylex.defineVars({ radius: "0.75rem" });
 
-/** Multipliers: `density` for control heights and their inline padding, `motion` for durations. */
+/** Multipliers: `density` for control heights, `motion` for durations. */
 export const scale = stylex.defineVars({ density: "1", motion: "1" });
 
+/**
+ * The typefaces, and the two weights below 400 that quiet text takes. A variable font draws both.
+ * A static one draws its nearest lighter face, which may be its Light: set both to `400` with it.
+ */
 export const type = stylex.defineVars({
   sans: 'system-ui, -apple-system, "Segoe UI", sans-serif',
   mono: 'ui-monospace, "SF Mono", Menlo, monospace',
+  // A label, a field's value.
+  text: "380",
+  // A caption, a description.
+  quiet: "360",
 });
 
 /**
@@ -64,54 +79,120 @@ export const type = stylex.defineVars({
  */
 export const tone = stylex.defineVars({ base: palette.fg, on: palette.bg });
 
+/**
+ * The measures of one size of control, which `sizes` in looks.ts sets on a control or on what
+ * holds several: its height before `scale.density`, its text, the line that text and an icon
+ * beside it share, and its share of `corners.radius`. A control with no size takes the one
+ * around it, so a field's label, control and caption agree, and `md` on a bare page.
+ */
+export const box = stylex.defineVars({
+  height: "2.25rem",
+  font: "0.875rem",
+  line: "1.125rem",
+  corner: "1",
+});
+
+/** What the device asks of every control. No theme sets these. */
+export const device = stylex.defineVars({
+  // The least height of a control: none under a mouse, WCAG 2.5.5's 44px under a finger.
+  target: { default: "0px", "@media (pointer: coarse)": "2.75rem" },
+  // One device pixel where a CSS pixel holds two, and one CSS pixel where half of one would blur.
+  hair: { default: "1px", "@media (min-resolution: 1.5dppx)": "0.5px" },
+});
+
+/**
+ * The two layers of a control's `box-shadow`, which `focus.ring` in looks.ts draws: `ring` shows
+ * its keyboard focus and `edge` is its outline at rest. Each is set alone, so a hover that
+ * changes the edge leaves the ring. An element that reads them sets both.
+ */
+export const layers = stylex.defineVars({ edge: "0 0 #0000", ring: "0 0 #0000" });
+
 // A grey is the text color mixed into the page color in OKLab, so a brand that tints `bg` or `fg`
 // tints every grey. A dark page needs a larger share than a light one for the same step to show,
 // so each takes two shares, and `color-scheme` picks.
 const grey = (light: number, dark: number) =>
   `light-dark(color-mix(in oklab, ${palette.fg} ${light}%, ${palette.bg}), color-mix(in oklab, ${palette.fg} ${dark}%, ${palette.bg}))`;
 
-// The same steps from a control's tone, so an outlined or soft control takes its tone's tint and
-// a neutral one the greys above.
+// The text color over whatever is behind: a fill that stands off a page, a card and a dialog by
+// the same step, and an edge that shows over a scrim, where an opaque grey would glow.
+const wash = (light: number, dark: number) =>
+  `light-dark(color-mix(in oklab, ${palette.fg} ${light}%, transparent), color-mix(in oklab, ${palette.fg} ${dark}%, transparent))`;
+
+// The same from a control's tone, so an outlined or soft control takes its tone's tint.
 const tint = (light: number, dark: number) =>
-  `light-dark(color-mix(in oklab, ${tone.base} ${light}%, ${palette.bg}), color-mix(in oklab, ${tone.base} ${dark}%, ${palette.bg}))`;
+  `light-dark(color-mix(in oklab, ${tone.base} ${light}%, transparent), color-mix(in oklab, ${tone.base} ${dark}%, transparent))`;
 
 export const color = stylex.defineConsts({
   bg: palette.bg,
+  // A surface off the page: a card, a popup, a dialog. On a dark page it is a step lighter, since
+  // a shadow shows little there.
+  raised: `light-dark(${palette.bg}, color-mix(in oklab, ${palette.fg} 4.5%, ${palette.bg}))`,
   // Wells, the footer of a card.
   bgSubtle: grey(2.5, 5),
   // Under the pointer, and the highlighted item of a list.
   bgHover: grey(5, 10),
-  // Hairlines: separators, the edge of cards.
+  // The fill of a field. It marks the field at rest, at 1.05:1 or more against what is behind
+  // it, where its edge is a hairline.
+  field: wash(4, 8),
+  // The fill of an outlined control: the page's on a light page, a step above it on a dark one.
+  control: `light-dark(${palette.bg}, color-mix(in oklab, ${palette.fg} 7%, transparent))`,
+  // Hairlines: separators.
   border: grey(9, 15),
   // The edge of a hovered or open control.
   borderStrong: grey(20, 30),
-  // Secondary text and placeholders: 4.5:1 on bg and on bgHover, which
-  // test/browser/contrast.test.ts measures.
+  // Secondary text, captions and placeholders: as quiet as 4.5:1 allows on bg, on raised, on
+  // bgSubtle, on a field and on bgHover, which test/browser/contrast.test.ts measures. Weight
+  // quiets them further.
   fgMuted: grey(62, 66),
   fg: palette.fg,
   ring: palette.accent,
   scrim: "light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.64))",
   // A toned fill under the pointer: toward its own label color.
   toneHover: `color-mix(in oklab, ${tone.base} 86%, ${tone.on})`,
-  // The steps of an outlined control: its fill under the pointer, its edge and its edge there.
-  toneWash: tint(5, 10),
-  toneEdge: tint(12, 18),
-  toneEdgeStrong: tint(24, 34),
+  // An outlined control's fill under the pointer.
+  toneWash: `light-dark(color-mix(in oklab, ${tone.base} 5%, ${palette.bg}), color-mix(in oklab, ${tone.base} 13%, transparent))`,
   // A tint of the tone over anything: soft controls, the hover of a ghost one.
-  toneSoft: `color-mix(in oklab, ${tone.base} 8%, transparent)`,
-  toneSoftHover: `color-mix(in oklab, ${tone.base} 14%, transparent)`,
+  toneSoft: tint(8, 10),
+  toneSoftHover: tint(14, 17),
 });
 
+// A smoothed corner takes this many times a circle's radius: it turns into the straight edge
+// sooner and more slowly, so at the same radius it would look less round.
+const smooth = 1.5;
+
+// A popup's corner stops growing where its items would turn into pills, and a card's and a modal
+// surface's where they would turn into ellipses, so a theme of round controls keeps its boxes.
+const popup = `min(${corners.radius}, 1.25rem)`;
+
+const card = `min(calc(${corners.radius} * 4 / 3), 1.75rem)`;
+
+const modal = `min(calc(${corners.radius} * 5 / 3), 2rem)`;
+
+// Each corner twice: as a circle's radius, and for `@supports (corner-shape: squircle)`. A look
+// writes both, with `cornerShape: radius.curve`, as `corner` in looks.ts does.
 export const radius = stylex.defineConsts({
-  item: `calc(${corners.radius} * 0.5)`,
-  control: `calc(${corners.radius} * 0.75)`,
-  card: corners.radius,
-  surface: `calc(${corners.radius} * 1.5)`,
+  // Between a circle (1) and a squircle (2): the curve a drawing tool's corner smoothing gives,
+  // which still closes a control of the largest radius into a pill.
+  curve: "superellipse(1.5)",
+  // Follows the control's size, so every size is as round for its height.
+  control: `calc(${corners.radius} * ${box.corner})`,
+  controlSmooth: `calc(${corners.radius} * ${box.corner} * ${smooth})`,
+  // An item in a popup: concentric with the popup's corner across its 4px padding.
+  item: `calc(${popup} - 0.25rem)`,
+  itemSmooth: `calc((${popup} - 0.25rem) * ${smooth})`,
+  popup,
+  popupSmooth: `calc(${popup} * ${smooth})`,
+  card,
+  cardSmooth: `calc(${card} * ${smooth})`,
+  modal,
+  modalSmooth: `calc(${modal} * ${smooth})`,
   full: "9999px",
 });
 
-// A 4px grid.
+// A 4px grid, and `gap`: the one distance between two things that read as one, such as an icon
+// and its label, a label and its control, a control and its caption.
 export const space = stylex.defineConsts({
+  gap: "0.375rem",
   x1: "0.25rem",
   x2: "0.5rem",
   x3: "0.75rem",
@@ -123,18 +204,32 @@ export const space = stylex.defineConsts({
   x12: "3rem",
 });
 
-// The block sizes and inline paddings of every control: buttons, triggers, fields, list items.
+// A control's height: its size's, times the density, on whole pairs of pixels so that what is
+// centred in it falls on a pixel, and the device's target at least.
+const height = `max(round(nearest, calc(${box.height} * ${scale.density}), 2px), ${device.target})`;
+
+// The space beside an icon that is as far from the control's end as from its top and bottom,
+// so the icon is concentric with the corner. `1lh` is the control's line, which is the icon's box.
+const cap = `calc((${height} - 1lh) / 2)`;
+
+// The measures every control derives from its size. They hold on an element whose `line-height`
+// is `box.line`.
 export const size = stylex.defineConsts({
-  sm: `calc(1.75rem * ${scale.density})`,
-  md: `calc(2rem * ${scale.density})`,
-  lg: `calc(2.5rem * ${scale.density})`,
-  padSm: `calc(0.5rem * ${scale.density})`,
-  padMd: `calc(0.75rem * ${scale.density})`,
-  padLg: `calc(1rem * ${scale.density})`,
+  height,
+  // The inline padding of a control whose end holds an icon, and of a field: an icon button is
+  // square with it. A label and a caption are indented by it, so they start where the icon does.
+  cap,
+  // The inline padding of an end that holds text: a label stands a gap further in than an icon.
+  pad: `calc((${height} - 1lh) / 2 + ${space.gap})`,
+  // Where a field's text starts behind an icon in its cap.
+  capText: `calc((${height} - 1lh) / 2 + 1lh + ${space.gap})`,
+  // An item in a popup: a control less the popup's padding, so the highlighted item is as tall
+  // as the trigger is inside its edge.
+  item: `max(calc(round(nearest, calc(${box.height} * ${scale.density}), 2px) - 0.25rem), ${device.target})`,
   // The smallest pointer target: WCAG 2.5.8 under a mouse, 2.5.5 under a finger.
-  target: "1.5rem",
-  touch: "2.75rem",
-  icon: "1rem",
+  target: `max(1.5rem, ${device.target})`,
+  // An icon's box: the line of the text beside it.
+  icon: "1lh",
 });
 
 export const font = stylex.defineConsts({
@@ -145,12 +240,15 @@ export const font = stylex.defineConsts({
   md: "0.875rem",
   lg: "1rem",
   xl: "1.125rem",
-  // One line of each size, so a control centres its label.
+  // One line of each size of running text. A control's line is its size's, `box.line`.
   lineXs: "1rem",
   lineSm: "1.125rem",
   lineMd: "1.25rem",
   lineLg: "1.5rem",
   lineXl: "1.75rem",
+  // Secondary text is quiet by its weight and its color, at the size of the text it sits by.
+  quiet: type.quiet,
+  text: type.text,
   regular: "400",
   medium: "500",
   semibold: "600",
@@ -169,19 +267,42 @@ export const time = stylex.defineConsts({
   out: "cubic-bezier(0.23, 1, 0.32, 1)",
 });
 
-// A raised surface's edge is a ring in its shadow: the text color at a share that reads as a
-// hairline on the page and still shows over a scrim, where an opaque grey would glow. A dark page
-// takes a larger share, since a drop shadow shows little there.
-const ring = `0 0 0 1px light-dark(color-mix(in oklab, ${palette.fg} 10%, transparent), color-mix(in oklab, ${palette.fg} 16%, transparent))`;
+// An edge is drawn by shadows, not by a border, so it takes no room and a control's padding is
+// its geometry: a hairline around the box, a drop under it and a glow inside its top. A dark page
+// takes a softer drop and glow, since both read stronger there.
+const line = (ink: string) => `0 0 0 ${device.hair} ${ink}`;
+
+const drop = `0 ${device.hair} ${device.hair} light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.08))`;
+
+const glow = `inset 0 ${device.hair} 0 light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.16))`;
 
 // A share of the palette's darkest drop, for the drops nearer the surface.
-const drop = (share: number) => `color-mix(in srgb, ${palette.shadow} ${share}%, transparent)`;
+const far = (share: number) => `color-mix(in srgb, ${palette.shadow} ${share}%, transparent)`;
+
+// A focus ring: 2px of the page's color, then 2px of the ring's, so it follows the corner 4px out.
+const ring = (ink: string) => `0 0 0 2px ${palette.bg}, 0 0 0 4px ${ink}`;
 
 export const shadow = stylex.defineConsts({
-  // Lifts an outlined control off the page; dark schemes draw none.
-  control: "0 1px 2px light-dark(rgb(0 0 0 / 0.04), transparent)",
-  // A popup beside its anchor: the ring, a near drop and a far one.
-  popup: `${ring}, 0 1px 1px ${drop(25)}, 0 4px 8px -4px ${drop(50)}, 0 16px 24px -8px ${drop(75)}`,
+  none: "0 0 #0000",
+  // A field, and a card's hairline with it.
+  edge: `${line(wash(16, 14))}, ${drop}, ${glow}`,
+  // The same under the pointer, and while the control's popup shows: 3:1 against the field.
+  edgeStrong: `${line(wash(48, 40))}, ${drop}, ${glow}`,
+  // A field whose value is wrong: a whole pixel, in the danger color.
+  edgeInvalid: `0 0 0 1px ${palette.danger}, ${drop}, ${glow}`,
+  // An outlined control, whose hairline takes its tone.
+  edgeTone: `${line(tint(18, 18))}, ${drop}, ${glow}`,
+  edgeToneStrong: `${line(tint(34, 34))}, ${drop}, ${glow}`,
+  // A filled control: lit from above, with no hairline.
+  lift: `${drop}, ${glow}`,
+  // A card on the page.
+  card: `${line(wash(12, 12))}, 0 1px 2px light-dark(rgb(0 0 0 / 0.04), transparent), ${glow}`,
+  // A popup beside its anchor: the hairline, a near drop and a far one.
+  popup: `${line(wash(14, 16))}, ${glow}, 0 1px 1px ${far(25)}, 0 4px 8px -4px ${far(50)}, 0 16px 24px -8px ${far(75)}`,
   // A modal surface over a scrim: the same, farther off the page.
-  modal: `${ring}, 0 1px 1px ${drop(25)}, 0 8px 16px -4px ${drop(50)}, 0 24px 40px -8px ${palette.shadow}`,
+  modal: `${line(wash(14, 16))}, ${glow}, 0 1px 1px ${far(25)}, 0 8px 16px -4px ${far(50)}, 0 24px 40px -8px ${palette.shadow}`,
+  ring: ring(palette.accent),
+  ringInvalid: ring(palette.danger),
+  // Inside the box, for an element a scrolling popup would clip.
+  ringInside: `inset 0 0 0 2px ${palette.accent}`,
 });

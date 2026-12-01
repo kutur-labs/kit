@@ -24,8 +24,8 @@ const { open } = useGallery();
 
 const untouched = { discarded: [], created: [], patched: [] };
 
-// The picker is beside the page from 68rem, and in the Theme dialog below.
-const isPhone = (variation: Variation) => variation.viewport.width < 1088;
+// The picker is beside the page from 72rem, and in the Theme dialog below.
+const isPhone = (variation: Variation) => variation.viewport.width < 1152;
 
 // The list a Select shows, once it is past its first frame and done fading in.
 const listOf = async (page: Page, canvas: string, name: string) => {
@@ -157,23 +157,32 @@ describe.each(schemes)("the gallery in the $colorScheme scheme", (scheme) => {
   it("themes the page, and what the top layer holds, from the picker", async () => {
     const { page, errors } = await open("/", scheme);
     const solid = page.locator("#buttons").getByRole("button", { name: "Solid" });
-    const neutral = solid.nth(1);
-    const accent = solid.nth(4);
+    const neutral = solid.nth(0);
+    const accent = solid.nth(1);
     const before = await computed(accent, "background-color");
 
-    expect(await computed(neutral, "height")).toBe("32px");
-    expect(await computed(neutral, "border-radius")).toBe("6px");
+    // Where the browser draws squircles, a corner is one at 3/2 of its radius.
+    const smooth = await page.evaluate(() => CSS.supports("corner-shape: squircle"));
+    const corner = (radius: number) => `${smooth ? radius * 1.5 : radius}px`;
+
+    expect(await computed(neutral, "height")).toBe("36px");
+    expect(await computed(neutral, "border-radius")).toBe(corner(12));
 
     await picker(page, "Accent", "Violet").click();
     await picker(page, "Radius", "16").click();
     await picker(page, "Density", "Compact").click();
-    await expect.poll(() => computed(neutral, "height")).toBe("28px");
-    // A control takes 3/4 of the radius.
-    expect(await computed(neutral, "border-radius")).toBe("12px");
+    // 36px times 0.875, on a whole pair of pixels.
+    await expect.poll(() => computed(neutral, "height")).toBe("32px");
+    // A control takes the radius.
+    expect(await computed(neutral, "border-radius")).toBe(corner(16));
     expect(await computed(accent, "background-color")).not.toBe(before);
-    // The focus ring is the accent's, and the neutral buttons keep the text color.
-    expect(await computed(neutral, "outline-color")).toBe(
-      await computed(accent, "background-color"),
+
+    // The focus ring is the accent's: the second layer of the focused button's shadow.
+    await neutral.evaluate((button) => {
+      if (button instanceof HTMLElement) button.focus({ focusVisible: true });
+    });
+    expect(await computed(neutral, "box-shadow")).toContain(
+      `${await computed(accent, "background-color")} 0px 0px 0px 4px`,
     );
 
     // Each scheme has a page color of its own, whatever the system's.
@@ -183,10 +192,14 @@ describe.each(schemes)("the gallery in the $colorScheme scheme", (scheme) => {
     await picker(page, "Scheme", "Light").click();
     expect(await computed(page.locator("html"), "background-color")).not.toBe(dark);
 
-    // A dialog is in the top layer and takes the theme: a modal surface is 3/2 of the radius.
+    // A dialog is in the top layer and takes the theme: a modal surface is 5/3 of the radius.
     const popup = await dialogOf(page, "#members", "Invite");
 
-    expect(await computed(popup, "border-radius")).toBe("24px");
+    expect(Number.parseFloat(await computed(popup, "border-radius"))).toBeCloseTo(
+      Number.parseFloat(corner(80 / 3)),
+      1,
+    );
+    // The page's color, here in the light scheme the picker left.
     expect(await computed(popup, "background-color")).toBe(
       await computed(page.locator("html"), "background-color"),
     );

@@ -15,6 +15,8 @@ const option = (name: string) => page.getByRole("option", { name }).element();
 
 const listOf = (root: Element) => root.querySelector<HTMLElement>("[role=listbox]");
 
+const leftOf = (element: Element | null | undefined) => element?.getBoundingClientRect().left;
+
 type Props = Readonly<{ aligned: boolean; value: string | null; disabled?: boolean }>;
 
 const mounted = (props: Props) =>
@@ -76,7 +78,9 @@ it.live("keeps the trigger's fill, and turns its chevron over while the list sho
 
     expect(icon.querySelector("svg")).not.toBeNull();
     expect(getComputedStyle(icon).rotate).toBe("none");
-    expect(resting).toBe(colorOf("bg"));
+
+    // Forced colors keep a translucent fill's alpha over the page's color.
+    if (!media.forcedColors) expect(resting).toBe(colorOf("field"));
 
     yield* Effect.promise(() => trigger.click());
     yield* eventually(() => getComputedStyle(icon).rotate, "180deg");
@@ -104,9 +108,19 @@ it.live("fades and scales the list in beside the trigger, as wide as it, and out
     const box = list?.getBoundingClientRect();
     const anchor = trigger.element().getBoundingClientRect();
 
+    const item = option("Frankfurt").getBoundingClientRect();
+
     expect(drain()(list)).toEqual(fadeAndScale("0.15s"));
-    expect(box?.width).toBe(anchor.width);
-    expect(box?.left).toBe(anchor.left);
+    // The list hangs its 4px padding out of both sides of the trigger, so an item is the
+    // trigger's width, its label lies under the trigger's value and its tick under the chevron.
+    expect([item.left, item.width]).toEqual([anchor.left, anchor.width]);
+    expect([box?.left, box?.width]).toEqual([anchor.left - 4, anchor.width + 8]);
+    expect(leftOf(option("Frankfurt").firstElementChild)).toBe(
+      leftOf(root.querySelector("[data-select-value]")),
+    );
+    expect(leftOf(option("Frankfurt").querySelector("svg"))).toBe(
+      leftOf(trigger.element().querySelector("svg")),
+    );
     // The `sideOffset` the page asks for.
     expect((box?.top ?? 0) - anchor.bottom).toBe(4);
 
@@ -126,6 +140,10 @@ it.live("only fades a list laid over its trigger, which @effect/ui-kit measures"
     // would start a transition of its own if the list still named the property.
     expect(list?.getAttribute("data-side")).toBe("none");
     expect(drain()(list)).toEqual(fade("0.15s"));
+    // The selected item lies on the trigger's value, to the pixel.
+    expect(leftOf(option("Paris").firstElementChild)).toBe(
+      leftOf(root.querySelector("[data-select-value]")),
+    );
 
     yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
     yield* closed(root);

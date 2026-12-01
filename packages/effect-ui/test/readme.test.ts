@@ -36,6 +36,7 @@ describe("README", () => {
     expect(demos.map(({ file }) => file)).toEqual([
       "packages/effect-ui/test/app/theme.ts",
       "packages/effect-ui/test/app/project.ts",
+      "packages/effect-ui/test/app/account.ts",
     ]);
   });
 

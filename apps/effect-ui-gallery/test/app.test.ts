@@ -41,6 +41,8 @@ const pages = [
   { path: "/", title: "Overview", heading: "Effect UI's components, drawn with StyleX" },
   { path: "/button", title: "Button", heading: "Button" },
   { path: "/dialog", title: "Dialog", heading: "Dialog" },
+  { path: "/field", title: "Field", heading: "Field" },
+  { path: "/input", title: "Input", heading: "Input" },
   { path: "/select", title: "Select", heading: "Select" },
 ];
 
@@ -83,7 +85,7 @@ describe("the gallery", () => {
 
         yield* app.click(choice("Scheme", "Dark"));
         yield* app.click(choice("Accent", "Violet"));
-        yield* app.click(choice("Radius", "16"));
+        yield* app.click(choice("Radius", "Full"));
         yield* app.click(choice("Density", "Compact"));
 
         const picked = {

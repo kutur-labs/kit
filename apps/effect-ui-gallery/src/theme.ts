@@ -81,11 +81,12 @@ const roseTheme = stylex.createTheme(palette, {
 
 const square = stylex.createTheme(corners, { radius: "0rem" });
 
-const small = stylex.createTheme(corners, { radius: "0.25rem" });
+const small = stylex.createTheme(corners, { radius: "0.375rem" });
 
-const large = stylex.createTheme(corners, { radius: "0.75rem" });
+const large = stylex.createTheme(corners, { radius: "1rem" });
 
-const round = stylex.createTheme(corners, { radius: "1rem" });
+// Every control a pill. A popup, a card and a modal surface stop at their own limits.
+const pill = stylex.createTheme(corners, { radius: "9999px" });
 
 const compact = stylex.createTheme(scale, { density: "0.875" });
 
@@ -112,8 +113,8 @@ const radii = {
   small,
   medium: null,
   large,
-  full: round,
-} satisfies Record<Corner, typeof round | null>;
+  full: pill,
+} satisfies Record<Corner, typeof pill | null>;
 
 const densities = { compact, default: null, roomy } satisfies Record<
   Density,
@@ -148,4 +149,4 @@ export const swatches = stylex.create({
 });
 
 /** Themes for one region of a page: rounder corners, smaller controls, another brand. */
-export const region = { round, compact, violet: violetTheme };
+export const region = { round: large, compact, violet: violetTheme };

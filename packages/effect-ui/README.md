@@ -1,8 +1,8 @@
 # @kutur-kit/effect-ui
 
-[@effect/ui-kit](https://github.com/Effect-TS/ui)'s components, drawn with [StyleX](https://stylexjs.com). A styled component is an ordinary Effect UI view function: it creates the element, applies @effect/ui-kit's part to it and sets its class with one `stylex.attrs` call. Every pressable control takes the same `variant`, `tone` and `size`, and a `style` of yours that is applied last. The tokens are StyleX variables that an app themes with `stylex.createTheme`, for the page or for one region. Colors follow `color-scheme`. Controls are 32px tall with a 24px pointer target under a mouse, and 44px for both under a finger.
+[@effect/ui-kit](https://github.com/Effect-TS/ui)'s components, drawn with [StyleX](https://stylexjs.com). A styled component is an ordinary Effect UI view function: it creates the element, applies @effect/ui-kit's part to it and sets its class with one `stylex.attrs` call. Every pressable control takes the same `variant`, `tone` and `size`, and a `style` of yours that is applied last. The tokens are StyleX variables that an app themes with `stylex.createTheme`, for the page or for one region. Colors follow `color-scheme`. Controls are 36px tall with a 24px pointer target under a mouse, and 44px for both under a finger.
 
-This release draws Button, Dialog and Select. The other components of @effect/ui-kit follow.
+This release draws Button, Dialog, Field, Input and Select. The other components of @effect/ui-kit follow.
 
 The package is drawn with `@kutur-kit/effect-ui-stylex`, a peer you install beside it: it holds the Vite preset, the reset stylesheet, the types of the `style` option and the browser audit.
 
@@ -190,20 +190,25 @@ export const Project = Html.component({
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `@kutur-kit/effect-ui/button`        | `Button`, and `buttonStyles` for its look on another element                                                                                           |
 | `@kutur-kit/effect-ui/dialog`        | `DialogContent`, `DialogBackdrop`, `DialogViewport`, `DialogPopup`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`  |
+| `@kutur-kit/effect-ui/field`         | `FieldRoot`, `FieldLabel`, `FieldInput`, `FieldDescription`, `FieldError`                                                                              |
+| `@kutur-kit/effect-ui/input`         | `Input`, and `InputClear` for its end cap                                                                                                              |
 | `@kutur-kit/effect-ui/select`        | `SelectLabel`, `SelectTrigger`, `SelectContent`, `SelectPositioner`, `SelectPopup`, `SelectItem`, `SelectGroup`, `SelectGroupLabel`, `SelectSeparator` |
-| `@kutur-kit/effect-ui/looks`         | The styles the components share, such as `focus.ring` and `page`, for your own elements                                                                |
-| `@kutur-kit/effect-ui/icons`         | The glyphs the components draw                                                                                                                         |
+| `@kutur-kit/effect-ui/looks`         | The styles the components share, such as `focus.ring`, `surface.card` and `page`, for your own elements                                                |
+| `@kutur-kit/effect-ui/icons`         | The glyphs the components draw, and `Icon` for your own                                                                                                |
+| `@kutur-kit/effect-ui/testing`       | `hairline`, the fields to name in `audit`'s option                                                                                                     |
 | `@kutur-kit/effect-ui/tokens.stylex` | The tokens: the variables an app themes, and the formulas over them                                                                                    |
 
 The types of the `style` option, for a drawn function of your own, are in `@kutur-kit/effect-ui-stylex/style`.
 
 ## Variant, tone and size
 
-| Option    | Values                                 | Default   |
-| --------- | -------------------------------------- | --------- |
-| `variant` | `solid`, `outline`, `soft`, `ghost`    | `outline` |
-| `tone`    | `neutral`, `accent`, `danger`          | `neutral` |
-| `size`    | `sm`, `md`, `lg`: 28, 32 and 40px tall | `md`      |
+| Option    | Values                                 | Default                                         |
+| --------- | -------------------------------------- | ----------------------------------------------- |
+| `variant` | `solid`, `outline`, `soft`, `ghost`    | `outline`                                       |
+| `tone`    | `neutral`, `accent`, `danger`          | `neutral`                                       |
+| `size`    | `sm`, `md`, `lg`: 28, 36 and 44px tall | The size around the control, and `md` on a page |
+
+A size is a set of custom properties, `box`, which a control reads. `size` sets it on the control. `stylex.attrs(sizes.sm)` sets it on any element, such as a toolbar, for every control inside without a size of its own, and `FieldRoot` takes `size` for its label, its control and its caption.
 
 A tone is two custom properties the control sets on itself, `tone.base` and `tone.on`, and a variant draws with them. So a tone of your own is a style with two declarations, and every variant follows, hover included:
 
@@ -214,6 +219,139 @@ const styles = stylex.create({
 
 Button(h, { variant: "soft", style: styles.violet });
 ```
+
+## Icons, fields and their geometry
+
+The measures are derived, so every control agrees on them:
+
+- An icon's box is the line of the text beside it: 16, 18 and 20px for the three sizes. `Icon(h, ...paths)` draws a glyph of yours in it.
+- The padding at an end that holds an icon is the cap: half of what the control's height leaves around that line, 9px for a 36px control. The icon is then as far from the end as from the top and the bottom, and one icon alone makes a square. Say which ends hold one: `Button(h, { icon: "start" })`, `"end"`, `"both"` or `"only"`.
+- A field's text starts at the cap, and its label and caption are indented by it, so they start where an icon in the cap does. The three are a 6px gap apart, the gap between an icon and its label.
+- An edge is a shadow, not a border, so it takes no room: a hairline of one device pixel, a drop under it and a glow inside its top. Forced colors drop shadows, so there an outline inside the box is the edge.
+- The focus ring is 2px of the page's color and 2px of the accent, as the first two layers of the same shadow. A `style` cannot set `boxShadow` on a control: set `layers.edge` for a shadow of your own at rest.
+- Corners are superellipses at 3/2 of the radius where the browser draws `corner-shape`, and circles of the radius elsewhere. `corner` in `/looks` holds the scale for your own elements.
+
+`Input` draws a box that fills its container and returns the `<input>`, so chain `name`, `type` and `placeholder` on it. `leading` and `trailing` put an icon or an `InputClear` in its caps, over the input, so a press on an icon reaches the field and no adornment changes the box's size. Keep `trailing` in every render and pass `hidden` to `InputClear` while there is nothing to clear: the text then keeps its room.
+
+<!-- demo: packages/effect-ui/test/app/account.ts -->
+
+```ts
+import type { Size } from "@kutur-kit/effect-ui/looks";
+
+// A page with a Field as its drawn elements compose it: a label, an Input with an icon and a
+// clear button in its caps, a description and an error. The render and browser tests mount it.
+import { UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { Button } from "@kutur-kit/effect-ui/button";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldInput,
+  FieldLabel,
+  FieldRoot,
+} from "@kutur-kit/effect-ui/field";
+import { Icon } from "@kutur-kit/effect-ui/icons";
+import { InputClear } from "@kutur-kit/effect-ui/input";
+import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
+import { Schema } from "effect";
+
+const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
+
+const s = stylex.create({
+  page: {
+    display: "grid",
+    gap: space.x4,
+    maxInlineSize: "22rem",
+    paddingBlock: space.x6,
+    paddingInline: space.x6,
+  },
+  end: { justifySelf: "end" },
+});
+
+// An app's own glyph, drawn as the library draws its own: in the line's box.
+const At = <Msg>(h: Html.H<Msg>) =>
+  Icon(
+    h,
+    "M8 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
+    "M10.5 5.5v3.25a1.75 1.75 0 0 0 3.5 0V8a6 6 0 1 0-2.4 4.8",
+  );
+
+const Message = UiSchema.TaggedEnum({
+  Typed: { value: Schema.String },
+  Cleared: {},
+  Submitted: {},
+});
+
+export const Account = Html.component({
+  name: "Account",
+  props: Schema.Struct({
+    /** The email as the page starts. */
+    email: Schema.String,
+    /** Whether the form was sent as the page starts, which shows an address that is wrong. */
+    submitted: Schema.optional(Schema.Boolean),
+    size: Schema.optional(Schema.Literals(sizes)),
+    disabled: Schema.optional(Schema.Boolean),
+  }),
+  model: Schema.Struct({ email: Schema.String, submitted: Schema.Boolean }),
+  message: Message,
+}).make({
+  init: ($) => ({ email: $.props.email, submitted: $.props.submitted ?? false }),
+
+  update: {
+    Typed: ($, { value }) => $.evolve({ email: value }),
+    Cleared: ($) => $.evolve({ email: "" }),
+    Submitted: ($) => $.evolve({ submitted: true }),
+  },
+
+  view: (h, model) => {
+    // Wrong once the form was sent without an address in it.
+    const invalid = model.submitted && !model.email.includes("@");
+
+    return h.main.attrs(stylex.attrs(s.page)).children(
+      Field(h, {
+        props: {
+          invalid: model.submitted ? invalid : undefined,
+          disabled: h.props.disabled,
+          described: true,
+          filled: model.email !== "",
+        },
+        view: (field) =>
+          FieldRoot(h, field, { size: h.props.size }).children(
+            FieldLabel(h, field).children("Email"),
+            FieldInput(h, field, {
+              props: { value: model.email },
+              onUpdate: ({ value }) => Message.Typed({ value }),
+              leading: At(h),
+              // Always drawn, and hidden while there is nothing to clear: the text keeps its room.
+              trailing: InputClear(h, {
+                label: "Clear the email",
+                hidden: model.email === "",
+                onPress: Message.Cleared(),
+              }),
+            }).attrs({
+              type: "email",
+              name: "email",
+              autocomplete: "email",
+              placeholder: "ada@example.com",
+            }),
+            FieldDescription(h, field).children("We only use it to sign you in."),
+            FieldError(h, field)?.children("Enter an email address."),
+          ),
+      }),
+      Button(h, {
+        variant: "solid",
+        size: h.props.size,
+        style: s.end,
+        onPress: Message.Submitted(),
+      }).children("Continue"),
+    );
+  },
+});
+```
+
+Secondary text is quiet by its weight and its color, at the size of the text it sits by: a label and a value are drawn at `type.text` (380), a caption at `type.quiet` (360) in `color.fgMuted`, which is as low in contrast as 4.5:1 allows. A variable font draws both weights. With a static font set both to `400` in a theme of `type`, or the browser picks the nearest lighter face.
 
 ## Restyle an element
 
@@ -238,7 +376,7 @@ Do not chain `.class(...)` on a drawn element: it replaces the look. `kit/effect
 
 ## Theme
 
-The knobs are four groups of variables in `@kutur-kit/effect-ui/tokens.stylex`: `palette` (the page's two colors, the accent, the danger color and a shadow), `corners.radius`, `scale.density` and `scale.motion`, and `type` (the two typefaces). Every other token is a formula over them that StyleX inlines where a style uses it, so a theme on any element reaches everything below it, in the top layer too. Light and dark are not themes: each color is a `light-dark()` pair, and `color-scheme` picks.
+The knobs are four groups of variables in `@kutur-kit/effect-ui/tokens.stylex`: `palette` (the page's two colors, the accent, the danger color and a shadow), `corners.radius` (a control's corner, 12px), `scale.density` and `scale.motion`, and `type` (the two typefaces and the two weights of quiet text). Every other token is a formula over them that StyleX inlines where a style uses it, so a theme on any element reaches everything below it, in the top layer too. Light and dark are not themes: each color is a `light-dark()` pair, and `color-scheme` picks.
 
 A theme replaces a token under every condition. The palette takes the system's colors under forced colors, so a theme that sets one of its colors restates that value, as `brand` above does.
 
@@ -248,13 +386,17 @@ A theme sets one group, so themes of different groups combine on one element. Do
 
 `@kutur-kit/effect-ui-stylex/testing` exports the checks this package's own browser tests run, for Vitest browser mode or for Playwright's `page.evaluate`: `audit()` for control edges, keyboard focus, pointer targets, reflow, clipped text, motion and forced-color states, and `inlineOverrides()` for a class that an inline style of @effect/ui-kit's shadows. Its README shows both in a test.
 
+A field of this package rests at a hairline on a fill of its own, which the `edge` rule takes only for the fields its `hairline` option names. Pass the selector this package exports: `audit({ hairline })`, with `hairline` from `@kutur-kit/effect-ui/testing`.
+
 ## Lint
 
 The `/effect-ui-stylex` preset of `@kutur-kit/oxc` reports what the types cannot see: a class chained on a drawn element, a part on a bare element where a drawn function exists, and a StyleX key on an attribute @effect/ui-kit does not write.
 
 ## Limitations
 
-- Three components. A part of another component used raw, such as `tooltip.popup(h.div)`, is unstyled.
+- Five components. A part of another component used raw, such as `tooltip.popup(h.div)`, is unstyled.
+- An input's adornment is as wide as an icon. It has no room for a unit or a prefix in text.
+- The looks need `light-dark()`, `round()` and the `lh` unit, which browsers released since mid-2024 have. `corner-shape` is an enhancement: a browser without it draws circles.
 - Only lint keeps a view to a drawn function where one exists: `dialog.popup(h.div)` draws a bare `<div>`.
 - A forbidden property in `style` fails with StyleX's own type error, `not assignable to type 'never'`. The alias in its first line, such as `Style<Placed>`, names the group.
 - Select draws no scroll arrows: a list taller than its room scrolls.

@@ -43,8 +43,11 @@ const swatches = stylex.create({
   bgHover: { color: color.bgHover },
   bgSubtle: { color: color.bgSubtle },
   border: { color: color.border },
+  control: { color: color.control },
+  field: { color: color.field },
   fg: { color: color.fg },
   fgMuted: { color: color.fgMuted },
+  raised: { color: color.raised },
   ring: { color: color.ring },
   accent: { color: palette.accent },
   onAccent: { color: palette.onAccent },
@@ -138,13 +141,61 @@ export const settle = Effect.promise(
 export const eventually = <Value>(read: () => Value, expected: Value) =>
   Effect.promise(() => expect.poll(read).toEqual(expected));
 
+/** Whether the browser draws `corner-shape`, so a corner is a superellipse at 3/2 of its radius. */
+export const smooth = CSS.supports("corner-shape: squircle");
+
+/** A corner of the radius scale as the browser computes it, from its radius as a circle's. */
+export const cornerOf = (radius: number) => `${smooth ? radius * 1.5 : radius}px`;
+
+/**
+ * The focus ring an element shows, or `undefined`: `outside` is 2px of the page's color and 2px
+ * of the ring's, as layers of its shadow, and `inside` is 2px of the ring's inside its box.
+ * Forced colors drop shadows, so there it is a 2px outline in the ring's color. `ink` is the
+ * ring's color: the accent, or the danger color of an invalid field.
+ */
+export const ringOf = (element: Element, ink: Token = "ring") => {
+  const { boxShadow, outlineColor, outlineOffset, outlineStyle, outlineWidth } =
+    getComputedStyle(element);
+
+  const drawn = colorOf(ink, element.parentElement ?? document.body);
+
+  if (media.forcedColors) {
+    return `${outlineStyle} ${outlineWidth} ${outlineColor}` === `solid 2px ${drawn}`
+      ? outlineOffset.startsWith("-")
+        ? "inside"
+        : "outside"
+      : undefined;
+  }
+
+  const gap = colorOf("bg", element.parentElement ?? document.body);
+
+  if (boxShadow.startsWith(`${gap} 0px 0px 0px 2px, ${drawn} 0px 0px 0px 4px`)) return "outside";
+
+  return boxShadow.startsWith(`${drawn} 0px 0px 0px 2px inset`) ? "inside" : undefined;
+};
+
+/** Gives an element the keyboard's focus, which matches :focus-visible, where it lies. */
+export const focusByKeyboard = (element: HTMLElement | SVGElement) =>
+  Effect.gen(function* () {
+    // A script's focus() is the keyboard's after a key was pressed.
+    yield* Effect.promise(() => userEvent.keyboard("{Shift}"));
+    element.focus({ preventScroll: true });
+  });
+
+/**
+ * A fill of the looks as the browser computes it, to compare with an element's background.
+ * Forced colors replace every fill with the page's, so there it is that.
+ */
+export const fillOf = (token: Token, within?: Element): string =>
+  colorOf(media.forcedColors ? "bg" : token, within);
+
 const focusable = "a[href], button, input, select, textarea, [tabindex]";
 
 /**
- * The tab stops in the page that do not show the library's ring under the keyboard's focus: a
- * solid 2px outline in `color.ring`. The browser draws a ring of its own on an element without
- * one, which satisfies the audit, so only this tells the two apart. Focus returns to where it
- * was. Run it last in a test: a component may answer the focus it gets.
+ * The tab stops in the page that do not show the library's ring under the keyboard's focus. The
+ * browser draws a ring of its own on an element without one, which satisfies the audit, so only
+ * this tells the two apart. Focus returns to where it was. Run it last in a test: a component
+ * may answer the focus it gets.
  */
 export const unringed = Effect.gen(function* () {
   // A script's focus() is the keyboard's, and matches :focus-visible, after a key was pressed.
@@ -154,21 +205,26 @@ export const unringed = Effect.gen(function* () {
     const before = document.activeElement;
 
     const found = [...document.querySelectorAll<HTMLElement>(focusable)].flatMap((element) => {
-      if (element.tabIndex < 0 || !element.checkVisibility()) return [];
+      if (element.tabIndex < 0 || !element.checkVisibility({ visibilityProperty: true })) {
+        return [];
+      }
 
       element.focus();
 
       // A disabled control and one behind a modal dialog take no focus.
       if (document.activeElement !== element) return [];
 
-      const { outlineColor, outlineStyle, outlineWidth } = getComputedStyle(element);
-      const shown = `${outlineStyle} ${outlineWidth} ${outlineColor}`;
+      // An invalid field's ring is the danger color, which forced colors have none of.
+      const ink =
+        element.getAttribute("aria-invalid") === "true" && !media.forcedColors ? "danger" : "ring";
 
-      return shown === `solid 2px ${colorOf("ring", element.parentElement ?? document.body)}`
-        ? []
-        : [
-            `${element.tagName.toLowerCase()} "${(element.getAttribute("aria-label") ?? element.textContent).trim().slice(0, 40)}": ${shown}`,
-          ];
+      if (ringOf(element, ink) !== undefined) return [];
+
+      const { boxShadow, outlineColor, outlineStyle, outlineWidth } = getComputedStyle(element);
+
+      return [
+        `${element.tagName.toLowerCase()} "${(element.getAttribute("aria-label") ?? element.textContent).trim().slice(0, 40)}": ${outlineStyle} ${outlineWidth} ${outlineColor}, ${boxShadow}`,
+      ];
     });
 
     if (before instanceof HTMLElement) before.focus();

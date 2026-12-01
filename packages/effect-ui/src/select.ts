@@ -9,8 +9,8 @@ import type { Hideable, Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/
 import * as stylex from "@stylexjs/stylex";
 
 import { Check, Chevron } from "./icons.ts";
-import { control, focus, list, motion, sizes, surface, text, tones, variants } from "./looks.ts";
-import { color, font } from "./tokens.stylex.ts";
+import { control, field, focus, list, motion, sizes, surface } from "./looks.ts";
+import { color } from "./tokens.stylex.ts";
 
 export { Select } from "@effect/ui-kit/Select";
 
@@ -18,18 +18,16 @@ export { Select } from "@effect/ui-kit/Select";
 export type SelectParts = Component.Headless.Parts<typeof Select>;
 
 const s = stylex.create({
-  // The value starts at the trigger's start and the chevron sits at its end. A field's weight
-  // and a field's fill, not a button's: the pointer strengthens its edge and leaves the fill.
+  // A field that is pressed, not typed in: the value starts at its start cap and the chevron sits
+  // in its end cap. It does not shrink under a press, as a button does.
   trigger: {
     justifyContent: "space-between",
     minInlineSize: "10rem",
-    backgroundColor: color.bg,
-    fontWeight: font.regular,
+    scale: null,
+    textAlign: "start",
   },
-  // The edge it has under the pointer, kept while the popup shows.
-  triggerOpen: { borderColor: color.toneEdgeStrong },
   // A long label ends in an ellipsis rather than pushing the chevron out.
-  value: { minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis" },
+  value: { flexGrow: 1, minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis" },
   placeholder: { color: color.fgMuted },
   // The chevron turns over while the popup shows.
   icon: { transitionProperty: "rotate" },
@@ -38,29 +36,32 @@ const s = stylex.create({
   // trigger is scrolled out of view and says so with this attribute alone. The popup would
   // otherwise point at nothing.
   positioner: { visibility: { default: null, ":is([data-anchor-hidden])": "hidden" } },
-  // A popup with no highlighted item takes focus itself, and shows none.
-  popup: { outlineStyle: "none" },
 });
 
-/** The `<div>` that names the trigger. */
+/**
+ * The `<div>` that names the trigger, indented to where the trigger's value starts. It takes
+ * the size around it: put the trigger's on what holds both, as `stylex.attrs(sizes.lg)`.
+ */
 export const SelectLabel = <Msg>(
   h: Html.H<Msg>,
   select: Pick<SelectParts, "label">,
   options: Styled = {},
-) => select.label(h.div.attrs(stylex.attrs(text.label, options.style)));
+) => select.label(h.div.attrs(stylex.attrs(field.label, options.style)));
 
 /**
- * The button that shows the selected label before a chevron: an outlined control, which keeps
- * the edge it has under the pointer while the popup shows. Pass `element` to stack another part
- * under it, as `field.member(h.button)`.
+ * The button that shows the selected label before a chevron: a field, which keeps the edge it
+ * has under the pointer while the popup shows. Pass `element` to stack another part under it, as
+ * `field.member(h.button)`.
  */
 export const SelectTrigger = <Msg, R = never>(
   h: Html.H<Msg>,
   select: Pick<SelectParts, "trigger" | "value" | "icon" | "open" | "placeholder" | "disabled">,
-  options: Styled &
+  options: Styled<Not<"boxShadow">> &
     Readonly<{
-      /** `md` when left out. */
+      /** Left out, the size around the trigger, and `md` on a page. */
       size?: Size | undefined;
+      /** The field's value is wrong: `field.invalid`, where a `Field` holds the trigger. */
+      invalid?: boolean | undefined;
       element?:
         | Html.Element<Msg, R, Html.EventsOf<"button">, HTMLButtonElement, "button">
         | undefined;
@@ -70,13 +71,13 @@ export const SelectTrigger = <Msg, R = never>(
     .trigger(
       (options.element ?? h.button).attrs(
         stylex.attrs(
-          control.base,
           focus.ring,
-          sizes[options.size ?? "md"],
-          tones.neutral,
-          variants.outline,
+          control.base,
+          options.size !== undefined && sizes[options.size],
+          field.box,
           s.trigger,
-          select.open && s.triggerOpen,
+          select.open && field.held,
+          options.invalid === true && field.invalid,
           select.disabled && control.disabled,
           options.style,
         ),
@@ -97,10 +98,15 @@ export const SelectPositioner = <Msg>(
 ) => select.positioner(h.div.attrs(stylex.attrs(surface.topLayer, s.positioner, options.style)));
 
 /** What `SelectPopup` and `SelectContent` take. The popup scrolls, so `overflow` stays its own. */
-export type SelectPopupOptions = Styled<Hideable & Not<"overflow" | "overflowX" | "overflowY">>;
+export type SelectPopupOptions = Styled<Hideable & Not<"overflow" | "overflowX" | "overflowY">> &
+  Readonly<{
+    /** The trigger's size, where the trigger was given one: an item is as tall as it inside. */
+    size?: Size | undefined;
+  }>;
 
 /**
- * The raised list. It fades and grows from the trigger and leaves faster. Laid over the trigger
+ * The raised list, a popup's padding wider than the trigger on both sides, so each item is the
+ * trigger's width. It fades and grows from the trigger and leaves faster. Laid over the trigger
  * it only fades: @effect/ui-kit measures it on its first frame to put the selected item on the
  * trigger's value.
  */
@@ -115,7 +121,7 @@ export const SelectPopup = <Msg>(
         surface.raised,
         motion.pop,
         list.box,
-        s.popup,
+        options.size !== undefined && sizes[options.size],
         select.transitionStatus !== null && motion.away,
         select.side === "none" && motion.unscaled,
         options.style,

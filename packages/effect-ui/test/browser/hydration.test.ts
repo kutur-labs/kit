@@ -8,6 +8,7 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { Account } from "../app/account.ts";
 import { Project } from "../app/project.ts";
 import { Region } from "../app/region.ts";
 import { container, eventually } from "./page.ts";
@@ -83,6 +84,30 @@ it.live("adopts an open Select as the server drew it, and its items then answer"
     );
     yield* eventually(() => root.querySelector("[popover]")?.matches(":popover-open"), false);
     yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
+  }),
+);
+
+// `Input` draws its box around the input through `forward` too, with the adornments beside it.
+it.live("adopts a Field as the server drew it, and its input and clear button then answer", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+    const props = { email: "ada@example.com" };
+    const { html, state } = yield* HtmlServer.renderToHtml(Account, props);
+
+    expect(html).toContain('value="ada@example.com"');
+
+    const changes = sentTo(root, html);
+    const instance = yield* HtmlHydrate.hydrateEffect(Account, props, root, state);
+
+    yield* instance.adopted;
+    expect(changes()).toEqual({ discarded: [], created: [] });
+
+    const input = page.getByRole("textbox", { name: "Email" });
+
+    yield* Effect.promise(() => page.getByRole("button", { name: "Clear the email" }).click());
+    yield* Effect.promise(() => expect.element(input).toHaveValue(""));
+    yield* Effect.promise(() => input.fill("grace@example.com"));
+    yield* Effect.promise(() => expect.element(input).toHaveValue("grace@example.com"));
   }),
 );
 

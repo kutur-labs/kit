@@ -17,9 +17,12 @@
   "exports": {
     "./button": "./src/button.ts",
     "./dialog": "./src/dialog.ts",
+    "./field": "./src/field.ts",
     "./icons": "./src/icons.ts",
+    "./input": "./src/input.ts",
     "./looks": "./src/looks.ts",
     "./select": "./src/select.ts",
+    "./testing": "./src/testing.ts",
     "./tokens.stylex": "./src/tokens.stylex.ts"
   },
   "publishConfig": {
@@ -32,9 +35,17 @@
         "types": "./dist/dialog.d.ts",
         "default": "./dist/dialog.js"
       },
+      "./field": {
+        "types": "./dist/field.d.ts",
+        "default": "./dist/field.js"
+      },
       "./icons": {
         "types": "./dist/icons.d.ts",
         "default": "./dist/icons.js"
+      },
+      "./input": {
+        "types": "./dist/input.d.ts",
+        "default": "./dist/input.js"
       },
       "./looks": {
         "types": "./dist/looks.d.ts",
@@ -43,6 +54,10 @@
       "./select": {
         "types": "./dist/select.d.ts",
         "default": "./dist/select.js"
+      },
+      "./testing": {
+        "types": "./dist/testing.d.ts",
+        "default": "./dist/testing.js"
       },
       "./tokens.stylex": {
         "types": "./dist/tokens.stylex.d.ts",

@@ -13,6 +13,7 @@ export const library = "@kutur-kit/effect-ui";
  */
 export const drawnParts: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["Dialog", ["backdrop", "close", "description", "popup", "title", "viewport"]],
+  ["Field", ["description", "error", "label", "root"]],
   [
     "Select",
     ["group", "groupLabel", "item", "label", "popup", "positioner", "separator", "trigger"],

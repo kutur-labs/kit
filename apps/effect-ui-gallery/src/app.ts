@@ -12,7 +12,7 @@ import {
   DialogTitle,
   DialogViewport,
 } from "@kutur-kit/effect-ui/dialog";
-import { focus } from "@kutur-kit/effect-ui/looks";
+import { corner, focus, sizes } from "@kutur-kit/effect-ui/looks";
 import { color, font, radius, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Match, Schema } from "effect";
@@ -20,6 +20,8 @@ import { Match, Schema } from "effect";
 import { Sliders, pageHeader, stack } from "./kit.ts";
 import { ButtonPage } from "./pages/button.ts";
 import { DialogPage } from "./pages/dialog.ts";
+import { FieldPage } from "./pages/field.ts";
+import { InputPage } from "./pages/input.ts";
 import { OverviewPage } from "./pages/overview.ts";
 import { SelectPage } from "./pages/select.ts";
 import { AppRoute, ComponentPage } from "./routes.ts";
@@ -44,8 +46,16 @@ const titles = {
   overview: "Overview",
   button: "Button",
   dialog: "Dialog",
+  field: "Field",
+  input: "Input",
   select: "Select",
 } satisfies Record<Shown, string>;
+
+// The navigation's groups, in the order it lists them.
+const groups: ReadonlyArray<Readonly<{ name: string; pages: ReadonlyArray<Shown> }>> = [
+  { name: "Start", pages: ["overview"] },
+  { name: "Components", pages: ComponentPage.literals },
+];
 
 const hrefOf = (shown: Shown) =>
   AppRoute.print(
@@ -65,10 +75,8 @@ const headerSize = "3.5rem";
 
 const s = stylex.create({
   root: { minBlockSize: "100dvh", backgroundColor: color.bg, color: color.fg },
-  // Below 40rem the header's links wrap to a second row, which would cover too much of a phone's
-  // screen to stay in view.
   header: {
-    position: { default: "sticky", "@media (max-width: 40rem)": "static" },
+    position: "sticky",
     insetBlockStart: 0,
     zIndex: 1,
     borderBlockEndWidth: 1,
@@ -80,22 +88,19 @@ const s = stylex.create({
   bar: {
     boxSizing: "border-box",
     display: "flex",
-    flexWrap: "wrap",
     alignItems: "center",
-    columnGap: space.x4,
-    rowGap: space.x1,
+    justifyContent: "space-between",
+    gap: space.x4,
     minBlockSize: headerSize,
-    maxInlineSize: "76rem",
+    maxInlineSize: "88rem",
     marginInline: "auto",
-    paddingBlock: space.x2,
     paddingInline: { default: space.x6, "@media (max-width: 40rem)": space.x4 },
   },
   wordmark: {
     display: "inline-flex",
-    alignItems: "center",
     gap: space.x2,
+    alignItems: "center",
     minBlockSize: { default: "2rem", "@media (pointer: coarse)": "2.75rem" },
-    borderRadius: radius.control,
     color: color.fg,
     fontSize: font.md,
     fontWeight: font.semibold,
@@ -109,7 +114,6 @@ const s = stylex.create({
     placeItems: "center",
     inlineSize: "1.25rem",
     blockSize: "1.25rem",
-    borderRadius: radius.item,
     backgroundColor: { default: color.fg, "@media (forced-colors: active)": "CanvasText" },
     forcedColorAdjust: "none",
   },
@@ -119,41 +123,101 @@ const s = stylex.create({
     borderRadius: radius.full,
     backgroundColor: { default: color.bg, "@media (forced-colors: active)": "Canvas" },
   },
-  nav: { display: "flex", alignItems: "center", gap: space.x1, marginInlineEnd: "auto" },
-  // A link to another page rests muted, so the current one reads as the place.
-  // Forced colors keep neither the fill nor the text color, so there the current page takes the
-  // system's selection colors.
+  version: {
+    color: color.fgMuted,
+    fontFamily: font.mono,
+    fontSize: font.xs,
+    fontWeight: font.regular,
+    letterSpacing: 0,
+  },
+  end: { display: "flex", alignItems: "center", gap: space.x1 },
+  // The panel replaces the Theme dialog where it fits.
+  themeButton: { display: { default: "inline-flex", "@media (min-width: 72rem)": "none" } },
+  // The pages' links beside the page, the page, and the picker beside it. Below 72rem the links
+  // are a row over the page and the picker is the Theme dialog.
+  layout: {
+    boxSizing: "border-box",
+    display: { default: "block", "@media (min-width: 72rem)": "grid" },
+    gridTemplateColumns: {
+      default: null,
+      "@media (min-width: 72rem)": "11rem minmax(0, 1fr) 15rem",
+    },
+    columnGap: space.x12,
+    maxInlineSize: "88rem",
+    marginInline: "auto",
+    paddingInline: { default: space.x6, "@media (max-width: 40rem)": space.x4 },
+  },
+  // Beside the page it is a column that stays while the page scrolls. Over the page it is one
+  // row that scrolls sideways, out to the screen's edges.
+  nav: {
+    position: { default: null, "@media (min-width: 72rem)": "sticky" },
+    insetBlockStart: headerSize,
+    display: "flex",
+    flexDirection: { default: "row", "@media (min-width: 72rem)": "column" },
+    gap: { default: space.x1, "@media (min-width: 72rem)": space.x6 },
+    alignSelf: "start",
+    boxSizing: "border-box",
+    maxBlockSize: { default: null, "@media (min-width: 72rem)": `calc(100dvh - ${headerSize})` },
+    marginInline: {
+      default: `calc(-1 * ${space.x6})`,
+      "@media (max-width: 40rem)": `calc(-1 * ${space.x4})`,
+      "@media (min-width: 72rem)": `calc(-1 * ${space.x2}) 0`,
+    },
+    paddingBlock: { default: space.x3, "@media (min-width: 72rem)": "3rem" },
+    paddingInline: {
+      default: space.x6,
+      "@media (max-width: 40rem)": space.x4,
+      "@media (min-width: 72rem)": 0,
+    },
+    overflowX: { default: "auto", "@media (min-width: 72rem)": "visible" },
+    overflowY: { default: "visible", "@media (min-width: 72rem)": "auto" },
+    scrollbarWidth: "none",
+  },
+  navGroup: {
+    display: "flex",
+    flexDirection: { default: "row", "@media (min-width: 72rem)": "column" },
+    gap: { default: space.x1, "@media (min-width: 72rem)": 2 },
+  },
+  // A group's name shows where the links are a column.
+  navLabel: {
+    display: { default: "none", "@media (min-width: 72rem)": "block" },
+    paddingBlock: space.x1,
+    paddingInline: space.x2,
+    color: color.fgMuted,
+    fontSize: font.xs,
+    fontWeight: font.quiet,
+    lineHeight: font.lineXs,
+  },
+  // A link to another page rests muted and light, so the current one reads as the place.
   link: {
+    justifyContent: "flex-start",
+    paddingInline: space.x2,
     color: {
       default: color.fgMuted,
       ":hover": { default: null, "@media (hover: hover)": color.fg },
     },
+    fontWeight: font.text,
   },
+  // Forced colors keep neither the fill nor the text color, so there the current page takes the
+  // system's selection colors.
   current: {
+    justifyContent: "flex-start",
+    paddingInline: space.x2,
     backgroundColor: { default: color.bgHover, "@media (forced-colors: active)": "Highlight" },
     color: { default: color.fg, "@media (forced-colors: active)": "HighlightText" },
     forcedColorAdjust: "none",
   },
-  end: { display: "flex", alignItems: "center", gap: space.x1 },
-  // The panel replaces the Theme dialog where it fits.
-  themeButton: { display: { default: "inline-flex", "@media (min-width: 68rem)": "none" } },
-  layout: {
-    boxSizing: "border-box",
-    display: { default: "block", "@media (min-width: 68rem)": "grid" },
-    gridTemplateColumns: { default: null, "@media (min-width: 68rem)": "minmax(0, 1fr) 15rem" },
-    columnGap: space.x12,
-    maxInlineSize: "76rem",
-    marginInline: "auto",
-    paddingInline: { default: space.x6, "@media (max-width: 40rem)": space.x4 },
-  },
   main: {
     boxSizing: "border-box",
     minInlineSize: 0,
-    paddingBlock: { default: "3rem 6rem", "@media (max-width: 40rem)": "2rem 4rem" },
+    paddingBlock: {
+      default: "1.5rem 4rem",
+      "@media (min-width: 72rem)": "3rem 6rem",
+    },
   },
   // Beside the page, below the header, and still while the page scrolls.
   aside: {
-    display: { default: "none", "@media (min-width: 68rem)": "block" },
+    display: { default: "none", "@media (min-width: 72rem)": "block" },
     position: "sticky",
     insetBlockStart: headerSize,
     alignSelf: "start",
@@ -170,14 +234,15 @@ const s = stylex.create({
     letterSpacing: font.tight,
     lineHeight: font.lineMd,
   },
-  group: { display: "grid", gap: space.x2 },
+  group: { display: "grid", gap: space.gap },
   label: {
     color: color.fgMuted,
-    fontSize: font.xs,
-    fontWeight: font.medium,
-    lineHeight: font.lineXs,
+    fontSize: font.sm,
+    fontWeight: font.quiet,
+    lineHeight: font.lineSm,
   },
-  // A track of choices, the chosen one raised off it.
+  // A track of small choices, the chosen one raised off it. It takes their size, so its corner
+  // is theirs and 2px: the two are concentric across the track's padding.
   segments: {
     boxSizing: "border-box",
     display: "grid",
@@ -186,8 +251,12 @@ const s = stylex.create({
     gap: 2,
     paddingBlock: 2,
     paddingInline: 2,
-    borderRadius: `calc(${radius.control} + 2px)`,
-    backgroundColor: color.bgHover,
+    borderRadius: {
+      default: `calc(${radius.control} + 2px)`,
+      "@supports (corner-shape: squircle)": `calc(${radius.controlSmooth} + 2px)`,
+    },
+    cornerShape: radius.curve,
+    backgroundColor: color.field,
   },
   segment: { minInlineSize: 0, paddingInline: space.x1 },
   // A choice not taken rests muted on the track.
@@ -196,15 +265,12 @@ const s = stylex.create({
       default: color.fgMuted,
       ":hover": { default: null, "@media (hover: hover)": color.fg },
     },
+    fontWeight: font.text,
   },
   // The chosen one. Forced colors draw every edge alike, so there it takes the system's
   // selection colors.
   chosen: {
-    // Raised off the track: the page's color on a light page, a step above the track on a dark.
-    backgroundColor: {
-      default: `light-dark(${color.bg}, ${color.borderStrong})`,
-      "@media (forced-colors: active)": "Highlight",
-    },
+    backgroundColor: { default: color.control, "@media (forced-colors: active)": "Highlight" },
     color: { default: color.fg, "@media (forced-colors: active)": "HighlightText" },
     forcedColorAdjust: "none",
   },
@@ -219,11 +285,12 @@ const s = stylex.create({
   note: {
     margin: 0,
     color: color.fgMuted,
-    fontSize: font.xs,
-    lineHeight: font.lineXs,
+    fontSize: font.sm,
+    fontWeight: font.quiet,
+    lineHeight: font.lineSm,
     textWrap: "pretty",
   },
-  mono: { fontFamily: font.mono },
+  mono: { fontFamily: font.mono, fontSize: font.xs },
   // The Theme dialog rises from the screen's end edge, as wide as the screen.
   sheetViewport: { placeItems: "end center", paddingBlock: 0, paddingInline: 0 },
   sheet: {
@@ -273,10 +340,10 @@ const accents: ReadonlyArray<Choice<Accent>> = [
 
 const corners: ReadonlyArray<Choice<Corner>> = [
   { value: "none", label: "0" },
-  { value: "small", label: "4" },
-  { value: "medium", label: "8" },
-  { value: "large", label: "12" },
-  { value: "full", label: "16" },
+  { value: "small", label: "6" },
+  { value: "medium", label: "12" },
+  { value: "large", label: "16" },
+  { value: "full", label: "Full" },
 ];
 
 const densities: ReadonlyArray<Choice<Density>> = [
@@ -293,19 +360,20 @@ const segmented = <Value extends string>(
   chosen: Value,
   onChoose: (value: Value) => AppMessage,
 ) =>
-  h.div.attrs({ role: "group", "aria-label": name, ...stylex.attrs(s.segments) }).children(
-    choices.map(({ value, label }) =>
-      Button(h, {
-        element: h.button.key(value),
-        variant: value === chosen ? "outline" : "ghost",
-        size: "sm",
-        style: [s.segment, value === chosen ? s.chosen : s.idle],
-        onPress: onChoose(value),
-      })
-        .attr("aria-pressed", value === chosen ? "true" : "false")
-        .children(label),
-    ),
-  );
+  h.div
+    .attrs({ role: "group", "aria-label": name, ...stylex.attrs(sizes.sm, s.segments) })
+    .children(
+      choices.map(({ value, label }) =>
+        Button(h, {
+          element: h.button.key(value),
+          variant: value === chosen ? "outline" : "ghost",
+          style: [s.segment, value === chosen ? s.chosen : s.idle],
+          onPress: onChoose(value),
+        })
+          .attr("aria-pressed", value === chosen ? "true" : "false")
+          .children(label),
+      ),
+    );
 
 const group = (h: Html.H<AppMessage>, name: string, control: View.Content<AppMessage, never>) =>
   h.div
@@ -329,7 +397,7 @@ const themePanel = (h: Html.H<AppMessage>, theme: Theme) =>
             element: h.button.key(value),
             variant: value === theme.accent ? "outline" : "ghost",
             size: "sm",
-            icon: true,
+            icon: "only",
             onPress: AppMessage.ChoseAccent({ accent: value }),
           })
             .attrs({
@@ -423,28 +491,17 @@ export const App = Html.component({
       h.header.attrs(stylex.attrs(s.header)).children(
         h.div.attrs(stylex.attrs(s.bar)).children(
           h.a
-            .attrs({ href: hrefOf("overview"), ...stylex.attrs(s.wordmark, focus.ring) })
+            .attrs({
+              href: hrefOf("overview"),
+              ...stylex.attrs(focus.ring, corner.control, s.wordmark),
+            })
             .children(
               h.span
-                .attrs({ "aria-hidden": "true", ...stylex.attrs(s.mark) })
+                .attrs({ "aria-hidden": "true", ...stylex.attrs(corner.item, s.mark) })
                 .children(h.span.attrs(stylex.attrs(s.notch))),
               "effect-ui",
+              h.span.attrs(stylex.attrs(s.version)).children("alpha"),
             ),
-          h.nav.attrs({ "aria-label": "Pages", ...stylex.attrs(s.nav) }).children(
-            Shown.literals.map((shown) =>
-              h.a
-                .key(shown)
-                .attrs({
-                  href: hrefOf(shown),
-                  "aria-current": shown === current ? "page" : undefined,
-                  ...stylex.attrs(
-                    buttonStyles({ variant: "ghost", size: "sm" }),
-                    shown === current ? s.current : s.link,
-                  ),
-                })
-                .children(titles[shown]),
-            ),
-          ),
           h.div.attrs(stylex.attrs(s.end)).children(
             Dialog(h, {
               props: { open: model.themeOpen },
@@ -456,7 +513,14 @@ export const App = Html.component({
               view: (dialog) =>
                 h.div.attrs(stylex.attrs(s.themeButton)).children(
                   dialog
-                    .trigger(Button(h, { variant: "ghost", size: "sm", active: dialog.open }))
+                    .trigger(
+                      Button(h, {
+                        variant: "ghost",
+                        size: "sm",
+                        icon: "start",
+                        active: dialog.open,
+                      }),
+                    )
                     .children(Sliders(h), "Theme"),
                   dialog.portal(h.dialog)?.children(
                     DialogBackdrop(h, dialog),
@@ -476,11 +540,36 @@ export const App = Html.component({
         ),
       ),
       h.div.attrs(stylex.attrs(s.layout)).children(
+        h.nav.attrs({ "aria-label": "Pages", ...stylex.attrs(s.nav) }).children(
+          groups.map(({ name, pages }) =>
+            h.div
+              .key(name)
+              .attrs(stylex.attrs(s.navGroup))
+              .children(
+                h.div.attrs(stylex.attrs(s.navLabel)).children(name),
+                pages.map((shown) =>
+                  h.a
+                    .key(shown)
+                    .attrs({
+                      href: hrefOf(shown),
+                      "aria-current": shown === current ? "page" : undefined,
+                      ...stylex.attrs(
+                        buttonStyles({ variant: "ghost", size: "sm" }),
+                        shown === current ? s.current : s.link,
+                      ),
+                    })
+                    .children(titles[shown]),
+                ),
+              ),
+          ),
+        ),
         h.main.attrs(stylex.attrs(s.main)).children(
           Match.value(current).pipe(
             Match.when("overview", () => OverviewPage(h, {})),
             Match.when("button", () => ButtonPage(h, {})),
             Match.when("dialog", () => DialogPage(h, {})),
+            Match.when("field", () => FieldPage(h, {})),
+            Match.when("input", () => InputPage(h, {})),
             Match.when("select", () => SelectPage(h, {})),
             Match.when(undefined, () => notFound(h)),
             Match.exhaustive,

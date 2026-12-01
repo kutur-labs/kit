@@ -116,7 +116,7 @@ export const ButtonPage = Html.component({
           id: "sizes",
           heading: "Sizes",
           caption:
-            "28, 32 and 40 pixels tall, times the theme's density. Under a finger every size is at least 44.",
+            "28, 36 and 44 pixels tall, times the theme's density. Under a finger every size is at least 44.",
           code: 'Button(h, { size: "lg" })',
         },
         row(h).children(
@@ -135,17 +135,17 @@ export const ButtonPage = Html.component({
           id: "icons",
           heading: "With an icon",
           caption:
-            "A glyph beside the label takes the size's gap. A button that holds one glyph alone is square, and aria-label names it.",
-          code: 'Button(h, { icon: true }).attr("aria-label", "Add").children(Plus(h))',
+            "An icon is as tall as the label's line. Say which end holds one, and that end's padding is what the height leaves around the line, so the icon sits in the corner's own curve. One icon alone makes a square, and aria-label names it.",
+          code: 'Button(h, { icon: "start" }).children(Plus(h), "New project")',
         },
         row(h).children(
-          Button(h, { variant: "solid" }).children(Plus(h), "New project"),
-          Button(h).children("Continue", ArrowRight(h)),
-          Button(h, { icon: true }).attr("aria-label", "Add").children(Plus(h)),
-          Button(h, { variant: "soft", tone: "danger", icon: true })
+          Button(h, { variant: "solid", icon: "start" }).children(Plus(h), "New project"),
+          Button(h, { icon: "end" }).children("Continue", ArrowRight(h)),
+          Button(h, { icon: "only" }).attr("aria-label", "Add").children(Plus(h)),
+          Button(h, { variant: "soft", tone: "danger", icon: "only" })
             .attr("aria-label", "Delete")
             .children(Trash(h)),
-          Button(h, { variant: "ghost", icon: true, size: "sm" })
+          Button(h, { variant: "ghost", icon: "only", size: "sm" })
             .attr("aria-label", "Add a row")
             .children(Plus(h)),
         ),
@@ -196,7 +196,10 @@ export const ButtonPage = Html.component({
         },
         row(h).children(
           h.a
-            .attrs({ href: "/", ...stylex.attrs(buttonStyles({ variant: "outline" })) })
+            .attrs({
+              href: "/",
+              ...stylex.attrs(buttonStyles({ variant: "outline", icon: "end" })),
+            })
             .children("Overview", ArrowRight(h)),
           h.a
             .attrs({

@@ -15,6 +15,8 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../../src/dialog.ts";
+import { FieldError, FieldInput, FieldRoot, type Field } from "../../src/field.ts";
+import { Input, InputClear } from "../../src/input.ts";
 import {
   SelectContent,
   SelectItem,
@@ -22,7 +24,7 @@ import {
   SelectTrigger,
   type Select,
 } from "../../src/select.ts";
-import { color, palette, tone } from "../../src/tokens.stylex.ts";
+import { color, layers, palette, tone } from "../../src/tokens.stylex.ts";
 import { brand } from "../app/theme.ts";
 
 declare const h: Html.H<never>;
@@ -30,6 +32,8 @@ declare const h: Html.H<never>;
 declare const dialog: Component.Headless.Parts<typeof Dialog>;
 
 declare const select: Component.Headless.Parts<typeof Select>;
+
+declare const field: Component.Headless.Parts<typeof Field>;
 
 // A Dialog whose parts lack a member the package reads, as another commit's might.
 declare const older: Omit<Component.Headless.Parts<typeof Dialog>, "transitionStatus">;
@@ -53,6 +57,8 @@ const s = stylex.create({
     },
   },
   violet: { [tone.base]: "violet", [tone.on]: "white" },
+  glowing: { boxShadow: "0 0 8px red" },
+  edged: { [layers.edge]: "0 0 8px red" },
   width: (inlineSize: number) => ({ inlineSize }),
 });
 
@@ -172,3 +178,49 @@ export const ok1 = Button(h, {
 export const ok2 = SelectContent(h, select, { style: [s.wide, s.violet] });
 
 export const ok3 = DialogContent(h, dialog)?.children("Body");
+
+// 11. Which ends of a button hold an icon is a closed union, and so is a field's size.
+
+// @ts-expect-error -- an end has no such name
+export const e27 = Button(h, { icon: "left" });
+
+// @ts-expect-error -- a boolean says no end
+export const e28 = Button(h, { icon: true });
+
+// @ts-expect-error -- no size has this name
+export const e29 = FieldRoot(h, field, { size: "xl" });
+
+// 12. A control's shadow holds its focus ring, and a field's padding its caps: a style sets
+// neither, and sets the shadow's resting layer through its custom property.
+
+// @ts-expect-error -- a box-shadow would replace the focus ring
+export const e30 = Button(h, { style: s.glowing });
+
+// @ts-expect-error -- as above, on a trigger
+export const e31 = SelectTrigger(h, select, { style: s.glowing });
+
+// @ts-expect-error -- as above, on an input
+export const e32 = Input(h, { props: { value: "" }, inputStyle: s.glowing });
+
+// @ts-expect-error -- the input's padding is its caps and its adornments' room
+export const e33 = Input(h, { props: { value: "" }, inputStyle: s.flush });
+
+export const ok30 = Button(h, { style: s.edged });
+
+export const ok33 = Input(h, { props: { value: "" }, style: s.flush, inputStyle: s.edged });
+
+// 13. An input needs its value, and a field's error may be `undefined`.
+
+// @ts-expect-error -- the caller owns the value
+export const e34 = Input(h, { props: {} });
+
+// @ts-expect-error -- @effect/ui-kit draws no error while the field is valid
+export const e35 = FieldError(h, field).children("Wrong");
+
+// @ts-expect-error -- a Select's parts are no field's
+export const e36 = FieldInput(h, select, { props: { value: "" } });
+
+// @ts-expect-error -- the clear button draws its own cross and takes no look
+export const e37 = InputClear(h, { variant: "solid" });
+
+export const ok35 = FieldError(h, field)?.children("Wrong");

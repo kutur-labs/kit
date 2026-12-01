@@ -51,7 +51,7 @@ describe("Button", () => {
         variant: "soft",
         tone: "accent",
         size: "lg",
-        icon: true,
+        icon: "only",
         active: true,
       } as const;
 

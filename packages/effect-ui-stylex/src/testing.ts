@@ -1176,8 +1176,8 @@ export const audit = async ({
     element.matches(hairline) &&
     !matchMedia("(forced-colors: active)").matches;
 
-  // A control is told apart by its most contrasting part: a border side, its fill, or its mark
-  // while shown. A checked box may fill dark inside a border the color of the page.
+  // A control is told apart by its most contrasting part: a border side, an outline it has at
+  // rest, its fill, or its mark while shown. A checked box may fill dark inside a border the color of the page.
   const checkEdge = (control: Element) => {
     const element = seen(control);
 
@@ -1198,8 +1198,16 @@ export const audit = async ({
         : [],
     );
 
+    // An outline at rest draws an edge as a border does. A look whose edges are shadows keeps
+    // one for forced colors, which drop shadows.
+    const outline =
+      ["none", "hidden"].includes(computed.outlineStyle) ||
+      Number.parseFloat(computed.outlineWidth) === 0
+        ? []
+        : [rgba(computed.outlineColor)];
+
     const { edge, contrast } = strongest(
-      [...borders, rgba(computed.backgroundColor), ...markColors(element)],
+      [...borders, ...outline, rgba(computed.backgroundColor), ...markColors(element)],
       surface,
     );
 

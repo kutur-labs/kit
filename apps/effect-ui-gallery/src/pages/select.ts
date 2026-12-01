@@ -4,6 +4,7 @@ import type { Size } from "@kutur-kit/effect-ui/looks";
 // groups, a list that scrolls and a region with a theme of its own.
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import { field as fieldLook, sizes as sizeLooks } from "@kutur-kit/effect-ui/looks";
 import {
   Select,
   SelectContent,
@@ -105,7 +106,8 @@ const Name = Schema.Literals([
 type Name = typeof Name.Type;
 
 const s = stylex.create({
-  field: { display: "grid", gap: space.x2, inlineSize: "100%", maxInlineSize: "16rem" },
+  // The library's own stack of a label, a control and a caption, as wide as the demo wants it.
+  field: { inlineSize: "100%", maxInlineSize: "14rem" },
   fields: {
     display: "flex",
     flexWrap: "wrap",
@@ -178,7 +180,7 @@ export const SelectPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/select",
         title: "Select",
-        lead: "The elements of @effect/ui-kit's Select, drawn: a trigger with a field's weight, and a raised list whose highlighted item follows the pointer and the arrow keys.",
+        lead: "The elements of @effect/ui-kit's Select, drawn: a trigger that is a field, and a raised list that lies under it item for item, whose highlighted item follows the pointer and the arrow keys.",
       }),
 
       section(
@@ -196,7 +198,7 @@ export const SelectPage = Html.component({
           onEmit: events("demo"),
           view: (select) =>
             h.div
-              .attrs(stylex.attrs(s.field))
+              .attrs(stylex.attrs(fieldLook.root, s.field))
               .children(
                 SelectLabel(h, select).children("Fruit"),
                 SelectTrigger(h, select, { style: s.wide }),
@@ -212,8 +214,9 @@ export const SelectPage = Html.component({
         {
           id: "sizes",
           heading: "Sizes",
-          caption: "The three sizes every control comes in, so a trigger lines up with a button.",
-          code: 'SelectTrigger(h, select, { size: "lg" })',
+          caption:
+            "The three sizes every control comes in, so a trigger lines up with a button. Put the size on what holds the label, the trigger and the list, and the label's indent and the items follow.",
+          code: "h.div.attrs(stylex.attrs(field.root, sizes.lg)).children(SelectLabel(h, select), …)",
         },
         h.div.attrs(stylex.attrs(s.fields)).children(
           sizes.map(({ size, label }) =>
@@ -222,11 +225,12 @@ export const SelectPage = Html.component({
               props: { ...held(size), items: fruits },
               onEmit: events(size),
               view: (select) =>
+                // The size is on what holds the three, so the label's indent and the items follow.
                 h.div
-                  .attrs(stylex.attrs(s.field))
+                  .attrs(stylex.attrs(fieldLook.root, sizeLooks[size], s.field))
                   .children(
                     SelectLabel(h, select).children(label),
-                    SelectTrigger(h, select, { size, style: s.wide }),
+                    SelectTrigger(h, select, { style: s.wide }),
                     SelectContent(h, select).children(
                       fruits.map((item) => SelectItem(h, select, item)),
                     ),
@@ -252,7 +256,7 @@ export const SelectPage = Html.component({
             onEmit: events("below"),
             view: (select) =>
               h.div
-                .attrs(stylex.attrs(s.field))
+                .attrs(stylex.attrs(fieldLook.root, s.field))
                 .children(
                   SelectLabel(h, select).children("Fruit"),
                   SelectTrigger(h, select, { style: s.wide }),
@@ -273,7 +277,7 @@ export const SelectPage = Html.component({
             onEmit: events("empty"),
             view: (select) =>
               h.div
-                .attrs(stylex.attrs(s.field))
+                .attrs(stylex.attrs(fieldLook.root, s.field))
                 .children(
                   SelectLabel(h, select).children("With a placeholder"),
                   SelectTrigger(h, select, { style: s.wide }),
@@ -288,7 +292,7 @@ export const SelectPage = Html.component({
             onEmit: events("disabled"),
             view: (select) =>
               h.div
-                .attrs(stylex.attrs(s.field))
+                .attrs(stylex.attrs(fieldLook.root, s.field))
                 .children(
                   SelectLabel(h, select).children("Disabled"),
                   SelectTrigger(h, select, { style: s.wide }),
@@ -315,7 +319,7 @@ export const SelectPage = Html.component({
             props: { ...held("zones"), items: zones, alignItemWithTrigger: false, sideOffset: 4 },
             onEmit: events("zones"),
             view: (select) =>
-              h.div.attrs(stylex.attrs(s.field)).children(
+              h.div.attrs(stylex.attrs(fieldLook.root, s.field)).children(
                 SelectLabel(h, select).children("Time zone"),
                 SelectTrigger(h, select, { style: s.wide }),
                 SelectContent(h, select).children(
@@ -349,7 +353,7 @@ export const SelectPage = Html.component({
             onEmit: events("countries"),
             view: (select) =>
               h.div
-                .attrs(stylex.attrs(s.field))
+                .attrs(stylex.attrs(fieldLook.root, s.field))
                 .children(
                   SelectLabel(h, select).children("Country"),
                   SelectTrigger(h, select, { style: s.wide }),
@@ -377,7 +381,7 @@ export const SelectPage = Html.component({
             onEmit: events("region"),
             view: (select) =>
               h.div
-                .attrs(stylex.attrs(s.field))
+                .attrs(stylex.attrs(fieldLook.root, s.field))
                 .children(
                   SelectLabel(h, select).children("Fruit"),
                   SelectTrigger(h, select, { style: s.wide }),

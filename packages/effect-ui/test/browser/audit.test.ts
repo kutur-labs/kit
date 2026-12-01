@@ -1,15 +1,18 @@
-// Runs in Chromium, once per variation: the audit of the three components as pages draw them, in
+// Runs in Chromium, once per variation: the audit of the components as pages draw them, in
 // light and dark, under reduced motion and forced colors, at 320px and under a finger. Each page
 // also passes the rule for a class that an inline style of @effect/ui-kit's shadows, and shows
 // the library's focus ring on every tab stop.
 import { BrowserHost } from "@effect/ui/html";
 import { it } from "@effect/vitest";
 import { audit, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
+import { hairline } from "@kutur-kit/effect-ui/testing";
 import { Effect, type Scope } from "effect";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { Account } from "../app/account.ts";
 import { Actions } from "../app/actions.ts";
+import { Measures } from "../app/measures.ts";
 import { Project } from "../app/project.ts";
 import { Region } from "../app/region.ts";
 import { Settings } from "../app/settings.ts";
@@ -32,7 +35,9 @@ const sometimes = { "[role=listbox]": ["max-height", "overflow-y"] };
 // `root` keeps the audit to a modal surface, which covers the page behind it.
 const passes = (root?: string) =>
   Effect.gen(function* () {
-    expect(yield* Effect.promise(() => audit(root === undefined ? {} : { root }))).toEqual([]);
+    expect(
+      yield* Effect.promise(() => audit(root === undefined ? { hairline } : { hairline, root })),
+    ).toEqual([]);
     expect(inlineOverrides({ sometimes })).toEqual([]);
   });
 
@@ -60,6 +65,39 @@ audited("every variant, tone and size of Button passes the audit", () =>
   }),
 );
 
+for (const state of [
+  { name: "empty", props: { email: "" } },
+  { name: "filled, with its clear button", props: { email: "ada@example.com" } },
+  { name: "invalid, with its error", props: { email: "ada", submitted: true } },
+  { name: "large", props: { email: "ada@example.com", size: "lg" } },
+] as const) {
+  audited(`a Field with an Input passes the audit, ${state.name}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Account, state.props, root);
+
+      const input = page.getByRole("textbox", { name: "Email" }).element();
+
+      // The looks have loaded, so the audit measures them and not bare markup: a bare input
+      // has a border.
+      expect(getComputedStyle(input).borderTopWidth).toBe("0px");
+      expect(root.querySelector("[role=alert]") !== null).toBe(state.name.startsWith("invalid"));
+      yield* passes();
+    }),
+  );
+}
+
+audited("every size of control at every density passes the audit", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+
+    yield* BrowserHost.mountEffect(Measures, {}, root);
+    expect(root.querySelectorAll("input")).toHaveLength(18);
+    yield* passes();
+  }),
+);
+
 for (const aligned of [false, true]) {
   audited(
     `a Select ${aligned ? "over" : "beside"} its trigger passes the audit, closed and open`,
@@ -71,7 +109,9 @@ for (const aligned of [false, true]) {
 
         const trigger = page.getByRole("combobox", { name: "Region" }).element();
 
-        expect(getComputedStyle(trigger).borderTopWidth).toBe("1px");
+        // The looks have loaded, so the audit measures them and not bare markup: a bare button
+        // has a border.
+        expect(getComputedStyle(trigger).borderTopWidth).toBe("0px");
         yield* passes();
 
         // Over its trigger, the list covers it, and focus is in the list.

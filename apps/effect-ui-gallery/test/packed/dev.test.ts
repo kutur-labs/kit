@@ -57,7 +57,7 @@ const errorsOn = async (server: DevServer) => {
 
     return {
       errors: drawn || errors.length > 0 ? errors : [`The app drew nothing:\n${server.output()}`],
-      // A drawn button has an edge of its own; a bare one has the browser's 2px.
+      // A drawn button's edge is a shadow, so it has no border; a bare one has the browser's 2px.
       edge: drawn
         ? await button.evaluate((element) => getComputedStyle(element).borderTopWidth)
         : "no button",
@@ -75,7 +75,7 @@ describe("vite dev in an app that installed the packed packages", () => {
     const server = await startVite(vite, [consumer], dirname(consumer));
 
     try {
-      expect(await errorsOn(server)).toEqual({ errors: [], edge: "1px" });
+      expect(await errorsOn(server)).toEqual({ errors: [], edge: "0px" });
       // A first `vite dev` after an install: the server built its dependency cache as it started.
       expect(server.output()).toMatch(/optimiz/i);
       expect(

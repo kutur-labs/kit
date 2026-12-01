@@ -11,7 +11,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Button } from "./button.ts";
 import { Cross } from "./icons.ts";
 import { motion, surface, text } from "./looks.ts";
-import { space } from "./tokens.stylex.ts";
+import { size, space } from "./tokens.stylex.ts";
 
 // The component itself is @effect/ui-kit's: its props, events, `Story.parts` and Scenes apply as
 // its documentation says.
@@ -51,9 +51,14 @@ const s = stylex.create({
   // The actions, the main one last; they wrap under each other where they do not fit.
   footer: { display: "flex", flexWrap: "wrap-reverse", justifyContent: "flex-end", gap: space.x2 },
   // The cross centres on the title's first line, and its end edge meets the popup's padding: the
-  // button's own box hangs 6px into it.
-  // oxlint-disable-next-line kit/effect-ui-look-level -- DialogClose takes no `style`, so no caller's inset meets these
-  corner: { position: "absolute", insetBlockStart: space.x6, insetInlineEnd: "1.125rem" },
+  // button's own box hangs its cap into it.
+  corner: {
+    position: "absolute",
+    // oxlint-disable-next-line kit/effect-ui-look-level -- DialogClose takes no `style`, so no caller's inset meets these
+    insetBlockStart: space.x6,
+    // oxlint-disable-next-line kit/effect-ui-look-level -- DialogClose takes no `style`, so no caller's inset meets these
+    insetInlineEnd: `calc(${space.x6} - ${size.cap})`,
+  },
 });
 
 const widths = stylex.create({
@@ -158,7 +163,7 @@ export const DialogClose = <Msg>(
   options: Readonly<{ label?: string | undefined }> = {},
 ) =>
   dialog
-    .close(Button(h, { variant: "ghost", size: "sm", icon: true, style: s.corner }))
+    .close(Button(h, { variant: "ghost", size: "sm", icon: "only", style: s.corner }))
     .attr("aria-label", options.label ?? "Close")
     .children(Cross(h));
 

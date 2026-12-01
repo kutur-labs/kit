@@ -58,9 +58,22 @@ it.live("draws the other variants' labels in the tone, on an edge, a tint or not
       expect(style(variant).color, variant).toBe(colorOf("danger"));
     }
 
-    expect(style("outline").backgroundColor).toBe(colorOf("bg"));
-    expect(isClear(style("outline").borderTopColor)).toBe(false);
+    // Forced colors keep a translucent fill's alpha over the page's color.
+    if (!media.forcedColors) expect(style("outline").backgroundColor).toBe(colorOf("control"));
     expect(isClear(style("ghost").backgroundColor)).toBe(true);
+
+    // An edge is a shadow, which takes no room: no control has a border. Forced colors drop
+    // shadows, so there an outline inside the box is the outlined button's edge.
+    for (const variant of ["solid", "outline", "soft", "ghost"]) {
+      expect(style(variant).borderTopWidth, variant).toBe("0px");
+    }
+
+    expect(style("outline").boxShadow === "none").toBe(media.forcedColors);
+    expect(style("ghost").boxShadow.includes("inset")).toBe(false);
+    expect(`${style("outline").outlineStyle} ${style("outline").outlineOffset}`).toBe(
+      media.forcedColors ? "solid -1px" : "none 2px",
+    );
+    expect(style("ghost").outlineStyle).toBe("none");
 
     // Forced colors drop a translucent fill: the soft button is its label there.
     if (!media.forcedColors) {
@@ -72,7 +85,7 @@ it.live("draws the other variants' labels in the tone, on an edge, a tint or not
   }),
 );
 
-it.live("sizes a control at 28, 32 and 40px, and at 44px at least under a finger", () =>
+it.live("sizes a control at 28, 36 and 44px, and at 44px at least under a finger", () =>
   Effect.gen(function* () {
     const button = yield* mounted;
 
@@ -80,7 +93,7 @@ it.live("sizes a control at 28, 32 and 40px, and at 44px at least under a finger
       (size) => button(`outline neutral ${size}`).getBoundingClientRect().height,
     );
 
-    expect(heights).toEqual(media.coarse ? [44, 44, 44] : [28, 32, 40]);
+    expect(heights).toEqual(media.coarse ? [44, 44, 44] : [28, 36, 44]);
   }),
 );
 
@@ -117,8 +130,8 @@ it.live("dims a disabled button, takes the pointer from it and keeps a held one'
 
     expect(disabled.opacity).toBe("0.5");
     expect(disabled.pointerEvents).toBe("none");
-    // Forced colors draw every edge in the system's color.
-    expect(held.borderTopColor === resting.borderTopColor).toBe(media.forcedColors);
+    // Forced colors drop the shadow that the edge is, and draw every outline in one color.
+    expect(held.boxShadow === resting.boxShadow).toBe(media.forcedColors);
   }),
 );
 
@@ -135,6 +148,6 @@ it.live("draws the caller's style over the look, and the look on a link", () =>
     expect(wide.getBoundingClientRect().width).toBe(row);
     expect(getComputedStyle(link).fontWeight).toBe("500");
     expect(getComputedStyle(link).textDecorationLine).toBe("none");
-    expect(link.getBoundingClientRect().height).toBe(media.coarse ? 44 : 32);
+    expect(link.getBoundingClientRect().height).toBe(media.coarse ? 44 : 36);
   }),
 );

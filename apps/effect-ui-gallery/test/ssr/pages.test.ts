@@ -17,6 +17,8 @@ const rendered = [
   { path: "/", heading: "Effect UI's components, drawn with StyleX", page: "OverviewPage" },
   { path: "/button", heading: "Button", page: "ButtonPage" },
   { path: "/dialog", heading: "Dialog", page: "DialogPage" },
+  { path: "/field", heading: "Field", page: "FieldPage" },
+  { path: "/input", heading: "Input", page: "InputPage" },
   { path: "/select", heading: "Select", page: "SelectPage" },
 ];
 

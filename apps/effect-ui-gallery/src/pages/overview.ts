@@ -14,6 +14,15 @@ import {
   DialogTitle,
 } from "@kutur-kit/effect-ui/dialog";
 import {
+  Field,
+  FieldDescription,
+  FieldInput,
+  FieldLabel,
+  FieldRoot,
+} from "@kutur-kit/effect-ui/field";
+import { Input, InputClear } from "@kutur-kit/effect-ui/input";
+import { field, surface } from "@kutur-kit/effect-ui/looks";
+import {
   Select,
   SelectContent,
   SelectGroup,
@@ -26,7 +35,17 @@ import { color, font, radius, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 
-import { ArrowRight, Plus, Trash, pageHeader, stack, type ItemGroup } from "../kit.ts";
+import {
+  ArrowRight,
+  Globe,
+  Plus,
+  Search,
+  Trash,
+  User,
+  pageHeader,
+  stack,
+  type ItemGroup,
+} from "../kit.ts";
 import { AppRoute } from "../routes.ts";
 import { region } from "../theme.ts";
 
@@ -35,6 +54,8 @@ const variants = ["solid", "outline", "soft", "ghost"] as const satisfies Readon
 const tones = ["neutral", "accent", "danger"] as const satisfies ReadonlyArray<Tone>;
 
 const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
+
+const sizeNames = { sm: "Small", md: "Medium", lg: "Large" } satisfies Record<Size, string>;
 
 const titled = (name: string) => `${name.slice(0, 1).toUpperCase()}${name.slice(1)}`;
 
@@ -80,21 +101,19 @@ const roles = [
   { value: "viewer", label: "Viewer" },
 ] as const;
 
+const members = [
+  { name: "Ada Lovelace", role: "Owner" },
+  { name: "Grace Hopper", role: "Member" },
+  { name: "Katherine Johnson", role: "Member" },
+  { name: "Margaret Hamilton", role: "Viewer" },
+] as const;
+
 const s = stylex.create({
   actions: { display: "flex", flexWrap: "wrap", gap: space.x3, paddingBlockStart: space.x2 },
   hero: { display: "grid", gap: space.x5 },
   blocks: { display: "grid", gap: space.x6 },
-  // A card: a hairline, the surface radius and the page's own color.
-  card: {
-    boxSizing: "border-box",
-    display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr)",
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: color.border,
-    borderRadius: radius.surface,
-    backgroundColor: color.bg,
-  },
+  // A card: the library's raised surface in the page's flow.
+  card: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)" },
   cardHeader: {
     display: "grid",
     gap: space.x1,
@@ -112,6 +131,7 @@ const s = stylex.create({
     margin: 0,
     color: color.fgMuted,
     fontSize: font.md,
+    fontWeight: font.quiet,
     lineHeight: font.lineMd,
     textWrap: "pretty",
   },
@@ -121,37 +141,44 @@ const s = stylex.create({
     paddingBlock: space.x5,
     paddingInline: { default: space.x6, "@media (max-width: 40rem)": space.x4 },
   },
-  // The band under a card: what the card does on its start side, its action on its end side.
+  // The band under a card, a well inset by 4px whose corner is the card's less that: what the
+  // card does on its start side, its action on its end side.
   cardFooter: {
     display: "flex",
     flexWrap: "wrap",
+    gap: space.x3,
     alignItems: "center",
     justifyContent: "space-between",
-    gap: space.x3,
-    paddingBlock: space.x3,
-    paddingInline: { default: space.x6, "@media (max-width: 40rem)": space.x4 },
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: "solid",
-    borderBlockStartColor: color.border,
-    borderEndStartRadius: radius.surface,
-    borderEndEndRadius: radius.surface,
-    backgroundColor: color.bgSubtle,
+    marginBlock: `0 ${space.x1}`,
+    marginInline: space.x1,
+    paddingBlock: space.x2,
+    paddingInline: {
+      default: `${space.x5} ${space.x2}`,
+      "@media (max-width: 40rem)": `${space.x3} ${space.x2}`,
+    },
+    borderRadius: {
+      default: `calc(${radius.card} - ${space.x1})`,
+      "@supports (corner-shape: squircle)": `calc(${radius.cardSmooth} - ${space.x1})`,
+    },
+    cornerShape: radius.curve,
+    backgroundColor: color.bgHover,
   },
-  // One tone's buttons: a row per variant, a column per size.
-  matrix: {
+  // A row per tone: its name, then the four variants.
+  matrix: { display: "grid", gap: space.x4 },
+  tone: {
     display: "grid",
     gridTemplateColumns: {
-      default: "repeat(3, minmax(0, 1fr))",
-      "@media (max-width: 52rem)": "minmax(0, 1fr)",
+      default: "5rem minmax(0, 1fr)",
+      "@media (max-width: 40rem)": "minmax(0, 1fr)",
     },
-    gap: space.x8,
+    gap: space.x2,
+    alignItems: "center",
   },
-  tone: { display: "grid", alignContent: "start", gap: space.x3 },
   toneName: {
     color: color.fgMuted,
-    fontSize: font.xs,
-    fontWeight: font.medium,
-    lineHeight: font.lineXs,
+    fontSize: font.md,
+    fontWeight: font.quiet,
+    lineHeight: font.lineMd,
   },
   variantRow: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
   fields: {
@@ -160,22 +187,37 @@ const s = stylex.create({
       default: "repeat(2, minmax(0, 1fr))",
       "@media (max-width: 40rem)": "minmax(0, 1fr)",
     },
-    gap: space.x4,
+    gap: space.x5,
   },
-  field: { display: "grid", alignContent: "start", gap: space.x2 },
-  hint: { margin: 0, color: color.fgMuted, fontSize: font.sm, lineHeight: font.lineSm },
+  hint: {
+    margin: 0,
+    color: color.fgMuted,
+    fontSize: font.sm,
+    fontWeight: font.quiet,
+    lineHeight: font.lineSm,
+  },
   wide: { inlineSize: "100%" },
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x3 },
-  // A row of a list: who, what they may do, and the action on them.
+  // The search field, and the action beside it.
+  toolbar: { display: "flex", alignItems: "center", gap: space.x2 },
+  list: { display: "grid", margin: 0, paddingBlock: 0, paddingInline: 0, listStyleType: "none" },
+  // A row of a list: who, and what they may do.
   member: {
     display: "flex",
-    flexWrap: "wrap",
+    gap: space.x3,
     alignItems: "center",
     justifyContent: "space-between",
-    gap: space.x3,
+    paddingBlock: space.x2,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: "solid",
+    borderBlockStartColor: {
+      default: color.border,
+      "@media (forced-colors: active)": "GrayText",
+    },
   },
-  who: { display: "grid", gap: 2, minInlineSize: 0 },
-  name: { fontSize: font.md, fontWeight: font.medium, lineHeight: font.lineMd },
+  first: { borderBlockStartWidth: 0 },
+  name: { fontSize: font.md, fontWeight: font.text, lineHeight: font.lineMd },
+  empty: { paddingBlock: space.x4, textAlign: "center" },
   hairline: {
     blockSize: 1,
     backgroundColor: { default: color.border, "@media (forced-colors: active)": "GrayText" },
@@ -189,6 +231,10 @@ const OverviewMessage = UiSchema.TaggedEnum({
   PickedRuntime: { value: Schema.String },
   ToggledRole: { open: Schema.Boolean },
   PickedRole: { value: Schema.String },
+  TypedName: { value: Schema.String },
+  TypedDomain: { value: Schema.String },
+  TypedSearch: { value: Schema.String },
+  ClearedSearch: {},
   ToggledInvite: { open: Schema.Boolean },
   ToggledDelete: { open: Schema.Boolean },
   PressedSave: {},
@@ -205,7 +251,7 @@ const card = (
   ...content: ReadonlyArray<View.Content<Message, never>>
 ) =>
   h.section
-    .attrs(stylex.attrs(s.card))
+    .attrs(stylex.attrs(surface.card, s.card))
     .children(
       h.div
         .attrs(stylex.attrs(s.cardHeader))
@@ -226,6 +272,9 @@ export const OverviewPage = Html.component({
     runtime: Schema.String,
     roleOpen: Schema.Boolean,
     role: Schema.String,
+    name: Schema.String,
+    domain: Schema.String,
+    search: Schema.String,
     inviteOpen: Schema.Boolean,
     deleteOpen: Schema.Boolean,
     saved: Schema.Int,
@@ -240,6 +289,9 @@ export const OverviewPage = Html.component({
     runtime: "node-26",
     roleOpen: false,
     role: "member",
+    name: "Analytical Engine",
+    domain: "engine.example.com",
+    search: "",
     inviteOpen: false,
     deleteOpen: false,
     saved: 0,
@@ -253,6 +305,10 @@ export const OverviewPage = Html.component({
     PickedRuntime: ($, { value }) => $.evolve({ runtime: value }),
     ToggledRole: ($, { open }) => $.evolve({ roleOpen: open }),
     PickedRole: ($, { value }) => $.evolve({ role: value }),
+    TypedName: ($, { value }) => $.evolve({ name: value }),
+    TypedDomain: ($, { value }) => $.evolve({ domain: value }),
+    TypedSearch: ($, { value }) => $.evolve({ search: value }),
+    ClearedSearch: ($) => $.evolve({ search: "" }),
     ToggledInvite: ($, { open }) => $.evolve({ inviteOpen: open }),
     ToggledDelete: ($, { open }) => $.evolve({ deleteOpen: open }),
     PressedSave: ($) => $.evolve({ saved: (saved) => saved + 1 }),
@@ -260,8 +316,12 @@ export const OverviewPage = Html.component({
     ConfirmedDelete: ($) => $.evolve({ deleteOpen: false }),
   },
 
-  view: (h, model) =>
-    stack(h).children(
+  view: (h, model) => {
+    const shown = members.filter(({ name }) =>
+      name.toLowerCase().includes(model.search.trim().toLowerCase()),
+    );
+
+    return stack(h).children(
       h.div.attrs(stylex.attrs(s.hero)).children(
         pageHeader(h, {
           eyebrow: "@kutur-kit/effect-ui",
@@ -272,7 +332,7 @@ export const OverviewPage = Html.component({
           h.a
             .attrs({
               href: AppRoute.print(AppRoute.Component({ params: { page: "button" } })),
-              ...stylex.attrs(buttonStyles({ variant: "solid", size: "lg" })),
+              ...stylex.attrs(buttonStyles({ variant: "solid", size: "lg", icon: "end" })),
             })
             .children("Browse the components", ArrowRight(h)),
           h.a
@@ -289,7 +349,7 @@ export const OverviewPage = Html.component({
           h,
           {
             title: "Button",
-            text: "Four variants in three tones and three sizes. A tone is two custom properties the button sets on itself, so each variant is written once.",
+            text: "Four variants in three tones and three sizes. An icon's box is the label's line, and it sits in the cap: as far from the end as from the top and the bottom.",
           },
           h.div
             .id("buttons")
@@ -306,33 +366,43 @@ export const OverviewPage = Html.component({
                     })
                     .children(
                       h.div.attrs(stylex.attrs(s.toneName)).children(titled(tone)),
-                      variants.map((variant) =>
-                        h.div
-                          .key(variant)
-                          .attrs(stylex.attrs(s.variantRow))
-                          .children(
-                            sizes.map((size) =>
-                              Button(h, {
-                                element: h.button.key(size),
-                                variant,
-                                tone,
-                                size,
-                              }).children(titled(variant)),
-                            ),
-                          ),
+                      h.div.attrs(stylex.attrs(s.variantRow)).children(
+                        variants.map((variant) =>
+                          Button(h, {
+                            element: h.button.key(variant),
+                            variant,
+                            tone,
+                          }).children(titled(variant)),
+                        ),
                       ),
                     ),
+                ),
+              ),
+              h.div.attrs(stylex.attrs(s.hairline)),
+              h.div.attrs(stylex.attrs(s.row)).children(
+                sizes.map((size) =>
+                  Button(h, {
+                    element: h.button.key(size),
+                    variant: "solid",
+                    size,
+                    icon: "start",
+                  }).children(Plus(h), titled(sizeNames[size])),
+                ),
+                sizes.map((size) =>
+                  Button(h, { element: h.button.key(`${size}-icon`), size, icon: "only" })
+                    .attr("aria-label", `Add, ${sizeNames[size].toLowerCase()}`)
+                    .children(Plus(h)),
                 ),
               ),
               h.div.attrs(stylex.attrs(s.hairline)),
               h.div
                 .attrs(stylex.attrs(s.row))
                 .children(
-                  Button(h, { variant: "solid" }).children(Plus(h), "New project"),
-                  Button(h, { variant: "outline", icon: true })
-                    .attr("aria-label", "Add")
-                    .children(Plus(h)),
-                  Button(h, { variant: "ghost", tone: "danger", icon: true })
+                  Button(h, { variant: "outline", icon: "end" }).children(
+                    "Continue",
+                    ArrowRight(h),
+                  ),
+                  Button(h, { variant: "ghost", tone: "danger", icon: "only" })
                     .attr("aria-label", "Delete")
                     .children(Trash(h)),
                   Button(h, { variant: "solid", props: { disabled: true } }).children("Disabled"),
@@ -346,13 +416,41 @@ export const OverviewPage = Html.component({
           h,
           {
             title: "Project settings",
-            text: "A Select is a trigger with a field's weight and a raised list. Its label names the trigger.",
+            text: "A label and a caption start where the icon in the field's cap does, a gap from the field. A Select's trigger is a field too, and its list lies under it item for item.",
           },
           h.div
             .id("settings")
             .attrs(stylex.attrs(s.cardBody))
             .children(
               h.div.attrs(stylex.attrs(s.fields)).children(
+                Field(h, {
+                  key: "name",
+                  props: { described: true, filled: model.name !== "" },
+                  view: (field) =>
+                    FieldRoot(h, field).children(
+                      FieldLabel(h, field).children("Name"),
+                      FieldInput(h, field, {
+                        props: { value: model.name },
+                        onUpdate: ({ value }) => OverviewMessage.TypedName({ value }),
+                        leading: User(h),
+                      }).attrs({ name: "name", autocomplete: "off" }),
+                      FieldDescription(h, field).children("Shown on the dashboard."),
+                    ),
+                }),
+                Field(h, {
+                  key: "domain",
+                  props: { described: true, filled: model.domain !== "" },
+                  view: (field) =>
+                    FieldRoot(h, field).children(
+                      FieldLabel(h, field).children("Domain"),
+                      FieldInput(h, field, {
+                        props: { value: model.domain },
+                        onUpdate: ({ value }) => OverviewMessage.TypedDomain({ value }),
+                        leading: Globe(h),
+                      }).attrs({ name: "domain", autocomplete: "off", placeholder: "example.com" }),
+                      FieldDescription(h, field).children("Where the project answers."),
+                    ),
+                }),
                 Select(h, {
                   key: "region",
                   props: {
@@ -370,7 +468,7 @@ export const OverviewPage = Html.component({
                     Settled: () => undefined,
                   },
                   view: (select) =>
-                    h.div.attrs(stylex.attrs(s.field)).children(
+                    h.div.attrs(stylex.attrs(field.root)).children(
                       SelectLabel(h, select).children("Region"),
                       SelectTrigger(h, select, { style: s.wide }),
                       SelectContent(h, select).children(
@@ -384,7 +482,7 @@ export const OverviewPage = Html.component({
                         ),
                       ),
                       h.p
-                        .attrs(stylex.attrs(s.hint))
+                        .attrs(stylex.attrs(field.caption))
                         .children("Where the project's functions run."),
                     ),
                 }),
@@ -406,14 +504,14 @@ export const OverviewPage = Html.component({
                   },
                   view: (select) =>
                     h.div
-                      .attrs(stylex.attrs(s.field))
+                      .attrs(stylex.attrs(field.root))
                       .children(
                         SelectLabel(h, select).children("Runtime"),
                         SelectTrigger(h, select, { style: s.wide }),
                         SelectContent(h, select).children(
                           runtimes.map((item) => SelectItem(h, select, item)),
                         ),
-                        h.p.attrs(stylex.attrs(s.hint)).children("New deployments use it."),
+                        h.p.attrs(stylex.attrs(field.caption)).children("New deployments use it."),
                       ),
                 }),
               ),
@@ -436,25 +534,28 @@ export const OverviewPage = Html.component({
           h,
           {
             title: "Members",
-            text: "A Dialog takes any drawn Button as its trigger. Its popup is in the top layer and follows the page's theme.",
+            text: "An Input holds an icon and a clear button in its caps, and keeps its size as the button comes and goes. A Dialog takes any drawn Button as its trigger.",
           },
           h.div
             .id("members")
             .attrs(stylex.attrs(s.cardBody))
             .children(
-              h.div.attrs(stylex.attrs(s.member)).children(
-                h.div
-                  .attrs(stylex.attrs(s.who))
-                  .children(
-                    h.span.attrs(stylex.attrs(s.name)).children("Ada Lovelace"),
-                    h.span
-                      .attrs(stylex.attrs(s.hint))
-                      .children(
-                        model.invited === 0
-                          ? "Owner · 1 member"
-                          : `Owner · ${model.invited + 1} members`,
-                      ),
-                  ),
+              h.div.attrs(stylex.attrs(s.toolbar)).children(
+                Input(h, {
+                  props: { value: model.search },
+                  onUpdate: ({ value }) => OverviewMessage.TypedSearch({ value }),
+                  leading: Search(h),
+                  // Always drawn, and hidden while there is nothing to clear.
+                  trailing: InputClear(h, {
+                    label: "Clear the search",
+                    hidden: model.search === "",
+                    onPress: OverviewMessage.ClearedSearch(),
+                  }),
+                }).attrs({
+                  type: "search",
+                  "aria-label": "Search members",
+                  placeholder: "Search members",
+                }),
                 Dialog(h, {
                   key: "invite",
                   props: { open: model.inviteOpen },
@@ -466,7 +567,7 @@ export const OverviewPage = Html.component({
                   view: (dialog) =>
                     h.div.children(
                       dialog
-                        .trigger(Button(h, { size: "sm", active: dialog.open }))
+                        .trigger(Button(h, { icon: "start", active: dialog.open }))
                         .children(Plus(h), "Invite"),
                       DialogContent(h, dialog, { width: "sm" })?.children(
                         DialogHeader(h).children(
@@ -493,7 +594,7 @@ export const OverviewPage = Html.component({
                           },
                           view: (select) =>
                             h.div
-                              .attrs(stylex.attrs(s.field))
+                              .attrs(stylex.attrs(field.root))
                               .children(
                                 SelectLabel(h, select).children("Role"),
                                 SelectTrigger(h, select, { style: s.wide }),
@@ -513,6 +614,21 @@ export const OverviewPage = Html.component({
                     ),
                 }),
               ),
+              shown.length === 0
+                ? h.p
+                    .attrs(stylex.attrs(s.hint, s.empty))
+                    .children(`No member matches "${model.search}".`)
+                : h.ul.attrs(stylex.attrs(s.list)).children(
+                    shown.map(({ name, role }, index) =>
+                      h.li
+                        .key(name)
+                        .attrs(stylex.attrs(s.member, index === 0 && s.first))
+                        .children(
+                          h.span.attrs(stylex.attrs(s.name)).children(name),
+                          h.span.attrs(stylex.attrs(s.hint)).children(role),
+                        ),
+                    ),
+                  ),
             ),
           h.div.attrs(stylex.attrs(s.cardFooter)).children(
             h.p.attrs(stylex.attrs(s.hint)).children("Deleting a project cannot be undone."),
@@ -576,12 +692,15 @@ export const OverviewPage = Html.component({
                   h.a
                     .attrs({
                       href: AppRoute.print(AppRoute.Component({ params: { page: "select" } })),
-                      ...stylex.attrs(buttonStyles({ variant: "ghost", tone: "accent" })),
+                      ...stylex.attrs(
+                        buttonStyles({ variant: "ghost", tone: "accent", icon: "end" }),
+                      ),
                     })
                     .children("A Select in a region", ArrowRight(h)),
                 ),
             ),
         ),
       ),
-    ),
+    );
+  },
 });
