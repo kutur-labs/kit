@@ -33,7 +33,9 @@ import {
   DialogViewport,
   type DialogParts,
 } from "@kutur-kit/effect-ui/dialog";
+import { ContextMenu } from "@kutur-kit/effect-ui/menu";
 import { Select } from "@kutur-kit/effect-ui/select";
+import { ToastProvider } from "@kutur-kit/effect-ui/toast";
 `;
 
 const cases: ReadonlyArray<Case> = [
@@ -157,14 +159,18 @@ export const select = <M>(h: Html.H<M>) =>
         Tooltip(h, { props: {}, view: (tooltip) => select.label(tooltip.trigger(h.div)) }),
       ),
   });
+// A component whose parts are drawn by functions named after another.
+export const toasts = <M>(h: Html.H<M>) =>
+  ToastProvider(h, { props: {}, onEmit: {}, view: (stack) => stack.viewport(h.div) });
 `,
     errors: [
-      ...Array.from({ length: 8 }, () => "effect-ui-raw-part/drawn"),
+      ...Array.from({ length: 9 }, () => "effect-ui-raw-part/drawn"),
       "effect-ui-raw-part/button",
     ],
     messages: [
       "Draw this part with DialogPopup(h, dialog) from @kutur-kit/effect-ui/dialog, and chain its children on the result.",
       "Draw this part with SelectItem(h, select) from @kutur-kit/effect-ui/select",
+      "Draw this part with ToastViewport(h, stack) from @kutur-kit/effect-ui/toast",
       "Give dialog.trigger(...) a drawn button, as dialog.trigger(Button(h)).",
     ],
   },
@@ -202,6 +208,9 @@ export const own = <M>(h: Html.H<M>) =>
   });
 // A helper that takes the parts as a parameter is not followed.
 export const helper = <M>(h: Html.H<M>, dialog: DialogParts) => dialog.popup(h.div);
+// A context menu opens over its trigger, which is an area of the page and no button.
+export const area = <M>(h: Html.H<M>) =>
+  ContextMenu(h, { props: { open: false }, onEmit: {}, view: (menu) => menu.trigger(h.div) });
 `,
     errors: [],
   },

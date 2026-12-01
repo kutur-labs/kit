@@ -11,6 +11,10 @@ import { elementOf, partOf } from "./parts.ts";
 // drawn button.
 const pressable: ReadonlySet<string> = new Set(["trigger", "close"]);
 
+// A part of that name that is no button: a context menu opens over its trigger, which is any
+// area of the page.
+const areas: ReadonlySet<string> = new Set(["ContextMenu.trigger"]);
+
 export const rawPart = defineRule({
   meta: {
     type: "problem",
@@ -93,7 +97,7 @@ export const rawPart = defineRule({
               parts,
             },
           });
-        } else if (pressable.has(part.name)) {
+        } else if (pressable.has(part.name) && !areas.has(`${component.name}.${part.name}`)) {
           context.report({
             node: node.callee.property,
             messageId: "button",

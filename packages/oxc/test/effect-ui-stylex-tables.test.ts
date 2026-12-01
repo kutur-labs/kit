@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { drawnFunction, drawnParts } from "../src/effect-ui-stylex/components.ts";
+import { drawnAs, drawnFunction, drawnParts } from "../src/effect-ui-stylex/components.ts";
 import { stateAttributes } from "../src/effect-ui-stylex/state-attributes.ts";
 
 // Read as text: the library's modules throw in plain Node, where StyleX has not compiled them.
@@ -21,7 +21,8 @@ const modules = readdirSync(src)
   .map((file) => ({ file, source: readFileSync(join(src, file), "utf8") }));
 
 // For each component a module exports from @effect/ui-kit, the parts the module applies in a
-// function named after the component and the part: `DialogPopup`, which calls `.popup(`.
+// function named after the component and the part: `DialogPopup`, which calls `.popup(`. A
+// component in `drawnAs` is drawn by the functions named after another.
 const derived = Object.fromEntries(
   modules.flatMap(({ source }) => {
     const components = Array.from(
@@ -31,7 +32,9 @@ const derived = Object.fromEntries(
 
     return components.flatMap((component) => {
       const parts = Array.from(
-        source.matchAll(new RegExp(`^export const ${component}([A-Z]\\w*) =`, "gm")),
+        source.matchAll(
+          new RegExp(`^export const ${drawnAs.get(component) ?? component}([A-Z]\\w*) =`, "gm"),
+        ),
         ([, suffix = ""]) => `${suffix.slice(0, 1).toLowerCase()}${suffix.slice(1)}`,
       ).filter((part) => source.includes(`.${part}(`));
 

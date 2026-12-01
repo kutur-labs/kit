@@ -63,6 +63,29 @@ export const drawnParts: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
       "trigger",
     ],
   ],
+  [
+    "ContextMenu",
+    [
+      "backdrop",
+      "checkboxItem",
+      "checkboxItemIndicator",
+      "clear",
+      "empty",
+      "group",
+      "groupLabel",
+      "input",
+      "item",
+      "linkItem",
+      "list",
+      "popup",
+      "positioner",
+      "radioGroup",
+      "radioItem",
+      "radioItemIndicator",
+      "separator",
+      "submenuTrigger",
+    ],
+  ],
   ["DateField", ["input"]],
   ["DatePicker", ["input", "popup", "positioner", "trigger"]],
   ["Dialog", ["backdrop", "close", "description", "popup", "title", "viewport"]],
@@ -119,15 +142,25 @@ export const drawnParts: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["Slider", ["control", "indicator", "root", "thumb", "track", "value"]],
   ["Switch", ["root", "thumb"]],
   ["Tabs", ["indicator", "list", "panel", "root", "tab"]],
+  ["ToastProvider", ["action", "close", "content", "description", "root", "title", "viewport"]],
   ["ToggleGroup", ["item", "root"]],
   ["Toolbar", ["button", "group", "input", "link", "root", "separator"]],
   ["Tooltip", ["arrow", "popup", "positioner"]],
   ["VirtualList", ["item", "list", "table", "viewport"]],
 ]);
 
+/**
+ * The components whose parts another component's functions draw: a `ContextMenu` is a menu at the
+ * pointer, drawn with `Menu`'s, and a `ToastProvider`'s parts are the toasts', named `Toast`.
+ */
+export const drawnAs: ReadonlyMap<string, string> = new Map([
+  ["ContextMenu", "Menu"],
+  ["ToastProvider", "Toast"],
+]);
+
 /** The function that draws a component's part: `DialogPopup` for `Dialog` and `popup`. */
 export const drawnFunction = (component: string, part: string) =>
-  `${component}${part.slice(0, 1).toUpperCase()}${part.slice(1)}`;
+  `${drawnAs.get(component) ?? component}${part.slice(0, 1).toUpperCase()}${part.slice(1)}`;
 
 /**
  * The export of the library `node` names, with its module: `Button` and
