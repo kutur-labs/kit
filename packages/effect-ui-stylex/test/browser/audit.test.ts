@@ -146,6 +146,38 @@ describe("edge", () => {
     },
   );
 
+  // A field that holds a chip beside its input: the box is the field, the input draws nothing.
+  const framed = (fill: string) =>
+    `<style>#tags:focus-within { outline: 2px solid #000; outline-offset: 2px; } #name:focus-visible { outline: none; }</style><div class="own-colors"><div id="tags" style="display: flex; align-items: center; gap: 4px; height: 44px; border: 1px solid #e5e5e5; background: ${fill}"><span>poem</span><input id="name" aria-label="Name" style="flex: 1; height: 44px; border: 0; background: transparent"></div></div>`;
+
+  it.runIf(!forcedColors)(
+    "measures an input that a box hairline names frames as that box, focus ring included",
+    async () => {
+      render(framed("#f2f2f2"));
+
+      expect(await audit({ hairline: "input, #tags" })).toEqual([]);
+    },
+  );
+
+  it.runIf(!forcedColors)("reports the frame of such an input that fills too faintly", async () => {
+    render(framed("transparent"));
+
+    expect(
+      (await audit({ hairline: "input, #tags" })).map(({ rule, at }) => ({ rule, at })),
+    ).toEqual([{ rule: "edge", at: 'div#tags "poem"' }]);
+  });
+
+  it.runIf(!forcedColors)(
+    "reports a borderless input when hairline names no frame around it",
+    async () => {
+      render(framed("#f2f2f2"));
+
+      expect((await audit({ hairline: "input" })).map(({ rule, at }) => ({ rule, at }))).toEqual([
+        { rule: "edge", at: 'input#name "Name"' },
+      ]);
+    },
+  );
+
   it("passes a control by its most contrasting part: a dark fill inside a light border, or an underline", async () => {
     render(
       `<div class="own-colors"><button role="checkbox" aria-checked="true" id="terms" aria-label="Terms" style="border: 2px solid #fff; background: #333"></button><input id="name" aria-label="Name" style="height: 44px; border: 0; border-bottom: 2px solid #555; background: transparent"></div>`,
@@ -173,6 +205,29 @@ describe("edge", () => {
         at: 'input#name "Name"',
         message:
           'input#name "Name" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
+      },
+    ]);
+  });
+
+  // A box whose edge is a ring of its shadow, as a look of shadows draws a hairline.
+  const ringed = (color: string) =>
+    `<div class="own-colors"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 0; background: #fff; box-shadow: 0 0 0 1px ${color}, 0 1px 1px #0002"></button></div>`;
+
+  it.runIf(!forcedColors)("passes a box whose shadow's ring reaches 3:1", async () => {
+    render(ringed("#8f8f8f"));
+
+    expect(await audit()).toEqual([]);
+  });
+
+  it.runIf(!forcedColors)("reports a box whose shadow's ring stays below 3:1", async () => {
+    render(ringed("#c8c8c8"));
+
+    expect(await audit()).toEqual([
+      {
+        rule: "edge",
+        at: 'button#terms "Terms"',
+        message:
+          'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
       },
     ]);
   });

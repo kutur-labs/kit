@@ -47,8 +47,10 @@ export type AuditOptions = Readonly<{
    * 3:1 on hover, with a focus outline on focus, or that take no input, such as a read-only well
    * marked by its fill alone. Outside forced colors, the `edge` rule then asks such a field only
    * for a fill of at least 1.05:1 against what is behind it: the fill marks the field at rest. It
-   * cannot hover, so check the hover edge's contrast where the color is set. Default: none, so
-   * every field needs a 3:1 edge.
+   * cannot hover, so check the hover edge's contrast where the color is set. It may also name a
+   * box that frames an input drawn without a box of its own, such as a field with chips beside
+   * its input: every rule then measures the input as that box. Default: none, so every field
+   * needs a 3:1 edge.
    */
   hairline?: string;
 }>;
@@ -487,13 +489,23 @@ export const audit = async ({
       : undefined;
   };
 
+  // The box `hairline` names around an input that draws no box of its own, such as a field that
+  // holds chips beside its input: people see that box as the field.
+  const frameOf = (element: Element) =>
+    hairline !== undefined && element instanceof HTMLInputElement
+      ? (element.parentElement?.closest(hairline) ?? undefined)
+      : undefined;
+
   // A visually hidden input is measured as what people see in its place: its label, such as a
-  // file drop's, or the box it is clipped away over.
+  // file drop's, or the box it is clipped away over. An input a field frames is measured as the
+  // frame.
   const seen = (element: Element) => {
     const { width, height } = element.getBoundingClientRect();
     const label = element instanceof HTMLInputElement ? element.labels?.[0] : undefined;
 
-    return width <= 1 && height <= 1 && label !== undefined ? label : (boxOf(element) ?? element);
+    return width <= 1 && height <= 1 && label !== undefined
+      ? label
+      : (boxOf(element) ?? frameOf(element) ?? element);
   };
 
   const reaches = (element: Element, hit: Element | null) =>
@@ -1177,7 +1189,7 @@ export const audit = async ({
     !matchMedia("(forced-colors: active)").matches;
 
   // A control is told apart by its most contrasting part: a border side, an outline it has at
-  // rest, its fill, or its mark while shown. A checked box may fill dark inside a border the color of the page.
+  // rest, a ring of its shadow, its fill, or its mark while shown. A checked box may fill dark inside a border the color of the page.
   const checkEdge = (control: Element) => {
     const element = seen(control);
 
@@ -1206,8 +1218,12 @@ export const audit = async ({
         ? []
         : [rgba(computed.outlineColor)];
 
+    // A ring a box-shadow draws with its spread, at rest, is an edge as a border is: a look whose
+    // edges are shadows draws its hairline so.
+    const rings = shadowRings(element).map(({ color }) => color);
+
     const { edge, contrast } = strongest(
-      [...borders, ...outline, rgba(computed.backgroundColor), ...markColors(element)],
+      [...borders, ...outline, ...rings, rgba(computed.backgroundColor), ...markColors(element)],
       surface,
     );
 
