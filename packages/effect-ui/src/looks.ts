@@ -121,7 +121,8 @@ export const edge = stylex.create({
   forced: forcedEdge,
   // In place of `forced`, after `focus.ring`, on a surface the keyboard focuses (a virtual list's
   // viewport, a menubar before it has found its triggers): the same outline, which turns into
-  // the ring, outside the box, while focused.
+  // the ring, outside the box, while focused. Under forced colors that outside ring holds even
+  // after `focus.inside`: they paint every fill Canvas, so its gap shows the page's color.
   focusable: {
     outlineColor: {
       default: "transparent",

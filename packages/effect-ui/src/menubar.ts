@@ -52,7 +52,8 @@ const s = stylex.create({
  * @effect/ui-kit makes the bar the tab stop until it has found its triggers, as the server draws
  * it, and moves the keyboard's focus from it to a trigger then. Focused, it draws the ring inside
  * it, in its padding: its fill is what its triggers' rings leave behind them, so its own ring
- * would take that fill and not the page's as its gap.
+ * would take that fill and not the page's as its gap. Forced colors paint that fill Canvas, as
+ * the page, so there it draws its outline outside it, as `edge.focusable` does.
  */
 export const MenubarRoot = <Msg>(
   h: Html.H<Msg>,
