@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 import { variations } from "./src/testing.ts";
 import { effectUiStylex } from "./src/vite.ts";
 
-// The testing toolkit's own tests, and the README's example of it, in Chromium: once per variation
+// The testing module's own tests, and the README's example of it, in Chromium: once per variation
 // it exports, as its README tells apps to run their tests.
 export default defineConfig({
   plugins: [effectUiStylex()],

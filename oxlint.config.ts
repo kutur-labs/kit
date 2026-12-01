@@ -10,52 +10,24 @@ const examples = {
 };
 
 // @effect/ui-kit's entry holds every component, and each component's own module holds the same
-// exports. Vite dev serves the theme unbundled, so a themed module that imported the entry would
+// exports. Vite dev serves the components unbundled, so a module that imported the entry would
 // load them all.
 const componentModule = {
   name: "@effect/ui-kit",
   allowTypeImports: true,
   message:
-    "Import the component from its own module, such as @effect/ui-kit/Button. The entry holds every component, and a themed module loads only the one it styles.",
+    "Import the component from its own module, such as @effect/ui-kit/Button. The entry holds every component, and a drawn module loads only the one it draws.",
 };
 
-// @kutur-kit/effect-ui-stylex calls the components the app passes in and the methods of the
-// builders the app made, so it needs none of Effect UI at runtime.
+// @kutur-kit/effect-ui-stylex holds the preset, the style types and the audit, which need none
+// of Effect UI at runtime. Its Vite preset counts on that: it pre-bundles @effect/ui-kit's
+// modules for the packages that import them, and leaves this one out.
 const effectUiTypesOnly = {
   regex: "^@effect/ui(-kit)?(/|$)",
   allowTypeImports: true,
   message:
-    "Import @effect/ui and @effect/ui-kit types only. The app passes @effect/ui-kit's components in and builds every element, so Vite dev, which serves this package unbundled, keeps one copy of both.",
+    "Import @effect/ui and @effect/ui-kit types only. The Vite preset pre-bundles their modules for the packages that import them at runtime, and this package is not one.",
 };
-
-// Package tsconfigs list @stylexjs/stylex in namespaceImportPackages, so a named import of these
-// fails effecttsgo(prefer-namespace-import). The CSS budget test catches another namespace alias.
-const styleDefinitions = [
-  "create",
-  "defineVars",
-  "defineMarker",
-  "defineConsts",
-  "createTheme",
-  "keyframes",
-].map((property) => ({
-  object: "stylex",
-  property,
-  message:
-    "Put StyleX definitions in src/internal/functional-styles.ts, with the reason for each rule. Stryker's mutants inside stylex.create break StyleX's compile, so that file is outside `mutate`, and the CSS budget test compiles it.",
-}));
-
-// The preset for code that draws with @kutur-kit/ui: StyleX's rules and the rule that keeps
-// :hover under (hover: hover), without the rules for @kutur-kit/effect-ui-stylex's own API.
-const uiRules = {
-  ...effectUiStylex.rules,
-  "kit/effect-ui-stylex-class": "off",
-  "kit/effect-ui-stylex-condition-key": "off",
-  "kit/effect-ui-stylex-module-scope": "off",
-  "kit/effect-ui-stylex-styles": "off",
-  "kit/effect-ui-stylex-trigger-order": "off",
-  "kit/effect-ui-stylex-unstyled": "off",
-  "kit/effect-ui-stylex-vite": "off",
-} as const;
 
 export default defineConfig({
   extends: [effect, antiSlop],
@@ -92,84 +64,49 @@ export default defineConfig({
     {
       // An override's options replace the root's, so this restates the examples pattern.
       files: ["packages/effect-ui-stylex/src/**"],
-      rules: {
-        "no-restricted-imports": ["error", { patterns: [examples, effectUiTypesOnly] }],
-        "no-restricted-properties": ["error", ...styleDefinitions],
-      },
+      rules: { "no-restricted-imports": ["error", { patterns: [examples, effectUiTypesOnly] }] },
     },
     {
-      // The fixtures compile under tsconfig.errors.json, which the linter does not read, so they
-      // miss the tsconfig.json option that permits Effect UI's experimental API in this package.
-      files: ["packages/effect-ui-stylex/test/errors/**"],
-      rules: { "effecttsgo/experimental-api-usage": "off" },
+      // The components import @effect/ui-kit's to draw them: a peer, so they share the app's
+      // copy. An override's options replace the root's, so this restates the examples pattern.
+      files: ["packages/effect-ui/src/**"],
+      rules: {
+        "no-restricted-imports": ["error", { patterns: [examples], paths: [componentModule] }],
+      },
     },
     {
       // The app test:packed installs outside the workspace compiles under a plain app's tsconfig,
       // with no Effect plugin in it to permit Effect UI's experimental API or @effect/vitest.
-      files: ["apps/effect-ui-stylex-gallery/consumer/**"],
+      files: ["apps/effect-ui-gallery/consumer/**"],
       rules: {
         "effecttsgo/experimental-api-usage": "off",
         "effecttsgo/unstable-api-usage": "off",
       },
     },
     {
-      // The files that may define styles: the core's functional CSS and compile guard.
+      // The components, the gallery and both READMEs' examples draw with StyleX as an app does,
+      // so they follow the preset an app extends. An override cannot extend, so it takes the
+      // preset's plugins and rules.
       files: [
-        "packages/effect-ui-stylex/src/internal/functional-styles.ts",
-        "packages/effect-ui-stylex/src/internal/compiled.ts",
-      ],
-      rules: { "no-restricted-properties": "off" },
-    },
-    {
-      // The theme imports @effect/ui-kit's components to style them: a peer, so it shares the
-      // app's copy. An override's options replace the root's, so this restates the examples
-      // pattern.
-      files: ["packages/effect-ui-stylex-theme/src/**"],
-      rules: {
-        "no-restricted-imports": ["error", { patterns: [examples], paths: [componentModule] }],
-      },
-    },
-    {
-      // The gallery, the looks and both READMEs' examples use @kutur-kit/effect-ui-stylex as an
-      // app does, so they follow the preset an app extends. An override cannot extend, so it takes
-      // the preset's plugins and rules.
-      files: [
-        "apps/effect-ui-stylex-gallery/src/**",
-        "packages/effect-ui-stylex-theme/src/**",
-        "packages/effect-ui-stylex-theme/test/app/*.ts",
+        "apps/effect-ui-gallery/src/**",
+        "packages/effect-ui/src/**",
+        "packages/effect-ui/test/app/*.ts",
         "packages/effect-ui-stylex/test/app/*.ts",
       ],
       jsPlugins: effectUiStylex.jsPlugins,
       rules: effectUiStylex.rules,
     },
     {
-      // @kutur-kit/ui, its README's examples and the gallery's pages that show it set a class
-      // with stylex.attrs, on an element they create. They take StyleX's own rules and the one
-      // for :hover. The preset's other rules are about @kutur-kit/effect-ui-stylex's API, which
-      // this code does not call, and kit/effect-ui-stylex-class reports every stylex.attrs call.
-      // After the gallery's entry above, so it wins for the pages both name.
-      files: [
-        "packages/ui/src/**",
-        "packages/ui/test/app/*.ts",
-        "apps/effect-ui-stylex-gallery/src/ui/**",
-      ],
+      // The rule for a library of drawn elements, which the preset leaves off: a look sets no
+      // property narrower than a `style` option can replace.
+      files: ["packages/effect-ui/src/**"],
       jsPlugins: effectUiStylex.jsPlugins,
-      rules: uiRules,
+      rules: { "kit/effect-ui-look-level": "error" },
     },
     {
-      // Playwright sends inlineOverrides to a page as source, where the module's other bindings
-      // do not exist. The module re-exports the audit it shares with @kutur-kit/effect-ui-stylex,
-      // so it may import.
-      files: ["packages/ui/src/testing.ts"],
-      rules: { "kit/self-contained-function": "error" },
-    },
-    {
-      // Playwright sends the exported functions of the testing modules to a page as source, where
-      // neither their imports nor the module's other bindings exist.
-      files: [
-        "packages/effect-ui-stylex/src/testing.ts",
-        "packages/effect-ui-stylex-theme/src/testing.ts",
-      ],
+      // Playwright sends the exported functions of the testing module to a page as source, where
+      // neither its imports nor the module's other bindings exist.
+      files: ["packages/effect-ui-stylex/src/testing.ts"],
       rules: {
         "no-restricted-imports": [
           "error",

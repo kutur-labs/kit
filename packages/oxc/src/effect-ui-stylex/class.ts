@@ -3,73 +3,39 @@ import type { ESTree } from "@oxlint/plugins";
 import { defineRule } from "@oxlint/plugins";
 
 import { exportOf, type Imports, importsOf, keyOf } from "../rules/imports.ts";
-import { kit } from "./components.ts";
+import { drawnOf } from "./components.ts";
 import { elementOf } from "./parts.ts";
 
-const isSx = (node: ESTree.Node, imports: Imports) =>
-  node.type === "CallExpression" && exportOf(node.callee, imports, kit) === "sx";
+const stylex = "@stylexjs/stylex";
 
-// What a node that joins strings joins: the expressions of a template, both sides of `+`, an
-// array's elements, a call's arguments with its receiver, as the array in
-// `[sx(a), sx(b)].join(" ")`, or what a type assertion wraps.
-const joinedBy = (node: ESTree.Node): ReadonlyArray<ESTree.Node | null> => {
-  if (node.type === "TemplateLiteral") return node.expressions;
+// `stylex.attrs(...)` or `stylex.props(...)`, whose result holds a class.
+const isStylexAttributes = (node: ESTree.Node, imports: Imports) => {
+  const runtime = node.type === "CallExpression" ? exportOf(node.callee, imports, stylex) : "";
 
-  if (node.type === "BinaryExpression") return node.operator === "+" ? [node.left, node.right] : [];
-
-  if (node.type === "ArrayExpression") return node.elements;
-
-  if (node.type === "SpreadElement") return [node.argument];
-
-  if (node.type === "CallExpression") {
-    return [
-      ...node.arguments,
-      ...(node.callee.type === "MemberExpression" ? [node.callee.object] : []),
-    ];
-  }
-
-  return node.type === "TSAsExpression" ||
-    node.type === "TSSatisfiesExpression" ||
-    node.type === "TSNonNullExpression"
-    ? [node.expression]
-    : [];
+  return runtime === "attrs" || runtime === "props";
 };
 
-// How many results of `sx(...)` a class token can hold at once. Of the two sides of a condition
-// or a fallback only one reaches the class, as in `isOpen ? sx(a) : sx(b)`; what joins strings
-// holds every result it is given, as `Html.classNames(sx(a), sx(b))`.
-const sxResults = (node: ESTree.Node, imports: Imports): number => {
-  const of = (inner: ESTree.Node | null) => (inner === null ? 0 : sxResults(inner, imports));
+// Whether the argument of `.attrs(...)` holds a class: `stylex.attrs(...)` itself, or an object
+// with a `class` key or a spread of `stylex.attrs(...)`.
+const holdsClass = (argument: ESTree.Node | undefined, imports: Imports) => {
+  if (argument === undefined) return false;
 
-  if (isSx(node, imports)) return 1;
+  if (isStylexAttributes(argument, imports)) return true;
 
-  if (node.type === "LogicalExpression") {
-    // `test && sx(a)` holds the right side or nothing of use.
-    return node.operator === "&&" ? of(node.right) : Math.max(of(node.left), of(node.right));
-  }
-
-  if (node.type === "ConditionalExpression") {
-    return Math.max(of(node.consequent), of(node.alternate));
-  }
-
-  return joinedBy(node).reduce((total, inner) => total + of(inner), 0);
-};
-
-// The tokens of a call that sets a class: its arguments, or for `.attrs({ class: ... })` the
-// value of that key.
-const classTokens = (node: ESTree.CallExpression): ReadonlyArray<ESTree.Node> =>
-  node.arguments.flatMap((argument): ReadonlyArray<ESTree.Node> =>
-    argument.type === "ObjectExpression"
-      ? argument.properties.flatMap((property): ReadonlyArray<ESTree.Node> =>
-          property.type === "Property" && keyOf(property) === "class" ? [property.value] : [],
-        )
-      : [argument],
+  return (
+    argument.type === "ObjectExpression" &&
+    argument.properties.some((property) =>
+      property.type === "Property"
+        ? keyOf(property) === "class"
+        : isStylexAttributes(property.argument, imports),
+    )
   );
+};
 
-// A call that sets an element's class: `.class(...)`, `.attr("class", ...)` or
-// `.attrs({ class: ... })`. Effect UI's `class` is `attr("class", ...)`, so each replaces the
-// class the builder had.
-const setsClass = (node: ESTree.Node): node is ESTree.CallExpression => {
+// A call that sets an element's class: `.class(...)`, `.attr("class", ...)` or `.attrs(...)`
+// with a class in it. Effect UI's `class` is `attr("class", ...)`, so each replaces the class the
+// builder had.
+const setsClass = (node: ESTree.Node, imports: Imports): node is ESTree.CallExpression => {
   if (node.type !== "CallExpression") return false;
 
   const { callee } = node;
@@ -82,33 +48,31 @@ const setsClass = (node: ESTree.Node): node is ESTree.CallExpression => {
 
   if (method === "attr") return first?.type === "Literal" && first.value === "class";
 
-  if (method === "attrs") {
-    return (
-      first?.type === "ObjectExpression" &&
-      first.properties.some(
-        (property) => property.type === "Property" && keyOf(property) === "class",
-      )
-    );
-  }
+  if (method === "attrs") return holdsClass(first, imports);
 
   return method === "class";
 };
+
+// What a builder is written as, under what only changes its type or guards a missing one.
+const unwrapped = (node: ESTree.Node | undefined): ESTree.Node | undefined =>
+  node?.type === "ChainExpression" || node?.type === "TSNonNullExpression"
+    ? unwrapped(node.expression)
+    : node;
 
 export const classRule = defineRule({
   meta: {
     type: "problem",
     docs: {
       description:
-        "Keep one class call per element, with its StyleX styles in one sx(...) call, and no stylex.props.",
+        "Keep one class call per element, and pass styles for a drawn element as its style option.",
     },
     schema: [],
     messages: {
+      look: "Pass these styles as the `style` option of {{drawn}}, which applies them after its look in one stylex.attrs call. Effect UI keeps the last class a builder gets, so this call replaces the look {{drawn}} drew.",
+      element:
+        "Pass these styles as the `style` option of {{drawn}}. It sets the class of the element it is given, so the class this element has is replaced.",
       oneCall:
-        "Pass every style of this element to one sx(...) call, conditions included. StyleX resolves properties that two styles set only within one call; between two calls the stylesheet's order picks.",
-      oneClass:
-        "Pass every class of this element to one .class(...) call. Effect UI keeps the last class a builder gets, so this call replaces the classes before it. A styled part adds its own class when the element is built and keeps it either way.",
-      stylexRuntime:
-        "Use sx(...) from @kutur-kit/effect-ui-stylex, which returns the class for .class(...). A styled part resolves the classes sx made with its own styles; a class from stylex.props or stylex.attrs stays beside them, and the stylesheet's order picks between the two for a property both set.",
+        "Pass every style of this element to one stylex.attrs(...) call, conditions included. Effect UI keeps the last class a builder gets, so this call replaces the class before it, and StyleX resolves two styles that set one property only within one call.",
     },
   },
   createOnce(context) {
@@ -120,46 +84,55 @@ export const classRule = defineRule({
       const { callee } = node;
       const isChained = callee.type === "MemberExpression" && callee.object.type !== "Identifier";
 
-      return isChained ? callee.object : elementOf(context.sourceCode, node);
+      return unwrapped(isChained ? callee.object : elementOf(context.sourceCode, node));
     };
 
-    // Whether the builder `node` evaluates to already has a class.
-    const hasClass = (node: ESTree.Node | undefined): boolean =>
-      node?.type === "CallExpression" && (setsClass(node) || hasClass(before(node)));
+    // The drawn function that made the builder `node` evaluates to: `Button` for `Button(h)`, for
+    // what is chained on it and for a part that took it, as `dialog.trigger(Button(h))`.
+    const drawnBy = (node: ESTree.Node | undefined): string | undefined => {
+      if (node?.type !== "CallExpression") return undefined;
+
+      return drawnOf(node.callee, imports) ?? drawnBy(before(node));
+    };
+
+    // The call in the chain of `node` that sets its class, if one does.
+    const classCallIn = (node: ESTree.Node | undefined): ESTree.CallExpression | undefined => {
+      if (node?.type !== "CallExpression") return undefined;
+
+      return setsClass(node, imports) ? node : classCallIn(before(node));
+    };
+
+    const nameOf = (node: ESTree.CallExpression) =>
+      node.callee.type === "MemberExpression" ? node.callee.property : node;
 
     return {
       Program(program) {
         imports = importsOf(program);
       },
       CallExpression(node) {
-        const runtime = exportOf(node.callee, imports, "@stylexjs/stylex");
+        const drawn = drawnOf(node.callee, imports);
 
-        // A result the code throws away, as in a compile guard, reaches no element.
-        if (
-          (runtime === "props" || runtime === "attrs") &&
-          node.parent.type !== "ExpressionStatement"
-        ) {
-          context.report({ node, messageId: "stylexRuntime" });
+        // The element a drawn function is given: its look replaces a class set on it.
+        if (drawn !== undefined) {
+          const given = classCallIn(unwrapped(elementOf(context.sourceCode, node)));
+
+          if (given !== undefined) {
+            context.report({ node: nameOf(given), messageId: "element", data: { drawn } });
+          }
+
+          return;
         }
 
-        if (!setsClass(node)) return;
+        if (!setsClass(node, imports)) return;
+
+        const earlier = before(node);
+        const look = drawnBy(earlier);
 
         // At the method's name: the call itself starts where the element's whole chain does.
-        if (hasClass(before(node))) {
-          const at = node.callee.type === "MemberExpression" ? node.callee.property : node;
-
-          context.report({ node: at, messageId: "oneClass" });
-        }
-
-        // Each token that brings a result beyond the element's first.
-        let results = 0;
-
-        for (const token of classTokens(node)) {
-          const held = sxResults(token, imports);
-
-          if (held > 0 && results + held > 1) context.report({ node: token, messageId: "oneCall" });
-
-          results += held;
+        if (look !== undefined) {
+          context.report({ node: nameOf(node), messageId: "look", data: { drawn: look } });
+        } else if (classCallIn(earlier) !== undefined) {
+          context.report({ node: nameOf(node), messageId: "oneCall" });
         }
       },
     };

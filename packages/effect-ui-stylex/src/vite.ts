@@ -12,8 +12,8 @@ import * as Schema from "effect/Schema";
 import { devStylesheets } from "./internal/dev-stylesheets.ts";
 
 /**
- * StyleX's options without `styleResolution`: the layer checks of `styled` (src/internal/precedence.ts)
- * follow StyleX's default, property-specificity, where a longhand beats its shorthand whatever the
+ * StyleX's options without `styleResolution`: the types of a `style` option (src/style.ts) follow
+ * StyleX's default, property-specificity, where a longhand beats its shorthand whatever the
  * order. `externalPackages` is read by @stylexjs/unplugin but missing from its type.
  */
 export type Options = Omit<Partial<UserOptions>, "styleResolution"> &
@@ -33,8 +33,10 @@ const { Features } = Schema.decodeUnknownSync(
 
 const core = "@kutur-kit/effect-ui-stylex";
 
-// Both ship `stylex.create` for the app's compiler. Listing one that is not installed is harmless.
-const packages = [core, "@kutur-kit/effect-ui-stylex-theme"];
+// What ships `stylex.create` for the app's compiler: this package's compile guard and the
+// components drawn with it. Listing one that is not installed is harmless. An app names another
+// library drawn with this package in `externalPackages`.
+const packages = [core, "@kutur-kit/effect-ui"];
 
 type When = (config: UserConfig, env: ConfigEnv) => boolean;
 
@@ -104,12 +106,12 @@ const uiKitModules = (root: string) => {
 };
 
 /**
- * StyleX for an Effect UI app that uses @kutur-kit/effect-ui-stylex, in dev, build and Vitest. Use
- * it in place of `@stylexjs/unplugin/vite`, in vite.config.ts and vitest.config.ts; it takes the
- * same options except `styleResolution`. In dev, each document that passes through Vite's
- * `transformIndexHtml` links the stylesheets its module scripts import, so pages paint styled
- * before the scripts run. Under Vitest, `runtimeInjection` defaults to `true`, so browser tests see
- * the styles.
+ * StyleX for an Effect UI app, in dev, build and Vitest: it compiles the app, this package and
+ * @kutur-kit/effect-ui. Use it in place of `@stylexjs/unplugin/vite`, in vite.config.ts and
+ * vitest.config.ts; it takes the same options except `styleResolution`. In dev, each document
+ * that passes through Vite's `transformIndexHtml` links the stylesheets its module scripts
+ * import, so pages paint styled before the scripts run. Under Vitest, `runtimeInjection` defaults
+ * to `true`, so browser tests see the styles.
  */
 // Vite takes a mutable array of plugins.
 export const effectUiStylex = (options: Options = {}): Array<Plugin> => {
@@ -154,11 +156,11 @@ export const effectUiStylex = (options: Options = {}): Array<Plugin> => {
       name: "@kutur-kit/effect-ui-stylex:shared-ui-kit",
       apply: "serve",
       // Vite serves a package that StyleX keeps out of pre-bundling as it is, and what such a
-      // package imports from node_modules as it is too. For an installed theme those are
-      // @effect/ui-kit's modules, and through them a second copy of @effect/ui beside the
-      // pre-bundled one the app's own imports get: a part then rejects the app's builders as
+      // package imports from node_modules as it is too. For an installed @kutur-kit/effect-ui
+      // those are @effect/ui-kit's modules, and through them a second copy of @effect/ui beside
+      // the pre-bundled one the app's own imports get: a part then rejects the app's builders as
       // none of its own. Pre-bundled, the modules share the app's copy. This package imports
-      // types only, and a linked package's imports are found as the app's own are.
+      // nothing of Effect UI, and a linked package's imports are found as the app's own are.
       config: (config) => {
         const root = resolve(config.root ?? "");
 

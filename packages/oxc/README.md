@@ -1,6 +1,6 @@
 # @kutur-kit/oxc
 
-Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/effect-ui-stylex` rules.
+Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/effect-ui` rules.
 
 | Export              | Required tools                      |
 | ------------------- | ----------------------------------- |
@@ -60,20 +60,17 @@ A library whose generic API needs an assertion keeps `/base`, with `/anti-slop` 
 
 `/base` reports a `switch` over a union that misses a member, and a `default` on one that names them all: the `default` would hide a member added later.
 
-### @kutur-kit/effect-ui-stylex
+### @kutur-kit/effect-ui
 
-`/effect-ui-stylex` checks what the types of `@kutur-kit/effect-ui-stylex` cannot see. Each rule is `kit/effect-ui-stylex-<name>`:
+`/effect-ui-stylex` checks what the types of `@kutur-kit/effect-ui` and `@kutur-kit/effect-ui-stylex` cannot see:
 
-| Rule            | Reports                                                                                                                                                                                                                                     |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unstyled`      | An @effect/ui-kit component drawn as @effect/ui-kit exports it, where the theme's component or the result of `XStyle.styled` belongs.                                                                                                       |
-| `module-scope`  | `XStyle.styled`, a sibling such as `styledTrigger`, or the theme's `restyle` called in a view, where it wraps the component again on every render.                                                                                          |
-| `class`         | A second `.class(...)` on an element, which replaces the first; two `sx(...)` calls in one class, whose styles StyleX does not resolve against each other; `stylex.props` and `stylex.attrs` in place of `sx`.                              |
-| `trigger-order` | A Tooltip's or a PreviewCard's trigger applied before another popup's trigger on the same element, as in `dialog.trigger(tooltip.trigger(h.button))`, where its `popupOpen` follows the other popup.                                        |
-| `condition-key` | A StyleX condition key that selects what a part's state says, such as `:is([data-open])` or `:disabled`; a bare attribute key; a media query that never matches; `:focus-visible` or `:has(:focus-visible)` next to a key that outranks it. |
-| `hover-gate`    | A `:hover` style outside `@media (hover: hover)`, which touch browsers keep after a tap.                                                                                                                                                    |
-| `styles`        | `createTheme`; an `--eus-*` token set on an element; theme overrides without `satisfies ThemeOverrides`; a styles object annotated or cast with `as`; an array of them annotated, cast or typed as a parameter.                             |
-| `vite`          | StyleX's own Vite plugin in place of `effectUiStylex()`.                                                                                                                                                                                    |
+| Rule                                 | Reports                                                                                                                                                                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kit/effect-ui-class`                | `.class(...)`, `.attr("class", ...)` or `.attrs(stylex.attrs(...))` chained on a drawn element, or set on the element a drawn function is given: either replaces a class. On any element, a second call that sets its class.    |
+| `kit/effect-ui-raw-part`             | In the `view` of a component of `@kutur-kit/effect-ui`, a part applied to a bare element where the library has a drawn function, as `dialog.popup(h.div)`, and a `trigger` or `close` on a bare element in place of a `Button`. |
+| `kit/effect-ui-state-key`            | A StyleX key on a data attribute that @effect/ui-kit does not write, one with conditions under it, and two on one property that one element can match.                                                                          |
+| `kit/effect-ui-stylex-condition-key` | A bare attribute key; a media query that never matches; `:focus-visible` or `:has(:focus-visible)` next to a key that outranks it.                                                                                              |
+| `kit/effect-ui-stylex-hover-gate`    | A `:hover` style outside `@media (hover: hover)`, which touch browsers keep after a tap.                                                                                                                                        |
 
 It also turns on StyleX's ESLint rules. Each message names the fix. Add `@stylexjs/eslint-plugin` to your `devDependencies` beside Oxlint, then extend the preset in `oxlint.config.ts`:
 
@@ -96,15 +93,23 @@ Or in `.oxlintrc.json`, which extends configs by path:
 }
 ```
 
-The rules recognise `sx`, the `XStyle` namespaces, the theme's components, StyleX and @effect/ui-kit by their imports, named, aliased or as a namespace, and read each file on its own. They take three things from how a view is written:
+The rules recognise the drawn functions and StyleX by their imports, named, aliased or as a namespace, and read each file on its own. They take two things from how a view is written:
 
-- A parts object is the parameter of a `view` option, as `dialog` in `Confirm(h, { view: (dialog) => … })`.
-- A view is a function passed as `view` or one with a parameter named `h`.
-- A part or a view function takes its element as its argument or as `element`, as in `tabs.tab({ element: h.button, value })`, and what is chained on its result reaches the same element.
+- A parts object is the parameter of a `view` option, as `dialog` in `Dialog(h, { view: (dialog) => … })`.
+- A part or a view function takes its element as its argument or as `element`, as in `select.item({ element: h.div, value })`, and what is chained on its result reaches the same element.
 
-They miss a styled component that another module of the app exports, in `trigger-order`; a parts object that is destructured or passed to a function; a class on a builder kept in a variable; `styled` in a view whose element helper has another name than `h`; and an @effect/ui-kit component called through another binding, such as `const Draw = Dialog`.
+They miss a function of your own that wraps a drawn one, a parts object that is destructured or passed to a function, and a class on a builder kept in a variable.
 
-`condition-key` also reports a key for an attribute that a mount writes in the browser, which no state has, such as `data-starting-style` on a Collapsible's panel after find-in-page opened it. Keep that key and disable the rule for its line, with the reason.
+`kit/effect-ui-state-key` is for the few states @effect/ui-kit hands the view no value for. Every other state is a value: `stylex.attrs(styles.base, dialog.open && styles.open)`.
+
+A library of drawn elements of your own turns on one more rule, which the preset leaves off. `kit/effect-ui-look-level` reports a look that sets one side or one physical axis, such as `paddingInlineEnd` or `overflowY`: StyleX applies it over a caller's `paddingInline` whatever the order. Write the look at the level above, or exclude that level from the function's `style` option and disable the rule for the line, with the reason:
+
+```ts
+export default defineConfig({
+  extends: [effect, effectUiStylex],
+  overrides: [{ files: ["src/components/**"], rules: { "kit/effect-ui-look-level": "error" } }],
+});
+```
 
 ### Suppression comments
 

@@ -1,7 +1,7 @@
 {
   "name": "@kutur-kit/effect-ui-stylex",
   "version": "0.0.0",
-  "description": "StyleX for @effect/ui-kit components: typed styles per part and state, and the CSS each component needs to work.",
+  "description": "StyleX for Effect UI apps: a Vite preset, the types of a drawn element's style option, a compile guard, a reset stylesheet and a browser audit.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -14,19 +14,27 @@
   ],
   "type": "module",
   "sideEffects": [
-    "./src/internal/compiled.ts",
-    "./dist/internal/compiled.js"
+    "./src/reset.css",
+    "./src/compiled.ts",
+    "./dist/compiled.js"
   ],
   "exports": {
-    ".": "./src/index.ts",
+    "./compiled": "./src/compiled.ts",
+    "./reset.css": "./src/reset.css",
+    "./style": "./src/style.ts",
     "./testing": "./src/testing.ts",
     "./vite": "./src/vite.ts"
   },
   "publishConfig": {
     "exports": {
-      ".": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
+      "./compiled": {
+        "types": "./dist/compiled.d.ts",
+        "default": "./dist/compiled.js"
+      },
+      "./reset.css": "./src/reset.css",
+      "./style": {
+        "types": "./dist/style.d.ts",
+        "default": "./dist/style.js"
       },
       "./testing": {
         "types": "./dist/testing.d.ts",
@@ -45,9 +53,6 @@
     "prepack": "pnpm run build",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
-    "test:contract": "vitest run test/contract",
-    "test:drift": "vitest run test/drift",
-    "test:mutation": "stryker run",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
   "devDependencies": {
@@ -55,10 +60,7 @@
     "@effect/ui": "catalog:runtime",
     "@effect/ui-kit": "catalog:runtime",
     "@effect/vitest": "catalog:testing",
-    "@kutur-kit/diagnostics": "workspace:*",
     "@kutur-kit/tsconfig": "workspace:*",
-    "@stryker-mutator/core": "catalog:testing",
-    "@stryker-mutator/vitest-runner": "catalog:testing",
     "@stylexjs/stylex": "catalog:runtime",
     "@stylexjs/unplugin": "catalog:tooling",
     "@types/node": "catalog:tooling",
@@ -72,8 +74,6 @@
     "vitest": "catalog:testing"
   },
   "peerDependencies": {
-    "@effect/ui": "catalog:peers",
-    "@effect/ui-kit": "catalog:peers",
     "@stylexjs/stylex": "catalog:peers",
     "@stylexjs/unplugin": "catalog:peers",
     "effect": "catalog:peers",

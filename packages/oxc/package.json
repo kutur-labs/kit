@@ -1,7 +1,7 @@
 {
   "name": "@kutur-kit/oxc",
   "version": "0.1.0-alpha.7",
-  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect and @kutur-kit/effect-ui-stylex rules and a prose check for Markdown.",
+  "description": "Oxlint and Oxfmt presets for TypeScript, with optional Effect and @kutur-kit/effect-ui rules and a prose check for Markdown.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -70,8 +70,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:tooling",
-    "@kutur-kit/effect-ui-stylex": "workspace:*",
-    "@kutur-kit/effect-ui-stylex-theme": "workspace:*",
+    "@kutur-kit/effect-ui": "workspace:*",
     "@kutur-kit/tsconfig": "workspace:*",
     "@stylexjs/eslint-plugin": "catalog:tooling",
     "@types/node": "catalog:tooling",

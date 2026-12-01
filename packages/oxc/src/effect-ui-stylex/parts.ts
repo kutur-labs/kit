@@ -87,21 +87,3 @@ export const elementOf = (
 
   return part === undefined || first?.type === "SpreadElement" ? undefined : first;
 };
-
-/**
- * The call that takes `node` as the builder of its element, the reverse of `elementOf`:
- * `dialog.trigger(…)` for its argument, and `Save(h, { element: … })` for its `element`.
- */
-export const takerOf = (
-  sourceCode: SourceCode,
-  node: ESTree.Node,
-): ESTree.CallExpression | undefined => {
-  const { parent } = node;
-
-  const call =
-    parent?.type === "Property" && parent.parent.type === "ObjectExpression"
-      ? parent.parent.parent
-      : parent;
-
-  return call?.type === "CallExpression" && elementOf(sourceCode, call) === node ? call : undefined;
-};

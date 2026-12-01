@@ -1,10 +1,12 @@
 import { BrowserHost } from "@effect/ui/html";
 import { it } from "@effect/vitest";
-import { sx } from "@kutur-kit/effect-ui-stylex";
-import { audit, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
+import { audit, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
+import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
+
+import "@kutur-kit/effect-ui-stylex/reset.css";
 
 import { Project, styles } from "./dialog.ts";
 
@@ -49,17 +51,19 @@ it.live("the delete dialog", () =>
     // The look the app ships has loaded, so audit measures it rather than bare markup, and it
     // waits for the dialog's transition to end.
     expect(yield* Effect.promise(() => audit({ root: "dialog", level: "AA" }))).toEqual([]);
-    expect(trigger.getAttribute("class")).toBe(sx(styles.button, styles.pressed));
+    // No class sets a property that @effect/ui-kit declares inline on the same element.
+    expect(inlineOverrides()).toEqual([]);
+    expect(trigger.getAttribute("class")).toBe(stylex.attrs(styles.button, styles.pressed).class);
 
     yield* Effect.promise(() => page.getByRole("button", { name: "Cancel" }).click());
     yield* Effect.promise(() => expect.element(title).not.toBeInTheDocument());
 
-    // The popup entered from its starting style, rested, and left through its ending style.
+    // The popup entered from its first frame, rested, and left through its exit.
     expect(seen).toEqual([
-      sx(styles.popup, styles.entering),
-      sx(styles.popup),
-      sx(styles.popup, styles.leaving),
+      stylex.attrs(styles.popup, styles.away, styles.small, styles.roomy).class,
+      stylex.attrs(styles.popup, styles.roomy).class,
+      stylex.attrs(styles.popup, styles.away, styles.roomy).class,
     ]);
-    expect(trigger.getAttribute("class")).toBe(sx(styles.button));
+    expect(trigger.getAttribute("class")).toBe(stylex.attrs(styles.button).class);
   }),
 );

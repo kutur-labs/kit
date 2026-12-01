@@ -3,15 +3,6 @@ import type { ESTree } from "@oxlint/plugins";
 import { defineRule } from "@oxlint/plugins";
 
 import { exportOf, type Imports, importsOf, keyOf } from "../rules/imports.ts";
-import { complements, stateAttributes } from "./state-attributes.ts";
-
-// What a part's state already says, written as a selector: a data attribute @effect/ui-kit writes
-// for its state, or the native disabled state, which a control that @effect/ui-kit disables with
-// `aria-disabled` never enters. Other native states and ARIA attributes are left alone: some
-// parts have no state for them, such as a Calendar's `cell` for `aria-selected`.
-const stateHook = new RegExp(
-  String.raw`\[\s*data-(${[...stateAttributes, ...complements].join("|")})(?![\w-])|:(disabled|enabled)\b`,
-);
 
 type Bound = Readonly<{ value: number; inclusive: boolean }>;
 
@@ -172,8 +163,6 @@ export const conditionKey = defineRule({
     hasSuggestions: true,
     schema: [],
     messages: {
-      stateAttribute:
-        "Style '{{key}}' from state: (state) => [styles.base, state.checked && styles.checked] in a part's styles, or sx(styles.base, checked && styles.checked) on your own element. @effect/ui-kit marks one state differently across components, such as a disabled control with `disabled` on one and `aria-disabled` on another, so a selector misses some, and StyleX ranks ':is()' keys of one property equally. Keep the key only for an attribute a mount writes in the browser, which no state has, and say so in a comment that disables this rule for the line.",
       bareAttribute:
         "Write ':is({{key}})' instead of '{{key}}'. StyleX adds 3000 to a bare attribute condition's priority, above :hover (+130) and media queries (+200), and types its value as unknown, which typed style props reject. The :is() form ranks with pseudo-classes, so check which condition wins where they overlap.",
       mediaOrder:
@@ -228,9 +217,7 @@ export const conditionKey = defineRule({
     };
 
     const checkKey = (key: string, property: ESTree.ObjectProperty) => {
-      if (stateHook.test(key)) {
-        context.report({ node: property.key, messageId: "stateAttribute", data: { key } });
-      } else if (key.startsWith("[")) {
+      if (key.startsWith("[")) {
         context.report({
           node: property.key,
           messageId: "bareAttribute",

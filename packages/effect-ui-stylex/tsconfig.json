@@ -8,8 +8,8 @@
         "name": "@effect/language-service",
         "diagnostics": true,
         "includeSuggestionsInTsc": false,
-        // Every export of both is `@stability experimental`, and this package exists to wrap
-        // them. Supported and test/drift catch what a snapshot changes.
+        // Every export of both is `@stability experimental`. The README's examples draw
+        // @effect/ui-kit's Dialog; src imports neither.
         "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"],
         "allowedUnstableApis": ["@effect/vitest"],
         "overrides": [
@@ -23,8 +23,8 @@
         ]
       }
     ],
-    "types": ["node"]
+    // vite/client declares the stylesheet the browser tests import.
+    "types": ["node", "vite/client"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts"],
-  "exclude": ["test/errors/**"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts"]
 }

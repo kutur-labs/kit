@@ -1,0 +1,1 @@
+../../../../../packages/effect-ui/test/app/project.ts
