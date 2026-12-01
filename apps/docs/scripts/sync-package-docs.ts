@@ -217,8 +217,10 @@ for (const family of families) {
     family.pages.map(async ({ page, title, summary }) => {
       const { about, code: shown } = await example(`packages/effect-ui/test/usage/${page}.ts`);
       const { components, functions } = await exportsOf(page);
-      // The example's comment starts with the component's name, which the heading already says.
-      const told = about.replace(new RegExp(`^${title}: `), "");
+      // The example's comment opens with the component's name and a sentence on what it is, which
+      // the heading and the catalog's sentence under it say. What follows it says how the example
+      // works, and is all that is shown of it.
+      const [, how = ""] = /^[\s\S]*?\.\s+(?=[A-Z`])([\s\S]*)$/.exec(about) ?? [];
 
       return [
         `## ${title}`,
@@ -228,10 +230,12 @@ for (const family of families) {
           components.length > 0 ? ` exports @effect/ui-kit's ${code(components)} and` : "",
           ` draws ${code(functions)}.`,
         ].join(""),
-        `${told.slice(0, 1).toUpperCase()}${told.slice(1)}`,
+        how,
         fenced(shown),
         `[Gallery page](${gallery}/${page}.ts) · [Source](${repository}/packages/effect-ui/src/${page}.ts)`,
-      ].join("\n\n");
+      ]
+        .filter((part) => part !== "")
+        .join("\n\n");
     }),
   );
 
