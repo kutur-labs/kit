@@ -15,8 +15,11 @@ import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 
 const s = stylex.create({
+  // The buttons in the middle of the page, so a label centres over its button whatever font
+  // draws it: near the page's edge, @effect/ui-kit shifts a label inside it.
   page: {
     display: "flex",
+    justifyContent: "center",
     gap: space.x1,
     paddingBlock: "8rem",
     paddingInline: space.x6,
