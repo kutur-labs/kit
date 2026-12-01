@@ -9,7 +9,7 @@ import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
 
 import * as stylex from "@stylexjs/stylex";
 
-import { edge, sizes } from "./looks.ts";
+import { edge, focus, sizes } from "./looks.ts";
 import { color, layers, radius, shadow, space } from "./tokens.stylex.ts";
 
 // The component itself is @effect/ui-kit's. Draw each menu inside the root with `Menu`, its
@@ -21,8 +21,8 @@ export type MenubarParts = Component.Headless.Parts<typeof Menubar>;
 
 const s = stylex.create({
   // A medium control's box around small ones: 4px around each trigger, and a corner the
-  // triggers' own 4px out. The edge is a field's hairline; forced colors drop it, and
-  // `edge.forced`, before it, draws it there.
+  // triggers' own 4px out. The edge is a field's hairline, under the ring; forced colors drop
+  // it, and `edge.focusable`, before it, draws it there.
   root: {
     [layers.edge]: shadow.edge,
     [layers.surface]: color.raised,
@@ -40,7 +40,6 @@ const s = stylex.create({
     },
     cornerShape: radius.curve,
     backgroundColor: color.raised,
-    boxShadow: layers.edge,
   },
   // A vertical bar stands its menus under each other, as wide as the widest.
   vertical: { flexDirection: "column", alignItems: "stretch" },
@@ -49,6 +48,11 @@ const s = stylex.create({
 /**
  * The bar. It sets the small size around its menus' triggers, and itself is a medium control
  * tall. It edges itself with a shadow, so `boxShadow` is not a style's to set: set `layers.edge`.
+ *
+ * @effect/ui-kit makes the bar the tab stop until it has found its triggers, as the server draws
+ * it, and moves the keyboard's focus from it to a trigger then. Focused, it draws the ring inside
+ * it, in its padding: its fill is what its triggers' rings leave behind them, so its own ring
+ * would take that fill and not the page's as its gap.
  */
 export const MenubarRoot = <Msg>(
   h: Html.H<Msg>,
@@ -58,8 +62,10 @@ export const MenubarRoot = <Msg>(
   menubar.root(
     h.div.attrs(
       stylex.attrs(
+        focus.ring,
+        focus.inside,
         sizes.sm,
-        edge.forced,
+        edge.focusable,
         s.root,
         menubar.orientation === "vertical" && s.vertical,
         options.style,

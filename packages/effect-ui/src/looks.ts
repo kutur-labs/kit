@@ -117,7 +117,31 @@ const forcedEdge = {
   outlineWidth: 1,
 } as const;
 
-export const edge = stylex.create({ forced: forcedEdge });
+export const edge = stylex.create({
+  forced: forcedEdge,
+  // In place of `forced`, after `focus.ring`, on a surface the keyboard focuses (a virtual list's
+  // viewport, a menubar before it has found its triggers): the same outline, which turns into
+  // the ring, outside the box, while focused.
+  focusable: {
+    outlineColor: {
+      default: "transparent",
+      "@media (forced-colors: active)": { default: "CanvasText", ":focus-visible": "Highlight" },
+    },
+    outlineOffset: {
+      default: 2,
+      "@media (forced-colors: active)": { default: -1, ":focus-visible": 2 },
+    },
+    outlineStyle: {
+      default: "none",
+      ":focus-visible": "solid",
+      "@media (forced-colors: active)": "solid",
+    },
+    outlineWidth: {
+      default: 2,
+      "@media (forced-colors: active)": { default: 1, ":focus-visible": 2 },
+    },
+  },
+});
 
 export const focus = stylex.create({
   // On every focusable element, before the look that sets its edge. The ring is the first layer

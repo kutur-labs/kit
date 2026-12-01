@@ -1,6 +1,6 @@
 // Runs in Chromium: Menubar's bar, as tall as a control with small quiet triggers in it, and how
 // its menus open and move.
-import { BrowserHost } from "@effect/ui/html";
+import { BrowserHost, HtmlServer } from "@effect/ui/html";
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { expect } from "vitest";
@@ -11,8 +11,10 @@ import {
   colorOf,
   container,
   eventually,
+  focusByKeyboard,
   isClear,
   media,
+  ringOf,
   settle,
   heightOf,
   radiusOf,
@@ -160,5 +162,21 @@ it.live("stands a vertical bar's triggers under each other, and opens their menu
       trigger("File").element().getBoundingClientRect().right - 4,
     );
     expect(bar.getBoundingClientRect().width).toBeLessThan(innerWidth);
+  }),
+);
+
+// Before it has found its triggers, as the server draws it, the bar is the tab stop.
+it.live("rings the bar while it is the tab stop, before it has found its triggers", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+    const { html } = yield* HtmlServer.renderToHtml(EditorBar, { open: null });
+
+    root.innerHTML = html;
+
+    const bar = root.querySelector<HTMLElement>("[role=menubar]") ?? root;
+
+    expect(bar.tabIndex).toBe(0);
+    yield* focusByKeyboard(bar);
+    expect(ringOf(bar)).toBe(media.forcedColors ? "outside" : "inside");
   }),
 );

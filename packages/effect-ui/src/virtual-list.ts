@@ -9,7 +9,7 @@ import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
 
 import * as stylex from "@stylexjs/stylex";
 
-import { focus } from "./looks.ts";
+import { edge, focus } from "./looks.ts";
 import { box, color, font, layers, radius, shadow, size } from "./tokens.stylex.ts";
 
 export { VirtualList } from "@effect/ui-kit/VirtualList";
@@ -20,9 +20,8 @@ export type VirtualListParts = Component.Headless.Parts<typeof VirtualList>;
 const s = stylex.create({
   // A card that scrolls, 20rem tall unless the caller sets a height: @effect/ui-kit renders the
   // items near what its viewport shows, and a viewport that does not scroll would grow to the
-  // whole list. After `focus.ring`: the keyboard focuses it to scroll, and its edge is the card's,
-  // under the ring. Forced colors drop shadows, so there an outline inside the box is the edge,
-  // and the ring while focused. Scrolling to its end leaves the page still.
+  // whole list. After `focus.ring` and `edge.focusable`: the keyboard focuses it to scroll, and
+  // its edge is the card's, under the ring. Scrolling to its end leaves the page still.
   viewport: {
     [layers.edge]: shadow.card,
     boxSizing: "border-box",
@@ -32,23 +31,6 @@ const s = stylex.create({
     borderStyle: "none",
     borderRadius: { default: radius.card, "@supports (corner-shape: squircle)": radius.cardSmooth },
     cornerShape: radius.curve,
-    outlineColor: {
-      default: "transparent",
-      "@media (forced-colors: active)": { default: "CanvasText", ":focus-visible": "Highlight" },
-    },
-    outlineOffset: {
-      default: 2,
-      "@media (forced-colors: active)": { default: -1, ":focus-visible": 2 },
-    },
-    outlineStyle: {
-      default: "none",
-      ":focus-visible": "solid",
-      "@media (forced-colors: active)": "solid",
-    },
-    outlineWidth: {
-      default: 2,
-      "@media (forced-colors: active)": { default: 1, ":focus-visible": 2 },
-    },
     backgroundColor: color.raised,
     color: color.fg,
     fontSize: box.font,
@@ -92,7 +74,10 @@ export const VirtualListViewport = <Msg>(
   h: Html.H<Msg>,
   virtualList: Pick<VirtualListParts, "viewport">,
   options: Styled<Not<"boxShadow">> = {},
-) => virtualList.viewport(h.div.attrs(stylex.attrs(focus.ring, s.viewport, options.style)));
+) =>
+  virtualList.viewport(
+    h.div.attrs(stylex.attrs(focus.ring, edge.focusable, s.viewport, options.style)),
+  );
 
 /** The `<table>` around the rows of a list drawn as a table's body. */
 export const VirtualListTable = <Msg>(
