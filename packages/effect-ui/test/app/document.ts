@@ -40,6 +40,16 @@ const actions = [
   { value: "delete", label: "Delete" },
 ];
 
+// The checkbox and radio items read whether they are on from the menu's items.
+const checkedActions = (model: Readonly<{ wordCount: boolean; sort: string }>) =>
+  actions.map((item) =>
+    item.value === "word-count"
+      ? { ...item, checked: model.wordCount }
+      : item.value === "by-name" || item.value === "by-date"
+        ? { ...item, checked: model.sort === item.value }
+        : item,
+  );
+
 const targets = [
   { value: "email", label: "Email" },
   { value: "link", label: "Copy link" },
@@ -147,7 +157,12 @@ export const Document = Html.component({
     h.main.attrs(stylex.attrs(s.page)).children(
       Menu(h, {
         key: "actions",
-        props: { open: model.open === "actions", items: actions, align: "start", sideOffset: 6 },
+        props: {
+          open: model.open === "actions",
+          items: checkedActions(model),
+          align: "start",
+          sideOffset: 6,
+        },
         onEmit: events("actions"),
         view: (menu) =>
           h.div.children(
@@ -168,11 +183,9 @@ export const Document = Html.component({
                 MenuItem(h, menu, { value: "print", disabled: true }).children("Print"),
               ),
               MenuSeparator(h, menu),
-              MenuCheckboxItem(h, menu, { value: "word-count", checked: model.wordCount }).children(
-                "Show word count",
-              ),
+              MenuCheckboxItem(h, menu, { value: "word-count" }).children("Show word count"),
               MenuSeparator(h, menu),
-              MenuRadioGroup(h, menu, model.sort)
+              MenuRadioGroup(h, menu)
                 .attr("aria-label", "Sort")
                 .children(
                   MenuRadioItem(h, menu, { value: "by-name" }).children("Sort by name"),

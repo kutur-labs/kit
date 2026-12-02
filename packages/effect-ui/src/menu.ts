@@ -234,12 +234,13 @@ export const MenuLinkItem = <Msg>(
 
 /**
  * An item that turns a setting on and off, with a tick at its end while it is on. Chain its
- * label on it. It leaves the menu open, unless `closeOnClick`.
+ * label on it. Whether it is on is the `checked` of its entry in the menu's `items`. It leaves the
+ * menu open, unless `closeOnClick`.
  */
 export const MenuCheckboxItem = <Msg>(
   h: Html.H<Msg>,
   menu: Pick<MenuParts, "checkboxItem" | "checkboxItemIndicator" | "highlighted">,
-  item: MenuItemValue & Readonly<{ checked: boolean }>,
+  item: MenuItemValue,
   options: MenuItemOptions = {},
 ) => {
   const highlighted = menu.highlighted === item.value;
@@ -248,7 +249,6 @@ export const MenuCheckboxItem = <Msg>(
     .checkboxItem({
       element: h.div.attrs(stylex.attrs(itemStyles(highlighted, item.disabled === true, options))),
       value: item.value,
-      checked: item.checked,
       closeOnClick: options.closeOnClick,
     })
     .forward((element) =>
@@ -270,15 +270,17 @@ export const MenuCheckboxItemIndicator = <Msg>(
     })
     ?.children(Check(h));
 
-/** The `<div>` around the radio items of one setting. `value` is the one picked. */
+/** The `<div>` around the radio items of one setting. */
 export const MenuRadioGroup = <Msg>(
   h: Html.H<Msg>,
   menu: Pick<MenuParts, "radioGroup">,
-  value: string | null,
   options: Styled = {},
-) => menu.radioGroup({ element: h.div.attrs(stylex.attrs(list.group, options.style)), value });
+) => menu.radioGroup(h.div.attrs(stylex.attrs(list.group, options.style)));
 
-/** One choice of a radio group, with a dot at its end while it is picked. Chain its label on it. */
+/**
+ * One choice of a radio group, with a dot at its end while it is picked. Chain its label on it.
+ * The picked one is the item whose entry in the menu's `items` has `checked`.
+ */
 export const MenuRadioItem = <Msg>(
   h: Html.H<Msg>,
   menu: Pick<MenuParts, "radioItem" | "radioItemIndicator" | "highlighted">,

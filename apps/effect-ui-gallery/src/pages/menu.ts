@@ -261,11 +261,25 @@ export const MenuPage = Html.component({
           heading: "Settings",
           caption:
             "A checkbox item ends in a tick while it is on, and a radio item in a dot while it is picked. Both leave the menu open.",
-          code: "MenuCheckboxItem(h, menu, { value, checked }), MenuRadioGroup(h, menu, sort).children(MenuRadioItem(…))",
+          code: "Menu(h, { props: { open, items: [{ value, label, checked }, …] }, … }), MenuCheckboxItem(h, menu, { value }), MenuRadioGroup(h, menu).children(MenuRadioItem(…))",
         },
         Menu(h, {
           key: "view",
-          props: { open: model.open === "view", items: view, align: "start", sideOffset: 6 },
+          props: {
+            open: model.open === "view",
+            // The checkbox and radio items read whether they are on from here.
+            items: view.map((item) => ({
+              ...item,
+              checked:
+                item.value === "word-count"
+                  ? model.wordCount
+                  : item.value === "outline"
+                    ? model.outline
+                    : model.sort === item.value,
+            })),
+            align: "start",
+            sideOffset: 6,
+          },
           onEmit: events("view"),
           view: (menu) =>
             h.div.children(
@@ -273,17 +287,12 @@ export const MenuPage = Html.component({
                 .trigger({ element: Button(h, { icon: "end", active: menu.open }) })
                 .children("View", MenuChevron(h, menu)),
               MenuContent(h, menu).children(
-                MenuCheckboxItem(h, menu, {
-                  value: "word-count",
-                  checked: model.wordCount,
-                }).children("Word count"),
-                MenuCheckboxItem(h, menu, { value: "outline", checked: model.outline }).children(
-                  "Outline",
-                ),
+                MenuCheckboxItem(h, menu, { value: "word-count" }).children("Word count"),
+                MenuCheckboxItem(h, menu, { value: "outline" }).children("Outline"),
                 MenuSeparator(h, menu),
                 MenuGroup(h, menu, "sort").children(
                   MenuGroupLabel(h, menu, "sort").children("Sort by"),
-                  MenuRadioGroup(h, menu, model.sort)
+                  MenuRadioGroup(h, menu)
                     .attr("aria-label", "Sort by")
                     .children(
                       view.flatMap((item) =>

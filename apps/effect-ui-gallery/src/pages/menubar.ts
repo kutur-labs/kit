@@ -130,7 +130,12 @@ export const MenubarPage = Html.component({
                   key: id,
                   props: {
                     open: model.open === id,
-                    items,
+                    // A checkbox item reads whether it is on from here.
+                    items: items.map((item) =>
+                      item.checkbox === true
+                        ? { ...item, checked: model.checked.includes(item.value) }
+                        : item,
+                    ),
                     align: "start",
                     sideOffset: 6,
                     side: orientation === "vertical" ? "inline-end" : undefined,
@@ -153,10 +158,7 @@ export const MenubarPage = Html.component({
                           item.separated === true &&
                             MenuSeparator(h, menu).key(`${item.value}-line`),
                           item.checkbox === true
-                            ? MenuCheckboxItem(h, menu, {
-                                value: item.value,
-                                checked: model.checked.includes(item.value),
-                              })
+                            ? MenuCheckboxItem(h, menu, { value: item.value })
                                 .key(item.value)
                                 .children(item.label)
                             : MenuItem(h, menu, item)
