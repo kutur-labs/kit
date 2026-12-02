@@ -16,6 +16,7 @@ import {
   transitions,
   htmlElement,
   heightOf,
+  idle,
   sized,
   weightOf,
   colorOf,
@@ -77,6 +78,11 @@ it.live("opens a panel hidden until found when the browser finds a match in it",
     const root = yield* container();
 
     yield* BrowserHost.mountEffect(Faq, { open: [], gifts: false, findable: true }, root);
+    // A search comes after the page is up. Fired at once, the match can arrive before the panel's
+    // mount listens for it, or before the mount reads its args, and its fallback hides the panel
+    // again. That fallback can still beat the open on a machine too slow to render it within a
+    // frame: an @effect/ui-kit race this wait does not cover.
+    yield* idle;
 
     const panel = answer(root)?.parentElement;
 

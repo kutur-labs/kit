@@ -156,6 +156,15 @@ export const settle = Effect.promise(
     }),
 );
 
+/**
+ * Resolves once the work the page queued has run, as it has by the time a person acts on it:
+ * @effect/ui-kit's mounts start on `HtmlScheduler` tasks after the render, and listen only from
+ * then on. `HtmlScheduler` posts at user-visible priority or above, ahead of a background task.
+ */
+export const idle = Effect.promise(() =>
+  scheduler.postTask(() => undefined, { priority: "background" }),
+);
+
 /** Resolves once `read` gives `expected`, as a value a transition or a command leads to. */
 export const eventually = <Value>(read: () => Value, expected: Value) =>
   Effect.promise(() => expect.poll(read).toEqual(expected));
