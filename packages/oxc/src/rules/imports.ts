@@ -2,7 +2,8 @@ import type { ESTree } from "@oxlint/plugins";
 
 /**
  * What a name refers to through an import: the module and the export path inside it. After
- * `import { Popover } from "@foldkit/ui"`, `Popover.view` is `@foldkit/ui` with `Popover.view`.
+ * `import { DialogStyle } from "@kutur-kit/effect-ui-stylex"`, `DialogStyle.styled` is
+ * `@kutur-kit/effect-ui-stylex` with `DialogStyle.styled`.
  */
 export type Imported = Readonly<{ source: string; path: string }>;
 
@@ -18,25 +19,38 @@ export const importsOf = (program: ESTree.Program): Imports =>
       statement.type === "ImportDeclaration"
         ? statement.specifiers.map((specifier): [string, Imported] => [
             specifier.local.name,
-            { source: statement.source.value, path: pathOf(specifier) },
+            {
+              source: statement.source.value,
+              path: pathOf(specifier, statement.source.value),
+            },
           ])
         : [],
     ),
   );
 
-const pathOf = (specifier: ESTree.ImportDeclarationSpecifier) => {
+// Modules whose default export holds what their namespace does. StyleX's compiler takes
+// `import stylex from "@stylexjs/stylex"` as it takes `import * as stylex`, so `stylex.create`
+// is the same export either way.
+const namespaceAsDefault: ReadonlySet<string> = new Set(["@stylexjs/stylex"]);
+
+const pathOf = (specifier: ESTree.ImportDeclarationSpecifier, source: string) => {
   if (specifier.type === "ImportNamespaceSpecifier") return "";
 
-  if (specifier.type === "ImportDefaultSpecifier") return "default";
+  const name =
+    specifier.type === "ImportDefaultSpecifier"
+      ? "default"
+      : specifier.imported.type === "Literal"
+        ? specifier.imported.value
+        : specifier.imported.name;
 
-  return specifier.imported.type === "Literal" ? specifier.imported.value : specifier.imported.name;
+  return name === "default" && namespaceAsDefault.has(source) ? "" : name;
 };
 
 const join = (path: string, name: string) => (path === "" ? name : `${path}.${name}`);
 
 /**
- * Resolves an identifier, a member chain such as `Ui.Popover.view` or a qualified type name such as
- * `PopoverStyle.Styles` to the import it starts from, or `undefined` for anything else.
+ * Resolves an identifier, a member chain such as `Kit.DialogStyle.styled` or a qualified type name
+ * such as `PopoverStyle.Styles` to the import it starts from, or `undefined` for anything else.
  */
 export const resolve = (node: ESTree.Node, imports: Imports): Imported | undefined => {
   if (node.type === "Identifier") return imports.get(node.name);
@@ -74,14 +88,7 @@ export const effectMemberOf = (imported: Imported | undefined, module: string) =
     : undefined;
 };
 
-/** The identifier a member chain such as `tab.tab.attributes` starts from. */
-export const rootOf = (node: ESTree.Expression): ESTree.IdentifierReference | undefined => {
-  if (node.type === "Identifier") return node;
-
-  return node.type === "MemberExpression" ? rootOf(node.object) : undefined;
-};
-
-/** A call of a method named `name` on any object, such as `h.Class(...)`. */
+/** A call of a method named `name` on any object, such as `h.div.class(...)`. */
 export const isMethodCall = (node: ESTree.Node, name: string): node is ESTree.CallExpression =>
   node.type === "CallExpression" &&
   node.callee.type === "MemberExpression" &&

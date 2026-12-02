@@ -76,17 +76,32 @@ jobs:
 
   browser:
     # The gallery's browser tests drive its production build in Chromium; its
-    # packed tests install the packed core and theme into an app outside the
-    # workspace. `pnpm release` runs both before it publishes.
+    # packed tests install the packed @kutur-kit/effect-ui-stylex and
+    # @kutur-kit/effect-ui into an app outside the workspace. `pnpm release`
+    # runs both before it publishes. The two packages' own suites run in
+    # Chromium once per variation, seven times each. The gallery's suites run
+    # on a runner of their own, beside the packages', so neither waits for
+    # the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: packages
+            filter: --filter=@kutur-kit/effect-ui --filter=@kutur-kit/effect-ui-stylex
+            minutes: 20
+          - suite: gallery
+            filter: --filter=@kutur-kit/effect-ui-gallery
+            minutes: 20
+    name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: ${{ matrix.minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/chromium
-      - run: pnpm exec turbo run test:browser test:packed
+      - run: pnpm exec turbo run test:browser test:packed ${{ matrix.filter }}
 
   r2:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on

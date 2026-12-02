@@ -9,6 +9,7 @@ export default defineConfig({
     "apps/docs/.source/**",
     "apps/docs/content/docs/packages/**",
     "apps/docs/content/docs/guides/**",
+    "apps/docs/content/docs/effect-ui/**",
     "apps/docs/content/docs/index.mdx",
     "**/dist/**",
     "**/coverage/**",

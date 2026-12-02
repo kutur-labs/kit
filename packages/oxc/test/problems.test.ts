@@ -85,9 +85,9 @@ await test("skips code spans, link targets, autolinks and URLs", () => {
 await test("still reports a spaced dash next to a code span, link or URL", () => {
   for (const [text, expected] of [
     ["`foo` - bar", ["1:6 -"]],
-    ["[Foldkit](https://foldkit.dev) – renders", ["1:31 –"]],
-    ["<https://foldkit.dev> - renders", ["1:22 -"]],
-    ["https://foldkit.dev -- renders", ["1:20 --"]],
+    ["[Example](https://example.com) – renders", ["1:31 –"]],
+    ["<https://example.com> - renders", ["1:22 -"]],
+    ["https://example.com -- renders", ["1:20 --"]],
   ] as const) {
     assert.deepEqual(found(text), expected, text);
   }

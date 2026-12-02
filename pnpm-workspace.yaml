@@ -32,6 +32,14 @@ peerDependencyRules:
     # its schema compiler, which no workspace runs.
     capnp-es>typescript: "7"
 
+# Effect UI is not on npm: it publishes a pkg.pr.new snapshot of each commit, and every snapshot is
+# version 0.0.0, so the catalogs cannot tell two apart. These URLs name the commit. Keep both on
+# the same one: @effect/ui-kit is built against the @effect/ui of its own commit, and pnpm installs
+# a mismatched pair without complaint.
+overrides:
+  "@effect/ui": https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a
+  "@effect/ui-kit": https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a
+
 # Catalog usage is documented in AGENTS.md.
 catalogs:
   runtime:
@@ -49,14 +57,13 @@ catalogs:
     alchemy: 2.0.0-beta.87
     "@alchemy.run/cloudflare": 2.0.0-beta.87
     drizzle-orm: 1.0.0-rc.5
-    # foldkit and @foldkit/ui, dev copies for @kutur-kit/foldkit-stylex, require effect ~4.1.x;
-    # upgrade Effect once Foldkit supports it.
-    effect: 4.1.4
-    "@effect/platform-browser": 4.1.4
-    foldkit: 0.170.0
-    "@foldkit/ui": 0.170.0
+    effect: 4.2.0
+    # Every Effect UI snapshot is version 0.0.0; `overrides` above names the commit.
+    "@effect/ui": 0.0.0
+    "@effect/ui-kit": 0.0.0
     "@stylexjs/stylex": 0.19.2
-    "@fontsource-variable/inter": 5.3.0
+    "@fontsource-variable/geist": 5.3.0
+    "@fontsource-variable/geist-mono": 5.3.0
     "@oxlint/plugins": 1.94.0
     eslint-plugin-sonarjs: 4.2.2
     eslint: 10.15.0
@@ -65,7 +72,6 @@ catalogs:
     "@vitejs/plugin-react": 6.3.0
     nitro: 3.0.261103-rc
     vite: 8.3.8
-    "@foldkit/vite-plugin": 0.29.0
     "@stylexjs/unplugin": 0.19.2
     unplugin: 2.3.11
     "@stylexjs/eslint-plugin": 0.19.2
@@ -89,18 +95,17 @@ catalogs:
     skills: 1.9.0
     "@types/node": 26.6.6
   testing:
-    "@effect/platform-node": 4.1.4
-    "@effect/sql-pg": 4.1.4
+    "@effect/platform-node": 4.2.0
+    "@effect/sql-pg": 4.2.0
     "@testcontainers/postgresql": 12.2.1
     testcontainers: 12.2.1
-    "@effect/vitest": 4.1.4
+    "@effect/vitest": 4.2.0
     "@yielded/auth": 0.1.0-beta.47
     "@yielded/auth-persistence-drizzle": 0.1.0-beta.47
     "@stryker-mutator/core": 10.1.1
     "@stryker-mutator/vitest-runner": 10.1.1
     vitest: 5.1.0
     "@vitest/browser-playwright": 5.1.0
-    happy-dom: 21.0.4
     playwright: 1.65.1
     playwright-core: 1.65.1
     "@axe-core/playwright": 4.14.0
@@ -110,13 +115,15 @@ catalogs:
     alchemy: 2.0.0-beta.87
     "@alchemy.run/cloudflare": 2.0.0-beta.87
     drizzle-orm: 1.0.0-rc.5
+    # @kutur-kit/access, audit and assets share this range with the Effect UI packages, so it stays
+    # below the ^4.1.4 and ^4.1.6 that @effect/ui and @effect/ui-kit ask for. Their own peer ranges
+    # hold an install that has them to it.
     effect: ^4.1.2
-    # Capped at 0.170: the next minor is expected to be Foldkit's Blocks rewrite
-    # (foldkit/foldkit#1655), which removes what the package imports.
-    # .github/workflows/foldkit-stylex-canary.yml tests the latest release every
-    # day; widen the cap once it passes.
-    foldkit: ">=0.170.0 <0.171.0"
-    "@foldkit/ui": ">=0.170.0 <0.171.0"
+    # The range every Effect UI snapshot satisfies, and the one @effect/ui-kit declares for
+    # @effect/ui. It cannot name the tested commit: the packages' READMEs do.
+    # .github/workflows/effect-ui-canary.yml tests the newest snapshot every day.
+    "@effect/ui": ^0.0.0
+    "@effect/ui-kit": ^0.0.0
     "@stylexjs/stylex": ~0.19.1
     "@stylexjs/unplugin": ~0.19.1
     "@stylexjs/eslint-plugin": ~0.19.1
@@ -151,3 +158,8 @@ minimumReleaseAgeExclude:
   - "@tailwindcss/oxide@4.3.5"
   - "@tailwindcss/vite@4.3.5"
   - tailwindcss@4.3.5
+  - "@effect/platform-node-shared@4.2.0"
+  - "@effect/platform-node@4.2.0"
+  - "@effect/sql-pg@4.2.0"
+  - "@effect/vitest@4.2.0"
+  - effect@4.2.0

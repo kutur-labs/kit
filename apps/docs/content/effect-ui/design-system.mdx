@@ -1,0 +1,91 @@
+---
+title: The design system
+description: The tokens, the variant, tone and size every control takes, and the geometry they share.
+---
+
+Every component draws from the same tokens and the same shared looks, so a control's height, its icon, its padding, its edge and its focus ring are decided once.
+
+## Tokens
+
+`@kutur-kit/effect-ui/tokens.stylex` holds two kinds of token.
+
+Knobs are custom properties (`stylex.defineVars`), which an app themes:
+
+| Group     | Knobs                                                            | Default                                 |
+| --------- | ---------------------------------------------------------------- | --------------------------------------- |
+| `palette` | `bg`, `fg`, `accent`, `onAccent`, `danger`, `onDanger`, `shadow` | A neutral page with a blue accent       |
+| `corners` | `radius`, the corner of a control                                | `0.375rem`                              |
+| `scale`   | `density` for control heights, `motion` for durations            | `0.875` and `1`                         |
+| `type`    | `sans`, `mono`, and the weights `text` and `quiet`               | The system's typefaces, `380` and `360` |
+
+Formulas are values written over the knobs (`stylex.defineConsts`). StyleX inlines a formula where a style uses it, so it resolves on that element with the knobs the element inherits. A theme on any element therefore reaches every formula below it, in the top layer too.
+
+| Group    | Holds                                                                                                     |
+| -------- | --------------------------------------------------------------------------------------------------------- |
+| `color`  | Greys mixed from `fg` into `bg`, such as `bgHover`, `border` and `fgMuted`, and tints of a control's tone |
+| `radius` | The corner of a control, an item, a popup, a card and a modal surface, each with its smoothed twin        |
+| `space`  | A 4px grid, `x1` to `x12`, and `gap`: the 6px between two things that read as one                         |
+| `size`   | A control's `height`, its `cap` and `pad`, an `icon`, a pointer `target`                                  |
+| `font`   | The typefaces, five text sizes with their lines, and the weights                                          |
+| `time`   | `instant`, `fast` and `slow`, times `scale.motion`, and one easing                                        |
+| `shadow` | The edges: `edge` for a field, `card`, `popup`, `modal`, and the focus `ring`                             |
+
+Each color is a `light-dark()` pair, so `color-scheme` picks the scheme. Under forced colors the palette takes the system's colors, and every formula follows.
+
+## Variant, tone and size
+
+Every pressable control takes the same three options.
+
+| Option    | Values                                 | Default                                         |
+| --------- | -------------------------------------- | ----------------------------------------------- |
+| `variant` | `solid`, `outline`, `soft`, `ghost`    | `outline`                                       |
+| `tone`    | `neutral`, `accent`, `danger`          | `neutral`                                       |
+| `size`    | `sm`, `md`, `lg`: 24, 32 and 38px tall | The size around the control, and `md` on a page |
+
+<!-- demo: packages/effect-ui/test/usage/button.ts -->
+
+- A variant says how the control is drawn: filled, with a hairline, as a tint, or as its label alone. Use `solid` for the one main action of a view.
+- A tone is two custom properties the control sets on itself, `tone.base` and `tone.on`. A variant draws with them, so each variant is written once for every tone.
+- A size is a set of custom properties, `box`, which a control reads. `size` sets it on the control. `stylex.attrs(sizes.sm)` sets it on any element, for every control inside without a size of its own.
+
+The heights are 28, 36 and 44px times `scale.density`, on whole pairs of pixels. Under a finger every control is 44px tall at least, whatever its size, and every size takes one corner.
+
+## The anatomy of a field
+
+A field is a label, a control and a caption. Its geometry follows nine rules, which the tokens and the shared looks hold for every component:
+
+<!-- demo: packages/effect-ui/test/usage/field.ts -->
+
+1. An icon's box is the line of the text beside it: 16, 18 and 20px for the three sizes. `Icon(h, ...paths)` draws a glyph of yours in that box.
+2. The padding at an end that holds an icon is the cap: half of what the control's height leaves around the line, 7px for a 32px control. The icon is then as far from the end as from the top and the bottom, and one icon alone makes a square button.
+3. The label and the caption are indented by the cap, so they start where an icon in the field starts.
+4. The label, the control and the caption stand 6px apart, the gap between an icon and its text.
+5. Secondary text is quiet by its weight and its color, at the size of the text beside it. A label and a value are drawn at weight 380, a caption at 360 in `color.fgMuted`, which is as low in contrast as 4.5:1 allows.
+6. An edge is a shadow, not a border, so it takes no room: a hairline of one device pixel, a drop under it and a glow inside its top. Forced colors drop shadows, so there an outline inside the box is the edge.
+7. Corners follow the control's size, and are superellipses at 3/2 of the radius where the browser draws `corner-shape`.
+8. The focus ring is a 2px gap, then 2px of the accent, drawn as the first layers of the same shadow, so it follows the corner. The gap is the fill of the surface the control lies on, `layers.surface`, which `surface.card` and `surface.raised` set and a surface of your own sets too. The outline is transparent, and is the ring under forced colors. An element inside another control's box, such as a segment in its well or a button in a field's cap, and an item a scroller clips draw the ring inside themselves, with `focus.inside`: outside, it would lie over a neighbour or over the control's own edge.
+9. A dark page takes a softer drop and glow, since both read stronger there.
+
+An adornment never changes a control's size. `Input` lays an icon or a clear button over its caps, in room the box always keeps:
+
+<!-- demo: packages/effect-ui/test/usage/input.ts -->
+
+A variable font draws the weights 380 and 360. With a static font, set `type.text` and `type.quiet` to `400` in a theme, or the browser picks the nearest lighter face.
+
+## Shared looks
+
+`@kutur-kit/effect-ui/looks` exports the styles the components share, for elements of your own:
+
+| Look                           | For                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------- |
+| `page`                         | `<html>` and `<body>`, and `page.light`, `page.dark` and `page.system` for the scheme |
+| `sizes`                        | A size on any element, for the controls inside it                                     |
+| `focus.ring`                   | The focus ring, first in a focusable element's `stylex.attrs`                         |
+| `corner`                       | A corner of the radius scale: `control`, `item`, `popup`, `card`, `modal`             |
+| `surface`                      | `card` for a panel in the page, `raised` for a popup, `modal` after it for a dialog   |
+| `field`                        | A field's `root`, `label`, `caption` and `error`, and its `box`                       |
+| `choice`                       | A row with a mark in its start cap: a checkbox, a radio or a switch with its label    |
+| `text`                         | `title` and `muted`                                                                   |
+| `control`, `variants`, `tones` | The parts of a button's look, which `buttonStyles` composes                           |
+
+[Styling your own](/docs/effect-ui/styling) shows them in use.

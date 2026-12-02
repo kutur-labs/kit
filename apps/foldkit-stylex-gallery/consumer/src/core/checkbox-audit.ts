@@ -1,1 +1,0 @@
-../../../../../packages/foldkit-stylex/test/app/checkbox-audit.ts

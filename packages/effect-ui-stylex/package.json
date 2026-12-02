@@ -1,0 +1,90 @@
+{
+  "name": "@kutur-kit/effect-ui-stylex",
+  "version": "0.0.0",
+  "description": "StyleX for Effect UI apps: a Vite preset, the types of a drawn element's style option, a compile guard, a reset stylesheet and a browser audit.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kutur-labs/kit.git",
+    "directory": "packages/effect-ui-stylex"
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./src/reset.css",
+    "./src/compiled.ts",
+    "./dist/compiled.js"
+  ],
+  "exports": {
+    "./compiled": "./src/compiled.ts",
+    "./reset.css": "./src/reset.css",
+    "./style": "./src/style.ts",
+    "./testing": "./src/testing.ts",
+    "./vite": "./src/vite.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      "./compiled": {
+        "types": "./dist/compiled.d.ts",
+        "default": "./dist/compiled.js"
+      },
+      "./reset.css": "./src/reset.css",
+      "./style": {
+        "types": "./dist/style.d.ts",
+        "default": "./dist/style.js"
+      },
+      "./testing": {
+        "types": "./dist/testing.d.ts",
+        "default": "./dist/testing.js"
+      },
+      "./vite": {
+        "types": "./dist/vite.d.ts",
+        "default": "./dist/vite.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node --input-type=module -e 'import { rmSync } from \"node:fs\"; rmSync(\"dist\", { recursive: true, force: true });' && tsrs -p tsconfig.build.json",
+    "lint:package": "publint --pack pnpm --strict",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "catalog:tooling",
+    "@effect/ui": "catalog:runtime",
+    "@effect/ui-kit": "catalog:runtime",
+    "@effect/vitest": "catalog:testing",
+    "@kutur-kit/tsconfig": "workspace:*",
+    "@stylexjs/stylex": "catalog:runtime",
+    "@stylexjs/unplugin": "catalog:tooling",
+    "@types/node": "catalog:tooling",
+    "@vitest/browser-playwright": "catalog:testing",
+    "effect": "catalog:runtime",
+    "playwright": "catalog:testing",
+    "publint": "catalog:tooling",
+    "tsrs": "catalog:tooling",
+    "unplugin": "catalog:tooling",
+    "vite": "catalog:tooling",
+    "vitest": "catalog:testing"
+  },
+  "peerDependencies": {
+    "@stylexjs/stylex": "catalog:peers",
+    "@stylexjs/unplugin": "catalog:peers",
+    "effect": "catalog:peers",
+    "vite": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@stylexjs/unplugin": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  }
+}

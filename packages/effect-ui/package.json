@@ -1,0 +1,298 @@
+{
+  "name": "@kutur-kit/effect-ui",
+  "version": "0.0.0",
+  "description": "@effect/ui-kit's components, drawn with StyleX: typed view functions with one variant, tone and size system and tokens an app themes.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kutur-labs/kit.git",
+    "directory": "packages/effect-ui"
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./accordion": "./src/accordion.ts",
+    "./alert-dialog": "./src/alert-dialog.ts",
+    "./autocomplete": "./src/autocomplete.ts",
+    "./avatar": "./src/avatar.ts",
+    "./button": "./src/button.ts",
+    "./calendar": "./src/calendar.ts",
+    "./checkbox": "./src/checkbox.ts",
+    "./checkbox-group": "./src/checkbox-group.ts",
+    "./collapsible": "./src/collapsible.ts",
+    "./combobox": "./src/combobox.ts",
+    "./date-field": "./src/date-field.ts",
+    "./date-picker": "./src/date-picker.ts",
+    "./dialog": "./src/dialog.ts",
+    "./drawer": "./src/drawer.ts",
+    "./drawer-provider": "./src/drawer-provider.ts",
+    "./field": "./src/field.ts",
+    "./fieldset": "./src/fieldset.ts",
+    "./file-drop": "./src/file-drop.ts",
+    "./form": "./src/form.ts",
+    "./icons": "./src/icons.ts",
+    "./input": "./src/input.ts",
+    "./looks": "./src/looks.ts",
+    "./menu": "./src/menu.ts",
+    "./menubar": "./src/menubar.ts",
+    "./meter": "./src/meter.ts",
+    "./navigation-menu": "./src/navigation-menu.ts",
+    "./number-field": "./src/number-field.ts",
+    "./otp-field": "./src/otp-field.ts",
+    "./popover": "./src/popover.ts",
+    "./preview-card": "./src/preview-card.ts",
+    "./progress": "./src/progress.ts",
+    "./radio-group": "./src/radio-group.ts",
+    "./range-calendar": "./src/range-calendar.ts",
+    "./scroll-area": "./src/scroll-area.ts",
+    "./select": "./src/select.ts",
+    "./separator": "./src/separator.ts",
+    "./slider": "./src/slider.ts",
+    "./switch": "./src/switch.ts",
+    "./tabs": "./src/tabs.ts",
+    "./testing": "./src/testing.ts",
+    "./time-field": "./src/time-field.ts",
+    "./toast": "./src/toast.ts",
+    "./toggle": "./src/toggle.ts",
+    "./toggle-group": "./src/toggle-group.ts",
+    "./tokens.stylex": "./src/tokens.stylex.ts",
+    "./toolbar": "./src/toolbar.ts",
+    "./tooltip": "./src/tooltip.ts",
+    "./virtual-list": "./src/virtual-list.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      "./accordion": {
+        "types": "./dist/accordion.d.ts",
+        "default": "./dist/accordion.js"
+      },
+      "./alert-dialog": {
+        "types": "./dist/alert-dialog.d.ts",
+        "default": "./dist/alert-dialog.js"
+      },
+      "./autocomplete": {
+        "types": "./dist/autocomplete.d.ts",
+        "default": "./dist/autocomplete.js"
+      },
+      "./avatar": {
+        "types": "./dist/avatar.d.ts",
+        "default": "./dist/avatar.js"
+      },
+      "./button": {
+        "types": "./dist/button.d.ts",
+        "default": "./dist/button.js"
+      },
+      "./calendar": {
+        "types": "./dist/calendar.d.ts",
+        "default": "./dist/calendar.js"
+      },
+      "./checkbox": {
+        "types": "./dist/checkbox.d.ts",
+        "default": "./dist/checkbox.js"
+      },
+      "./checkbox-group": {
+        "types": "./dist/checkbox-group.d.ts",
+        "default": "./dist/checkbox-group.js"
+      },
+      "./collapsible": {
+        "types": "./dist/collapsible.d.ts",
+        "default": "./dist/collapsible.js"
+      },
+      "./combobox": {
+        "types": "./dist/combobox.d.ts",
+        "default": "./dist/combobox.js"
+      },
+      "./date-field": {
+        "types": "./dist/date-field.d.ts",
+        "default": "./dist/date-field.js"
+      },
+      "./date-picker": {
+        "types": "./dist/date-picker.d.ts",
+        "default": "./dist/date-picker.js"
+      },
+      "./dialog": {
+        "types": "./dist/dialog.d.ts",
+        "default": "./dist/dialog.js"
+      },
+      "./drawer": {
+        "types": "./dist/drawer.d.ts",
+        "default": "./dist/drawer.js"
+      },
+      "./drawer-provider": {
+        "types": "./dist/drawer-provider.d.ts",
+        "default": "./dist/drawer-provider.js"
+      },
+      "./field": {
+        "types": "./dist/field.d.ts",
+        "default": "./dist/field.js"
+      },
+      "./fieldset": {
+        "types": "./dist/fieldset.d.ts",
+        "default": "./dist/fieldset.js"
+      },
+      "./file-drop": {
+        "types": "./dist/file-drop.d.ts",
+        "default": "./dist/file-drop.js"
+      },
+      "./form": {
+        "types": "./dist/form.d.ts",
+        "default": "./dist/form.js"
+      },
+      "./icons": {
+        "types": "./dist/icons.d.ts",
+        "default": "./dist/icons.js"
+      },
+      "./input": {
+        "types": "./dist/input.d.ts",
+        "default": "./dist/input.js"
+      },
+      "./looks": {
+        "types": "./dist/looks.d.ts",
+        "default": "./dist/looks.js"
+      },
+      "./menu": {
+        "types": "./dist/menu.d.ts",
+        "default": "./dist/menu.js"
+      },
+      "./menubar": {
+        "types": "./dist/menubar.d.ts",
+        "default": "./dist/menubar.js"
+      },
+      "./meter": {
+        "types": "./dist/meter.d.ts",
+        "default": "./dist/meter.js"
+      },
+      "./navigation-menu": {
+        "types": "./dist/navigation-menu.d.ts",
+        "default": "./dist/navigation-menu.js"
+      },
+      "./number-field": {
+        "types": "./dist/number-field.d.ts",
+        "default": "./dist/number-field.js"
+      },
+      "./otp-field": {
+        "types": "./dist/otp-field.d.ts",
+        "default": "./dist/otp-field.js"
+      },
+      "./popover": {
+        "types": "./dist/popover.d.ts",
+        "default": "./dist/popover.js"
+      },
+      "./preview-card": {
+        "types": "./dist/preview-card.d.ts",
+        "default": "./dist/preview-card.js"
+      },
+      "./progress": {
+        "types": "./dist/progress.d.ts",
+        "default": "./dist/progress.js"
+      },
+      "./radio-group": {
+        "types": "./dist/radio-group.d.ts",
+        "default": "./dist/radio-group.js"
+      },
+      "./range-calendar": {
+        "types": "./dist/range-calendar.d.ts",
+        "default": "./dist/range-calendar.js"
+      },
+      "./scroll-area": {
+        "types": "./dist/scroll-area.d.ts",
+        "default": "./dist/scroll-area.js"
+      },
+      "./select": {
+        "types": "./dist/select.d.ts",
+        "default": "./dist/select.js"
+      },
+      "./separator": {
+        "types": "./dist/separator.d.ts",
+        "default": "./dist/separator.js"
+      },
+      "./slider": {
+        "types": "./dist/slider.d.ts",
+        "default": "./dist/slider.js"
+      },
+      "./switch": {
+        "types": "./dist/switch.d.ts",
+        "default": "./dist/switch.js"
+      },
+      "./tabs": {
+        "types": "./dist/tabs.d.ts",
+        "default": "./dist/tabs.js"
+      },
+      "./testing": {
+        "types": "./dist/testing.d.ts",
+        "default": "./dist/testing.js"
+      },
+      "./time-field": {
+        "types": "./dist/time-field.d.ts",
+        "default": "./dist/time-field.js"
+      },
+      "./toast": {
+        "types": "./dist/toast.d.ts",
+        "default": "./dist/toast.js"
+      },
+      "./toggle": {
+        "types": "./dist/toggle.d.ts",
+        "default": "./dist/toggle.js"
+      },
+      "./toggle-group": {
+        "types": "./dist/toggle-group.d.ts",
+        "default": "./dist/toggle-group.js"
+      },
+      "./tokens.stylex": {
+        "types": "./dist/tokens.stylex.d.ts",
+        "default": "./dist/tokens.stylex.js"
+      },
+      "./toolbar": {
+        "types": "./dist/toolbar.d.ts",
+        "default": "./dist/toolbar.js"
+      },
+      "./tooltip": {
+        "types": "./dist/tooltip.d.ts",
+        "default": "./dist/tooltip.js"
+      },
+      "./virtual-list": {
+        "types": "./dist/virtual-list.d.ts",
+        "default": "./dist/virtual-list.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node --input-type=module -e 'import { rmSync } from \"node:fs\"; rmSync(\"dist\", { recursive: true, force: true });' && tsrs -p tsconfig.build.json",
+    "lint:package": "publint --pack pnpm --strict",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "catalog:tooling",
+    "@effect/ui": "catalog:runtime",
+    "@effect/ui-kit": "catalog:runtime",
+    "@effect/vitest": "catalog:testing",
+    "@kutur-kit/effect-ui-stylex": "workspace:*",
+    "@kutur-kit/tsconfig": "workspace:*",
+    "@stylexjs/stylex": "catalog:runtime",
+    "@stylexjs/unplugin": "catalog:tooling",
+    "@types/node": "catalog:tooling",
+    "@vitest/browser-playwright": "catalog:testing",
+    "effect": "catalog:runtime",
+    "playwright": "catalog:testing",
+    "publint": "catalog:tooling",
+    "tsrs": "catalog:tooling",
+    "unplugin": "catalog:tooling",
+    "vite": "catalog:tooling",
+    "vitest": "catalog:testing"
+  },
+  "peerDependencies": {
+    "@effect/ui": "catalog:peers",
+    "@effect/ui-kit": "catalog:peers",
+    "@kutur-kit/effect-ui-stylex": "workspace:^",
+    "@stylexjs/stylex": "catalog:peers",
+    "effect": "catalog:peers"
+  }
+}

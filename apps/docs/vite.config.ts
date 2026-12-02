@@ -10,8 +10,9 @@ import { defineConfig } from "vite";
 
 // The crawler follows HTML links only. Text routes, the search index and the
 // 404 page are listed here. Content is synced before the build reads it.
+// A folder's index is the folder's page, at `/docs/<folder>.md`. The root's is `/docs/index.md`.
 const markdownPages = globSync("**/*.{md,mdx}", { cwd: "content/docs" }).map((file) => ({
-  path: `/docs/${file.replace(/\.mdx?$/, "")}.md`,
+  path: `/docs/${file.replace(/\.mdx?$/, "").replace(/\/index$/, "")}.md`,
 }));
 
 const pages = [
@@ -30,7 +31,13 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       router: { generatedRouteTree: "./route-tree.gen.ts" },
-      prerender: { enabled: true, crawlLinks: true },
+      prerender: {
+        enabled: true,
+        crawlLinks: true,
+        // The crawler queues a link per fragment and writes each to the page's one file. With
+        // several at once, a slow runner read a file another task had just truncated.
+        filter: ({ path }) => !path.includes("#"),
+      },
       pages,
     }),
     react(),

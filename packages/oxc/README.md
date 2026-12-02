@@ -1,14 +1,15 @@
 # @kutur-kit/oxc
 
-Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/foldkit-stylex` rules.
+Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/effect-ui` rules.
 
-| Export            | Required tools                      |
-| ----------------- | ----------------------------------- |
-| `/base`           | `oxlint`, `tsrs`                    |
-| `/effect`         | `oxlint`, `@effect/tsgo`, `tsrs`    |
-| `/format`         | `oxfmt`                             |
-| `/anti-slop`      | `oxlint`                            |
-| `/foldkit-stylex` | `oxlint`, `@stylexjs/eslint-plugin` |
+| Export              | Required tools                      |
+| ------------------- | ----------------------------------- |
+| `/base`             | `oxlint`, `tsrs`                    |
+| `/effect`           | `oxlint`, `@effect/tsgo`, `tsrs`    |
+| `/format`           | `oxfmt`                             |
+| `/anti-slop`        | `oxlint`                            |
+| `/app`              | `oxlint`                            |
+| `/effect-ui-stylex` | `oxlint`, `@stylexjs/eslint-plugin` |
 
 Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs).
 
@@ -42,26 +43,44 @@ In test files (`*.test.*`, `*.spec.*`, `test/**` and `tests/**`), `/effect` also
 
 `/anti-slop` is optional and includes the generic and Effect rules from [anti-slop](https://github.com/dmmulroy/anti-slop), and `kit/comment-prose` (see [Prose](#prose)).
 
-### @kutur-kit/foldkit-stylex
+`/app` is optional and is for application code. It reports every type assertion (`value as T` and `<T>value`) and every `@ts-expect-error`, `@ts-ignore` and `@ts-nocheck` comment; `as const` and `satisfies` pass. Decode a value of unknown shape with a schema, or narrow it with a type guard. Extend it after `/base` or `/effect`, for the files of the app:
 
-`/foldkit-stylex` checks what the types of `@kutur-kit/foldkit-stylex` cannot see:
+```ts
+import app from "@kutur-kit/oxc/app";
+import effect from "@kutur-kit/oxc/effect";
+import { defineConfig } from "oxlint";
 
-- a second Class on an element, or a Class or Style that replaces a @foldkit/ui part's, on a bundle `toView` hands out or `DragAndDropStyle.draggable` returns, or in a `*Attributes` view input;
-- a @foldkit/ui view used unstyled, in place of the theme's namespace, such as `Listbox` from `@kutur-kit/foldkit-stylex-theme/listbox`, or a view wrapped with `XStyle.view` for a look of your own;
-- StyleX condition keys that never match or that rank differently than written, such as `:focus-visible` or `:has(:focus-visible)` next to `:hover` or `:user-invalid`;
-- `:hover` styles outside `@media (hover: hover)`, which touch browsers keep after a tap;
-- `createTheme`, `--fks-*` tokens set on an element, theme overrides without `satisfies ThemeOverrides`, styles objects annotated or cast with `as`, and arrays of them annotated, cast or typed as a parameter;
-- StyleX's own Vite plugin.
+export default defineConfig({
+  extends: [effect, app],
+  options: { typeAware: true, maxWarnings: 0 },
+});
+```
+
+A library whose generic API needs an assertion keeps `/base`, with `/anti-slop` to ask each one for a comment that says why it is safe.
+
+`/base` reports a `switch` over a union that misses a member, and a `default` on one that names them all: the `default` would hide a member added later.
+
+### @kutur-kit/effect-ui
+
+`/effect-ui-stylex` checks what the types of `@kutur-kit/effect-ui` and `@kutur-kit/effect-ui-stylex` cannot see:
+
+| Rule                                 | Reports                                                                                                                                                                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kit/effect-ui-class`                | `.class(...)`, `.attr("class", ...)` or `.attrs(stylex.attrs(...))` chained on a drawn element, or set on the element a drawn function is given: either replaces a class. On any element, a second call that sets its class.    |
+| `kit/effect-ui-raw-part`             | In the `view` of a component of `@kutur-kit/effect-ui`, a part applied to a bare element where the library has a drawn function, as `dialog.popup(h.div)`, and a `trigger` or `close` on a bare element in place of a `Button`. |
+| `kit/effect-ui-state-key`            | A StyleX key on a data attribute that @effect/ui-kit does not write, one with conditions under it, and two on one property that one element can match.                                                                          |
+| `kit/effect-ui-stylex-condition-key` | A bare attribute key; a media query that never matches; `:focus-visible` or `:has(:focus-visible)` next to a key that outranks it.                                                                                              |
+| `kit/effect-ui-stylex-hover-gate`    | A `:hover` style outside `@media (hover: hover)`, which touch browsers keep after a tap.                                                                                                                                        |
 
 It also turns on StyleX's ESLint rules. Each message names the fix. Add `@stylexjs/eslint-plugin` to your `devDependencies` beside Oxlint, then extend the preset in `oxlint.config.ts`:
 
 ```ts
 import effect from "@kutur-kit/oxc/effect";
-import foldkitStylex from "@kutur-kit/oxc/foldkit-stylex";
+import effectUiStylex from "@kutur-kit/oxc/effect-ui-stylex";
 import { defineConfig } from "oxlint";
 
 export default defineConfig({
-  extends: [effect, foldkitStylex],
+  extends: [effect, effectUiStylex],
   options: { typeAware: true, maxWarnings: 0 },
 });
 ```
@@ -70,13 +89,27 @@ Or in `.oxlintrc.json`, which extends configs by path:
 
 ```json
 {
-  "extends": ["./node_modules/@kutur-kit/oxc/dist/foldkit-stylex.json"]
+  "extends": ["./node_modules/@kutur-kit/oxc/dist/effect-ui-stylex.json"]
 }
 ```
 
-The rules recognise `sx`, the `XStyle` namespaces, StyleX, Effect and @foldkit/ui by their imports, named, aliased or as a namespace, and read each file on its own. They recognise @foldkit/ui parts by the names `toView`, `entryToView`, `toCalendarView` and `*Attributes`, so an app's own Submodel that uses those names is checked as a @foldkit/ui part. They follow bundles through `map`, `flatMap` and `filter` written in place, as array methods, Effect `Array` functions or `pipe` steps.
+The rules recognise the drawn functions and StyleX by their imports, named, aliased or as a namespace, and read each file on its own. They take two things from how a view is written:
 
-They miss a @foldkit/ui view, a `create()` result or a styled draggable that reaches the file through another module, a bundle kept in a variable or iterated another way, a Class that a helper adds to a bundle passed to it, and a `*Attributes` input whose `childAttributes([...])` call is not written in place.
+- A parts object is the parameter of a `view` option, as `dialog` in `Dialog(h, { view: (dialog) => … })`.
+- A part or a view function takes its element as its argument or as `element`, as in `select.item({ element: h.div, value })`, and what is chained on its result reaches the same element.
+
+They read the direct form, `dialog.popup(h.div)` and `Button(h).class(...)`, and miss what reaches the same element another way: a function of your own that wraps a drawn one, a parts object that is destructured or passed to a function, a part kept in a variable or read with a computed key, as `dialog["popup"]`, and a class on a builder kept in a variable.
+
+`kit/effect-ui-state-key` is for the few states @effect/ui-kit hands the view no value for. Every other state is a value: `stylex.attrs(styles.base, dialog.open && styles.open)`.
+
+A library of drawn elements of your own turns on one more rule, which the preset leaves off. `kit/effect-ui-look-level` reports a look that sets one side or one physical axis, such as `paddingInlineEnd` or `overflowY`: StyleX applies it over a caller's `paddingInline` whatever the order. Write the look at the level above, or exclude that level from the function's `style` option and disable the rule for the line, with the reason:
+
+```ts
+export default defineConfig({
+  extends: [effect, effectUiStylex],
+  overrides: [{ files: ["src/components/**"], rules: { "kit/effect-ui-look-level": "error" } }],
+});
+```
 
 ### Suppression comments
 

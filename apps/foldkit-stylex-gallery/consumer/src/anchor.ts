@@ -1,1 +1,0 @@
-../../src/anchor.ts
