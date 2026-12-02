@@ -79,9 +79,9 @@ jobs:
     # packed tests install the packed @kutur-kit/effect-ui-stylex and
     # @kutur-kit/effect-ui into an app outside the workspace. `pnpm release`
     # runs both before it publishes. The two packages' own suites run in
-    # Chromium once per variation, seven times each. The gallery's suite has
-    # a runner of its own: after the packages' on one, the two took more than
-    # the twenty minutes the job had.
+    # Chromium once per variation, seven times each. The gallery's suites run
+    # on a runner of their own, beside the packages', so neither waits for
+    # the other.
     strategy:
       fail-fast: false
       matrix:
@@ -91,7 +91,7 @@ jobs:
             minutes: 20
           - suite: gallery
             filter: --filter=@kutur-kit/effect-ui-gallery
-            minutes: 40
+            minutes: 20
     name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.minutes }}
