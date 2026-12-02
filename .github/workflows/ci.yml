@@ -79,16 +79,29 @@ jobs:
     # packed tests install the packed @kutur-kit/effect-ui-stylex and
     # @kutur-kit/effect-ui into an app outside the workspace. `pnpm release`
     # runs both before it publishes. The two packages' own suites run in
-    # Chromium once per variation, seven times each.
+    # Chromium once per variation, seven times each. The gallery's suite has
+    # a runner of its own: after the packages' on one, the two took more than
+    # the twenty minutes the job had.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: packages
+            filter: --filter=@kutur-kit/effect-ui --filter=@kutur-kit/effect-ui-stylex
+            minutes: 20
+          - suite: gallery
+            filter: --filter=@kutur-kit/effect-ui-gallery
+            minutes: 40
+    name: browser (${{ matrix.suite }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/chromium
-      - run: pnpm exec turbo run test:browser test:packed
+      - run: pnpm exec turbo run test:browser test:packed ${{ matrix.filter }}
 
   r2:
     # Deploys a Worker and R2 bucket with alchemy, runs the asset contracts on
