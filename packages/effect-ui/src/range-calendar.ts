@@ -1,6 +1,6 @@
 // RangeCalendar: @effect/ui-kit's RangeCalendar, drawn as Calendar is, with a band through the
-// days of the range. Its view gets Calendar's parts: draw the heading, the arrows, the grid and
-// its cells with Calendar's functions, and the days with `RangeCalendarDay`.
+// days of the range. Its view gets Calendar's parts: draw the arrows and each month's heading,
+// grid and cells with Calendar's functions, and the days with `RangeCalendarDay`.
 
 import type { RangeCalendar } from "@effect/ui-kit/RangeCalendar";
 import type * as Component from "@effect/ui/Component";
@@ -9,19 +9,16 @@ import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
 
 import * as stylex from "@stylexjs/stylex";
 
-import {
-  calendarMonth,
-  dayOfMonth,
-  type CalendarContentOptions,
-  type Day,
-  type MonthParts,
-} from "./calendar.ts";
+import { calendarMonths, dayOfMonth, type CalendarContentOptions, type Day } from "./calendar.ts";
 import { calendar as look, focus } from "./looks.ts";
 
 export { RangeCalendar } from "@effect/ui-kit/RangeCalendar";
 
 /** What `RangeCalendar`'s view gets: Calendar's parts and values, and the range's `anchor`. */
 export type RangeCalendarParts = Component.Headless.Parts<typeof RangeCalendar>;
+
+/** One of `RangeCalendarParts`' `months`, as `CalendarMonthParts` is one of Calendar's. */
+export type RangeCalendarMonthParts = RangeCalendarParts["months"][number];
 
 /**
  * A day's `<button>`, as `CalendarDay` draws it, in a band from the range's first day to its
@@ -31,11 +28,11 @@ export type RangeCalendarParts = Component.Headless.Parts<typeof RangeCalendar>;
  */
 export const RangeCalendarDay = <Msg>(
   h: Html.H<Msg>,
-  range: Pick<RangeCalendarParts, "day">,
+  month: Pick<RangeCalendarMonthParts, "day">,
   day: Day,
   options: Styled<Not<"boxShadow" | "borderRadius">> = {},
 ) =>
-  range.day({
+  month.day({
     element: h.button.attrs(
       stylex.attrs(focus.ring, look.day, look.rangeDay, look.rangeEnds, options.style),
     ),
@@ -46,11 +43,11 @@ export const RangeCalendarDay = <Msg>(
 /** The whole range calendar, as `CalendarContent` draws a calendar. */
 export const RangeCalendarContent = <Msg>(
   h: Html.H<Msg>,
-  range: Omit<MonthParts, "day"> & Pick<RangeCalendarParts, "day">,
+  range: Pick<RangeCalendarParts, "root" | "previous" | "next" | "weekday" | "weekdays" | "months">,
   options: CalendarContentOptions = {},
 ) =>
-  calendarMonth(h, range, options, (date) =>
-    RangeCalendarDay(h, range, { date, unavailable: options.unavailable?.(date) }).children(
+  calendarMonths(h, range, options, (month, date) =>
+    RangeCalendarDay(h, month, { date, unavailable: options.unavailable?.(date) }).children(
       dayOfMonth(date),
     ),
   );

@@ -1,5 +1,5 @@
 // A page with a Calendar as `CalendarContent` draws it: a picked day, today, the days of other
-// months, bounds and closed days. The render and browser tests mount it.
+// months, bounds, closed days and several months. The render and browser tests mount it.
 
 import type { Size, Tone } from "@kutur-kit/effect-ui/looks";
 
@@ -45,6 +45,8 @@ export const Visit = Html.component({
     closed: Schema.optional(Schema.Boolean),
     size: Schema.optional(Schema.Literals(sizes)),
     tone: Schema.optional(Schema.Literals(tones)),
+    /** How many months it shows side by side. One when left out. */
+    months: Schema.optional(Schema.Number),
   }),
   model: Schema.Struct({ date: Schema.NullOr(Schema.DateTimeUtc), month: Schema.DateTimeUtc }),
   message: Message,
@@ -69,6 +71,7 @@ export const Visit = Html.component({
           min: date(h.props.min),
           max: date(h.props.max),
           disabled: h.props.disabled,
+          months: h.props.months,
           locale: "en-GB",
         },
         onEmit: {

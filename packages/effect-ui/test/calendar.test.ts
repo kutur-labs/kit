@@ -1,4 +1,4 @@
-// Calendar on the server, with no browser: the month `CalendarContent` draws, as the HTML an
+// Calendar on the server, with no browser: the months `CalendarContent` draws, as the HTML an
 // app's first paint has. A day's state is on its attributes, which @effect/ui-kit writes and its
 // look reads, so every day has the same classes.
 import { HtmlServer } from "@effect/ui/html";
@@ -28,15 +28,18 @@ describe("Calendar", () => {
     Effect.gen(function* () {
       const all = yield* page({ value: "2026-11-13" });
       const grid = withAttribute(all, "role", "grid");
-      const root = grid.ancestors[0];
+      const month = grid.ancestors[0];
+      const root = month?.ancestors[0];
       const heading = withText(all, "November 2026");
       const previous = day(all, "Previous month");
       const next = day(all, "Next month");
 
       expect(heading.tag).toBe("h2");
-      expect(heading.ancestors[0]).toBe(root);
-      expect(previous.ancestors[0]).toBe(root);
-      expect(next.ancestors[0]).toBe(root);
+      expect(heading.ancestors[0]).toBe(month);
+      expect(previous.ancestors[0]).toBe(month);
+      expect(next.ancestors[0]).toBe(month);
+      expect(has(month, calendar.month)).toBe(true);
+      expect(has(root, calendar.root)).toBe(true);
 
       const named = all.filter((element) => element.tag === "th");
       const cells = all.filter((element) => element.tag === "td");
@@ -53,7 +56,7 @@ describe("Calendar", () => {
       // November 2026 starts on a Sunday: six weeks from 26 October.
       expect(days(all)).toHaveLength(42);
 
-      for (const element of [root, heading, previous, next, grid, ...named, ...cells]) {
+      for (const element of [root, month, heading, previous, next, grid, ...named, ...cells]) {
         expect(element?.classes, element?.tag).not.toEqual([]);
       }
 
@@ -107,7 +110,7 @@ describe("Calendar", () => {
   it.effect("fills a picked day in the tone it is given, and the accent else", () =>
     Effect.gen(function* () {
       const root = (all: ReadonlyArray<Rendered>) =>
-        withAttribute(all, "role", "grid").ancestors[0];
+        withAttribute(all, "role", "grid").ancestors[1];
 
       const plain = root(yield* page({ value: "2026-11-13" }));
       const neutral = root(yield* page({ value: "2026-11-13", tone: "neutral" }));
@@ -116,5 +119,31 @@ describe("Calendar", () => {
       expect(has(neutral, tones.neutral)).toBe(true);
       expect(has(neutral, tones.accent)).toBe(false);
     }),
+  );
+
+  it.effect(
+    "draws each month it shows under its heading, between the arrows of the first and last",
+    () =>
+      Effect.gen(function* () {
+        const all = yield* page({ value: "2026-11-13", months: 2 });
+        const grids = all.filter((element) => element.attributes.get("role") === "grid");
+        const months = grids.map((grid) => grid.ancestors[0]);
+        const [november, december] = months;
+
+        expect(grids).toHaveLength(2);
+        expect(months[0]?.ancestors[0]).toBe(months[1]?.ancestors[0]);
+        expect(has(months[0]?.ancestors[0], calendar.root)).toBe(true);
+        expect(months.every((month) => has(month, calendar.month))).toBe(true);
+        expect(withText(all, "November 2026").ancestors[0]).toBe(november);
+        expect(withText(all, "December 2026").ancestors[0]).toBe(december);
+        expect(day(all, "Previous month").ancestors[0]).toBe(november);
+        expect(day(all, "Next month").ancestors[0]).toBe(december);
+        // December 1st in November's grid is a copy of the one December's grid shows: disabled.
+        const firsts = all.filter(
+          (element) => element.attributes.get("aria-label") === "Tuesday, 1 December 2026",
+        );
+
+        expect(firsts.map((element) => element.attributes.has("disabled"))).toEqual([true, false]);
+      }),
   );
 });

@@ -68,12 +68,12 @@ export const ok4 = ProgressIndicator(h, progress, { style: s.tint });
 // 3. A range day's corners are the band's, and a day's shadow is its focus ring.
 
 // @ts-expect-error -- the band rounds the range's ends alone
-export const e5 = RangeCalendarDay(h, range, { date }, { style: s.round });
+export const e5 = RangeCalendarDay(h, range.months[0], { date }, { style: s.round });
 
 // @ts-expect-error -- the shadow holds the ring
-export const e6 = CalendarDay(h, calendar, { date }, { style: s.glowing });
+export const e6 = CalendarDay(h, calendar.months[0], { date }, { style: s.glowing });
 
-export const ok6 = CalendarDay(h, calendar, { date }, { style: s.tint });
+export const ok6 = CalendarDay(h, calendar.months[0], { date }, { style: s.tint });
 
 // 4. The avatar clips its picture to the circle, and the positioner's place is written inline.
 
@@ -96,7 +96,7 @@ export const e11 = DatePickerContent(h, picker, {});
 
 export const ok11 = DatePickerContent(h, picker, { label: "Due" });
 
-// A range calendar and a date picker draw a calendar's month, from the parts they share.
+// A range calendar and a date picker draw a calendar's months, from the parts they share.
 export const ok12 = [
   CalendarContent(h, picker),
   RangeCalendarContent(h, range),

@@ -44,7 +44,7 @@ describe("DatePicker", () => {
       const grid = withAttribute(all, "role", "grid");
 
       expect(grid.ancestors).toContain(dialog);
-      expect(has(grid.ancestors[0], stylex.attrs(calendar.root))).toBe(true);
+      expect(has(grid.ancestors[1], stylex.attrs(calendar.root))).toBe(true);
 
       for (const element of [box, trigger, positioner, dialog]) {
         expect(element?.classes, element?.tag).not.toEqual([]);

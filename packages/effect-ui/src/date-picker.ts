@@ -133,16 +133,11 @@ export const DatePickerContent = <Msg>(
     | "popup"
     | "open"
     | "root"
-    | "heading"
     | "previous"
     | "next"
-    | "grid"
     | "weekday"
-    | "cell"
-    | "day"
-    | "weeks"
     | "weekdays"
-    | "title"
+    | "months"
   >,
   options: CalendarContentOptions & Readonly<{ label: string }>,
 ) => {

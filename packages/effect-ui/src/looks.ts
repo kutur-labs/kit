@@ -1210,19 +1210,32 @@ const pickable = ":hover:enabled:not([data-selected]):not([data-unavailable])";
  * @effect/ui-kit computes it per day and hands the view no value for it.
  */
 export const calendar = stylex.create({
-  // The arrows hold the corners and the month the middle, over the grid, wherever the view draws
-  // the four in the root. As wide as seven days, so it keeps its width from month to month.
+  // The months side by side and as wide as they are, under each other where the line has no room
+  // for the next. The gap between two is wider than a day's, so each grid reads as its own month.
   root: {
-    boxSizing: "border-box",
-    display: "grid",
-    gridTemplateColumns: "auto minmax(0, 1fr) auto",
-    alignItems: "center",
-    rowGap: space.x1,
-    inlineSize: `calc(7 * ${size.height})`,
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "start",
+    gap: space.x6,
+    inlineSize: "fit-content",
+    maxInlineSize: "100%",
     color: color.fg,
     fontFamily: font.sans,
     fontSize: box.font,
     lineHeight: box.line,
+  },
+  // A month: the arrows hold the corners of its first line and its name the middle, over the
+  // grid, wherever the view draws them in it. The corners keep an arrow's room and the line an
+  // arrow's height in a month without one, so every month's name and grid line up. As wide as
+  // seven days, so it keeps its width from month to month.
+  month: {
+    boxSizing: "border-box",
+    display: "grid",
+    gridTemplateColumns: `${size.height} minmax(0, 1fr) ${size.height}`,
+    gridTemplateRows: `${size.height} auto`,
+    alignItems: "center",
+    rowGap: space.x1,
+    inlineSize: `calc(7 * ${size.height})`,
   },
   // Usually an <h2>, whose margin and size the browser sets. One line, so the arrows stay put as
   // the month's name changes length.
