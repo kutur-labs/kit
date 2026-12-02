@@ -71,7 +71,7 @@ export const Editor = Html.component({
 
     return h.main.attrs(stylex.attrs(s.page)).children(
       NavigationMenu(h, {
-        props: { orientation },
+        props: { value: null, orientation },
         view: (navigation) =>
           NavigationMenuRoot(h, navigation)
             .attr("aria-label", "Pages")

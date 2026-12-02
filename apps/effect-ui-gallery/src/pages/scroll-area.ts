@@ -81,7 +81,7 @@ const s = stylex.create({
   },
 });
 
-const region = (name: string) => ({ role: "region", "aria-label": name });
+const region = (name: string) => ({ role: "region", "aria-label": name }) as const;
 
 /** ScrollArea's page. */
 export const ScrollAreaPage = Html.component({

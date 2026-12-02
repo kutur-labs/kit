@@ -21,7 +21,7 @@ const s = stylex.create({
 
 const Message = UiSchema.TaggedEnum({
   Picked: { names: Schema.Array(Schema.String) },
-  Rejected: { reason: Schema.Literals(["invalid-type", "too-many-files"]) },
+  Rejected: { reason: Schema.Literals(["invalid-type", "too-many-files", "file-too-large"]) },
 });
 
 export const Upload = Html.component({
@@ -29,7 +29,7 @@ export const Upload = Html.component({
   props: Schema.Struct({ disabled: Schema.optional(Schema.Boolean) }),
   model: Schema.Struct({
     names: Schema.Array(Schema.String),
-    rejected: Schema.NullOr(Schema.Literals(["invalid-type", "too-many-files"])),
+    rejected: Schema.NullOr(Schema.Literals(["invalid-type", "too-many-files", "file-too-large"])),
   }),
   message: Message,
 }).make({

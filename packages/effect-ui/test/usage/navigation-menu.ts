@@ -19,7 +19,7 @@ const pages = [
 
 export const Pages = <Msg>(h: Html.H<Msg>, current: string) =>
   NavigationMenu(h, {
-    props: {},
+    props: { value: null },
     view: (navigation) =>
       NavigationMenuRoot(h, navigation)
         .attr("aria-label", "Project")

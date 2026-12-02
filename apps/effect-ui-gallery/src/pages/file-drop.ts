@@ -16,11 +16,12 @@ const Zone = Schema.Literals(["scans", "cover"]);
 
 type Zone = typeof Zone.Type;
 
-const Reason = Schema.Literals(["too-many-files", "invalid-type"]);
+const Reason = Schema.Literals(["too-many-files", "invalid-type", "file-too-large"]);
 
 const reasons = {
   "too-many-files": "One file at a time.",
   "invalid-type": "That type is not taken here.",
+  "file-too-large": "That file is too large.",
 } satisfies Record<typeof Reason.Type, string>;
 
 const s = stylex.create({

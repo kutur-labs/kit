@@ -58,7 +58,7 @@ const links = <Msg>(
 ) =>
   NavigationMenu(h, {
     key: orientation,
-    props: { orientation },
+    props: { value: null, orientation },
     view: (navigation) =>
       NavigationMenuRoot(h, navigation, {
         style: orientation === "vertical" ? s.sidebar : undefined,
@@ -130,7 +130,7 @@ export const NavigationMenuPage = Html.component({
           h.p.attrs(stylex.attrs(s.brand)).children("Northwind"),
           NavigationMenu(h, {
             key: "site",
-            props: {},
+            props: { value: null },
             view: (navigation) =>
               NavigationMenuRoot(h, navigation, { style: s.grow })
                 .attr("aria-label", "Site")
