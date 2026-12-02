@@ -138,6 +138,7 @@ describe("Calendar", () => {
         expect(withText(all, "December 2026").ancestors[0]).toBe(december);
         expect(day(all, "Previous month").ancestors[0]).toBe(november);
         expect(day(all, "Next month").ancestors[0]).toBe(december);
+
         // December 1st in November's grid is a copy of the one December's grid shows: disabled.
         const firsts = all.filter(
           (element) => element.attributes.get("aria-label") === "Tuesday, 1 December 2026",

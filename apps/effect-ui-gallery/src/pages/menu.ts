@@ -271,11 +271,10 @@ export const MenuPage = Html.component({
             items: view.map((item) => ({
               ...item,
               checked:
-                item.value === "word-count"
-                  ? model.wordCount
-                  : item.value === "outline"
-                    ? model.outline
-                    : model.sort === item.value,
+                new Map([
+                  ["word-count", model.wordCount],
+                  ["outline", model.outline],
+                ]).get(item.value) ?? model.sort === item.value,
             })),
             align: "start",
             sideOffset: 6,

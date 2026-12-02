@@ -46,7 +46,7 @@ export const Visit = Html.component({
     size: Schema.optional(Schema.Literals(sizes)),
     tone: Schema.optional(Schema.Literals(tones)),
     /** How many months it shows side by side. One when left out. */
-    months: Schema.optional(Schema.Number),
+    months: Schema.optional(Schema.Int),
   }),
   model: Schema.Struct({ date: Schema.NullOr(Schema.DateTimeUtc), month: Schema.DateTimeUtc }),
   message: Message,
