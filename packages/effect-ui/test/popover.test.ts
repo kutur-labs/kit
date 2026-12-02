@@ -21,7 +21,7 @@ describe("Popover", () => {
     Effect.gen(function* () {
       const all = yield* page(false);
 
-      expect(all.some(({ tag }) => tag === "dialog")).toBe(false);
+      expect(all.some(({ attributes }) => attributes.has("data-dialog-portal"))).toBe(false);
       expect(withText(all, "Share…").attributes.get("aria-expanded")).toBe("false");
     }),
   );
@@ -34,7 +34,7 @@ describe("Popover", () => {
       const positioner = panel?.ancestors[0];
       const arrow = withAttribute(all, "aria-hidden", "true");
 
-      expect(positioner?.ancestors[0]?.tag).toBe("dialog");
+      expect(positioner?.ancestors[0]?.attributes.has("data-dialog-portal")).toBe(true);
       expect(panel?.classes).toEqual(expect.arrayContaining([...raised]));
       expect(panel?.classes).toEqual(
         expect.arrayContaining([...tokens(stylex.attrs(motion.away))]),

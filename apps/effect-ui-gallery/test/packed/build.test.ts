@@ -129,10 +129,10 @@ describe("the packed testing module, sent to the built app's page", () => {
     // The look loaded: the popup is the drawn panel, padded, not bare markup.
     expect(
       await page
-        .locator('dialog [id$="-popup"]')
+        .locator('[data-dialog-portal] [id$="-popup"]')
         .evaluate((popup) => getComputedStyle(popup).paddingTop),
     ).not.toBe("0px");
-    expect(await page.evaluate(testing.audit, { root: "dialog" })).toEqual([]);
+    expect(await page.evaluate(testing.audit, { root: "[data-dialog-portal]" })).toEqual([]);
   });
 
   it("inlineOverrides passes the drawn dialog and reports a class its style attribute shadows", async () => {
@@ -145,10 +145,10 @@ describe("the packed testing module, sent to the built app's page", () => {
 
     // The popup's own class sets its padding, which an inline declaration now beats.
     await page
-      .locator('dialog [id$="-popup"]')
+      .locator('[data-dialog-portal] [id$="-popup"]')
       .evaluate((popup) => popup.setAttribute("style", "padding-top: 1px"));
 
-    const findings = await page.evaluate(testing.inlineOverrides, { root: "dialog" });
+    const findings = await page.evaluate(testing.inlineOverrides, { root: "[data-dialog-portal]" });
 
     expect(findings.map(({ rule }) => rule)).toEqual(["inline"]);
     expect(findings[0]?.message).toMatch(/^takes padding-(?:top|block)/);

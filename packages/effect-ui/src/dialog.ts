@@ -137,7 +137,7 @@ export const DialogContent = <Msg>(
       closeLabel?: string | null | undefined;
     }> = {},
 ) => {
-  const portal = dialog.portal(h.dialog);
+  const portal = dialog.portal(h.div);
 
   if (portal === undefined) return undefined;
 

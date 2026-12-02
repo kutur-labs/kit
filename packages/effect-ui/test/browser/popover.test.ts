@@ -20,7 +20,8 @@ import {
 
 const title = page.getByRole("heading", { name: "Share the draft" });
 
-const panelOf = (root: Element) => root.querySelector<HTMLElement>("dialog [id$=-popup]");
+const panelOf = (root: Element) =>
+  root.querySelector<HTMLElement>("[data-dialog-portal] [id$=-popup]");
 
 type Side = "top" | "bottom" | "inline-start" | "inline-end";
 
@@ -43,7 +44,8 @@ const opened = (side?: Side) =>
     return { root, trigger, panel: panelOf(root) ?? root };
   });
 
-const closed = (root: Element) => eventually(() => root.querySelector("dialog"), null);
+const closed = (root: Element) =>
+  eventually(() => root.querySelector("[data-dialog-portal]"), null);
 
 it.live("opens under its trigger's start, a gap away, with focus inside", () =>
   Effect.gen(function* () {

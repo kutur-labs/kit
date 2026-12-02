@@ -112,7 +112,7 @@ export const AlertDialogContent = <Msg>(
   >,
   options: AlertDialogPopupOptions = {},
 ) => {
-  const portal = alertDialog.portal(h.dialog);
+  const portal = alertDialog.portal(h.div);
 
   if (portal === undefined) return undefined;
 

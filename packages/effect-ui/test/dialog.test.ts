@@ -23,7 +23,7 @@ describe("Dialog", () => {
     Effect.gen(function* () {
       const all = yield* page({ open: false });
 
-      expect(all.some(({ tag }) => tag === "dialog")).toBe(false);
+      expect(all.some(({ attributes }) => attributes.has("data-dialog-portal"))).toBe(false);
       expect(withText(all, "Delete project…").tag).toBe("button");
     }),
   );
@@ -38,7 +38,7 @@ describe("Dialog", () => {
 
       const [viewport, portal] = popup?.ancestors ?? [];
 
-      expect(portal?.tag).toBe("dialog");
+      expect(portal?.attributes.has("data-dialog-portal")).toBe(true);
       expect(backdrop.ancestors[0]).toBe(portal);
       expect(title.ancestors).toContain(popup);
       expect(withText(all, "Cancel").ancestors).toContain(popup);

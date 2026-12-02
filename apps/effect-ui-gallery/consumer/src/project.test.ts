@@ -8,7 +8,7 @@ import { Effect } from "effect";
 
 import { Project } from "./ui/project.ts";
 
-// By text: a role query leaves out what a <dialog> holds until the browser opens it, which no
+// By text: a role query leaves out what a dialog's portal holds until the browser shows it, which no
 // Scene does.
 const title = Locator.text("Delete the project?", { exact: true });
 

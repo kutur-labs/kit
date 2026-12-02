@@ -41,7 +41,7 @@ const listOf = async (page: Page, canvas: string, name: string) => {
 
 // The popup of the open dialog: the viewport's child. A Select drawn inside a dialog has a popup
 // of its own there, which `dialogPopup` would find too.
-const popupOf = (page: Page) => page.locator('dialog > div > [id$="-popup"]');
+const popupOf = (page: Page) => page.locator('[data-dialog-portal] > div > [id$="-popup"]');
 
 const dialogOf = (page: Page, canvas: string, name: string) =>
   openPopup(page.locator(canvas).getByRole("button", { name }), popupOf(page));
@@ -67,38 +67,38 @@ const opened: ReadonlyArray<Opened> = [
     path: "/",
     name: "the Invite dialog",
     open: (page) => dialogOf(page, "#members", "Invite"),
-    root: "dialog",
+    root: "[data-dialog-portal]",
   },
   {
     path: "/",
     name: "the Theme dialog",
     open: (page) => openPopup(page.getByRole("button", { name: "Theme" }), popupOf(page)),
-    root: "dialog",
+    root: "[data-dialog-portal]",
     isOfferedIn: isPhone,
   },
   {
     path: "/dialog",
     name: "the confirmation",
     open: (page) => dialogOf(page, "#demo", "Delete project…"),
-    root: "dialog",
+    root: "[data-dialog-portal]",
   },
   {
     path: "/dialog",
     name: "the large dialog",
     open: (page) => dialogOf(page, "#widths", "Large"),
-    root: "dialog",
+    root: "[data-dialog-portal]",
   },
   {
     path: "/dialog",
     name: "the dialog that scrolls",
     open: (page) => dialogOf(page, "#long", "Read the terms"),
-    root: "dialog",
+    root: "[data-dialog-portal]",
   },
   {
     path: "/dialog",
     name: "the sheet",
     open: (page) => dialogOf(page, "#anatomy", "Open the sheet"),
-    root: "dialog",
+    root: "[data-dialog-portal]",
   },
   {
     path: "/combobox",
@@ -168,7 +168,7 @@ const opened: ReadonlyArray<Opened> = [
     path: "/alert-dialog",
     name: "the question",
     open: (page) => dialogOf(page, "#demo", "Discard draft…"),
-    root: "dialog",
+    root: "[data-dialog-portal]",
   },
   {
     path: "/drawer",
@@ -176,9 +176,9 @@ const opened: ReadonlyArray<Opened> = [
     open: (page) =>
       openPopup(
         page.locator("#demo").getByRole("button", { name: "Tip the author" }),
-        page.locator("dialog [data-drawer-popup]"),
+        page.locator("[data-dialog-portal] [data-drawer-popup]"),
       ),
-    root: "dialog",
+    root: "[data-dialog-portal]",
   },
   {
     path: "/drawer",
@@ -186,9 +186,9 @@ const opened: ReadonlyArray<Opened> = [
     open: (page) =>
       openPopup(
         page.locator("#side").getByRole("button", { name: "Outline" }),
-        page.locator("dialog [data-drawer-popup]"),
+        page.locator("[data-dialog-portal] [data-drawer-popup]"),
       ),
-    root: "dialog",
+    root: "[data-dialog-portal]",
   },
   {
     path: "/popover",
@@ -196,9 +196,9 @@ const opened: ReadonlyArray<Opened> = [
     open: (page) =>
       openPopup(
         page.locator("#demo").getByRole("button", { name: "Share…" }),
-        page.locator('dialog [id$="-popup"]'),
+        page.locator('[data-dialog-portal] [id$="-popup"]'),
       ),
-    root: "dialog",
+    root: "[data-dialog-portal]",
   },
   {
     path: "/tooltip",

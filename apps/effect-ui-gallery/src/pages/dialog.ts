@@ -235,7 +235,7 @@ export const DialogPage = Html.component({
           view: (dialog) =>
             h.div.children(
               dialog.trigger(Button(h, { active: dialog.open })).children("Open the sheet"),
-              dialog.portal(h.dialog)?.children(
+              dialog.portal(h.div)?.children(
                 DialogBackdrop(h, dialog, { style: s.blur }),
                 DialogViewport(h, dialog, { style: s.bottom }).children(
                   DialogPopup(h, dialog, {

@@ -135,7 +135,7 @@ export const dialog = <M>(h: Html.H<M>) =>
     view: (dialog) =>
       h.div.children(
         dialog.trigger(h.button).children("Open"),
-        dialog.portal(h.dialog)?.children(
+        dialog.portal(h.div)?.children(
           dialog.backdrop(h.div),
           dialog.viewport(h.div).children(
             // Styles of the app's own do not make it the library's popup.
@@ -188,8 +188,8 @@ export const dialog = <M>(h: Html.H<M>, mine: Html.Element<M>) =>
       h.div.children(
         dialog.trigger(Button(h, { active: dialog.open })).children("Open"),
         dialog.close(Button(h).attr("aria-label", "Close")),
-        // The portal has no look: it is the <dialog> the layers are drawn in.
-        dialog.portal(h.dialog)?.children(
+        // The portal has no look: it is the <div> in the top layer the layers are drawn in.
+        dialog.portal(h.div)?.children(
           DialogBackdrop(h, dialog),
           DialogViewport(h, dialog).children(
             DialogPopup(h, dialog, { style: styles.a }).children(DialogTitle(h, dialog)),

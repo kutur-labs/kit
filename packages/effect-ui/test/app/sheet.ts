@@ -21,7 +21,7 @@ const s = stylex.create({
 
 /** Chain the sheet's children on it. `undefined` while the dialog is closed. */
 export const Sheet = <Msg>(h: Html.H<Msg>, dialog: DialogParts) =>
-  dialog.portal(h.dialog)?.children(
+  dialog.portal(h.div)?.children(
     DialogBackdrop(h, dialog, { style: s.blur }),
     DialogViewport(h, dialog, { style: s.bottom }).children(
       DialogPopup(h, dialog, {

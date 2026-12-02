@@ -48,11 +48,14 @@ it.live(
       expect(outside.getBoundingClientRect().height).toBe(heightOf("lg", root));
 
       yield* Effect.promise(() => page.elementLocator(inside).click());
-      yield* eventually(() => root.querySelector("dialog [id$=-popup]") !== null, true);
+      yield* eventually(
+        () => root.querySelector("[data-dialog-portal] [id$=-popup]") !== null,
+        true,
+      );
 
       // The popup is in the top layer and still inherits from where the view wrote it: a modal
       // surface takes 5/3 of the region's radius, and its fill is the brand's raised color.
-      const popup = root.querySelector("dialog [id$=-popup]") ?? root;
+      const popup = root.querySelector("[data-dialog-portal] [id$=-popup]") ?? root;
 
       // The page squares the popup's end corners on a narrow screen, where it sits at the edge.
       expect(Number.parseFloat(getComputedStyle(popup).borderStartStartRadius)).toBeCloseTo(

@@ -20,7 +20,8 @@ import {
 
 const question = page.getByRole("heading", { name: "Discard this draft?" });
 
-const popupOf = (root: Element) => root.querySelector<HTMLElement>("dialog [id$=-popup]");
+const popupOf = (root: Element) =>
+  root.querySelector<HTMLElement>("[data-dialog-portal] [id$=-popup]");
 
 const opened = Effect.gen(function* () {
   const root = yield* container();
@@ -36,7 +37,8 @@ const opened = Effect.gen(function* () {
   return { root, trigger };
 });
 
-const closed = (root: Element) => eventually(() => root.querySelector("dialog"), null);
+const closed = (root: Element) =>
+  eventually(() => root.querySelector("[data-dialog-portal]"), null);
 
 it.live(
   "opens as an alert dialog named by its title, focused on the answer that loses nothing",
@@ -46,7 +48,9 @@ it.live(
       const keep = page.getByRole("button", { name: "Keep editing" });
 
       yield* Effect.promise(() => expect.element(keep).toHaveFocus());
-      expect(root.querySelector("dialog")?.getAttribute("role")).toBe("alertdialog");
+      expect(root.querySelector("[data-dialog-portal] [id$=-popup]")?.getAttribute("role")).toBe(
+        "alertdialog",
+      );
       // Opened by a pointer, so no ring until the keyboard moves.
       expect(root.querySelector("[aria-label=Close]")).toBeNull();
     }),

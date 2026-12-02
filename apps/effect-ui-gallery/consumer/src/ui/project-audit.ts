@@ -36,10 +36,10 @@ it.live("the delete dialog, drawn by the installed components", () =>
     yield* Effect.promise(() => expect.element(title).toBeVisible());
 
     // The look has loaded, so the audit measures it and not bare markup: the popup is padded.
-    const popup = document.querySelector('dialog [id$="-popup"]') ?? document.body;
+    const popup = document.querySelector('[data-dialog-portal] [id$="-popup"]') ?? document.body;
 
     expect(getComputedStyle(popup).paddingTop).not.toBe("0px");
-    expect(yield* Effect.promise(() => audit({ root: "dialog" }))).toEqual([]);
+    expect(yield* Effect.promise(() => audit({ root: "[data-dialog-portal]" }))).toEqual([]);
     expect(inlineOverrides()).toEqual([]);
   }),
 );

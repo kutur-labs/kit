@@ -314,7 +314,7 @@ export const DrawerSheet = <Msg>(
       closeLabel?: string | null | undefined;
     }> = {},
 ) => {
-  const portal = drawer.portal(h.dialog);
+  const portal = drawer.portal(h.div);
 
   if (portal === undefined) return undefined;
 

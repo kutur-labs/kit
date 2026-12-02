@@ -94,7 +94,7 @@ export const PopoverContent = <Msg>(
   popover: Pick<PopoverParts, "portal" | "positioner" | "popup" | "transitionStatus" | "instant">,
   options: Styled = {},
 ) => {
-  const portal = popover.portal(h.dialog);
+  const portal = popover.portal(h.div);
 
   if (portal === undefined) return undefined;
 

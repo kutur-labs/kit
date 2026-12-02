@@ -292,6 +292,10 @@ export const unringed = Effect.gen(function* () {
         return [];
       }
 
+      // An element a press focused, as a dialog's first button when a click opened it, shows no
+      // ring, and focus() on it changes nothing: blur it, so that it takes focus from a script.
+      if (document.activeElement === element) element.blur();
+
       element.focus();
 
       // A disabled control and one behind a modal dialog take no focus.

@@ -24,7 +24,7 @@ export const styles = stylex.create({
     font: "inherit",
   },
   pressed: { backgroundColor: "Highlight", color: "HighlightText" },
-  // @effect/ui-kit resets the <dialog> to an empty box in the viewport's corner, so the layers
+  // @effect/ui-kit resets the portal to a box with no height along the viewport's top, so the layers
   // inside it position themselves.
   backdrop: {
     position: "fixed",
@@ -102,7 +102,7 @@ export const Project = Html.component({
               .trigger(h.button.attrs(stylex.attrs(styles.button, dialog.open && styles.pressed)))
               .children("Delete project"),
             dialog
-              .portal(h.dialog)
+              .portal(h.div)
               ?.children(
                 dialog.backdrop(
                   h.div.attrs(

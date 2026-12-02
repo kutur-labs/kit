@@ -17,7 +17,7 @@ describe("AlertDialog", () => {
     Effect.gen(function* () {
       const all = yield* page(false);
 
-      expect(all.some(({ tag }) => tag === "dialog")).toBe(false);
+      expect(all.some(({ attributes }) => attributes.has("data-dialog-portal"))).toBe(false);
       expect(withText(all, "Discard draft…").tag).toBe("button");
     }),
   );
@@ -31,8 +31,8 @@ describe("AlertDialog", () => {
       const [viewport, portal] = popup?.ancestors ?? [];
       const backdrop = withAttribute(all, "data-dialog-backdrop");
 
-      expect(portal?.tag).toBe("dialog");
-      expect(portal?.attributes.get("role")).toBe("alertdialog");
+      expect(portal?.attributes.has("data-dialog-portal")).toBe(true);
+      expect(popup?.attributes.get("role")).toBe("alertdialog");
       expect(backdrop.ancestors[0]).toBe(portal);
       expect(popup?.classes).toEqual(
         expect.arrayContaining([...tokens(stylex.attrs(modal.popup, modalWidths.sm))]),

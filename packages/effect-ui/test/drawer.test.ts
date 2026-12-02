@@ -17,7 +17,7 @@ describe("Drawer", () => {
       const all = yield* page(null);
       const main = all.find(({ tag }) => tag === "main");
 
-      expect(all.some(({ tag }) => tag === "dialog")).toBe(false);
+      expect(all.some(({ attributes }) => attributes.has("data-dialog-portal"))).toBe(false);
       expect(main?.ancestors[0]?.classes).not.toEqual([]);
     }),
   );
@@ -35,7 +35,7 @@ describe("Drawer", () => {
         const bottom = sheetOf(down, "Filters");
         const side = sheetOf(right, "Outline");
 
-        expect(bottom?.ancestors[1]?.tag).toBe("dialog");
+        expect(bottom?.ancestors[1]?.attributes.has("data-dialog-portal")).toBe(true);
         expect(bottom?.classes).not.toEqual([]);
         expect(side?.classes).not.toEqual(bottom?.classes);
         // The grip is the sheet's first child; the side sheet has a close button instead.

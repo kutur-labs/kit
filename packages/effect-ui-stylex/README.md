@@ -82,7 +82,7 @@ export const styles = stylex.create({
     font: "inherit",
   },
   pressed: { backgroundColor: "Highlight", color: "HighlightText" },
-  // @effect/ui-kit resets the <dialog> to an empty box in the viewport's corner, so the layers
+  // @effect/ui-kit resets the portal to a box with no height along the viewport's top, so the layers
   // inside it position themselves.
   backdrop: {
     position: "fixed",
@@ -160,7 +160,7 @@ export const Project = Html.component({
               .trigger(h.button.attrs(stylex.attrs(styles.button, dialog.open && styles.pressed)))
               .children("Delete project"),
             dialog
-              .portal(h.dialog)
+              .portal(h.div)
               ?.children(
                 dialog.backdrop(
                   h.div.attrs(
@@ -278,7 +278,7 @@ const popupClasses = Effect.acquireRelease(
     const seen: Array<string> = [];
 
     const observer = new MutationObserver(() => {
-      const popup = document.querySelector("dialog h2")?.parentElement;
+      const popup = document.querySelector("[data-dialog-portal] h2")?.parentElement;
 
       if (popup != null && seen.at(-1) !== popup.className) seen.push(popup.className);
     });
@@ -295,7 +295,7 @@ it.live("the delete dialog", () =>
     const { seen } = yield* popupClasses;
     yield* BrowserHost.mountEffect(Project, {}, yield* container);
 
-    // The <dialog> itself is an empty box: @effect/ui-kit draws the popup over it.
+    // The portal itself is an empty box: @effect/ui-kit draws the popup over it.
     const title = page.getByRole("heading", { name: "Delete the project?" });
     // Found before the dialog opens, which hides the page behind it from role queries.
     const trigger = page.getByRole("button", { name: "Delete project" }).element();
@@ -305,7 +305,9 @@ it.live("the delete dialog", () =>
 
     // The look the app ships has loaded, so audit measures it rather than bare markup, and it
     // waits for the dialog's transition to end.
-    expect(yield* Effect.promise(() => audit({ root: "dialog", level: "AA" }))).toEqual([]);
+    expect(
+      yield* Effect.promise(() => audit({ root: "[data-dialog-portal]", level: "AA" })),
+    ).toEqual([]);
     // No class sets a property that @effect/ui-kit declares inline on the same element.
     expect(inlineOverrides()).toEqual([]);
     expect(trigger.getAttribute("class")).toBe(stylex.attrs(styles.button, styles.pressed).class);

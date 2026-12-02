@@ -69,14 +69,18 @@ it.live("adopts an open Dialog as the server drew it, and its buttons then answe
 
     // The dialog the server drew is the one the browser opened, and the popup leaves its first
     // frame.
-    yield* eventually(() => root.querySelector("dialog")?.matches(":popover-open, [open]"), true);
     yield* eventually(
-      () => getComputedStyle(root.querySelector("dialog [id$=-popup]") ?? root).opacity,
+      () => root.querySelector("[data-dialog-portal]")?.matches(":popover-open, [open]"),
+      true,
+    );
+    yield* eventually(
+      () =>
+        getComputedStyle(root.querySelector("[data-dialog-portal] [id$=-popup]") ?? root).opacity,
       "1",
     );
 
     yield* Effect.promise(() => page.getByRole("button", { name: "Delete", exact: true }).click());
-    yield* eventually(() => root.querySelector("dialog"), null);
+    yield* eventually(() => root.querySelector("[data-dialog-portal]"), null);
     expect(root.querySelector("output")?.textContent).toBe("Deleted.");
   }),
 );
@@ -336,7 +340,7 @@ it.live("adopts an open Popover as the server drew it, and its buttons then answ
     expect(changes()).toEqual({ discarded: [], created: [] });
 
     yield* Effect.promise(() => page.getByRole("button", { name: "Copy link" }).click());
-    yield* eventually(() => root.querySelector("dialog"), null);
+    yield* eventually(() => root.querySelector("[data-dialog-portal]"), null);
     expect(root.querySelector("output")?.textContent).toBe("Copied 1");
   }),
 );
@@ -353,7 +357,7 @@ it.live("adopts an open Drawer as the server drew it, around its content", () =>
     expect(changes()).toEqual({ discarded: [], created: [] });
 
     yield* Effect.promise(() => page.getByRole("button", { name: "Apply" }).click());
-    yield* eventually(() => root.querySelector("dialog"), null);
+    yield* eventually(() => root.querySelector("[data-dialog-portal]"), null);
     expect(root.querySelector("output")?.textContent).toBe("Applied 1");
   }),
 );

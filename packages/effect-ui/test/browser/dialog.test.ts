@@ -23,7 +23,8 @@ import {
 
 const title = page.getByRole("heading", { name: "Delete the project?" });
 
-const popupOf = (root: Element) => root.querySelector<HTMLElement>("dialog [id$=-popup]");
+const popupOf = (root: Element) =>
+  root.querySelector<HTMLElement>("[data-dialog-portal] [id$=-popup]");
 
 const backdropOf = (root: Element) => root.querySelector("[data-dialog-backdrop]");
 

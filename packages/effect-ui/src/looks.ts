@@ -865,7 +865,7 @@ const cornerInset = `calc(${space.x6} + (${font.lineXl} - ${size.height}) / 2)`;
  * `surface.raised` and `surface.modal` before `modal.popup`.
  */
 export const modal = stylex.create({
-  // @effect/ui-kit resets the <dialog> to an empty box in the viewport's corner, so the layers
+  // @effect/ui-kit resets the portal to a box with no height along the viewport's top, so the layers
   // inside it position themselves. Centres the popup, with room around it on a small screen.
   viewport: {
     position: "fixed",

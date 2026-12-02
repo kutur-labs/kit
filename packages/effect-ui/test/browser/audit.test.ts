@@ -174,16 +174,16 @@ audited("a Dialog passes the audit, closed and open", () =>
     yield* passes();
 
     yield* Effect.promise(() => page.elementLocator(trigger).click());
-    yield* shown(() => root.querySelector("dialog h2")?.parentElement?.parentElement);
+    yield* shown(() => root.querySelector("[data-dialog-portal] h2")?.parentElement?.parentElement);
     // The popup is drawn as the library's raised surface, not as a bare <div>.
     expect(
-      getComputedStyle(root.querySelector("dialog [id$=-popup]") ?? root).boxShadow !== "none" ||
-        media.forcedColors,
+      getComputedStyle(root.querySelector("[data-dialog-portal] [id$=-popup]") ?? root)
+        .boxShadow !== "none" || media.forcedColors,
     ).toBe(true);
-    yield* passes("dialog");
+    yield* passes("[data-dialog-portal]");
 
     yield* Effect.promise(() => page.getByRole("button", { name: "Cancel" }).click());
-    yield* eventually(() => root.querySelector("dialog"), null);
+    yield* eventually(() => root.querySelector("[data-dialog-portal]"), null);
   }),
 );
 
@@ -206,8 +206,8 @@ audited("a page with themed regions, a Select and a Dialog passes the audit", ()
     yield* eventually(() => root.querySelector("[popover]")?.matches(":popover-open"), false);
 
     yield* Effect.promise(() => page.elementLocator(remove).click());
-    yield* shown(() => root.querySelector("dialog [id$=-popup]"));
-    yield* passes("dialog");
+    yield* shown(() => root.querySelector("[data-dialog-portal] [id$=-popup]"));
+    yield* passes("[data-dialog-portal]");
   }),
 );
 
@@ -542,10 +542,10 @@ audited("an AlertDialog passes the audit, closed and open", () =>
     yield* BrowserHost.mountEffect(Discard, { open: false }, root);
     yield* passes();
     yield* Effect.promise(() => page.getByRole("button", { name: "Discard draft…" }).click());
-    yield* shown(() => root.querySelector("dialog [id$=-popup]"));
-    yield* passes("dialog");
+    yield* shown(() => root.querySelector("[data-dialog-portal] [id$=-popup]"));
+    yield* passes("[data-dialog-portal]");
     yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
-    yield* eventually(() => root.querySelector("dialog"), null);
+    yield* eventually(() => root.querySelector("[data-dialog-portal]"), null);
   }),
 );
 
@@ -563,9 +563,9 @@ for (const edge of ["down", "right"] as const) {
         () => getComputedStyle(root.querySelector("[data-drawer-popup]") ?? root).translate,
         "0px",
       );
-      yield* passes("dialog");
+      yield* passes("[data-dialog-portal]");
       yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
-      yield* eventually(() => root.querySelector("dialog"), null);
+      yield* eventually(() => root.querySelector("[data-dialog-portal]"), null);
     }),
   );
 }
@@ -577,10 +577,10 @@ audited("a Popover passes the audit, closed and open", () =>
     yield* BrowserHost.mountEffect(Share, { open: false }, root);
     yield* passes();
     yield* Effect.promise(() => page.getByRole("button", { name: "Share…" }).click());
-    yield* shown(() => root.querySelector("dialog [id$=-popup]"));
+    yield* shown(() => root.querySelector("[data-dialog-portal] [id$=-popup]"));
     yield* passes();
     yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
-    yield* eventually(() => root.querySelector("dialog"), null);
+    yield* eventually(() => root.querySelector("[data-dialog-portal]"), null);
   }),
 );
 

@@ -559,7 +559,7 @@ export const App = Html.component({
                       }),
                     )
                     .children(Sliders(h), "Theme"),
-                  dialog.portal(h.dialog)?.children(
+                  dialog.portal(h.div)?.children(
                     DialogBackdrop(h, dialog),
                     DialogViewport(h, dialog, { style: s.sheetViewport }).children(
                       DialogPopup(h, dialog, {

@@ -9,7 +9,8 @@ import { page, userEvent } from "vitest/browser";
 import { Filters } from "../app/filters.ts";
 import { colorOf, container, eventually, fillOf, media, settle, transitions } from "./page.ts";
 
-const sheetOf = (root: Element) => root.querySelector<HTMLElement>("dialog [data-drawer-popup]");
+const sheetOf = (root: Element) =>
+  root.querySelector<HTMLElement>("[data-dialog-portal] [data-drawer-popup]");
 
 const opened = (edge: "down" | "right") =>
   Effect.gen(function* () {
@@ -34,7 +35,8 @@ const opened = (edge: "down" | "right") =>
     return { root, trigger, sheet: sheetOf(root) ?? root };
   });
 
-const closed = (root: Element) => eventually(() => root.querySelector("dialog"), null);
+const closed = (root: Element) =>
+  eventually(() => root.querySelector("[data-dialog-portal]"), null);
 
 it.live("opens as a sheet across the bottom of the window, with a grip and focus inside", () =>
   Effect.gen(function* () {
@@ -100,7 +102,7 @@ it.live(
 
       yield* Effect.promise(() => page.getByRole("heading", { name: "Filters" }).click());
       yield* settle;
-      expect(first.root.querySelector("dialog")).not.toBeNull();
+      expect(first.root.querySelector("[data-dialog-portal]")).not.toBeNull();
 
       yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
       yield* closed(first.root);
