@@ -14,7 +14,7 @@ import {
 } from "@kutur-kit/effect-ui-stylex/testing";
 import { hairline } from "@kutur-kit/effect-ui/testing";
 import { chromium, type Browser, type ConsoleMessage, type Locator, type Page } from "playwright";
-import { afterAll, beforeAll, inject } from "vitest";
+import { afterAll, beforeAll, inject, onTestFinished } from "vitest";
 
 /** One of the audit's variations, by name. */
 export const variationNamed = (name: (typeof variations)[number]["name"]): Variation => {
@@ -70,7 +70,8 @@ export type OpenOptions = Readonly<{
 /**
  * Connects this test file to the browser that global-setup.ts starts. `open` loads a path in a
  * fresh context built from a variation, with no state shared with another test, records motion
- * from the start for `findings`, and resolves once the app has hydrated.
+ * from the start for `findings`, and resolves once the app has hydrated. The context closes when
+ * the test that opened it finishes, passed or failed.
  */
 export const useGallery = () => {
   let browser: Browser | undefined;
@@ -91,6 +92,9 @@ export const useGallery = () => {
     if (browser === undefined) throw new Error("Call open inside a test, after beforeAll ran.");
 
     const context = await browser.newContext(contextOptions);
+    // A context left open keeps its renderer process until the connection closes after the file:
+    // pages.test.ts opens hundreds, more than a CI runner's memory holds.
+    onTestFinished(() => context.close());
     const page = await context.newPage();
     const errors: Array<string> = [];
     page.on("console", (message) => {

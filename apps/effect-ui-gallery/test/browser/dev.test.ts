@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium, request, type APIRequestContext, type Browser } from "playwright";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished } from "vitest";
 
 import { startVite, type DevServer } from "../run.ts";
 import { hydration, isHydrated, isProblem, paths, recordHydration } from "./gallery.ts";
@@ -64,6 +64,7 @@ describe("vite dev", () => {
   it("paints a page styled before its scripts run", async () => {
     const { browser, url } = started();
     const page = await browser.newPage();
+    onTestFinished(() => page.close());
 
     // Every module, Vite's client included; the two stylesheets are no scripts.
     await page.route(
@@ -93,6 +94,7 @@ describe("vite dev", () => {
   it("hydrates the page as it rendered it and logs no error", async () => {
     const { browser, url } = started();
     const page = await browser.newPage();
+    onTestFinished(() => page.close());
     const errors: Array<string> = [];
     page.on("console", (message) => {
       if (isProblem(message)) errors.push(message.text());
