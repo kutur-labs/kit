@@ -57,7 +57,7 @@ catalogs:
     alchemy: 2.0.0-beta.87
     "@alchemy.run/cloudflare": 2.0.0-beta.87
     drizzle-orm: 1.0.0-rc.5
-    effect: 4.1.4
+    effect: 4.2.0
     # Every Effect UI snapshot is version 0.0.0; `overrides` above names the commit.
     "@effect/ui": 0.0.0
     "@effect/ui-kit": 0.0.0
@@ -95,11 +95,11 @@ catalogs:
     skills: 1.9.0
     "@types/node": 26.6.6
   testing:
-    "@effect/platform-node": 4.1.4
-    "@effect/sql-pg": 4.1.4
+    "@effect/platform-node": 4.2.0
+    "@effect/sql-pg": 4.2.0
     "@testcontainers/postgresql": 12.2.1
     testcontainers: 12.2.1
-    "@effect/vitest": 4.1.4
+    "@effect/vitest": 4.2.0
     "@yielded/auth": 0.1.0-beta.47
     "@yielded/auth-persistence-drizzle": 0.1.0-beta.47
     "@stryker-mutator/core": 10.1.1
@@ -158,6 +158,11 @@ minimumReleaseAgeExclude:
   - "@tailwindcss/oxide@4.3.5"
   - "@tailwindcss/vite@4.3.5"
   - tailwindcss@4.3.5
+  - "@effect/platform-node-shared@4.2.0"
+  - "@effect/platform-node@4.2.0"
+  - "@effect/sql-pg@4.2.0"
+  - "@effect/vitest@4.2.0"
+  - effect@4.2.0
 
 # Fixes a race in this workspace only; apps that install @kutur-kit/effect-ui keep it until Effect UI
 # fixes it. A mount's `changes` stream drops the args published between its check for unread args
