@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { chromium, type Browser } from "playwright";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished } from "vitest";
 
 import { startVite, succeed, type DevServer } from "../run.ts";
 
@@ -30,6 +30,7 @@ afterAll(async () => {
 const errorsOn = async (server: DevServer) => {
   if (browser === undefined) throw new Error("The browser did not start.");
   const page = await browser.newPage();
+  onTestFinished(() => page.close());
   const errors: Array<string> = [];
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
