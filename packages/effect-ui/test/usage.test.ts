@@ -48,6 +48,7 @@ import { Account } from "./usage/separator.ts";
 import { Volume } from "./usage/slider.ts";
 import { Notifications } from "./usage/switch.ts";
 import { Sections } from "./usage/tabs.ts";
+import { Opening } from "./usage/time-field.ts";
 import { Notices } from "./usage/toast.ts";
 import { Alignment } from "./usage/toggle-group.ts";
 import { Bold } from "./usage/toggle.ts";
@@ -207,6 +208,7 @@ const cases: ReadonlyArray<Case> = [
   { name: "slider", draw: (h) => Volume(h, 40, done), shows: "40%" },
   { name: "switch", draw: (h) => Notifications(h, true, done), shows: "Notifications" },
   { name: "tabs", draw: (h) => Sections(h, "logs", done), shows: "No errors in the last hour." },
+  { name: "time-field", draw: (h) => Opening(h, null, done), shows: "Opens at" },
   { name: "toast", draw: (h) => Notices(h, h.p.children("The page")), shows: "The page" },
   { name: "toggle", draw: (h) => Bold(h, true, done), shows: "Bold" },
   { name: "toggle-group", draw: (h) => Alignment(h, ["left"], done), shows: "Centre" },

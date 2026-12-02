@@ -56,6 +56,7 @@ import { SeparatorPage } from "./pages/separator.ts";
 import { SliderPage } from "./pages/slider.ts";
 import { SwitchPage } from "./pages/switch.ts";
 import { TabsPage } from "./pages/tabs.ts";
+import { TimeFieldPage } from "./pages/time-field.ts";
 import { ToastPage } from "./pages/toast.ts";
 import { ToggleGroupPage } from "./pages/toggle-group.ts";
 import { TogglePage } from "./pages/toggle.ts";
@@ -630,6 +631,7 @@ export const App = Html.component({
               Match.when("calendar", () => CalendarPage(h, {})),
               Match.when("date-field", () => DateFieldPage(h, {})),
               Match.when("date-picker", () => DatePickerPage(h, {})),
+              Match.when("time-field", () => TimeFieldPage(h, {})),
               Match.when("meter", () => MeterPage(h, {})),
               Match.when("progress", () => ProgressPage(h, {})),
               Match.when("range-calendar", () => RangeCalendarPage(h, {})),

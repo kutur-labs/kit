@@ -142,6 +142,7 @@ export const drawnParts: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["Slider", ["control", "indicator", "root", "thumb", "track", "value"]],
   ["Switch", ["root", "thumb"]],
   ["Tabs", ["indicator", "list", "panel", "root", "tab"]],
+  ["TimeField", ["input"]],
   ["ToastProvider", ["action", "close", "content", "description", "root", "title", "viewport"]],
   ["ToggleGroup", ["item", "root"]],
   ["Toolbar", ["button", "group", "input", "link", "root", "separator"]],

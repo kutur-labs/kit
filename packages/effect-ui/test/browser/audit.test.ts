@@ -23,6 +23,7 @@ import { Faq } from "../app/faq.ts";
 import { Filters } from "../app/filters.ts";
 import { Logs } from "../app/logs.ts";
 import { Measures } from "../app/measures.ts";
+import { Meeting } from "../app/meeting.ts";
 import { Notices } from "../app/notices.ts";
 import { People } from "../app/people.ts";
 import { Preferences } from "../app/preferences.ts";
@@ -280,6 +281,26 @@ for (const props of [
 
       // The looks have loaded: a bare input has a border.
       const input = page.getByRole("textbox", { name: "Return" }).element();
+
+      expect(getComputedStyle(input).borderTopWidth).toBe("0px");
+      yield* passes();
+    }),
+  );
+}
+
+for (const props of [
+  { start: "14:30", clock: true },
+  { start: null, invalid: true, size: "lg" },
+  { start: "09:05", locale: "en-US", disabled: true },
+] as const) {
+  audited(`a TimeField passes the audit: ${JSON.stringify(props)}`, () =>
+    Effect.gen(function* () {
+      const root = yield* container();
+
+      yield* BrowserHost.mountEffect(Meeting, props, root);
+
+      // The looks have loaded: a bare input has a border.
+      const input = page.getByRole("textbox", { name: "Starts at" }).element();
 
       expect(getComputedStyle(input).borderTopWidth).toBe("0px");
       yield* passes();

@@ -152,6 +152,11 @@ export const families = [
         summary: "A date typed into a field, read in the order of the reader's locale.",
       },
       {
+        page: "time-field",
+        title: "TimeField",
+        summary: "A time of day typed into a field, in the reader's 12 or 24 hours.",
+      },
+      {
         page: "date-picker",
         title: "DatePicker",
         summary: "A date typed, or picked from a calendar the field's end cap opens.",

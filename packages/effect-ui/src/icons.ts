@@ -72,3 +72,7 @@ export const CalendarIcon = <Msg>(h: Draws<Msg>) =>
     "M10.75 1.75v3",
     "M2.5 7h11",
   );
+
+// A clock face with its hands at four: a time field's.
+export const ClockIcon = <Msg>(h: Draws<Msg>) =>
+  Icon(h, "M13.75 8a5.75 5.75 0 1 1-11.5 0 5.75 5.75 0 0 1 11.5 0Z", "M8 4.75V8l2 1.25");

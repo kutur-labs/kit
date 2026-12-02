@@ -62,6 +62,7 @@ const pages = [
   { path: "/calendar", title: "Calendar", heading: "Calendar" },
   { path: "/date-field", title: "DateField", heading: "DateField" },
   { path: "/date-picker", title: "DatePicker", heading: "DatePicker" },
+  { path: "/time-field", title: "TimeField", heading: "TimeField" },
   { path: "/meter", title: "Meter", heading: "Meter" },
   { path: "/progress", title: "Progress", heading: "Progress" },
   { path: "/range-calendar", title: "RangeCalendar", heading: "RangeCalendar" },

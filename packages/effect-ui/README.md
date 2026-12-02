@@ -2,7 +2,7 @@
 
 [@effect/ui-kit](https://github.com/Effect-TS/ui)'s components, drawn with [StyleX](https://stylexjs.com). A drawn component is an ordinary Effect UI view function: it creates the element, applies @effect/ui-kit's part to it and sets its class with one `stylex.attrs` call. Every pressable control takes the same `variant`, `tone` and `size`, and a `style` of yours that is applied last. The tokens are StyleX variables that an app themes with `stylex.createTheme`, for the page or for one region. Colors follow `color-scheme`. A medium control is 32px tall under a mouse and at least 44px under a finger, and the smallest pointer target is 24px.
 
-The package draws the 42 components of @effect/ui-kit, and `ContextMenu` with `Menu`'s functions. The [documentation](https://kit.kuturlabs.com/docs/effect-ui) has an example of each.
+The package draws 43 components of @effect/ui-kit, and `ContextMenu` with `Menu`'s functions. The [documentation](https://kit.kuturlabs.com/docs/effect-ui) has an example of each.
 
 ## Requirements
 
@@ -190,6 +190,7 @@ export const Rename = <Msg>(
 | `@kutur-kit/effect-ui/calendar`       | `CalendarContent`, `CalendarRoot`, `CalendarHeading`, `CalendarPrevious`, `CalendarNext`, `CalendarGrid`, `CalendarWeekday`, `CalendarCell`, `CalendarDay`             |
 | `@kutur-kit/effect-ui/range-calendar` | `RangeCalendarContent`, `RangeCalendarDay`; the other parts take Calendar's functions                                                                                  |
 | `@kutur-kit/effect-ui/date-field`     | `DateFieldInput`, drawn as `Input`                                                                                                                                     |
+| `@kutur-kit/effect-ui/time-field`     | `TimeFieldInput`, drawn as `Input`                                                                                                                                     |
 | `@kutur-kit/effect-ui/date-picker`    | `DatePickerInput`, `DatePickerTrigger` for its end cap, `DatePickerContent`, `DatePickerPositioner`, `DatePickerPopup`; the calendar's parts take Calendar's functions |
 
 **Overlays**

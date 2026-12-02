@@ -55,6 +55,7 @@
     "./switch": "./src/switch.ts",
     "./tabs": "./src/tabs.ts",
     "./testing": "./src/testing.ts",
+    "./time-field": "./src/time-field.ts",
     "./toast": "./src/toast.ts",
     "./toggle": "./src/toggle.ts",
     "./toggle-group": "./src/toggle-group.ts",
@@ -224,6 +225,10 @@
       "./testing": {
         "types": "./dist/testing.d.ts",
         "default": "./dist/testing.js"
+      },
+      "./time-field": {
+        "types": "./dist/time-field.d.ts",
+        "default": "./dist/time-field.js"
       },
       "./toast": {
         "types": "./dist/toast.d.ts",

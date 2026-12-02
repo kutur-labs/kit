@@ -17,6 +17,7 @@ import { EditorBar } from "../app/editor-bar.ts";
 import { Editor } from "../app/editor.ts";
 import { Faq, gifts, questions } from "../app/faq.ts";
 import { Filters } from "../app/filters.ts";
+import { Meeting } from "../app/meeting.ts";
 import { Notices } from "../app/notices.ts";
 import { People } from "../app/people.ts";
 import { Preferences } from "../app/preferences.ts";
@@ -256,6 +257,30 @@ it.live(
       yield* eventually(() => root.querySelector("[popover]")?.matches(":popover-open"), false);
       yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
     }),
+);
+
+// `TimeFieldInput` draws the input's box through `forward`, around the wrapper @effect/ui-kit
+// draws with the form's hidden input.
+it.live("adopts a TimeField as the server drew it, which then commits a typed time", () =>
+  Effect.gen(function* () {
+    const root = yield* container();
+    const props = { start: "14:30", clock: true };
+    const { html, state } = yield* HtmlServer.renderToHtml(Meeting, props);
+
+    expect(html).toContain('value="14:30"');
+
+    const changes = sentTo(root, html);
+    const instance = yield* HtmlHydrate.hydrateEffect(Meeting, props, root, state);
+
+    yield* instance.adopted;
+    expect(changes()).toEqual({ discarded: [], created: [] });
+
+    const input = page.getByRole("textbox", { name: "Starts at" });
+
+    yield* Effect.promise(() => input.fill("16:45"));
+    yield* Effect.promise(() => userEvent.keyboard("{Enter}"));
+    yield* eventually(() => root.querySelector("output")?.textContent, "16:45");
+  }),
 );
 
 // The disclosure triggers put their chevron after the caller's label through `forward`.

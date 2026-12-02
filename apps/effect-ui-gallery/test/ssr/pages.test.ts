@@ -38,6 +38,7 @@ const rendered = [
   { path: "/calendar", heading: "Calendar", page: "CalendarPage" },
   { path: "/date-field", heading: "DateField", page: "DateFieldPage" },
   { path: "/date-picker", heading: "DatePicker", page: "DatePickerPage" },
+  { path: "/time-field", heading: "TimeField", page: "TimeFieldPage" },
   { path: "/meter", heading: "Meter", page: "MeterPage" },
   { path: "/progress", heading: "Progress", page: "ProgressPage" },
   { path: "/range-calendar", heading: "RangeCalendar", page: "RangeCalendarPage" },
