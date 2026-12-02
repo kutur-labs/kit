@@ -113,11 +113,20 @@ it.live("opens a panel over its height and fades it in, and closes it faster", (
     // An item's panel is a Collapsible's, whose height the accordion's own property names.
     yield* eventually(() => panel?.style.getPropertyValue("--collapsible-panel-height"), "auto");
     expect(drain()(panel)).toEqual(entered);
+    expect(getComputedStyle(panel ?? root).transitionProperty).toBe("height, opacity");
     expect(panel?.getBoundingClientRect().height).toBeGreaterThan(20);
 
     yield* Effect.promise(() => page.elementLocator(trigger(returns.title)).click());
     yield* eventually(() => panelOf(root, returns.answer), undefined);
-    expect(drain()(panel)).toEqual(left);
+
+    // The fade always runs. The height's runs unless @effect/ui-kit's two messages of a close,
+    // the measured height and then the closed style two frames later, reach one render: a busy
+    // machine then takes the height from `auto` to nothing, which no transition covers. So the
+    // height's is held to its duration where it ran, and to being declared.
+    const ran = drain()(panel);
+
+    expect(ran).toContain(left.at(-1));
+    expect(left).toEqual(expect.arrayContaining(ran));
   }),
 );
 

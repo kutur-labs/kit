@@ -247,11 +247,20 @@ it.live("shows the commands its filter matches, says when none does, and empties
     const input = page.getByRole("searchbox", { name: "Filter commands" });
 
     yield* Effect.promise(() => expect.element(input).toBeVisible());
-    // Measured once the popup has grown in: it scales up as it shows, and the input with it.
-    yield* eventually(
-      () => input.element().closest("[popover]")?.getAnimations({ subtree: true }).length,
-      0,
-    );
+    // Measured once the popup has grown in: it scales up as it shows, and the input with it. It
+    // holds its first frame's scale until @effect/ui-kit removes the attribute, with no
+    // animation running yet, so both are waited for. Reading the animations flushes the styles,
+    // so the transition the attribute's removal starts is counted.
+    yield* eventually(() => {
+      const layer = input.element().closest("[popover]");
+
+      return (
+        layer !== null &&
+        !layer.matches("[data-starting-style]") &&
+        layer.querySelector("[data-starting-style]") === null &&
+        layer.getAnimations({ subtree: true }).length === 0
+      );
+    }, true);
 
     const before = input.element().getBoundingClientRect();
 
