@@ -9,12 +9,12 @@ The package draws the 42 components of @effect/ui-kit, and `ContextMenu` with `M
 - `@kutur-kit/effect-ui-stylex`, a peer you install beside this package: it holds the Vite preset, the reset stylesheet, the types of the `style` option and the browser audit.
 - StyleX 0.19 and Vite.
 - A browser with `light-dark()`, `round()` and the `lh` unit, which browsers released since mid-2024 have. `corner-shape` is an enhancement: a browser without it draws circles.
-- Effect UI, which is not on npm. This release is tested with commit `87a704bef41b40de8fa7bced97cae5d69c4233a0` of `@effect/ui` and `@effect/ui-kit`. A part of @effect/ui-kit that another commit renames or reshapes fails the typecheck where this package uses it, so install both from that commit:
+- Effect UI, which is not on npm. This release is tested with commit `9a74c8278e18ceea2ef0aa153d1b78fb69a8694a` of `@effect/ui` and `@effect/ui-kit`. A part of @effect/ui-kit that another commit renames or reshapes fails the typecheck where this package uses it, so install both from that commit:
 
 ```sh
 pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/effect-ui-stylex@alpha '@stylexjs/stylex@~0.19.1' effect \
-  https://pkg.pr.new/Effect-TS/ui/@effect/ui@87a704bef41b40de8fa7bced97cae5d69c4233a0 \
-  https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@87a704bef41b40de8fa7bced97cae5d69c4233a0
+  https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a \
+  https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a
 pnpm add -D '@stylexjs/unplugin@~0.19.1' 'unplugin@^2.3.11' vite
 ```
 

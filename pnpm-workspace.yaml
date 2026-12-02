@@ -37,8 +37,8 @@ peerDependencyRules:
 # the same one: @effect/ui-kit is built against the @effect/ui of its own commit, and pnpm installs
 # a mismatched pair without complaint.
 overrides:
-  "@effect/ui": https://pkg.pr.new/Effect-TS/ui/@effect/ui@87a704bef41b40de8fa7bced97cae5d69c4233a0
-  "@effect/ui-kit": https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@87a704bef41b40de8fa7bced97cae5d69c4233a0
+  "@effect/ui": https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a
+  "@effect/ui-kit": https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a
 
 # Catalog usage is documented in AGENTS.md.
 catalogs:
@@ -116,8 +116,8 @@ catalogs:
     "@alchemy.run/cloudflare": 2.0.0-beta.87
     drizzle-orm: 1.0.0-rc.5
     # @kutur-kit/access, audit and assets share this range with the Effect UI packages, so it stays
-    # below the ^4.1.4 that @effect/ui and @effect/ui-kit ask for. Their own peer ranges hold an
-    # install that has them to it.
+    # below the ^4.1.4 and ^4.1.6 that @effect/ui and @effect/ui-kit ask for. Their own peer ranges
+    # hold an install that has them to it.
     effect: ^4.1.2
     # The range every Effect UI snapshot satisfies, and the one @effect/ui-kit declares for
     # @effect/ui. It cannot name the tested commit: the packages' READMEs do.
@@ -163,11 +163,3 @@ minimumReleaseAgeExclude:
   - "@effect/sql-pg@4.2.0"
   - "@effect/vitest@4.2.0"
   - effect@4.2.0
-
-# Fixes a race in this workspace only; apps that install @kutur-kit/effect-ui keep it until Effect UI
-# fixes it. A mount's `changes` stream drops the args published between its check for unread args
-# and its wait for the next ones, when the fiber yields in between: a menu picked with the keyboard
-# right after its highlight moved stays mounted and closing. Every snapshot is version 0.0.0, so
-# the patch applies to whichever commit `overrides` names; drop it once that commit has the fix.
-patchedDependencies:
-  "@effect/ui@0.0.0": patches/@effect__ui@0.0.0.patch
