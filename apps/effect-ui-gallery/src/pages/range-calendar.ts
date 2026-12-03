@@ -3,9 +3,9 @@
 
 import type { DateTime } from "effect";
 
-import { text } from "@kutur-kit/effect-ui/looks";
-import { RangeCalendar, RangeCalendarContent } from "@kutur-kit/effect-ui/range-calendar";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { text } from "@kutur-kit/effect-ui-stylex/looks";
+import { RangeCalendar, RangeCalendarContent } from "@kutur-kit/effect-ui-stylex/range-calendar";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -89,7 +89,7 @@ export const RangeCalendarPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/range-calendar",
+        eyebrow: "@kutur-kit/effect-ui-stylex/range-calendar",
         title: "RangeCalendar",
         lead: "effect/ui/kit's RangeCalendar, drawn as Calendar is, with a band from the range's first day to its last.",
       }),

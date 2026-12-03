@@ -1,10 +1,10 @@
 // The Tabs page: the segmented look with its sliding indicator, the line look, a vertical list
 // beside its panels, and tabs with icons beside a button of the same size.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Icon } from "@kutur-kit/effect-ui/icons";
-import { Input } from "@kutur-kit/effect-ui/input";
-import { corner, surface, text } from "@kutur-kit/effect-ui/looks";
+import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Icon } from "@kutur-kit/effect-ui-stylex/icons";
+import { Input } from "@kutur-kit/effect-ui-stylex/input";
+import { corner, surface, text } from "@kutur-kit/effect-ui-stylex/looks";
 import {
   Tabs,
   TabsIndicator,
@@ -13,8 +13,8 @@ import {
   TabsRoot,
   TabsTab,
   type TabsVariant,
-} from "@kutur-kit/effect-ui/tabs";
-import { font, space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/tabs";
+import { font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -145,7 +145,7 @@ export const TabsPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/tabs",
+        eyebrow: "@kutur-kit/effect-ui-stylex/tabs",
         title: "Tabs",
         lead: "The elements of effect/ui/kit's Tabs, drawn in two looks: a segmented well as tall as a button, and quiet labels over a hairline. The indicator slides from tab to tab once the browser has measured them; until then the active tab marks itself.",
       }),

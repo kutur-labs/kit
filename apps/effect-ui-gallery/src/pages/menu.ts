@@ -1,9 +1,9 @@
 // The Menu page: a list of actions with icons, shortcuts, a group, a submenu and a destructive
 // action; checkbox and radio items; a filter; and a context menu.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
-import { field, focus, text } from "@kutur-kit/effect-ui/looks";
+import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Icon, type Draws } from "@kutur-kit/effect-ui-stylex/icons";
+import { field, focus, text } from "@kutur-kit/effect-ui-stylex/looks";
 import {
   ContextMenu,
   Menu,
@@ -23,8 +23,8 @@ import {
   MenuSeparator,
   MenuShortcut,
   MenuSubmenuTrigger,
-} from "@kutur-kit/effect-ui/menu";
-import { color, space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/menu";
+import { color, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -172,7 +172,7 @@ export const MenuPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/menu",
+        eyebrow: "@kutur-kit/effect-ui-stylex/menu",
         title: "Menu",
         lead: "A raised list of actions beside its trigger. Its items are a Select's: the same height, highlight and marks, so a menu and a select read as one family. ContextMenu hands its view the same parts.",
       }),

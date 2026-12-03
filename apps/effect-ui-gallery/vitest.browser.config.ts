@@ -18,7 +18,7 @@ export default defineConfig({
       },
       {
         // Chromium runs the tests itself, for a real DOM: Effect UI's `ssr` renders and hydrates
-        // the app's source, which effectUiStylex() compiles as it does for the packages' tests.
+        // the app's source, which effectUiStylex() compiles as it does for the package's tests.
         plugins: [effectUiStylex()],
         test: {
           name: "ssr",

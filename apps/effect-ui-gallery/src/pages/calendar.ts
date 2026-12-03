@@ -3,9 +3,9 @@
 
 import type { DateTime } from "effect";
 
-import { Calendar, CalendarContent } from "@kutur-kit/effect-ui/calendar";
-import { sizes, text } from "@kutur-kit/effect-ui/looks";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { Calendar, CalendarContent } from "@kutur-kit/effect-ui-stylex/calendar";
+import { sizes, text } from "@kutur-kit/effect-ui-stylex/looks";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -90,7 +90,7 @@ export const CalendarPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/calendar",
+        eyebrow: "@kutur-kit/effect-ui-stylex/calendar",
         title: "Calendar",
         lead: "effect/ui/kit's Calendar, drawn: the month between two arrows over a grid of days, each as tall as a control of the size around it.",
       }),

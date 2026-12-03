@@ -34,9 +34,9 @@ axe-core checks the rest: names, roles, ARIA and text contrast.
 
 ## Audit a page
 
-<!-- demo: packages/effect-ui/test/browser/welcome.test.ts -->
+<!-- demo: packages/effect-ui-stylex/test/browser/welcome.test.ts -->
 
-Pass `hairline` from `@kutur-kit/effect-ui/testing`. It names the package's fields, which the `edge` rule then asks for a fill at rest and not for a 3:1 edge.
+Pass `hairline`, which the same module exports. It names the package's fields, which the `edge` rule then asks for a fill at rest and not for a 3:1 edge.
 
 Audit each state a page has: open a dialog or a list, then call `audit` with `root` set to it. A modal surface covers the page behind it, so the audit keeps to the root.
 

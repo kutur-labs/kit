@@ -3,9 +3,9 @@ import { effectUiStylex } from "@kutur-kit/effect-ui-stylex/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
-// The READMEs' Vitest browser mode: effectUiStylex() alone, and each of the audit's variations as
-// a Chromium instance, running @kutur-kit/effect-ui-stylex's README audit of an app's own dialog
-// and one of the dialog @kutur-kit/effect-ui draws.
+// The README's Vitest browser mode: effectUiStylex() alone, and each of the audit's variations as
+// a Chromium instance, running the README's audit of an app's own dialog and one of the dialog
+// the package draws.
 export default defineConfig({
   plugins: [effectUiStylex()],
   test: {

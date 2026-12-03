@@ -13,9 +13,9 @@ import {
   AutocompleteList,
   AutocompleteStatus,
   AutocompleteTrigger,
-} from "@kutur-kit/effect-ui/autocomplete";
-import { field as fieldLook, frame } from "@kutur-kit/effect-ui/looks";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/autocomplete";
+import { field as fieldLook, frame } from "@kutur-kit/effect-ui-stylex/looks";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -131,7 +131,7 @@ export const AutocompletePage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/autocomplete",
+        eyebrow: "@kutur-kit/effect-ui-stylex/autocomplete",
         title: "Autocomplete",
         lead: "The elements of effect/ui/kit's Autocomplete, drawn as Combobox's are: the text stays free, and the list only suggests ways to finish it. An icon of yours sits in the start cap, and the text starts a gap behind it.",
       }),

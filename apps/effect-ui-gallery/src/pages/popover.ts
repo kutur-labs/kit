@@ -1,9 +1,9 @@
 // The Popover page: a panel of its own beside its trigger, with an arrow, on each side, and one
 // that opens on hover.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Input } from "@kutur-kit/effect-ui/input";
-import { sizes } from "@kutur-kit/effect-ui/looks";
+import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Input } from "@kutur-kit/effect-ui-stylex/input";
+import { sizes } from "@kutur-kit/effect-ui-stylex/looks";
 import {
   Popover,
   PopoverArrow,
@@ -11,8 +11,8 @@ import {
   PopoverDescription,
   PopoverTitle,
   type PopoverParts,
-} from "@kutur-kit/effect-ui/popover";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/popover";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -69,7 +69,7 @@ export const PopoverPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/popover",
+        eyebrow: "@kutur-kit/effect-ui-stylex/popover",
         title: "Popover",
         lead: "A raised panel beside its trigger, for content the user asks for and can act on. It has the surface, the corner and the motion of every popup of the library.",
       }),

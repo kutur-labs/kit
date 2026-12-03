@@ -429,7 +429,7 @@ describe.each(schemes)("the gallery in the $colorScheme scheme", (scheme) => {
       .click();
     await page.getByRole("heading", { name: "Button", level: 1 }).waitFor();
 
-    expect(await page.title()).toBe("Button · @kutur-kit/effect-ui");
+    expect(await page.title()).toBe("Button · @kutur-kit/effect-ui-stylex");
     expect(await computed(page.locator("#demo button").first(), "border-radius")).toBe("0px");
     // The mark is still on the document, so the Router followed the link in place.
     expect(await page.locator("html").getAttribute("data-kept")).toBe("");

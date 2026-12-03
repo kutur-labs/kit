@@ -3,6 +3,7 @@
   "tasks": {
     "test": {
       "dependsOn": ["^build", "build"],
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/oxlint.config.ts"],
       "outputs": []
     }
   }

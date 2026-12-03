@@ -1,9 +1,7 @@
 import type { ESTree } from "@oxlint/plugins";
 
 import { type Imports, resolve } from "../rules/imports.ts";
-
-/** The package whose modules export the drawn components, such as `@kutur-kit/effect-ui/dialog`. */
-export const library = "@kutur-kit/effect-ui";
+import { library } from "./modules.ts";
 
 /**
  * For each component a module of the library exports from effect/ui/kit, the parts its `view`
@@ -165,7 +163,7 @@ export const drawnFunction = (component: string, part: string) =>
 
 /**
  * The export of the library `node` names, with its module: `Button` and
- * `@kutur-kit/effect-ui/button` for the callee of `Button(h)`.
+ * `@kutur-kit/effect-ui-stylex/button` for the callee of `Button(h)`.
  */
 export const libraryExportOf = (node: ESTree.Node, imports: Imports) => {
   const resolved = resolve(node, imports);

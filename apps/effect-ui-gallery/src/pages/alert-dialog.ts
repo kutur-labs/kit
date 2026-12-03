@@ -8,9 +8,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@kutur-kit/effect-ui/alert-dialog";
-import { Button } from "@kutur-kit/effect-ui/button";
-import { text } from "@kutur-kit/effect-ui/looks";
+} from "@kutur-kit/effect-ui-stylex/alert-dialog";
+import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { text } from "@kutur-kit/effect-ui-stylex/looks";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -60,7 +60,7 @@ export const AlertDialogPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/alert-dialog",
+        eyebrow: "@kutur-kit/effect-ui-stylex/alert-dialog",
         title: "AlertDialog",
         lead: "A question that interrupts, and stays until it is answered: a press outside leaves it open. It is a Dialog with a role and two props fixed, drawn with the Dialog's looks.",
       }),

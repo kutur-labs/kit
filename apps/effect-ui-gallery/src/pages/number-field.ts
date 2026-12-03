@@ -1,7 +1,7 @@
 // The NumberField page: a number between a minus and a plus in the field's caps, a drag across
 // the label, a format and a step, its sizes, and its states.
 
-import type { Size } from "@kutur-kit/effect-ui/looks";
+import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
 
 import {
   Field,
@@ -9,7 +9,7 @@ import {
   FieldError,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui/field";
+} from "@kutur-kit/effect-ui-stylex/field";
 import {
   NumberField,
   NumberFieldDecrement,
@@ -19,8 +19,8 @@ import {
   NumberFieldRoot,
   NumberFieldScrubArea,
   NumberFieldScrubAreaCursor,
-} from "@kutur-kit/effect-ui/number-field";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/number-field";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -170,7 +170,7 @@ export const NumberFieldPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/number-field",
+        eyebrow: "@kutur-kit/effect-ui-stylex/number-field",
         title: "NumberField",
         lead: "The elements of effect/ui/kit's NumberField, drawn: a field for a number with a minus in its start cap and a plus in its end cap, stepped with the buttons, the arrow keys or a drag across its label.",
       }),

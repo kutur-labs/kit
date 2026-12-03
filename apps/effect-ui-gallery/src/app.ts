@@ -1,8 +1,8 @@
-// The gallery: @kutur-kit/effect-ui on pages of its own, in a shell drawn with that package. It
-// holds the route, and the theme its picker chooses, which it writes on <html> as
+// The gallery: @kutur-kit/effect-ui-stylex on pages of its own, in a shell drawn with that
+// package. It holds the route, and the theme its picker chooses, which it writes on <html> as
 // `stylex.createTheme` classes.
 
-import { Button, buttonStyles } from "@kutur-kit/effect-ui/button";
+import { Button, buttonStyles } from "@kutur-kit/effect-ui-stylex/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -10,9 +10,9 @@ import {
   DialogPopup,
   DialogTitle,
   DialogViewport,
-} from "@kutur-kit/effect-ui/dialog";
-import { corner, focus, sizes } from "@kutur-kit/effect-ui/looks";
-import { color, font, radius, space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/dialog";
+import { corner, focus, sizes } from "@kutur-kit/effect-ui-stylex/looks";
+import { color, font, radius, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Match, Schema } from "effect";
 import { Head, Router, UiSchema, type View } from "effect/ui";
@@ -516,7 +516,9 @@ export const App = Html.component({
     const shown = shownOf(model.route);
 
     return [
-      Head.title(`${shown === undefined ? "Not found" : titleOf(shown)} · @kutur-kit/effect-ui`),
+      Head.title(
+        `${shown === undefined ? "Not found" : titleOf(shown)} · @kutur-kit/effect-ui-stylex`,
+      ),
       HtmlHead.lang("en"),
       HtmlHead.htmlClass(htmlClass(model.theme)),
       HtmlHead.bodyClass(bodyClass),
@@ -538,7 +540,7 @@ export const App = Html.component({
               h.span
                 .attrs({ "aria-hidden": "true", ...stylex.attrs(corner.item, s.mark) })
                 .children(h.span.attrs(stylex.attrs(s.notch))),
-              "effect-ui",
+              "effect-ui-stylex",
               h.span.attrs(stylex.attrs(s.version)).children("alpha"),
             ),
           h.div.attrs(stylex.attrs(s.end)).children(

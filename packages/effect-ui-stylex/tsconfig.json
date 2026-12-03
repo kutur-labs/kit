@@ -8,8 +8,9 @@
         "name": "@effect/language-service",
         "diagnostics": true,
         "includeSuggestionsInTsc": false,
-        // Every export of effect/ui is `@stability unstable`. The README's examples draw
-        // effect/ui/kit's Dialog; src imports none of it.
+        // Every export of effect/ui is `@stability unstable`, and the components draw
+        // effect/ui/kit. A release that changes a part fails the typecheck on the line that uses
+        // it.
         "allowedUnstableApis": ["@effect/vitest", "effect/ui"],
         "overrides": [
           {

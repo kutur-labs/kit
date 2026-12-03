@@ -2,9 +2,9 @@
 // laid out as an app's settings page would be: every variant, tone and size of Button, a form
 // with Selects, a Dialog and a region with themes of its own.
 
-import type { Size, Tone, Variant } from "@kutur-kit/effect-ui/looks";
+import type { Size, Tone, Variant } from "@kutur-kit/effect-ui-stylex/looks";
 
-import { Button, buttonStyles } from "@kutur-kit/effect-ui/button";
+import { Button, buttonStyles } from "@kutur-kit/effect-ui-stylex/button";
 import {
   Dialog,
   DialogContent,
@@ -12,16 +12,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@kutur-kit/effect-ui/dialog";
+} from "@kutur-kit/effect-ui-stylex/dialog";
 import {
   Field,
   FieldDescription,
   FieldInput,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { Input, InputClear } from "@kutur-kit/effect-ui/input";
-import { corner, field, focus, surface } from "@kutur-kit/effect-ui/looks";
+} from "@kutur-kit/effect-ui-stylex/field";
+import { Input, InputClear } from "@kutur-kit/effect-ui-stylex/input";
+import { corner, field, focus, surface } from "@kutur-kit/effect-ui-stylex/looks";
 import {
   Select,
   SelectContent,
@@ -30,8 +30,15 @@ import {
   SelectItem,
   SelectLabel,
   SelectTrigger,
-} from "@kutur-kit/effect-ui/select";
-import { color, font, layers, radius, shadow, space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/select";
+import {
+  color,
+  font,
+  layers,
+  radius,
+  shadow,
+  space,
+} from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
@@ -390,7 +397,7 @@ export const OverviewPage = Html.component({
     return stack(h).children(
       h.div.attrs(stylex.attrs(s.hero)).children(
         pageHeader(h, {
-          eyebrow: "@kutur-kit/effect-ui",
+          eyebrow: "@kutur-kit/effect-ui-stylex",
           title: "Effect UI's components, drawn with StyleX",
           lead: "Typed view functions over effect/ui/kit: one variant, tone and size for every control, state as values, and tokens an app themes with createTheme.",
         }),

@@ -95,7 +95,9 @@ describe("the gallery", () => {
           yield* app.expect(heading(page.heading)).toExist();
           yield* app.expect(current).toHaveCount(1);
           yield* app.expect(current).toHaveText(page.title);
-          expect(app.root.head().title, page.path).toBe(`${page.title} · @kutur-kit/effect-ui`);
+          expect(app.root.head().title, page.path).toBe(
+            `${page.title} · @kutur-kit/effect-ui-stylex`,
+          );
         }
       }),
     );
@@ -108,7 +110,7 @@ describe("the gallery", () => {
           yield* navigate(url);
           yield* app.expect(heading("Not found")).toExist();
           yield* app.expect(current).toBeAbsent();
-          expect(app.root.head().title, url).toBe("Not found · @kutur-kit/effect-ui");
+          expect(app.root.head().title, url).toBe("Not found · @kutur-kit/effect-ui-stylex");
         }
       }),
     );

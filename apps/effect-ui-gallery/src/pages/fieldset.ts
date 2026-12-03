@@ -7,9 +7,9 @@ import {
   FieldLabel,
   FieldRoot,
   type FieldParts,
-} from "@kutur-kit/effect-ui/field";
-import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/effect-ui/fieldset";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/field";
+import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/effect-ui-stylex/fieldset";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -63,7 +63,7 @@ export const FieldsetPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/fieldset",
+        eyebrow: "@kutur-kit/effect-ui-stylex/fieldset",
         title: "Fieldset",
         lead: "The elements of effect/ui/kit's Fieldset, drawn: fields grouped under a legend, with no frame. The legend stands on the labels' edge, at their size, set off by its weight, and the fields stand further apart than a field's own parts.",
       }),

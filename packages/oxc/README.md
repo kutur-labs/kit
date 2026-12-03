@@ -1,6 +1,6 @@
 # @kutur-kit/oxc
 
-Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/effect-ui` rules.
+Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/effect-ui-stylex` rules.
 
 | Export              | Required tools                      |
 | ------------------- | ----------------------------------- |
@@ -60,17 +60,19 @@ A library whose generic API needs an assertion keeps `/base`, with `/anti-slop` 
 
 `/base` reports a `switch` over a union that misses a member, and a `default` on one that names them all: the `default` would hide a member added later.
 
-### @kutur-kit/effect-ui
+### @kutur-kit/effect-ui-stylex
 
-`/effect-ui-stylex` checks what the types of `@kutur-kit/effect-ui` and `@kutur-kit/effect-ui-stylex` cannot see:
+`/effect-ui-stylex` checks what the types of `@kutur-kit/effect-ui-stylex` cannot see:
 
-| Rule                                 | Reports                                                                                                                                                                                                                         |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kit/effect-ui-class`                | `.class(...)`, `.attr("class", ...)` or `.attrs(stylex.attrs(...))` chained on a drawn element, or set on the element a drawn function is given: either replaces a class. On any element, a second call that sets its class.    |
-| `kit/effect-ui-raw-part`             | In the `view` of a component of `@kutur-kit/effect-ui`, a part applied to a bare element where the library has a drawn function, as `dialog.popup(h.div)`, and a `trigger` or `close` on a bare element in place of a `Button`. |
-| `kit/effect-ui-state-key`            | A StyleX key on a data attribute that effect/ui/kit does not write, one with conditions under it, and two on one property that one element can match.                                                                           |
-| `kit/effect-ui-stylex-condition-key` | A bare attribute key; a media query that never matches; `:focus-visible` or `:has(:focus-visible)` next to a key that outranks it.                                                                                              |
-| `kit/effect-ui-stylex-hover-gate`    | A `:hover` style outside `@media (hover: hover)`, which touch browsers keep after a tap.                                                                                                                                        |
+| Rule                                 | Reports                                                                                                                                                                                                                                |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kit/effect-ui-class`                | `.class(...)`, `.attr("class", ...)` or `.attrs(stylex.attrs(...))` chained on a drawn element, or set on the element a drawn function is given: either replaces a class. On any element, a second call that sets its class.           |
+| `kit/effect-ui-raw-part`             | In the `view` of a component of `@kutur-kit/effect-ui-stylex`, a part applied to a bare element where the library has a drawn function, as `dialog.popup(h.div)`, and a `trigger` or `close` on a bare element in place of a `Button`. |
+| `kit/effect-ui-state-key`            | A StyleX key on a data attribute that effect/ui/kit does not write, one with conditions under it, and two on one property that one element can match.                                                                                  |
+| `kit/effect-ui-stylex-condition-key` | A bare attribute key; a media query that never matches; `:focus-visible` or `:has(:focus-visible)` next to a key that outranks it.                                                                                                     |
+| `kit/effect-ui-stylex-hover-gate`    | A `:hover` style outside `@media (hover: hover)`, which touch browsers keep after a tap.                                                                                                                                               |
+| `kit/effect-ui-internal-import`      | An import of a module under an `internal` directory of effect/ui, such as `effect/ui/kit/internal/focus`, or of a file of the effect package, such as `effect/dist/ui/kit/Dialog.js`.                                                  |
+| `kit/effect-ui-stylex-subpath`       | An import of a file under the `src` or `dist` of `@kutur-kit/effect-ui-stylex`, through the package or by a path into it. The message names the module to import where the package exports the file.                                   |
 
 It also turns on StyleX's ESLint rules. Each message names the fix. Add `@stylexjs/eslint-plugin` to your `devDependencies` beside Oxlint, then extend the preset in `oxlint.config.ts`:
 
@@ -100,6 +102,8 @@ The rules recognise the drawn functions and StyleX by their imports, named, alia
 
 They read the direct form, `dialog.popup(h.div)` and `Button(h).class(...)`, and miss what reaches the same element another way: a function of your own that wraps a drawn one, a parts object that is destructured or passed to a function, a part kept in a variable or read with a computed key, as `dialog["popup"]`, and a class on a builder kept in a variable.
 
+The three import rules, `kit/effect-ui-internal-import`, `kit/effect-ui-stylex-subpath` and `kit/effect-ui-stylex-layers` below, read a module named with a literal in an import, a re-export, `import()`, `require`, `import.meta.glob`, `import.meta.resolve`, `new URL("…", import.meta.url)` and Vitest's `vi.importActual` and `vi.mock`. They miss a specifier computed at run time.
+
 `kit/effect-ui-state-key` is for the few states effect/ui/kit hands the view no value for. Every other state is a value: `stylex.attrs(styles.base, dialog.open && styles.open)`.
 
 A library of drawn elements of your own turns on one more rule, which the preset leaves off. `kit/effect-ui-look-level` reports a look that sets one side or one physical axis, such as `paddingInlineEnd` or `overflowY`: StyleX applies it over a caller's `paddingInline` whatever the order. Write the look at the level above, or exclude that level from the function's `style` option and disable the rule for the line, with the reason:
@@ -110,6 +114,17 @@ export default defineConfig({
   overrides: [{ files: ["src/components/**"], rules: { "kit/effect-ui-look-level": "error" } }],
 });
 ```
+
+The plugin has one more rule, for the source of `@kutur-kit/effect-ui-stylex` itself. `kit/effect-ui-stylex-layers` reads a file's layer from its path under `src` and reports an import the layers do not allow:
+
+| Layer     | Files              | Imports of the package's own                                                                                                             |
+| --------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Mechanism | `src/mechanism/**` | The mechanism.                                                                                                                           |
+| Design    | `src/design/*`     | The design, and `style.ts` and `compiled.ts` of the mechanism.                                                                           |
+| Component | `src/components/*` | `looks.ts`, `tokens.stylex.ts` and `icons.ts` of the design, `style.ts` of the mechanism, and named imports of the components beside it. |
+| Testing   | `src/testing.ts`   | The mechanism.                                                                                                                           |
+
+It also reports a file of `src` in none of these, a file of `src/components` that the package does not export, and an import by path that leaves `src`. Type-only imports count. The rule takes a file's place from the last `src` in its path, so turn it on for that directory alone.
 
 ### Suppression comments
 

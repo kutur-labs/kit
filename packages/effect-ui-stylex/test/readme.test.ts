@@ -1,6 +1,7 @@
 // The README's examples are files that `typecheck` compiles and the tests run: each code block
 // under a `<!-- demo: path -->` comment holds its file, as the formatter leaves both. Its install
-// command names the ranges the peers declare, and its table every module the package exports.
+// command names the ranges the peers declare, its requirements the release of effect the workspace
+// pins, which is the one the tests run against, and its tables every module the package exports.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -17,11 +18,19 @@ const demos = [...readme.matchAll(/^<!-- demo: (\S+) -->\n\n```ts\n([\s\S]*?)^``
 
 const workspace = readFileSync(path.join(root, "pnpm-workspace.yaml"), "utf8");
 
-// A range of the workspace's `peers` catalog, which the packages' peerDependencies read.
-const peerRange = (name: string) =>
-  new RegExp(String.raw`^ {4}"?${name}"?: (\S+)$`, "m").exec(
-    workspace.slice(workspace.indexOf("\n  peers:\n")),
-  )?.[1];
+// An entry of one of the workspace's catalogs: `runtime` holds the versions the workspace installs,
+// `peers` the ranges the package's peerDependencies read.
+const catalogEntry = (catalog: "runtime" | "peers", name: string) => {
+  // A range with a space in it is quoted.
+  const [, quoted, plain] =
+    new RegExp(String.raw`^ {4}"?${name}"?: (?:"([^"]+)"|(\S+))$`, "m").exec(
+      workspace.slice(workspace.indexOf(`\n  ${catalog}:\n`)),
+    ) ?? [];
+
+  return quoted ?? plain;
+};
+
+const peerRange = (name: string) => catalogEntry("peers", name);
 
 // What StyleX's plugin asks of an app that installs it, which strict peers hold the app to. The
 // plugin exports no ./package.json, so this reads the one beside its entry.
@@ -40,7 +49,16 @@ describe("README", () => {
   it("has its examples", () => {
     expect(demos.map(({ file }) => file)).toEqual([
       "packages/effect-ui-stylex/test/guide/vite.config.ts",
+      "packages/effect-ui-stylex/test/app/theme.ts",
+      "packages/effect-ui-stylex/test/guide/page.ts",
+      "packages/effect-ui-stylex/test/guide/welcome.ts",
+      "packages/effect-ui-stylex/test/usage/dialog.ts",
+      "packages/effect-ui-stylex/test/guide/tone.ts",
+      "packages/effect-ui-stylex/test/usage/input.ts",
+      "packages/effect-ui-stylex/test/usage/checkbox.ts",
+      "packages/effect-ui-stylex/test/guide/restyle.ts",
       "packages/effect-ui-stylex/test/app/dialog.ts",
+      "packages/effect-ui-stylex/test/guide/region.ts",
       "packages/effect-ui-stylex/test/guide/vitest.browser.config.ts",
       "packages/effect-ui-stylex/test/app/dialog-audit.ts",
       "packages/effect-ui-stylex/test/guide/playwright.ts",
@@ -54,6 +72,23 @@ describe("README", () => {
 
   it.each(demos)("shows $file as it is", ({ file, code }) => {
     expect(code).toBe(readFileSync(path.join(root, file), "utf8"));
+  });
+
+  // Effect UI is part of effect, so the release of effect is the release of Effect UI.
+  it("names the release of effect the workspace tests with", () => {
+    expect(/tested with effect (\d+\.\d+\.\d+)\./.exec(readme)?.[1]).toBe(
+      catalogEntry("runtime", "effect"),
+    );
+  });
+
+  it("requires the oldest release of effect the peer range takes", () => {
+    const [, oldest = "", major = ""] =
+      /Effect (\d+\.\d+\.\d+) or a later (\d+)\.x release/.exec(readme) ?? [];
+
+    expect({ range: `^${oldest}`, major }).toEqual({
+      range: peerRange("effect"),
+      major: oldest.split(".")[0],
+    });
   });
 
   // pnpm installs the latest release of a package named without a range, which strict peers
@@ -71,6 +106,7 @@ describe("README", () => {
       "@stylexjs/unplugin": peerRange("@stylexjs/unplugin"),
       effect: peerRange("effect"),
       unplugin: unpluginPeers.unplugin,
+      vite: peerRange("vite"),
     });
   });
 
@@ -83,7 +119,7 @@ describe("README", () => {
 
     expect(
       Array.from(
-        readme.matchAll(/^\| `(\/[\w.]+)` +\|/gm),
+        readme.matchAll(/^\| `(\/[\w.-]+)` +\|/gm),
         ([, module = ""]) => `.${module}`,
       ).sort(),
     ).toEqual(Object.keys(exports).sort());

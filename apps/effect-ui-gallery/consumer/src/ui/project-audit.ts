@@ -1,4 +1,4 @@
-// The components README's dialog, mounted in Chromium and audited: the installed components draw
+// The README's drawn dialog, mounted in Chromium and audited: the installed components draw
 // effect/ui/kit's Dialog with the app's own builders, styled by the CSS their modules insert.
 
 import { it } from "@effect/vitest";

@@ -2,7 +2,7 @@
 // compiler, held on fixtures so that a StyleX release that changes one of them fails here and
 // not in an app. It uses the Babel and the plugin
 // that @stylexjs/unplugin runs, so it adds no dependency.
-import type { Lowest } from "../src/style.ts";
+import type { Lowest } from "../src/mechanism/style.ts";
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";

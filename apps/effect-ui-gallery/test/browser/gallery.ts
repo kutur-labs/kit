@@ -9,10 +9,10 @@ import {
   recordMotion,
   variations,
   type AuditOptions,
+  hairline,
   type Finding,
   type Variation,
 } from "@kutur-kit/effect-ui-stylex/testing";
-import { hairline } from "@kutur-kit/effect-ui/testing";
 import { chromium, type Browser, type ConsoleMessage, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, inject, onTestFinished } from "vitest";
 

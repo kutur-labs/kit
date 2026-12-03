@@ -1,13 +1,13 @@
 // The PreviewCard page: links in running text whose cards show who or what they lead to.
 
-import { popup } from "@kutur-kit/effect-ui/looks";
+import { popup } from "@kutur-kit/effect-ui-stylex/looks";
 import {
   PreviewCard,
   PreviewCardArrow,
   PreviewCardContent,
   PreviewCardLink,
-} from "@kutur-kit/effect-ui/preview-card";
-import { color, font, radius, space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/preview-card";
+import { color, font, radius, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -124,7 +124,7 @@ export const PreviewCardPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/preview-card",
+        eyebrow: "@kutur-kit/effect-ui-stylex/preview-card",
         title: "PreviewCard",
         lead: "A link in running text, and a raised card that shows what it leads to while the pointer rests on it or the keyboard focuses it. A press follows the link as any other.",
       }),

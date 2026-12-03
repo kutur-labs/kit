@@ -1,12 +1,11 @@
-// Packs @kutur-kit/effect-ui-stylex and @kutur-kit/effect-ui as they would publish, and installs
-// them with their peers into an app outside the workspace: exact versions from kit's catalogs,
-// strict peers, the pnpm store first. Effect UI comes with effect. The test files then build,
-// serve and test that app, which also gets a test that loads every module the components' source
-// has.
+// Packs @kutur-kit/effect-ui-stylex as it would publish, and installs it with its peers into an
+// app outside the workspace: exact versions from kit's catalogs, strict peers, the pnpm store
+// first. Effect UI comes with effect. The test files then build, serve and test that app, which
+// also gets a test that loads every module the package exports.
 import type { TestProject } from "vitest/node";
 
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +16,7 @@ import { succeed } from "../run.ts";
 
 declare module "vitest" {
   export interface ProvidedContext {
-    /** The installed app: a copy of consumer/, the READMEs' examples linked in, in a temporary directory. */
+    /** The installed app: a copy of consumer/, the README's examples linked in, in a temporary directory. */
     consumer: string;
   }
 }
@@ -49,13 +48,20 @@ const pinned = (from: Versions, names: ReadonlyArray<string>, source: string) =>
 
 const Manifest = Schema.fromJsonString(Schema.Struct({ packageManager: Schema.String }));
 
-// Packs one package and returns the tarball. pnpm pack runs the package's build, applies
+const packageRoot = join(kit, "packages/effect-ui-stylex");
+
+// In the workspace an export is the path of its source file.
+const Exports = Schema.fromJsonString(
+  Schema.Struct({ exports: Schema.Record(Schema.String, Schema.String) }),
+);
+
+// Packs the package and returns the tarball. pnpm pack runs the package's build, applies
 // publishConfig and turns workspace and catalog ranges into versions.
-const pack = async (name: string, tarballs: string) => {
+const pack = async (tarballs: string) => {
   const output = await succeed(
     "pnpm",
     ["pack", "--pack-destination", tarballs, "--json"],
-    join(kit, "packages", name),
+    packageRoot,
   );
 
   // The build's own output comes before the JSON, which pnpm prints last and indents.
@@ -66,31 +72,33 @@ const pack = async (name: string, tarballs: string) => {
   return filename;
 };
 
-// A test for the app, written from the components' source: it imports every module
-// @kutur-kit/effect-ui has and reads every value each exports. The package publishes each file of
-// src/ as an entry of its own, and the README's examples import a few, so a tarball that lost
-// another module, or shipped one that no longer loads or whose declarations no longer resolve,
-// would otherwise pass.
-const componentModulesTest = async () => {
-  const src = join(kit, "packages/effect-ui/src");
+// A test for the app, written from the package's manifest and source: it imports every module
+// @kutur-kit/effect-ui-stylex exports, the components, the design and the mechanism, and reads
+// every value each declares. Each export is a file of its own, and the README's examples import
+// a few, so a tarball that lost another module, or shipped one that no longer loads or whose
+// declarations no longer resolve, would otherwise pass. `/reset.css` is not a module: build.test.ts
+// finds its rules in the built stylesheet.
+const modulesTest = async () => {
+  const { exports } = Schema.decodeSync(Exports)(
+    await readFile(join(packageRoot, "package.json"), "utf8"),
+  );
 
   const modules = await Promise.all(
-    (await readdir(src))
-      .filter((file) => file.endsWith(".ts"))
-      .sort()
-      .map(async (file) => ({
-        name: file.slice(0, -".ts".length),
+    Object.entries(exports)
+      .filter(([, source]) => source.endsWith(".ts"))
+      .map(async ([subpath, source]) => ({
+        name: subpath.slice("./".length),
         values: Array.from(
-          (await readFile(join(src, file), "utf8")).matchAll(/^export const (\w+)/gm),
+          (await readFile(join(packageRoot, source), "utf8")).matchAll(/^export const (\w+)/gm),
           ([, value = ""]) => value,
         ),
       })),
   );
 
   return [
-    "// Written by kit's test/packed/setup.ts: every module of @kutur-kit/effect-ui and every value it exports.",
+    "// Written by kit's test/packed/setup.ts: every module of @kutur-kit/effect-ui-stylex and every value it exports.",
     ...modules.map(
-      ({ name }, index) => `import * as m${index} from "@kutur-kit/effect-ui/${name}";`,
+      ({ name }, index) => `import * as m${index} from "@kutur-kit/effect-ui-stylex/${name}";`,
     ),
     'import { expect, it } from "vitest";',
     "",
@@ -106,7 +114,7 @@ const componentModulesTest = async () => {
     ),
     "};",
     "",
-    `it("loads each of the ${modules.length} modules of @kutur-kit/effect-ui with every value its source exports", () => {`,
+    `it("loads each of the ${modules.length} modules of @kutur-kit/effect-ui-stylex with every value its source exports", () => {`,
     "  const missing = Object.entries(modules).flatMap(([name, values]) =>",
     "    Object.entries(values).flatMap(([value, exported]) =>",
     "      exported === undefined ? [`${name}: ${value}`] : [],",
@@ -124,11 +132,10 @@ export default async function setup(project: TestProject) {
   const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-packed-"));
   const tarballs = join(root, "tarballs");
   const consumer = join(root, "consumer");
-  const stylex = await pack("effect-ui-stylex", tarballs);
-  const components = await pack("effect-ui", tarballs);
+  const tarball = await pack(tarballs);
   const catalogs = Schema.decodeSync(Catalogs)(setting("catalogs"));
 
-  // The links under src/ become copies of the files they point at: the READMEs' examples.
+  // The links under src/ become copies of the files they point at: the README's examples.
   await cp(new URL("../../consumer/", import.meta.url), consumer, {
     recursive: true,
     dereference: true,
@@ -144,8 +151,7 @@ export default async function setup(project: TestProject) {
         .packageManager,
       dependencies: {
         ...pinned(catalogs.runtime, ["@stylexjs/stylex", "effect"], "catalogs"),
-        "@kutur-kit/effect-ui": `file:${components}`,
-        "@kutur-kit/effect-ui-stylex": `file:${stylex}`,
+        "@kutur-kit/effect-ui-stylex": `file:${tarball}`,
       },
       devDependencies: {
         ...pinned(catalogs.tooling, ["@stylexjs/unplugin", "tsrs", "unplugin", "vite"], "catalogs"),
@@ -157,7 +163,7 @@ export default async function setup(project: TestProject) {
       },
     }),
   );
-  await writeFile(join(consumer, "src/modules.test.ts"), await componentModulesTest());
+  await writeFile(join(consumer, "src/modules.test.ts"), await modulesTest());
   // An app's own settings: no peer installed for it, and a missing or mismatched peer fails.
   await writeFile(
     join(consumer, "pnpm-workspace.yaml"),

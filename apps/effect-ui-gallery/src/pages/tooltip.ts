@@ -1,14 +1,14 @@
 // The Tooltip page: labels for a toolbar of icon buttons, with and without an arrow, on each side.
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Icon, type Draws } from "@kutur-kit/effect-ui-stylex/icons";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import {
   Tooltip,
   TooltipArrow,
   TooltipContent,
   TooltipProvider,
-} from "@kutur-kit/effect-ui/tooltip";
+} from "@kutur-kit/effect-ui-stylex/tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -114,7 +114,7 @@ export const TooltipPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/tooltip",
+        eyebrow: "@kutur-kit/effect-ui-stylex/tooltip",
         title: "Tooltip",
         lead: "A short label beside what it names: a small control's box, inverted, so it reads as a label of the page and not as a surface to act on. It fades in as it shows and out faster.",
       }),

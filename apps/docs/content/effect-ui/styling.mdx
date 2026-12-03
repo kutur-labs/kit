@@ -7,7 +7,7 @@ description: The typed style option, a tone or a variant of your own, and elemen
 
 Every drawn function takes `style`: `stylex.create` entries, dynamic styles, themes, falsy conditions and lists of them. The function applies it after its own look in the same `stylex.attrs` call, so it wins property by property.
 
-<!-- demo: packages/effect-ui/test/guide/restyle.ts -->
+<!-- demo: packages/effect-ui-stylex/test/guide/restyle.ts -->
 
 | Need                        | Write                                                   |
 | --------------------------- | ------------------------------------------------------- |
@@ -31,13 +31,13 @@ Do not chain `.class(...)` on a drawn element. It replaces the look.
 
 A tone is two declarations. Every variant draws with them, hover included:
 
-<!-- demo: packages/effect-ui/test/guide/tone.ts -->
+<!-- demo: packages/effect-ui-stylex/test/guide/tone.ts -->
 
 ## An element of your own
 
 Draw your own elements as the package draws its own: one `stylex.attrs` call in the function that creates the element, shared looks first and the caller's `style` last. State is a value the view already has, passed as `state && look` after the resting look, so the order of the arguments is the only precedence rule.
 
-<!-- demo: packages/effect-ui/test/guide/card.ts -->
+<!-- demo: packages/effect-ui-stylex/test/guide/card.ts -->
 
 `@kutur-kit/effect-ui-stylex/style` holds the types of the option:
 
