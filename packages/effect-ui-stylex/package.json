@@ -1,6 +1,6 @@
 {
   "name": "@kutur-kit/effect-ui-stylex",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "description": "effect/ui/kit's components drawn with StyleX, with their tokens and looks, a Vite preset, the types of a drawn element's style option and a browser audit.",
   "license": "MIT",
   "repository": {
