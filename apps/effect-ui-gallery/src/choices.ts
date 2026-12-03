@@ -1,8 +1,8 @@
 // What the pages of checkboxes, radios and switches share: a mark with the label beside it and a
 // caption under the label, and the heading of a group. The gallery's own markup, drawn with the
 // library's `choice` and `field` looks as an app draws its own.
-import type { View } from "@effect/ui";
-import type { Html } from "@effect/ui/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { choice, field } from "@kutur-kit/effect-ui/looks";
 import * as stylex from "@stylexjs/stylex";

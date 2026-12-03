@@ -41,7 +41,7 @@ describe.each(schemes)("RadioGroup in the $colorScheme scheme", (scheme) => {
     expect(await plan.locator('[role="radio"][data-checked] > span').count()).toBe(1);
   });
 
-  // @effect/ui-kit moves focus in a command, a moment after the key, so each check waits for it.
+  // effect/ui/kit moves focus in a command, a moment after the key, so each check waits for it.
   it("moves and picks with every arrow key in the row of radios, and wraps", async () => {
     const { page } = await open("/radio-group", scheme);
     const paper = page.locator("#row").getByRole("radiogroup", { name: "Paper" });

@@ -2,9 +2,10 @@
 // the document. `DialogContent` and `SelectContent` put the caller's children on an element
 // inside the one they return, through Effect UI's `forward`: this holds that the client's first
 // render draws the same tree, so hydration adopts the server's elements and builds none.
-import { HtmlHydrate, HtmlServer } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { HtmlHydrate, HtmlServer } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -232,7 +233,7 @@ it.live("adopts a NumberField as the server drew it, and its buttons then step",
 );
 
 // `DateFieldInput` and `DatePickerInput` draw the input's box through `forward`, around the
-// wrapper @effect/ui-kit draws with the form's hidden input.
+// wrapper effect/ui/kit draws with the form's hidden input.
 it.live(
   "adopts a DateField and an open DatePicker as the server drew them, which then answer",
   () =>
@@ -259,7 +260,7 @@ it.live(
     }),
 );
 
-// `TimeFieldInput` draws the input's box through `forward`, around the wrapper @effect/ui-kit
+// `TimeFieldInput` draws the input's box through `forward`, around the wrapper effect/ui/kit
 // draws with the form's hidden input.
 it.live("adopts a TimeField as the server drew it, which then commits a typed time", () =>
   Effect.gen(function* () {

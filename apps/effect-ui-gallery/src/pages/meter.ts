@@ -3,13 +3,13 @@
 
 import type { Size, Tone } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Meter, MeterContent } from "@kutur-kit/effect-ui/meter";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
 
@@ -52,7 +52,7 @@ export const MeterPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/meter",
         title: "Meter",
-        lead: "@effect/ui-kit's Meter, drawn: a measure within a known range, such as storage or a quota, as a label and its value over a thin track.",
+        lead: "effect/ui/kit's Meter, drawn: a measure within a known range, such as storage or a quota, as a label and its value over a thin track.",
       }),
 
       section(

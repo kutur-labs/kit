@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Tabs,
@@ -18,6 +16,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 export const sections = [
   { value: "overview", label: "Overview", text: "Three deployments this week." },

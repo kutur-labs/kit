@@ -1,11 +1,12 @@
 // Runs in Chromium, for its DOM: Effect UI's `ssr` renders a page of the gallery on the server,
 // hydrates that HTML with the same props and fails with what hydration did not adopt. It reads
 // the app's source, where test/browser reads the production build.
-import { Router } from "@effect/ui";
-import { ssr } from "@effect/ui/html/testing";
-import { TestHost } from "@effect/ui/testing";
+
 import { expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
+import { Router } from "effect/ui";
+import { ssr } from "effect/ui/html/testing";
+import { TestHost } from "effect/ui/testing";
 
 import { App } from "../../src/app.ts";
 import { AppRoute } from "../../src/routes.ts";

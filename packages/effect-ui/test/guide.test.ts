@@ -1,10 +1,11 @@
 // The examples of the documentation's guides, in test/guide. `typecheck` compiles them; this
 // draws them on the server and holds that each style they pass reaches its element.
-import { UiSchema } from "@effect/ui";
-import { Html, HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html, HtmlServer } from "effect/ui/html";
 
 import { Button, buttonStyles } from "../src/button.ts";
 import { surface } from "../src/looks.ts";

@@ -1,8 +1,8 @@
-import { BrowserHost } from "@effect/ui/html";
 import { it } from "@effect/vitest";
 import { audit, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
@@ -40,7 +40,7 @@ it.live("the delete dialog", () =>
     const { seen } = yield* popupClasses;
     yield* BrowserHost.mountEffect(Project, {}, yield* container);
 
-    // The portal itself is an empty box: @effect/ui-kit draws the popup over it.
+    // The portal itself is an empty box: effect/ui/kit draws the popup over it.
     const title = page.getByRole("heading", { name: "Delete the project?" });
     // Found before the dialog opens, which hides the page behind it from role queries.
     const trigger = page.getByRole("button", { name: "Delete project" }).element();
@@ -53,7 +53,7 @@ it.live("the delete dialog", () =>
     expect(
       yield* Effect.promise(() => audit({ root: "[data-dialog-portal]", level: "AA" })),
     ).toEqual([]);
-    // No class sets a property that @effect/ui-kit declares inline on the same element.
+    // No class sets a property that effect/ui/kit declares inline on the same element.
     expect(inlineOverrides()).toEqual([]);
     expect(trigger.getAttribute("class")).toBe(stylex.attrs(styles.button, styles.pressed).class);
 

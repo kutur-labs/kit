@@ -2,12 +2,12 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { sizes as sized } from "@kutur-kit/effect-ui/looks";
 import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { captionOf, choiceRow } from "../choices.ts";
 import { pageHeader, section, stack } from "../kit.ts";
@@ -82,7 +82,7 @@ export const SwitchPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/switch",
         title: "Switch",
-        lead: "@effect/ui-kit's Switch, drawn: a track as tall as the line beside it, in the cap of a row as tall as a control, its thumb sliding to the end once on.",
+        lead: "effect/ui/kit's Switch, drawn: a track as tall as the line beside it, in the cap of a row as tall as a control, its thumb sliding to the end once on.",
       }),
 
       section(

@@ -1,6 +1,6 @@
 // Fieldset: fields under one legend. Disabled, it disables every control inside it.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
 import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/effect-ui/fieldset";

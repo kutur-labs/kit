@@ -1,7 +1,6 @@
 // A page with a Menubar of three menus, as `MenubarRoot` and the drawn Menu elements draw them.
 // The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Menu,
@@ -14,6 +13,8 @@ import { Menubar, MenubarRoot } from "@kutur-kit/effect-ui/menubar";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const Name = Schema.Literals(["file", "edit", "view"]);
 

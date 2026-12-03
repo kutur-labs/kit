@@ -1,22 +1,22 @@
-// PreviewCard: the elements of @effect/ui-kit's PreviewCard, drawn. A link in running text, and a
+// PreviewCard: the elements of effect/ui/kit's PreviewCard, drawn. A link in running text, and a
 // raised card that shows what it leads to while the pointer rests on it or the keyboard focuses
 // it: the surface, the corner and the motion of every popup of the library.
 
-import type { PreviewCard } from "@effect/ui-kit/PreviewCard";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as PreviewCard from "effect/ui/kit/PreviewCard";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { arrows, corner, focus, motion, popup, surface } from "./looks.ts";
 import { color, time } from "./tokens.stylex.ts";
 
-// The component itself is @effect/ui-kit's, and so is the trigger of a card drawn elsewhere.
-export { PreviewCard, PreviewCardTrigger } from "@effect/ui-kit/PreviewCard";
+// The component itself is effect/ui/kit's, and so is the trigger of a card drawn elsewhere.
+export { PreviewCard, PreviewCardTrigger } from "effect/ui/kit/PreviewCard";
 
 /** What `PreviewCard`'s view gets: its parts, and its state as plain values. */
-export type PreviewCardParts = Component.Headless.Parts<typeof PreviewCard>;
+export type PreviewCardParts = Component.Headless.Parts<typeof PreviewCard.PreviewCard>;
 
 const s = stylex.create({
   // A link in running text: the text's color and font, and an underline a hairline's color at
@@ -40,7 +40,7 @@ const s = stylex.create({
 
 /**
  * The link the card previews: underlined in running text, and as its card shows, the underline
- * takes the text's color. `delay` and `closeDelay` are @effect/ui-kit's, in milliseconds.
+ * takes the text's color. `delay` and `closeDelay` are effect/ui/kit's, in milliseconds.
  */
 export const PreviewCardLink = <Msg>(
   h: Html.H<Msg>,
@@ -63,7 +63,7 @@ export const PreviewCardLink = <Msg>(
     closeDelay: link.closeDelay,
   });
 
-/** The layer @effect/ui-kit places beside the link. Its place is not a style's to set. */
+/** The layer effect/ui/kit places beside the link. Its place is not a style's to set. */
 export const PreviewCardPositioner = <Msg>(
   h: Html.H<Msg>,
   previewCard: Pick<PreviewCardParts, "positioner">,
@@ -72,7 +72,7 @@ export const PreviewCardPositioner = <Msg>(
 
 /**
  * The raised card: as wide as its content, 20rem at most. It fades and grows from the link and
- * leaves faster; a change @effect/ui-kit marks as instant, such as Escape, skips both.
+ * leaves faster; a change effect/ui/kit marks as instant, such as Escape, skips both.
  */
 export const PreviewCardPopup = <Msg>(
   h: Html.H<Msg>,

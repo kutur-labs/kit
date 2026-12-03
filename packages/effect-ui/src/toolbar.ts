@@ -1,14 +1,14 @@
-// Toolbar: the elements of @effect/ui-kit's Toolbar, drawn. Each takes the view's `h` and the
+// Toolbar: the elements of effect/ui/kit's Toolbar, drawn. Each takes the view's `h` and the
 // parts `Toolbar` hands its view, applies its own part and returns the builder: a row of buttons,
 // links and inputs, one stop in the tab order, which the arrow keys move through.
 
 import type { ButtonLook } from "./button.ts";
 import type { InputOptions } from "./input.ts";
 import type { Size } from "./looks.ts";
-import type { Toolbar } from "@effect/ui-kit/Toolbar";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Toolbar from "effect/ui/kit/Toolbar";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -17,10 +17,10 @@ import { Input } from "./input.ts";
 import { control, rule, sizes } from "./looks.ts";
 import { box, size, space } from "./tokens.stylex.ts";
 
-export { Toolbar } from "@effect/ui-kit/Toolbar";
+export { Toolbar } from "effect/ui/kit/Toolbar";
 
 /** What `Toolbar`'s view gets: its parts, and its state as plain values. */
-export type ToolbarParts = Component.Headless.Parts<typeof Toolbar>;
+export type ToolbarParts = Component.Headless.Parts<typeof Toolbar.Toolbar>;
 
 const s = stylex.create({
   // A row of controls, 4px apart, that wraps rather than overflow a narrow page. It holds their

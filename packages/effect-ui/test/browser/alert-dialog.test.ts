@@ -1,8 +1,9 @@
 // Runs in Chromium: AlertDialog asks with a Dialog's surface and motion, focuses the answer that
 // loses nothing, and stays until it is answered.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

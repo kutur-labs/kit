@@ -1,9 +1,10 @@
 // Combobox and Autocomplete on the server, with no browser: the field around the input and its
 // buttons, the chips, and the list `ComboboxContent` draws, as the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, frame, list, motion } from "../src/looks.ts";
 import { City } from "./app/city.ts";
@@ -84,7 +85,7 @@ describe("Combobox", () => {
       const popup = withAttribute(open.all, "role", "listbox").ancestors[0];
       const poznan = option(open.all, "Poznań");
 
-      // The popup's first frame: @effect/ui-kit marks it, and the view draws it away.
+      // The popup's first frame: effect/ui/kit marks it, and the view draws it away.
       expect(some(popup, motion.pop)).toBe(true);
       expect(some(popup, list.box)).toBe(true);
       expect(has(poznan, list.item)).toBe(true);

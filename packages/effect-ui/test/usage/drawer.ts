@@ -1,7 +1,7 @@
 // Drawer: a sheet at an edge of the screen, which follows a swipe back out. `DrawerSheet` draws
 // the whole of it around its content, and `swipeDirection` names the edge.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import {

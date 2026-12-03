@@ -211,7 +211,7 @@ Checks run in spans named `<key>.check` and `<key>.require`, and conditions in `
 
 ## Requirements
 
-- `effect` 4.1.2 or later 4.x.
+- `effect` 4.2.0 or later 4.x.
 - `@kutur-kit/access/audit` needs `@kutur-kit/audit`.
 - `@kutur-kit/access/drizzle/postgres` needs `drizzle-orm` 1.0.0-rc.5.
 

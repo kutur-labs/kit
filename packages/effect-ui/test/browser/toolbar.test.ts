@@ -1,8 +1,9 @@
 // Runs in Chromium: the Toolbar's items as tall as a Button beside it, its separator as tall as
 // their labels, its input taking the room left, and one tab stop the arrow keys move.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { describe, expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

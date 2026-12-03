@@ -1,6 +1,6 @@
-import { Router } from "@effect/ui";
-import { BrowserRouter, HtmlHydrate } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
+import { Router } from "effect/ui";
+import { BrowserRouter, HtmlHydrate } from "effect/ui/html";
 
 import { App } from "./app.ts";
 import { rootId, stateId } from "./document.ts";

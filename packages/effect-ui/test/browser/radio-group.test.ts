@@ -1,8 +1,9 @@
 // Runs in Chromium: RadioGroup's rings as the browser computes them: round, the line square, the
 // picked one filled around a centred dot that grows in, its keys and its invalid edge.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -68,7 +69,7 @@ it.live("grows the dot in on the radio picked, which arrows move and pick", () =
     yield* Effect.promise(() => userEvent.keyboard("{ArrowDown}"));
     yield* eventually(picked, ["Pro"]);
     yield* eventually(() => document.activeElement === radio("Pro"), true);
-    // The dot grows in once @effect/ui-kit has taken its first frame's attribute off, a frame and
+    // The dot grows in once effect/ui/kit has taken its first frame's attribute off, a frame and
     // a message after it was drawn, and its transitions start on the frame after that.
     yield* eventually(
       () => radio("Pro").querySelector("span")?.hasAttribute("data-starting-style"),

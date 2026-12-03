@@ -1,23 +1,23 @@
-// Menubar: @effect/ui-kit's Menubar, drawn. A bar as tall as a control, with the edge of a field,
+// Menubar: effect/ui/kit's Menubar, drawn. A bar as tall as a control, with the edge of a field,
 // that holds menus whose triggers are small quiet buttons: the bar's padding is what a control
 // leaves around a small one, so each trigger is concentric with the bar.
 
-import type { Menubar } from "@effect/ui-kit/Menubar";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Menubar from "effect/ui/kit/Menubar";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { edge, focus, sizes } from "./looks.ts";
 import { color, layers, radius, shadow, space } from "./tokens.stylex.ts";
 
-// The component itself is @effect/ui-kit's. Draw each menu inside the root with `Menu`, its
+// The component itself is effect/ui/kit's. Draw each menu inside the root with `Menu`, its
 // trigger a `Button` with `variant: "ghost"` and `active: menu.open`.
-export { Menubar } from "@effect/ui-kit/Menubar";
+export { Menubar } from "effect/ui/kit/Menubar";
 
 /** What `Menubar`'s view gets: its parts, and its state as plain values. */
-export type MenubarParts = Component.Headless.Parts<typeof Menubar>;
+export type MenubarParts = Component.Headless.Parts<typeof Menubar.Menubar>;
 
 const s = stylex.create({
   // A medium control's box around small ones: 4px around each trigger, and a corner the
@@ -49,7 +49,7 @@ const s = stylex.create({
  * The bar. It sets the small size around its menus' triggers, and itself is a medium control
  * tall. It edges itself with a shadow, so `boxShadow` is not a style's to set: set `layers.edge`.
  *
- * @effect/ui-kit makes the bar the tab stop until it has found its triggers, as the server draws
+ * effect/ui/kit makes the bar the tab stop until it has found its triggers, as the server draws
  * it, and moves the keyboard's focus from it to a trigger then. Focused, it draws the ring inside
  * it, in its padding: its fill is what its triggers' rings leave behind them, so its own ring
  * would take that fill and not the page's as its gap. Forced colors paint that fill Canvas, as

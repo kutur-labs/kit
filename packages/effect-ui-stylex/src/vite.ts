@@ -88,21 +88,27 @@ const installedFrom = (root: string, names: ReadonlyArray<string>) => {
   });
 };
 
-// The modules @effect/ui-kit exports, one per component, as an app at `root` imports them:
-// `@effect/ui-kit/Dialog` for dist/Dialog.js. Its `./*` export names every file beside its entry,
-// and keeps the entry itself and `internal/` to the package. None where it is not installed.
+// The modules of effect/ui/kit, as a package installed at `root` imports them: `effect/ui/kit`
+// for the entry and `effect/ui/kit/Dialog` for dist/ui/kit/Dialog.js. effect's `./*` export names
+// every file beside the entry and keeps `internal/` to the package. None where effect is not
+// installed or has no effect/ui, which ships from 4.2.0. Sorted, since a directory lists in no
+// set order and Vite keys its pre-bundle cache on the list.
 const uiKitModules = (root: string) => {
-  const dist = (createRequire(join(root, "package.json")).resolve.paths("@effect/ui-kit") ?? [])
-    .map((modules) => join(modules, "@effect/ui-kit/dist"))
+  const kit = "effect/ui/kit";
+
+  const dist = (createRequire(join(root, "package.json")).resolve.paths("effect") ?? [])
+    .map((modules) => join(modules, "effect/dist/ui/kit"))
     .find(existsSync);
 
   return dist === undefined
     ? []
-    : readdirSync(dist).flatMap((file) =>
-        file.endsWith(".js") && file !== "index.js"
-          ? [`@effect/ui-kit/${file.slice(0, -".js".length)}`]
-          : [],
-      );
+    : readdirSync(dist)
+        .flatMap((file) => {
+          if (!file.endsWith(".js")) return [];
+
+          return [file === "index.js" ? kit : `${kit}/${file.slice(0, -".js".length)}`];
+        })
+        .sort();
 };
 
 /**
@@ -157,9 +163,9 @@ export const effectUiStylex = (options: Options = {}): Array<Plugin> => {
       apply: "serve",
       // Vite serves a package that StyleX keeps out of pre-bundling as it is, and what such a
       // package imports from node_modules as it is too. For an installed @kutur-kit/effect-ui
-      // those are @effect/ui-kit's modules, and through them a second copy of @effect/ui beside
-      // the pre-bundled one the app's own imports get: a part then rejects the app's builders as
-      // none of its own. Pre-bundled, the modules share the app's copy. This package imports
+      // those are effect/ui/kit's modules, and through them a second copy of effect/ui beside the
+      // pre-bundled one the app's own imports get: a part then rejects the app's builders as none
+      // of its own. Pre-bundled, the modules share the app's copy. This package imports
       // nothing of Effect UI, and a linked package's imports are found as the app's own are.
       config: (config) => {
         const root = resolve(config.root ?? "");

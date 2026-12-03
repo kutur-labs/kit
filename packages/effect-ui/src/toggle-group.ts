@@ -1,20 +1,20 @@
-// ToggleGroup: the elements of @effect/ui-kit's ToggleGroup, drawn. Each takes the view's `h` and
+// ToggleGroup: the elements of effect/ui/kit's ToggleGroup, drawn. Each takes the view's `h` and
 // the parts `ToggleGroup` hands its view, applies its own part and returns the builder.
 
 import type { Caps, Size, Tone } from "./looks.ts";
-import type { ToggleGroup } from "@effect/ui-kit/ToggleGroup";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as ToggleGroup from "effect/ui/kit/ToggleGroup";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { control, focus, pressed, segments, sizes, tones, variants } from "./looks.ts";
 
-export { ToggleGroup } from "@effect/ui-kit/ToggleGroup";
+export { ToggleGroup } from "effect/ui/kit/ToggleGroup";
 
 /** What `ToggleGroup`'s view gets: its parts, and its state as plain values. */
-export type ToggleGroupParts = Component.Headless.Parts<typeof ToggleGroup>;
+export type ToggleGroupParts = Component.Headless.Parts<typeof ToggleGroup.ToggleGroup>;
 
 /** One item, as the group's `items` hold it. */
 export type ToggleGroupItem = Readonly<{ value: string; disabled?: boolean | undefined }>;

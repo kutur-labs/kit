@@ -1,9 +1,10 @@
 // Runs in Chromium: what a `stylex.createTheme` on an element reaches. The formulas are inlined
 // where a style uses them, so they resolve with the knobs that element inherits, in the top layer
 // too.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 

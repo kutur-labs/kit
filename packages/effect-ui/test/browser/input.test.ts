@@ -1,8 +1,9 @@
 // Runs in Chromium: the Input's look as the browser computes it, and what only layout shows: the
 // box keeps its size and its text its room as the clear button comes and goes.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

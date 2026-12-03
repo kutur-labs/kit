@@ -1,7 +1,6 @@
 // The Progress page: a task's progress as a label and its share over a thin track, which a
 // segment sweeps across while the share is unknown.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Progress,
@@ -15,6 +14,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
 
@@ -42,7 +43,7 @@ export const ProgressPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/progress",
         title: "Progress",
-        lead: "@effect/ui-kit's Progress, drawn as Meter is: a task's progress as a label and its share over a thin track, which a segment sweeps while the share is unknown.",
+        lead: "effect/ui/kit's Progress, drawn as Meter is: a task's progress as a label and its share over a thin track, which a segment sweeps while the share is unknown.",
       }),
 
       section(

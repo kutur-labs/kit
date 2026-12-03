@@ -1,28 +1,28 @@
-// OTPField: the elements of @effect/ui-kit's OTPField, drawn. A row of slots, each a field's box
+// OTPField: the elements of effect/ui/kit's OTPField, drawn. A row of slots, each a field's box
 // as wide as it is tall, with one character in its middle.
 
 import type { Size } from "./looks.ts";
-import type { OTPField } from "@effect/ui-kit/OTPField";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as OTPField from "effect/ui/kit/OTPField";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { control, field, focus, sizes } from "./looks.ts";
 import { box, size, space } from "./tokens.stylex.ts";
 
-export { OTPField } from "@effect/ui-kit/OTPField";
+export { OTPField } from "effect/ui/kit/OTPField";
 
 /** What `OTPField`'s view gets: its parts, and its state as plain values. */
-export type OTPFieldParts = Component.Headless.Parts<typeof OTPField>;
+export type OTPFieldParts = Component.Headless.Parts<typeof OTPField.OTPField>;
 
 // A slot's side: a control's height, and a finger's target with room for the corners under one.
 const slot = `max(${size.height}, calc(${size.target} + ${space.x2}))`;
 
 const s = stylex.create({
   // One row, a gap apart: the slots shrink on a narrow page before they wrap, and under a finger,
-  // where each keeps a whole target, they wrap. What @effect/ui-kit adds after the slots takes no
+  // where each keeps a whole target, they wrap. What effect/ui/kit adds after the slots takes no
   // room.
   root: {
     display: "flex",
@@ -50,7 +50,7 @@ const s = stylex.create({
 });
 
 /**
- * The `<div>` around the slots, which @effect/ui-kit gives `role="group"`. Name it with a
+ * The `<div>` around the slots, which effect/ui/kit gives `role="group"`. Name it with a
  * `<label>` whose `for` is the field's `id` prop, such as a `FieldLabel` of a `Field` with the same
  * `id`: it focuses the first slot, and names each slot with its place, as "2 of 6". Give the label
  * an id and the root `aria-labelledby` with it, for a page the server renders: the field would

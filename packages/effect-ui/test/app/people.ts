@@ -3,11 +3,11 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { Html } from "@effect/ui/html";
 import { Avatar, AvatarContent, AvatarGroup } from "@kutur-kit/effect-ui/avatar";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 // A picture twice as wide as it is tall, so a test sees it cropped to the circle and not
 // squeezed. Inline, so it loads without a server.

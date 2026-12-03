@@ -31,7 +31,7 @@ describe.each(schemes)("Tabs in the $colorScheme scheme", (scheme) => {
     expect(errors).toEqual([]);
   });
 
-  // @effect/ui-kit moves focus in a command, a moment after the key, so each check waits for it.
+  // effect/ui/kit moves focus in a command, a moment after the key, so each check waits for it.
   it("moves focus with the arrow keys, activates with Enter and never a disabled tab", async () => {
     const { page } = await open("/tabs", scheme);
     const demo = page.locator("#demo");
@@ -68,7 +68,7 @@ describe.each(schemes)("Tabs in the $colorScheme scheme", (scheme) => {
     await expect.poll(() => isFocused(tab("Overview"))).toBe(true);
   });
 
-  // @effect/ui-kit measures the active tab in the browser and keeps the indicator hidden until
+  // effect/ui/kit measures the active tab in the browser and keeps the indicator hidden until
   // then, so this also holds that its mount ran on a hydrated page.
   it("lays the indicator on the active tab, and slides it to the next", async () => {
     const { page } = await open("/tabs", scheme);

@@ -1,8 +1,8 @@
 // OTPField: a one-time code, one character to a slot. Its value is redacted, so it stays out of
 // logs and of the page's state.
 
-import type { Html } from "@effect/ui/html";
 import type { Redacted } from "effect";
+import type { Html } from "effect/ui/html";
 
 import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui/otp-field";
 

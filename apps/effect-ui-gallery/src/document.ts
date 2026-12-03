@@ -1,6 +1,6 @@
 import type { Assets } from "virtual:server-rendering/assets";
 
-import { HtmlServer } from "@effect/ui/html";
+import { HtmlServer } from "effect/ui/html";
 
 /** The id of the element the app renders into, which the client entry hydrates. */
 export const rootId = "root";

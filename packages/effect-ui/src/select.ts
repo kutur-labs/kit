@@ -1,11 +1,11 @@
-// Select: the elements of @effect/ui-kit's Select, drawn. Each takes the view's `h` and the parts
+// Select: the elements of effect/ui/kit's Select, drawn. Each takes the view's `h` and the parts
 // `Select` hands its view, applies its own part and returns the builder.
 
 import type { Size } from "./looks.ts";
-import type { Select } from "@effect/ui-kit/Select";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Hideable, Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Select from "effect/ui/kit/Select";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -13,10 +13,10 @@ import { Check, Chevron } from "./icons.ts";
 import { control, field, focus, list, motion, sizes, surface } from "./looks.ts";
 import { color } from "./tokens.stylex.ts";
 
-export { Select } from "@effect/ui-kit/Select";
+export { Select } from "effect/ui/kit/Select";
 
 /** What `Select`'s view gets: its parts, and its state as plain values. */
-export type SelectParts = Component.Headless.Parts<typeof Select>;
+export type SelectParts = Component.Headless.Parts<typeof Select.Select>;
 
 const s = stylex.create({
   // A field that is pressed, not typed in: the value starts at its start cap and the chevron sits
@@ -30,7 +30,7 @@ const s = stylex.create({
   // A long label ends in an ellipsis rather than pushing the chevron out.
   value: { flexGrow: 1, minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis" },
   placeholder: { color: color.fgMuted },
-  // The one state the parts object does not carry: @effect/ui-kit learns from its mount that the
+  // The one state the parts object does not carry: effect/ui/kit learns from its mount that the
   // trigger is scrolled out of view and says so with this attribute alone. The popup would
   // otherwise point at nothing.
   positioner: { visibility: { default: null, ":is([data-anchor-hidden])": "hidden" } },
@@ -92,7 +92,7 @@ export const SelectTrigger = <Msg, R = never>(
         .children(Chevron(h)),
     );
 
-/** The layer @effect/ui-kit places beside the trigger. Its place is not a style's to set. */
+/** The layer effect/ui/kit places beside the trigger. Its place is not a style's to set. */
 export const SelectPositioner = <Msg>(
   h: Html.H<Msg>,
   select: Pick<SelectParts, "positioner">,
@@ -109,7 +109,7 @@ export type SelectPopupOptions = Styled<Hideable & Not<"overflow" | "overflowX" 
 /**
  * The raised list, a popup's padding wider than the trigger on both sides, so each item is the
  * trigger's width. It fades and grows from the trigger and leaves faster. Laid over the trigger
- * it only fades: @effect/ui-kit measures it on its first frame to put the selected item on the
+ * it only fades: effect/ui/kit measures it on its first frame to put the selected item on the
  * trigger's value.
  */
 export const SelectPopup = <Msg>(

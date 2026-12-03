@@ -3,12 +3,12 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { Html } from "@effect/ui/html";
 import { Avatar, AvatarContent, AvatarGroup } from "@kutur-kit/effect-ui/avatar";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { color, font, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 import { Plus, User, pageHeader, row, section, stack } from "../kit.ts";
 
@@ -99,7 +99,7 @@ export const AvatarPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/avatar",
         title: "Avatar",
-        lead: "@effect/ui-kit's Avatar, drawn: a picture in a circle as tall as a control, with initials until it loads or where there is none.",
+        lead: "effect/ui/kit's Avatar, drawn: a picture in a circle as tall as a control, with initials until it loads or where there is none.",
       }),
 
       section(

@@ -1,11 +1,12 @@
 // The Button page: its variants, tones, sizes and states, and the ways an app
 // makes it its own.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button, buttonStyles, type ButtonOptions } from "@kutur-kit/effect-ui/button";
 import { color, font, space, tone } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { ArrowRight, Plus, Trash, pageHeader, row, section, stack } from "../kit.ts";
 
@@ -60,7 +61,7 @@ export const ButtonPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/button",
         title: "Button",
-        lead: "@effect/ui-kit's Button, drawn: call it as you would Button, with a variant, a tone and a size beside props and onPress.",
+        lead: "effect/ui/kit's Button, drawn: call it as you would Button, with a variant, a tone and a size beside props and onPress.",
       }),
 
       section(

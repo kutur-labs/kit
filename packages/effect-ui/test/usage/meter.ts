@@ -1,7 +1,7 @@
 // Meter: a measure within a known range. `MeterContent` draws the label and the value over the
 // track, and `valueText` is what the value reads as.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Meter, MeterContent } from "@kutur-kit/effect-ui/meter";
 

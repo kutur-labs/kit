@@ -1,8 +1,9 @@
 // Runs in Chromium: Slider as the browser computes it: a control's height, the track from cap to
 // cap under a label that starts where it does, a thumb the line square, its keys and its ring.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

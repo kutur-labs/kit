@@ -1,13 +1,13 @@
-// Accordion: the elements of @effect/ui-kit's Accordion and AccordionItem, drawn. Each takes the
+// Accordion: the elements of effect/ui/kit's Accordion and AccordionItem, drawn. Each takes the
 // view's `h` and the parts its component hands its view, applies its own part and returns the
 // builder. An item's trigger and panel are a Collapsible's.
 
 import type { DisclosurePanelOptions, DisclosureTriggerOptions } from "./collapsible.ts";
 import type { Size } from "./looks.ts";
-import type { Accordion, AccordionItem } from "@effect/ui-kit/Accordion";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Accordion from "effect/ui/kit/Accordion";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -15,13 +15,13 @@ import { Chevron } from "./icons.ts";
 import { caps, control, disclosure, focus, list, motion, sizes, tones, variants } from "./looks.ts";
 import { color, space } from "./tokens.stylex.ts";
 
-export { Accordion, AccordionItem } from "@effect/ui-kit/Accordion";
+export { Accordion, AccordionItem } from "effect/ui/kit/Accordion";
 
 /** What `Accordion`'s view gets: its root, and its state as plain values. */
-export type AccordionParts = Component.Headless.Parts<typeof Accordion>;
+export type AccordionParts = Component.Headless.Parts<typeof Accordion.Accordion>;
 
 /** What `AccordionItem`'s view gets: its parts, and its state as plain values. */
-export type AccordionItemParts = Component.Headless.Parts<typeof AccordionItem>;
+export type AccordionItemParts = Component.Headless.Parts<typeof Accordion.AccordionItem>;
 
 const s = stylex.create({
   // The items one under the other, or side by side, each as wide as its share, with its panel

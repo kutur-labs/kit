@@ -9,7 +9,7 @@
 // they take no room.
 //
 // State is never a selector here. A component passes `state && look` to `stylex.attrs`, from the
-// values @effect/ui-kit hands its view, and StyleX replaces a property with all its conditions:
+// values effect/ui/kit hands its view, and StyleX replaces a property with all its conditions:
 // a state look's `backgroundColor` removes the resting look's hover with it. So the order of the
 // arguments is the only precedence rule, and the conditions below are the browser's own: the
 // pointer, the keyboard's focus and media.
@@ -246,7 +246,7 @@ export const control = stylex.create({
       translate: "-50% -50%",
     },
   },
-  // Dimmed, and it takes no pointer: @effect/ui-kit keeps some disabled controls hoverable,
+  // Dimmed, and it takes no pointer: effect/ui/kit keeps some disabled controls hoverable,
   // through aria-disabled, and without the pointer no hover style shows on them, an app's included.
   disabled: { opacity: 0.5, pointerEvents: "none" },
 });
@@ -470,8 +470,8 @@ export const surface = stylex.create({
   },
   // Covers the page behind a modal surface.
   scrim: { position: "fixed", inset: 0, backgroundColor: color.scrim },
-  // An element @effect/ui-kit draws as a manual popover gets the user agent's [popover] box: a
-  // border, padding, Canvas and scrolling. Back to a plain box; @effect/ui-kit places it inline.
+  // An element effect/ui/kit draws as a manual popover gets the user agent's [popover] box: a
+  // border, padding, Canvas and scrolling. Back to a plain box; effect/ui/kit places it inline.
   // It sets no `display`, so the user agent's rule keeps a closed one hidden.
   topLayer: {
     borderStyle: "none",
@@ -484,8 +484,8 @@ export const surface = stylex.create({
 
 export const motion = stylex.create({
   // The open look's timing. With `transitionStatus !== null && motion.away` after it, an element
-  // fades and grows in from the point @effect/ui-kit names and leaves faster than it came: a
-  // transition takes the duration of the style it runs to. @effect/ui-kit waits for it.
+  // fades and grows in from the point effect/ui/kit names and leaves faster than it came: a
+  // transition takes the duration of the style it runs to. effect/ui/kit waits for it.
   pop: {
     transformOrigin: "var(--transform-origin, center)",
     transitionDuration: time.fast,
@@ -502,7 +502,7 @@ export const motion = stylex.create({
     transitionDuration: time.instant,
   },
   // After `away`, for an element a scale would pull off its place: a scrim, a measured popup.
-  // It names opacity alone: @effect/ui-kit sets a measured popup's scale aside inline, and a
+  // It names opacity alone: effect/ui/kit sets a measured popup's scale aside inline, and a
   // transition would start on each write.
   unscaled: { scale: "none", transitionProperty: "opacity" },
   // An element that moves between two states, such as a chevron: it snaps under reduced motion.
@@ -516,7 +516,7 @@ export const motion = stylex.create({
 });
 
 export const list = stylex.create({
-  // The inside of a popup that holds items: no taller than the room @effect/ui-kit measures, and
+  // The inside of a popup that holds items: no taller than the room effect/ui/kit measures, and
   // it scrolls what does not fit without moving the page. It hangs its 4px padding out of both
   // sides of its anchor, so an item is as wide as the anchor: its label lies under the anchor's
   // value and its mark under the anchor's.
@@ -528,12 +528,12 @@ export const list = stylex.create({
     marginInline: `calc(-1 * ${space.x1})`,
     paddingBlock: space.x1,
     paddingInline: space.x1,
-    // oxlint-disable-next-line kit/effect-ui-look-level -- the functions that draw a list exclude overflow from their `style`: @effect/ui-kit writes it inline while the list lies over its trigger
+    // oxlint-disable-next-line kit/effect-ui-look-level -- the functions that draw a list exclude overflow from their `style`: effect/ui/kit writes it inline while the list lies over its trigger
     overflowY: "auto",
     overscrollBehavior: "contain",
   },
   // An option, in the size around it: a control less the popup's padding, with the control's
-  // caps. @effect/ui-kit moves the highlight with the pointer and the arrow keys, so the item has
+  // caps. effect/ui/kit moves the highlight with the pointer and the arrow keys, so the item has
   // no :hover style, and `highlighted` marks both.
   item: {
     display: "flex",
@@ -865,7 +865,7 @@ const cornerInset = `calc(${space.x6} + (${font.lineXl} - ${size.height}) / 2)`;
  * `surface.raised` and `surface.modal` before `modal.popup`.
  */
 export const modal = stylex.create({
-  // @effect/ui-kit resets the portal to a box with no height along the viewport's top, so the layers
+  // effect/ui/kit resets the portal to a box with no height along the viewport's top, so the layers
   // inside it position themselves. Centres the popup, with room around it on a small screen.
   viewport: {
     position: "fixed",
@@ -928,7 +928,7 @@ const arrowSize = "0.5rem";
 
 const arrowInset = `calc(100% - ${arrowSize} / 2)`;
 
-// The entry of a popup @effect/ui-kit shows with no transition status, a tooltip: from
+// The entry of a popup effect/ui/kit shows with no transition status, a tooltip: from
 // `motion.away`'s look to its own. An animation and not `@starting-style`, of which StyleX's
 // runtime injection, under Vitest, keeps only the first rule a page loads.
 const appear = stylex.keyframes({ from: { opacity: 0, scale: 0.96 } });
@@ -941,7 +941,7 @@ const fade = stylex.keyframes({ from: { opacity: 0 } });
  */
 export const popup = stylex.create({
   // The panel of a popup with content of its own, after `surface.raised`: as wide as its content
-  // up to a cap, since @effect/ui-kit draws the positioner in a portal sized to nothing, where an
+  // up to a cap, since effect/ui/kit draws the positioner in a portal sized to nothing, where an
   // automatic width would wrap at every word. Positioned, for the arrow.
   panel: {
     position: "relative",
@@ -968,14 +968,14 @@ export const popup = stylex.create({
     lineHeight: font.lineMd,
     textWrap: "pretty",
   },
-  // On a positioner. The one state its parts object does not carry: @effect/ui-kit learns from
+  // On a positioner. The one state its parts object does not carry: effect/ui/kit learns from
   // its mount that the trigger is scrolled out of view and says so with this attribute alone.
   // The popup would otherwise point at nothing.
   positioner: { visibility: { default: null, ":is([data-anchor-hidden])": "hidden" } },
-  // After the popup's exit look: a change @effect/ui-kit marks as instant, such as a popup opened
+  // After the popup's exit look: a change effect/ui/kit marks as instant, such as a popup opened
   // from the keyboard or closed with Escape, skips the fade.
   instant: { animationDuration: "0s", transitionDuration: "0s" },
-  // A square turned into a diamond, centred on the popup's edge, which @effect/ui-kit slides along
+  // A square turned into a diamond, centred on the popup's edge, which effect/ui/kit slides along
   // it to point at the trigger. Its top and left sides, which the turn points at the trigger,
   // carry the popup's hairline as a shadow; the half inside the popup covers the popup's own.
   // Forced colors drop that shadow and the fill, and the popup's outline is its edge there.
@@ -1015,7 +1015,7 @@ export const popup = stylex.create({
 
 /**
  * Where an arrow sits across its popup's edge, and its turn, by the side the popup is on.
- * @effect/ui-kit places the arrow along the edge inline; this sets the one side across it, so
+ * effect/ui/kit places the arrow along the edge inline; this sets the one side across it, so
  * the functions that draw an arrow take no `style` that sets an inset.
  */
 export const arrows = stylex.create({
@@ -1039,7 +1039,7 @@ export const arrows = stylex.create({
   },
 });
 
-/** The side of its trigger a popup is on, as @effect/ui-kit names it. */
+/** The side of its trigger a popup is on, as effect/ui/kit names it. */
 export type Side = keyof typeof arrows;
 
 /**
@@ -1060,14 +1060,15 @@ export const disclosure = stylex.create({
     scale: null,
   },
   // The panel, under its trigger, its text where the trigger's label starts: a cap and a gap in,
-  // on the trigger's line, and quiet by its weight and its color, as a caption is. @effect/ui-kit measures its content, writes the height as a custom
-  // property, in pixels while it moves and `auto` otherwise, and waits for this transition before
-  // it removes the panel. The height's is movement and snaps under reduced motion; the fade stays.
+  // on the trigger's line, and quiet by its weight and its color, as a caption is. effect/ui/kit
+  // measures its content, writes the height as a custom property, in pixels while it moves and
+  // `auto` otherwise, and waits for this transition before it removes the panel. The height's is
+  // movement and snaps under reduced motion; the fade stays.
   // It clips its content along its height alone, so a long word that widened text spacing pushes
   // past its side still shows. It has no block padding, which would keep it from closing to
   // nothing: the room over and under its text is a box of its own at each end.
   //
-  // With `hiddenUntilFound`, @effect/ui-kit keeps `data-starting-style` on a closed panel and
+  // With `hiddenUntilFound`, effect/ui/kit keeps `data-starting-style` on a closed panel and
   // removes it in the browser when find-in-page reveals a match there, before the view renders
   // again: a closed look from the transition status it hands the view would leave the match with
   // no height until then. So the first frame's look reads the attribute, and the exit's comes
@@ -1166,7 +1167,7 @@ export const bar = stylex.create({
     fontWeight: font.quiet,
     whiteSpace: "nowrap",
   },
-  // A well as wide as the root. The indicator takes its height from it: @effect/ui-kit gives it
+  // A well as wide as the root. The indicator takes its height from it: effect/ui/kit gives it
   // `height: inherit`. Its hairline is drawn inside, over the indicator, so the end of a full
   // bar keeps an edge; forced colors drop it, and draw the outline.
   track: {
@@ -1179,7 +1180,7 @@ export const bar = stylex.create({
     ...forcedEdge,
     backgroundColor: color.bgHover,
   },
-  // The fill, in the tone. @effect/ui-kit writes its width as the value's share of the range; it
+  // The fill, in the tone. effect/ui/kit writes its width as the value's share of the range; it
   // eases there, and snaps under reduced motion. Forced colors keep the fill: the tone is a
   // system color there.
   indicator: {
@@ -1191,7 +1192,7 @@ export const bar = stylex.create({
     transitionProperty: "width",
     transitionTimingFunction: time.out,
   },
-  // After `indicator`, while the value is unknown: @effect/ui-kit writes no width then.
+  // After `indicator`, while the value is unknown: effect/ui/kit writes no width then.
   sweeping: {
     inlineSize: { default: "40%", "@media (prefers-reduced-motion: reduce)": "100%" },
     animationDuration: { default: "1.6s", "@media (prefers-reduced-motion: reduce)": "2.4s" },
@@ -1207,7 +1208,7 @@ const pickable = ":hover:enabled:not([data-selected]):not([data-unavailable])";
 /**
  * What Calendar, RangeCalendar and DatePicker's popup share: the month between two arrows over a
  * grid of days, seven controls of the size around it wide. A day's state is on its attributes:
- * @effect/ui-kit computes it per day and hands the view no value for it.
+ * effect/ui/kit computes it per day and hands the view no value for it.
  */
 export const calendar = stylex.create({
   // The months side by side and as wide as they are, under each other where the line has no room
@@ -1251,7 +1252,7 @@ export const calendar = stylex.create({
   },
   previous: { gridColumnStart: "1", gridRowStart: "1" },
   next: { gridColumnStart: "3", gridRowStart: "1" },
-  // The arrows' corner is a day's. @effect/ui-kit disables an arrow at a bound's month and
+  // The arrows' corner is a day's. effect/ui/kit disables an arrow at a bound's month and
   // hands the view no value for it, so the arrow dims on the attribute.
   step: {
     borderRadius: { default: radius.item, "@supports (corner-shape: squircle)": radius.itemSmooth },
@@ -1387,7 +1388,7 @@ export const calendar = stylex.create({
  * clear button, a trigger. Combobox's and Autocomplete's input group. The box is `field.box`'s,
  * with the ring while focus is anywhere inside, and every button in it lays itself out, so a
  * button that comes and goes keeps its place hidden and the text's room never changes. A press
- * anywhere in it reaches the input, as @effect/ui-kit wires the group.
+ * anywhere in it reaches the input, as effect/ui/kit wires the group.
  */
 export const frame = stylex.create({
   box: {
@@ -1490,7 +1491,7 @@ export const frame = stylex.create({
     },
   },
   // After `button`, on a clear button. The one state its parts object does not carry:
-  // @effect/ui-kit marks the button with this attribute while there is something to clear. Kept
+  // effect/ui/kit marks the button with this attribute while there is something to clear. Kept
   // in its place otherwise, so the text's room does not change, and out of sight and reach.
   clear: { visibility: { default: "hidden", ":is([data-visible])": "visible" } },
   // The box of a button's glyph, such as a chevron, which `motion.turn` turns.
@@ -1500,7 +1501,7 @@ export const frame = stylex.create({
 /** Text a popup of items shows in place of them, or under them. */
 export const listText = stylex.create({
   // What a list says when nothing matches, where the items would be: an item's inset and height,
-  // quiet. @effect/ui-kit keeps the element, a live region, empty while the list has items, where
+  // quiet. effect/ui/kit keeps the element, a live region, empty while the list has items, where
   // it takes no room: hidden, it would announce nothing.
   empty: {
     display: "flex",
@@ -1512,7 +1513,7 @@ export const listText = stylex.create({
     fontWeight: font.quiet,
     lineHeight: box.line,
   },
-  // A message under the items, such as a count, at a caption's look. @effect/ui-kit keeps the
+  // A message under the items, such as a count, at a caption's look. effect/ui/kit keeps the
   // live region while it is empty, where it takes no room.
   status: {
     paddingBlock: { default: space.x1, ":empty": 0 },

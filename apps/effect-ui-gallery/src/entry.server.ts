@@ -1,5 +1,5 @@
-import { layerHttp } from "@effect/ui/html/HtmlServerHttp";
 import { HttpRouter } from "effect/http";
+import { layerHttp } from "effect/ui/html/HtmlServerHttp";
 import assets from "virtual:server-rendering/assets";
 
 import { App } from "./app.ts";

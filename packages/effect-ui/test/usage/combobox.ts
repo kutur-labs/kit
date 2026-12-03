@@ -1,7 +1,7 @@
 // Combobox: a field that filters a list as you type and picks a value from it. Its input group
 // is the field. Call `ComboboxLabel` before `ComboboxInput`, which it names.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   Combobox,

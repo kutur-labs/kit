@@ -4,13 +4,13 @@
 import type { Size } from "@kutur-kit/effect-ui/looks";
 import type { ToggleGroupItem as Item } from "@kutur-kit/effect-ui/toggle-group";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
 import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
 import { color, font, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
 
@@ -155,7 +155,7 @@ export const ToggleGroupPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/toggle-group",
         title: "ToggleGroup",
-        lead: "@effect/ui-kit's ToggleGroup, drawn: segments in a well as tall as a control, the pressed one raised out of it, so the group stands in a row of buttons and fields at their height.",
+        lead: "effect/ui/kit's ToggleGroup, drawn: segments in a well as tall as a control, the pressed one raised out of it, so the group stands in a row of buttons and fields at their height.",
       }),
 
       section(

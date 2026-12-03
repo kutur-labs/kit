@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import {
   Field,
   FieldDescription,
@@ -25,6 +23,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 
@@ -172,7 +172,7 @@ export const NumberFieldPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/number-field",
         title: "NumberField",
-        lead: "The elements of @effect/ui-kit's NumberField, drawn: a field for a number with a minus in its start cap and a plus in its end cap, stepped with the buttons, the arrow keys or a drag across its label.",
+        lead: "The elements of effect/ui/kit's NumberField, drawn: a field for a number with a minus in its start cap and a plus in its end cap, stepped with the buttons, the arrow keys or a drag across its label.",
       }),
 
       section(

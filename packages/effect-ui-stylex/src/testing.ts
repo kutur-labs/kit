@@ -257,7 +257,7 @@ export const audit = async ({
 
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
-  // Settling: @effect/ui-kit marks a popup or panel with data-starting-style for its first frame
+  // Settling: effect/ui/kit marks a popup or panel with data-starting-style for its first frame
   // and with data-ending-style while it leaves, and the theme may still fade it after that.
   // Infinite animations, such as a spinner, never settle.
   const isSettling = (animation: Animation) => {
@@ -299,7 +299,7 @@ export const audit = async ({
 
     if (performance.now() > deadline) {
       throw new Error(
-        `${describe(pending.element)} ${pending.reason} after 5s, so audit cannot measure the page at rest. Let finite animations and @effect/ui-kit transitions end, or exclude the element.`,
+        `${describe(pending.element)} ${pending.reason} after 5s, so audit cannot measure the page at rest. Let finite animations and effect/ui/kit transitions end, or exclude the element.`,
       );
     }
 
@@ -443,7 +443,7 @@ export const audit = async ({
     element.closest('[disabled], [aria-disabled="true"], [data-disabled]') === null;
 
   // An input clipped to a pixel that is out of the tab order and hidden from screen readers holds
-  // a form's value and nothing else, as the one @effect/ui-kit adds to a NumberField or an
+  // a form's value and nothing else, as the one effect/ui/kit adds to a NumberField or an
   // OTPField: nobody sees it, tabs to it or hears of it, so no rule has anything to check on it.
   const isFormValue = (element: Element) => {
     const { width, height } = element.getBoundingClientRect();
@@ -462,7 +462,7 @@ export const audit = async ({
   ].filter((element) => !isExcluded(element) && isLive(element) && !isFormValue(element));
 
   // The positioned box an input larger than a pixel is clipped away over and lies inside, such
-  // as the thumb around the range input of @effect/ui-kit's Slider, which is sized to the thumb
+  // as the thumb around the range input of effect/ui/kit's Slider, which is sized to the thumb
   // so that a screen reader's cursor frames it.
   const boxOf = (element: Element) => {
     const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
@@ -917,7 +917,7 @@ export const audit = async ({
   };
 
   // A composite widget whose app marks the active descendant once it hears the focus event, as
-  // @effect/ui-kit's Combobox marks the highlighted item, is checked again after the one task.
+  // effect/ui/kit's Combobox marks the highlighted item, is checked again after the one task.
   const waitsForApp: Array<HTMLElement | SVGElement> = [];
 
   const checkFocus = (element: HTMLElement | SVGElement) => {
@@ -1003,7 +1003,7 @@ export const audit = async ({
   };
 
   // An element clipped to a pixel that takes no keyboard focus is there for screen readers alone,
-  // as the dismiss button @effect/ui-kit adds to a modal popup: no pointer reaches it, and none
+  // as the dismiss button effect/ui/kit adds to a modal popup: no pointer reaches it, and none
   // has to. A visually hidden input is measured by its label, and a hidden control that takes
   // focus shows once it has it, so both stay targets.
   const isForScreenReaders = (element: Element) => {
@@ -1694,7 +1694,7 @@ export type InlineOptions = Readonly<{
 
 /**
  * The class declarations that can never apply because the element's `style` attribute declares
- * the same property: @effect/ui-kit places and sizes some parts inline, and an inline declaration
+ * the same property: effect/ui/kit places and sizes some parts inline, and an inline declaration
  * beats every class. Each finding names a declaration to take out of a look, and a property to
  * exclude from that element's `style` option. Custom properties and `!important` declarations
  * are left out, and so is a rule for a pseudo-element.

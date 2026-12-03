@@ -3,11 +3,11 @@ title: Getting started
 description: Install @kutur-kit/effect-ui, set up StyleX and draw a first page.
 ---
 
-`@kutur-kit/effect-ui` draws the components of [@effect/ui-kit](https://github.com/Effect-TS/ui) with [StyleX](https://stylexjs.com). @effect/ui-kit holds each component's behaviour and hands its view the parts of the component. This package has a function for each part: it creates the element, applies the part and sets the class.
+`@kutur-kit/effect-ui` draws the components of [effect/ui/kit](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui/kit) with [StyleX](https://stylexjs.com). effect/ui/kit holds each component's behaviour and hands its view the parts of the component. This package has a function for each part: it creates the element, applies the part and sets the class.
 
 ## Install
 
-Install the package with `@kutur-kit/effect-ui-stylex`, its peer, which holds the Vite preset, the reset stylesheet and the browser audit. Effect UI is not on npm: install `@effect/ui` and `@effect/ui-kit` from the commit this release is tested with, both from the same one.
+Install the package with `@kutur-kit/effect-ui-stylex`, its peer, which holds the Vite preset, the reset stylesheet and the browser audit. Effect UI ships in `effect` from 4.2.0, as `effect/ui`, `effect/ui/html` and `effect/ui/kit`, so there is no other package to install for it.
 
 <!-- install -->
 
@@ -41,8 +41,8 @@ The root component writes the two classes from its `head`, so the server renders
 
 <!-- demo: packages/effect-ui/test/guide/welcome.ts -->
 
-- `Button` is @effect/ui-kit's `Button` with a look. It takes `variant`, `tone` and `size` beside `props` and `onPress`, and returns the `<button>` builder, so you chain the children.
-- `Field` is @effect/ui-kit's own component, exported unchanged. `FieldRoot`, `FieldLabel` and `FieldInput` draw the parts it hands its view.
+- `Button` is effect/ui/kit's `Button` with a look. It takes `variant`, `tone` and `size` beside `props` and `onPress`, and returns the `<button>` builder, so you chain the children.
+- `Field` is effect/ui/kit's own component, exported unchanged. `FieldRoot`, `FieldLabel` and `FieldInput` draw the parts it hands its view.
 - The app's own elements get their class from `stylex.attrs`, with the package's tokens.
 
 ## Next

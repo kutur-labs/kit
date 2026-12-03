@@ -1,6 +1,6 @@
 # @kutur-kit/effect-ui-stylex
 
-[StyleX](https://stylexjs.com) for [Effect UI](https://github.com/Effect-TS/ui) apps: the layer under `@kutur-kit/effect-ui`, and under drawn elements of your own. It has no look. It holds what every such app needs whatever it draws:
+[StyleX](https://stylexjs.com) for [Effect UI](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui) apps: the layer under `@kutur-kit/effect-ui`, and under drawn elements of your own. It has no look. It holds what every such app needs whatever it draws:
 
 | Module       | Holds                                                                                                      |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
@@ -13,11 +13,11 @@
 Most apps install it beside `@kutur-kit/effect-ui`, whose README has the whole setup. On its own:
 
 ```sh
-pnpm add @kutur-kit/effect-ui-stylex@alpha '@stylexjs/stylex@~0.19.1' effect
+pnpm add @kutur-kit/effect-ui-stylex@alpha '@stylexjs/stylex@~0.19.1' 'effect@^4.2.0'
 pnpm add -D '@stylexjs/unplugin@~0.19.1' 'unplugin@^2.3.11' vite
 ```
 
-The StyleX ranges are the peer ranges: pnpm otherwise installs the latest release, which strict peers reject once it falls outside them. `unplugin` is a peer of `@stylexjs/unplugin`; installs with strict peers fail without it.
+The ranges are the peer ranges: pnpm otherwise installs the latest release, which strict peers reject once it falls outside them. `unplugin` is a peer of `@stylexjs/unplugin`; installs with strict peers fail without it.
 
 ## Setup
 
@@ -56,16 +56,17 @@ A drawn element is created with Effect UI's builder and gets its class from one 
 <!-- demo: packages/effect-ui-stylex/test/app/dialog.ts -->
 
 ```ts
-// An app's own elements over @effect/ui-kit's Dialog, with no component library: each is drawn
+// An app's own elements over effect/ui/kit's Dialog, with no component library: each is drawn
 // with Effect UI's builder and one `stylex.attrs` call, and its state is a value the view gets.
-import type * as Component from "@effect/ui/Component";
-import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
 
-import { UiSchema } from "@effect/ui";
-import { Dialog } from "@effect/ui-kit/Dialog";
-import { Html } from "@effect/ui/html";
+import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Dialog } from "effect/ui/kit/Dialog";
 
 type DialogParts = Component.Headless.Parts<typeof Dialog>;
 
@@ -82,7 +83,7 @@ export const styles = stylex.create({
     font: "inherit",
   },
   pressed: { backgroundColor: "Highlight", color: "HighlightText" },
-  // @effect/ui-kit resets the portal to a box with no height along the viewport's top, so the layers
+  // effect/ui/kit resets the portal to a box with no height along the viewport's top, so the layers
   // inside it position themselves.
   backdrop: {
     position: "fixed",
@@ -191,8 +192,8 @@ export const Project = Html.component({
 | `Styled<W>`       | The options of a drawn function: `{ style?: Style<W> }`                                                   |
 | `Style<W>`        | The styles themselves, without the properties `W` names                                                   |
 | `Not<"a" \| "b">` | Names properties an element cannot take, as `Styled<Not<"overflow">>` for one whose look sets `overflowY` |
-| `Hideable`        | An element @effect/ui-kit hides with a rule any `display` beats: a popover while it is closed             |
-| `Placed`          | An element @effect/ui-kit places inline: no `position`, inset or margin                                   |
+| `Hideable`        | An element effect/ui/kit hides with a rule any `display` beats: a popover while it is closed              |
+| `Placed`          | An element effect/ui/kit places inline: no `position`, inset or margin                                    |
 
 Every `Style` excludes StyleX's shorthands of shorthands, such as `padding`, `margin`, `inset`, `border` and `background`: StyleX applies every other property over them whatever the order, so one passed as an override could lose without a word. Write the level below, `paddingInline` or `borderColor`. Where a look sets one side or one physical axis, exclude the level above from that function's `style`, since the look's `paddingInlineEnd` would beat a caller's `paddingInline` the same way.
 
@@ -213,9 +214,9 @@ happy-dom computes no styles or layout, so these checks run in Chromium. `audit`
 | `state`      | States stay visible under forced colors (1.4.1)                                                                                                                                   | A label that vanishes under forced colors once the browser replaces its fill, such as a label on an accent fill in an element without `forcedColorAdjust: "none"` |
 | `unmeasured` | An edge, mark or focus ring over an image or gradient backdrop, which `audit` cannot measure: check its 3:1 by eye                                                                |                                                                                                                                                                   |
 
-No rule checks an input that is clipped to a pixel, out of the tab order and hidden from screen readers: it holds a form's value and nothing else, as the one @effect/ui-kit adds to a NumberField or an OTPField.
+No rule checks an input that is clipped to a pixel, out of the tab order and hidden from screen readers: it holds a form's value and nothing else, as the one effect/ui/kit adds to a NumberField or an OTPField.
 
-`inlineOverrides` returns the class declarations that can never apply because the element's `style` attribute declares the same property: @effect/ui-kit places and sizes some parts inline, and an inline declaration beats every class. Call it with every state of the page drawn. `sometimes` names the properties an element's attribute declares in some states only.
+`inlineOverrides` returns the class declarations that can never apply because the element's `style` attribute declares the same property: effect/ui/kit places and sizes some parts inline, and an inline declaration beats every class. Call it with every state of the page drawn. `sometimes` names the properties an element's attribute declares in some states only.
 
 `variations` holds one browser context per axis: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer raises the `target` rule to 44px. With `@vitest/browser-playwright`, make each a browser instance:
 
@@ -253,11 +254,11 @@ Call `recordMotion` before the app renders. Under Vitest, `effectUiStylex()` mak
 <!-- demo: packages/effect-ui-stylex/test/app/dialog-audit.ts -->
 
 ```ts
-import { BrowserHost } from "@effect/ui/html";
 import { it } from "@effect/vitest";
 import { audit, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
@@ -295,7 +296,7 @@ it.live("the delete dialog", () =>
     const { seen } = yield* popupClasses;
     yield* BrowserHost.mountEffect(Project, {}, yield* container);
 
-    // The portal itself is an empty box: @effect/ui-kit draws the popup over it.
+    // The portal itself is an empty box: effect/ui/kit draws the popup over it.
     const title = page.getByRole("heading", { name: "Delete the project?" });
     // Found before the dialog opens, which hides the page behind it from role queries.
     const trigger = page.getByRole("button", { name: "Delete project" }).element();
@@ -308,7 +309,7 @@ it.live("the delete dialog", () =>
     expect(
       yield* Effect.promise(() => audit({ root: "[data-dialog-portal]", level: "AA" })),
     ).toEqual([]);
-    // No class sets a property that @effect/ui-kit declares inline on the same element.
+    // No class sets a property that effect/ui/kit declares inline on the same element.
     expect(inlineOverrides()).toEqual([]);
     expect(trigger.getAttribute("class")).toBe(stylex.attrs(styles.button, styles.pressed).class);
 
@@ -345,7 +346,7 @@ export const findings = (page: Page): Promise<ReadonlyArray<Finding>> =>
   page.evaluate(audit, { exclude: "#payment-frame" });
 ```
 
-`audit` waits for animations and @effect/ui-kit's transitions to end, so call it before axe. A closed panel that is hidden until found counts as at rest. It hides the focus events it causes from the app and restores focus and scroll. Options:
+`audit` waits for animations and effect/ui/kit's transitions to end, so call it before axe. A closed panel that is hidden until found counts as at rest. It hides the focus events it causes from the app and restores focus and scroll. Options:
 
 - `root`: what to check, plus the panels it names in `aria-controls` or `aria-owns`. Default `body`.
 - `exclude`: subtrees to skip. They still cover what lies under them.
@@ -358,6 +359,7 @@ Each check returns its findings as data, and an empty array when it finds none.
 
 ## Requirements
 
+- Effect 4.2.0 or a later 4.x release: Effect UI ships in it as `effect/ui`, `effect/ui/html` and `effect/ui/kit`.
 - StyleX 0.19.1 or a later 0.19 release, and Vite 8.3.6 or later below 9.
 - `effectUiStylex()` in every Vite and Vitest config that loads a package drawn with StyleX.
 - StyleX's default `styleResolution`. The `style` types follow its precedence, so `effectUiStylex()` does not take the option.
@@ -366,6 +368,6 @@ Each check returns its findings as data, and an empty array when it finds none.
 
 - The `style` types reject a forbidden property with StyleX's own error, `not assignable to type 'never'`. The alias in its first line, such as `Style<Placed>`, names the group.
 - A style replaces a property with all its conditions: a plain `backgroundColor` in `style` removes the look's hover with it.
-- Nothing ties `Placed` and `Hideable` to an element: the function that draws one chooses them, and `inlineOverrides` finds a look that sets what @effect/ui-kit writes inline.
+- Nothing ties `Placed` and `Hideable` to an element: the function that draws one chooses them, and `inlineOverrides` finds a look that sets what effect/ui/kit writes inline.
 - Vitest started with a mode other than `test` loads StyleX's Vite plugin, whose dev server keeps Vitest from exiting.
 - `light-dark()` colors stay as written for browsers without it, which then show no color for them. A `:dir()` condition stays as written too, so that it follows `dir` and not the language: a browser without the selector never applies it.

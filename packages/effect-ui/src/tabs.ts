@@ -1,23 +1,23 @@
-// Tabs: the elements of @effect/ui-kit's Tabs, drawn. Each takes the view's `h` and the parts
+// Tabs: the elements of effect/ui/kit's Tabs, drawn. Each takes the view's `h` and the parts
 // `Tabs` hands its view, applies its own part and returns the builder. Two looks, which the list,
 // its tabs and its indicator take alike: `segment`, a ToggleGroup's well with the active tab raised
 // in it, as tall as a button, and `line`, quiet labels over a hairline, the active one underlined.
 
 import type { Caps, Size } from "./looks.ts";
-import type { Tabs } from "@effect/ui-kit/Tabs";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Tabs from "effect/ui/kit/Tabs";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { caps, control, focus, pressed, segments, sizes, tones, variants } from "./looks.ts";
 import { color, layers, shadow, space, tabsIndicator, time } from "./tokens.stylex.ts";
 
-export { Tabs } from "@effect/ui-kit/Tabs";
+export { Tabs } from "effect/ui/kit/Tabs";
 
 /** What `Tabs`' view gets: its parts, and its state as plain values. */
-export type TabsParts = Component.Headless.Parts<typeof Tabs>;
+export type TabsParts = Component.Headless.Parts<typeof Tabs.Tabs>;
 
 /** How a list of tabs is drawn: `segment` (default) or `line`. */
 export type TabsVariant = "segment" | "line";
@@ -66,7 +66,7 @@ const s = stylex.create({
   },
   // A vertical list stands beside its panels.
   verticalRoot: { display: "flex", alignItems: "flex-start", gap: space.x6 },
-  // The containing block of the indicator, which @effect/ui-kit measures from the list's padding
+  // The containing block of the indicator, which effect/ui/kit measures from the list's padding
   // box. A stacking context, so the indicator lies over the list's fill and under the tabs. It
   // may shrink below its tabs' width, in a narrow row, and scrolls them then.
   list: {
@@ -185,7 +185,7 @@ const s = stylex.create({
       blockSize: "auto",
     },
   },
-  // @effect/ui-kit places it with custom properties it measures in pixels against the list's
+  // effect/ui/kit places it with custom properties it measures in pixels against the list's
   // padding box, and keeps it hidden until it has. It slides from tab to tab, and snaps under
   // reduced motion. It lies over the tabs' edges, so it lets the pointer through. Forced colors
   // mark the active tab itself.
@@ -199,9 +199,9 @@ const s = stylex.create({
     visibility: { default: null, "@media (forced-colors: active)": "hidden" },
   },
   segmentIndicator: {
-    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which @effect/ui-kit's measures set
+    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which effect/ui/kit's measures set
     top: "var(--active-tab-top)",
-    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which @effect/ui-kit's measures set
+    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which effect/ui/kit's measures set
     left: "var(--active-tab-left)",
     inlineSize: "var(--active-tab-width)",
     blockSize: "var(--active-tab-height)",
@@ -209,24 +209,24 @@ const s = stylex.create({
     boxShadow: shadow.edgeToneStrong,
   },
   lineIndicator: {
-    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which @effect/ui-kit's measures set
+    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which effect/ui/kit's measures set
     bottom: -1,
-    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which @effect/ui-kit's measures set
+    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which effect/ui/kit's measures set
     left: "var(--active-tab-left)",
     inlineSize: "var(--active-tab-width)",
     blockSize: bar,
     backgroundColor: color.fg,
   },
   lineVerticalIndicator: {
-    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which @effect/ui-kit's measures set
+    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which effect/ui/kit's measures set
     top: "var(--active-tab-top)",
-    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which @effect/ui-kit's measures set
+    // oxlint-disable-next-line kit/effect-ui-look-level -- TabsIndicator's `style` excludes every inset, which effect/ui/kit's measures set
     insetInlineEnd: -1,
     inlineSize: bar,
     blockSize: "var(--active-tab-height)",
     backgroundColor: color.fg,
   },
-  // Fades in over the room the panel before it left. @effect/ui-kit hands the view no transition
+  // Fades in over the room the panel before it left. effect/ui/kit hands the view no transition
   // status for a panel, so its first frame and its exit read the attributes it writes. It keeps
   // the panel that stopped being active until its transitions end; that one has none, and leaves
   // at once rather than show over the new one. It may shrink below its longest word, beside a

@@ -8,11 +8,10 @@
         "name": "@effect/language-service",
         "diagnostics": true,
         "includeSuggestionsInTsc": false,
-        // Every export of both is `@stability experimental`, and the gallery is the app that
-        // shows them styled.
-        "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"],
+        // Every export of effect/ui is `@stability unstable`, and the gallery is the app that
+        // shows effect/ui/kit styled.
         // HtmlServerHttp serves through effect/http's router, as upstream's server rendering does.
-        "allowedUnstableApis": ["@effect/vitest", "effect/http"]
+        "allowedUnstableApis": ["@effect/vitest", "effect/http", "effect/ui"]
       }
     ],
     "types": ["node", "vite/client"]

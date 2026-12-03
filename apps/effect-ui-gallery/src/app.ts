@@ -1,8 +1,7 @@
 // The gallery: @kutur-kit/effect-ui on pages of its own, in a shell drawn with that package. It
 // holds the route, and the theme its picker chooses, which it writes on <html> as
 // `stylex.createTheme` classes.
-import { Head, Router, UiSchema, type View } from "@effect/ui";
-import { Html, HtmlHead } from "@effect/ui/html";
+
 import { Button, buttonStyles } from "@kutur-kit/effect-ui/button";
 import {
   Dialog,
@@ -16,6 +15,8 @@ import { corner, focus, sizes } from "@kutur-kit/effect-ui/looks";
 import { color, font, radius, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Match, Schema } from "effect";
+import { Head, Router, UiSchema, type View } from "effect/ui";
+import { Html, HtmlHead } from "effect/ui/html";
 
 import { entries, families } from "./catalog.ts";
 import { Sliders, pageHeader, stack } from "./kit.ts";

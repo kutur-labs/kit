@@ -1,8 +1,9 @@
 // Drawer and Toast on the server, with no browser: the sheet `DrawerSheet` draws at its edge,
 // and the toasts' region.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { Filters } from "./app/filters.ts";
 import { Notices } from "./app/notices.ts";

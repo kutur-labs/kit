@@ -124,7 +124,7 @@ The isolation and failure requirements depend on the database, so test them agai
 
 ## Requirements
 
-- `effect` 4.1.2 or later 4.x.
+- `effect` 4.2.0 or later 4.x.
 - `@kutur-kit/audit/drizzle/postgres` needs `drizzle-orm` 1.0.0-rc.5.
 
   Drizzle's own declarations do not type-check with `skipLibCheck: false`.

@@ -1,7 +1,6 @@
 // A page with a Popover as `PopoverContent` draws it: an arrow, a title, a description and two
 // buttons, one of which closes it. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Popover,
@@ -13,6 +12,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
   page: {
@@ -56,7 +57,7 @@ export const Share = Html.component({
       view: (popover) =>
         h.main.attrs(stylex.attrs(s.page)).children(
           popover
-            // An id of its own: @effect/ui-kit numbers a trigger without one, and an open
+            // An id of its own: effect/ui/kit numbers a trigger without one, and an open
             // popover then loses track of it, so a second press would not close it.
             .trigger({ element: Button(h, { active: popover.open }).id("share") })
             .children("Share…"),

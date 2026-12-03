@@ -1,8 +1,9 @@
 // Runs in Chromium: PreviewCard's link in running text and the card it shows: when, where, and in
 // what look.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

@@ -157,8 +157,7 @@ const example = async (path: string) => {
 
 const fenced = (code: string) => "```ts\n" + code + "```";
 
-// The install command the package's README shows, which its tests hold to the commit of Effect
-// UI the workspace pins.
+// The install command the package's README shows.
 const install = /```sh\n[\s\S]*?```/.exec(
   await readFile(new URL("packages/effect-ui/README.md", root), "utf8"),
 )?.[0];
@@ -195,13 +194,13 @@ await writeFile(
 const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
 
 // What a module draws: the functions it exports whose names start with a capital, in source
-// order, and @effect/ui-kit's components it exports unchanged.
+// order, and effect/ui/kit's components it exports unchanged.
 const exportsOf = async (module: string) => {
   const source = await readFile(new URL(`packages/effect-ui/src/${module}.ts`, root), "utf8");
 
   return {
     components: Array.from(
-      source.matchAll(/^export \{ ([\w, ]+) \} from "@effect\/ui-kit\/\w+";$/gm),
+      source.matchAll(/^export \{ ([\w, ]+) \} from "effect\/ui\/kit\/\w+";$/gm),
       ([, names = ""]) => names.split(", "),
     )
       .flat()
@@ -227,7 +226,7 @@ for (const family of families) {
         summary,
         [
           `\`@kutur-kit/effect-ui/${page}\``,
-          components.length > 0 ? ` exports @effect/ui-kit's ${code(components)} and` : "",
+          components.length > 0 ? ` exports effect/ui/kit's ${code(components)} and` : "",
           ` draws ${code(functions)}.`,
         ].join(""),
         how,
@@ -253,7 +252,7 @@ await writeFile(
     'description: "The components of @kutur-kit/effect-ui by family, each with an example."',
     "---",
     "",
-    "Each component has a module, `@kutur-kit/effect-ui/<name>`, which exports @effect/ui-kit's component unchanged and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, and returns the builder, so you chain the children. Props, events and keyboard behaviour are @effect/ui-kit's.",
+    "Each component has a module, `@kutur-kit/effect-ui/<name>`, which exports effect/ui/kit's component unchanged and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, and returns the builder, so you chain the children. Props, events and keyboard behaviour are effect/ui/kit's.",
     "",
     "Every example is a view function of an app: its state arrives as arguments, and the messages it sends are the app's. The package's tests compile each one and draw it.",
     "",

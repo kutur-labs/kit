@@ -1,8 +1,9 @@
 // Runs in Chromium: a Form around a Fieldset as a user submits it, and the fieldset's legend as
 // the browser lays it out: on the labels' edge, set off by weight, and readable while disabled.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

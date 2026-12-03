@@ -1,8 +1,9 @@
 // Runs in Chromium: the Separator's hairline across its column, and as tall as the row it
 // stands in.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 
 import { Editor } from "../app/editor.ts";

@@ -1,9 +1,10 @@
 // Toolbar on the server, with no browser: its buttons, link, input and separator, each in a look,
 // and the disabled ones dimmed.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { buttonStyles } from "../src/button.ts";
 import { control, rule } from "../src/looks.ts";

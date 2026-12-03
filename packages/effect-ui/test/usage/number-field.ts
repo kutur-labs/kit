@@ -1,6 +1,6 @@
 // NumberField: a number between a minus and a plus. A drag across its label changes it too.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { field } from "@kutur-kit/effect-ui/looks";
 import {

@@ -1,9 +1,10 @@
 // Dialog on the server, with no browser: the elements `DialogContent` draws around the caller's
 // children, as the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { buttonStyles } from "../src/button.ts";
 import { modalWidths, motion } from "../src/looks.ts";
@@ -68,7 +69,7 @@ describe("Dialog", () => {
       const away = tokens(stylex.attrs(motion.away));
       const popup = popupOf(all);
 
-      // @effect/ui-kit renders an open dialog at its first frame, which the browser leaves.
+      // effect/ui/kit renders an open dialog at its first frame, which the browser leaves.
       expect(popup?.attributes.has("data-starting-style")).toBe(true);
       expect(popup?.classes).toEqual(expect.arrayContaining([...away]));
       // The backdrop fades without the scale, which would uncover the page's edges.

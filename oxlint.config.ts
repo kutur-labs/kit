@@ -9,24 +9,24 @@ const examples = {
   message: "Do not import examples. Import library code or test fixtures instead.",
 };
 
-// @effect/ui-kit's entry holds every component, and each component's own module holds the same
+// effect/ui/kit's entry holds every component, and each component's own module holds the same
 // exports. Vite dev serves the components unbundled, so a module that imported the entry would
 // load them all.
 const componentModule = {
-  name: "@effect/ui-kit",
+  name: "effect/ui/kit",
   allowTypeImports: true,
   message:
-    "Import the component from its own module, such as @effect/ui-kit/Button. The entry holds every component, and a drawn module loads only the one it draws.",
+    "Import the component from its own module, such as effect/ui/kit/Button. The entry holds every component, and a drawn module loads only the one it draws.",
 };
 
 // @kutur-kit/effect-ui-stylex holds the preset, the style types and the audit, which need none
-// of Effect UI at runtime. Its Vite preset counts on that: it pre-bundles @effect/ui-kit's
+// of Effect UI at runtime. Its Vite preset counts on that: it pre-bundles effect/ui/kit's
 // modules for the packages that import them, and leaves this one out.
 const effectUiTypesOnly = {
-  regex: "^@effect/ui(-kit)?(/|$)",
+  regex: "^effect/ui(/|$)",
   allowTypeImports: true,
   message:
-    "Import @effect/ui and @effect/ui-kit types only. The Vite preset pre-bundles their modules for the packages that import them at runtime, and this package is not one.",
+    "Import effect/ui types only. The Vite preset pre-bundles its modules for the packages that import them at runtime, and this package is not one.",
 };
 
 export default defineConfig({
@@ -67,8 +67,9 @@ export default defineConfig({
       rules: { "no-restricted-imports": ["error", { patterns: [examples, effectUiTypesOnly] }] },
     },
     {
-      // The components import @effect/ui-kit's to draw them: a peer, so they share the app's
-      // copy. An override's options replace the root's, so this restates the examples pattern.
+      // The components import effect/ui/kit's to draw them. effect is a peer, so they share the
+      // app's copy. An override's options replace the root's, so this restates the examples
+      // pattern.
       files: ["packages/effect-ui/src/**"],
       rules: {
         "no-restricted-imports": ["error", { patterns: [examples], paths: [componentModule] }],
@@ -76,12 +77,9 @@ export default defineConfig({
     },
     {
       // The app test:packed installs outside the workspace compiles under a plain app's tsconfig,
-      // with no Effect plugin in it to permit Effect UI's experimental API or @effect/vitest.
+      // with no Effect plugin in it to permit Effect UI's unstable API or @effect/vitest.
       files: ["apps/effect-ui-gallery/consumer/**"],
-      rules: {
-        "effecttsgo/experimental-api-usage": "off",
-        "effecttsgo/unstable-api-usage": "off",
-      },
+      rules: { "effecttsgo/unstable-api-usage": "off" },
     },
     {
       // The components, the gallery and both READMEs' examples draw with StyleX as an app does,

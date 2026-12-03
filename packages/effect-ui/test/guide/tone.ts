@@ -1,6 +1,6 @@
 // A tone of the app's own: two declarations, and every variant draws with them, hover included.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { tone } from "@kutur-kit/effect-ui/tokens.stylex";

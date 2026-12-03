@@ -1,7 +1,6 @@
 // A page with an OTPField in a Field: a label that focuses the first slot, six slots and a line
 // that reports what was typed. The browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import {
   Field,
   FieldDescription,
@@ -13,6 +12,8 @@ import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui/otp-
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Redacted, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
   page: { display: "grid", gap: space.x4, paddingBlock: space.x6, paddingInline: space.x6 },

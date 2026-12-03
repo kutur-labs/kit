@@ -1,12 +1,13 @@
 // Runs in Chromium, once per variation: the audit of the components as pages draw them, in
 // light and dark, under reduced motion and forced colors, at 320px and under a finger. Each page
-// also passes the rule for a class that an inline style of @effect/ui-kit's shadows, and shows
+// also passes the rule for a class that an inline style of effect/ui/kit's shadows, and shows
 // the library's focus ring on every tab stop.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { audit, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
 import { hairline } from "@kutur-kit/effect-ui/testing";
 import { Effect, type Scope } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -55,11 +56,11 @@ const audited = <E>(name: string, test: () => Effect.Effect<void, E, Scope.Scope
     }),
   );
 
-// @effect/ui-kit sizes a list laid over its trigger inline, and leaves both to the look beside it.
+// effect/ui/kit sizes a list laid over its trigger inline, and leaves both to the look beside it.
 const sometimes = {
   "[role=listbox]": ["max-height", "overflow-y"],
   // A tooltip's positioner has no padding but on the side that faces its trigger, which
-  // @effect/ui-kit writes inline from the side it ends up on.
+  // effect/ui/kit writes inline from the side it ends up on.
   "[popover]:has(> [role=tooltip])": [
     "padding-top",
     "padding-right",
@@ -79,7 +80,7 @@ const passes = (root?: string) =>
     expect(inlineOverrides({ sometimes })).toEqual([]);
   });
 
-// A popup at rest: past the first frame @effect/ui-kit marks, and done fading in.
+// A popup at rest: past the first frame effect/ui/kit marks, and done fading in.
 const shown = (popup: () => Element | null | undefined) =>
   eventually(() => {
     const element = popup();

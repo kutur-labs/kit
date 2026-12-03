@@ -1,8 +1,9 @@
 // Runs in Chromium: Toast's stack in the corner: where each toast lies, stacked at rest and
 // spread under the pointer, how one leaves, and an error that stays with its action.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

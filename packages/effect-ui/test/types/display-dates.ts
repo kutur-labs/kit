@@ -1,8 +1,8 @@
 // The compile-time guarantees of Avatar, Meter, Progress and the date components, as in
 // guarantees.ts: each `@ts-expect-error` fails the typecheck if its line starts compiling, and
 // the `ok` lines beside them are the same call written correctly.
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
+import type * as Component from "effect/ui/Component";
+import type { Html } from "effect/ui/html";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -55,7 +55,7 @@ export const e2 = AvatarRoot(h, avatar, { size: "xl" });
 
 export const ok2 = AvatarRoot(h, avatar, { size: "lg", stacked: true });
 
-// 2. An indicator's width is @effect/ui-kit's, written inline: a style cannot set it.
+// 2. An indicator's width is effect/ui/kit's, written inline: a style cannot set it.
 
 // @ts-expect-error -- the indicator's width is the value's share of the range
 export const e3 = MeterIndicator(h, meter, { style: s.wide });
@@ -80,7 +80,7 @@ export const ok6 = CalendarDay(h, calendar.months[0], { date }, { style: s.tint 
 // @ts-expect-error -- the circle clips
 export const e7 = AvatarRoot(h, avatar, { style: s.clipped });
 
-// @ts-expect-error -- the popover's place is @effect/ui-kit's
+// @ts-expect-error -- the popover's place is effect/ui/kit's
 export const e8 = DatePickerPositioner(h, picker, { style: s.pinned });
 
 // 5. Each drawn element takes the parts of a component that has them.

@@ -26,7 +26,7 @@ Type checks and type-aware lint run on [tsrs](https://github.com/oxc-project/tsr
 - [@kutur-kit/access](./packages/access/README.md): Permissions as Effect services, with caller restrictions, list filters and audit.
 - [@kutur-kit/assets](./packages/assets/README.md): Typed file storage with signed uploads, for S3-compatible storage and R2.
 - [@kutur-kit/audit](./packages/audit/README.md): Typed audit events with PostgreSQL storage.
-- [@kutur-kit/effect-ui](./packages/effect-ui/README.md): @effect/ui-kit's components, drawn with StyleX as typed view functions, with tokens an app themes.
+- [@kutur-kit/effect-ui](./packages/effect-ui/README.md): effect/ui/kit's components, drawn with StyleX as typed view functions, with tokens an app themes.
 - [@kutur-kit/effect-ui-stylex](./packages/effect-ui-stylex/README.md): The StyleX layer under `@kutur-kit/effect-ui`: a Vite preset, the types of the `style` option, a reset stylesheet and a browser audit.
 - [@kutur-kit/tsconfig](./packages/tsconfig/README.md): TypeScript and Effect presets.
 - [@kutur-kit/oxc](./packages/oxc/README.md): Oxlint rules and Oxfmt configuration.

@@ -1,19 +1,19 @@
-// TimeField: the input of @effect/ui-kit's TimeField, drawn as `Input` draws its own: a field's
+// TimeField: the input of effect/ui/kit's TimeField, drawn as `Input` draws its own: a field's
 // box, with an icon or a button in either cap. DateField's input is drawn the same way.
 
 import type { DateInputOptions } from "./date-field.ts";
-import type { TimeField } from "@effect/ui-kit/TimeField";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as TimeField from "effect/ui/kit/TimeField";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { InputFrame, inputStyles } from "./input.ts";
 
-export { TimeField, TimeOfDay } from "@effect/ui-kit/TimeField";
+export { TimeField, TimeOfDay } from "effect/ui/kit/TimeField";
 
 /** What `TimeField`'s view gets: its part, its `value`, `inputValue` and `pattern`, and its state. */
-export type TimeFieldParts = Component.Headless.Parts<typeof TimeField>;
+export type TimeFieldParts = Component.Headless.Parts<typeof TimeField.TimeField>;
 
 /** What `TimeFieldInput` takes, beside the parts: what `DateFieldInput` takes. */
 export type TimeInputOptions<Msg, R = never> = DateInputOptions<Msg, R>;

@@ -1,7 +1,7 @@
 // RadioGroup: one choice of several. The arrow keys move the choice, and each radio is a row with
 // its label.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { choice, field } from "@kutur-kit/effect-ui/looks";
 import { RadioGroup, RadioGroupRadio, RadioGroupRoot } from "@kutur-kit/effect-ui/radio-group";

@@ -1,8 +1,9 @@
 // Button on the server, with no browser: what it draws, as the HTML an app's first paint has.
-import { Html, HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect, Schema } from "effect";
+import { Html, HtmlServer } from "effect/ui/html";
 
 import { Button, buttonStyles, type ButtonOptions } from "../src/button.ts";
 import { control } from "../src/looks.ts";

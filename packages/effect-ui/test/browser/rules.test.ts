@@ -3,9 +3,10 @@
 // padding at an end that holds an icon is half of what the control's height leaves around that
 // line, so the icon is concentric with the corner. A label and a caption start where the icon
 // does. Edges are shadows and take no room, and forced colors keep an edge and a focus ring.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { describe, expect } from "vitest";
 
 import { densityNames, Measures, sizes } from "../app/measures.ts";

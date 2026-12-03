@@ -3,25 +3,25 @@
 // corner button: the answers are the way out, and Escape.
 
 import type { ModalWidth } from "./looks.ts";
-import type { AlertDialogParts } from "@effect/ui-kit/AlertDialog";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Html from "effect/ui/html/Html";
+import type * as AlertDialog from "effect/ui/kit/AlertDialog";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { modal, modalWidths, motion, surface, text } from "./looks.ts";
 
-// The component itself is @effect/ui-kit's. `DialogTrigger` from `./dialog` opens it from
+// The component itself is effect/ui/kit's. `DialogTrigger` from `./dialog` opens it from
 // elsewhere.
-export { AlertDialog } from "@effect/ui-kit/AlertDialog";
+export { AlertDialog } from "effect/ui/kit/AlertDialog";
 
 /** What `AlertDialog`'s view gets: a Dialog's parts, and its state as plain values. */
-export type { AlertDialogParts } from "@effect/ui-kit/AlertDialog";
+export type { AlertDialogParts } from "effect/ui/kit/AlertDialog";
 
 /** The dimmed layer behind the popup. A press on it does not close an alert dialog. */
 export const AlertDialogBackdrop = <Msg>(
   h: Html.H<Msg>,
-  alertDialog: Pick<AlertDialogParts, "backdrop" | "transitionStatus">,
+  alertDialog: Pick<AlertDialog.AlertDialogParts, "backdrop" | "transitionStatus">,
   options: Readonly<{
     style?:
       | stylex.StyleXStyles<{ backgroundColor?: string; backdropFilter?: string; opacity?: number }>
@@ -43,7 +43,7 @@ export const AlertDialogBackdrop = <Msg>(
 /** The layer that centres the popup on the page. */
 export const AlertDialogViewport = <Msg>(
   h: Html.H<Msg>,
-  alertDialog: Pick<AlertDialogParts, "viewport">,
+  alertDialog: Pick<AlertDialog.AlertDialogParts, "viewport">,
   options: Styled = {},
 ) => alertDialog.viewport(h.div.attrs(stylex.attrs(modal.viewport, options.style)));
 
@@ -57,7 +57,7 @@ export type AlertDialogPopupOptions = Styled<Not<"overflow" | "overflowX" | "ove
 /** The panel, as a Dialog's: it fades and grows in and leaves faster. */
 export const AlertDialogPopup = <Msg>(
   h: Html.H<Msg>,
-  alertDialog: Pick<AlertDialogParts, "popup" | "transitionStatus">,
+  alertDialog: Pick<AlertDialog.AlertDialogParts, "popup" | "transitionStatus">,
   options: AlertDialogPopupOptions = {},
 ) =>
   alertDialog.popup(
@@ -82,14 +82,14 @@ export const AlertDialogHeader = <Msg>(h: Html.H<Msg>, options: Styled = {}) =>
 /** The `<h2>` that asks the question. */
 export const AlertDialogTitle = <Msg>(
   h: Html.H<Msg>,
-  alertDialog: Pick<AlertDialogParts, "title">,
+  alertDialog: Pick<AlertDialog.AlertDialogParts, "title">,
   options: Styled = {},
 ) => alertDialog.title(h.h2.attrs(stylex.attrs(text.title, options.style)));
 
 /** The `<p>` that says what the answer changes. */
 export const AlertDialogDescription = <Msg>(
   h: Html.H<Msg>,
-  alertDialog: Pick<AlertDialogParts, "description">,
+  alertDialog: Pick<AlertDialog.AlertDialogParts, "description">,
   options: Styled = {},
 ) => alertDialog.description(h.p.attrs(stylex.attrs(text.muted, options.style)));
 
@@ -107,7 +107,7 @@ export const AlertDialogFooter = <Msg>(h: Html.H<Msg>, options: Styled = {}) =>
 export const AlertDialogContent = <Msg>(
   h: Html.H<Msg>,
   alertDialog: Pick<
-    AlertDialogParts,
+    AlertDialog.AlertDialogParts,
     "portal" | "backdrop" | "viewport" | "popup" | "transitionStatus"
   >,
   options: AlertDialogPopupOptions = {},

@@ -1,6 +1,6 @@
 // Switch: a setting that is on or off the moment it is pressed, with its label beside it.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { choice } from "@kutur-kit/effect-ui/looks";
 import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";

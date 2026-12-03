@@ -1,7 +1,7 @@
 // Tabs: panels behind a list of tabs. The list, each tab and the indicator take the same
 // `variant`: `segment`, the default, or `line`.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   Tabs,

@@ -1,21 +1,21 @@
-// Meter: the elements of @effect/ui-kit's Meter, drawn: a label and the value on one line, over a
+// Meter: the elements of effect/ui/kit's Meter, drawn: a label and the value on one line, over a
 // thin round track the indicator fills in a tone.
 
 import type { Size, Tone } from "./looks.ts";
-import type { View } from "@effect/ui";
-import type { Meter } from "@effect/ui-kit/Meter";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Meter from "effect/ui/kit/Meter";
+import type * as View from "effect/ui/View";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { bar, sizes, tones } from "./looks.ts";
 
-export { Meter } from "@effect/ui-kit/Meter";
+export { Meter } from "effect/ui/kit/Meter";
 
 /** What `Meter`'s view gets: its parts, its `percentage` and its `valueText`. */
-export type MeterParts = Component.Headless.Parts<typeof Meter>;
+export type MeterParts = Component.Headless.Parts<typeof Meter.Meter>;
 
 /** What a bar's root takes: the tone its indicator fills in and the size of its text. */
 export type BarOptions = Styled &
@@ -27,7 +27,7 @@ export type BarOptions = Styled &
   }>;
 
 /**
- * Properties @effect/ui-kit writes inline on an indicator, after the class: its width, its
+ * Properties effect/ui/kit writes inline on an indicator, after the class: its width, its
  * height and its start.
  */
 export type Measured = Not<
@@ -65,7 +65,7 @@ export const MeterLabel = <Msg>(
   options: Styled = {},
 ) => meter.label(h.span.attrs(stylex.attrs(bar.label, options.style)));
 
-/** The `<span>` with the value's text, which @effect/ui-kit writes, at the end of the label's line. */
+/** The `<span>` with the value's text, which effect/ui/kit writes, at the end of the label's line. */
 export const MeterValue = <Msg>(
   h: Html.H<Msg>,
   meter: Pick<MeterParts, "value">,
@@ -79,7 +79,7 @@ export const MeterTrack = <Msg>(
   options: Styled<Not<"overflow">> = {},
 ) => meter.track(h.div.attrs(stylex.attrs(bar.track, options.style)));
 
-/** The `<div>` in the track whose width @effect/ui-kit sets to the value's share of the range. */
+/** The `<div>` in the track whose width effect/ui/kit sets to the value's share of the range. */
 export const MeterIndicator = <Msg>(
   h: Html.H<Msg>,
   meter: Pick<MeterParts, "indicator">,

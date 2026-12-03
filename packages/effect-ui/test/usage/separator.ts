@@ -1,7 +1,7 @@
 // Separator: a hairline between two parts of a page, or, vertical, of a row. It sets no margin:
 // the room around it is its container's.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Separator } from "@kutur-kit/effect-ui/separator";

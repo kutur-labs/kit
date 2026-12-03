@@ -1,7 +1,6 @@
 // Release notes in a ScrollArea, a request log that scrolls both ways, and ten thousand issues in
 // a VirtualList. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { surface } from "@kutur-kit/effect-ui/looks";
 import {
   ScrollArea,
@@ -20,6 +19,8 @@ import {
 } from "@kutur-kit/effect-ui/virtual-list";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 export const notes = Array.from({ length: 12 }, (_, index) => `Version 2.${11 - index}: a change.`);
 

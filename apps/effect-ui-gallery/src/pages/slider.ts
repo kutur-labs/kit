@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import {
   Slider,
   SliderContent,
@@ -15,6 +13,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 
@@ -123,7 +123,7 @@ export const SliderPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/slider",
         title: "Slider",
-        lead: "@effect/ui-kit's Slider, drawn: a track in a control's height, a thumb the size of the line that lies in the cap at either end, and the label and value over it.",
+        lead: "effect/ui/kit's Slider, drawn: a track in a control's height, a thumb the size of the line that lies in the cap at either end, and the label and value over it.",
       }),
 
       section(

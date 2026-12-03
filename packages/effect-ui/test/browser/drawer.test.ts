@@ -1,8 +1,9 @@
 // Runs in Chromium: Drawer's sheet at the edge its swipe direction names, how it comes and goes,
 // and the page that steps back behind it.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

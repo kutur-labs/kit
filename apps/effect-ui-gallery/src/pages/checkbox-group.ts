@@ -1,13 +1,14 @@
 // The CheckboxGroup page: checkboxes that share one value, with a parent that ticks them all, a
 // row of them and a disabled group.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
 import { CheckboxGroup, CheckboxGroupRoot } from "@kutur-kit/effect-ui/checkbox-group";
 import { choice } from "@kutur-kit/effect-ui/looks";
 import { box, size, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { captionOf, choiceRow, groupHeading } from "../choices.ts";
 import { pageHeader, section, stack } from "../kit.ts";
@@ -137,7 +138,7 @@ export const CheckboxGroupPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/checkbox-group",
         title: "CheckboxGroup",
-        lead: "@effect/ui-kit's CheckboxGroup, drawn: checkboxes that share one list of values, one under the other at the pitch of a list's items, under a heading that starts where their boxes do.",
+        lead: "effect/ui/kit's CheckboxGroup, drawn: checkboxes that share one list of values, one under the other at the pitch of a list's items, under a heading that starts where their boxes do.",
       }),
 
       section(

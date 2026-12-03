@@ -1,20 +1,18 @@
 # @kutur-kit/effect-ui
 
-[@effect/ui-kit](https://github.com/Effect-TS/ui)'s components, drawn with [StyleX](https://stylexjs.com). A drawn component is an ordinary Effect UI view function: it creates the element, applies @effect/ui-kit's part to it and sets its class with one `stylex.attrs` call. Every pressable control takes the same `variant`, `tone` and `size`, and a `style` of yours that is applied last. The tokens are StyleX variables that an app themes with `stylex.createTheme`, for the page or for one region. Colors follow `color-scheme`. A medium control is 32px tall under a mouse and at least 44px under a finger, and the smallest pointer target is 24px.
+[effect/ui/kit](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui/kit)'s components, drawn with [StyleX](https://stylexjs.com). A drawn component is an ordinary Effect UI view function: it creates the element, applies effect/ui/kit's part to it and sets its class with one `stylex.attrs` call. Every pressable control takes the same `variant`, `tone` and `size`, and a `style` of yours that is applied last. The tokens are StyleX variables that an app themes with `stylex.createTheme`, for the page or for one region. Colors follow `color-scheme`. A medium control is 32px tall under a mouse and at least 44px under a finger, and the smallest pointer target is 24px.
 
-The package draws 43 components of @effect/ui-kit, and `ContextMenu` with `Menu`'s functions. The [documentation](https://kit.kuturlabs.com/docs/effect-ui) has an example of each.
+The package draws 43 components of effect/ui/kit, and `ContextMenu` with `Menu`'s functions. The [documentation](https://kit.kuturlabs.com/docs/effect-ui) has an example of each.
 
 ## Requirements
 
 - `@kutur-kit/effect-ui-stylex`, a peer you install beside this package: it holds the Vite preset, the reset stylesheet, the types of the `style` option and the browser audit.
 - StyleX 0.19 and Vite.
 - A browser with `light-dark()`, `round()` and the `lh` unit, which browsers released since mid-2024 have. `corner-shape` is an enhancement: a browser without it draws circles.
-- Effect UI, which is not on npm. This release is tested with commit `9a74c8278e18ceea2ef0aa153d1b78fb69a8694a` of `@effect/ui` and `@effect/ui-kit`. A part of @effect/ui-kit that another commit renames or reshapes fails the typecheck where this package uses it, so install both from that commit:
+- Effect 4.2.0 or a later 4.x release: Effect UI ships in it as `effect/ui`, `effect/ui/html` and `effect/ui/kit`. This release is tested with effect 4.2.0. Every export of `effect/ui` is marked unstable: a part of effect/ui/kit that a later release renames or reshapes fails the typecheck where this package uses it.
 
 ```sh
-pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/effect-ui-stylex@alpha '@stylexjs/stylex@~0.19.1' effect \
-  https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a \
-  https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c8278e18ceea2ef0aa153d1b78fb69a8694a
+pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/effect-ui-stylex@alpha '@stylexjs/stylex@~0.19.1' 'effect@^4.2.0'
 pnpm add -D '@stylexjs/unplugin@~0.19.1' 'unplugin@^2.3.11' vite
 ```
 
@@ -94,7 +92,7 @@ export const bodyClass = stylex.attrs(page.body).class ?? "";
 
 ## Use a component
 
-Each component has a module. The module exports @effect/ui-kit's component unchanged, and a function for each element of it: the function takes the view's `h` and the parts the component hands its view, and returns the builder, so you chain the children.
+Each component has a module. The module exports effect/ui/kit's component unchanged, and a function for each element of it: the function takes the view's `h` and the parts the component hands its view, and returns the builder, so you chain the children.
 
 <!-- demo: packages/effect-ui/test/usage/dialog.ts -->
 
@@ -102,7 +100,7 @@ Each component has a module. The module exports @effect/ui-kit's component uncha
 // Dialog: a modal panel over a scrim. `DialogContent` draws the portal, the backdrop and a close
 // button around the popup, and is `undefined` while the dialog is closed.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
@@ -144,9 +142,9 @@ export const Rename = <Msg>(
 ```
 
 - A part that is only behaviour, such as `dialog.trigger` and `dialog.close`, has no function of its own. It takes any drawn `Button`.
-- State is a value. `active: dialog.open` keeps the trigger's hover look while the dialog is open, from the boolean @effect/ui-kit hands the view.
+- State is a value. `active: dialog.open` keeps the trigger's hover look while the dialog is open, from the boolean effect/ui/kit hands the view.
 - A composite such as `DialogContent` or `SelectContent` draws the elements around the popup and returns the popup, so the children you chain go inside it. `DialogContent` is `undefined` while the dialog is closed. For another anatomy, compose `DialogBackdrop`, `DialogViewport` and `DialogPopup` yourself.
-- A component's own props, events, `Story.parts` and Scenes are @effect/ui-kit's, as its documentation describes them.
+- A component's own props, events, `Story.parts` and Scenes are effect/ui/kit's, as its documentation describes them.
 - Several components of one kind in one view need a `key` each, as `Meter(h, { key: "storage", ... })`.
 
 **Actions**
@@ -256,7 +254,7 @@ A tone is two custom properties the control sets on itself, `tone.base` and `ton
 ```ts
 // A tone of the app's own: two declarations, and every variant draws with them, hover included.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { tone } from "@kutur-kit/effect-ui/tokens.stylex";
@@ -292,7 +290,7 @@ The measures are derived, so every control agrees on them:
 // Input: a field's box with an icon in its start cap and a clear button in its end cap. The
 // button is always drawn, and hidden while there is nothing to clear, so the text keeps its room.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Icon } from "@kutur-kit/effect-ui/icons";
 import { Input, InputClear } from "@kutur-kit/effect-ui/input";
@@ -332,7 +330,7 @@ A checkbox's box, a radio's ring and a switch's track are the line of their labe
 // Checkbox: a box in the start cap of a row, with its label a gap after it. The row is a look,
 // `choice.row`, and the label is the app's.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
 import { choice } from "@kutur-kit/effect-ui/looks";
@@ -370,7 +368,7 @@ Every function takes `style`: `stylex.create` entries, dynamic styles, themes, f
 // Restyling: a one-off, a value known at runtime, a variant of the app's own, and a button's look
 // on a link.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button, buttonStyles, type ButtonOptions } from "@kutur-kit/effect-ui/button";
 import { color } from "@kutur-kit/effect-ui/tokens.stylex";
@@ -418,7 +416,7 @@ export const Footer = <Msg>(
 The types reject what would not apply:
 
 - A shorthand of shorthands, such as `padding`, `margin`, `inset`, `border` and `background`. StyleX applies every other property over them whatever the order, and compiles some of them to nothing. Write the level below: `paddingInline`, `paddingBlock`, `borderColor`.
-- A property @effect/ui-kit writes inline on that element, such as `top` on `SelectPositioner` and `overflow` on a popup that scrolls. A class cannot change an inline declaration.
+- A property effect/ui/kit writes inline on that element, such as `top` on `SelectPositioner` and `overflow` on a popup that scrolls. A class cannot change an inline declaration.
 
 A style replaces a property with all its conditions: a plain `backgroundColor` on a solid button removes its hover. Set a tone to change a control's colors.
 
@@ -445,8 +443,8 @@ A theme sets one group, so themes of different groups combine on one element, an
 // A theme on a region: the controls in it are rounder and larger, and so is what they open,
 // since a popup is drawn where the view wrote it. The brand on `<html>` still reaches the region.
 
-import type { Html } from "@effect/ui/html";
-import type * as View from "@effect/ui/View";
+import type { Html } from "effect/ui/html";
+import type * as View from "effect/ui/View";
 
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
@@ -467,22 +465,22 @@ Do not put a theme of `tone` on a control: the control sets that group itself.
 
 ## Test in a browser
 
-`@kutur-kit/effect-ui-stylex/testing` exports the checks this package's own browser tests run, for Vitest browser mode or for Playwright's `page.evaluate`: `audit()` for control edges, keyboard focus, pointer targets, reflow, clipped text, motion and forced-color states, and `inlineOverrides()` for a class that an inline style of @effect/ui-kit's shadows. Its README shows both in a test.
+`@kutur-kit/effect-ui-stylex/testing` exports the checks this package's own browser tests run, for Vitest browser mode or for Playwright's `page.evaluate`: `audit()` for control edges, keyboard focus, pointer targets, reflow, clipped text, motion and forced-color states, and `inlineOverrides()` for a class that an inline style of effect/ui/kit's shadows. Its README shows both in a test.
 
 A field of this package rests at a hairline on a fill of its own, which the `edge` rule takes only for the fields its `hairline` option names. Pass the selector this package exports: `audit({ hairline })`, with `hairline` from `@kutur-kit/effect-ui/testing`.
 
 ## Lint
 
-The `/effect-ui-stylex` preset of `@kutur-kit/oxc` reports what the types cannot see: a class chained on a drawn element, a part on a bare element where a drawn function exists, and a StyleX key on an attribute @effect/ui-kit does not write. The rules read the direct form, `dialog.popup(h.div)`: a part kept in a variable or taken from a destructured parts object is not seen.
+The `/effect-ui-stylex` preset of `@kutur-kit/oxc` reports what the types cannot see: a class chained on a drawn element, a part on a bare element where a drawn function exists, and a StyleX key on an attribute effect/ui/kit does not write. The rules read the direct form, `dialog.popup(h.div)`: a part kept in a variable or taken from a destructured parts object is not seen.
 
 ## Limitations
 
-- Overlays: a trigger needs an id of its own, as `Button(h).id("share")`. @effect/ui-kit numbers one without, and an open Popover, PreviewCard or Menu can then lose track of it, so a second press does not close it.
-- An anchored popup's gap is @effect/ui-kit's `sideOffset` prop, which no drawn function sets: pass `sideOffset: 6`, the gap, for every popup to stand as far off its trigger, and 6 or more for an arrow.
+- Overlays: a trigger needs an id of its own, as `Button(h).id("share")`. effect/ui/kit numbers one without, and an open Popover, PreviewCard or Menu can then lose track of it, so a second press does not close it.
+- An anchored popup's gap is effect/ui/kit's `sideOffset` prop, which no drawn function sets: pass `sideOffset: 6`, the gap, for every popup to stand as far off its trigger, and 6 or more for an arrow.
 - `PopoverContent` and `MenuContent` draw no backdrop, so the page stays usable while they show; compose `PopoverBackdrop` or `MenuBackdrop` in for one that covers it. A backdrop over a menubar's page would also cover its other triggers.
-- @effect/ui-kit gives a tooltip no transition status: its label plays an entry as it shows and fades out while its popover stays shown. Its positioner's padding is the `sideOffset` @effect/ui-kit writes inline on one side, which `inlineOverrides` reports unless its `sometimes` names the four paddings.
+- effect/ui/kit gives a tooltip no transition status: its label plays an entry as it shows and fades out while its popover stays shown. Its positioner's padding is the `sideOffset` effect/ui/kit writes inline on one side, which `inlineOverrides` reports unless its `sometimes` names the four paddings.
 - A tooltip is a label, not a surface: it is drawn inverted, in the text's color, and does not grow to a finger's target.
-- Toasts lie stacked behind the front one until the pointer or the keyboard is on the stack. `audit`'s focus rule reports the ones behind as covered: audit a page with its toasts spread. A stacked toast keeps the front one's height, so text a user spaces wider is cut off until the stack spreads.
+- Toasts lie stacked behind the front one until the pointer or the keyboard is on the stack, or a finger taps it. `audit`'s focus rule reports the ones behind as covered: audit a page with its toasts spread. A stacked toast keeps the front one's height, so text a user spaces wider is cut off until the stack spreads.
 - A Menu's items list at the `md` size whatever the trigger's, so a menubar's small triggers open menus at the page's size: pass `size` to `MenuContent` for another.
 - A PreviewCard's link does not wrap: the card is placed against the link's box.
 - A choice's row is a look, not a drawn function: the app draws the `<label>` and points it at the mark's id.
@@ -492,17 +490,17 @@ The `/effect-ui-stylex` preset of `@kutur-kit/oxc` reports what the types cannot
 - Only lint keeps a view to a drawn function where one exists: `dialog.popup(h.div)` draws a bare `<div>`, with none of the component's look.
 - A forbidden property in `style` fails with StyleX's own type error, `not assignable to type 'never'`. The alias in its first line, such as `Style<Placed>`, names the group.
 - Select draws no scroll arrows: a list taller than its room scrolls.
-- A dialog the server renders open stays at its first frame, invisible, until the page's script runs. That is @effect/ui-kit's design.
+- A dialog the server renders open stays at its first frame, invisible, until the page's script runs. That is effect/ui/kit's design.
 - Combobox's `inputInPopup` anatomy, its `backdrop` and its `arrow`, and Autocomplete's, have no drawn function.
 - A Combobox's or an Autocomplete's input draws no box: its input group is the field. `audit` measures the input as the group when `hairline` from `@kutur-kit/effect-ui/testing` names it.
 - Under a finger an OTPField's slot is 52px square, 8px over a target: an input can draw no larger target around itself, and its round corners take the pointer from a 44px square's.
-- A calendar's day reads its state from the attributes @effect/ui-kit writes on it (`data-selected`, `data-today`, `data-in-range` and the rest): its parts hand the view no value per day. A day's `style` that sets `backgroundColor` or `color` replaces every state's.
+- A calendar's day reads its state from the attributes effect/ui/kit writes on it (`data-selected`, `data-today`, `data-in-range` and the rest): its parts hand the view no value per day. A day's `style` that sets `backgroundColor` or `color` replaces every state's.
 - Under a finger a calendar is seven 44px days, 308px wide. Keep its container that wide; a date picker's popup keeps a 1px inline padding there, so its days' corners are not concentric with its own.
-- @effect/ui-kit gives a date picker no transition status: its popup plays an entry as it shows and fades out while its popover stays shown, and a change from the keyboard is not instant.
+- effect/ui/kit gives a date picker no transition status: its popup plays an entry as it shows and fades out while its popover stays shown, and a change from the keyboard is not instant.
 - An avatar takes no press, so it keeps its size under a finger, where a control grows to 44px.
-- @effect/ui-kit writes a NavigationMenu's orientation on no part: pass `orientation` to `NavigationMenuList` as well as to the menu.
-- The Tabs' list, tabs and indicator each take `variant`: pass the same one to the three. Before @effect/ui-kit has measured the active tab, as in the server's HTML, the active tab draws its own mark; the indicator takes it over once it shows.
+- effect/ui/kit writes a NavigationMenu's orientation on no part: pass `orientation` to `NavigationMenuList` as well as to the menu.
+- The Tabs' list, tabs and indicator each take `variant`: pass the same one to the three. Before effect/ui/kit has measured the active tab, as in the server's HTML, the active tab draws its own mark; the indicator takes it over once it shows.
 - A line tab list's hairline spans the list, not the row it stands in, and the list stands 5px taller than its tabs for it.
 - A VirtualList's row is one line, centred in its height: a row of several lines takes `measure` and a look of the app's.
 - ScrollArea draws no edge of its own: give its root one, such as `surface.card`.
-- A ScrollArea the server rendered changes as it hydrates: @effect/ui-kit measures the overflow in its mount, then adds the scrollbars and writes the overflow's attributes. The server cannot know the overflow.
+- A ScrollArea the server rendered changes as it hydrates: effect/ui/kit measures the overflow in its mount, then adds the scrollbars and writes the overflow's attributes. The server cannot know the overflow.

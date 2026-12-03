@@ -208,20 +208,20 @@ describe("effectUiStylex", () => {
     expect(config.optimizeDeps.exclude).toEqual(["@acme/tokens"]);
   });
 
-  // Vite serves the installed components as they are, and with them the @effect/ui-kit modules
-  // they import, each with a second copy of @effect/ui beside the app's pre-bundled one. The
+  // Vite serves the installed components as they are, and with them the effect/ui/kit modules
+  // they import, each with a second copy of effect/ui beside the app's pre-bundled one. The
   // packed app of the gallery's test:packed holds the failure that follows; this holds the list.
-  it("pre-bundles @effect/ui-kit's modules for installed components, not for this package alone or linked components", async () => {
+  it("pre-bundles effect/ui/kit's modules for installed components, not for this package alone or linked components", async () => {
     const components = "@kutur-kit/effect-ui";
 
     const included = async (place: (root: string) => Promise<void>) => {
       const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-vite-"));
       onTestFinished(() => rm(root, { recursive: true, force: true }));
       // The entry, two components, a declaration and a module the package keeps to itself.
-      await mkdir(join(root, "node_modules/@effect/ui-kit/dist/internal"), { recursive: true });
+      await mkdir(join(root, "node_modules/effect/dist/ui/kit/internal"), { recursive: true });
 
       for (const file of ["index.js", "Dialog.js", "Dialog.d.ts", "Tabs.js", "internal/id.js"]) {
-        await writeFile(join(root, "node_modules/@effect/ui-kit/dist", file), "");
+        await writeFile(join(root, "node_modules/effect/dist/ui/kit", file), "");
       }
 
       await mkdir(join(root, "node_modules/@kutur-kit/effect-ui-stylex"), { recursive: true });
@@ -245,7 +245,7 @@ describe("effectUiStylex", () => {
         await symlink(join(root, "linked"), join(root, "node_modules", components));
       }),
     }).toEqual({
-      installed: ["@effect/ui-kit/Dialog", "@effect/ui-kit/Tabs"],
+      installed: ["effect/ui/kit", "effect/ui/kit/Dialog", "effect/ui/kit/Tabs"],
       alone: [],
       linked: [],
     });

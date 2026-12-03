@@ -2,7 +2,7 @@
 "@kutur-kit/effect-ui": minor
 ---
 
-First alpha release. 43 components of [@effect/ui-kit](https://github.com/Effect-TS/ui), drawn with StyleX as Effect UI view functions: each element of a component has a function that creates it, applies @effect/ui-kit's part and sets its class, with a typed `style` option that is applied last.
+First alpha release. 43 components of [effect/ui/kit](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui/kit), drawn with StyleX as Effect UI view functions: each element of a component has a function that creates it, applies effect/ui/kit's part and sets its class, with a typed `style` option that is applied last.
 
 - Actions: `Button`, `Toggle`, `ToggleGroup`, `Toolbar`.
 - Forms: `Field`, `Fieldset`, `Form`, `Input`, `NumberField`, `OTPField`, `Select`, `Combobox`, `Autocomplete`, `FileDrop`.
@@ -16,4 +16,4 @@ Every pressable control takes the same `variant`, `tone` and `size`. An icon's b
 
 Install it with `@kutur-kit/effect-ui-stylex`, a peer, which holds the Vite preset, the reset stylesheet and the browser audit.
 
-Effect UI is not on npm. Install `@effect/ui` and `@effect/ui-kit` from the commit the README names, both from the same one.
+Requires Effect 4.2.0 or later, which ships Effect UI as `effect/ui`, `effect/ui/html` and `effect/ui/kit`.

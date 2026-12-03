@@ -1,8 +1,9 @@
 // Runs in Chromium: Toggle and ToggleGroup as the browser computes them: a toggle as tall as a
 // button, its pressed look, and a well of segments concentric with it, its keys and its ring.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

@@ -7,7 +7,7 @@
 //
 // A formula is inlined, so it resolves on the element that uses it, with the knobs that element
 // inherits. A `stylex.createTheme` on any element, and a `color-scheme` on any element, reach
-// every formula below it, in the top layer too: @effect/ui-kit draws a popover where the view
+// every formula below it, in the top layer too: effect/ui/kit draws a popover where the view
 // wrote it. A derived custom property declared at :root would keep the root's knobs, so a knob
 // an element inherits holds a plain value, and one that names another knob, as `tone` does, is
 // set by each element that reads it.
@@ -367,7 +367,7 @@ export const shadow = stylex.defineConsts({
 });
 
 /**
- * On a Tabs indicator, so the active tab leaves its mark to the indicator once @effect/ui-kit has
+ * On a Tabs indicator, so the active tab leaves its mark to the indicator once effect/ui/kit has
  * measured it and shows it: the server's HTML, and a list drawn without one, mark the tab itself.
  */
 export const tabsIndicator = stylex.defineMarker();

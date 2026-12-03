@@ -1,7 +1,6 @@
 // The AlertDialog page: a question that stays until it is answered, with the answer that loses
 // nothing focused first, and one that destroys.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import {
   AlertDialog,
   AlertDialogContent,
@@ -14,6 +13,8 @@ import { Button } from "@kutur-kit/effect-ui/button";
 import { text } from "@kutur-kit/effect-ui/looks";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack, Trash } from "../kit.ts";
 

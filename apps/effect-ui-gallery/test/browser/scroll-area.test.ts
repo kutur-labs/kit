@@ -20,7 +20,7 @@ const scrolled = (viewport: Locator) =>
   viewport.evaluate((element) => ({ top: element.scrollTop, left: element.scrollLeft }));
 
 describe.each(schemes)("ScrollArea in the $colorScheme scheme", (scheme) => {
-  // @effect/ui-kit measures the overflow in the browser, so a scrollbar also holds that its mount
+  // effect/ui/kit measures the overflow in the browser, so a scrollbar also holds that its mount
   // ran on a hydrated page.
   it("draws a scrollbar for each direction its content overflows in", async () => {
     const { page, errors } = await open("/scroll-area", scheme);

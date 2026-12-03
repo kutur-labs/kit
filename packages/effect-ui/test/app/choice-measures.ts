@@ -4,7 +4,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
 import { choice, sizes as sized } from "@kutur-kit/effect-ui/looks";
@@ -15,6 +14,7 @@ import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 import { densityNames, densityThemes, sizes } from "./measures.ts";
 

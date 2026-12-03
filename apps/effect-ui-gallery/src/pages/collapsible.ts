@@ -1,7 +1,6 @@
 // The Collapsible page: questions that open on their own, another anatomy with an icon button for
 // a trigger, a panel find-in-page can reach, and a disabled one.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Collapsible,
@@ -15,6 +14,8 @@ import { corner, surface } from "@kutur-kit/effect-ui/looks";
 import { color, font, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 
@@ -155,7 +156,7 @@ export const CollapsiblePage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/collapsible",
         title: "Collapsible",
-        lead: "The elements of @effect/ui-kit's Collapsible, drawn: a quiet row with a chevron in its end cap, over a panel that opens over its height and fades. Its trigger is behaviour only, so any drawn Button may be one.",
+        lead: "The elements of effect/ui/kit's Collapsible, drawn: a quiet row with a chevron in its end cap, over a panel that opens over its height and fades. Its trigger is behaviour only, so any drawn Button may be one.",
       }),
 
       section(

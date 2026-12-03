@@ -57,8 +57,6 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:tooling",
-    "@effect/ui": "catalog:runtime",
-    "@effect/ui-kit": "catalog:runtime",
     "@effect/vitest": "catalog:testing",
     "@kutur-kit/tsconfig": "workspace:*",
     "@stylexjs/stylex": "catalog:runtime",

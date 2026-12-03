@@ -1,7 +1,7 @@
 // Input: a field's box with an icon in its start cap and a clear button in its end cap. The
 // button is always drawn, and hidden while there is nothing to clear, so the text keeps its room.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Icon } from "@kutur-kit/effect-ui/icons";
 import { Input, InputClear } from "@kutur-kit/effect-ui/input";

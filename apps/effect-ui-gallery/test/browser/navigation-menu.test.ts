@@ -25,7 +25,7 @@ describe.each(schemes)("NavigationMenu in the $colorScheme scheme", (scheme) => 
     }
   });
 
-  // @effect/ui-kit moves focus in a command, a moment after the key, so each check waits for it.
+  // effect/ui/kit moves focus in a command, a moment after the key, so each check waits for it.
   it("moves focus between the row's links with Right and Left, and stops at its ends", async () => {
     const { page } = await open("/navigation-menu", scheme);
     const nav = page.locator("#demo").getByRole("navigation");

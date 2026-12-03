@@ -1,7 +1,7 @@
 // PreviewCard: a link in running text, and a card that shows what it leads to while the pointer
 // rests on it. The card's text takes the popups' shared looks.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { popup } from "@kutur-kit/effect-ui/looks";
 import {

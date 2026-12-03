@@ -51,13 +51,13 @@ export type Styled<Without extends object = Not<never>> = Readonly<{
 }>;
 
 /**
- * An element @effect/ui-kit hides with a rule of the user agent's that any author `display`
+ * An element effect/ui/kit hides with a rule of the user agent's that any author `display`
  * beats: a popover while it is closed.
  */
 export type Hideable = Not<"display">;
 
 /**
- * An element @effect/ui-kit places: it writes `position`, `inset` and `margin` inline, and its
+ * An element effect/ui/kit places: it writes `position`, `inset` and `margin` inline, and its
  * mount writes `left` and `top`. A class cannot change an inline declaration.
  */
 export type Placed = Hideable &

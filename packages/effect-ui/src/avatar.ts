@@ -1,22 +1,22 @@
-// Avatar: the elements of @effect/ui-kit's Avatar, drawn. A circle as tall as a control of the
+// Avatar: the elements of effect/ui/kit's Avatar, drawn. A circle as tall as a control of the
 // size around it, so an avatar lines up with the buttons and fields in its row.
 
 import type { Size } from "./looks.ts";
-import type { View } from "@effect/ui";
-import type { Avatar } from "@effect/ui-kit/Avatar";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Avatar from "effect/ui/kit/Avatar";
+import type * as View from "effect/ui/View";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { edge, sizes } from "./looks.ts";
 import { box, color, font, radius, shadow, size, space } from "./tokens.stylex.ts";
 
-export { Avatar } from "@effect/ui-kit/Avatar";
+export { Avatar } from "effect/ui/kit/Avatar";
 
 /** What `Avatar`'s view gets: its parts, and the image's `imageLoadingStatus`. */
-export type AvatarParts = Component.Headless.Parts<typeof Avatar>;
+export type AvatarParts = Component.Headless.Parts<typeof Avatar.Avatar>;
 
 // How far an avatar in a stack overlaps the one before it, and the gap cut around it.
 const overlap = `calc(${size.drawn} / 4)`;

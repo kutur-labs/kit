@@ -1,12 +1,13 @@
 // The Separator page: a hairline between the sections of a card and the items of a row, and one
 // drawn for the eye alone.
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { surface, text } from "@kutur-kit/effect-ui/looks";
 import { Separator } from "@kutur-kit/effect-ui/separator";
 import { color, font, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 
@@ -59,7 +60,7 @@ export const SeparatorPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/separator",
         title: "Separator",
-        lead: "@effect/ui-kit's Separator, drawn: a hairline in the color of the page's quiet lines. It sets no margin, so the room around it is its container's, and a vertical one is as tall as its row.",
+        lead: "effect/ui/kit's Separator, drawn: a hairline in the color of the page's quiet lines. It sets no margin, so the room around it is its container's, and a vertical one is as tall as its row.",
       }),
 
       section(

@@ -1,9 +1,10 @@
 // Fieldset and Form on the server, with no browser: the form, the fieldset with its legend and
 // the fields in it, as the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, field } from "../src/looks.ts";
 import { Signup } from "./app/signup.ts";

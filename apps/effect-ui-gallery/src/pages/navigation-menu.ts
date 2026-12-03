@@ -1,6 +1,6 @@
 // The NavigationMenu page: a row of links to this gallery's pages with the current one marked, the
 // same links as a sidebar's column, and a site's header where the links stand beside buttons.
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { surface } from "@kutur-kit/effect-ui/looks";
 import {
@@ -13,6 +13,7 @@ import {
 import { font, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 
@@ -90,7 +91,7 @@ export const NavigationMenuPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/navigation-menu",
         title: "NavigationMenu",
-        lead: "The elements of @effect/ui-kit's NavigationMenu, drawn: links as quiet buttons, the one to the page being shown filled and marked as current. The arrow keys move between them.",
+        lead: "The elements of effect/ui/kit's NavigationMenu, drawn: links as quiet buttons, the one to the page being shown filled and marked as current. The arrow keys move between them.",
       }),
 
       section(

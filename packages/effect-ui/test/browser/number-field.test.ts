@@ -1,9 +1,10 @@
 // Runs in Chromium: NumberField as a user drives it, with its buttons, the keyboard and a drag,
 // and what only layout shows: the buttons fill the caps, their marks are where icons would be,
 // and the field keeps its size as a button gives out at a bound.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

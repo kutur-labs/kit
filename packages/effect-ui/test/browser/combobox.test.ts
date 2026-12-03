@@ -1,9 +1,10 @@
 // Runs in Chromium: Combobox and Autocomplete as a user drives them, and what only layout shows:
 // the field keeps its size and its text its room as the clear button comes and goes, its icons
 // sit in its caps, its ring shows while focus is inside it, and the list's items lie under it.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { describe, expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

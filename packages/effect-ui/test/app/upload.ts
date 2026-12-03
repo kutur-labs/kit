@@ -1,13 +1,14 @@
 // A page with a FileDrop: a zone with an icon, its trigger and a line that says what it takes,
 // and the names of the files it took. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { FileDrop, FileDropRoot } from "@kutur-kit/effect-ui/file-drop";
 import { Upload as UploadIcon } from "@kutur-kit/effect-ui/icons";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
   page: {

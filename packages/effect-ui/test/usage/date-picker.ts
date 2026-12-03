@@ -1,8 +1,8 @@
 // DatePicker: a date typed, or picked from a calendar. Its trigger lies in the input's end cap,
 // and `DatePickerContent` draws the calendar in a popup under the field.
 
-import type { Html } from "@effect/ui/html";
 import type { DateTime } from "effect";
+import type { Html } from "effect/ui/html";
 
 import {
   DatePicker,

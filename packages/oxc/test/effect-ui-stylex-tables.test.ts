@@ -13,20 +13,20 @@ const button = fileURLToPath(import.meta.resolve("@kutur-kit/effect-ui/button"))
 
 const src = dirname(button);
 
-// The @effect/ui-kit the library is tested with, which this package does not depend on.
-const ui = dirname(createRequire(button).resolve("@effect/ui-kit"));
+// The effect/ui/kit the library is tested with, from the effect it installs.
+const ui = dirname(createRequire(button).resolve("effect/ui/kit"));
 
 const modules = readdirSync(src)
   .filter((file) => file.endsWith(".ts"))
   .map((file) => ({ file, source: readFileSync(join(src, file), "utf8") }));
 
-// For each component a module exports from @effect/ui-kit, the parts the module applies in a
+// For each component a module exports from effect/ui/kit, the parts the module applies in a
 // function named after the component and the part: `DialogPopup`, which calls `.popup(`. A
 // component in `drawnAs` is drawn by the functions named after another.
 const derived = Object.fromEntries(
   modules.flatMap(({ source }) => {
     const components = Array.from(
-      source.matchAll(/^export \{ ([\w, ]+) \} from "@effect\/ui-kit\/\w+";$/gm),
+      source.matchAll(/^export \{ ([\w, ]+) \} from "effect\/ui\/kit\/\w+";$/gm),
       ([, names = ""]) => names.split(", "),
     ).flat();
 
@@ -59,7 +59,7 @@ await test("each drawn function the rule names is in the module named after its 
     // re-exports it. A second component of an upstream module, such as AccordionItem, is in the
     // first one's.
     const reexports = new RegExp(
-      `^export \\{ (?:[\\w, ]+, )?${component}(?:, [\\w, ]+)? \\} from "@effect/ui-kit/\\w+";$`,
+      `^export \\{ (?:[\\w, ]+, )?${component}(?:, [\\w, ]+)? \\} from "effect/ui/kit/\\w+";$`,
       "m",
     );
 
@@ -76,7 +76,7 @@ await test("each drawn function the rule names is in the module named after its 
   }
 });
 
-await test("effect-ui-state-key knows every data attribute @effect/ui-kit writes", () => {
+await test("effect-ui-state-key knows every data attribute effect/ui/kit writes", () => {
   const written = new Set(
     readdirSync(ui, { recursive: true, encoding: "utf8" })
       .filter((file) => file.endsWith(".js"))

@@ -10,7 +10,7 @@ const s = stylex.create({
   hovered: { top: { default: null, ":hover": 4 } },
 });
 
-// An element with a class and a `style` attribute, as @effect/ui-kit leaves a part it places.
+// An element with a class and a `style` attribute, as effect/ui/kit leaves a part it places.
 const drawn = (look: stylex.StyleXStyles, style: string, dir: "ltr" | "rtl" = "ltr") => {
   const element = document.body.appendChild(document.createElement("div"));
 

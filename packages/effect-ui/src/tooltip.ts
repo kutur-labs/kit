@@ -1,24 +1,24 @@
-// Tooltip: the elements of @effect/ui-kit's Tooltip, drawn. A short label in the text's color
+// Tooltip: the elements of effect/ui/kit's Tooltip, drawn. A short label in the text's color
 // beside what it describes: a small control's box, inverted, so it reads as a label of the page
 // and not as a surface to act on.
 
-import type { Tooltip } from "@effect/ui-kit/Tooltip";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Hideable, Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Tooltip from "effect/ui/kit/Tooltip";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { arrows, edge, popup, sizes, surface } from "./looks.ts";
 import { box, font, palette, radius, shadow, size } from "./tokens.stylex.ts";
 
-// The component itself is @effect/ui-kit's, and so is `TooltipProvider`, which draws nothing.
+// The component itself is effect/ui/kit's, and so is `TooltipProvider`, which draws nothing.
 // The trigger is behaviour only: apply it to a drawn `Button`, as
 // `tooltip.trigger(Button(h, { icon: "only" }))`.
-export { Tooltip, TooltipProvider } from "@effect/ui-kit/Tooltip";
+export { Tooltip, TooltipProvider } from "effect/ui/kit/Tooltip";
 
 /** What `Tooltip`'s view gets: its parts, and its state as plain values. */
-export type TooltipParts = Component.Headless.Parts<typeof Tooltip>;
+export type TooltipParts = Component.Headless.Parts<typeof Tooltip.Tooltip>;
 
 const s = stylex.create({
   // The box of a small control around its line: a one-line tooltip is as tall as a small button
@@ -48,9 +48,9 @@ const s = stylex.create({
 });
 
 /**
- * The layer @effect/ui-kit places beside the trigger: a manual popover, which stays shown while
+ * The layer effect/ui/kit places beside the trigger: a manual popover, which stays shown while
  * the popup inside it fades out. Its place is not a style's to set. Its padding is none, but on
- * the side that faces the trigger, where @effect/ui-kit writes the `sideOffset` inline.
+ * the side that faces the trigger, where effect/ui/kit writes the `sideOffset` inline.
  */
 export const TooltipPositioner = <Msg>(
   h: Html.H<Msg>,
@@ -67,7 +67,7 @@ export const TooltipPositioner = <Msg>(
   );
 
 /**
- * The label: a small control's box, inverted. @effect/ui-kit gives a tooltip no transition
+ * The label: a small control's box, inverted. effect/ui/kit gives a tooltip no transition
  * status, so it plays a fade and a grow as it shows, and fades out while its positioner stays.
  */
 export const TooltipPopup = <Msg>(

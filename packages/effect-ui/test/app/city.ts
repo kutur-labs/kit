@@ -4,8 +4,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import {
   Combobox,
   ComboboxChip,
@@ -27,6 +25,8 @@ import { sizes as sized } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 export const cities = [
   { value: "gdansk", label: "Gdańsk", group: "North" },
@@ -40,7 +40,7 @@ export const cities = [
 const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
 
 const s = stylex.create({
-  // Room under the field for the list: @effect/ui-kit keeps a popup off the viewport's edges.
+  // Room under the field for the list: effect/ui/kit keeps a popup off the viewport's edges.
   page: {
     display: "grid",
     gap: space.gap,

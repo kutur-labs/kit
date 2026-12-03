@@ -1,20 +1,20 @@
-// Checkbox: the elements of @effect/ui-kit's Checkbox, drawn. Each takes the view's `h` and the
+// Checkbox: the elements of effect/ui/kit's Checkbox, drawn. Each takes the view's `h` and the
 // parts `Checkbox` hands its view, applies its own part and returns the builder.
 
-import type { Checkbox } from "@effect/ui-kit/Checkbox";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Checkbox from "effect/ui/kit/Checkbox";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { Check, Minus } from "./icons.ts";
 import { choice, control, field, focus, motion } from "./looks.ts";
 
-export { Checkbox } from "@effect/ui-kit/Checkbox";
+export { Checkbox } from "effect/ui/kit/Checkbox";
 
 /** What `Checkbox`'s view gets: its parts, and its state as plain values. */
-export type CheckboxParts = Component.Headless.Parts<typeof Checkbox>;
+export type CheckboxParts = Component.Headless.Parts<typeof Checkbox.Checkbox>;
 
 const s = stylex.create({
   // The mark fills the box, and is wiped in from its start once the box is ticked. Only the shown

@@ -1,8 +1,7 @@
 // A page with an Autocomplete as its drawn elements compose it: a label, the field with a search
 // icon, a clear button and a trigger, and a list of suggestions with a count under it. The text is
 // free: a tag that is not listed is as good as one that is. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import {
   Autocomplete,
   AutocompleteClear,
@@ -21,6 +20,8 @@ import { frame } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 // "prize" is kept for the editors, so that suggestion is disabled.
 export const tags = [

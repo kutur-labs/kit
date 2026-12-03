@@ -1,8 +1,8 @@
 // Packs @kutur-kit/effect-ui-stylex and @kutur-kit/effect-ui as they would publish, and installs
 // them with their peers into an app outside the workspace: exact versions from kit's catalogs,
-// Effect UI from the snapshot URLs kit pins, strict peers, the pnpm store first. The test files
-// then build, serve and test that app, which also gets a test that loads every module the
-// components' source has.
+// strict peers, the pnpm store first. Effect UI comes with effect. The test files then build,
+// serve and test that app, which also gets a test that loads every module the components' source
+// has.
 import type { TestProject } from "vitest/node";
 
 import { execFileSync } from "node:child_process";
@@ -128,14 +128,6 @@ export default async function setup(project: TestProject) {
   const components = await pack("effect-ui", tarballs);
   const catalogs = Schema.decodeSync(Catalogs)(setting("catalogs"));
 
-  // Every Effect UI snapshot is version 0.0.0, so the app installs both from the URLs that name
-  // the commit, as the packages' READMEs tell it to.
-  const snapshots = pinned(
-    Schema.decodeSync(Schema.fromJsonString(Versions))(setting("overrides")),
-    ["@effect/ui", "@effect/ui-kit"],
-    "overrides",
-  );
-
   // The links under src/ become copies of the files they point at: the READMEs' examples.
   await cp(new URL("../../consumer/", import.meta.url), consumer, {
     recursive: true,
@@ -151,7 +143,6 @@ export default async function setup(project: TestProject) {
       packageManager: Schema.decodeSync(Manifest)(await readFile(join(kit, "package.json"), "utf8"))
         .packageManager,
       dependencies: {
-        ...snapshots,
         ...pinned(catalogs.runtime, ["@stylexjs/stylex", "effect"], "catalogs"),
         "@kutur-kit/effect-ui": `file:${components}`,
         "@kutur-kit/effect-ui-stylex": `file:${stylex}`,

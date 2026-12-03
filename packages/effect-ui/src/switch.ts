@@ -1,18 +1,18 @@
-// Switch: the elements of @effect/ui-kit's Switch, drawn. Each takes the view's `h` and the parts
+// Switch: the elements of effect/ui/kit's Switch, drawn. Each takes the view's `h` and the parts
 // `Switch` hands its view, applies its own part and returns the builder.
 
-import type { SwitchButton, SwitchParts } from "@effect/ui-kit/Switch";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Html from "effect/ui/html/Html";
+import type * as Switch from "effect/ui/kit/Switch";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { choice, control, focus, motion } from "./looks.ts";
 import { palette, radius, shadow, tone } from "./tokens.stylex.ts";
 
-export { Switch } from "@effect/ui-kit/Switch";
+export { Switch } from "effect/ui/kit/Switch";
 
-export type { SwitchParts } from "@effect/ui-kit/Switch";
+export type { SwitchParts } from "effect/ui/kit/Switch";
 
 // The thumb lies this far inside the track.
 const inset = "0.125rem";
@@ -54,7 +54,7 @@ const s = stylex.create({
 /** The knob inside the track, at its start while off and at its end while on. */
 export const SwitchThumb = <Msg>(
   h: Html.H<Msg>,
-  parts: Pick<SwitchParts<Msg>, "thumb" | "checked">,
+  parts: Pick<Switch.SwitchParts<Msg>, "thumb" | "checked">,
   options: Styled<Not<"marginInline" | "marginInlineStart" | "marginInlineEnd">> = {},
 ) =>
   parts.thumb(
@@ -68,8 +68,9 @@ export const SwitchThumb = <Msg>(
  */
 export const SwitchRoot = <Msg, R = never>(
   h: Html.H<Msg>,
-  parts: Pick<SwitchParts<Msg>, "root" | "thumb" | "checked" | "disabled" | "readOnly">,
-  options: Styled<Not<"boxShadow">> & Readonly<{ element?: SwitchButton<Msg, R> | undefined }> = {},
+  parts: Pick<Switch.SwitchParts<Msg>, "root" | "thumb" | "checked" | "disabled" | "readOnly">,
+  options: Styled<Not<"boxShadow">> &
+    Readonly<{ element?: Switch.SwitchButton<Msg, R> | undefined }> = {},
 ) =>
   parts
     .root(

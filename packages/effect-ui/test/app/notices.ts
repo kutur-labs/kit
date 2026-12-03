@@ -1,7 +1,6 @@
 // A page with a ToastProvider whose toasts the drawn elements draw, and the buttons below it that
 // send it toasts. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   ToastAction,
@@ -17,12 +16,14 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
   page: { display: "flex", gap: space.x2, paddingBlock: space.x6, paddingInline: space.x6 },
 });
 
-// @effect/ui-kit exports the Schema of a toast and no constructor for what its provider takes.
+// effect/ui/kit exports the Schema of a toast and no constructor for what its provider takes.
 const Request = UiSchema.TaggedEnum({ RequestedAdd: { toast: ToastData } });
 
 const SendMessage = UiSchema.TaggedEnum({ PressedSave: {}, PressedFail: {} });

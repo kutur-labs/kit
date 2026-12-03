@@ -1,8 +1,9 @@
 // Runs in Chromium: the Progress bar as the browser computes it: what a screen reader hears as
 // it advances, and the segment that sweeps while the value is unknown.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 

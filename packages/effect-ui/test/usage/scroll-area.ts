@@ -1,8 +1,8 @@
 // ScrollArea: a viewport with a thin scrollbar that shows under the pointer. The root takes its
 // size and its edge from the app, here a card's.
 
-import type { Html } from "@effect/ui/html";
-import type * as View from "@effect/ui/View";
+import type { Html } from "effect/ui/html";
+import type * as View from "effect/ui/View";
 
 import { surface } from "@kutur-kit/effect-ui/looks";
 import {

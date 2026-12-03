@@ -6,7 +6,7 @@ import { type Imports, resolve } from "../rules/imports.ts";
 export const library = "@kutur-kit/effect-ui";
 
 /**
- * For each component a module of the library exports from @effect/ui-kit, the parts its `view`
+ * For each component a module of the library exports from effect/ui/kit, the parts its `view`
  * gets that the module has a drawn function for: `DialogPopup` draws `dialog.popup`. A test
  * derives the table from the library's source, so add a part in the change that adds its
  * function.

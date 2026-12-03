@@ -1,7 +1,7 @@
 // Menu: a raised list of actions beside its trigger, which takes a `Button` with a chevron in its
 // end cap. The menu is told its items, and each drawn item names its own.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import {

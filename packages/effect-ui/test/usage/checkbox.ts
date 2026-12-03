@@ -1,7 +1,7 @@
 // Checkbox: a box in the start cap of a row, with its label a gap after it. The row is a look,
 // `choice.row`, and the label is the app's.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
 import { choice } from "@kutur-kit/effect-ui/looks";

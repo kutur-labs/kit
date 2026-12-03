@@ -1,9 +1,10 @@
 // Runs in Chromium, once per variation: the gap a focus ring leaves around a control is the fill
 // of the surface the control lies on, so the ring stands clear of the control on a card, on a
 // popup and on a band of the app's own, in both schemes.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 

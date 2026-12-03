@@ -147,9 +147,9 @@ for (const { name, run } of AssetBucketContract.cases)
 
 ## Requirements
 
-- `effect` 4.1.2 or later 4.x.
+- `effect` 4.2.0 or later 4.x.
 - `@kutur-kit/assets/s3` needs `@distilled.cloud/aws` 1.0.0-rc.20.
-- `@kutur-kit/assets/alchemy/r2` needs `alchemy` and `@alchemy.run/cloudflare` 2.0.0-beta.87, which require `effect` 4.1.4 or later.
+- `@kutur-kit/assets/alchemy/r2` needs `alchemy` and `@alchemy.run/cloudflare` 2.0.0-beta.87.
 
 ## Limitations
 

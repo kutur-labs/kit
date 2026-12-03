@@ -1,9 +1,10 @@
 // TimeField on the server, with no browser: its input drawn as `Input` draws its own, in a Field,
 // as the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, field } from "../src/looks.ts";
 import { Meeting } from "./app/meeting.ts";
@@ -38,7 +39,7 @@ describe("TimeField", () => {
       expect(twelve.input.attributes.get("value")).toMatch(/^2:30\sPM$/);
       expect(twelve.input.attributes.get("placeholder")).toBe("hh:mm am");
       // The form's value is the time as `<input type="time">` submits it, in a hidden input
-      // @effect/ui-kit draws beside it.
+      // effect/ui/kit draws beside it.
       expect(withAttribute(all, "name", "start").attributes.get("value")).toBe("14:30");
     }),
   );

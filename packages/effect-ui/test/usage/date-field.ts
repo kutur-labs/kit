@@ -1,8 +1,8 @@
 // DateField: a date typed into a field, read in the order of the locale and committed on Enter or
 // as focus leaves. It is drawn as `Input` is, here inside a `Field` that labels it.
 
-import type { Html } from "@effect/ui/html";
 import type { DateTime } from "effect";
+import type { Html } from "effect/ui/html";
 
 import { DateField, DateFieldInput } from "@kutur-kit/effect-ui/date-field";
 import { Field, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";

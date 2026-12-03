@@ -1,9 +1,10 @@
 // Collapsible on the server, with no browser: the trigger and the panel, open, closed and kept in
 // the page for find-in-page.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, motion } from "../src/looks.ts";
 import { Faq, gifts } from "./app/faq.ts";

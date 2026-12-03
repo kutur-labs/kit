@@ -1,12 +1,12 @@
-// NumberField: the elements of @effect/ui-kit's NumberField, drawn. A field for a number with a
+// NumberField: the elements of effect/ui/kit's NumberField, drawn. A field for a number with a
 // minus button in its start cap and a plus button in its end cap, and a scrub area, usually
 // around its label, that a drag across changes the number from.
 
 import type { Size } from "./looks.ts";
-import type { NumberField } from "@effect/ui-kit/NumberField";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as NumberField from "effect/ui/kit/NumberField";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -16,10 +16,10 @@ import { inputStyles } from "./input.ts";
 import { control, field, sizes, surface } from "./looks.ts";
 import { box, color } from "./tokens.stylex.ts";
 
-export { NumberField } from "@effect/ui-kit/NumberField";
+export { NumberField } from "effect/ui/kit/NumberField";
 
 /** What `NumberField`'s view gets: its parts, and its state as plain values. */
-export type NumberFieldParts = Component.Headless.Parts<typeof NumberField>;
+export type NumberFieldParts = Component.Headless.Parts<typeof NumberField.NumberField>;
 
 const s = stylex.create({
   // The box the page lays out, as an Input's: the input lies over all of it and the buttons over
@@ -40,7 +40,7 @@ const s = stylex.create({
   // It shows the pointer by its color alone, as a fill would repaint the field's end. It is out
   // of the tab order: the arrow keys step from the input.
   stepper: {
-    // @effect/ui-kit keeps a held press from selecting text, inline.
+    // effect/ui/kit keeps a held press from selecting text, inline.
     userSelect: null,
     zIndex: 1,
     gridRowStart: 1,
@@ -49,7 +49,7 @@ const s = stylex.create({
       default: color.fgMuted,
       ":hover": { default: null, "@media (hover: hover)": color.fg },
     },
-    // The one state the parts object does not carry for a button: @effect/ui-kit marks the one
+    // The one state the parts object does not carry for a button: effect/ui/kit marks the one
     // whose bound the value is at with this attribute alone.
     opacity: { default: null, ":is([data-disabled])": 0.5 },
     pointerEvents: { default: null, ":is([data-disabled])": "none" },
@@ -61,7 +61,7 @@ const s = stylex.create({
   scrubArea: { display: "flex", justifySelf: "start", cursor: "ew-resize" },
   vertical: { cursor: "ns-resize" },
   locked: { cursor: "auto" },
-  // The pointer lock hides the pointer, and @effect/ui-kit moves this element in its place. The
+  // The pointer lock hides the pointer, and effect/ui/kit moves this element in its place. The
   // mark is drawn in the text color with a halo in the page's, so it shows on either.
   cursor: {
     display: "grid",
@@ -152,7 +152,7 @@ const stepper = (
     style,
   );
 
-/** The minus in the start cap, which @effect/ui-kit names "Decrease". */
+/** The minus in the start cap, which effect/ui/kit names "Decrease". */
 export const NumberFieldDecrement = <Msg>(
   h: Html.H<Msg>,
   numberField: Pick<NumberFieldParts, "decrement" | "disabled" | "readOnly">,
@@ -165,7 +165,7 @@ export const NumberFieldDecrement = <Msg>(
     })
     .children(Minus(h));
 
-/** The plus in the end cap, which @effect/ui-kit names "Increase". */
+/** The plus in the end cap, which effect/ui/kit names "Increase". */
 export const NumberFieldIncrement = <Msg>(
   h: Html.H<Msg>,
   numberField: Pick<NumberFieldParts, "increment" | "disabled" | "readOnly">,

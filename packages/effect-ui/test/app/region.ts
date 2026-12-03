@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import {
   Select,
   SelectContent,
@@ -18,6 +16,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const europe = [
   { value: "fra1", label: "Frankfurt" },
@@ -32,7 +32,7 @@ const elsewhere = [
 const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
 
 const s = stylex.create({
-  // Room around the control: @effect/ui-kit keeps a popup off the viewport's edges, and lays a
+  // Room around the control: effect/ui/kit keeps a popup off the viewport's edges, and lays a
   // list over its trigger only where the trigger is clear of them.
   page: {
     display: "grid",
@@ -56,7 +56,7 @@ export const Region = Html.component({
     open: Schema.Boolean,
     /** The selected value as the page starts, or `null` for the placeholder. */
     value: Schema.NullOr(Schema.String),
-    /** Whether the list opens over the trigger, as @effect/ui-kit does unless told otherwise. */
+    /** Whether the list opens over the trigger, as effect/ui/kit does unless told otherwise. */
     aligned: Schema.Boolean,
     disabled: Schema.optional(Schema.Boolean),
     size: Schema.optional(Schema.Literals(sizes)),

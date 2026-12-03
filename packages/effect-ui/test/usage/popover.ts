@@ -1,7 +1,7 @@
 // Popover: a raised panel beside its trigger. Give the trigger an id of its own, and pass
 // `sideOffset: 6` for the gap an arrow fits in.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import {

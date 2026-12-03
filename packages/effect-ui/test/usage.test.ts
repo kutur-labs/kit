@@ -1,15 +1,15 @@
 // The examples the documentation shows, one file per component in test/usage. `typecheck`
 // compiles them; this draws each on the server with the state an app would hold, its popup open
 // where it has one, and holds that it draws what it names, with the package's looks on it.
-import type * as View from "@effect/ui/View";
+import type * as View from "effect/ui/View";
 
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
-import { UiSchema } from "@effect/ui";
-import { Html, HtmlServer } from "@effect/ui/html";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Redacted, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html, HtmlServer } from "effect/ui/html";
 
 import { elements } from "./html.ts";
 import { Questions } from "./usage/accordion.ts";

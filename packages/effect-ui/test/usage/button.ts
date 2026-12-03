@@ -1,6 +1,6 @@
 // Button: the main action of a view, one with an icon in its start cap, and an icon alone.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Cross, Plus } from "@kutur-kit/effect-ui/icons";

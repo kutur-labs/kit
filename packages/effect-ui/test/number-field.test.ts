@@ -1,9 +1,10 @@
 // NumberField on the server, with no browser: the label in the scrub area, the input between
 // its two buttons, and the states that change their looks.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, field } from "../src/looks.ts";
 import { Seats } from "./app/seats.ts";

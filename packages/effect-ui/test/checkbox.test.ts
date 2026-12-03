@@ -1,9 +1,10 @@
 // Checkbox and CheckboxGroup on the server, with no browser: the box, its indicator and its mark
 // in each state, as the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { choice, control, field } from "../src/looks.ts";
 import { Preferences } from "./app/preferences.ts";

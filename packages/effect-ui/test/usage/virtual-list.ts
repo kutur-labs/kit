@@ -1,7 +1,7 @@
 // VirtualList: a long list that draws only the rows near what it shows. `list.items` holds the
 // indexes to draw, and every row is `itemSize` tall.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   VirtualList,

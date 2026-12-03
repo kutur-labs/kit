@@ -1,10 +1,11 @@
 // Calendar on the server, with no browser: the months `CalendarContent` draws, as the HTML an
-// app's first paint has. A day's state is on its attributes, which @effect/ui-kit writes and its
+// app's first paint has. A day's state is on its attributes, which effect/ui/kit writes and its
 // look reads, so every day has the same classes.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { calendar, focus, tones } from "../src/looks.ts";
 import { Visit } from "./app/visit.ts";
@@ -72,7 +73,7 @@ describe("Calendar", () => {
     }),
   );
 
-  it.effect("draws every day in one look, which reads the state @effect/ui-kit writes", () =>
+  it.effect("draws every day in one look, which reads the state effect/ui/kit writes", () =>
     Effect.gen(function* () {
       const all = yield* page({ value: "2026-11-13", closed: true });
       const picked = day(all, "Friday, 13 November 2026");

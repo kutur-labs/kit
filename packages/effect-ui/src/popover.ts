@@ -1,21 +1,21 @@
-// Popover: the elements of @effect/ui-kit's Popover, drawn. A raised panel beside its trigger,
+// Popover: the elements of effect/ui/kit's Popover, drawn. A raised panel beside its trigger,
 // with the surface, the corner and the motion of every popup of the library.
 
-import type { Popover } from "@effect/ui-kit/Popover";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Popover from "effect/ui/kit/Popover";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { arrows, motion, popup, surface } from "./looks.ts";
 
-// The component itself is @effect/ui-kit's. Its trigger is behaviour only: it takes a drawn
+// The component itself is effect/ui/kit's. Its trigger is behaviour only: it takes a drawn
 // `Button`, as `popover.trigger({ element: Button(h, { active: popover.open }) })`.
-export { Popover, PopoverTrigger } from "@effect/ui-kit/Popover";
+export { Popover, PopoverTrigger } from "effect/ui/kit/Popover";
 
 /** What `Popover`'s view gets: its parts, and its state as plain values. */
-export type PopoverParts = Component.Headless.Parts<typeof Popover>;
+export type PopoverParts = Component.Headless.Parts<typeof Popover.Popover>;
 
 const s = stylex.create({
   // A modal popover's layer over the page, which takes the presses outside the popup. A popover
@@ -31,7 +31,7 @@ const s = stylex.create({
 export const PopoverBackdrop = <Msg>(h: Html.H<Msg>, popover: Pick<PopoverParts, "backdrop">) =>
   popover.backdrop(h.div.attrs(stylex.attrs(s.backdrop)));
 
-/** The layer @effect/ui-kit places beside the trigger. Its place is not a style's to set. */
+/** The layer effect/ui/kit places beside the trigger. Its place is not a style's to set. */
 export const PopoverPositioner = <Msg>(
   h: Html.H<Msg>,
   popover: Pick<PopoverParts, "positioner">,
@@ -40,7 +40,7 @@ export const PopoverPositioner = <Msg>(
 
 /**
  * The raised panel: as wide as its content, 20rem at most. It fades and grows from the trigger
- * and leaves faster; a change @effect/ui-kit marks as instant, such as Escape, skips both.
+ * and leaves faster; a change effect/ui/kit marks as instant, such as Escape, skips both.
  */
 export const PopoverPopup = <Msg>(
   h: Html.H<Msg>,

@@ -1,8 +1,9 @@
 // Toggle and ToggleGroup on the server, with no browser: a button that keeps a pressed look, and
 // segments in a well.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, pressed, segments, sizes } from "../src/looks.ts";
 import { Preferences } from "./app/preferences.ts";

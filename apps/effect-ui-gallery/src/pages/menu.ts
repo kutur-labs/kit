@@ -1,7 +1,6 @@
 // The Menu page: a list of actions with icons, shortcuts, a group, a submenu and a destructive
 // action; checkbox and radio items; a filter; and a context menu.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
 import { field, focus, text } from "@kutur-kit/effect-ui/looks";
@@ -28,6 +27,8 @@ import {
 import { color, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, Plus, row, section, stack, Trash } from "../kit.ts";
 

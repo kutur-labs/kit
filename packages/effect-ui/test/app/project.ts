@@ -1,6 +1,5 @@
 // A page with a Dialog as `DialogContent` draws it, which the render and browser tests mount.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Dialog,
@@ -14,9 +13,11 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
-  // Room around the control: @effect/ui-kit keeps a popup off the viewport's edges, and lays a
+  // Room around the control: effect/ui/kit keeps a popup off the viewport's edges, and lays a
   // list over its trigger only where the trigger is clear of them.
   page: {
     display: "grid",

@@ -1,8 +1,9 @@
 // Runs in Chromium: Checkbox's box as the browser computes it: the line square in the cap of a
 // control-tall row, its fill in each state, its tick wiping in, its focus ring and its keys.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

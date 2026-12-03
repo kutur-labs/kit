@@ -1,8 +1,9 @@
-// Runs in Chromium: the ScrollArea's scrollbars, which @effect/ui-kit draws once it has measured
+// Runs in Chromium: the ScrollArea's scrollbars, which effect/ui/kit draws once it has measured
 // an overflow, showing under the pointer, the thumb's look, and the viewport's ring inside it.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 

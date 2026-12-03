@@ -1,8 +1,9 @@
 // Runs in Chromium: the NavigationMenu's links as quiet controls beside a Button, the current
 // one filled, a column of them, and the arrow keys between them.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

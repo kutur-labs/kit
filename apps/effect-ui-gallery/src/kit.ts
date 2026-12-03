@@ -1,8 +1,8 @@
 // What the pages share: the page's header, a section with a canvas and the
 // call that drew it, and the glyphs the demos put in controls. All of it is the gallery's own
 // markup, drawn with @kutur-kit/effect-ui's tokens and looks as an app draws its own.
-import type { View } from "@effect/ui";
-import type { Html } from "@effect/ui/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
 import { surface } from "@kutur-kit/effect-ui/looks";
@@ -147,7 +147,7 @@ export const section = <Msg, R>(
 /** Controls side by side, which wrap where they do not fit. */
 export const row = <Msg>(h: Html.H<Msg>) => h.div.attrs(stylex.attrs(s.row, s.center));
 
-/** One option of a Select, as @effect/ui-kit takes it. */
+/** One option of a Select, as effect/ui/kit takes it. */
 export type Item = Readonly<{ value: string; label: string; disabled?: boolean }>;
 
 /** Options under one heading. */

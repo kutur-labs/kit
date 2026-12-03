@@ -1,23 +1,23 @@
-// ScrollArea: the elements of @effect/ui-kit's ScrollArea, drawn. Each takes the view's `h` and
+// ScrollArea: the elements of effect/ui/kit's ScrollArea, drawn. Each takes the view's `h` and
 // the parts `ScrollArea` hands its view, applies its own part and returns the builder: a viewport
 // without the browser's scrollbars, and thin round thumbs along its end and bottom edges that show
 // under the pointer and while it scrolls.
 
 import type { Orientation } from "./looks.ts";
-import type { ScrollArea } from "@effect/ui-kit/ScrollArea";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as ScrollArea from "effect/ui/kit/ScrollArea";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { focus } from "./looks.ts";
 import { color, radius, time } from "./tokens.stylex.ts";
 
-export { ScrollArea } from "@effect/ui-kit/ScrollArea";
+export { ScrollArea } from "effect/ui/kit/ScrollArea";
 
 /** What `ScrollArea`'s view gets: its parts, and its state as plain values. */
-export type ScrollAreaParts = Component.Headless.Parts<typeof ScrollArea>;
+export type ScrollAreaParts = Component.Headless.Parts<typeof ScrollArea.ScrollArea>;
 
 // A scrollbar's thickness: a thumb of 6px in 2px of room on each side, so it stays off the edge
 // and a rounded corner of the root.
@@ -27,11 +27,11 @@ const thumb = "0.375rem";
 
 const s = stylex.create({
   // As a grid or flex item it may be narrower than what it holds, which is what it scrolls: an
-  // item is otherwise at least as wide as its content. @effect/ui-kit positions it inline.
+  // item is otherwise at least as wide as its content. effect/ui/kit positions it inline.
   root: { minInlineSize: 0 },
   // Fills the root, which the app sizes, and takes its corner, so the focus ring, which the root
   // clips if it clips, is drawn inside along it. Scrolling to its end leaves the page still.
-  // @effect/ui-kit hides the browser's scrollbars with `scrollbar-width: none`, which WebKit
+  // effect/ui/kit hides the browser's scrollbars with `scrollbar-width: none`, which WebKit
   // before Safari 18.2 does not know.
   viewport: {
     boxSizing: "border-box",
@@ -42,13 +42,13 @@ const s = stylex.create({
     "::-webkit-scrollbar": { display: "none" },
   },
   // A block formatting context, so the margins of what it holds stay inside it and count in the
-  // height the viewport scrolls. @effect/ui-kit makes it as wide as its content at least, inline.
+  // height the viewport scrolls. effect/ui/kit makes it as wide as its content at least, inline.
   content: { display: "flow-root" },
   // Hidden until the pointer is over the area or it scrolls, and fading out slowly after: a
   // transition takes the duration of the style it runs to. Hidden, it takes no pointer, so a
   // press on the edge it lies over reaches what is under it: the end of a line, a control.
-  // @effect/ui-kit keeps the thumb inside its padding and places it inline. A flex container
-  // along its orientation, so the thumb, whose length @effect/ui-kit sets, is as thick as the
+  // effect/ui/kit keeps the thumb inside its padding and places it inline. A flex container
+  // along its orientation, so the thumb, whose length effect/ui/kit sets, is as thick as the
   // room inside the padding.
   scrollbar: {
     boxSizing: "border-box",
@@ -149,7 +149,7 @@ export const ScrollAreaScrollbar = <Msg>(
   });
 };
 
-/** Where the two scrollbars meet. @effect/ui-kit draws it only while both show. */
+/** Where the two scrollbars meet. effect/ui/kit draws it only while both show. */
 export const ScrollAreaCorner = <Msg>(
   h: Html.H<Msg>,
   scrollArea: Pick<ScrollAreaParts, "corner">,

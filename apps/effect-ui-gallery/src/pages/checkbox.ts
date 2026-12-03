@@ -3,13 +3,13 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
 import { sizes as sized } from "@kutur-kit/effect-ui/looks";
 import { box, size as measure, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { captionOf, choiceRow } from "../choices.ts";
 import { pageHeader, section, stack } from "../kit.ts";
@@ -102,7 +102,7 @@ export const CheckboxPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/checkbox",
         title: "Checkbox",
-        lead: "@effect/ui-kit's Checkbox, drawn: a box the size of the line beside it, in the cap of a row as tall as a control, so a column of them lines up with the fields and buttons around it.",
+        lead: "effect/ui/kit's Checkbox, drawn: a box the size of the line beside it, in the cap of a row as tall as a control, so a column of them lines up with the fields and buttons around it.",
       }),
 
       section(

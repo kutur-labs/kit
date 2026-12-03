@@ -1,7 +1,8 @@
 // FileDrop on the server, with no browser: the zone around its trigger and its text.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { Upload } from "./app/upload.ts";
 import { elements, withText } from "./html.ts";

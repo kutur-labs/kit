@@ -1,7 +1,7 @@
 // Slider: a value on a track under its label. `SliderContent` draws the control, the track, the
 // indicator and a thumb for each input it is given: two inputs make a range.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   Slider,

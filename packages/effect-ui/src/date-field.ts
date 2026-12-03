@@ -1,18 +1,18 @@
-// DateField: the input of @effect/ui-kit's DateField, drawn as `Input` draws its own: a field's
+// DateField: the input of effect/ui/kit's DateField, drawn as `Input` draws its own: a field's
 // box, with an icon or a button in either cap.
 
-import type { DateField } from "@effect/ui-kit/DateField";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as DateField from "effect/ui/kit/DateField";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { InputFrame, inputStyles, type InputLook } from "./input.ts";
 
-export { DateField } from "@effect/ui-kit/DateField";
+export { DateField } from "effect/ui/kit/DateField";
 
 /** What `DateField`'s view gets: its part, its `value`, `inputValue` and `pattern`, and its state. */
-export type DateFieldParts = Component.Headless.Parts<typeof DateField>;
+export type DateFieldParts = Component.Headless.Parts<typeof DateField.DateField>;
 
 const s = stylex.create({
   // The digits keep one width, so a date does not shift as it is typed.

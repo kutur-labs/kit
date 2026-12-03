@@ -1,7 +1,7 @@
 // Form: a column of fields over a row of actions. A submit reports the values of its named
 // controls.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";

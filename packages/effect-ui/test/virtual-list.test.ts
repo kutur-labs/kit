@@ -1,8 +1,9 @@
 // VirtualList on the server, with no browser: the viewport, the list and the first rows, each in
 // a look, with the list padded for the rows it does not render.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { Logs } from "./app/logs.ts";
 import { elements, withAttribute, withText } from "./html.ts";

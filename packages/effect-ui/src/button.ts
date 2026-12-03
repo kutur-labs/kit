@@ -1,12 +1,12 @@
-// Button: @effect/ui-kit's Button, drawn. A variant, a tone and a size, the same three names every
+// Button: effect/ui/kit's Button, drawn. A variant, a tone and a size, the same three names every
 // pressable control of the library takes.
 
 import type { Caps, Size, Tone, Variant } from "./looks.ts";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Html from "effect/ui/html/Html";
 
-import { Button as UiButton } from "@effect/ui-kit/Button";
 import * as stylex from "@stylexjs/stylex";
+import * as UiButton from "effect/ui/kit/Button";
 
 import { caps, control, focus, held, sizes, tones, variants } from "./looks.ts";
 
@@ -26,7 +26,7 @@ export interface ButtonLook {
   readonly icon?: Caps | undefined;
   /**
    * Keeps the look it has under the pointer: the trigger of an open popup, a pressed toggle.
-   * Pass the value @effect/ui-kit gives the view, as `active: dialog.open`.
+   * Pass the value effect/ui/kit gives the view, as `active: dialog.open`.
    */
   readonly active?: boolean | undefined;
 }
@@ -53,15 +53,17 @@ export const buttonStyles = ({
   ] as const;
 
 /**
- * @effect/ui-kit's `Button` options, with the look and styles of the caller's over it. The
+ * effect/ui/kit's `Button` options, with the look and styles of the caller's over it. The
  * button's shadow holds its focus ring, so a style sets `layers.edge` and not `boxShadow`.
  */
-export type ButtonOptions<Msg, R = never> = NonNullable<Parameters<typeof UiButton<Msg, R>>[1]> &
+export type ButtonOptions<Msg, R = never> = NonNullable<
+  Parameters<typeof UiButton.Button<Msg, R>>[1]
+> &
   ButtonLook &
   Styled<Not<"boxShadow">>;
 
 /**
- * @effect/ui-kit's `Button`, drawn: call it as you would `Button`, with `variant`, `tone`, `size`
+ * effect/ui/kit's `Button`, drawn: call it as you would `Button`, with `variant`, `tone`, `size`
  * and `style` beside `props` and `onPress`. It returns the `<button>` builder, so a part that
  * wants a button takes it: `dialog.trigger(Button(h, { variant: "solid" }))`. Restyle it with
  * `style`: a `.class(...)` chained on the result replaces the look.
@@ -72,7 +74,7 @@ export const Button = <Msg, R = never>(
 ) => {
   const { variant, tone, size, icon, active, style, ...button } = options;
 
-  return UiButton(h, {
+  return UiButton.Button(h, {
     ...button,
     element: (button.element ?? h.button).attrs(
       stylex.attrs(

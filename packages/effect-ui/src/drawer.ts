@@ -1,11 +1,11 @@
-// Drawer: the elements of @effect/ui-kit's Drawer, drawn. A modal sheet at an edge of the screen
+// Drawer: the elements of effect/ui/kit's Drawer, drawn. A modal sheet at an edge of the screen
 // that slides in from it and follows a swipe back out, with a Dialog's surface, header, footer
 // and corner button. `./drawer-provider` steps the page back while a drawer shows.
 
-import type { Drawer } from "@effect/ui-kit/Drawer";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Drawer from "effect/ui/kit/Drawer";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -14,24 +14,24 @@ import { Cross } from "./icons.ts";
 import { modal, motion, surface, text } from "./looks.ts";
 import { color, radius, size, space, time } from "./tokens.stylex.ts";
 
-// The component itself is @effect/ui-kit's. The trigger is behaviour only: it takes a drawn
+// The component itself is effect/ui/kit's. The trigger is behaviour only: it takes a drawn
 // `Button`, as `drawer.trigger(Button(h, { active: drawer.open }))`.
-export { Drawer } from "@effect/ui-kit/Drawer";
+export { Drawer } from "effect/ui/kit/Drawer";
 
 /** What `Drawer`'s view gets: its parts, and its state as plain values. */
-export type DrawerParts = Component.Headless.Parts<typeof Drawer>;
+export type DrawerParts = Component.Headless.Parts<typeof Drawer.Drawer>;
 
 /** The direction a swipe sends a drawer away in, which is the edge it stands at. */
 export type DrawerSwipeDirection = DrawerParts["swipeDirection"];
 
 // A drawer crosses more of the screen than a dialog grows by: twice the slow time in, the slow
-// time out. @effect/ui-kit writes how fast a swipe was as `--drawer-swipe-strength`, 0.1 to 1,
+// time out. effect/ui/kit writes how fast a swipe was as `--drawer-swipe-strength`, 0.1 to 1,
 // which shortens the way back to rest.
 const entering = `calc(2 * ${time.slow})`;
 
 const settling = `calc(var(--drawer-swipe-strength, 1) * ${entering})`;
 
-// Where the drawer rests: at the snap point @effect/ui-kit gives it, moved by the swipe that
+// Where the drawer rests: at the snap point effect/ui/kit gives it, moved by the swipe that
 // holds it.
 const restingY =
   "0 calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px))";
@@ -52,7 +52,7 @@ const s = stylex.create({
     opacity: "calc(1 - var(--drawer-swipe-progress, 0))",
     transitionDuration: entering,
   },
-  // Under the finger, the backdrop follows at once, and so does the popup: @effect/ui-kit also
+  // Under the finger, the backdrop follows at once, and so does the popup: effect/ui/kit also
   // turns its transition off inline.
   swiping: { transitionDuration: "0s" },
   // The popup places itself in it, at the edge its swipe direction names.
@@ -117,7 +117,7 @@ const s = stylex.create({
   },
   // The part where a mouse drag selects text and starts no swipe.
   content: { display: "grid", gap: space.x4, minInlineSize: 0 },
-  // A strip along the edge the drawer comes from, as thick as a target. @effect/ui-kit lets
+  // A strip along the edge the drawer comes from, as thick as a target. effect/ui/kit lets
   // presses through it while it takes no swipe.
   area: { position: "fixed" },
 });

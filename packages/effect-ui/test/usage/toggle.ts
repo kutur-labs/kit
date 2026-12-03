@@ -1,6 +1,6 @@
 // Toggle: a button that stays pressed. `pressed` is the app's state.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Toggle } from "@kutur-kit/effect-ui/toggle";
 

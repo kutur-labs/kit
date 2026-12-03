@@ -1,8 +1,8 @@
 // An element of the app's own, drawn as the library draws its own: one `stylex.attrs` call in the
 // function that creates it, a shared look first and the caller's `style` last.
 
-import type { Html } from "@effect/ui/html";
 import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type { Html } from "effect/ui/html";
 
 import { surface, text } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";

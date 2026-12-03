@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { field as fieldLook, sizes as sizeLooks } from "@kutur-kit/effect-ui/looks";
 import {
   Select,
@@ -19,6 +17,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack, type ItemGroup } from "../kit.ts";
 import { region } from "../theme.ts";
@@ -182,7 +182,7 @@ export const SelectPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/select",
         title: "Select",
-        lead: "The elements of @effect/ui-kit's Select, drawn: a trigger that is a field, and a raised list that lies under it item for item, whose highlighted item follows the pointer and the arrow keys.",
+        lead: "The elements of effect/ui/kit's Select, drawn: a trigger that is a field, and a raised list that lies under it item for item, whose highlighted item follows the pointer and the arrow keys.",
       }),
 
       section(
@@ -248,7 +248,7 @@ export const SelectPage = Html.component({
           id: "placement",
           heading: "Below the trigger",
           caption:
-            "With alignItemWithTrigger off, @effect/ui-kit places the list beside the trigger, and it grows from the edge it opens at.",
+            "With alignItemWithTrigger off, effect/ui/kit places the list beside the trigger, and it grows from the edge it opens at.",
           code: "Select(h, { props: { alignItemWithTrigger: false, sideOffset: 4, … }, … })",
         },
         h.div.attrs(stylex.attrs(s.fields)).children(

@@ -1,8 +1,7 @@
 // A page with three menus the drawn elements draw: one of actions with a group, a shortcut, a
 // disabled item, a checkbox item, a radio group, a submenu and a destructive item; one with a
 // filter; and a context menu. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { field, focus } from "@kutur-kit/effect-ui/looks";
 import {
@@ -28,6 +27,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const actions = [
   { value: "rename", label: "Rename" },
