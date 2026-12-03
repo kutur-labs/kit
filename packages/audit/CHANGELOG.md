@@ -1,5 +1,11 @@
 # @kutur-kit/audit
 
+## 0.1.0-alpha.6
+
+### Patch Changes
+
+- afef502: Requires Effect 4.2.0 or later: the `effect` peer range is now `^4.2.0`.
+
 ## 0.1.0-alpha.5
 
 ### Patch Changes
