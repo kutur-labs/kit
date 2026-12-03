@@ -13,10 +13,12 @@ const effectUiStylex = {
   ],
   rules: {
     "kit/effect-ui-class": "error",
+    "kit/effect-ui-internal-import": "error",
     "kit/effect-ui-raw-part": "error",
     "kit/effect-ui-state-key": "error",
     "kit/effect-ui-stylex-condition-key": "error",
     "kit/effect-ui-stylex-hover-gate": "error",
+    "kit/effect-ui-stylex-subpath": "error",
     "stylex/enforce-extension": "error",
     "stylex/no-legacy-contextual-styles": "error",
     "stylex/no-nonstandard-styles": "error",

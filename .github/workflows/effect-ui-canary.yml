@@ -1,11 +1,11 @@
 name: effect-ui canary
 
 # effect/ui ships in effect and is marked unstable there, so a release inside
-# the effect peer range may rename or reshape what @kutur-kit/effect-ui and
-# @kutur-kit/effect-ui-stylex use. This tests the newest effect and the newest
-# StyleX in the peer ranges. A failure names a change one of the packages does
-# not work with: port to it, move the pin in pnpm-workspace.yaml and release.
-# A pass means the pin can move as the packages are.
+# the effect peer range may rename or reshape what @kutur-kit/effect-ui-stylex
+# uses. This tests the newest effect and the newest StyleX in the peer ranges.
+# A failure names a change the package does not work with: port to it, move
+# the pin in pnpm-workspace.yaml and release. A pass means the pin can move as
+# the package is.
 on:
   schedule:
     - cron: "41 4 * * *"
@@ -34,10 +34,11 @@ jobs:
       - run: node scripts/pin-effect-ui-canary.ts
       - run: pnpm install --no-frozen-lockfile
       - uses: ./.github/actions/chromium
-      # @kutur-kit/effect-ui reads effect/ui/kit's parts and their state by
-      # type, so its typecheck names what a release renamed. The test tasks
-      # are the server renders, the Vite preset and the StyleX fixtures.
-      - run: pnpm exec turbo run typecheck test test:browser test:packed --filter "@kutur-kit/effect-ui*"
+      # The package and its gallery. @kutur-kit/effect-ui-stylex reads
+      # effect/ui/kit's parts and their state by type, so its typecheck names
+      # what a release renamed. The test tasks are the server renders, the
+      # Vite preset and the StyleX fixtures.
+      - run: pnpm exec turbo run typecheck test test:browser test:packed --filter @kutur-kit/effect-ui-stylex --filter @kutur-kit/effect-ui-gallery
       # Lints its fixtures with the /effect-ui-stylex preset, which loads the
       # pinned @stylexjs/eslint-plugin, and holds the preset's tables to the
       # release's parts and attributes.

@@ -23,7 +23,7 @@ import * as stylex from "@stylexjs/stylex";
 
 // Every name a case may use of the components. The cases read kit's and StyleX's diagnostics
 // alone, so an import a case leaves unused fails none.
-const library = `import { Button, buttonStyles } from "@kutur-kit/effect-ui/button";
+const library = `import { Button, buttonStyles } from "@kutur-kit/effect-ui-stylex/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -32,10 +32,10 @@ import {
   DialogTitle,
   DialogViewport,
   type DialogParts,
-} from "@kutur-kit/effect-ui/dialog";
-import { ContextMenu } from "@kutur-kit/effect-ui/menu";
-import { Select } from "@kutur-kit/effect-ui/select";
-import { ToastProvider } from "@kutur-kit/effect-ui/toast";
+} from "@kutur-kit/effect-ui-stylex/dialog";
+import { ContextMenu } from "@kutur-kit/effect-ui-stylex/menu";
+import { Select } from "@kutur-kit/effect-ui-stylex/select";
+import { ToastProvider } from "@kutur-kit/effect-ui-stylex/toast";
 `;
 
 const cases: ReadonlyArray<Case> = [
@@ -168,9 +168,9 @@ export const toasts = <M>(h: Html.H<M>) =>
       "effect-ui-raw-part/button",
     ],
     messages: [
-      "Draw this part with DialogPopup(h, dialog) from @kutur-kit/effect-ui/dialog, and chain its children on the result.",
-      "Draw this part with SelectItem(h, select) from @kutur-kit/effect-ui/select",
-      "Draw this part with ToastViewport(h, stack) from @kutur-kit/effect-ui/toast",
+      "Draw this part with DialogPopup(h, dialog) from @kutur-kit/effect-ui-stylex/dialog, and chain its children on the result.",
+      "Draw this part with SelectItem(h, select) from @kutur-kit/effect-ui-stylex/select",
+      "Draw this part with ToastViewport(h, stack) from @kutur-kit/effect-ui-stylex/toast",
       "Give dialog.trigger(...) a drawn button, as dialog.trigger(Button(h)).",
     ],
   },
@@ -439,6 +439,100 @@ export const used = styles.used;
 export const styles = stylex.create({ a: { margin: "1px 2px" } });
 `,
     errors: ["stylex/valid-shorthands"],
+  },
+  {
+    file: "internal-import-bad.ts",
+    code: `import { patch } from "effect/ui/internal/vdom";
+import type { Listener } from "effect/ui/html/internal/events";
+import focus = require("effect/ui/kit/internal/focus");
+
+export * from "effect/ui/kit/internal/floating/position";
+export { trap } from "effect/ui/kit/internal/focus";
+export type Rect = import("effect/ui/kit/internal/floating/position").Rect;
+export const lazy = () => import("effect/ui/internal/vdom");
+export const template = () => import(\`effect/ui/internal/vdom\`);
+export const required = require("effect/ui/internal");
+// An internal directory at any depth.
+export { parse } from "effect/ui/html/markdown/internal/parse";
+// A file of the package, through its name or by a path into node_modules, on either platform.
+export { Dialog } from "effect/dist/ui/kit/Dialog.js";
+export { View } from "../node_modules/effect/src/ui/View.ts";
+export { Html } from "..\\\\node_modules\\\\effect\\\\dist\\\\ui\\\\html\\\\Html.js";
+// Loaders that are no import.
+export const actual = vi.importActual("effect/ui/kit/internal/focus");
+export const resolved = import.meta.resolve("effect/ui/internal/vdom");
+export const every = import.meta.glob("/node_modules/effect/dist/ui/kit/internal/*.js");
+export const used = [patch, focus] satisfies ReadonlyArray<Listener>;
+`,
+    errors: [
+      ...Array.from({ length: 12 }, () => "effect-ui-internal-import/internal"),
+      ...Array.from({ length: 4 }, () => "effect-ui-internal-import/file"),
+    ],
+    messages: [
+      "effect exports nothing under an `internal` directory, so effect/ui/kit/internal/focus is no part of its API",
+      "effect/dist/ui/kit/Dialog.js names a file of the package",
+    ],
+  },
+  {
+    file: "internal-import-good.ts",
+    code: `import { Component } from "effect/ui";
+import { Html } from "effect/ui/html/Html";
+import { Dialog } from "effect/ui/kit/Dialog";
+// Modules that only look like effect/ui's: another package, an app's own directory, a name that
+// starts with the word.
+import { a } from "@scope/effect/ui/internal/a";
+import { b } from "./effect/ui/internal/b";
+import { c } from "effect/ui/kit/internals";
+import { d } from "side-effect/dist/ui/d";
+
+// A specifier computed at run time names no module the rule can read.
+export const lazy = (name: string) => import(name);
+export const used = [Component, Html, Dialog, a, b, c, d];
+`,
+    errors: [],
+  },
+  {
+    file: "subpath-bad.ts",
+    code: `import { Button } from "@kutur-kit/effect-ui-stylex/src/components/button.ts";
+import type { Style } from "@kutur-kit/effect-ui-stylex/dist/mechanism/style.d.ts";
+import "@kutur-kit/effect-ui-stylex/dist/mechanism/reset.css";
+
+export * from "@kutur-kit/effect-ui-stylex/dist/design/tokens.stylex.js";
+export { hairline } from "@kutur-kit/effect-ui-stylex/src/testing.ts";
+export const dialog = () => import("./node_modules/@kutur-kit/effect-ui-stylex/dist/components/dialog.js");
+// Files the package does not export: the audit behind /testing, an internal module, and a file
+// that has an exported module's name in another directory.
+export { audit } from "@kutur-kit/effect-ui-stylex/src/mechanism/audit.ts";
+export { devStylesheets } from "@kutur-kit/effect-ui-stylex/dist/mechanism/internal/dev-stylesheets.js";
+export { looks } from "@kutur-kit/effect-ui-stylex/src/components/looks.ts";
+export const used = (style: Style) => Button(style);
+`,
+    errors: [
+      ...Array.from({ length: 6 }, () => "effect-ui-stylex-subpath/exported"),
+      ...Array.from({ length: 3 }, () => "effect-ui-stylex-subpath/unexported"),
+    ],
+    messages: [
+      "Import @kutur-kit/effect-ui-stylex/button. @kutur-kit/effect-ui-stylex/src/components/button.ts names a file of the package",
+      "Import @kutur-kit/effect-ui-stylex/style.",
+      "Import @kutur-kit/effect-ui-stylex/reset.css.",
+      "Import @kutur-kit/effect-ui-stylex/tokens.stylex.",
+      "Import @kutur-kit/effect-ui-stylex/testing.",
+      "Import @kutur-kit/effect-ui-stylex/dialog.",
+      "@kutur-kit/effect-ui-stylex/src/mechanism/audit.ts names a file that @kutur-kit/effect-ui-stylex does not export",
+    ],
+  },
+  {
+    file: "subpath-good.ts",
+    code: `import "@kutur-kit/effect-ui-stylex/reset.css";
+import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { color } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
+// Another package, and an app's own src.
+import { extra } from "@kutur-kit/effect-ui-stylex-extras/src/extra.ts";
+import { page } from "./src/components/button.ts";
+
+export const used = [Button, color, extra, page];
+`,
+    errors: [],
   },
   {
     file: "enforce-extension-bad.ts",

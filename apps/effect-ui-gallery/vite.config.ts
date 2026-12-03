@@ -8,10 +8,10 @@ export default defineConfig({
     effectUiStylex(),
     serverRendering({ clientEntry: "src/entry.ts", serverEntry: "src/entry.server.ts" }),
   ],
-  // StyleX keeps the two packages out of pre-bundling, so Vite's scan does not read them, finds
-  // the effect/ui/kit modules they import only once the browser asks, and reloads the first page
-  // of a cold start. Scanning their sources finds those modules before the first request.
+  // StyleX keeps the package out of pre-bundling, so Vite's scan does not read it, finds the
+  // effect/ui/kit modules it imports only once the browser asks, and reloads the first page of a
+  // cold start. Scanning its source finds those modules before the first request.
   optimizeDeps: {
-    entries: ["src/entry.ts", "../../packages/effect-ui{,-stylex}/src/*.ts"],
+    entries: ["src/entry.ts", "../../packages/effect-ui-stylex/src/**/*.ts"],
   },
 });

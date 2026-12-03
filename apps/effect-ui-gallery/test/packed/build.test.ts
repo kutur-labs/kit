@@ -1,9 +1,10 @@
-// `vite build` of the app that installed the packed packages, and the packed testing module as
+// `vite build` of the app that installed the packed package, and the packed testing module as
 // a Playwright test uses it: sent as source to the built app's page. A function that reaches
 // outside its body, such as to an import its build added, throws there.
 import type { audit, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
 
 import { globSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -42,14 +43,16 @@ const Testing = Schema.Struct({
   inlineOverrides: Schema.declare(isInlineOverrides),
 });
 
+// Resolved from the app through the package's exports, as a Playwright test's import of
+// `/testing` is in Node.
 const testingDist = pathToFileURL(
-  join(consumer, "node_modules/@kutur-kit/effect-ui-stylex/dist/testing.js"),
+  createRequire(join(consumer, "package.json")).resolve("@kutur-kit/effect-ui-stylex/testing"),
 ).href;
 
 // One build for the file: each test reads what it wrote.
 const built = succeed(process.execPath, [vite, "build"], consumer);
 
-describe("vite build of an app that installed the packed packages", () => {
+describe("vite build of an app that installed the packed package", () => {
   it("compiles every StyleX call and links CSS with the reset and the components' rules, light-dark() kept", async () => {
     await built;
 
@@ -119,6 +122,20 @@ describe("the packed testing module, sent to the built app's page", () => {
 
     return { page, testing };
   };
+
+  // The README's route for the page's look: the root component's `head`, which Effect UI writes
+  // to the document as it mounts. The brand's page color shows the theme's class is the one set.
+  it("the root's head puts the theme's classes on <html> and <body>", async () => {
+    const { page } = await openApp();
+
+    expect(
+      await page.evaluate(() => ({
+        html: document.documentElement.className === "",
+        body: document.body.className === "",
+        background: getComputedStyle(document.documentElement).backgroundColor,
+      })),
+    ).toEqual({ html: false, body: false, background: "rgb(252, 252, 250)" });
+  });
 
   it("audit, after recordMotion, finds nothing in the drawn dialog, open under reduced motion", async () => {
     const { page, testing } = await openApp();

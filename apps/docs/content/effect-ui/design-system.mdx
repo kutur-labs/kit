@@ -7,7 +7,7 @@ Every component draws from the same tokens and the same shared looks, so a contr
 
 ## Tokens
 
-`@kutur-kit/effect-ui/tokens.stylex` holds two kinds of token.
+`@kutur-kit/effect-ui-stylex/tokens.stylex` holds two kinds of token.
 
 Knobs are custom properties (`stylex.defineVars`), which an app themes:
 
@@ -42,7 +42,7 @@ Every pressable control takes the same three options.
 | `tone`    | `neutral`, `accent`, `danger`          | `neutral`                                       |
 | `size`    | `sm`, `md`, `lg`: 24, 32 and 38px tall | The size around the control, and `md` on a page |
 
-<!-- demo: packages/effect-ui/test/usage/button.ts -->
+<!-- demo: packages/effect-ui-stylex/test/usage/button.ts -->
 
 - A variant says how the control is drawn: filled, with a hairline, as a tint, or as its label alone. Use `solid` for the one main action of a view.
 - A tone is two custom properties the control sets on itself, `tone.base` and `tone.on`. A variant draws with them, so each variant is written once for every tone.
@@ -54,7 +54,7 @@ The heights are 28, 36 and 44px times `scale.density`, on whole pairs of pixels.
 
 A field is a label, a control and a caption. Its geometry follows nine rules, which the tokens and the shared looks hold for every component:
 
-<!-- demo: packages/effect-ui/test/usage/field.ts -->
+<!-- demo: packages/effect-ui-stylex/test/usage/field.ts -->
 
 1. An icon's box is the line of the text beside it: 16, 18 and 20px for the three sizes. `Icon(h, ...paths)` draws a glyph of yours in that box.
 2. The padding at an end that holds an icon is the cap: half of what the control's height leaves around the line, 7px for a 32px control. The icon is then as far from the end as from the top and the bottom, and one icon alone makes a square button.
@@ -68,13 +68,13 @@ A field is a label, a control and a caption. Its geometry follows nine rules, wh
 
 An adornment never changes a control's size. `Input` lays an icon or a clear button over its caps, in room the box always keeps:
 
-<!-- demo: packages/effect-ui/test/usage/input.ts -->
+<!-- demo: packages/effect-ui-stylex/test/usage/input.ts -->
 
 A variable font draws the weights 380 and 360. With a static font, set `type.text` and `type.quiet` to `400` in a theme, or the browser picks the nearest lighter face.
 
 ## Shared looks
 
-`@kutur-kit/effect-ui/looks` exports the styles the components share, for elements of your own:
+`@kutur-kit/effect-ui-stylex/looks` exports the styles the components share, for elements of your own:
 
 | Look                           | For                                                                                   |
 | ------------------------------ | ------------------------------------------------------------------------------------- |

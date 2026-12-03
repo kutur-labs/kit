@@ -24,9 +24,9 @@ Run the build before standalone type checks to generate the route tree and MDX t
 
 ## Effect UI section
 
-Edit the guides in `content/effect-ui`. A line `<!-- demo: path -->` in a template becomes the file at that path, from the repository's root: its leading comment as a paragraph, and the code under it as a block. Every such file is in `packages/effect-ui/test` or `packages/effect-ui-stylex/test`, where the package's typecheck compiles it and its tests run it, so write TypeScript for these pages there and not in a template. `<!-- install -->` becomes the install command of the package's README.
+Edit the guides in `content/effect-ui`. A line `<!-- demo: path -->` in a template becomes the file at that path, from the repository's root: its leading comment as a paragraph, and the code under it as a block. Every such file is in `packages/effect-ui-stylex/test`, where the package's typecheck compiles it and its tests run it, so write TypeScript for these pages there and not in a template. `<!-- install -->` becomes the install command of the package's README.
 
-The components reference is generated: its families, names and summaries come from `apps/effect-ui-gallery/src/catalog.ts`, each example from `packages/effect-ui/test/usage/<name>.ts` and the list of drawn functions from the module's exports. To add a component, add it to the catalog and write its example.
+The components reference is generated: its families, names and summaries come from `apps/effect-ui-gallery/src/catalog.ts`, each example from `packages/effect-ui-stylex/test/usage/<name>.ts` and the list of drawn functions from the exports of `src/components/<name>.ts`. To add a component, add it to the catalog and write its example.
 
 A component links to the source of its gallery page: the gallery has no address of its own. Set `gallery` in `scripts/sync-package-docs.ts` once it has.
 

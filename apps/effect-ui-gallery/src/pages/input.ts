@@ -1,11 +1,11 @@
 // The Input page: the field's box, an icon and a clear button in its caps, its sizes and its
 // states.
 
-import type { Size } from "@kutur-kit/effect-ui/looks";
+import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
 
-import { Button } from "@kutur-kit/effect-ui/button";
-import { Input, InputClear } from "@kutur-kit/effect-ui/input";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Input, InputClear } from "@kutur-kit/effect-ui-stylex/input";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -90,7 +90,7 @@ export const InputPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/input",
+        eyebrow: "@kutur-kit/effect-ui-stylex/input",
         title: "Input",
         lead: "effect/ui/kit's Input, drawn: a field whose edge is a hairline of shadow, with room in each cap for an icon or a button that is concentric with its corner.",
       }),

@@ -7,9 +7,9 @@ import {
   FieldError,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui/field";
-import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui/otp-field";
-import { color, space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/field";
+import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui-stylex/otp-field";
+import { color, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Redacted, Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -172,7 +172,7 @@ export const OTPFieldPage = Html.component({
   view: (h) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/otp-field",
+        eyebrow: "@kutur-kit/effect-ui-stylex/otp-field",
         title: "OTPField",
         lead: "The elements of effect/ui/kit's OTPField, drawn: a one-time code, one character to a slot. Each slot is a field's box as wide as it is tall, with the field's edge and ring, and its digit in the middle.",
       }),

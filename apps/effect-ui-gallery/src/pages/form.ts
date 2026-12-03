@@ -1,7 +1,7 @@
 // The Form page: a form that reports a submit and focuses its first invalid field, and one laid
 // out on a line.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/effect-ui-stylex/button";
 import {
   Field,
   FieldDescription,
@@ -10,10 +10,10 @@ import {
   FieldLabel,
   FieldRoot,
   type FieldParts,
-} from "@kutur-kit/effect-ui/field";
-import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui/form";
-import { field as fieldLook } from "@kutur-kit/effect-ui/looks";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/field";
+import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui-stylex/form";
+import { field as fieldLook } from "@kutur-kit/effect-ui-stylex/looks";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -99,7 +99,7 @@ export const FormPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/form",
+        eyebrow: "@kutur-kit/effect-ui-stylex/form",
         title: "Form",
         lead: "effect/ui/kit's Form, drawn: its fields one under the other and its actions in a row. It reports a submit with the values of its named controls, and then focuses the first invalid one.",
       }),

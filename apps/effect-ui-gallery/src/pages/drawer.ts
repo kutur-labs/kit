@@ -1,7 +1,7 @@
 // The Drawer page: a sheet across the bottom with a grip, one down the end side with a corner
 // button, and one from the top.
 
-import { Button } from "@kutur-kit/effect-ui/button";
+import { Button } from "@kutur-kit/effect-ui-stylex/button";
 import {
   Drawer,
   DrawerDescription,
@@ -10,9 +10,9 @@ import {
   DrawerSheet,
   DrawerTitle,
   type DrawerSwipeDirection,
-} from "@kutur-kit/effect-ui/drawer";
-import { list, text } from "@kutur-kit/effect-ui/looks";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/drawer";
+import { list, text } from "@kutur-kit/effect-ui-stylex/looks";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -123,7 +123,7 @@ export const DrawerPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/drawer",
+        eyebrow: "@kutur-kit/effect-ui-stylex/drawer",
         title: "Drawer",
         lead: "A modal sheet at an edge of the screen that slides in from it and follows a swipe back out. The swipe direction names the edge. DrawerSheet draws the whole of it around your content.",
       }),

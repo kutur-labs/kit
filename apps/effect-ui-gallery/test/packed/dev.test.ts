@@ -11,7 +11,7 @@ const consumer = inject("consumer");
 const vite = join(consumer, "node_modules/vite/bin/vite.js");
 
 const guard =
-  'StyleX did not compile @kutur-kit/effect-ui-stylex, or the package drawn with it, in this Vite or Vitest run. Add effectUiStylex() from "@kutur-kit/effect-ui-stylex/vite" to the plugins of the config that ran it, vitest.config.ts included, in place of any other StyleX plugin.';
+  'StyleX did not compile @kutur-kit/effect-ui-stylex, or a package drawn with it, in this Vite or Vitest run. Add effectUiStylex() from "@kutur-kit/effect-ui-stylex/vite" to the plugins of the config that ran it, vitest.config.ts included, in place of any other StyleX plugin.';
 
 let browser: Browser | undefined;
 
@@ -69,7 +69,7 @@ const errorsOn = async (server: DevServer) => {
 };
 
 // Each server runs alone: they share the app's dependency cache in node_modules/.vite.
-describe("vite dev in an app that installed the packed packages", () => {
+describe("vite dev in an app that installed the packed package", () => {
   // StyleX finds the packages to compile from the working directory's package.json, which a
   // server started elsewhere, as Alchemy's is, does not have.
   it("serves the app compiled and styled when Vite starts in the parent directory", async () => {

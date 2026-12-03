@@ -9,10 +9,10 @@ const consumer = inject("consumer");
 const vitest = join(consumer, "node_modules/vitest/vitest.mjs");
 
 const guard =
-  'StyleX did not compile @kutur-kit/effect-ui-stylex, or the package drawn with it, in this Vite or Vitest run. Add effectUiStylex() from "@kutur-kit/effect-ui-stylex/vite" to the plugins of the config that ran it, vitest.config.ts included, in place of any other StyleX plugin.';
+  'StyleX did not compile @kutur-kit/effect-ui-stylex, or a package drawn with it, in this Vite or Vitest run. Add effectUiStylex() from "@kutur-kit/effect-ui-stylex/vite" to the plugins of the config that ran it, vitest.config.ts included, in place of any other StyleX plugin.';
 
-describe("Vitest in an app that installed the packed packages", () => {
-  // setup.ts writes the third, which loads every module of the installed components.
+describe("Vitest in an app that installed the packed package", () => {
+  // setup.ts writes the third, which loads every module the installed package exports.
   it("passes the app's tests, a Scene of the drawn dialog among them, with effectUiStylex()", async () => {
     const { code, output } = await run(process.execPath, [vitest, "run"], consumer);
 

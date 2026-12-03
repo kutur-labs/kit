@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import { build, createServer, resolveConfig } from "vite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { effectUiStylex, type Options } from "../src/vite.ts";
+import { effectUiStylex, type Options } from "../src/mechanism/vite.ts";
 
 const dev: ConfigEnv = { command: "serve", mode: "development" };
 
@@ -133,12 +133,10 @@ describe("effectUiStylex", () => {
     });
   });
 
-  it("loads this package and the components through Vite for server rendering and Vitest", async () => {
+  it("loads this package through Vite for server rendering and Vitest", async () => {
     const config = await resolveConfig({ configFile: false, plugins: effectUiStylex() }, "serve");
 
-    expect(config.ssr.noExternal).toEqual(
-      expect.arrayContaining(["@kutur-kit/effect-ui-stylex", "@kutur-kit/effect-ui"]),
-    );
+    expect(config.ssr.noExternal).toEqual(expect.arrayContaining(["@kutur-kit/effect-ui-stylex"]));
   });
 
   // Under Vitest the compiled modules insert their CSS through this module, which Vite would
@@ -166,7 +164,7 @@ describe("effectUiStylex", () => {
   });
 
   // StyleX's Vite plugin keeps the packages it compiles out of dependency pre-bundling.
-  it("compiles the app's externalPackages along with its own two, and nothing else", async () => {
+  it("compiles the app's externalPackages along with this package, and nothing else", async () => {
     const excluded = async (options?: Options) =>
       (await resolveConfig({ configFile: false, plugins: effectUiStylex(options) }, "serve"))
         .optimizeDeps.exclude;
@@ -175,8 +173,8 @@ describe("effectUiStylex", () => {
       byDefault: await excluded(),
       withOne: await excluded({ externalPackages: ["@acme/tokens"] }),
     }).toEqual({
-      byDefault: ["@kutur-kit/effect-ui-stylex", "@kutur-kit/effect-ui"],
-      withOne: ["@kutur-kit/effect-ui-stylex", "@kutur-kit/effect-ui", "@acme/tokens"],
+      byDefault: ["@kutur-kit/effect-ui-stylex"],
+      withOne: ["@kutur-kit/effect-ui-stylex", "@acme/tokens"],
     });
   });
 
@@ -185,7 +183,7 @@ describe("effectUiStylex", () => {
   it("keeps installed packages alone out of pre-bundling under Vitest, not a linked or a missing one", async () => {
     const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-vite-"));
     onTestFinished(() => rm(root, { recursive: true, force: true }));
-    // Like this package and the components, neither exports ./package.json.
+    // Like this package, neither exports ./package.json.
     const manifest = (name: string) => JSON.stringify({ name, exports: { ".": "./index.js" } });
     await mkdir(join(root, "node_modules/@acme/tokens"), { recursive: true });
     await writeFile(join(root, "node_modules/@acme/tokens/package.json"), manifest("@acme/tokens"));
@@ -211,8 +209,8 @@ describe("effectUiStylex", () => {
   // Vite serves the installed components as they are, and with them the effect/ui/kit modules
   // they import, each with a second copy of effect/ui beside the app's pre-bundled one. The
   // packed app of the gallery's test:packed holds the failure that follows; this holds the list.
-  it("pre-bundles effect/ui/kit's modules for installed components, not for this package alone or linked components", async () => {
-    const components = "@kutur-kit/effect-ui";
+  it("pre-bundles effect/ui/kit's modules for the installed package, not for a linked or a missing one", async () => {
+    const components = "@kutur-kit/effect-ui-stylex";
 
     const included = async (place: (root: string) => Promise<void>) => {
       const root = await mkdtemp(join(tmpdir(), "effect-ui-stylex-vite-"));
@@ -224,7 +222,7 @@ describe("effectUiStylex", () => {
         await writeFile(join(root, "node_modules/effect/dist/ui/kit", file), "");
       }
 
-      await mkdir(join(root, "node_modules/@kutur-kit/effect-ui-stylex"), { recursive: true });
+      await mkdir(join(root, "node_modules/@kutur-kit"), { recursive: true });
       await place(root);
 
       const config = await resolveConfig(
@@ -236,17 +234,15 @@ describe("effectUiStylex", () => {
     };
 
     expect({
-      installed: await included((root) =>
-        mkdir(join(root, "node_modules", components), { recursive: true }).then(() => undefined),
-      ),
-      alone: await included(() => Promise.resolve()),
+      installed: await included((root) => mkdir(join(root, "node_modules", components))),
+      missing: await included(() => Promise.resolve()),
       linked: await included(async (root) => {
         await mkdir(join(root, "linked"));
         await symlink(join(root, "linked"), join(root, "node_modules", components));
       }),
     }).toEqual({
       installed: ["effect/ui/kit", "effect/ui/kit/Dialog", "effect/ui/kit/Tabs"],
-      alone: [],
+      missing: [],
       linked: [],
     });
   });

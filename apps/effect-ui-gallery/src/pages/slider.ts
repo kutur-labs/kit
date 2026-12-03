@@ -1,7 +1,7 @@
 // The Slider page: a value on a track, a range between two thumbs, a vertical slider, a disabled
 // one and every size.
 
-import type { Size } from "@kutur-kit/effect-ui/looks";
+import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
 
 import {
   Slider,
@@ -9,8 +9,8 @@ import {
   SliderLabel,
   SliderRoot,
   SliderValue,
-} from "@kutur-kit/effect-ui/slider";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/slider";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -121,7 +121,7 @@ export const SliderPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/slider",
+        eyebrow: "@kutur-kit/effect-ui-stylex/slider",
         title: "Slider",
         lead: "effect/ui/kit's Slider, drawn: a track in a control's height, a thumb the size of the line that lies in the cap at either end, and the label and value over it.",
       }),

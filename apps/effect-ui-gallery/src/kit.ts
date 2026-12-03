@@ -1,12 +1,12 @@
 // What the pages share: the page's header, a section with a canvas and the
 // call that drew it, and the glyphs the demos put in controls. All of it is the gallery's own
-// markup, drawn with @kutur-kit/effect-ui's tokens and looks as an app draws its own.
+// markup, drawn with @kutur-kit/effect-ui-stylex's tokens and looks as an app draws its own.
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
-import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
-import { surface } from "@kutur-kit/effect-ui/looks";
-import { color, font, radius, space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { Icon, type Draws } from "@kutur-kit/effect-ui-stylex/icons";
+import { surface } from "@kutur-kit/effect-ui-stylex/looks";
+import { color, font, radius, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 
 const s = stylex.create({
@@ -153,7 +153,7 @@ export type Item = Readonly<{ value: string; label: string; disabled?: boolean }
 /** Options under one heading. */
 export type ItemGroup = Readonly<{ name: string; items: ReadonlyArray<Item> }>;
 
-// Drawn as @kutur-kit/effect-ui draws its own: in the box of the line they sit on.
+// Drawn as @kutur-kit/effect-ui-stylex draws its own: in the box of the line they sit on.
 export const Plus = <Msg>(h: Draws<Msg>) => Icon(h, "M8 3.5v9", "M3.5 8h9");
 
 export const ArrowRight = <Msg>(h: Draws<Msg>) => Icon(h, "M3 8h10", "m9 4 4 4-4 4");

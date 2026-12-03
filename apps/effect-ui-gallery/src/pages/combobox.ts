@@ -1,7 +1,7 @@
 // The Combobox page: a field that filters a list as you type, picks one value or several as
 // chips, its sizes, and its states inside a Field.
 
-import type { Size } from "@kutur-kit/effect-ui/looks";
+import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
 
 import {
   Combobox,
@@ -20,7 +20,7 @@ import {
   ComboboxSeparator,
   ComboboxTrigger,
   type ComboboxParts,
-} from "@kutur-kit/effect-ui/combobox";
+} from "@kutur-kit/effect-ui-stylex/combobox";
 import {
   Field,
   FieldDescription,
@@ -28,9 +28,9 @@ import {
   FieldLabel,
   FieldRoot,
   type FieldParts,
-} from "@kutur-kit/effect-ui/field";
-import { field as fieldLook, sizes as sizeLooks } from "@kutur-kit/effect-ui/looks";
-import { space } from "@kutur-kit/effect-ui/tokens.stylex";
+} from "@kutur-kit/effect-ui-stylex/field";
+import { field as fieldLook, sizes as sizeLooks } from "@kutur-kit/effect-ui-stylex/looks";
+import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
@@ -247,7 +247,7 @@ export const ComboboxPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/combobox",
+        eyebrow: "@kutur-kit/effect-ui-stylex/combobox",
         title: "Combobox",
         lead: "The elements of effect/ui/kit's Combobox, drawn: a field that filters a list as you type and picks one value, or several as chips. The clear button and the trigger lie in the field's end cap, and the list hangs out of its sides, so each item's text lies under the input's.",
       }),

@@ -1,11 +1,15 @@
 // The Toolbar page: a formatting toolbar of a Toggle, a ToggleGroup, a button, a link and an
 // input, a vertical one, and a disabled one.
 
-import { Icon } from "@kutur-kit/effect-ui/icons";
-import { control, surface } from "@kutur-kit/effect-ui/looks";
-import { Toggle } from "@kutur-kit/effect-ui/toggle";
-import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
-import { color, font, space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { Icon } from "@kutur-kit/effect-ui-stylex/icons";
+import { control, surface } from "@kutur-kit/effect-ui-stylex/looks";
+import { Toggle } from "@kutur-kit/effect-ui-stylex/toggle";
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+  ToggleGroupRoot,
+} from "@kutur-kit/effect-ui-stylex/toggle-group";
+import { color, font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import {
   Toolbar,
   ToolbarButton,
@@ -14,7 +18,7 @@ import {
   ToolbarLink,
   ToolbarRoot,
   ToolbarSeparator,
-} from "@kutur-kit/effect-ui/toolbar";
+} from "@kutur-kit/effect-ui-stylex/toolbar";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -101,7 +105,7 @@ export const ToolbarPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/toolbar",
+        eyebrow: "@kutur-kit/effect-ui-stylex/toolbar",
         title: "Toolbar",
         lead: "The elements of effect/ui/kit's Toolbar, drawn. It takes one stop in the tab order, and the arrow keys move between its buttons, links and inputs, each as tall as a button beside it.",
       }),

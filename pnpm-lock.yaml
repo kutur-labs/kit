@@ -522,9 +522,6 @@ importers:
       '@fontsource-variable/geist-mono':
         specifier: catalog:runtime
         version: 5.3.0
-      '@kutur-kit/effect-ui':
-        specifier: workspace:*
-        version: link:../../packages/effect-ui
       '@kutur-kit/effect-ui-stylex':
         specifier: workspace:*
         version: link:../../packages/effect-ui-stylex
@@ -773,54 +770,6 @@ importers:
         specifier: catalog:testing
         version: 5.1.0(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  packages/effect-ui:
-    devDependencies:
-      '@effect/tsgo':
-        specifier: catalog:tooling
-        version: 0.70.0
-      '@effect/vitest':
-        specifier: catalog:testing
-        version: 4.2.0(effect@4.2.0)(vitest@5.1.0)
-      '@kutur-kit/effect-ui-stylex':
-        specifier: workspace:*
-        version: link:../effect-ui-stylex
-      '@kutur-kit/tsconfig':
-        specifier: workspace:*
-        version: link:../tsconfig
-      '@stylexjs/stylex':
-        specifier: catalog:runtime
-        version: 0.19.2
-      '@stylexjs/unplugin':
-        specifier: catalog:tooling
-        version: 0.19.2(supports-color@10.2.2)(unplugin@2.3.11)
-      '@types/node':
-        specifier: catalog:tooling
-        version: 26.6.6
-      '@vitest/browser-playwright':
-        specifier: catalog:testing
-        version: 5.1.0(playwright@1.65.1)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)
-      effect:
-        specifier: catalog:runtime
-        version: 4.2.0
-      playwright:
-        specifier: catalog:testing
-        version: 1.65.1
-      publint:
-        specifier: catalog:tooling
-        version: 0.3.25
-      tsrs:
-        specifier: catalog:tooling
-        version: 0.25.0-ts7.1.0-beta
-      unplugin:
-        specifier: catalog:tooling
-        version: 2.3.11
-      vite:
-        specifier: catalog:tooling
-        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      vitest:
-        specifier: catalog:testing
-        version: 5.1.0(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
   packages/effect-ui-stylex:
     devDependencies:
       '@effect/tsgo':
@@ -881,9 +830,9 @@ importers:
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.70.0
-      '@kutur-kit/effect-ui':
+      '@kutur-kit/effect-ui-stylex':
         specifier: workspace:*
-        version: link:../effect-ui
+        version: link:../effect-ui-stylex
       '@kutur-kit/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig

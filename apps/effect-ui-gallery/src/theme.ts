@@ -1,7 +1,7 @@
-// The gallery's theme: what its picker chooses, as `stylex.createTheme` classes for
-// `<html>`. Each theme sets one group of @kutur-kit/effect-ui's knobs, so the four choices combine.
-import { page } from "@kutur-kit/effect-ui/looks";
-import { palette, scale, corners, type } from "@kutur-kit/effect-ui/tokens.stylex";
+// The gallery's theme: what its picker chooses, as `stylex.createTheme` classes for `<html>`.
+// Each theme sets one group of @kutur-kit/effect-ui-stylex's knobs, so the four choices combine.
+import { page } from "@kutur-kit/effect-ui-stylex/looks";
+import { palette, scale, corners, type } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 

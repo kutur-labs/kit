@@ -76,18 +76,17 @@ jobs:
 
   browser:
     # The gallery's browser tests drive its production build in Chromium; its
-    # packed tests install the packed @kutur-kit/effect-ui-stylex and
-    # @kutur-kit/effect-ui into an app outside the workspace. `pnpm release`
-    # runs both before it publishes. The two packages' own suites run in
-    # Chromium once per variation, seven times each. The gallery's suites run
-    # on a runner of their own, beside the packages', so neither waits for
-    # the other.
+    # packed tests install the packed @kutur-kit/effect-ui-stylex into an app
+    # outside the workspace. `pnpm release` runs both before it publishes. The
+    # package's own suite runs in Chromium once per variation, seven times.
+    # The gallery's suites run on a runner of their own, beside the
+    # package's, so neither waits for the other.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - suite: packages
-            filter: --filter=@kutur-kit/effect-ui --filter=@kutur-kit/effect-ui-stylex
+          - suite: package
+            filter: --filter=@kutur-kit/effect-ui-stylex
             minutes: 20
           - suite: gallery
             filter: --filter=@kutur-kit/effect-ui-gallery

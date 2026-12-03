@@ -1,1 +1,1 @@
-../../../../../packages/effect-ui/test/app/theme.ts
+../../../../../packages/effect-ui-stylex/test/app/theme.ts

@@ -6,10 +6,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { drawnAs, drawnFunction, drawnParts } from "../src/effect-ui-stylex/components.ts";
+import { modules as exportedModules } from "../src/effect-ui-stylex/modules.ts";
 import { stateAttributes } from "../src/effect-ui-stylex/state-attributes.ts";
+import { exportedAs } from "../src/effect-ui-stylex/subpath.ts";
 
 // Read as text: the library's modules throw in plain Node, where StyleX has not compiled them.
-const button = fileURLToPath(import.meta.resolve("@kutur-kit/effect-ui/button"));
+const button = fileURLToPath(import.meta.resolve("@kutur-kit/effect-ui-stylex/button"));
 
 const src = dirname(button);
 
@@ -97,4 +99,53 @@ await test("effect-ui-state-key knows every data attribute effect/ui/kit writes"
     sorted,
     `Replace stateAttributes in src/effect-ui-stylex/state-attributes.ts with:\n${JSON.stringify(sorted, null, 2)}`,
   );
+});
+
+// The layer each directory of the library's `src` holds, stated apart from the rules' own reading
+// of a path.
+const layerOf = new Map([
+  ["components", "component"],
+  ["design", "design"],
+  ["mechanism", "mechanism"],
+  ["testing.ts", "testing"],
+]);
+
+await test("the import rules know every module the library exports, in its layer", () => {
+  // SAFETY: the library's package.json maps each export to a path, in the workspace and published.
+  const manifest = JSON.parse(readFileSync(join(src, "../../package.json"), "utf8")) as {
+    exports: Readonly<Record<string, string>>;
+    publishConfig: {
+      exports: Readonly<Record<string, string | Readonly<Record<string, string>>>>;
+    };
+  };
+
+  const exported = Object.entries(manifest.exports).map(([name, path]) => ({
+    name: name.replace(/^\.\//, ""),
+    path: path.replace(/^\.\/src\//, ""),
+  }));
+
+  const derived = Object.fromEntries(
+    exported.map(({ name, path }) => [name, layerOf.get(path.split("/")[0] ?? "")]),
+  );
+
+  assert.deepEqual(
+    Object.fromEntries(exportedModules),
+    derived,
+    `Replace modules in src/effect-ui-stylex/modules.ts with:\n${JSON.stringify(derived, null, 2)}`,
+  );
+
+  // effect-ui-stylex-subpath names the module to import in place of a file by the file's name:
+  // the one in `src`, and the types and JavaScript the package publishes for it.
+  for (const { name, path } of exported) {
+    const published = Array.from(
+      JSON.stringify(manifest.publishConfig.exports[`./${name}`]).matchAll(
+        /"\.\/(?:src|dist)\/([^"]+)"/g,
+      ),
+      ([, file = ""]) => file,
+    );
+
+    assert.ok(published.length > 0, `publishConfig exports no ./${name}`);
+
+    for (const file of [path, ...published]) assert.equal(exportedAs(file), name, file);
+  }
 });

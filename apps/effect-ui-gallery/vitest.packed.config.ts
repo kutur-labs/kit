@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// Packs and installs the packages once in test/packed/setup.ts; each file then drives that app's
+// Packs and installs the package once in test/packed/setup.ts; each file then drives that app's
 // Vite and Vitest. The files run one after another: they share the app's directory, its
 // dependency cache included, and one of them starts seven browsers.
 export default defineConfig({

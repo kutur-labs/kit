@@ -4,7 +4,7 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
-import { choice, field } from "@kutur-kit/effect-ui/looks";
+import { choice, field } from "@kutur-kit/effect-ui-stylex/looks";
 import * as stylex from "@stylexjs/stylex";
 
 /** One mark of a choice page: `id` is the mark's, which its label points at. */

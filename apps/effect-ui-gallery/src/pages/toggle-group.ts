@@ -1,12 +1,16 @@
 // The ToggleGroup page: segments in a well that share one value, one at a time or several, in a
 // row or a column, with icons and in every size.
 
-import type { Size } from "@kutur-kit/effect-ui/looks";
-import type { ToggleGroupItem as Item } from "@kutur-kit/effect-ui/toggle-group";
+import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
+import type { ToggleGroupItem as Item } from "@kutur-kit/effect-ui-stylex/toggle-group";
 
-import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
-import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
-import { color, font, space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { Icon, type Draws } from "@kutur-kit/effect-ui-stylex/icons";
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+  ToggleGroupRoot,
+} from "@kutur-kit/effect-ui-stylex/toggle-group";
+import { color, font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -153,7 +157,7 @@ export const ToggleGroupPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/toggle-group",
+        eyebrow: "@kutur-kit/effect-ui-stylex/toggle-group",
         title: "ToggleGroup",
         lead: "effect/ui/kit's ToggleGroup, drawn: segments in a well as tall as a control, the pressed one raised out of it, so the group stands in a row of buttons and fields at their height.",
       }),

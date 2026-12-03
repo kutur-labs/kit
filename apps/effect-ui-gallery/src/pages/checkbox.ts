@@ -1,11 +1,11 @@
 // The Checkbox page: a box with its label and caption, a box that stands for several, its states
 // and its sizes.
 
-import type { Size } from "@kutur-kit/effect-ui/looks";
+import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
 
-import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
-import { sizes as sized } from "@kutur-kit/effect-ui/looks";
-import { box, size as measure, space } from "@kutur-kit/effect-ui/tokens.stylex";
+import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui-stylex/checkbox";
+import { sizes as sized } from "@kutur-kit/effect-ui-stylex/looks";
+import { box, size as measure, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -100,7 +100,7 @@ export const CheckboxPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui/checkbox",
+        eyebrow: "@kutur-kit/effect-ui-stylex/checkbox",
         title: "Checkbox",
         lead: "effect/ui/kit's Checkbox, drawn: a box the size of the line beside it, in the cap of a row as tall as a control, so a column of them lines up with the fields and buttons around it.",
       }),

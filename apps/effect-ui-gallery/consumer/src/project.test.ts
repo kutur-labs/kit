@@ -1,5 +1,5 @@
-// The components README's dialog as a Scene: its view is data, so this needs no browser. It runs
-// the packed packages through Vitest, which compiles their styles with effectUiStylex().
+// The README's drawn dialog as a Scene: its view is data, so this needs no browser. It runs
+// the packed package through Vitest, which compiles its styles with effectUiStylex().
 
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
