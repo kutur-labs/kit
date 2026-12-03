@@ -12,8 +12,6 @@
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@effect/ui": "catalog:runtime",
-    "@effect/ui-kit": "catalog:runtime",
     "@fontsource-variable/geist": "catalog:runtime",
     "@fontsource-variable/geist-mono": "catalog:runtime",
     "@kutur-kit/effect-ui": "workspace:*",

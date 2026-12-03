@@ -1,13 +1,14 @@
-// An app's own elements over @effect/ui-kit's Dialog, with no component library: each is drawn
+// An app's own elements over effect/ui/kit's Dialog, with no component library: each is drawn
 // with Effect UI's builder and one `stylex.attrs` call, and its state is a value the view gets.
-import type * as Component from "@effect/ui/Component";
-import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
 
-import { UiSchema } from "@effect/ui";
-import { Dialog } from "@effect/ui-kit/Dialog";
-import { Html } from "@effect/ui/html";
+import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Dialog } from "effect/ui/kit/Dialog";
 
 type DialogParts = Component.Headless.Parts<typeof Dialog>;
 
@@ -24,7 +25,7 @@ export const styles = stylex.create({
     font: "inherit",
   },
   pressed: { backgroundColor: "Highlight", color: "HighlightText" },
-  // @effect/ui-kit resets the portal to a box with no height along the viewport's top, so the layers
+  // effect/ui/kit resets the portal to a box with no height along the viewport's top, so the layers
   // inside it position themselves.
   backdrop: {
     position: "fixed",

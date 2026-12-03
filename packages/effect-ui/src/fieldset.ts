@@ -1,21 +1,21 @@
-// Fieldset: the elements of @effect/ui-kit's Fieldset, drawn. A group of fields under a legend,
+// Fieldset: the elements of effect/ui/kit's Fieldset, drawn. A group of fields under a legend,
 // with no frame: the legend heads the group and space sets it apart from the next.
 
 import type { Size } from "./looks.ts";
-import type { Fieldset } from "@effect/ui-kit/Fieldset";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Fieldset from "effect/ui/kit/Fieldset";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { sizes } from "./looks.ts";
 import { box, color, font, size, space } from "./tokens.stylex.ts";
 
-export { Fieldset } from "@effect/ui-kit/Fieldset";
+export { Fieldset } from "effect/ui/kit/Fieldset";
 
 /** What `Fieldset`'s view gets: its parts, and its state as plain values. */
-export type FieldsetParts = Component.Headless.Parts<typeof Fieldset>;
+export type FieldsetParts = Component.Headless.Parts<typeof Fieldset.Fieldset>;
 
 const s = stylex.create({
   // The fields one under the other, further apart than a field's own parts, so each field reads

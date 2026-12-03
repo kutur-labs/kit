@@ -1,7 +1,7 @@
 // Accordion: rows that open a panel each. The accordion holds the open values, and each item is
 // a component of its own with a key.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   Accordion,

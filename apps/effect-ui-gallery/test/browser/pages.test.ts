@@ -287,7 +287,7 @@ const opened: ReadonlyArray<Opened> = [
 // What a component can only learn in its mount, so that the server's HTML cannot hold it. Each
 // page is allowed its own and nothing else.
 //
-// @effect/ui-kit's Menubar learns its triggers there, then moves the tab stop from the bar to the
+// effect/ui/kit's Menubar learns its triggers there, then moves the tab stop from the bar to the
 // first of them: a change of `tabindex` alone.
 //
 // Its ScrollArea measures its viewport there, and only then knows which way the content overflows:

@@ -1,13 +1,13 @@
 // A whole page: its head puts the page's look on `<html>` and `<body>`, and its view draws a
 // field and a button.
 
-import { Head, UiSchema } from "@effect/ui";
-import { Html, HtmlHead } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { Head, UiSchema } from "effect/ui";
+import { Html, HtmlHead } from "effect/ui/html";
 
 import { bodyClass, htmlClass } from "./page.ts";
 

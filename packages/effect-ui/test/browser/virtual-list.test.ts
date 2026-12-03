@@ -1,8 +1,9 @@
 // Runs in Chromium: the VirtualList's card, which scrolls and takes the keyboard's focus, and its
-// rows, which @effect/ui-kit renders near what the card shows.
-import { BrowserHost } from "@effect/ui/html";
+// rows, which effect/ui/kit renders near what the card shows.
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 

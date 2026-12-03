@@ -1,8 +1,9 @@
 // Runs in Chromium: the Collapsible's trigger and panel, the chevron's turn, and a panel hidden
 // until find-in-page reveals a match in it, whose look keys on the attribute the browser removes.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
@@ -81,7 +82,7 @@ it.live("opens a panel hidden until found when the browser finds a match in it",
     // A search comes after the page is up. Fired at once, the match can arrive before the panel's
     // mount listens for it, or before the mount reads its args, and its fallback hides the panel
     // again. That fallback can still beat the open on a machine too slow to render it within a
-    // frame: an @effect/ui-kit race this wait does not cover.
+    // frame: an effect/ui/kit race this wait does not cover.
     yield* idle;
 
     const panel = answer(root)?.parentElement;
@@ -90,7 +91,7 @@ it.live("opens a panel hidden until found when the browser finds a match in it",
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
 
     // What find-in-page does: the browser removes `hidden` and fires `beforematch`, and
-    // @effect/ui-kit removes the first frame's attribute before the view renders again.
+    // effect/ui/kit removes the first frame's attribute before the view renders again.
     panel?.removeAttribute("hidden");
     panel?.dispatchEvent(new Event("beforematch"));
     yield* settle;

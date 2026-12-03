@@ -1,7 +1,6 @@
 // An app's page: Buttons in several variants, a Select, a Dialog, one-off restyles, a variant of
 // the app's own and a themed region.
-import { Head, UiSchema } from "@effect/ui";
-import { Html, HtmlHead } from "@effect/ui/html";
+
 import { Button, buttonStyles, type ButtonOptions } from "@kutur-kit/effect-ui/button";
 import {
   Dialog,
@@ -21,6 +20,8 @@ import {
 import { color, space, tone } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { Head, UiSchema } from "effect/ui";
+import { Html, HtmlHead } from "effect/ui/html";
 
 import { bodyClass, htmlClass, roomy, soft } from "./theme.ts";
 
@@ -145,7 +146,7 @@ export const Settings = Html.component({
           view: (dialog) =>
             h.div.children(
               // The trigger is behaviour only: it takes any drawn button. This one keeps its
-              // hover look while the dialog is open, from a typed value of @effect/ui-kit's.
+              // hover look while the dialog is open, from a typed value of effect/ui/kit's.
               dialog
                 .trigger(Button(h, { variant: "ghost", tone: "danger", active: dialog.open }))
                 .children("Delete project…"),

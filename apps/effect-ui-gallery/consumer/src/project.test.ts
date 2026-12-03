@@ -1,10 +1,11 @@
 // The components README's dialog as a Scene: its view is data, so this needs no browser. It runs
 // the packed packages through Vitest, which compiles their styles with effectUiStylex().
-import { DialogEvents, Dialog as UiDialog } from "@effect/ui-kit";
-import { HtmlScene } from "@effect/ui/html/testing";
-import { Locator } from "@effect/ui/testing";
+
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { HtmlScene } from "effect/ui/html/testing";
+import { DialogEvents, Dialog as UiDialog } from "effect/ui/kit";
+import { Locator } from "effect/ui/testing";
 
 import { Project } from "./ui/project.ts";
 

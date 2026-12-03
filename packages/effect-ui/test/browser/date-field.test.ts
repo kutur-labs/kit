@@ -1,8 +1,9 @@
 // Runs in Chromium: the DateField as the browser computes it: a date typed and committed in a
 // Field, in a box as tall as every other field.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

@@ -1,13 +1,13 @@
 // Parts and drawn elements on one element, in every order an app writes them. One drawn element
 // sets the class, and parts stack around it: a part adds tokens to `class`, it never replaces it.
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
-import { Tooltip } from "@effect/ui-kit/Tooltip";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { DialogTrigger } from "@kutur-kit/effect-ui/dialog";
 import { Field, FieldRoot } from "@kutur-kit/effect-ui/field";
 import { Cross } from "@kutur-kit/effect-ui/icons";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@kutur-kit/effect-ui/select";
+import { Tooltip } from "effect/ui/kit/Tooltip";
 
 /** A detached trigger takes the drawn button as its element. */
 export const OpenSettings = <Msg>(h: Html.H<Msg>, open: boolean, onPress: Msg) =>
@@ -28,7 +28,7 @@ export const Dismiss = <Msg>(h: Html.H<Msg>, open: boolean, onEmit: () => Msg) =
       ),
   });
 
-/** A select in a field: the field's part goes under the select's, as @effect/ui-kit documents. */
+/** A select in a field: the field's part goes under the select's, as effect/ui/kit documents. */
 export const Region = <Msg>(
   h: Html.H<Msg>,
   open: boolean,

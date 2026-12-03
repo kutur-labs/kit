@@ -1,11 +1,11 @@
-// Dialog: the elements of @effect/ui-kit's Dialog, drawn. Each takes the view's `h` and the parts
+// Dialog: the elements of effect/ui/kit's Dialog, drawn. Each takes the view's `h` and the parts
 // `Dialog` hands its view, applies its own part and returns the builder, for the caller to chain
 // its children on.
 
-import type { Dialog } from "@effect/ui-kit/Dialog";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Dialog from "effect/ui/kit/Dialog";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -13,12 +13,12 @@ import { Button } from "./button.ts";
 import { Cross } from "./icons.ts";
 import { modal, modalWidths, motion, surface, text, type ModalWidth } from "./looks.ts";
 
-// The component itself is @effect/ui-kit's: its props, events, `Story.parts` and Scenes apply as
+// The component itself is effect/ui/kit's: its props, events, `Story.parts` and Scenes apply as
 // its documentation says.
-export { Dialog, DialogTrigger } from "@effect/ui-kit/Dialog";
+export { Dialog, DialogTrigger } from "effect/ui/kit/Dialog";
 
 /** What `Dialog`'s view gets: its parts, and its state as plain values. */
-export type DialogParts = Component.Headless.Parts<typeof Dialog>;
+export type DialogParts = Component.Headless.Parts<typeof Dialog.Dialog>;
 
 /** The name of a width of `DialogPopup`: 24, 32 or 44rem at most. */
 export type DialogWidth = ModalWidth;
@@ -64,7 +64,7 @@ export type DialogPopupOptions = Styled<Not<"overflow" | "overflowX" | "overflow
   }>;
 
 /**
- * The panel. It fades and grows in and leaves faster, and @effect/ui-kit closes the dialog when
+ * The panel. It fades and grows in and leaves faster, and effect/ui/kit closes the dialog when
  * its transition ends.
  */
 export const DialogPopup = <Msg>(

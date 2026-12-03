@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { DateField, DateFieldInput } from "@kutur-kit/effect-ui/date-field";
 import {
   DatePicker,
@@ -23,6 +21,8 @@ import { field as look, sizes as sized } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { DateTime, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { today } from "./visit.ts";
 

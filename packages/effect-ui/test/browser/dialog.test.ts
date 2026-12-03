@@ -1,8 +1,9 @@
-// Runs in Chromium: the Dialog's transitions, which key on the transition status @effect/ui-kit
+// Runs in Chromium: the Dialog's transitions, which key on the transition status effect/ui/kit
 // hands the view, the raised surface and the corner button `DialogContent` draws.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
@@ -74,7 +75,7 @@ it.live("fades and scales the popup in and out faster, and fades the backdrop wi
 
     expect(left(popup)).toEqual(fadeAndScale("0.1s"));
     expect(left(backdrop)).toEqual(fade("0.1s"));
-    // @effect/ui-kit kept the dialog in the page until the popup's exit had played.
+    // effect/ui/kit kept the dialog in the page until the popup's exit had played.
     expect(performance.now() - pressed).toBeGreaterThanOrEqual(90);
   }),
 );

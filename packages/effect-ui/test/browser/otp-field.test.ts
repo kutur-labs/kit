@@ -1,8 +1,9 @@
 // Runs in Chromium: OTPField as a user types a code into it, and its slots as the browser lays
 // them out: squares of the field's height a gap apart, each a field with the library's ring.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -28,7 +29,7 @@ const mounted = (props: Props) =>
     return root;
   });
 
-// The slots a user sees, in order: @effect/ui-kit adds a hidden input of its own for the form.
+// The slots a user sees, in order: effect/ui/kit adds a hidden input of its own for the form.
 const slots = (root: Element) =>
   Array.from(root.querySelectorAll<HTMLInputElement>("[role=group] > input:not([aria-hidden])"));
 

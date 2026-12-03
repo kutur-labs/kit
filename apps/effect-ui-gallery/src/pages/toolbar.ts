@@ -1,7 +1,6 @@
 // The Toolbar page: a formatting toolbar of a Toggle, a ToggleGroup, a button, a link and an
 // input, a vertical one, and a disabled one.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Icon } from "@kutur-kit/effect-ui/icons";
 import { control, surface } from "@kutur-kit/effect-ui/looks";
 import { Toggle } from "@kutur-kit/effect-ui/toggle";
@@ -18,6 +17,8 @@ import {
 } from "@kutur-kit/effect-ui/toolbar";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { Search, pageHeader, section, stack } from "../kit.ts";
 
@@ -102,7 +103,7 @@ export const ToolbarPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/toolbar",
         title: "Toolbar",
-        lead: "The elements of @effect/ui-kit's Toolbar, drawn. It takes one stop in the tab order, and the arrow keys move between its buttons, links and inputs, each as tall as a button beside it.",
+        lead: "The elements of effect/ui/kit's Toolbar, drawn. It takes one stop in the tab order, and the arrow keys move between its buttons, links and inputs, each as tall as a button beside it.",
       }),
 
       section(

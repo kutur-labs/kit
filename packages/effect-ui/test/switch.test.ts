@@ -1,8 +1,9 @@
 // Switch on the server, with no browser: the track and its thumb, off and on.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { choice, control } from "../src/looks.ts";
 import { Preferences } from "./app/preferences.ts";

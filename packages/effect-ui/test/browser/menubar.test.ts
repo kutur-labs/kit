@@ -1,8 +1,9 @@
 // Runs in Chromium: Menubar's bar, as tall as a control with small quiet triggers in it, and how
 // its menus open and move.
-import { BrowserHost, HtmlServer } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost, HtmlServer } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

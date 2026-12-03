@@ -1,8 +1,9 @@
 // Runs in Chromium: Switch's track and thumb as the browser computes them: the line tall, the
 // thumb sliding toward the line's end in either direction, and snapping under reduced motion.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

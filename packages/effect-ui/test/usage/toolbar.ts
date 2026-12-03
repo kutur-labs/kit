@@ -1,7 +1,7 @@
 // Toolbar: buttons, a separator and a link as one tab stop. The toolbar is told its items, and
 // each drawn item names its own.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   Toolbar,

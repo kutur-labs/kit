@@ -1,21 +1,21 @@
-// RangeCalendar: @effect/ui-kit's RangeCalendar, drawn as Calendar is, with a band through the
+// RangeCalendar: effect/ui/kit's RangeCalendar, drawn as Calendar is, with a band through the
 // days of the range. Its view gets Calendar's parts: draw the arrows and each month's heading,
 // grid and cells with Calendar's functions, and the days with `RangeCalendarDay`.
 
-import type { RangeCalendar } from "@effect/ui-kit/RangeCalendar";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as RangeCalendar from "effect/ui/kit/RangeCalendar";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { calendarMonths, dayOfMonth, type CalendarContentOptions, type Day } from "./calendar.ts";
 import { calendar as look, focus } from "./looks.ts";
 
-export { RangeCalendar } from "@effect/ui-kit/RangeCalendar";
+export { RangeCalendar } from "effect/ui/kit/RangeCalendar";
 
 /** What `RangeCalendar`'s view gets: Calendar's parts and values, and the range's `anchor`. */
-export type RangeCalendarParts = Component.Headless.Parts<typeof RangeCalendar>;
+export type RangeCalendarParts = Component.Headless.Parts<typeof RangeCalendar.RangeCalendar>;
 
 /** One of `RangeCalendarParts`' `months`, as `CalendarMonthParts` is one of Calendar's. */
 export type RangeCalendarMonthParts = RangeCalendarParts["months"][number];

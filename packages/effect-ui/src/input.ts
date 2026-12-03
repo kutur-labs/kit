@@ -1,12 +1,12 @@
-// Input: @effect/ui-kit's Input, drawn: a field's box, with an icon or a button in either cap.
+// Input: effect/ui/kit's Input, drawn: a field's box, with an icon or a button in either cap.
 
 import type { Size } from "./looks.ts";
-import type { View } from "@effect/ui";
-import type { Html } from "@effect/ui/html";
 import type { Not, Style, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Html from "effect/ui/html/Html";
+import type * as View from "effect/ui/View";
 
-import { Input as UiInput } from "@effect/ui-kit/Input";
 import * as stylex from "@stylexjs/stylex";
+import * as UiInput from "effect/ui/kit/Input";
 
 import { Button, type ButtonOptions } from "./button.ts";
 import { Cross } from "./icons.ts";
@@ -76,7 +76,7 @@ const s = stylex.create({
   hidden: { visibility: "hidden" },
 });
 
-/** What `Input` takes beside @effect/ui-kit's own options. */
+/** What `Input` takes beside effect/ui/kit's own options. */
 export type InputLook<Msg, R = never> = Styled &
   Readonly<{
     /** Left out, the size around the input: its `FieldRoot`'s, and `md` on a page. */
@@ -94,8 +94,8 @@ export type InputLook<Msg, R = never> = Styled &
     inputStyle?: Style<Not<"boxShadow" | "paddingInline">> | undefined;
   }>;
 
-/** @effect/ui-kit's `Input` options, with the look and styles of the caller's over it. */
-export type InputOptions<Msg, R = never> = Parameters<typeof UiInput<Msg, R>>[1] &
+/** effect/ui/kit's `Input` options, with the look and styles of the caller's over it. */
+export type InputOptions<Msg, R = never> = Parameters<typeof UiInput.Input<Msg, R>>[1] &
   InputLook<Msg, R>;
 
 /** What an `<input>` drawn as a field is in: its adornments, its verdict and whether it is off. */
@@ -107,7 +107,7 @@ export type InputState = Readonly<{
 }>;
 
 /**
- * An `Input`'s look as a value, for an `<input>` another component of @effect/ui-kit draws, such
+ * An `Input`'s look as a value, for an `<input>` another component of effect/ui/kit draws, such
  * as DateField's: the field's box, the text's room beside the adornments `InputFrame` puts in
  * its caps, the danger edge and the dimmed look. The input's own styles go after it.
  */
@@ -150,7 +150,7 @@ export const InputFrame = <Msg, R = never>(
 };
 
 /**
- * @effect/ui-kit's `Input`, drawn: call it as you would `Input`, with `size`, `leading`,
+ * effect/ui/kit's `Input`, drawn: call it as you would `Input`, with `size`, `leading`,
  * `trailing` and `style` beside `props` and `onUpdate`. It returns the `<input>` builder, so
  * chain `name`, `type` and `placeholder` on it, and draws a box around it that fills its
  * container. In a field, use `FieldInput`.
@@ -159,7 +159,7 @@ export const Input = <Msg, R = never>(h: Html.H<Msg>, options: InputOptions<Msg,
   const { size, invalid, leading, trailing, style, inputStyle, ...input } = options;
   const disabled = input.props.disabled === true;
 
-  return UiInput(h, {
+  return UiInput.Input(h, {
     ...input,
     element: (input.element ?? h.input).attrs(
       stylex.attrs(
@@ -176,7 +176,7 @@ export const Input = <Msg, R = never>(h: Html.H<Msg>, options: InputOptions<Msg,
   }).forward((node) => InputFrame(h, node, { size, leading, trailing, style, disabled }));
 };
 
-/** What `InputClear` takes: @effect/ui-kit's `Button` options, a name and whether it shows. */
+/** What `InputClear` takes: effect/ui/kit's `Button` options, a name and whether it shows. */
 export type InputClearOptions<Msg, R = never> = Pick<
   ButtonOptions<Msg, R>,
   "props" | "onPress" | "element"

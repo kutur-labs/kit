@@ -1,8 +1,9 @@
 // Runs in Chromium: the Meter as the browser computes it: what a screen reader hears, the fill's
 // share of the track as the value moves, and the tone.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 

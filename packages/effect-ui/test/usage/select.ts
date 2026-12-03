@@ -1,7 +1,7 @@
 // Select: a field that is pressed, and a raised list of options. `SelectContent` draws the popup
 // in its positioner, and returns the popup for the items.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   Select,

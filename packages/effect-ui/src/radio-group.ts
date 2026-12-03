@@ -1,21 +1,21 @@
-// RadioGroup: the elements of @effect/ui-kit's RadioGroup, drawn. Each takes the view's `h` and
+// RadioGroup: the elements of effect/ui/kit's RadioGroup, drawn. Each takes the view's `h` and
 // the parts `RadioGroup` hands its view, applies its own part and returns the builder.
 
 import type { Size } from "./looks.ts";
-import type { RadioGroup } from "@effect/ui-kit/RadioGroup";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as RadioGroup from "effect/ui/kit/RadioGroup";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { choice, control, field, focus, sizes } from "./looks.ts";
 import { radius, time } from "./tokens.stylex.ts";
 
-export { RadioGroup } from "@effect/ui-kit/RadioGroup";
+export { RadioGroup } from "effect/ui/kit/RadioGroup";
 
 /** What `RadioGroup`'s view gets: its parts, and its state as plain values. */
-export type RadioGroupParts = Component.Headless.Parts<typeof RadioGroup>;
+export type RadioGroupParts = Component.Headless.Parts<typeof RadioGroup.RadioGroup>;
 
 /** One radio, as the group's `items` hold it. */
 export type RadioGroupItem = Readonly<{
@@ -27,7 +27,7 @@ export type RadioGroupItem = Readonly<{
 const s = stylex.create({
   // A dot in the tone's label color, 2/5 of the ring on whole pairs of pixels, so it centres on a
   // pixel in a ring of an even size. It grows in and fades out; under reduced motion it only
-  // fades. @effect/ui-kit draws it for a first frame as starting and keeps it while it ends,
+  // fades. effect/ui/kit draws it for a first frame as starting and keeps it while it ends,
   // until its transition does, and hands the view no value for either: the attributes say so.
   dot: {
     inlineSize: "round(nearest, calc(1lh * 0.4), 2px)",

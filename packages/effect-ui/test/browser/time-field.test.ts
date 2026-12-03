@@ -1,8 +1,9 @@
 // Runs in Chromium: the TimeField as the browser computes it: a time typed and committed in a
 // Field, in a box as tall as every other field, with or without the clock in its start cap.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

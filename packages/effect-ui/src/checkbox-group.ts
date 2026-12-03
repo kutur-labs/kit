@@ -1,20 +1,20 @@
-// CheckboxGroup: the element of @effect/ui-kit's CheckboxGroup, drawn. Its checkboxes are
+// CheckboxGroup: the element of effect/ui/kit's CheckboxGroup, drawn. Its checkboxes are
 // Checkbox's to draw.
 
 import type { Size } from "./looks.ts";
-import type { CheckboxGroup } from "@effect/ui-kit/CheckboxGroup";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as CheckboxGroup from "effect/ui/kit/CheckboxGroup";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { choice, sizes } from "./looks.ts";
 
-export { CheckboxGroup } from "@effect/ui-kit/CheckboxGroup";
+export { CheckboxGroup } from "effect/ui/kit/CheckboxGroup";
 
 /** What `CheckboxGroup`'s view gets: its parts, and its state as plain values. */
-export type CheckboxGroupParts = Component.Headless.Parts<typeof CheckboxGroup>;
+export type CheckboxGroupParts = Component.Headless.Parts<typeof CheckboxGroup.CheckboxGroup>;
 
 /**
  * The `<div role="group">` around the checkboxes, each in a `choice.row` with its label, one

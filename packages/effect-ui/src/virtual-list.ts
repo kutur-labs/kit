@@ -1,24 +1,24 @@
-// VirtualList: the elements of @effect/ui-kit's VirtualList, drawn. Each takes the view's `h` and
+// VirtualList: the elements of effect/ui/kit's VirtualList, drawn. Each takes the view's `h` and
 // the parts `VirtualList` hands its view, applies its own part and returns the builder: a card
 // that scrolls, and rows of one line parted by hairlines.
 
-import type { VirtualList } from "@effect/ui-kit/VirtualList";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as VirtualList from "effect/ui/kit/VirtualList";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { edge, focus } from "./looks.ts";
 import { box, color, font, layers, radius, shadow, size } from "./tokens.stylex.ts";
 
-export { VirtualList } from "@effect/ui-kit/VirtualList";
+export { VirtualList } from "effect/ui/kit/VirtualList";
 
 /** What `VirtualList`'s view gets: its parts, and its state as plain values. */
-export type VirtualListParts = Component.Headless.Parts<typeof VirtualList>;
+export type VirtualListParts = Component.Headless.Parts<typeof VirtualList.VirtualList>;
 
 const s = stylex.create({
-  // A card that scrolls, 20rem tall unless the caller sets a height: @effect/ui-kit renders the
+  // A card that scrolls, 20rem tall unless the caller sets a height: effect/ui/kit renders the
   // items near what its viewport shows, and a viewport that does not scroll would grow to the
   // whole list. After `focus.ring` and `edge.focusable`: the keyboard focuses it to scroll, and
   // its edge is the card's, under the ring. Scrolling to its end leaves the page still.
@@ -36,7 +36,7 @@ const s = stylex.create({
     fontSize: box.font,
     lineHeight: box.line,
   },
-  // A list's marks and margins would show inside the card. @effect/ui-kit writes the list's block
+  // A list's marks and margins would show inside the card. effect/ui/kit writes the list's block
   // padding, which stands in for the rows it does not render. It names the card's fill for the
   // focus rings of what its rows hold: the viewport's own ring lies on what is behind the card.
   list: {
@@ -47,7 +47,7 @@ const s = stylex.create({
   },
   table: { inlineSize: "100%", borderCollapse: "collapse" },
   // One line, centred in the row's height without making the row a flex container, which a <tr>
-  // cannot be, where a list's item starts its text. With `measure: false` @effect/ui-kit sizes
+  // cannot be, where a list's item starts its text. With `measure: false` effect/ui/kit sizes
   // the row inline, its border box, so an `itemSize` counts the hairline. Counts and ids keep one
   // width from row to row.
   item: {
@@ -86,10 +86,10 @@ export const VirtualListTable = <Msg>(
   options: Styled = {},
 ) => virtualList.table(h.table.attrs(stylex.attrs(s.table, options.style)));
 
-// @effect/ui-kit writes the list's block padding inline.
+// effect/ui/kit writes the list's block padding inline.
 type ListStyle = Styled<Not<"paddingBlock" | "paddingBlockStart" | "paddingBlockEnd">>;
 
-// @effect/ui-kit places and sizes a row inline.
+// effect/ui/kit places and sizes a row inline.
 type RowStyle = Styled<
   Not<
     | "boxSizing"
@@ -107,7 +107,7 @@ type RowStyle = Styled<
 >;
 
 /**
- * The `<ul>` around the rendered rows. @effect/ui-kit pads it for the rows it does not render, so
+ * The `<ul>` around the rendered rows. effect/ui/kit pads it for the rows it does not render, so
  * the scrollbar is the whole list's.
  */
 export const VirtualListList = <Msg>(

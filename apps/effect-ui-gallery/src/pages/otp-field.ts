@@ -1,7 +1,6 @@
 // The OTPField page: a one-time code, one character to a slot, in two groups of three, and its
 // invalid, read-only and disabled states.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import {
   Field,
   FieldDescription,
@@ -13,6 +12,8 @@ import { OTPField, OTPFieldInput, OTPFieldRoot } from "@kutur-kit/effect-ui/otp-
 import { color, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Redacted, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 
@@ -173,7 +174,7 @@ export const OTPFieldPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/otp-field",
         title: "OTPField",
-        lead: "The elements of @effect/ui-kit's OTPField, drawn: a one-time code, one character to a slot. Each slot is a field's box as wide as it is tall, with the field's edge and ring, and its digit in the middle.",
+        lead: "The elements of effect/ui/kit's OTPField, drawn: a one-time code, one character to a slot. Each slot is a field's box as wide as it is tall, with the field's edge and ring, and its digit in the middle.",
       }),
 
       section(

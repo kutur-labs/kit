@@ -1,9 +1,10 @@
 // Runs in Chromium: the Tabs' two looks beside a Button of the same size, the active tab's mark
-// before and after @effect/ui-kit has measured it for the indicator, the indicator's slide, and
+// before and after effect/ui/kit has measured it for the indicator, the indicator's slide, and
 // the panel's fade.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { describe, expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -34,7 +35,7 @@ const indicatorOf = (root: Element) => root.querySelector<HTMLElement>("[role=pr
 
 const besideOf = (root: Element) => root.querySelector<HTMLElement>("[data-beside]") ?? root;
 
-// The indicator shows once @effect/ui-kit has measured the active tab, in the browser.
+// The indicator shows once effect/ui/kit has measured the active tab, in the browser.
 const measured = (root: Element) =>
   eventually(() => indicatorOf(root)?.hasAttribute("hidden"), false);
 

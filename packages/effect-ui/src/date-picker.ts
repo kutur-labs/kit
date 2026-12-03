@@ -1,11 +1,11 @@
-// DatePicker: the elements of @effect/ui-kit's DatePicker, drawn. The input is a field with the
+// DatePicker: the elements of effect/ui/kit's DatePicker, drawn. The input is a field with the
 // trigger in its end cap, and the popup is a raised surface around Calendar's look.
 
 import type { DateInputOptions } from "./date-field.ts";
-import type { DatePicker } from "@effect/ui-kit/DatePicker";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Hideable, Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as DatePicker from "effect/ui/kit/DatePicker";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -16,20 +16,20 @@ import { capButtonStyles, InputFrame, inputStyles } from "./input.ts";
 import { control, popup, surface } from "./looks.ts";
 import { space } from "./tokens.stylex.ts";
 
-export { DatePicker } from "@effect/ui-kit/DatePicker";
+export { DatePicker } from "effect/ui/kit/DatePicker";
 
 /** What `DatePicker`'s view gets: DateField's and Calendar's parts and values, and its own. */
-export type DatePickerParts = Component.Headless.Parts<typeof DatePicker>;
+export type DatePickerParts = Component.Headless.Parts<typeof DatePicker.DatePicker>;
 
 const s = stylex.create({
   date: { fontVariantNumeric: "tabular-nums" },
   // Calendar's days take an item's corner, which is the popup's less this padding: the two are
   // concentric, as a list's items are in its popup. It grows from the input's corner that
-  // @effect/ui-kit names.
+  // effect/ui/kit names.
   popup: {
     paddingBlock: space.x1,
     // Seven 44px days, under a finger or at the large size, make the calendar 308px wide: on a
-    // narrow screen a 1px padding fits the popup in 320px beside @effect/ui-kit's 5px from its
+    // narrow screen a 1px padding fits the popup in 320px beside effect/ui/kit's 5px from its
     // edges (WCAG 1.4.10).
     paddingInline: { default: space.x1, "@media (pointer: coarse), (max-width: 24rem)": "1px" },
     transformOrigin: "var(--transform-origin, top left)",
@@ -90,7 +90,7 @@ export const DatePickerTrigger = <Msg>(
     .children(CalendarIcon(h));
 
 /**
- * The popover @effect/ui-kit places under the input. It stays shown while the popup leaves, so
+ * The popover effect/ui/kit places under the input. It stays shown while the popup leaves, so
  * the exit plays. Its place is not a style's to set.
  */
 export const DatePickerPositioner = <Msg>(
@@ -100,7 +100,7 @@ export const DatePickerPositioner = <Msg>(
 ) => picker.positioner(h.div.attrs(stylex.attrs(surface.topLayer, popup.kept, options.style)));
 
 /**
- * The raised `<div role="dialog">` around the calendar. @effect/ui-kit gives a date picker no
+ * The raised `<div role="dialog">` around the calendar. effect/ui/kit gives a date picker no
  * transition status, so it plays an entry as its popover shows, and fades out while the
  * positioner stays shown. Name it with `aria-label`.
  */

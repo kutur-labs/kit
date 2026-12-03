@@ -4,8 +4,6 @@
 
 import type { Size, Tone, Variant } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema, type View } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Button, buttonStyles } from "@kutur-kit/effect-ui/button";
 import {
   Dialog,
@@ -36,6 +34,8 @@ import {
 import { color, font, layers, radius, shadow, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema, type View } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { anchorOf, families } from "../catalog.ts";
 import {
@@ -392,7 +392,7 @@ export const OverviewPage = Html.component({
         pageHeader(h, {
           eyebrow: "@kutur-kit/effect-ui",
           title: "Effect UI's components, drawn with StyleX",
-          lead: "Typed view functions over @effect/ui-kit: one variant, tone and size for every control, state as values, and tokens an app themes with createTheme.",
+          lead: "Typed view functions over effect/ui/kit: one variant, tone and size for every control, state as values, and tokens an app themes with createTheme.",
         }),
         h.p
           .attrs(stylex.attrs(s.cardText))

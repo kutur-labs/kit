@@ -1,7 +1,6 @@
 // The Dialog page: the whole dialog as `DialogContent` draws it, its widths, a
 // popup that scrolls, and another anatomy composed from the same drawn elements.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Dialog,
@@ -18,6 +17,8 @@ import {
 import { color, font, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
 
@@ -104,7 +105,7 @@ export const DialogPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/dialog",
         title: "Dialog",
-        lead: "The elements of @effect/ui-kit's Dialog, drawn. DialogContent is the whole dialog: the portal, the backdrop, the popup and a close button in its corner.",
+        lead: "The elements of effect/ui/kit's Dialog, drawn. DialogContent is the whole dialog: the portal, the backdrop, the popup and a close button in its corner.",
       }),
 
       section(

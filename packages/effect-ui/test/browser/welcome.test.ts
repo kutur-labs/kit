@@ -1,11 +1,11 @@
 // A page's own check in Chromium, as the documentation shows it: the page answers, and its look
 // passes the audit in each variation the config runs.
 
-import { BrowserHost } from "@effect/ui/html";
 import { it } from "@effect/vitest";
 import { audit, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
 import { hairline } from "@kutur-kit/effect-ui/testing";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
@@ -33,7 +33,7 @@ it.live("the welcome page saves a name, and passes the audit", () =>
 
     // `hairline` names the package's fields, which rest at a faint edge on a fill of their own.
     expect(yield* Effect.promise(() => audit({ hairline }))).toEqual([]);
-    // No class sets a property that @effect/ui-kit declares inline on the same element.
+    // No class sets a property that effect/ui/kit declares inline on the same element.
     expect(inlineOverrides()).toEqual([]);
   }),
 );

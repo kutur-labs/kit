@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Field,
@@ -18,6 +16,8 @@ import { InputClear } from "@kutur-kit/effect-ui/input";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { At, Globe, Lock, User, pageHeader, section, stack } from "../kit.ts";
 
@@ -74,7 +74,7 @@ export const FieldPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/field",
         title: "Field",
-        lead: "The elements of @effect/ui-kit's Field, drawn: a label and a caption that start where the icon in the control's cap does, a gap from it, and are quiet by their weight and color, not their size.",
+        lead: "The elements of effect/ui/kit's Field, drawn: a label and a caption that start where the icon in the control's cap does, a gap from it, and are quiet by their weight and color, not their size.",
       }),
 
       section(

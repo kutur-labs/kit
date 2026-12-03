@@ -1,9 +1,10 @@
 // Select on the server, with no browser: the trigger and the list `SelectContent` draws, as the
 // HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, field, motion, sizes } from "../src/looks.ts";
 import { Region } from "./app/region.ts";
@@ -133,7 +134,7 @@ describe("Select", () => {
 
       expect(below.attributes.has("data-starting-style")).toBe(true);
       expect(below.classes).toEqual(expect.arrayContaining([...tokens(stylex.attrs(motion.away))]));
-      // @effect/ui-kit measures a list laid over its trigger on its first frame, so it only fades.
+      // effect/ui/kit measures a list laid over its trigger on its first frame, so it only fades.
       expect(over.attributes.get("data-side")).toBe("none");
       expect(over.classes).toEqual(
         expect.arrayContaining([...tokens(stylex.attrs(motion.away, motion.unscaled))]),

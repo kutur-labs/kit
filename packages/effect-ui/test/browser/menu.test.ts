@@ -1,8 +1,9 @@
 // Runs in Chromium: Menu's list of actions: the keyboard and the pointer, its items' looks and
 // geometry, the checkbox and radio items, a submenu, a filter and a context menu.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -248,7 +249,7 @@ it.live("shows the commands its filter matches, says when none does, and empties
 
     yield* Effect.promise(() => expect.element(input).toBeVisible());
     // Measured once the popup has grown in: it scales up as it shows, and the input with it. It
-    // holds its first frame's scale until @effect/ui-kit removes the attribute, with no
+    // holds its first frame's scale until effect/ui/kit removes the attribute, with no
     // animation running yet, so both are waited for. Reading the animations flushes the styles,
     // so the transition the attribute's removal starts is counted.
     yield* eventually(() => {

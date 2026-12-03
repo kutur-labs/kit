@@ -1,9 +1,10 @@
 // Popover, Tooltip and PreviewCard on the server, with no browser: the anchored popups
 // share the raised surface, the panel and the motion, and each draws every element in a look.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { arrows, motion, popup, surface } from "../src/looks.ts";
 import { Profile } from "./app/profile.ts";

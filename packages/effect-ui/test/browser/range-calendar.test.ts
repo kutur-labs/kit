@@ -1,8 +1,9 @@
 // Runs in Chromium: the RangeCalendar as the browser computes it: a band from the range's first
 // day to its last, square through it and round at its ends, picked with the pointer and the keys.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

@@ -17,7 +17,7 @@ type Case = Readonly<{
   messages?: ReadonlyArray<string>;
 }>;
 
-const preamble = `import type { Html } from "@effect/ui/html";
+const preamble = `import type { Html } from "effect/ui/html";
 import * as stylex from "@stylexjs/stylex";
 `;
 
@@ -124,7 +124,7 @@ export const named = <M>(h: Html.H<M>) =>
   },
   {
     file: "raw-part-bad.ts",
-    code: `${preamble}import { Tooltip } from "@effect/ui-kit/Tooltip";
+    code: `${preamble}import { Tooltip } from "effect/ui/kit/Tooltip";
 ${library}
 const styles = stylex.create({ a: { color: "red" } });
 
@@ -176,7 +176,7 @@ export const toasts = <M>(h: Html.H<M>) =>
   },
   {
     file: "raw-part-good.ts",
-    code: `${preamble}import { Dialog as UiDialog } from "@effect/ui-kit/Dialog";
+    code: `${preamble}import { Dialog as UiDialog } from "effect/ui/kit/Dialog";
 ${library}
 const styles = stylex.create({ a: { color: "red" } });
 
@@ -199,7 +199,7 @@ export const dialog = <M>(h: Html.H<M>, mine: Html.Element<M>) =>
         dialog.description(mine),
       ),
   });
-// @effect/ui-kit's own component, in an app that draws every element itself.
+// effect/ui/kit's own component, in an app that draws every element itself.
 export const own = <M>(h: Html.H<M>) =>
   UiDialog(h, {
     props: { open: true },
@@ -218,7 +218,7 @@ export const area = <M>(h: Html.H<M>) =>
     file: "state-key-bad.ts",
     code: `${preamble}
 export const styles = stylex.create({
-  // No attribute of @effect/ui-kit's.
+  // No attribute of effect/ui/kit's.
   card: { color: { default: "black", ":is([data-theme=dark])": "white" } },
   // A condition under the key.
   popup: {
@@ -238,7 +238,7 @@ export const styles = stylex.create({
       "effect-ui-state-key/overlap",
     ],
     messages: [
-      "@effect/ui-kit writes no data-theme, so ':is([data-theme=dark])' matches none of its parts.",
+      "effect/ui/kit writes no data-theme, so ':is([data-theme=dark])' matches none of its parts.",
       "Give ':is([data-starting-style])' a plain value.",
       "Exclude one from the other, as ':is([data-selected]):not([data-highlighted])'.",
     ],

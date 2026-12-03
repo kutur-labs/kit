@@ -1,8 +1,8 @@
 // Every compile-time guarantee the package claims, as a mistake that must not compile. Each
 // `@ts-expect-error` fails the typecheck if its line starts compiling. The `ok` lines beside them
 // are the same call written correctly.
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
+import type * as Component from "effect/ui/Component";
+import type { Html } from "effect/ui/html";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -73,7 +73,7 @@ declare const select: Component.Headless.Parts<typeof Select>;
 
 declare const field: Component.Headless.Parts<typeof Field>;
 
-// A Dialog whose parts lack a member the package reads, as another commit's might.
+// A Dialog whose parts lack a member the package reads, as another release's might.
 declare const older: Omit<Component.Headless.Parts<typeof Dialog>, "transitionStatus">;
 
 const s = stylex.create({
@@ -142,7 +142,7 @@ export const e10 = DialogHeader(h, { style: s.flush });
 
 export const ok10 = DialogHeader(h, { style: s.flushEnd });
 
-// 5. Properties @effect/ui-kit writes inline, or needs unset, are excluded per element.
+// 5. Properties effect/ui/kit writes inline, or needs unset, are excluded per element.
 
 // @ts-expect-error -- the positioner's place is written inline
 export const e11 = SelectPositioner(h, select, { style: s.pinned });
@@ -166,7 +166,7 @@ export const ok15 = DialogBackdrop(h, dialog, { style: s.dim });
 // @ts-expect-error -- a misspelt member of the parts
 export type E16 = (typeof select)["highlightd"];
 
-// @ts-expect-error -- a transition status @effect/ui-kit never gives
+// @ts-expect-error -- a transition status effect/ui/kit never gives
 export const e17 = stylex.attrs(dialog.transitionStatus === "leaving" && s.red);
 
 // 7. A drawn element takes the parts of its own component, and every member it reads.
@@ -193,7 +193,7 @@ export const e22 = stylex.createTheme(palette, { acent: "red" });
 // @ts-expect-error -- DialogContent draws nothing while the dialog is closed
 export const e23 = DialogContent(h, dialog).children("Body");
 
-// 10. What stays @effect/ui-kit's is checked by its own types: props, a part's tag, an element.
+// 10. What stays effect/ui/kit's is checked by its own types: props, a part's tag, an element.
 
 export const e24 = Dialog(h, {
   // @ts-expect-error -- a misspelt prop
@@ -255,7 +255,7 @@ export const ok33 = Input(h, { props: { value: "" }, style: s.flush, inputStyle:
 // @ts-expect-error -- the caller owns the value
 export const e34 = Input(h, { props: {} });
 
-// @ts-expect-error -- @effect/ui-kit draws no error while the field is valid
+// @ts-expect-error -- effect/ui/kit draws no error while the field is valid
 export const e35 = FieldError(h, field).children("Wrong");
 
 // @ts-expect-error -- a Select's parts are no field's
@@ -267,7 +267,7 @@ export const e37 = InputClear(h, { variant: "solid" });
 export const ok35 = FieldError(h, field)?.children("Wrong");
 
 // 14. Layout and navigation: closed looks, the parts of the right component, and the properties
-// @effect/ui-kit writes inline or a look needs, excluded per element.
+// effect/ui/kit writes inline or a look needs, excluded per element.
 
 declare const accordion: Component.Headless.Parts<typeof Accordion>;
 
@@ -296,7 +296,7 @@ export const e39 = AccordionItemHeader(h, item, { level: 7 });
 // @ts-expect-error -- the panel clips and sizes itself while it moves
 export const e40 = CollapsiblePanel(h, collapsible, { style: s.scrolls });
 
-// @ts-expect-error -- @effect/ui-kit draws no panel while the collapsible is closed
+// @ts-expect-error -- effect/ui/kit draws no panel while the collapsible is closed
 export const e41 = CollapsiblePanel(h, collapsible).children("Body");
 
 // @ts-expect-error -- the tabs have two looks
@@ -308,7 +308,7 @@ export const e43 = TabsTab(h, tabs, { disabled: true });
 // @ts-expect-error -- a tab's shadow holds its focus ring and its raised edge
 export const e44 = TabsTab(h, tabs, { value: "a" }, { style: s.glowing });
 
-// @ts-expect-error -- @effect/ui-kit's measures place the indicator
+// @ts-expect-error -- effect/ui/kit's measures place the indicator
 export const e45 = TabsIndicator(h, tabs, { style: s.pinned });
 
 // @ts-expect-error -- a link is an <a>
@@ -317,16 +317,16 @@ export const e46 = NavigationMenuLink(h, navigation, { element: h.button });
 // @ts-expect-error -- a toolbar's button takes a Button's look, whose variants are closed
 export const e47 = ToolbarButton(h, toolbar, "bold", { variant: "primary" });
 
-// @ts-expect-error -- @effect/ui-kit scrolls the viewport inline
+// @ts-expect-error -- effect/ui/kit scrolls the viewport inline
 export const e48 = ScrollAreaViewport(h, scrollArea, { style: s.scrolls });
 
-// @ts-expect-error -- @effect/ui-kit places a scrollbar inline
+// @ts-expect-error -- effect/ui/kit places a scrollbar inline
 export const e49 = ScrollAreaScrollbar(h, scrollArea, { style: s.fixed });
 
-// @ts-expect-error -- @effect/ui-kit pads the list for the rows it does not render
+// @ts-expect-error -- effect/ui/kit pads the list for the rows it does not render
 export const e50 = VirtualListList(h, virtualList, { style: s.padded });
 
-// @ts-expect-error -- @effect/ui-kit places and sizes a row inline
+// @ts-expect-error -- effect/ui/kit places and sizes a row inline
 export const e51 = VirtualListItem(h, virtualList, 0, { style: s.pinned });
 
 // @ts-expect-error -- a separator is a <div>
@@ -334,7 +334,7 @@ export const e52 = Separator(h, { element: h.span });
 
 export const ok52 = Separator(h, { props: { orientation: "vertical" }, style: s.red });
 
-// The fields of the forms batch: what each element's look owns, and what @effect/ui-kit writes.
+// The fields of the forms batch: what each element's look owns, and what effect/ui/kit writes.
 
 declare const numberField: Component.Headless.Parts<typeof NumberField>;
 
@@ -355,7 +355,7 @@ export const f1 = NumberFieldInput(h, numberField, { style: s.glowing });
 // @ts-expect-error -- the input's padding is the room its buttons leave
 export const f2 = NumberFieldInput(h, numberField, { style: s.flush });
 
-// @ts-expect-error -- @effect/ui-kit keeps a held press from selecting text, inline
+// @ts-expect-error -- effect/ui/kit keeps a held press from selecting text, inline
 export const f3 = NumberFieldDecrement(h, numberField, { style: forms.unselectable });
 
 // @ts-expect-error -- the cursor's mount moves it with transform

@@ -1,13 +1,13 @@
 // The gallery on Effect UI's test host: the whole tree runs, with a Router in memory, and its
 // view is data. Its routes, titles and links, and the theme its picker writes on <html>. What
 // needs a browser is in test/browser/pages.test.ts.
-import type { HtmlHead } from "@effect/ui/html";
+import type { HtmlHead } from "effect/ui/html";
 
-import { Router } from "@effect/ui";
-import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
-import { Locator, TestHost } from "@effect/ui/testing";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
+import { Router } from "effect/ui";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 
 import { App } from "../src/app.ts";
 import { AppRoute } from "../src/routes.ts";

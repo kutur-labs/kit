@@ -1,9 +1,10 @@
 // Tabs on the server, with no browser: the list, its tabs, the indicator and the active panel, as
 // the HTML an app's first paint has, in both looks.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, segments } from "../src/looks.ts";
 import { Sections, sections } from "./app/sections.ts";
@@ -30,7 +31,7 @@ describe("Tabs", () => {
       expect(all.filter((element) => element.attributes.get("role") === "tabpanel")).toHaveLength(
         1,
       );
-      // @effect/ui-kit keeps the indicator hidden until the browser has measured the active tab,
+      // effect/ui/kit keeps the indicator hidden until the browser has measured the active tab,
       // so the tab marks itself in the server's HTML.
       expect(indicator.ancestors[0]).toBe(list);
       expect(indicator.attributes.has("hidden")).toBe(true);

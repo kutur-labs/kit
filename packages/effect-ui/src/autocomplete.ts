@@ -1,13 +1,13 @@
-// Autocomplete: the elements of @effect/ui-kit's Autocomplete, drawn as Combobox's are. The text is
+// Autocomplete: the elements of effect/ui/kit's Autocomplete, drawn as Combobox's are. The text is
 // free and the list only suggests ways to finish it, so nothing is selected: no chips and no
 // ticks. The input group is the field: the input, the clear button and the trigger lie in it in a
 // row.
 
 import type { Size } from "./looks.ts";
-import type { Autocomplete } from "@effect/ui-kit/Autocomplete";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Hideable, Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Autocomplete from "effect/ui/kit/Autocomplete";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -15,14 +15,14 @@ import { buttonStyles } from "./button.ts";
 import { Chevron, Cross } from "./icons.ts";
 import { control, field, frame, list, listText, motion, sizes, surface } from "./looks.ts";
 
-export { Autocomplete } from "@effect/ui-kit/Autocomplete";
+export { Autocomplete } from "effect/ui/kit/Autocomplete";
 
 /** What `Autocomplete`'s view gets: its parts, and its state as plain values. */
-export type AutocompleteParts = Component.Headless.Parts<typeof Autocomplete>;
+export type AutocompleteParts = Component.Headless.Parts<typeof Autocomplete.Autocomplete>;
 
 /**
  * The `<div>` that names the input, the list and the popup, indented to where text starts. Call
- * it before `AutocompleteInput`: @effect/ui-kit names the input by a label drawn before it.
+ * it before `AutocompleteInput`: effect/ui/kit names the input by a label drawn before it.
  */
 export const AutocompleteLabel = <Msg>(
   h: Html.H<Msg>,
@@ -126,7 +126,7 @@ export const AutocompleteTrigger = <Msg>(
         .children(Chevron(h)),
     );
 
-/** The layer @effect/ui-kit places under the field. Its place is not a style's to set. */
+/** The layer effect/ui/kit places under the field. Its place is not a style's to set. */
 export const AutocompletePositioner = <Msg>(
   h: Html.H<Msg>,
   autocomplete: Pick<AutocompleteParts, "positioner">,

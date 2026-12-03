@@ -30,7 +30,7 @@ describe.each(schemes)("Collapsible in the $colorScheme scheme", (scheme) => {
     expect(await deploy.getAttribute("aria-expanded")).toBe("true");
 
     await deploy.press("Enter");
-    // @effect/ui-kit takes the panel out once its exit has played.
+    // effect/ui/kit takes the panel out once its exit has played.
     await page.getByText(answers.deploy, { exact: true }).waitFor({ state: "detached" });
     expect(await isShown(page, answers.rollback)).toBe(true);
   });

@@ -1,8 +1,8 @@
 // Toast: the notices of a `ToastProvider`, drawn in a corner of the page. A component below the
 // provider sends one from its update, as `$.send(ToastProvider, ...)` with a `ToastData`.
 
-import type { Html } from "@effect/ui/html";
-import type * as View from "@effect/ui/View";
+import type { Html } from "effect/ui/html";
+import type * as View from "effect/ui/View";
 
 import {
   ToastClose,

@@ -1,9 +1,10 @@
 // Runs in Chromium: the Calendar as the browser computes it: a day's look by the state
-// @effect/ui-kit writes on it, the keyboard, the bounds and the geometry it shares with every
+// effect/ui/kit writes on it, the keyboard, the bounds and the geometry it shares with every
 // control: a day and an arrow are as tall as a control of the size around them.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

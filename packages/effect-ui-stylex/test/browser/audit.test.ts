@@ -661,7 +661,7 @@ describe("target", () => {
     },
   );
 
-  // How @effect/ui-kit hides the dismiss button it adds to a modal popup for screen readers.
+  // How effect/ui/kit hides the dismiss button it adds to a modal popup for screen readers.
   const clipped =
     "position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0";
 
@@ -679,7 +679,7 @@ describe("target", () => {
     ]);
   });
 
-  // As @effect/ui-kit's Slider draws a thumb: the range input is clipped away and sized to the
+  // As effect/ui/kit's Slider draws a thumb: the range input is clipped away and sized to the
   // thumb around it, which is what people see, press and find the focus ring on.
   const thumb = (hitArea: string, ring = "2px solid #000") =>
     `<style>
@@ -1240,7 +1240,7 @@ describe("settling", () => {
     expect(await audit()).toEqual([]);
   });
 
-  // @effect/ui-kit keeps data-starting-style on a closed panel with `hiddenUntilFound`, as the
+  // effect/ui/kit keeps data-starting-style on a closed panel with `hiddenUntilFound`, as the
   // look a find-in-page reveal starts from.
   it("does not wait for a panel that is hidden until found", async () => {
     render(`<div id="answer" hidden="until-found" data-starting-style>${faint}</div>`);
@@ -1255,7 +1255,7 @@ describe("settling", () => {
       render(`<div id="panel" data-ending-style>Panel</div>`);
 
       await expect(audit()).rejects.toThrow(
-        'div#panel "Panel" still carried data-starting-style or data-ending-style after 5s, so audit cannot measure the page at rest. Let finite animations and @effect/ui-kit transitions end, or exclude the element.',
+        'div#panel "Panel" still carried data-starting-style or data-ending-style after 5s, so audit cannot measure the page at rest. Let finite animations and effect/ui/kit transitions end, or exclude the element.',
       );
     },
   );
@@ -1283,7 +1283,7 @@ describe("scope", () => {
     ]);
   });
 
-  // How @effect/ui-kit hides the input it adds to a NumberField or an OTPField for the form.
+  // How effect/ui/kit hides the input it adds to a NumberField or an OTPField for the form.
   const clippedAway =
     "position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0";
 

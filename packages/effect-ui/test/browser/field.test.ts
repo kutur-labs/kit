@@ -1,8 +1,9 @@
 // Runs in Chromium: the Field's stack as the browser lays it out, and its secondary text, quiet
 // by its weight and its color at the size of the control's.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 

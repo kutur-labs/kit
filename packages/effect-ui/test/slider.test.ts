@@ -1,9 +1,10 @@
 // Slider on the server, with no browser: the label and value over the control, the track, the
 // indicator and a thumb around each input.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, sizes } from "../src/looks.ts";
 import { Preferences } from "./app/preferences.ts";
@@ -47,7 +48,7 @@ describe("Slider", () => {
         expect(element.classes, element.tag).not.toEqual([]);
       }
 
-      // The thumb is the input's parent, placed by the value @effect/ui-kit writes on it.
+      // The thumb is the input's parent, placed by the value effect/ui/kit writes on it.
       const [thumb] = inputs(volume).map(({ ancestors }) => ancestors[0]);
 
       expect(thumb?.attributes.get("style")).toContain("--slider-thumb-position:40%");

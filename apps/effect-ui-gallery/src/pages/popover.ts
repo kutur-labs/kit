@@ -1,7 +1,6 @@
 // The Popover page: a panel of its own beside its trigger, with an arrow, on each side, and one
 // that opens on hover.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Input } from "@kutur-kit/effect-ui/input";
 import { sizes } from "@kutur-kit/effect-ui/looks";
@@ -16,6 +15,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { Globe, pageHeader, row, section, stack } from "../kit.ts";
 
@@ -61,7 +62,7 @@ export const PopoverPage = Html.component({
   },
 
   view: (h, model) => {
-    // A trigger keeps an id of its own: @effect/ui-kit numbers one without, and an open popover
+    // A trigger keeps an id of its own: effect/ui/kit numbers one without, and an open popover
     // then loses track of it.
     const trigger = (popover: PopoverParts, name: Name) =>
       popover.trigger({ element: Button(h, { active: popover.open }).id(`popover-${name}`) });

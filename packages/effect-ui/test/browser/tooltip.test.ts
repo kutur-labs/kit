@@ -1,8 +1,9 @@
 // Runs in Chromium: Tooltip's label beside its button: when it shows and hides, its box, which is
 // a small control's, inverted, and how it comes and goes with no transition status.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

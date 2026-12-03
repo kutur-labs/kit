@@ -158,7 +158,7 @@ export const settle = Effect.promise(
 
 /**
  * Resolves once the work the page queued has run, as it has by the time a person acts on it:
- * @effect/ui-kit's mounts start on `HtmlScheduler` tasks after the render, and listen only from
+ * effect/ui/kit's mounts start on `HtmlScheduler` tasks after the render, and listen only from
  * then on. `HtmlScheduler` posts at user-visible priority or above, ahead of a background task.
  */
 export const idle = Effect.promise(() =>
@@ -262,6 +262,11 @@ export const focusByKeyboard = (element: HTMLElement | SVGElement) =>
   Effect.gen(function* () {
     // A script's focus() is the keyboard's after a key was pressed.
     yield* Effect.promise(() => userEvent.keyboard("{Shift}"));
+
+    // focus() on the focused element is a no-op, so one focused without a ring keeps none: a
+    // dialog opened by a press focuses its first button so. Only leaving it lets it take a ring.
+    if (element.matches(":focus:not(:focus-visible)")) element.blur();
+
     element.focus({ preventScroll: true });
   });
 

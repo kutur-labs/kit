@@ -1,21 +1,21 @@
-// Field: the elements of @effect/ui-kit's Field, drawn. Each takes the view's `h` and the parts
+// Field: the elements of effect/ui/kit's Field, drawn. Each takes the view's `h` and the parts
 // `Field` hands its view, applies its own part and returns the builder.
 
 import type { Size } from "./looks.ts";
-import type { Field } from "@effect/ui-kit/Field";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Field from "effect/ui/kit/Field";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { Input, type InputOptions } from "./input.ts";
 import { field as look, sizes } from "./looks.ts";
 
-export { Field, fieldValidationProps } from "@effect/ui-kit/Field";
+export { Field, fieldValidationProps } from "effect/ui/kit/Field";
 
 /** What `Field`'s view gets: its parts, and its state as plain values. */
-export type FieldParts = Component.Headless.Parts<typeof Field>;
+export type FieldParts = Component.Headless.Parts<typeof Field.Field>;
 
 /**
  * The `<div>` around a field's parts, a gap apart. `size` is the size of all of them: the label
@@ -56,7 +56,7 @@ export const FieldDescription = <Msg>(
 
 /**
  * The `<p>` that says what is wrong, in the danger color. `undefined` while the field is valid
- * or disabled, as @effect/ui-kit draws none then.
+ * or disabled, as effect/ui/kit draws none then.
  */
 export const FieldError = <Msg>(
   h: Html.H<Msg>,
@@ -76,7 +76,7 @@ export const FieldInput = <Msg, R = never>(
   Input(h, {
     ...options,
     element: field.control(options.element ?? h.input),
-    // A disabled field keeps its verdict and shows none: @effect/ui-kit hides its error too.
+    // A disabled field keeps its verdict and shows none: effect/ui/kit hides its error too.
     invalid: field.invalid && !field.disabled,
     props: { ...options.props, disabled: options.props.disabled === true || field.disabled },
   });

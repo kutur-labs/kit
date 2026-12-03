@@ -1,7 +1,7 @@
 // CheckboxGroup: checkboxes that share one list of values. Each checkbox names its value, and the
 // group holds the ticked ones.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
 import { CheckboxGroup, CheckboxGroupRoot } from "@kutur-kit/effect-ui/checkbox-group";

@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Check, Chevron } from "@kutur-kit/effect-ui/icons";
 import {
@@ -26,6 +24,8 @@ import {
 } from "@kutur-kit/effect-ui/toolbar";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 export const pages = [
   { href: "#drafts", label: "Drafts" },

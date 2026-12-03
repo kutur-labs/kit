@@ -1,7 +1,7 @@
 // Menubar: a bar of menus. Each menu is a `Menu` whose trigger is a ghost `Button`, and the app
 // holds which one is open.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Menu, MenuContent, MenuItem } from "@kutur-kit/effect-ui/menu";

@@ -1,7 +1,7 @@
 // Restyling: a one-off, a value known at runtime, a variant of the app's own, and a button's look
 // on a link.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button, buttonStyles, type ButtonOptions } from "@kutur-kit/effect-ui/button";
 import { color } from "@kutur-kit/effect-ui/tokens.stylex";

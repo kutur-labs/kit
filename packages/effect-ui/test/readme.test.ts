@@ -1,7 +1,7 @@
 // The README's examples are files that `typecheck` compiles and the tests run: each code block
 // under a `<!-- demo: path -->` comment holds its file, as the formatter leaves both. Its install
-// command names the commit of Effect UI this package is tested with, the one the workspace pins,
-// and the ranges the peers declare.
+// command names the ranges the peers declare, and its requirements the release of effect the
+// workspace pins, which is the one the tests run against.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -17,19 +17,14 @@ const demos = [...readme.matchAll(/^<!-- demo: (\S+) -->\n\n```ts\n([\s\S]*?)^``
 
 const workspace = readFileSync(path.join(root, "pnpm-workspace.yaml"), "utf8");
 
-// The snapshots pnpm-workspace.yaml's overrides install, one per package of Effect UI. Every
-// snapshot is version 0.0.0, so the URL alone says which commit the tests ran against.
-const pinned = [
-  ...workspace.matchAll(
-    /^ {2}"@effect\/ui(?:-kit)?": (https:\/\/pkg\.pr\.new\/\S+@([0-9a-f]{40}))$/gm,
-  ),
-].map(([, url = "", commit = ""]) => ({ url, commit }));
-
-// A range of the workspace's `peers` catalog, which the package's peerDependencies read.
-const peerRange = (name: string) =>
-  new RegExp(String.raw`^ {4}"${name}": (\S+)$`, "m").exec(
-    workspace.slice(workspace.indexOf("\n  peers:\n")),
+// An entry of one of the workspace's catalogs: `runtime` holds the versions the workspace installs,
+// `peers` the ranges the package's peerDependencies read.
+const catalogEntry = (catalog: "runtime" | "peers", name: string) =>
+  new RegExp(String.raw`^ {4}"?${name}"?: (\S+)$`, "m").exec(
+    workspace.slice(workspace.indexOf(`\n  ${catalog}:\n`)),
   )?.[1];
+
+const peerRange = (name: string) => catalogEntry("peers", name);
 
 describe("README", () => {
   it("has its examples", () => {
@@ -54,27 +49,34 @@ describe("README", () => {
     expect(code).toBe(readFileSync(path.join(root, file), "utf8"));
   });
 
-  it("installs Effect UI from the commit the workspace pins, and names no other", () => {
-    expect(pinned).toHaveLength(2);
-    expect(new Set(readme.match(/https:\/\/pkg\.pr\.new\/\S+/g))).toEqual(
-      new Set(pinned.map(({ url }) => url)),
+  // Effect UI is part of effect, so the release of effect is the release of Effect UI.
+  it("names the release of effect the workspace tests with", () => {
+    expect(/tested with effect (\d+\.\d+\.\d+)\./.exec(readme)?.[1]).toBe(
+      catalogEntry("runtime", "effect"),
     );
-    expect(new Set(readme.match(/\b[0-9a-f]{40}\b/g))).toEqual(
-      new Set(pinned.map(({ commit }) => commit)),
-    );
+  });
+
+  it("requires the oldest release of effect the peer range takes", () => {
+    const [, oldest = "", major = ""] =
+      /Effect (\d+\.\d+\.\d+) or a later (\d+)\.x release/.exec(readme) ?? [];
+
+    expect({ range: `^${oldest}`, major }).toEqual({
+      range: peerRange("effect"),
+      major: oldest.split(".")[0],
+    });
   });
 
   // pnpm installs the latest release of a package named without a range, which strict peers
   // reject once it falls outside the one declared.
-  it("installs StyleX at the ranges the peers declare", () => {
+  it("installs effect and StyleX at the ranges the peers declare", () => {
     expect(
       Object.fromEntries(
-        [...readme.matchAll(/'(@stylexjs\/[\w-]+)@([^']+)'/g)].map(([, name = "", range = ""]) => [
-          name,
-          range,
-        ]),
+        [...readme.matchAll(/'(effect|@stylexjs\/[\w-]+)@([^']+)'/g)].map(
+          ([, name = "", range = ""]) => [name, range],
+        ),
       ),
     ).toEqual({
+      effect: peerRange("effect"),
       "@stylexjs/stylex": peerRange("@stylexjs/stylex"),
       "@stylexjs/unplugin": peerRange("@stylexjs/unplugin"),
     });

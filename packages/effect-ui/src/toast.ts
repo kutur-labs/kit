@@ -1,12 +1,12 @@
-// Toast: the elements of @effect/ui-kit's ToastProvider, drawn. Raised notices in the corner at
+// Toast: the elements of effect/ui/kit's ToastProvider, drawn. Raised notices in the corner at
 // the end of the page's last line, the newest in front. At rest they lie stacked behind it, each
-// a step smaller; the pointer or the keyboard on the stack spreads them into a column, which
-// @effect/ui-kit reports as `expanded` and which also holds their timers.
+// a step smaller; the pointer or the keyboard on the stack, or a finger's tap on it, spreads them
+// into a column, which effect/ui/kit reports as `expanded` and which also holds their timers.
 
-import type { ToastItem, ToastProvider } from "@effect/ui-kit/Toast";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Toast from "effect/ui/kit/Toast";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -15,14 +15,14 @@ import { Cross } from "./icons.ts";
 import { focus, popup, surface } from "./looks.ts";
 import { color, font, layers, palette, shadow, space, time } from "./tokens.stylex.ts";
 
-// The component itself is @effect/ui-kit's: send `RequestedAdd`, `RequestedUpdate` and
+// The component itself is effect/ui/kit's: send `RequestedAdd`, `RequestedUpdate` and
 // `RequestedClose` to it from any `update` below it.
-export { ToastData, ToastProvider } from "@effect/ui-kit/Toast";
+export { ToastData, ToastProvider } from "effect/ui/kit/Toast";
 
-export type { ToastItem } from "@effect/ui-kit/Toast";
+export type { ToastItem } from "effect/ui/kit/Toast";
 
 /** What `ToastProvider`'s view gets: its parts, the toasts, and whether the stack is spread. */
-export type ToastParts = Component.Headless.Parts<typeof ToastProvider>;
+export type ToastParts = Component.Headless.Parts<typeof Toast.ToastProvider>;
 
 // The room between two spread toasts, and how far each toast behind the front one peeks out
 // above it while they are stacked.
@@ -35,7 +35,7 @@ const still = "@media (prefers-reduced-motion: reduce)";
 const s = stylex.create({
   // The browser centres a popover over the page: this puts the stack in the corner at the end of
   // the last line. The toasts lie on its bottom edge and give it no height, so it takes the front
-  // toast's, which @effect/ui-kit measures: F6 focuses the stack itself, and its ring then
+  // toast's, which effect/ui/kit measures: F6 focuses the stack itself, and its ring then
   // surrounds that toast.
   viewport: {
     insetBlock: `auto ${space.x4}`,
@@ -50,7 +50,7 @@ const s = stylex.create({
   // Every toast lies on the viewport's bottom edge, the front one over the others. Stacked, each
   // behind it is moved up by a step, shrunk by one and as tall as the front one; spread, each is
   // moved up by the toasts in front of it and keeps its own height, both of which
-  // @effect/ui-kit measures. A box over the gap above it keeps the pointer on the stack between
+  // effect/ui/kit measures. A box over the gap above it keeps the pointer on the stack between
   // two spread toasts.
   root: {
     // The surface's shadow as the edge under the ring, and its outline under forced colors,
@@ -111,7 +111,7 @@ const s = stylex.create({
     transform: { default: "translateY(100%)", [still]: "none" },
     transitionDuration: { default: time.instant, [still]: `${time.instant}, 0s, 0s, 0s, 0s` },
   },
-  // A toast past the provider's limit, which @effect/ui-kit makes inert.
+  // A toast past the provider's limit, which effect/ui/kit makes inert.
   limited: { opacity: 0, pointerEvents: "none" },
   // The title over the description, the buttons at the end, centred on both. The content of a
   // toast behind the front one hides while the stack lies stacked; the attribute is the one
@@ -168,7 +168,7 @@ export const ToastViewport = <Msg>(
 export const ToastRoot = <Msg>(
   h: Html.H<Msg>,
   stack: Pick<ToastParts, "root" | "expanded">,
-  toast: ToastItem,
+  toast: Toast.ToastItem,
   options: Styled<Not<"boxShadow" | "translate" | "scale" | "position">> = {},
 ) =>
   stack.root({
@@ -193,7 +193,7 @@ export const ToastRoot = <Msg>(
 export const ToastContent = <Msg>(
   h: Html.H<Msg>,
   stack: Pick<ToastParts, "content" | "expanded">,
-  toast: ToastItem,
+  toast: Toast.ToastItem,
   options: Styled = {},
 ) =>
   stack.content({
@@ -205,7 +205,7 @@ export const ToastContent = <Msg>(
 export const ToastTitle = <Msg>(
   h: Html.H<Msg>,
   stack: Pick<ToastParts, "title">,
-  toast: ToastItem,
+  toast: Toast.ToastItem,
   options: Styled = {},
 ) =>
   stack.title({
@@ -219,7 +219,7 @@ export const ToastTitle = <Msg>(
 export const ToastDescription = <Msg>(
   h: Html.H<Msg>,
   stack: Pick<ToastParts, "description">,
-  toast: ToastItem,
+  toast: Toast.ToastItem,
   options: Styled = {},
 ) =>
   stack.description({
@@ -231,7 +231,7 @@ export const ToastDescription = <Msg>(
 export const ToastAction = <Msg>(
   h: Html.H<Msg>,
   stack: Pick<ToastParts, "action">,
-  toast: ToastItem,
+  toast: Toast.ToastItem,
   options: Readonly<{ onPress?: Msg | undefined }> = {},
 ) =>
   stack.action({
@@ -247,7 +247,7 @@ export const ToastAction = <Msg>(
 export const ToastClose = <Msg>(
   h: Html.H<Msg>,
   stack: Pick<ToastParts, "close">,
-  toast: ToastItem,
+  toast: Toast.ToastItem,
   options: Readonly<{ label?: string | undefined }> = {},
 ) =>
   stack

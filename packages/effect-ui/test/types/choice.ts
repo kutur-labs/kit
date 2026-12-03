@@ -3,8 +3,8 @@
 // them are the same call written correctly.
 
 import type { SwitchParts } from "../../src/switch.ts";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
+import type * as Component from "effect/ui/Component";
+import type { Html } from "effect/ui/html";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -57,9 +57,9 @@ export const e4 = SwitchRoot(h, parts, { style: s.glowing });
 
 export const ok4 = SwitchRoot(h, parts, { style: s.edged });
 
-// 3. What @effect/ui-kit places, and what the look moves, a style cannot set.
+// 3. What effect/ui/kit places, and what the look moves, a style cannot set.
 
-// @ts-expect-error -- @effect/ui-kit places the thumb from the left
+// @ts-expect-error -- effect/ui/kit places the thumb from the left
 export const e5 = SliderThumb(h, slider, { input: h.input }, { style: s.pinned });
 
 // @ts-expect-error -- the indicator's length is the value's

@@ -1,12 +1,12 @@
-// Menu: the elements of @effect/ui-kit's Menu, drawn. A raised list of actions beside its
+// Menu: the elements of effect/ui/kit's Menu, drawn. A raised list of actions beside its
 // trigger, whose items are a Select's: the same surface, item, highlight and marks. A
 // `ContextMenu` hands its view the same parts, so the functions draw it too.
 
 import type { Size } from "./looks.ts";
-import type { Menu } from "@effect/ui-kit/Menu";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Hideable, Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Menu from "effect/ui/kit/Menu";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -14,19 +14,19 @@ import { Check, Chevron, ChevronRight, Cross, Dot } from "./icons.ts";
 import { control, field, sizes, focus, list, motion, popup, surface, tones } from "./looks.ts";
 import { color, font, size, space, time, tone } from "./tokens.stylex.ts";
 
-// The component itself is @effect/ui-kit's, and so are the trigger of a menu drawn elsewhere and
+// The component itself is effect/ui/kit's, and so are the trigger of a menu drawn elsewhere and
 // the context menu. A trigger is behaviour only: it takes a drawn `Button`, as
 // `menu.trigger({ element: Button(h, { icon: "end", active: menu.open }) })`.
-export { ContextMenu } from "@effect/ui-kit/ContextMenu";
+export { ContextMenu } from "effect/ui/kit/ContextMenu";
 
-export { Menu, MenuTrigger } from "@effect/ui-kit/Menu";
+export { Menu, MenuTrigger } from "effect/ui/kit/Menu";
 
 /** What `Menu`'s view gets: its parts, and its state as plain values. */
-export type MenuParts = Component.Headless.Parts<typeof Menu>;
+export type MenuParts = Component.Headless.Parts<typeof Menu.Menu>;
 
 const s = stylex.create({
   // A menu of actions is as wide as its trigger or 12rem, whichever is wider: a context menu
-  // opens at a point, which has no width. A change @effect/ui-kit marks as instant, such as a
+  // opens at a point, which has no width. A change effect/ui/kit marks as instant, such as a
   // menu opened from the keyboard or moved to a sibling in a menubar, skips the fade; the
   // attribute is the one state the parts object does not carry.
   popup: {
@@ -110,7 +110,7 @@ const s = stylex.create({
 export const MenuBackdrop = <Msg>(h: Html.H<Msg>, menu: Pick<MenuParts, "backdrop">) =>
   menu.backdrop(h.div.attrs(stylex.attrs(surface.topLayer)));
 
-/** The layer @effect/ui-kit places beside the trigger. Its place is not a style's to set. */
+/** The layer effect/ui/kit places beside the trigger. Its place is not a style's to set. */
 export const MenuPositioner = <Msg>(
   h: Html.H<Msg>,
   menu: Pick<MenuParts, "positioner">,
@@ -129,7 +129,7 @@ export type MenuPopupOptions = Styled<Hideable & Not<"overflow" | "overflowX" | 
 
 /**
  * The raised list of actions, its padding hanging out of both sides of the trigger, and at least
- * 12rem wide. It fades and grows from the trigger and leaves faster, and @effect/ui-kit closes
+ * 12rem wide. It fades and grows from the trigger and leaves faster, and effect/ui/kit closes
  * the menu when its transition ends.
  */
 export const MenuPopup = <Msg>(
@@ -380,7 +380,7 @@ export const MenuInput = <Msg>(
 ) => menu.input(h.input.attrs(stylex.attrs(focus.ring, field.box, s.input, options.style)));
 
 /**
- * The button that empties the filter, over the input's end cap. @effect/ui-kit draws it only
+ * The button that empties the filter, over the input's end cap. effect/ui/kit draws it only
  * while there is a query: draw it after the input, in a popup positioned for it (`MenuPopup`
  * with `style: menuHoldsClear`).
  */

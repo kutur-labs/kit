@@ -3,13 +3,13 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Input, InputClear } from "@kutur-kit/effect-ui/input";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { At, Globe, Lock, Search, User, pageHeader, section, stack } from "../kit.ts";
 
@@ -92,7 +92,7 @@ export const InputPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/input",
         title: "Input",
-        lead: "@effect/ui-kit's Input, drawn: a field whose edge is a hairline of shadow, with room in each cap for an icon or a button that is concentric with its corner.",
+        lead: "effect/ui/kit's Input, drawn: a field whose edge is a hairline of shadow, with room in each cap for an icon or a button that is concentric with its corner.",
       }),
 
       section(

@@ -1,7 +1,7 @@
 // ToggleGroup: segments in a well that share one value. The group holds a list of the pressed
 // values, of one at most unless it takes `multiple`.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
 

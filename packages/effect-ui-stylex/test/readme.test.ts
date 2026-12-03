@@ -19,7 +19,7 @@ const workspace = readFileSync(path.join(root, "pnpm-workspace.yaml"), "utf8");
 
 // A range of the workspace's `peers` catalog, which the packages' peerDependencies read.
 const peerRange = (name: string) =>
-  new RegExp(String.raw`^ {4}"${name}": (\S+)$`, "m").exec(
+  new RegExp(String.raw`^ {4}"?${name}"?: (\S+)$`, "m").exec(
     workspace.slice(workspace.indexOf("\n  peers:\n")),
   )?.[1];
 
@@ -69,6 +69,7 @@ describe("README", () => {
     ).toEqual({
       "@stylexjs/stylex": peerRange("@stylexjs/stylex"),
       "@stylexjs/unplugin": peerRange("@stylexjs/unplugin"),
+      effect: peerRange("effect"),
       unplugin: unpluginPeers.unplugin,
     });
   });

@@ -1,9 +1,10 @@
 // Avatar on the server, with no browser: the server cannot load a picture, so each avatar draws
 // its fallback, in the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { sizes } from "../src/looks.ts";
 import { People } from "./app/people.ts";

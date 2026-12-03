@@ -1,9 +1,10 @@
 // DateField on the server, with no browser: its input drawn as `Input` draws its own, in a Field,
 // as the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, field } from "../src/looks.ts";
 import { Trip } from "./app/trip.ts";
@@ -36,7 +37,7 @@ describe("DateField", () => {
       expect(box?.tag).toBe("span");
       expect(input.attributes.get("value")).toBe("18/11/2026");
       expect(input.attributes.get("placeholder")).toBe("dd/mm/yyyy");
-      // The form's value is the ISO date, in a hidden input @effect/ui-kit draws beside it.
+      // The form's value is the ISO date, in a hidden input effect/ui/kit draws beside it.
       expect(withAttribute(all, "name", "back").attributes.get("value")).toBe("2026-11-18");
     }),
   );

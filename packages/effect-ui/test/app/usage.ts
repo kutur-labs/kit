@@ -4,14 +4,14 @@
 
 import type { Size, Tone } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Meter, MeterContent } from "@kutur-kit/effect-ui/meter";
 import { Progress, ProgressContent } from "@kutur-kit/effect-ui/progress";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
 

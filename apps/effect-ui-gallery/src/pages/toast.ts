@@ -1,7 +1,6 @@
 // The Toast page: notices stacked in the corner, which spread under the pointer, with an action,
 // a close button, and an error that stays.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { text } from "@kutur-kit/effect-ui/looks";
 import {
@@ -17,10 +16,12 @@ import {
 } from "@kutur-kit/effect-ui/toast";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
 
-// @effect/ui-kit exports the Schema of a toast and no constructor for what its provider takes.
+// effect/ui/kit exports the Schema of a toast and no constructor for what its provider takes.
 const ToastRequest = UiSchema.TaggedEnum({ RequestedAdd: { toast: ToastData } });
 
 const ToastButtonsMessage = UiSchema.TaggedEnum({
@@ -30,7 +31,7 @@ const ToastButtonsMessage = UiSchema.TaggedEnum({
 });
 
 // The buttons are a component below the provider, which is where a toast is sent from: its
-// `update` sends to @effect/ui-kit's own `ToastProvider`.
+// `update` sends to effect/ui/kit's own `ToastProvider`.
 const ToastButtons = Html.component({
   name: "ToastButtons",
   model: Schema.Struct({ sent: Schema.Int }),

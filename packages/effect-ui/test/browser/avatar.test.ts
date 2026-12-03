@@ -1,9 +1,10 @@
 // Runs in Chromium: the Avatar as the browser computes it: the picture once it loads, cropped to
 // the circle, the initials where it does not, a stack whose gaps show what lies behind it, and
 // the sizes, which match a control's in a row.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 
 import { People } from "../app/people.ts";

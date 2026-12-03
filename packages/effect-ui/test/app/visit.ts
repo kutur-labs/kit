@@ -3,13 +3,13 @@
 
 import type { Size, Tone } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Calendar, CalendarContent } from "@kutur-kit/effect-ui/calendar";
 import { sizes as sized } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { DateTime, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 /** A fixed today, so the server and the browser draw the same month whenever each runs. */
 export const today = DateTime.makeUnsafe("2026-11-08T00:00:00Z");

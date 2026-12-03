@@ -1,6 +1,5 @@
 // The Menubar page: an application's bar of menus, and a vertical one.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { text } from "@kutur-kit/effect-ui/looks";
 import {
@@ -15,6 +14,8 @@ import { Menubar, MenubarRoot } from "@kutur-kit/effect-ui/menubar";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 

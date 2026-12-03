@@ -1,7 +1,7 @@
 // FileDrop: a zone that takes dropped files. Its trigger is behaviour alone, so it takes a
 // `Button`, which opens the file picker.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { FileDrop, FileDropRoot } from "@kutur-kit/effect-ui/file-drop";

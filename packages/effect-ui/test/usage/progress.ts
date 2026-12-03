@@ -1,7 +1,7 @@
 // Progress: how far a task has come. A value of `null` draws a sweep, for a task whose end is
 // unknown.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Progress, ProgressContent } from "@kutur-kit/effect-ui/progress";
 

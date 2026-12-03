@@ -51,12 +51,12 @@ export const stateKey = defineRule({
     type: "problem",
     docs: {
       description:
-        "Hold a StyleX key on a data attribute to one @effect/ui-kit writes, with a plain value, exclusive of the property's other such keys.",
+        "Hold a StyleX key on a data attribute to one effect/ui/kit writes, with a plain value, exclusive of the property's other such keys.",
     },
     schema: [],
     messages: {
       unknown:
-        "@effect/ui-kit writes no data-{{name}}, so '{{key}}' matches none of its parts. Pass state as a value, as stylex.attrs(styles.base, isOpen && styles.open), from what the view gets. A key on an attribute is for one that @effect/ui-kit writes and hands the view no value for.",
+        "effect/ui/kit writes no data-{{name}}, so '{{key}}' matches none of its parts. Pass state as a value, as stylex.attrs(styles.base, isOpen && styles.open), from what the view gets. A key on an attribute is for one that effect/ui/kit writes and hands the view no value for.",
       nested:
         "Give '{{key}}' a plain value. StyleX's valid-styles rule takes no conditions under a key on an attribute. Put the other condition around it, as { '@media (…)': { default: …, '{{key}}': … } }.",
       overlap:

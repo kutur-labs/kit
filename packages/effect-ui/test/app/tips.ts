@@ -1,7 +1,6 @@
 // A page with two icon buttons, each described by a Tooltip that `TooltipContent` draws, in one
 // `TooltipProvider`: once one has shown, the other shows at once. The tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Icon } from "@kutur-kit/effect-ui/icons";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
@@ -13,10 +12,12 @@ import {
 } from "@kutur-kit/effect-ui/tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
   // The buttons in the middle of the page, so a label centres over its button whatever font
-  // draws it: near the page's edge, @effect/ui-kit shifts a label inside it.
+  // draws it: near the page's edge, effect/ui/kit shifts a label inside it.
   page: {
     display: "flex",
     justifyContent: "center",

@@ -1,7 +1,7 @@
 // Dialog: a modal panel over a scrim. `DialogContent` draws the portal, the backdrop and a close
 // button around the popup, and is `undefined` while the dialog is closed.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import {

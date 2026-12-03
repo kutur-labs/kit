@@ -1,7 +1,7 @@
 // The glyphs the components draw, so apps render none, and `Icon`, which draws an app's own the
 // same way: stroked in currentColor, hidden from screen readers, in a box as tall and as wide as
 // the line of the text beside it. One module, so they share a box and a stroke.
-import type * as View from "@effect/ui/View";
+import type * as View from "effect/ui/View";
 
 import * as stylex from "@stylexjs/stylex";
 

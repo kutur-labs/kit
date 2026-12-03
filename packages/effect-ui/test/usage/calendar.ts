@@ -1,8 +1,8 @@
 // Calendar: a month between two arrows over a grid of days. The app holds the picked day and the
 // month that shows, and passes today, so the server and the browser draw the same grid.
 
-import type { Html } from "@effect/ui/html";
 import type { DateTime } from "effect";
+import type { Html } from "effect/ui/html";
 
 import { Calendar, CalendarContent } from "@kutur-kit/effect-ui/calendar";
 

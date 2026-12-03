@@ -2,8 +2,6 @@
 // by side, and an accordion in a card at each size.
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import {
   Accordion,
   AccordionItem,
@@ -18,6 +16,8 @@ import { surface } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 
@@ -156,7 +156,7 @@ export const AccordionPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/accordion",
         title: "Accordion",
-        lead: "The elements of @effect/ui-kit's Accordion and AccordionItem, drawn. Each item is a heading over a quiet row with a chevron in its end cap, and a panel that opens over its height, its text where the row's label starts.",
+        lead: "The elements of effect/ui/kit's Accordion and AccordionItem, drawn. Each item is a heading over a quiet row with a chevron in its end cap, and a panel that opens over its height, its text where the row's label starts.",
       }),
 
       section(

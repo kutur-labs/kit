@@ -1,19 +1,20 @@
-// FileDrop: the zone of @effect/ui-kit's FileDrop, drawn. A well with a dashed edge that centres
+// FileDrop: the zone of effect/ui/kit's FileDrop, drawn. A well with a dashed edge that centres
 // what it holds: an icon, a line that says what it takes, and the trigger, a `Button`.
-import type { FileDrop } from "@effect/ui-kit/FileDrop";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
+
 import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as FileDrop from "effect/ui/kit/FileDrop";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { corner, tones } from "./looks.ts";
 import { color, device, font, layers, space } from "./tokens.stylex.ts";
 
-export { FileDrop } from "@effect/ui-kit/FileDrop";
+export { FileDrop } from "effect/ui/kit/FileDrop";
 
 /** What `FileDrop`'s view gets: its parts, and its state as plain values. */
-export type FileDropParts = Component.Headless.Parts<typeof FileDrop>;
+export type FileDropParts = Component.Headless.Parts<typeof FileDrop.FileDrop>;
 
 const s = stylex.create({
   // A dashed edge says files may be dropped here, where a solid one, or a shadow, says a surface.

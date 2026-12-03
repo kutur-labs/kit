@@ -1,7 +1,7 @@
 // Collapsible: one row that opens and closes the panel under it. The panel is `undefined` once
 // it has closed.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   Collapsible,

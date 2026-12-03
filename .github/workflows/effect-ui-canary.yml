@@ -1,13 +1,11 @@
 name: effect-ui canary
 
-# Effect UI is not on npm. Kit pins one commit's snapshots of @effect/ui and
-# @effect/ui-kit, and every snapshot is version 0.0.0, so the peer ranges
-# accept commits kit never tested. This tests the newest snapshot of upstream's
-# main branch, with the newest StyleX in the peer range. A failure names a
-# change that @kutur-kit/effect-ui or @kutur-kit/effect-ui-stylex does not work
-# with: port to it, move the commit in pnpm-workspace.yaml's overrides and in
-# the README's install lines, and release. A pass means the commit can move as
-# the packages are.
+# effect/ui ships in effect and is marked unstable there, so a release inside
+# the effect peer range may rename or reshape what @kutur-kit/effect-ui and
+# @kutur-kit/effect-ui-stylex use. This tests the newest effect and the newest
+# StyleX in the peer ranges. A failure names a change one of the packages does
+# not work with: port to it, move the pin in pnpm-workspace.yaml and release.
+# A pass means the pin can move as the packages are.
 on:
   schedule:
     - cron: "41 4 * * *"
@@ -31,14 +29,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      # Moves the pins in this checkout only: effect, the @effect packages
+      # released at its version, and StyleX.
       - run: node scripts/pin-effect-ui-canary.ts
       - run: pnpm install --no-frozen-lockfile
       - uses: ./.github/actions/chromium
-      # @kutur-kit/effect-ui reads @effect/ui-kit's parts and their state by
-      # type, so its typecheck names what a snapshot renamed. The test tasks
+      # @kutur-kit/effect-ui reads effect/ui/kit's parts and their state by
+      # type, so its typecheck names what a release renamed. The test tasks
       # are the server renders, the Vite preset and the StyleX fixtures.
       - run: pnpm exec turbo run typecheck test test:browser test:packed --filter "@kutur-kit/effect-ui*"
       # Lints its fixtures with the /effect-ui-stylex preset, which loads the
       # pinned @stylexjs/eslint-plugin, and holds the preset's tables to the
-      # snapshot's parts and attributes.
+      # release's parts and attributes.
       - run: pnpm exec turbo run test --filter @kutur-kit/oxc

@@ -8,10 +8,10 @@
         "name": "@effect/language-service",
         "diagnostics": true,
         "includeSuggestionsInTsc": false,
-        // Every export of both is `@stability experimental`, and this package exists to draw
-        // them. A snapshot that changes a part fails the typecheck on the line that uses it.
-        "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"],
-        "allowedUnstableApis": ["@effect/vitest"],
+        // Every export of effect/ui is `@stability unstable`, and this package exists to draw
+        // effect/ui/kit. A release that changes a part fails the typecheck on the line that uses
+        // it.
+        "allowedUnstableApis": ["@effect/vitest", "effect/ui"],
         "overrides": [
           {
             "include": ["src/**/*.ts"],

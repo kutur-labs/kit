@@ -8,10 +8,9 @@
         "name": "@effect/language-service",
         "diagnostics": true,
         "includeSuggestionsInTsc": false,
-        // Every export of both is `@stability experimental`. The README's examples draw
-        // @effect/ui-kit's Dialog; src imports neither.
-        "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"],
-        "allowedUnstableApis": ["@effect/vitest"],
+        // Every export of effect/ui is `@stability unstable`. The README's examples draw
+        // effect/ui/kit's Dialog; src imports none of it.
+        "allowedUnstableApis": ["@effect/vitest", "effect/ui"],
         "overrides": [
           {
             "include": ["src/**/*.ts"],

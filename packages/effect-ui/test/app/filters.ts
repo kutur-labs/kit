@@ -1,7 +1,6 @@
 // A page with two Drawers that `DrawerSheet` draws, one across the bottom and one down the end
 // side, in a `DrawerProvider` that steps the page back. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Drawer,
@@ -19,6 +18,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const Edge = Schema.Literals(["down", "right"]);
 

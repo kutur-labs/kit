@@ -31,7 +31,7 @@ describe.each(schemes)("ToggleGroup in the $colorScheme scheme", (scheme) => {
     expect(await pressed(page.locator("#multiple"))).toEqual(["Bold"]);
   });
 
-  // @effect/ui-kit moves focus in a command, a moment after the key, so each check waits for it.
+  // effect/ui/kit moves focus in a command, a moment after the key, so each check waits for it.
   it("moves focus with Right and Left, around the ends, and presses nothing on the way", async () => {
     const { page } = await open("/toggle-group", scheme);
     const demo = page.locator("#demo");

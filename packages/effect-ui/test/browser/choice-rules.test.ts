@@ -3,9 +3,10 @@
 // of a row a control tall. A toggle, a well of segments and a slider's control are as tall as a
 // button beside them, a segment lies a concentric 4px inside its well, and a slider's thumb is
 // the line and lies in the cap at its least value.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { describe, expect } from "vitest";
 
 import { ChoiceMeasures } from "../app/choice-measures.ts";

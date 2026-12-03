@@ -1,7 +1,7 @@
 // Tooltip: a short label for a control, here one that holds an icon alone. A `TooltipProvider`
 // around several lets the next one show at once.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Plus } from "@kutur-kit/effect-ui/icons";

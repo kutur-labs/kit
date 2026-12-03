@@ -2,13 +2,13 @@
 // read-only and invalid states.
 import type { RadioGroupItem } from "@kutur-kit/effect-ui/radio-group";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { choice } from "@kutur-kit/effect-ui/looks";
 import { RadioGroup, RadioGroupRadio, RadioGroupRoot } from "@kutur-kit/effect-ui/radio-group";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { captionOf, choiceRow, groupHeading } from "../choices.ts";
 import { pageHeader, section, stack } from "../kit.ts";
@@ -133,7 +133,7 @@ export const RadioGroupPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/radio-group",
         title: "RadioGroup",
-        lead: "@effect/ui-kit's RadioGroup, drawn: rings the size of the line, filled with the accent around a dot once picked, at the pitch of a list's items under a heading that starts where they do.",
+        lead: "effect/ui/kit's RadioGroup, drawn: rings the size of the line, filled with the accent around a dot once picked, at the pitch of a list's items under a heading that starts where they do.",
       }),
 
       section(

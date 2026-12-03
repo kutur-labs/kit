@@ -1,8 +1,9 @@
 // Runs in Chromium: the Select's look by state, as the browser computes it: the trigger's value
 // and chevron, the list's transitions and the highlighted item.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -130,13 +131,13 @@ it.live("fades and scales the list in beside the trigger, as wide as it, and out
   }),
 );
 
-it.live("only fades a list laid over its trigger, which @effect/ui-kit measures", () =>
+it.live("only fades a list laid over its trigger, which effect/ui/kit measures", () =>
   Effect.gen(function* () {
     const { drain } = yield* transitions;
     const root = yield* opened({ aligned: true, value: "cdg1" });
     const list = listOf(root);
 
-    // Over the trigger, @effect/ui-kit sets the scale aside inline while it measures, which
+    // Over the trigger, effect/ui/kit sets the scale aside inline while it measures, which
     // would start a transition of its own if the list still named the property.
     expect(list?.getAttribute("data-side")).toBe("none");
     expect(drain()(list)).toEqual(fade("0.15s"));

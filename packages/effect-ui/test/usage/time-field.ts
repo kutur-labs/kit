@@ -2,7 +2,7 @@
 // focus leaves. It is drawn as `Input` is, here inside a `Field` that labels it, with a clock in
 // its start cap.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import { Field, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
 import { ClockIcon } from "@kutur-kit/effect-ui/icons";

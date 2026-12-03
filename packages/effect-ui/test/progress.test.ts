@@ -1,9 +1,10 @@
 // Progress on the server, with no browser: the bars `ProgressContent` draws, with the width
-// @effect/ui-kit writes while the value is known, as the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+// effect/ui/kit writes while the value is known, as the HTML an app's first paint has.
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { bar } from "../src/looks.ts";
 import { Usage } from "./app/usage.ts";

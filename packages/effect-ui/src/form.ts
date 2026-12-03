@@ -1,17 +1,18 @@
-// Form: @effect/ui-kit's Form, drawn. Its fields one under the other, and a row for its actions.
-import type { Form } from "@effect/ui-kit/Form";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
+// Form: effect/ui/kit's Form, drawn. Its fields one under the other, and a row for its actions.
+
 import type { Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Form from "effect/ui/kit/Form";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { space } from "./tokens.stylex.ts";
 
-export { Form } from "@effect/ui-kit/Form";
+export { Form } from "effect/ui/kit/Form";
 
 /** What `Form`'s view gets: its parts. */
-export type FormParts = Component.Headless.Parts<typeof Form>;
+export type FormParts = Component.Headless.Parts<typeof Form.Form>;
 
 const s = stylex.create({
   // A column: fields and fieldsets a step further apart than a field's own parts. Another layout,
@@ -23,7 +24,7 @@ const s = stylex.create({
 });
 
 /**
- * The `<form>`. @effect/ui-kit reports a submit with the values of its named controls and then
+ * The `<form>`. effect/ui/kit reports a submit with the values of its named controls and then
  * focuses the first invalid one, so the browser shows no messages of its own.
  */
 export const FormRoot = <Msg>(

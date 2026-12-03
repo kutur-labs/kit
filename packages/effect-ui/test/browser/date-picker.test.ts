@@ -1,8 +1,9 @@
 // Runs in Chromium: the DatePicker as the browser computes it: the trigger in the input's end
 // cap, the calendar it opens and the popup's way in and out.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

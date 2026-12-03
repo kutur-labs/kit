@@ -1,12 +1,12 @@
-// Slider: the elements of @effect/ui-kit's Slider, drawn. Each takes the view's `h` and the parts
+// Slider: the elements of effect/ui/kit's Slider, drawn. Each takes the view's `h` and the parts
 // `Slider` hands its view, applies its own part and returns the builder.
 
 import type { Size, Tone } from "./looks.ts";
-import type { Slider } from "@effect/ui-kit/Slider";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
-import type * as View from "@effect/ui/View";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Slider from "effect/ui/kit/Slider";
+import type * as View from "effect/ui/View";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -24,10 +24,10 @@ import {
   tone,
 } from "./tokens.stylex.ts";
 
-export { Slider } from "@effect/ui-kit/Slider";
+export { Slider } from "effect/ui/kit/Slider";
 
 /** What `Slider`'s view gets: its parts, and its state as plain values. */
-export type SliderParts = Component.Headless.Parts<typeof Slider>;
+export type SliderParts = Component.Headless.Parts<typeof Slider.Slider>;
 
 // The thumb is the line square, as an icon is. At the least and the greatest value its centre is
 // on the control's edge, so the control stands this much and the cap in from the root's edges:
@@ -38,7 +38,7 @@ const half = "0.5lh";
 // The thickness of the track, as a progress bar's.
 const thickness = "0.375rem";
 
-// Properties @effect/ui-kit counts the parts' places in, from the left and the bottom in either
+// Properties effect/ui/kit counts the parts' places in, from the left and the bottom in either
 // direction: a style cannot move them.
 type Counted = Not<
   "left" | "right" | "top" | "bottom" | "insetInline" | "insetBlock" | "inset" | "translate"
@@ -77,7 +77,7 @@ const s = stylex.create({
     whiteSpace: "nowrap",
   },
   // What takes the presses: a control's height across the track, so a slider stands in a row of
-  // controls as they do. @effect/ui-kit counts the thumbs' and the indicator's places along its
+  // controls as they do. effect/ui/kit counts the thumbs' and the indicator's places along its
   // content box. A browser takes a touch drag for a scroll without `touch-action`.
   control: {
     position: "relative",
@@ -132,7 +132,7 @@ const s = stylex.create({
   indicator: {
     position: "absolute",
     insetBlock: 0,
-    // oxlint-disable-next-line kit/effect-ui-look-level -- SliderIndicator's `style` excludes the insets: @effect/ui-kit counts the place from the left in either direction
+    // oxlint-disable-next-line kit/effect-ui-look-level -- SliderIndicator's `style` excludes the insets: effect/ui/kit counts the place from the left in either direction
     left: `calc(var(--slider-indicator-start) - ${half})`,
     inlineSize: `calc(var(--slider-indicator-size) + ${half})`,
     borderRadius: radius.full,
@@ -141,7 +141,7 @@ const s = stylex.create({
   },
   verticalIndicator: {
     insetBlock: "auto",
-    // oxlint-disable-next-line kit/effect-ui-look-level -- SliderIndicator's `style` excludes the insets: @effect/ui-kit counts the place from the bottom
+    // oxlint-disable-next-line kit/effect-ui-look-level -- SliderIndicator's `style` excludes the insets: effect/ui/kit counts the place from the bottom
     left: 0,
     // oxlint-disable-next-line kit/effect-ui-look-level -- as above
     bottom: `calc(var(--slider-indicator-start) - ${half})`,
@@ -154,7 +154,7 @@ const s = stylex.create({
   thumb: {
     [layers.edge]: shadow.edgeStrong,
     position: "absolute",
-    // oxlint-disable-next-line kit/effect-ui-look-level -- SliderThumb's `style` excludes the insets: @effect/ui-kit counts the place from the left in either direction
+    // oxlint-disable-next-line kit/effect-ui-look-level -- SliderThumb's `style` excludes the insets: effect/ui/kit counts the place from the left in either direction
     left: "var(--slider-thumb-position)",
     // oxlint-disable-next-line kit/effect-ui-look-level -- as above
     top: "50%",
@@ -198,7 +198,7 @@ const s = stylex.create({
     },
   },
   verticalThumb: {
-    // oxlint-disable-next-line kit/effect-ui-look-level -- SliderThumb's `style` excludes the insets: @effect/ui-kit counts the place from the bottom
+    // oxlint-disable-next-line kit/effect-ui-look-level -- SliderThumb's `style` excludes the insets: effect/ui/kit counts the place from the bottom
     left: "50%",
     // oxlint-disable-next-line kit/effect-ui-look-level -- as above
     top: "auto",
@@ -312,7 +312,7 @@ export const SliderThumb = <Msg, I extends View.PartTarget<"input">>(
   slider: Pick<SliderParts, "thumb" | "orientation" | "dragging">,
   thumb: Readonly<{ input: I; index?: number | undefined }>,
   options: Styled<Counted & Not<"boxShadow" | "position">> = {},
-  // Written out: @effect/ui-kit types the part's result with a helper of a module it does not
+  // Written out: effect/ui/kit types the part's result with a helper of a module it does not
   // export, which a declaration file of this package could not name.
 ): Html.Element<Msg, View.Requirements<I>, Html.Events, HTMLDivElement, "div"> =>
   slider.thumb({

@@ -3,7 +3,7 @@ title: Accessibility and testing
 description: What the components hold to, and the browser audit that checks your pages for it.
 ---
 
-@effect/ui-kit gives each component its roles, its keyboard and its focus management. This package's looks add what CSS decides, and its browser tests hold each to it in seven variations: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch.
+effect/ui/kit gives each component its roles, its keyboard and its focus management. This package's looks add what CSS decides, and its browser tests hold each to it in seven variations: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch.
 
 | What               | How it is drawn                                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------- |
@@ -22,7 +22,7 @@ Naming a control stays the app's job: an icon button takes `aria-label`, a field
 `@kutur-kit/effect-ui-stylex/testing` exports the checks the package's own tests run. They need a browser's layout and focus, so they run in Chromium, under Vitest's browser mode or through Playwright's `page.evaluate`.
 
 - `audit()` checks the page as it is: control edges, keyboard focus, pointer targets, reflow, clipped text, movement under reduced motion and states under forced colors. Each finding names its rule, its element and what to change.
-- `inlineOverrides()` returns the class declarations that can never apply, because @effect/ui-kit declares the same property inline on that element.
+- `inlineOverrides()` returns the class declarations that can never apply, because effect/ui/kit declares the same property inline on that element.
 - `recordMotion()` logs what moves, for the audit's `motion` rule. Call it before the app renders.
 - `variations` holds one browser context per axis.
 

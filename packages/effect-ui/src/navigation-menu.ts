@@ -1,22 +1,22 @@
-// NavigationMenu: the elements of @effect/ui-kit's NavigationMenu, drawn. Each takes the view's
+// NavigationMenu: the elements of effect/ui/kit's NavigationMenu, drawn. Each takes the view's
 // `h` and the parts `NavigationMenu` hands its view, applies its own part and returns the
 // builder: a row or a column of links, the one to the page being shown filled.
 
 import type { Orientation, Size } from "./looks.ts";
-import type { NavigationMenu } from "@effect/ui-kit/NavigationMenu";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as NavigationMenu from "effect/ui/kit/NavigationMenu";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { control, focus, sizes, tones, variants } from "./looks.ts";
 import { color, space } from "./tokens.stylex.ts";
 
-export { NavigationMenu } from "@effect/ui-kit/NavigationMenu";
+export { NavigationMenu } from "effect/ui/kit/NavigationMenu";
 
 /** What `NavigationMenu`'s view gets: its parts. */
-export type NavigationMenuParts = Component.Headless.Parts<typeof NavigationMenu>;
+export type NavigationMenuParts = Component.Headless.Parts<typeof NavigationMenu.NavigationMenu>;
 
 const s = stylex.create({
   root: { minInlineSize: 0 },
@@ -61,7 +61,7 @@ export const NavigationMenuRoot = <Msg>(
 ) => navigation.root(h.nav.attrs(stylex.attrs(s.root, options.style)));
 
 /**
- * The `<ul>` of the links: a row that wraps, or a column. @effect/ui-kit writes its orientation on
+ * The `<ul>` of the links: a row that wraps, or a column. effect/ui/kit writes its orientation on
  * no part, so pass the `orientation` the menu has.
  */
 export const NavigationMenuList = <Msg>(

@@ -5,8 +5,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema, type View } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
 import { CheckboxGroup, CheckboxGroupRoot } from "@kutur-kit/effect-ui/checkbox-group";
 import { choice, field } from "@kutur-kit/effect-ui/looks";
@@ -24,6 +22,8 @@ import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema, type View } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
 

@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema, type View } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import {
   Combobox,
   ComboboxChip,
@@ -35,6 +33,8 @@ import { field as fieldLook, sizes as sizeLooks } from "@kutur-kit/effect-ui/loo
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema, type View } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 
@@ -126,7 +126,7 @@ type Options = Readonly<{
   size?: Size;
   /**
    * What is drawn around the field and its list: a label of its own, or a Field's parts. It is
-   * called before the input is drawn: @effect/ui-kit names the input by a label drawn before it.
+   * called before the input is drawn: effect/ui/kit names the input by a label drawn before it.
    */
   frame: (
     combobox: ComboboxParts,
@@ -249,7 +249,7 @@ export const ComboboxPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/combobox",
         title: "Combobox",
-        lead: "The elements of @effect/ui-kit's Combobox, drawn: a field that filters a list as you type and picks one value, or several as chips. The clear button and the trigger lie in the field's end cap, and the list hangs out of its sides, so each item's text lies under the input's.",
+        lead: "The elements of effect/ui/kit's Combobox, drawn: a field that filters a list as you type and picks one value, or several as chips. The clear button and the trigger lie in the field's end cap, and the list hangs out of its sides, so each item's text lies under the input's.",
       }),
 
       section(

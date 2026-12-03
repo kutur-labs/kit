@@ -1,27 +1,27 @@
-// Collapsible: the elements of @effect/ui-kit's Collapsible, drawn. Each takes the view's `h` and
+// Collapsible: the elements of effect/ui/kit's Collapsible, drawn. Each takes the view's `h` and
 // the parts `Collapsible` hands its view, applies its own part and returns the builder, for the
 // caller to chain its children on.
 
 import type { Size } from "./looks.ts";
-import type { Collapsible } from "@effect/ui-kit/Collapsible";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Collapsible from "effect/ui/kit/Collapsible";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { Chevron } from "./icons.ts";
 import { caps, control, disclosure, focus, list, motion, sizes, tones, variants } from "./looks.ts";
 
-export { Collapsible } from "@effect/ui-kit/Collapsible";
+export { Collapsible } from "effect/ui/kit/Collapsible";
 
 /** What `Collapsible`'s view gets: its parts, and its state as plain values. */
-export type CollapsibleParts = Component.Headless.Parts<typeof Collapsible>;
+export type CollapsibleParts = Component.Headless.Parts<typeof Collapsible.Collapsible>;
 
 const s = stylex.create({
   // The trigger over the panel, each as wide as the root.
   root: { display: "grid", minInlineSize: 0 },
-  // @effect/ui-kit's own custom property for the panel's measured height. The first frame's
+  // effect/ui/kit's own custom property for the panel's measured height. The first frame's
   // height reads the attribute, as `disclosure.panel` says why.
   panel: {
     height: { default: "var(--collapsible-panel-height)", ":is([data-starting-style])": 0 },
@@ -91,7 +91,7 @@ export type DisclosurePanelOptions = Styled<
 >;
 
 /**
- * The panel: it opens over its height and fades in, and closes faster, and @effect/ui-kit
+ * The panel: it opens over its height and fades in, and closes faster, and effect/ui/kit
  * removes it when that ends. `undefined` while the collapsible is closed, unless it is kept in the
  * page.
  */

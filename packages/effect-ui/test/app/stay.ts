@@ -1,11 +1,12 @@
 // A page with a RangeCalendar as `RangeCalendarContent` draws it: a range across a week's end,
 // bounds and a read-only calendar. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { RangeCalendar, RangeCalendarContent } from "@kutur-kit/effect-ui/range-calendar";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { DateTime, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { today } from "./visit.ts";
 

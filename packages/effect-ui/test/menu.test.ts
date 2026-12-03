@@ -1,9 +1,10 @@
 // Menu and Menubar on the server, with no browser: the list `MenuContent` draws, its items in
 // the list looks a Select's share, and the bar.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { control, surface, tones } from "../src/looks.ts";
 import { Document } from "./app/document.ts";

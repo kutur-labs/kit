@@ -1,7 +1,7 @@
 // NavigationMenu: links to the pages of a site, the one to the page being shown marked as
 // current.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   NavigationMenu,

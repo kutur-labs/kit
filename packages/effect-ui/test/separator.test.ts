@@ -1,9 +1,10 @@
 // Separator on the server, with no browser: a hairline with its role, and a vertical one drawn
 // apart.
-import { Html, HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect, Schema } from "effect";
+import { Html, HtmlServer } from "effect/ui/html";
 
 import { rule } from "../src/looks.ts";
 import { Separator } from "../src/separator.ts";

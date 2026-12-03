@@ -3,13 +3,13 @@
 
 import type { DateTime } from "effect";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Calendar, CalendarContent } from "@kutur-kit/effect-ui/calendar";
 import { sizes, text } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { day, isWeekend, long, november, today } from "../dates.ts";
 import { pageHeader, section, stack } from "../kit.ts";
@@ -92,7 +92,7 @@ export const CalendarPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/calendar",
         title: "Calendar",
-        lead: "@effect/ui-kit's Calendar, drawn: the month between two arrows over a grid of days, each as tall as a control of the size around it.",
+        lead: "effect/ui/kit's Calendar, drawn: the month between two arrows over a grid of days, each as tall as a control of the size around it.",
       }),
 
       section(

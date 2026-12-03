@@ -1,7 +1,6 @@
 // A page with an AlertDialog as `AlertDialogContent` draws it: a question, the answer that loses
 // nothing focused first, and the one that destroys. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import {
   AlertDialog,
   AlertDialogContent,
@@ -14,6 +13,8 @@ import { Button } from "@kutur-kit/effect-ui/button";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
   page: {

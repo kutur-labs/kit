@@ -1,13 +1,13 @@
-// Combobox: the elements of @effect/ui-kit's Combobox, drawn. Each takes the view's `h` and the
+// Combobox: the elements of effect/ui/kit's Combobox, drawn. Each takes the view's `h` and the
 // parts `Combobox` hands its view, applies its own part and returns the builder. The input group
 // is the field: the input, the chips of a combobox with `multiple`, the clear button and the
 // trigger lie in it in a row.
 
 import type { Size } from "./looks.ts";
-import type { Combobox } from "@effect/ui-kit/Combobox";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Hideable, Not, Placed, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Combobox from "effect/ui/kit/Combobox";
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -16,10 +16,10 @@ import { Check, Chevron, Cross } from "./icons.ts";
 import { control, field, focus, frame, list, listText, motion, sizes, surface } from "./looks.ts";
 import { color, layers, radius, shadow, size, space } from "./tokens.stylex.ts";
 
-export { Combobox } from "@effect/ui-kit/Combobox";
+export { Combobox } from "effect/ui/kit/Combobox";
 
 /** What `Combobox`'s view gets: its parts, and its state as plain values. */
-export type ComboboxParts = Component.Headless.Parts<typeof Combobox>;
+export type ComboboxParts = Component.Headless.Parts<typeof Combobox.Combobox>;
 
 // A chip's height: the field's, less the frame's 4px padding around a line of chips.
 const chip = `calc(${size.height} - 2 * ${space.x1})`;
@@ -104,7 +104,7 @@ const s = stylex.create({
 
 /**
  * The `<div>` that names the input, the list and the popup, indented to where text starts. Call
- * it before `ComboboxInput`: @effect/ui-kit names the input by a label drawn before it.
+ * it before `ComboboxInput`: effect/ui/kit names the input by a label drawn before it.
  */
 export const ComboboxLabel = <Msg>(
   h: Html.H<Msg>,
@@ -258,7 +258,7 @@ export const ComboboxChip = <Msg>(
     })
     .children(item.label, ComboboxChipRemove(h, combobox, item));
 
-/** The layer @effect/ui-kit places under the field. Its place is not a style's to set. */
+/** The layer effect/ui/kit places under the field. Its place is not a style's to set. */
 export const ComboboxPositioner = <Msg>(
   h: Html.H<Msg>,
   combobox: Pick<ComboboxParts, "positioner">,

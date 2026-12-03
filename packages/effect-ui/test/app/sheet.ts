@@ -1,6 +1,6 @@
 // Another anatomy from the same elements: a panel that rises from the page's end over a blurred
 // page, with no corner button. The app composes the drawn elements; the library has no Sheet.
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   DialogBackdrop,

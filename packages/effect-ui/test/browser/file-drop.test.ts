@@ -1,8 +1,9 @@
 // Runs in Chromium: FileDrop as the browser tells a page that files were dragged over it and
 // dropped, and its zone's look in each state.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
@@ -22,7 +23,7 @@ const mounted = (props: Props) =>
     return root;
   });
 
-// The zone is the trigger's parent: @effect/ui-kit gives it no role.
+// The zone is the trigger's parent: effect/ui/kit gives it no role.
 const zoneOf = (root: Element) => {
   const zone = root.querySelector("button")?.parentElement;
 

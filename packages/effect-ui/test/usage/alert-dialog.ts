@@ -1,7 +1,7 @@
 // AlertDialog: a dialog that asks a question and stays until it is answered. It has no corner
 // button, and focus starts on the answer that loses nothing.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   AlertDialog,

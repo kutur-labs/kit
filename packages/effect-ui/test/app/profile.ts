@@ -1,7 +1,6 @@
 // A paragraph with a link that a PreviewCard previews, as `PreviewCardLink` and
 // `PreviewCardContent` draw them. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { popup } from "@kutur-kit/effect-ui/looks";
 import {
   PreviewCard,
@@ -12,6 +11,8 @@ import {
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
   page: { maxInlineSize: "32rem", paddingBlock: "8rem", paddingInline: space.x6 },

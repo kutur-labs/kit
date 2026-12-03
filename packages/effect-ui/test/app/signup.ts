@@ -1,7 +1,6 @@
 // A page with a Form around a Fieldset of two Fields, its actions and what a submit reports. The
 // page checks what the form reads on submit. The render and browser tests mount it.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Field, FieldError, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
 import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/effect-ui/fieldset";
@@ -9,6 +8,8 @@ import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui/form";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
   page: { maxInlineSize: "22rem", paddingBlock: space.x6, paddingInline: space.x6 },

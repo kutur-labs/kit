@@ -1,6 +1,5 @@
 // The Fieldset page: fields grouped under a legend on their labels' edge, and a disabled group.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import {
   Field,
   FieldDescription,
@@ -13,6 +12,8 @@ import { Fieldset, FieldsetLegend, FieldsetRoot } from "@kutur-kit/effect-ui/fie
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { At, Globe, User, pageHeader, section, stack } from "../kit.ts";
 
@@ -64,7 +65,7 @@ export const FieldsetPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/fieldset",
         title: "Fieldset",
-        lead: "The elements of @effect/ui-kit's Fieldset, drawn: fields grouped under a legend, with no frame. The legend stands on the labels' edge, at their size, set off by its weight, and the fields stand further apart than a field's own parts.",
+        lead: "The elements of effect/ui/kit's Fieldset, drawn: fields grouped under a legend, with no frame. The legend stands on the labels' edge, at their size, set off by its weight, and the fields stand further apart than a field's own parts.",
       }),
 
       section(

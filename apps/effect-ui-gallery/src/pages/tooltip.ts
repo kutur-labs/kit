@@ -1,6 +1,5 @@
 // The Tooltip page: labels for a toolbar of icon buttons, with and without an arrow, on each side.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
@@ -12,6 +11,8 @@ import {
 } from "@kutur-kit/effect-ui/tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
 

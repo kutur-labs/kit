@@ -1,7 +1,7 @@
 // Autocomplete: free text, with a list that suggests ways to finish it. Nothing is selected: the
 // value is the text.
 
-import type { Html } from "@effect/ui/html";
+import type { Html } from "effect/ui/html";
 
 import {
   Autocomplete,

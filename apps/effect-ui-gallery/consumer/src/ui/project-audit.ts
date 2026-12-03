@@ -1,9 +1,10 @@
 // The components README's dialog, mounted in Chromium and audited: the installed components draw
-// @effect/ui-kit's Dialog with the app's own builders, styled by the CSS their modules insert.
-import { BrowserHost } from "@effect/ui/html";
+// effect/ui/kit's Dialog with the app's own builders, styled by the CSS their modules insert.
+
 import { it } from "@effect/vitest";
 import { audit, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui-stylex/testing";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 

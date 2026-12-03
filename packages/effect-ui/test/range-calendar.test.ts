@@ -1,9 +1,10 @@
 // RangeCalendar on the server, with no browser: the month `RangeCalendarContent` draws, its days
 // in the band's look, as the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { calendar, focus } from "../src/looks.ts";
 import { Stay } from "./app/stay.ts";

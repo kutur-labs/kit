@@ -4,7 +4,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Combobox,
@@ -33,6 +32,7 @@ import {
 import { scale, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 export const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
 

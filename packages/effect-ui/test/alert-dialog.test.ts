@@ -1,9 +1,10 @@
 // AlertDialog on the server, with no browser: the elements `AlertDialogContent` draws around the
 // caller's children, with a Dialog's looks and no corner button.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { modal, modalWidths, motion } from "../src/looks.ts";
 import { Discard } from "./app/discard.ts";

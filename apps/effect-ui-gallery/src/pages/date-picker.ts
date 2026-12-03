@@ -3,8 +3,6 @@
 
 import type { Size } from "@kutur-kit/effect-ui/looks";
 
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   DatePicker,
@@ -16,6 +14,8 @@ import { field as look, sizes, text } from "@kutur-kit/effect-ui/looks";
 import { space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { DateTime, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { day, isWeekend, long, november, today } from "../dates.ts";
 import { pageHeader, section, stack } from "../kit.ts";
@@ -147,7 +147,7 @@ export const DatePickerPage = Html.component({
       pageHeader(h, {
         eyebrow: "@kutur-kit/effect-ui/date-picker",
         title: "DatePicker",
-        lead: "@effect/ui-kit's DatePicker, drawn: a date field whose end cap holds a button that opens Calendar in a raised popup.",
+        lead: "effect/ui/kit's DatePicker, drawn: a date field whose end cap holds a button that opens Calendar in a raised popup.",
       }),
 
       section(

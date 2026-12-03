@@ -1,8 +1,9 @@
 // ScrollArea on the server, with no browser: the root, the viewport and the content, each in a
 // look. The scrollbars need the browser to measure the overflow.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { Logs, notes } from "./app/logs.ts";
 import { elements, withAttribute, withText } from "./html.ts";

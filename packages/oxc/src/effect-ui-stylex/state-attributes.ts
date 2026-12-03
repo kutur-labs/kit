@@ -1,8 +1,8 @@
 /**
- * The data attributes @effect/ui-kit writes, without `data-`: every `data-*` name in the
+ * The data attributes effect/ui/kit writes, without `data-`: every `data-*` name in the
  * JavaScript it ships. `effect-ui-state-key` reports a key that selects another. A test reads the
- * list again from the installed snapshot, so replace it with the one the test prints when a
- * snapshot adds or drops a name.
+ * list again from the installed effect, so replace it with the one the test prints when a
+ * release adds or drops a name.
  */
 export const stateAttributes: ReadonlyArray<string> = [
   "activation-direction",

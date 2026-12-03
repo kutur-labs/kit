@@ -1,9 +1,10 @@
 // Runs in Chromium: the Accordion's items, their triggers' geometry beside a Button's, the
-// hairlines between them, and the panel's transitions, which key on the status @effect/ui-kit
+// hairlines between them, and the panel's transitions, which key on the status effect/ui/kit
 // hands the view.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { describe, expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -119,7 +120,7 @@ it.live("opens a panel over its height and fades it in, and closes it faster", (
     yield* Effect.promise(() => page.elementLocator(trigger(returns.title)).click());
     yield* eventually(() => panelOf(root, returns.answer), undefined);
 
-    // The fade always runs. The height's runs unless @effect/ui-kit's two messages of a close,
+    // The fade always runs. The height's runs unless effect/ui/kit's two messages of a close,
     // the measured height and then the closed style two frames later, reach one render: a busy
     // machine then takes the height from `auto` to nothing, which no transition covers. So the
     // height's is held to its duration where it ran, and to being declared.

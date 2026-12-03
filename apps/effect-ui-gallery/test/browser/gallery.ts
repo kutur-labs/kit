@@ -319,14 +319,14 @@ export const settled = (locator: Locator) =>
   });
 
 /**
- * The popup of the open dialog. @effect/ui-kit gives a dialog's popup an id of its own, which ends
+ * The popup of the open dialog. effect/ui/kit gives a dialog's popup an id of its own, which ends
  * in `-popup`, and draws a closed dialog's portal not at all, so a page has one at most.
  */
 export const dialogPopup = (page: Page) => page.locator('[data-dialog-portal] [id$="-popup"]');
 
 /**
  * Clicks a trigger and resolves with the popup it opens once the popup is in place: in the page,
- * past the first frame @effect/ui-kit marks with `data-starting-style`, and done fading in.
+ * past the first frame effect/ui/kit marks with `data-starting-style`, and done fading in.
  */
 export const openPopup = async (trigger: Locator, popup: Locator) => {
   await trigger.click();

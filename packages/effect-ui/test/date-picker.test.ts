@@ -1,9 +1,10 @@
 // DatePicker on the server, with no browser: the input with the trigger in its end cap, and the
 // calendar in the popup, as the HTML an app's first paint has.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import * as stylex from "@stylexjs/stylex";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { capButtonStyles, inputStyles } from "../src/input.ts";
 import { calendar, popup } from "../src/looks.ts";

@@ -4,4 +4,4 @@
 "@kutur-kit/assets": patch
 ---
 
-Tested with Effect 4.2.0.
+Requires Effect 4.2.0 or later: the `effect` peer range is now `^4.2.0`.

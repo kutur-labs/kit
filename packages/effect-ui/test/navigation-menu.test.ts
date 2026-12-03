@@ -1,8 +1,9 @@
 // NavigationMenu on the server, with no browser: the landmark, its list and its links, the one to
 // the page being shown marked.
-import { HtmlServer } from "@effect/ui/html";
+
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { Editor, pages } from "./app/editor.ts";
 import { elements, withText, type Rendered } from "./html.ts";

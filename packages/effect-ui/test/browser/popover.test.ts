@@ -1,8 +1,9 @@
 // Runs in Chromium: Popover's raised panel beside its trigger, its arrow, how it comes and goes,
 // and how it closes.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -132,7 +133,7 @@ it.live("closes at once with Escape, and gives focus back to its trigger", () =>
     drain();
     yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
     yield* closed(root);
-    // @effect/ui-kit marks a close by Escape as instant: no fade.
+    // effect/ui/kit marks a close by Escape as instant: no fade.
     expect(drain()(panel)).toEqual([]);
     expect(document.activeElement).toBe(trigger);
   }),

@@ -21,7 +21,7 @@ describe("Vitest in an app that installed the packed packages", () => {
   });
 
   // The drawn dialog fails to draw where the installed components and the app get two copies of
-  // @effect/ui, which effectUiStylex() prevents by pre-bundling @effect/ui-kit's modules.
+  // effect/ui, which effectUiStylex() prevents by pre-bundling effect/ui/kit's modules.
   it("audits an app's own dialog and the drawn one as styled in browser mode, in each variation", async () => {
     const { code, output } = await run(
       process.execPath,

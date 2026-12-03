@@ -1,6 +1,5 @@
 // The PreviewCard page: links in running text whose cards show who or what they lead to.
-import { UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+
 import { popup } from "@kutur-kit/effect-ui/looks";
 import {
   PreviewCard,
@@ -11,6 +10,8 @@ import {
 import { color, font, radius, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
 

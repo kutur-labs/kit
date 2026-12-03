@@ -1,7 +1,8 @@
 // Runs in Chromium: Button's look by variant, tone, size and state, as the browser computes it.
-import { BrowserHost } from "@effect/ui/html";
+
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 

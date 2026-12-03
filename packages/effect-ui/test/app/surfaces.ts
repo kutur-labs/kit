@@ -1,12 +1,12 @@
 // A button on each kind of surface, for the test that holds a focus ring's gap to the fill
 // behind it: the page, a card, a raised panel, and a band of the app's own that names its fill.
 
-import { Html } from "@effect/ui/html";
 import { Button } from "@kutur-kit/effect-ui/button";
 import { surface } from "@kutur-kit/effect-ui/looks";
 import { color, layers, space } from "@kutur-kit/effect-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Schema } from "effect";
+import { Html } from "effect/ui/html";
 
 const s = stylex.create({
   page: { display: "grid", gap: space.x6, paddingBlock: space.x6, paddingInline: space.x6 },

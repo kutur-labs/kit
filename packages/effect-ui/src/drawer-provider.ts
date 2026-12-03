@@ -2,20 +2,20 @@
 // steps back from it, with a modal surface's corners, over a dim; a swipe brings it forward as
 // the drawer goes.
 
-import type { DrawerProvider } from "@effect/ui-kit/Drawer";
-import type * as Component from "@effect/ui/Component";
-import type { Html } from "@effect/ui/html";
 import type { Not, Styled } from "@kutur-kit/effect-ui-stylex/style";
+import type * as Component from "effect/ui/Component";
+import type * as Html from "effect/ui/html/Html";
+import type * as Drawer from "effect/ui/kit/Drawer";
 
 import * as stylex from "@stylexjs/stylex";
 
 import { color, radius, time } from "./tokens.stylex.ts";
 
-// The component itself is @effect/ui-kit's: put it around the page, and the drawers below it.
-export { DrawerProvider } from "@effect/ui-kit/Drawer";
+// The component itself is effect/ui/kit's: put it around the page, and the drawers below it.
+export { DrawerProvider } from "effect/ui/kit/Drawer";
 
 /** What `DrawerProvider`'s view gets: its parts, and whether a drawer below it shows. */
-export type DrawerProviderParts = Component.Headless.Parts<typeof DrawerProvider>;
+export type DrawerProviderParts = Component.Headless.Parts<typeof Drawer.DrawerProvider>;
 
 // A drawer's time in, which the page keeps as it steps back.
 const entering = `calc(2 * ${time.slow})`;

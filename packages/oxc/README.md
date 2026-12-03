@@ -68,7 +68,7 @@ A library whose generic API needs an assertion keeps `/base`, with `/anti-slop` 
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `kit/effect-ui-class`                | `.class(...)`, `.attr("class", ...)` or `.attrs(stylex.attrs(...))` chained on a drawn element, or set on the element a drawn function is given: either replaces a class. On any element, a second call that sets its class.    |
 | `kit/effect-ui-raw-part`             | In the `view` of a component of `@kutur-kit/effect-ui`, a part applied to a bare element where the library has a drawn function, as `dialog.popup(h.div)`, and a `trigger` or `close` on a bare element in place of a `Button`. |
-| `kit/effect-ui-state-key`            | A StyleX key on a data attribute that @effect/ui-kit does not write, one with conditions under it, and two on one property that one element can match.                                                                          |
+| `kit/effect-ui-state-key`            | A StyleX key on a data attribute that effect/ui/kit does not write, one with conditions under it, and two on one property that one element can match.                                                                           |
 | `kit/effect-ui-stylex-condition-key` | A bare attribute key; a media query that never matches; `:focus-visible` or `:has(:focus-visible)` next to a key that outranks it.                                                                                              |
 | `kit/effect-ui-stylex-hover-gate`    | A `:hover` style outside `@media (hover: hover)`, which touch browsers keep after a tap.                                                                                                                                        |
 
@@ -100,7 +100,7 @@ The rules recognise the drawn functions and StyleX by their imports, named, alia
 
 They read the direct form, `dialog.popup(h.div)` and `Button(h).class(...)`, and miss what reaches the same element another way: a function of your own that wraps a drawn one, a parts object that is destructured or passed to a function, a part kept in a variable or read with a computed key, as `dialog["popup"]`, and a class on a builder kept in a variable.
 
-`kit/effect-ui-state-key` is for the few states @effect/ui-kit hands the view no value for. Every other state is a value: `stylex.attrs(styles.base, dialog.open && styles.open)`.
+`kit/effect-ui-state-key` is for the few states effect/ui/kit hands the view no value for. Every other state is a value: `stylex.attrs(styles.base, dialog.open && styles.open)`.
 
 A library of drawn elements of your own turns on one more rule, which the preset leaves off. `kit/effect-ui-look-level` reports a look that sets one side or one physical axis, such as `paddingInlineEnd` or `overflowY`: StyleX applies it over a caller's `paddingInline` whatever the order. Write the look at the level above, or exclude that level from the function's `style` option and disable the rule for the line, with the reason:
 
