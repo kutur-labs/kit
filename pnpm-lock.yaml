@@ -179,6 +179,9 @@ catalogs:
     '@distilled.cloud/aws':
       specifier: 1.0.0-rc.20
       version: 1.0.0-rc.20
+    '@effect/platform-node':
+      specifier: 4.2.0
+      version: 4.2.0
     '@fontsource-variable/geist':
       specifier: 5.3.0
       version: 5.3.0
@@ -869,6 +872,48 @@ importers:
       tsrs:
         specifier: catalog:tooling
         version: 0.25.0-ts7.1.0-beta
+
+  packages/strict-css:
+    devDependencies:
+      '@effect/platform-node':
+        specifier: catalog:runtime
+        version: 4.2.0(effect@4.2.0)
+      '@effect/tsgo':
+        specifier: catalog:tooling
+        version: 0.70.0
+      '@effect/vitest':
+        specifier: catalog:testing
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.0)
+      '@kutur-kit/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: catalog:tooling
+        version: 26.6.6
+      '@vitest/browser-playwright':
+        specifier: catalog:testing
+        version: 5.1.0(playwright@1.65.1)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)
+      effect:
+        specifier: catalog:runtime
+        version: 4.2.0
+      oxlint:
+        specifier: catalog:tooling
+        version: 1.94.0
+      playwright:
+        specifier: catalog:testing
+        version: 1.65.1
+      publint:
+        specifier: catalog:tooling
+        version: 0.3.25
+      tsrs:
+        specifier: catalog:tooling
+        version: 0.25.0-ts7.1.0-beta
+      vite:
+        specifier: catalog:tooling
+        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+      vitest:
+        specifier: catalog:testing
+        version: 5.1.0(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/tsconfig:
     devDependencies:

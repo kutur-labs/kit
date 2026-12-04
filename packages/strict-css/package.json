@@ -1,0 +1,113 @@
+{
+  "name": "@kutur-kit/strict-css",
+  "version": "0.0.0",
+  "description": "Typed, compile-first styles for effect/ui: looks as values, one class per property, part contracts, a sealed class attribute, and a Vite plugin that compiles style modules to text and writes the stylesheet.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kutur-labs/kit.git",
+    "directory": "packages/strict-css"
+  },
+  "bin": {
+    "strict-css": "./dist/bin.js"
+  },
+  "files": [
+    "src",
+    "dist",
+    "client.d.ts"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./Cond": "./src/Cond.ts",
+    "./Css": "./src/Css.ts",
+    "./Look": "./src/Look.ts",
+    "./Part": "./src/Part.ts",
+    "./Refusal": "./src/Refusal.ts",
+    "./Sheet": "./src/Sheet.ts",
+    "./Style": "./src/Style.ts",
+    "./Token": "./src/Token.ts",
+    "./client": "./client.d.ts",
+    "./vite": "./src/Vite.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      "./Cond": {
+        "types": "./dist/Cond.d.ts",
+        "default": "./dist/Cond.js"
+      },
+      "./Css": {
+        "types": "./dist/Css.d.ts",
+        "default": "./dist/Css.js"
+      },
+      "./Look": {
+        "types": "./dist/Look.d.ts",
+        "default": "./dist/Look.js"
+      },
+      "./Part": {
+        "types": "./dist/Part.d.ts",
+        "default": "./dist/Part.js"
+      },
+      "./Refusal": {
+        "types": "./dist/Refusal.d.ts",
+        "default": "./dist/Refusal.js"
+      },
+      "./Sheet": {
+        "types": "./dist/Sheet.d.ts",
+        "default": "./dist/Sheet.js"
+      },
+      "./Style": {
+        "types": "./dist/Style.d.ts",
+        "default": "./dist/Style.js"
+      },
+      "./Token": {
+        "types": "./dist/Token.d.ts",
+        "default": "./dist/Token.js"
+      },
+      "./client": {
+        "types": "./client.d.ts"
+      },
+      "./vite": {
+        "types": "./dist/Vite.d.ts",
+        "default": "./dist/Vite.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node --input-type=module -e 'import { rmSync } from \"node:fs\"; rmSync(\"dist\", { recursive: true, force: true });' && tsrs -p tsconfig.build.json",
+    "lint:package": "publint --pack pnpm --strict",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts && vitest run --config vitest.built.config.ts",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:runtime",
+    "@effect/tsgo": "catalog:tooling",
+    "@effect/vitest": "catalog:testing",
+    "@kutur-kit/tsconfig": "workspace:*",
+    "@types/node": "catalog:tooling",
+    "@vitest/browser-playwright": "catalog:testing",
+    "effect": "catalog:runtime",
+    "oxlint": "catalog:tooling",
+    "playwright": "catalog:testing",
+    "publint": "catalog:tooling",
+    "tsrs": "catalog:tooling",
+    "vite": "catalog:tooling",
+    "vitest": "catalog:testing"
+  },
+  "peerDependencies": {
+    "@effect/platform-node": "catalog:peers",
+    "effect": "catalog:peers",
+    "vite": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@effect/platform-node": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  }
+}

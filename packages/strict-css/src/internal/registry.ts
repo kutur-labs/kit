@@ -1,0 +1,314 @@
+// What the style modules of a realm have made: atoms, tokens, dynamic properties and keyframes.
+// One store per realm under `Symbol.for`, so two copies of the package, or a module loaded
+// twice, add to one stylesheet. Making the same content twice is no error; two contents under
+// one name are a `Clash`.
+
+import type { Kind } from "../Css.ts";
+import type { Tree } from "./value.ts";
+
+import * as Predicate from "effect/Predicate";
+
+import { render } from "./emit.ts";
+import { Clash } from "./errors.ts";
+import { dynamicName } from "./names.ts";
+import { Ref } from "./value.ts";
+
+/** One step of a cascade: where it applies, and the value there. */
+export interface Step {
+  readonly at: ReadonlyArray<string>;
+  readonly own: Tree;
+  readonly around: ReadonlyArray<Tree>;
+  readonly value: Tree;
+}
+
+/** One key's whole cascade under one class. */
+export interface Atom {
+  readonly className: string;
+  /** A group's atom ranks below a longhand's. */
+  readonly rank: "own" | "group";
+  /** The property, as CSS spells it: a name, or a token's custom property. */
+  readonly property: Tree;
+  readonly pseudo: string;
+  readonly steps: ReadonlyArray<Step>;
+  readonly encoding: string;
+}
+
+/** A token: a custom property with its default. */
+export interface Variable {
+  readonly id: string;
+  readonly kind: Kind;
+  /** The default at rest, then its values under conditions of the page. */
+  readonly steps: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly value: Tree }>;
+  /** Declared once at the root. A default that reads a token is a fallback where it is read. */
+  readonly rooted: boolean;
+  readonly encoding: string;
+}
+
+/** A custom property a view sets inline, registered so a wrong value falls back. */
+export interface Dynamic {
+  readonly name: string;
+  readonly syntax: string;
+  readonly initial: string;
+  readonly encoding: string;
+}
+
+export interface Keyframes {
+  readonly id: string;
+  readonly stops: ReadonlyArray<{
+    readonly stop: string;
+    readonly declarations: ReadonlyArray<{ readonly property: string; readonly value: Tree }>;
+  }>;
+}
+
+export interface Store {
+  readonly atoms: Map<string, Atom>;
+  readonly variables: Map<string, Variable>;
+  /** The letters of each token group in its keys, to the group's name. */
+  readonly groups: Map<string, string>;
+  /** Each token's custom property, to the token. */
+  readonly customs: Map<string, string>;
+  /** By the custom property each is written to. */
+  readonly dynamics: Map<string, Dynamic>;
+  readonly keyframes: Map<string, Keyframes>;
+  /** Every look made, as its tokens: what tells a look from other text when a build names it. */
+  readonly looks: Set<string>;
+  /** Every part made, as its two expressions. */
+  readonly parts: Set<string>;
+}
+
+const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/2");
+
+interface Realm {
+  [slot]?: Store;
+}
+
+// SAFETY: the slot is this package's own, under a name no other code writes: it is empty or
+// holds a store that `store` below made.
+const realm = globalThis as typeof globalThis & Realm;
+
+/** A store that holds nothing. */
+export const empty = (): Store => ({
+  atoms: new Map(),
+  variables: new Map(),
+  groups: new Map(),
+  customs: new Map(),
+  dynamics: new Map(),
+  keyframes: new Map(),
+  looks: new Set(),
+  parts: new Set(),
+});
+
+// Everything ever made in the realm that a look can read and its own module may not make again:
+// a token, a dynamic property, keyframes. A module of a dependency runs once in a process, so a
+// later pass, with a store of its own, would read its tokens and find none. `adopt` brings into
+// a store what its classes read. The latest content under a name is kept: a pass that makes two
+// is refused by its own store.
+interface Origin {
+  readonly variables: Map<string, { readonly variable: Variable; readonly custom: string }>;
+  readonly dynamics: Map<string, Dynamic>;
+  readonly keyframes: Map<string, Keyframes>;
+}
+
+const originSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/origin/1");
+
+const compiledSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/compiled/1");
+
+interface Kept {
+  [originSlot]?: Origin;
+  [compiledSlot]?: Map<string, string>;
+}
+
+// SAFETY: as `realm` above: the slots are this package's own.
+const kept = globalThis as typeof globalThis & Kept;
+
+const origin = (): Origin =>
+  (kept[originSlot] ??= { variables: new Map(), dynamics: new Map(), keyframes: new Map() });
+
+/**
+ * The stylesheets of the style modules a dev server or Vitest compiled, by module: their rules
+ * are text the plugin wrote, and no atom of this realm's store.
+ */
+export const compiledSheets = (): Map<string, string> => (kept[compiledSlot] ??= new Map());
+
+/**
+ * Brings into `store` the tokens, dynamic properties and keyframes its classes read and it lacks,
+ * from what was made in the realm before.
+ */
+export const adopt = (store: Store): void => {
+  const from = origin();
+  const seen = new Set<string>();
+
+  const noteAll = (tree: Tree): void => {
+    for (const piece of tree) if (!Predicate.isString(piece)) note(piece);
+  };
+
+  const note: (ref: Ref) => void = Ref.$match({
+    Var: ({ id }) => {
+      const held = from.variables.get(id);
+
+      if (seen.has(`v:${id}`)) return;
+
+      seen.add(`v:${id}`);
+
+      if (!store.variables.has(id) && held !== undefined) {
+        store.variables.set(id, held.variable);
+        store.customs.set(held.custom, id);
+      }
+
+      for (const step of store.variables.get(id)?.steps ?? []) noteAll(step.value);
+    },
+    Dynamic: ({ name }) => {
+      const custom = dynamicName(name);
+      const held = from.dynamics.get(custom);
+
+      if (!store.dynamics.has(custom) && held !== undefined) store.dynamics.set(custom, held);
+    },
+    Frames: ({ id }) => {
+      const held = from.keyframes.get(id);
+
+      if (seen.has(`k:${id}`)) return;
+
+      seen.add(`k:${id}`);
+
+      if (!store.keyframes.has(id) && held !== undefined) store.keyframes.set(id, held);
+
+      for (const stop of store.keyframes.get(id)?.stops ?? []) {
+        for (const declaration of stop.declarations) noteAll(declaration.value);
+      }
+    },
+    Fact: () => undefined,
+    Mark: () => undefined,
+  });
+
+  for (const atom of store.atoms.values()) {
+    noteAll(atom.property);
+
+    for (const step of atom.steps) noteAll(step.value);
+  }
+};
+
+/** The realm's store, made when first asked for. */
+export const store = (): Store => (realm[slot] ??= empty());
+
+/**
+ * Puts a store in the realm's slot and returns the one that was there. A build runs its style
+ * modules against a store of its own and puts the earlier one back, so a failed build leaves
+ * nothing behind and two builds in one process do not read each other's tokens.
+ */
+export const swap = (next: Store | undefined): Store | undefined => {
+  const held = realm[slot];
+
+  if (next === undefined) delete realm[slot];
+  else realm[slot] = next;
+
+  return held;
+};
+
+/** Holds a look's tokens as a look, and returns them. */
+export const putLook = (text: string): string => {
+  store().looks.add(text);
+
+  return text;
+};
+
+/** Holds a part's expressions as a part, and returns them. */
+export const putPart = (text: string): string => {
+  store().parts.add(text);
+
+  return text;
+};
+
+let scheduled = false;
+
+const write = (): void => {
+  scheduled = false;
+
+  const found = document.querySelector("style[data-strict-css]");
+  const style = found ?? document.head.appendChild(document.createElement("style"));
+
+  style.setAttribute("data-strict-css", "");
+  style.textContent = render(store());
+};
+
+// Where a document exists, the stylesheet follows the store: once per task, however many atoms
+// a module made.
+const changed = (): void => {
+  if (typeof document === "undefined" || scheduled) return;
+  scheduled = true;
+  queueMicrotask(write);
+};
+
+const put = <K, V extends { readonly encoding: string }>(
+  map: Map<K, V>,
+  key: K,
+  name: string,
+  entry: V,
+  hashed = false,
+): void => {
+  const held = map.get(key);
+
+  if (held === undefined) {
+    map.set(key, entry);
+    changed();
+  } else if (held.encoding !== entry.encoding) {
+    throw new Clash({ named: name, first: held.encoding, second: entry.encoding, hashed });
+  }
+};
+
+export const putAtom = (atom: Atom): void => {
+  // Written once by itself first: an atom whose text no stylesheet can hold, which only a tree
+  // forged behind a cast makes, is refused where it is made and never enters the store.
+  if (!store().atoms.has(atom.className)) {
+    render({ ...empty(), atoms: new Map([[atom.className, atom]]) });
+  }
+
+  put(store().atoms, atom.className, `the class ${atom.className}`, atom, true);
+};
+
+export const putVariable = (variable: Variable, custom: string): void => {
+  const all = store();
+  const holder = all.customs.get(custom);
+
+  // Two tokens whose custom properties hash alike would set each other.
+  if (holder !== undefined && holder !== variable.id) {
+    throw new Clash({
+      named: `the custom property ${custom}`,
+      first: `the token ${holder}`,
+      second: `the token ${variable.id}`,
+      hashed: true,
+    });
+  }
+
+  put(all.variables, variable.id, `the token ${variable.id}`, variable);
+  all.customs.set(custom, variable.id);
+  origin().variables.set(variable.id, { variable, custom });
+};
+
+/** Holds a token group's letters for the group. Two groups whose letters meet are a `Clash`. */
+export const putGroup = (letters: string, name: string): void => {
+  const held = store().groups.get(letters);
+
+  if (held === undefined) store().groups.set(letters, name);
+  else if (held !== name) {
+    throw new Clash({
+      named: `the key letters ${letters}`,
+      first: `the token group ${held}`,
+      second: `the token group ${name}`,
+      hashed: true,
+    });
+  }
+};
+
+export const putDynamic = (dynamic: Dynamic, custom: string): void => {
+  put(store().dynamics, custom, `the dynamic property ${custom}`, dynamic);
+  origin().dynamics.set(custom, dynamic);
+};
+
+export const putKeyframes = (keyframes: Keyframes): void => {
+  origin().keyframes.set(keyframes.id, keyframes);
+
+  if (!store().keyframes.has(keyframes.id)) {
+    store().keyframes.set(keyframes.id, keyframes);
+    changed();
+  }
+};

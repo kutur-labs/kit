@@ -1,0 +1,1086 @@
+/**
+ * The Vite plugin. It runs each style module (`*.css.ts`) at build time and puts in its place a
+ * module that holds its exports as text: no import of the library, no call. The stylesheet is a
+ * file the build writes.
+ *
+ * ```ts
+ * // vite.config.ts, and the Vitest config
+ * import { strictCss } from "@kutur-kit/strict-css/vite"
+ *
+ * export default defineConfig({ plugins: [strictCss()] })
+ * ```
+ *
+ * `vite build` names classes with short names assigned over the whole app and links the
+ * stylesheet from `index.html` by a content-hashed address. `vite dev` and Vitest use hashed
+ * names, and each compiled module brings its own rules to the page.
+ *
+ * @since 0.1.0
+ */
+
+import type { HtmlTagDescriptor, Plugin, ResolvedConfig } from "vite";
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import * as Effect from "effect/Effect";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import { parseSync } from "vite";
+
+import { styleModule } from "./internal/cli.ts";
+import {
+  assemble,
+  compile,
+  diagnose,
+  isRefusal,
+  namesFile,
+  printed,
+  readNames,
+  sheetMap,
+  sheetOf,
+  type Assembled,
+  type Compiled,
+  type Evaluator,
+  type Library,
+  type Module,
+  type Named,
+} from "./internal/compiler.ts";
+import {
+  AuthoringInBundle,
+  BuildOnlyImport,
+  LibraryNotListed,
+  ManifestInvalid,
+  NamesMissing,
+  NameTaken,
+  NotScanned,
+  printed as printedLine,
+  type Refusal,
+} from "./internal/errors.ts";
+import { Host, innerName, layer } from "./internal/evaluator-vite.ts";
+import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
+import { empty } from "./internal/registry.ts";
+import { asIs } from "./internal/serialize.ts";
+import { walk } from "./internal/walk.ts";
+
+/**
+ * How a build names classes.
+ *
+ * @since 0.1.0
+ */
+export interface Names {
+  /** A lowercase string before every short key and custom property, for two apps in one page. */
+  readonly prefix?: string;
+  /** Classes the build may not use. */
+  readonly avoid?: ReadonlyArray<string>;
+  /**
+   * The `.vite/strict-css.json` of the build that wrote the stylesheet, for a server build run
+   * apart from its client build.
+   */
+  readonly from?: string;
+}
+
+/**
+ * @since 0.1.0
+ */
+export interface Options {
+  /** Which files are style modules, by path. The default is `*.css.ts`, `.mts`, `.js`, `.mjs`. */
+  readonly include?: RegExp;
+  /** Style modules to compile besides those the entries reach, as paths from the root. */
+  readonly always?: ReadonlyArray<string>;
+  /**
+   * `"hash"`: names that are functions of content, in every build. The default for `vite build`
+   * is short names, assigned over the app; `vite dev` and Vitest always use hashed names.
+   */
+  readonly names?: "hash" | "short" | Names;
+  /**
+   * Packages whose style modules this build compiles with the app's: their classes take the
+   * app's names and their rules are in the app's stylesheet. A dependency in the root's
+   * `package.json` that was built with `strict-css build` is found without being listed.
+   */
+  readonly libraries?: ReadonlyArray<string>;
+  /**
+   * Modules that may import the authoring modules besides style modules. The default is test
+   * files, `*.test.*` and `*.spec.*`: a look a test makes has the names a compiled one has.
+   */
+  readonly authoring?: RegExp;
+}
+
+// A build of several environments resolves its config once for each, and a config file makes a
+// plugin anew each time. Vite puts the first instance in place of the later ones
+// (`sharedDuringBuild`) in every hook but `transformIndexHtml`, which it reads before it does:
+// a page is then given to an instance that was never given a config. The instance that has the
+// build answers for it, found by the root the page is under.
+const linked = new Map<string, (html: string, file: string) => Promise<Array<HtmlTagDescriptor>>>();
+
+const rootOf = (file: string): string =>
+  [...linked.keys()]
+    .filter((root) => file.startsWith(`${root}${path.sep}`))
+    .reduce((longest, root) => (root.length > longest.length ? root : longest), "");
+
+const virtual = "virtual:strict-css";
+
+const devClient = "virtual:strict-css/dev";
+
+const sheetPath = "@strict-css/sheet.css";
+
+// The authoring modules, by file: an import that resolves to one is an authoring import however
+// it is spelled, and whichever copy of the package it is in.
+const authoringNames = ["Css", "Cond", "Token", "Look", "Part"];
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+const packageName = "@kutur-kit/strict-css";
+
+// The nearest package.json above a directory, by directory.
+const packages = new Map<string, { readonly directory: string; readonly manifest: unknown }>();
+
+const packageOf = (
+  directory: string,
+): { readonly directory: string; readonly manifest: unknown } | undefined => {
+  const held = packages.get(directory);
+
+  if (held !== undefined) return held;
+
+  const file = path.join(directory, "package.json");
+  let found: { readonly directory: string; readonly manifest: unknown } | undefined;
+
+  if (existsSync(file)) {
+    try {
+      found = { directory, manifest: JSON.parse(readFileSync(file, "utf8")) };
+    } catch {
+      found = { directory, manifest: undefined };
+    }
+  } else if (path.dirname(directory) !== directory) {
+    found = packageOf(path.dirname(directory));
+  }
+
+  if (found !== undefined) packages.set(directory, found);
+
+  return found;
+};
+
+// Whether a file is a module of a copy of this package: this one, or one a dependency brought.
+const isOwn = (file: string): boolean => {
+  if (file.startsWith(`${here}${path.sep}`)) return true;
+
+  const found = packageOf(path.dirname(file));
+
+  return (
+    found !== undefined &&
+    Predicate.hasProperty(found.manifest, "name") &&
+    found.manifest.name === packageName &&
+    /^(?:src|dist)[/\\]/.test(path.relative(found.directory, file))
+  );
+};
+
+const authoringOf = (file: string): string | undefined => {
+  const name = path.basename(file).replace(/\.[jt]s$/, "");
+
+  return authoringNames.includes(name) &&
+    ["src", "dist"].includes(path.basename(path.dirname(file))) &&
+    isOwn(file)
+    ? name
+    : undefined;
+};
+
+// Where a package keeps its manifest, if `strict-css build` wrote one.
+const manifestOf = (found: { readonly directory: string; readonly manifest: unknown }): string => {
+  const { directory, manifest } = found;
+
+  return path.join(
+    directory,
+    Predicate.hasProperty(manifest, "strictCss") && Predicate.isString(manifest.strictCss)
+      ? manifest.strictCss
+      : `dist/${manifestName}`,
+  );
+};
+
+// A package's directory, as installed from a root.
+const installed = (root: string, name: string): string | undefined => {
+  for (let at = root; ; at = path.dirname(at)) {
+    const candidate = path.join(at, "node_modules", name);
+
+    if (existsSync(path.join(candidate, "package.json"))) return realpathSync(candidate);
+
+    if (at === path.dirname(at)) return undefined;
+  }
+};
+
+// The dependencies of the root's package.json that `strict-css build` compiled.
+const discovered = (root: string): ReadonlyArray<string> => {
+  const manifest = packageOf(root)?.manifest;
+
+  const names = ["dependencies", "devDependencies", "peerDependencies"].flatMap((field) =>
+    Predicate.hasProperty(manifest, field) && Predicate.isObject(manifest[field])
+      ? Object.keys(manifest[field])
+      : [],
+  );
+
+  return [...new Set(names)].filter((name) => {
+    const directory = installed(root, name);
+    const found = directory === undefined ? undefined : packageOf(directory);
+
+    return found !== undefined && existsSync(manifestOf(found));
+  });
+};
+
+// A specifier that may name an authoring module: the package's, or a path that ends as one does.
+const mayBeAuthoring = /strict-css|(?:Css|Cond|Token|Look|Part)(?:\.[jt]s)?$/;
+
+const cleaned = (id: string): string => id.replace(/[?#].*$/, "");
+
+// A query that asks Vite for something other than the module: its text, its address, a worker.
+const asset = /[?&](?:raw|url|inline|no-inline|worker|sharedworker)(?:[&=]|$)/;
+
+// The dev client: one <style> a compiled module, replaced when the module runs again.
+const devClientCode = `const sheets = new Map();
+const slot = Symbol.for("@kutur-kit/strict-css/compiled/1");
+export const adopt = (id, css) => {
+  // With no document, as in Vitest and in a server render, the rules are kept for Sheet.css().
+  if (typeof document === "undefined") {
+    (globalThis[slot] ??= new Map()).set(id, css);
+    return;
+  }
+  let style = sheets.get(id);
+  if (!style) {
+    style = document.createElement("style");
+    style.setAttribute("data-strict-css", id);
+    document.head.append(style);
+    sheets.set(id, style);
+  }
+  if (style.textContent !== css) style.textContent = css;
+};
+`;
+
+// A module's text that may import a style module or an authoring module: all others are left
+// unparsed.
+const mayImport = /\.css\b|strict-css|\b(?:Css|Cond|Token|Look|Part)\b/;
+
+// Vitest's hook for a plugin, as much of it as is used here: Vitest is no dependency of this
+// package.
+type CacheKeys = (
+  generator: (context: {
+    readonly id: string;
+    readonly sourceCode: string;
+  }) => string | false | undefined,
+) => void;
+
+interface VitestHooks {
+  readonly configureVitest: (context: { readonly defineCacheKeyGenerator: CacheKeys }) => void;
+}
+
+interface DevModule {
+  readonly module: Module;
+  readonly code: string;
+  readonly map: string;
+  readonly css: string;
+  readonly files: ReadonlyArray<string>;
+}
+
+interface Built {
+  readonly compiled: Compiled;
+  readonly assembled: Assembled;
+  readonly modules: ReadonlyMap<
+    string,
+    { readonly code: string; readonly map: string; readonly files: ReadonlyArray<string> }
+  >;
+  /** The stylesheet's file in the output, or `undefined` when another build wrote it. */
+  readonly fileName: string | undefined;
+  readonly href: string;
+}
+
+interface Imported {
+  readonly source: string;
+  /** The names taken: `*` for a namespace, `default`, or an export's name. */
+  readonly names: ReadonlyArray<string>;
+  /** An `import()`: it takes the module whole, at runtime. */
+  readonly dynamic: boolean;
+}
+
+// The text of a string literal with nothing computed in it, or `undefined`.
+const literal = (text: string): string | undefined =>
+  /^(["'`])((?:(?!\1|\$\{)[^\\])*)\1$/.exec(text)?.[2];
+
+// The imports of a module, read from its syntax: what a string or a comment holds is no import,
+// and an `import()` of a module named by a literal is one.
+const importsOf = (file: string, code: string): ReadonlyArray<Imported> => {
+  // Vite has made JavaScript of the module; where another plugin left TypeScript, it parses too.
+  const { module } = parseSync(file, code, { lang: file.endsWith("x") ? "tsx" : "ts" });
+
+  return [
+    ...module.staticImports.map((each) => ({
+      source: each.moduleRequest.value,
+      dynamic: false,
+      names: each.entries.flatMap((entry) => {
+        if (entry.isType) return [];
+
+        if (entry.importName.kind === "NamespaceObject") return ["*"];
+
+        return entry.importName.kind === "Default" ? ["default"] : (entry.importName.name ?? []);
+      }),
+    })),
+    ...module.staticExports.flatMap((each) =>
+      each.entries.flatMap((entry) => {
+        if (entry.moduleRequest === null || entry.isType) return [];
+
+        const source = entry.moduleRequest.value;
+
+        if (entry.importName.kind === "Name") {
+          return [{ source, dynamic: false, names: [entry.importName.name ?? ""] }];
+        }
+
+        // `export *` takes what the module has; `export * as name` makes a namespace of it.
+        return [{ source, dynamic: false, names: entry.importName.kind === "All" ? ["*"] : [] }];
+      }),
+    ),
+    ...module.dynamicImports.flatMap((each) => {
+      const source = literal(code.slice(each.moduleRequest.start, each.moduleRequest.end));
+
+      return source === undefined ? [] : [{ source, dynamic: true, names: [] }];
+    }),
+  ];
+};
+
+// The line of a file's source that names a module, counted from one.
+const lineOf = (file: string, source: string): number | undefined => {
+  try {
+    const index = readFileSync(file, "utf8")
+      .split("\n")
+      .findIndex((text) => text.includes(`"${source}"`) || text.includes(`'${source}'`));
+
+    return index < 0 ? undefined : index + 1;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The plugin. Put it in the Vite config and in the Vitest config.
+ *
+ * @since 0.1.0
+ */
+export const strictCss = (options: Options = {}): Plugin => {
+  const include = options.include ?? styleModule;
+  const authoring = options.authoring ?? /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+  let libraryNames: ReadonlyArray<string> = options.libraries ?? [];
+  let known: ReadonlyArray<Library> = [];
+
+  let config: ResolvedConfig | undefined;
+  let inner = false;
+  let runtime: ManagedRuntime.ManagedRuntime<Evaluator | Host, never> | undefined;
+  let libraries: Promise<ReadonlyArray<Library>> | undefined;
+  let built: Promise<Built> | undefined;
+  let devStore = empty();
+  let refusedSince = false;
+  // By edited file: the style modules made from it, until the hot update that follows is sent.
+  const affected = new Map<string, ReadonlyArray<string>>();
+  const dev = new Map<string, Promise<DevModule>>();
+  const settled = new Map<string, DevModule>();
+
+  const resolved = (): ResolvedConfig => {
+    if (config === undefined) throw new Error("strict-css: the plugin ran before Vite's config.");
+
+    return config;
+  };
+
+  const hosted = (): ManagedRuntime.ManagedRuntime<Evaluator | Host, never> =>
+    (runtime ??= ManagedRuntime.make(layer(resolved(), known, (file) => unlisted(file, true))));
+
+  const closed = async (): Promise<void> => {
+    const held = runtime;
+
+    runtime = undefined;
+    await held?.dispose();
+  };
+
+  // A refusal is thrown as the error a host prints: code, tag and sentence, with its place.
+  const raised = (refusal: Refusal): Error => {
+    const diagnostic = diagnose(refusal);
+    // Where an import is refused: the importer's line, when its source says.
+    const line = diagnostic.line ?? (Predicate.hasProperty(refusal, "line") ? refusal.line : 0);
+
+    const error = Object.assign(new Error(printedLine({ ...diagnostic, file: undefined })), {
+      code: diagnostic.code,
+      tag: diagnostic.tag,
+      id: diagnostic.file,
+      plugin: "strict-css",
+    });
+
+    if (diagnostic.file === undefined || !Predicate.isNumber(line) || line === 0) return error;
+
+    return Object.assign(error, {
+      loc: { file: diagnostic.file, line, column: diagnostic.column ?? 0 },
+    });
+  };
+
+  const run = async <A>(effect: Effect.Effect<A, Refusal, Evaluator | Host>): Promise<A> => {
+    const result = await hosted().runPromise(Effect.result(effect));
+
+    if (Result.isFailure(result)) throw raised(result.failure);
+
+    return result.success;
+  };
+
+  const libraryOf = (file: string): Library | undefined =>
+    known.find(
+      (each) =>
+        file.startsWith(each.directory) &&
+        !file.slice(each.directory.length).includes("node_modules/"),
+    );
+
+  // A file under node_modules is a style module only inside a library: another package's
+  // *.css.js is its own business.
+  const isStyle = (file: string): boolean =>
+    include.test(file) && (!file.includes("/node_modules/") || libraryOf(file) !== undefined);
+
+  // A module `strict-css build` compiled, in a package the build was not told of: its classes
+  // have that build's names and no rule in this one's stylesheet.
+  // `whole` asks of any module of such a package: what a style module imports of it at build
+  // time, a helper as much as a token, reads the compiled text.
+  const unlisted = (file: string, whole = false): Refusal | undefined => {
+    if ((!whole && !include.test(file)) || libraryOf(file) !== undefined) return undefined;
+
+    const found = packageOf(path.dirname(file));
+
+    if (found === undefined || found.directory === packageOf(resolved().root)?.directory) {
+      return undefined;
+    }
+
+    const manifest = manifestOf(found);
+
+    return existsSync(manifest) && file.startsWith(`${path.dirname(manifest)}${path.sep}`)
+      ? new LibraryNotListed({ module: file, library: found.directory })
+      : undefined;
+  };
+
+  const located = async (name: string): Promise<Library> => {
+    const directory = installed(resolved().root, name);
+    const found = directory === undefined ? undefined : packageOf(directory);
+
+    if (directory === undefined || found === undefined) {
+      throw raised(
+        new ManifestInvalid({ file: name, issue: "the package is not installed from the root" }),
+      );
+    }
+
+    const file = manifestOf(found);
+    const sources = new Map<string, string>();
+
+    // A library published as it was written has no manifest: its style modules run as they are.
+    if (existsSync(file)) {
+      const result = await Effect.runPromise(
+        Effect.result(decodeManifest(file, readFileSync(file, "utf8"))),
+      );
+
+      if (Result.isFailure(result)) throw raised(result.failure);
+
+      for (const module of result.success.modules) {
+        const compiled = path.join(path.dirname(file), module);
+
+        if (!existsSync(sourceOf(compiled))) {
+          throw raised(new ManifestInvalid({ file, issue: `${sourceOf(module)} does not exist` }));
+        }
+
+        sources.set(compiled, sourceOf(compiled));
+      }
+    }
+
+    return { name, directory: `${directory}${path.sep}`, sources };
+  };
+
+  const loaded = (): Promise<ReadonlyArray<Library>> =>
+    (libraries ??= Promise.all(libraryNames.map((name) => located(name))).then((all) => {
+      known = all;
+
+      return all;
+    }));
+
+  const short = (
+    from: Named extends infer N ? (N extends { from: infer F } ? F : never) : never,
+  ): Named => {
+    const given = Predicate.isString(options.names) ? {} : (options.names ?? {});
+
+    return { names: "short", prefix: given.prefix ?? "", avoid: given.avoid ?? [], from };
+  };
+
+  // Dev and Vitest: a module is compiled when it is first asked for, with hashed names.
+  const compiledDev = (file: string): Promise<DevModule> => {
+    const held = dev.get(file);
+
+    if (held !== undefined) return held;
+
+    const made = (async (): Promise<DevModule> => {
+      await loaded();
+
+      const result = await run(
+        Effect.gen(function* () {
+          const compiled = yield* compile([file], { store: devStore });
+          const [first] = compiled.modules;
+
+          const module = yield* first === undefined
+            ? Effect.die("A compiled module is returned.")
+            : Effect.succeed(first);
+
+          const text = yield* printed(module, { rename: asIs });
+          const host = yield* Host;
+
+          return {
+            module,
+            ...text,
+            css: sheetOf(compiled.store, module.exports),
+            files: host.files(file),
+          };
+        }),
+      );
+
+      settled.set(file, result);
+
+      return result;
+    })();
+
+    dev.set(file, made);
+    // A refused module is asked for again once its file is fixed.
+    made.catch(() => {
+      dev.delete(file);
+      refusedSince = true;
+    });
+
+    return made;
+  };
+
+  // The entries of every environment: a server build names the classes its client build has.
+  const entriesOf = (): ReadonlyArray<string> => {
+    const { root, environments } = resolved();
+    const page = path.join(root, "index.html");
+
+    return Object.values(environments).flatMap((environment) => {
+      const { build, consumer } = environment;
+      const input: unknown = build.rolldownOptions.input;
+
+      const listed = Predicate.isString(input)
+        ? [input]
+        : Predicate.isObject(input) || Array.isArray(input)
+          ? Object.values<unknown>(input).filter((each) => Predicate.isString(each))
+          : [];
+
+      const entry = build.lib === false ? [] : build.lib.entry;
+
+      const library = Predicate.isString(entry)
+        ? [entry]
+        : Array.isArray(entry)
+          ? entry
+          : Object.values(entry ?? {});
+
+      const stated = [...listed, ...(Predicate.isString(build.ssr) ? [build.ssr] : []), ...library];
+
+      // A page's build with no input is of index.html.
+      return stated.length === 0 && consumer === "client" && existsSync(page)
+        ? [page]
+        : stated.map((each) => path.resolve(root, each));
+    });
+  };
+
+  // A build: every style module the entries reach is compiled before anything is bundled.
+  const build = (server: boolean): Promise<Built> =>
+    (built ??= (async (): Promise<Built> => {
+      const { root, base, build: output } = resolved();
+
+      await loaded();
+
+      const given = Predicate.isString(options.names) ? undefined : options.names;
+      const hashedNames = options.names === "hash";
+
+      try {
+        return await run(
+          Effect.gen(function* () {
+            const from =
+              given?.from === undefined
+                ? undefined
+                : yield* readNames(
+                    given.from,
+                    existsSync(path.resolve(root, given.from))
+                      ? readFileSync(path.resolve(root, given.from), "utf8")
+                      : "",
+                  );
+
+            yield* server && !hashedNames && from === undefined
+              ? Effect.fail(
+                  new NamesMissing({ missing: "A server build run apart from its client build" }),
+                )
+              : Effect.void;
+
+            const reached = yield* walk(root, entriesOf(), isStyle);
+            const always = (options.always ?? []).map((file) => path.resolve(root, file));
+            // In the order a page runs them: modules that import each other in a circle are
+            // entered where the page enters them.
+            const ids = [...new Set([...reached, ...always])];
+
+            const foreign = ids.flatMap((id) => unlisted(id) ?? []);
+
+            yield* Effect.forEach(foreign, (refusal) => Effect.fail(refusal), { discard: true });
+
+            const compiled = yield* compile(ids);
+
+            const assembled = yield* assemble(
+              compiled,
+              hashedNames ? { names: "hash" } : short(from?.names),
+            );
+
+            const host = yield* Host;
+
+            const modules = new Map<
+              string,
+              { readonly code: string; readonly map: string; readonly files: ReadonlyArray<string> }
+            >();
+
+            for (const module of compiled.modules) {
+              modules.set(module.id, {
+                ...(yield* printed(module, assembled)),
+                files: host.files(module.id),
+              });
+            }
+
+            const hash = createHash("sha256").update(assembled.css).digest("hex").slice(0, 8);
+            const fileName = path.posix.join(output.assetsDir, `strict-${hash}.css`);
+
+            return {
+              compiled,
+              assembled,
+              modules,
+              fileName: from === undefined ? fileName : undefined,
+              href: from?.href ?? `${base}${fileName}`,
+            };
+          }),
+        );
+      } finally {
+        // The runner's server is for the scan alone.
+        await closed();
+      }
+    })());
+
+  const compiledOf = async (module: string, server: boolean) =>
+    resolved().command === "build"
+      ? (await build(server)).compiled.modules.find((each) => each.id === module)
+      : (await compiledDev(module)).module;
+
+  // What an ordinary module's import is refused for, if anything: an authoring module, or a
+  // name a compiled style module does not have.
+  const refusedImport = async (
+    importer: {
+      readonly file: string;
+      readonly free: boolean;
+      readonly server: boolean;
+      readonly imported: Imported;
+    },
+    module: string,
+  ): Promise<Refusal | undefined> => {
+    const made = authoringOf(module);
+    const line = () => lineOf(importer.file, importer.imported.source);
+
+    if (made !== undefined && !importer.free) {
+      return new AuthoringInBundle({
+        importer: importer.file,
+        authoring: made,
+        dependency: importer.file.includes("/node_modules/"),
+        line: line(),
+      });
+    }
+
+    await loaded();
+
+    // An `import()` takes the compiled module whole: it has what a static import of it has.
+    if (!isStyle(module) || importer.imported.dynamic) return undefined;
+
+    // A module the scan missed has no exports here: it is refused where it is loaded.
+    const compiled = await compiledOf(module, importer.server);
+
+    if (compiled === undefined) return undefined;
+
+    const missing = importer.imported.names.find(
+      (name) => name === "*" || !compiled.exports.some(([held]) => held === name),
+    );
+
+    return missing === undefined
+      ? undefined
+      : new BuildOnlyImport({
+          importer: importer.file,
+          module,
+          imported: missing,
+          found: compiled.left.find(([name]) => name === missing)?.[1],
+          line: line(),
+        });
+  };
+
+  // Classes of a stylesheet's text, as its selectors name them.
+  const classesIn = (css: string): ReadonlySet<string> =>
+    new Set(
+      Array.from(
+        css
+          .replaceAll(/\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'|url\([^)]*\)/g, "")
+          .matchAll(/\.(-?[A-Za-z_][\w-]*)/g),
+        ([, name = ""]) => name,
+      ),
+    );
+
+  // The stylesheet's link, for a page of the build. A rule the page's own <style> has for a
+  // short class would draw on the elements of this build that have the class.
+  const link = async (html: string, file: string): Promise<Array<HtmlTagDescriptor>> => {
+    if (inner || resolved().command !== "build") return [];
+
+    const { href, assembled } = await build(false);
+    const short = new Set(Object.values(assembled.names?.classes ?? {}));
+
+    const taken = Array.from(
+      html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi),
+      ([, css = ""]) => [...classesIn(css)],
+    )
+      .flat()
+      .find((name) => short.has(name));
+
+    if (taken !== undefined) throw raised(new NameTaken({ className: taken, file }));
+
+    return [{ tag: "link", attrs: { rel: "stylesheet", href }, injectTo: "head" }];
+  };
+
+  const plugin: Plugin & VitestHooks = {
+    name: "strict-css",
+    sharedDuringBuild: true,
+
+    // Vitest keeps a transformed module on disk by the module's own text. A compiled style
+    // module is made from every file it imports, and an import of one is checked against what
+    // it exports now: neither is kept.
+    configureVitest(context) {
+      context.defineCacheKeyGenerator(({ id, sourceCode }) =>
+        include.test(cleaned(id)) || mayImport.test(sourceCode) ? false : undefined,
+      );
+    },
+
+    config(given) {
+      libraryNames = [
+        ...new Set([...libraryNames, ...discovered(path.resolve(given.root ?? process.cwd()))]),
+      ];
+
+      // A library's style modules are served by this plugin, so the library is bundled and
+      // transformed, never loaded as it was published.
+      return {
+        resolve: { noExternal: [...libraryNames] },
+        optimizeDeps: { exclude: [...libraryNames] },
+      };
+    },
+
+    configResolved(given) {
+      config = given;
+      inner = given.plugins.some((plugin) => plugin.name === innerName);
+
+      if (!inner && given.command === "build") linked.set(given.root, link);
+    },
+
+    configureServer(server) {
+      if (inner) return;
+
+      // The stylesheet of every module compiled so far, for a page rendered on the server.
+      server.middlewares.use((request, response, next) => {
+        if (cleaned(request.url ?? "") !== `${resolved().base}${sheetPath}`) {
+          next();
+
+          return;
+        }
+
+        response.setHeader("Content-Type", "text/css");
+        response.setHeader("Cache-Control", "no-store");
+        response.end([...settled.values()].map((module) => module.css).join("\n"));
+      });
+    },
+
+    async buildStart() {
+      if (inner || resolved().command !== "build") return;
+
+      await build(this.environment.config.consumer === "server");
+    },
+
+    async watchChange(id) {
+      if (inner) return;
+
+      // `vite build --watch`: the next build compiles the style modules again.
+      if (resolved().command === "build") {
+        built = undefined;
+
+        return;
+      }
+
+      if (runtime === undefined) return;
+
+      const file = cleaned(id);
+      const stale = [...settled.entries()].filter(([, module]) => module.files.includes(file));
+
+      // After a refusal the runner holds modules that did not finish, of files this plugin was
+      // not told: any edit runs them again.
+      if (stale.length === 0 && !dev.has(file) && !refusedSince) return;
+
+      refusedSince = false;
+      affected.clear();
+      affected.set(
+        file,
+        stale.map(([each]) => each),
+      );
+
+      // Nothing is compared with its earlier self: the modules that read the file run again,
+      // with everything they import, against a store that holds nothing.
+      devStore = empty();
+      dev.delete(file);
+
+      for (const [each] of stale) {
+        dev.delete(each);
+        settled.delete(each);
+      }
+
+      await hosted().runPromise(
+        Effect.gen(function* () {
+          const host = yield* Host;
+
+          yield* host.forget;
+        }),
+      );
+    },
+
+    // An edit of a file a style module imports updates that style module in the page: its rules
+    // change, and its importers too if its exports did.
+    hotUpdate({ file, modules }) {
+      if (inner) return undefined;
+
+      const made = (affected.get(file) ?? []).flatMap(
+        (id) => this.environment.moduleGraph.getModuleById(id) ?? [],
+      );
+
+      return made.length === 0 ? undefined : [...new Set([...modules, ...made])];
+    },
+
+    resolveId(source) {
+      return !inner && (source === virtual || source === devClient) ? `\0${source}` : undefined;
+    },
+
+    async load(id) {
+      if (inner) return undefined;
+
+      if (id === `\0${devClient}`) return devClientCode;
+
+      if (id === `\0${virtual}`) {
+        const href =
+          resolved().command === "build"
+            ? (await build(this.environment.config.consumer === "server")).href
+            : `${resolved().base}${sheetPath}`;
+
+        return `export const href = ${JSON.stringify(href)};\n`;
+      }
+
+      // `./page.css.ts?v=2` is the style module still; `?raw` and `?url` are Vite's own.
+      const file = cleaned(id);
+
+      if (id.includes("\0") || asset.test(id.slice(file.length))) return undefined;
+
+      await loaded();
+
+      const refusal = unlisted(file);
+
+      if (refusal !== undefined) throw raised(refusal);
+
+      if (!isStyle(file)) return undefined;
+
+      if (resolved().command === "build") {
+        const module = (await build(this.environment.config.consumer === "server")).modules.get(
+          file,
+        );
+
+        if (module === undefined) throw raised(new NotScanned({ module: file }));
+
+        // What the module was made from: a change of any, under --watch, builds again.
+        for (const made of module.files) this.addWatchFile(made);
+
+        return { code: module.code, map: module.map };
+      }
+
+      const module = await compiledDev(file);
+
+      for (const made of module.files) this.addWatchFile(made);
+
+      const stamp = JSON.stringify(
+        createHash("sha256").update(module.code).digest("hex").slice(0, 12),
+      );
+
+      const adopted = `import { adopt as __strictCss } from ${JSON.stringify(devClient)};
+__strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(module.css)});
+`;
+
+      // A module that is not the page's brings its rules to `Sheet.css()`: a test, a server.
+      if (this.environment.config.consumer !== "client") {
+        return { code: `${module.code}${adopted}`, map: module.map };
+      }
+
+      // The module brings its rules with it. It accepts its own update when its exports are
+      // what they were, as after an edit of a token's default; otherwise its importers update.
+      return {
+        code: `${module.code}${adopted}if (import.meta.hot) {
+  import.meta.hot.data.strictCss = ${stamp};
+  import.meta.hot.accept(() => {
+    if (import.meta.hot.data.strictCss !== ${stamp}) import.meta.hot.invalidate();
+  });
+}
+`,
+        map: module.map,
+      };
+    },
+
+    // After Vite has made JavaScript of the module, so a type-only import is gone, and before it
+    // reads the imports, so what is watched here is in its module graph.
+    async transform(code, id) {
+      const file = cleaned(id);
+
+      if (inner || id.includes("\0") || !/\.[cm]?[jt]sx?$/.test(file)) return undefined;
+
+      await loaded();
+
+      if (isStyle(file)) {
+        // Vite drops what `load` watches for a module it had not met before; said again here,
+        // every file the module was made from invalidates it.
+        for (const made of settled.get(file)?.files ?? []) this.addWatchFile(made);
+
+        return undefined;
+      }
+
+      // The package's own modules import each other, and a test may make a look.
+      const free = isOwn(file) || authoring.test(file);
+      const server = this.environment.config.consumer === "server";
+
+      // Most modules name no style module and no authoring module: their text says so, and
+      // they are not parsed.
+      if (!mayImport.test(code)) return undefined;
+
+      for (const imported of importsOf(file, code)) {
+        // A style module may be named with no extension: what the name resolves to decides.
+        if (!/\.css\b/.test(imported.source) && (free || !mayBeAuthoring.test(imported.source))) {
+          continue;
+        }
+
+        const target = await this.resolve(imported.source, id, { skipSelf: true });
+
+        const refusal =
+          target === null
+            ? undefined
+            : await refusedImport({ file, free, server, imported }, cleaned(target.id));
+
+        if (refusal !== undefined) throw raised(refusal);
+      }
+
+      return undefined;
+    },
+
+    generateBundle: {
+      order: "post",
+      async handler(_, bundle) {
+        if (inner || built === undefined) return;
+
+        const { assembled, compiled, fileName } = await built;
+
+        if (fileName === undefined) return;
+
+        // The stylesheet is the client's. A server build of the same app links it and holds none.
+        if (this.environment.config.consumer !== "client" && resolved().builder !== undefined) {
+          return;
+        }
+
+        if (assembled.names !== undefined) {
+          const short = new Set(Object.values(assembled.names.classes));
+
+          for (const asset of Object.values(bundle)) {
+            if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
+
+            const taken = [...classesIn(String(asset.source))].find((name) => short.has(name));
+
+            if (taken !== undefined) {
+              throw raised(new NameTaken({ className: taken, file: asset.fileName }));
+            }
+          }
+
+          this.emitFile({
+            type: "asset",
+            fileName: ".vite/strict-css.json",
+            source: namesFile(assembled.names, `${resolved().base}${fileName}`),
+          });
+        }
+
+        const mapped = resolved().build.sourcemap !== false;
+
+        if (mapped) {
+          this.emitFile({
+            type: "asset",
+            fileName: `${fileName}.map`,
+            source: sheetMap(
+              path.posix.basename(fileName),
+              assembled.css,
+              compiled,
+              assembled,
+              // From the stylesheet's own directory, wherever the command was run.
+              (id) =>
+                path.relative(
+                  path.dirname(path.resolve(resolved().root, resolved().build.outDir, fileName)),
+                  id,
+                ),
+            ),
+          });
+        }
+
+        // The file is written as it is: not through Vite's CSS pipeline, which would lower
+        // light-dark() and change the bytes the budgets are of.
+        this.emitFile({
+          type: "asset",
+          fileName,
+          source: mapped
+            ? `${assembled.css}\n/*# sourceMappingURL=${path.posix.basename(fileName)}.map */`
+            : assembled.css,
+        });
+      },
+    },
+
+    transformIndexHtml: {
+      order: "post",
+      async handler(html, page) {
+        // An instance Vite never gave a config: the one that has it answers for the page.
+        if (config === undefined) {
+          return (await linked.get(rootOf(page.filename))?.(html, page.filename)) ?? [];
+        }
+
+        return link(html, page.filename);
+      },
+    },
+
+    async closeBundle() {
+      if (resolved().command !== "build") await closed();
+      else if (this.environment.config.consumer === "client") linked.delete(resolved().root);
+    },
+
+    async buildEnd() {
+      if (resolved().command !== "build") await closed();
+    },
+  };
+
+  return plugin;
+};
+
+/**
+ * Whether an error a build threw is a refusal of this plugin, and which.
+ *
+ * @since 0.1.0
+ */
+export const refusalOf = (cause: unknown): string | undefined => {
+  if (isRefusal(cause)) return cause._tag;
+
+  return Predicate.hasProperty(cause, "plugin") &&
+    cause.plugin === "strict-css" &&
+    Predicate.hasProperty(cause, "tag") &&
+    Predicate.isString(cause.tag)
+    ? cause.tag
+    : undefined;
+};

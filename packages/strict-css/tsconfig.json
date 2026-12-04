@@ -1,0 +1,39 @@
+{
+  "extends": "@kutur-kit/tsconfig/effect.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": true,
+        "includeSuggestionsInTsc": false,
+        // Every export of effect/ui is `@stability unstable`. The seal reads four fields of its
+        // builder, so a release that changes one fails the typecheck on the line that reads it.
+        // The command line is built on effect/cli, which takes its files, paths and process
+        // from effect's platform modules: unstable too, and used by src/internal/cli.ts and
+        // src/bin.ts alone. A test reads what the command line printed from effect/testing.
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/ui",
+          "effect/cli",
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/testing",
+          "@effect/platform-node"
+        ],
+        "overrides": [
+          {
+            "include": ["src/**/*.ts"],
+            "options": {
+              "namespaceImportPackages": ["effect"],
+              "topLevelNamedReexports": "follow"
+            }
+          }
+        ]
+      }
+    ],
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts", "client.d.ts"]
+}

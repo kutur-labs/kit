@@ -50,6 +50,8 @@ catalogs:
     "@alchemy.run/cloudflare": 2.0.0-beta.87
     drizzle-orm: 1.0.0-rc.5
     effect: 4.2.0
+    # The pinned development copy of a peer of @kutur-kit/strict-css, whose command line runs on it.
+    "@effect/platform-node": 4.2.0
     "@stylexjs/stylex": 0.19.2
     "@fontsource-variable/geist": 5.3.0
     "@fontsource-variable/geist-mono": 5.3.0
@@ -107,6 +109,8 @@ catalogs:
     # effect/ui, which the Effect UI packages draw, ships in effect from 4.2.0. @kutur-kit/access,
     # audit and assets share this range with them.
     effect: ^4.2.0
+    # The strict-css command line runs on it. It is versioned with effect.
+    "@effect/platform-node": ^4.2.0
     "@stylexjs/stylex": ~0.19.1
     "@stylexjs/unplugin": ~0.19.1
     "@stylexjs/eslint-plugin": ~0.19.1
