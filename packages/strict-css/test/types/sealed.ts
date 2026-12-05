@@ -22,9 +22,9 @@ const stated = Recipe.make(Part.make(facts, {}), { base: Look.empty });
 
 const free = Recipe.make(Part.make(Part.noFacts, {}), { base: Look.empty });
 
-const tab = h.div.pipe(Style.on(stated));
+const tab = Style.on(h, "div", stated);
 
-const plain = h.div.pipe(Style.on(free));
+const plain = Style.on(h, "div", free);
 
 // The states are in the drawn element's type, by name.
 type Bare = ReturnType<typeof h.div.attr>;
@@ -63,14 +63,12 @@ tab.attrs({ id: "a", "data-selected": "" });
 tab.children("text").attr("data-selected", "");
 
 // A part given with `part` keeps the states of the recipe.
-const viaPart = Style.on(h.div, stated, { part: (element) => element.attr("data-selected", "") });
+const viaPart = Style.on(h, "div", stated, {
+  part: (element) => element.attr("data-selected", ""),
+});
 
 // @ts-expect-error -- a state of the part, after the part ran
 viaPart.attr("data-selected", undefined);
 
-// A part is typed by the element it is given, which a pipe gives later: it goes with the
-// element.
-Style.on(h.div, stated, { part: (element) => element.attr("id", "a") });
-
-// @ts-expect-error -- a part in a pipe
-h.div.pipe(Style.on(stated, { part: (element: typeof h.div) => element }));
+// A part is typed by the element `h` makes for the tag.
+Style.on(h, "div", stated, { part: (element) => element.attr("id", "a") });

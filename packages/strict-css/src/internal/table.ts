@@ -71,6 +71,17 @@ const corners = ["round", "squircle", "bevel", "notch", "scoop"] as const;
 
 const curves = ["corner"] as const;
 
+const inLine = [
+  "baseline",
+  "top",
+  "middle",
+  "bottom",
+  "text-top",
+  "text-bottom",
+  "sub",
+  "super",
+] as const;
+
 const times = ["time", "times"] as const;
 
 const behaviors = ["auto", "contain", "none"] as const;
@@ -223,7 +234,7 @@ export const longhands = {
   resize: p("rs", none, "none", "both", "horizontal", "vertical"),
   fontFamily: p("ff", ["fontFamily"], "inherit"),
   fontSize: within(p("fz", lengths, "inherit"), from0),
-  fontWeight: within(p("fw", numbers, "inherit"), { min: 1, max: 1000 }),
+  fontWeight: within(p("fw", numbers, "inherit", "normal", "bold"), { min: 1, max: 1000 }),
   fontStyle: p("fst", none, "normal", "italic"),
   // One key for the two prefixed properties a browser on macOS reads, which have no standard one.
   fontSmoothing: p("fsm", none, "auto", "antialiased"),
@@ -262,6 +273,7 @@ export const longhands = {
   animationFillMode: p("afm", none, "none", "forwards", "backwards", "both"),
   // What makes an element a container `Cond.minInlineSize` can ask the size of.
   containerType: p("cty", none, "normal", "inline-size", "size"),
+  verticalAlign: p("va", lengths, ...inLine),
 } as const satisfies Readonly<Record<string, Spec>>;
 
 /** A longhand: what a contract and a part's facts name. */
@@ -396,6 +408,18 @@ export const moved = {
   textWrap: "strict-css: write textWrapMode and textWrapStyle",
   textDecoration: "strict-css: write textDecorationLine",
   placeContent: "strict-css: write alignContent and justifyContent",
+  listStyle: "strict-css: write listStyleType",
+  flexFlow: "strict-css: write flexDirection and flexWrap",
+  gridColumn: "strict-css: write gridColumnStart and gridColumnEnd",
+  gridRow: "strict-css: write gridRowStart and gridRowEnd",
+  gridArea: "strict-css: write gridRowStart, gridColumnStart, gridRowEnd and gridColumnEnd",
+  gridTemplate: "strict-css: write gridTemplateRows and gridTemplateColumns",
+  borderTop:
+    "strict-css: write borderBlockStartWidth, borderBlockStartStyle, borderBlockStartColor",
+  borderBottom: "strict-css: write borderBlockEndWidth, borderBlockEndStyle, borderBlockEndColor",
+  borderLeft:
+    "strict-css: write borderInlineStartWidth, borderInlineStartStyle, borderInlineStartColor",
+  borderRight: "strict-css: write borderInlineEndWidth, borderInlineEndStyle, borderInlineEndColor",
 } as const satisfies Readonly<Record<string, string>>;
 
 export type Moved = typeof moved;
@@ -426,18 +450,15 @@ export type KindsOf<K extends Key> = K extends GroupName
       : never
     : never;
 
-/** The keys that read no number below 0: a text that starts with `-` is refused in the types too. */
-export type Natural = {
-  readonly [K in Key]: [Sets<K> & NaturalProp] extends [never] ? never : K;
-}[Key];
-
-type NaturalProp = {
-  readonly [P in PropName]: (typeof longhands)[P] extends {
-    readonly range: { readonly min: number };
-  }
-    ? P
-    : never;
-}[PropName];
+/**
+ * The range of the numbers a key reads, or `never` for a key with none. A group has the range of
+ * its longhands.
+ */
+export type RangeOf<K> = (typeof longhands)[Sets<K>] extends infer S
+  ? S extends { readonly range: infer R }
+    ? R
+    : never
+  : never;
 
 /** The longhands a key sets. */
 export type Sets<K> = K extends GroupName
@@ -452,6 +473,8 @@ export const pseudos = {
   "::after": "A",
   "::placeholder": "P",
   "::backdrop": "D",
+  "::selection": "S",
+  "::marker": "L",
 } as const;
 
 export type PseudoName = keyof typeof pseudos;

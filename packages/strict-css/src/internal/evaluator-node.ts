@@ -8,10 +8,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 
 import { Evaluator, thrown } from "./compiler.ts";
 import { sourceOf } from "./manifest.ts";
-import { isHolder } from "./serialize.ts";
+import { exportsOf, isHolder, reader } from "./serialize.ts";
 
 const ran = new Set<string>();
 
@@ -58,9 +59,16 @@ export const layer: Layer.Layer<Evaluator> = Layer.succeed(Evaluator, {
             ran.add(id);
             hook();
 
-            const exported: unknown = await import(pathToFileURL(id).href);
+            // Through a module that holds the namespace: `import()` of the style module itself
+            // would call its export `then`.
+            const read: unknown = await import(
+              `data:text/javascript,${encodeURIComponent(reader(pathToFileURL(id).href))}`
+            );
 
-            return isHolder(exported) ? { ...exported } : {};
+            const held: unknown = Predicate.hasProperty(read, "held") ? read.held : undefined;
+            const exported: unknown = Array.isArray(held) ? held[0] : undefined;
+
+            return isHolder(exported) ? exportsOf(id, exported) : {};
           },
           catch: (cause) => thrown(id, cause, undefined, true),
         }),

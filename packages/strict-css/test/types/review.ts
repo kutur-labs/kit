@@ -41,17 +41,16 @@ holds<Equal<ReturnType<typeof kept>, ":hover">>();
 const kept = () => same(Cond.hover);
 
 // A sealed SVG element keeps the methods of effect/ui's SVG builder, and its attribute names.
-export const icon = h.svg
-  .pipe(Style.on(red))
+export const icon = Style.on(h, "svg", red)
   .attr("viewBox", "0 0 16 16")
   .attrs({ fill: "none", "aria-hidden": "true" })
-  .children(h.path.pipe(Style.on(red)).attr("d", "M0 0"));
+  .children(Style.on(h, "path", red).attr("d", "M0 0"));
 
 // @ts-expect-error -- an attribute the tag does not have is still refused
-h.path.pipe(Style.on(red)).attr("href", "x");
+Style.on(h, "path", red).attr("href", "x");
 
 // @ts-expect-error -- the seal is typed for SVG: one recipe an element
-Style.on(h.svg.pipe(Style.on(red)), red, {});
+Style.on(Style.on(h, "svg", red), red, {});
 
 // A contract made with `allow` takes a group as its longhands, and a pseudo-element.
 const narrow = Part.make(Part.noFacts, {
@@ -79,7 +78,7 @@ if (Part.isPart(something)) holds<Equal<typeof something, Part.Any>>();
 // A look widened to `Look.Free` reads no fact, so a view may hold a list of them and draw each.
 const frees: ReadonlyArray<Look.Free> = [red];
 
-export const drawnFrees = frees.map((look) => h.div.pipe(Style.on(look)));
+export const drawnFrees = frees.map((look) => Style.on(h, "div", look));
 
 // A share and a curve written in place are held to their ranges; a computed number is `number`,
 // which the constructor holds when the style module runs.

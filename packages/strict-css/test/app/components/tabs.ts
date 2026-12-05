@@ -33,17 +33,21 @@ export const TabsElements = <Msg>(h: Html.H<Msg>, tabs: TabsParts, shared: TabsS
 
   return {
     root: (options: Styled<typeof root> = {}) =>
-      Style.on(h.div, root, { props: { orientation }, override: options.style, part: tabs.root }),
+      Style.on(h, "div", root, {
+        props: { orientation },
+        override: options.style,
+        part: tabs.root,
+      }),
 
     list: (options: Styled<typeof list> = {}) =>
-      Style.on(h.div, list, {
+      Style.on(h, "div", list, {
         props: { variant, size, orientation },
         override: options.style,
         part: tabs.list,
       }),
 
     tab: (item: TabItem) =>
-      Style.on(h.button.key(item.value), tab, {
+      Style.on(h, "button", tab, {
         props: {
           variant,
           size,
@@ -54,20 +58,20 @@ export const TabsElements = <Msg>(h: Html.H<Msg>, tabs: TabsParts, shared: TabsS
         },
         override: item.style,
         part: (element) => tabs.tab({ element, value: item.value }),
-      }),
+      }).key(item.value),
 
     indicator: (options: Styled<typeof indicator> = {}) =>
-      Style.on(h.span, indicator, {
+      Style.on(h, "span", indicator, {
         props: { variant, orientation },
         override: options.style,
         part: tabs.indicator,
       }),
 
     panel: (value: string, options: Styled<typeof panel> = {}) =>
-      Style.on(h.div.key(value), panel, {
+      Style.on(h, "div", panel, {
         props: { orientation },
         override: options.style,
         part: (element) => tabs.panel({ element, value }),
-      }),
+      })?.key(value),
   };
 };

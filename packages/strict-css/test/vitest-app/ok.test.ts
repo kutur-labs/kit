@@ -47,3 +47,27 @@ it("gives Sheet.css(look) the rules of the compiled module that made the look", 
   expect(Sheet.css(half)).toContain("{opacity:.5}");
   expect(Sheet.css(Look.make({ cursor: "grab" }))).toMatch(/^@layer sc\{\.cu\w+\{cursor:grab\}\}$/);
 });
+
+// A compiled module's rules are text, which names no property: the plugin gives the classes of
+// each module it compiled beside them. `Sheet.classes()` was empty here.
+it("lists in Sheet.classes() every class of a compiled look, with what it declares", () => {
+  const known = new Map(Sheet.classes().map((each) => [each.className, each]));
+  const [color = "", display = ""] = JSON.stringify(card).slice(2, -2).split(" ");
+
+  expect(known.get(color)).toEqual({
+    className: color,
+    property: "color",
+    pseudo: "",
+    override: false,
+  });
+  expect(known.get(display)?.property).toBe("display");
+  // A compiled override is its classes, as text.
+  expect(known.get(JSON.stringify(faint).slice(1, -1))).toMatchObject({
+    property: "opacity",
+    override: true,
+  });
+  // A class drawn for a prop of a recipe is one too.
+  expect(Style.htmlClass(chip, { quiet: true }).tokens.filter((name) => !known.has(name))).toEqual(
+    [],
+  );
+});

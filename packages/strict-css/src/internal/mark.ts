@@ -7,6 +7,7 @@ import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./errors.ts";
 import { factsIn } from "./part.ts";
+import { shared } from "./realm.ts";
 
 /** The key a mark holds its name under. */
 export const MarkTypeId = "~strict-css/Cond/Mark";
@@ -19,6 +20,17 @@ export interface Marked {
   readonly [promised]: ReadonlyArray<string>;
 }
 
+// Every mark made, by name, with the facts it promises. A condition is text, so one that reads
+// a mark holds only its name: what is typed by hand is held here to a mark that was made, and
+// to a state its element has, as `Cond.within` holds its arguments in the types.
+const marks = shared("marks/1", () => new Map<string, ReadonlyArray<string>>());
+
+/** The name of every mark made. */
+export const markNames = (): ReadonlyArray<string> => [...marks.keys()];
+
+/** The facts the mark of a name promises, or `undefined` where no mark has the name. */
+export const promisedTo = (name: string): ReadonlyArray<string> | undefined => marks.get(name);
+
 /** A mark, from a name and the facts of the part its element has. */
 export const markFrom = (name: string, facts?: Stated): Marked => {
   if (!Predicate.isString(name) || !/^[a-z][\dA-Za-z]*$/.test(name)) {
@@ -29,10 +41,12 @@ export const markFrom = (name: string, facts?: Stated): Marked => {
     });
   }
 
-  return Object.freeze({
-    [MarkTypeId]: name,
-    [promised]: facts === undefined ? [] : factsIn("Cond.mark", facts).facts,
-  });
+  const promises = facts === undefined ? [] : factsIn("Cond.mark", facts).facts;
+
+  // The last one made: a style module that is run again makes its marks again.
+  marks.set(name, promises);
+
+  return Object.freeze({ [MarkTypeId]: name, [promised]: promises });
 };
 
 /** Whether what a look's `mark` holds is a mark. */

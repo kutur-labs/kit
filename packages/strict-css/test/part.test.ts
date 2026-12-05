@@ -10,7 +10,7 @@ import * as Sheet from "../src/Sheet.ts";
 import * as Style from "../src/Style.ts";
 import * as Token from "../src/Token.ts";
 import { built, h } from "./h.ts";
-import { thrown } from "./thrown.ts";
+import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
 
 const tone = Token.vars("partTestTone", { base: "#000" });
@@ -31,7 +31,7 @@ const override = (part: Part.Any, look: Look.Any): string =>
 
 // An override the types would refuse for this recipe, given as a cast gives it.
 const draw = (recipe: Recipe.Any | Look.Any, given: string) =>
-  built(untyped(Style.on)(h.div, recipe, { override: given }));
+  built(untyped(Style.on)(h, "div", recipe, { override: given }));
 
 describe("Part.override", () => {
   it("is one class a longhand, in the layer above every recipe's", () => {
@@ -48,7 +48,7 @@ describe("Part.override", () => {
     const corner = Part.override(ringed, Look.make({ color: "#000002" }));
 
     const classes = (
-      built(Style.on(h.div, recipe, { override: corner })).attrs["class"] ?? ""
+      built(Style.on(h, "div", recipe, { override: corner })).attrs["class"] ?? ""
     ).split(" ");
 
     expect(classes.at(-1)).toBe(classOf(corner));
@@ -162,6 +162,14 @@ describe("a contract at runtime", () => {
     expect(thrown(() => draw(recipeOf(ringed), shadow))).toContain("StyleError Denied");
   });
 
+  it("refuses an override that reads a dynamic property: no recipe gives its number", () => {
+    const wide = Token.dynamic("partTestWide", { unit: "px", initial: 0 });
+
+    expect(said(() => override(ringed, Look.make({ inlineSize: wide })))).toBe(
+      "Part.override: a look that reads the dynamic partTestWide is not taken. An override reads no dynamic property: its number is the recipe's to give.",
+    );
+  });
+
   it("refuses every override on a look, which has no contract", () => {
     expect(thrown(() => draw(Look.make({ display: "grid" }), ink))).toContain("StyleError Denied");
   });
@@ -176,7 +184,7 @@ describe("Part.narrow and Style.compose", () => {
     const given = Part.override(narrowed, Look.make({ color: "#000005" }));
 
     expect(
-      built(Style.on(h.div, recipe, { override: Style.compose(own, given) })).attrs["class"],
+      built(Style.on(h, "div", recipe, { override: Style.compose(own, given) })).attrs["class"],
     ).toContain(`${classOf(own)} ${classOf(given)}`);
     expect(Style.compose(own, undefined)).toBe(own);
   });

@@ -91,6 +91,10 @@ beforeAll(async () => {
   await mkdir(app, { recursive: true });
   await cp(path.join(packageRoot, "test/guide"), app, { recursive: true });
   await rm(path.join(app, "rejected.ts"));
+  // A library's style modules and views, for the declarations a library emits.
+  await cp(path.join(packageRoot, "test/packed/declared"), path.join(app, "declared"), {
+    recursive: true,
+  });
   await writeFile(
     path.join(app, "main.ts"),
     [
@@ -130,7 +134,7 @@ beforeAll(async () => {
         skipLibCheck: false,
         types: ["@kutur-kit/strict-css/client"],
       },
-      include: ["*.ts"],
+      include: ["*.ts", "declared/*.ts"],
     }),
   );
   await writeFile(
@@ -201,6 +205,39 @@ describe("the packed package, installed outside the workspace", () => {
     expect(checked).toEqual({ code: 0, output: "" });
   });
 
+  // A library, or a project with `composite`, writes the type of every export to a declaration
+  // file. A contract that allowed two keys had a type that named `Sets` of
+  // `dist/internal/table`, a file the package's exports do not reach: TS2883, in a consumer alone.
+  it("emits declarations for a library's style modules and views, naming no internal module", async () => {
+    const emitted = await run(
+      "pnpm",
+      [
+        "exec",
+        "tsrs",
+        "-p",
+        "tsconfig.json",
+        "--declaration",
+        "--emitDeclarationOnly",
+        "--noEmit",
+        "false",
+        "--outDir",
+        "types",
+      ],
+      app,
+    );
+
+    expect(emitted).toEqual({ code: 0, output: "" });
+
+    const styles = await readFile(path.join(app, "types/declared/declared.css.d.ts"), "utf8");
+    const views = await readFile(path.join(app, "types/declared/declared.d.ts"), "utf8");
+
+    expect(styles).toContain(
+      'export declare const allowTwo: Part.Part<never, never, Part.Only<"alignItems" | "justifyContent">>;',
+    );
+    expect(views).toContain("Style.SealedElement<Msg, never, Html.Events, HTMLDivElement,");
+    expect(`${styles}${views}`).not.toMatch(/internal\/|dist\//);
+  });
+
   it("builds the app with the plugin: a stylesheet, and a bundle with no authoring module", async () => {
     const built = await run("pnpm", ["exec", "vite", "build"], app);
 
@@ -228,7 +265,7 @@ describe("the packed package, installed outside the workspace", () => {
 
     expect(checked).toEqual({
       code: 0,
-      output: "strict-css: 3 style modules, nothing refused\n",
+      output: "strict-css: 6 style modules, nothing refused\n",
     });
   });
 });

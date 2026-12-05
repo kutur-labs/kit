@@ -2,6 +2,7 @@ import antiSlop from "@kutur-kit/oxc/anti-slop";
 import app from "@kutur-kit/oxc/app";
 import effect from "@kutur-kit/oxc/effect";
 import effectUiStylex from "@kutur-kit/oxc/effect-ui-stylex";
+import strictCss from "@kutur-kit/oxc/strict-css";
 import { defineConfig } from "oxlint";
 
 const examples = {
@@ -125,6 +126,18 @@ export default defineConfig({
       ],
       jsPlugins: effectUiStylex.jsPlugins,
       rules: effectUiStylex.rules,
+    },
+    {
+      // The style modules an app would write: the test app, the README's examples and the built
+      // fixtures follow the preset an app extends. The type tests, the unit tests and the guide's
+      // list of refused statements write what the rules report on purpose. An override cannot
+      // extend, so it takes the preset's plugins and rules.
+      files: [
+        "packages/strict-css/test/{app,site,vitest-app}/**",
+        "packages/strict-css/test/guide/{button,page,tokens}*.ts",
+      ],
+      jsPlugins: strictCss.jsPlugins,
+      rules: strictCss.rules,
     },
     {
       // The rule for a library of drawn elements, which the preset leaves off: a look sets no

@@ -49,7 +49,7 @@ export const Forgot = <Msg, R = never>(
 ) => {
   const { variant, tone, size, icon, active, style, ...kit } = options;
 
-  return Style.on(kit.element ?? h.button, wide, {
+  return Style.on(h, "button", wide, {
     // @ts-expect-error -- A1 a variant of the recipe that the view does not name
     props: { variant, tone, size, icon, active, disabled: kit.props?.disabled === true },
     override: style,
@@ -62,7 +62,7 @@ export const Forwards = <Msg, R = never>(
 ) => {
   const { variant, tone, size, icon, active, fullWidth, style, ...kit } = options;
 
-  return Style.on(kit.element ?? h.button, wide, {
+  return Style.on(h, "button", wide, {
     props: { variant, tone, size, icon, active, fullWidth, disabled: kit.props?.disabled === true },
     override: style,
     part: (element) => UiButton.Button(h, { ...kit, element }),
@@ -73,17 +73,17 @@ export const Forwards = <Msg, R = never>(
 declare const loose: Recipe.Props<typeof wide>;
 
 // @ts-expect-error -- A2 props whose keys may be absent
-h.button.pipe(Style.on(wide, { props: loose }));
+Style.on(h, "button", wide, { props: loose });
 
 declare const complete: Style.Complete<typeof wide>;
 
-h.button.pipe(Style.on(wide, { props: complete }));
+Style.on(h, "button", wide, { props: complete });
 
 // @ts-expect-error -- A3 a recipe with props, drawn with an override and no props
-h.button.pipe(Style.on(wide, { override: undefined }));
+Style.on(h, "button", wide, { override: undefined });
 
 // @ts-expect-error -- A4 and with no options: a recipe with props is drawn with every one named
-h.button.pipe(Style.on(wide));
+Style.on(h, "button", wide);
 
 // === 2. Several elements: one view binds the variants they share (app/components/tabs.ts) =======
 
@@ -174,10 +174,10 @@ holds<Equal<typeof both extends Recipe.Override<typeof button> ? true : false, t
 
 const card = Look.make({ display: "grid" });
 
-export const framed = Style.on(h.div, card, { wrap: (drawn) => h.section.children(drawn) });
+export const framed = Style.on(h, "div", card, { wrap: (drawn) => h.section.children(drawn) });
 
 // @ts-expect-error -- D1 the wrap is given the element sealed
-Style.on(h.div, card, { wrap: (drawn) => drawn.class("x") });
+Style.on(h, "div", card, { wrap: (drawn) => drawn.class("x") });
 
 // @ts-expect-error -- D2 and after it the element takes no hook, as before
 framed.forward((node) => node);

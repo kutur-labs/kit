@@ -51,6 +51,14 @@ const scripts = (root: string, html: string): ReadonlyArray<string> =>
     },
   ).flat();
 
+/** What a walk found. */
+export interface Walked {
+  /** The style modules reached, in the order a page would run them. */
+  readonly reached: ReadonlyArray<string>;
+  /** The modules the server could not transform, each with what it said: nothing was read of them. */
+  readonly unread: ReadonlyArray<readonly [module: string, why: string]>;
+}
+
 /**
  * The style modules reached from some entries, in the order a page would run them: each module's
  * imports in the order it writes them, and what a module imports before the module after it. A
@@ -60,11 +68,12 @@ export const walk = (
   root: string,
   entries: ReadonlyArray<string>,
   isStyle: (file: string) => boolean,
-): Effect.Effect<ReadonlyArray<string>, Refusal, Host> =>
+): Effect.Effect<Walked, Refusal, Host> =>
   Effect.gen(function* () {
     const { environment } = yield* Host;
     const found = new Set<string>();
     const seen = new Set<string>();
+    const unread: Array<readonly [module: string, why: string]> = [];
 
     // By file for an entry, by Vite's own address for what a module imports: a module another
     // plugin writes has an address and no file.
@@ -89,6 +98,10 @@ export const walk = (
 
             return { node: await environment.moduleGraph.getModuleByUrl(url) };
           } catch (cause) {
+            if (!isRefusal(cause)) {
+              unread.push([file ?? url, cause instanceof Error ? cause.message : String(cause)]);
+            }
+
             return { refusal: isRefusal(cause) ? cause : undefined };
           }
         });
@@ -108,5 +121,5 @@ export const walk = (
       }
     }
 
-    return [...found];
+    return { reached: [...found], unread };
   });

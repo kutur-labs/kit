@@ -505,6 +505,9 @@ const physical = ["width", "height", "top", "right", "bottom", "left"] as const;
  */
 export type Physical = (typeof physical)[number];
 
+type Unkeyed<N> =
+  `"${N & string}" is no key of a look: a property is named as a look names it, in camelCase (backgroundColor, inlineSize)`;
+
 /**
  * The properties a transition names: keys of a look, not text, and the physical names a part
  * writes inline.
@@ -512,11 +515,16 @@ export type Physical = (typeof physical)[number];
  * @since 0.1.0
  * @category constructors
  */
-export const props = (
-  first: Key | Physical,
-  ...rest: ReadonlyArray<Key | Physical>
+export const props = <const Ks extends readonly [string, ...ReadonlyArray<string>]>(
+  // Each name held to a key by itself: of a list of keys, one that is none was reported as "not
+  // assignable" to a union of every key a look has.
+  ...given: {
+    readonly [I in keyof Ks]: Ks[I] extends Key | Physical ? Ks[I] : Wrong<Unkeyed<Ks[I]>>;
+  }
 ): Value<"properties"> => {
-  const names = [first, ...rest];
+  // SAFETY: the parameter's type is the names, or the sentence for one that is no key; each is
+  // read again below.
+  const names = given as ReadonlyArray<string>;
 
   for (const name of names) {
     if (

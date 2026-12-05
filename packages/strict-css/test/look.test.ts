@@ -24,6 +24,8 @@ const lg = Cond.minWidth("64rem");
 
 const make = untyped(Look.make);
 
+const sides = Part.facts({ states: { side: ["top", "bottom"] } });
+
 describe("a field", () => {
   it("is one class, with its value where no branch holds and a rule a branch", () => {
     const ring = Look.make({ outlineWidth: { rest: "2px", [focused]: "3px" } });
@@ -139,6 +141,28 @@ describe("a field", () => {
     expect(thrown(() => make(fields))).toBe(refusal);
   });
 
+  // Each way a branch holds for no element is said in its own words: with one check off, the
+  // next one would still refuse the branch, and say something else of it.
+  it.each([
+    [
+      "a condition with its negation",
+      { color: { rest: "#000", [focused]: { [Cond.not(focused)]: "#111" } } },
+      'Look.make: color never draws: the branch ":focus-visible&!:focus-visible" holds for no element: it has ":focus-visible" and its negation.',
+    ],
+    [
+      "two values of one state",
+      { color: { rest: "#000", [sides.states.side.top]: { [sides.states.side.bottom]: "#111" } } },
+      'Look.make: color never draws: the branch "[data-side=top]&[data-side=bottom]" holds for no element: it has two values of one state, or is at least one width and under a narrower one.',
+    ],
+    [
+      "at least one width and under a narrower one",
+      { color: { rest: "#000", [md]: { [Cond.not(sm)]: "#111" } } },
+      'Look.make: color never draws: the branch "@min-width:48rem&!@min-width:40rem" holds for no element: it has two values of one state, or is at least one width and under a narrower one.',
+    ],
+  ])("says of %s why the branch never draws", (_, fields, sentence) => {
+    expect(said(() => make(fields))).toBe(sentence);
+  });
+
   it("refuses a seventh level of branches and takes six", () => {
     const nest = (conds: ReadonlyArray<string>): object | string =>
       conds.reduceRight<object | string>((inside, cond) => ({ [cond]: inside }), "#000");
@@ -227,6 +251,21 @@ describe("a look that reads a fact of a part", () => {
   });
 });
 
+describe("a pseudo-element", () => {
+  it("is drawn for the selection and a list's marker, each under its own class", () => {
+    const look = Look.make({
+      "::selection": { color: "#ffffff" },
+      "::marker": { color: "#0068d6" },
+    });
+
+    const [marker = "", selection = ""] = classOf(look).split(" ");
+
+    expect(Sheet.css(look)).toBe(
+      `@layer sc{.${marker}::marker{color:#0068d6}.${selection}::selection{color:#fff}}`,
+    );
+  });
+});
+
 describe("Token.theme", () => {
   const tone = Token.vars("lookTestTone", { base: "#000", on: "#fff" });
 
@@ -251,6 +290,26 @@ describe("Token.theme", () => {
     expect(thrown(() => theme(tone, { base: Css.mix(tone.base, 50, "#fff") }))).toBe(
       "SelfReference lookTestTone.base",
     );
+  });
+
+  it("refuses a theme that sets no token, and a pseudo-element with no field", () => {
+    expect(said(() => untyped(Token.theme)(tone, {}))).toBe(
+      "Token.theme(lookTestTone): an object with the keys  is not taken. A theme sets a token: it takes an object of at least one token and its value.",
+    );
+    expect(said(() => untyped(Look.make)({ "::before": {} }))).toBe(
+      "Look.make: ::before: no field is not taken. A pseudo-element has a field: give it one, or leave it out.",
+    );
+  });
+
+  // `--a: var(--b); --b: var(--a)` on one element leaves both with no value.
+  it("refuses tokens of one theme that read each other, and says the way", () => {
+    const theme = untyped(Token.theme);
+
+    expect(said(() => theme(tone, { base: tone.on, on: Css.mix(tone.base, 50, "#fff") }))).toBe(
+      "A theme sets lookTestTone.base to a value that reads lookTestTone.on, which reads lookTestTone.base. A custom property that reads itself has no value.",
+    );
+    // One token read by another is no cycle.
+    expect(thrown(() => theme(tone, { base: tone.on }))).toBe("nothing");
   });
 });
 
@@ -287,9 +346,28 @@ describe("Look.keyframes", () => {
     ).toEqual(
       ["150%", "100.5%", "101%", "-1%", "050%"].map(
         (stop) =>
-          `Look.keyframes: "${stop}" is not taken. A stop is "from", "to" or a percentage from 0% to 100%, with an object of keys and their values.`,
+          `Look.keyframes: "${stop}" is not taken. A stop is "from", "to" or a percentage from 0% to 100%, with an object of at least one key and its value.`,
       ),
     );
+  });
+
+  // `from` is 0% and `to` is 100%: both would be in the rule, and their order would decide.
+  it("refuses one stop written twice, a stop that sets nothing and keyframes with no stop", () => {
+    const frames = untyped(Look.keyframes);
+
+    expect(
+      [
+        { from: { opacity: 0 }, "0%": { opacity: 1 } },
+        { to: { opacity: 0 }, "100%": { opacity: 1 } },
+        {},
+        { from: {} },
+      ].map((given) => said(() => frames(given))),
+    ).toEqual([
+      'Look.keyframes: a frame for "from" and one for "0%" is not taken. They are one stop: write one.',
+      'Look.keyframes: a frame for "to" and one for "100%" is not taken. They are one stop: write one.',
+      'Look.keyframes: keyframes with no stop is not taken. Keyframes have a stop: "from", "to" or a percentage from 0% to 100%.',
+      'Look.keyframes: "from" is not taken. A stop is "from", "to" or a percentage from 0% to 100%, with an object of at least one key and its value.',
+    ]);
   });
 });
 

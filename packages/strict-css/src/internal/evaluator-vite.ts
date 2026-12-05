@@ -5,7 +5,6 @@
 // The app's config is loaded a second time for it. This plugin finds itself in that server by the
 // plugin named below, and does nothing there: style modules run as the modules they are.
 
-import type { Refusal } from "./errors.ts";
 import type { InlineConfig, ResolvedConfig, RunnableDevEnvironment } from "vite";
 
 import { readFile } from "node:fs/promises";
@@ -22,15 +21,32 @@ import {
   isRunnableDevEnvironment,
   loadConfigFromFile,
   mergeConfig,
+  parseSync,
   type Plugin,
   type PluginOption,
 } from "vite";
 
 import { Evaluator, placeOf, thrown, type Library, type Place } from "./compiler.ts";
-import { isHolder } from "./serialize.ts";
+import { NotKept, type Refusal } from "./errors.ts";
+import { exportsOf, isHolder } from "./serialize.ts";
 
 /** The plugin that marks the server style modules run in. */
 export const innerName = "strict-css:runner";
+
+// Whether a module's own text exports the name `then`. Vite's runner awaits a module where
+// another imports it, and a promise resolved with a module that exports `then` calls it: the
+// importer would be given what the function gave, or wait for ever. Read from the text, since
+// running the module is what goes wrong.
+const exportsThen = (file: string, code: string): boolean => {
+  if (!/\bexport\b[\s\S]*\bthen\b/.test(code)) return false;
+
+  // Vite has made JavaScript of the module; where another plugin left TypeScript, it parses too.
+  const { module } = parseSync(file, code, { lang: file.endsWith("x") ? "tsx" : "ts" });
+
+  return module.staticExports.some((each) =>
+    each.entries.some((entry) => entry.exportName.name === "then"),
+  );
+};
 
 /** The server's environment that runs modules. */
 export class Host extends Context.Service<
@@ -132,6 +148,15 @@ const started = (
               // before a style module fails on what the package no longer exports.
               async transform(code, id) {
                 if (id.includes("/node_modules/") || id.includes("\0")) return undefined;
+
+                if (exportsThen(id.replace(/[?#].*$/, ""), code)) {
+                  throw new NotKept({
+                    module: id.replace(/[?#].*$/, ""),
+                    exported: "then",
+                    issue:
+                      "a module that exports then is a promise to whatever imports it whole, which calls it in place of taking the module",
+                  });
+                }
 
                 const named = code.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"'./\0][^"']*)["']/g);
 
@@ -266,9 +291,11 @@ export const layer = (
         run: (id: string) =>
           Effect.tryPromise({
             try: async () => {
+              // A module that exports `then` does not get here: the server refuses it where
+              // it transforms it.
               const exported: unknown = await environment.runner.import(id);
 
-              return isHolder(exported) ? { ...exported } : {};
+              return isHolder(exported) ? exportsOf(id, exported) : {};
             },
             catch: (cause) => new Raised({ cause }),
           }).pipe(

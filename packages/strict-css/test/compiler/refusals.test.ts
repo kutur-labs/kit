@@ -4,7 +4,9 @@
 import { readFile, writeFile } from "node:fs/promises";
 
 import { afterAll, describe, expect, it } from "@effect/vitest";
+import { build } from "vite";
 
+import { strictCss } from "../../src/Vite.ts";
 import { cleared, copied, page, refused, sheet } from "./app.ts";
 
 afterAll(cleared);
@@ -58,6 +60,52 @@ describe("a style module", () => {
     const { message } = await refused(() => page(root));
 
     expect(message).toMatch(/^SC004 Clash: Two contents are named the token ink\.fg: /);
+  });
+});
+
+// Vite's runner awaits a module where another imports it, and a promise resolved with a module
+// that exports `then` calls it. The build took what the function gave for the module's exports
+// and wrote an empty stylesheet, or waited for ever where the function never answered.
+describe("a module that exports then", () => {
+  it.each([
+    {
+      what: "a function that resolves with other exports",
+      exported: 'export function then(resolve) { resolve({ card: "hijacked" }); }',
+    },
+    { what: "a function that never resolves", exported: "export function then() {}" },
+    {
+      what: "another name handed on as then",
+      exported: "const later = () => {};\nexport { later as then };",
+    },
+    { what: "a name bound by a pattern", exported: "export const { a: [then] } = { a: [1] };" },
+  ])("is refused before it runs: $what", async ({ exported }) => {
+    const root = await copied("then", {
+      "page.css.ts": `${look}\nexport const card = Look.make({ display: "block" });\n${exported}\n`,
+    });
+
+    expect(await refused(() => page(root))).toMatchObject({
+      message: `SC111 NotKept: ${root}/page.css.ts: the export then is not kept: a module that exports then is a promise to whatever imports it whole, which calls it in place of taking the module. A compiled style module holds each export as a literal.`,
+    });
+  });
+
+  it("is refused where a style module imports it, though it is no style module", async () => {
+    const root = await copied("then-helper", {
+      "helper.ts": `export const pad = "4px";\nexport const then = (resolve: (given: object) => void) => resolve({ pad: "99px" });\n`,
+      "page.css.ts": `${look}import { pad } from "./helper.ts";\n\nexport const card = Look.make({ paddingInline: pad as "4px" });\n`,
+    });
+
+    const { message } = await refused(() => page(root));
+
+    expect(message).toContain(`SC111 NotKept: ${root}/helper.ts: the export then is not kept`);
+  });
+
+  it("is not met in a module that says then and exports no such name", async () => {
+    const root = await copied("then-word", {
+      "extra.css.ts": `${look}\nconst then = "and then";\nexport const said = then;\nexport const lit = Look.make({ cursor: "grab" });\n`,
+      "main.ts": `import { lit } from "./extra.css.ts";\nimport "./view.ts";\n\ndocument.body.className = String(lit);\n`,
+    });
+
+    expect(sheet(await page(root))[1]).toContain("{cursor:grab}");
   });
 });
 
@@ -246,6 +294,47 @@ describe("an ordinary module", () => {
     });
   });
 
+  // Vite writes these as imports of the files they match after a plugin's `transform` has run:
+  // a build reads each module's imports again once they are written.
+  it.each([
+    {
+      how: "takes style modules with import() by a computed name",
+      main: 'const name = "page";\nconst looks = await import(`./${name}.css.ts`);\n\ndocument.body.className = String(looks.card);\n',
+      says: (root: string) =>
+        `SC103 BuildOnlyImport: ${root}/main.ts takes ${root}/page.css.ts whole, with import(). Its export toggle is a contract, which exists while styles are built, and what reads it from there is not checked. Import by name what a view draws.`,
+    },
+    {
+      how: "takes style modules with import.meta.glob",
+      main: 'const looks = import.meta.glob("./pag*.css.ts");\n\ndocument.body.className = String(Object.keys(looks));\n',
+      says: (root: string) =>
+        `SC103 BuildOnlyImport: ${root}/main.ts takes ${root}/page.css.ts whole, with import(). Its export toggle is a contract, which exists while styles are built, and what reads it from there is not checked. Import by name what a view draws.`,
+    },
+    {
+      how: "takes style modules with an eager import.meta.glob",
+      main: 'const looks = import.meta.glob("./pag*.css.ts", { eager: true });\n\ndocument.body.className = String(Object.keys(looks));\n',
+      says: (root: string) =>
+        `SC103 BuildOnlyImport: ${root}/main.ts imports ${root}/page.css.ts as a namespace. A compiled style module holds its recipes, looks, overrides and data alone, so import them by name.`,
+    },
+  ])("that $how is refused", async ({ main, says }) => {
+    const root = await copied("whole-computed", { "main.ts": main });
+    // The name is no text of the importer's, so the refusal has the file and no line.
+    const { message } = await refused(() => page(root));
+
+    expect(message).toBe(says(root));
+  });
+
+  it("that takes with import.meta.glob style modules that keep every export is built", async () => {
+    const root = await copied("whole-computed-kept", {
+      "plain.css.ts": `${look}\nexport const lifted = Look.make({ zIndex: 7 });\n`,
+      "main.ts":
+        'const looks = import.meta.glob("./pla*.css.ts");\n\ndocument.body.className = String(Object.keys(looks));\n',
+    });
+
+    const [, css] = sheet(await page(root, { names: "hash", always: ["plain.css.ts"] }));
+
+    expect(css).toContain("{z-index:7}");
+  });
+
   it("that hands on what a compiled module keeps, or takes such a module whole, is built", async () => {
     const root = await copied("whole-kept", {
       "plain.css.ts": `${look}\nexport const lifted = Look.make({ zIndex: 7 });\nexport const columns = 3;\n`,
@@ -414,9 +503,24 @@ describe("a build", () => {
     const listed = await page(root, { always: ["loud.css.ts"] }, { plugins: [late] });
 
     expect(message).toBe(
-      `SC105 NotScanned: ${root}/loud.css.ts was not reached from an entry before classes were named: the module that imports it is one the scan could not read, or is written by another plugin. Add it to the plugin's always option.`,
+      `SC105 NotScanned: ${root}/loud.css.ts was not reached from an entry before classes were named: the module that imports it is one the scan could not read, or is written by another plugin. The scan could not read virtual:late: Failed to load url virtual:late (resolved id: virtual:late) in ${root}/main.ts. Does the file exist? Add it to the plugin's always option.`,
     );
     expect(sheet(listed)[1]).toBe("@layer sc{.a0{opacity:1}}");
+  });
+
+  // Vite's own scan of imports does not read a default beside a name that is a string: the
+  // module is one the walk cannot follow, and the refusal says which and what Vite said of it.
+  it("says which module the walk could not read, and why", async () => {
+    const root = await copied("unread", {
+      "loud.css.ts": `${look}\nconst loud = Look.make({ opacity: 1 });\n\nexport default Look.make({ opacity: 0.5 });\nexport { loud as "loud-look" };\n`,
+      "main.ts": `import quiet, { "loud-look" as loud } from "./loud.css.ts";\n\ndocument.body.className = String(loud) + String(quiet);\n`,
+    });
+
+    const { message } = await refused(() => page(root));
+
+    expect(message).toBe(
+      `SC105 NotScanned: ${root}/loud.css.ts was not reached from an entry before classes were named: the module that imports it is one the scan could not read, or is written by another plugin. The scan could not read ${root}/main.ts: Failed to parse source for import analysis because the content contains invalid JS syntax. If you are using JSX, make sure to name the file with the .jsx or .tsx extension. Add it to the plugin's always option.`,
+    );
   });
 
   it("refuses a short class that another stylesheet of the build has, until it is avoided", async () => {
@@ -580,5 +684,44 @@ describe("an export", () => {
     const script = [...built].find(([name]) => /^assets\/index-[\w-]+\.js$/.test(name))?.[1] ?? "";
 
     expect(script).toMatch(/two: \["cu\d\w{5}"\]/);
+  });
+});
+
+// A bundle made with `build.lib` is read outside its build. With short names an app that
+// imported it gave its own looks the same names and drew the library's elements with its rules.
+describe("a build of a library, with build.lib", () => {
+  const bundled = (root: string, options: Parameters<typeof strictCss>[0]) =>
+    build({
+      configFile: false,
+      root,
+      logLevel: "silent",
+      plugins: [strictCss(options)],
+      build: {
+        write: false,
+        minify: false,
+        lib: { entry: "view.ts", formats: ["es"] },
+        rolldownOptions: { external: [/^effect/, /^@kutur-kit\//] },
+      },
+    });
+
+  it("is refused with short names, which mean nothing outside the build", async () => {
+    const root = await copied("lib-short");
+
+    await expect(bundled(root, {})).rejects.toThrow(
+      'strict-css: build.lib makes a bundle that is read outside this build, and a short class name means nothing there. Set names: "hash" for a bundle a page links with its stylesheet. A library of style modules for an app that has this plugin is not made by the plugin: build it as it is written, then run `strict-css build dist`.',
+    );
+  });
+
+  it("is built with hashed names, which are a function of each rule", async () => {
+    const root = await copied("lib-hash");
+    const result = await bundled(root, { names: "hash" });
+    const files = [result].flat().flatMap((each) => ("output" in each ? each.output : []));
+    const css = files.find((file) => file.fileName.endsWith(".css"));
+
+    const text = css?.type === "asset" ? String(css.source) : "";
+
+    // A hashed class is its key, a digit and five more characters; a short one is `a0`.
+    expect(text).toMatch(/\.[a-z]{2,3}\d[\da-z]{5}\{/);
+    expect(text).not.toMatch(/\.[a-z]\d+\{/);
   });
 });

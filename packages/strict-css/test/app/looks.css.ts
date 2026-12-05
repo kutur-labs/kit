@@ -19,24 +19,26 @@ import {
   corners,
   device,
   font,
+  ground,
   layers,
   palette,
   radius,
-  scale,
   shadow,
   size,
   space,
   time,
   tone,
-  type,
 } from "./tokens.css.ts";
 
 const placed = Facts.popup.vars;
 
 // --- Contracts ---------------------------------------------------------------------------------
 
-/** The token groups an app themes: a caller's override may set them on any element. */
-export const themes = [palette, corners, scale, type, tone, box] as const;
+/**
+ * The token groups a theme sets: a caller's override on an element, and a theme of an element
+ * around it. A contract lists them, so a key it refuses a caller may still read them.
+ */
+export const themes = [palette, corners, tone, box, ground] as const;
 
 /** An element nothing writes on: a caller may set every property. */
 export const free = Part.make(Part.noFacts, { tokens: themes });
@@ -201,7 +203,7 @@ export const held = {
 
 export const surface = {
   raised: Look.mergeAll(
-    Token.theme(layers, { surface: color.raised }),
+    Token.theme(ground, { fill: color.raised }),
     corner(radius.popup, radius.popupSmooth),
     forcedEdge,
     Look.make({

@@ -14,12 +14,14 @@ import type { Contract } from "./part.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { writtenBy } from "./dynamic.ts";
-import { Ambiguous, InvalidValue, shown, TooManyRows } from "./errors.ts";
+import { given, givenIn, writtenBy } from "./dynamic.ts";
+import { Ambiguous, Exposed, InvalidValue, shown, TooManyRows } from "./errors.ts";
 import { classesOf, heldBy } from "./look.ts";
-import { expression, statesOf } from "./part.ts";
+import { groupKey } from "./names.ts";
+import { expression, leaves, statesOf } from "./part.ts";
 import { shared } from "./realm.ts";
-import { listDynamic } from "./registry.ts";
+import { listDynamic, store } from "./registry.ts";
+import { Ref, type Tree } from "./value.ts";
 
 /** The keys the three kinds of variant hold their data under. */
 export const FlagTypeId = "~strict-css/Recipe/Flag";
@@ -127,6 +129,15 @@ const casesOf = (where: string, cases: Cases | undefined): ReadonlyMap<string, H
     });
   }
 
+  // A prop left out is read as the row "undefined": a case of that name would be drawn for it.
+  if (Object.hasOwn(cases, "undefined")) {
+    throw new InvalidValue({
+      where,
+      value: '"undefined"',
+      takes: "A case has another name: this one is the row of a prop left out.",
+    });
+  }
+
   return new Map(
     Object.entries(cases).map(([name, look]) => [name, heldBy(`${where}.${name}`, look)]),
   );
@@ -134,6 +145,16 @@ const casesOf = (where: string, cases: Cases | undefined): ReadonlyMap<string, H
 
 const variantOf = (name: string, axis: Axis): Variant => {
   const where = `Recipe.make: variants.${name}`;
+
+  // A view's props are a plain object, and a prop left out is read off it by name: a variant
+  // named `toString` would find the prototype's member in place of its default.
+  if (name in Object.prototype) {
+    throw new InvalidValue({
+      where,
+      value: shown(name),
+      takes: "A variant has another name: this one is a member of every object.",
+    });
+  }
 
   if (isFlagged(axis)) {
     return {
@@ -269,6 +290,14 @@ const compoundOf = (name: string, rule: Compound, variants: ReadonlyMap<string, 
     );
   }
 
+  // With no `when` the table is the variant's own cases, written a second time.
+  if (when.length === 0) {
+    refuse(
+      `by: ${by} with no when`,
+      "A compound names more than one variant: give when, or write these looks as the variant's cases.",
+    );
+  }
+
   const looks = casesOf(where, rule.looks);
   const names = [...variant.looks.keys()];
 
@@ -296,18 +325,37 @@ const combinations = (variants: ReadonlyArray<Variant>): number =>
   variants.reduce((rows, variant) => rows * variant.values.length, 1);
 
 // A look a part can take: it sets nothing the part writes inline and reads no fact it lacks.
-const fits = (where: string, held: Held, contract: Contract): void => {
+// A dynamic property is read as a fact, and `listed` are those the recipe gives.
+const fits = (
+  where: string,
+  held: Held,
+  contract: Contract,
+  listed: ReadonlyArray<string>,
+): void => {
   const inline = [...held.slots.values()]
     .flatMap((slot) => slot.holds)
     .filter((key) => contract.facts.writes.includes(key));
 
-  const lacking = held.reads.filter((fact) => !contract.facts.facts.includes(fact));
+  const lacking = held.reads.filter(
+    (fact) => !contract.facts.facts.includes(fact) && !listed.includes(fact),
+  );
+
+  const unlisted = givenIn(lacking);
 
   if (inline.length > 0) {
     throw new InvalidValue({
       where,
       value: `a look that sets ${[...new Set(inline)].join(", ")}`,
       takes: "effect/ui/kit writes these inline on this part, so no class can set them.",
+    });
+  }
+
+  if (unlisted.length > 0) {
+    throw new InvalidValue({
+      where,
+      value: `a look that reads the dynamic ${unlisted.join(", ")}`,
+      takes:
+        "A dynamic property is given by the recipe that lists it under `dynamic`: list it there.",
     });
   }
 
@@ -319,6 +367,127 @@ const fits = (where: string, held: Held, contract: Contract): void => {
     });
   }
 };
+
+type Reached = readonly [token: string, through: ReadonlyArray<string>];
+
+// The trees a reference is read with, each with the tokens on the way to it: the declarations
+// of keyframes, and a token's default where that is a fallback at the place the token is read.
+const readWith = (
+  piece: Ref,
+  through: ReadonlyArray<string>,
+): ReadonlyArray<readonly [tree: Tree, through: ReadonlyArray<string>]> => {
+  if (Ref.$is("Frames")(piece)) {
+    return (store().keyframes.get(piece.id)?.stops ?? []).flatMap((stop) =>
+      stop.declarations.map((declaration) => [declaration.value, through] as const),
+    );
+  }
+
+  const variable = Ref.$is("Var")(piece) ? store().variables.get(piece.id) : undefined;
+
+  return variable === undefined || variable.rooted
+    ? []
+    : [[variable.steps[0]?.value ?? [], [...through, variable.id]]];
+};
+
+// Whether a reference is a token an element around this one can set: one of a group made by
+// `Token.vars` that the contract does not list. A group made by `Token.consts` takes no theme.
+const isOpen = (piece: Ref, contract: Contract): boolean => {
+  const variable = Ref.$is("Var")(piece) ? store().variables.get(piece.id) : undefined;
+  const [group = ""] = variable?.id.split(".") ?? [];
+
+  return (
+    variable?.local === false &&
+    variable.fixed !== true &&
+    !contract.groups.includes(groupKey(group))
+  );
+};
+
+// What the recipe's own looks set each token to, by the token: a theme in its base, a case or a
+// compound. A key that reads the token reads those values on this element.
+type Themed = ReadonlyMap<string, ReadonlyArray<Tree>>;
+
+const themedBy = (looks: ReadonlyArray<Held>): Themed => {
+  const themed = new Map<string, Array<Tree>>();
+
+  for (const held of looks) {
+    for (const slot of held.slots.values()) {
+      if (!slot.id.startsWith("--")) continue;
+
+      const values = themed.get(slot.id.slice(2)) ?? [];
+
+      values.push(...slot.field.branches.map((branch) => branch.value));
+      themed.set(slot.id.slice(2), values);
+    }
+  }
+
+  return themed;
+};
+
+// What a token is read with on this element besides `readWith`: what the recipe itself sets it
+// to. `Token.theme(listed, { c: unlisted.edge })` in the base is the value of `listed.c` here,
+// whether the contract lists the group or it is the element's own, and an element around can
+// set `unlisted.edge`.
+const setHere = (
+  piece: Ref,
+  through: ReadonlyArray<string>,
+  themed: Themed,
+): ReadonlyArray<readonly [tree: Tree, through: ReadonlyArray<string>]> =>
+  Ref.$is("Var")(piece)
+    ? (themed.get(piece.id) ?? []).map((value) => [value, [...through, piece.id]] as const)
+    : [];
+
+// The first such token a value reads, with the tokens read on the way to it.
+const reached = (
+  tree: Tree,
+  contract: Contract,
+  themed: Themed,
+  through: ReadonlyArray<string> = [],
+): Reached | undefined => {
+  for (const piece of tree) {
+    // A token met on the way to itself has been read.
+    if (Predicate.isString(piece) || (Ref.$is("Var")(piece) && through.includes(piece.id))) {
+      continue;
+    }
+
+    if (isOpen(piece, contract)) return [Ref.$is("Var")(piece) ? piece.id : "", through];
+
+    for (const [inner, way] of [...readWith(piece, through), ...setHere(piece, through, themed)]) {
+      const found = reached(inner, contract, themed, way);
+
+      if (found !== undefined) return found;
+    }
+  }
+
+  return undefined;
+};
+
+interface Found {
+  readonly where: string;
+  readonly token: string;
+  readonly through: ReadonlyArray<string>;
+}
+
+// A key the contract refuses a caller is one no element around the part changes either. A
+// theme is an assignment that is inherited, so a refused key reads a token of an inherited
+// group only where the contract lists the group: what an override may theme, a theme set
+// around the element may too.
+const exposedIn = (
+  where: string,
+  held: Held,
+  contract: Contract,
+  themed: Themed,
+): ReadonlyArray<Found> =>
+  [...held.slots.values()].flatMap((slot) => {
+    if (leaves(contract, slot)) return [];
+
+    return slot.field.branches.flatMap((branch): ReadonlyArray<Found> => {
+      const found = reached(branch.value, contract, themed);
+
+      return found === undefined
+        ? []
+        : [{ where: `${where}: ${slot.id}`, token: found[0], through: found[1] }];
+    });
+  });
 
 const joined = (classes: ReadonlyArray<string>): string =>
   classes.map((name) => ` ${name}`).join("");
@@ -440,13 +609,29 @@ const rowsOf = (rules: ReadonlyArray<Rule>, table: Table, index: number, chosen:
   return rows;
 };
 
+// The dynamic properties of a recipe, by prop, and the facts its looks may read them as.
 const dynamicsOf = (
   dynamic: Definition["dynamic"],
   variants: ReadonlyMap<string, Variant>,
-): Compiled[4] => {
-  const entries = Object.entries(dynamic ?? {}).map(([prop, given]) => {
+): readonly [compiled: Compiled[4], listed: ReadonlyArray<string>] => {
+  const props = new Map<string, string>();
+
+  const entries = Object.entries(dynamic ?? {}).map(([prop, written]) => {
     const where = `Recipe.make: dynamic.${prop}`;
-    const [name, custom, unit] = writtenBy(where, given);
+    const [name, custom, unit] = writtenBy(where, written);
+    const twin = props.get(name);
+
+    // Two props of one property would write it twice to one inline style, and the second wins
+    // by its position in the record.
+    if (twin !== undefined) {
+      throw new InvalidValue({
+        where,
+        value: shown(prop),
+        takes: `It gives the dynamic property ${name}, which ${JSON.stringify(twin)} gives: one prop a dynamic property.`,
+      });
+    }
+
+    props.set(name, prop);
 
     if (variants.has(prop)) {
       throw new InvalidValue({
@@ -461,7 +646,10 @@ const dynamicsOf = (
     return [prop, [custom, unit]] as const;
   });
 
-  return entries.length === 0 ? undefined : Object.fromEntries(entries);
+  return [
+    entries.length === 0 ? undefined : Object.fromEntries(entries),
+    [...props.keys()].map((name) => given(name)),
+  ];
 };
 
 // The tables of the variants, each held to the most rows a table and a recipe take.
@@ -541,8 +729,27 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
     ),
   ];
 
-  for (const rule of rules) {
-    for (const held of rule.all) fits(`Recipe.make: ${rule.name}`, held, contract);
+  const [dynamic, listed] = dynamicsOf(definition.dynamic, variants);
+
+  const themed = themedBy(rules.flatMap((rule) => rule.all));
+
+  const exposed = rules.flatMap((rule) =>
+    rule.all.flatMap((held) => {
+      fits(`Recipe.make: ${rule.name}`, held, contract, listed);
+
+      return exposedIn(`Recipe.make: ${rule.name}`, held, contract, themed);
+    }),
+  );
+
+  const [first] = exposed;
+
+  // One refusal names every group the recipe's refused keys read: a build that named one a run
+  // was a build a group.
+  if (first !== undefined) {
+    throw new Exposed({
+      ...first,
+      groups: [...new Set(exposed.map((found) => found.token.split(".")[0] ?? ""))],
+    });
   }
 
   const tables = tablesOf(rules, variants);
@@ -556,7 +763,7 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
       ),
     ),
     compiledOf(rules, tables),
-    dynamicsOf(definition.dynamic, variants),
+    dynamic,
     statesOf(contract.facts),
   ];
 };

@@ -104,7 +104,8 @@ describe("short names", () => {
               Object.fromEntries(
                 Array.from({ length: 20 }, (_, index) => [
                   `look${index}`,
-                  Look.make({ mark: Cond.mark(`shortMark${index}`) }),
+                  // A name made in a loop is no literal, which the types refuse.
+                  Look.make({ mark: untyped(Cond.mark)(`shortMark${index}`) }),
                 ]),
               ),
           }),
@@ -161,7 +162,7 @@ const decisions = (held: Contracts) =>
         `${recipe} ${name}`,
         thrown(() => {
           // An override made for another contract is what the types refuse and a cast gives.
-          built(untyped(Style.on)(h.div, held[recipe], { override }));
+          built(untyped(Style.on)(h, "div", held[recipe], { override }));
         }).replace(/ \{.*$/, ""),
       ]),
     ),
@@ -315,7 +316,7 @@ describe("a contract under short names", () => {
 
       const drawn = (props: Readonly<Record<string, string | boolean | undefined>>) =>
         thrown(() => {
-          built(untyped(Style.on)(h.div, exported.chip, { props }));
+          built(untyped(Style.on)(h, "div", exported.chip, { props }));
         });
 
       expect(drawn({ tone: "loud", quiet: true })).toBe("nothing");
@@ -371,7 +372,7 @@ describe("a contract under short names", () => {
 
       expect(
         thrown(() => {
-          built(h.div.pipe(Style.on(held.allow, { override: both })));
+          built(Style.on(h, "div", held.allow, { override: both }));
         }),
       ).toMatch(/^StyleError Denied \{"override":"O[a-z]\d O[a-z]\d O[a-z]\d"\}$/);
     }).pipe(Effect.provide(table({ contracts }))),

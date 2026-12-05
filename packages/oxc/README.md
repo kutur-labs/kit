@@ -1,6 +1,6 @@
 # @kutur-kit/oxc
 
-Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/effect-ui-stylex` rules.
+Oxlint and Oxfmt presets for TypeScript, with optional Effect, `@kutur-kit/effect-ui-stylex` and `@kutur-kit/strict-css` rules.
 
 | Export              | Required tools                      |
 | ------------------- | ----------------------------------- |
@@ -10,6 +10,7 @@ Oxlint and Oxfmt presets for TypeScript, with optional Effect and `@kutur-kit/ef
 | `/anti-slop`        | `oxlint`                            |
 | `/app`              | `oxlint`                            |
 | `/effect-ui-stylex` | `oxlint`, `@stylexjs/eslint-plugin` |
+| `/strict-css`       | `oxlint`                            |
 
 Type-aware rules run on [tsrs](https://github.com/oxc-project/tsrs).
 
@@ -59,6 +60,28 @@ export default defineConfig({
 A library whose generic API needs an assertion keeps `/base`, with `/anti-slop` to ask each one for a comment that says why it is safe.
 
 `/base` reports a `switch` over a union that misses a member, and a `default` on one that names them all: the `default` would hide a member added later.
+
+### @kutur-kit/strict-css
+
+`/strict-css` checks two things the types of `@kutur-kit/strict-css` cannot see in what a constructor of the package is given, such as `Look.make`, `Look.keyframes`, `Token.vars`, `Recipe.make` and `Part.make`:
+
+| Rule                           | Reports                                                                                                                                                                                                                 |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kit/strict-css-no-spread`     | A spread in an object a constructor is given, at any depth. Of a key that is also in the spread the later one is drawn: TypeScript reports the key written before a spread and not the one written after it.            |
+| `kit/strict-css-condition-key` | A branch keyed by a condition's text, as `":hover"` or `"@min-width:48rem"`, in place of the value `Cond` makes. The package takes the text, and checks a mark or an `@supports` value only when the style module runs. |
+
+```ts
+import effect from "@kutur-kit/oxc/effect";
+import strictCss from "@kutur-kit/oxc/strict-css";
+import { defineConfig } from "oxlint";
+
+export default defineConfig({
+  extends: [effect, strictCss],
+  options: { typeAware: true, maxWarnings: 0 },
+});
+```
+
+The rules recognise a constructor by its import from `@kutur-kit/strict-css`, as a namespace or by name, and read each file on its own. They do not read a record built in a variable and given to a constructor by name, or what another function is given.
 
 ### @kutur-kit/effect-ui-stylex
 

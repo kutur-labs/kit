@@ -10,6 +10,16 @@ import { InvalidValue, shown } from "./errors.ts";
 /** The key `Token.dynamic` holds them under. */
 export const setKey = "~strict-css/Token/set";
 
+/**
+ * The fact a dynamic property is read as: a look that reads one is drawn where the property is
+ * given, which is a recipe that lists it under `dynamic`.
+ */
+export const given = (name: string): string => `~dynamic:${name}`;
+
+/** The names of the dynamic properties among the facts a look reads. */
+export const givenIn = (facts: ReadonlyArray<string>): ReadonlyArray<string> =>
+  facts.flatMap((fact) => (fact.startsWith(given("")) ? [fact.slice(given("").length)] : []));
+
 /** A dynamic property's name, custom property and unit. */
 export type Set = readonly [name: string, custom: string, unit: string];
 

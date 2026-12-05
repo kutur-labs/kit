@@ -245,3 +245,26 @@ holds<
     Recipe.Drawn<typeof button, {}>
   >
 >();
+
+// A prop given as one of several cases is one of several rows: `Recipe.Drawn` reads one case a
+// prop, and said `{ active: boolean }` draws what `active: false` does.
+type Refused<Prop extends string> = {
+  readonly "strict-css": `"${Prop}" is one of several cases: Recipe.Drawn reads one case a prop`;
+};
+
+holds<Equal<Recipe.Drawn<typeof button, { active: boolean }>, Refused<"active">>>();
+
+holds<Equal<Recipe.Drawn<typeof button, { active: true | undefined }>, Refused<"active">>>();
+
+holds<Equal<Recipe.Drawn<typeof button, { variant: "solid" | "ghost" }>, Refused<"variant">>>();
+
+holds<Equal<Recipe.Drawn<typeof button, { size: "sm" | undefined }>, Refused<"size">>>();
+
+// What the props of a recipe are typed as is every case of every variant.
+holds<
+  Recipe.Drawn<typeof button, Recipe.Props<typeof button>> extends {
+    readonly "strict-css": string;
+  }
+    ? true
+    : false
+>();

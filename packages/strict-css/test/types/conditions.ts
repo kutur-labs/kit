@@ -157,4 +157,50 @@ Look.make({ gap: { rest: 0, [cardMd]: "1rem", [md]: "2rem" } });
 
 holds<Equal<Cond.Page<typeof cardMd>, false>>();
 
+// --- Position: what TypeScript itself refuses of a record, and the one thing it does not -------
+
+const again = Cond.hover;
+
+const fields = { color: "#000", opacity: 1 } as const;
+
+Look.make({
+  // @ts-expect-error -- P1 one condition as two keys of one branch: TypeScript reports the second (TS1117)
+  color: { rest: "#000", [Cond.hover]: "#111", [Cond.hover]: "#222" },
+});
+
+Look.make({
+  // @ts-expect-error -- P2 and under another name: a computed key is known by its literal type
+  color: { rest: "#000", [Cond.hover]: "#111", [again]: "#222" },
+});
+
+Look.make({
+  // @ts-expect-error -- P3 a key written before a spread that sets it too (TS2783)
+  color: "#111",
+  ...fields,
+});
+
+// P4 A key written after a spread that sets it too is no error of TypeScript's, and the later
+// one is drawn. `kit/strict-css-no-spread` of @kutur-kit/oxc reports the spread.
+export const later = Look.make({ ...fields, color: "#111" });
+
 export { color, ringed };
+
+// A focus ring says more than the focus, and the focus more than the focus within: the three
+// are branches of one property with no nesting, and the one that says most is drawn.
+export const focusLadder = Look.make({
+  outlineStyle: {
+    rest: "none",
+    [Cond.focusWithin]: "dotted",
+    [Cond.focus]: "dashed",
+    [Cond.focusVisible]: "solid",
+  },
+});
+
+// The two halves of a list never hold together, and a ring is never drawn without the focus.
+export const halves = Look.make({
+  backgroundColor: { [Cond.odd]: "#000", [Cond.even]: "#111" },
+  color: { [Cond.focusVisible]: "#000", [Cond.not(Cond.focus)]: "#111" },
+  display: { rest: "block", [Cond.print]: "none" },
+  borderColor: { rest: "#000", [Cond.invalid]: "#111" },
+  outlineColor: { rest: "#000", [Cond.visited]: "#111" },
+});

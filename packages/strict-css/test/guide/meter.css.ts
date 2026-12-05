@@ -1,0 +1,58 @@
+// A style module: a meter whose width is a number the page computes, in a row that names itself
+// for what is inside it, with a fill that is the meter's own.
+import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Token from "@kutur-kit/strict-css/Token";
+
+import { palette } from "./tokens.css.ts";
+
+/** A number the view gives: the share of the track that is filled, written inline. */
+const share = Token.dynamic("share", { unit: "%", initial: 0 });
+
+/**
+ * The fill is the meter's own. `Token.local` registers a property that does not inherit, so a
+ * theme of an element around the meter does not set it, and the contract below lists no group.
+ */
+const fill = Token.local("fill", { color: "#0068d6" });
+
+/** A mark: the row names itself, and a look inside reads the row's state. */
+const row = Cond.mark("row");
+
+export const rowLook = Look.make({ mark: row, display: "grid", gap: "0.25rem" });
+
+/** A caller may set the height, and nothing else. */
+export const track = Part.make(Part.noFacts, { allow: ["blockSize"] });
+
+export const meter = Recipe.make(track, {
+  base: Look.make({
+    inlineSize: share,
+    blockSize: "0.25rem",
+    backgroundColor: fill.color,
+    // Drawn while the row around the meter is hovered.
+    opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 },
+  }),
+  // A theme of a local group sets its tokens on the element the recipe draws.
+  variants: { full: Recipe.flag(Token.theme(fill, { color: "#1a7f37" })) },
+  // The recipe lists the number, so its view gives it as a prop.
+  dynamic: { share },
+});
+
+/** Keyframes are a value of `animationName`. A frame holds values, never branches. */
+const pulse = Look.keyframes({ from: { opacity: 0.5 }, to: { opacity: 1 } });
+
+/**
+ * A label shown while the page waits: a pseudo-element is a key with fields of its own, and the
+ * animation stops for a user who asked for less motion.
+ */
+export const waiting = Look.make({
+  animationName: { rest: pulse, [Cond.reducedMotion]: "none" },
+  animationDuration: "1s",
+  animationIterationCount: "infinite",
+  "::after": { content: Css.str("…"), color: palette.text },
+});
+
+/** A look for `<html>`: the head takes a look, or a recipe with no dynamic prop. */
+export const page = Look.make({ color: palette.text, backgroundColor: palette.surface });

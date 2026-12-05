@@ -28,10 +28,16 @@ export class Unreachable extends Data.TaggedError("Unreachable")<{
   }
 }
 
-/** A theme whose value reads the property it sets. */
-export class SelfReference extends Data.TaggedError("SelfReference")<{ readonly token: string }> {
+/** A theme whose value reads the property it sets, by itself or through others it sets. */
+export class SelfReference extends Data.TaggedError("SelfReference")<{
+  readonly token: string;
+  /** The tokens of the theme the value reads on its way back to the token, in order. */
+  readonly through?: ReadonlyArray<string>;
+}> {
   override get message(): string {
-    return `A theme sets ${this.token} to a value that reads ${this.token}. A custom property that reads itself has no value.`;
+    const way = (this.through ?? []).map((token) => `${token}, which reads `).join("");
+
+    return `A theme sets ${this.token} to a value that reads ${way}${this.token}. A custom property that reads itself has no value.`;
   }
 }
 
@@ -82,6 +88,31 @@ export class TooManyRows extends Data.TaggedError("TooManyRows")<{
     return this.whole === true
       ? `The tables of this recipe hold ${this.rows} rows together, and a recipe holds ${this.limit}: the table of the variants ${this.variants}, which decide ${this.keys}, is the one that passes it. A compound that names many variants makes a row for every combination of them: name fewer.`
       : `The variants ${this.variants} decide ${this.keys} together in ${this.rows} combinations, and a table holds ${this.limit}. A compound that names many variants makes a row for every combination of them: name fewer.`;
+  }
+}
+
+/** A key a contract refuses a caller, drawn with a token any element around it can theme. */
+export class Exposed extends Data.TaggedError("Exposed")<{
+  /** The recipe's rule and the key, as `Recipe.make: base: boxShadow`. */
+  readonly where: string;
+  /** The token read, as `group.name`. */
+  readonly token: string;
+  /** The tokens read on the way to it, from the key's own value. */
+  readonly through?: ReadonlyArray<string>;
+  /** Every group the recipe's refused keys read that its contract does not list. */
+  readonly groups?: ReadonlyArray<string>;
+}> {
+  override get message(): string {
+    const [group = ""] = this.token.split(".");
+    const way = (this.through ?? []).map((token) => `${token}, which reads `).join("");
+    const others = (this.groups ?? []).filter((other) => other !== group);
+
+    const more =
+      others.length === 0
+        ? ""
+        : ` The refused keys of this recipe read ${others.map((other) => `"${other}"`).join(", ")} too.`;
+
+    return `${this.where} reads ${way}${this.token}, and its contract refuses the key to a caller and does not list the group "${group}".${more} A theme of a group made by Token.vars reaches every element inside the one it is set on: list the group in the contract's tokens, make it with Token.local, whose theme stays on its element, or with Token.consts, which takes no theme.`;
   }
 }
 
@@ -191,9 +222,17 @@ export class AuthoringInBundle extends Data.TaggedError("AuthoringInBundle")<{
 }
 
 /** A style module first met after the build named its classes. */
-export class NotScanned extends Data.TaggedError("NotScanned")<{ readonly module: string }> {
+export class NotScanned extends Data.TaggedError("NotScanned")<{
+  readonly module: string;
+  /** The modules the scan could not read, each with what Vite said of it. */
+  readonly unread?: ReadonlyArray<readonly [module: string, why: string]> | undefined;
+}> {
   override get message(): string {
-    return `${this.module} was not reached from an entry before classes were named: the module that imports it is one the scan could not read, or is written by another plugin. Add it to the plugin's always option.`;
+    const unread = (this.unread ?? [])
+      .map(([module, why]) => ` The scan could not read ${module}: ${why.split("\n")[0] ?? ""}`)
+      .join("");
+
+    return `${this.module} was not reached from an entry before classes were named: the module that imports it is one the scan could not read, or is written by another plugin.${unread} Add it to the plugin's always option.`;
   }
 }
 
@@ -254,6 +293,19 @@ export class LookAsText extends Data.TaggedError("LookAsText")<{
   }
 }
 
+/** An export a compiled module could not hold as the style module made it. */
+export class NotKept extends Data.TaggedError("NotKept")<{
+  readonly module: string;
+  /** The export, with the path inside it. */
+  readonly exported: string;
+  /** Why no literal is the value. */
+  readonly issue: string;
+}> {
+  override get message(): string {
+    return `${this.module}: the export ${this.exported} is not kept: ${this.issue}. A compiled style module holds each export as a literal.`;
+  }
+}
+
 /** A library's manifest that this package cannot read. */
 export class ManifestInvalid extends Data.TaggedError("ManifestInvalid")<{
   readonly file: string;
@@ -272,6 +324,7 @@ export const codes = {
   Clash: "SC004",
   Ambiguous: "SC005",
   TooManyRows: "SC006",
+  Exposed: "SC007",
   ModuleThrew: "SC101",
   MixedExport: "SC102",
   BuildOnlyImport: "SC103",
@@ -282,10 +335,18 @@ export const codes = {
   ManifestInvalid: "SC108",
   LibraryNotListed: "SC109",
   LookAsText: "SC110",
+  NotKept: "SC111",
 } as const;
 
 /** What a style module throws when it runs. */
-export type Thrown = InvalidValue | Unreachable | SelfReference | Clash | Ambiguous | TooManyRows;
+export type Thrown =
+  | InvalidValue
+  | Unreachable
+  | SelfReference
+  | Clash
+  | Ambiguous
+  | TooManyRows
+  | Exposed;
 
 /** What a build refuses. */
 export type Refusal =
@@ -299,7 +360,8 @@ export type Refusal =
   | NameTaken
   | ManifestInvalid
   | LibraryNotListed
-  | LookAsText;
+  | LookAsText
+  | NotKept;
 
 /** A refusal as a tool prints it: a code, where, and the refusal's own sentence. */
 export interface Diagnostic {

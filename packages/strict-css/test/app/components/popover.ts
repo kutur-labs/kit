@@ -23,13 +23,13 @@ export const PopoverBackdrop = <Msg>(
   h: Html.H<Msg>,
   popover: Pick<PopoverParts, "backdrop">,
   options: Recipe.Options<typeof backdrop> = {},
-) => Style.on(h.div, backdrop, { override: options.style, part: popover.backdrop });
+) => Style.on(h, "div", backdrop, { override: options.style, part: popover.backdrop });
 
 export const PopoverPositioner = <Msg>(
   h: Html.H<Msg>,
   popover: Pick<PopoverParts, "positioner">,
   options: Recipe.Options<typeof positioner> = {},
-) => Style.on(h.div, positioner, { override: options.style, part: popover.positioner });
+) => Style.on(h, "div", positioner, { override: options.style, part: popover.positioner });
 
 // What the kit's state is to the panel's recipe, for the popup alone and in its portal.
 const panelProps = (
@@ -44,7 +44,7 @@ export const PopoverPopup = <Msg>(
   popover: Pick<PopoverParts, "popup" | "transitionStatus" | "instant">,
   options: Recipe.Options<typeof panel, "away" | "instant"> = {},
 ) =>
-  Style.on(h.div, panel, {
+  Style.on(h, "div", panel, {
     props: panelProps(popover),
     override: options.style,
     part: popover.popup,
@@ -59,8 +59,12 @@ export const PopoverArrow = <Msg>(
 
   // One element, two sets of facts: effect/ui/kit writes `left` or `top` by the popup's side.
   return side === "top" || side === "bottom"
-    ? Style.on(h.div, arrowBlock, { props: { side }, override: options.style, part: popover.arrow })
-    : Style.on(h.div, arrowInline, {
+    ? Style.on(h, "div", arrowBlock, {
+        props: { side },
+        override: options.style,
+        part: popover.arrow,
+      })
+    : Style.on(h, "div", arrowInline, {
         props: { side },
         override: options.style,
         part: popover.arrow,
@@ -71,13 +75,13 @@ export const PopoverTitle = <Msg>(
   h: Html.H<Msg>,
   popover: Pick<PopoverParts, "title">,
   options: Recipe.Options<typeof title> = {},
-) => Style.on(h.h2, title, { override: options.style, part: popover.title });
+) => Style.on(h, "h2", title, { override: options.style, part: popover.title });
 
 export const PopoverDescription = <Msg>(
   h: Html.H<Msg>,
   popover: Pick<PopoverParts, "description">,
   options: Recipe.Options<typeof description> = {},
-) => Style.on(h.p, description, { override: options.style, part: popover.description });
+) => Style.on(h, "p", description, { override: options.style, part: popover.description });
 
 export const PopoverContent = <Msg>(
   h: Html.H<Msg>,
@@ -88,7 +92,7 @@ export const PopoverContent = <Msg>(
 
   if (portal === undefined) return undefined;
 
-  return Style.on(h.div, panel, {
+  return Style.on(h, "div", panel, {
     props: panelProps(popover),
     override: options.style,
     part: popover.popup,

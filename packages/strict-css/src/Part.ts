@@ -19,12 +19,13 @@
 
 import type { Kind, Value } from "./Css.ts";
 import type { Key, PropName, PseudoName, Sets } from "./internal/table.ts";
-import type { Wrong, WrongKeys } from "./internal/wrong.ts";
+import type { Name, StateName, StateValue, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
-import type { Group } from "./Token.ts";
+import type { Group, Themable } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { givenIn } from "./internal/dynamic.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { heldBy, isOverride as madeHere, overrideOf } from "./internal/look.ts";
 import {
@@ -55,6 +56,15 @@ declare const OverrideTypeId: unique symbol;
 export interface Part<in out S extends string, in out W extends PropName, in out R extends Rule> {
   readonly [TypeId]: { readonly facts: S; readonly writes: W; readonly rule: R };
 }
+
+/**
+ * The facts of a contract's part and the longhands effect/ui/kit writes inline on it: `never`
+ * for the contract of an element no part owns.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Owned<P> = P extends Part<infer S, infer W, infer _R> ? S | W : never;
 
 /**
  * What a contract lets a caller set, as it was written: every property but `D`, and the keys `A`
@@ -96,8 +106,22 @@ export type Allowed<R extends Rule> = Exclude<PropName, R["deny"]> | R["allow"];
  * @since 0.1.0
  * @category models
  */
-// oxlint-disable-next-line typescript/no-explicit-any -- a contract is invariant in its three parameters, so no other bound takes every contract
-export type Any = Part<any, any, any>;
+export interface Any {
+  // A contract is invariant in its three parameters, so no `Part<…>` takes every contract: this
+  // is the widest each member can be. What reads a contract's facts refuses it (`Known`).
+  readonly [TypeId]: { readonly facts: string; readonly writes: PropName; readonly rule: Rule };
+}
+
+/**
+ * `unknown` for a contract whose facts are known, and a sentence for one widened to `Part.Any`:
+ * every fact would be one of its part.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Known<S> = string extends S
+  ? Wrong<"this contract was widened to Part.Any: its facts are not known, so nothing can be held to it">
+  : unknown;
 
 /**
  * Whether a value is a contract made while styles are built. A contract does not reach a
@@ -128,19 +152,32 @@ type Listed_<L, What extends string> = number extends (
   ? Wrong<`${What} is a list written in place, or one declared "as const": this one is an array, which may hold fewer than its type names`>
   : unknown;
 
-type CheckedStates<St> = string extends keyof St
-  ? Wrong<"a part's states are literals: these were widened to string">
-  : {
-      readonly [N in keyof St]-?: {} extends Pick<St, N>
-        ? Wrong<`the state "${N & string}" is optional: a part has a state or does not`>
-        : St[N] extends true
-          ? St[N]
-          : St[N] extends ReadonlyArray<infer Member>
-            ? string extends Member
-              ? Wrong<`the values of the state "${N & string}" are literals: these were widened to string`>
-              : St[N] & Listed_<St[N], `the values of the state "${N & string}"`>
-            : Wrong<`the state "${N & string}" is true, or a list of its values`>;
-    };
+type CheckedStates<St> = [keyof St] extends [never]
+  ? unknown
+  : {} extends Record<keyof St, 1>
+    ? Wrong<"a part's states are literals: these were widened to string">
+    : {
+        readonly [N in keyof St]-?: {} extends Pick<St, N>
+          ? Wrong<`the state "${N & string}" is optional: a part has a state or does not`>
+          : StateName<N & string> extends Wrong<infer Said>
+            ? Wrong<Said>
+            : St[N] extends true
+              ? St[N]
+              : St[N] extends ReadonlyArray<infer Member>
+                ? [Member] extends [never]
+                  ? St[N]
+                  : {} extends Record<Member & string, 1>
+                    ? Wrong<`the values of the state "${N & string}" are literals: these were widened to string`>
+                    : Listed_<St[N], `the values of the state "${N & string}"`> extends Wrong<
+                          infer Said
+                        >
+                      ? Wrong<Said>
+                      : Valued<St[N]>
+                : Wrong<`the state "${N & string}" is true, or a list of its values`>;
+      };
+
+// Each value of a state, held to what an attribute's value is spelt with.
+type Valued<L> = { readonly [I in keyof L]: L[I] & StateValue<L[I] & string> };
 
 type StatesIn<St> = {
   readonly [N in keyof St & string]: St[N] extends ReadonlyArray<infer Member extends string>
@@ -192,9 +229,11 @@ export const facts = <
   readonly writes?: (Ws & Listed_<Ws, "writes">) | undefined;
   readonly vars?:
     | (Vr &
-        (string extends keyof Vr
-          ? Wrong<"a part's variables are literals: these were widened to string">
-          : unknown))
+        ([keyof Vr] extends [never]
+          ? unknown
+          : {} extends Record<keyof Vr, 1>
+            ? Wrong<"a part's variables are literals: these were widened to string">
+            : { readonly [N in keyof Vr]: Vr[N] & Name<N & string, "a part's variable"> }))
     | undefined;
 }): Facts<
   StatesIn<St> | `--${keyof Vr & string}`,
@@ -293,11 +332,19 @@ type Free<W extends PropName> = {
 
 type Themes<G> = G extends Group.Any ? `--${Group.Name<G>}` : never;
 
+// `Sets`, as an alias of this module. A union an alias makes is printed by the alias's name in a
+// declaration file, and `Sets` is exported from a file a package's exports do not reach: a
+// library that exports a contract of two allowed keys could not emit its declarations (TS2883).
+// An alias no module exports is printed as the union it is.
+type Longhands<K> = K extends Key ? Sets<K> : never;
+
 // A group whose name is not known would let a caller theme every group.
 type Named<G> =
   string extends Group.Name<G>
     ? Wrong<"this group was widened to Token.Group.Any: its name is not known">
-    : G;
+    : Themable<G> extends Wrong<infer _S>
+      ? Wrong<"a group made by Token.consts takes no theme, so no contract lists it: every recipe reads it as it is">
+      : G;
 
 /**
  * Makes a contract from a part's facts: what a caller's override may set on the element.
@@ -340,7 +387,7 @@ export const make: <
   W,
   [A] extends [never]
     ? Grant<W | Extract<D[number], PropName> | Never, Themes<G[number]> | (E[number] & PseudoName)>
-    : Only<Sets<A[number] & Key> | Themes<G[number]> | (E[number] & PseudoName)>
+    : Only<Longhands<A[number] & Key> | Themes<G[number]> | (E[number] & PseudoName)>
 > =
   // SAFETY: the signature holds each list to more than `Listed` says; `contractFrom` reads every
   // member again when the style module runs.
@@ -355,6 +402,15 @@ export const make: <
               where: "Part.make",
               value: shown(group),
               takes: "tokens takes the groups themselves, as Token.vars made them.",
+            });
+          }
+
+          if (Predicate.hasProperty(group, "~strict-css/Token/Fixed")) {
+            throw new InvalidValue({
+              where: "Part.make",
+              value: `the group ${group[groupId]}`,
+              takes:
+                "tokens takes the groups a theme sets. A group made by Token.consts takes none, and every recipe reads it as it is.",
             });
           }
 
@@ -396,11 +452,16 @@ export interface Override<out A extends string, out S extends string> {
   readonly [OverrideTypeId]: { readonly keys: A; readonly facts: S };
 }
 
-type Held<F, S extends string, A extends string> = [Exclude<Look.Keys<F>, A>] extends [never]
-  ? [Exclude<Look.Facts<F>, S>] extends [never]
-    ? unknown
-    : WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
-  : WrongKeys<"this contract refuses these keys", Exclude<Look.Keys<F>, A>>;
+type Held<F, S extends string, A extends string> =
+  Look.Sole<F> extends Wrong<infer Said>
+    ? Wrong<Said>
+    : [Exclude<Look.Keys<F>, A>] extends [never]
+      ? [Extract<Look.Facts<F>, `~dynamic:${string}`>] extends [never]
+        ? [Exclude<Look.Facts<F>, S>] extends [never]
+          ? unknown
+          : WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
+        : Wrong<"an override reads no dynamic property: its number is the recipe's to give">
+      : WrongKeys<"this contract refuses these keys", Exclude<Look.Keys<F>, A>>;
 
 /**
  * Makes a caller's override for a contract. A key the contract refuses, or a fact the part does
@@ -416,8 +477,8 @@ type Held<F, S extends string, A extends string> = [Exclude<Look.Keys<F>, A>] ex
  * @category constructors
  */
 export const override = <S extends string, W extends PropName, R extends Rule, F>(
-  part: Part<S, W, R>,
-  look: Look.Look<F> & Look.Sole<F> & Held<F, S, Allowed<R>>,
+  part: Part<S, W, R> & Known<S>,
+  look: Look.Look<F> & Held<F, S, Allowed<R>>,
 ): Override<Look.Keys<F>, Look.Facts<F>> => {
   const contract = contractOf("Part.override", part);
   const held = heldBy("Part.override", look);
@@ -430,6 +491,16 @@ export const override = <S extends string, W extends PropName, R extends Rule, F
       where: "Part.override",
       value: `a look that sets ${refused.join(", ")}`,
       takes: "This contract refuses these keys.",
+    });
+  }
+
+  const dynamics = givenIn(lacking);
+
+  if (dynamics.length > 0) {
+    throw new InvalidValue({
+      where: "Part.override",
+      value: `a look that reads the dynamic ${dynamics.join(", ")}`,
+      takes: "An override reads no dynamic property: its number is the recipe's to give.",
     });
   }
 
@@ -486,7 +557,7 @@ export const narrow = <
   K extends string,
   T extends string,
 >(
-  part: Part<S, W, R>,
+  part: Part<S, W, R> & Known<S>,
   own: Override<K, T> & Made<K, Allowed<R>>,
 ): Part<S, W, Grant<R["deny"] | Extract<K, PropName>, Exclude<R["allow"], K>>> => {
   const contract = contractOf("Part.narrow", part);

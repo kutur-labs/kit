@@ -191,9 +191,9 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
 
         const refusal = thrown(() => {
           // SAFETY: a bundle's exports are literals. `Style` takes them under their opaque types.
-          const styled = Style.on(held.badge as never, { override } as never);
+          const styled = Style.on(h, "div", held.badge as never, { override } as never);
 
-          classes = built(h.div.pipe(styled)).attrs["class"] ?? "";
+          classes = built(styled).attrs["class"] ?? "";
         });
 
         return refusal === "nothing" ? classes : refusal;
@@ -529,6 +529,45 @@ describe("strict-css extract and check", () => {
       ]);
     }),
   );
+  // `import()` gives a promise, and a promise resolved with a module that exports `then` calls
+  // it: the command took what the function gave for the module, or waited for it for ever.
+  it.effect.each([
+    { what: "that resolves with other exports", body: "resolve({ look: 1 });" },
+    { what: "that never resolves", body: "" },
+  ])("check refuses a style module that exports a function then $what", ({ body }) =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(() =>
+        copied("check-then", {
+          "styles/then.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const look = Look.make({ opacity: 1 });\n\nexport function then(resolve: (given: object) => void): void {\n  ${body}\n}\n`,
+        }),
+      );
+
+      const before = process.exitCode;
+
+      yield* reported(cli("check", path.join(root, "styles")));
+
+      const code = process.exitCode;
+
+      process.exitCode = before;
+
+      expect(code).toBe(1);
+      expect(yield* TestConsole.errorLines).toEqual([
+        `${path.join(root, "styles/then.css.ts")} SC111 NotKept: ${path.join(root, "styles/then.css.ts")}: the export then is not kept: a module that exports then is a promise to import(), which calls it in place of giving the module. A compiled style module holds each export as a literal.`,
+      ]);
+    }),
+  );
+
+  it.effect("extract makes the directory of the file it writes", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(() => copied("extract-out", {}));
+      const out = path.join(root, "static/nested/app.css");
+
+      yield* cli("extract", path.join(root, "page.css.ts"), "--out", out);
+
+      expect(yield* text(out)).toMatch(/^@layer sc,so;@layer sc\{/);
+    }),
+  );
+
   it.effect(
     "check enters no node_modules and no linked directory, so a link back to the start ends",
     () =>

@@ -10,8 +10,12 @@ import { ink, progress, space, tone, wash } from "./tokens.css.ts";
 
 const facts = Part.facts({ states: { on: true } });
 
-/** An element of the page's own that says when it is on, and lets a caller set its color. */
-export const toggle = Part.make(facts, { allow: ["color"], tokens: [tone] });
+/**
+ * An element of the page's own that says when it is on, and lets a caller set its color. Its
+ * fill reads `tone` and, where no tone is set, `ink`: a key the contract refuses a caller reads
+ * a group a theme inherits only where the contract lists the group.
+ */
+export const toggle = Part.make(facts, { allow: ["color"], tokens: [tone, ink] });
 
 export const card = Look.make({
   display: "block",

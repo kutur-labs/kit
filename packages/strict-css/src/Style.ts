@@ -3,12 +3,13 @@
  * and all of it a compiled bundle holds.
  *
  * ```ts
- * h.section.pipe(Style.on(card))
+ * Style.on(h, "section", card)
  *
- * h.button.pipe(Style.on(button, { props: { variant: "solid", size: undefined }, override: options.style }))
- *
- * Style.on(h.button, button, { props, part: (element) => Button(h, { element }) })
+ * Style.on(h, "button", button, { props, override, part: (element) => Button(h, { element }) })
  * ```
+ *
+ * `Style.on` takes the view's `h` and a tag, and makes the element itself: no element a caller
+ * wrote to, and none a part of effect/ui/kit already decorated, can be given to it.
  *
  * A recipe is `[base, allowed, defaults, tables, dynamic, states]`: the classes every
  * combination has, the expression a caller's whole override must match, the case of each variant
@@ -24,30 +25,30 @@
  * @since 0.1.0
  */
 
-import type { Sealed, Unsealed } from "./internal/sealed.ts";
+import type { Sealed } from "./internal/sealed.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type * as Part from "./Part.ts";
 import type * as Recipe from "./Recipe.ts";
+import type * as View from "effect/ui/View";
 
 import * as Data from "effect/Data";
 import * as HtmlHead from "effect/ui/html/HtmlHead";
-import * as View from "effect/ui/View";
 
 export type {
   Sealed,
   SealedElement,
   SealedSvgElement,
   SealedVoidElement,
-  Unsealed,
 } from "./internal/sealed.ts";
 
 /**
  * What was wrong.
  *
- * - `NotBare`: the element came with a class, a style, a `forward` hook or a state attribute of
- *   the recipe's part, or is no element. A part of effect/ui/kit is given as `part`.
- * - `Resealed`: a class, a style or a state attribute was written to a drawn element.
+ * - `NotBare`: what `h` holds under the tag is no element, or one that was written to: an
+ *   attribute, a property or a `forward` hook. A part of effect/ui/kit is given as `part`.
+ * - `Resealed`: a class, a style or a state attribute of the part was written to a drawn
+ *   element.
  * - `Uncompiled`: what was drawn is no look or recipe: a class string, a look that reads a fact
  *   of a part, a value a build left out.
  * - `UnknownCase`: a prop is no case of its variant.
@@ -75,24 +76,22 @@ export type Reason = Data.TaggedEnum<{
  * whose type was widened. One error, and what was wrong is its `reason`, as in
  * `effect/PlatformError`.
  *
- * It is thrown where the element is drawn. effect/ui keeps a view that threw out of the page,
- * logs the error and lists it in a server render's `failures`: the render itself does not fail.
+ * It is thrown where the element is drawn or built. effect/ui keeps a view that threw out of
+ * the page and lists the error in a server render's `failures`: the render itself does not
+ * fail. `@kutur-kit/strict-css/Render` fails it.
  *
  * @since 0.1.0
  * @category errors
  */
 export class StyleError extends Data.TaggedError("StyleError")<{
   readonly reason: Reason;
-}> {
-  // What effect/ui logs for a view that threw: the reason's name, then what it is about, as
-  // `UnknownCase {"variants":"size","given":"xl"}`. A sentence for each reason is in the README
-  // and not in every page's bytes.
-  override get message(): string {
-    const { _tag, ...about } = this.reason;
-
-    return `${_tag} ${JSON.stringify(about)}`;
-  }
-}
+  /**
+   * What effect/ui logs for a view that threw: the reason's name, then what it is about, as
+   * `UnknownCase {"variants":["size"],"props":{"size":"xl"}}`. A sentence for each reason is in
+   * the README and not in every page's bytes.
+   */
+  readonly message: string;
+}> {}
 
 /**
  * @since 0.1.0
@@ -108,8 +107,11 @@ const fail = <T extends Reason["_tag"]>(
   _tag: T,
   about: Omit<Extract<Reason, { readonly _tag: T }>, "_tag">,
 ): never => {
-  // SAFETY: the signature holds `about` to the fields of the reason named.
-  throw new StyleError({ reason: { _tag, ...about } as never });
+  throw new StyleError({
+    // SAFETY: the signature holds `about` to the fields of the reason named.
+    reason: { _tag, ...about } as never,
+    message: `${_tag} ${JSON.stringify(about)}`,
+  });
 };
 
 // --- What a compiled module holds ---------------------------------------------------------------
@@ -138,14 +140,22 @@ type Compiled = readonly [
 interface Loose {
   readonly props?: Given | undefined;
   readonly override?: string | undefined;
+  // The signature of `on` holds what it returns to more, and `on` refuses what is no builder.
   readonly part?: ((element: Builder) => Builder | undefined) | undefined;
   readonly wrap?: ((drawn: Builder) => Builder) | undefined;
 }
 
-// What the signature of a pipe refuses by a sentence, as the implementation's signature reads it.
-interface Refused {
-  readonly part?: Wrong<string>;
-  readonly wrap?: Wrong<string>;
+// What a part is inferred against, and what `draw` reads: the element, `undefined` where the
+// part draws none, or by a mistake a value that is neither. A bound of the element alone would
+// answer `part: () => "text"` with "not assignable to Pick<ElementBuilder<…>, …>"; `Returns`
+// answers it with a sentence, and `draw` with `NotBare`.
+type Returned = Drawable | Absent | string | number | boolean | null | undefined;
+
+// The options as the implementation's signature reads them: `part` and `wrap` are typed by the
+// element `h` makes, so this names no element.
+interface Typed extends Omit<Loose, "part" | "wrap"> {
+  readonly part?: ((element: never) => Returned) | undefined;
+  readonly wrap?: ((drawn: never) => Builder) | undefined;
 }
 
 type Builder = View.ElementBuilder<unknown, unknown, unknown, unknown>;
@@ -160,8 +170,9 @@ const twice = /(?:^| )(O[a-zA-Z]+)\d.* \1\d/;
 
 // The overrides found to set no longhand twice. An override is a text a build wrote, or two of
 // them joined, so an app has a few; the expression above reads a text once and not on every
-// element drawn with it, which was a third of the time of an element with an override.
-const once = new Set<string>();
+// element drawn with it, which was a third of the time of an element with an override. Only a
+// text its contract takes is held, and that starts with `O`: no name of a prototype's member.
+const once: Record<string, true> = {};
 
 // The row of a table for some props. A variant left out is its default, and one with none is
 // the row "undefined": only an optional variant has it. The rows under a case have no prototype,
@@ -184,7 +195,8 @@ const rowOf = (table: Table, props: Given, defaults: Given): string => {
 // space before its classes, so a row that draws nothing adds nothing.
 const classesOf = (
   target: Compiled,
-  { props = none, override }: Loose,
+  props: Given = none,
+  override?: string,
   inline?: Array<string>,
 ): string => {
   // A class string, a look that reads a fact of a part, a value a build left out, or anything
@@ -201,16 +213,17 @@ const classesOf = (
 
     if (!inline || !Number.isFinite(value)) return fail("NotFinite", { prop });
 
-    inline.push(`${dynamic[prop]?.[0]}:${value}${dynamic[prop]?.[1]}`);
+    // The property and its unit, with the number between them: `--a:40%`.
+    inline.push(`${dynamic[prop]?.join(`:${value}`)}`);
   }
 
   if (override) {
     // A look has no contract: nothing passes.
-    if (!allowed?.test(override) || (!once.has(override) && twice.test(override))) {
+    if (!allowed?.test(override) || (!once[override] && twice.test(override))) {
       fail("Denied", { override });
     }
 
-    once.add(override);
+    once[override] = true;
     out += ` ${override}`;
   }
 
@@ -218,70 +231,19 @@ const classesOf = (
   return out;
 };
 
-const bare = (builder: Builder | undefined): Builder =>
-  View.isElementBuilder(builder) ? builder : fail("NotBare", { tag: "" });
+// `dataset` is the DOM property that writes every `data-*` attribute, a part's states among them.
+const sealed = /^(?:class(?:Name|List)?|style|dataset)$/i;
 
-const sealed = /^(?:class(?:Name|List)?|style)$/i;
-
-// Whether `fields` holds a sealed name with another value than `kept` has: a class, a style, or
-// a state attribute of the part, which is the part's to write.
-const written = (fields: Fields, kept: Fields, states?: RegExp): boolean => {
+// Whether `fields` holds a name at all, or with `kept` a sealed name with another value than
+// `kept` has: a class, a style, or a state attribute of the part, which is the part's to write.
+const written = (fields: Fields, kept?: Fields, states?: RegExp): boolean => {
   for (const name in fields) {
-    if ((sealed.test(name) || states?.test(name)) && fields[name] !== kept[name]) return true;
+    if (!kept || ((sealed.test(name) || states?.test(name)) && fields[name] !== kept[name])) {
+      return true;
+    }
   }
 
   return false;
-};
-
-const draw = (given: Builder, target: Compiled, options: Loose = none) => {
-  const inline: Array<string> = [];
-  // First, as it refuses what is no look or recipe: nothing below reads one that is none.
-  // No class at all for a recipe that draws nothing: an empty attribute is still an attribute.
-  const classes = classesOf(target, options, inline) || undefined;
-  const builder = bare(given);
-  const states = target[5];
-
-  if (written(builder.elementAttrs, none, states) || builder.hooks) {
-    fail("NotBare", { tag: builder.tag });
-  }
-
-  let element = builder;
-
-  if (options.part) {
-    const decorated = options.part(builder);
-
-    if (!decorated) return undefined;
-
-    element = bare(decorated);
-  }
-
-  const kept = element.elementAttrs["style"];
-  const style = (kept ? [kept, ...inline] : inline).join(";");
-
-  // One attribute where there is no inline style: effect/ui copies the builder for each write,
-  // and a class alone is what most elements are drawn with.
-  const drawn = style ? element.attrs({ class: classes, style }) : element.attr("class", classes);
-
-  const own = drawn.elementAttrs;
-
-  // Set last, so it runs first: it gets what the caller's chain holds, before any part writes.
-  // Read both ways, so a sealed attribute taken off is met as one that was changed.
-  const out = drawn.forward((node: Builder) => {
-    const now = node.elementAttrs;
-
-    if (
-      // A chain that wrote no attribute after the seal holds the same record.
-      (now !== own && (written(now, own, states) || written(own, now, states))) ||
-      written(node.elementProps, none) ||
-      node.owned.some((layer) => layer.tokens["class"] !== undefined)
-    ) {
-      fail("Resealed", { tag: node.tag });
-    }
-
-    return node;
-  });
-
-  return options.wrap ? out.forward(options.wrap) : out;
 };
 
 // --- What a view writes -------------------------------------------------------------------------
@@ -327,33 +289,23 @@ export type Complete<R> = { readonly [K in keyof PropsFor<R>]-?: PropsFor<R>[K] 
  *   `undefined`. A variant added to a recipe is then an error in each view that draws it.
  * - `override`: the caller's override, made with `Part.override` for the recipe's contract. A
  *   component passes its `style` option here.
- * - `part`: what a headless part of effect/ui/kit does to the element. It runs between the check
- *   of the bare element and the seal.
+ * - `part`: what a part or a component of effect/ui/kit does to the element. It is given the
+ *   element `h` makes, before the seal.
  * - `wrap`: places the drawn element in another (a portal, a positioner). It is given the
  *   element sealed and runs after the seal, so what it writes to the element is refused.
  *
  * @since 0.1.0
  * @category models
  */
-export type Options<R, B, D, P = PropsFor<R>> = Drawing<R, P> & {
-  readonly part?: ((element: B) => D) | undefined;
-  readonly wrap?: ((drawn: Drawn<NoInfer<D>, NoInfer<B>, R>) => Placed) | undefined;
+export type Options<R, B, Pt, P = PropsFor<R>> = Drawing<R, P> & {
+  readonly part?: (Pt & Returns<Pt, B>) | undefined;
+  // Where the part draws nothing there is nothing to place, and `wrap` is not called.
+  readonly wrap?:
+    | ((drawn: Sealed<NonNullable<Made<NoInfer<Pt>, NoInfer<B>>>, States<R>>) => Placed)
+    | undefined;
 };
 
-/**
- * The options of `Style.on` in a pipe: `props` and `override`. A part and a placement are typed
- * by the element they are given, which a pipe gives later: both go with the element, in
- * `Style.on(element, recipe, options)`.
- *
- * @since 0.1.0
- * @category models
- */
-export type Piped<R, P = PropsFor<R>> = Drawing<R, P> & {
-  readonly part?: Wrong<"a part is typed by its element: give it with the element, in Style.on(element, recipe, { part })">;
-  readonly wrap?: Wrong<"a placement is typed by its element: give it with the element, in Style.on(element, recipe, { wrap })">;
-};
-
-// What both forms take: the props and the caller's override.
+// The props and the caller's override.
 type Drawing<R, P> = ([keyof PropsFor<R>] extends [never]
   ? { readonly props?: undefined }
   : { readonly props: P & Exact<P, R> & Named<P, R> }) & {
@@ -367,11 +319,14 @@ type Placed = View.ElementBuilder<any, any, any, any>;
 // What can be drawn on: a builder of effect/ui, by the two fields the runtime reads first.
 type Drawable = Pick<Builder, "tag" | "elementAttrs">;
 
-// A recipe for the head: there is no inline style there to hold a dynamic prop's number.
+// A recipe for the head: there is no inline style there to hold a dynamic prop's number, and
+// no part of effect/ui/kit writes a state or a custom property to `<html>` or `<body>`.
 type Static<R> =
-  R extends Recipe.Recipe<unknown, infer D>
+  R extends Recipe.Recipe<infer P, infer D>
     ? [keyof D["dynamic"]] extends [never]
-      ? unknown
+      ? [Part.Owned<P>] extends [never]
+        ? unknown
+        : Wrong<"this recipe is for a part of effect/ui/kit, with its states and inline styles: <html> and <body> are no part">
       : Wrong<`"${keyof D["dynamic"] & string}" is a dynamic prop: <html> and <body> take none`>
     : unknown;
 
@@ -386,11 +341,13 @@ type One<R> =
       : [R] extends [Look.Any]
         ? [R] extends [Look.Free]
           ? unknown
-          : Wrong<"this look reads a state or a custom property of a part, or was widened to Look.Any: a recipe made for that part draws it">
+          : [R] extends [Look.Bounded<string, `~dynamic:${string}`>]
+            ? Wrong<"this look reads a dynamic property: a recipe that lists it under `dynamic` draws it, and its view gives the number">
+            : Wrong<"this look reads a state or a custom property of a part, or was widened to Look.Any: a recipe made for that part draws it">
         : [R] extends [Part.Part<infer _S, infer _W, infer _G>]
           ? Wrong<"a contract is not drawn: draw the recipe made with it">
           : [R] extends [Part.Override<string, string>]
-            ? Wrong<"an override is drawn over a recipe: Style.on(recipe, { props, override })">
+            ? Wrong<"an override is drawn over a recipe: Style.on(h, tag, recipe, { props, override })">
             : Wrong<"Style.on draws a recipe or a look made in a style module">;
 
 // What is drawn, or the sentence alone: beside a union of two recipes the compiler prints the
@@ -405,14 +362,48 @@ type Whole<R> =
       ? unknown
       : Wrong<"this recipe has props: name each in { props }, `undefined` for its default">;
 
-// A part of effect/ui/kit is generic in its builder and returns the builder's chain type. Given
-// as `part` itself, its result is inferred from its constraint, which is `any`: the element
-// drawn is then the chain type of the builder given.
-type Drawn<D, B, R> = 0 extends 1 & D
-  ? Sealed<B extends { readonly attr: (...args: never) => infer Chain } ? Chain : B, States<R>>
-  : D extends undefined
-    ? undefined
-    : Sealed<D, States<R>>;
+// What the builder's own methods return: the element as it is chained.
+type Chain<B> = B extends { readonly attr: (...args: never) => infer Chained } ? Chained : B;
+
+// What a part gives for the builder `B`. A part of effect/ui/kit is generic in its builder, and
+// the result inferred from a generic function is its constraint's, which is `any`: `| undefined`
+// is lost in it. So such a part is asked what it gives for this builder: its chain type, or that
+// or `undefined` for a part that draws nothing in some states.
+type Made<Pt, B> = Pt extends (element: B) => infer D
+  ? 0 extends 1 & D
+    ? [Pt] extends [(element: B) => Chain<B>]
+      ? Chain<B>
+      : [Pt] extends [(element: B) => Chain<B> | undefined]
+        ? Chain<B> | undefined
+        : Unheld
+    : [D] extends [Absent]
+      ? B
+      : [D] extends [Drawable | undefined]
+        ? D
+        : Unheld
+  : Unheld;
+
+// What the part of a call with none returns: the default of `Pt`, which no part is.
+interface Absent {
+  readonly "~strict-css/absent": true;
+}
+
+type NoPart<B> = (element: B) => Absent;
+
+type Unheld = Wrong<"a part returns the element it is given, or undefined where it draws none">;
+
+// The sentence on `part` itself, where what it returns is neither. Inferred, so an error prints
+// the sentence and not the name of an alias.
+type Returns<Pt, B> = Made<Pt, B> extends Wrong<infer Said> ? Wrong<Said> : unknown;
+
+type Drawn<Pt, B, R> =
+  Made<Pt, B> extends infer D
+    ? D extends Unheld
+      ? never
+      : D extends undefined
+        ? undefined
+        : Sealed<D, States<R>>
+    : never;
 
 // The names of the states a recipe's part writes, as its element's `data-*` attributes spell
 // them: a fact is a state, a state's value, or a custom property.
@@ -423,32 +414,119 @@ type States<R> =
       : Lowercase<S extends `${infer N}=${string}` ? N : S>
     : never;
 
+// What a tag is inferred against: the names of `h`, which an editor offers, or any other text.
+// `Held` answers a name that is no element of `h` with a sentence. The names are not held to
+// the elements here: asking each member of `h` whether it is one, for every `h`, was a fifth of
+// what an app's views cost to check.
+type Tag<H> = (keyof H & string) | (string & {});
+
+// `h` has members that are no element (`el`, `text`, `lazy`): they are functions.
+type Held<H, T> = T extends keyof H
+  ? H[T] extends Drawable
+    ? unknown
+    : Wrong<`h has no element "${T & string}"`>
+  : Wrong<`h has no element "${T & string}"`>;
+
+// The element `h` makes for a tag.
+type At<H, T> = H[T & keyof H];
+
+// The element a part is given: the one `h` makes, with its class, its style and `forward`
+// refused as a drawn element's are. A part of effect/ui/kit takes it as the builder it is; a
+// function written in place that writes a style to it is a type error.
+type Given_<B> = Sealed<B>;
+
+// `h`, and not an element: the sentence where an element is given in its place.
+type Vocabulary<H> = H extends Drawable
+  ? Wrong<'Style.on takes the view\'s h and a tag, and makes the element itself: Style.on(h, "div", recipe)'>
+  : unknown;
+
 /**
- * Draws an element with a recipe or a look, and seals it: its class and its style are the
- * recipe's from then on.
+ * Draws the element `h` makes for a tag with a recipe or a look, and seals it: its class and its
+ * style are the recipe's from then on.
+ *
+ * It takes `h` and the tag, not an element. An element a caller wrote a class to and one a part
+ * of effect/ui/kit decorated have the type of a bare one, so a function that took an element
+ * could not refuse either in the types. A part is given as `part`.
  *
  * @since 0.1.0
  * @category combinators
  */
-export function on<B extends Drawable, R, D = B, const P extends PropsFor<R> = PropsFor<R>>(
-  self: B & Unsealed<B>,
+export function on<
+  H,
+  const T extends Tag<H>,
+  R,
+  Pt extends (element: Given_<At<H, T>>) => Returned = NoPart<Given_<At<H, T>>>,
+  const P extends PropsFor<R> = PropsFor<R>,
+>(
+  h: H & Vocabulary<H>,
+  tag: T & Held<H, T>,
   recipe: Aimed<R>,
-  options: Options<R, NoInfer<B>, D, P>,
-): Drawn<D, B, R>;
-export function on<R>(
-  recipe: R & Whole<R>,
-): <B extends Drawable>(self: B & Unsealed<B>) => Drawn<B, B, R>;
-export function on<R, const P extends PropsFor<R> = PropsFor<R>>(
-  recipe: Aimed<R>,
-  options: Piped<R, P>,
-): <B extends Drawable>(self: B & Unsealed<B>) => Drawn<B, B, R>;
-export function on(first: Builder | Compiled, second?: Compiled | Loose | Refused, third?: Loose) {
-  // A look or a recipe is a list and an element is none, so the form is known by where the list
-  // is. `classesOf` refuses what is neither.
-  // SAFETY: the signatures above hold each argument to the form the list tells.
-  return Array.isArray(first)
-    ? (self: Builder) => draw(self, first as Compiled, second as Loose)
-    : draw(first as Builder, second as Compiled, third);
+  options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P>,
+): Drawn<Pt, Given_<At<H, T>>, R>;
+export function on<H, const T extends Tag<H>, R>(
+  h: H & Vocabulary<H>,
+  tag: T & Held<H, T>,
+  // The sentence alone where the recipe is refused: beside the recipe the compiler prints its
+  // whole definition first, and the sentence after some hundreds of characters.
+  recipe: Whole<R> extends Wrong<infer Said> ? Wrong<Said> : R,
+): Drawn<NoPart<At<H, T>>, At<H, T>, R>;
+export function on(
+  h: Readonly<Record<string, Builder | undefined>>,
+  tag: string,
+  target: Compiled,
+  options: Typed = none,
+) {
+  // SAFETY: the signatures above hold `part` and `wrap` to the element `h` makes for the tag,
+  // which no one type of `Loose` says.
+  const loose = options as Loose;
+  const inline: Array<string> = [];
+  // First, as it refuses what is no look or recipe: nothing below reads one that is none.
+  // No class at all for a recipe that draws nothing: an empty attribute is still an attribute.
+  const classes = classesOf(target, loose.props, loose.override, inline) || undefined;
+  const made = h[tag];
+  const states = target[5];
+
+  // The element as `h` made it, with nothing written: a record made by hand can hold another
+  // under the tag. What is no builder has no layers; effect/ui's own guard would be a module of
+  // its own in every page.
+  if (!made?.owned || made.hooks || written(made.elementAttrs) || written(made.elementProps)) {
+    return fail("NotBare", { tag });
+  }
+
+  const element = loose.part ? loose.part(made) : made;
+
+  if (!element) return undefined;
+
+  // SAFETY: behind a cast a part returns what is no builder, which has no layers.
+  if (!(element.owned as Builder["owned"] | undefined)) return fail("NotBare", { tag });
+
+  const kept = element.elementAttrs["style"];
+  const style = (kept ? [kept, ...inline] : inline).join(";");
+
+  // One attribute where there is no inline style: effect/ui copies the builder for each write,
+  // and a class alone is what most elements are drawn with.
+  const drawn = style ? element.attrs({ class: classes, style }) : element.attr("class", classes);
+  const own = drawn.elementAttrs;
+
+  // Set last, so it runs first: it gets what the caller's chain holds, before any part writes.
+  // Read both ways, so a sealed attribute taken off is met as one that was changed.
+  const out = drawn.forward((node: Builder) => {
+    const now = node.elementAttrs;
+
+    if (
+      // A chain that wrote no attribute after the seal holds the same record.
+      (now !== own && (written(now, own, states) || written(own, now, states))) ||
+      // A class or a style written as a DOM property is one too.
+      written(node.elementProps, none) ||
+      node.owned.some((layer) => "class" in layer.tokens)
+    ) {
+      fail("Resealed", { tag: node.tag });
+    }
+
+    return node;
+  });
+
+  return loose.wrap ? out.forward(loose.wrap) : out;
 }
 
 const joined = (own: string, given: string | undefined): string =>
@@ -483,15 +561,16 @@ export const compose: <
   joined as never;
 
 // What the two below are given, as their bodies read it.
-type Head<Entry> = <R>(
+type Head<Entry> = <R, const P extends Complete<R> = Complete<R>>(
   recipe: R & One<R> & Static<R>,
-  ...props: [keyof PropsFor<R>] extends [never] ? [] : [props: Complete<R>]
+  // Held to the recipe's props as `on` holds them: also where they come in a variable.
+  ...props: [keyof PropsFor<R>] extends [never] ? [] : [props: P & Exact<P, R>]
 ) => Entry;
 
 const head =
   <Entry>(entry: (classes: string) => Entry) =>
   (recipe: Compiled, props?: Given): Entry =>
-    entry(classesOf(recipe, { props }));
+    entry(classesOf(recipe, props));
 
 /**
  * A recipe or a look for `<html>`: an entry for the document's head.

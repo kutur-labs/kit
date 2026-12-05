@@ -8,6 +8,8 @@ import path from "node:path";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { keyTable } from "../src/internal/names.ts";
+
 const root = path.join(import.meta.dirname, "../../..");
 
 const readme = readFileSync(path.join(import.meta.dirname, "../README.md"), "utf8");
@@ -28,7 +30,12 @@ describe("README", () => {
       "packages/strict-css/test/guide/button.ts",
       "packages/strict-css/test/guide/page.css.ts",
       "packages/strict-css/test/guide/page.ts",
+      "packages/strict-css/test/guide/danger.css.ts",
+      "packages/strict-css/test/guide/danger.ts",
+      "packages/strict-css/test/guide/meter.css.ts",
+      "packages/strict-css/test/guide/meter.ts",
       "packages/strict-css/test/guide/vite.config.ts",
+      "packages/strict-css/test/guide/server.ts",
       "packages/strict-css/test/guide/rejected.ts",
     ]);
   });
@@ -49,6 +56,14 @@ describe("README", () => {
 
     expect(pinned).toBeDefined();
     expect(/tested with effect (\d+\.\d+\.\d+)\./.exec(readme)?.[1]).toBe(pinned);
+  });
+
+  // The keys are a closed set, and the README is where an author learns it.
+  it("lists every key a look sets, longhands and groups", () => {
+    const keys = Object.keys(keyTable());
+
+    expect(keys.length).toBeGreaterThan(150);
+    expect(keys.filter((name) => !readme.includes(`\`${name}\``))).toEqual([]);
   });
 
   it("lists every module the package exports", () => {

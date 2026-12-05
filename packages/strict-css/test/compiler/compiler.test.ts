@@ -211,6 +211,39 @@ describe("a compiled module", () => {
       ),
     ),
   );
+
+  // A view that writes to what the style module froze throws in both, and reads no member of
+  // `Object.prototype` off what the style module made with none.
+  it.effect("keeps what was frozen frozen, and an object with no prototype without one", () =>
+    Effect.gen(function* () {
+      const compiled = yield* compile(["data"]);
+      const { code } = yield* printed(yield* only(compiled), yield* assemble(compiled, hashed));
+
+      const exported = yield* evaluated<{
+        readonly frozen: { readonly list: ReadonlyArray<number>; readonly loose: object };
+        readonly bare: object;
+        readonly plain: object;
+      }>(code);
+
+      expect(Object.isFrozen(exported.frozen)).toBe(true);
+      expect(Object.isFrozen(exported.frozen.list)).toBe(true);
+      expect(Object.isFrozen(exported.frozen.loose)).toBe(false);
+      expect(Reflect.getPrototypeOf(exported.bare)).toBeNull();
+      expect(Object.keys(exported.bare)).toEqual(["a"]);
+      expect(Object.isFrozen(exported.plain)).toBe(false);
+    }).pipe(
+      Effect.provide(
+        table({
+          data: () => ({
+            frozen: Object.freeze({ list: Object.freeze([1, 2]), loose: {} }),
+            // In a literal, `__proto__: null` is the prototype and no key.
+            bare: { __proto__: null, a: 1 },
+            plain: { a: 1 },
+          }),
+        }),
+      ),
+    ),
+  );
 });
 
 describe("a pass's stylesheet", () => {
@@ -437,6 +470,58 @@ describe("a pass that is refused", () => {
         /^bad: text is text that holds the class cu\d\w{5}, and is no look: /,
       );
       expect(diagnostic.code).toBe("SC110");
+    }),
+  );
+
+  // Each is a value no literal holds as the style module made it. They were a raw `RangeError`,
+  // the getter's own error with no module, a key left out without a word, and for the object
+  // that holds itself a `MixedExport` that named "an instance of Object".
+  it.effect.each([
+    {
+      what: "an object that holds itself",
+      made: () => {
+        const self = { plain: 1, self: {} };
+
+        self.self = self;
+
+        return { self };
+      },
+      says: "bad: the export self.self is not kept: it holds itself, and a literal has no way to say so.",
+    },
+    {
+      what: "an object with a symbol for a key",
+      made: () => ({ keyed: { plain: 1, [Symbol.for("compilerTest")]: 2 } }),
+      says: "bad: the export keyed is not kept: it has a key that is a symbol.",
+    },
+    {
+      what: "a member whose getter throws",
+      made: () => ({
+        bag: {
+          get broken(): number {
+            throw new Error("getter ran");
+          },
+        },
+      }),
+      says: "bad: the export bag is not kept: reading it threw getter ran.",
+    },
+    {
+      what: "data nested past 64 levels",
+      made: () => ({
+        deep: Array.from({ length: 20_000 }).reduce<{ readonly d?: object }>(
+          (inside) => ({ d: inside }),
+          {},
+        ),
+      }),
+      says: `bad: the export deep${".d".repeat(64)} is not kept: it nests deeper than 64 levels.`,
+    },
+  ])("refuses an export that is $what", ({ made, says }) =>
+    Effect.gen(function* () {
+      const diagnostic = yield* refusedBy(made);
+
+      expect(diagnostic.code).toBe("SC111");
+      expect(diagnostic.message).toBe(
+        `${says} A compiled style module holds each export as a literal.`,
+      );
     }),
   );
 

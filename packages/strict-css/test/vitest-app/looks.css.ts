@@ -4,7 +4,9 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-export const ink = Token.vars("vitestInk", { fg: "#102030" });
+// An element's own: the chip's color is no key its contract leaves a caller, so no theme of an
+// element around it sets it either.
+export const ink = Token.local("vitestInk", { fg: "#102030" });
 
 export const card = Look.make({ color: ink.fg, display: "block" });
 

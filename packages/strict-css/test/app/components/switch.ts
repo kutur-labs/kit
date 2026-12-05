@@ -18,20 +18,16 @@ export const Switch = <Msg>(h: Html.H<Msg>, options: SwitchOptions<Msg>) =>
     props: { checked: options.checked, disabled: options.disabled },
     onToggle: options.onToggle,
     view: (parts) =>
-      Style.on(
-        h.button.children(
-          Style.on(h.span, thumb, { props: { checked: parts.checked }, part: parts.thumb }),
-        ),
-        root,
-        {
-          props: {
-            size: options.size,
-            tone: options.tone,
-            checked: parts.checked,
-            disabled: parts.disabled,
-          },
-          override: options.style,
-          part: parts.root,
+      Style.on(h, "button", root, {
+        props: {
+          size: options.size,
+          tone: options.tone,
+          checked: parts.checked,
+          disabled: parts.disabled,
         },
+        override: options.style,
+        part: parts.root,
+      }).children(
+        Style.on(h, "span", thumb, { props: { checked: parts.checked }, part: parts.thumb }),
       ),
   });

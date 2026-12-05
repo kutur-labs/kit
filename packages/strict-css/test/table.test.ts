@@ -160,6 +160,7 @@ const pinned = {
   fontSmoothing: "fsm",
   animationTimeline: "atl",
   containerType: "cty",
+  verticalAlign: "va",
 };
 
 it("keeps the key of every property it has had", () => {

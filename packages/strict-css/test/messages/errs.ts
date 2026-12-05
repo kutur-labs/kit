@@ -1,7 +1,9 @@
 // What a refusal says. Each statement below is refused, and the comment above it is a sentence
 // its error must hold: `node messages/check.mjs` compiles this file and compares. A statement
 // that is not refused, or is refused in other words, fails the check.
+import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
+import type * as UiMenu from "effect/ui/kit/Menu";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
@@ -42,7 +44,7 @@ declare const anyPx: `${number}px`;
 
 const card = Look.make({ display: "grid" });
 
-const drawn = h.div.pipe(Style.on(card));
+const drawn = Style.on(h, "div", card);
 
 const others = {
   tone: undefined,
@@ -58,6 +60,55 @@ const stated = Recipe.make(
 );
 
 const painted = Recipe.make(Part.make(Part.noFacts, { allow: ["color"] }), { base: Look.empty });
+
+declare const pattern: `a${string}`;
+
+declare const patternTokens: { readonly [K in `t${string}`]: "#000" };
+
+declare const patternStates: { readonly [K in `s${string}`]: true };
+
+declare const patternCases: { readonly [K in `c${string}`]: typeof card };
+
+declare const wideVariants: Readonly<Record<string, { readonly a: typeof card }>>;
+
+declare const wideCompound: Readonly<
+  Record<string, { readonly when: { readonly on: true }; readonly look: typeof card }>
+>;
+
+declare const wideDynamic: Readonly<Record<string, typeof fill>>;
+
+declare const anyLook: Look.Any;
+
+declare const someAttributes: Html.Attributes;
+
+declare const someLooks: Array<typeof card>;
+
+declare const restLooks: [typeof card, ...Array<typeof drawnCard>];
+
+const drawnCard = Look.make({ opacity: 1 });
+
+const fixedSpace = Token.consts("errsFixedSpace", { sm: "1px" });
+
+const themedSpace = Token.vars("errsThemedSpace", { sm: "1px" });
+
+declare const anyPart: Part.Any;
+
+declare const menu: Component.Headless.Parts<typeof UiMenu.Menu>;
+
+const fill = Token.dynamic("fill", { unit: "%", initial: 0 });
+
+const filling = Look.make({ inlineSize: fill });
+
+const headProps = {
+  variant: "solid",
+  tone: undefined,
+  size: undefined,
+  icon: undefined,
+  active: undefined,
+  disabled: undefined,
+} as const;
+
+const looseHead = { ...headProps, bogus: 1 } as const;
 
 // --- Conditions ---------------------------------------------------------------------------------
 
@@ -177,6 +228,15 @@ Token.vars("t", { bg: { [forced]: "#000" } });
 // expect: a group's name is a literal
 Token.vars(text, { bg: "#fff" });
 
+// expect: "bg": a local token's default is one value, read where the token is: give its branches to a token it reads
+Token.local("l", { bg: { rest: "#fff", [forced]: "#000" } });
+
+// expect: a group's name is a literal
+Token.local(text, { bg: "#fff" });
+
+// expect: "bg": "#12" is no hex color
+Token.local("l", { bg: "#12" });
+
 // expect: 'nope' does not exist
 Token.theme(tone, { nope: "#000" });
 
@@ -243,31 +303,31 @@ Recipe.make(ringed, { base: Look.empty, variants: { v: {} as Record<string, Look
 // --- On an element ------------------------------------------------------------------------------
 
 // expect: Type '"loud"' is not assignable to type '"ghost" | "outline" | "soft" | "solid" | undefined'
-h.button.pipe(Style.on(button, { props: { ...others, variant: "loud" } }));
+Style.on(h, "button", button, { props: { ...others, variant: "loud" } });
 
 // expect: "bogus" is not a prop of this recipe
-h.button.pipe(Style.on(button, { props: { ...others, variant: undefined, bogus: 1 } as const }));
+Style.on(h, "button", button, { props: { ...others, variant: undefined, bogus: 1 } as const });
 
 // expect: these props of the recipe are not given: name each, `undefined` for its default", "active" | "disabled" | "icon" | "size" | "tone"
-h.button.pipe(Style.on(button, { props: { variant: "solid" } }));
+Style.on(h, "button", button, { props: { variant: "solid" } });
 
 // expect: this recipe has props: name each in { props }
-h.div.pipe(Style.on(root));
-
-// expect: a part is typed by its element: give it with the element, in Style.on(element, recipe, { part })
-h.div.pipe(Style.on(card, { part: (element: typeof h.div) => element }));
-
-// expect: a placement is typed by its element: give it with the element, in Style.on(element, recipe, { wrap })
-h.div.pipe(Style.on(card, { wrap: (element: typeof h.div) => h.section.children(element) }));
+Style.on(h, "div", root);
 
 // expect: is not assignable to type 'Fitting<Only<"color">, never>'
-Style.on(h.div, painted, { override: Part.override(free, Look.make({ opacity: 1 })) });
+Style.on(h, "div", painted, { override: Part.override(free, Look.make({ opacity: 1 })) });
 
-// expect: this element is drawn already: one element takes one recipe, in one Style.on
-drawn.pipe(Style.on(card));
+// expect: Style.on takes the view's h and a tag, and makes the element itself
+Style.on(drawn, "div", card);
 
-// expect: this element is drawn already: one element takes one recipe, in one Style.on
-Style.on(drawn, card, {});
+// expect: Style.on takes the view's h and a tag, and makes the element itself
+Style.on(h.div.class("x"), "div", card);
+
+// expect: h has no element "blink"
+Style.on(h, "blink", card);
+
+// expect: h has no element "el"
+Style.on(h, "el", card);
 
 // expect: this element's class and style are its recipe's
 drawn.class("x");
@@ -282,13 +342,13 @@ drawn.prop("className", "x");
 drawn.forward((node) => node);
 
 // expect: this attribute is a state of the element's part: the part writes it and the recipe's looks read it
-h.div.pipe(Style.on(stated)).attr("data-selected", "");
+Style.on(h, "div", stated).attr("data-selected", "");
 
 // expect: this attribute is a state of the element's part: the part writes it and the recipe's looks read it
-h.div.pipe(Style.on(stated)).attrs({ "data-side": "top" });
+Style.on(h, "div", stated).attrs({ "data-side": "top" });
 
-// expect: Type '{}' is missing the following properties from type 'Drawable'
-Style.on({}, card, {});
+// expect: h has no element "div"
+Style.on({}, "div", card);
 
 // expect: "progress" is a dynamic prop: <html> and <body> take none
 Style.bodyClass(
@@ -308,10 +368,10 @@ Look.make({ display: "grid", ...(flag ? { color: "#000" } : { color: "#111", opa
 Look.make(flag ? { color: "#000" } : { opacity: 1 });
 
 // expect: what is drawn is one recipe or one look, and this is one of several
-h.div.pipe(Style.on(flag ? card : stated));
+Style.on(h, "div", flag ? card : stated);
 
 // expect: what is drawn is one recipe or one look, and this is one of several
-Style.on(h.div, flag ? painted : stated, {});
+Style.on(h, "div", flag ? painted : stated, {});
 
 // expect: the case "y" is optional: a variant has a case or does not
 Recipe.make(free, { base: Look.empty, variants: { a: someCases } });
@@ -355,28 +415,28 @@ Part.facts({ states: { side: sides } });
 // --- What Style.on is given ---------------------------------------------------------------------
 
 // expect: a contract is not drawn: draw the recipe made with it
-h.div.pipe(Style.on(free));
+Style.on(h, "div", free);
 
-// expect: an override is drawn over a recipe: Style.on(recipe, { props, override })
-h.div.pipe(Style.on(Part.override(free, card)));
+// expect: an override is drawn over a recipe: Style.on(h, tag, recipe, { props, override })
+Style.on(h, "div", Part.override(free, card));
 
 // expect: this look reads a state or a custom property of a part
-h.div.pipe(Style.on(Look.make({ opacity: { rest: 1, "[data-open]": 0.5 } })));
+Style.on(h, "div", Look.make({ opacity: { rest: 1, "[data-open]": 0.5 } }));
 
 // expect: Style.on draws a recipe or a look made in a style module
-h.div.pipe(Style.on("a0 b1"));
+Style.on(h, "div", "a0 b1");
 
 // expect: this element's class and style are its recipe's
-h.svg.pipe(Style.on(card)).class("x");
+Style.on(h, "svg", card).class("x");
 
 // expect: this element's class and style are its recipe's
-h.path.pipe(Style.on(card)).attr("class", "x");
+Style.on(h, "path", card).attr("class", "x");
 
 // expect: this element's class and style are its recipe's
-h.path.pipe(Style.on(card)).attrs({ style: "color: red" });
+Style.on(h, "path", card).attrs({ style: "color: red" });
 
 // expect: a sealed element takes no forward hook
-h.svg.pipe(Style.on(card)).forward((node) => node);
+Style.on(h, "svg", card).forward((node) => node);
 
 // expect: "transitionDuration" does not take "150": a number is written as a number (150), and a length, a time or an angle with its unit ("150px", "150ms")
 Look.make({ transitionDuration: "150" });
@@ -393,4 +453,520 @@ Css.cubicBezier(2, 0, 0.5, 1);
 // expect: an x coordinate of a curve is a number from 0 to 1
 Css.cubicBezier(0.2, 0, 1.5, 1);
 
+// --- One condition twice, empty branches --------------------------------------------------------
+
+// expect: "color": "@forced-colors&:focus-visible" is written twice, once under one key and once nested: write one branch
+Look.make({
+  color: { rest: "#000", [Cond.and(forced, focused)]: "#111", [forced]: { [focused]: "#222" } },
+});
+
+// expect: "color": ":hover&@hover" is written twice, once under one key and once nested
+Look.make({ color: { rest: "#000", [hover]: "#111", [Cond.hover]: { [Cond.hoverable]: "#222" } } });
+
+// expect: "color": "@forced-colors&:focus-visible" is written twice
+Look.make({
+  color: {
+    rest: "#000",
+    [Cond.and(forced, focused)]: Css.system("Highlight"),
+    [forced]: { [focused]: Css.system("Canvas") },
+  },
+});
+
+// expect: "a": "@forced-colors&@dark" is written twice
+Token.vars("twice", {
+  a: { rest: "#fff", [Cond.and(forced, Cond.dark)]: "#111", [forced]: { [Cond.dark]: "#222" } },
+});
+
+// expect: "base": "@forced-colors&:focus-visible" is written twice
+Token.theme(tone, {
+  base: { rest: "#fff", [Cond.and(forced, focused)]: "#111", [forced]: { [focused]: "#222" } },
+});
+
+// expect: "color": the branch ":hover&@hover" is empty: give it a value
+Look.make({ color: { rest: "#000", [hover]: {} } });
+
+// expect: "color": the branch "!@forced-colors" is empty: give it a value
+Look.make({ color: { [forced]: { [Cond.not(forced)]: {} } } });
+
+// expect: "color": the branch ":hover&@hover" is empty: give it a value
+Look.make({ "::before": { color: { rest: "#000", [hover]: {} } } });
+
+// expect: "a": the branch "@forced-colors" is empty: give it a value
+Token.vars("hollow", { a: { rest: "#fff", [forced]: {} } });
+
+// expect: "base": the branch "@forced-colors" is empty: give it a value
+Token.theme(tone, { base: { rest: "#fff", [forced]: {} } });
+
+// expect: "color" has no value: give it one, or leave the key out
+Look.make({ color: {} });
+
+// expect: "color": the branch ":hover&@hover" has one value: write it without the braces
+Look.make({ color: { rest: "#000", [hover]: { rest: "#111" } } });
+
+// expect: "color": the branch ":focus-visible" has one value: write it without the braces
+Look.make({ color: { [forced]: { rest: "#111", [focused]: { rest: "#222" } } } });
+
+// expect: "a": the branch "@forced-colors" has one value: write it without the braces
+Token.vars("lone", { a: { rest: "#fff", [forced]: { rest: "#000" } } });
+
+// --- Values a browser drops ---------------------------------------------------------------------
+
+// expect: "color": "#12" is no hex color: #rgb, #rgba, #rrggbb or #rrggbbaa
+Look.make({ color: "#12" });
+
+// expect: "color": "#nothex" is no hex color
+Look.make({ color: { rest: "#000", [hover]: "#nothex" } });
+
+// expect: "a": "#12345" is no hex color
+Token.vars("hexed", { a: "#12345" });
+
+// expect: "zIndex" takes a whole number
+Look.make({ zIndex: 1.5 });
+
+// expect: "opacity" takes no number above 1
+Look.make({ opacity: 2 });
+
+// expect: "fontWeight" takes no number below 1
+Look.make({ fontWeight: 0 });
+
+// expect: "fontWeight" takes no number above 1000
+Look.make({ fontWeight: 1001 });
+
+// expect: "gridColumnStart" takes any whole number but 0
+Look.make({ gridColumnStart: 0 });
+
+// expect: "opacity" takes no number above 1
+Look.keyframes({ to: { opacity: 2 } });
+
+// expect: "color": "#nothex" is no hex color
+Look.keyframes({ to: { color: "#nothex" } });
+
+// expect: this key and another of this frame set one longhand: write the longhands
+Look.keyframes({ from: { paddingInline: 0, paddingInlineStart: "1rem" } });
+
+// expect: "150%" is no stop: from, to, or 0% to 100%
+Look.keyframes({ "150%": { opacity: 1 } });
+
+// expect: "-10%" is no stop: from, to, or 0% to 100%
+Look.keyframes({ "-10%": { opacity: 0 } });
+
+// expect: "5.0%" is no stop: from, to, or 0% to 100%
+Look.keyframes({ "5.0%": { opacity: 0 } });
+
+// --- Conditions held to their constructors ------------------------------------------------------
+
+// expect: a value given as text is a keyword: a value Css makes is named with { as }
+Cond.supports("color", "#fff&!@forced-colors");
+
+// expect: a value given as text is a keyword: a value Css makes is named with { as }
+Cond.supports("color", "#nothex");
+
+// expect: a mark is read by a state or a pseudo-class of the marked element: join a condition of the page with Cond.and
+Cond.within(Cond.mark("lane"), Cond.forcedColors);
+
+// expect: a mark is read by a state or a pseudo-class of the marked element
+Cond.within(Cond.mark("lane"), Cond.minWidth("48rem"));
+
+// expect: a mark is read by a state or a pseudo-class of the marked element
+Cond.beside(Cond.mark("lane"), Cond.within(Cond.mark("road")));
+
+// expect: ":hover" is named twice
+Cond.and(Cond.hover, Cond.hover);
+
+// expect: ":hover" is named twice
+Cond.and(Cond.and(Cond.hover, Cond.dark), Cond.hover);
+
+// expect: "@min-resolution:-1dppx": a density is a plain decimal, written one way: "2dppx", "1.5dppx"
+Cond.minResolution("-1dppx");
+
+// expect: "@min-resolution:0dppx": a density is above 0
+Cond.minResolution("0dppx");
+
+// expect: "color": "@min-width:-5rem": a width is a plain decimal with its unit
+Look.make({ color: { rest: "#000", "@min-width:-5rem": "#111" } });
+
+// expect: "color": "@min-width:1e3rem": a width is a plain decimal with its unit
+Look.make({ color: { rest: "#000", "@min-width:1e3rem": "#111" } });
+
+// expect: "color": "@min-width:48.0rem": a width is a plain decimal with its unit
+Look.make({ color: { rest: "#000", "@min-width:48rem": "#111", "@min-width:48.0rem": "#222" } });
+
+// expect: "color": "~min-inline-size(nope):1banana": a width is in rem or px
+Look.make({ color: { rest: "#000", "~min-inline-size(nope):1banana": "#111" } });
+
+// expect: "color": "!@min-resolution:01dppx": a density is a plain decimal
+Look.make({ color: { rest: "#000", "!@min-resolution:01dppx": "#111" } });
+
+// --- Names that are no one literal --------------------------------------------------------------
+
+// expect: a group's name is letters and digits, a lowercase letter first: "a.b" is not
+Token.vars("a.b", { c: "#111" });
+
+// expect: a group's name is letters and digits, a lowercase letter first: "" is not
+Token.local("", { c: "#111" });
+
+// expect: a group's name is letters and digits, a lowercase letter first: "1st" is not
+Token.consts("1st", { c: "#111" });
+
+// expect: a token's name is letters and digits, a lowercase letter first: "x;color:red" is not
+Token.vars("spelt", { "x;color:red": "#111" });
+
+// expect: a dynamic property's name is letters and digits, a lowercase letter first: "a;b" is not
+Token.dynamic("a;b", { unit: "px", initial: 0 });
+
+// expect: a mark's name is letters and digits, a lowercase letter first: "a b" is not
+Cond.mark("a b");
+
+// expect: a state is named as its data-* attribute is, in lowercase words joined by a hyphen: "Open" is not
+Part.facts({ states: { Open: true } });
+
+// expect: a state is named as its data-* attribute is, in lowercase words joined by a hyphen: "a--b" is not
+Part.facts({ states: { "a--b": true } });
+
+// expect: a state's value is letters, digits, hyphens and underscores: "a]b" is not
+Part.facts({ states: { side: ["top", "a]b"] } });
+
+// expect: a part's variable is letters and digits, a lowercase letter first: "anchor-width" is not
+Part.facts({ vars: { "anchor-width": "length" } });
+
+// expect: a group's name is a literal: this one was widened to string
+Token.vars(pattern, { x: "#000" });
+
+// expect: a group's tokens are literals: these were widened to string
+Token.vars("patterned", patternTokens);
+
+// expect: a dynamic property's name is a literal: this one was widened to string
+Token.dynamic(pattern, { unit: "%", initial: 0 });
+
+// expect: a part's states are literals: these were widened to string
+Part.facts({ states: patternStates });
+
+// expect: the values of the state "side" are literals: these were widened to string
+Part.facts({ states: { side: [pattern] } });
+
+// expect: the cases of a variant are literals: these were widened to string
+Recipe.make(free, { base: Look.empty, variants: { v: patternCases } });
+
+// expect: "base" reads itself: a token's value in a subtree does not read the token
+Token.theme(tone, { base: tone.base });
+
+// expect: "base" reads "on", which reads "base": a token's value in a subtree does not read the token
+Token.theme(tone, { base: tone.on, on: tone.base });
+
+// --- Recipes, widened and dynamic ---------------------------------------------------------------
+
+// expect: the variants of a recipe are literals: these were widened to string
+Recipe.make(free, { base: Look.empty, variants: wideVariants });
+
+// expect: the compounds of a recipe are literals: these were widened to string
+Recipe.make(free, { base: Look.empty, variants: { on: Recipe.flag() }, compound: wideCompound });
+
+// expect: the dynamic props of a recipe are literals: these were widened to string
+Recipe.make(free, { base: Look.empty, dynamic: wideDynamic });
+
+// expect: "toString" is a member of every object: name the variant otherwise
+Recipe.make(free, { base: Look.empty, variants: { toString: Recipe.flag() } });
+
+// expect: a compound names more than one variant: give `when`, or write these looks as the variant's cases
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { fill: Recipe.literals(["a", "b"]) },
+  compound: { solo: { by: "fill", looks: { a: Look.make({ opacity: 1 }), b: Look.empty } } },
+});
+
+// expect: these dynamic properties are read and not listed under `dynamic`
+Recipe.make(free, { base: filling });
+
+// expect: these dynamic properties are read and not listed under `dynamic`
+Recipe.make(free, { base: Look.empty, variants: { on: Recipe.flag(filling) } });
+
+// expect: "a" and "b" give one dynamic property
+Recipe.make(free, { base: filling, dynamic: { a: fill, b: fill } });
+
+// expect: an override reads no dynamic property: its number is the recipe's to give
+Part.override(free, filling);
+
+// expect: this look reads a dynamic property: a recipe that lists it under `dynamic` draws it, and its view gives the number
+Style.on(h, "div", filling);
+
+// --- A look or a contract widened ---------------------------------------------------------------
+
+// expect: this look was widened to Look.Any: its fields are not known, so nothing can be said of it
+Look.merge(anyLook, card);
+
+// expect: this look was widened to Look.Any: its fields are not known, so nothing can be said of it
+Look.merge(card, anyLook);
+
+// expect: this look was widened to Look.Any: its fields are not known, so nothing can be said of it
+Look.replace(card, anyLook);
+
+// expect: this look was widened to Look.Any: its fields are not known, so nothing can be said of it
+Recipe.flag(anyLook);
+
+// expect: this look was widened to Look.Any: its fields are not known, so nothing can be said of it
+Recipe.make(free, { base: anyLook });
+
+// expect: this look was widened to Look.Any: its fields are not known, so nothing can be said of it
+Part.override(free, anyLook);
+
+// expect: this look is one of several: a look is one record
+Look.mergeAll(flag ? card : Look.make({ color: "#000" }));
+
+// expect: this look is one of several: a case is one look. A choice a view makes is a case of its own
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { one: { on: flag ? card : Look.make({ color: "#000" }) } },
+});
+
+// expect: this look is one of several: a case is one look. A choice a view makes is a case of its own
+Recipe.optional({ on: flag ? card : Look.make({ color: "#000" }) });
+
+// expect: this look is one of several: a case is one look. A choice a view makes is a case of its own
+Recipe.withDefault({ on: flag ? card : Look.make({ color: "#000" }), off: Look.empty }, "on");
+
+// expect: this look is one of several: a case is one look. A choice a view makes is a case of its own
+Recipe.like(Recipe.literals(["on", "off"]), {
+  on: flag ? card : Look.make({ color: "#000" }),
+  off: Look.empty,
+});
+
+// expect: this look is one of several: a case is one look. A choice a view makes is a case of its own
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { a: Recipe.flag(), b: Recipe.flag() },
+  compound: {
+    ab: { when: { a: true, b: true }, look: flag ? card : Look.make({ color: "#000" }) },
+  },
+});
+
+// expect: this look is one of several: a case is one look. A choice a view makes is a case of its own
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { a: Recipe.flag(), t: { x: card, y: card } },
+  compound: {
+    at: {
+      when: { a: true },
+      by: "t",
+      looks: { x: flag ? card : Look.make({ color: "#000" }), y: Look.empty },
+    },
+  },
+});
+
+// expect: a case is not named "undefined": that is the row of a prop left out
+Recipe.optional({ undefined: card, on: Look.empty });
+
+// expect: a case is not named "undefined": that is the row of a prop left out
+Recipe.make(free, { base: Look.empty, variants: { one: { undefined: card, on: Look.empty } } });
+
+// expect: "md" is not a case of this variant
+Recipe.withDefault({ sm: card, lg: Look.empty }, "md");
+
+// expect: the default is one case, a literal: this one was widened to string
+Recipe.withDefault({ sm: card, lg: Look.empty }, text);
+
+// expect: Look.mergeAll takes its looks written out: of a list of unknown length the types read no field
+Look.mergeAll(...someLooks);
+
+// expect: Look.mergeAll takes its looks written out: of a list of unknown length the types read no field
+Look.mergeAll(...restLooks);
+
+// expect: a theme sets a token: this one sets none
+Token.theme(tone, {});
+
+// expect: a group made by Token.consts takes no theme
+Token.theme(fixedSpace, { sm: "2px" });
+
+// expect: a group made by Token.consts takes no theme, so no contract lists it
+Part.make(Part.noFacts, { tokens: [fixedSpace] });
+
+// expect: "::before" has no field: give it one, or leave it out
+Look.make({ "::before": {} });
+
+// expect: keyframes have a stop: from, to, or 0% to 100%
+Look.keyframes({});
+
+// expect: a stop sets a property: this one sets none
+Look.keyframes({ from: {} });
+
+// expect: "from" and "0%" are one stop: write one
+Look.keyframes({ from: { opacity: 0 }, "0%": { opacity: 1 } });
+
+// expect: "to" and "100%" are one stop: write one
+Look.keyframes({ to: { opacity: 0 }, "100%": { opacity: 1 } });
+
+// expect: this contract was widened to Part.Any: its facts are not known, so nothing can be held to it
+Recipe.make(anyPart, { base: Look.empty });
+
+// expect: this contract was widened to Part.Any: its facts are not known, so nothing can be held to it
+Part.override(anyPart, card);
+
+// --- What a part returns, and the head ----------------------------------------------------------
+
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: () => "not an element" });
+
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: () => null });
+
+// expect: Object is possibly 'undefined'
+Style.on(h, "div", card, { part: menu.empty }).children("No matches");
+
+// expect: "bogus" is not a prop of this recipe
+Style.htmlClass(button, { ...headProps, bogus: 1 });
+
+// expect: "bogus" is not a prop of this recipe
+Style.bodyClass(button, looseHead);
+
+// expect: this recipe is for a part of effect/ui/kit, with its states and inline styles: <html> and <body> are no part
+Style.htmlClass(stated);
+
+// --- Looks made and put together inside another call ---------------------------------------------
+// A constructor's check is asked once its fields are inferred, and a combinator's result is not
+// inferred from the parameter it is given to (test/cost.test.ts holds what that saves). What is
+// refused is refused all the same, on the argument that is wrong.
+
+// expect: "position" does not take "flx"
+Look.merge(card, Look.make({ position: "flx" }));
+
+// expect: "color": "#12" is no hex color: #rgb, #rgba, #rrggbb or #rrggbbaa
+Look.mergeAll(card, Look.make({ color: { rest: "#000", [hover]: "#12" } }));
+
+// expect: both looks set these keys: Look.replace says which one is drawn
+Look.merge(card, Look.merge(Look.make({ color: "#000" }), Look.make({ color: "#fff" })));
+
+// expect: both looks set these keys: Look.replace says which one is drawn
+Look.merge(card, Look.replace(card, Look.make({ display: "flex" })));
+
+// expect: another of these looks sets these keys too: Look.replace says which one is drawn
+Look.mergeAll(card, Look.replace(card, Look.make({ display: "flex" })));
+
+// expect: the look replaced does not set these keys: add them with Look.merge
+Look.replace(card, Look.merge(Look.make({ display: "flex" }), Look.make({ color: "#000" })));
+
+// expect: the look replaced does not set these keys: add them with Look.merge
+Look.replace(card, Look.mergeAll(Look.make({ display: "flex" }), Look.make({ color: "#000" })));
+
+// expect: effect/ui/kit writes these inline on this part
+Recipe.make(Part.make(Part.facts({ writes: ["display"] }), {}), {
+  base: Look.replace(card, Look.make({ display: "flex" })),
+});
+
+// expect: this contract refuses these keys
+Part.override(ringed, Look.merge(card, Look.make({ boxShadow: shadow.none })));
+
+// --- A number with a unit, as JavaScript prints it ------------------------------------------------
+
+// expect: "inlineSize": "+1rem" is not a number as JavaScript prints it
+Look.make({ inlineSize: "+1rem" });
+
+// expect: "inlineSize": ".5rem" is not a number as JavaScript prints it
+Look.make({ inlineSize: ".5rem" });
+
+// expect: "inlineSize": " 1px" is not a number as JavaScript prints it
+Look.make({ inlineSize: " 1px" });
+
+// expect: "transitionDuration": "0x10ms" is not a number as JavaScript prints it
+Look.make({ transitionDuration: "0x10ms" });
+
+// expect: "inlineSize" does not take "Infinitypx"
+Look.make({ inlineSize: "Infinitypx" });
+
 export { panel };
+
+// --- What a part does to the element it is given ----------------------------------------------
+
+// expect: this element's class and style are its recipe's
+Style.on(h, "div", card, { part: (element) => element.style({ boxShadow: "none" }) });
+
+// expect: this element's class and style are its recipe's
+Style.on(h, "div", card, { part: (element) => element.class("mine") });
+
+// expect: a sealed element takes no forward hook
+Style.on(h, "div", card, {
+  part: (element) => element.forward((node) => node.attr("style", "box-shadow:none")),
+});
+
+// --- A sealed element's attributes, named by what the types read -------------------------------
+
+// expect: this element's class and style are its recipe's
+drawn.attr(flag ? "style" : "id", "x");
+
+// expect: this element's class and style are its recipe's
+drawn.prop(flag ? "className" : "id", "x");
+
+// expect: a sealed element's attributes are named by literals
+drawn.attr(text, "x");
+
+// expect: a sealed element's attributes are named by literals
+drawn.attrs(someAttributes);
+
+// expect: a sealed element takes no dataset
+drawn.prop("dataset", { selected: "" });
+
+// expect: this attribute is a state of the element's part
+Style.on(h, "div", stated).attr(flag ? "data-selected" : "data-x", "");
+
+// --- Conditions that imply and exclude each other ------------------------------------------------
+
+// expect: this conjunction never holds: it has two literals of which one never holds where the other does
+Cond.and(Cond.odd, Cond.even);
+
+// expect: this conjunction never holds: it has two literals of which one never holds where the other does
+Cond.and(Cond.focusVisible, Cond.not(Cond.focus));
+
+// expect: "color": ":focus" and ":hover" can both hold and neither says more: nest one in the other
+Look.make({ color: { rest: "#000", [Cond.focus]: "#111", [Cond.hover]: "#222" } });
+
+// --- CSS written as a stylesheet has it: each names what to write --------------------------------
+
+// expect: "color" does not take "red": a color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark
+Look.make({ color: "red" });
+
+// expect: "color" does not take "rgb(0 0 0 / 50%)": a color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark
+Look.make({ color: "rgb(0 0 0 / 50%)" });
+
+// expect: "inlineSize" does not take 100: a length is written with its unit ("100px")
+Look.make({ inlineSize: 100 });
+
+// expect: "inlineSize" does not take "calc(100% / 3)": a computed value is made by Css.plus, Css.minus, Css.times and Css.over
+Look.make({ inlineSize: "calc(100% / 3)" });
+
+// expect: "inlineSize" does not take "clamp(1rem, 2vw, 3rem)": values are compared by Css.min and Css.max
+Look.make({ inlineSize: "clamp(1rem, 2vw, 3rem)" });
+
+// expect: "color" does not take "var(--mine)": a custom property is a token, made by Token.vars and read by its name
+Look.make({ color: "var(--mine)" });
+
+// expect: "animationName" does not take "spin": Look.keyframes makes a value it takes
+Look.make({ animationName: "spin" });
+
+// expect: "borderRadius" does not take "0.5rem 0.5rem 0 0": a key takes one value. Where CSS takes several, write the longhands
+Look.make({ borderRadius: "0.5rem 0.5rem 0 0" });
+
+// expect: strict-css: write listStyleType
+Look.make({ listStyle: "none" });
+
+// expect: "background-color" is no key of a look: a property is named as a look names it, in camelCase (backgroundColor, inlineSize)
+Css.props("opacity", "background-color");
+
+// expect: "::first-line" is no pseudo-element a look draws: ::before, ::after, ::placeholder, ::backdrop, ::selection, ::marker
+Look.make({ "::first-line": { color: "#000" } });
+
+// --- Sentences that were cut off, or were none ---------------------------------------------------
+
+// expect: "base" is a token of the kind "color": it takes a value of that kind, and this is none. A color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark
+Token.theme(tone, { base: "red" });
+
+// expect: "sm" is a token of the kind "length": it takes a value of that kind, and this is none
+Token.theme(themedSpace, { sm: "#000000" });
+
+// expect: a look is not spread into the fields of another: Look.merge(a, b) puts two looks together, and Look.replace(a, b) replaces keys of one
+Look.make({ color: "#000", ...card });
+
+// The sentence, with the recipe printed as its name and its contract: it was the recipe's whole
+// definition first, and the sentence after it.
+// expect: but required in type 'Wrong<"this recipe has props: name each in { props }, `undefined` for its default">'
+Style.on(h, "button", button);
+
+// expect: "aspectRatio" does not take "16 / 9": a ratio is one number, made by Css.over(16, 9)
+Look.make({ aspectRatio: "16 / 9" });

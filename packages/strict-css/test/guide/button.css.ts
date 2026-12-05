@@ -17,11 +17,13 @@ const forced = Cond.forcedColors;
 
 /**
  * What effect/ui/kit's Button does to its element: it marks a disabled one with
- * `data-disabled`. A caller may set every property but `boxShadow`, and may theme `tone`.
+ * `data-disabled`. A caller may set every property but `boxShadow`, and may theme `tone` and
+ * `palette`: with an override, or with a theme of an element around the button. The shadow
+ * reads both, so a contract that listed neither would be refused.
  */
 const facts = Part.facts({ states: { disabled: true } });
 
-export const root = Part.make(facts, { deny: ["boxShadow"], tokens: [tone] });
+export const root = Part.make(facts, { deny: ["boxShadow"], tokens: [tone, palette] });
 
 const control = Look.make({
   display: "inline-flex",

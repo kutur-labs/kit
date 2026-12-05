@@ -305,9 +305,17 @@ const pseudoSlots = (where: string, pseudo: string, written: Entry | Marked): Ar
   }
 
   // SAFETY: a pseudo-element's fields are fields again; `fieldOf` refuses what is none.
-  return Object.entries<Entry>(written as Branched).flatMap(([inner, value]) =>
-    slotsOf(where, inner, value, pseudo),
-  );
+  const fields = Object.entries<Entry>(written as Branched);
+
+  if (fields.length === 0) {
+    throw new InvalidValue({
+      where: `${where}: ${pseudo}`,
+      value: "no field",
+      takes: "A pseudo-element has a field: give it one, or leave it out.",
+    });
+  }
+
+  return fields.flatMap(([inner, value]) => slotsOf(where, inner, value, pseudo));
 };
 
 /** What `Look.make` holds of its fields. `markOf` reads the field `mark`. */

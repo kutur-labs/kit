@@ -12,7 +12,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { hashed, render, type Naming } from "./emit.ts";
+import { hashed, listed, render, type Naming } from "./emit.ts";
 import {
   codes,
   ModuleThrew,
@@ -22,7 +22,7 @@ import {
   type Thrown,
 } from "./errors.ts";
 import { contentId } from "./names.ts";
-import { adopt, empty, made, swap, type Store } from "./registry.ts";
+import { adopt, empty, made, swap, type Listed, type Store } from "./registry.ts";
 import {
   asIs,
   classesOf,
@@ -153,9 +153,15 @@ const fileOf = (refusal: Refusal): string | undefined => {
 };
 
 const isThrown = (refusal: Refusal): refusal is Thrown =>
-  ["InvalidValue", "Unreachable", "SelfReference", "Clash", "Ambiguous", "TooManyRows"].includes(
-    refusal._tag,
-  );
+  [
+    "InvalidValue",
+    "Unreachable",
+    "SelfReference",
+    "Clash",
+    "Ambiguous",
+    "TooManyRows",
+    "Exposed",
+  ].includes(refusal._tag);
 
 /** A refusal as a tool prints it. What a style module threw is placed by its stack. */
 export const diagnose = (refusal: Refusal): Diagnostic => {
@@ -370,6 +376,14 @@ export const printed = (
 
 /** The stylesheet of the classes one module's exports hold, with hashed names: what dev serves a module at a time. */
 export const sheetOf = (store: Store, exports: Exports): string => render(drawn(store, exports));
+
+/** The same classes, each with what it declares, and the marks the exports hold. */
+export const listedOf = (store: Store, exports: Exports): ReadonlyArray<Listed> => [
+  ...listed(drawn(store, exports).atoms.values()),
+  ...[...new Set(held(exports))].flatMap((className) =>
+    isMark(className) ? [{ className, property: "", pseudo: "", override: false }] : [],
+  ),
+];
 
 // The first export, of the first module, that holds each class.
 const origins = (compiled: Compiled): ReadonlyMap<string, Position> => {

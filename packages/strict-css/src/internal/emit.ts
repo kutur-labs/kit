@@ -15,7 +15,7 @@
 // order between atoms decides nothing. A caller's override is in a layer of its own, declared
 // after the first, so it replaces a key in every branch and no class is taken off an element.
 
-import type { Atom, Rule, Store } from "./registry.ts";
+import type { Atom, Listed, Rule, Store } from "./registry.ts";
 import type { Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -330,6 +330,20 @@ export const render = (store: Store, naming: Naming = hashed): string => {
 
   for (const name of store.listed) dynamics.add(name);
 
+  // A token an element keeps to itself: a property that does not inherit, of any syntax. It has
+  // no initial value, so where no rule of the element sets it a read takes its fallback.
+  const owned = [...variables]
+    .flatMap((id) => {
+      const variable = store.variables.get(id);
+
+      return variable?.local === true
+        ? [
+            `@property ${held("a token", customText, naming.variable(id))}{syntax:"*";inherits:false}`,
+          ]
+        : [];
+    })
+    .sort();
+
   const registered = [...dynamics]
     .flatMap((name) => store.dynamics.get(dynamicName(name)) ?? [])
     .map(
@@ -353,5 +367,33 @@ export const render = (store: Store, naming: Naming = hashed): string => {
 
   return `${over === "" ? "" : "@layer sc,so;"}${body === "" ? "" : `@layer sc{${body}}`}${
     over === "" ? "" : `@layer so{${over}}`
-  }${registered.join("")}${animated.join("")}`;
+  }${owned.join("")}${registered.join("")}${animated.join("")}`;
 };
+
+/**
+ * The classes some atoms are, each with what it declares, and after them the class of each mark
+ * named: a mark's class names its element for the selectors of others and declares nothing.
+ */
+export const listed = (
+  atoms: Iterable<Atom>,
+  marks: ReadonlyArray<string> = [],
+): ReadonlyArray<Listed> => [
+  ...Array.from(atoms, (atom) => ({
+    className: atom.className,
+    property: atom.property
+      .map((piece) => {
+        if (Predicate.isString(piece)) return piece;
+
+        return Ref.$is("Var")(piece) ? hashed.variable(piece.id) : "";
+      })
+      .join(""),
+    pseudo: atom.pseudo,
+    override: atom.layer === "so",
+  })),
+  ...marks.map((name) => ({
+    className: hashed.mark(name),
+    property: "",
+    pseudo: "",
+    override: false,
+  })),
+];

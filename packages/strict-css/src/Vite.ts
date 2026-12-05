@@ -26,9 +26,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { parseSync } from "vite";
 
 import { styleModule } from "./internal/cli.ts";
@@ -37,6 +39,7 @@ import {
   compile,
   diagnose,
   isRefusal,
+  listedOf,
   namesFile,
   printed,
   readNames,
@@ -63,7 +66,7 @@ import {
 } from "./internal/errors.ts";
 import { Host, innerName, layer } from "./internal/evaluator-vite.ts";
 import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
-import { empty } from "./internal/registry.ts";
+import { empty, type Listed } from "./internal/registry.ts";
 import { asIs } from "./internal/serialize.ts";
 import { walk } from "./internal/walk.ts";
 
@@ -111,6 +114,54 @@ export interface Options {
    */
   readonly authoring?: RegExp;
 }
+
+const Texts = Schema.Array(Schema.String);
+
+// What each option is: its schema, and the sentence an error says it with.
+const optionTypes = {
+  include: [Schema.RegExp, "one RegExp, tested against a file's path"],
+  always: [Texts, "a list of paths from the root"],
+  names: [
+    Schema.Union([
+      Schema.Literals(["hash", "short"]),
+      Schema.Struct({
+        prefix: Schema.optional(Schema.String),
+        avoid: Schema.optional(Texts),
+        from: Schema.optional(Schema.String),
+      }),
+    ]),
+    '"hash", "short", or { prefix, avoid, from }: two texts and a list of class names',
+  ],
+  libraries: [Texts, "a list of package names"],
+  authoring: [
+    Schema.RegExp,
+    "one RegExp, tested against a file's path: several are joined with | in one expression",
+  ],
+} as const satisfies Readonly<Record<keyof Options, readonly [Schema.Top, string]>>;
+
+const isOption = (name: string): name is keyof Options => Object.hasOwn(optionTypes, name);
+
+// An option that is not what the plugin reads is refused where the plugin is made, by name: a
+// list of expressions for `authoring` was a `TypeError` of the first module Vite transformed.
+const checkedOptions = (options: Options): Options => {
+  for (const [name, given] of Object.entries(options)) {
+    if (!isOption(name)) {
+      throw new TypeError(
+        `strict-css: the plugin has no option ${JSON.stringify(name)}. Its options are ${Object.keys(optionTypes).join(", ")}.`,
+      );
+    }
+
+    const [schema, what] = optionTypes[name];
+
+    if (given !== undefined && !Schema.is(schema)(given)) {
+      throw new TypeError(
+        `strict-css: the option ${name} is ${what}, and was given ${Formatter.format(given)}.`,
+      );
+    }
+  }
+
+  return options;
+};
 
 // A build of several environments resolves its config once for each, and a config file makes a
 // plugin anew each time. Vite puts the first instance in place of the later ones
@@ -242,10 +293,13 @@ const asset = /[?&](?:raw|url|inline|no-inline|worker|sharedworker)(?:[&=]|$)/;
 // The dev client: one <style> a compiled module, replaced when the module runs again.
 const devClientCode = `const sheets = new Map();
 const slot = Symbol.for("@kutur-kit/strict-css/compiled/1");
-export const adopt = (id, css) => {
-  // With no document, as in Vitest and in a server render, the rules are kept for Sheet.css().
+const listed = Symbol.for("@kutur-kit/strict-css/compiled-classes/1");
+export const adopt = (id, css, classes) => {
+  // With no document, as in Vitest and in a server render, the rules are kept for Sheet.css()
+  // and what each class declares for Sheet.classes().
   if (typeof document === "undefined") {
     (globalThis[slot] ??= new Map()).set(id, css);
+    (globalThis[listed] ??= new Map()).set(id, classes ?? []);
     return;
   }
   let style = sheets.get(id);
@@ -281,6 +335,8 @@ interface DevModule {
   readonly code: string;
   readonly map: string;
   readonly css: string;
+  /** What each class of the module's exports declares, for `Sheet.classes` where no page is. */
+  readonly classes: ReadonlyArray<Listed>;
   readonly files: ReadonlyArray<string>;
 }
 
@@ -291,6 +347,8 @@ interface Built {
     string,
     { readonly code: string; readonly map: string; readonly files: ReadonlyArray<string> }
   >;
+  /** The modules the walk could not read: a style module behind one is `NotScanned`. */
+  readonly unread: ReadonlyArray<readonly [module: string, why: string]>;
   /** The stylesheet's file in the output, or `undefined` when another build wrote it. */
   readonly fileName: string | undefined;
   readonly href: string;
@@ -373,7 +431,8 @@ const lineOf = (file: string, source: string): number | undefined => {
  * @since 0.1.0
  * @category plugins
  */
-export const strictCss = (options: Options = {}): Plugin => {
+export const strictCss = (given: Options = {}): Plugin => {
+  const options = checkedOptions(given);
   const include = options.include ?? styleModule;
   const authoring = options.authoring ?? /\.(?:test|spec)\.[cm]?[jt]sx?$/;
   let libraryNames: ReadonlyArray<string> = options.libraries ?? [];
@@ -549,6 +608,7 @@ export const strictCss = (options: Options = {}): Plugin => {
             module,
             ...text,
             css: sheetOf(compiled.store, module.exports),
+            classes: listedOf(compiled.store, module.exports),
             files: host.files(file),
           };
         }),
@@ -630,7 +690,7 @@ export const strictCss = (options: Options = {}): Plugin => {
                 )
               : Effect.void;
 
-            const reached = yield* walk(root, entriesOf(), isStyle);
+            const { reached, unread } = yield* walk(root, entriesOf(), isStyle);
             const always = (options.always ?? []).map((file) => path.resolve(root, file));
             // In the order a page runs them: modules that import each other in a circle are
             // entered where the page enters them.
@@ -672,6 +732,7 @@ export const strictCss = (options: Options = {}): Plugin => {
               compiled,
               assembled,
               modules,
+              unread,
               fileName: from === undefined ? fileName : undefined,
               href: from?.href ?? `${base}${fileName}`,
             };
@@ -761,6 +822,40 @@ export const strictCss = (options: Options = {}): Plugin => {
           through: importer.imported.handedOn === true ? "export" : undefined,
           line: line(),
         });
+  };
+
+  // The first import of an ordinary module's text that is refused, if any.
+  const refusedIn = async (
+    code: string,
+    id: string,
+    server: boolean,
+    resolve: (source: string) => Promise<string | undefined>,
+  ): Promise<Refusal | undefined> => {
+    const file = cleaned(id);
+    // The package's own modules import each other, and a test may make a look.
+    const free = isOwn(file) || authoring.test(file);
+
+    // Most modules name no style module and no authoring module: their text says so, and they
+    // are not parsed.
+    if (!mayImport.test(code)) return undefined;
+
+    for (const imported of importsOf(file, code)) {
+      // A style module may be named with no extension: what the name resolves to decides.
+      if (!/\.css\b/.test(imported.source) && (free || !mayBeAuthoring.test(imported.source))) {
+        continue;
+      }
+
+      const target = await resolve(imported.source);
+
+      const refusal =
+        target === undefined
+          ? undefined
+          : await refusedImport({ file, free, server, imported }, cleaned(target));
+
+      if (refusal !== undefined) return refusal;
+    }
+
+    return undefined;
   };
 
   // Classes of a stylesheet's text, as its selectors name them.
@@ -870,6 +965,20 @@ export const strictCss = (options: Options = {}): Plugin => {
       inner = given.plugins.some((plugin) => plugin.name === innerName);
 
       if (!inner && given.command === "build") linked.set(given.root, link);
+
+      // A bundle made with `build.lib` is read outside its build, which is where a short name
+      // means nothing: an app that imported it gave its own looks the same names, and drew the
+      // library's elements with its own rules.
+      if (
+        !inner &&
+        given.command === "build" &&
+        given.build.lib !== false &&
+        options.names !== "hash"
+      ) {
+        throw new Error(
+          'strict-css: build.lib makes a bundle that is read outside this build, and a short class name means nothing there. Set names: "hash" for a bundle a page links with its stylesheet. A library of style modules for an app that has this plugin is not made by the plugin: build it as it is written, then run `strict-css build dist`.',
+        );
+      }
     },
 
     configureServer(server) {
@@ -984,14 +1093,15 @@ export const strictCss = (options: Options = {}): Plugin => {
       if (!isStyle(file)) return undefined;
 
       if (resolved().command === "build") {
-        const module = (await build(this.environment.config.consumer === "server")).modules.get(
-          file,
-        );
+        const made = await build(this.environment.config.consumer === "server");
+        const module = made.modules.get(file);
 
-        if (module === undefined) throw raised(new NotScanned({ module: file }));
+        if (module === undefined) {
+          throw raised(new NotScanned({ module: file, unread: made.unread }));
+        }
 
         // What the module was made from: a change of any, under --watch, builds again.
-        for (const made of module.files) this.addWatchFile(made);
+        for (const source of module.files) this.addWatchFile(source);
 
         return { code: module.code, map: module.map };
       }
@@ -1004,14 +1114,21 @@ export const strictCss = (options: Options = {}): Plugin => {
         createHash("sha256").update(module.code).digest("hex").slice(0, 12),
       );
 
-      const adopted = `import { adopt as __strictCss } from ${JSON.stringify(devClient)};
-__strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(module.css)});
+      const adopting = (more: string): string =>
+        `import { adopt as __strictCss } from ${JSON.stringify(devClient)};
+__strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(module.css)}${more});
 `;
 
-      // A module that is not the page's brings its rules to `Sheet.css()`: a test, a server.
+      // A module that is not the page's brings its rules to `Sheet.css()` and what its classes
+      // declare to `Sheet.classes()`: a test, a server.
       if (this.environment.config.consumer !== "client") {
-        return { code: `${module.code}${adopted}`, map: module.map };
+        return {
+          code: `${module.code}${adopting(`, ${JSON.stringify(module.classes)}`)}`,
+          map: module.map,
+        };
       }
+
+      const adopted = adopting("");
 
       // The module brings its rules with it. It accepts its own update when its exports are
       // what they were, as after an edit of a token's default; otherwise its importers update.
@@ -1044,31 +1161,44 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
         return undefined;
       }
 
-      // The package's own modules import each other, and a test may make a look.
-      const free = isOwn(file) || authoring.test(file);
-      const server = this.environment.config.consumer === "server";
+      const refusal = await refusedIn(
+        code,
+        id,
+        this.environment.config.consumer === "server",
+        async (source) => (await this.resolve(source, id, { skipSelf: true }))?.id,
+      );
 
-      // Most modules name no style module and no authoring module: their text says so, and
-      // they are not parsed.
-      if (!mayImport.test(code)) return undefined;
-
-      for (const imported of importsOf(file, code)) {
-        // A style module may be named with no extension: what the name resolves to decides.
-        if (!/\.css\b/.test(imported.source) && (free || !mayBeAuthoring.test(imported.source))) {
-          continue;
-        }
-
-        const target = await this.resolve(imported.source, id, { skipSelf: true });
-
-        const refusal =
-          target === null
-            ? undefined
-            : await refusedImport({ file, free, server, imported }, cleaned(target.id));
-
-        if (refusal !== undefined) throw raised(refusal);
-      }
+      if (refusal !== undefined) throw raised(refusal);
 
       return undefined;
+    },
+
+    // A build reads a module's imports again once every plugin has transformed it. Vite writes
+    // `import.meta.glob` and an `import()` whose name is a template as imports of the files
+    // they match, after `transform` above has run: a style module taken that way is taken
+    // whole, as a literal `import()` and a namespace take it.
+    async moduleParsed(info) {
+      const file = cleaned(info.id);
+
+      if (
+        inner ||
+        resolved().command !== "build" ||
+        info.code === null ||
+        info.id.includes("\0") ||
+        !/\.[cm]?[jt]sx?$/.test(file) ||
+        isStyle(file)
+      ) {
+        return;
+      }
+
+      const refusal = await refusedIn(
+        info.code,
+        info.id,
+        this.environment.config.consumer === "server",
+        async (source) => (await this.resolve(source, info.id, { skipSelf: true }))?.id,
+      );
+
+      if (refusal !== undefined) throw raised(refusal);
     },
 
     generateBundle: {

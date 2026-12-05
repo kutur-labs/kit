@@ -648,12 +648,12 @@ const card = Look.make({ display: "grid" });
 
 export const view = <Msg>(h: Html.H<Msg>, style: Recipe.Override<typeof button>) => {
   // A plain element, both forms.
-  const plain = h.div.pipe(Style.on(card));
-  const first = Style.on(h.div, card, {});
+  const plain = Style.on(h, "div", card);
+  const first = Style.on(h, "div", card, {});
 
   // A recipe, a caller's override, a part of effect/ui/kit: no annotation on the lambda, in
   // either form.
-  const drawn = Style.on(h.button, button, {
+  const drawn = Style.on(h, "button", button, {
     props: {
       variant: "solid",
       active: true,
@@ -666,7 +666,7 @@ export const view = <Msg>(h: Html.H<Msg>, style: Recipe.Override<typeof button>)
     part: (element) => UiButton.Button(h, { element }),
   });
 
-  const drawnFirst = Style.on(h.button, button, {
+  const drawnFirst = Style.on(h, "button", button, {
     props: {
       variant: "solid",
       active: undefined,
@@ -679,7 +679,7 @@ export const view = <Msg>(h: Html.H<Msg>, style: Recipe.Override<typeof button>)
   });
 
   // A dynamic value is a prop.
-  const bar = h.div.pipe(Style.on(meter, { props: { tone: "accent", percent: 40 } }));
+  const bar = Style.on(h, "div", meter, { props: { tone: "accent", percent: 40 } });
 
   // A caller's override: one made for a contract that allows as much, or nothing.
   const over = Button(h, { style: themed });
@@ -695,33 +695,45 @@ export const view = <Msg>(h: Html.H<Msg>, style: Recipe.Override<typeof button>)
   };
 
   // @ts-expect-error -- 6.1 a case that is none
-  h.button.pipe(Style.on(button, { props: { ...others, variant: "loud" } }));
+  Style.on(h, "button", button, { props: { ...others, variant: "loud" } });
 
   // @ts-expect-error -- 6.2 a prop that is none
-  h.button.pipe(Style.on(button, { props: { ...others, variant: undefined, varient: "solid" } }));
+  Style.on(h, "button", button, { props: { ...others, variant: undefined, varient: "solid" } });
 
   const loose = { ...others, variant: "solid", bogus: 1 } as const;
 
   // @ts-expect-error -- 6.3 a prop that is none, in a variable: TypeScript's own check is off there
-  h.button.pipe(Style.on(button, { props: loose }));
+  Style.on(h, "button", button, { props: loose });
 
   // @ts-expect-error -- 6.4 a prop left out
-  h.div.pipe(Style.on(root, { props: {} }));
+  Style.on(h, "div", root, { props: {} });
 
   // @ts-expect-error -- 6.5 a recipe with props and no options
-  h.div.pipe(Style.on(root));
+  Style.on(h, "div", root);
 
   // @ts-expect-error -- 6.5b a prop with a default, left out: it is named, `undefined` for the default
-  h.button.pipe(Style.on(button, { props: { variant: "solid" } }));
+  Style.on(h, "button", button, { props: { variant: "solid" } });
 
-  // @ts-expect-error -- 6.5c the element first with no options: that form takes three arguments
-  Style.on(h.div, card);
+  // @ts-expect-error -- 6.5c a tag `h` has no element for
+  Style.on(h, "blink", card);
 
-  // @ts-expect-error -- 6.5d what is drawn on is an element
-  Style.on({}, card, {});
+  // @ts-expect-error -- 6.5d a member of `h` that is no element
+  Style.on(h, "el", card);
+
+  // @ts-expect-error -- 6.5e an element in place of `h`: `Style.on` makes the element
+  Style.on(h.div, "div", card);
+
+  // @ts-expect-error -- 6.5f an element a caller wrote a class to is not given either
+  Style.on(h.div.class("x"), "div", card);
+
+  // @ts-expect-error -- 6.5g nor one a kit component decorated: the component is given as `part`
+  Style.on(UiButton.Button(h), "button", card);
+
+  // @ts-expect-error -- 6.5h the form with the element first is gone
+  Style.on(h.div, card, {});
 
   // @ts-expect-error -- 6.6 a dynamic prop that is no number
-  h.div.pipe(Style.on(meter, { props: { tone: "accent", percent: "40%" } }));
+  Style.on(h, "div", meter, { props: { tone: "accent", percent: "40%" } });
 
   // @ts-expect-error -- 6.7 a look is no override: it was held to no contract
   Button(h, { style: Look.make({ color: "#000" }) });
@@ -733,22 +745,22 @@ export const view = <Msg>(h: Html.H<Msg>, style: Recipe.Override<typeof button>)
   Button(h, { style: [themed, false] });
 
   // @ts-expect-error -- 6.10 a look that reads a part's state, on an element no part owns
-  h.div.pipe(Style.on(popup.positioner));
+  Style.on(h, "div", popup.positioner);
 
   // @ts-expect-error -- 6.11 a class string is no look
-  h.div.pipe(Style.on("card"));
+  Style.on(h, "div", "card");
 
   // @ts-expect-error -- 6.12 a sealed element takes no class
   plain.class("x");
 
-  // @ts-expect-error -- 6.13 a sealed element is drawn once
-  plain.pipe(Style.on(card));
+  // @ts-expect-error -- 6.13 a sealed element is drawn once: it is no `h`
+  Style.on(plain, "div", card);
 
   // @ts-expect-error -- 6.14 `part` gets the element the recipe is drawn on
-  Style.on(h.div, button, { part: (element) => UiButton.Button(h, { element }) });
+  Style.on(h, "div", button, { part: (element) => UiButton.Button(h, { element }) });
 
   // @ts-expect-error -- 6.15 the popover's panel takes `away` and `instant`, and no other prop
-  h.div.pipe(Style.on(popoverPanel, { props: { away: true, instant: undefined, open: true } }));
+  Style.on(h, "div", popoverPanel, { props: { away: true, instant: undefined, open: true } });
 
   return [plain, first, drawn, drawnFirst, bar, over, none, pill, rtl, sizes];
 };

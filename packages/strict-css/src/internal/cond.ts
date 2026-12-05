@@ -5,6 +5,7 @@
 import type { Tree } from "./value.ts";
 
 import { InvalidValue } from "./errors.ts";
+import { promisedTo } from "./mark.ts";
 import { Ref } from "./value.ts";
 
 /** Where a rule applies. */
@@ -23,12 +24,13 @@ const media = {
   "@pointer-coarse": "(pointer:coarse)",
   "@hover": "(hover:hover)",
   "@dark": "(prefers-color-scheme:dark)",
+  "@print": "print",
 } as const;
 
 const isMedia = (literal: string): literal is keyof typeof media => Object.hasOwn(media, literal);
 
 const pseudo =
-  /^:(?:hover|active|focus-visible|focus-within|disabled|checked|placeholder-shown|first-child|last-child|empty|dir\(rtl\))$/;
+  /^:(?:hover|active|focus|focus-visible|focus-within|visited|invalid|nth-child\((?:odd|even)\)|disabled|checked|placeholder-shown|first-child|last-child|empty|dir\(rtl\))$/;
 
 const number = String.raw`(?:0|[1-9]\d*)(?:\.\d*[1-9])?`;
 
@@ -83,15 +85,27 @@ const ownOf = (literal: string): Tree | undefined => {
   const has = around.exec(literal);
 
   if (has !== null && has[1] === "has") {
-    return [":has(.", Ref.Mark({ name: has[2] ?? "" }), ...inner(literal, has[3] ?? ""), ")"];
+    return [":has(.", ...marked(literal, has[2] ?? "", has[3] ?? ""), ")"];
   }
 
   return undefined;
 };
 
-// The state a mark is read in: one literal of the marked element itself, or its negation.
-const inner = (literal: string, when: string): Tree => {
-  if (when === "") return [];
+// The facts of a mark that was made, or a refusal: a name typed by hand is no mark.
+const promisedBy = (literal: string, name: string): ReadonlyArray<string> =>
+  promisedTo(name) ??
+  refuse(
+    literal,
+    `No mark is named ${JSON.stringify(name)}: a condition that reads a mark is made from the mark, by Cond.within, Cond.beside, Cond.has or Cond.minInlineSize.`,
+  );
+
+// The marked element in the state it is read in: one literal of the element itself, or its
+// negation, and a state its part has.
+const marked = (literal: string, name: string, when: string): Tree => {
+  const promised = promisedBy(literal, name);
+  const mark = Ref.Mark({ name });
+
+  if (when === "") return [mark];
 
   const positive = when.startsWith("!") ? when.slice(1) : when;
   const own = pseudo.test(positive) || attribute.test(positive) ? ownOf(positive) : undefined;
@@ -100,7 +114,16 @@ const inner = (literal: string, when: string): Tree => {
     return refuse(literal, "A mark is read in one literal of the marked element: a state of it.");
   }
 
-  return positive === when ? own : [":not(", ...own, ")"];
+  const lacking = factsOf([positive]).filter((fact) => !promised.includes(fact));
+
+  if (lacking.length > 0) {
+    return refuse(
+      literal,
+      `The marked element has no state ${lacking.map((fact) => JSON.stringify(fact)).join(", ")}: give its facts to Cond.mark.`,
+    );
+  }
+
+  return positive === when ? [mark, ...own] : [mark, ":not(", ...own, ")"];
 };
 
 const queryOf = (literal: string): string | undefined => {
@@ -146,6 +169,8 @@ const queried = (literal: string, positive: string, negated: boolean): Where | u
 
   if (sized === null) return undefined;
 
+  promisedBy(literal, sized[1] ?? "");
+
   const size = `(min-inline-size:${sized[2] ?? ""}${sized[3] ?? ""})`;
 
   return under([
@@ -161,11 +186,11 @@ const near = (literal: string, positive: string, negated: boolean): Where | unde
 
   if (found === null) return undefined;
 
-  const marked: Tree = [".", Ref.Mark({ name: found[2] ?? "" }), ...inner(literal, found[3] ?? "")];
+  const element: Tree = [".", ...marked(literal, found[2] ?? "", found[3] ?? "")];
 
   // Beside: after it, or before it, which is what `:has()` with a sibling inside says.
   const selector: Tree =
-    found[1] === "within" ? [...marked, " *"] : [...marked, "~*,:has(~", ...marked, ")"];
+    found[1] === "within" ? [...element, " *"] : [...element, "~*,:has(~", ...element, ")"];
 
   return negated
     ? { at: [], own: [":not(", ...selector, ")"], around: [] }
@@ -224,10 +249,26 @@ const sizeOf = (
     : { head: found[1] ?? "", size: Number(found[2]), unit: found[3] ?? "" };
 };
 
-// One literal holds wherever the other does: the same literal, a larger least width, or under a
-// narrower one.
+// What holds wherever a literal does, besides itself: an element with a focus ring has the
+// focus, and one that has the focus has it within.
+const implied = new Map([
+  [":focus-visible", [":focus", ":focus-within"]],
+  [":focus", [":focus-within"]],
+]);
+
+const above = (literal: string): ReadonlyArray<string> => implied.get(literal) ?? [];
+
+const halves = [":nth-child(odd)", ":nth-child(even)"];
+
+// One literal holds wherever the other does: the same literal, one it implies, a larger least
+// width, or under a narrower one.
 const implies = (a: string, b: string): boolean => {
-  if (a === b) return true;
+  if (a === b || above(a).includes(b)) return true;
+
+  // What is not within is not on the element.
+  if (a.startsWith("!") && b.startsWith("!") && above(b.slice(1)).includes(a.slice(1))) {
+    return true;
+  }
 
   const sizeA = sizeOf(a);
   const sizeB = sizeOf(b);
@@ -270,7 +311,9 @@ export const excludes = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): bo
       const [first, second] = [valued(own), valued(other)];
 
       return (
-        negate(own) === other ||
+        implies(own, negate(other)) ||
+        implies(other, negate(own)) ||
+        (own !== other && halves.includes(own) && halves.includes(other)) ||
         (first !== undefined &&
           second !== undefined &&
           first[0] === second[0] &&

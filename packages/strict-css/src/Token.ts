@@ -1,5 +1,8 @@
 /**
- * Tokens: custom properties in groups, their defaults, and a subtree's theme.
+ * Tokens: custom properties in groups, their defaults, and a theme of a group.
+ *
+ * `Token.vars` makes a group that is inherited, so its theme is a subtree's. `Token.local` makes
+ * one that is not: its theme is one element's.
  *
  * A token's type holds its group and its name, so two tokens are two types: a recipe's
  * `Recipe.Drawn` says which token a key draws, and a property whose branches give two tokens
@@ -12,18 +15,18 @@
 
 import type * as Cond from "./Cond.ts";
 import type { In, Kind, KindOf, Value } from "./Css.ts";
-import type { IsUnion, Wrong } from "./internal/wrong.ts";
+import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
 import type { Branches, CheckedValue, Leaves, Look } from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import { fieldOf, type Entry } from "./internal/branches.ts";
 import { isPage, whereOf } from "./internal/cond.ts";
-import { setKey } from "./internal/dynamic.ts";
+import { given, setKey } from "./internal/dynamic.ts";
 import { InvalidValue, SelfReference, shown } from "./internal/errors.ts";
 import { fromSlots, lookOf, type Slot } from "./internal/look.ts";
 import { customKey, customName, dynamicName, groupKey } from "./internal/names.ts";
-import { putDynamic, putGroup, putVariable } from "./internal/registry.ts";
+import { putDynamic, putGroup, putTokens, putVariable } from "./internal/registry.ts";
 import {
   compose,
   finite,
@@ -49,6 +52,12 @@ const TypeId = "~strict-css/Token";
  * @category type ids
  */
 const AssignedTypeId = "~strict-css/Token/Assigned";
+
+/**
+ * @since 0.1.0
+ * @category type ids
+ */
+const FixedTypeId = "~strict-css/Token/Fixed";
 
 /**
  * A token: a value of its kind, read as `var(--group-name)`.
@@ -86,6 +95,25 @@ export declare namespace Group {
 }
 
 /**
+ * A group no theme sets: what `Token.consts` makes. Its tokens are what their defaults say on
+ * every element of the page.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Constants<G extends string, D> = Group<G, D> & { readonly [FixedTypeId]: true };
+
+/**
+ * `unknown` for a group a theme can set, and a sentence for one made by `Token.consts`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Themable<V> = V extends { readonly [FixedTypeId]: true }
+  ? Wrong<"a group made by Token.consts takes no theme: make it with Token.vars, or with Token.local for one element's own">
+  : unknown;
+
+/**
  * @since 0.1.0
  * @category guards
  */
@@ -104,16 +132,34 @@ export interface Assigned<out G extends string, out V> {
 /**
  * A number the page computes, written to an element's inline style.
  *
+ * It is read as a fact of a part is, `~dynamic:name`: the element must have it, and the recipe
+ * that lists it under `dynamic` is what gives it. So a look that reads one is drawn by such a
+ * recipe alone, as a look that reads a part's state is drawn by a recipe of that part.
+ *
  * @since 0.1.0
  * @category models
  */
-export interface Dynamic<out N extends string, out K extends Kind = Kind> extends Value<K> {
+export interface Dynamic<out N extends string, out K extends Kind = Kind> extends Value<
+  K,
+  `~dynamic:${N}`
+> {
   readonly "~dynamic": N;
 }
 
-type Literal<N, What extends string> = string extends N
-  ? Wrong<`${What} is a literal: this one was widened to string`>
-  : unknown;
+// One literal: not `string`, and not a pattern such as `a${string}`, which is an index signature
+// as a record's key just as `string` is.
+type Literal<N, What extends string> =
+  {} extends Record<N & string, 1>
+    ? Wrong<`${What} is a literal: this one was widened to string`>
+    : unknown;
+
+// A literal, spelt as the build takes it: the name is part of a custom property's.
+type Spelt<N extends string, What extends string> =
+  Literal<N, What> extends Wrong<infer S> ? Wrong<S> : Name<N, What>;
+
+// A token's name, then what `Each` says of its default.
+type Token_<N extends string, Each> =
+  Name<N, "a token's name"> extends Wrong<infer S> ? Wrong<S> : Each;
 
 type Written =
   | Exclude<In["color" | "length" | "number" | "time" | "angle"], Value<Kind, string>>
@@ -128,45 +174,43 @@ type CheckedDefault<N extends string, V> =
   IsUnion<KindOf<Leaves<V>>> extends true
     ? Wrong<`the values of "${N}" are of more than one kind`>
     : V extends string | number | Value<Kind, string>
-      ? V
+      ? CheckedValue<N, never, V>
       : "rest" extends keyof V
         ? Cond.Page<Named<V>> extends true
-          ? CheckedValue<N, false, V>
+          ? CheckedValue<N, never, V>
           : Wrong<`"${N}": a default takes conditions of the page (media, @supports), not of an element`>
         : Wrong<`"${N}": a default has a value where no condition holds: add rest`>;
 
-/**
- * Makes a group of tokens from their defaults. The kind of each is its default's.
- *
- * ```ts
- * export const palette = Token.vars("palette", {
- *   bg: { rest: Css.lightDark("#fff", "#0a0a0a"), [Cond.forcedColors]: Css.system("Canvas") },
- * })
- * ```
- *
- * @since 0.1.0
- * @category constructors
- */
-export const vars = <
-  const G extends string,
-  const D extends Readonly<Record<string, Written | Branches<Written>>>,
->(
-  group: G & Literal<G, "a group's name">,
-  defaults: D &
-    (string extends keyof D
-      ? Wrong<"a group's tokens are literals: these were widened to string">
-      : { readonly [N in keyof D]: CheckedDefault<N & string, D[N]> }),
-): Group<G, D> => {
-  const groupName = named("Token.vars", group);
+// A local token's default is one value: where it is read is where its default is written, and
+// a declaration under a query has no such place.
+type CheckedLocal<N extends string, V> = V extends string | number | Value<Kind, string>
+  ? CheckedValue<N, never, V>
+  : Wrong<`"${N}": a local token's default is one value, read where the token is: give its branches to a token it reads`>;
+
+type Defaults = Readonly<Record<string, Written | Branches<Written>>>;
+
+// The names of a group's tokens are literals, and each default is held by `Each`.
+type CheckedGroup<D, Each> = [keyof D] extends [never]
+  ? unknown
+  : {} extends Record<keyof D, 1>
+    ? Wrong<"a group's tokens are literals: these were widened to string">
+    : Each;
+
+const groupOf = (
+  made: "Token.vars" | "Token.local" | "Token.consts",
+  group: string,
+  defaults: Readonly<Record<string, Entry>>,
+): Group.Any => {
+  const local = made === "Token.local";
+  const fixed = made === "Token.consts";
+  const groupName = named(made, group);
 
   putGroup(groupKey(groupName), groupName);
 
-  const made = Object.fromEntries(
-    // SAFETY: `CheckedDefault` holds each default to more than `Entry` says; `fieldOf` reads it
-    // again when the style module runs.
-    Object.entries<Entry>(defaults as never).map(([name, written]) => {
-      const id = `${groupName}.${named(`Token.vars(${groupName})`, name)}`;
-      const where = `Token.vars: ${id}`;
+  const tokens = Object.fromEntries(
+    Object.entries(defaults).map(([name, written]) => {
+      const id = `${groupName}.${named(`${made}(${groupName})`, name)}`;
+      const where = `${made}: ${id}`;
       const kinds = new Set<Kind>();
 
       const field = fieldOf(
@@ -216,12 +260,13 @@ export const vars = <
         });
       }
 
-      if (follows && field.branches.length > 1) {
+      if ((follows || local) && field.branches.length > 1) {
         throw new InvalidValue({
           where,
           value: "branches",
-          takes:
-            "A default that reads a token is a fallback where the token is read, so it takes no branches. Give the token it reads the branches.",
+          takes: local
+            ? "A local token's default is a fallback where the token is read, so it takes no branches. Give them to a token it reads."
+            : "A default that reads a token is a fallback where the token is read, so it takes no branches. Give the token it reads the branches.",
         });
       }
 
@@ -231,7 +276,32 @@ export const vars = <
       }));
 
       putVariable(
-        { id, kind, steps, rooted: !follows, encoding: JSON.stringify([kind, steps]) },
+        {
+          id,
+          kind,
+          steps,
+          rooted: !follows && !local,
+          local,
+          fixed,
+          shown: `a default of ${steps
+            .map(
+              (step) =>
+                `${step.at.length === 0 ? "" : `${step.at.join(" ")} `}${step.value
+                  .map((piece) =>
+                    Predicate.isString(piece)
+                      ? piece
+                      : Ref.$is("Var")(piece)
+                        ? piece.id
+                        : piece._tag,
+                  )
+                  .join("")}`,
+            )
+            .join("; ")}${local ? ", made by Token.local" : fixed ? ", made by Token.consts" : ""}`,
+          // What a group was made by is part of what it is: one name made by two is a clash.
+          encoding: JSON.stringify(
+            local ? [kind, steps, "local"] : fixed ? [kind, steps, "consts"] : [kind, steps],
+          ),
+        },
         customName(id),
       );
 
@@ -239,10 +309,108 @@ export const vars = <
     }),
   );
 
-  // SAFETY: a token is opaque. Its type holds its kind, group and name; `read` and `theme` take
-  // the data back by the keys set above.
-  return Object.freeze({ ...made, [TypeId]: groupName }) as never;
+  // Made twice under one name with other tokens, the two would be one group to a contract and
+  // to a theme, each with tokens the other lacks. After its tokens, so that one token made with
+  // two defaults is said of the token.
+  const names = Object.keys(defaults);
+
+  putTokens(groupName, {
+    encoding: JSON.stringify([made, [...names].sort()]),
+    shown: `a group ${made} made with the tokens ${names.join(", ")}`,
+  });
+
+  const made_ = { ...tokens, [TypeId]: groupName };
+
+  return Object.freeze(fixed ? { ...made_, [FixedTypeId]: true } : made_);
 };
+
+/**
+ * Makes a group of tokens from their defaults. The kind of each is its default's.
+ *
+ * A token of this group is inherited, as a custom property is: `Token.theme` on an element
+ * sets it for that element and for every element inside it. So a recipe that draws a key its
+ * contract refuses to a caller with such a token is refused (`Refusal.Exposed`) unless the
+ * contract lists the group: any element around could change what the key draws.
+ *
+ * ```ts
+ * export const palette = Token.vars("palette", {
+ *   bg: { rest: Css.lightDark("#fff", "#0a0a0a"), [Cond.forcedColors]: Css.system("Canvas") },
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const vars = <const G extends string, const D extends Defaults>(
+  group: G & Spelt<G, "a group's name">,
+  defaults: D &
+    CheckedGroup<
+      D,
+      { readonly [N in keyof D]: Token_<N & string, CheckedDefault<N & string, D[N]>> }
+    >,
+): Group<G, D> =>
+  // SAFETY: a token is opaque. Its type holds its kind, group and name; `read` and `theme` take
+  // the data back by the keys `groupOf` sets. `CheckedDefault` holds each default to more than
+  // `Entry` says, and `fieldOf` reads it again when the style module runs.
+  groupOf("Token.vars", group, defaults as never) as never;
+
+/**
+ * Makes a group of tokens that are an element's own: `Token.theme` of it sets a token for the
+ * element it is drawn on and for no element inside. The custom property is registered with
+ * `inherits: false`.
+ *
+ * It is the group for what one recipe sets by variant and reads in the same element, such as
+ * the layers of a box shadow: a recipe around cannot set it for the one inside, and neither
+ * can a caller, unless the element's contract lists the group for an override.
+ *
+ * A default is one value, read where the token is read.
+ *
+ * ```ts
+ * const layers = Token.local("layers", { edge: "none", ring: "none" })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const local = <const G extends string, const D extends Defaults>(
+  group: G & Spelt<G, "a group's name">,
+  defaults: D &
+    CheckedGroup<
+      D,
+      { readonly [N in keyof D]: Token_<N & string, CheckedLocal<N & string, D[N]>> }
+    >,
+): Group<G, D> =>
+  // SAFETY: as `vars`.
+  groupOf("Token.local", group, defaults as never) as never;
+
+/**
+ * Makes a group of tokens no theme sets: the page's own values, such as its spacing and its
+ * breakpoints' sizes. A default takes the page's conditions, as one of `Token.vars` does.
+ *
+ * `Token.theme` refuses the group, so no element around another changes what its tokens are.
+ * A recipe so reads them in a key its contract refuses a caller, and no contract lists the
+ * group.
+ *
+ * ```ts
+ * export const space = Token.consts("space", {
+ *   sm: "0.5rem",
+ *   md: { rest: "0.75rem", [Cond.minWidth("48rem")]: "1rem" },
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const consts = <const G extends string, const D extends Defaults>(
+  group: G & Spelt<G, "a group's name">,
+  defaults: D &
+    CheckedGroup<
+      D,
+      { readonly [N in keyof D]: Token_<N & string, CheckedDefault<N & string, D[N]>> }
+    >,
+): Constants<G, D> =>
+  // SAFETY: as `vars`.
+  groupOf("Token.consts", group, defaults as never) as never;
 
 const idKey = "~strict-css/var";
 
@@ -263,24 +431,52 @@ const named = (where: string, name: string): string => {
   return name;
 };
 
+// What a theme is inferred against: the group's tokens by name, with any value. Held to each
+// token's kind here, one value of another kind failed the constraint, and the error was the
+// union of everything the token takes with the sentence cut off after it. `CheckedTheme` holds
+// each value to its token.
 type ThemeValues<V> = {
-  readonly [N in Exclude<keyof V, typeof TypeId>]?: V[N] extends Var<infer K, string, string>
-    ? In[K] | Branches<In[K]>
-    : never;
+  readonly [N in Exclude<keyof V, typeof TypeId | typeof FixedTypeId>]?: Entry;
 };
+
+// A value of the token's kind, checked as a look's field is; or what is wrong with it.
+type Themed<N extends string, Vr, T> =
+  Vr extends Var<infer K, string, string>
+    ? [T] extends [In[K] | Branches<In[K]>]
+      ? CheckedValue<N, never, T>
+      : Wrong<`"${N}" is a token of the kind "${K}": it takes a value of that kind, and this is none${K extends "color" ? '. A color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark' : ""}`>
+    : Wrong<`"${N}" is not a token of this group`>;
 
 type CheckedTheme<V, T> =
   IsUnion<T> extends true
     ? Wrong<"these values are one of several records: a theme is one record">
     : IsUnion<V> extends true
       ? Wrong<"this group is one of several: a theme is of one group">
-      : {
-          readonly [N in keyof T]-?: {} extends Pick<T, N>
-            ? Wrong<`"${N & string}" is optional: a theme sets a token or does not`>
-            : N extends Exclude<keyof V, typeof TypeId>
-              ? CheckedValue<N & string, false, T[N]>
-              : Wrong<`"${N & string}" is not a token of this group`>;
-        };
+      : [keyof T] extends [never]
+        ? Wrong<"a theme sets a token: this one sets none">
+        : {
+            readonly [N in keyof T]-?: {} extends Pick<T, N>
+              ? Wrong<`"${N & string}" is optional: a theme sets a token or does not`>
+              : N extends Exclude<keyof V, typeof TypeId | typeof FixedTypeId>
+                ? [Loop<Group.Name<V>, T, N>] extends [never]
+                  ? Themed<N & string, V[N], T[N]>
+                  : Wrong<`"${N & string}" reads ${Loop<Group.Name<V>, T, N> extends N ? "itself" : `"${Loop<Group.Name<V>, T, N> & string}", which reads "${N & string}"`}: a token's value in a subtree does not read the token`>
+                : Wrong<`"${N & string}" is not a token of this group`>;
+          };
+
+// The tokens of the group `G` a themed value is, by name.
+type Read<G extends string, V> =
+  Leaves<V> extends infer L
+    ? L extends { readonly "~token": `--${G}.${infer M}` }
+      ? M
+      : never
+    : never;
+
+// The tokens of this theme that read `N` and that `N` reads: itself, or one other. A longer
+// cycle, and one through a composed value, is refused when the style module runs.
+type Loop<G extends string, T, N extends keyof T> = {
+  readonly [M in keyof T]: N extends Read<G, T[M]> ? (M extends Read<G, T[N]> ? M : never) : never;
+}[keyof T];
 
 /**
  * A group's values in a subtree, as a look: one field a token, `--group.name`.
@@ -293,7 +489,7 @@ type CheckedTheme<V, T> =
  * @category constructors
  */
 export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
-  group: V,
+  group: V & Themable<V>,
   values: T & CheckedTheme<V, T>,
 ): Look<{
   readonly [N in keyof T & string as `--${Group.Name<V>}.${N}`]: Assigned<Group.Name<V>, T[N]>;
@@ -310,6 +506,23 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
   const groupName = group[TypeId];
   const tokens: Readonly<Record<string, Group.Any[typeof TypeId] | Value<Kind>>> = group;
 
+  if (Predicate.hasProperty(group, FixedTypeId)) {
+    throw new InvalidValue({
+      where: `Token.theme(${groupName})`,
+      value: "a group made by Token.consts",
+      takes:
+        "Such a group takes no theme. Make it with Token.vars, or with Token.local for one element's own.",
+    });
+  }
+
+  if (!Predicate.isObject(values) || Object.keys(values).length === 0) {
+    throw new InvalidValue({
+      where: `Token.theme(${groupName})`,
+      value: shown(values),
+      takes: "A theme sets a token: it takes an object of at least one token and its value.",
+    });
+  }
+
   // SAFETY: `CheckedTheme` holds each value to more than `Entry` says; `fieldOf` reads it again
   // when the style module runs.
   const slots = Object.entries<Entry>(values as never).map(([name, written]): Slot => {
@@ -322,7 +535,7 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
         where: "Token.theme",
         value: shown(name),
         takes: `The group has ${Object.keys(group)
-          .filter((key) => key !== TypeId)
+          .filter((key) => key !== TypeId && key !== FixedTypeId)
           .join(", ")}.`,
       });
     }
@@ -337,10 +550,6 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
       return wholeOf(value);
     });
 
-    if (field.branches.some((branch) => readsVariable(branch.value, id))) {
-      throw new SelfReference({ token: id });
-    }
-
     return {
       id: `--${id}`,
       holds: [`--${groupName}`],
@@ -350,6 +559,26 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
       field,
     };
   });
+
+  // `--a: var(--b); --b: var(--a)` on one element leaves both with no value, as `--a: var(--a)`
+  // does. What each token of the theme reads of the others is followed back to itself.
+  const ids = slots.map((slot) => slot.id.slice(2));
+
+  const readBy = (id: string): ReadonlyArray<string> => {
+    const branches = slots[ids.indexOf(id)]?.field.branches ?? [];
+
+    return ids.filter((other) => branches.some((branch) => readsVariable(branch.value, other)));
+  };
+
+  const back = (from: string, at: string, way: ReadonlyArray<string>): void => {
+    for (const next of readBy(at)) {
+      if (next === from) throw new SelfReference({ token: from, through: way });
+
+      if (!way.includes(next)) back(from, next, [...way, next]);
+    }
+  };
+
+  for (const id of ids) back(id, id, []);
 
   return lookOf(fromSlots(slots));
 };
@@ -373,7 +602,7 @@ type Units = { readonly [U in keyof typeof units]: (typeof units)[U]["kind"] };
  * @category constructors
  */
 export const dynamic = <const N extends string, const U extends keyof Units>(
-  name: N & Literal<N, "a dynamic property's name">,
+  name: N & Spelt<N, "a dynamic property's name">,
   options: { readonly unit: U; readonly initial: number },
 ): Dynamic<N, Units[U]> => {
   const property = named("Token.dynamic", name);
@@ -409,7 +638,7 @@ export const dynamic = <const N extends string, const U extends keyof Units>(
   // SAFETY: a dynamic property is opaque. Its type holds its name and kind; `read` takes the
   // data back by the brand `compose` set.
   return Object.freeze({
-    ...compose(kind, scaled ? [ref, "*1rem"] : [ref], { math: scaled }),
+    ...compose(kind, scaled ? [ref, "*1rem"] : [ref], { math: scaled, reads: [given(property)] }),
     [setKey]: [property, custom, suffix],
   }) as never;
 };

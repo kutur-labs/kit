@@ -2,9 +2,11 @@
 // style module runs. The types refuse the same programs first (test/types).
 import { describe, expect, it } from "vitest";
 
+import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
+import * as Refusal from "../src/Refusal.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Style from "../src/Style.ts";
 import * as Token from "../src/Token.ts";
@@ -61,7 +63,7 @@ describe("a recipe", () => {
   const draw = (props: Recipe.Props<typeof recipe>) =>
     drawn(
       built(
-        Style.on(h.div, recipe, {
+        Style.on(h, "div", recipe, {
           props: { size: undefined, on: undefined, tone: undefined, ...props },
         }),
       ),
@@ -94,7 +96,7 @@ describe("a recipe", () => {
 
   it("puts no element under two classes of one property", () => {
     const names = (
-      built(Style.on(h.div, recipe, { props: { pad: 0, tone: "loud", size: "sm", on: true } }))
+      built(Style.on(h, "div", recipe, { props: { pad: 0, tone: "loud", size: "sm", on: true } }))
         .attrs["class"] ?? ""
     ).split(" ");
 
@@ -106,7 +108,7 @@ describe("a recipe", () => {
   it("writes a dynamic prop's number to the inline style, with its unit", () => {
     expect(
       built(
-        Style.on(h.div, recipe, {
+        Style.on(h, "div", recipe, {
           props: { pad: 12, tone: undefined, size: undefined, on: undefined },
         }),
       ).attrs["style"],
@@ -135,7 +137,7 @@ describe("Recipe.like", () => {
       variants: { variant: Recipe.like(variant, { a: ink("#00000a"), b: ink("#00000b") }) },
     });
 
-    expect(drawn(built(Style.on(h.div, recipe, { props: { variant: undefined } })))).toEqual([
+    expect(drawn(built(Style.on(h, "div", recipe, { props: { variant: undefined } })))).toEqual([
       "color:#00000b",
     ]);
     expect(thrown(() => untyped(Recipe.like)(variant, { a: ink("#00000a") }))).toBe(
@@ -146,6 +148,7 @@ describe("Recipe.like", () => {
 
 describe("Recipe.make refuses", () => {
   const a = ink("#0000a1");
+  const unlisted = Token.dynamic("recipeTestUnlisted", { unit: "px", initial: 0 });
   const b = ink("#0000b1");
 
   it.each([
@@ -225,10 +228,52 @@ describe("Recipe.make refuses", () => {
       },
       "InvalidValue Recipe.make: dynamic.x",
     ],
+    [
+      "a look that reads a dynamic property the recipe does not list",
+      { base: Look.make({ inlineSize: unlisted }) },
+      "InvalidValue Recipe.make: base",
+    ],
+    [
+      "a flag's look that reads one, beside another that is listed",
+      {
+        base: Look.empty,
+        variants: { x: Recipe.flag(Look.make({ inlineSize: unlisted })) },
+        dynamic: { other: Token.dynamic("recipeTestOther", { unit: "", initial: 0 }) },
+      },
+      'InvalidValue Recipe.make: the variant "x"',
+    ],
+    [
+      "one dynamic property under two props",
+      { base: Look.empty, dynamic: { one: unlisted, two: unlisted } },
+      "InvalidValue Recipe.make: dynamic.two",
+    ],
+    [
+      "a variant named as a member of every object",
+      { base: Look.empty, variants: { toString: Recipe.flag() } },
+      "InvalidValue Recipe.make: variants.toString",
+    ],
+    [
+      "a compound with by and no when",
+      {
+        base: Look.empty,
+        variants: { v: Recipe.literals(["p", "q"]) },
+        compound: { c: { by: "v", looks: { p: a, q: Look.empty } } },
+      },
+      "InvalidValue Recipe.make: compound.c",
+    ],
     ["a compiled look as its base", { base: ["co1"] }, "InvalidValue Recipe.make: base"],
     [
       "a case named as an object literal names its prototype",
       { base: Look.empty, variants: { x: protoCase } },
+      "InvalidValue Recipe.make: variants.x",
+    ],
+    [
+      // A prop left out is read as the row "undefined": the case would be drawn for it.
+      'an optional variant with a case named "undefined"',
+      {
+        base: Look.empty,
+        variants: { x: Recipe.optional(untyped(Object)({ undefined: a, on: b })) },
+      },
       "InvalidValue Recipe.make: variants.x",
     ],
   ])("%s", (_, definition, refusal) => {
@@ -274,10 +319,12 @@ describe("Recipe.make refuses", () => {
       compound: { xy: { when: { x: true, y: true }, look: a } },
     });
 
-    expect(drawn(built(Style.on(h.div, recipe, { props: { x: true, y: true } })))).toEqual([
+    expect(drawn(built(Style.on(h, "div", recipe, { props: { x: true, y: true } })))).toEqual([
       "color:#0000a1",
     ]);
-    expect(drawn(built(Style.on(h.div, recipe, { props: { x: true, y: undefined } })))).toEqual([]);
+    expect(drawn(built(Style.on(h, "div", recipe, { props: { x: true, y: undefined } })))).toEqual(
+      [],
+    );
   });
 
   it("more combinations of the variants of one key than a table holds", () => {
@@ -345,5 +392,185 @@ describe("Recipe.make refuses", () => {
     ).toBe(
       "The variants f0, f1, f2, f3, f4, f5, f6, f7, f8 decide color together in 512 combinations, and a table holds 256. A compound that names many variants makes a row for every combination of them: name fewer.",
     );
+  });
+});
+
+// A theme is inherited: `Token.theme` on an element sets a token for every element inside it.
+// So a key the contract refuses a caller reads a token of a group `Token.vars` made only where
+// the contract lists the group, and one of a group `Token.local` made anywhere.
+describe("a key the contract refuses, and the tokens it reads", () => {
+  const open = Token.vars("recipeTestOpen", { ink: "#000001", size: "1px" });
+  const own = Token.local("recipeTestOwn", { ink: "#000002" });
+  const through = Token.local("recipeTestThrough", { ink: open.ink });
+  const follows = Token.vars("recipeTestFollows", { ink: open.ink });
+  const shadowOf = (color: Css.Value<"color">) => Css.shadow({ spread: "1px", color });
+  const granted = Part.make(facts, { deny: ["boxShadow"], tokens: [open] });
+  const grantedFollows = Part.make(facts, { deny: ["boxShadow"], tokens: [follows] });
+  const plain = Token.vars("recipeTestPlain", { ink: "#000003" });
+  const grantedPlain = Part.make(facts, { deny: ["boxShadow"], tokens: [plain] });
+  const second = Token.vars("recipeTestSecond", { size: "2px" });
+  const page = Token.consts("recipeTestPage", { ink: "#000004", size: "3px" });
+  const pageFollows = Token.consts("recipeTestPageFollows", { ink: open.ink });
+  const listed = Part.make(Part.noFacts, { allow: ["opacity"] });
+
+  it.each([
+    [
+      "a refused key that reads an inherited token",
+      () => Recipe.make(part, { base: Look.make({ boxShadow: shadowOf(open.ink) }) }),
+      'Recipe.make: base: boxShadow reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+    [
+      "one that reads it through a local token's default",
+      () => Recipe.make(part, { base: Look.make({ boxShadow: shadowOf(through.ink) }) }),
+      'Recipe.make: base: boxShadow reads recipeTestThrough.ink, which reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+    [
+      "one that reads it through the default of a group the contract lists",
+      () => Recipe.make(grantedFollows, { base: Look.make({ boxShadow: shadowOf(follows.ink) }) }),
+      'Recipe.make: base: boxShadow reads recipeTestFollows.ink, which reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+    [
+      "a local token the recipe sets to an inherited one: the key is no caller's",
+      () => Recipe.make(part, { base: Token.theme(own, { ink: open.ink }) }),
+      'Recipe.make: base: --recipeTestOwn.ink reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+    [
+      // The contract lists the group the key reads, and the recipe itself sets that token to
+      // one of a group it does not list: an element around sets what the key draws.
+      "a token of a listed group that the recipe's own theme sets to an inherited one",
+      () =>
+        Recipe.make(grantedFollows, {
+          base: Look.merge(
+            Token.theme(follows, { ink: Css.mix(open.ink, 50, "#ffffff") }),
+            Look.make({ boxShadow: shadowOf(follows.ink) }),
+          ),
+        }),
+      'Recipe.make: base: boxShadow reads recipeTestFollows.ink, which reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+    [
+      "the same where a case of a variant is the theme",
+      () =>
+        Recipe.make(grantedPlain, {
+          base: Look.make({ boxShadow: shadowOf(plain.ink) }),
+          variants: { lit: Recipe.flag(Token.theme(plain, { ink: open.ink })) },
+        }),
+      'Recipe.make: base: boxShadow reads recipeTestPlain.ink, which reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+    [
+      "a case of a variant, named by its variant",
+      () =>
+        Recipe.make(part, {
+          base: Look.empty,
+          variants: { lit: Recipe.flag(Look.make({ boxShadow: shadowOf(open.ink) })) },
+        }),
+      'Recipe.make: the variant "lit": boxShadow reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+    [
+      "every key but the allowed, under an allow list",
+      () => Recipe.make(listed, { base: Look.make({ color: open.ink }) }),
+      'Recipe.make: base: color reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+    [
+      "a key of a pseudo-element the contract does not list",
+      () => Recipe.make(part, { base: Look.make({ "::before": { color: open.ink } }) }),
+      'Recipe.make: base: ::before.color reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+    [
+      "keyframes, which no contract leaves a caller",
+      () =>
+        Recipe.make(part, {
+          base: Look.make({
+            animationName: Look.keyframes({ from: { color: open.ink }, to: { color: "#000" } }),
+          }),
+        }),
+      'Recipe.make: base: animationName reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
+    ],
+  ])("refuses %s", (_, run, sentence) => {
+    expect(said(run)).toBe(
+      `${sentence} A theme of a group made by Token.vars reaches every element inside the one it is set on: list the group in the contract's tokens, make it with Token.local, whose theme stays on its element, or with Token.consts, which takes no theme.`,
+    );
+  });
+
+  it.each([
+    [
+      "a refused key that reads a token of a group the contract lists",
+      () => Recipe.make(granted, { base: Look.make({ boxShadow: shadowOf(open.ink) }) }),
+    ],
+    [
+      "a refused key that reads a local token",
+      () => Recipe.make(part, { base: Look.make({ boxShadow: shadowOf(own.ink) }) }),
+    ],
+    [
+      "a key the contract leaves a caller, which a caller sets anyway",
+      () => Recipe.make(part, { base: Look.make({ color: open.ink, rowGap: open.size }) }),
+    ],
+    [
+      "a refused key that reads a token of Token.consts, under the strictest contract",
+      () =>
+        Recipe.make(Part.make(Part.noFacts, { allow: [] }), {
+          base: Look.make({ color: page.ink, rowGap: page.size }),
+        }),
+    ],
+    [
+      "a theme of a listed group to a value that reads no other group",
+      () =>
+        Recipe.make(grantedPlain, {
+          base: Look.merge(
+            Token.theme(plain, { ink: "#000005" }),
+            Look.make({ boxShadow: shadowOf(plain.ink) }),
+          ),
+        }),
+    ],
+  ])("takes %s", (_, run) => {
+    expect(thrown(run)).toBe("nothing");
+  });
+
+  it("refuses a token of Token.consts whose default reads an inherited one", () => {
+    expect(
+      thrown(() =>
+        Recipe.make(part, { base: Look.make({ boxShadow: shadowOf(pageFollows.ink) }) }),
+      ),
+    ).toBe("Exposed Recipe.make: base: boxShadow");
+  });
+
+  // A build stops at its first refusal: one that named a group a run was a build a group.
+  it("names every group the recipe's refused keys read, in one refusal", () => {
+    const strict = Part.make(Part.noFacts, { allow: [] });
+
+    const run = () =>
+      Recipe.make(strict, {
+        base: Look.make({ color: open.ink }),
+        variants: { wide: Recipe.flag(Look.make({ rowGap: second.size })) },
+      });
+
+    expect(said(run)).toContain(
+      'does not list the group "recipeTestOpen". The refused keys of this recipe read "recipeTestSecond" too.',
+    );
+  });
+
+  it("Token.consts takes no theme, and no contract lists it", () => {
+    expect(said(() => untyped(Token.theme)(page, { ink: "#000006" }))).toBe(
+      "Token.theme(recipeTestPage): a group made by Token.consts is not taken. Such a group takes no theme. Make it with Token.vars, or with Token.local for one element's own.",
+    );
+    expect(thrown(() => untyped(Part.make)(Part.noFacts, { tokens: [page] }))).toBe(
+      "InvalidValue Part.make",
+    );
+  });
+
+  it("is thrown as Refusal.Exposed, with the token and the way to it", () => {
+    let caught: unknown;
+
+    try {
+      Recipe.make(part, { base: Look.make({ boxShadow: shadowOf(through.ink) }) });
+    } catch (cause) {
+      caught = cause;
+    }
+
+    expect(caught).toBeInstanceOf(Refusal.Exposed);
+    expect(caught).toMatchObject({
+      where: "Recipe.make: base: boxShadow",
+      token: "recipeTestOpen.ink",
+      through: ["recipeTestThrough.ink"],
+    });
   });
 });

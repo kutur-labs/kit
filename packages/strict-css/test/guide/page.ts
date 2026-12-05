@@ -7,9 +7,7 @@ import { Button } from "./button.ts";
 import { corner, toolbar } from "./page.css.ts";
 
 export const view = <Msg>(h: Html.H<Msg>) =>
-  h.div
-    .pipe(Style.on(toolbar))
-    .children(
-      Button(h, {}).children("Save"),
-      Button(h, { variant: "ghost", tone: "accent", style: corner }).children("Help"),
-    );
+  Style.on(h, "div", toolbar).children(
+    Button(h, {}).children("Save"),
+    Button(h, { variant: "ghost", tone: "accent", style: corner }).children("Help"),
+  );

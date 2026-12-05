@@ -65,6 +65,13 @@ export {
    */
   TooManyRows,
   /**
+   * A key a contract refuses a caller, drawn with a token any element around it can theme.
+   *
+   * @since 0.1.0
+   * @category errors
+   */
+  Exposed,
+  /**
    * A style module, or a module it imports, threw when it ran.
    *
    * @since 0.1.0
@@ -134,6 +141,15 @@ export {
    * @category errors
    */
   LookAsText,
+  /**
+   * An export no literal can hold as the style module made it: an object that holds itself, one
+   * with a symbol for a key, one nested past 64 levels, a member whose getter throws, and an
+   * export named `then`.
+   *
+   * @since 0.1.0
+   * @category errors
+   */
+  NotKept,
   /**
    * The code a diagnostic prints for each refusal, by tag.
    *

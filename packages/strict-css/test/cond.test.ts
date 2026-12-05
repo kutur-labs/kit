@@ -7,7 +7,7 @@ import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Sheet from "../src/Sheet.ts";
-import { thrown } from "./thrown.ts";
+import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
 
 const row = Cond.mark("condTestRow", Part.facts({ states: { open: true } }));
@@ -35,6 +35,13 @@ describe("a condition", () => {
     [Cond.reducedMotion, "@media (prefers-reduced-motion:reduce){&{opacity:0}}"],
     [Cond.not(Cond.reducedMotion), "@media not (prefers-reduced-motion:reduce){&{opacity:0}}"],
     [Cond.dark, "@media (prefers-color-scheme:dark){&{opacity:0}}"],
+    [Cond.print, "@media print{&{opacity:0}}"],
+    [Cond.not(Cond.print), "@media not print{&{opacity:0}}"],
+    [Cond.focus, "&:where(:focus){opacity:0}"],
+    [Cond.invalid, "&:where(:invalid){opacity:0}"],
+    [Cond.visited, "&:where(:visited){opacity:0}"],
+    [Cond.odd, "&:where(:nth-child(odd)){opacity:0}"],
+    [Cond.even, "&:where(:nth-child(even)){opacity:0}"],
     [Cond.minWidth("37.5rem"), "@media (min-width:37.5rem){&{opacity:0}}"],
     [Cond.not(Cond.minWidth("600px")), "@media not (min-width:600px){&{opacity:0}}"],
     [Cond.minResolution("2dppx"), "@media (min-resolution:2dppx){&{opacity:0}}"],
@@ -57,6 +64,49 @@ describe("a condition", () => {
     [Cond.minInlineSize(row, "30rem"), "@container MARK (min-inline-size:30rem){&{opacity:0}}"],
   ])("%s is %s", (cond, rule) => {
     expect(ruleOf(cond)).toBe(rule);
+  });
+
+  // A ring says more than the focus, and the focus more than the focus within: each rule comes
+  // after the one it says more than, whatever order the keys were written in.
+  it("orders the focus conditions by what each implies", () => {
+    const look = Look.make({
+      outlineStyle: {
+        [Cond.focusVisible]: "solid",
+        rest: "none",
+        [Cond.focus]: "dashed",
+        [Cond.focusWithin]: "dotted",
+      },
+    });
+
+    expect(Sheet.css(look).replaceAll(`.${classOf(look)}`, "&")).toContain(
+      "&{outline-style:none}&:where(:focus-within){outline-style:dotted}&:where(:focus){outline-style:dashed}&:where(:focus-visible){outline-style:solid}",
+    );
+  });
+
+  it("takes two branches that never hold together, and refuses a conjunction of them", () => {
+    const make = untyped(Look.make);
+
+    expect(
+      thrown(() =>
+        Look.make({
+          color: { [Cond.odd]: "#000", [Cond.even]: "#111" },
+          opacity: { [Cond.focusVisible]: 1, [Cond.not(Cond.focus)]: 0 },
+        }),
+      ),
+    ).toBe("nothing");
+    expect(
+      [":nth-child(odd)&:nth-child(even)", ":focus-visible&!:focus", "!:focus-within&:focus"].map(
+        (cond) => thrown(() => make({ opacity: { rest: 1, [cond]: 0 } })),
+      ),
+    ).toEqual([
+      "Unreachable Look.make: opacity",
+      "Unreachable Look.make: opacity",
+      "Unreachable Look.make: opacity",
+    ]);
+    // The focus beside the hover is two conditions of which neither says more.
+    expect(thrown(() => make({ opacity: { rest: 1, [Cond.focus]: 0, [Cond.hover]: 0.5 } }))).toBe(
+      "Ambiguous Look.make: opacity",
+    );
   });
 
   it("names the marked element as the container a query reads", () => {
@@ -129,5 +179,46 @@ describe("Cond refuses, when a style module runs", () => {
     ],
   ])("%s", (_, run, refusal) => {
     expect(thrown(run)).toBe(refusal);
+  });
+
+  // A condition is text, and the types have no list of the marks made. What reads a mark is
+  // held to one when the style module runs, as `Cond.within` holds its arguments in the types.
+  it.each([
+    [
+      "a mark nobody made",
+      "~within(condTestNobody)",
+      'No mark is named "condTestNobody": a condition that reads a mark is made from the mark, by Cond.within, Cond.beside, Cond.has or Cond.minInlineSize.',
+    ],
+    [
+      "a container nobody marked",
+      "~min-inline-size(condTestNobody):30rem",
+      'No mark is named "condTestNobody": a condition that reads a mark is made from the mark, by Cond.within, Cond.beside, Cond.has or Cond.minInlineSize.',
+    ],
+    [
+      "a state the marked element's part lacks",
+      "~within(condTestRow[data-closed])",
+      'The marked element has no state "closed": give its facts to Cond.mark.',
+    ],
+    [
+      "that state through Cond.has, negated",
+      "~has(condTestRow![data-closed])",
+      'The marked element has no state "closed": give its facts to Cond.mark.',
+    ],
+    [
+      "a value of @supports that Cond.supports did not make",
+      "@supports:color:anything",
+      "A @supports condition is made by Cond.supports.",
+    ],
+  ])("a condition typed by hand: %s", (_, cond, takes) => {
+    expect(said(() => make({ opacity: { rest: 1, [cond]: 0 } }))).toBe(
+      `a condition: ${JSON.stringify(cond)} is not taken. ${takes}`,
+    );
+  });
+
+  it("takes a state the marked element has, typed by hand as Cond.within writes it", () => {
+    expect(Cond.within(row, "[data-open]")).toBe("~within(condTestRow[data-open])");
+    expect(thrown(() => make({ opacity: { rest: 1, "~within(condTestRow[data-open])": 0 } }))).toBe(
+      "nothing",
+    );
   });
 });

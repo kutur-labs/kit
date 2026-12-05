@@ -20,7 +20,10 @@ export const palette = Token.vars("palette", {
 /** What a button is filled with and written in: a theme sets both for a tone. */
 export const tone = Token.vars("tone", { base: palette.text, on: palette.surface });
 
-/** The space around a button's label, wider from 48rem. */
-export const space = Token.vars("space", {
+/**
+ * The space around a button's label, wider from 48rem. It is the page's own: no theme sets a
+ * group made by `Token.consts`, so any recipe reads it and no contract lists it.
+ */
+export const space = Token.consts("space", {
   pad: { rest: "0.75rem", [Cond.minWidth("48rem")]: "1rem" },
 });

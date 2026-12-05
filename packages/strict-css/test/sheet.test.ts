@@ -9,7 +9,7 @@ import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
-import { thrown } from "./thrown.ts";
+import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
 
 const part = Part.make(Part.noFacts, {});
@@ -58,6 +58,22 @@ describe("Sheet.css", () => {
   });
 });
 
+describe("Sheet.classes", () => {
+  // A mark's class is on the element that takes the mark, and declares nothing by itself.
+  it("lists the class of a mark, with no property", () => {
+    const row = Cond.mark("sheetTestRow");
+    const marked = Look.make({ mark: row, display: "grid" });
+    const names = classOf(marked).split(" ");
+    const mark = names.find((name) => name.startsWith("M")) ?? "";
+    const display = names.find((name) => name.startsWith("di")) ?? "";
+
+    const known = new Map(Sheet.classes().map((each) => [each.className, each]));
+
+    expect(known.get(display)?.property).toBe("display");
+    expect(known.get(mark)).toEqual({ className: mark, property: "", pseudo: "", override: false });
+  });
+});
+
 describe("Token.vars", () => {
   it("declares a default at the root, with its values under queries of the page after it", () => {
     const scale = Token.vars("sheetTestScale", {
@@ -89,5 +105,69 @@ describe("Token.vars", () => {
     const vars = untyped(Token.vars);
 
     expect(thrown(() => vars("sheetTestRefused", defaults))).toContain("InvalidValue Token.vars");
+  });
+});
+
+describe("Token.local", () => {
+  it("registers the property as one that does not inherit, and reads the default where the token is read", () => {
+    const layers = Token.local("sheetTestLayers", { edge: "#101010" });
+    const css = Sheet.css(Look.make({ color: layers.edge }));
+    const custom = /color:var\((--x\w+),#101010\)/.exec(css)?.[1] ?? "none";
+
+    expect(css).toContain(`@property ${custom}{syntax:"*";inherits:false}`);
+    // A declaration at the root would stay at the root: the default is no rule of its own.
+    expect(css).not.toContain(":root");
+  });
+
+  it("registers a token that a look sets and no look reads", () => {
+    const layers = Token.local("sheetTestSet", { edge: "#101010" });
+    const css = Sheet.css(Token.theme(layers, { edge: "#202020" }));
+    const custom = /\{(--x\w+):#202020\}/.exec(css)?.[1] ?? "none";
+
+    expect(css).toContain(`@property ${custom}{syntax:"*";inherits:false}`);
+  });
+
+  it("registers no token of a group made by Token.vars", () => {
+    const ink = Token.vars("sheetTestInherited", { fg: "#101010" });
+
+    expect(Sheet.css(Look.make({ color: ink.fg }))).not.toContain("@property");
+  });
+
+  it("refuses a default with branches: it is written where the token is read", () => {
+    const local = untyped(Token.local);
+
+    expect(
+      said(() => local("sheetTestBranched", { a: { rest: "#000", [Cond.dark]: "#111" } })),
+    ).toBe(
+      "Token.local: sheetTestBranched.a: branches is not taken. A local token's default is a fallback where the token is read, so it takes no branches. Give them to a token it reads.",
+    );
+  });
+
+  it("refuses a name a group made by Token.vars has: the two are read differently", () => {
+    Token.vars("sheetTestTwice", { a: "#000" });
+
+    expect(thrown(() => Token.local("sheetTestTwice", { a: "#000" }))).toBe(
+      "Clash the token sheetTestTwice.a",
+    );
+  });
+
+  // The two share no token, so no token is made twice: the group is. A contract that lists it
+  // and a theme of it would each read one group with the tokens of two.
+  it("refuses a group made twice under one name with other tokens, and says what each is", () => {
+    Token.vars("sheetTestShape", { a: "#000" });
+
+    expect(said(() => Token.vars("sheetTestShape", { b: "#000" }))).toBe(
+      "Two contents are named the token group sheetTestShape: a group Token.vars made with the tokens a and a group Token.vars made with the tokens b. Rename one of them.",
+    );
+    // The same group made again, as a module that runs twice makes it, is one group.
+    expect(thrown(() => Token.vars("sheetTestShape", { a: "#000" }))).toBe("nothing");
+  });
+
+  it("says of one token made with two defaults what each default is", () => {
+    Token.vars("sheetTestDefault", { a: "#000000", b: "1px" });
+
+    expect(said(() => Token.vars("sheetTestDefault", { a: "#111111", b: "1px" }))).toBe(
+      "Two contents are named the token sheetTestDefault.a: a default of #000 and a default of #111. Rename one of them.",
+    );
   });
 });

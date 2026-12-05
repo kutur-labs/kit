@@ -30,31 +30,25 @@ export const Page = Html.component({
   update: ($) => $.model,
   view: (h) =>
     h.main.children(
-      ...cards.map((look) =>
-        h.div.attr("data-probe", "card").pipe(Style.on(look)).children("card"),
-      ),
-      Style.on(h.div.attr("data-probe", "switcher"), switcher, {
+      ...cards.map((look) => Style.on(h, "div", look).attr("data-probe", "card").children("card")),
+      Style.on(h, "div", switcher, {
         props: { size: undefined, quiet: undefined },
         part: (element) => element.attr("data-on", ""),
-      }).children("switcher"),
-      h.div
+      })
+        .attr("data-probe", "switcher")
+        .children("switcher"),
+      Style.on(h, "div", switcher, { props: { size: "lg", quiet: true }, override: brand })
         .attr("data-probe", "large")
-        .pipe(Style.on(switcher, { props: { size: "lg", quiet: true }, override: brand }))
         .children("large"),
-      h.div
+      Style.on(h, "div", card)
         .attr("data-probe", "track")
-        .pipe(Style.on(card))
-        .children(h.div.attr("data-probe", "bar").pipe(Style.on(meter, { props: { value: 40 } }))),
-      h.div.attr("data-probe", "quoted").pipe(Style.on(quoted)),
-      h.div.attr("data-probe", "dimmed").pipe(Style.on(dimmed)).children("dimmed"),
-      h.div
+        .children(Style.on(h, "div", meter, { props: { value: 40 } }).attr("data-probe", "bar")),
+      Style.on(h, "div", quoted).attr("data-probe", "quoted"),
+      Style.on(h, "div", dimmed).attr("data-probe", "dimmed").children("dimmed"),
+      Style.on(h, "div", rowLook)
         .attr("data-probe", "row")
-        .pipe(Style.on(rowLook))
         .children(
-          h.span
-            .attr("data-probe", "cell")
-            .pipe(Style.on(cell))
-            .children(`cell ${columns} ${wide}`),
+          Style.on(h, "span", cell).attr("data-probe", "cell").children(`cell ${columns} ${wide}`),
         ),
     ),
 });

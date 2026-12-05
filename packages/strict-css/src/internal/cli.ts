@@ -197,9 +197,13 @@ const extract = Command.make(
   (given) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
       const compiled = yield* compiledFrom(given.paths, styleModule);
       const { css } = yield* assemble(compiled, { names: "hash" });
 
+      // The directory of the file is made where it is not there: `--out static/app.css` in a
+      // project with no `static` was a `PlatformError` and its stack.
+      yield* Effect.orDie(fs.makeDirectory(path.dirname(given.out), { recursive: true }));
       yield* Effect.orDie(fs.writeFileString(given.out, css));
       yield* Console.log(
         `strict-css: wrote ${given.out} (${css.length} bytes) from ${compiled.modules.length} style modules`,

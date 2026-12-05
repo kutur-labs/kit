@@ -45,29 +45,46 @@ const loose = untyped(Style.on);
 // The builder a chain of `h.div` returns.
 type Bare = ReturnType<typeof h.div.attr>;
 
+// `Style.on` takes `h` and a tag, so an element written to before it is one a record made by
+// hand holds: the one way left to give it one.
+const given = (element: Bare, target: Look.Any | Recipe.Any) =>
+  loose({ div: element }, "div", target, {});
+
 const attrsOf = <Handlers, Node>(builder: View.ElementBuilder<never, unknown, Handlers, Node>) =>
   built(builder).attrs;
 
 describe("Style.on", () => {
-  it("draws the same with the element first and in a pipe", () => {
-    const first = attrsOf(Style.on(h.div, tab, { props: { ...all, percent: 40 } }));
-    const piped = attrsOf(h.div.pipe(Style.on(tab, { props: { ...all, percent: 40 } })));
+  it("draws the element h makes for the tag, with the recipe's classes and its dynamic property", () => {
+    const attrs = attrsOf(Style.on(h, "div", tab, { props: { ...all, percent: 40 } }));
 
-    expect(piped).toEqual(first);
-    expect(first["style"]).toMatch(/^--y\w+:40%$/);
-    expect(attrsOf(h.div.pipe(Style.on(card)))).toEqual(attrsOf(Style.on(h.div, card, {})));
+    expect(attrs["style"]).toMatch(/^--y\w+:40%$/);
+    expect(Object.keys(attrs)).toEqual(["class", "style"]);
+    expect(attrsOf(Style.on(h, "div", card))).toEqual({ class: classOf(card) });
+    expect(built(Style.on(h, "section", card)).tag).toBe("section");
+  });
+
+  // A recipe that draws nothing gives the element no class attribute: an empty one is still an
+  // attribute, in the page's HTML and to a selector such as `[class]`.
+  it("writes no class attribute for a recipe that draws nothing", () => {
+    const nothing = Recipe.make(part, { base: Look.empty });
+
+    expect(attrsOf(Style.on(h, "div", nothing, {}))).toEqual({});
+    expect(attrsOf(Style.on(h, "div", Look.empty))).toEqual({});
   });
 
   it("reads a prop given as undefined as the prop left out", () => {
-    expect(attrsOf(loose(h.div, tab, { props: { percent: 1 } }))).toEqual(
-      attrsOf(Style.on(h.div, tab, { props: { ...all, percent: 1 } })),
+    expect(attrsOf(loose(h, "div", tab, { props: { percent: 1 } }))).toEqual(
+      attrsOf(Style.on(h, "div", tab, { props: { ...all, percent: 1 } })),
     );
   });
 
+  // A part of effect/ui/kit writes its inline style to the builder. One written in place is a
+  // type error (test/messages/errs.ts), so this part is given as JavaScript gives it.
   it("applies the part between the check and the seal, and keeps the style the part writes", () => {
-    const drawn = Style.on(h.div, tab, {
+    const drawn = loose(h, "div", tab, {
       props: { ...all, percent: 5 },
-      part: (element) => element.attr("data-selected", "").style({ translate: "1px" }),
+      part: (element: typeof h.div) =>
+        element.attr("data-selected", "").style({ translate: "1px" }),
     });
 
     const attrs = attrsOf(drawn);
@@ -76,76 +93,108 @@ describe("Style.on", () => {
     expect(attrs["style"]).toMatch(/^translate:\s?1px;--y\w+:5%$/);
   });
 
+  // The class is the recipe's: what a part wrote in its place is not drawn.
+  it("replaces a class the part wrote", () => {
+    const drawn = loose(h, "div", card, { part: (element: typeof h.div) => element.class("x") });
+
+    expect(attrsOf(drawn)["class"]).toBe(classOf(card));
+  });
+
   it("draws nothing where the part gives no element", () => {
-    expect(Style.on(h.div, plain, { part: () => undefined })).toBeUndefined();
+    expect(Style.on(h, "div", plain, { part: () => undefined })).toBeUndefined();
   });
 
   it("places the drawn element with wrap, sealed", () => {
-    const framed = built(Style.on(h.div, card, { wrap: (drawn) => h.section.children(drawn) }));
+    const framed = built(Style.on(h, "div", card, { wrap: (drawn) => h.section.children(drawn) }));
 
     expect(framed.tag).toBe("section");
     expect(
-      thrown(() => built(loose(h.div, card, { wrap: (drawn: typeof h.div) => drawn.class("x") }))),
+      thrown(() =>
+        built(loose(h, "div", card, { wrap: (drawn: typeof h.div) => drawn.class("x") })),
+      ),
     ).toBe('StyleError Resealed {"tag":"div"}');
   });
 
   it.each([
     [
       "a case the variant lacks",
-      () => loose(h.div, tab, { props: { tone: "LOUD", percent: 1 } }),
+      () => loose(h, "div", tab, { props: { tone: "LOUD", percent: 1 } }),
       'UnknownCase {"variants":["tone","on"],"props":{"tone":"LOUD","percent":1}}',
     ],
     [
       // `{}.constructor.name` is a string: read through the prototype it would be a class.
       "members of a prototype as cases",
-      () => loose(h.div, tab, { props: { tone: "constructor", on: "name", percent: 1 } }),
+      () => loose(h, "div", tab, { props: { tone: "constructor", on: "name", percent: 1 } }),
       'UnknownCase {"variants":["tone","on"],"props":{"tone":"constructor","on":"name","percent":1}}',
     ],
     [
       "a flag given as text",
-      () => loose(h.div, tab, { props: { on: "yes", percent: 1 } }),
+      () => loose(h, "div", tab, { props: { on: "yes", percent: 1 } }),
       'UnknownCase {"variants":["tone","on"],"props":{"on":"yes","percent":1}}',
     ],
     [
       "a dynamic prop that is no finite number",
-      () => loose(h.div, tab, { props: { percent: Number.NaN } }),
+      () => loose(h, "div", tab, { props: { percent: Number.NaN } }),
       'NotFinite {"prop":"percent"}',
     ],
-    ["a dynamic prop left out", () => loose(h.div, tab, {}), 'NotFinite {"prop":"percent"}'],
-    ["a class string as a look", () => loose(h.div, "card", {}), 'Uncompiled {"given":"card"}'],
-    ["a look a build left out", () => loose(h.div, undefined, {}), "Uncompiled {}"],
-    ["a look a build left out, piped", () => untyped(loose(undefined))(h.div), "Uncompiled {}"],
+    ["a dynamic prop left out", () => loose(h, "div", tab, {}), 'NotFinite {"prop":"percent"}'],
+    ["a class string as a look", () => loose(h, "div", "card", {}), 'Uncompiled {"given":"card"}'],
+    ["a look a build left out", () => loose(h, "div", undefined, {}), "Uncompiled {}"],
     [
       "a look that reads a fact, which no build draws alone",
-      () => loose(h.div, Look.make({ opacity: { rest: 1, [facts.states.selected]: 0 } }), {}),
+      () => loose(h, "div", Look.make({ opacity: { rest: 1, [facts.states.selected]: 0 } }), {}),
       'Uncompiled {"given":{}}',
     ],
-    ["what is no element", () => loose({}, card, {}), 'NotBare {"tag":""}'],
-    ["what is no element, piped", () => untyped(Style.on(card))({}), 'NotBare {"tag":""}'],
-    ["an element with a class", () => loose(h.div.class("x"), card, {}), 'NotBare {"tag":"div"}'],
+    ["what is no element", () => loose({ div: {} }, "div", card, {}), 'NotBare {"tag":"div"}'],
+    ["a tag h has no element for", () => loose(h, "blink", card, {}), 'NotBare {"tag":"blink"}'],
+    ["an element with a class", () => given(h.div.class("x"), card), 'NotBare {"tag":"div"}'],
+    [
+      "an element with a class written as a DOM property",
+      () => given(h.div.prop("className", "x"), card),
+      'NotBare {"tag":"div"}',
+    ],
+    [
+      "an element with a style written as a DOM property",
+      () => given(h.div.props({ style: "color: red" }), card),
+      'NotBare {"tag":"div"}',
+    ],
+    [
+      "a look that reads a dynamic property, which a recipe that lists it draws",
+      () => loose(h, "div", Look.make({ inlineSize: percent }), {}),
+      'Uncompiled {"given":{}}',
+    ],
     [
       "an element with a style",
-      () => loose(h.div.style({ color: "red" }), card, {}),
+      () => given(h.div.style({ color: "red" }), card),
       'NotBare {"tag":"div"}',
     ],
     [
       "an element with a forward hook",
       () =>
-        loose(
+        given(
           h.div.forward((node) => node),
           card,
-          {},
         ),
       'NotBare {"tag":"div"}',
     ],
     [
       "an element that came with a state of the part",
-      () => loose(h.div.attr("data-selected", ""), plain, {}),
+      () => given(h.div.attr("data-selected", ""), plain),
       'NotBare {"tag":"div"}',
     ],
     [
       "an element drawn already",
-      () => loose(Style.on(h.div, card, {}), card, {}),
+      () => given(Style.on(h, "div", card), card),
+      'NotBare {"tag":"div"}',
+    ],
+    [
+      "a part that returns what is no element",
+      () => loose(h, "div", card, { part: () => "text" }),
+      'NotBare {"tag":"div"}',
+    ],
+    [
+      "an element with any other attribute: it is written after",
+      () => given(h.div.attr("id", "a"), card),
       'NotBare {"tag":"div"}',
     ],
   ])("refuses %s", (_, run, refusal) => {
@@ -162,22 +211,22 @@ describe("Style.on", () => {
     });
 
     expect(
-      thrown(() => loose(h.div, deep, { props: { x: "__proto__", y: "__proto__", z: "q" } })),
+      thrown(() => loose(h, "div", deep, { props: { x: "__proto__", y: "__proto__", z: "q" } })),
     ).toBe(
       'StyleError UnknownCase {"variants":["x","y","z"],"props":{"x":"__proto__","y":"__proto__","z":"q"}}',
     );
   });
 
-  // effect/ui types a builder a kit part wrote to as the bare builder, so this order cannot be a
-  // type error; the part's hook and a caller's are both entries of `builder.hooks`, so it cannot
-  // be let through either. It is refused where it is drawn, in every build.
-  it("refuses a kit part applied before it, and takes the part as `part`", () => {
-    expect(thrown(() => built(UiButton.Button(h).pipe(Style.on(card))))).toBe(
+  // A kit component sets a `forward` hook on the element it is given. `Style.on` makes the
+  // element, so the component is given as `part`; one applied before is met only in a record
+  // made by hand, and is refused there.
+  it("takes a kit component as `part`, and refuses an element one decorated before", () => {
+    expect(thrown(() => loose({ button: UiButton.Button(h) }, "button", card, {}))).toBe(
       'StyleError NotBare {"tag":"button"}',
     );
 
     const button = attrsOf(
-      Style.on(h.button, card, { part: (element) => UiButton.Button(h, { element }) }),
+      Style.on(h, "button", card, { part: (element) => UiButton.Button(h, { element }) }),
     );
 
     expect(button["type"]).toBe("button");
@@ -187,7 +236,7 @@ describe("Style.on", () => {
 
 describe("the seal", () => {
   const sealed = () =>
-    Style.on(h.div, plain, { part: (element) => element.attr("data-side", "top") });
+    Style.on(h, "div", plain, { part: (element) => element.attr("data-side", "top") });
 
   // Each write is one the sealed element's type refuses, so it is made on the builder's own type.
   const write = (after: (drawn: Bare) => Bare) => () => built(after(untyped(sealed)()));
@@ -196,9 +245,15 @@ describe("the seal", () => {
     ["class", write((drawn) => drawn.class("x"))],
     ["an upper-case CLASS attribute", write((drawn) => drawn.attr("CLASS", "x"))],
     ["style", write((drawn) => drawn.style({ boxShadow: "none" }))],
+    ["a class among other attributes", write((drawn) => drawn.attrs({ id: "a", class: "x" }))],
     ["the class taken off", write((drawn) => drawn.attr("class", undefined))],
     ["className as a property", write((drawn) => drawn.prop("className", "x"))],
     ["classList as a property", write((drawn) => drawn.props({ classList: "x" }))],
+    [
+      // The DOM property that writes every `data-*` attribute, a state of the part among them.
+      "dataset as a property",
+      write((drawn) => drawn.prop("dataset", { selected: "" })),
+    ],
     [
       "a class written in a forward hook",
       write((drawn) => drawn.forward((node) => node.class("x"))),
@@ -206,6 +261,11 @@ describe("the seal", () => {
     ["a state of the part", write((drawn) => drawn.attr("data-selected", ""))],
     ["a state of the part, changed", write((drawn) => drawn.attr("data-side", "bottom"))],
     ["a state of the part, taken off", write((drawn) => drawn.attr("data-side", undefined))],
+    [
+      // `View.withFields` writes a builder's fields with no method: the seal reads the fields.
+      "attributes written as a field",
+      write((drawn) => View.withFields(drawn, { elementAttrs: { class: "x" } })),
+    ],
     [
       // A part of effect/ui applied to a drawn element keeps its class tokens in a layer of its
       // own, beside the element's attributes: the seal reads the layers too.
@@ -218,6 +278,15 @@ describe("the seal", () => {
     ],
   ])("refuses %s written after", (_, run) => {
     expect(thrown(run)).toBe('StyleError Resealed {"tag":"div"}');
+  });
+
+  // A kit component given a drawn element sets its hook on it: the hook writes `type`, which
+  // the seal does not hold.
+  it("takes a kit component applied after, whose hook writes other attributes", () => {
+    const attrs = attrsOf(UiButton.Button(h, { element: Style.on(h, "button", card) }));
+
+    expect(attrs["type"]).toBe("button");
+    expect(attrs["class"]).toBe(classOf(card));
   });
 
   it("takes every other attribute, and children", () => {
@@ -240,11 +309,19 @@ describe("the seal", () => {
 });
 
 describe("Style.htmlClass and Style.bodyClass", () => {
+  // A recipe for no part: `<body>` has no state a part writes.
+  const page = Recipe.make(Part.make(Part.noFacts, {}), {
+    base: Look.make({ color: "#000004" }),
+    variants: { wide: Recipe.flag(Look.make({ gap: "2px" })) },
+  });
+
   it("give a head entry with the recipe's classes", () => {
-    const entry = Style.bodyClass(plain);
+    const entry = Style.bodyClass(page, { wide: true });
 
     expect(entry._tag).toBe("BodyClass");
-    expect(entry.tokens.join(" ")).toBe(attrsOf(Style.on(h.div, plain, {}))["class"]);
+    expect(entry.tokens.join(" ")).toBe(
+      attrsOf(Style.on(h, "div", page, { props: { wide: true } }))["class"],
+    );
     expect(Style.htmlClass(card).tokens).toEqual(classOf(card).split(" "));
   });
 
@@ -266,7 +343,7 @@ describe("a StyleError in a view", () => {
     "is listed in the render's failures with its reason, and the page lacks the view",
     () =>
       Effect.gen(function* () {
-        const page = yield* rendered((h) => loose(h.div.class("x"), card, {}));
+        const page = yield* rendered((h) => given(h.div.class("x"), card));
 
         expect(page.html).not.toContain(name);
         expect(page.failures.map((failure) => Cause.pretty(failure.cause)).join("\n")).toContain(
@@ -277,7 +354,7 @@ describe("a StyleError in a view", () => {
 
   effectIt.effect("and a view that draws as the types allow fails nothing", () =>
     Effect.gen(function* () {
-      const page = yield* rendered((h) => h.div.pipe(Style.on(card)));
+      const page = yield* rendered((h) => Style.on(h, "div", card));
 
       expect(page.html).toContain(`class="${name}"`);
       expect(page.failures).toEqual([]);

@@ -55,7 +55,10 @@ describe("vitest with the plugin", () => {
     expect(output).toMatch(
       /✓ ok\.test\.ts > gives Sheet\.css\(look\) the rules of the compiled module that made the look/,
     );
-    expect(output).toContain("Tests  5 passed (5)");
+    expect(output).toMatch(
+      /✓ ok\.test\.ts > lists in Sheet\.classes\(\) every class of a compiled look, with what it declares/,
+    );
+    expect(output).toContain("Tests  6 passed (6)");
   });
 
   it("fails the test file that imports a token from a style module", () => {

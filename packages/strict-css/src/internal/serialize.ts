@@ -10,7 +10,7 @@ import type { Store } from "./registry.ts";
 import * as Data from "effect/Data";
 import * as Predicate from "effect/Predicate";
 
-import { LookAsText, MixedExport } from "./errors.ts";
+import { LookAsText, MixedExport, NotKept } from "./errors.ts";
 import { isOverride, lookIn } from "./look.ts";
 import { isContract } from "./part.ts";
 import { recipeIn } from "./recipe.ts";
@@ -30,8 +30,14 @@ export type Node = Data.TaggedEnum<{
   Hole: {};
   /** The object an earlier export of the module is: one object under two names stays one. */
   Same: { readonly as: string };
-  List: { readonly items: ReadonlyArray<Node> };
-  Members: { readonly entries: ReadonlyArray<readonly [string, Node]> };
+  /** `frozen`: the style module froze it, and the compiled one does. */
+  List: { readonly items: ReadonlyArray<Node>; readonly frozen?: boolean | undefined };
+  /** `bare`: it has no prototype. */
+  Members: {
+    readonly entries: ReadonlyArray<readonly [string, Node]>;
+    readonly frozen?: boolean | undefined;
+    readonly bare?: boolean | undefined;
+  };
 }>;
 
 export const Node = Data.taggedEnum<Node>();
@@ -59,6 +65,34 @@ export interface Holder {
 
 /** Whether a module's namespace, as `import()` gives it, is one. Every object is. */
 export const isHolder = (value: unknown): value is Holder => Predicate.isObject(value);
+
+/**
+ * A module that reads another module's namespace and holds it in a list. `import()` gives a
+ * promise, and a promise resolved with a module that exports `then` calls that export: the
+ * build would take what the function gave for the module's exports, or wait for it for ever. A
+ * list is no thenable.
+ */
+export const reader = (specifier: string): string =>
+  `import * as read from ${JSON.stringify(specifier)};\nexport const held = [read];\n`;
+
+/** A module's namespace as an object of its own. One that exports `then` is refused. */
+export const exportsOf = (module: string, exported: Holder): Holder => {
+  // A view that took the compiled module with `import()` would be given what `then` gives.
+  if (Object.hasOwn(exported, "then")) {
+    throw new NotKept({
+      module,
+      exported: "then",
+      issue:
+        "a module that exports then is a promise to import(), which calls it in place of giving the module",
+    });
+  }
+
+  return { ...exported };
+};
+
+// The deepest an export nests. A literal as deep is no data anyone wrote, and the walk below
+// is a call a level.
+const deepest = 64;
 
 // What walking an export finds: a tree if every leaf is compiled, and a member of each kind,
 // with its path, for the message of an export that mixes them.
@@ -224,7 +258,15 @@ const walk = (
     return compiled(Node.Plain({ value: undefined }), "undefined", path);
   }
 
-  if (!isHeld(value) || above.has(value)) return buildTime(value, path);
+  if (!isHeld(value)) return buildTime(value, path);
+
+  const refuse = (issue: string): never => {
+    throw new NotKept({ module, exported: path, issue });
+  };
+
+  if (above.has(value)) return refuse("it holds itself, and a literal has no way to say so");
+
+  if (above.size >= deepest) return refuse(`it nests deeper than ${deepest} levels`);
 
   const found = made(value, path);
 
@@ -232,7 +274,23 @@ const walk = (
 
   if (!isList(value) && !isPlain(value)) return buildTime(value, path);
 
+  // A key that is a symbol is no key a literal of text can write, and one left out would be
+  // data lost without a word.
+  if (Object.getOwnPropertySymbols(value).length > 0) {
+    return refuse("it has a key that is a symbol");
+  }
+
   const within = new Set([...above, value]);
+  const frozen = Object.isFrozen(value);
+
+  // A getter runs where its member is read, and one that throws threw in the build's own code.
+  const read = <A>(run: () => A): A => {
+    try {
+      return run();
+    } catch (cause) {
+      return refuse(`reading it threw ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  };
 
   // `Array.from` and not `map`, which skips a hole and leaves one in its result.
   const members = isList(value)
@@ -242,11 +300,18 @@ const walk = (
         return [
           String(index),
           index in value
-            ? walk(store, module, value[index], at, within, true)
+            ? walk(
+                store,
+                module,
+                read(() => value[index]),
+                at,
+                within,
+                true,
+              )
             : compiled(Node.Hole(), "a hole", at),
         ] as const;
       })
-    : Object.entries<Exported>(value).map(
+    : read(() => Object.entries<Exported>(value)).map(
         ([name, member]) =>
           [name, walk(store, module, member, `${path}.${name}`, within, true)] as const,
       );
@@ -256,8 +321,8 @@ const walk = (
   );
 
   const whole = isList(value)
-    ? Node.List({ items: nodes.map(([, node]) => node) })
-    : Node.Members({ entries: nodes });
+    ? Node.List({ items: nodes.map(([, node]) => node), frozen })
+    : Node.Members({ entries: nodes, frozen, bare: Reflect.getPrototypeOf(value) === null });
 
   return {
     node: nodes.length < members.length ? undefined : whole,
@@ -487,11 +552,25 @@ const literal = (node: Node, rename: Rename): string =>
     Hole: () => "",
     Same: ({ as }) => as,
     // A hole is the place between two commas, and a last one needs a comma after it.
-    List: ({ items }) =>
-      `[${items.map((item) => literal(item, rename)).join(", ")}${items.at(-1)?._tag === "Hole" ? "," : ""}]`,
-    Members: ({ entries }) =>
-      members(entries.map(([name, member]) => [name, literal(member, rename)])),
+    List: ({ items, frozen }) =>
+      iced(
+        `[${items.map((item) => literal(item, rename)).join(", ")}${items.at(-1)?._tag === "Hole" ? "," : ""}]`,
+        frozen,
+      ),
+    Members: ({ entries, frozen, bare }) =>
+      iced(
+        members(
+          entries.map(([name, member]) => [name, literal(member, rename)]),
+          bare === true ? "__proto__: null" : "",
+        ),
+        frozen,
+      ),
   });
+
+// What the style module froze is frozen in the compiled one: a view that writes to it throws in
+// both.
+const iced = (text: string, frozen: boolean | undefined): string =>
+  frozen === true ? `Object.freeze(${text})` : text;
 
 const base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 

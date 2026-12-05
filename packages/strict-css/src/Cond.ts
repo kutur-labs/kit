@@ -25,8 +25,9 @@
  */
 
 import type { Kind, Value } from "./Css.ts";
+import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Key, PropName, ValueOf } from "./internal/table.ts";
-import type { Wrong } from "./internal/wrong.ts";
+import type { Name, Wrong } from "./internal/wrong.ts";
 import type { Facts as Facts_ } from "./Part.ts";
 
 import * as Function from "effect/Function";
@@ -49,8 +50,13 @@ export type Any = `:${string}` | `@${string}` | `[${string}` | `~${string}` | `!
 type PseudoAtom =
   | ":hover"
   | ":active"
+  | ":focus"
   | ":focus-visible"
   | ":focus-within"
+  | ":visited"
+  | ":invalid"
+  | ":nth-child(odd)"
+  | ":nth-child(even)"
   | ":disabled"
   | ":checked"
   | ":placeholder-shown"
@@ -65,6 +71,7 @@ type PageAtom =
   | "@pointer-coarse"
   | "@hover"
   | "@dark"
+  | "@print"
   | "@starting-style"
   | `@min-width:${number}${"rem" | "px"}`
   | `@min-resolution:${number}dppx`
@@ -92,15 +99,35 @@ type Positive = PseudoAtom | PageAtom | AttrAtom | MarkAtom;
 export type Atom = Positive | `!${Positive}`;
 
 /**
- * What is wrong with a condition typed by hand, or `unknown`: each of its literals is one this
- * module makes.
+ * What is wrong with a condition, or `unknown`: each of its literals is one this module makes,
+ * and a width or a density in it is one `Cond.minWidth` and `Cond.minResolution` take. A
+ * condition is its text, so one typed by hand is held to what the constructors hold theirs to.
  *
  * @since 0.1.0
  * @category models
  */
 export type Known<C> = [Exclude<Literals<C>, Atom>] extends [never]
-  ? unknown
+  ? [Unsound<Literals<C>>] extends [never]
+    ? unknown
+    : Wrong<Unsound<Literals<C>>>
   : Wrong<`"${Exclude<Literals<C>, Atom> & string}" is no condition of Cond`>;
+
+type Measured<L, W extends string> =
+  Measure<W> extends Wrong<infer S> ? `"${L & string}": ${S}` : never;
+
+// A literal with a number in it that the pattern of `Atom` takes and a browser does not, or that
+// is one number written a second way: "@min-width:-5rem", "@min-width:48.0rem".
+type Unsound<L> = L extends `${"" | "!"}@min-width:${infer W}`
+  ? Measured<L, W>
+  : L extends `${"" | "!"}~min-inline-size(${string}):${infer W}`
+    ? Measured<L, W>
+    : L extends `${"" | "!"}@min-resolution:${infer D}dppx`
+      ? Plain<D> extends true
+        ? D extends "0"
+          ? `"${L}": a density is above 0`
+          : never
+        : `"${L}": a density is a plain decimal, written one way: "2dppx", "1.5dppx"`
+      : never;
 
 /**
  * The literals of a condition: `Literals<":hover&@hover">` is `":hover" | "@hover"`.
@@ -133,6 +160,24 @@ export type Page<C> = [Literals<C>] extends [`@${string}` | `!@${string}`]
     : false
   : false;
 
+// What holds wherever a literal does, besides itself: an element with a focus ring has the
+// focus, and one that has the focus has it within.
+type Above<L> = L extends ":focus-visible"
+  ? ":focus" | ":focus-within"
+  : L extends ":focus"
+    ? ":focus-within"
+    : never;
+
+// What never holds where a literal does: its negation, the negation of what it implies, and
+// the other of the two halves of a list.
+type Without<L> =
+  | Negate<L | Above<L>>
+  | (L extends ":nth-child(odd)"
+      ? ":nth-child(even)"
+      : L extends ":nth-child(even)"
+        ? ":nth-child(odd)"
+        : never);
+
 /** The negation of one literal. */
 export type Negate<L> = L extends `!${infer X}` ? X : L extends string ? `!${L}` : never;
 
@@ -145,7 +190,7 @@ type Valued<L> = L extends `[${infer N}=${infer V}]` ? readonly [N, V] : never;
  * @since 0.1.0
  * @category models
  */
-export type Excludes<A, B> = [Negate<A> & B] extends [never]
+export type Excludes<A, B> = [(Without<A> & B) | (Without<B> & A)] extends [never]
   ? true extends (
       Valued<A> extends infer X
         ? X extends readonly [infer N, infer V]
@@ -166,73 +211,6 @@ export type Excludes<A, B> = [Negate<A> & B] extends [never]
   : true;
 
 // --- Widths, ordered ----------------------------------------------------------------------------
-
-type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
-
-type AllDigits<S extends string> = S extends `${Digit}${infer R}`
-  ? R extends ""
-    ? true
-    : AllDigits<R>
-  : false;
-
-// A plain decimal, written one way: no sign, no exponent, no leading zero, no trailing zero.
-type Plain<N extends string> = N extends `${infer I}.${infer F}`
-  ? AllDigits<I> extends true
-    ? AllDigits<F> extends true
-      ? I extends `0${Digit}${string}`
-        ? false
-        : F extends `${string}0`
-          ? false
-          : true
-      : false
-    : false
-  : AllDigits<N> extends true
-    ? N extends `0${Digit}${string}`
-      ? false
-      : true
-    : false;
-
-type After<
-  A extends string,
-  B extends string,
-> = "0123456789" extends `${string}${B}${string}${A}${string}` ? true : false;
-
-// 1 where A is longer, -1 where B is, 0 where neither.
-type Longer<A extends string, B extends string> = A extends `${string}${infer AR}`
-  ? B extends `${string}${infer BR}`
-    ? Longer<AR, BR>
-    : 1
-  : B extends ""
-    ? 0
-    : -1;
-
-// Digit by digit; a text that ends first is the smaller.
-type Lex<A extends string, B extends string> = A extends `${infer X}${infer AR}`
-  ? B extends `${infer Y}${infer BR}`
-    ? X extends Y
-      ? Lex<AR, BR>
-      : After<X, Y> extends true
-        ? 1
-        : -1
-    : 1
-  : B extends ""
-    ? 0
-    : -1;
-
-type Split<N extends string> = N extends `${infer I}.${infer F}`
-  ? readonly [I, F]
-  : readonly [N, ""];
-
-type CompareNumber<A extends string, B extends string> =
-  Split<A> extends readonly [infer AI extends string, infer AF extends string]
-    ? Split<B> extends readonly [infer BI extends string, infer BF extends string]
-      ? Longer<AI, BI> extends 0
-        ? Lex<AI, BI> extends 0
-          ? Lex<AF, BF>
-          : Lex<AI, BI>
-        : Longer<AI, BI>
-      : never
-    : never;
 
 type Sized<W> = W extends `${infer N}rem`
   ? readonly [N, "rem"]
@@ -261,19 +239,29 @@ type Is<X, N> = [X] extends [never] ? false : X extends N ? true : false;
 // most width.
 type Implies<A, B> = [A] extends [B]
   ? true
-  : A extends `@min-width:${infer WA}`
-    ? B extends `@min-width:${infer WB}`
-      ? Is<CompareWidth<WA, WB>, 1>
-      : false
-    : A extends `!@min-width:${infer WA}`
-      ? B extends `!@min-width:${infer WB}`
-        ? Is<CompareWidth<WA, WB>, -1>
+  : [B] extends [Above<A>]
+    ? true
+    : A extends `!${infer NA}`
+      ? B extends `!${infer NB}`
+        ? [NA] extends [Above<NB>]
+          ? true
+          : Sized_<A, B>
         : false
-      : A extends `~min-inline-size(${infer N}):${infer WA}`
-        ? B extends `~min-inline-size(${N}):${infer WB}`
-          ? Is<CompareWidth<WA, WB>, 1>
-          : false
-        : false;
+      : Sized_<A, B>;
+
+type Sized_<A, B> = A extends `@min-width:${infer WA}`
+  ? B extends `@min-width:${infer WB}`
+    ? Is<CompareWidth<WA, WB>, 1>
+    : false
+  : A extends `!@min-width:${infer WA}`
+    ? B extends `!@min-width:${infer WB}`
+      ? Is<CompareWidth<WA, WB>, -1>
+      : false
+    : A extends `~min-inline-size(${infer N}):${infer WA}`
+      ? B extends `~min-inline-size(${N}):${infer WB}`
+        ? Is<CompareWidth<WA, WB>, 1>
+        : false
+      : false;
 
 /**
  * The literals of `B` that the literals of `A` do not imply. `never` where a condition of `A`
@@ -297,8 +285,9 @@ type Apart<A, B> = A extends `@min-width:${infer WA}`
     : never
   : never;
 
-type Measure<W extends string> =
-  Sized<W> extends readonly [infer N extends string, string]
+type Measure<W extends string> = [Sized<W>] extends [never]
+  ? Wrong<"a width is in rem or px">
+  : Sized<W> extends readonly [infer N extends string, string]
     ? Plain<N> extends true
       ? N extends "0"
         ? Wrong<"a width is above 0">
@@ -319,9 +308,11 @@ export type Consistent<L> = string extends L
     : unknown;
 
 type Shown<L> = [Extract<L, Negate<L>>] extends [never]
-  ? true extends Apart<L, L>
-    ? "it is at least one width and under a narrower one"
-    : "it has two values of one state"
+  ? [Extract<L, Without<L>>] extends [never]
+    ? true extends Apart<L, L>
+      ? "it is at least one width and under a narrower one"
+      : "it has two values of one state"
+    : "it has two literals of which one never holds where the other does"
   : `it has "${Extract<L, Negate<L>> & string}" and its negation`;
 
 // --- The closed set -----------------------------------------------------------------------------
@@ -337,6 +328,47 @@ export const hover = ":hover" as const;
  * @category conditions
  */
 export const active = ":active" as const;
+
+/**
+ * The element has the focus, however it got it. `focusVisible` holds only where the browser
+ * shows a ring, and says more: of the two as branches of one property it is the one drawn.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const focus = ":focus" as const;
+
+/**
+ * A link the user has been to. A browser draws few properties for it: colors.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const visited = ":visited" as const;
+
+/**
+ * A form control whose value its constraints refuse.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const invalid = ":invalid" as const;
+
+/**
+ * The first, third, fifth child of its parent. `odd` and `even` never hold together.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const odd = ":nth-child(odd)" as const;
+
+/**
+ * The second, fourth, sixth child of its parent.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const even = ":nth-child(even)" as const;
 
 /**
  * @since 0.1.0
@@ -447,6 +479,14 @@ export const minWidth = <const W extends Width>(width: W & Measure<W>): `@min-wi
 export const dark = "@dark" as const;
 
 /**
+ * The page is printed: `@media print`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const print = "@print" as const;
+
+/**
  * The value an element starts a transition from when it is first drawn: `@starting-style`.
  *
  * @since 0.1.0
@@ -473,7 +513,7 @@ export const minInlineSize = <N extends string, S extends string, const W extend
  * @category conditions
  */
 export const minResolution = <const D extends `${number}dppx`>(
-  density: D,
+  density: D & Known<`@min-resolution:${D}`>,
 ): `@min-resolution:${D}` => `@min-resolution:${density}`;
 
 /**
@@ -490,7 +530,12 @@ export const minResolution = <const D extends `${number}dppx`>(
  */
 export function supports<const K extends Key, const V extends Extract<ValueOf<K>, string>>(
   property: K,
-  value: V,
+  // The value is the condition's name. `&` joins literals, so a value that holds one would be
+  // read as two conditions; a hex color is no name.
+  value: V &
+    (V extends `${string}&${string}` | `#${string}`
+      ? Wrong<"a value given as text is a keyword: a value Css makes is named with { as }">
+      : unknown),
 ): `@supports:${K}:${V}`;
 export function supports<const K extends Key, const N extends string>(
   property: K,
@@ -557,6 +602,11 @@ type Named<N> = string extends N
     ? Wrong<'a name has no "&"'>
     : unknown;
 
+// A mark's name is part of a class's and a container's.
+type MarkName<N extends string> = string extends N
+  ? Wrong<"a name is a literal">
+  : Name<N, "a mark's name">;
+
 interface AriaValues {
   readonly busy: "true" | "false";
   readonly checked: "true" | "false" | "mixed";
@@ -581,27 +631,59 @@ export const aria = <const N extends keyof AriaValues, const V extends AriaValue
 
 // --- Combinators --------------------------------------------------------------------------------
 
+// A literal both sides name is in the conjunction twice.
+type Once<A, B> = [Extract<Literals<A>, Literals<B>>] extends [never]
+  ? unknown
+  : Wrong<`"${Extract<Literals<A>, Literals<B>> & string}" is named twice`>;
+
+/**
+ * What `Cond.and(that)` gives a pipe: the condition before it, joined with `that`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface With<B extends Any> {
+  <const A extends Any>(
+    self: A & Known<A | B> & Consistent<Literals<A | B>> & Once<A, B>,
+  ): `${A}&${B}`;
+}
+
+// The two forms of `and`, as one list of arguments each.
+type Sides = readonly [that: Any] | readonly [self: Any, that: Any];
+
+// Each argument, held to a condition of this module, and the two to a conjunction that can hold.
+type CheckedSides<Cs> = Cs extends readonly [infer A, infer B]
+  ? readonly [self: A & Known<A>, that: B & Known<B> & Consistent<Literals<A | B>> & Once<A, B>]
+  : Cs extends readonly [infer B]
+    ? readonly [that: B & Known<B>]
+    : never;
+
+type Joined<Cs> = Cs extends readonly [infer A extends Any, infer B extends Any]
+  ? `${A}&${B}`
+  : Cs extends readonly [infer B extends Any]
+    ? With<B>
+    : never;
+
 /**
  * Both at once. A conjunction that never holds is a type error: a literal with its negation, or
- * two values of one state.
+ * two values of one state. So is a literal named twice.
  *
  * ```ts
  * Cond.and(Cond.hover, Cond.hoverable)        // ":hover&@hover"
+ * Cond.and(Cond.and(forced, focused), hover)  // "@forced-colors&:focus-visible&:hover&@hover"
  * pipe(Cond.active, Cond.and(calm))
  * ```
  *
  * @since 0.1.0
  * @category combinators
  */
-export const and: {
-  <const B extends Any>(
-    that: B,
-  ): <const A extends Any>(self: A & Known<A | B> & Consistent<Literals<A | B>>) => `${A}&${B}`;
-  <const A extends Any, const B extends Any>(
-    self: A & Known<A>,
-    that: B & Known<B> & Consistent<Literals<A | B>>,
-  ): `${A}&${B}`;
-} = Function.dual(2, (self: string, that: string) => `${self}&${that}`);
+export const and: <const Cs extends Sides>(...sides: Cs & CheckedSides<Cs>) => Joined<Cs> =
+  // One signature for both forms, and not the two overloads `dual` is typed with. A call of a
+  // function with an overload that returns a function is put off while the call around it is
+  // inferred, and the check of one side reads the other: in `Cond.and(Cond.and(a, b), c)` the
+  // outer `self` was then inferred as `Cond.Any` and the call refused.
+  // SAFETY: `dual` tells the forms apart by the number of arguments, as `Sides` does.
+  Function.dual(2, (self: string, that: string) => `${self}&${that}`) as never;
 
 /**
  * Not in this condition. It takes one literal: the negation of a conjunction is no conjunction,
@@ -659,9 +741,9 @@ export const isMark = (u: unknown): u is Mark<string, string> =>
  * @category marks
  */
 export const mark: {
-  <const N extends string>(name: N & Named<N>): Mark<N>;
+  <const N extends string>(name: N & MarkName<N>): Mark<N>;
   <const N extends string, S extends string, W extends PropName>(
-    name: N & Named<N>,
+    name: N & MarkName<N>,
     facts: Facts_<S, W, unknown, unknown>,
   ): Mark<N, S>;
 } = markFrom;
@@ -673,11 +755,17 @@ type Has<L, S extends string> = [Exclude<Facts<L>, S>] extends [never]
 
 type One<L> = L extends `${string}&${string}` ? Wrong<"a mark is read in one literal"> : unknown;
 
+// What is read of the marked element is a state or a pseudo-class of it. A condition of the
+// page is the same inside and outside the mark, and a mark is no state of another.
+type Local<L> = L extends `${"" | "!"}${"@" | "~"}${string}`
+  ? Wrong<"a mark is read by a state or a pseudo-class of the marked element: join a condition of the page with Cond.and">
+  : unknown;
+
 type Around<R extends string> = {
   <N extends string, S extends string>(mark: Mark<N, S>): `~${R}(${N})`;
   <N extends string, S extends string, const L extends Any>(
     mark: Mark<N, S>,
-    when: L & Known<L> & One<L> & Has<L, S>,
+    when: L & Known<L> & One<L> & Has<L, S> & Local<L>,
   ): `~${R}(${N}${L})`;
 };
 

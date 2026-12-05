@@ -42,6 +42,16 @@ export interface Variable {
   readonly steps: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly value: Tree }>;
   /** Declared once at the root. A default that reads a token is a fallback where it is read. */
   readonly rooted: boolean;
+  /**
+   * Registered as a property that does not inherit: a theme of it stays on the element it is set
+   * on. Its default is a fallback where it is read, since a declaration at the root would stay
+   * there too.
+   */
+  readonly local: boolean;
+  /** The default as an author reads it, for the message of two contents under one name. */
+  readonly shown?: string | undefined;
+  /** Made by `Token.consts`: no theme sets it, so it is what its default says on every element. */
+  readonly fixed?: boolean | undefined;
   readonly encoding: string;
 }
 
@@ -63,11 +73,19 @@ export interface Keyframes {
   readonly animates: ReadonlyArray<string>;
 }
 
+/** A token group as it was made: one name made twice with other tokens is two groups. */
+export interface Tokens {
+  readonly encoding: string;
+  readonly shown: string;
+}
+
 export interface Store {
   readonly atoms: Map<string, Atom>;
   readonly variables: Map<string, Variable>;
   /** The letters of each token group in its keys, to the group's name. */
   readonly groups: Map<string, string>;
+  /** What each token group is, by name: what made it, and the names of its tokens. */
+  readonly tokensOf: Map<string, Tokens>;
   /** Each token's custom property, to the token. */
   readonly customs: Map<string, string>;
   /** By the custom property each is written to. */
@@ -92,6 +110,7 @@ export const empty = (): Store => ({
   atoms: new Map(),
   variables: new Map(),
   groups: new Map(),
+  tokensOf: new Map(),
   customs: new Map(),
   dynamics: new Map(),
   keyframes: new Map(),
@@ -114,9 +133,12 @@ const originSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/origin/2");
 
 const compiledSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/compiled/1");
 
+const listedSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/compiled-classes/1");
+
 interface Kept {
   [originSlot]?: Origin;
   [compiledSlot]?: Map<string, string>;
+  [listedSlot]?: Map<string, ReadonlyArray<Listed>>;
 }
 
 // SAFETY: as `realm` above: the slots are this package's own.
@@ -141,6 +163,18 @@ export const made = (className: string): Atom | undefined => origin().atoms.get(
  * are text the plugin wrote, and no atom of this realm's store.
  */
 export const compiledSheets = (): Map<string, string> => (kept[compiledSlot] ??= new Map());
+
+/** A class of a stylesheet, and what it declares: what `Sheet.classes` lists. */
+export interface Listed {
+  readonly className: string;
+  readonly property: string;
+  readonly pseudo: string;
+  readonly override: boolean;
+}
+
+/** The classes of the same modules, by module: their rules are text, which names no property. */
+export const compiledClasses = (): Map<string, ReadonlyArray<Listed>> =>
+  (kept[listedSlot] ??= new Map());
 
 /**
  * Brings into `store` the tokens, dynamic properties and keyframes its classes read and it lacks,
@@ -236,7 +270,7 @@ const changed = (): void => {
   queueMicrotask(write);
 };
 
-const put = <K, V extends { readonly encoding: string }>(
+const put = <K, V extends { readonly encoding: string; readonly shown?: string | undefined }>(
   map: Map<K, V>,
   key: K,
   name: string,
@@ -249,7 +283,12 @@ const put = <K, V extends { readonly encoding: string }>(
     map.set(key, entry);
     changed();
   } else if (held.encoding !== entry.encoding) {
-    throw new Clash({ named: name, first: held.encoding, second: entry.encoding, hashed });
+    throw new Clash({
+      named: name,
+      first: held.shown ?? held.encoding,
+      second: entry.shown ?? entry.encoding,
+      hashed,
+    });
   }
 };
 
@@ -296,6 +335,15 @@ export const putGroup = (letters: string, name: string): void => {
       hashed: true,
     });
   }
+};
+
+/**
+ * Holds what a token group is. One name made twice with other tokens, or by another of
+ * `Token.vars`, `Token.local` and `Token.consts`, is a `Clash`: the second group's tokens would
+ * be read as the first's.
+ */
+export const putTokens = (name: string, tokens: Tokens): void => {
+  put(store().tokensOf, name, `the token group ${name}`, tokens);
 };
 
 export const putDynamic = (dynamic: Dynamic, custom: string): void => {

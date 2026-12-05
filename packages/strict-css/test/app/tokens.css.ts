@@ -17,9 +17,13 @@ export const palette = Token.vars("palette", {
 
 export const corners = Token.vars("corners", { radius: "0.375rem" });
 
-export const scale = Token.vars("scale", { density: 0.875, motion: 1 });
+/**
+ * The page's own measures. No theme sets a group made by `Token.consts`, so a recipe reads these
+ * in a key its contract refuses a caller, and no contract lists them.
+ */
+export const scale = Token.consts("scale", { density: 0.875, motion: 1 });
 
-export const type = Token.vars("type", {
+export const type = Token.consts("type", {
   sans: Css.fontStack("system-ui", "-apple-system", "Segoe UI", "sans-serif"),
   mono: Css.fontStack("ui-monospace", "SF Mono", "Menlo", "monospace"),
   text: 380,
@@ -37,7 +41,7 @@ export const box = Token.vars("box", {
 });
 
 /** What the device asks of every control. */
-export const device = Token.vars("device", {
+export const device = Token.consts("device", {
   target: { rest: "0px", [coarse]: "2.75rem" },
   hair: { rest: "1px", [dense]: "0.5px" },
   segment: { rest: "0.25rem", [coarse]: "0px" },
@@ -46,8 +50,14 @@ export const device = Token.vars("device", {
 
 const noShadow = Css.shadow({ color: "#0000" });
 
-// `surface` is the page's fill as the element sees it, until a surface sets its own.
-export const layers = Token.vars("layers", { edge: noShadow, ring: noShadow, surface: palette.bg });
+/**
+ * The layers of an element's box shadow. They are the element's own: a recipe sets them by
+ * variant and reads them in the same element, and a theme of a card does not reach its button.
+ */
+export const layers = Token.local("layers", { edge: noShadow, ring: noShadow });
+
+/** The fill an element sits on, until a surface inside sets its own: a focus ring's gap reads it. */
+export const ground = Token.vars("ground", { fill: palette.bg });
 
 const grey = (light: number, dark: number) =>
   Css.lightDark(Css.mix(palette.fg, light, palette.bg), Css.mix(palette.fg, dark, palette.bg));
@@ -63,7 +73,7 @@ const tint = (light: number, dark: number) =>
 
 export const color = {
   bg: palette.bg,
-  surface: layers.surface,
+  surface: ground.fill,
   raised: Css.lightDark(palette.bg, Css.mix(palette.fg, 4.5, palette.bg)),
   bgSubtle: grey(2.5, 5),
   bgHover: grey(5, 10),
@@ -196,7 +206,7 @@ const far = (share: number) => Css.mix(palette.shadow, share, "transparent", "sr
 
 const ring = (ink: Css.Value<"color">) =>
   Css.shadows(
-    Css.shadow({ spread: "2px", color: layers.surface }),
+    Css.shadow({ spread: "2px", color: ground.fill }),
     Css.shadow({ spread: "4px", color: ink }),
   );
 

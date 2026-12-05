@@ -20,42 +20,65 @@ type Hooked =
 type Stated =
   "this attribute is a state of the element's part: the part writes it and the recipe's looks read it";
 
-type Again = "this element is drawn already: one element takes one recipe, in one Style.on";
+type Unread =
+  "a sealed element's attributes are named by literals: a name the types cannot read could be its class, its style or a state of its part";
 
-// effect/ui folds ASCII case in an attribute's name, so `Style` and `CLASS` are the two sealed
-// attributes too.
-type SealedName<Name extends string, St extends string> = (Name extends `aria-${string}`
-  ? keyof Html.AriaAttributes
-  : Name) &
-  (Lowercase<Name> extends "class" | "style"
-    ? Wrong<Hint>
+type Dataset =
+  "a sealed element takes no dataset: a data-* attribute is written with attr, and a state of the part is the part's to write";
+
+// What the seal says of each name of a union, or never. effect/ui folds ASCII case in an
+// attribute's name, so `Style` and `CLASS` are the two sealed attributes too. Distributive: of
+// `flag ? "style" : "id"` one member is sealed, and the two together are no sealed name.
+type Refused<Name extends string, St extends string> = Name extends unknown
+  ? Lowercase<Name> extends "class" | "style"
+    ? Hint
     : Lowercase<Name> extends `data-${St}`
-      ? Wrong<Stated>
-      : unknown);
+      ? Stated
+      : never
+  : never;
+
+// `unknown` for a name the seal leaves to the element, and the sentence for one it holds. A
+// name that is `string`, or a pattern such as `data-${string}`, is an index signature as a
+// record's key.
+type Held<Name extends string, St extends string> =
+  {} extends Record<Name, 1>
+    ? Wrong<Unread>
+    : [Refused<Name, St>] extends [never]
+      ? unknown
+      : Wrong<Refused<Name, St>>;
 
 type SealedValue<Name extends string> = Name extends keyof Html.AriaAttributes | "role"
   ? Html.Attributes[Name]
   : string | undefined;
 
+// A record typed with an index signature, as `Html.Attributes` is, names no attribute.
 type SealedAttributes<A, St extends string> = {
-  readonly [Name in keyof A]: Lowercase<Name & string> extends "class" | "style"
-    ? Wrong<Hint>
-    : Lowercase<Name & string> extends `data-${St}`
-      ? Wrong<Stated>
-      : A[Name];
-};
-
-// The DOM properties that write the same two things.
-type SealedProp<Name extends string> = Name &
-  (Name extends "className" | "classList" | "style" ? Wrong<Hint> : unknown);
-
-type SealedProps<A> = {
-  readonly [Name in keyof A]: Name extends "className" | "classList" | "style"
-    ? Wrong<Hint>
+  readonly [Name in keyof A]: Held<Name & string, St> extends Wrong<infer Said>
+    ? Wrong<Said>
     : A[Name];
 };
 
-/** What marks a builder as sealed, for `Unsealed`. */
+// The DOM properties that write the same things. `dataset` writes every `data-*` attribute.
+type RefusedProp<Name extends string> = Name extends "className" | "classList" | "style"
+  ? Hint
+  : Name extends "dataset"
+    ? Dataset
+    : never;
+
+type HeldProp<Name extends string> =
+  {} extends Record<Name, 1>
+    ? Wrong<Unread>
+    : [RefusedProp<Name>] extends [never]
+      ? unknown
+      : Wrong<RefusedProp<Name>>;
+
+type SealedProps<A> = {
+  readonly [Name in keyof A]: HeldProp<Name & string> extends Wrong<infer Said>
+    ? Wrong<Said>
+    : A[Name];
+};
+
+/** What marks a builder as sealed. */
 interface Marked {
   readonly "~strict-css/sealed": true;
 }
@@ -89,10 +112,15 @@ export interface SealedElement<
     ) => View.Element<Msg, R2> | View.ElementBuilder<Msg, R2, any, any>) &
       Wrong<Hooked>,
   ): View.WithRequirements<This, R2>;
-  attr<Name extends string>(name: SealedName<Name, St>, value: SealedValue<Name>): this;
+  attr<Name extends string>(
+    // Written in place: beside a union of names the compiler prints an alias by its name, and
+    // the sentence is not in the error.
+    name: (Name extends `aria-${string}` ? keyof Html.AriaAttributes : Name) & Held<Name, St>,
+    value: SealedValue<Name>,
+  ): this;
   attrs<A extends Html.Attributes>(attributes: A & SealedAttributes<A, St>): this;
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
-  prop<Name extends string>(name: SealedProp<Name>, value: unknown): this;
+  prop<Name extends string>(name: Name & HeldProp<Name>, value: unknown): this;
   props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A>): this;
 }
 
@@ -122,10 +150,15 @@ export interface SealedVoidElement<
     ) => View.Element<Msg, R2> | View.ElementBuilder<Msg, R2, any, any>) &
       Wrong<Hooked>,
   ): View.WithRequirements<This, R2>;
-  attr<Name extends string>(name: SealedName<Name, St>, value: SealedValue<Name>): this;
+  attr<Name extends string>(
+    // Written in place: beside a union of names the compiler prints an alias by its name, and
+    // the sentence is not in the error.
+    name: (Name extends `aria-${string}` ? keyof Html.AriaAttributes : Name) & Held<Name, St>,
+    value: SealedValue<Name>,
+  ): this;
   attrs<A extends Html.Attributes>(attributes: A & SealedAttributes<A, St>): this;
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
-  prop<Name extends string>(name: SealedProp<Name>, value: unknown): this;
+  prop<Name extends string>(name: Name & HeldProp<Name>, value: unknown): this;
   props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A>): this;
 }
 
@@ -135,14 +168,6 @@ type SvgValues<A> = {
     ? Html.Attributes[K]
     : string | undefined;
 };
-
-// `unknown` for a name the seal leaves to the element, and the sentence for one it holds.
-type Held<Name extends string, St extends string> =
-  Lowercase<Name> extends "class" | "style"
-    ? Wrong<Hint>
-    : Lowercase<Name> extends `data-${St}`
-      ? Wrong<Stated>
-      : unknown;
 
 /**
  * `SealedElement`, for an SVG element: `h.svg`, `h.path`.
@@ -181,31 +206,31 @@ export interface SealedSvgElement<
         : { readonly [K in Exclude<keyof A, Html.SvgAttribute<Tag>>]: never }),
   ): this;
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
-  prop<Name extends string>(name: SealedProp<Name>, value: unknown): this;
+  prop<Name extends string>(name: Name & HeldProp<Name>, value: unknown): this;
   props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A>): this;
 }
 
 /**
  * A builder, sealed: an HTML or an SVG element of effect/ui, with the methods that write its
- * class or its style refused. Any other builder keeps its type and is marked, so a second
- * `Style.on` is refused; what it writes after is the runtime's to refuse.
+ * class or its style refused. Any other builder keeps its type and is marked; what it writes
+ * after is the runtime's to refuse.
  *
  * @since 0.1.0
  * @category models
  */
 export type Sealed<B, St extends string = never> =
-  B extends Html.Element<infer Msg, infer R, infer E, infer Node, infer Tag>
+  // An element that is sealed already, as the one a part was given: its parameters are read off
+  // the same interface, where reading them off effect/ui's own compares every member of both.
+  B extends SealedElement<infer Msg, infer R, infer E, infer Node, infer Tag, infer _St>
     ? SealedElement<Msg, R, E, Node, Tag, St>
-    : B extends Html.VoidElement<infer Msg, infer R, infer E, infer Node, infer Tag>
+    : B extends SealedVoidElement<infer Msg, infer R, infer E, infer Node, infer Tag, infer _St>
       ? SealedVoidElement<Msg, R, E, Node, Tag, St>
-      : B extends Html.SvgElement<infer Msg, infer R, infer Node, infer Tag>
+      : B extends SealedSvgElement<infer Msg, infer R, infer Node, infer Tag, infer _St>
         ? SealedSvgElement<Msg, R, Node, Tag, St>
-        : B & Marked;
-
-/**
- * `unknown` for a builder that is not drawn yet, and for a drawn one the sentence that says so.
- *
- * @since 0.1.0
- * @category models
- */
-export type Unsealed<B> = B extends Marked ? Wrong<Again> : unknown;
+        : B extends Html.Element<infer Msg, infer R, infer E, infer Node, infer Tag>
+          ? SealedElement<Msg, R, E, Node, Tag, St>
+          : B extends Html.VoidElement<infer Msg, infer R, infer E, infer Node, infer Tag>
+            ? SealedVoidElement<Msg, R, E, Node, Tag, St>
+            : B extends Html.SvgElement<infer Msg, infer R, infer Node, infer Tag>
+              ? SealedSvgElement<Msg, R, Node, Tag, St>
+              : B & Marked;

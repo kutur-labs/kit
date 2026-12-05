@@ -35,6 +35,19 @@ const ink = Token.vars("drawTestInk", { fg: "#102030" });
 
 const soft = Token.vars("drawTestSoft", { fg: Css.mix(ink.fg, 100, "#fff") });
 
+// A group that is an element's own, and one a theme inherits.
+const own = Token.local("drawTestOwn", { fill: "#000010" });
+
+const open = Token.vars("drawTestOpen", { fill: "#000020" });
+
+// Each refuses a caller the fill. The first lists no group, the second the inherited one, and
+// the third the local one, for an override.
+const kept = Part.make(Part.noFacts, { deny: ["backgroundColor"] });
+
+const themed = Part.make(Part.noFacts, { deny: ["backgroundColor"], tokens: [open] });
+
+const lent = Part.make(Part.noFacts, { deny: ["backgroundColor"], tokens: [own] });
+
 const sm = Cond.minWidth("40rem");
 
 const md = Cond.minWidth("48rem");
@@ -78,7 +91,40 @@ const recipes = {
   }),
   holder: Look.make({ opacity: { rest: 0.5, [Cond.has(box)]: 1 } }),
   quoted: Look.make({ "::before": { content: Css.str('a "quoted" }'), color: ink.fg } }),
+  // An element around the others that themes both groups, and reads the local one itself.
+  around: Look.mergeAll(
+    Token.theme(own, { fill: "#ff0000" }),
+    Token.theme(open, { fill: "#00ff00" }),
+    Look.make({ backgroundColor: own.fill }),
+  ),
+  kept: Recipe.make(kept, {
+    base: Look.make({ backgroundColor: own.fill }),
+    variants: { lit: Recipe.flag(Token.theme(own, { fill: "#000011" })) },
+  }),
+  themed: Recipe.make(themed, { base: Look.make({ backgroundColor: open.fill }) }),
+  // The two halves of a list never hold together, and a list's marker is drawn by its item.
+  striped: Look.make({
+    backgroundColor: { [Cond.odd]: "#000031", [Cond.even]: "#000032" },
+    "::marker": { color: "#000033" },
+  }),
+  // A ring says more than the focus, and the focus more than the focus within: written here
+  // with the one that says most first.
+  focused: Look.make({
+    outlineStyle: {
+      [Cond.focusVisible]: "solid",
+      [Cond.focus]: "dashed",
+      [Cond.focusWithin]: "dotted",
+      rest: "none",
+    },
+    borderColor: { rest: "#000034", [Cond.invalid]: "#000035" },
+    borderStyle: "solid",
+    borderWidth: "1px",
+  }),
+  lent: Recipe.make(lent, { base: Look.make({ backgroundColor: own.fill }) }),
 };
+
+// A caller's theme of the local group, for the contract that lists it.
+const blue = Part.override(lent, Token.theme(own, { fill: "#0000ff" }));
 
 // A caller's override of a key the recipe sets with branches, with one value.
 const flat = Part.override(part, Look.make({ color: "#0000aa" }));
@@ -92,34 +138,54 @@ const Samples = Html.component({
   update: ($) => $.model,
   view: (h) =>
     h.main.children(
-      h.div.pipe(Style.on(recipes.nested)).attr("data-sample", "nested"),
-      h.div.pipe(Style.on(recipes.reversed)).attr("data-sample", "reversed"),
-      h.div.pipe(Style.on(recipes.nested, { override: flat })).attr("data-sample", "overridden"),
-      h.div.pipe(Style.on(recipes.padded)).attr("data-sample", "padded"),
-      h.div.pipe(Style.on(recipes.wide)).attr("data-sample", "wide"),
-      h.div
-        .pipe(Style.on(recipes.toned, { props: { tone: undefined } }))
-        .attr("data-sample", "toned"),
-      h.div
-        .pipe(Style.on(recipes.toned, { props: { tone: "red" } }))
-        .attr("data-sample", "toned-red"),
-      h.div
-        .pipe(Style.on(recipes.row))
+      Style.on(h, "div", recipes.nested).attr("data-sample", "nested"),
+      Style.on(h, "div", recipes.reversed).attr("data-sample", "reversed"),
+      Style.on(h, "div", recipes.nested, { override: flat }).attr("data-sample", "overridden"),
+      Style.on(h, "div", recipes.padded).attr("data-sample", "padded"),
+      Style.on(h, "div", recipes.wide).attr("data-sample", "wide"),
+      Style.on(h, "div", recipes.toned, { props: { tone: undefined } }).attr(
+        "data-sample",
+        "toned",
+      ),
+      Style.on(h, "div", recipes.toned, { props: { tone: "red" } }).attr(
+        "data-sample",
+        "toned-red",
+      ),
+      Style.on(h, "div", recipes.row)
         .attr("data-sample", "row")
-        .children(h.span.pipe(Style.on(recipes.cell)).attr("data-sample", "cell").children("cell")),
-      h.div
-        .pipe(Style.on(recipes.holder))
+        .children(Style.on(h, "span", recipes.cell).attr("data-sample", "cell").children("cell")),
+      Style.on(h, "div", recipes.holder)
         .attr("data-sample", "holder")
         .children(
-          h.div
-            .pipe(Style.on(recipes.box))
+          Style.on(h, "div", recipes.box)
             .attr("data-sample", "box")
             .children(
-              h.span.pipe(Style.on(recipes.boxed)).attr("data-sample", "boxed").children("x"),
+              Style.on(h, "span", recipes.boxed).attr("data-sample", "boxed").children("x"),
             ),
         ),
-      h.div.pipe(Style.on(recipes.holder)).attr("data-sample", "empty-holder"),
-      h.div.pipe(Style.on(recipes.quoted)).attr("data-sample", "quoted"),
+      Style.on(h, "div", recipes.holder).attr("data-sample", "empty-holder"),
+      Style.on(h, "div", recipes.quoted).attr("data-sample", "quoted"),
+      h.ul.children(
+        Style.on(h, "li", recipes.striped).attr("data-sample", "first-item").children("a"),
+        Style.on(h, "li", recipes.striped).attr("data-sample", "second-item").children("b"),
+      ),
+      Style.on(h, "div", recipes.focused)
+        .attr("data-sample", "field")
+        .children(
+          Style.on(h, "input", recipes.focused).attrs({ "data-sample": "input", required: "" }),
+        ),
+      Style.on(h, "div", recipes.around)
+        .attr("data-sample", "around")
+        .children(
+          Style.on(h, "div", recipes.kept, { props: { lit: undefined } }).attr(
+            "data-sample",
+            "kept",
+          ),
+          Style.on(h, "div", recipes.kept, { props: { lit: true } }).attr("data-sample", "lit"),
+          Style.on(h, "div", recipes.themed).attr("data-sample", "themed"),
+          Style.on(h, "div", recipes.lent).attr("data-sample", "lent"),
+          Style.on(h, "div", recipes.lent, { override: blue }).attr("data-sample", "lent-blue"),
+        ),
     ),
 });
 
@@ -271,5 +337,63 @@ it.live("writes a string a browser reads back whole, quotes and brace included",
 
     expect(before.content).toBe(String.raw`"a \"quoted\" }"`);
     expect(before.color).toBe("rgb(16, 32, 48)");
+  }),
+);
+
+// A theme is an assignment a custom property inherits. A local token's property is registered
+// as one that does not, so what an element around sets stops at that element.
+it.live("keeps a local token from a theme of an element around, and takes an inherited one", () =>
+  Effect.gen(function* () {
+    const sample = yield* samples;
+    const fill = (name: string) => getComputedStyle(sample(name)).backgroundColor;
+
+    // The element that themes the local group draws it: the theme is set, and stays there.
+    expect(fill("around")).toBe("rgb(255, 0, 0)");
+    expect(fill("kept")).toBe("rgb(0, 0, 16)");
+    expect(fill("lent")).toBe("rgb(0, 0, 16)");
+    // The group the contract lists is reached, as a caller's override would reach it.
+    expect(fill("themed")).toBe("rgb(0, 255, 0)");
+  }),
+);
+
+it.live(
+  "sets a local token on its own element: by a variant, and by an override of a listed group",
+  () =>
+    Effect.gen(function* () {
+      const sample = yield* samples;
+
+      expect(getComputedStyle(sample("lit")).backgroundColor).toBe("rgb(0, 0, 17)");
+      expect(getComputedStyle(sample("lent-blue")).backgroundColor).toBe("rgb(0, 0, 255)");
+    }),
+);
+
+it.live("draws the two halves of a list apart, and a list's marker", () =>
+  Effect.gen(function* () {
+    const sample = yield* samples;
+
+    expect(getComputedStyle(sample("first-item")).backgroundColor).toBe("rgb(0, 0, 49)");
+    expect(getComputedStyle(sample("second-item")).backgroundColor).toBe("rgb(0, 0, 50)");
+    expect(getComputedStyle(sample("first-item"), "::marker").color).toBe("rgb(0, 0, 51)");
+  }),
+);
+
+// A text field that has the focus always shows its ring, in every browser.
+it.live("draws the focus condition that says most, and a field its constraints refuse", () =>
+  Effect.gen(function* () {
+    const sample = yield* samples;
+    const input = sample("input");
+
+    expect(getComputedStyle(input).outlineStyle).toBe("none");
+    // Required and empty.
+    expect(getComputedStyle(input).borderBlockStartColor).toBe("rgb(0, 0, 53)");
+    expect(getComputedStyle(sample("field")).borderBlockStartColor).toBe("rgb(0, 0, 52)");
+
+    input.focus();
+
+    expect(getComputedStyle(input).outlineStyle).toBe("solid");
+    // The element around it has the focus within, and not the focus.
+    expect(getComputedStyle(sample("field")).outlineStyle).toBe("dotted");
+
+    input.blur();
   }),
 );

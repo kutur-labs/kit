@@ -37,10 +37,18 @@ Look.merge(Look.make({ color: "#000" }), Look.make({ color: "#111" }));
 Part.override(root, Look.make({ boxShadow: "none" }));
 
 // @ts-expect-error -- these props of the recipe are not given: name each, `undefined` for its default
-h.button.pipe(Style.on(button, { props: { variant: "ghost" } }));
+Style.on(h, "button", button, { props: { variant: "ghost" } });
 
 // @ts-expect-error -- a contract is not drawn: draw the recipe made with it
-h.button.pipe(Style.on(root));
+Style.on(h, "button", root);
+
+// @ts-expect-error -- Style.on takes the view's h and a tag, and makes the element itself
+Style.on(h.button.class("mine"), "button", button, {
+  props: { variant: undefined, tone: undefined, wide: undefined },
+});
+
+// @ts-expect-error -- h has no element "buton"
+Style.on(h, "buton", button);
 
 // @ts-expect-error -- this element's class and style are its recipe's
 Button(h).class("mine");
