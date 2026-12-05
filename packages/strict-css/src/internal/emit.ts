@@ -125,6 +125,24 @@ const checked = (property: string, text: string): string => {
     return `-webkit-font-smoothing:${text};-moz-osx-font-smoothing:${text === "antialiased" ? "grayscale" : "auto"}`;
   }
 
+  // Safari before 18 reads the prefixed name alone.
+  if (property === "backdrop-filter") {
+    return `-webkit-backdrop-filter:${text};backdrop-filter:${text}`;
+  }
+
+  // `text` is read under the prefixed name by every browser, and under the standard one by some.
+  if (property === "background-clip" && text === "text") {
+    return `-webkit-background-clip:${text};background-clip:${text}`;
+  }
+
+  // No browser clamps lines by the standard name alone. The prefixed one needs the box's
+  // direction, which no other key sets.
+  if (property === "line-clamp") {
+    return text === "none"
+      ? `-webkit-line-clamp:${text};line-clamp:${text}`
+      : `-webkit-box-orient:vertical;-webkit-line-clamp:${text};line-clamp:${text}`;
+  }
+
   return `${property}:${text}`;
 };
 

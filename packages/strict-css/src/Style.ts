@@ -25,7 +25,7 @@
  * @since 0.1.0
  */
 
-import type { Sealed } from "./internal/sealed.ts";
+import type { Lend, Lent, Sealed } from "./internal/sealed.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type * as Part from "./Part.ts";
@@ -36,6 +36,7 @@ import * as Data from "effect/Data";
 import * as HtmlHead from "effect/ui/html/HtmlHead";
 
 export type {
+  Lent,
   Sealed,
   SealedElement,
   SealedSvgElement,
@@ -46,9 +47,11 @@ export type {
  * What was wrong.
  *
  * - `NotBare`: what `h` holds under the tag is no element, or one that was written to: an
- *   attribute, a property or a `forward` hook. A part of effect/ui/kit is given as `part`.
+ *   attribute, a property or a `forward` hook. A part of effect/ui/kit is given as `part`. Or
+ *   `part` returned what is no element, or an element of another tag.
  * - `Resealed`: a class, a style or a state attribute of the part was written to a drawn
- *   element.
+ *   element, or `part` wrote a class or a style to the element it was given.
+ * - `Unplaced`: `wrap` returned an element that does not hold the drawn one.
  * - `Uncompiled`: what was drawn is no look or recipe: a class string, a look that reads a fact
  *   of a part, a value a build left out.
  * - `UnknownCase`: a prop is no case of its variant.
@@ -61,6 +64,7 @@ export type {
 export type Reason = Data.TaggedEnum<{
   NotBare: { readonly tag: string };
   Resealed: { readonly tag: string };
+  Unplaced: { readonly tag: string };
   // What was drawn in place of a look or a recipe: anything a cast or JavaScript gives.
   Uncompiled: { readonly given: unknown };
   UnknownCase: {
@@ -129,7 +133,9 @@ type Table = readonly [variants: ReadonlyArray<string>, rows: Rows];
 
 type Compiled = readonly [
   base: string,
-  allowed?: RegExp,
+  // A build writes an expression. What a cast gives in its place has no `test`, and is met as a
+  // contract that takes nothing.
+  allowed?: Partial<Pick<RegExp, "test">>,
   defaults?: Given,
   tables?: ReadonlyArray<Table>,
   dynamic?: Readonly<Record<string, readonly [property: string, unit: string]>>,
@@ -174,25 +180,13 @@ const twice = /(?:^| )(O[a-zA-Z]+)\d.* \1\d/;
 // text its contract takes is held, and that starts with `O`: no name of a prototype's member.
 const once: Record<string, true> = {};
 
-// The row of a table for some props. A variant left out is its default, and one with none is
-// the row "undefined": only an optional variant has it. The rows under a case have no prototype,
-// as `Recipe.make` and a build write them, so a prop that names a member of `Object.prototype`
-// is no case, and a read is the whole lookup.
-const rowOf = (table: Table, props: Given, defaults: Given): string => {
-  let at: Rows | undefined = table[1];
-
-  for (const name of table[0]) {
-    // SAFETY: a case is read by its text, which a property read makes of a boolean and of
-    // `undefined`; under the last variant `at` is the row, and no variant is left to read it by.
-    at = (at as Nested | undefined)?.[(props[name] ?? defaults[name]) as string];
-  }
-
-  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- this module is the bytes an app ships for every page, and this line runs once a table for every element drawn: a guard of effect's own is an import and a call more
-  return typeof at === "string" ? at : fail("UnknownCase", { variants: table[0], props });
-};
-
 // The classes of a recipe for some props: its base and a row of each table. A row holds the
 // space before its classes, so a row that draws nothing adds nothing.
+//
+// The row of a table is read by the case of each of its variants. A variant left out is its
+// default, and one with none is the row "undefined": only an optional variant has it. The rows
+// under a case have no prototype, as `Recipe.make` and a build write them, so a prop that names
+// a member of `Object.prototype` is no case, and a read is the whole lookup.
 const classesOf = (
   target: Compiled,
   props: Given = none,
@@ -206,7 +200,18 @@ const classesOf = (
   const [base, allowed, defaults = none, tables = [], dynamic] = target;
   let out = base;
 
-  for (const table of tables) out += rowOf(table, props, defaults);
+  for (const table of tables) {
+    let at: Rows | undefined = table[1];
+
+    for (const name of table[0]) {
+      // SAFETY: a case is read by its text, which a property read makes of a boolean and of
+      // `undefined`; under the last variant `at` is the row, and no variant is left to read it by.
+      at = (at as Nested | undefined)?.[(props[name] ?? defaults[name]) as string];
+    }
+
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- this module is the bytes an app ships for every page, and this line runs once a table for every element drawn: a guard of effect's own is an import and a call more
+    out += typeof at === "string" ? at : fail("UnknownCase", { variants: table[0], props });
+  }
 
   for (const prop in dynamic) {
     const value = props[prop];
@@ -214,12 +219,13 @@ const classesOf = (
     if (!inline || !Number.isFinite(value)) return fail("NotFinite", { prop });
 
     // The property and its unit, with the number between them: `--a:40%`.
-    inline.push(`${dynamic[prop]?.join(`:${value}`)}`);
+    // SAFETY: `prop` is a key of `dynamic`, read off it by the loop.
+    inline.push((dynamic[prop] as readonly [string, string]).join(`:${value}`));
   }
 
   if (override) {
     // A look has no contract: nothing passes.
-    if (!allowed?.test(override) || (!once[override] && twice.test(override))) {
+    if (!allowed?.test?.(override) || (!once[override] && twice.test(override))) {
       fail("Denied", { override });
     }
 
@@ -232,18 +238,19 @@ const classesOf = (
 };
 
 // `dataset` is the DOM property that writes every `data-*` attribute, a part's states among them.
-const sealed = /^(?:class(?:Name|List)?|style|dataset)$/i;
+const sealed = /^(class(name|list)?|style|dataset)$/i;
 
 // Whether `fields` holds a name at all, or with `kept` a sealed name with another value than
 // `kept` has: a class, a style, or a state attribute of the part, which is the part's to write.
-const written = (fields: Fields, kept?: Fields, states?: RegExp): boolean => {
+// `undefined` for no: a second `return` is nine bytes of every page.
+const written = (fields: Fields, kept?: Fields, states?: RegExp): true | undefined => {
   for (const name in fields) {
     if (!kept || ((sealed.test(name) || states?.test(name)) && fields[name] !== kept[name])) {
       return true;
     }
   }
 
-  return false;
+  return undefined;
 };
 
 // --- What a view writes -------------------------------------------------------------------------
@@ -290,20 +297,45 @@ export type Complete<R> = { readonly [K in keyof PropsFor<R>]-?: PropsFor<R>[K] 
  * - `override`: the caller's override, made with `Part.override` for the recipe's contract. A
  *   component passes its `style` option here.
  * - `part`: what a part or a component of effect/ui/kit does to the element. It is given the
- *   element `h` makes, before the seal.
+ *   element `h` makes, before the seal, and returns that element: another one is a type error.
  * - `wrap`: places the drawn element in another (a portal, a positioner). It is given the
- *   element sealed and runs after the seal, so what it writes to the element is refused.
+ *   element sealed and runs after the seal, so what it writes to the element is refused. It
+ *   returns an element that holds the drawn one among its children, at any depth: another is a
+ *   type error and an `Unplaced`.
  *
  * @since 0.1.0
  * @category models
  */
-export type Options<R, B, Pt, P = PropsFor<R>> = Drawing<R, P> & {
+export type Options<R, B, Pt, P = PropsFor<R>, Wr = Outer> = Drawing<R, P> & {
   readonly part?: (Pt & Returns<Pt, B>) | undefined;
   // Where the part draws nothing there is nothing to place, and `wrap` is not called.
   readonly wrap?:
-    | ((drawn: Sealed<NonNullable<Made<NoInfer<Pt>, NoInfer<B>>>, States<R>>) => Placed)
+    | ((
+        drawn: Lend<NonNullable<Made<NoInfer<Pt>, NoInfer<B>>>, States<R> | Placed>,
+      ) => Wr & Places<Wr>)
     | undefined;
 };
+
+// A state no part has: what tells the drawn element from an element that holds it.
+type Placed = "~placed";
+
+// What `wrap` returns holds the element it was given. A child's requirements are its parent's,
+// so the parent of the drawn element requires `Lent`, and `h.section` alone does not. The drawn
+// element itself is none: placed in nothing, it is what `Style.on` returns without a `wrap`.
+type Places<D> = 0 extends 1 & D
+  ? // `any` is every type, a sentence among them: the runtime refuses what holds no element.
+    unknown
+  : [D] extends [Outer]
+    ? [Strays<D>] extends [never]
+      ? [D] extends [{ readonly "~strict-css/states"?: (_: never) => infer St }]
+        ? [Placed] extends [St]
+          ? Wrong<"wrap places the drawn element in another: this returns the element itself">
+          : unknown
+        : unknown
+      : Wrong<Unplaced>
+    : Wrong<Unplaced>;
+
+type Unplaced = "wrap returns an element that holds the one it is given: h.section.children(drawn)";
 
 // The props and the caller's override.
 type Drawing<R, P> = ([keyof PropsFor<R>] extends [never]
@@ -314,7 +346,7 @@ type Drawing<R, P> = ([keyof PropsFor<R>] extends [never]
 
 // What `wrap` returns: effect/ui's own bound for a builder of any message and requirement.
 // oxlint-disable-next-line typescript/no-explicit-any -- the four parameters are invariant or contravariant in turn, so no other bound takes every builder
-type Placed = View.ElementBuilder<any, any, any, any>;
+type Outer = View.ElementBuilder<any, any, any, any>;
 
 // What can be drawn on: a builder of effect/ui, by the two fields the runtime reads first.
 type Drawable = Pick<Builder, "tag" | "elementAttrs">;
@@ -379,9 +411,22 @@ type Made<Pt, B> = Pt extends (element: B) => infer D
     : [D] extends [Absent]
       ? B
       : [D] extends [Drawable | undefined]
-        ? D
+        ? [Strays<D>] extends [never]
+          ? D
+          : Unheld
         : Unheld
   : Unheld;
+
+// What a part returns that is not the element it was given: `h.span`, an element drawn before,
+// one of a variable. The element lent to a part requires `Lent`, and effect/ui carries an
+// element's requirements through every method and every part of the kit.
+type Strays<D> = D extends undefined
+  ? never
+  : D extends { readonly "~R"?: (_: never) => infer Rq }
+    ? [Lent] extends [Rq]
+      ? never
+      : D
+    : D;
 
 // What the part of a call with none returns: the default of `Pt`, which no part is.
 interface Absent {
@@ -431,9 +476,10 @@ type Held<H, T> = T extends keyof H
 type At<H, T> = H[T & keyof H];
 
 // The element a part is given: the one `h` makes, with its class, its style and `forward`
-// refused as a drawn element's are. A part of effect/ui/kit takes it as the builder it is; a
-// function written in place that writes a style to it is a type error.
-type Given_<B> = Sealed<B>;
+// refused as a drawn element's are, and marked as lent. A part of effect/ui/kit takes it as the
+// builder it is; a function written in place that writes a style to it, or that returns another
+// element, is a type error.
+type Given_<B> = Lend<B>;
 
 // `h`, and not an element: the sentence where an element is given in its place.
 type Vocabulary<H> = H extends Drawable
@@ -457,11 +503,13 @@ export function on<
   R,
   Pt extends (element: Given_<At<H, T>>) => Returned = NoPart<Given_<At<H, T>>>,
   const P extends PropsFor<R> = PropsFor<R>,
+  // No bound: what failed one would be inferred as the bound, whose requirements are `any`.
+  Wr = never,
 >(
   h: H & Vocabulary<H>,
   tag: T & Held<H, T>,
   recipe: Aimed<R>,
-  options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P>,
+  options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P, Wr>,
 ): Drawn<Pt, Given_<At<H, T>>, R>;
 export function on<H, const T extends Tag<H>, R>(
   h: H & Vocabulary<H>,
@@ -493,15 +541,31 @@ export function on(
     return fail("NotBare", { tag });
   }
 
-  const element = loose.part ? loose.part(made) : made;
+  let element: Builder | undefined = made;
+  let placed = false;
 
-  if (!element) return undefined;
+  if (loose.part) {
+    element = loose.part(made);
 
-  // SAFETY: behind a cast a part returns what is no builder, which has no layers.
-  if (!(element.owned as Builder["owned"] | undefined)) return fail("NotBare", { tag });
+    if (!element) return undefined;
 
-  const kept = element.elementAttrs["style"];
-  const style = (kept ? [kept, ...inline] : inline).join(";");
+    // What the part returns is the element it was given, with what the part did to it. The
+    // types hold it to that element itself (`Lent`). Here it is held to what another element
+    // would draw differently: its tag, and a class or a style of its own. effect/ui copies a
+    // builder for every write, so the element given is found in the one returned only by a
+    // mark on it: its prototype made an element with a part of the kit four times slower to
+    // build, and a field of the builder took this module past its budget. An element that
+    // passes these and the seal's hook is drawn as the one given would be. What is no builder
+    // has no tag.
+    if (element.tag !== made.tag) return fail("NotBare", { tag });
+
+    // The class and the style are the recipe's. A part of effect/ui/kit writes neither to the
+    // builder: its class is a layer's, which the seal refuses, and its inline style is written
+    // where the element is built, beside the recipe's.
+    if (written(element.elementAttrs, none)) return fail("Resealed", { tag });
+  }
+
+  const style = inline.join(";");
 
   // One attribute where there is no inline style: effect/ui copies the builder for each write,
   // and a class alone is what most elements are drawn with.
@@ -520,13 +584,27 @@ export function on(
       written(node.elementProps, none) ||
       node.owned.some((layer) => "class" in layer.tokens)
     ) {
-      fail("Resealed", { tag: node.tag });
+      fail("Resealed", { tag });
     }
+
+    placed = true;
 
     return node;
   });
 
-  return loose.wrap ? out.forward(loose.wrap) : out;
+  const { wrap } = loose;
+
+  return wrap
+    ? out.forward((node: Builder) => {
+        // The hook above runs where the drawn element is built, which a parent does to its
+        // children: what `wrap` returns without building it does not hold it.
+        placed = false;
+
+        const outer = wrap(node);
+
+        return placed ? outer : fail("Unplaced", { tag });
+      })
+    : out;
 }
 
 const joined = (own: string, given: string | undefined): string =>

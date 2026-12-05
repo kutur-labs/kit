@@ -18,7 +18,8 @@ same<Recipe.Props<typeof button>, { readonly [K in keyof Props]: Props[K] }>(tru
 
 same<
   Recipe.Drawn<typeof button, { variant: "ghost" }>["color"],
-  Token.Var<"color", "tone", "base">
+  // The token's group and name, and what reading it reads: its own group and its default's.
+  Token.Var<"color", "tone", "base", "~token:tone" | "~token:palette">
 >(true);
 
 // The compound names two variants, so its key is drawn only where both hold.

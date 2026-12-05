@@ -18,7 +18,16 @@ import { nameOf, promisedBy as promisedByMark } from "./mark.ts";
 import { emitter, markClass, valueId } from "./names.ts";
 import { shared } from "./realm.ts";
 import { putAtom, store } from "./registry.ts";
-import { group, groupOf, kebab, longhand, movedTo, pseudoLetter } from "./table.ts";
+import {
+  group,
+  groupOf,
+  kebab,
+  longhand,
+  movedTo,
+  pseudoLetter,
+  unvisitable,
+  visitable,
+} from "./table.ts";
 import { read, Ref, wholeOf } from "./value.ts";
 
 /** One thing a look sets. */
@@ -222,8 +231,7 @@ const unknownKey = (where: string, name: string): never => {
     value: `the key ${JSON.stringify(name)}`,
     takes: name.startsWith("--")
       ? "A token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))."
-      : (movedTo(name)?.replace("strict-css: w", "W").concat(".") ??
-        "It is not a property a look sets."),
+      : (movedTo(name)?.replace(/^w/, "W").concat(".") ?? "It is not a property a look sets."),
   });
 };
 
@@ -237,6 +245,9 @@ const slotsOf = (where: string, name: string, written: Entry, pseudo: string): A
     `${where}: ${pseudo}${pseudo === "" ? "" : "."}${name}`,
     written,
     leafOf(name, spec),
+    // A rule for `:visited` that sets another property is one no browser applies.
+    (lits) =>
+      lits.includes(":visited") && !visitable.some((key) => key === name) ? unvisitable : undefined,
   );
 
   const letter = pseudoLetter(pseudo) ?? "";

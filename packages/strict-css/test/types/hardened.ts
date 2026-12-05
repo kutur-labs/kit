@@ -128,7 +128,13 @@ holds<Equal<typeof plain, Div>>();
 export const portalled = Style.on(h, "div", card, {
   part: menu.empty,
   wrap: (drawn) => {
-    holds<Equal<typeof drawn, Div>>();
+    // Marked as lent, and as the element to place: what `wrap` returns holds it, and is not it.
+    holds<
+      Equal<
+        typeof drawn,
+        Style.SealedElement<never, Style.Lent, Html.Events, HTMLDivElement, "div", "~placed">
+      >
+    >();
 
     return h.div.children(drawn);
   },
@@ -291,7 +297,7 @@ holds<
       readonly paddingInlineStart: "2rem";
       readonly opacity: 1;
       readonly "::before": {
-        readonly content: Css.Value<"string">;
+        readonly content: Css.Value<"string", never>;
         readonly position: "absolute";
       };
     }>
@@ -322,8 +328,10 @@ holds<
 const own = Token.local("own", { edge: "#101010", gap: "1px" });
 
 export const localTypes = [
-  holds<Equal<typeof own.edge, Token.Var<"color", "own", "edge">>>(),
-  holds<Equal<typeof own.gap, Token.Var<"length", "own", "gap">>>(),
+  // A local token reads what its default reads, and these read nothing: no element around
+  // sets the token itself.
+  holds<Equal<typeof own.edge, Token.Var<"color", "own", "edge", never>>>(),
+  holds<Equal<typeof own.gap, Token.Var<"length", "own", "gap", never>>>(),
   // A theme of it is a look of its tokens, and a contract lists it as it lists any group.
   holds<
     Equal<

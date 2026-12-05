@@ -7,10 +7,17 @@ import { expect } from "vitest";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Style from "../src/Style.ts";
 import { dangerRoot, red } from "./guide/danger.css.ts";
 import { DangerButton } from "./guide/danger.ts";
+import { caption, dialog, gallery, raised, tile } from "./guide/gallery.css.ts";
+import lint from "./guide/lint.ts";
 import { head, Meter } from "./guide/meter.ts";
 import { view } from "./guide/page.ts";
+import { page as staticPage, reported, StyleErrors } from "./guide/static.ts";
+import { tab } from "./guide/tabs.css.ts";
+import { Tabs } from "./guide/tabs.ts";
+import vitestConfig from "./guide/vitest.config.ts";
 import { rendered } from "./h.ts";
 import { classOf } from "./untyped.ts";
 
@@ -76,3 +83,89 @@ it.effect("draws the wrapper's override and its caller's on the button it wraps"
     expect(classes).toContain(`${classOf(red)} ${classOf(squared)}`);
   }),
 );
+
+it.effect("draws the tabs with the states their part writes, on a server with no plugin", () =>
+  Effect.gen(function* () {
+    const html = yield* staticPage;
+    const [, css = ""] = /<style>(.*)<\/style>/.exec(html) ?? [];
+    const [first = "", second = ""] = html.match(/<button[^>]*>/g) ?? [];
+
+    // A state that is on is the attribute with no value, one that is off is no attribute, and a
+    // state with values is written with its value.
+    expect(first).toMatch(/aria-selected="true" data-selected data-edge="start"/);
+    expect(second).toMatch(/aria-selected="false" data-edge="end"/);
+    expect(second).not.toContain("data-selected");
+    // The stylesheet is the one of what the page's style modules made, read after the render.
+    expect(css).toBe(Sheet.css());
+    // Each condition of the tabs' looks is a rule that reads what the part wrote.
+    expect(css).toMatch(/\.co\w+:where\(\[data-selected\]\)\{color:/);
+    expect(css).toMatch(/:where\(\[aria-selected="true"\]\)\{font-weight:600\}/);
+    expect(css).toMatch(/:where\(\[data-edge="start"\]\)\{border-start-start-radius:\.5rem\}/);
+    expect(css).toMatch(/@container \w+ \(min-inline-size:30rem\)/);
+    expect(css).toMatch(/@supports \(text-wrap-style:balance\)/);
+    expect(css).toMatch(/:where\(:has\(\.M\w+\[data-selected\]\)\)\{border-block-end-color:/);
+    expect(css).toMatch(
+      /:where\(\.M\w+\[data-selected\]~\*,:has\(~\.M\w+\[data-selected\]\)\)\{opacity:1\}/,
+    );
+    // The custom property the part writes, read by the indicator's look.
+    expect(css).toMatch(/inline-size:var\(--active-width\)/);
+  }),
+);
+
+it.effect("draws a compound's look for the case of the variant it is keyed by", () =>
+  Effect.gen(function* () {
+    const draw = (variant: "line" | "pill" | undefined, active: string | undefined) =>
+      rendered((h) => Tabs(h, { names: ["One"], selected: "One", variant, active }));
+
+    const classesOf = (html: string) => /<button[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "";
+    const underline = /\.(tdl\w+)\{text-decoration-line:underline\}/.exec(Sheet.css(tab))?.[1];
+    const filled = /\.(bg\w+)\{background-color:/.exec(Sheet.css(tab))?.[1];
+
+    const [rest, line, pill] = yield* Effect.all([
+      draw(undefined, undefined),
+      draw(undefined, "One"),
+      draw("pill", "One"),
+    ]);
+
+    expect(underline).toBeDefined();
+    expect(filled).toBeDefined();
+    expect(classesOf(rest.html).split(" ")).not.toContain(underline);
+    // The variant left out is its default, `line`.
+    expect(classesOf(line.html).split(" ")).toContain(underline);
+    expect(classesOf(pill.html).split(" ")).toContain(filled);
+    expect(classesOf(pill.html).split(" ")).not.toContain(underline);
+  }),
+);
+
+it.effect("gives a view's StyleError to the handler of Render.layer", () =>
+  Effect.gen(function* () {
+    // SAFETY: a class string in place of a look is what JavaScript gives, and what the types
+    // refuse: the view throws where it draws.
+    const broken = rendered((h) => Style.on(h, "div", "card" as never));
+
+    yield* broken.pipe(Effect.provide(StyleErrors));
+
+    expect(reported).toEqual(['/Page: Uncompiled {"given":"card"}']);
+  }),
+);
+
+it("makes the values of the gallery's looks with their constructors, and its pipes", () => {
+  const css = Sheet.css(gallery, tile, caption, dialog, raised);
+
+  expect(css).toContain("grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))");
+  expect(css).toContain("filter:brightness(1.1) saturate(1.2)");
+  expect(css).toContain("grid-column-end:span 2");
+  // The caption is the two looks merged: the clamp of one and the shadow of the other.
+  expect(css).toContain("-webkit-line-clamp:2");
+  expect(css).toContain("text-shadow:0 1px 2px rgb(0 0 0/.4)");
+  expect(css).toContain("backdrop-filter:blur(8px)");
+  // The piped override is one a view passes as `override`.
+  expect(Part.isOverride(raised)).toBe(true);
+  expect(css).toMatch(/@layer so\{\.O\w+\{z-index:1\}\}/);
+});
+
+it("configures the plugin for Vitest and the two lint rules for Oxlint", () => {
+  expect(vitestConfig).toMatchObject({ plugins: [{ name: "strict-css" }] });
+  expect(JSON.stringify(lint)).toContain("kit/strict-css-no-spread");
+  expect(JSON.stringify(lint)).toContain("kit/strict-css-condition-key");
+});

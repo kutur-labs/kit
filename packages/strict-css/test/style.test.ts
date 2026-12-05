@@ -78,41 +78,132 @@ describe("Style.on", () => {
     );
   });
 
-  // A part of effect/ui/kit writes its inline style to the builder. One written in place is a
-  // type error (test/messages/errs.ts), so this part is given as JavaScript gives it.
-  it("applies the part between the check and the seal, and keeps the style the part writes", () => {
-    const drawn = loose(h, "div", tab, {
+  it("applies the part between the check and the seal, and keeps what the part writes", () => {
+    const drawn = Style.on(h, "div", tab, {
       props: { ...all, percent: 5 },
-      part: (element: typeof h.div) =>
-        element.attr("data-selected", "").style({ translate: "1px" }),
+      part: (element) => element.attr("data-selected", "").attr("id", "a").children("text"),
     });
 
-    const attrs = attrsOf(drawn);
+    const node = built(drawn);
 
-    expect(attrs["data-selected"]).toBe("");
-    expect(attrs["style"]).toMatch(/^translate:\s?1px;--y\w+:5%$/);
+    expect(node.attrs).toEqual({
+      "data-selected": "",
+      id: "a",
+      class: attrsOf(Style.on(h, "div", tab, { props: { ...all, percent: 5 } }))["class"],
+      style: node.attrs["style"],
+    });
+    expect(node.attrs["style"]).toMatch(/^--y\w+:5%$/);
+    expect(node.children).toHaveLength(1);
   });
 
-  // The class is the recipe's: what a part wrote in its place is not drawn.
-  it("replaces a class the part wrote", () => {
-    const drawn = loose(h, "div", card, { part: (element: typeof h.div) => element.class("x") });
-
-    expect(attrsOf(drawn)["class"]).toBe(classOf(card));
+  it("takes the element a part returns as it was lent, with nothing written", () => {
+    expect(attrsOf(Style.on(h, "div", card, { part: (element) => element }))).toEqual({
+      class: classOf(card),
+    });
   });
 
   it("draws nothing where the part gives no element", () => {
     expect(Style.on(h, "div", plain, { part: () => undefined })).toBeUndefined();
   });
 
-  it("places the drawn element with wrap, sealed", () => {
+  // The types refuse each (test/messages/errs.ts): what a part returns is the element it was
+  // given. A build holds what another element would draw differently: its tag here, a class or
+  // a style of its own below.
+  it.each([
+    ["an element of another tag", () => h.span],
+    ["what is no element", () => "text"],
+    ["an object that is no builder", () => ({ owned: [], elementAttrs: {} })],
+  ])("refuses a part that returns %s", (_, part) => {
+    expect(thrown(() => loose(h, "div", card, { part }))).toBe('StyleError NotBare {"tag":"div"}');
+  });
+
+  it("refuses a part that returns an element drawn before: its class is another recipe's", () => {
+    const before = Style.on(h, "div", plain);
+
+    expect(thrown(() => loose(h, "div", card, { part: () => before }))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+  });
+
+  // Another element of the tag with no class and no style is drawn as the one given would be,
+  // had the part written the same to it: the types alone tell the two apart.
+  it("draws another element of the tag as the one given, with the recipe's class", () => {
+    const other = loose(h, "div", card, { part: () => h.div.attr("id", "other") });
+
+    expect(attrsOf(other)).toEqual({ id: "other", class: classOf(card) });
+  });
+
+  // The class and the style are the recipe's. A part of effect/ui/kit writes neither to the
+  // builder: its class is a layer's, and its style is written where the element is built.
+  it.each([
+    ["a style", (element: typeof h.div) => element.style({ translate: "1px" })],
+    ["a style as an attribute", (element: typeof h.div) => element.attr("style", "color:red")],
+    ["a class", (element: typeof h.div) => element.class("x")],
+    ["a class as an attribute", (element: typeof h.div) => element.attr("CLASS", "x")],
+  ])("refuses a part that writes %s to the element it is lent", (_, part) => {
+    expect(thrown(() => loose(h, "div", tab, { props: { ...all, percent: 5 }, part }))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+  });
+
+  it("places the drawn element with wrap, sealed, at any depth", () => {
     const framed = built(Style.on(h, "div", card, { wrap: (drawn) => h.section.children(drawn) }));
 
+    const nested = built(
+      Style.on(h, "div", card, {
+        wrap: (drawn) => h.section.children(h.p.children("before"), h.article.children(drawn)),
+      }),
+    );
+
     expect(framed.tag).toBe("section");
+    expect(framed.children).toMatchObject([{ tag: "div", attrs: { class: classOf(card) } }]);
+    expect(nested.children).toMatchObject([
+      { tag: "p" },
+      { tag: "article", children: [{ tag: "div", attrs: { class: classOf(card) } }] },
+    ]);
+  });
+
+  it("refuses what wrap writes to the element it places", () => {
     expect(
       thrown(() =>
-        built(loose(h, "div", card, { wrap: (drawn: typeof h.div) => drawn.class("x") })),
+        built(
+          loose(h, "div", card, {
+            wrap: (drawn: typeof h.div) => h.section.children(drawn.class("x")),
+          }),
+        ),
       ),
     ).toBe('StyleError Resealed {"tag":"div"}');
+  });
+
+  // The types refuse the first three (test/messages/errs.ts). The last they take: a child that
+  // may be there has the requirements of one that is.
+  it.each([
+    ["another element", () => h.section],
+    ["an element drawn before", () => Style.on(h, "div", card)],
+    ["the element itself, placed in nothing", (drawn: typeof h.div) => drawn],
+    [
+      "an element that leaves the drawn one out",
+      (drawn: typeof h.div) => h.section.children(...[drawn].slice(1)),
+    ],
+  ])("refuses a wrap that returns %s", (_, wrap) => {
+    expect(thrown(() => built(loose(h, "div", card, { wrap })))).toBe(
+      'StyleError Unplaced {"tag":"div"}',
+    );
+  });
+
+  // One builder is built once for each place a view puts it in, and each is asked anew.
+  it("asks of every build whether the element was placed", () => {
+    let place = true;
+
+    const drawn = Style.on(h, "div", card, {
+      wrap: (lent) => h.section.children(place ? lent : undefined),
+    });
+
+    expect(built(drawn).tag).toBe("section");
+
+    place = false;
+
+    expect(thrown(() => built(drawn))).toBe('StyleError Unplaced {"tag":"div"}');
   });
 
   it.each([
@@ -144,6 +235,12 @@ describe("Style.on", () => {
       "a look that reads a fact, which no build draws alone",
       () => loose(h, "div", Look.make({ opacity: { rest: 1, [facts.states.selected]: 0 } }), {}),
       'Uncompiled {"given":{}}',
+    ],
+    [
+      // A compiled recipe holds an expression there. A text has no `test` to call.
+      "an override over a recipe whose contract a cast made a text",
+      () => loose(h, "div", ["a0", "^O"], { override: "Oc9" }),
+      'Denied {"override":"Oc9"}',
     ],
     ["what is no element", () => loose({ div: {} }, "div", card, {}), 'NotBare {"tag":"div"}'],
     ["a tag h has no element for", () => loose(h, "blink", card, {}), 'NotBare {"tag":"blink"}'],
@@ -185,11 +282,6 @@ describe("Style.on", () => {
     [
       "an element drawn already",
       () => given(Style.on(h, "div", card), card),
-      'NotBare {"tag":"div"}',
-    ],
-    [
-      "a part that returns what is no element",
-      () => loose(h, "div", card, { part: () => "text" }),
       'NotBare {"tag":"div"}',
     ],
     [

@@ -121,6 +121,31 @@ const recipes = {
     borderWidth: "1px",
   }),
   lent: Recipe.make(lent, { base: Look.make({ backgroundColor: own.fill }) }),
+  // What a browser must read as written: a filter, a text's shadow, tracks an item spans, and
+  // lines cut by the one property every browser clamps with.
+  frosted: Look.make({
+    filter: Css.filter({ blur: "2px", brightness: 1.5 }),
+    backdropFilter: Css.filter({ blur: "4px" }),
+    textShadow: Css.textShadow({ x: "1px", y: "2px", blur: "3px", color: "#000040" }),
+    backgroundClip: "text",
+  }),
+  gallery: Look.make({
+    display: "grid",
+    gridTemplateColumns: Css.tracks(["50px"], 4),
+    gridAutoRows: "20px",
+    inlineSize: "200px",
+  }),
+  spanning: Look.make({ gridColumnEnd: Css.span(3) }),
+  clamped: Look.make({
+    display: "-webkit-box",
+    lineClamp: 2,
+    overflow: "hidden",
+    inlineSize: "40px",
+    lineHeight: "10px",
+    fontSize: "10px",
+    overflowWrap: "anywhere",
+  }),
+  table: Look.make({ borderCollapse: "collapse", tableLayout: "fixed", captionSide: "bottom" }),
 };
 
 // A caller's theme of the local group, for the contract that lists it.
@@ -186,6 +211,14 @@ const Samples = Html.component({
           Style.on(h, "div", recipes.lent).attr("data-sample", "lent"),
           Style.on(h, "div", recipes.lent, { override: blue }).attr("data-sample", "lent-blue"),
         ),
+      Style.on(h, "div", recipes.frosted).attr("data-sample", "frosted").children("frosted"),
+      Style.on(h, "div", recipes.gallery)
+        .attr("data-sample", "gallery")
+        .children(Style.on(h, "div", recipes.spanning).attr("data-sample", "spanning")),
+      Style.on(h, "p", recipes.clamped)
+        .attr("data-sample", "clamped")
+        .children("one two three four five six seven eight nine ten eleven twelve"),
+      Style.on(h, "table", recipes.table).attr("data-sample", "table"),
     ),
 });
 
@@ -395,5 +428,40 @@ it.live("draws the focus condition that says most, and a field its constraints r
     expect(getComputedStyle(sample("field")).outlineStyle).toBe("dotted");
 
     input.blur();
+  }),
+);
+
+it.live("draws a filter, a text's shadow and a clipped background as they were written", () =>
+  Effect.gen(function* () {
+    const sample = yield* samples;
+    const style = getComputedStyle(sample("frosted"));
+
+    expect(style.filter).toBe("blur(2px) brightness(1.5)");
+    // WebKit before 18 computes the prefixed property alone: the rule declares both.
+    expect(
+      style.getPropertyValue("backdrop-filter") ||
+        style.getPropertyValue("-webkit-backdrop-filter"),
+    ).toBe("blur(4px)");
+    expect(style.textShadow).toBe("rgb(0, 0, 64) 1px 2px 3px");
+    expect(
+      style.getPropertyValue("background-clip") ||
+        style.getPropertyValue("-webkit-background-clip"),
+    ).toBe("text");
+  }),
+);
+
+it.live("spans the tracks of a grid, cuts a text after its lines, and lays a table out", () =>
+  Effect.gen(function* () {
+    const sample = yield* samples;
+
+    // Three tracks of fifty pixels.
+    expect(sample("spanning").getBoundingClientRect().width).toBe(150);
+    expect(getComputedStyle(sample("spanning")).gridColumnEnd).toBe("span 3");
+    // Two lines of ten pixels, of a text that fills more.
+    expect(sample("clamped").getBoundingClientRect().height).toBe(20);
+    expect(sample("clamped").scrollHeight).toBeGreaterThan(20);
+    expect(getComputedStyle(sample("table")).borderCollapse).toBe("collapse");
+    expect(getComputedStyle(sample("table")).tableLayout).toBe("fixed");
+    expect(getComputedStyle(sample("table")).captionSide).toBe("bottom");
   }),
 );

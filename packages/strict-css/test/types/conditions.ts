@@ -204,3 +204,21 @@ export const halves = Look.make({
   borderColor: { rest: "#000", [Cond.invalid]: "#111" },
   outlineColor: { rest: "#000", [Cond.visited]: "#111" },
 });
+
+// --- :visited draws a few colors, and every other element any property ---------------------------
+
+export const visited = Look.make({
+  color: { rest: "#00e", [Cond.visited]: "#551a8b" },
+  backgroundColor: { rest: "transparent", [Cond.and(Cond.visited, Cond.hover)]: "#eee" },
+  borderColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
+  outlineColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
+  caretColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
+  fill: { rest: "#00e", [Cond.visited]: "#551a8b" },
+  stroke: { rest: "#00e", [Cond.visited]: "#551a8b" },
+  // Not a visited link: every other element, with every property.
+  opacity: { rest: 1, [Cond.not(Cond.visited)]: 0.9 },
+});
+
+export const underlined = Look.make({
+  borderBlockEndColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
+});

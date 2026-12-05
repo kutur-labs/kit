@@ -39,7 +39,6 @@ describe("a condition", () => {
     [Cond.not(Cond.print), "@media not print{&{opacity:0}}"],
     [Cond.focus, "&:where(:focus){opacity:0}"],
     [Cond.invalid, "&:where(:invalid){opacity:0}"],
-    [Cond.visited, "&:where(:visited){opacity:0}"],
     [Cond.odd, "&:where(:nth-child(odd)){opacity:0}"],
     [Cond.even, "&:where(:nth-child(even)){opacity:0}"],
     [Cond.minWidth("37.5rem"), "@media (min-width:37.5rem){&{opacity:0}}"],
@@ -64,6 +63,33 @@ describe("a condition", () => {
     [Cond.minInlineSize(row, "30rem"), "@container MARK (min-inline-size:30rem){&{opacity:0}}"],
   ])("%s is %s", (cond, rule) => {
     expect(ruleOf(cond)).toBe(rule);
+  });
+
+  // A browser draws a few colors on a visited link and hides every other property of the rule,
+  // so that no page learns where its reader has been: a branch for one under another key is a
+  // rule no browser applies.
+  it("draws :visited for the keys a browser draws there, and refuses it under any other", () => {
+    const make = untyped(Look.make);
+
+    const visited = Look.make({
+      color: { rest: "#00e", [Cond.visited]: "#551a8b" },
+      borderColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
+    });
+
+    expect(Sheet.css(visited)).toMatch(/\.co\w+:where\(:visited\)\{color:#551a8b\}/);
+    expect(Sheet.css(visited)).toMatch(/:where\(:visited\)\{border-color:#551a8b\}/);
+    expect(thrown(() => make({ opacity: { rest: 1, [Cond.visited]: 0 } }))).toBe(
+      'InvalidValue Look.make: opacity: the branch ":visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property.',
+    );
+    expect(
+      thrown(() =>
+        make({ display: { rest: "block", [Cond.and(Cond.hover, Cond.visited)]: "none" } }),
+      ),
+    ).toBe(
+      'InvalidValue Look.make: display: the branch ":hover&:visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property.',
+    );
+    // Every element but a visited link takes any property.
+    expect(ruleOf(Cond.not(Cond.visited))).toBe("&:where(:not(:visited)){opacity:0}");
   });
 
   // A ring says more than the focus, and the focus more than the focus within: each rule comes
@@ -99,13 +125,13 @@ describe("a condition", () => {
         (cond) => thrown(() => make({ opacity: { rest: 1, [cond]: 0 } })),
       ),
     ).toEqual([
-      "Unreachable Look.make: opacity",
-      "Unreachable Look.make: opacity",
-      "Unreachable Look.make: opacity",
+      'Unreachable Look.make: opacity never draws: the branch ":nth-child(odd)&:nth-child(even)" holds for no element: it has two values of one state, or is at least one width and under a narrower one.',
+      'Unreachable Look.make: opacity never draws: the branch ":focus-visible&!:focus" holds for no element: it has two values of one state, or is at least one width and under a narrower one.',
+      'Unreachable Look.make: opacity never draws: the branch "!:focus-within&:focus" holds for no element: it has two values of one state, or is at least one width and under a narrower one.',
     ]);
     // The focus beside the hover is two conditions of which neither says more.
     expect(thrown(() => make({ opacity: { rest: 1, [Cond.focus]: 0, [Cond.hover]: 0.5 } }))).toBe(
-      "Ambiguous Look.make: opacity",
+      'Ambiguous Look.make: opacity: ":focus" and ":hover" can both hold and neither says more. Nest one in the other, or make one exclude the other with Cond.not.',
     );
   });
 
@@ -143,16 +169,20 @@ describe("Cond refuses, when a style module runs", () => {
   const make = untyped(Look.make);
 
   it.each([
-    ["a mark's name that is no identifier", () => mark("my row"), "InvalidValue Cond.mark"],
+    [
+      "a mark's name that is no identifier",
+      () => mark("my row"),
+      'InvalidValue Cond.mark: "my row" is not taken. A mark is named in letters and digits, a lowercase letter first.',
+    ],
     [
       "a property that is none",
       () => supports("colour", "red"),
-      "InvalidValue Cond.supports(colour)",
+      'InvalidValue Cond.supports(colour): "colour" is not taken. It takes a key a look sets.',
     ],
     [
       "a keyword the property does not take",
       () => supports("display", "griddy"),
-      "InvalidValue Cond.supports(display)",
+      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid", "contents", "none", "revert", "-webkit-box".',
     ],
     [
       "one name for two values of a property",
@@ -160,22 +190,22 @@ describe("Cond refuses, when a style module runs", () => {
         supports("animationTimeline", Css.scroll(), { as: "condTestTwice" });
         supports("animationTimeline", Css.scroll("nearest", "inline"), { as: "condTestTwice" });
       },
-      "InvalidValue Cond.supports(animationTimeline)",
+      'InvalidValue Cond.supports(animationTimeline): "condTestTwice" is not taken. The name is taken by animation-timeline:scroll(): two values of one property are two names.',
     ],
     [
       "the negation of @starting-style",
       () => make({ opacity: { rest: 1, "!@starting-style": 0 } }),
-      "InvalidValue a condition",
+      'InvalidValue a condition: "!@starting-style" is not taken. @starting-style has no negation: it is the value a transition starts from.',
     ],
     [
       "a width with a trailing dot",
       () => make({ opacity: { rest: 1, "@min-width:1.rem": 0 } }),
-      "InvalidValue a condition",
+      'InvalidValue a condition: "@min-width:1.rem" is not taken. It is no condition of Cond: a condition is made by that module.',
     ],
     [
       "a mark read in a query of the page",
       () => make({ opacity: { rest: 1, "~within(condTestRow@hover)": 0 } }),
-      "InvalidValue a condition",
+      'InvalidValue a condition: "~within(condTestRow@hover)" is not taken. A mark is read in one literal of the marked element: a state of it.',
     ],
   ])("%s", (_, run, refusal) => {
     expect(thrown(run)).toBe(refusal);

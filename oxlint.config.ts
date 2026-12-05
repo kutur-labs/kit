@@ -134,7 +134,7 @@ export default defineConfig({
       // extend, so it takes the preset's plugins and rules.
       files: [
         "packages/strict-css/test/{app,site,vitest-app}/**",
-        "packages/strict-css/test/guide/{button,page,tokens}*.ts",
+        "packages/strict-css/test/guide/{button,gallery,page,tabs,tokens}*.ts",
       ],
       jsPlugins: strictCss.jsPlugins,
       rules: strictCss.rules,

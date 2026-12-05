@@ -1,5 +1,6 @@
 // Contracts and overrides: what `Part.override` compiles to, what a contract's expression lets
 // through at runtime, and what `Part` refuses when a style module runs.
+import { pipe } from "effect";
 import { describe, expect, it } from "vitest";
 
 import * as Css from "../src/Css.ts";
@@ -43,6 +44,21 @@ describe("Part.override", () => {
     );
   });
 
+  it("gives, piped, the override its data-first form gives, and refuses what that refuses", () => {
+    const look = Look.make({ color: "#000002" });
+
+    expect(pipe(look, Part.override(ringed))).toBe(Part.override(ringed, look));
+    expect(
+      thrown(() => pipe(Look.make({ boxShadow: "none" }), untyped(Part.override)(ringed))),
+    ).toBe(
+      "InvalidValue Part.override: a look that sets boxShadow is not taken. This contract refuses these keys.",
+    );
+    // A look given as `undefined` is no look left out: the piped form is the call with one argument.
+    expect(thrown(() => untyped(Part.override)(ringed, undefined))).toBe(
+      "InvalidValue Part.override: undefined is not taken. It takes a look made while styles are built: by Look.make, Look.merge, Look.replace or Token.theme. A compiled look is its classes alone.",
+    );
+  });
+
   it("goes after the recipe's classes on the element it is given to", () => {
     const recipe = recipeOf(ringed);
     const corner = Part.override(ringed, Look.make({ color: "#000002" }));
@@ -56,36 +72,56 @@ describe("Part.override", () => {
   });
 
   it.each([
-    ["a key the contract denies", ringed, () => Look.make({ boxShadow: "none" })],
-    ["a key the part writes inline", ringed, () => Look.make({ translate: "1px" })],
+    [
+      "a key the contract denies",
+      ringed,
+      () => Look.make({ boxShadow: "none" }),
+      "InvalidValue Part.override: a look that sets boxShadow is not taken. This contract refuses these keys.",
+    ],
+    [
+      "a key the part writes inline",
+      ringed,
+      () => Look.make({ translate: "1px" }),
+      "InvalidValue Part.override: a look that sets translate is not taken. This contract refuses these keys.",
+    ],
     [
       "keyframes",
       ringed,
       () => Look.make({ animationName: Look.keyframes({ from: { opacity: 0 } }) }),
+      "InvalidValue Part.override: a look that sets animationName is not taken. This contract refuses these keys.",
     ],
     [
       "a pseudo-element the contract does not list",
       ringed,
       () => Look.make({ "::after": { content: Css.str("") } }),
+      "InvalidValue Part.override: a look that sets ::after.content is not taken. This contract refuses these keys.",
     ],
     [
       "a listed pseudo-element's keyframes",
       ringed,
       () => Look.make({ "::before": { animationName: Look.keyframes({ to: { opacity: 0 } }) } }),
+      "InvalidValue Part.override: a look that sets ::before.animationName is not taken. This contract refuses these keys.",
     ],
     [
       "a token group the contract does not list",
       ringed,
       () => Token.theme(other, { base: "#111" }),
+      "InvalidValue Part.override: a look that sets --partTestOther.base is not taken. This contract refuses these keys.",
     ],
-    ["a key an allow list leaves out", narrow, () => Look.make({ display: "grid" })],
+    [
+      "a key an allow list leaves out",
+      narrow,
+      () => Look.make({ display: "grid" }),
+      "InvalidValue Part.override: a look that sets display is not taken. This contract refuses these keys.",
+    ],
     [
       "a state the part lacks",
       ringed,
       () => Look.make({ opacity: { rest: 1, "[data-closed]": 0 } }),
+      "InvalidValue Part.override: a look that reads closed is not taken. This part does not have these facts.",
     ],
-  ])("refuses %s", (_, part, look) => {
-    expect(thrown(() => override(part, look()))).toBe("InvalidValue Part.override");
+  ])("refuses %s", (_, part, look, refusal) => {
+    expect(thrown(() => override(part, look()))).toBe(refusal);
   });
 
   it("takes what the contract leaves: a listed group's theme, a listed pseudo-element, a state of the part", () => {
@@ -149,6 +185,27 @@ describe("a contract at runtime", () => {
     expect(thrown(() => draw(recipeOf(ringed), from(ink)))).toContain("StyleError Denied");
   });
 
+  // A class is `O`, its key's letters and an id that starts with a digit, and the letters of
+  // one key start those of another: `td` and `tdy`, `ai` and `aic`, and 34 pairs more. The
+  // digit after the letters is what tells two keys from one key twice.
+  it("draws an override of two keys where the letters of one start the other's", () => {
+    const timed = override(loose, Look.make({ transitionDuration: "1s", transitionDelay: "2s" }));
+    const aligned = override(loose, Look.make({ alignItems: "center" }));
+    const counted = override(loose, Look.make({ animationIterationCount: 2 }));
+
+    expect(timed).toMatch(/^Otd\d\w* Otdy\d\w*$/);
+    expect(`${aligned} ${counted}`).toMatch(/^Oai\d\w* Oaic\d\w*$/);
+
+    for (const given of [timed, `${aligned} ${counted}`, `${counted} ${aligned}`]) {
+      expect(draw(recipeOf(ringed), given).attrs["class"]).toContain(given);
+    }
+
+    // The same two keys, one of them twice, are still refused.
+    expect(thrown(() => draw(recipeOf(ringed), `${aligned} ${counted} ${aligned}`))).toBe(
+      `StyleError Denied {"override":"${aligned} ${counted} ${aligned}"}`,
+    );
+  });
+
   // An override's text is read for a longhand set twice once, and remembered where it had none.
   it("draws an override again, and refuses one with a longhand twice again", () => {
     const twice = `${ink} ${override(loose, Look.make({ color: "#000006" }))}`;
@@ -191,10 +248,10 @@ describe("Part.narrow and Style.compose", () => {
 
   it("refuses, for the narrowed contract, the keys the wrapper sets", () => {
     expect(thrown(() => override(narrowed, Look.make({ position: "relative" })))).toBe(
-      "InvalidValue Part.override",
+      "InvalidValue Part.override: a look that sets position is not taken. This contract refuses these keys.",
     );
     expect(thrown(() => override(narrowed, Look.make({ boxShadow: "none" })))).toBe(
-      "InvalidValue Part.override",
+      "InvalidValue Part.override: a look that sets boxShadow is not taken. This contract refuses these keys.",
     );
   });
 
@@ -205,7 +262,9 @@ describe("Part.narrow and Style.compose", () => {
   });
 
   it("refuses what is no override", () => {
-    expect(thrown(() => untyped(Part.narrow)(ringed, "card"))).toBe("InvalidValue Part.narrow");
+    expect(thrown(() => untyped(Part.narrow)(ringed, "card"))).toBe(
+      'InvalidValue Part.narrow: "card" is not taken. It takes an override made by Part.override.',
+    );
   });
 });
 
@@ -213,20 +272,48 @@ describe("Part.make and Part.facts refuse", () => {
   const make = untyped(Part.make);
 
   it.each([
-    ["both deny and allow", () => make(facts, { deny: ["color"], allow: ["color"] })],
-    ["a group in deny", () => make(facts, { deny: ["paddingInline"] })],
-    ["a key the part writes, in allow", () => make(facts, { allow: ["translate"] })],
-    ["animationName in allow", () => make(facts, { allow: ["animationName"] })],
-    ["a token group given by name", () => make(facts, { tokens: ["partTestTone"] })],
-    ["what is no facts", () => make({}, {})],
-  ])("%s", (_, run) => {
-    expect(thrown(run)).toBe("InvalidValue Part.make");
+    [
+      "both deny and allow",
+      () => make(facts, { deny: ["color"], allow: ["color"] }),
+      "InvalidValue Part.make: deny and allow is not taken. A contract is made with one of the two.",
+    ],
+    [
+      "a group in deny",
+      () => make(facts, { deny: ["paddingInline"] }),
+      'InvalidValue Part.make: "paddingInline" is not taken. It takes longhands: the keys a look sets, groups left out.',
+    ],
+    [
+      "a key the part writes, in allow",
+      () => make(facts, { allow: ["translate"] }),
+      'InvalidValue Part.make: "translate" is not taken. effect/ui/kit writes translate inline on this part, so no class can set it.',
+    ],
+    [
+      "animationName in allow",
+      () => make(facts, { allow: ["animationName"] }),
+      'InvalidValue Part.make: "animationName" is not taken. A contract allows no animationName: an animation beats every declaration.',
+    ],
+    [
+      "a token group given by name",
+      () => make(facts, { tokens: ["partTestTone"] }),
+      'InvalidValue Part.make: "partTestTone" is not taken. tokens takes the groups themselves, as Token.vars made them.',
+    ],
+    [
+      "what is no facts",
+      () => make({}, {}),
+      "InvalidValue Part.make: an object with the keys  is not taken. It takes the facts of a part: Part.facts({...}) or Part.noFacts.",
+    ],
+  ])("%s", (_, run, refusal) => {
+    expect(thrown(run)).toBe(refusal);
   });
 
   it("a state that is no data-* name, and a write that is no longhand", () => {
     const of = untyped(Part.facts);
 
-    expect(thrown(() => of({ states: { "Is Open": true } }))).toBe("InvalidValue Part.facts");
-    expect(thrown(() => of({ writes: ["paddingInline"] }))).toBe("InvalidValue Part.facts");
+    expect(thrown(() => of({ states: { "Is Open": true } }))).toBe(
+      'InvalidValue Part.facts: "Is Open" is not taken. A state is named as its data-* attribute is.',
+    );
+    expect(thrown(() => of({ writes: ["paddingInline"] }))).toBe(
+      'InvalidValue Part.facts: "paddingInline" is not taken. A part writes longhands: the keys a look sets, groups left out.',
+    );
   });
 });

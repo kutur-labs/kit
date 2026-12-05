@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
+import { groupKey } from "../src/internal/names.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
@@ -97,14 +98,30 @@ describe("Token.vars", () => {
   });
 
   it.each([
-    ["a default under a condition of an element", { a: { rest: "#000", [Cond.hover]: "#111" } }],
-    ["a default with no rest", { a: { [Cond.dark]: "#111" } }],
-    ["values of two kinds", { a: { rest: "#000", [Cond.dark]: "1rem" } }],
-    ["a name that is no identifier", { "a-b": "#000" }],
-  ])("refuses %s", (_, defaults) => {
+    [
+      "a default under a condition of an element",
+      { a: { rest: "#000", [Cond.hover]: "#111" } },
+      "InvalidValue Token.vars: sheetTestRefused.a: the branch \":hover\" is not taken. A token's default takes conditions of the page (Cond.reducedMotion, Cond.minWidth, Cond.supports): an element's state has no meaning at the root.",
+    ],
+    [
+      "a default with no rest",
+      { a: { [Cond.dark]: "#111" } },
+      "InvalidValue Token.vars: sheetTestRefused.a: branches with no rest is not taken. A default has a value where no condition holds: add rest.",
+    ],
+    [
+      "values of two kinds",
+      { a: { rest: "#000", [Cond.dark]: "1rem" } },
+      "InvalidValue Token.vars: sheetTestRefused.a: values of the kinds color, length is not taken. The values of a token are of one kind.",
+    ],
+    [
+      "a name that is no identifier",
+      { "a-b": "#000" },
+      'InvalidValue Token.vars(sheetTestRefused): "a-b" is not taken. A name is letters and digits, a lowercase letter first.',
+    ],
+  ])("refuses %s", (_, defaults, refusal) => {
     const vars = untyped(Token.vars);
 
-    expect(thrown(() => vars("sheetTestRefused", defaults))).toContain("InvalidValue Token.vars");
+    expect(thrown(() => vars("sheetTestRefused", defaults))).toBe(refusal);
   });
 });
 
@@ -147,8 +164,30 @@ describe("Token.local", () => {
     Token.vars("sheetTestTwice", { a: "#000" });
 
     expect(thrown(() => Token.local("sheetTestTwice", { a: "#000" }))).toBe(
-      "Clash the token sheetTestTwice.a",
+      "Clash Two contents are named the token sheetTestTwice.a: a default of #000 and a default of #000, made by Token.local. Rename one of them.",
     );
+  });
+
+  // A contract allows a theme of a group by four letters hashed from the group's name, and of
+  // some 800 names two share them. These two were found by scratchpad/r9/collide.mjs; a change
+  // to the hash moves the pair, and the first line says so.
+  it("refuses two groups whose names hash to the same letters: a contract would list both", () => {
+    expect(groupKey("sheetTestTwin197")).toBe(groupKey("sheetTestTwin681"));
+
+    Token.vars("sheetTestTwin197", { a: "#000" });
+
+    expect(thrown(() => Token.vars("sheetTestTwin681", { a: "#000" }))).toBe(
+      `Clash Two contents are named the key letters ${groupKey("sheetTestTwin197")}: the token group sheetTestTwin197 and the token group sheetTestTwin681. The name is a hash of the content, and these two hash alike: change either one, by any detail.`,
+    );
+    // Whichever of Token.vars, Token.local and Token.consts makes the second.
+    expect(thrown(() => Token.local("sheetTestTwin681", { a: "#000" }))).toContain(
+      "the token group sheetTestTwin197 and the token group sheetTestTwin681",
+    );
+    expect(thrown(() => Token.consts("sheetTestTwin681", { a: "#000" }))).toContain(
+      "the token group sheetTestTwin197 and the token group sheetTestTwin681",
+    );
+    // The first group is still made, and made again as a module that runs twice makes it.
+    expect(thrown(() => Token.vars("sheetTestTwin197", { a: "#000" }))).toBe("nothing");
   });
 
   // The two share no token, so no token is made twice: the group is. A contract that lists it

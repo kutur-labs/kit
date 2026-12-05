@@ -14,7 +14,7 @@
  */
 
 import type * as Cond from "./Cond.ts";
-import type { In, Kind, KindOf, Value } from "./Css.ts";
+import type { In, Kind, KindOf, ReadsOf, TokenRead, Value } from "./Css.ts";
 import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
 import type { Branches, CheckedValue, Leaves, Look } from "./Look.ts";
 
@@ -27,6 +27,7 @@ import { InvalidValue, SelfReference, shown } from "./internal/errors.ts";
 import { fromSlots, lookOf, type Slot } from "./internal/look.ts";
 import { customKey, customName, dynamicName, groupKey } from "./internal/names.ts";
 import { putDynamic, putGroup, putTokens, putVariable } from "./internal/registry.ts";
+import { unvisitable } from "./internal/table.ts";
 import {
   compose,
   finite,
@@ -69,7 +70,10 @@ export interface Var<
   out K extends Kind,
   out G extends string,
   out N extends string,
-> extends Value<K> {
+  // What reading the token reads, as a value's `R` says it: the token's group where an element
+  // around can set it, which is a group made by `Token.vars`, and what its default reads.
+  out R extends string = TokenRead<G>,
+> extends Value<K, R> {
   readonly "~token": `--${G}.${N}`;
 }
 
@@ -80,7 +84,12 @@ export interface Var<
  * @category models
  */
 export type Group<G extends string, D> = {
-  readonly [N in keyof D & string]: Var<KindOf<Leaves<D[N]>>, G, N>;
+  readonly [N in keyof D & string]: Var<
+    KindOf<Leaves<D[N]>>,
+    G,
+    N,
+    TokenRead<G> | ReadsOf<Leaves<D[N]>>
+  >;
 } & { readonly [TypeId]: G };
 
 /**
@@ -101,7 +110,18 @@ export declare namespace Group {
  * @since 0.1.0
  * @category models
  */
-export type Constants<G extends string, D> = Group<G, D> & { readonly [FixedTypeId]: true };
+export type Constants<G extends string, D> = Local<G, D> & { readonly [FixedTypeId]: true };
+
+/**
+ * A group of tokens that are an element's own: what `Token.local` makes. No element around sets
+ * one, so reading the token reads what its default reads and no more.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Local<G extends string, D> = {
+  readonly [N in keyof D & string]: Var<KindOf<Leaves<D[N]>>, G, N, ReadsOf<Leaves<D[N]>>>;
+} & { readonly [TypeId]: G };
 
 /**
  * `unknown` for a group a theme can set, and a sentence for one made by `Token.consts`.
@@ -379,7 +399,7 @@ export const local = <const G extends string, const D extends Defaults>(
       D,
       { readonly [N in keyof D]: Token_<N & string, CheckedLocal<N & string, D[N]>> }
     >,
-): Group<G, D> =>
+): Local<G, D> =>
   // SAFETY: as `vars`.
   groupOf("Token.local", group, defaults as never) as never;
 
@@ -441,7 +461,7 @@ type ThemeValues<V> = {
 
 // A value of the token's kind, checked as a look's field is; or what is wrong with it.
 type Themed<N extends string, Vr, T> =
-  Vr extends Var<infer K, string, string>
+  Vr extends Var<infer K, string, string, string>
     ? [T] extends [In[K] | Branches<In[K]>]
       ? CheckedValue<N, never, T>
       : Wrong<`"${N}" is a token of the kind "${K}": it takes a value of that kind, and this is none${K extends "color" ? '. A color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark' : ""}`>
@@ -542,13 +562,19 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
 
     const spec = { kinds: [kindOf(token)], words: [] };
 
-    const field = fieldOf(where, written, (input, reads) => {
-      const value = read(where, spec, input);
+    const field = fieldOf(
+      where,
+      written,
+      (input, reads) => {
+        const value = read(where, spec, input);
 
-      for (const fact of value.reads) reads.add(fact);
+        for (const fact of value.reads) reads.add(fact);
 
-      return wholeOf(value);
-    });
+        return wholeOf(value);
+      },
+      // A custom property is none of what a browser draws on a visited link.
+      (lits) => (lits.includes(":visited") ? unvisitable : undefined),
+    );
 
     return {
       id: `--${id}`,

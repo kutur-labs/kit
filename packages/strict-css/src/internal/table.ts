@@ -71,6 +71,13 @@ const corners = ["round", "squircle", "bevel", "notch", "scoop"] as const;
 
 const curves = ["corner"] as const;
 
+// A line of a grid by its number, or a number of tracks from the other line: `Css.span(2)`.
+const placed = ["number", "span"] as const;
+
+const boxes = ["border-box", "padding-box", "content-box"] as const;
+
+const repeats = ["repeat", "repeat-x", "repeat-y", "no-repeat"] as const;
+
 const inLine = [
   "baseline",
   "top",
@@ -185,6 +192,8 @@ export const longhands = {
     "contents",
     "none",
     "revert",
+    // What `lineClamp` cuts lines in: the one layout every browser clamps.
+    "-webkit-box",
   ),
   visibility: p("vi", none, "visible", "hidden"),
   isolation: p("iso", none, "auto", "isolate"),
@@ -202,11 +211,11 @@ export const longhands = {
   justifySelf: p("js", none, ...aligns, "auto"),
   gridTemplateColumns: p("gtc", ["tracks"], "none", "subgrid"),
   gridTemplateRows: p("gtr", ["tracks"], "none", "subgrid"),
-  gridAutoFlow: p("gaf", none, "row", "column", "dense"),
-  gridColumnStart: within(p("gcs", numbers, "auto"), line),
-  gridColumnEnd: within(p("gce", numbers, "auto"), line),
-  gridRowStart: within(p("grs", numbers, "auto"), line),
-  gridRowEnd: within(p("gre", numbers, "auto"), line),
+  gridAutoFlow: p("gaf", none, "row", "column", "dense", "row dense", "column dense"),
+  gridColumnStart: within(p("gcs", placed, "auto"), line),
+  gridColumnEnd: within(p("gce", placed, "auto"), line),
+  gridRowStart: within(p("grs", placed, "auto"), line),
+  gridRowEnd: within(p("gre", placed, "auto"), line),
   overflowX: p("ox", none, ...scrolls),
   overflowY: p("oy", none, ...scrolls),
   overscrollBehaviorX: p("obx", none, ...behaviors),
@@ -221,9 +230,9 @@ export const longhands = {
   clipPath: p("cp", ["clip"], "none"),
   maskImage: p("mi", ["image"], "none"),
   backgroundImage: p("bgi", ["image"], "none"),
-  maskClip: p("mc", none, "border-box", "padding-box", "content-box", "no-clip"),
+  maskClip: p("mc", none, ...boxes, "no-clip"),
   maskPosition: p("mp", ["position", "pair"]),
-  maskRepeat: p("mr", none, "repeat", "repeat-x", "repeat-y", "no-repeat"),
+  maskRepeat: p("mr", none, ...repeats),
   maskSize: p("ms", ["length", "pair"], "auto", "cover", "contain"),
   objectFit: p("of", none, "fill", "contain", "cover", "none", "scale-down"),
   appearance: p("ap", none, "none", "auto"),
@@ -274,6 +283,26 @@ export const longhands = {
   // What makes an element a container `Cond.minInlineSize` can ask the size of.
   containerType: p("cty", none, "normal", "inline-size", "size"),
   verticalAlign: p("va", lengths, ...inLine),
+  // Appended since: a key's letters are for good, and the order above is the order they were given.
+  filter: p("fl", ["filter"], "none"),
+  backdropFilter: p("bdf", ["filter"], "none"),
+  textShadow: p("tsh", ["textShadow"], "none"),
+  backgroundSize: p("bgz", ["length", "pair"], "auto", "cover", "contain"),
+  backgroundPosition: p("bgp", ["position", "pair"]),
+  backgroundRepeat: p("bgr", none, ...repeats),
+  // `text` clips the background to the glyphs: a gradient as the text's color.
+  backgroundClip: p("bgk", none, ...boxes, "text"),
+  objectPosition: p("opo", ["position", "pair"]),
+  gridAutoRows: p("gar", ["length", "tracks"], "auto", "min-content", "max-content"),
+  gridAutoColumns: p("gac", ["length", "tracks"], "auto", "min-content", "max-content"),
+  borderCollapse: p("bcl", none, "separate", "collapse"),
+  borderSpacing: within(p("bsp", ["length", "pair"]), from0),
+  tableLayout: p("tly", none, "auto", "fixed"),
+  captionSide: p("cps", none, "top", "bottom"),
+  scrollbarGutter: p("sbg", none, "auto", "stable", "stable both-edges"),
+  // The lines a block of text shows before it is cut with an ellipsis. Every browser reads it
+  // under the prefixed name, on an element with `display: "-webkit-box"` and a hidden overflow.
+  lineClamp: within(p("lcl", numbers, "none"), { min: 1, whole: true }),
 } as const satisfies Readonly<Record<string, Spec>>;
 
 /** A longhand: what a contract and a part's facts name. */
@@ -372,54 +401,54 @@ export type GroupName = keyof typeof groups;
 /** A key of a look: a longhand or a group. */
 export type Key = PropName | GroupName;
 
-/** Names the table lacks on purpose, each with the sentence that says what to write. */
+/**
+ * Names the table lacks on purpose, each with the sentence that says what to write. A sentence
+ * as every other of the types: `Wrong` names the package beside it.
+ */
 export const moved = {
-  padding: "strict-css: write paddingBlock and paddingInline",
-  margin: "strict-css: write marginBlock and marginInline",
-  inset: "strict-css: write insetBlock and insetInline",
-  top: "strict-css: write insetBlockStart",
-  bottom: "strict-css: write insetBlockEnd",
-  left: "strict-css: write insetInlineStart",
-  right: "strict-css: write insetInlineEnd",
-  paddingTop: "strict-css: write paddingBlockStart",
-  paddingBottom: "strict-css: write paddingBlockEnd",
-  paddingLeft: "strict-css: write paddingInlineStart",
-  paddingRight: "strict-css: write paddingInlineEnd",
-  marginTop: "strict-css: write marginBlockStart",
-  marginBottom: "strict-css: write marginBlockEnd",
-  marginLeft: "strict-css: write marginInlineStart",
-  marginRight: "strict-css: write marginInlineEnd",
-  width: "strict-css: write inlineSize",
-  height: "strict-css: write blockSize",
-  minWidth: "strict-css: write minInlineSize",
-  minHeight: "strict-css: write minBlockSize",
-  maxWidth: "strict-css: write maxInlineSize",
-  maxHeight: "strict-css: write maxBlockSize",
-  background: "strict-css: write backgroundColor and backgroundImage",
-  transform: "strict-css: write translate, scale and rotate",
-  border:
-    "strict-css: write borderWidth, borderStyle and borderColor, or draw an edge with boxShadow",
-  outline: "strict-css: write outlineWidth, outlineStyle, outlineColor",
-  transition: "strict-css: write transitionProperty, transitionDuration, transitionTimingFunction",
-  animation: "strict-css: write animationName and animationDuration",
-  font: "strict-css: write fontFamily, fontSize, fontWeight and lineHeight",
-  flex: "strict-css: write flexGrow, flexShrink and flexBasis",
-  whiteSpace: "strict-css: write textWrapMode",
-  textWrap: "strict-css: write textWrapMode and textWrapStyle",
-  textDecoration: "strict-css: write textDecorationLine",
-  placeContent: "strict-css: write alignContent and justifyContent",
-  listStyle: "strict-css: write listStyleType",
-  flexFlow: "strict-css: write flexDirection and flexWrap",
-  gridColumn: "strict-css: write gridColumnStart and gridColumnEnd",
-  gridRow: "strict-css: write gridRowStart and gridRowEnd",
-  gridArea: "strict-css: write gridRowStart, gridColumnStart, gridRowEnd and gridColumnEnd",
-  gridTemplate: "strict-css: write gridTemplateRows and gridTemplateColumns",
-  borderTop:
-    "strict-css: write borderBlockStartWidth, borderBlockStartStyle, borderBlockStartColor",
-  borderBottom: "strict-css: write borderBlockEndWidth, borderBlockEndStyle, borderBlockEndColor",
-  borderLeft:
-    "strict-css: write borderInlineStartWidth, borderInlineStartStyle, borderInlineStartColor",
-  borderRight: "strict-css: write borderInlineEndWidth, borderInlineEndStyle, borderInlineEndColor",
+  padding: "write paddingBlock and paddingInline",
+  margin: "write marginBlock and marginInline",
+  inset: "write insetBlock and insetInline",
+  top: "write insetBlockStart",
+  bottom: "write insetBlockEnd",
+  left: "write insetInlineStart",
+  right: "write insetInlineEnd",
+  paddingTop: "write paddingBlockStart",
+  paddingBottom: "write paddingBlockEnd",
+  paddingLeft: "write paddingInlineStart",
+  paddingRight: "write paddingInlineEnd",
+  marginTop: "write marginBlockStart",
+  marginBottom: "write marginBlockEnd",
+  marginLeft: "write marginInlineStart",
+  marginRight: "write marginInlineEnd",
+  width: "write inlineSize",
+  height: "write blockSize",
+  minWidth: "write minInlineSize",
+  minHeight: "write minBlockSize",
+  maxWidth: "write maxInlineSize",
+  maxHeight: "write maxBlockSize",
+  background: "write backgroundColor and backgroundImage",
+  transform: "write translate, scale and rotate",
+  border: "write borderWidth, borderStyle and borderColor, or draw an edge with boxShadow",
+  outline: "write outlineWidth, outlineStyle, outlineColor",
+  transition: "write transitionProperty, transitionDuration, transitionTimingFunction",
+  animation: "write animationName and animationDuration",
+  font: "write fontFamily, fontSize, fontWeight and lineHeight",
+  flex: "write flexGrow, flexShrink and flexBasis",
+  whiteSpace: "write textWrapMode",
+  textWrap: "write textWrapMode and textWrapStyle",
+  textDecoration: "write textDecorationLine",
+  placeContent: "write alignContent and justifyContent",
+  listStyle: "write listStyleType",
+  flexFlow: "write flexDirection and flexWrap",
+  gridColumn: "write gridColumnStart and gridColumnEnd",
+  gridRow: "write gridRowStart and gridRowEnd",
+  gridArea: "write gridRowStart, gridColumnStart, gridRowEnd and gridColumnEnd",
+  gridTemplate: "write gridTemplateRows and gridTemplateColumns",
+  borderTop: "write borderBlockStartWidth, borderBlockStartStyle, borderBlockStartColor",
+  borderBottom: "write borderBlockEndWidth, borderBlockEndStyle, borderBlockEndColor",
+  borderLeft: "write borderInlineStartWidth, borderInlineStartStyle, borderInlineStartColor",
+  borderRight: "write borderInlineEndWidth, borderInlineEndStyle, borderInlineEndColor",
 } as const satisfies Readonly<Record<string, string>>;
 
 export type Moved = typeof moved;
@@ -466,6 +495,31 @@ export type Sets<K> = K extends GroupName
   : K extends PropName
     ? K
     : never;
+
+/**
+ * The keys a browser draws on a visited link. It hides every other property of `:visited`, and
+ * what a page reads back of these, so that no page learns where its reader has been.
+ */
+export const visitable = [
+  "color",
+  "backgroundColor",
+  "outlineColor",
+  "caretColor",
+  "fill",
+  "stroke",
+  "borderColor",
+  "borderBlockStartColor",
+  "borderBlockEndColor",
+  "borderInlineStartColor",
+  "borderInlineEndColor",
+] as const satisfies ReadonlyArray<Key>;
+
+/** A key `:visited` draws. */
+export type Visitable = (typeof visitable)[number];
+
+/** What is said of a branch of `:visited` under any other key. */
+export const unvisitable =
+  "A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property.";
 
 /** The pseudo-elements a look can draw, each with the letter that ends its keys. */
 export const pseudos = {

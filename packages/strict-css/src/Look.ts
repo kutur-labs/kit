@@ -23,7 +23,7 @@
  */
 
 import type * as Cond from "./Cond.ts";
-import type { Frames, Kind, ReadsOf, Value } from "./Css.ts";
+import type { Frames, Kind, ReadsOf, TokenRead, Value } from "./Css.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type {
   GroupName,
@@ -35,10 +35,12 @@ import type {
   RangeOf,
   Sets,
   ValueOf,
+  Visitable,
 } from "./internal/table.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type { Assigned, Var } from "./Token.ts";
 
+import * as Function from "effect/Function";
 import * as Predicate from "effect/Predicate";
 
 import { framed } from "./internal/branches.ts";
@@ -195,7 +197,7 @@ type Between<U, PA extends string, VA, PB extends string, VB> =
             : Covered<U, Lits<PA> | Lits<PB>> extends true
               ? never
               : Equal<VA, VB> extends true
-                ? VA extends Var<Kind, string, string>
+                ? VA extends Var<Kind, string, string, string>
                   ? never
                   : VA extends Value<Kind, string> | Frames<string>
                     ? `"${Amp<PA>}" and "${Amp<PB>}" can both hold and their values are composed, so the types cannot tell them apart: nest one in the other`
@@ -383,9 +385,23 @@ export type CheckedValue<Name extends string, Rg, V> = 0 extends 1 & V
               ? Wrong<`"${Name}" has one value: write it without branches`>
               : [Broken<Flat<V>>] extends [never]
                 ? [Clashes<Flat<V>>] extends [never]
-                  ? CheckedBranches<Name, Rg, V>
+                  ? [Visits<Name, Flat<V>>] extends [never]
+                    ? CheckedBranches<Name, Rg, V>
+                    : Wrong<`"${Name}": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property`>
                   : Wrong<`"${Name}": ${Clashes<Flat<V>>}`>
                 : Wrong<Broken<Flat<V>>>;
+
+// Whether a field that no browser draws on a visited link has a branch for one. `!:visited` is
+// every other element, and takes any property.
+type Visits<Name, U> = Name extends Visitable
+  ? never
+  : U extends Branch<infer P, unknown>
+    ? P extends `${infer Before}:visited${string}`
+      ? Before extends `${string}!`
+        ? never
+        : true
+      : never
+    : never;
 
 // The longhands a key sets that another key of the same record sets too: a group and one of
 // its longhands. A longhand is asked of the groups alone, which are read once for the record:
@@ -408,6 +424,9 @@ interface Makers {
   readonly image: "Css.linearGradient";
   readonly timeline: "Css.scroll";
   readonly corner: "Css.superellipse";
+  readonly filter: "Css.filter";
+  readonly textShadow: "Css.textShadow";
+  readonly span: "Css.span";
 }
 
 // Where a key takes one such kind, the constructor to reach for: nothing else says that
@@ -533,8 +552,11 @@ type Conds<V> = V extends Leaf
   ? never
   : Exclude<keyof V, "rest"> | { readonly [C in keyof V]: Conds<V[C]> }[keyof V];
 
+// A token group a value reads is no fact of a part: it is held to the contract's groups.
 type FieldFacts<V> =
-  V extends Assigned<string, infer W> ? FieldFacts<W> : ReadsOf<Leaves<V>> | Cond.Facts<Conds<V>>;
+  V extends Assigned<string, infer W>
+    ? FieldFacts<W>
+    : Exclude<ReadsOf<Leaves<V>>, TokenRead> | Cond.Facts<Conds<V>>;
 
 type OwnFacts<F> = { readonly [K in keyof F]: FieldFacts<F[K]> }[keyof F];
 
@@ -657,6 +679,33 @@ export type Sole<F> = unknown extends F
 // What is wrong with one of two looks, before anything is said of the two together.
 type Each<A, B> = Sole<A> extends Wrong<infer S> ? S : Sole<B> extends Wrong<infer S> ? S : never;
 
+/**
+ * A look, held to being one whose fields are known. A combinator infers the look and not its
+ * fields: of `flag ? a : b` the fields of one look are inferred, the other is then "not
+ * assignable", and no sentence is read. The look itself is inferred as the two, which `Sole`
+ * names.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Alone<L> = [L] extends [Like]
+  ? Sole<FieldsOf<L>> extends Wrong<infer S>
+    ? Wrong<S>
+    : unknown
+  : Wrong<"this is no look: Look.make({ … }) makes one, and Look.empty is the look that sets nothing">;
+
+/**
+ * What a look is told from any other value by: its fields are there. A combinator asks this and
+ * not `Look.Any`, which holds the keys a look sets and the facts it reads: asked of every look
+ * given to `Look.merge`, those were a ninth of what an app's style modules cost to check.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Like {
+  readonly [TypeId]: { readonly fields: unknown };
+}
+
 type Disjoint<A, B> = [Each<A, B>] extends [never]
   ? [Extract<Slots<A>, Slots<B>>] extends [never]
     ? unknown
@@ -685,11 +734,37 @@ type Merged<A, B> = Simplify<
  * @since 0.1.0
  * @category combinators
  */
-export const merge = <A, B>(
-  self: Look<A>,
-  that: Look<B> & Disjoint<A, B>,
-): NoInfer<Look<Merged<A, B>>> =>
-  lookOf(merged("Look.merge", [heldBy("Look.merge", self), heldBy("Look.merge", that)]));
+export const merge: <A, const Bs extends Other = readonly []>(
+  self: A & Alone<A>,
+  ...that: Bs & { readonly [I in keyof Bs]: Disjoint<FieldsOf<A>, FieldsOf<Bs[I]>> }
+) => Bs extends readonly [infer B]
+  ? NoInfer<Look<Merged<FieldsOf<A>, FieldsOf<B>>>>
+  : MergeWith<A> =
+  // One signature for both forms, and not the two overloads `dual` is typed with: a call of an
+  // overloaded function written as an argument, as in
+  // `Recipe.make(part, { base: Look.merge(a, b) })`, is inferred against the parameter it is
+  // given to and loses its looks' fields. The second look is a list of one or of none, so an
+  // error is on the look that is wrong; with none, the look given is the one merged in. An
+  // optional parameter in its place reads the first look alone of `flag ? a : b`.
+  // SAFETY: `dual` tells the forms apart by the number of arguments, as the signature does.
+  Function.dual(2, (self: Any, that: Any): Any =>
+    lookOf(merged("Look.merge", [heldBy("Look.merge", self), heldBy("Look.merge", that)])),
+  ) as never;
+
+// The second look of a combinator of two: there, or left to the piped form.
+type Other = readonly [] | readonly [that: Like];
+
+/**
+ * What `Look.merge(that)` gives: a function of the look `that` is merged into.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface MergeWith<B> {
+  <A>(
+    self: A & Alone<A> & Disjoint<FieldsOf<A>, FieldsOf<B>>,
+  ): NoInfer<Look<Merged<FieldsOf<A>, FieldsOf<B>>>>;
+}
 
 type MergedAll<Ls> = Ls extends readonly [infer Head, ...infer Tail]
   ? Merged<FieldsOf<Head>, MergedAll<Tail>>
@@ -698,19 +773,22 @@ type MergedAll<Ls> = Ls extends readonly [infer Head, ...infer Tail]
 type Counted =
   "Look.mergeAll takes its looks written out: of a list of unknown length the types read no field";
 
-// The keys the looks beside this one set.
-type Beside<Ls, I> = {
-  readonly [J in keyof Ls]: J extends I ? never : Slots<FieldsOf<Ls[J]>>;
-}[keyof Ls & `${number}`];
+// The keys more than one look of a list sets. `Seen` is the keys of the looks read so far, so a
+// list of n looks is read once: held to the keys of every other look, each of the n was read
+// for each, and that was a twentieth of what an app's style modules cost to check.
+type Shared<Ls, Seen = never, Found = never> = Ls extends readonly [infer Head, ...infer Tail]
+  ? Shared<Tail, Seen | Slots<FieldsOf<Head>>, Found | Extract<Slots<FieldsOf<Head>>, Seen>>
+  : Found;
 
-type DisjointAt<Ls, I> =
-  Sole<FieldsOf<Ls[I & keyof Ls]>> extends Wrong<infer S>
+// One look of the list, held to the keys another sets too: the error is on each look of a pair.
+type DisjointAt<F, Both> =
+  Sole<F> extends Wrong<infer S>
     ? Wrong<S>
-    : [Extract<Slots<FieldsOf<Ls[I & keyof Ls]>>, Beside<Ls, I>>] extends [never]
+    : [Extract<Slots<F>, Both>] extends [never]
       ? unknown
       : WrongKeys<
           "another of these looks sets these keys too: Look.replace says which one is drawn",
-          Extract<Slots<FieldsOf<Ls[I & keyof Ls]>>, Beside<Ls, I>>
+          Extract<Slots<F>, Both>
         >;
 
 /**
@@ -719,23 +797,24 @@ type DisjointAt<Ls, I> =
  * @since 0.1.0
  * @category combinators
  */
-export const mergeAll = <const Ls extends ReadonlyArray<Any>>(
+export const mergeAll: <const Ls extends ReadonlyArray<Like>>(
   // A list of a length the types do not know (`...looks` of an array, a tuple with a rest or an
   // optional member) has no fields to read: it was typed as the look that sets nothing.
   ...looks: number extends Ls["length"]
     ? ReadonlyArray<Wrong<Counted>>
     : IsUnion<Ls["length"]> extends true
       ? ReadonlyArray<Wrong<Counted>>
-      : { readonly [I in keyof Ls]: Ls[I] & DisjointAt<Ls, I> }
-): NoInfer<Look<MergedAll<Ls>>> =>
-  lookOf(
-    merged(
-      "Look.mergeAll",
-      // SAFETY: the parameter's type is the looks, or the sentence for a list no type reads;
-      // `heldBy` refuses what is no look.
-      (looks as ReadonlyArray<Any>).map((look) => heldBy("Look.mergeAll", look)),
-    ),
-  );
+      : { readonly [I in keyof Ls]: Ls[I] & DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>> }
+) => NoInfer<Look<MergedAll<Ls>>> =
+  // SAFETY: the signature's parameter is the looks, or the sentence for a list no type reads,
+  // and `heldBy` refuses what is no look.
+  ((...looks: ReadonlyArray<Any>): Any =>
+    lookOf(
+      merged(
+        "Look.mergeAll",
+        looks.map((look) => heldBy("Look.mergeAll", look)),
+      ),
+    )) as never;
 
 // The keys of `A` that `B` leaves alone: a longhand is replaced by its group and the reverse.
 type Kept<A, B> = KeptOfKeys<A, Slots<B>> & KeptOfGroups<A, Sets<keyof B & Key>>;
@@ -795,11 +874,28 @@ type Replaces<A, B> = [Each<A, B>] extends [never]
  * @since 0.1.0
  * @category combinators
  */
-export const replace = <A, B>(
-  self: Look<A>,
-  that: Look<B> & Replaces<A, B>,
-): NoInfer<Look<Overridden<A, B>>> =>
-  lookOf(replaced("Look.replace", heldBy("Look.replace", self), heldBy("Look.replace", that)));
+export const replace: <A, const Bs extends Other = readonly []>(
+  self: A & Alone<A>,
+  ...that: Bs & { readonly [I in keyof Bs]: Replaces<FieldsOf<A>, FieldsOf<Bs[I]>> }
+) => Bs extends readonly [infer B]
+  ? NoInfer<Look<Overridden<FieldsOf<A>, FieldsOf<B>>>>
+  : ReplaceWith<A> =
+  // SAFETY: as `merge`.
+  Function.dual(2, (self: Any, that: Any): Any =>
+    lookOf(replaced("Look.replace", heldBy("Look.replace", self), heldBy("Look.replace", that))),
+  ) as never;
+
+/**
+ * What `Look.replace(that)` gives: a function of the look whose keys `that` replaces.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface ReplaceWith<B> {
+  <A>(
+    self: A & Alone<A> & Replaces<FieldsOf<A>, FieldsOf<B>>,
+  ): NoInfer<Look<Overridden<FieldsOf<A>, FieldsOf<B>>>>;
+}
 
 // --- Keyframes ----------------------------------------------------------------------------------
 

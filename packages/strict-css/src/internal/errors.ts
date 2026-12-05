@@ -122,6 +122,10 @@ export const shown = (cause: unknown): string => {
 
   if (Predicate.isFunction(cause)) return "a function";
 
+  // A list printed as text is its members joined: the list of one empty text was no text at all,
+  // and a compiled look, the list of its classes, read as a bare word.
+  if (Array.isArray(cause)) return `[${cause.map(shown).join(", ")}]`;
+
   return Predicate.isObject(cause)
     ? `an object with the keys ${Object.keys(cause).join(", ")}`
     : String(cause);

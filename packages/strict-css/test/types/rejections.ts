@@ -210,8 +210,11 @@ Token.vars("x", { a: { [forced]: "#000" } });
 // @ts-expect-error -- 3.11 a token's default of two kinds
 Token.vars("x", { a: { rest: "1rem", [forced]: "#000" } });
 
-// A token's type is its group and its name.
-holds<Equal<typeof tone.on, Token.Var<"color", "tone", "on">>>();
+// A token's type is its group and its name, and the groups reading it reads: its own, which an
+// element around can set, and its default's.
+holds<Equal<typeof tone.on, Token.Var<"color", "tone", "on", "~token:tone" | "~token:palette">>>();
+
+holds<Equal<typeof palette.fg, Token.Var<"color", "palette", "fg">>>();
 
 // @ts-expect-error -- 3.12 a look has no member a view could read
 void control.base.fields;
@@ -347,20 +350,20 @@ type SolidHeld = Recipe.Drawn<typeof button, { variant: "solid"; active: true }>
 
 type Rest = Recipe.Drawn<typeof button, {}>;
 
-holds<Equal<Solid["color"], Token.Var<"color", "tone", "on">>>();
+holds<Equal<Solid["color"], typeof tone.on>>();
 
 holds<
   Equal<
     Solid["backgroundColor"],
     {
-      readonly rest: Token.Var<"color", "tone", "base">;
-      readonly ":hover&@hover": Css.Value<"color">;
+      readonly rest: typeof tone.base;
+      readonly ":hover&@hover": Css.Value<"color", "~token:tone" | "~token:palette">;
     }
   >
 >();
 
 // Held: the compound names `active` and `variant`, so its fill replaces the variant's.
-holds<Equal<SolidHeld["backgroundColor"], Css.Value<"color">>>();
+holds<Equal<SolidHeld["backgroundColor"], Css.Value<"color", "~token:tone" | "~token:palette">>>();
 
 // At rest the default variant is drawn: its outline replaces the base's.
 holds<

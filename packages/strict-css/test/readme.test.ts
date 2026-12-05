@@ -32,11 +32,17 @@ describe("README", () => {
       "packages/strict-css/test/guide/page.ts",
       "packages/strict-css/test/guide/danger.css.ts",
       "packages/strict-css/test/guide/danger.ts",
+      "packages/strict-css/test/guide/tabs.css.ts",
+      "packages/strict-css/test/guide/tabs.ts",
       "packages/strict-css/test/guide/meter.css.ts",
       "packages/strict-css/test/guide/meter.ts",
+      "packages/strict-css/test/guide/gallery.css.ts",
       "packages/strict-css/test/guide/vite.config.ts",
       "packages/strict-css/test/guide/server.ts",
+      "packages/strict-css/test/guide/vitest.config.ts",
+      "packages/strict-css/test/guide/static.ts",
       "packages/strict-css/test/guide/rejected.ts",
+      "packages/strict-css/test/guide/lint.ts",
     ]);
   });
 

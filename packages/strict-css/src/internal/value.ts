@@ -99,6 +99,9 @@ const keywords: Readonly<Record<Kind, ReadonlyArray<string>>> = {
   image: [],
   timeline: [],
   corner: [],
+  filter: [],
+  textShadow: [],
+  span: [],
 };
 
 // `0.5rem` is `.5rem` and `#ffffff` is `#fff`: the same value in fewer bytes.
@@ -142,7 +145,10 @@ const textOf = (kind: Kind, input: Single): string | undefined => {
 };
 
 const taken = (kinds: ReadonlyArray<Kind>, words: ReadonlyArray<string>): string => {
-  const forms = [...kinds.map((kind) => `a ${kind}`), ...words.map((word) => JSON.stringify(word))];
+  const forms = [
+    ...kinds.map((kind) => `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}`),
+    ...words.map((word) => JSON.stringify(word)),
+  ];
 
   return `It takes ${forms.join(", ") || "nothing"}.`;
 };

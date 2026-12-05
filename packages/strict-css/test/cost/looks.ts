@@ -4,8 +4,12 @@
 // - a key was asked whether it overlaps every other key of its look;
 // - `Look.replace` read the slots of the look replaced through a record made for each key;
 // - a `Look.merge` or `Look.replace` written as an argument had its result inferred from the
-//   parameter it was given to.
+//   parameter it was given to, and so had its piped form, given to a function that takes a look;
+// - every look given to a combinator was held to `Look.Any`, its keys and facts worked out;
+// - each look of `Look.mergeAll` was held to the keys of every other.
 // test/cost.test.ts counts what the checker instantiates for this file.
+import { pipe } from "effect/Function";
+
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
@@ -104,3 +108,12 @@ export const mark = Look.mergeAll(
 const plain = Part.make(Part.noFacts, { deny: ["boxShadow"] });
 
 export const corner = Part.override(plain, Look.replace(wide, Look.make({ position: "absolute" })));
+
+// The piped forms, alone and as the argument of a function that takes any look.
+const drawn = (look: Look.Any): Look.Any => look;
+
+export const piped = [
+  drawn(pipe(control, Look.merge(Look.make({ caretColor: "#101010" })))),
+  drawn(pipe(wide, Look.replace(Look.make({ display: "inline-grid" })))),
+  pipe(Look.replace(wide, Look.make({ position: "absolute" })), Part.override(plain)),
+];

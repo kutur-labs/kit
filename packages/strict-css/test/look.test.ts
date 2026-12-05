@@ -1,6 +1,7 @@
 // What a look compiles to, and what `Look` refuses when a style module runs. The types refuse
 // the same programs first (test/types); a refusal here is what a cast or JavaScript meets, so
 // each refused call is given behind a cast.
+import { pipe } from "effect";
 import { describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
@@ -96,47 +97,63 @@ describe("a field", () => {
     [
       "two branches that can both hold where neither says more",
       { outlineWidth: { rest: "2px", [forced]: "1px", [focused]: "3px" } },
-      "Ambiguous Look.make: outlineWidth",
+      'Ambiguous Look.make: outlineWidth: "@forced-colors" and ":focus-visible" can both hold and neither says more. Nest one in the other, or make one exclude the other with Cond.not.',
     ],
     [
       "two widths of two units",
       { gap: { rest: 0, [Cond.minWidth("40rem")]: "1rem", [Cond.minWidth("700px")]: "2rem" } },
-      "Ambiguous Look.make: gap",
+      'Ambiguous Look.make: gap: "@min-width:40rem" and "@min-width:700px" can both hold and neither says more. Nest one in the other, or make one exclude the other with Cond.not.',
     ],
     [
       "one condition written twice",
       { gap: { rest: 0, [md]: { rest: "1rem", [sm]: "2rem" } } },
-      "InvalidValue Look.make: gap",
+      'InvalidValue Look.make: gap: the branches "@min-width:48rem" and "@min-width:40rem&@min-width:48rem" is not taken. They are one condition: write one branch.',
     ],
     [
       "a condition typed by hand",
       { color: { rest: "#000", ":hovre": "#111" } },
-      "InvalidValue a condition",
+      'InvalidValue a condition: ":hovre" is not taken. It is no condition of Cond: a condition is made by that module.',
     ],
     [
       "a conjunction that never holds",
       { color: { rest: "#000", [focused]: { [Cond.not(focused)]: "#111" } } },
-      "Unreachable Look.make: color",
+      'Unreachable Look.make: color never draws: the branch ":focus-visible&!:focus-visible" holds for no element: it has ":focus-visible" and its negation.',
     ],
-    ["a field of rest alone", { color: { rest: "#000" } }, "InvalidValue Look.make: color"],
+    [
+      "a field of rest alone",
+      { color: { rest: "#000" } },
+      "InvalidValue Look.make: color: branches with rest alone is not taken. A field with one value is written without branches.",
+    ],
     [
       "a number not written as JavaScript prints it",
       { inlineSize: "1.rem" },
-      "InvalidValue inlineSize",
+      'InvalidValue inlineSize: "1.rem" is not taken. It takes a length, "auto", "min-content", "max-content", "fit-content".',
     ],
-    ["a number with an exponent", { inlineSize: "1e3px" }, "InvalidValue inlineSize"],
+    [
+      "a number with an exponent",
+      { inlineSize: "1e3px" },
+      'InvalidValue inlineSize: "1e3px" is not taken. It takes a length, "auto", "min-content", "max-content", "fit-content".',
+    ],
     [
       "a value below 0 for a key that reads none",
       { inlineSize: "-1rem" },
-      "InvalidValue inlineSize",
+      'InvalidValue inlineSize: "-1rem" is not taken. It takes 0 or more.',
     ],
     [
       "a group beside one of its longhands",
       { paddingInline: 0, paddingInlineStart: 0 },
-      "InvalidValue Look.make",
+      'InvalidValue Look.make: the key "paddingInlineStart" is not taken. Two keys of this look set it: a group and one of its longhands. Write the longhands.',
     ],
-    ["a property left out on purpose", { padding: 0 }, "InvalidValue Look.make"],
-    ["a token written as a key", { "--tone.base": "#000" }, "InvalidValue Look.make"],
+    [
+      "a property left out on purpose",
+      { padding: 0 },
+      'InvalidValue Look.make: the key "padding" is not taken. Write paddingBlock and paddingInline.',
+    ],
+    [
+      "a token written as a key",
+      { "--tone.base": "#000" },
+      'InvalidValue Look.make: the key "--tone.base" is not taken. A token is assigned by Token.theme: Look.merge(look, Token.theme(group, values)).',
+    ],
   ])("refuses %s", (_, fields, refusal) => {
     expect(thrown(() => make(fields))).toBe(refusal);
   });
@@ -171,7 +188,7 @@ describe("a field", () => {
 
     expect(thrown(() => make({ color: nest(six) }))).toBe("nothing");
     expect(thrown(() => make({ color: nest([...six, Cond.first]) }))).toBe(
-      "InvalidValue Look.make: color",
+      "InvalidValue Look.make: color: branches nested seven levels is not taken. Branches nest six levels at most: join conditions with Cond.and.",
     );
   });
 });
@@ -207,6 +224,21 @@ describe("Look.merge and Look.replace", () => {
     expect(classOf(Look.mergeAll(ink, paper, Look.empty))).toBe(classOf(Look.merge(ink, paper)));
   });
 
+  it("gives, piped, the look its data-first form gives, and refuses what that refuses", () => {
+    const loud = Look.make({ color: "#222" });
+
+    expect(classOf(pipe(ink, Look.merge(paper)))).toBe(classOf(Look.merge(ink, paper)));
+    expect(classOf(pipe(ink, Look.replace(loud)))).toBe(classOf(Look.replace(ink, loud)));
+    // The look piped is the one replaced, not the one that replaces.
+    expect(classOf(pipe(ink, Look.replace(loud)))).toBe(classOf(loud));
+    expect(thrown(() => pipe(ink, untyped(Look.merge)(loud)))).toBe(
+      "InvalidValue Look.merge: looks that both set color is not taken. It takes looks that share no key: Look.replace says which one is drawn.",
+    );
+    expect(thrown(() => pipe(ink, untyped(Look.replace)(paper)))).toBe(
+      "InvalidValue Look.replace: a look that sets backgroundColor is not taken. The look replaced does not set these keys: add them with Look.merge.",
+    );
+  });
+
   it("replaces a key with every branch of it", () => {
     const hovering = Look.make({ color: { rest: "#111", [Cond.hover]: "#222" } });
     const flat = Look.replace(hovering, Look.make({ color: "#333" }));
@@ -219,23 +251,33 @@ describe("Look.merge and Look.replace", () => {
     const sized = Look.make({ "::before": { inlineSize: "1rem" } });
 
     expect(classOf(Look.merge(before, sized)).split(" ")).toHaveLength(2);
-    expect(thrown(() => untyped(Look.merge)(before, before))).toBe("InvalidValue Look.merge");
+    expect(thrown(() => untyped(Look.merge)(before, before))).toBe(
+      "InvalidValue Look.merge: looks that both set ::before.content is not taken. It takes looks that share no key: Look.replace says which one is drawn.",
+    );
   });
 
   it.each([
-    ["a key both looks set", () => untyped(Look.merge)(ink, ink), "InvalidValue Look.merge"],
+    [
+      "a key both looks set",
+      () => untyped(Look.merge)(ink, ink),
+      "InvalidValue Look.merge: looks that both set color is not taken. It takes looks that share no key: Look.replace says which one is drawn.",
+    ],
     [
       "a longhand of a group the other look sets",
       () =>
         untyped(Look.merge)(Look.make({ paddingInline: 0 }), Look.make({ paddingInlineEnd: 0 })),
-      "InvalidValue Look.merge",
+      "InvalidValue Look.merge: looks that both set paddingInlineEnd is not taken. It takes looks that share no key: Look.replace says which one is drawn.",
     ],
     [
       "a replacement of a key the look does not set",
       () => untyped(Look.replace)(ink, paper),
-      "InvalidValue Look.replace",
+      "InvalidValue Look.replace: a look that sets backgroundColor is not taken. The look replaced does not set these keys: add them with Look.merge.",
     ],
-    ["what is no look", () => untyped(Look.merge)(ink, ["co1"]), "InvalidValue Look.merge"],
+    [
+      "what is no look",
+      () => untyped(Look.merge)(ink, ["co1"]),
+      'InvalidValue Look.merge: ["co1"] is not taken. It takes a look made while styles are built: by Look.make, Look.merge, Look.replace or Token.theme. A compiled look is its classes alone.',
+    ],
   ])("refuses %s", (_, run, refusal) => {
     expect(thrown(run)).toBe(refusal);
   });
@@ -286,9 +328,11 @@ describe("Token.theme", () => {
   it("refuses a token the group lacks, and a value that reads the token it sets", () => {
     const theme = untyped(Token.theme);
 
-    expect(thrown(() => theme(tone, { nope: "#000" }))).toBe("InvalidValue Token.theme");
+    expect(thrown(() => theme(tone, { nope: "#000" }))).toBe(
+      'InvalidValue Token.theme: "nope" is not taken. The group has base, on.',
+    );
     expect(thrown(() => theme(tone, { base: Css.mix(tone.base, 50, "#fff") }))).toBe(
-      "SelfReference lookTestTone.base",
+      "SelfReference A theme sets lookTestTone.base to a value that reads lookTestTone.base. A custom property that reads itself has no value.",
     );
   });
 
@@ -329,7 +373,7 @@ describe("Look.keyframes", () => {
     const frames = untyped(Look.keyframes);
 
     expect(thrown(() => frames({ from: { opacity: { rest: 0, [focused]: 1 } } }))).toBe(
-      "InvalidValue Look.keyframes: from: opacity",
+      "InvalidValue Look.keyframes: from: opacity: branches is not taken. A frame holds values, never branches: a condition has no meaning inside an animation.",
     );
   });
 
@@ -398,7 +442,9 @@ describe("branches of one field", () => {
 
     expect(thrown(sided("[data-side=bottom]"))).toBe("nothing");
     // A value of another state can hold at once, and neither branch says more.
-    expect(thrown(sided("[data-align=end]"))).toBe("Ambiguous Look.make: color");
+    expect(thrown(sided("[data-align=end]"))).toBe(
+      'Ambiguous Look.make: color: "[data-side=top]" and "[data-align=end]" can both hold and neither says more. Nest one in the other, or make one exclude the other with Cond.not.',
+    );
   });
 
   it("refuse a conjunction that names one literal twice", () => {

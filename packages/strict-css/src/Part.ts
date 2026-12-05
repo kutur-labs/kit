@@ -463,12 +463,29 @@ type Held<F, S extends string, A extends string> =
         : Wrong<"an override reads no dynamic property: its number is the recipe's to give">
       : WrongKeys<"this contract refuses these keys", Exclude<Look.Keys<F>, A>>;
 
+type FactsOf<P> = P extends Part<infer S, infer _W, infer _R> ? S : string;
+
+type AllowedOf<P> = P extends Part<infer _S, infer _W, infer R> ? Allowed<R> : never;
+
+/**
+ * What `Part.override(part)` gives: a function of the look the contract holds.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface OverrideFor<P> {
+  <L extends Look.Like>(
+    look: L & Held<Look.FieldsOf<L>, FactsOf<P>, AllowedOf<P>>,
+  ): Override<Look.Keys<Look.FieldsOf<L>>, Look.Facts<Look.FieldsOf<L>>>;
+}
+
 /**
  * Makes a caller's override for a contract. A key the contract refuses, or a fact the part does
  * not have, is a type error where the override is written.
  *
  * ```ts
  * export const corner = Part.override(ringed, Look.make({ position: "absolute" }))
+ * export const raised = pipe(Look.make({ zIndex: 1 }), Part.override(ringed))
  *
  * Button(h, { variant: "ghost", style: corner })
  * ```
@@ -476,12 +493,36 @@ type Held<F, S extends string, A extends string> =
  * @since 0.1.0
  * @category constructors
  */
-export const override = <S extends string, W extends PropName, R extends Rule, F>(
-  part: Part<S, W, R> & Known<S>,
-  look: Look.Look<F> & Held<F, S, Allowed<R>>,
-): Override<Look.Keys<F>, Look.Facts<F>> => {
+export const override: <
+  P extends Any,
+  const Ls extends readonly [] | readonly [look: Look.Like] = readonly [],
+>(
+  part: P & Known<FactsOf<P>>,
+  ...look: Ls & {
+    readonly [I in keyof Ls]: Held<Look.FieldsOf<Ls[I]>, FactsOf<P>, AllowedOf<P>>;
+  }
+) => Ls extends readonly [infer L]
+  ? Override<Look.Keys<Look.FieldsOf<L>>, Look.Facts<Look.FieldsOf<L>>>
+  : OverrideFor<P> =
+  // One signature for both forms, as `Look.merge` has. The contract is first in both: with it
+  // alone the result is a function of the look, as `Schema.decodeUnknown(schema)` is one of
+  // its input.
+  // SAFETY: the signature holds the two arguments to more than this says, and `made` reads
+  // both again when the style module runs.
+  ((
+    part: Any,
+    ...looks: ReadonlyArray<Look.Any>
+  ): Override<string, string> | ((look: Look.Any) => Override<string, string>) => {
+    const [look] = looks;
+
+    // A look given as `undefined`, as JavaScript gives one, is no look: `made` refuses it.
+    return looks.length === 0 ? (given: Look.Any) => made(part, given) : made(part, look);
+  }) as never;
+
+const made = (part: Any, look: Look.Any | undefined): Override<string, string> => {
   const contract = contractOf("Part.override", part);
-  const held = heldBy("Part.override", look);
+  // SAFETY: `heldBy` refuses what is no look, `undefined` among it.
+  const held = heldBy("Part.override", look as Look.Any);
   const slots = [...held.slots.values()];
   const refused = slots.flatMap((slot) => (leaves(contract, slot) ? [] : [slot.id]));
   const lacking = held.reads.filter((fact) => !contract.facts.facts.includes(fact));

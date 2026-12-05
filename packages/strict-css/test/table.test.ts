@@ -161,6 +161,22 @@ const pinned = {
   animationTimeline: "atl",
   containerType: "cty",
   verticalAlign: "va",
+  filter: "fl",
+  backdropFilter: "bdf",
+  textShadow: "tsh",
+  backgroundSize: "bgz",
+  backgroundPosition: "bgp",
+  backgroundRepeat: "bgr",
+  backgroundClip: "bgk",
+  objectPosition: "opo",
+  gridAutoRows: "gar",
+  gridAutoColumns: "gac",
+  borderCollapse: "bcl",
+  borderSpacing: "bsp",
+  tableLayout: "tly",
+  captionSide: "cps",
+  scrollbarGutter: "sbg",
+  lineClamp: "lcl",
 };
 
 it("keeps the key of every property it has had", () => {

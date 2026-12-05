@@ -5,6 +5,8 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiMenu from "effect/ui/kit/Menu";
 
+import { pipe } from "effect";
+
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
@@ -186,7 +188,8 @@ Look.make({ display: "inline-flexx", color: "#000", opacity: 1 });
 // expect: "inlineSize" takes no value of the kind "color"
 Look.make({ display: "grid", inlineSize: palette.fg, opacity: 1 });
 
-// expect: strict-css: write paddingBlock and paddingInline
+// The sentence alone, as every other: `Wrong` names the package beside it.
+// expect: Wrong<"write paddingBlock and paddingInline">
 Look.make({ display: "grid", padding: "2px", opacity: 1 });
 
 // expect: "colour" is not a property of a pseudo-element's look
@@ -712,6 +715,29 @@ Part.override(free, anyLook);
 // expect: this look is one of several: a look is one record
 Look.mergeAll(flag ? card : Look.make({ color: "#000" }));
 
+// The look itself is inferred, and not its fields: of `flag ? a : b` the fields of one look were
+// inferred, and the other was "not assignable" with no sentence.
+// expect: this look is one of several: a look is one record
+Look.merge(flag ? card : Look.make({ color: "#000" }), Look.make({ opacity: 1 }));
+
+// expect: this look is one of several: a look is one record
+Look.merge(Look.make({ opacity: 1 }), flag ? card : Look.make({ color: "#000" }));
+
+// expect: this look is one of several: a look is one record
+Look.replace(flag ? card : Look.make({ display: "flex" }), Look.make({ display: "block" }));
+
+// expect: this look is one of several: a look is one record
+Look.replace(card, flag ? card : Look.make({ display: "flex" }));
+
+// expect: this look is one of several: a look is one record
+Recipe.flag(flag ? card : Look.make({ color: "#000" }));
+
+// expect: this look is one of several: a look is one record
+Recipe.make(free, { base: flag ? card : Look.make({ color: "#000" }) });
+
+// expect: this look is one of several: a look is one record
+Part.override(free, flag ? card : Look.make({ color: "#000" }));
+
 // expect: this look is one of several: a case is one look. A choice a view makes is a case of its own
 Recipe.make(free, {
   base: Look.empty,
@@ -886,6 +912,178 @@ Style.on(h, "div", card, {
   part: (element) => element.forward((node) => node.attr("style", "box-shadow:none")),
 });
 
+// --- Filters, a text's shadow, a span of tracks, and a visited link ----------------------------
+
+// expect: "filter" does not take "blur(4px)": Css.filter makes a value it takes
+Look.make({ filter: "blur(4px)" });
+
+// expect: "backdropFilter" takes no value of the kind "shadow": Css.filter makes a value it takes
+Look.make({ backdropFilter: Css.shadow({ color: "#000" }) });
+
+// expect: "textShadow" takes no value of the kind "shadow": Css.textShadow makes a value it takes
+Look.make({ textShadow: Css.shadow({ color: "#000" }) });
+
+// expect: "boxShadow" takes no value of the kind "textShadow"
+Look.make({ boxShadow: Css.textShadow({ color: "#000" }) });
+
+// expect: "gridColumnEnd" does not take "span 2"
+Look.make({ gridColumnEnd: "span 2" });
+
+// expect: "gridRowEnd" takes any whole number but 0
+Look.make({ gridRowEnd: 0 });
+
+// expect: "lineClamp" takes no number below 1
+Look.make({ lineClamp: 0 });
+
+// expect: "lineClamp" takes a whole number
+Look.make({ lineClamp: 2.5 });
+
+// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property
+Look.make({ opacity: { rest: 1, [Cond.visited]: 0.5 } });
+
+// expect: "textDecorationLine": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property
+Look.make({
+  textDecorationLine: { rest: "underline", [hover]: { rest: "none", [Cond.visited]: "none" } },
+});
+
+// A custom property is none of them either.
+// expect: "base": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property
+Token.theme(tone, { base: { rest: "#000", [Cond.visited]: "#111" } });
+
+// --- A key the contract refuses, and the token groups it reads ---------------------------------
+
+const openGroup = Token.vars("errsOpen", { ink: "#000001", size: "1px" });
+
+const throughGroup = Token.local("errsThrough", { ink: openGroup.ink });
+
+const followsGroup = Token.vars("errsFollows", { ink: openGroup.ink });
+
+const pageGroup = Token.consts("errsPage", { ink: openGroup.ink });
+
+const ownGroup = Token.local("errsOwn", { ink: "#000002" });
+
+const shut = Part.make(Part.noFacts, { deny: ["boxShadow", "color"] });
+
+const shutFollows = Part.make(Part.noFacts, { deny: ["color"], tokens: [followsGroup] });
+
+const allowsOpacity = Part.make(Part.noFacts, { allow: ["opacity"] });
+
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set: list each in the contract's tokens, or make it with Token.local or Token.consts
+Recipe.make(shut, { base: Look.make({ color: openGroup.ink }) });
+
+// A composed value reads what its parts read.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, {
+  base: Look.make({ boxShadow: Css.shadow({ spread: "1px", color: openGroup.ink }) }),
+});
+
+// A value by condition reads what each branch reads.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, { base: Look.make({ color: { rest: "#000", [hover]: openGroup.ink } }) });
+
+// Through a local token's default, which is written where the token is read.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, { base: Look.make({ color: throughGroup.ink }) });
+
+// Through the default of a group the contract lists.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shutFollows, { base: Look.make({ color: followsGroup.ink }) });
+
+// Through the default of a group no theme sets.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, { base: Look.make({ color: pageGroup.ink }) });
+
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, {
+  base: Look.empty,
+  variants: { lit: Recipe.flag(Look.make({ color: openGroup.ink })) },
+});
+
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, {
+  base: Look.empty,
+  variants: { tone: { plain: Look.empty, loud: Look.make({ color: openGroup.ink }) } },
+});
+
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, {
+  base: Look.empty,
+  variants: { a: Recipe.flag(), b: Recipe.flag() },
+  compound: { ab: { when: { a: true, b: true }, look: Look.make({ color: openGroup.ink }) } },
+});
+
+// Under an allow list every key but the allowed is refused.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(allowsOpacity, { base: Look.make({ rowGap: openGroup.size }) });
+
+// A pseudo-element the contract does not list is refused whole.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, { base: Look.make({ "::before": { opacity: 1, rowGap: openGroup.size } }) });
+
+// A token the recipe sets is a key too, and no caller's where its group is not listed.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, { base: Token.theme(ownGroup, { ink: openGroup.ink }) });
+
+// --- The piped forms refuse what the data-first forms do ---------------------------------------
+
+// expect: both looks set these keys: Look.replace says which one is drawn
+pipe(card, Look.merge(Look.make({ display: "flex" })));
+
+// expect: the look replaced does not set these keys: add them with Look.merge
+pipe(card, Look.replace(Look.make({ color: "#000" })));
+
+// expect: this look is one of several: a look is one record
+pipe(flag ? card : Look.make({ color: "#000" }), Look.merge(Look.make({ opacity: 1 })));
+
+// expect: this look is one of several: a look is one record
+pipe(Look.make({ opacity: 1 }), Look.merge(flag ? card : Look.make({ color: "#000" })));
+
+// expect: this look was widened to Look.Any: its fields are not known, so nothing can be said of it
+pipe(anyLook, Look.replace(card));
+
+// expect: this contract refuses these keys
+pipe(Look.make({ boxShadow: "none" }), Part.override(ringed));
+
+// expect: this part does not have these facts
+pipe(Look.make({ opacity: { rest: 1, "[data-closed]": 0 } }), Part.override(free));
+
+// expect: this look is one of several: a look is one record
+pipe(flag ? card : Look.make({ color: "#000" }), Part.override(free));
+
+// expect: this contract was widened to Part.Any: its facts are not known, so nothing can be held to it
+pipe(card, Part.override(anyPart));
+
+// --- The element a part and a wrap return ------------------------------------------------------
+
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: () => h.div });
+
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: () => h.span.children("another") });
+
+// An element drawn before is sealed too, and is not the one lent.
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: () => drawn });
+
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: (element) => (flag ? element : h.div) });
+
+// A function typed to take any element returns the type of none that was lent.
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: (element: typeof h.div) => element.attr("id", "a") });
+
+// expect: wrap returns an element that holds the one it is given: h.section.children(drawn)
+Style.on(h, "div", card, { wrap: () => h.section });
+
+// expect: wrap returns an element that holds the one it is given: h.section.children(drawn)
+Style.on(h, "div", card, { wrap: () => drawn });
+
+// expect: wrap places the drawn element in another: this returns the element itself
+Style.on(h, "div", card, { wrap: (placing) => placing });
+
+// expect: wrap places the drawn element in another: this returns the element itself
+Style.on(h, "div", card, { wrap: (placing) => placing.attr("id", "a").children("text") });
+
 // --- A sealed element's attributes, named by what the types read -------------------------------
 
 // expect: this element's class and style are its recipe's
@@ -943,7 +1141,7 @@ Look.make({ animationName: "spin" });
 // expect: "borderRadius" does not take "0.5rem 0.5rem 0 0": a key takes one value. Where CSS takes several, write the longhands
 Look.make({ borderRadius: "0.5rem 0.5rem 0 0" });
 
-// expect: strict-css: write listStyleType
+// expect: Wrong<"write listStyleType">
 Look.make({ listStyle: "none" });
 
 // expect: "background-color" is no key of a look: a property is named as a look names it, in camelCase (backgroundColor, inlineSize)

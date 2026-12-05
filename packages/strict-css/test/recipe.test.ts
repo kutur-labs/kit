@@ -124,7 +124,9 @@ describe("a recipe", () => {
 
   it("gives its contract to a caller that has the recipe alone", () => {
     expect(Recipe.part(recipe)).toBe(part);
-    expect(thrown(() => untyped(Recipe.part)([""]))).toBe("InvalidValue Recipe.part");
+    expect(thrown(() => untyped(Recipe.part)([""]))).toBe(
+      'InvalidValue Recipe.part: [""] is not taken. It takes a recipe made while styles are built. A compiled recipe does not hold its contract: export the contract from the style module that makes it.',
+    );
   });
 });
 
@@ -141,7 +143,7 @@ describe("Recipe.like", () => {
       "color:#00000b",
     ]);
     expect(thrown(() => untyped(Recipe.like)(variant, { a: ink("#00000a") }))).toBe(
-      "InvalidValue Recipe.like",
+      "InvalidValue Recipe.like: looks for a is not taken. It takes a look for each case of the variant and no other: a, b.",
     );
   });
 });
@@ -155,7 +157,7 @@ describe("Recipe.make refuses", () => {
     [
       "two variants that set one key with no compound for both",
       { base: Look.empty, variants: { x: Recipe.flag(a), y: Recipe.flag(b) } },
-      "Ambiguous Recipe.make: color",
+      'Ambiguous Recipe.make: color: the variant "x" and the variant "y" can both hold and neither says more. One rule owns a key: say what the two draw together in a compound that names the variants of both.',
     ],
     [
       "two compounds that can both apply and name as many variants",
@@ -167,7 +169,7 @@ describe("Recipe.make refuses", () => {
           xz: { when: { x: true, z: true }, look: b },
         },
       },
-      "Ambiguous Recipe.make: color",
+      'Ambiguous Recipe.make: color: the compound "xy" and the compound "xz" can both hold and neither says more. One rule owns a key: say what the two draw together in a compound that names the variants of both.',
     ],
     [
       "two compounds of the same variants and the same cases",
@@ -179,7 +181,7 @@ describe("Recipe.make refuses", () => {
           other: { when: { y: true, x: true }, look: b },
         },
       },
-      "Ambiguous Recipe.make: color",
+      'Ambiguous Recipe.make: color: the compound "one" and the compound "other" can both hold and neither says more. One rule owns a key: say what the two draw together in a compound that names the variants of both.',
     ],
     [
       "a compound that selects no case of its variant",
@@ -188,12 +190,12 @@ describe("Recipe.make refuses", () => {
         variants: { x: Recipe.flag() },
         compound: { c: { when: { x: "loud" }, look: a } },
       },
-      "InvalidValue Recipe.make: compound.c",
+      'InvalidValue Recipe.make: compound.c: x: loud is not taken. It is not a case of "x".',
     ],
     [
       "a compound with no when",
       { base: Look.empty, variants: { x: Recipe.flag() }, compound: { c: { when: {}, look: a } } },
-      "InvalidValue Recipe.make: compound.c",
+      "InvalidValue Recipe.make: compound.c: no when is not taken. A compound names a variant: when selects at least one.",
     ],
     [
       "a compound's looks that leave out a case",
@@ -202,22 +204,22 @@ describe("Recipe.make refuses", () => {
         variants: { x: Recipe.flag(), v: Recipe.literals(["p", "q"]) },
         compound: { c: { when: { x: true }, by: "v", looks: { p: a } } },
       },
-      "InvalidValue Recipe.make: compound.c",
+      'InvalidValue Recipe.make: compound.c: looks for p is not taken. looks names every case of "v" and no other: p, q.',
     ],
     [
       "a default that is no case",
       { base: Look.empty, variants: { v: untyped(Recipe.withDefault)({ p: a }, "q") } },
-      "InvalidValue Recipe.make: variants.v",
+      'InvalidValue Recipe.make: variants.v: "q" is not taken. The default is a case of the variant: p.',
     ],
     [
       "a look that sets what the part writes inline",
       { base: Look.make({ translate: "1px" }) },
-      "InvalidValue Recipe.make: base",
+      "InvalidValue Recipe.make: base: a look that sets translate is not taken. effect/ui/kit writes these inline on this part, so no class can set them.",
     ],
     [
       "a look that reads a state the part lacks",
       { base: Look.make({ opacity: { rest: 1, "[data-closed]": 0 } }) },
-      "InvalidValue Recipe.make: base",
+      "InvalidValue Recipe.make: base: a look that reads closed is not taken. This part does not have these facts.",
     ],
     [
       "a dynamic prop named as a variant is",
@@ -226,12 +228,12 @@ describe("Recipe.make refuses", () => {
         variants: { x: Recipe.flag() },
         dynamic: { x: Token.dynamic("recipeTestX", { unit: "", initial: 0 }) },
       },
-      "InvalidValue Recipe.make: dynamic.x",
+      'InvalidValue Recipe.make: dynamic.x: "x" is not taken. It is a variant of this recipe: a prop is a variant or a dynamic property.',
     ],
     [
       "a look that reads a dynamic property the recipe does not list",
       { base: Look.make({ inlineSize: unlisted }) },
-      "InvalidValue Recipe.make: base",
+      "InvalidValue Recipe.make: base: a look that reads the dynamic recipeTestUnlisted is not taken. A dynamic property is given by the recipe that lists it under `dynamic`: list it there.",
     ],
     [
       "a flag's look that reads one, beside another that is listed",
@@ -240,17 +242,17 @@ describe("Recipe.make refuses", () => {
         variants: { x: Recipe.flag(Look.make({ inlineSize: unlisted })) },
         dynamic: { other: Token.dynamic("recipeTestOther", { unit: "", initial: 0 }) },
       },
-      'InvalidValue Recipe.make: the variant "x"',
+      'InvalidValue Recipe.make: the variant "x": a look that reads the dynamic recipeTestUnlisted is not taken. A dynamic property is given by the recipe that lists it under `dynamic`: list it there.',
     ],
     [
       "one dynamic property under two props",
       { base: Look.empty, dynamic: { one: unlisted, two: unlisted } },
-      "InvalidValue Recipe.make: dynamic.two",
+      'InvalidValue Recipe.make: dynamic.two: "two" is not taken. It gives the dynamic property recipeTestUnlisted, which "one" gives: one prop a dynamic property.',
     ],
     [
       "a variant named as a member of every object",
       { base: Look.empty, variants: { toString: Recipe.flag() } },
-      "InvalidValue Recipe.make: variants.toString",
+      'InvalidValue Recipe.make: variants.toString: "toString" is not taken. A variant has another name: this one is a member of every object.',
     ],
     [
       "a compound with by and no when",
@@ -259,13 +261,17 @@ describe("Recipe.make refuses", () => {
         variants: { v: Recipe.literals(["p", "q"]) },
         compound: { c: { by: "v", looks: { p: a, q: Look.empty } } },
       },
-      "InvalidValue Recipe.make: compound.c",
+      "InvalidValue Recipe.make: compound.c: by: v with no when is not taken. A compound names more than one variant: give when, or write these looks as the variant's cases.",
     ],
-    ["a compiled look as its base", { base: ["co1"] }, "InvalidValue Recipe.make: base"],
+    [
+      "a compiled look as its base",
+      { base: ["co1"] },
+      'InvalidValue Recipe.make: base: ["co1"] is not taken. It takes a look made while styles are built: by Look.make, Look.merge, Look.replace or Token.theme. A compiled look is its classes alone.',
+    ],
     [
       "a case named as an object literal names its prototype",
       { base: Look.empty, variants: { x: protoCase } },
-      "InvalidValue Recipe.make: variants.x",
+      'InvalidValue Recipe.make: variants.x: "__proto__" is not taken. A case has another name: this one is the prototype\'s in an object literal.',
     ],
     [
       // A prop left out is read as the row "undefined": the case would be drawn for it.
@@ -274,7 +280,7 @@ describe("Recipe.make refuses", () => {
         base: Look.empty,
         variants: { x: Recipe.optional(untyped(Object)({ undefined: a, on: b })) },
       },
-      "InvalidValue Recipe.make: variants.x",
+      'InvalidValue Recipe.make: variants.x: "undefined" is not taken. A case has another name: this one is the row of a prop left out.',
     ],
   ])("%s", (_, definition, refusal) => {
     expect(thrown(() => make(part, definition))).toBe(refusal);
@@ -338,7 +344,9 @@ describe("Recipe.make refuses", () => {
       thrown(() =>
         make(part, { base: Look.empty, variants: flags, compound: { all: { when, look: a } } }),
       ),
-    ).toBe("TooManyRows f0, f1, f2, f3, f4, f5, f6, f7, f8");
+    ).toBe(
+      "TooManyRows The variants f0, f1, f2, f3, f4, f5, f6, f7, f8 decide color together in 512 combinations, and a table holds 256. A compound that names many variants makes a row for every combination of them: name fewer.",
+    );
   });
 
   it("says which limit was passed: a table's rows, or the rows of all the recipe's tables", () => {
@@ -431,7 +439,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     ],
     [
       "a local token the recipe sets to an inherited one: the key is no caller's",
-      () => Recipe.make(part, { base: Token.theme(own, { ink: open.ink }) }),
+      () => make(part, { base: Token.theme(own, { ink: open.ink }) }),
       'Recipe.make: base: --recipeTestOwn.ink reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
     ],
     [
@@ -467,12 +475,12 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     ],
     [
       "every key but the allowed, under an allow list",
-      () => Recipe.make(listed, { base: Look.make({ color: open.ink }) }),
+      () => make(listed, { base: Look.make({ color: open.ink }) }),
       'Recipe.make: base: color reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
     ],
     [
       "a key of a pseudo-element the contract does not list",
-      () => Recipe.make(part, { base: Look.make({ "::before": { color: open.ink } }) }),
+      () => make(part, { base: Look.make({ "::before": { color: open.ink } }) }),
       'Recipe.make: base: ::before.color reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen".',
     ],
     [
@@ -530,7 +538,9 @@ describe("a key the contract refuses, and the tokens it reads", () => {
       thrown(() =>
         Recipe.make(part, { base: Look.make({ boxShadow: shadowOf(pageFollows.ink) }) }),
       ),
-    ).toBe("Exposed Recipe.make: base: boxShadow");
+    ).toBe(
+      'Exposed Recipe.make: base: boxShadow reads recipeTestPageFollows.ink, which reads recipeTestOpen.ink, and its contract refuses the key to a caller and does not list the group "recipeTestOpen". A theme of a group made by Token.vars reaches every element inside the one it is set on: list the group in the contract\'s tokens, make it with Token.local, whose theme stays on its element, or with Token.consts, which takes no theme.',
+    );
   });
 
   // A build stops at its first refusal: one that named a group a run was a build a group.
@@ -538,7 +548,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     const strict = Part.make(Part.noFacts, { allow: [] });
 
     const run = () =>
-      Recipe.make(strict, {
+      make(strict, {
         base: Look.make({ color: open.ink }),
         variants: { wide: Recipe.flag(Look.make({ rowGap: second.size })) },
       });
@@ -553,7 +563,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
       "Token.theme(recipeTestPage): a group made by Token.consts is not taken. Such a group takes no theme. Make it with Token.vars, or with Token.local for one element's own.",
     );
     expect(thrown(() => untyped(Part.make)(Part.noFacts, { tokens: [page] }))).toBe(
-      "InvalidValue Part.make",
+      "InvalidValue Part.make: the group recipeTestPage is not taken. tokens takes the groups a theme sets. A group made by Token.consts takes none, and every recipe reads it as it is.",
     );
   });
 

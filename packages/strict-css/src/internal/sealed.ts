@@ -83,6 +83,40 @@ interface Marked {
   readonly "~strict-css/sealed": true;
 }
 
+/** The states of a sealed element's part, to read off any of the three interfaces below. */
+export interface Stateful<in out St extends string> {
+  readonly "~strict-css/states"?: (_: St) => St;
+}
+
+/**
+ * What the element a part is given requires, and no other element does. effect/ui carries an
+ * element's requirements through every method and every part, its own `Button` among them, which
+ * returns no type of its argument's but `ButtonElement<Msg, R>`. So what a part returns has this
+ * requirement where it is the element it was given, and `h.span` or an element drawn before has
+ * not. `Sealed` takes it off again.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Lent {
+  readonly "~strict-css/lent": true;
+}
+
+/**
+ * The element a part is given: sealed, as a drawn one is, and marked as lent.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Lend<B, St extends string = never> =
+  B extends Html.Element<infer Msg, infer R, infer E, infer Node, infer Tag>
+    ? SealedElement<Msg, R | Lent, E, Node, Tag, St>
+    : B extends Html.VoidElement<infer Msg, infer R, infer E, infer Node, infer Tag>
+      ? SealedVoidElement<Msg, R | Lent, E, Node, Tag, St>
+      : B extends Html.SvgElement<infer Msg, infer R, infer Node, infer Tag>
+        ? SealedSvgElement<Msg, R | Lent, Node, Tag, St>
+        : B & Marked & { readonly "~R"?: (_: never) => Lent };
+
 /**
  * An element whose class and style are its recipe's. `class`, `style` and `forward` are still
  * methods, so the interface extends effect/ui's, and each takes an argument no value has: the
@@ -100,7 +134,7 @@ export interface SealedElement<
   out Tag extends string,
   in out St extends string = never,
 >
-  extends Html.Element<Msg, R, E, Node, Tag>, Marked {
+  extends Html.Element<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
   readonly "~With"?: SealedElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -109,7 +143,7 @@ export interface SealedElement<
     place: ((
       node: View.WithRequirements<This, never>,
       // oxlint-disable-next-line typescript/no-explicit-any -- effect/ui's own signature of `forward`
-    ) => View.Element<Msg, R2> | View.ElementBuilder<Msg, R2, any, any>) &
+    ) => View.Element<Msg, any> | View.ElementBuilder<Msg, any, any, any>) &
       Wrong<Hooked>,
   ): View.WithRequirements<This, R2>;
   attr<Name extends string>(
@@ -138,7 +172,7 @@ export interface SealedVoidElement<
   out Tag extends string,
   in out St extends string = never,
 >
-  extends Html.VoidElement<Msg, R, E, Node, Tag>, Marked {
+  extends Html.VoidElement<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
   readonly "~With"?: SealedVoidElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -147,7 +181,7 @@ export interface SealedVoidElement<
     place: ((
       node: View.WithRequirements<This, never>,
       // oxlint-disable-next-line typescript/no-explicit-any -- effect/ui's own signature of `forward`
-    ) => View.Element<Msg, R2> | View.ElementBuilder<Msg, R2, any, any>) &
+    ) => View.Element<Msg, any> | View.ElementBuilder<Msg, any, any, any>) &
       Wrong<Hooked>,
   ): View.WithRequirements<This, R2>;
   attr<Name extends string>(
@@ -182,7 +216,7 @@ export interface SealedSvgElement<
   Tag extends Html.SvgTag,
   in out St extends string = never,
 >
-  extends Html.SvgElement<Msg, R, Node, Tag>, Marked {
+  extends Html.SvgElement<Msg, R, Node, Tag>, Marked, Stateful<St> {
   readonly "~With"?: SealedSvgElement<Msg, R | this["~Add"], Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -191,7 +225,7 @@ export interface SealedSvgElement<
     place: ((
       node: View.WithRequirements<This, never>,
       // oxlint-disable-next-line typescript/no-explicit-any -- effect/ui's own signature of `forward`
-    ) => View.Element<Msg, R2> | View.ElementBuilder<Msg, R2, any, any>) &
+    ) => View.Element<Msg, any> | View.ElementBuilder<Msg, any, any, any>) &
       Wrong<Hooked>,
   ): View.WithRequirements<This, R2>;
   attr<Name extends string>(
@@ -222,15 +256,15 @@ export type Sealed<B, St extends string = never> =
   // An element that is sealed already, as the one a part was given: its parameters are read off
   // the same interface, where reading them off effect/ui's own compares every member of both.
   B extends SealedElement<infer Msg, infer R, infer E, infer Node, infer Tag, infer _St>
-    ? SealedElement<Msg, R, E, Node, Tag, St>
+    ? SealedElement<Msg, Exclude<R, Lent>, E, Node, Tag, St>
     : B extends SealedVoidElement<infer Msg, infer R, infer E, infer Node, infer Tag, infer _St>
-      ? SealedVoidElement<Msg, R, E, Node, Tag, St>
+      ? SealedVoidElement<Msg, Exclude<R, Lent>, E, Node, Tag, St>
       : B extends SealedSvgElement<infer Msg, infer R, infer Node, infer Tag, infer _St>
-        ? SealedSvgElement<Msg, R, Node, Tag, St>
+        ? SealedSvgElement<Msg, Exclude<R, Lent>, Node, Tag, St>
         : B extends Html.Element<infer Msg, infer R, infer E, infer Node, infer Tag>
-          ? SealedElement<Msg, R, E, Node, Tag, St>
+          ? SealedElement<Msg, Exclude<R, Lent>, E, Node, Tag, St>
           : B extends Html.VoidElement<infer Msg, infer R, infer E, infer Node, infer Tag>
-            ? SealedVoidElement<Msg, R, E, Node, Tag, St>
+            ? SealedVoidElement<Msg, Exclude<R, Lent>, E, Node, Tag, St>
             : B extends Html.SvgElement<infer Msg, infer R, infer Node, infer Tag>
-              ? SealedSvgElement<Msg, R, Node, Tag, St>
+              ? SealedSvgElement<Msg, Exclude<R, Lent>, Node, Tag, St>
               : B & Marked;

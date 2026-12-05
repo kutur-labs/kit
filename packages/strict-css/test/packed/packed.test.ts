@@ -91,6 +91,10 @@ beforeAll(async () => {
   await mkdir(app, { recursive: true });
   await cp(path.join(packageRoot, "test/guide"), app, { recursive: true });
   await rm(path.join(app, "rejected.ts"));
+  // Two configs of tools this app does not install: Oxlint with the preset, and Vitest. The
+  // plugin under Vitest is test/compiler/vitest.test.ts, and the preset is packages/oxc's own.
+  await rm(path.join(app, "lint.ts"));
+  await rm(path.join(app, "vitest.config.ts"));
   // A library's style modules and views, for the declarations a library emits.
   await cp(path.join(packageRoot, "test/packed/declared"), path.join(app, "declared"), {
     recursive: true,
@@ -265,7 +269,7 @@ describe("the packed package, installed outside the workspace", () => {
 
     expect(checked).toEqual({
       code: 0,
-      output: "strict-css: 6 style modules, nothing refused\n",
+      output: "strict-css: 8 style modules, nothing refused\n",
     });
   });
 });

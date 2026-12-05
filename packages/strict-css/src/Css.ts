@@ -50,20 +50,36 @@ export type Kind =
   | "clip"
   | "image"
   | "timeline"
-  | "corner";
+  | "corner"
+  | "filter"
+  | "textShadow"
+  | "span";
+
+/**
+ * A token group a value reads: `~token:palette`. A value holds one for each group made by
+ * `Token.vars` it reads, since an element around the one that draws the value can set such a
+ * group's tokens, and a recipe holds the keys its contract refuses a caller to the groups the
+ * contract lists. It is no fact of a part: `Look.Facts` leaves it out.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type TokenRead<G extends string = string> = `~token:${G}`;
 
 /**
  * A composed CSS value of one kind. Opaque: `Css`, `Token` and a part's facts make them.
  *
- * `R` is the facts of a part the value reads: a custom property effect/ui/kit writes inline. It
- * passes through every constructor into the look that sets the value.
+ * `R` is what the value reads: the facts of a part (a custom property effect/ui/kit writes
+ * inline), and the token groups an element around can set. It passes through every constructor
+ * into the look that sets the value. Left out, it is a value that reads no fact of a part and
+ * any token: what a helper of a style module takes.
  */
-export interface Value<out K extends Kind, out R extends string = never> {
+export interface Value<out K extends Kind, out R extends string = TokenRead> {
   readonly [KindId]: K;
   readonly "~Reads": R;
 }
 
-/** The facts a written value reads. Text reads none. */
+/** What a written value reads. Text reads nothing. */
 export type ReadsOf<V> = V extends Value<Kind, infer R> ? R : never;
 
 /** Keyframes, and the properties they animate. `Look.keyframes` makes them. */
@@ -118,6 +134,9 @@ export interface In {
   readonly image: Value<"image", string>;
   readonly timeline: Value<"timeline", string>;
   readonly corner: Value<"corner", string>;
+  readonly filter: Value<"filter", string>;
+  readonly textShadow: Value<"textShadow", string>;
+  readonly span: Value<"span", string>;
 }
 
 /** The kind of something written: a composed value's own, or the one its text form belongs to. */
@@ -242,7 +261,7 @@ const systemColors = [
  * @since 0.1.0
  * @category constructors
  */
-export const system = (name: (typeof systemColors)[number]): Value<"color"> => {
+export const system = (name: (typeof systemColors)[number]): Value<"color", never> => {
   if (!systemColors.includes(name)) {
     throw new InvalidValue({
       where: "Css.system",
@@ -521,7 +540,7 @@ export const props = <const Ks extends readonly [string, ...ReadonlyArray<string
   ...given: {
     readonly [I in keyof Ks]: Ks[I] extends Key | Physical ? Ks[I] : Wrong<Unkeyed<Ks[I]>>;
   }
-): Value<"properties"> => {
+): Value<"properties", never> => {
   // SAFETY: the parameter's type is the names, or the sentence for one that is no key; each is
   // read again below.
   const names = given as ReadonlyArray<string>;
@@ -554,7 +573,7 @@ export const cubicBezier = <const A extends number, const C extends number>(
   b: number,
   c: C & Unit<C>,
   d: number,
-): Value<"easing"> => {
+): Value<"easing", never> => {
   // CSS takes a curve whose two x coordinates are within 0 and 1, and drops the declaration of
   // any other.
   for (const x of [a, c]) {
@@ -637,7 +656,7 @@ export const fontStack = (first: string, ...rest: ReadonlyArray<string>): Value<
  * @since 0.1.0
  * @category constructors
  */
-export const str = (text: string): Value<"string"> => {
+export const str = (text: string): Value<"string", never> => {
   if (!Predicate.isString(text)) {
     throw new InvalidValue({ where: "Css.str", value: shown(text), takes: "It takes text." });
   }
@@ -877,7 +896,7 @@ const axes = ["block", "inline", "x", "y"] as const;
 export const scroll = (
   scroller: (typeof scrollers)[number] = "nearest",
   axis: (typeof axes)[number] = "block",
-): Value<"timeline"> => {
+): Value<"timeline", never> => {
   if (!scrollers.includes(scroller) || !axes.includes(axis)) {
     throw new InvalidValue({
       where: "Css.scroll",
@@ -898,7 +917,7 @@ export const scroll = (
  * @since 0.1.0
  * @category constructors
  */
-export const superellipse = (curve: number): Value<"corner"> => {
+export const superellipse = (curve: number): Value<"corner", never> => {
   if (!(curve >= 0)) {
     throw new InvalidValue({
       where: "Css.superellipse",
@@ -908,4 +927,190 @@ export const superellipse = (curve: number): Value<"corner"> => {
   }
 
   return value("corner", [`superellipse(${finite("Css.superellipse", curve)})`]);
+};
+
+// The functions of a filter that take a number: 1 is the image as it is for the first three,
+// and 0 for the last three, which take a share up to 1.
+const amounts = ["brightness", "contrast", "saturate", "grayscale", "invert", "sepia"] as const;
+
+/**
+ * The functions of a filter, each with what it takes. They are applied in the order written.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface FilterSteps<
+  L extends In["length"] = In["length"],
+  N extends In["number"] = In["number"],
+  A extends In["angle"] = In["angle"],
+  C extends In["color"] = In["color"],
+> {
+  readonly blur?: L;
+  readonly brightness?: N;
+  readonly contrast?: N;
+  readonly saturate?: N;
+  readonly grayscale?: N;
+  readonly invert?: N;
+  readonly sepia?: N;
+  readonly hueRotate?: A;
+  /** A shadow that follows the element's shape: `drop-shadow(x y blur color)`. */
+  readonly dropShadow?: {
+    readonly x?: L;
+    readonly y?: L;
+    readonly blur?: L;
+    readonly color: C;
+  };
+}
+
+/**
+ * A filter, for `filter` and `backdropFilter`: its functions in the order they are written.
+ *
+ * ```ts
+ * Css.filter({ blur: "8px", saturate: 1.8 })   // blur(8px) saturate(1.8)
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const filter = <
+  L extends In["length"] = never,
+  N extends In["number"] = never,
+  A extends In["angle"] = never,
+  C extends In["color"] = never,
+>(
+  steps: FilterSteps<L, N, A, C>,
+): Value<"filter", ReadsOf<L | N | A | C>> => {
+  const read_: Array<Read> = [];
+
+  const taken = (kind: Kind, input: Written, range?: Range): Tree => {
+    const one = taking("Css.filter", [kind], input, range);
+
+    read_.push(one);
+
+    // A color is one value already; a sum is written in its own `calc`.
+    return kind === "color" ? one.tree : wholeOf(one);
+  };
+
+  // The functions in the order they were written: a filter applies them in turn.
+  const written = Object.keys(steps).flatMap((name): ReadonlyArray<Tree> => {
+    // A negative blur or amount is a declaration the browser drops.
+    if (name === "blur") {
+      return steps.blur === undefined
+        ? []
+        : [["blur(", ...taken("length", steps.blur, { min: 0 }), ")"]];
+    }
+
+    if (name === "hueRotate") {
+      return steps.hueRotate === undefined
+        ? []
+        : [["hue-rotate(", ...taken("angle", steps.hueRotate), ")"]];
+    }
+
+    if (name === "dropShadow") {
+      const layer = steps.dropShadow;
+
+      return layer === undefined
+        ? []
+        : [
+            [
+              "drop-shadow(",
+              ...taken("length", layer.x ?? 0),
+              " ",
+              ...taken("length", layer.y ?? 0),
+              " ",
+              ...taken("length", layer.blur ?? 0, { min: 0 }),
+              " ",
+              ...taken("color", layer.color),
+              ")",
+            ],
+          ];
+    }
+
+    const amount = amounts.find((known) => known === name);
+
+    if (amount === undefined) {
+      throw new InvalidValue({
+        where: "Css.filter",
+        value: shown(name),
+        takes:
+          "A filter has blur, brightness, contrast, saturate, grayscale, invert, sepia, hueRotate and dropShadow.",
+      });
+    }
+
+    const given = steps[amount];
+
+    return given === undefined ? [] : [[`${amount}(`, ...taken("number", given, { min: 0 }), ")"]];
+  });
+
+  if (written.length === 0) {
+    throw new InvalidValue({
+      where: "Css.filter",
+      value: "a filter with no function",
+      takes: 'A filter has a function: for none, the key takes "none".',
+    });
+  }
+
+  return value(
+    "filter",
+    written.flatMap((step, index) => [...(index === 0 ? [] : [" "]), ...step]),
+    read_,
+  );
+};
+
+interface TextShadowLayer<L, C> {
+  readonly x?: L;
+  readonly y?: L;
+  readonly blur?: L;
+  readonly color: C;
+}
+
+/**
+ * The shadows of an element's text, for `textShadow`, the first on top. A text's shadow has no
+ * spread and none is inset: `Css.shadow` is the box's.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const textShadow = <L extends In["length"] = never, C extends In["color"] = never>(
+  first: TextShadowLayer<L, C>,
+  ...rest: ReadonlyArray<TextShadowLayer<L, C>>
+): Value<"textShadow", ReadsOf<L | C>> => {
+  const read_: Array<Read> = [];
+
+  const layers = [first, ...rest].map((layer): Tree => {
+    const lengths = [layer.x, layer.y, layer.blur].map((length, index) =>
+      taking("Css.textShadow", ["length"], length ?? 0, index === 2 ? { min: 0 } : undefined),
+    );
+
+    const color = taking("Css.textShadow", ["color"], layer.color);
+
+    read_.push(...lengths, color);
+
+    return [...lengths.flatMap((length) => [...wholeOf(length), " "]), ...color.tree];
+  });
+
+  return value(
+    "textShadow",
+    layers.flatMap((layer, index) => [...(index === 0 ? [] : [","]), ...layer]),
+    read_,
+  );
+};
+
+/**
+ * A number of tracks an item of a grid spans, for `gridColumnEnd`, `gridRowEnd` and their
+ * starts: `span 2`.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const span = (count: number): Value<"span", never> => {
+  if (!(Number.isInteger(count) && count > 0)) {
+    throw new InvalidValue({
+      where: "Css.span",
+      value: shown(count),
+      takes: "It takes a whole number of tracks, 1 or more.",
+    });
+  }
+
+  return value("span", [`span ${count}`]);
 };
