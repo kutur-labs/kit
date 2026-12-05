@@ -44,17 +44,23 @@ describe("vitest with the plugin", () => {
   it("runs a test file that imports compiled looks and makes one of its own", () => {
     expect(output).toMatch(/✓ ok\.test\.ts > imports a style module as its compiled exports/);
     expect(output).toMatch(
-      /✓ ok\.test\.ts > makes a look inside a test, under the name the compiled look of the same content has/,
+      /✓ ok\.test\.ts > makes a look inside a test, under the names the compiled look of the same content has/,
+    );
+    expect(output).toMatch(
+      /✓ ok\.test\.ts > draws a compiled recipe, and refuses a prop that is no case of it/,
     );
     expect(output).toMatch(
       /✓ ok\.test\.ts > finds in Sheet\.css\(\) a rule for every class of a compiled look/,
     );
-    expect(output).toContain("Tests  3 passed (3)");
+    expect(output).toMatch(
+      /✓ ok\.test\.ts > gives Sheet\.css\(look\) the rules of the compiled module that made the look/,
+    );
+    expect(output).toContain("Tests  5 passed (5)");
   });
 
   it("fails the test file that imports a token from a style module", () => {
     expect(output).toMatch(
-      /FAIL {2}build-only\.test\.ts \[ build-only\.test\.ts \]\nError: SC103 BuildOnlyImport: \S+build-only\.test\.ts imports ink from \S+looks\.css\.ts\. ink is an object that holds a token or a value at ink\.fg, which exists while styles are built/,
+      /FAIL {2}build-only\.test\.ts \[ build-only\.test\.ts \]\nError: SC103 BuildOnlyImport: \S+build-only\.test\.ts imports ink from \S+looks\.css\.ts\. ink is a token group, which exists while styles are built/,
     );
   });
 

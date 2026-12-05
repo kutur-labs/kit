@@ -1,7 +1,12 @@
 // The compiler. It runs style modules whole, reads what each exports, and writes two things: the
-// modules a bundle holds (their exports as literals) and the stylesheet. The Vite plugin, the CLI
-// and the tests run this one program; what differs between them is how a module is run, which is
-// the `Evaluator` service.
+// modules a bundle holds (their exports as literals) and the stylesheet of the classes those
+// literals hold. The Vite plugin, the CLI and the tests run this one program; what differs
+// between them is how a module is run, which is the `Evaluator` service.
+//
+// `Look.make` and `Recipe.make` give the values a compiled module holds, so there is nothing to
+// compute here: a recipe's tables, a contract's expression and every refusal of a cascade or a
+// tie are made, or thrown, when the style module runs. The compiler places what was thrown in
+// its source, leaves out what no element is drawn with, and names the rest.
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -16,12 +21,15 @@ import {
   type Refusal,
   type Thrown,
 } from "./errors.ts";
-import { adopt, empty, swap, type Store } from "./registry.ts";
+import { contentId } from "./names.ts";
+import { adopt, empty, made, swap, type Store } from "./registry.ts";
 import {
   asIs,
+  classesOf,
   classify,
   declared,
-  looksOf,
+  dynamicsOf,
+  held,
   print,
   sourceMap,
   type Exports,
@@ -31,7 +39,6 @@ import {
   type Rename,
 } from "./serialize.ts";
 import * as Short from "./short.ts";
-import { Ref } from "./value.ts";
 
 /** Runs a style module, as the host does: Vite's module runner, Node's `import()`, a table. */
 export class Evaluator extends Context.Service<
@@ -67,6 +74,7 @@ export interface Module {
 
 /** What a pass over some style modules made. */
 export interface Compiled {
+  /** Everything the modules made, also what no export holds. */
   readonly store: Store;
   readonly modules: ReadonlyArray<Module>;
 }
@@ -116,7 +124,7 @@ const places = new WeakMap<object, Place>();
  * it was thrown in the source, from a host that maps the running code back; without one the
  * stack's own place is taken.
  */
-export const thrown = (module: string, cause: unknown, place?: Place): Refusal => {
+export const thrown = (module: string, cause: unknown, place?: Place, bare = false): Refusal => {
   const at = place ?? placeOf(cause instanceof Error ? cause.stack : undefined);
 
   if (isRefusal(cause)) {
@@ -129,6 +137,7 @@ export const thrown = (module: string, cause: unknown, place?: Place): Refusal =
     module,
     thrown: cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause),
     at: at === undefined ? "" : `${at.file}:${at.line}:${at.column}`,
+    bare: bare || undefined,
   });
 };
 
@@ -144,7 +153,9 @@ const fileOf = (refusal: Refusal): string | undefined => {
 };
 
 const isThrown = (refusal: Refusal): refusal is Thrown =>
-  ["InvalidValue", "Unreachable", "SelfReference", "Clash"].includes(refusal._tag);
+  ["InvalidValue", "Unreachable", "SelfReference", "Clash", "Ambiguous", "TooManyRows"].includes(
+    refusal._tag,
+  );
 
 /** A refusal as a tool prints it. What a style module threw is placed by its stack. */
 export const diagnose = (refusal: Refusal): Diagnostic => {
@@ -193,10 +204,19 @@ export const within = <A, E, R>(
   use: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> =>
   Effect.acquireUseRelease(
-    Effect.map(locked, (release) => ({ release, before: swap(store) })),
+    Effect.map(locked, (release) => {
+      const frames = Error.stackTraceLimit;
+
+      // A refusal is placed by the frame of the style module that made the value. A recipe's
+      // rows are made many calls below it, past the ten frames a stack holds by default.
+      Error.stackTraceLimit = 200;
+
+      return { release, frames, before: swap(store) };
+    }),
     () => use,
-    ({ before, release }) =>
+    ({ before, frames, release }) =>
       Effect.sync(() => {
+        Error.stackTraceLimit = frames;
         swap(before);
         release();
       }),
@@ -231,10 +251,6 @@ export const compile = (
           Effect.map(evaluator.run(id), (exported) => ({ id, exported })),
         );
 
-        // A token of a module that ran in an earlier pass and does not run again, as a
-        // dependency's does, is read from what the realm made before.
-        adopt(store);
-
         return yield* Effect.forEach(ran, ({ id, exported }) =>
           Effect.gen(function* () {
             const { exports, left } = yield* refusing(() => classify(store, id, exported));
@@ -247,6 +263,47 @@ export const compile = (
 
     return { store, modules };
   });
+
+// A mark's class has no rule of its own: it is in the selectors of the looks that read it.
+const isMark = (className: string): boolean => /^M[a-z]+0$/.test(className);
+
+/**
+ * The store of what some exports hold: the atoms of their classes, and the dynamic properties
+ * their recipes write. A look that only a recipe or another look was made of has no rule here.
+ * A class of a module that ran in an earlier pass and does not run again, as a dependency's
+ * does, is read from what the realm made before, and so is every token the classes read.
+ */
+export const drawn = (store: Store, exports: Exports): Store => {
+  const atoms = new Map<string, NonNullable<ReturnType<Store["atoms"]["get"]>>>();
+
+  for (const className of new Set(held(exports))) {
+    const atom = store.atoms.get(className) ?? made(className);
+
+    if (atom !== undefined) atoms.set(className, atom);
+    else if (!isMark(className)) {
+      // A defect of the host, not of the app: every class is made by a style module that ran.
+      throw new Error(
+        `strict-css: the class ${className} is held by an export and was made by no style module of this process.`,
+      );
+    }
+  }
+
+  const out: Store = {
+    ...store,
+    atoms,
+    variables: new Map(store.variables),
+    customs: new Map(store.customs),
+    dynamics: new Map(store.dynamics),
+    keyframes: new Map(store.keyframes),
+    listed: new Set(
+      dynamicsOf(exports).flatMap((property) => store.dynamics.get(property)?.name ?? []),
+    ),
+  };
+
+  adopt(out);
+
+  return out;
+};
 
 /** How a build names what it compiled. */
 export type Named =
@@ -266,58 +323,33 @@ export interface Assembled {
   readonly names: Short.Names | undefined;
   readonly naming: Naming;
   readonly rename: Rename;
+  /** What the stylesheet was written from: the classes the exports hold. */
+  readonly store: Store;
 }
-
-// What the classes read is in the store with them. A token made in an earlier pass, by a module
-// that did not run again, would be read with no default: a defect of the host, not of the app.
-const whole = (store: Store): void => {
-  const check = Ref.$match({
-    Var: ({ id }) => store.variables.has(id),
-    Frames: ({ id }) => store.keyframes.has(id),
-    Dynamic: () => true,
-    Fact: () => true,
-    Mark: () => true,
-  });
-
-  for (const atom of store.atoms.values()) {
-    for (const piece of [atom.property, ...atom.steps.map((step) => step.value)].flat()) {
-      if (!Predicate.isString(piece) && !check(piece)) {
-        throw new Error(
-          `strict-css: the class ${atom.className} reads ${JSON.stringify(piece)}, which this pass did not make. The module that makes it ran in an earlier pass.`,
-        );
-      }
-    }
-  }
-};
 
 /** Names what a pass made and writes its stylesheet. */
 export const assemble = (compiled: Compiled, named: Named): Effect.Effect<Assembled, Refusal> =>
   refusing(() => {
-    whole(compiled.store);
+    const exports = compiled.modules.flatMap((module) => module.exports);
+    const store = drawn(compiled.store, exports);
 
     if (named.names === "hash") {
-      return { css: render(compiled.store), names: undefined, naming: hashed, rename: asIs };
+      return { css: render(store), names: undefined, naming: hashed, rename: asIs, store };
     }
 
-    const names =
-      named.from ??
-      Short.assign(
-        compiled.store,
-        compiled.modules.flatMap((module) => looksOf(module.exports)),
-        named,
-      );
-
+    const names = named.from ?? Short.assign(store, held(exports), named);
     const naming = Short.naming(names, hashed);
 
     return {
-      css: render(compiled.store, naming),
+      css: render(store, naming),
       names,
       naming,
       rename: {
-        look: (text) => Short.look(names, text),
-        part: (text) => Short.part(names, text),
-        dynamic: (text) => Short.dynamic(names, compiled.store, text),
+        classes: (text) => Short.classes(names, text),
+        contract: (allowed) => Short.contract(names, allowed),
+        custom: (property) => Short.custom(names, store, property),
       },
+      store,
     };
   });
 
@@ -326,33 +358,32 @@ export const printed = (
   module: Module,
   assembled: Pick<Assembled, "rename">,
 ): Effect.Effect<Printed, Refusal> =>
-  refusing(() => print(module.exports, assembled.rename, module.id, module.source));
+  refusing(() =>
+    print(
+      module.exports,
+      module.left.map(([name]) => name),
+      assembled.rename,
+      module.id,
+      module.source,
+    ),
+  );
 
 /** The stylesheet of the classes one module's exports hold, with hashed names: what dev serves a module at a time. */
-export const sheetOf = (store: Store, exports: Exports): string => {
-  const held = new Set(looksOf(exports).flatMap((look) => look.split(" ")));
-
-  return render({
-    ...store,
-    atoms: new Map([...store.atoms.entries()].filter(([className]) => held.has(className))),
-  });
-};
+export const sheetOf = (store: Store, exports: Exports): string => render(drawn(store, exports));
 
 // The first export, of the first module, that holds each class.
 const origins = (compiled: Compiled): ReadonlyMap<string, Position> => {
   const out = new Map<string, Position>();
 
-  const held = compiled.modules.flatMap((module, index) =>
-    module.exports.flatMap(([name, node]) => {
+  compiled.modules.forEach((module, index) => {
+    for (const [name, node] of module.exports) {
       const position = { ...declared(module.source ?? "", name), source: index };
 
-      return looksOf([[name, node]])
-        .flatMap((look) => look.split(" "))
-        .map((token) => [token, position] as const);
-    }),
-  );
-
-  for (const [token, position] of held) if (!out.has(token)) out.set(token, position);
+      for (const className of classesOf(node)) {
+        if (className !== "" && !out.has(className)) out.set(className, position);
+      }
+    }
+  });
 
   return out;
 };
@@ -365,13 +396,13 @@ export const sheetMap = (
   file: string,
   css: string,
   compiled: Compiled,
-  assembled: Pick<Assembled, "naming">,
+  assembled: Pick<Assembled, "naming" | "store">,
   sourceName: (id: string) => string = (id) => id,
 ): string => {
   const marks: Array<readonly [number, Position]> = [];
 
   for (const [className, position] of origins(compiled)) {
-    if (!compiled.store.atoms.has(className)) continue;
+    if (!assembled.store.atoms.has(className)) continue;
 
     const selector = new RegExp(String.raw`\.${assembled.naming.atom(className)}(?![\w-])`, "g");
 
@@ -385,9 +416,42 @@ export const sheetMap = (
   );
 };
 
+/**
+ * What a stylesheet says that no name says: the default of each token and the initial value of
+ * each dynamic property, by the name a look reads it under, as a hash of its content. A class is
+ * named by its rules, so a changed look is a class the names lack; a token keeps its name when
+ * its default changes.
+ */
+export const defaultsOf = (store: Store): Readonly<Record<string, string>> =>
+  Object.fromEntries([
+    ...Array.from(store.variables, ([id, variable]) => [id, contentId(variable.encoding)] as const),
+    ...Array.from(
+      store.dynamics,
+      ([custom, dynamic]) => [`dynamic ${custom}`, contentId(dynamic.encoding)] as const,
+    ),
+  ]);
+
+/**
+ * The first token or dynamic property of a build whose default is not the one the stylesheet
+ * named by a names file was written with.
+ */
+export const stale = (
+  store: Store,
+  written: Readonly<Record<string, string>>,
+): Effect.Effect<void, NamesMissing> =>
+  Effect.suspend(() => {
+    const changed = Object.entries(defaultsOf(store)).find(
+      ([id, digest]) => Object.hasOwn(written, id) && written[id] !== digest,
+    );
+
+    return changed === undefined
+      ? Effect.void
+      : Effect.fail(new NamesMissing({ missing: changed[0], stale: true }));
+  });
+
 /** A names file's text, and reading one back. */
-export const namesFile = (names: Short.Names, href: string): string =>
-  `${JSON.stringify({ version: 1, href, names })}\n`;
+export const namesFile = (names: Short.Names, href: string, store: Store): string =>
+  `${JSON.stringify({ version: 2, href, names, defaults: defaultsOf(store) })}\n`;
 
 const isRecord = (value: unknown): value is Readonly<Record<string, string>> =>
   Predicate.isObject(value) && Object.values(value).every((member) => Predicate.isString(member));
@@ -395,7 +459,14 @@ const isRecord = (value: unknown): value is Readonly<Record<string, string>> =>
 export const readNames = (
   file: string,
   text: string,
-): Effect.Effect<{ readonly href: string; readonly names: Short.Names }, NamesMissing> =>
+): Effect.Effect<
+  {
+    readonly href: string;
+    readonly names: Short.Names;
+    readonly defaults: Readonly<Record<string, string>>;
+  },
+  NamesMissing
+> =>
   Effect.suspend(() => {
     const refuse = Effect.fail(
       new NamesMissing({ missing: `The build, whose names file ${file} cannot be read,` }),
@@ -412,13 +483,17 @@ export const readNames = (
     if (
       !Predicate.hasProperty(parsed, "href") ||
       !Predicate.isString(parsed.href) ||
-      !Predicate.hasProperty(parsed, "names")
+      !Predicate.hasProperty(parsed, "names") ||
+      !Predicate.hasProperty(parsed, "defaults") ||
+      !isRecord(parsed.defaults)
     ) {
       return refuse;
     }
 
+    const { defaults } = parsed;
+
     const { names } = parsed;
-    const tables = ["keys", "classes", "facts", "variables", "dynamics", "keyframes"] as const;
+    const tables = ["keys", "classes", "variables", "dynamics", "keyframes"] as const;
 
     if (!Predicate.isObject(names)) return refuse;
 
@@ -434,10 +509,10 @@ export const readNames = (
 
     return Effect.succeed({
       href: parsed.href,
+      defaults,
       names: {
         keys: read["keys"] ?? {},
         classes: read["classes"] ?? {},
-        facts: read["facts"] ?? {},
         variables: read["variables"] ?? {},
         dynamics: read["dynamics"] ?? {},
         keyframes: read["keyframes"] ?? {},

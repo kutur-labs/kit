@@ -16,7 +16,7 @@ export type Ref = Data.TaggedEnum<{
   Var: { readonly id: string };
   /** A custom property effect/ui/kit writes inline, by its own name. */
   Fact: { readonly name: string };
-  /** A property a view sets with `Style.set`. */
+  /** A number a view gives as a prop of a recipe that lists it under `dynamic`. */
   Dynamic: { readonly name: string };
   Frames: { readonly id: string };
   Mark: { readonly name: string };
@@ -66,7 +66,7 @@ export const kindOf = (value: Composed): Kind => value[brand];
 
 // A number as CSS reads it, with no exponent: `${number}` in a type also takes "1e3" and
 // "Infinity", which this refuses.
-const magnitude = String.raw`(?:\d+\.?\d*|\.\d+)`;
+const magnitude = String.raw`(?:0|[1-9]\d*)(?:\.\d*[1-9])?`;
 
 const lengthText = new RegExp(
   `^-?${magnitude}(?:px|rem|em|ch|lh|rlh|vw|vh|dvw|dvh|svh|lvh|cqi|cqb|%)$`,

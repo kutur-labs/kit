@@ -1,0 +1,22 @@
+// A function of the package as JavaScript calls it. The types refuse the programs a runtime
+// refusal is tested with, so each is called through this.
+import type * as Sheet from "../src/Sheet.ts";
+
+import { Predicate } from "effect";
+
+/** `f`, taking anything. */
+export const untyped = (f: CallableFunction): ((...args: ReadonlyArray<unknown>) => never) =>
+  // SAFETY: the tests that use it ask what the function does with what its types refuse.
+  f as never;
+
+/**
+ * The classes of a look that reads no fact, or of an override: what a compiled one holds. Both
+ * are opaque in the types, so a test reads them through this.
+ */
+export const classOf = (made: Sheet.Made): string => {
+  const held: unknown = made;
+
+  if (Predicate.isString(held)) return held;
+
+  return Array.isArray(held) && Predicate.isString(held[0]) ? held[0] : "";
+};

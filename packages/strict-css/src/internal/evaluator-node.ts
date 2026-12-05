@@ -1,16 +1,49 @@
 // How the CLI runs a style module: Node's own `import()`, of JavaScript or of TypeScript that
 // Node runs as it is.
 
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
+import { registerHooks } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { Evaluator, thrown } from "./compiler.ts";
+import { sourceOf } from "./manifest.ts";
 import { isHolder } from "./serialize.ts";
 
 const ran = new Set<string>();
+
+// A style module `strict-css build` compiled holds literals: no contract, no token and no look
+// that reads a fact. A style module that imports one gets the module as it was authored, which
+// the command kept beside it, so an app's override is made for a library's contract and a
+// library's token is there to read. Every import of the compiled module is answered with the
+// same file, so it runs once.
+const authored = (url: string): string | undefined => {
+  const source = url.startsWith("file:") ? sourceOf(fileURLToPath(url)) : "";
+
+  return source !== "" && source !== fileURLToPath(url) && existsSync(source)
+    ? pathToFileURL(source).href
+    : undefined;
+};
+
+let hooked = false;
+
+const hook = (): void => {
+  if (hooked) return;
+
+  hooked = true;
+
+  registerHooks({
+    resolve: (specifier, context, next) => {
+      const resolved = next(specifier, context);
+      const source = authored(resolved.url);
+
+      return source === undefined ? resolved : { ...resolved, url: source };
+    },
+  });
+};
 
 /**
  * Runs each module once in this process: Node keeps a module it has run, and a module that does
@@ -23,12 +56,13 @@ export const layer: Layer.Layer<Evaluator> = Layer.succeed(Evaluator, {
       : Effect.tryPromise({
           try: async () => {
             ran.add(id);
+            hook();
 
             const exported: unknown = await import(pathToFileURL(id).href);
 
             return isHolder(exported) ? { ...exported } : {};
           },
-          catch: (cause) => thrown(id, cause),
+          catch: (cause) => thrown(id, cause, undefined, true),
         }),
   source: (id) =>
     Effect.promise(() =>

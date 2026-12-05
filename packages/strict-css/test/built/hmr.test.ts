@@ -94,7 +94,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     await edited("page.css.ts", 'base: "#7c3aed"', 'base: "#00aa00"');
     await computed("bar", "background-color", "rgb(0, 104, 214)");
     await edited("page.css.ts", "backgroundColor: wash(20)", "backgroundColor: tone.base");
-    await computed("themed", "background-color", "rgb(0, 170, 0)");
+    await computed("large", "background-color", "rgb(0, 170, 0)");
 
     expect(await kept()).toBe(true);
   });

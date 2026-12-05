@@ -1,0 +1,667 @@
+/**
+ * Recipes: everything one element of a component can be drawn with, as one value.
+ *
+ * ```ts
+ * export const button = Recipe.make(ringed, {
+ *   base: control,
+ *   variants: {
+ *     variant: Recipe.withDefault({ solid, outline }, "outline"),
+ *     size: Recipe.optional({ sm, md, lg }),
+ *     active: Recipe.flag(),
+ *   },
+ *   compound: { held: { when: { active: true }, by: "variant", looks: { solid: a, outline: b } } },
+ * })
+ *
+ * type ButtonProps = Recipe.Props<typeof button>
+ * // { readonly variant?: "solid" | "outline"; readonly size?: "sm" | "md" | "lg"; readonly active?: boolean }
+ * ```
+ *
+ * One rule decides what is drawn, and it is not order: the rule that names more variants wins.
+ * `base` names none, a case of a variant names one, a compound names those of its `when` and
+ * `by`. Two rules that can both apply, set one key, and of which neither names every variant the
+ * other does and one more, are a type error on the recipe.
+ *
+ * A style module imports this module. A view imports the recipes and gives them to `Style`.
+ *
+ * @since 0.1.0
+ */
+
+import type { Key, PropName, PseudoName, Sets } from "./internal/table.ts";
+import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
+import type * as Look from "./Look.ts";
+import type { OverrideOf, Part, Rule as Grant } from "./Part.ts";
+import type { Dynamic } from "./Token.ts";
+
+import * as Predicate from "effect/Predicate";
+
+import { InvalidValue, shown } from "./internal/errors.ts";
+import { contractOf } from "./internal/part.ts";
+import {
+  compile,
+  likeOf,
+  recipeIn,
+  recipeOf,
+  DefaultTypeId,
+  FlagTypeId,
+  OptionalTypeId,
+} from "./internal/recipe.ts";
+import * as Looks from "./Look.ts";
+
+declare const TypeId: unique symbol;
+
+/**
+ * A recipe. `P` is the contract of its element, `D` its definition, exactly as written.
+ *
+ * Opaque: a compiled recipe is a table of strings, so the type has no member a view could read.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Recipe<P, D extends Definition> {
+  readonly [TypeId]: { readonly part: P; readonly definition: D };
+}
+
+/**
+ * Any recipe.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Any = Recipe<unknown, Definition>;
+
+/**
+ * A variant that is on or off. Its prop is a `boolean`, `false` where left out.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Flag<out F> {
+  readonly [FlagTypeId]: { readonly look: Look.Any; readonly fields?: F };
+}
+
+/**
+ * A variant a caller may leave out, and then none of its cases is drawn.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Optional<out C> {
+  readonly [OptionalTypeId]: C;
+}
+
+/**
+ * A variant a caller may leave out, and then this case is drawn.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Default<out C, out N> {
+  readonly [DefaultTypeId]: { readonly cases: C; readonly name: N };
+}
+
+/** The cases of a variant, a look each. */
+export type Cases = { readonly [name: string]: Look.Any };
+
+// What a variant is inferred against: a case of any value. `FitCases` holds each to a look, so
+// a case that is none is a sentence on that case.
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type -- a bound for inference that no code reads a value from: it takes any value so that `FitCases` is what refuses one, with a sentence */
+
+type Written = { readonly [name: string]: unknown };
+
+type Axis = Written | Optional<Written> | Default<Written, string> | Flag<unknown>;
+
+/* oxlint-enable anti-slop/no-unsafe-dictionary-type */
+
+type Axes = { readonly [variant: string]: Axis };
+
+type Rule = {
+  readonly when?: object | undefined;
+  readonly by?: string | undefined;
+  readonly look?: Look.Any | undefined;
+  readonly looks?: Cases | undefined;
+};
+
+type Rules = { readonly [name: string]: Rule };
+
+type Dynamics = { readonly [name: string]: Dynamic<string> };
+
+/** What a recipe is made of, as types. */
+export interface Definition {
+  readonly base: unknown;
+  readonly variants: Axes;
+  readonly compound: Rules;
+  readonly dynamic: Dynamics;
+}
+
+// --- What a variant is called by ----------------------------------------------------------------
+
+/** The cases of a variant, whatever it was made with. A flag has none. */
+export type CasesOf<A> =
+  A extends Flag<unknown>
+    ? never
+    : A extends Optional<infer C>
+      ? C
+      : A extends Default<infer C, unknown>
+        ? C
+        : A;
+
+// What a prop of the variant takes.
+type Name<A> = A extends Flag<unknown> ? boolean : keyof CasesOf<A> & string;
+
+// The variants a caller may leave out.
+type Spare<V> = {
+  readonly [K in keyof V]: V[K] extends
+    | Flag<unknown>
+    | Optional<unknown>
+    | Default<unknown, unknown>
+    ? K
+    : never;
+}[keyof V];
+
+type Simplify<T> = { readonly [K in keyof T]: T[K] } & {};
+
+// --- Checks -------------------------------------------------------------------------------------
+
+// A look a part can take: it sets nothing the part writes inline and reads no fact it lacks.
+type Fits<F, S extends string, W extends PropName> = [Extract<Look.Keys<F>, W>] extends [never]
+  ? [Exclude<Look.Facts<F>, S>] extends [never]
+    ? unknown
+    : WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
+  : WrongKeys<"effect/ui/kit writes these inline on this part", Extract<Look.Keys<F>, W>>;
+
+type FitLook<L, S extends string, W extends PropName> = [L] extends [Look.Any]
+  ? unknown extends Look.FieldsOf<L>
+    ? Wrong<"this look was widened to Look.Any: its fields are not known, so nothing can be said of it">
+    : IsUnion<Look.FieldsOf<L>> extends true
+      ? Look.Sole<Look.FieldsOf<L>>
+      : L & Fits<Look.FieldsOf<L>, S, W>
+  : Wrong<"a case is a look: Look.make({ … }), or Look.empty for a case that draws nothing">;
+
+type FitCases<C, S extends string, W extends PropName> = string extends keyof C
+  ? Wrong<"the cases of a variant are literals: these were widened to string">
+  : [keyof C] extends [never]
+    ? Wrong<"a variant has a case">
+    : {
+        readonly [N in keyof C]-?: {} extends Pick<C, N>
+          ? Wrong<`the case "${N & string}" is optional: a variant has a case or does not`>
+          : FitLook<C[N], S, W>;
+      };
+
+type FitAxis<A, S extends string, W extends PropName> =
+  IsUnion<A> extends true
+    ? Wrong<"this variant is one of several: its cases are one record, known where the recipe is made">
+    : A extends Flag<infer F>
+      ? A & Fits<F, S, W>
+      : A extends Optional<infer C>
+        ? Optional<FitCases<C, S, W>>
+        : A extends Default<infer C, infer N>
+          ? IsUnion<N> extends true
+            ? Wrong<"the default is one case: this one is one of several">
+            : Default<FitCases<C, S, W>, N>
+          : FitCases<A, S, W>;
+
+type AxisSlots<A> =
+  A extends Flag<infer F>
+    ? Look.Slots<F>
+    : {
+        readonly [N in keyof CasesOf<A>]: Look.Slots<Look.FieldsOf<CasesOf<A>[N]>>;
+      }[keyof CasesOf<A>];
+
+// The other variants that set a key this one sets.
+type Rivals<V, A extends keyof V> = {
+  readonly [B in Exclude<keyof V, A>]: [Extract<AxisSlots<V[A]>, AxisSlots<V[B]>>] extends [never]
+    ? never
+    : B;
+}[Exclude<keyof V, A>];
+
+type SharedWith<V, A extends keyof V> = {
+  readonly [B in Exclude<keyof V, A>]: Extract<AxisSlots<V[A]>, AxisSlots<V[B]>>;
+}[Exclude<keyof V, A>];
+
+type CheckedAxes<V, S extends string, W extends PropName> = {
+  readonly [A in keyof V]: [Rivals<V, A>] extends [never]
+    ? FitAxis<V[A], S, W>
+    : WrongKeys<
+        `"${A & string}" and "${Rivals<V, A> & string}" set one key and neither names more. One variant owns a key: say what the two draw together in a compound`,
+        SharedWith<V, A>
+      >;
+};
+
+type Selection<V, Wh> = [keyof Wh] extends [never]
+  ? Wrong<"a compound names a variant: `when` selects at least one">
+  : {
+      readonly [K in keyof Wh]: K extends keyof V
+        ? Wh[K] extends Name<V[K]>
+          ? IsUnion<Wh[K]> extends true
+            ? Wrong<`"${K & string}" selects one case: a compound for several is a table, \`by\` and \`looks\``>
+            : Wh[K]
+          : Wrong<`"${Wh[K] & (string | boolean)}" is not a case of "${K & string}"`>
+        : Wrong<`"${K & string}" is not a variant of this recipe`>;
+    };
+
+type Table<A, L> = { readonly [N in keyof CasesOf<A>]: Look.Any } & {
+  readonly [N in keyof L]: N extends keyof CasesOf<A>
+    ? Look.Any
+    : Wrong<`"${N & string}" is not a case of this variant`>;
+};
+
+// --- No two rules tie ---------------------------------------------------------------------------
+
+type RuleAxes<R> =
+  | (R extends { readonly when: infer Wh } ? keyof Wh : never)
+  | (R extends { readonly by: infer A } ? A : never);
+
+type RuleSlots<R> =
+  | (R extends { readonly look: infer L } ? Look.Slots<Look.FieldsOf<L>> : never)
+  | (R extends { readonly looks: infer Ls }
+      ? { readonly [N in keyof Ls]: Look.Slots<Look.FieldsOf<Ls[N]>> }[keyof Ls]
+      : never);
+
+type WhenOf<R> = R extends { readonly when: infer Wh } ? Wh : {};
+
+// Two selections that no combination satisfies together: one variant, two cases.
+type Apart<A, B> = true extends {
+  readonly [K in keyof A & keyof B]: [A[K]] extends [B[K]] ? false : true;
+}[keyof A & keyof B]
+  ? true
+  : false;
+
+// `A` names every variant `B` names, and one more.
+type More<A, B> = [B] extends [A] ? ([A] extends [B] ? false : true) : false;
+
+// The variants a compound ties with: they set a key it sets, and it does not name them and one
+// more.
+type TiedAxes<V, R> = {
+  readonly [A in keyof V]: [Extract<RuleSlots<R>, AxisSlots<V[A]>>] extends [never]
+    ? never
+    : More<RuleAxes<R>, A> extends true
+      ? never
+      : A;
+}[keyof V];
+
+// The other compounds a compound ties with.
+type TiedRules<C, N extends keyof C> = {
+  readonly [M in Exclude<keyof C, N>]: [Extract<RuleSlots<C[N]>, RuleSlots<C[M]>>] extends [never]
+    ? never
+    : Apart<WhenOf<C[N]>, WhenOf<C[M]>> extends true
+      ? never
+      : More<RuleAxes<C[N]>, RuleAxes<C[M]>> extends true
+        ? never
+        : More<RuleAxes<C[M]>, RuleAxes<C[N]>> extends true
+          ? never
+          : M;
+}[Exclude<keyof C, N>];
+
+type CheckedRule<V, R, S extends string, W extends PropName> = R extends {
+  readonly by: infer A;
+}
+  ? A extends keyof V
+    ? V[A] extends Flag<unknown>
+      ? { readonly by: Wrong<"a flag has one case: write `when: { flag: true }` and `look`"> }
+      : {
+          readonly when?: R extends { readonly when: infer Wh } ? Selection<Omit<V, A>, Wh> : never;
+          readonly by: A;
+          readonly looks: R extends { readonly looks: infer L }
+            ? Table<V[A], L> & FitCases<L, S, W>
+            : Table<V[A], {}>;
+          readonly look?: never;
+        }
+    : { readonly by: Wrong<`"${A & string}" is not a variant of this recipe`> }
+  : {
+      readonly when: Selection<V, WhenOf<R>>;
+      readonly look: R extends { readonly look: infer L } ? FitLook<L, S, W> : Look.Any;
+      readonly by?: never;
+      readonly looks?: never;
+    };
+
+type CheckedRules<V, C, S extends string, W extends PropName> = {
+  readonly [N in keyof C]: [TiedAxes<V, C[N]>] extends [never]
+    ? [TiedRules<C, N>] extends [never]
+      ? CheckedRule<V, C[N], S, W>
+      : Wrong<`"${N & string}" and "${TiedRules<C, N> & string}" can both apply, set one key, and neither names more variants`>
+    : Wrong<`"${N & string}" sets a key the variant "${TiedAxes<V, C[N]> & string}" sets, and does not name it and one more`>;
+};
+
+type CheckedDynamic<V, Dy> = {
+  readonly [N in keyof Dy]: N extends keyof V
+    ? Wrong<`"${N & string}" is a variant of this recipe`>
+    : Dy[N];
+};
+
+// --- Constructors -------------------------------------------------------------------------------
+
+/**
+ * Makes a recipe for an element with a contract.
+ *
+ * - `base`: the look every combination has.
+ * - `variants`: for each variant, a look for each of its cases. A variant is required unless it
+ *   is made with `Recipe.withDefault`, `Recipe.optional` or `Recipe.flag`.
+ * - `compound`: looks for more than one variant at once, by name. `when` selects; `by` and
+ *   `looks` give a look for each case of one more variant, and must name every case.
+ * - `dynamic`: numbers the page computes, by the prop that gives each.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const make = <
+  S extends string,
+  W extends PropName,
+  A extends Grant,
+  B,
+  const V extends Axes = {},
+  const C extends Rules = {},
+  const Dy extends Dynamics = {},
+>(
+  part: Part<S, W, A>,
+  definition: {
+    readonly base: Look.Look<B> & Fits<B, S, W>;
+    readonly variants?: V & CheckedAxes<V, S, W>;
+    readonly compound?: C & CheckedRules<V, C, S, W>;
+    readonly dynamic?: Dy & CheckedDynamic<V, Dy>;
+  },
+): Recipe<
+  Part<S, W, A>,
+  { readonly base: B; readonly variants: V; readonly compound: C; readonly dynamic: Dy }
+> => {
+  // SAFETY: the checks above hold the definition to more than the internals' type says, which
+  // reads every part of it again when the style module runs.
+  const made = Object.freeze(compile(contractOf("Recipe.make", part), definition as never));
+
+  // SAFETY: a recipe is opaque. It is the tables a view reads, as a compiled one is.
+  return recipeOf(made, part) as never;
+};
+
+/**
+ * Whether a value is a recipe made while styles are built. A compiled recipe is its tables and
+ * is none: a view has no use for the answer.
+ *
+ * @since 0.1.0
+ * @category guards
+ */
+export const isRecipe = (u: unknown): u is Any =>
+  Predicate.isObject(u) && recipeIn(u) !== undefined;
+
+/**
+ * A variant that is on or off, with the look it has while on. With no look it draws nothing of
+ * its own and is there for a compound to name.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export function flag(): Flag<{}>;
+export function flag<F>(look: Look.Look<F>): Flag<F>;
+export function flag<F>(look?: Look.Look<F>): Flag<F> {
+  return { [FlagTypeId]: { look: look ?? Looks.empty } };
+}
+
+/**
+ * A variant a caller may leave out, and then none of its cases is drawn.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const optional = <const C extends Written>(cases: C & Looks_<C>): Optional<C> => ({
+  [OptionalTypeId]: cases,
+});
+
+// Each case, held to a look where the variant is made: the recipe holds it to its part.
+type Looks_<C> = {
+  readonly [N in keyof C]: [C[N]] extends [Look.Any]
+    ? C[N]
+    : Wrong<"a case is a look: Look.make({ … }), or Look.empty for a case that draws nothing">;
+};
+
+/**
+ * A variant a caller may leave out, and then the case named is drawn. The default is on the
+ * variant, as `Config.withDefault` and `Schema.withConstructorDefault` put theirs.
+ *
+ * ```ts
+ * variant: Recipe.withDefault(fills, "outline")
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const withDefault = <const C extends Written, const N extends keyof C & string>(
+  cases: C & Looks_<C>,
+  name: N &
+    (IsUnion<N> extends true
+      ? Wrong<"the default is one case: this one is one of several">
+      : unknown),
+): Default<C, N> => ({ [DefaultTypeId]: { cases, name } });
+
+/**
+ * A variant whose cases draw nothing of their own: names for a compound to select.
+ *
+ * ```ts
+ * orientation: Recipe.literals(["horizontal", "vertical"])
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const literals = <const N extends string>(
+  names: ReadonlyArray<N> &
+    (string extends N ? Wrong<"the names of a variant's cases are literals"> : unknown),
+): { readonly [K in N]: Look.Look<{}> } =>
+  // SAFETY: Object.fromEntries forgets its keys. They are `names`.
+  Object.fromEntries(names.map((name) => [name, Looks.empty])) as {
+    readonly [K in N]: Look.Look<{}>;
+  };
+
+type Like<A, L> =
+  A extends Optional<unknown>
+    ? Optional<L>
+    : A extends Default<unknown, infer N>
+      ? Default<L, N>
+      : L;
+
+/**
+ * A variant with the cases of another, and that one's default or optionality, drawn with its own
+ * looks: one variant of several elements of a component, declared once.
+ *
+ * ```ts
+ * const variant = Recipe.withDefault(Recipe.literals(["segment", "line"]), "segment")
+ *
+ * // In each element's recipe:
+ * variant: Recipe.like(variant, { segment: well, line: rule })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const like = <A extends Exclude<Axis, Flag<unknown>>, const L extends Cases>(
+  variant: A,
+  looks: L & Table<NoInfer<A>, L>,
+): Like<A, L> =>
+  // SAFETY: `Like` is the variant with its cases replaced, which is what `likeOf` makes; the
+  // internals read both again when the style module runs.
+  likeOf(variant as never, looks as never) as never;
+
+// --- What a recipe says of itself ---------------------------------------------------------------
+
+type PropsOf<V, Dy> = Simplify<
+  { readonly [K in Exclude<keyof V, Spare<V>>]: Name<V[K]> } & {
+    readonly [K in Spare<V>]?: Name<V[K]> | undefined;
+  } & { readonly [K in keyof Dy]: number }
+>;
+
+/**
+ * The props of a recipe: a prop a variant, with the names of its cases, and a number a dynamic
+ * property.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Props<R> =
+  R extends Recipe<unknown, infer D> ? PropsOf<D["variants"], D["dynamic"]> : never;
+
+/**
+ * What a caller may put over a recipe's element: an override its contract allows, or nothing.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Override<R> = R extends Recipe<infer P, infer _D> ? OverrideOf<P> : never;
+
+/**
+ * What a component takes for one element: the recipe's props, less those the component gives
+ * itself, and the caller's override as `style`.
+ *
+ * ```ts
+ * export type ButtonOptions = Recipe.Options<typeof button, "disabled">
+ * ```
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Options<R, Own extends keyof Props<R> = never> = Simplify<
+  Omit<Props<R>, Own> & { readonly style?: Override<R> }
+>;
+
+// --- What a recipe draws, in the types ----------------------------------------------------------
+
+// A look's fields with a pseudo-element's own beside them, as `::after.content`.
+type FlatKeys<F> =
+  | Exclude<keyof F, PseudoName>
+  | { readonly [E in keyof F & PseudoName]: `${E}.${keyof F[E] & string}` }[keyof F & PseudoName];
+
+type Flat<F> = Long<{
+  readonly [K in FlatKeys<F>]: K extends `${infer E extends PseudoName}.${infer Q}`
+    ? E extends keyof F
+      ? Q extends keyof F[E]
+        ? F[E][Q]
+        : never
+      : never
+    : K extends keyof F
+      ? F[K]
+      : never;
+}>;
+
+// A group is its longhands, each with the group's value: what the compiler resolves by.
+type Long<F> = {
+  readonly [
+    K in keyof F as K extends `${infer E extends PseudoName}.${infer Q}`
+      ? `${E}.${Sets<Q> & string}`
+      : K extends Key
+        ? Sets<K>
+        : K
+  ]: F[K];
+};
+
+// The case of each variant for some props.
+type Chosen<V, Given> = {
+  // A prop given as `undefined` is a prop left out, as the runtime's `??` reads it.
+  readonly [K in keyof V]: K extends keyof Given
+    ? [Exclude<Given[K], undefined>] extends [never]
+      ? Left<V[K]>
+      : Exclude<Given[K], undefined>
+    : Left<V[K]>;
+};
+
+// What is drawn for a variant left out.
+type Left<A> =
+  A extends Default<unknown, infer N> ? N : A extends Flag<unknown> ? false : undefined;
+
+type CaseFields<A, Value> =
+  A extends Flag<infer F>
+    ? Value extends true
+      ? F
+      : {}
+    : Value extends keyof CasesOf<A>
+      ? Look.FieldsOf<CasesOf<A>[Value]>
+      : {};
+
+type Holds<Wh, Ch> = false extends {
+  readonly [K in keyof Wh]: K extends keyof Ch ? ([Ch[K]] extends [Wh[K]] ? true : false) : false;
+}[keyof Wh]
+  ? false
+  : true;
+
+type RuleFields<R, Ch> =
+  Holds<WhenOf<R>, Ch> extends true
+    ? R extends { readonly by: infer A extends keyof Ch; readonly looks: infer L }
+      ? Ch[A] extends keyof L
+        ? Look.FieldsOf<L[Ch[A]]>
+        : {}
+      : R extends { readonly look: infer L }
+        ? Look.FieldsOf<L>
+        : {}
+    : {};
+
+// Every rule of a recipe with the variants it names and what it sets for the props given.
+type Applied<D extends Definition, Ch> = {
+  readonly base: { readonly axes: never; readonly fields: Flat<D["base"]> };
+} & {
+  readonly [A in keyof D["variants"] & string as `variant ${A}`]: {
+    readonly axes: A;
+    readonly fields: Flat<CaseFields<D["variants"][A], Ch[A & keyof Ch]>>;
+  };
+} & {
+  readonly [N in keyof D["compound"] & string as `compound ${N}`]: {
+    readonly axes: RuleAxes<D["compound"][N]>;
+    readonly fields: Flat<RuleFields<D["compound"][N], Ch>>;
+  };
+};
+
+type Entry = { readonly axes: unknown; readonly fields: object };
+
+// Whether another rule that sets the key names more variants.
+type Beaten<Rs extends Readonly<Record<string, Entry>>, N extends keyof Rs, K> = true extends {
+  readonly [M in Exclude<keyof Rs, N>]: K extends keyof Rs[M]["fields"]
+    ? More<Rs[M]["axes"], Rs[N]["axes"]>
+    : false;
+}[Exclude<keyof Rs, N>]
+  ? true
+  : false;
+
+type Winner<Rs extends Readonly<Record<string, Entry>>, K> = {
+  readonly [N in keyof Rs]: K extends keyof Rs[N]["fields"]
+    ? Beaten<Rs, N, K> extends true
+      ? never
+      : Rs[N]["fields"][K]
+    : never;
+}[keyof Rs];
+
+type Resolved<Rs extends Readonly<Record<string, Entry>>> = {
+  readonly [K in { readonly [N in keyof Rs]: keyof Rs[N]["fields"] }[keyof Rs]]: Winner<Rs, K>;
+};
+
+/**
+ * The fields a recipe draws for some props, by the rule the compiler applies: each key from the
+ * rule that names the most variants. A pseudo-element's fields are beside the element's, as
+ * `::after.content`. A field is what was written: a value, a token, or its branches.
+ *
+ * ```ts
+ * type Held = Recipe.Drawn<typeof button, { variant: "solid"; active: true }>["backgroundColor"]
+ * ```
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Drawn<R, Given extends Props<R>> =
+  R extends Recipe<unknown, infer D> ? Resolved<Applied<D, Chosen<D["variants"], Given>>> : never;
+
+/**
+ * The contract of a recipe's element: what `Part.override` and `Part.narrow` take, for a caller
+ * that has the recipe and not the contract it was made with.
+ *
+ * @since 0.1.0
+ * @category getters
+ */
+export const part = <P, D extends Definition>(self: Recipe<P, D>): P => {
+  // What is no object is no key of the map: it is met as a recipe not made here.
+  const held = recipeIn(self)?.part;
+
+  if (held === undefined) {
+    throw new InvalidValue({
+      where: "Recipe.part",
+      value: shown(self),
+      takes:
+        "It takes a recipe made while styles are built. A compiled recipe does not hold its contract: export the contract from the style module that makes it.",
+    });
+  }
+
+  // SAFETY: `make` held the contract under the recipe it returned, whose type says it is `P`.
+  return held as P;
+};

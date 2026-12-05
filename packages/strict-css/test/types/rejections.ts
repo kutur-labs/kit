@@ -1,0 +1,770 @@
+import type { tab } from "../app/components/tabs.css.ts";
+import type { TabsShared } from "../app/components/tabs.ts";
+import type { pressed } from "../app/conds.css.ts";
+// Every rejection API.md says the types make, as a line that fails to compile, and every exact
+// type it claims, as an equality. An unused `@ts-expect-error` is itself an error, so this file
+// passing means each of them is refused.
+//
+//   pnpm exec tsrs --noEmit -p scratchpad/design/api2/final/tsconfig.json
+import type * as Html from "effect/ui/html/Html";
+
+import * as UiButton from "effect/ui/kit/Button";
+
+import * as Cond from "../../src/Cond.ts";
+import * as Css from "../../src/Css.ts";
+import * as Look from "../../src/Look.ts";
+import * as Part from "../../src/Part.ts";
+import * as Recipe from "../../src/Recipe.ts";
+import * as Style from "../../src/Style.ts";
+import * as Token from "../../src/Token.ts";
+import { button } from "../app/components/button.css.ts";
+import { Button } from "../app/components/button.ts";
+import { panel as popoverPanel } from "../app/components/popover.css.ts";
+import { root as switchRoot } from "../app/components/switch.css.ts";
+import { root } from "../app/components/tabs.css.ts";
+import { focused, forced, hover, rtl } from "../app/conds.css.ts";
+import * as Facts from "../app/facts.ts";
+import { control, fills, free, motion, popup, ringed, sizes, tones } from "../app/looks.css.ts";
+import { color, layers, palette, shadow, tone } from "../app/tokens.css.ts";
+
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+const holds = <T extends true>(): T | undefined => undefined;
+
+// --- 1. Conditions ------------------------------------------------------------------------------
+
+// A condition's type is its text.
+holds<Equal<typeof hover, ":hover&@hover">>();
+
+holds<Equal<typeof pressed, ":active&!@reduced-motion">>();
+
+holds<Equal<Cond.Literals<typeof pressed>, ":active" | "!@reduced-motion">>();
+
+// Negation twice is the condition.
+const twice = Cond.not(Cond.not(Cond.reducedMotion));
+
+holds<Equal<typeof twice, "@reduced-motion">>();
+
+// @ts-expect-error -- 1.1 a conjunction that never holds: a literal and its negation
+Cond.and(forced, Cond.not(forced));
+
+// @ts-expect-error -- 1.2 the negation of a conjunction is no conjunction
+Cond.not(hover);
+
+// @ts-expect-error -- 1.3 an aria value its name does not take
+Cond.aria("busy", "date");
+
+// @ts-expect-error -- 1.4 a width with no unit
+Cond.minWidth(48);
+
+// @ts-expect-error -- 1.5 a value the property does not take
+Cond.supports("cornerShape", "squirle");
+
+// @ts-expect-error -- 1.6 a value that is no text has a name: two of one property are two conditions
+Cond.supports("animationTimeline", Css.scroll());
+
+// A state is a condition the part's facts give, by value.
+const placed = Part.facts({ states: { "anchor-hidden": true, side: ["top", "bottom"] } });
+
+holds<Equal<typeof placed.states.side.top, "[data-side=top]">>();
+
+holds<Equal<(typeof placed.states)["anchor-hidden"], "[data-anchor-hidden]">>();
+
+holds<Equal<Cond.Facts<typeof placed.states.side.top>, "side=top">>();
+
+// @ts-expect-error -- 1.7 a state the part does not have: a property that does not exist
+void Facts.positioner.states["anchr-hidden"];
+
+// @ts-expect-error -- 1.8 two values of one state never hold together
+Cond.and(placed.states.side.top, placed.states.side.bottom);
+
+// SAFETY: the test is of a condition whose type was widened, which a cast does.
+// @ts-expect-error -- 1.9 a condition widened to string
+Cond.and(forced as string, focused);
+
+// --- 2. A value by condition --------------------------------------------------------------------
+
+// The type of a field is what was written.
+const ring = Look.make({
+  outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
+  outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
+});
+
+holds<
+  Equal<
+    Look.FieldsOf<typeof ring>["outlineWidth"],
+    {
+      readonly rest: "2px";
+      readonly "@forced-colors": { readonly rest: "1px"; readonly ":focus-visible": "2px" };
+    }
+  >
+>();
+
+// Two branches that can both hold and of which neither says more: refused, until the look says
+// what is drawn under both. Today the order of an array decides.
+// @ts-expect-error -- 2.1 an ambiguous pair
+Look.make({ outlineWidth: { rest: "2px", [forced]: "1px", [focused]: "3px" } });
+
+// The same with the branch for both: nested, or as a conjunction.
+Look.make({
+  outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "3px" }, [focused]: "3px" },
+});
+
+Look.make({
+  outlineWidth: {
+    rest: "2px",
+    [forced]: "1px",
+    [focused]: "3px",
+    [Cond.and(forced, focused)]: "3px",
+  },
+});
+
+// Two tokens are two types, so two branches that give two tokens are known to differ.
+// @ts-expect-error -- 2.2 an ambiguous pair of tokens
+Look.make({ color: { rest: palette.bg, [hover]: palette.accent, [forced]: palette.fg } });
+
+// One token under both is one value: nothing to decide.
+Look.make({ color: { rest: palette.bg, [hover]: palette.fg, [forced]: palette.fg } });
+
+// The one pair the types cannot tell apart: two composed values of one kind have one type. The
+// build compares the values and refuses this property (`Refusal.Ambiguous`).
+// @ts-expect-error -- 2.x (new) two composed values under two conditions that can both hold
+Look.make({ color: { rest: palette.bg, [hover]: color.border, [forced]: color.fgMuted } });
+
+// Two branches that exclude each other need no order: a literal and its negation, or two values
+// of one state.
+Look.make({ color: { [Cond.not(forced)]: "#000", [forced]: "#fff" } });
+
+Look.make({ rotate: { [placed.states.side.top]: "0deg", [placed.states.side.bottom]: "180deg" } });
+
+// @ts-expect-error -- 2.3 a value the property does not take, in a branch
+Look.make({ outlineStyle: { rest: "none", [focused]: "sold" } });
+
+// @ts-expect-error -- 2.4 a branch keyed by a name that is no condition
+Look.make({ outlineStyle: { rest: "none", focused: "solid" } });
+
+// @ts-expect-error -- 2.5 a number below 0 for a key that reads none, in a branch
+Look.make({ inlineSize: { rest: 0, [hover]: "-1rem" } });
+
+// @ts-expect-error -- 2.6 `rest` alone is the value itself
+Look.make({ inlineSize: { rest: 0 } });
+
+// @ts-expect-error -- 2.7 a branch nested in its own negation
+Look.make({ opacity: { [forced]: { [Cond.not(forced)]: 0 } } });
+
+// @ts-expect-error -- 2.8 a condition twice on one way
+Look.make({ opacity: { [forced]: { [forced]: 0 } } });
+
+// @ts-expect-error -- 2.9 one condition as two branches
+Look.make({ opacity: { [forced]: { [focused]: 0 }, [focused]: { [forced]: 1 } } });
+
+// SAFETY: as above.
+// @ts-expect-error -- 2.10 a key widened to string
+Look.make({ opacity: { [forced as string]: 0 } });
+
+// @ts-expect-error -- 2.11 `rest` is a value: a branch's own rest is written inside the branch
+Look.make({ opacity: { rest: { [forced]: 0 }, [focused]: 1 } });
+
+// @ts-expect-error -- 2.12 a positional cascade is no value
+Look.make({ outlineStyle: ["none", "solid"] });
+
+// 2.13 (changed) two widths of one unit are ordered: the wider says more.
+Look.make({ gap: { rest: 0, [Cond.minWidth("48rem")]: "1rem", [Cond.minWidth("64rem")]: "2rem" } });
+
+// @ts-expect-error -- 2.13 two widths of two units are not compared: one is nested in the other
+Look.make({ gap: { rest: 0, [Cond.minWidth("768px")]: "1rem", [Cond.minWidth("64rem")]: "2rem" } });
+
+// --- 3. Looks and tokens ------------------------------------------------------------------------
+
+// @ts-expect-error -- 3.1 a key that is no property
+Look.make({ colour: "#000" });
+
+// @ts-expect-error -- 3.2 a shorthand the table moved
+Look.make({ padding: "1rem" });
+
+// @ts-expect-error -- 3.3 a number below 0 for a key that reads none
+Look.make({ paddingInline: "-1rem" });
+
+// @ts-expect-error -- 3.4 a key that is no property, in a pseudo-element
+Look.make({ "::after": { colour: "#000" } });
+
+// @ts-expect-error -- 3.5 a token assigned by hand
+Look.make({ "--tone.base": "#000" });
+
+// @ts-expect-error -- 3.6 a group and one of its longhands in one look
+Look.make({ paddingInline: 0, paddingInlineStart: "1rem" });
+
+// @ts-expect-error -- 3.7 a token the group does not have
+Token.theme(tone, { bass: palette.fg });
+
+// @ts-expect-error -- 3.8 a value of another kind than the token's
+Token.theme(tone, { base: "1rem" });
+
+// @ts-expect-error -- 3.9 a token's default under a condition of an element
+Token.vars("x", { a: { rest: "#fff", [hover]: "#000" } });
+
+// @ts-expect-error -- 3.10 a token's default with no value where no condition holds
+Token.vars("x", { a: { [forced]: "#000" } });
+
+// @ts-expect-error -- 3.11 a token's default of two kinds
+Token.vars("x", { a: { rest: "1rem", [forced]: "#000" } });
+
+// A token's type is its group and its name.
+holds<Equal<typeof tone.on, Token.Var<"color", "tone", "on">>>();
+
+// @ts-expect-error -- 3.12 a look has no member a view could read
+void control.base.fields;
+
+// Two looks with no key in common are one look, and the type keeps every field.
+const quiet = Look.merge(control.disabled, Look.make({ cursor: "default" }));
+
+holds<
+  Equal<
+    Look.FieldsOf<typeof quiet>,
+    { readonly opacity: 0.5; readonly pointerEvents: "none"; readonly cursor: "default" }
+  >
+>();
+
+// @ts-expect-error -- 3.13 two looks that set one key: position does not decide
+Look.merge(control.disabled, Look.make({ opacity: 1 }));
+
+// @ts-expect-error -- 3.14 the same among several
+Look.mergeAll(control.disabled, Look.make({ cursor: "default" }), Look.make({ cursor: "wait" }));
+
+// @ts-expect-error -- 3.15 the same for a group and its longhand
+Look.merge(Look.make({ paddingInline: 0 }), Look.make({ paddingInlineStart: "1rem" }));
+
+// A key replaced is replaced by name, with every branch.
+const loud = Look.replace(control.disabled, Look.make({ opacity: 1 }));
+
+holds<Equal<Look.FieldsOf<typeof loud>, { readonly pointerEvents: "none"; readonly opacity: 1 }>>();
+
+// A group replaces its longhands.
+const padded = Look.replace(
+  Look.make({ paddingInlineStart: "1rem", paddingInlineEnd: "1rem", color: "#000" }),
+  Look.make({ paddingInline: 0 }),
+);
+
+holds<Equal<Look.FieldsOf<typeof padded>, { readonly color: "#000"; readonly paddingInline: 0 }>>();
+
+// @ts-expect-error -- 3.16 an override of a key the look does not set: that is a merge
+Look.replace(control.disabled, Look.make({ cursor: "default" }));
+
+// --- 4. Contracts -------------------------------------------------------------------------------
+
+// @ts-expect-error -- 4.1 a token group is a value, not its name
+Part.make(Part.noFacts, { tokens: ["--pallete"] });
+
+// @ts-expect-error -- 4.2 a property that is none
+Part.make(Part.noFacts, { deny: ["boxShadw"] });
+
+// @ts-expect-error -- 4.3 a contract cannot allow what the part writes inline
+Part.make(Facts.backdrop, { allow: ["userSelect"] });
+
+// @ts-expect-error -- 4.4 `deny` or `allow`, not both
+Part.make(Part.noFacts, { deny: ["boxShadow"], allow: ["color"] });
+
+// A contract made with `allow` has a grant of its own, which an error prints by its keys.
+const painted = Part.make(Part.noFacts, { allow: ["color", "paddingInline"], tokens: [tone] });
+
+holds<
+  Equal<
+    typeof painted,
+    Part.Part<
+      never,
+      never,
+      Part.Only<"color" | "paddingInlineStart" | "paddingInlineEnd" | "--tone">
+    >
+  >
+>();
+
+Part.override(painted, Look.make({ color: "#000", paddingInlineStart: 0 }));
+
+// @ts-expect-error -- 4.4b a key an `allow` list does not name
+Part.override(painted, Look.make({ opacity: 0 }));
+
+// An override is held to its contract where it is written.
+const themed = Part.override(ringed, Token.theme(tone, { base: palette.accent }));
+
+// @ts-expect-error -- 4.5 an override that sets a key the contract denies
+Part.override(ringed, Look.make({ boxShadow: shadow.ring }));
+
+// @ts-expect-error -- 4.6 the same through a pseudo-element the contract does not list
+Part.override(ringed, Look.make({ "::before": { boxShadow: shadow.ring } }));
+
+// @ts-expect-error -- 4.7 an override that sets a token group the contract does not list
+Part.override(ringed, Token.theme(layers, { edge: shadow.none }));
+
+// @ts-expect-error -- 4.8 an override that reads a state the part does not have
+Part.override(ringed, popup.positioner);
+
+// @ts-expect-error -- 4.9 an override is made from a look, not from fields or a class
+Part.override(ringed, "card");
+
+// --- 5. Recipes ---------------------------------------------------------------------------------
+
+// The props are derived, never written.
+holds<
+  Equal<
+    Recipe.Props<typeof button>,
+    {
+      readonly variant?: "solid" | "outline" | "soft" | "ghost" | undefined;
+      readonly tone?: "neutral" | "accent" | "danger" | undefined;
+      readonly size?: "sm" | "md" | "lg" | undefined;
+      readonly icon?: "start" | "end" | "both" | "only" | undefined;
+      readonly active?: boolean | undefined;
+      readonly disabled?: boolean | undefined;
+    }
+  >
+>();
+
+// What a component takes: the props less its own, and `style`.
+holds<
+  Equal<
+    Recipe.Options<typeof switchRoot, "checked" | "disabled">,
+    {
+      readonly size?: "sm" | "md" | undefined;
+      readonly tone?: "neutral" | "accent" | "danger" | undefined;
+      readonly style?: Recipe.Override<typeof switchRoot>;
+    }
+  >
+>();
+
+// A variant with no default, not optional and no flag is required.
+holds<Equal<Recipe.Props<typeof root>, { readonly orientation: "horizontal" | "vertical" }>>();
+
+holds<Equal<NonNullable<TabsShared["variant"]>, "segment" | "line">>();
+
+// @ts-expect-error -- 5.1 a variant that is not declared: there is no table to draw it from
+const pill: TabsShared = { variant: "pill" };
+
+// What a recipe draws for some props is a type: each key from the rule that names the most
+// variants, as it was written. A token is its group and name.
+type Solid = Recipe.Drawn<typeof button, { variant: "solid" }>;
+
+type SolidHeld = Recipe.Drawn<typeof button, { variant: "solid"; active: true }>;
+
+type Rest = Recipe.Drawn<typeof button, {}>;
+
+holds<Equal<Solid["color"], Token.Var<"color", "tone", "on">>>();
+
+holds<
+  Equal<
+    Solid["backgroundColor"],
+    {
+      readonly rest: Token.Var<"color", "tone", "base">;
+      readonly ":hover&@hover": Css.Value<"color">;
+    }
+  >
+>();
+
+// Held: the compound names `active` and `variant`, so its fill replaces the variant's.
+holds<Equal<SolidHeld["backgroundColor"], Css.Value<"color">>>();
+
+// At rest the default variant is drawn: its outline replaces the base's.
+holds<
+  Equal<
+    Rest["outlineOffset"],
+    {
+      readonly rest: "2px";
+      readonly "@forced-colors": { readonly rest: "-1px"; readonly ":focus-visible": "2px" };
+    }
+  >
+>();
+
+holds<Equal<Rest["display"], "inline-flex">>();
+
+// A pseudo-element's fields are beside the element's.
+holds<Equal<Rest["::before.position"], "absolute">>();
+
+// A variant left out and optional draws nothing: no size, so no token of `box` is assigned.
+holds<Equal<Extract<keyof Rest, `--box.${string}`>, never>>();
+
+holds<
+  Equal<
+    Extract<keyof Recipe.Drawn<typeof button, { size: "sm" }>, `--box.${string}`>,
+    "--box.height" | "--box.font" | "--box.line" | "--box.corner"
+  >
+>();
+
+holds<
+  Equal<
+    Recipe.Drawn<typeof button, { size: "sm" }>["--box.height"],
+    Token.Assigned<"box", "1.75rem">
+  >
+>();
+
+// A tab: the compound that names three variants beats the one that names two.
+type LineTab = Recipe.Drawn<typeof tab, { variant: "line"; orientation: "vertical"; active: true }>;
+
+holds<Equal<LineTab["::after.blockSize"], "auto">>();
+
+holds<Equal<LineTab["justifyContent"], "flex-start">>();
+
+type SegmentTab = Recipe.Drawn<typeof tab, { orientation: "horizontal"; active: true }>;
+
+holds<Equal<SegmentTab["outlineOffset"], "-2px">>();
+
+holds<Equal<Extract<keyof SegmentTab, `::after.${string}`>, never>>();
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: {
+    // @ts-expect-error -- 5.2 two variants set one key: neither names more than the other
+    away: Recipe.flag(Look.make({ opacity: 0, transitionDuration: "100ms" })),
+    // @ts-expect-error -- 5.2 and the other is told the same
+    instant: Recipe.flag(Look.make({ transitionDuration: "0s" })),
+  },
+});
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: {
+    // @ts-expect-error -- 5.3 the same for a group and one of its longhands
+    icon: { start: Look.make({ paddingInlineStart: "1rem" }) },
+    // @ts-expect-error -- 5.3 and the other is told the same
+    dense: Recipe.flag(Look.make({ paddingInline: "0.5rem" })),
+  },
+});
+
+// @ts-expect-error -- 5.4 a default that names no case
+Recipe.withDefault(tones, "loud");
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: {
+    // @ts-expect-error -- 5.5 a variant with no case
+    tone: {},
+  },
+});
+
+const widened: Record<string, Look.Any> = tones;
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: {
+    // @ts-expect-error -- 5.6 cases widened to string: the prop would be `string`
+    tone: widened,
+  },
+});
+
+const names: Array<string> = ["a", "b"];
+
+// @ts-expect-error -- 5.7 names that are no literals
+Recipe.literals(names);
+
+// One variant of several elements is declared once, and each element draws it with its own looks.
+const shared = Recipe.withDefault(Recipe.literals(["segment", "line"]), "segment");
+
+const drawnAs = Recipe.like(shared, { segment: Look.empty, line: Look.make({ gap: 0 }) });
+
+holds<
+  Equal<
+    Recipe.Props<
+      Recipe.Recipe<
+        unknown,
+        { base: {}; variants: { v: typeof drawnAs }; compound: {}; dynamic: {} }
+      >
+    >,
+    { readonly v?: "segment" | "line" | undefined }
+  >
+>();
+
+// @ts-expect-error -- 5.8 a case of the shared variant left out
+Recipe.like(shared, { segment: Look.empty });
+
+// @ts-expect-error -- 5.9 a case the shared variant does not have
+Recipe.like(shared, { segment: Look.empty, line: Look.empty, pill: Look.empty });
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { tone: Recipe.withDefault(tones, "neutral"), active: Recipe.flag() },
+  compound: {
+    a: {
+      when: {
+        // @ts-expect-error -- 5.10 a compound that selects a case that is none
+        tone: "loud",
+      },
+      look: Look.empty,
+    },
+    b: {
+      when: {
+        active: true,
+        // @ts-expect-error -- 5.11 a compound that selects a variant that is none
+        tine: "neutral",
+      },
+      look: Look.empty,
+    },
+    c: {
+      when: { active: true },
+      by: "tone",
+      // @ts-expect-error -- 5.12 a table that leaves a case out
+      looks: { neutral: Look.empty, accent: Look.empty },
+    },
+    d: {
+      when: { active: true },
+      by: "tone",
+      looks: {
+        neutral: Look.empty,
+        accent: Look.empty,
+        danger: Look.empty,
+        // @ts-expect-error -- 5.13 a table with a case that is none
+        loud: Look.empty,
+      },
+    },
+    e: {
+      // @ts-expect-error -- 5.14 a table by a flag
+      by: "active",
+      looks: {},
+    },
+    f: {
+      // @ts-expect-error -- 5.15 a table by a variant that is none
+      by: "tine",
+      looks: {},
+    },
+    g: {
+      // @ts-expect-error -- 5.16 a compound that names no variant
+      when: {},
+      look: Look.empty,
+    },
+  },
+});
+
+// No two rules tie. Each of these compiles today, in an order that decides.
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { on: Recipe.flag(Look.make({ color: "#fff" })) },
+  compound: {
+    // @ts-expect-error -- 5.17 a compound on a flag alone that sets a key the flag sets
+    again: { when: { on: true }, look: Look.make({ color: "#000" }) },
+  },
+});
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { fill: fills, active: Recipe.flag() },
+  compound: {
+    // @ts-expect-error -- 5.18 a compound that sets a variant's key and does not name the variant
+    held: { when: { active: true }, look: Look.make({ backgroundColor: "#000" }) },
+  },
+});
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { a: Recipe.flag(), b: Recipe.flag() },
+  compound: {
+    // @ts-expect-error -- 5.19 two compounds with one `when` that set one key
+    one: { when: { a: true }, look: Look.make({ color: "#fff" }) },
+    // @ts-expect-error -- 5.19 and the other is told the same
+    two: { when: { a: true }, look: Look.make({ color: "#000" }) },
+  },
+});
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { a: Recipe.flag(), b: Recipe.flag() },
+  compound: {
+    // @ts-expect-error -- 5.20 two compounds that can both apply, and neither names more
+    one: { when: { a: true }, look: Look.make({ color: "#fff" }) },
+    // @ts-expect-error -- 5.20 and the other is told the same
+    two: { when: { b: true }, look: Look.make({ color: "#000" }) },
+  },
+});
+
+// The same two with the compound for both: it names more than either.
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { a: Recipe.flag(), b: Recipe.flag() },
+  compound: {
+    one: { when: { a: true, b: false }, look: Look.make({ color: "#fff" }) },
+    two: { when: { a: false, b: true }, look: Look.make({ color: "#000" }) },
+    both: { when: { a: true, b: true }, look: Look.make({ color: "#888" }) },
+  },
+});
+
+const arrowBlock = Part.make(Facts.arrow.block, { deny: ["display"] });
+
+Recipe.make(arrowBlock, {
+  // @ts-expect-error -- 5.21 a look that sets what effect/ui/kit writes inline on the part
+  base: Look.make({ insetInlineStart: "1rem" }),
+});
+
+Recipe.make(arrowBlock, {
+  base: Look.empty,
+  variants: {
+    side: {
+      top: Look.empty,
+      // @ts-expect-error -- 5.21 the same, in a case
+      left: Look.make({ insetInlineEnd: "1rem" }),
+    },
+  },
+});
+
+Recipe.make(free, {
+  // @ts-expect-error -- 5.22 a look that reads a state the part does not have
+  base: popup.positioner,
+});
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { away: Recipe.flag() },
+  compound: {
+    a: {
+      when: { away: true },
+      // @ts-expect-error -- 5.22 a look that reads a custom property the part does not write
+      look: motion.origin,
+    },
+  },
+});
+
+const progress = Token.dynamic("progress", { unit: "%", initial: 0 });
+
+const meter = Recipe.make(free, {
+  base: Look.make({ inlineSize: progress }),
+  variants: { tone: tones },
+  dynamic: { percent: progress },
+});
+
+holds<
+  Equal<
+    Recipe.Props<typeof meter>,
+    { readonly tone: "neutral" | "accent" | "danger"; readonly percent: number }
+  >
+>();
+
+Recipe.make(free, {
+  base: Look.empty,
+  variants: { tone: tones },
+  dynamic: {
+    // @ts-expect-error -- 5.23 a dynamic prop under a variant's name
+    tone: progress,
+  },
+});
+
+// --- 6. On an element ---------------------------------------------------------------------------
+
+const card = Look.make({ display: "grid" });
+
+export const view = <Msg>(h: Html.H<Msg>, style: Recipe.Override<typeof button>) => {
+  // A plain element, both forms.
+  const plain = h.div.pipe(Style.on(card));
+  const first = Style.on(h.div, card, {});
+
+  // A recipe, a caller's override, a part of effect/ui/kit: no annotation on the lambda, in
+  // either form.
+  const drawn = Style.on(h.button, button, {
+    props: {
+      variant: "solid",
+      active: true,
+      tone: undefined,
+      size: undefined,
+      icon: undefined,
+      disabled: undefined,
+    },
+    override: style,
+    part: (element) => UiButton.Button(h, { element }),
+  });
+
+  const drawnFirst = Style.on(h.button, button, {
+    props: {
+      variant: "solid",
+      active: undefined,
+      tone: undefined,
+      size: undefined,
+      icon: undefined,
+      disabled: undefined,
+    },
+    part: (element) => UiButton.Button(h, { element }),
+  });
+
+  // A dynamic value is a prop.
+  const bar = h.div.pipe(Style.on(meter, { props: { tone: "accent", percent: 40 } }));
+
+  // A caller's override: one made for a contract that allows as much, or nothing.
+  const over = Button(h, { style: themed });
+  const none = Button(h, { style: undefined });
+
+  // Every prop is named in each call below, so each is refused for the reason it says.
+  const others = {
+    tone: undefined,
+    size: undefined,
+    icon: undefined,
+    active: undefined,
+    disabled: undefined,
+  };
+
+  // @ts-expect-error -- 6.1 a case that is none
+  h.button.pipe(Style.on(button, { props: { ...others, variant: "loud" } }));
+
+  // @ts-expect-error -- 6.2 a prop that is none
+  h.button.pipe(Style.on(button, { props: { ...others, variant: undefined, varient: "solid" } }));
+
+  const loose = { ...others, variant: "solid", bogus: 1 } as const;
+
+  // @ts-expect-error -- 6.3 a prop that is none, in a variable: TypeScript's own check is off there
+  h.button.pipe(Style.on(button, { props: loose }));
+
+  // @ts-expect-error -- 6.4 a prop left out
+  h.div.pipe(Style.on(root, { props: {} }));
+
+  // @ts-expect-error -- 6.5 a recipe with props and no options
+  h.div.pipe(Style.on(root));
+
+  // @ts-expect-error -- 6.5b a prop with a default, left out: it is named, `undefined` for the default
+  h.button.pipe(Style.on(button, { props: { variant: "solid" } }));
+
+  // @ts-expect-error -- 6.5c the element first with no options: that form takes three arguments
+  Style.on(h.div, card);
+
+  // @ts-expect-error -- 6.5d what is drawn on is an element
+  Style.on({}, card, {});
+
+  // @ts-expect-error -- 6.6 a dynamic prop that is no number
+  h.div.pipe(Style.on(meter, { props: { tone: "accent", percent: "40%" } }));
+
+  // @ts-expect-error -- 6.7 a look is no override: it was held to no contract
+  Button(h, { style: Look.make({ color: "#000" }) });
+
+  // @ts-expect-error -- 6.8 an override made for a contract that allows more than this one
+  Button(h, { style: Part.override(free, Look.make({ boxShadow: shadow.ring })) });
+
+  // @ts-expect-error -- 6.9 an override is one value, not a list with holes
+  Button(h, { style: [themed, false] });
+
+  // @ts-expect-error -- 6.10 a look that reads a part's state, on an element no part owns
+  h.div.pipe(Style.on(popup.positioner));
+
+  // @ts-expect-error -- 6.11 a class string is no look
+  h.div.pipe(Style.on("card"));
+
+  // @ts-expect-error -- 6.12 a sealed element takes no class
+  plain.class("x");
+
+  // @ts-expect-error -- 6.13 a sealed element is drawn once
+  plain.pipe(Style.on(card));
+
+  // @ts-expect-error -- 6.14 `part` gets the element the recipe is drawn on
+  Style.on(h.div, button, { part: (element) => UiButton.Button(h, { element }) });
+
+  // @ts-expect-error -- 6.15 the popover's panel takes `away` and `instant`, and no other prop
+  h.div.pipe(Style.on(popoverPanel, { props: { away: true, instant: undefined, open: true } }));
+
+  return [plain, first, drawn, drawnFirst, bar, over, none, pill, rtl, sizes];
+};
+
+export const head = [
+  Style.htmlClass(card),
+  Style.bodyClass(switchRoot, {
+    checked: true,
+    disabled: undefined,
+    size: undefined,
+    tone: undefined,
+  }),
+];
+
+// @ts-expect-error -- 6.17 the head names every prop too
+Style.bodyClass(switchRoot, {});
+
+// @ts-expect-error -- 6.16 a recipe with a dynamic property, for the head: it has no inline style
+Style.bodyClass(meter, { tone: "neutral", percent: 0 });

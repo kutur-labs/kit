@@ -16,7 +16,15 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
-import { createRunnableDevEnvironment, createServer, isRunnableDevEnvironment } from "vite";
+import {
+  createRunnableDevEnvironment,
+  createServer,
+  isRunnableDevEnvironment,
+  loadConfigFromFile,
+  mergeConfig,
+  type Plugin,
+  type PluginOption,
+} from "vite";
 
 import { Evaluator, placeOf, thrown, type Library, type Place } from "./compiler.ts";
 import { isHolder } from "./serialize.ts";
@@ -48,85 +56,124 @@ const authored = (libraries: ReadonlyArray<Library>, id: string): string => {
   return id;
 };
 
+// Every plugin of a config, out of its lists and promises.
+const flat = async (option: PluginOption): Promise<ReadonlyArray<Plugin>> => {
+  const settled = await option;
+
+  if (Array.isArray(settled)) return (await Promise.all(settled.map(flat))).flat();
+
+  return Predicate.isObject(settled) ? [settled] : [];
+};
+
+// The app's config file, loaded as the app's own command loads it. The runner's server is a
+// dev server whatever the app runs, so a config left for it to load would be asked with
+// `command: "serve"`: `defineConfig(({ command }) => …)` would give a style module the dev
+// server's `define` in a build, and a plugin with `apply: "build"` would not run for one. The
+// plugins the command keeps are given as plugins of the server's own command. A plugin is copied
+// by its own properties: one whose hooks are methods of a class is not carried.
+const loaded = async (config: ResolvedConfig): Promise<InlineConfig> => {
+  // With no config file to load again, what a style module can read of the app's config.
+  if (config.configFile === undefined) {
+    return { define: config.define ?? {}, resolve: { alias: config.resolve.alias } };
+  }
+
+  const env = {
+    command: config.command,
+    mode: config.mode,
+    isSsrBuild: false,
+    isPreview: false,
+  } as const;
+
+  const file = await loadConfigFromFile(env, config.configFile, config.root, "error");
+
+  if (file === null) return {};
+
+  const { plugins, ...rest } = file.config;
+
+  const kept = (await flat(plugins)).filter(({ apply }) =>
+    Predicate.isFunction(apply)
+      ? apply({ ...rest, mode: config.mode }, env)
+      : apply === undefined || apply === config.command,
+  );
+
+  return {
+    ...rest,
+    // The server runs `serve`: said of each plugin kept, it keeps them all.
+    plugins: kept.map((plugin): Plugin => ({ ...plugin, apply: "serve" })),
+  };
+};
+
 const started = (
   config: ResolvedConfig,
   libraries: ReadonlyArray<Library>,
   guard: (file: string) => Refusal | undefined,
-) => {
-  const carried: InlineConfig = {};
+) =>
+  Effect.acquireRelease(
+    Effect.promise(async () =>
+      createServer(
+        mergeConfig(await loaded(config), {
+          configFile: false,
+          root: config.root,
+          mode: config.mode,
+          envDir: config.envDir,
+          logLevel: "error",
+          clearScreen: false,
+          appType: "custom",
+          server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+          optimizeDeps: { noDiscovery: true, include: [] },
+          // A library's modules are walked and run like the app's own.
+          ssr: { noExternal: libraries.map((library) => library.name) },
+          plugins: [
+            {
+              name: innerName,
+              // A package an app's module names is loaded by Node as it was published, past
+              // every hook but this one. One `strict-css build` compiled, in a package the build
+              // was not told of, has no token and no helper to give: it is refused by name here,
+              // before a style module fails on what the package no longer exports.
+              async transform(code, id) {
+                if (id.includes("/node_modules/") || id.includes("\0")) return undefined;
 
-  // With no config file to load again, what a style module can read of the app's config.
-  if (config.configFile === undefined) {
-    carried.define = config.define ?? {};
-    carried.resolve = { alias: config.resolve.alias };
-  }
+                const named = code.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"'./\0][^"']*)["']/g);
 
-  return Effect.acquireRelease(
-    Effect.promise(() =>
-      createServer({
-        ...carried,
-        configFile: config.configFile ?? false,
-        root: config.root,
-        mode: config.mode,
-        envDir: config.envDir,
-        logLevel: "error",
-        clearScreen: false,
-        appType: "custom",
-        server: { middlewareMode: true, hmr: false, ws: false, watch: null },
-        optimizeDeps: { noDiscovery: true, include: [] },
-        // A library's modules are walked and run like the app's own.
-        ssr: { noExternal: libraries.map((library) => library.name) },
-        plugins: [
-          {
-            name: innerName,
-            // A package an app's module names is loaded by Node as it was published, past
-            // every hook but this one. One `strict-css build` compiled, in a package the build
-            // was not told of, has no token and no helper to give: it is refused by name here,
-            // before a style module fails on what the package no longer exports.
-            async transform(code, id) {
-              if (id.includes("/node_modules/") || id.includes("\0")) return undefined;
+                for (const [, source = ""] of named) {
+                  if (source.startsWith("node:")) continue;
 
-              const named = code.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"'./\0][^"']*)["']/g);
+                  const target = await this.resolve(source, id, { skipSelf: true });
+                  const file = target?.id.replace(/[?#].*$/, "");
+                  const refusal = file === undefined ? undefined : guard(file);
 
-              for (const [, source = ""] of named) {
-                if (source.startsWith("node:")) continue;
+                  if (refusal !== undefined) throw refusal;
+                }
 
-                const target = await this.resolve(source, id, { skipSelf: true });
-                const file = target?.id.replace(/[?#].*$/, "");
-                const refusal = file === undefined ? undefined : guard(file);
+                return undefined;
+              },
+              // A module `strict-css build` compiled is text: the one it was made from runs here,
+              // under the compiled one's address, so every import of it finds the same module.
+              load: async (id) => {
+                const file = id.replace(/[?#].*$/, "");
+                const source = authored(libraries, file);
 
-                if (refusal !== undefined) throw refusal;
-              }
-
-              return undefined;
+                return source === file ? undefined : readFile(source, "utf8");
+              },
             },
-            // A module `strict-css build` compiled is text: the one it was made from runs here,
-            // under the compiled one's address, so every import of it finds the same module.
-            load: async (id) => {
-              const file = id.replace(/[?#].*$/, "");
-              const source = authored(libraries, file);
-
-              return source === file ? undefined : readFile(source, "utf8");
-            },
-          },
-        ],
-        // A stack is left as the running code's, in every host, and mapped once, below.
-        environments: {
-          ssr: {
-            dev: {
-              createEnvironment: (name, resolved) =>
-                createRunnableDevEnvironment(name, resolved, {
-                  hot: false,
-                  runnerOptions: { sourcemapInterceptor: false, hmr: false },
-                }),
+          ],
+          // A stack is left as the running code's, in every host, and mapped once, below.
+          environments: {
+            ssr: {
+              dev: {
+                createEnvironment: (name, resolved) =>
+                  createRunnableDevEnvironment(name, resolved, {
+                    hot: false,
+                    runnerOptions: { sourcemapInterceptor: false, hmr: false },
+                  }),
+              },
             },
           },
-        },
-      }),
+        } satisfies InlineConfig),
+      ),
     ),
     (server) => Effect.promise(() => server.close()),
   );
-};
 
 // What running a module threw, until its place is read.
 class Raised extends Data.TaggedError("Raised")<{ readonly cause: unknown }> {}

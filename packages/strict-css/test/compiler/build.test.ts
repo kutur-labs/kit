@@ -6,12 +6,13 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
+import { Predicate } from "effect";
 import { build, createBuilder } from "vite";
 
 import * as Sheet from "../../src/Sheet.ts";
 import { strictCss } from "../../src/Vite.ts";
 import { fresh } from "../fresh.ts";
-import { elements } from "../html.ts";
+import { elements, withAttribute } from "../html.ts";
 import {
   appRoot,
   both,
@@ -58,22 +59,47 @@ describe("an app built as one", () => {
   it("renders on the server only classes its stylesheet has a rule for", async () => {
     const [, css] = sheet(app().client);
     const html = await (await served(app().server)).render();
-    const classes = elements(html).flatMap((element) => element.classes);
+    const all = elements(html);
+    const classes = all.flatMap((element) => element.classes);
 
     expect(classes).toContain("a0");
     // A mark is a class with no rule of its own: it is in a selector of the cell's.
     expect(classes.filter((name) => !ruled(css).has(name))).toEqual([]);
-    expect(html).toContain('style="--c:40%"');
-    expect(css).toContain("@property --c{");
+    // The recipe's row for `lg` and `quiet`, with the caller's override after it.
+    expect(
+      all.find((element) => element.attributes.get("data-probe") === "large")?.classes.slice(-2),
+    ).toEqual(["OA0", "Ob0"]);
   });
 
-  it("puts in the bundle the looks as text and nothing of the authoring modules", () => {
+  it("writes a dynamic prop's number under the short name the stylesheet registers", async () => {
+    const [, css] = sheet(app().client);
+    const html = await (await served(app().server)).render();
+    const bar = elements(html).find((element) => element.attributes.get("data-probe") === "bar");
+    const written = /^(--[a-z]+):40%$/.exec(bar?.attributes.get("style") ?? "")?.[1] ?? "none";
+
+    expect(css).toContain(`@property ${written}{syntax:"<percentage>"`);
+    expect(css).toContain(`{inline-size:var(${written})}`);
+  });
+
+  it("puts in the bundle the recipes as tables and nothing of the authoring modules", () => {
     const [, script] = named(app().client, /^assets\/index-.*\.js$/);
 
-    expect(script).toMatch(/var card = "[a-z]\d( [a-z]+[\d!]\w*)+";/);
-    expect(script).toContain("StyleViolation");
+    expect(script).toMatch(/var card = \["[a-z]\d( [a-z]+\d\w*)+"\];/);
+    // The contract of the toggle, for the two keys an override of this build sets.
+    expect(script).toContain(String.raw`/^(?:O(?:A|b)\d[\da-z]*(?: (?!$)|$))+$/`);
+    expect(script).toContain("/^data-(?:on)$/i");
+    expect(script).toContain("StyleError");
     // The registry, the stylesheet's writer and the value checks are authoring code.
     expect(script).not.toMatch(/strict-css\/registry|@layer|is not taken/);
+    // A look that reads a fact, a contract and a token are in no compiled module.
+    expect(script).not.toMatch(/\b(?:stepped|toggle|quiet)\b =/);
+  });
+
+  it("writes no rule for a look that no export holds", () => {
+    const [, css] = sheet(app().client);
+
+    expect(css).not.toContain("#abcdef");
+    expect(css).toContain("{padding-inline:32px}");
   });
 
   it("writes the names beside Vite's manifest, and a server build run apart takes them", async () => {
@@ -128,6 +154,51 @@ describe("an app built from its config file", () => {
     expect(href).toMatch(/^\/assets\/strict-\w+\.css$/);
     expect(html).toContain(`<link rel="stylesheet" href="${href}">`);
   }, 60_000);
+
+  // The runner's server is a dev server. Left to load the config itself it would ask it with
+  // `command: "serve"`, and a style module would be built with the dev server's values.
+  it("gives a style module the values and the plugins of the command that builds", async () => {
+    const source = await readFile(`${appRoot}/page.css.ts`, "utf8");
+
+    const root = await copied("command", {
+      "page.css.ts": [
+        'import lead from "virtual:lead";',
+        "declare const __PAD__: string;",
+        source
+          .replace('paddingInlineStart: "16px"', "paddingInlineStart: __PAD__ as never")
+          .replace('paddingInlineStart: "4px"', "paddingInlineStart: lead as never"),
+      ].join("\n"),
+      "lead.d.ts": 'declare module "virtual:lead" { const lead: string; export default lead; }\n',
+      "vite.config.ts": [
+        'import { strictCss } from "@kutur-kit/strict-css/vite";',
+        'import { defineConfig } from "vite";',
+        "",
+        "const lead = (value: string, apply: 'build' | 'serve') => ({",
+        "  name: `lead-${apply}`,",
+        "  apply,",
+        '  resolveId: (id: string) => (id === "virtual:lead" ? "\\0lead" : undefined),',
+        '  load: (id: string) => (id === "\\0lead" ? `export default "${value}";` : undefined),',
+        "});",
+        "",
+        "export default defineConfig(({ command }) => ({",
+        '  define: { __PAD__: JSON.stringify(command === "build" ? "24px" : "1px") },',
+        '  plugins: [strictCss(), lead("7px", "build"), lead("9px", "serve")],',
+        "  build: { minify: false },",
+        "}));",
+        "",
+      ].join("\n"),
+    });
+
+    await build({ root, configFile: `${root}/vite.config.ts`, logLevel: "silent" });
+
+    const assets = await readdir(`${root}/dist/assets`);
+    const name = assets.find((file) => /^strict-\w+\.css$/.test(file)) ?? "";
+    const css = await readFile(`${root}/dist/assets/${name}`, "utf8");
+
+    expect(css).toContain("{padding-inline-start:24px}");
+    expect(css).toContain("{padding-inline-start:7px}");
+    expect(css).not.toMatch(/padding-inline-start:(?:1|9)px/);
+  }, 60_000);
 });
 
 describe("a stylesheet of another build", () => {
@@ -136,7 +207,8 @@ describe("a stylesheet of another build", () => {
     const before = sheet(await page(root));
     const source = await readFile(`${root}/page.css.ts`, "utf8");
 
-    // One value changes: every class keeps its short name, and one means something else.
+    // One value changes: the build has as many classes, with the same short names, and one of
+    // them means something else.
     await writeFile(
       `${root}/page.css.ts`,
       source.replace('paddingInlineStart: "16px"', 'paddingInlineStart: "17px"'),
@@ -145,7 +217,8 @@ describe("a stylesheet of another build", () => {
     const after = await page(root);
     const [name, css] = sheet(after);
 
-    expect(css.replace("17px", "16px")).toBe(before[1]);
+    expect([...ruled(css)].sort()).toEqual([...ruled(before[1])].sort());
+    expect(css).toContain("{padding-inline-start:17px}");
     expect(name).not.toBe(before[0]);
     expect(after.get("index.html")).toContain(`href="/${name}"`);
     expect(after.get("index.html")).not.toContain(before[0]);
@@ -177,34 +250,120 @@ describe("a server build run apart from its client build", () => {
       /^SC106 NamesMissing: The class di\w+ has no short name from the build that wrote the stylesheet\./,
     );
   }, 60_000);
+
+  // A token keeps its name when its default changes, so the names alone would take a server
+  // build whose pages link a stylesheet with the old default.
+  it.each([
+    {
+      what: "a token",
+      was: 'gap: "8px"',
+      now: 'gap: "80px"',
+      says: "SC106 NamesMissing: The token space.gap has another default in this build than in the build that wrote the stylesheet, which a page of this build would be drawn with. Build the client again and pass names.from its .vite/strict-css.json, or build both with vite build --app.",
+    },
+    {
+      what: "a dynamic property",
+      was: "initial: 0",
+      now: "initial: 50",
+      says: /^SC106 NamesMissing: The dynamic property --\w+ has another default in this build than in the build that wrote the stylesheet/,
+    },
+  ])(
+    "is refused when $what has another default than its names file's stylesheet",
+    async (each) => {
+      const { client } = await both(await copied("defaults"));
+      const tokens = await readFile(`${appRoot}/tokens.css.ts`, "utf8");
+
+      expect(tokens).toContain(each.was);
+
+      const changed = await copied("defaults-changed", {
+        "names.json": named(client, /strict-css\.json$/)[1],
+        "tokens.css.ts": tokens.replace(each.was, each.now),
+      });
+
+      const { message } = await refused(() =>
+        server(changed, { names: { from: `${changed}/names.json` } }),
+      );
+
+      expect(message).toEqual(
+        Predicate.isString(each.says) ? each.says : expect.stringMatching(each.says),
+      );
+
+      // The same names with the same defaults are taken.
+      const same = await copied("defaults-same", {
+        "names.json": named(client, /strict-css\.json$/)[1],
+      });
+
+      const alone = await served(await server(same, { names: { from: `${same}/names.json` } }));
+
+      expect(alone.href).toMatch(/^\/assets\/strict-\w+\.css$/);
+    },
+    60_000,
+  );
+
+  it("names a dynamic property that no look reads, as its client build does", async () => {
+    // The recipe lists the property and its base does not read it: a view still writes it.
+    const files = {
+      "page.css.ts": (await readFile(`${appRoot}/page.css.ts`, "utf8")).replace(
+        "inlineSize: progress, ",
+        "",
+      ),
+    };
+
+    const { client, server: whole } = await both(await copied("unread", files));
+
+    const apart = await copied("unread-apart", {
+      ...files,
+      "names.json": named(client, /strict-css\.json$/)[1],
+    });
+
+    const alone = await served(await server(apart, { names: { from: `${apart}/names.json` } }));
+    const html = await alone.render();
+
+    expect(withAttribute(elements(html), "style").attributes.get("style")).toMatch(
+      /^--[a-z]+:40%$/,
+    );
+    expect(html).toBe(await (await served(whole)).render());
+    expect(sheet(client)[1]).toMatch(/@property --[a-z]+\{syntax:"<percentage>"/);
+  }, 60_000);
 });
 
 describe("a build with hashed names", () => {
-  it("writes the stylesheet the same modules write when they are interpreted", async () => {
+  it("writes the stylesheet the same exports give when the modules run as they are", async () => {
     const output = await page(appRoot, { names: "hash" });
     const [, css] = sheet(output);
 
     fresh();
-    await import("../app/page.css.ts");
 
-    expect(css).toBe(Sheet.css());
+    const made = await import("../site/page.css.ts");
+
+    expect(css).toBe(
+      Sheet.css(
+        made.card,
+        made.switcher,
+        made.brand,
+        made.meter,
+        made.quoted,
+        made.dimmed,
+        made.rowLook,
+        made.cell,
+      ),
+    );
     expect(css).toContain("{padding-inline:32px}");
     expect([...output.keys()].filter((name) => name.endsWith(".json"))).toEqual([]);
   });
 });
 
 describe("a stylesheet's source map", () => {
-  it("is written beside it and points a rule to the look's export", async () => {
+  it("is written beside it and points a rule to the export that holds its class", async () => {
     const output = await page(appRoot, {}, { sourcemap: true });
     const [name, css] = sheet(output);
-    const rule = css.indexOf("{padding-inline-start:16px}");
+    const rule = css.indexOf("{block-size:4px}");
     const at = pointed(output.get(`${name}.map`) ?? "", 0, css.lastIndexOf(".", rule));
     const source = await readFile(`${appRoot}/page.css.ts`, "utf8");
 
     expect(css).toContain(`/*# sourceMappingURL=${name.replace("assets/", "")}.map */`);
     expect(at?.source).toMatch(/page\.css\.ts$/);
     expect(source.split("\n")[at?.line ?? -1]).toBe(
-      'export const indented = Look.make({ paddingInlineStart: "16px" });',
+      'export const meter = Recipe.make(Part.make(Part.noFacts, { allow: ["backgroundColor"] }), {',
     );
   });
 });
@@ -284,7 +443,7 @@ describe("vite build --watch", () => {
 });
 
 describe("two builds in one process", () => {
-  it("both read a token a dependency made, though the dependency ran once", async () => {
+  it("both read a token and draw a look a dependency made, though the dependency ran once", async () => {
     // Node loads the package once: its module does not run again for the second build, whose
     // store is its own.
     const root = await copied("twice", {
@@ -294,15 +453,16 @@ describe("two builds in one process", () => {
         type: "module",
         exports: "./index.js",
       }),
-      "node_modules/shade-tokens/index.js": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const shade = Token.vars("twiceShade", { edge: "#0a0b0c" });\n`,
-      "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { shade } from "shade-tokens";\n\nexport const edged = Look.make({ outlineColor: shade.edge });\n`,
-      "main.ts": `import { edged } from "./edge.css.ts";\n\ndocument.body.className = String(edged);\n`,
+      "node_modules/shade-tokens/index.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const shade = Token.vars("twiceShade", { edge: "#0a0b0c" });\nexport const lifted = Look.make({ zIndex: 7 });\n`,
+      "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { lifted, shade } from "shade-tokens";\n\nexport const edged = Look.merge(lifted, Look.make({ outlineColor: shade.edge }));\nexport { lifted };\n`,
+      "main.ts": `import { edged, lifted } from "./edge.css.ts";\n\ndocument.body.className = String(edged) + String(lifted);\n`,
     });
 
     const first = sheet(await page(root, { names: "hash" }))[1];
     const second = sheet(await page(root, { names: "hash" }))[1];
 
     expect(first).toMatch(/:root\{--x\w{6}:#0a0b0c\}/);
+    expect(first).toContain("{z-index:7}");
     expect(second).toBe(first);
   });
 });
@@ -330,6 +490,6 @@ describe("a stylesheet's source map, from another working directory", () => {
     const maps = (await readdir(assets)).filter((name) => /^strict-\w+\.css\.map$/.test(name));
     const parsed: unknown = JSON.parse(await readFile(path.join(assets, maps[0] ?? ""), "utf8"));
 
-    expect(parsed).toMatchObject({ sources: ["../../page.css.ts", "../../tokens.css.ts"] });
+    expect(parsed).toMatchObject({ sources: ["../../page.css.ts"] });
   });
 });

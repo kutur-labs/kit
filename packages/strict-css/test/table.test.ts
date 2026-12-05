@@ -6,7 +6,7 @@ import { expect, it } from "@effect/vitest";
 
 import { keyTable } from "../src/internal/names.ts";
 import * as Look from "../src/Look.ts";
-import * as Style from "../src/Style.ts";
+import { classOf } from "./untyped.ts";
 
 const pinned = {
   color: "co",
@@ -159,6 +159,7 @@ const pinned = {
   gridRowEnd: "gre",
   fontSmoothing: "fsm",
   animationTimeline: "atl",
+  containerType: "cty",
 };
 
 it("keeps the key of every property it has had", () => {
@@ -169,16 +170,15 @@ it("gives no two properties one key, and every key letters alone", () => {
   const keys = Object.values(keyTable());
 
   expect(new Set(keys).size).toBe(keys.length);
-  // The runtime reads a token's key as its leading letters, so a digit in a key would end it.
+  // A contract reads a class's key as its leading letters, so a digit in a key would end it,
+  // and takes a class that starts with `O` for a caller's override, so no key has a capital.
   expect(keys.filter((key) => !/^[a-z]{2,3}$/.test(key))).toEqual([]);
 });
 
 it("starts a look's class with its property's key, and a digit after it", () => {
-  const [color = "", padding = ""] = Style.root(
+  const [color = "", padding = ""] = classOf(
     Look.make({ color: "#101010", paddingInline: "3px" }),
-  )
-    .tokens.join(" ")
-    .split(" ");
+  ).split(" ");
 
   expect(color).toMatch(new RegExp(`^${pinned.color}\\d[\\da-z]{5}$`));
   expect(padding).toMatch(new RegExp(`^${pinned.paddingInline}\\d[\\da-z]{5}$`));

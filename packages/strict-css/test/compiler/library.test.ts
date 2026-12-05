@@ -2,8 +2,10 @@
 // authored beside it and writes a stylesheet and a manifest. An app's build runs the authored
 // modules in its own pass, so the library's classes are named, checked and written with its own.
 
+import { execFile } from "node:child_process";
 import { cp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, describe, expect, it, layer as shared } from "@effect/vitest";
@@ -14,7 +16,7 @@ import * as TestConsole from "effect/testing/TestConsole";
 import { command, reported } from "../../src/internal/cli.ts";
 import { layer } from "../../src/internal/evaluator-node.ts";
 import * as Style from "../../src/Style.ts";
-import { built, helper } from "../h.ts";
+import { built, h } from "../h.ts";
 import { thrown } from "../thrown.ts";
 import { both, cleared, copied, refused, sheet, type App } from "./app.ts";
 import { consumer, library, tinted } from "./library.ts";
@@ -27,11 +29,28 @@ const cli = (...given: ReadonlyArray<string>) =>
   );
 
 /** What `consumer` exports of the library and of the app, in an app's server bundle. */
-type Held = Readonly<Record<"badge" | "part" | "card" | "indented" | "tinted", string>>;
+interface Held {
+  /** The library's recipe: its base, then its contract. */
+  readonly badge: readonly [string, RegExp, ...ReadonlyArray<unknown>];
+  readonly card: readonly [string];
+  readonly tinted: readonly [string];
+  readonly moved: string;
+  readonly hidden: string;
+}
+
+const isClasses = (value: unknown): value is readonly [string] =>
+  Array.isArray(value) && Predicate.isString(value[0]);
+
+const isRecipe = (value: unknown): value is Held["badge"] =>
+  Array.isArray(value) && Predicate.isString(value[0]) && value[1] instanceof RegExp;
 
 const isHeld = (value: unknown): value is Held =>
   Predicate.isObject(value) &&
-  ["badge", "part", "card", "indented", "tinted"].every((name) => Predicate.isString(value[name]));
+  isRecipe(value["badge"]) &&
+  isClasses(value["card"]) &&
+  isClasses(value["tinted"]) &&
+  Predicate.isString(value["moved"]) &&
+  Predicate.isString(value["hidden"]);
 
 const heldBy = (file: string) =>
   Effect.promise(async () => {
@@ -74,7 +93,7 @@ const fixture = Layer.effect(
 const text = (file: string) => Effect.promise(() => readFile(file, "utf8"));
 
 shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
-  it.effect("leaves in each style module its exports as text, with no import", () =>
+  it.effect("leaves in each style module its exports as literals, with no import", () =>
     Effect.gen(function* () {
       const { dist } = yield* Fixture;
       const badge = yield* text(path.join(dist, "badge.css.js"));
@@ -84,10 +103,13 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
         readFile(path.join(dist, "badge.css.js.map"), "utf8").catch(() => "removed"),
       );
 
+      // The recipe: its base, its contract's expression and its part's state. The contract
+      // itself exists while styles are built: it is `undefined` here, under its name, so the
+      // module that hands it on links.
       expect(badge).toMatch(
-        /^export const badge = "co\d\w{5} di\d\w{5} \?on";\nexport const part = "\^[^"]+";\n$/,
+        /^export const badge = \["co\d\w{5} di\d\w{5}", \/\^\(\?:O\(\?!\(\?:an\|di\)\\d\)\[a-z\]\+\\d\[\\da-z\]\*\(\?: \(\?!\$\)\|\$\)\)\+\$\/, undefined, undefined, undefined, \/\^data-\(\?:on\)\$\/i\];\nexport const part = undefined;\n$/,
       );
-      expect(tokens).toBe("export {};\n");
+      expect(tokens).toBe("export const hue = undefined;\n");
       // The map described the module before it was compiled.
       expect(map).toBe("removed");
     }),
@@ -115,7 +137,7 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
       const { dist } = yield* Fixture;
       const css = yield* text(path.join(dist, "strict.css"));
       const badge = yield* text(path.join(dist, "badge.css.js"));
-      const [, color = "", display = ""] = /"(co\w+) (di\w+) /.exec(badge) ?? [];
+      const [, color = "", display = ""] = /"(co\w+) (di\w+)"/.exec(badge) ?? [];
 
       expect(css).toContain(`.${color}:where([data-on]){color:#000009}`);
       expect(css).toContain(`.${display}{display:inline-flex}`);
@@ -139,9 +161,9 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
       const { app } = yield* Fixture;
       const held = yield* heldBy(app.server);
       const [, css] = sheet(app.client);
-      const [color = "", display = ""] = held.badge.split(" ");
+      const [color = "", display = ""] = held.badge[0].split(" ");
 
-      expect(held.badge).toMatch(/^[a-z]\d [a-z]\d \?[a-z]$/);
+      expect(held.badge[0]).toMatch(/^[a-z]\d [a-z]\d$/);
       // The library's own stylesheet, with its hashed names, is not the app's.
       expect(css).not.toMatch(/\.co\d\w{5}/);
       expect(css).toContain(`.${color}:where([data-on]){color:#000009}`);
@@ -159,18 +181,17 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
     }),
   );
 
-  it.effect("has its part held to the app's names", () =>
+  it.effect("has its contract held to the app's names", () =>
     Effect.gen(function* () {
-      const h = yield* helper;
       const { app } = yield* Fixture;
       const held = yield* heldBy(app.server);
 
-      const drawn = (over: string) => {
+      const drawn = (override: string) => {
         let classes = "";
 
         const refusal = thrown(() => {
-          // SAFETY: a bundle's exports are text. `Style` takes them under their opaque types.
-          const styled = Style.part(held.part as never, [held.badge] as never, over as never);
+          // SAFETY: a bundle's exports are literals. `Style` takes them under their opaque types.
+          const styled = Style.on(held.badge as never, { override } as never);
 
           classes = built(h.div.pipe(styled)).attrs["class"] ?? "";
         });
@@ -178,9 +199,11 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
         return refusal === "nothing" ? classes : refusal;
       };
 
-      // The app's card sets display, which the library's part denies; its indent does not.
-      expect(drawn(held.card)).toBe("StyleViolation Denied");
-      expect(drawn(held.indented)).toBe(`${held.badge.replace(/ \?\w+$/, "")} ${held.indented}`);
+      // The app's override of opacity is one the library's contract leaves a caller; display,
+      // from an override made for another contract, is one it refuses.
+      expect(held.moved).toMatch(/^O[a-z]\d$/);
+      expect(drawn(held.moved)).toBe(`${held.badge[0]} ${held.moved}`);
+      expect(drawn(held.hidden)).toBe(`StyleError Denied {"override":"${held.hidden}"}`);
     }),
   );
 
@@ -190,7 +213,7 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
       const held = yield* heldBy(app.server);
       const [, css] = sheet(app.client);
       const [, token = ""] = /:root\{[^}]*?(--[a-z]+):#456/.exec(css) ?? [];
-      const classes = held.tinted.split(" ");
+      const classes = held.tinted[0].split(" ");
 
       // The token's custom property is one: the badge's color, the theme and the outline read it.
       expect(token).not.toBe("");
@@ -279,7 +302,7 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
       const held = yield* heldBy(path.join(copy, "dist/server/server.js"));
 
       expect(message).toBe("nothing was refused");
-      expect(held.badge).toMatch(/^[a-z]\d [a-z]\d \?[a-z]$/);
+      expect(held.badge[0]).toMatch(/^[a-z]\d [a-z]\d$/);
     }),
   );
 
@@ -319,14 +342,160 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
       const { copy, message } = yield* changed("forged", (directory) =>
         writeFile(
           path.join(directory, "dist/badge.css.js"),
-          'export const badge = "zi1aaaaa";\nexport const part = "^\\\\? ^$";\n',
+          'export const badge = ["zi1aaaaa", /^.*$/];\n',
         ),
       );
 
       const held = yield* heldBy(path.join(copy, "dist/server/server.js"));
 
       expect(message).toBe("nothing was refused");
-      expect(held.badge).toMatch(/^[a-z]\d [a-z]\d \?[a-z]$/);
+      expect(held.badge[0]).toMatch(/^[a-z]\d [a-z]\d$/);
+      // Nor is the contract forged there the app's: the forged one would take every override.
+      expect(held.badge[1].test(held.hidden)).toBe(false);
+    }),
+  );
+});
+
+describe("the strict-css command, run by Node", () => {
+  const bin = fileURLToPath(new URL("../../src/bin.ts", import.meta.url));
+
+  const run = (cwd: string, ...given: ReadonlyArray<string>) =>
+    Effect.promise(
+      () =>
+        new Promise<{ readonly code: number; readonly printed: string }>((done) => {
+          execFile(process.execPath, [bin, ...given], { cwd }, (error, stdout, stderr) => {
+            done({ code: error === null ? 0 : Number(error.code), printed: stdout + stderr });
+          });
+        }),
+    );
+
+  it.effect(
+    "extracts an app's override for the contract of a library that was compiled",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* Effect.promise(() =>
+          copied("cli-library", {
+            ...library("fixture-lib"),
+            "tinted.css.js": tinted("fixture-lib"),
+          }),
+        );
+
+        const built = yield* run(root, "build", "node_modules/fixture-lib/dist");
+        // The compiled library exports its contract as `undefined`: the command gives the app's
+        // style module the library's modules as they were authored.
+        const extracted = yield* run(root, "extract", "tinted.css.js", "--out", "out.css");
+        const css = yield* text(path.join(root, "out.css"));
+
+        expect([built.code, extracted.code]).toEqual([0, 0]);
+        expect(css).toMatch(/@layer so\{\.Odi\w+\{display:none\}\.Oop\w+\{opacity:\.5\}\}$/);
+        expect(css).toMatch(/:root\{--x\w{6}:#456\}/);
+      }),
+    60_000,
+  );
+
+  it.effect("check reports the refusal of every module, and one a module imports once", () =>
+    Effect.gen(function* () {
+      const bad = (key: string) =>
+        `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const bad = Look.make({\n  ${key}: "1.rem",\n});\n`;
+
+      const root = yield* Effect.promise(() =>
+        copied("cli-check-all", {
+          "styles/a.css.js": bad("inlineSize"),
+          "styles/b.css.js": bad("blockSize"),
+          // It imports a refused module: the refusal is that module's, said once.
+          "styles/c.css.js": `export { bad } from "./a.css.js";\n`,
+        }),
+      );
+
+      const { code, printed } = yield* run(root, "check", "styles");
+      const lines = printed.trim().split("\n");
+
+      expect(code).toBe(1);
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toContain(
+        `${path.join(root, "styles/a.css.js")}:3:25 SC001 InvalidValue: inlineSize`,
+      );
+      expect(lines[1]).toContain(
+        `${path.join(root, "styles/b.css.js")}:3:25 SC001 InvalidValue: blockSize`,
+      );
+    }),
+  );
+
+  it.effect("check refuses one name with two contents in two modules, each fine alone", () =>
+    Effect.gen(function* () {
+      const group = (value: string) =>
+        `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const twice = Token.vars("cliTwice", { fg: "${value}" });\n`;
+
+      const root = yield* Effect.promise(() =>
+        copied("cli-check-clash", {
+          "styles/a.css.js": group("#010101"),
+          "styles/b.css.js": group("#020202"),
+        }),
+      );
+
+      const { code, printed } = yield* run(root, "check", "styles");
+
+      expect(code).toBe(1);
+      expect(printed).toContain("SC004 Clash: Two contents are named the token cliTwice.fg");
+    }),
+  );
+
+  it.effect("says of a path that is not there, or holds no style module, that it is so", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(() => copied("cli-paths", { "empty/readme.txt": "" }));
+      const missing = yield* run(root, "check", "nope");
+      const empty = yield* run(root, "check", "empty");
+      const none = yield* run(root, "check");
+
+      expect(missing).toEqual({
+        code: 1,
+        printed: "strict-css: nope is no file and no directory.\n",
+      });
+      expect(empty).toEqual({
+        code: 1,
+        printed:
+          "strict-css: empty holds no style module: a style module is a file named *.css.ts, *.css.mts, *.css.js or *.css.mjs.\n",
+      });
+      // No path at all is a usage error of the command's own.
+      expect(none.code).not.toBe(0);
+      expect(none.printed).not.toContain("nothing refused");
+    }),
+  );
+
+  it.effect("says of a module only a bundler can run that the command runs it as Node does", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(() =>
+        copied("cli-bare", {
+          "env.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const card = Look.make({ opacity: import.meta.env.PROD ? 1 : 0.5 });\n`,
+        }),
+      );
+
+      const { code, printed } = yield* run(root, "check", "env.css.ts");
+
+      expect(code).toBe(1);
+      expect(printed).toContain("SC101 ModuleThrew");
+      expect(printed).toContain(
+        "The strict-css command runs it as Node does, with no bundler: an alias, import.meta.env, an import with no extension and an enum are a Vite build's to take, so such a module is checked by vite build.",
+      );
+    }),
+  );
+
+  it.effect("prints a refusal as one line with its place and ends with 1", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(() =>
+        copied("cli-check", {
+          "bad.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const bad = Look.make({\n  inlineSize: "1.rem",\n});\n`,
+        }),
+      );
+
+      const { code, printed } = yield* run(root, "check", "bad.css.js");
+
+      expect(code).toBe(1);
+      expect(printed.trim()).toMatch(
+        new RegExp(
+          `^${path.join(root, "bad.css.js")}:3:25 SC001 InvalidValue: inlineSize: "1\\.rem" is not taken\\. [^\\n]*$`,
+        ),
+      );
     }),
   );
 });
@@ -352,7 +521,7 @@ describe("strict-css extract and check", () => {
 
       process.exitCode = before;
 
-      expect(css).toMatch(/^@layer sc\{:root\{/);
+      expect(css).toMatch(/^@layer sc,so;@layer sc\{:root\{/);
       expect(css).toContain("{padding-inline:32px}");
       expect(code).toBe(1);
       expect(printed).toEqual([

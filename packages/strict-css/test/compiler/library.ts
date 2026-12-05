@@ -1,6 +1,6 @@
 // A library as it is before `strict-css build`: JavaScript style modules that import the
-// authoring modules, in the `dist` of a package an app has installed. It exports a token group
-// and a helper beside its looks, for an app's style modules to read.
+// authoring modules, in the `dist` of a package an app has installed. It exports a contract, a
+// token group and a helper beside its recipe, for an app's style modules to read.
 import path from "node:path";
 
 const tokens = `import * as Token from "@kutur-kit/strict-css/Token";
@@ -15,18 +15,22 @@ import { hue } from "./tokens.css.js";
 export const faded = (share) => Css.mix(hue.fg, share, "#ffffff");
 `;
 
-const badge = `import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Look from "@kutur-kit/strict-css/Look";
+const badge = `import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { hue } from "./tokens.css.js";
 
-export const badge = Look.make({
-  color: [hue.fg, Cond.state("on")("#000009")],
-  display: "inline-flex",
-});
+const facts = Part.facts({ states: { on: true } });
 
-export const part = Part.deny(Part.facts({ states: { on: true } }), ["display"]);
+export const part = Part.make(facts, { deny: ["display"] });
+
+export const badge = Recipe.make(part, {
+  base: Look.make({
+    color: { rest: hue.fg, [facts.states.on]: "#000009" },
+    display: "inline-flex",
+  }),
+});
 `;
 
 const unused = `import * as Look from "@kutur-kit/strict-css/Look";
@@ -45,13 +49,15 @@ export const library = (name: string) => {
       type: "module",
       exports: {
         ".": "./dist/index.js",
+        // A contract is handed on by a style module alone: an app's style module imports it here.
+        "./parts": "./dist/badge.css.js",
         "./tokens": "./dist/tokens.css.js",
         "./helpers": "./dist/helpers.js",
         "./package.json": "./package.json",
       },
     }),
     [path.join(root, "dist/helpers.js")]: helpers,
-    [path.join(root, "dist/index.js")]: `export { badge, part } from "./badge.css.js";\n`,
+    [path.join(root, "dist/index.js")]: `export { badge } from "./badge.css.js";\n`,
     [path.join(root, "dist/tokens.css.js")]: tokens,
     [path.join(root, "dist/badge.css.js")]: badge,
     [path.join(root, "dist/badge.css.js.map")]: "{}",
@@ -60,28 +66,37 @@ export const library = (name: string) => {
 };
 
 /**
- * An app's server entry that hands a test the library's exports, two looks of its own and one
- * its style module made of the library's token and helper.
+ * An app's server entry that hands a test the library's recipe, a look of its own and what its
+ * style module made of the library's contract, token and helper.
  */
-export const consumer = (
-  name: string,
-): string => `import { badge, part } from ${JSON.stringify(name)};
-import { card, indented } from "./page.css.ts";
-import { tinted } from "./tinted.css.ts";
+export const consumer = (name: string): string => `import { badge } from ${JSON.stringify(name)};
+import { card } from "./page.css.ts";
+import { hidden, moved, tinted } from "./tinted.css.ts";
 
 export { href } from "virtual:strict-css";
 
-export const held = { badge, part, card, indented, tinted };
+export const held = { badge, card, tinted, moved, hidden };
 `;
 
-/** An app's style module that reads the library's token, themes it and calls its helper. */
+/**
+ * An app's style module that reads the library's token, themes it, calls its helper and makes an
+ * override for its contract, which only a build that runs the library's authored modules can.
+ */
 export const tinted = (name: string): string => `import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
 import * as Token from "@kutur-kit/strict-css/Token";
+import { part } from ${JSON.stringify(`${name}/parts`)};
 import { faded } from ${JSON.stringify(`${name}/helpers`)};
 import { hue } from ${JSON.stringify(`${name}/tokens`)};
 
-export const tinted = Look.all(
+export const tinted = Look.merge(
   Token.theme(hue, { fg: "#000001" }),
   Look.make({ outlineColor: hue.fg, backgroundColor: faded(20) }),
 );
+
+/** The library's contract leaves opacity to a caller. */
+export const moved = Part.override(part, Look.make({ opacity: 0.5 }));
+
+/** Made for a contract that allows display, which the library's refuses. */
+export const hidden = Part.override(Part.make(Part.noFacts, {}), Look.make({ display: "none" }));
 `;

@@ -1,0 +1,349 @@
+// What a recipe compiles to: the tables a view reads, and what `Recipe.make` refuses when a
+// style module runs. The types refuse the same programs first (test/types).
+import { describe, expect, it } from "vitest";
+
+import * as Look from "../src/Look.ts";
+import * as Part from "../src/Part.ts";
+import * as Recipe from "../src/Recipe.ts";
+import * as Sheet from "../src/Sheet.ts";
+import * as Style from "../src/Style.ts";
+import * as Token from "../src/Token.ts";
+import { built, h } from "./h.ts";
+import { said, thrown } from "./thrown.ts";
+import { untyped } from "./untyped.ts";
+
+const facts = Part.facts({ states: { open: true }, writes: ["translate"] });
+
+const part = Part.make(facts, { deny: ["boxShadow"] });
+
+// Looks of one key, told apart by the colour: the type keeps the key and forgets which colour.
+const ink = (color: `#${string}`): Look.Look<{ readonly color: "#000" }> =>
+  untyped(Look.make)({ color });
+
+const make = untyped(Recipe.make);
+
+// What a declaration of a class is, read from the stylesheet: the test says what is drawn, not
+// which class draws it.
+const drawn = (element: {
+  readonly attrs: Readonly<Record<string, string>>;
+}): ReadonlyArray<string> => {
+  const sheet = Sheet.css();
+
+  return (element.attrs["class"] ?? "")
+    .split(" ")
+    .filter((name) => name !== "")
+    .flatMap((name) => new RegExp(`\\.${name}(?:,[^{]*)?\\{([^}]*)\\}`).exec(sheet)?.[1] ?? [])
+    .sort();
+};
+
+// Cases with an own property named `__proto__`, which an object literal cannot write.
+const protoCase: unknown = JSON.parse('{ "__proto__": 1 }');
+
+describe("a recipe", () => {
+  const pad = Token.dynamic("recipeTestPad", { unit: "px", initial: 0 });
+
+  const recipe = Recipe.make(part, {
+    base: Look.make({ display: "grid", color: "#000001", gap: "1px" }),
+    variants: {
+      tone: Recipe.withDefault(
+        { plain: Look.empty, loud: Look.make({ color: "#000002" }) },
+        "plain",
+      ),
+      size: Recipe.optional({ sm: Look.make({ gap: "2px" }), lg: Look.make({ gap: "3px" }) }),
+      on: Recipe.flag(Look.make({ opacity: { rest: 1, [facts.states.open]: 0.5 } })),
+    },
+    compound: {
+      loudOn: { when: { tone: "loud", on: true }, look: Look.make({ color: "#000003" }) },
+    },
+    dynamic: { pad },
+  });
+
+  const draw = (props: Recipe.Props<typeof recipe>) =>
+    drawn(
+      built(
+        Style.on(h.div, recipe, {
+          props: { size: undefined, on: undefined, tone: undefined, ...props },
+        }),
+      ),
+    );
+
+  it("draws its base and each variant's default for props left out", () => {
+    expect(draw({ pad: 0 })).toEqual(["color:#000001", "display:grid", "gap:1px"]);
+  });
+
+  it("draws a case in place of the base's key, and a compound in place of both", () => {
+    expect(draw({ pad: 0, tone: "loud", size: "lg" })).toEqual([
+      "color:#000002",
+      "display:grid",
+      "gap:3px",
+    ]);
+    expect(draw({ pad: 0, tone: "loud", on: true })).toEqual([
+      "color:#000003",
+      "display:grid",
+      "gap:1px",
+      "opacity:1",
+    ]);
+    // The compound names tone and on: it does not apply to the other tone.
+    expect(draw({ pad: 0, on: true })).toEqual([
+      "color:#000001",
+      "display:grid",
+      "gap:1px",
+      "opacity:1",
+    ]);
+  });
+
+  it("puts no element under two classes of one property", () => {
+    const names = (
+      built(Style.on(h.div, recipe, { props: { pad: 0, tone: "loud", size: "sm", on: true } }))
+        .attrs["class"] ?? ""
+    ).split(" ");
+
+    const keys = names.map((name) => /^[A-Za-z]+/.exec(name)?.[0]);
+
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("writes a dynamic prop's number to the inline style, with its unit", () => {
+    expect(
+      built(
+        Style.on(h.div, recipe, {
+          props: { pad: 12, tone: undefined, size: undefined, on: undefined },
+        }),
+      ).attrs["style"],
+    ).toMatch(/^--y\w+:12px$/);
+  });
+
+  it("registers a dynamic property no look reads", () => {
+    // Nothing reads `pad`: the recipe lists it, and a view writes it.
+    expect(Sheet.css()).toMatch(
+      /@property --y\w+\{syntax:"<length>";inherits:true;initial-value:0px\}/,
+    );
+  });
+
+  it("gives its contract to a caller that has the recipe alone", () => {
+    expect(Recipe.part(recipe)).toBe(part);
+    expect(thrown(() => untyped(Recipe.part)([""]))).toBe("InvalidValue Recipe.part");
+  });
+});
+
+describe("Recipe.like", () => {
+  it("keeps the default of the variant it is like, with its own looks", () => {
+    const variant = Recipe.withDefault(Recipe.literals(["a", "b"]), "b");
+
+    const recipe = Recipe.make(part, {
+      base: Look.empty,
+      variants: { variant: Recipe.like(variant, { a: ink("#00000a"), b: ink("#00000b") }) },
+    });
+
+    expect(drawn(built(Style.on(h.div, recipe, { props: { variant: undefined } })))).toEqual([
+      "color:#00000b",
+    ]);
+    expect(thrown(() => untyped(Recipe.like)(variant, { a: ink("#00000a") }))).toBe(
+      "InvalidValue Recipe.like",
+    );
+  });
+});
+
+describe("Recipe.make refuses", () => {
+  const a = ink("#0000a1");
+  const b = ink("#0000b1");
+
+  it.each([
+    [
+      "two variants that set one key with no compound for both",
+      { base: Look.empty, variants: { x: Recipe.flag(a), y: Recipe.flag(b) } },
+      "Ambiguous Recipe.make: color",
+    ],
+    [
+      "two compounds that can both apply and name as many variants",
+      {
+        base: Look.empty,
+        variants: { x: Recipe.flag(), y: Recipe.flag(), z: Recipe.flag() },
+        compound: {
+          xy: { when: { x: true, y: true }, look: a },
+          xz: { when: { x: true, z: true }, look: b },
+        },
+      },
+      "Ambiguous Recipe.make: color",
+    ],
+    [
+      "two compounds of the same variants and the same cases",
+      {
+        base: Look.empty,
+        variants: { x: Recipe.flag(), y: Recipe.flag() },
+        compound: {
+          one: { when: { x: true, y: true }, look: a },
+          other: { when: { y: true, x: true }, look: b },
+        },
+      },
+      "Ambiguous Recipe.make: color",
+    ],
+    [
+      "a compound that selects no case of its variant",
+      {
+        base: Look.empty,
+        variants: { x: Recipe.flag() },
+        compound: { c: { when: { x: "loud" }, look: a } },
+      },
+      "InvalidValue Recipe.make: compound.c",
+    ],
+    [
+      "a compound with no when",
+      { base: Look.empty, variants: { x: Recipe.flag() }, compound: { c: { when: {}, look: a } } },
+      "InvalidValue Recipe.make: compound.c",
+    ],
+    [
+      "a compound's looks that leave out a case",
+      {
+        base: Look.empty,
+        variants: { x: Recipe.flag(), v: Recipe.literals(["p", "q"]) },
+        compound: { c: { when: { x: true }, by: "v", looks: { p: a } } },
+      },
+      "InvalidValue Recipe.make: compound.c",
+    ],
+    [
+      "a default that is no case",
+      { base: Look.empty, variants: { v: untyped(Recipe.withDefault)({ p: a }, "q") } },
+      "InvalidValue Recipe.make: variants.v",
+    ],
+    [
+      "a look that sets what the part writes inline",
+      { base: Look.make({ translate: "1px" }) },
+      "InvalidValue Recipe.make: base",
+    ],
+    [
+      "a look that reads a state the part lacks",
+      { base: Look.make({ opacity: { rest: 1, "[data-closed]": 0 } }) },
+      "InvalidValue Recipe.make: base",
+    ],
+    [
+      "a dynamic prop named as a variant is",
+      {
+        base: Look.empty,
+        variants: { x: Recipe.flag() },
+        dynamic: { x: Token.dynamic("recipeTestX", { unit: "", initial: 0 }) },
+      },
+      "InvalidValue Recipe.make: dynamic.x",
+    ],
+    ["a compiled look as its base", { base: ["co1"] }, "InvalidValue Recipe.make: base"],
+    [
+      "a case named as an object literal names its prototype",
+      { base: Look.empty, variants: { x: protoCase } },
+      "InvalidValue Recipe.make: variants.x",
+    ],
+  ])("%s", (_, definition, refusal) => {
+    expect(thrown(() => make(part, definition))).toBe(refusal);
+  });
+
+  it.each([
+    {
+      what: "a compound that selects the case of a variant left out",
+      definition: {
+        base: Look.empty,
+        variants: { v: Recipe.optional({ x: a }) },
+        compound: { c: { when: { v: undefined }, look: b } },
+      },
+      says: 'Recipe.make: compound.c: v: undefined is not taken. It is not a case of "v".',
+    },
+    {
+      what: "a compound by a flag",
+      definition: {
+        base: Look.empty,
+        variants: { f: Recipe.flag(), g: Recipe.flag() },
+        compound: { c: { when: { g: true }, by: "f", looks: { true: a, false: b } } },
+      },
+      says: "Recipe.make: compound.c: by: f is not taken. A flag has one case: write when: { flag: true } and look.",
+    },
+    {
+      what: "a compound with a look for a case its variant does not have",
+      definition: {
+        base: Look.empty,
+        variants: { v: { x: Look.empty, y: Look.empty }, g: Recipe.flag() },
+        compound: { c: { when: { g: true }, by: "v", looks: { x: a, y: b, z: a } } },
+      },
+      says: 'Recipe.make: compound.c: looks for x, y, z is not taken. looks names every case of "v" and no other: x, y.',
+    },
+  ])("$what, with a sentence that names it", ({ definition, says }) => {
+    expect(said(() => make(part, definition))).toBe(says);
+  });
+
+  it("two variants that set one key, where a compound says what both draw, compile", () => {
+    const recipe = Recipe.make(part, {
+      base: Look.empty,
+      variants: { x: Recipe.flag(), y: Recipe.flag() },
+      compound: { xy: { when: { x: true, y: true }, look: a } },
+    });
+
+    expect(drawn(built(Style.on(h.div, recipe, { props: { x: true, y: true } })))).toEqual([
+      "color:#0000a1",
+    ]);
+    expect(drawn(built(Style.on(h.div, recipe, { props: { x: true, y: undefined } })))).toEqual([]);
+  });
+
+  it("more combinations of the variants of one key than a table holds", () => {
+    const flags = Object.fromEntries(
+      Array.from({ length: 9 }, (_, index) => [`f${index}`, Recipe.flag()]),
+    );
+
+    const when = Object.fromEntries(Object.keys(flags).map((name) => [name, true]));
+
+    expect(
+      thrown(() =>
+        make(part, { base: Look.empty, variants: flags, compound: { all: { when, look: a } } }),
+      ),
+    ).toBe("TooManyRows f0, f1, f2, f3, f4, f5, f6, f7, f8");
+  });
+
+  it("says which limit was passed: a table's rows, or the rows of all the recipe's tables", () => {
+    const keys = ["color", "opacity", "zIndex", "order", "flexGrow"] as const;
+    const values = ["#0000b1", 0.5, 1, 2, 3] as const;
+
+    // Five tables of 256 rows: each is within a table's limit, and the fifth passes the recipe's.
+    const groups = keys.map((key, group) => ({
+      key,
+      flags: Array.from({ length: 8 }, (_, index) => `g${group}f${index}`),
+      look: untyped(Look.make)({ [key]: values[group] }),
+    }));
+
+    const definition = (count: number) => ({
+      base: Look.empty,
+      variants: Object.fromEntries(
+        groups.slice(0, count).flatMap(({ flags }) => flags.map((name) => [name, Recipe.flag()])),
+      ),
+      compound: Object.fromEntries(
+        groups
+          .slice(0, count)
+          .map(({ key, flags, look }) => [
+            key,
+            { when: Object.fromEntries(flags.map((name) => [name, true])), look },
+          ]),
+      ),
+    });
+
+    expect(said(() => make(part, definition(4)))).toBe("nothing");
+    expect(said(() => make(part, definition(5)))).toBe(
+      "The tables of this recipe hold 1280 rows together, and a recipe holds 1024: the table of the variants g4f0, g4f1, g4f2, g4f3, g4f4, g4f5, g4f6, g4f7, which decide flexGrow, is the one that passes it. A compound that names many variants makes a row for every combination of them: name fewer.",
+    );
+
+    const nine = Object.fromEntries(
+      Array.from({ length: 9 }, (_, index) => [`f${index}`, Recipe.flag()]),
+    );
+
+    expect(
+      said(() =>
+        make(part, {
+          base: Look.empty,
+          variants: nine,
+          compound: {
+            all: {
+              when: Object.fromEntries(Object.keys(nine).map((name) => [name, true])),
+              look: a,
+            },
+          },
+        }),
+      ),
+    ).toBe(
+      "The variants f0, f1, f2, f3, f4, f5, f6, f7, f8 decide color together in 512 combinations, and a table holds 256. A compound that names many variants makes a row for every combination of them: name fewer.",
+    );
+  });
+});

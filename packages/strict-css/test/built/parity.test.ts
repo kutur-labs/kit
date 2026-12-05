@@ -68,14 +68,23 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     // What the comparisons below are held against is itself drawn: a page with no styles at
     // all would compare equal to another one.
     expect(own("card", "padding-inline-start")).toBe("32px");
-    expect(own("indented", "padding-inline-start")).toBe("16px");
-    expect(own("indented", "padding-inline-end")).toBe("32px");
-    expect(own("stepped", "color")).toBe("rgb(0, 0, 3)");
-    expect(own("themed", "background-color")).not.toBe(own("stepped", "background-color"));
+    // The recipe's defaults, and the state its part writes.
+    expect(own("switcher", "padding-inline-start")).toBe("4px");
+    expect(own("switcher", "color")).toBe("rgb(0, 0, 3)");
+    expect(own("switcher", "opacity")).toBe("1");
+    // Two variants, the compound that names both, and the caller's override over the base.
+    expect(own("large", "padding-inline-start")).toBe("16px");
+    expect(own("large", "opacity")).toBe("0.75");
+    expect(own("large", "color")).toBe("rgb(124, 58, 237)");
+    expect(own("large", "background-color")).not.toBe(own("switcher", "background-color"));
     expect(own("dimmed", "opacity")).toBe("0.5");
     expect(valueOf(plain.get("quoted")?.before, "content")).toBe('"a }"');
     expect(own("cell", "opacity")).toBe("0.75");
-    expect(Number.parseFloat(own("bar", "width") ?? "0")).toBeGreaterThan(50);
+    // The dynamic prop: 40% of the track inside its padding.
+    expect(Number.parseFloat(own("bar", "width") ?? "0")).toBeCloseTo(
+      Number.parseFloat(own("track", "width") ?? "0") * 0.4,
+      1,
+    );
   });
 
   it("draws the same from a build with short names", async () => {

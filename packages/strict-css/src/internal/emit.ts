@@ -1,19 +1,21 @@
 // From the store to a stylesheet.
 //
+//   @layer sc,so;
 //   @layer sc{
 //     :root{ defaults that read no other token, once; their values under queries }
-//     .co1x8f3a{color:...}                      an atom: its value at rest
-//     .co1x8f3a:where(:hover){color:...}        and its steps, in order, at one specificity
-//     @media (forced-colors:active){...}        trailing steps under a query, shared per query
-//     @layer g{ ... }                           the group atoms
+//     .co1x8f3a{color:...}                      an atom: its value where no branch holds
+//     .co1x8f3a:where(:hover){color:...}        and its branches, at one specificity
 //   }
+//   @layer so{ ... }                            the atoms of callers' overrides
 //   @property ...   @keyframes ...
 //
-// A rule directly in a layer beats every rule of a layer nested in it, wherever the rules stand,
-// so a longhand beats its group and no `@layer` statement orders anything. Every condition is
-// inside `:where()`, so the rules of one atom have one specificity and their order decides.
+// Every condition is inside `:where()`, so the rules of one atom have one specificity and their
+// order decides: a branch that says more is written after one that says less, which is the order
+// an atom holds its rules in. No element has two atoms of one longhand in one layer, so the
+// order between atoms decides nothing. A caller's override is in a layer of its own, declared
+// after the first, so it replaces a key in every branch and no class is taken off an element.
 
-import type { Atom, Step, Store } from "./registry.ts";
+import type { Atom, Rule, Store } from "./registry.ts";
 import type { Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -126,70 +128,8 @@ const checked = (property: string, text: string): string => {
   return `${property}:${text}`;
 };
 
-const pageQuery = /^@media \(min-width:([\d.]+)rem\)$/;
-
-// The order of the shared blocks: every query but a width, as text; then the widths, the narrow
-// before the wide, so a step under a wider one comes later and wins.
-const width = (key: string): number => Number(pageQuery.exec(key)?.[1] ?? -1);
-
-const before = (a: string, b: string): boolean =>
-  width(a) === width(b) ? a < b : width(a) < width(b);
-
-// From which step on a cascade's steps can leave for the shared blocks: the trailing steps under
-// at-rules whose blocks come in the order the steps do. Order matters only among one atom's
-// rules, and the blocks stand after every other rule of the layer.
-const sharedFrom = (keys: ReadonlyArray<string>): number => {
-  let from = keys.length;
-
-  while (from > 0) {
-    const key = keys[from - 1] ?? "";
-    const next = keys[from];
-
-    if (key === "" || (next !== undefined && !before(key, next))) break;
-    from--;
-  }
-
-  return from;
-};
-
 const wrapped = (at: ReadonlyArray<string>, inner: string): string =>
   at.reduceRight((body, rule) => `${atRule(rule)}{${body}}`, inner);
-
-// The rules under at-rules that several atoms share: one block per chain of at-rules, and in it
-// one rule per declaration, with the selector of every atom that has it.
-class Blocks {
-  private readonly blocks = new Map<
-    string,
-    { at: ReadonlyArray<string>; rules: Map<string, Array<string>> }
-  >();
-
-  add(at: ReadonlyArray<string>, selector: string, declaration: string): void {
-    const key = at.join(" ");
-    const block = this.blocks.get(key) ?? { at, rules: new Map<string, Array<string>>() };
-    const selectors = block.rules.get(declaration) ?? [];
-
-    selectors.push(selector);
-    block.rules.set(declaration, selectors);
-    this.blocks.set(key, block);
-  }
-
-  text(
-    rule: (selectors: ReadonlyArray<string>, declaration: string) => string,
-    separator: string,
-  ): string {
-    return [...this.blocks.entries()]
-      .sort(([a], [b]) => (a === b ? 0 : before(a, b) ? -1 : 1))
-      .map(([, block]) =>
-        wrapped(
-          block.at,
-          [...block.rules.entries()]
-            .map(([declaration, selectors]) => rule(selectors, declaration))
-            .join(separator),
-        ),
-      )
-      .join("");
-  }
-}
 
 /**
  * The stylesheet of a store. It holds the rules of every atom, and of the tokens, dynamic
@@ -256,7 +196,7 @@ export const render = (store: Store, naming: Naming = hashed): string => {
   for (const atom of atoms) {
     noteAll(atom.property);
 
-    for (const step of atom.steps) noteAll(step.value);
+    for (const rule of atom.rules) noteAll(rule.value);
   }
 
   // A custom property a look sets is declared by its name; one it reads is read with `var()`.
@@ -269,7 +209,7 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       })
       .join("");
 
-  const selectorOf = (atom: Atom, step: Step): string => {
+  const selectorOf = (atom: Atom, step: Rule): string => {
     if (atom.pseudo !== "" && pseudoLetter(atom.pseudo) === undefined) {
       refuse("a look", atom.pseudo, "It is no pseudo-element a look draws.");
     }
@@ -281,58 +221,86 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       .join("")}${atom.pseudo}`;
   };
 
-  const isRest = (step: Step): boolean =>
-    step.at.length === 0 && step.own.length === 0 && step.around.length === 0;
+  const isRest = (rule: Rule): boolean =>
+    rule.at.length === 0 && rule.own.length === 0 && rule.around.length === 0;
 
-  const layer = (rank: Atom["rank"]): string => {
-    const blocks = new Blocks();
-    // The values at rest, first: one rule for every class of a pseudo-element that declares the
-    // same. A class's steps all stand after it, so its own order holds; two classes of one key
-    // are never on one element, so theirs does not matter.
+  const layer = (name: Atom["layer"]): string => {
+    // The values where no branch holds, first: one rule for every class that declares the same.
+    // A class's other rules all stand after it.
     const rest = new Map<string, { declaration: string; selectors: Array<string> }>();
 
-    const inline = atoms
-      .filter((atom) => atom.rank === rank)
-      .map((atom) => {
-        // A value at rest never leaves: `sharedFrom` stops at a step under no at-rule.
-        const from = sharedFrom(atom.steps.map((step) => step.at.join(" ")));
+    // Rules under the same queries share the queries' block, across classes. The order between
+    // two classes decides nothing, and the order of one class's rules decides which branch is
+    // drawn: so each rule of a class goes into the first block of its queries that stands after
+    // the block its class's rule before it went into, and into a new last block where there is
+    // none. Every class's rules are then in the order the class holds them, and a query that
+    // many classes branch on is written once.
+    const blocks: Array<{
+      readonly at: ReadonlyArray<string>;
+      readonly key: string;
+      body: string;
+    }> = [];
 
-        return atom.steps
-          .map((step, index) => {
-            const declaration = checked(propertyOf(atom), text(step.value));
-            const selector = selectorOf(atom, step);
+    for (const atom of atoms) {
+      if (atom.layer !== name) continue;
 
-            if (index === 0 && isRest(step)) {
-              const key = `${atom.pseudo} ${declaration}`;
-              const held = rest.get(key) ?? { declaration, selectors: [] };
+      let from = 0;
 
-              held.selectors.push(selector);
-              rest.set(key, held);
+      for (const rule of atom.rules) {
+        const declaration = checked(propertyOf(atom), text(rule.value));
+        const selector = selectorOf(atom, rule);
 
-              return "";
-            }
+        if (isRest(rule)) {
+          const key = `${atom.pseudo} ${declaration}`;
+          const held = rest.get(key) ?? { declaration, selectors: [] };
 
-            if (index < from) return wrapped(step.at, `${selector}{${declaration}}`);
-            blocks.add(step.at, selector, declaration);
+          held.selectors.push(selector);
+          rest.set(key, held);
 
-            return "";
-          })
-          .join("");
-      })
-      .join("");
+          continue;
+        }
+
+        const at = rule.at.map(text);
+        const key = at.join("\n");
+        const found = blocks.findIndex((block, index) => index >= from && block.key === key);
+
+        if (found === -1) blocks.push({ at, key, body: `${selector}{${declaration}}` });
+        else (blocks[found] ?? { body: "" }).body += `${selector}{${declaration}}`;
+
+        from = found === -1 ? blocks.length - 1 : found;
+      }
+    }
 
     return (
       [...rest.values()]
         .map(({ declaration, selectors }) => `${selectors.join(",")}{${declaration}}`)
-        .join("") +
-      inline +
-      blocks.text((selectors, declaration) => `${selectors.join(",")}{${declaration}}`, "")
+        .join("") + blocks.map((block) => wrapped(block.at, block.body)).join("")
     );
   };
 
-  const root = (): string => {
-    const blocks = new Blocks();
+  // A mark a container query names is its element's container name.
+  const queried = new Set(
+    atoms.flatMap((atom) =>
+      atom.rules.flatMap((rule) =>
+        rule.at.flatMap((query) =>
+          query.flatMap((piece) =>
+            !Predicate.isString(piece) && Ref.$is("Mark")(piece) ? [piece.name] : [],
+          ),
+        ),
+      ),
+    ),
+  );
 
+  const containers = [...queried]
+    .map((name) => {
+      const mark = held("a mark", nameText, naming.mark(name));
+
+      return `.${mark}{container-name:${mark}}`;
+    })
+    .sort()
+    .join("");
+
+  const root = (): string => {
     const rooted = [...variables]
       .flatMap((id) => store.variables.get(id) ?? [])
       .filter((variable) => variable.rooted)
@@ -342,27 +310,25 @@ export const render = (store: Store, naming: Naming = hashed): string => {
     const inline: Array<string> = [];
 
     for (const variable of rooted) {
-      const from = Math.max(1, sharedFrom(variable.steps.map((step) => step.at.join(" "))));
-
       variable.steps.forEach((step, index) => {
         const declaration = checked(naming.variable(variable.id), text(step.value));
 
         if (index === 0) pieces.push(declaration);
-        else if (index < from) inline.push(wrapped(step.at, declaration));
-        else blocks.add(step.at, "", declaration);
+        else inline.push(wrapped(step.at, declaration));
       });
     }
 
-    const nested = inline.join("") + blocks.text((_, declaration) => declaration, ";");
+    const nested = inline.join("");
 
     return pieces.length === 0
       ? ""
       : `:root{${pieces.join(";")}${nested === "" ? "" : `;${nested}`}}`;
   };
 
-  const own = layer("own");
-  const grouped = layer("group");
-  const body = `${root()}${own}${grouped === "" ? "" : `@layer g{${grouped}}`}`;
+  const body = `${root()}${containers}${layer("sc")}`;
+  const over = layer("so");
+
+  for (const name of store.listed) dynamics.add(name);
 
   const registered = [...dynamics]
     .flatMap((name) => store.dynamics.get(dynamicName(name)) ?? [])
@@ -385,5 +351,7 @@ export const render = (store: Store, naming: Naming = hashed): string => {
     )
     .sort();
 
-  return `${body === "" ? "" : `@layer sc{${body}}`}${registered.join("")}${animated.join("")}`;
+  return `${over === "" ? "" : "@layer sc,so;"}${body === "" ? "" : `@layer sc{${body}}`}${
+    over === "" ? "" : `@layer so{${over}}`
+  }${registered.join("")}${animated.join("")}`;
 };

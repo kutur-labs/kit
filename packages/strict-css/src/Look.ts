@@ -1,342 +1,711 @@
 /**
- * Looks: what an element is drawn with. A look is a typed value made from an object of keys,
- * each a longhand or a group with its whole cascade. One key is one class.
+ * Looks: a record of fields, as `Schema.Struct` is a record of fields.
+ *
+ * A field is a property with its value, or with its value by condition: `rest` and a branch a
+ * condition, each a value or branches again (both conditions then). A pseudo-element is a field
+ * with fields of its own, and `mark` names the element.
  *
  * ```ts
- * export const control = Look.make({
- *   display: "inline-flex",
- *   paddingInline: "0.75rem",
- *   opacity: [1, Cond.state("disabled")(0.5)],
+ * export const ring = Look.make({
+ *   outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
+ *   outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
+ *   "::before": { content: Css.str("") },
  * })
  * ```
+ *
+ * The type of a look is its fields, exactly as written. Two looks are put together by name:
+ * `Look.merge` where they share no key, `Look.replace` where the second replaces keys of the
+ * first. Neither is decided by position.
  *
  * A style module imports this module. A view imports the looks and gives them to `Style`.
  *
  * @since 0.1.0
  */
 
-import type { Cascade, When } from "./Cond.ts";
+import type * as Cond from "./Cond.ts";
 import type { Frames, Kind, ReadsOf, Value } from "./Css.ts";
-import type { Key, Moved, Natural, PropName, PseudoName, Sets, ValueOf } from "./internal/table.ts";
+import type {
+  GroupName,
+  Key,
+  KindsOf,
+  Moved,
+  Natural,
+  PropName,
+  PseudoName,
+  Sets,
+  ValueOf,
+} from "./internal/table.ts";
+import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
+import type { Assigned, Var } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { atom, cascade, framed, tokens, type Entry } from "./internal/atom.ts";
-import { Clash, InvalidValue, Unreachable, shown } from "./internal/errors.ts";
+import { framed } from "./internal/branches.ts";
+import { Clash, InvalidValue, shown } from "./internal/errors.ts";
+import { fromFields, heldBy, lookIn, lookOf, merged, replaced } from "./internal/look.ts";
+import { markOf } from "./internal/mark.ts";
 import { contentId } from "./internal/names.ts";
 import { putKeyframes, store } from "./internal/registry.ts";
-import { group, kebab, longhand, movedTo, pseudoLetter } from "./internal/table.ts";
-import { token } from "./internal/token.ts";
+import { group, kebab, longhand } from "./internal/table.ts";
 import { read, wholeOf, type Single } from "./internal/value.ts";
 
-declare const LookId: unique symbol;
+declare const TypeId: unique symbol;
 
 /**
- * A look. `K` is the keys it sets: a group as its longhands, keyframes as what they animate, a
- * theme as `--group`, a pseudo-element as `::before`. `S` is the facts of a part it reads.
+ * A look. `F` is its fields, exactly as written.
  *
- * Opaque: it has no member a program can read and no relation to `string`, so `.class(look)` is
- * a type error. `Style` puts looks on elements.
+ * Opaque: a compiled look is not its fields, so the type has no member a view could read.
+ *
+ * @since 0.1.0
+ * @category models
  */
-export interface Look<out K extends string = never, out S extends string = never> {
-  readonly [LookId]: { readonly keys: K; readonly facts: S };
+export interface Look<F = {}> {
+  readonly [TypeId]: {
+    readonly fields: F;
+    readonly keys: Keys<F>;
+    readonly facts: Facts<F>;
+  };
 }
 
-/** Looks, holes and lists of them: what a component's `style` option takes. */
-export type Items<L> = L | false | null | undefined | ReadonlyArray<Items<L>>;
-
-/** What `Look.make` takes: each key with its value, or its cascade. */
-export type Input = { readonly [K in Key]?: Cascade<ValueOf<K>> } & {
-  readonly [K in keyof Moved]?: Moved[K];
+/**
+ * A value by condition: `rest` where no branch holds, and a branch a condition.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Branches<V> = { readonly rest?: V } & {
+  readonly [C in Cond.Any]?: V | Branches<V>;
 };
 
-// A number below 0 written as text for a key that reads none. A cascade's steps and a composed
-// value are left to `Look.make`, which refuses the same text when the style module runs.
-type Negative<K, V> = K extends Natural
-  ? V extends string | number
-    ? `${V}` extends `-${string}`
-      ? `strict-css: "${K & string}" takes no value below 0`
-      : V
-    : V
-  : V;
+/** What a field of a property takes: its value, or its value by condition. */
+export type Field<K extends Key> = ValueOf<K> | Branches<ValueOf<K>>;
 
-/** What `Look.make` says of an input: an unknown key's value type is the sentence the author reads. */
-export type Checked<I> = {
-  readonly [K in keyof I]: K extends Key
-    ? Negative<K, I[K]>
-    : K extends keyof Moved
-      ? Moved[K]
-      : `strict-css: "${K & string}" is not a property a look sets`;
+type Properties = { readonly [K in Key]?: Field<K> };
+
+/**
+ * What `Look.make` takes.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Fields = Properties & { readonly [K in keyof Moved]?: Moved[K] } & {
+  readonly [E in PseudoName]?: Properties;
+} & { readonly mark?: Cond.Mark.Any };
+
+// What `make` infers its fields against: every key a look can have, with any value. Held to
+// `Fields` here, one wrong value would fail the constraint, the fields would be inferred as
+// `Fields` itself, and every field of the look would be reported for one. `Checked` holds each
+// field to its key, so a wrong field is one error, on that field. The key's own values stay in
+// the union for an editor to offer.
+type Loosely<V> = V | (string & {}) | number | object;
+
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type -- the three types below are a bound for inference that no code reads a value from: they take any value so that `Checked` is what refuses one, with a sentence */
+
+type LooseProperties = { readonly [K in Key]?: Loosely<Field<K>> };
+
+// A key a look does not have, a shorthand and a condition among them, is a field `Checked`
+// reports too. Inside a pseudo-element it would otherwise be an excess property, which fails
+// the inference of the whole look.
+type LooseKeys = { readonly [key: string]: unknown };
+
+type Written = LooseProperties &
+  LooseKeys & { readonly [E in PseudoName]?: LooseProperties & LooseKeys };
+
+/* oxlint-enable anti-slop/no-unsafe-dictionary-type */
+
+// --- A value by condition, checked --------------------------------------------------------------
+
+type Leaf = string | number | Value<Kind, string> | Frames<string>;
+
+type Join<P extends string, C> = C extends string ? (P extends "" ? C : `${P}&${C}`) : never;
+
+/** One branch of a field: the conditions on its way, as one text, and its value. */
+interface Branch<out P extends string, out V> {
+  readonly path: P;
+  readonly value: V;
+}
+
+// Every branch of a field, a nested one under both conditions. `rest` is the branch of no
+// condition, or of the conditions it is nested in.
+/** What `Flat` gives for branches nested past the limit: a refusal, never silence. */
+interface TooDeep {
+  readonly "~tooDeep": true;
+}
+
+type Flat<
+  B,
+  P extends string = "",
+  Depth extends ReadonlyArray<unknown> = [],
+> = string extends keyof B
+  ? never
+  : Depth["length"] extends 6
+    ? TooDeep
+    : {
+        readonly [C in keyof B]-?: C extends "rest"
+          ? Branch<P, B[C]>
+          : B[C] extends Leaf
+            ? Branch<Join<P, C>, B[C]>
+            : Flat<B[C], Join<P, C>, readonly [...Depth, unknown]>;
+      }[keyof B];
+
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+// `A` says at least what `B` says: every literal of `B` is implied by one of `A`.
+type Says<A, B> = [Cond.Unmet<A, B>] extends [never] ? true : false;
+
+type Both<A, B> = Says<A, B> extends true ? Says<B, A> : false;
+
+type Covered<U, L> = true extends (U extends Branch<infer P, unknown> ? Both<Lits<P>, L> : never)
+  ? true
+  : false;
+
+type Text<P extends string> = P extends "" ? "rest" : P;
+
+// The literals of a branch's way. `rest` has none, so every branch says more than it.
+type Lits<P extends string> = P extends "" ? never : Cond.Literals<P>;
+
+// What is wrong between two branches of one field, as a sentence, or never.
+type Between<U, PA extends string, VA, PB extends string, VB> =
+  Same<PA, PB> extends true
+    ? never
+    : Both<Lits<PA>, Lits<PB>> extends true
+      ? `"${Text<PA>}" and "${Text<PB>}" are one condition`
+      : Says<Lits<PA>, Lits<PB>> extends true
+        ? never
+        : Says<Lits<PB>, Lits<PA>> extends true
+          ? never
+          : Cond.Excludes<Lits<PA>, Lits<PB>> extends true
+            ? never
+            : Covered<U, Lits<PA> | Lits<PB>> extends true
+              ? never
+              : Equal<VA, VB> extends true
+                ? VA extends Var<Kind, string, string>
+                  ? never
+                  : VA extends Value<Kind, string> | Frames<string>
+                    ? `"${PA}" and "${PB}" can both hold and their values are composed, so the types cannot tell them apart: nest one in the other`
+                    : never
+                : `"${PA}" and "${PB}" can both hold and neither says more: nest one in the other`;
+
+type Clashes<U, A = U, B = U> =
+  A extends Branch<infer PA, infer VA>
+    ? B extends Branch<infer PB, infer VB>
+      ? Between<U, PA, VA, PB, VB>
+      : never
+    : never;
+
+// A branch whose own conditions never hold together, or that names one twice.
+type Broken<U> =
+  U extends Branch<infer P, unknown>
+    ? P extends ""
+      ? never
+      : Cond.Consistent<Cond.Literals<P>> extends Wrong<infer S>
+        ? `"${P}": ${S}`
+        : Twice<P>
+    : never;
+
+type Twice<P extends string, Seen = never> = P extends `${infer Head}&${infer Tail}`
+  ? Head extends Seen
+    ? `"${P}" names "${Head}" twice`
+    : Twice<Tail, Seen | Head>
+  : P extends Seen
+    ? `"${P}" names "${P}" twice`
+    : never;
+
+// A text or a number that is one literal: not `string`, not `number`, not a pattern such as
+// `${number}px`. A pattern is an index signature as a record's key; a literal is a property.
+type OneLiteral<V extends string | number> = {} extends Record<V, 1> ? false : true;
+
+// A value is one value: its type is what `Recipe.Drawn` says is drawn and what two branches are
+// compared by.
+type One<Name extends string, V> = 0 extends 1 & V
+  ? Wrong<`"${Name}" has a value of type any`>
+  : IsUnion<V> extends true
+    ? Wrong<`"${Name}" has a value that is one of several: a value is one literal`>
+    : V extends string | number
+      ? OneLiteral<V> extends true
+        ? [Uncanonical<V>] extends [never]
+          ? V
+          : Wrong<`"${Name}": "${V}" is not a number as JavaScript prints it: write 1rem, 0.5rem`>
+        : Wrong<`"${Name}" has a value widened to string or number: a value is one literal`>
+      : V;
+
+type Unit =
+  | ("px" | "rem" | "em" | "ch" | "lh" | "rlh" | "vw" | "vh" | "dvw" | "dvh" | "svh" | "lvh")
+  | ("cqi" | "cqb" | "%" | "ms" | "s" | "deg" | "turn");
+
+// `${number}rem` takes every text `Number` reads: "1.rem", "1e3rem", "+1rem", "0x10rem". The
+// number inferred from a text is a literal only where the text is that number printed.
+type Uncanonical<V, U = Unit> = U extends string
+  ? V extends `${infer N extends number}${U}`
+    ? number extends N
+      ? true
+      : never
+    : never
+  : never;
+
+type Below<Name extends string, Nat, V> =
+  One<Name, V> extends Wrong<infer S>
+    ? Wrong<S>
+    : Nat extends true
+      ? V extends string | number
+        ? `${V}` extends `-${string}`
+          ? Wrong<`"${Name}" takes no value below 0`>
+          : V
+        : V
+      : V;
+
+type CheckedBranches<Name extends string, Nat, B> = {
+  readonly [C in keyof B]: C extends "rest"
+    ? B[C] extends Leaf
+      ? Below<Name, Nat, B[C]>
+      : Wrong<`"${Name}": "rest" is a value; a branch's own rest is written inside the branch`>
+    : C extends Cond.Any
+      ? Cond.Known<C> extends Wrong<infer S>
+        ? Wrong<`"${Name}": ${S}`>
+        : [B[C]] extends [Leaf]
+          ? Below<Name, Nat, B[C]>
+          : IsUnion<B[C]> extends true
+            ? Wrong<`"${Name}" has a value that is one of several: a value is one literal`>
+            : CheckedBranches<Name, Nat, B[C]>
+      : Wrong<`"${Name}": "${C & string}" is no condition. A branch is keyed by a condition: [Cond.hover]`>;
 };
 
-// What one key's cascade reads: the facts of its conditions, and those its values read.
-type StepFacts<V> =
-  V extends ReadonlyArray<infer E>
-    ? E extends When<infer W, infer S, boolean>
-      ? S | ReadsOf<W>
-      : ReadsOf<E>
-    : ReadsOf<V>;
+/**
+ * What a constructor says of a value by condition. A refusal is a sentence in place of the field.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type CheckedValue<Name extends string, Nat, V> = 0 extends 1 & V
+  ? Wrong<`"${Name}" has a value of type any`>
+  : [V] extends [Leaf]
+    ? Below<Name, Nat, V>
+    : IsUnion<V> extends true
+      ? Wrong<`"${Name}" has a value that is one of several: a value is one literal`>
+      : TooDeep extends Flat<V>
+        ? Wrong<`"${Name}": branches nest six levels at most: join conditions with Cond.and`>
+        : string extends keyof V
+          ? Wrong<`"${Name}": a branch is a condition, and this key was widened to string`>
+          : [Exclude<keyof V, "rest">] extends [never]
+            ? Wrong<`"${Name}" has one value: write it without branches`>
+            : [Broken<Flat<V>>] extends [never]
+              ? [Clashes<Flat<V>>] extends [never]
+                ? CheckedBranches<Name, Nat, V>
+                : Wrong<`"${Name}": ${Clashes<Flat<V>>}`>
+              : Wrong<Broken<Flat<V>>>;
 
-/** The facts of a part an input reads. */
-export type FactsOf<I> = { readonly [K in keyof I]: StepFacts<I[K]> }[keyof I];
+// The longhands a key sets that another key of the same record sets too: a group and one of
+// its longhands.
+type Overlap<F, K> = Extract<Sets<K>, Sets<Exclude<keyof F & Key, K>>>;
 
-type FramesIn<V> =
-  V extends Frames<infer P>
-    ? P
-    : V extends ReadonlyArray<infer E>
-      ? FramesIn<E>
-      : V extends When<infer W, string, boolean>
-        ? FramesIn<W>
-        : never;
+// The kinds with no text form, and what makes a value of each.
+interface Makers {
+  readonly properties: "Css.props";
+  readonly fontFamily: "Css.fontStack";
+  readonly string: "Css.str";
+  readonly tracks: "Css.tracks";
+  readonly times: "Css.durations";
+  readonly pair: "Css.xy";
+  readonly clip: "Css.inset";
+  readonly image: "Css.linearGradient";
+  readonly timeline: "Css.scroll";
+  readonly corner: "Css.superellipse";
+}
 
-type Animated<I> = I extends { readonly animationName: infer A } ? FramesIn<A> : never;
+// Where a key takes one such kind, the constructor to reach for: nothing else says that
+// `transitionProperty` is written with `Css.props`.
+type Hint<K extends Key, M = KindsOf<K> & keyof Makers> = [M] extends [never]
+  ? ""
+  : IsUnion<M> extends true
+    ? ""
+    : `: ${Makers[M & keyof Makers]} makes a value it takes`;
 
-type KeysOf<I> = Sets<keyof I> | Animated<I>;
+// A value its key does not take, as a sentence that names it. Of branches, each value the key
+// does not take is its sentence, so the error is on the branch that is wrong.
+type Mistaken<K extends Key, V> =
+  V extends Value<infer Kd, string>
+    ? Wrong<`"${K}" takes no value of the kind "${Kd}"${Hint<K>}`>
+    : V extends `${number}`
+      ? Wrong<`"${K}" does not take "${V}": a number is written as a number (${V}), and a length, a time or an angle with its unit ("${V}px", "${V}ms")`>
+      : V extends string
+        ? Wrong<`"${K}" does not take "${V}"${Hint<K>}`>
+        : V extends number
+          ? Wrong<`"${K}" does not take ${V}${Hint<K>}`>
+          : V extends object
+            ? { readonly [C in keyof V]: [V[C]] extends [ValueOf<K>] ? V[C] : Mistaken<K, V[C]> }
+            : Field<K>;
 
-// A frame holds values, not cascades, and reads no fact of a part.
+// A field whose values are the key's is checked as branches are; one with a value the key does
+// not take is that value's sentence first.
+type CheckedField<K extends Key, V> = [V] extends [Field<K>]
+  ? CheckedValue<K, K extends Natural ? true : false, V>
+  : V extends ReadonlyArray<unknown>
+    ? Wrong<`"${K}" takes one value, or its values by condition: { rest, [condition]: value }. A list is neither`>
+    : V extends Leaf
+      ? Mistaken<K, V>
+      : V extends object
+        ? [Leaves<V>] extends [ValueOf<K>]
+          ? CheckedValue<K, K extends Natural ? true : false, V>
+          : Mistaken<K, V>
+        : Field<K>;
+
+type CheckedProperty<F, K extends keyof F & Key> = [Overlap<F, K>] extends [never]
+  ? CheckedField<K, F[K]>
+  : WrongKeys<
+      "this key and another of this look set one longhand: write the longhands",
+      Overlap<F, K>
+    >;
+
+type CheckedProperties<F> = {
+  readonly [K in keyof F]-?: {} extends Pick<F, K>
+    ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
+    : K extends Key
+      ? CheckedProperty<F, K>
+      : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>;
+};
+
+/**
+ * What `Look.make` says of its fields: an unknown key's type is the sentence the author reads.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Checked<F> = string extends keyof F
+  ? Wrong<"a look's keys are literals: these were widened to string">
+  : IsUnion<F> extends true
+    ? Wrong<"these fields are one of several records: a look is one record. A choice a view makes is a variant of a recipe">
+    : {
+        readonly [K in keyof F]-?: {} extends Pick<F, K>
+          ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
+          : K extends Key
+            ? CheckedProperty<F, K>
+            : K extends PseudoName
+              ? CheckedProperties<F[K]>
+              : K extends "mark"
+                ? F[K]
+                : K extends keyof Moved
+                  ? Wrong<Moved[K]>
+                  : K extends `--${string}`
+                    ? Wrong<"a token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))">
+                    : K extends Cond.Any
+                      ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
+                      : Wrong<`"${K & string}" is not a property a look sets`>;
+      };
+
+// --- What a look says of itself -----------------------------------------------------------------
+
+/** Every value a field can be. */
+export type Leaves<V> = V extends Leaf ? V : { readonly [C in keyof V]: Leaves<V[C]> }[keyof V];
+
+type Conds<V> = V extends Leaf
+  ? never
+  : Exclude<keyof V, "rest"> | { readonly [C in keyof V]: Conds<V[C]> }[keyof V];
+
+type FieldFacts<V> =
+  V extends Assigned<string, infer W> ? FieldFacts<W> : ReadsOf<Leaves<V>> | Cond.Facts<Conds<V>>;
+
+type OwnFacts<F> = { readonly [K in keyof F]: FieldFacts<F[K]> }[keyof F];
+
+type FramesIn<V> = Leaves<V> extends infer W ? (W extends Frames<infer P> ? P : never) : never;
+
+type Animated<F> = F extends { readonly animationName: infer A } ? FramesIn<A> : never;
+
+type GroupOf<K> = K extends `--${infer G}.${string}` ? `--${G}` : never;
+
+/** Any look. */
+export type Any = Bounded<string, string>;
+
+/** The fields of a look. */
+export type FieldsOf<L> = L extends { readonly [TypeId]: { readonly fields: infer F } } ? F : never;
+
+/**
+ * The keys a contract holds a look to: a group as its longhands, keyframes as what they
+ * animate, a token as `--group`, a pseudo-element as its name.
+ */
+export type Keys<F> =
+  | Sets<keyof F & Key>
+  | Extract<keyof F, PseudoName | "mark">
+  | GroupOf<keyof F>
+  | Animated<F>
+  | {
+      readonly [E in keyof F & PseudoName]: Extract<keyof F[E], "animationName">;
+    }[keyof F & PseudoName];
+
+/** The facts of a part the fields read: its states and the custom properties it writes. */
+export type Facts<F> = {
+  readonly [K in keyof F]: K extends PseudoName
+    ? OwnFacts<F[K]>
+    : K extends "mark"
+      ? // The element that takes a mark has the facts the mark promises its readers.
+        F[K] extends Cond.Mark<string, infer S>
+        ? S
+        : never
+      : FieldFacts<F[K]>;
+}[keyof F];
+
+/**
+ * What two looks must not share to be drawn at once: a longhand, one token, one property of a
+ * pseudo-element, the mark.
+ */
+export type Slots<F> =
+  | Sets<keyof F & Key>
+  | Extract<keyof F, `--${string}` | "mark">
+  | {
+      readonly [E in keyof F & PseudoName]: `${E}.${Sets<keyof F[E] & Key>}`;
+    }[keyof F & PseudoName];
+
+/** A look that sets keys among `A` and reads facts among `S`. */
+export interface Bounded<out A extends string, out S extends string> {
+  readonly [TypeId]: { readonly fields: unknown; readonly keys: A; readonly facts: S };
+}
+
+/** A look for an element no part owns: it reads no fact. */
+export type Free = Bounded<string, never>;
+
+type Simplify<T> = { readonly [K in keyof T]: T[K] } & {};
+
+/**
+ * Makes a look from its fields.
+ *
+ * ```ts
+ * export const disabled = Look.make({ opacity: 0.5, pointerEvents: "none" })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const make = <const F extends Written>(fields: F & Checked<F>): Look<F> =>
+  // SAFETY: `Checked` holds the fields to more than the internals' type says, which reads
+  // every key again when the style module runs.
+  lookOf(fromFields("Look.make", fields as never, markOf));
+
+/**
+ * Whether a value is a look made while styles are built. A compiled look is its classes and is
+ * none: a view has no use for the answer.
+ *
+ * @since 0.1.0
+ * @category guards
+ */
+export const isLook = (u: unknown): u is Any => Predicate.isObject(u) && lookIn(u) !== undefined;
+
+/**
+ * The look that sets nothing.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const empty: Look<{}> = lookOf(merged("Look.empty", []));
+
+// --- Putting looks together ---------------------------------------------------------------------
+
+/**
+ * `unknown` for a look whose fields are known, and a sentence for one that is one of several
+ * looks: `flag ? a : b` is drawn by a recipe, which has a row for each.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Sole<F> =
+  IsUnion<F> extends true
+    ? Wrong<"this look is one of several: a look is one record. A choice a view makes is a variant of a recipe">
+    : unknown;
+
+// Whether one of two looks is one of several.
+type Several<A, B> = IsUnion<A> extends true ? true : IsUnion<B>;
+
+type Disjoint<A, B> =
+  Several<A, B> extends true
+    ? Sole<0 | 1>
+    : [Extract<Slots<A>, Slots<B>>] extends [never]
+      ? unknown
+      : WrongKeys<
+          "both looks set these keys: Look.replace says which one is drawn",
+          Extract<Slots<A>, Slots<B>>
+        >;
+
+type Merged<A, B> = Simplify<
+  Omit<A, PseudoName> &
+    Omit<B, PseudoName> & {
+      readonly [E in (keyof A | keyof B) & PseudoName]: Simplify<
+        (E extends keyof A ? A[E] : {}) & (E extends keyof B ? B[E] : {})
+      >;
+    }
+>;
+
+/**
+ * Two looks as one, where they share no key. A shared key is a type error that names it.
+ *
+ * ```ts
+ * Look.merge(ring, Token.theme(layers, { edge: shadow.none }))
+ * ```
+ *
+ * @since 0.1.0
+ * @category combinators
+ */
+export const merge = <A, B>(self: Look<A>, that: Look<B> & Disjoint<A, B>): Look<Merged<A, B>> =>
+  lookOf(merged("Look.merge", [heldBy("Look.merge", self), heldBy("Look.merge", that)]));
+
+type MergedAll<Ls> = Ls extends readonly [infer Head, ...infer Tail]
+  ? Merged<FieldsOf<Head>, MergedAll<Tail>>
+  : {};
+
+// The keys the looks beside this one set.
+type Beside<Ls, I> = {
+  readonly [J in keyof Ls]: J extends I ? never : Slots<FieldsOf<Ls[J]>>;
+}[keyof Ls & `${number}`];
+
+type DisjointAt<Ls, I> =
+  unknown extends FieldsOf<Ls[I & keyof Ls]>
+    ? Wrong<"this look was widened to Look.Any: its fields are not known, so nothing can be said of it">
+    : IsUnion<FieldsOf<Ls[I & keyof Ls]>> extends true
+      ? Sole<FieldsOf<Ls[I & keyof Ls]>>
+      : [Extract<Slots<FieldsOf<Ls[I & keyof Ls]>>, Beside<Ls, I>>] extends [never]
+        ? unknown
+        : WrongKeys<
+            "another of these looks sets these keys too: Look.replace says which one is drawn",
+            Extract<Slots<FieldsOf<Ls[I & keyof Ls]>>, Beside<Ls, I>>
+          >;
+
+/**
+ * Several looks as one, where no two share a key.
+ *
+ * @since 0.1.0
+ * @category combinators
+ */
+export const mergeAll = <const Ls extends ReadonlyArray<Any>>(
+  ...looks: { readonly [I in keyof Ls]: Ls[I] & DisjointAt<Ls, I> }
+): Look<MergedAll<Ls>> =>
+  lookOf(
+    merged(
+      "Look.mergeAll",
+      looks.map((look: Any) => heldBy("Look.mergeAll", look)),
+    ),
+  );
+
+// The keys of `A` that `B` leaves alone: a longhand is replaced by its group and the reverse.
+type Kept<A, B> = {
+  readonly [
+    K in keyof A as K extends PseudoName
+      ? never
+      : [Extract<Slots<{ readonly [P in K]: A[K] }>, Slots<B>>] extends [never]
+        ? K
+        : never
+  ]: A[K];
+} & KeptOfGroups<A, Sets<keyof B & Key>>;
+
+// A group of which the other look replaces some longhands is kept as the rest of them: a group
+// sets one value on each, so each has the group's field. `S` is the other look's slots, taken
+// as a parameter: written inline, TypeScript finds the key's type too complex to represent.
+type KeptOfGroups<A, S> = { readonly [K in keyof A as Untouched<K, S>]: A[K] };
+
+type Untouched<K, S> = K extends GroupName
+  ? [Extract<Sets<K>, S>] extends [never]
+    ? never
+    : Exclude<Sets<K>, S>
+  : never;
+
+type Overridden<A, B> = Simplify<
+  Kept<A, B> &
+    Omit<B, PseudoName> & {
+      readonly [E in keyof A & PseudoName]: E extends keyof B
+        ? Simplify<Kept<A[E], B[E]> & B[E]>
+        : A[E];
+    }
+>;
+
+type Replaces<A, B> =
+  Several<A, B> extends true
+    ? Sole<0 | 1>
+    : [Exclude<Slots<B>, Slots<A>>] extends [never]
+      ? unknown
+      : WrongKeys<
+          "the look replaced does not set these keys: add them with Look.merge",
+          Exclude<Slots<B>, Slots<A>>
+        >;
+
+/**
+ * A look with keys of it replaced: each key of `that` takes the place of the same key of `self`,
+ * with every branch. A key `self` does not set is a type error: that is `Look.merge`.
+ *
+ * ```ts
+ * Look.replace(ghost, Look.make({ color: { rest: color.fgMuted, [hover]: color.fg } }))
+ * ```
+ *
+ * @since 0.1.0
+ * @category combinators
+ */
+export const replace = <A, B>(
+  self: Look<A>,
+  that: Look<B> & Replaces<A, B>,
+): Look<Overridden<A, B>> =>
+  lookOf(replaced("Look.replace", heldBy("Look.replace", self), heldBy("Look.replace", that)));
+
+// --- Keyframes ----------------------------------------------------------------------------------
+
+type Stop = "from" | "to" | `${number}%`;
+
 type Frame = {
   readonly [K in Key]?: Exclude<ValueOf<K>, Value<Kind, string>> | (Value<Kind> & ValueOf<K>);
 };
 
-type Stop = "from" | "to" | `${number}%`;
-
-// SAFETY: a look is opaque. At runtime it is its tokens, which only `Style` reads.
-const look = <K extends string, S extends string>(text: string): Look<K, S> =>
-  text as string & Look<K, S>;
-
-// What is written for the keys of a look or of a frame, by key.
-type Entries = Readonly<Record<string, Entry | undefined>>;
-
-const entriesOf = (where: string, input: Entries): ReadonlyArray<[string, Entry]> => {
-  if (!Predicate.isObject(input)) {
-    throw new InvalidValue({
-      where,
-      value: shown(input),
-      takes: "It takes an object of keys and their values.",
-    });
-  }
-
-  return Object.entries(input).flatMap(([name, written]) =>
-    written === undefined ? [] : [[name, written]],
-  );
-};
-
-const specOf = (where: string, name: string) => {
-  const own = longhand(name);
-  const shared = own === undefined ? group(name) : undefined;
-  const spec = own ?? shared;
-
-  if (spec === undefined) {
-    throw new InvalidValue({
-      where,
-      value: `the key ${JSON.stringify(name)}`,
-      takes:
-        movedTo(name)?.replace("strict-css: w", "W").concat(".") ??
-        "It is not a property a look sets.",
-    });
-  }
-
-  return { spec, members: shared?.longhands };
-};
-
-const build = (where: string, input: Entries, pseudo: string): string => {
-  const letter = pseudoLetter(pseudo) ?? "";
-  const classes: Array<string> = [];
-  const reads = new Set<string>();
-  const set = new Set<string>();
-
-  for (const [name, written] of entriesOf(where, input)) {
-    const { spec, members } = specOf(where, name);
-    const { steps, reads: facts } = cascade(name, spec, written);
-
-    for (const fact of facts) reads.add(fact);
-
-    if (members === undefined) {
-      set.add(name);
-      classes.push(
-        atom(`${spec.key}${letter}`, { rank: "own", property: [kebab(name)], pseudo, steps }),
-      );
-
-      continue;
-    }
-
-    const earlier = members.find((member) => set.has(member));
-
-    if (earlier !== undefined) {
-      throw new Unreachable({
-        key: earlier,
-        reason: `${name}, set after it in the same look, replaces it. Set ${earlier} after ${name}.`,
-      });
-    }
-
-    if (letter === "") {
-      // The group's own atom, and a tombstone for each longhand: a look set later removes what a
-      // look before it set.
-      classes.push(
-        atom(spec.key, { rank: "group", property: [kebab(name)], pseudo, steps }),
-        ...members.map((member) => `${longhand(member)?.key ?? ""}!`),
-      );
-
-      continue;
-    }
-
-    // A pseudo-element holds longhands only, so its keys have one rank.
-    for (const member of members) {
-      classes.push(
-        atom(`${longhand(member)?.key ?? ""}${letter}`, {
-          rank: "own",
-          property: [kebab(member)],
-          pseudo,
-          steps,
-        }),
-      );
-    }
-  }
-
-  return tokens(classes, reads);
+type CheckedFrame<F> = {
+  readonly [K in keyof F]: K extends Key
+    ? Below<K, K extends Natural ? true : false, F[K]>
+    : Wrong<`"${K & string}" is not a property`>;
 };
 
 /**
- * Makes a look. A value is the value at rest, or a list: the value at rest, then each
- * condition's. A later step that applies wins. A list of steps alone sets nothing at rest.
- *
- * It throws `InvalidValue` for a value its key does not take, which is what a value behind a
- * cast meets, and `Unreachable` for a declaration that can never draw.
+ * Keyframes, as a value of `animationName`. A frame holds values, never branches.
  *
  * @since 0.1.0
- */
-export const make = <const I extends Input>(input: I & Checked<I>): Look<KeysOf<I>, FactsOf<I>> =>
-  look(build("Look.make", input, ""));
-
-/**
- * One look per name, made by one function: a scale.
- *
- * ```ts
- * export const stack = Look.each([1, 2, 3], (step) => ({ display: "grid", rowGap: `${step / 4}rem` }))
- *
- * stack[2]
- * ```
- *
- * @since 0.1.0
- */
-export const each = <const N extends string | number, const I extends Input>(
-  names: ReadonlyArray<N>,
-  from: (name: N) => I & Checked<I>,
-): { readonly [Name in N]: Look<KeysOf<I>, FactsOf<I>> } => {
-  const looks = Object.fromEntries(
-    names.map((name) => [name, look<KeysOf<I>, FactsOf<I>>(build("Look.each", from(name), ""))]),
-  );
-
-  // SAFETY: Object.fromEntries forgets its keys. They are `names`, each with its look.
-  return looks as typeof looks & { readonly [Name in N]: Look<KeysOf<I>, FactsOf<I>> };
-};
-
-type KeysIn<L> = L extends Look<infer K, string> ? K : never;
-
-type FactsIn<L> = L extends Look<string, infer S> ? S : never;
-
-/**
- * Several looks as one, for a look that is more than one object of keys: a theme of a token
- * group with the declarations that read it, or an element with its pseudo-element. A later
- * look wins per key, as on an element.
- *
- * ```ts
- * export const solid = Look.all(
- *   Token.theme(layers, { edge: lift }),
- *   Look.make({ color: tone.on, backgroundColor: tone.base }),
- * )
- * ```
- *
- * @since 0.1.0
- */
-export const all = <const L extends ReadonlyArray<Look<string, string>>>(
-  ...looks: L
-): Look<KeysIn<L[number]>, FactsIn<L[number]>> => {
-  const byKey = new Map<string, string>();
-  const reads = new Set<string>();
-
-  for (const given of looks) {
-    // A look is its tokens, here as on an element: one compiled by another build is text too.
-    const items = Predicate.isString(given) ? given.split(" ").filter((item) => item !== "") : [];
-
-    if (!Predicate.isString(given) || items.some((item) => !token.test(item))) {
-      throw new InvalidValue({
-        where: "Look.all",
-        value: shown(given),
-        takes: "It takes looks: what Look.make, Look.pseudo, Token.theme and a mark's look are.",
-      });
-    }
-
-    for (const item of items) {
-      if (item.startsWith("?")) reads.add(item.slice(1));
-      // The key is the token's leading letters. A tombstone stays: it is what removes a
-      // longhand of a look applied before this one.
-      else byKey.set(item.replace(/[\d!].*$/, ""), item);
-    }
-  }
-
-  return look(tokens([...byKey.values()], reads));
-};
-
-/**
- * Declarations on a pseudo-element of the element the look goes on. In a contract its key is the
- * pseudo-element's name.
- *
- * @since 0.1.0
- */
-export const pseudo = <const E extends PseudoName, const I extends Input>(
-  element: E,
-  input: I & Checked<I>,
-): Look<E, FactsOf<I>> => {
-  if (pseudoLetter(element) === undefined) {
-    throw new InvalidValue({
-      where: "Look.pseudo",
-      value: shown(element),
-      takes: "It takes ::before, ::after, ::placeholder or ::backdrop.",
-    });
-  }
-
-  return look(build(`Look.pseudo(${element})`, input, element));
-};
-
-/**
- * Keyframes, as a value of `animationName`. A frame holds values, not cascades: a condition has
- * no meaning inside an animation.
- *
- * ```ts
- * const pop = Look.keyframes({ from: { opacity: 0, scale: 0.96 } })
- *
- * export const appear = Look.make({ animationName: pop, animationDuration: "200ms" })
- * ```
- *
- * @since 0.1.0
+ * @category constructors
  */
 export const keyframes = <const F extends { readonly [S in Stop]?: Frame }>(
-  frames: F & { readonly [S in keyof F]: Checked<F[S]> },
+  frames: F & { readonly [S in keyof F]: CheckedFrame<F[S]> },
 ): Frames<Extract<{ readonly [S in keyof F]: Sets<keyof F[S]> }[keyof F], PropName>> => {
-  const stops = Object.entries<Frame | undefined>(frames).map(([stop, frame]) => {
-    if (!/^(?:from|to|(?:\d+\.?\d*|\.\d+)%)$/.test(stop) || !Predicate.isObject(frame)) {
+  const animates = new Set<string>();
+
+  const stops = Object.entries<object | undefined>(frames).map(([stop, frame]) => {
+    // A stop past 100% is no part of an animation: a browser drops the frame.
+    if (
+      !/^(?:from|to|100%|(?:0|[1-9]\d?)(?:\.\d*[1-9])?%)$/.test(stop) ||
+      !Predicate.isObject(frame)
+    ) {
       throw new InvalidValue({
         where: "Look.keyframes",
         value: shown(stop),
-        takes: 'A stop is "from", "to" or a percentage, with an object of keys and their values.',
+        takes:
+          'A stop is "from", "to" or a percentage from 0% to 100%, with an object of keys and their values.',
       });
     }
 
     return {
       stop,
-      declarations: Object.entries<Single | undefined>(frame).flatMap(([name, written]) => {
+      declarations: Object.entries<unknown>({ ...frame }).flatMap(([name, given]) => {
+        // SAFETY: `read` refuses what is no value of the key.
+        const written = given as Single;
         const where = `Look.keyframes: ${stop}: ${name}`;
-        const { spec } = specOf("Look.keyframes", name);
+        const own = longhand(name);
+        const shared = own === undefined ? group(name) : undefined;
+        const spec = own ?? shared;
 
-        if (written === undefined) return [];
+        if (spec === undefined) {
+          throw new InvalidValue({
+            where: "Look.keyframes",
+            value: `the key ${JSON.stringify(name)}`,
+            takes: "It is not a property a look sets.",
+          });
+        }
 
-        if (Array.isArray(written)) {
+        if (Predicate.isObject(given) && !Object.hasOwn(given, "tree")) {
           throw new InvalidValue({
             where,
-            value: "a cascade",
+            value: "branches",
             takes:
-              "A frame holds values, not cascades: a condition has no meaning inside an animation.",
+              "A frame holds values, never branches: a condition has no meaning inside an animation.",
           });
         }
 
@@ -349,6 +718,8 @@ export const keyframes = <const F extends { readonly [S in Stop]?: Frame }>(
             takes: "A frame reads no fact of a part.",
           });
         }
+
+        for (const member of shared?.longhands ?? [name]) animates.add(member);
 
         return [{ property: kebab(name), value: wholeOf(value) }];
       }),
@@ -368,12 +739,9 @@ export const keyframes = <const F extends { readonly [S in Stop]?: Frame }>(
     });
   }
 
-  putKeyframes({ id, stops });
+  putKeyframes({ id, stops, animates: [...animates] });
 
-  const made = framed(id);
-
-  // SAFETY: Frames is opaque. Its type holds what the keyframes animate; a cascade takes the
-  // data back by the key `framed` set.
-  return made as typeof made &
-    Frames<Extract<{ readonly [S in keyof F]: Sets<keyof F[S]> }[keyof F], PropName>>;
+  // SAFETY: Frames is opaque. Its type holds what the keyframes animate; a field takes the id
+  // back by the key `framed` set.
+  return framed(id) as never;
 };

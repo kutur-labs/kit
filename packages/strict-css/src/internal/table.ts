@@ -260,6 +260,8 @@ export const longhands = {
   animationIterationCount: within(p("aic", numbers, "infinite"), from0),
   animationDirection: p("adi", none, "normal", "reverse", "alternate", "alternate-reverse"),
   animationFillMode: p("afm", none, "none", "forwards", "backwards", "both"),
+  // What makes an element a container `Cond.minInlineSize` can ask the size of.
+  containerType: p("cty", none, "normal", "inline-size", "size"),
 } as const satisfies Readonly<Record<string, Spec>>;
 
 /** A longhand: what a contract and a part's facts name. */
@@ -411,6 +413,17 @@ export type ValueOf<K extends Key> = K extends GroupName
   ? Takes<(typeof groups)[K]>
   : K extends PropName
     ? Props[K]
+    : never;
+
+/** The kinds of value a key takes. */
+export type KindsOf<K extends Key> = K extends GroupName
+  ? (typeof groups)[K] extends Spec<infer Kd, string, boolean>
+    ? Kd
+    : never
+  : K extends PropName
+    ? (typeof longhands)[K] extends Spec<infer Kd, string, boolean>
+      ? Kd
+      : never
     : never;
 
 /** The keys that read no number below 0: a text that starts with `-` is refused in the types too. */

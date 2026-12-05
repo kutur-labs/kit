@@ -1,473 +1,286 @@
-// The runtime on effect/ui's own builders: how looks merge, what reaches the element, and what
-// `Style` refuses in every build. A refusal here is a program the types reject, so each one is
-// reached the way a real program reaches it: through a cast, or through a builder whose type was
-// widened.
-
-import type { Html } from "effect/ui/html";
-
-import { describe, expect, it, vi } from "@effect/vitest";
-import { Effect } from "effect";
+// The runtime: what `Style.on` draws, what it refuses, and what the seal holds after it. Every
+// refusal here is of a program the types refuse (test/types), met behind a cast, so the calls
+// that are refused go through `loose`.
+import { it as effectIt } from "@effect/vitest";
+import { Cause, Effect } from "effect";
 import { View } from "effect/ui";
 import * as UiButton from "effect/ui/kit/Button";
+import { describe, expect, it } from "vitest";
 
-import * as Cond from "../src/Cond.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
-import * as Sheet from "../src/Sheet.ts";
+import * as Recipe from "../src/Recipe.ts";
 import * as Style from "../src/Style.ts";
 import * as Token from "../src/Token.ts";
-import { built, helper } from "./h.ts";
+import { built, h, rendered } from "./h.ts";
 import { thrown } from "./thrown.ts";
+import { classOf, untyped } from "./untyped.ts";
 
-// SAFETY: a test of what the runtime refuses hands it what the types would not: a class string
-// where a look goes.
-const forged = (text: string) => text as string & Look.Look<never>;
+const facts = Part.facts({ states: { selected: true, side: ["top", "bottom"] } });
 
-// SAFETY: as above, for a look the element's contract does not take.
-const smuggled = <K extends string, S extends string>(look: Look.Look<K, S>) =>
-  look as Look.Look<K, S> & Look.Look<never>;
+const part = Part.make(facts, { deny: ["boxShadow"] });
 
-const violation = (reason: Style.StyleViolation["reason"]) => `StyleViolation ${reason}`;
+const percent = Token.dynamic("styleTestPercent", { unit: "%", initial: 0 });
 
-const ink = Look.make({ color: "#111111" });
+const card = Look.make({ display: "grid" });
 
-const paper = Look.make({ color: "#eeeeee", backgroundColor: "#ffffff" });
-
-const start = Look.make({ paddingInlineStart: "1rem" });
-
-const both = Look.make({ paddingInline: "2rem" });
-
-const dims = Look.make({ opacity: [1, Cond.state("disabled")(0.5)] });
-
-const level = Token.dynamic("styleTestLevel", "%", 0);
-
-const size = Token.dynamic("styleTestSize", "rem", 1);
-
-// The custom property a dynamic property is registered under: what a look that reads it has in
-// its stylesheet. `Style.set` writes the same name, or the look would not read the number.
-const registered = (dynamic: typeof level | typeof size): string =>
-  /@property (--[\w-]+)/.exec(Sheet.css(Look.make({ inlineSize: dynamic })))?.[1] ?? "";
-
-const filled = Part.allow(Part.plain, ["backgroundColor"]);
-
-const pressable = Part.deny(Part.facts({ states: { disabled: true } }), ["boxShadow"]);
-
-// The classes of a look, as an element with that look alone carries them.
-const classesOf = (h: Html.H<never>, ...looks: ReadonlyArray<Look.Items<Look.Look<string>>>) =>
-  (built(h.div.pipe(Style.on(...looks))).attrs["class"] ?? "").split(" ");
-
-// A sealed element as code that does not know it is sealed sees it: a helper that takes any
-// element, a builder passed through a wider type.
-const widened = (sealed: Html.Element<never, never, Html.Events, HTMLDivElement, "div">) => sealed;
-
-describe("merging looks", () => {
-  it.effect("keeps the later look's class for a key two looks set, and leaves a hole out", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const [color, background] = classesOf(h, paper);
-
-      expect(classesOf(h, ink, false, paper, undefined)).toEqual([color, background]);
-      expect(classesOf(h, paper, ink)).toEqual([classesOf(h, ink)[0], background]);
-    }),
-  );
-
-  it.effect("removes a longhand when a look after it sets the longhand's group", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      expect(classesOf(h, start, both)).toEqual(classesOf(h, both));
-    }),
-  );
-
-  it.effect("keeps a longhand set after its group beside the group", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      expect(classesOf(h, both, start)).toEqual([...classesOf(h, both), ...classesOf(h, start)]);
-    }),
-  );
-
-  it.effect("takes a list among the looks as its looks, in their place", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      expect(classesOf(h, [ink, [false, paper]], undefined)).toEqual(classesOf(h, ink, paper));
-      expect(
-        built(h.button.pipe(Style.part(pressable, [[both, [dims]], false]))).attrs["class"],
-      ).toBe(built(h.button.pipe(Style.part(pressable, [both, dims]))).attrs["class"]);
-    }),
-  );
-
-  it.effect("writes neither a marker nor a tombstone to the element", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const element = built(h.button.pipe(Style.part(pressable, [both, dims])));
-
-      expect(element.attrs["class"]).toMatch(/^[a-z]+\d[\da-z]* [a-z]+\d[\da-z]*$/);
-    }),
-  );
+const tab = Recipe.make(part, {
+  base: Look.make({ color: "#000001" }),
+  variants: {
+    tone: Recipe.withDefault({ plain: Look.empty, loud: Look.make({ color: "#000002" }) }, "plain"),
+    size: Recipe.optional({ sm: Look.make({ gap: "1px" }) }),
+    on: Recipe.flag(Look.make({ opacity: 0.5 })),
+  },
+  // Tone and on decide the colour together: one table of two variants.
+  compound: { loudOn: { when: { tone: "loud", on: true }, look: Look.make({ color: "#000003" }) } },
+  dynamic: { percent },
 });
 
-describe("a part", () => {
-  it.effect("puts the caller's override after the component's looks", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const fill = Look.make({ backgroundColor: "#00ff00" });
-      const element = built(h.div.pipe(Style.part(filled, [paper], [false, [fill]])));
+const plain = Recipe.make(part, { base: Look.make({ color: "#000001" }) });
 
-      expect(element.attrs["class"]?.split(" ")).toEqual([
-        classesOf(h, paper)[0],
-        ...classesOf(h, fill),
-      ]);
-    }),
-  );
+const all = { tone: undefined, size: undefined, on: undefined } as const;
 
-  it.effect("keeps what the headless part writes, and seals the element after it", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
+const loose = untyped(Style.on);
 
-      const element = built(
-        h.button.pipe(
-          Style.part(pressable, [dims], undefined, (element: UiButton.ButtonElement<never>) =>
-            UiButton.Button(h, { props: { disabled: true }, element }),
-          ),
+// The builder a chain of `h.div` returns.
+type Bare = ReturnType<typeof h.div.attr>;
+
+const attrsOf = <Handlers, Node>(builder: View.ElementBuilder<never, unknown, Handlers, Node>) =>
+  built(builder).attrs;
+
+describe("Style.on", () => {
+  it("draws the same with the element first and in a pipe", () => {
+    const first = attrsOf(Style.on(h.div, tab, { props: { ...all, percent: 40 } }));
+    const piped = attrsOf(h.div.pipe(Style.on(tab, { props: { ...all, percent: 40 } })));
+
+    expect(piped).toEqual(first);
+    expect(first["style"]).toMatch(/^--y\w+:40%$/);
+    expect(attrsOf(h.div.pipe(Style.on(card)))).toEqual(attrsOf(Style.on(h.div, card, {})));
+  });
+
+  it("reads a prop given as undefined as the prop left out", () => {
+    expect(attrsOf(loose(h.div, tab, { props: { percent: 1 } }))).toEqual(
+      attrsOf(Style.on(h.div, tab, { props: { ...all, percent: 1 } })),
+    );
+  });
+
+  it("applies the part between the check and the seal, and keeps the style the part writes", () => {
+    const drawn = Style.on(h.div, tab, {
+      props: { ...all, percent: 5 },
+      part: (element) => element.attr("data-selected", "").style({ translate: "1px" }),
+    });
+
+    const attrs = attrsOf(drawn);
+
+    expect(attrs["data-selected"]).toBe("");
+    expect(attrs["style"]).toMatch(/^translate:\s?1px;--y\w+:5%$/);
+  });
+
+  it("draws nothing where the part gives no element", () => {
+    expect(Style.on(h.div, plain, { part: () => undefined })).toBeUndefined();
+  });
+
+  it("places the drawn element with wrap, sealed", () => {
+    const framed = built(Style.on(h.div, card, { wrap: (drawn) => h.section.children(drawn) }));
+
+    expect(framed.tag).toBe("section");
+    expect(
+      thrown(() => built(loose(h.div, card, { wrap: (drawn: typeof h.div) => drawn.class("x") }))),
+    ).toBe('StyleError Resealed {"tag":"div"}');
+  });
+
+  it.each([
+    [
+      "a case the variant lacks",
+      () => loose(h.div, tab, { props: { tone: "LOUD", percent: 1 } }),
+      'UnknownCase {"variants":["tone","on"],"props":{"tone":"LOUD","percent":1}}',
+    ],
+    [
+      // `{}.constructor.name` is a string: read through the prototype it would be a class.
+      "members of a prototype as cases",
+      () => loose(h.div, tab, { props: { tone: "constructor", on: "name", percent: 1 } }),
+      'UnknownCase {"variants":["tone","on"],"props":{"tone":"constructor","on":"name","percent":1}}',
+    ],
+    [
+      "a flag given as text",
+      () => loose(h.div, tab, { props: { on: "yes", percent: 1 } }),
+      'UnknownCase {"variants":["tone","on"],"props":{"on":"yes","percent":1}}',
+    ],
+    [
+      "a dynamic prop that is no finite number",
+      () => loose(h.div, tab, { props: { percent: Number.NaN } }),
+      'NotFinite {"prop":"percent"}',
+    ],
+    ["a dynamic prop left out", () => loose(h.div, tab, {}), 'NotFinite {"prop":"percent"}'],
+    ["a class string as a look", () => loose(h.div, "card", {}), 'Uncompiled {"given":"card"}'],
+    ["a look a build left out", () => loose(h.div, undefined, {}), "Uncompiled {}"],
+    ["a look a build left out, piped", () => untyped(loose(undefined))(h.div), "Uncompiled {}"],
+    [
+      "a look that reads a fact, which no build draws alone",
+      () => loose(h.div, Look.make({ opacity: { rest: 1, [facts.states.selected]: 0 } }), {}),
+      'Uncompiled {"given":{}}',
+    ],
+    ["what is no element", () => loose({}, card, {}), 'NotBare {"tag":""}'],
+    ["what is no element, piped", () => untyped(Style.on(card))({}), 'NotBare {"tag":""}'],
+    ["an element with a class", () => loose(h.div.class("x"), card, {}), 'NotBare {"tag":"div"}'],
+    [
+      "an element with a style",
+      () => loose(h.div.style({ color: "red" }), card, {}),
+      'NotBare {"tag":"div"}',
+    ],
+    [
+      "an element with a forward hook",
+      () =>
+        loose(
+          h.div.forward((node) => node),
+          card,
+          {},
         ),
-      );
-
-      const { class: classes, ...written } = element.attrs;
-
-      expect(classes).toMatch(/^op\d[\da-z]*$/);
-      expect(written).toEqual({ type: "button", "data-disabled": "", disabled: "" });
-    }),
-  );
-
-  it.effect("takes the element first, so the part's function reads its type from it", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      // No annotation on `element`: the same call as above, with the builder as an argument.
-      const element = built(
-        Style.part(h.button, pressable, [dims], undefined, (element) =>
-          UiButton.Button(h, { props: { disabled: true }, element }),
-        ),
-      );
-
-      const closed = Style.part(h.div, filled, [paper], undefined, () => undefined);
-      const { class: classes, ...written } = element.attrs;
-
-      expect(classes).toMatch(/^op\d[\da-z]*$/);
-      expect(written).toEqual({ type: "button", "data-disabled": "", disabled: "" });
-      expect(closed).toBeUndefined();
-      const fill = Look.make({ backgroundColor: "#00ff00" });
-
-      expect(built(Style.part(h.div, filled, [paper], fill)).attrs["class"]).toBe(
-        built(h.div.pipe(Style.part(filled, [paper], fill))).attrs["class"],
-      );
-    }),
-  );
-
-  it.effect(
-    "holds a caller's look to both of its expressions, and the component's to the first",
-    () =>
-      Effect.gen(function* () {
-        const h = yield* helper;
-        const lifted = Look.make({ boxShadow: "none" });
-
-        // The part denies boxShadow to a caller, and has no state but `disabled`.
-        expect(built(h.button.pipe(Style.part(pressable, [lifted]))).attrs["class"]).toMatch(/^sh/);
-        expect(thrown(() => h.button.pipe(Style.part(pressable, [dims], smuggled(lifted))))).toBe(
-          violation("Denied"),
-        );
-        expect(
-          thrown(() =>
-            h.button.pipe(
-              Style.part(
-                pressable,
-                [dims],
-                smuggled(Look.make({ opacity: [Cond.state("open")(0)] })),
-              ),
-            ),
-          ),
-        ).toBe(violation("Denied"));
-        // Each expression says its part once: the caller's does not repeat the facts.
-        expect(
-          JSON.stringify(pressable)
-            .split(" ")
-            .map((source) => source.includes("disabled")),
-        ).toEqual([true, false]);
-      }),
-  );
-
-  it.effect("draws nothing where the headless part returns no element", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      // As a closed panel's part does: it returns no element while its popup is unmounted.
-      const panel =
-        (mounted: boolean) =>
-        (element: Html.Element<never, never, Html.Events, HTMLDivElement, "div">) =>
-          mounted ? element : undefined;
-
-      expect(h.div.pipe(Style.part(filled, [paper], undefined, panel(false)))).toBeUndefined();
-      expect(
-        built(h.div.pipe(Style.part(filled, [paper], undefined, panel(true))) ?? h.div).attrs[
-          "class"
-        ],
-      ).toBe(classesOf(h, paper).join(" "));
-    }),
-  );
-});
-
-describe("a dynamic value", () => {
-  it.effect("is written to the inline style with its unit, after the classes", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const element = built(h.div.pipe(Style.on(ink, Style.set(level, 40))));
-
-      expect(element.attrs).toEqual({
-        class: classesOf(h, ink)[0],
-        style: `${registered(level)}:40%`,
-      });
-      expect(registered(level)).toMatch(/^--y[\da-z]{6}$/);
-    }),
-  );
-
-  it.effect("keeps a number JavaScript writes with an exponent", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const element = built(h.div.pipe(Style.on(Style.set(size, 1e-7))));
-
-      // A rem is a plain number times 1rem in the look, since `@property` takes no rem.
-      expect(element.attrs["style"]).toBe(`${registered(size)}:1e-7`);
-    }),
-  );
-
-  it("refuses a value that is no finite number", () => {
-    expect(thrown(() => Style.set(level, Number.NaN))).toBe(violation("NotFinite"));
-    expect(thrown(() => Style.set(level, Number.POSITIVE_INFINITY))).toBe(violation("NotFinite"));
+      'NotBare {"tag":"div"}',
+    ],
+    [
+      "an element that came with a state of the part",
+      () => loose(h.div.attr("data-selected", ""), plain, {}),
+      'NotBare {"tag":"div"}',
+    ],
+    [
+      "an element drawn already",
+      () => loose(Style.on(h.div, card, {}), card, {}),
+      'NotBare {"tag":"div"}',
+    ],
+  ])("refuses %s", (_, run, refusal) => {
+    expect(thrown(() => built(run()))).toBe(`StyleError ${refusal}`);
   });
 
-  it.effect("is the component's to set: a caller's override holds none", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const set = Style.set(level, 1);
+  // The rows under a case have no prototype. Read through one, `__proto__` twice is `null`,
+  // and the third read would throw a TypeError in place of the refusal.
+  it("refuses a prototype's own name as a case, at any depth of a table", () => {
+    const deep = Recipe.make(part, {
+      base: Look.empty,
+      variants: { x: Recipe.flag(), y: Recipe.flag(), z: Recipe.flag() },
+      compound: { all: { when: { x: true, y: true, z: true }, look: card } },
+    });
 
-      // SAFETY: the types refuse an assignment in an override; this is what a cast meets.
-      const override = set as typeof set & Look.Look<never>;
-
-      expect(thrown(() => h.div.pipe(Style.part(filled, [paper], override)))).toBe(
-        violation("NotAToken"),
-      );
-    }),
-  );
-
-  it.effect("refuses text that is no assignment of a dynamic property", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      expect(thrown(() => h.div.pipe(Style.on(forged("=color:red"))))).toBe(violation("NotAToken"));
-      expect(thrown(() => h.div.pipe(Style.on(forged("=--a:1;color:red"))))).toBe(
-        violation("NotAToken"),
-      );
-    }),
-  );
-});
-
-describe("the exits that write no seal", () => {
-  it("gives the document's head the looks of <html>, merged", () => {
-    const entry = Style.root(ink, paper);
-
-    expect(entry._tag).toBe("HtmlClass");
-    expect(entry.tokens.join(" ")).not.toContain(" ?");
-    expect(entry.tokens.join(" ").split(" ")).toHaveLength(2);
+    expect(
+      thrown(() => loose(h.div, deep, { props: { x: "__proto__", y: "__proto__", z: "q" } })),
+    ).toBe(
+      'StyleError UnknownCase {"variants":["x","y","z"],"props":{"x":"__proto__","y":"__proto__","z":"q"}}',
+    );
   });
 
-  it("gives the document's head the looks of <body>, as it does those of <html>", () => {
-    const entry = Style.body(ink, [paper]);
+  // effect/ui types a builder a kit part wrote to as the bare builder, so this order cannot be a
+  // type error; the part's hook and a caller's are both entries of `builder.hooks`, so it cannot
+  // be let through either. It is refused where it is drawn, in every build.
+  it("refuses a kit part applied before it, and takes the part as `part`", () => {
+    expect(thrown(() => built(UiButton.Button(h).pipe(Style.on(card))))).toBe(
+      'StyleError NotBare {"tag":"button"}',
+    );
 
-    expect(entry._tag).toBe("BodyClass");
-    expect(entry.tokens).toEqual(Style.root(ink, paper).tokens);
+    const button = attrsOf(
+      Style.on(h.button, card, { part: (element) => UiButton.Button(h, { element }) }),
+    );
+
+    expect(button["type"]).toBe("button");
+    expect(button["class"]).toBe(classOf(card));
   });
-
-  it.effect("refuses a class string where a look goes", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      const [, background = ""] = classesOf(h, paper);
-
-      // The last is a look's own class with another word after it, as `look + " prose"` gives.
-      for (const text of ["mt-4", "flex", `${background} prose`]) {
-        expect(
-          thrown(() => h.div.pipe(Style.on(forged(text)))),
-          text,
-        ).toBe(violation("NotAToken"));
-        expect(
-          thrown(() => h.div.pipe(Style.part(filled, [paper], forged(text)))),
-          text,
-        ).toBe(violation("NotAToken"));
-      }
-    }),
-  );
-
-  it.effect("refuses a look that reads a state on an element with no part", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      expect(thrown(() => h.div.pipe(Style.on(smuggled(dims))))).toBe(violation("Denied"));
-      expect(thrown(() => Style.root(smuggled(dims)))).toBe(violation("Denied"));
-      // The same look on a part that has the state.
-      expect(built(h.button.pipe(Style.part(pressable, [dims]))).attrs["class"]).toMatch(
-        /^op\d[\da-z]*$/,
-      );
-    }),
-  );
-
-  it.effect("refuses a denied key again after refusing it once", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const shadow = smuggled(Look.make({ boxShadow: "none" }));
-      const drawn = () => h.button.pipe(Style.part(pressable, [ink], shadow));
-
-      expect(thrown(drawn)).toBe(violation("Denied"));
-      expect(thrown(drawn)).toBe(violation("Denied"));
-    }),
-  );
-});
-
-describe("an element that is not bare", () => {
-  it.effect("refuses looks on an element that has a class, a style or a hook", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      expect(thrown(() => h.div.class("mine").pipe(Style.on(ink)))).toBe(violation("NotBare"));
-      expect(thrown(() => h.div.style({ color: "red" }).pipe(Style.on(ink)))).toBe(
-        violation("NotBare"),
-      );
-      expect(thrown(() => h.div.forward((node) => node).pipe(Style.on(ink)))).toBe(
-        violation("NotBare"),
-      );
-      // @ts-expect-error an element takes its looks once
-      expect(thrown(() => h.div.pipe(Style.on(ink), Style.on(paper)))).toBe(violation("NotBare"));
-      // An attribute that is neither is no objection.
-      expect(built(h.div.attr("hidden", "").pipe(Style.on(ink))).attrs["hidden"]).toBe("");
-    }),
-  );
 });
 
 describe("the seal", () => {
-  const sealedBy = (h: Html.H<never>) => widened(h.div.pipe(Style.on(ink, paper)));
+  const sealed = () =>
+    Style.on(h.div, plain, { part: (element) => element.attr("data-side", "top") });
 
-  it.effect("lets attributes, properties and children through", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
+  // Each write is one the sealed element's type refuses, so it is made on the builder's own type.
+  const write = (after: (drawn: Bare) => Bare) => () => built(after(untyped(sealed)()));
 
-      const element = built(
-        sealedBy(h).attr("hidden", "").attrs({ title: "x" }).prop("value", "v").children("text"),
-      );
+  it.each([
+    ["class", write((drawn) => drawn.class("x"))],
+    ["an upper-case CLASS attribute", write((drawn) => drawn.attr("CLASS", "x"))],
+    ["style", write((drawn) => drawn.style({ boxShadow: "none" }))],
+    ["the class taken off", write((drawn) => drawn.attr("class", undefined))],
+    ["className as a property", write((drawn) => drawn.prop("className", "x"))],
+    ["classList as a property", write((drawn) => drawn.props({ classList: "x" }))],
+    [
+      "a class written in a forward hook",
+      write((drawn) => drawn.forward((node) => node.class("x"))),
+    ],
+    ["a state of the part", write((drawn) => drawn.attr("data-selected", ""))],
+    ["a state of the part, changed", write((drawn) => drawn.attr("data-side", "bottom"))],
+    ["a state of the part, taken off", write((drawn) => drawn.attr("data-side", undefined))],
+    [
+      // A part of effect/ui applied to a drawn element keeps its class tokens in a layer of its
+      // own, beside the element's attributes: the seal reads the layers too.
+      "a class in a part's own layer",
+      write((drawn) =>
+        untyped(View.withFields)(drawn, {
+          owned: [{ handlers: {}, eventOptions: {}, tokens: { class: "x" } }],
+        }),
+      ),
+    ],
+  ])("refuses %s written after", (_, run) => {
+    expect(thrown(run)).toBe('StyleError Resealed {"tag":"div"}');
+  });
 
-      expect(element.attrs).toMatchObject({ hidden: "", title: "x" });
-      expect(element.attrs["class"]?.split(" ")).toEqual(classesOf(h, ink, paper));
-    }),
-  );
+  it("takes every other attribute, and children", () => {
+    const element = built(sealed().attr("id", "a").attr("data-testid", "b").children("text"));
 
-  it.effect("throws when the element is built with a class or a style written after it", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const [color = ""] = classesOf(h, paper);
+    expect(element.attrs["id"]).toBe("a");
+    expect(element.attrs["data-testid"]).toBe("b");
+    expect(element.attrs["data-side"]).toBe("top");
+    expect(element.children).toHaveLength(1);
+  });
 
-      type Widened = ReturnType<typeof widened>;
+  // The limit of the seal: it holds a builder. A built element is plain data of effect/ui's, and
+  // a copy of it with other attributes is an element no hook runs on. The README says so.
+  it("does not hold a built element copied with other attributes", () => {
+    const element = built(sealed());
+    const copy = { ...element, attrs: { ...element.attrs, style: "box-shadow:none" } };
 
-      const writes: ReadonlyArray<[string, (sealed: Widened) => Widened]> = [
-        [".class", (sealed) => sealed.class("x")],
-        [".style", (sealed) => sealed.style({ color: "red" })],
-        ["attr class", (sealed) => sealed.attr("class", "x")],
-        ["attr class, the same tokens and a space", (sealed) => sealed.attr("class", `${color} `)],
-        ["attrs style", (sealed) => sealed.attrs({ style: "color:red" })],
-        ["prop className", (sealed) => sealed.prop("className", "x")],
-        ["prop classList", (sealed) => sealed.prop("classList", "x")],
-        ["props style", (sealed) => sealed.props({ style: "color:red" })],
-        ["a hook that writes", (sealed) => sealed.forward((node) => node.class("x"))],
-        // effect/ui folds the case of an attribute's name when it writes the element.
-        ["attr Style", (sealed) => sealed.attr("Style", "box-shadow:none")],
-        ["attrs STYLE", (sealed) => sealed.attrs({ STYLE: "box-shadow:none" })],
-        ["attr CLASS", (sealed) => sealed.attr("CLASS", "mine")],
-        ["attrs Class", (sealed) => sealed.attrs({ Class: "mine" })],
-        // A property that is set, whatever to: `className = null` writes the class "null".
-        ["prop className, null", (sealed) => sealed.prop("className", null)],
-      ];
-
-      for (const [name, write] of writes) {
-        expect(
-          thrown(() => built(write(sealedBy(h)))),
-          name,
-        ).toBe(violation("Sealed"));
-      }
-    }),
-  );
+    expect(View.build(h.div.children(copy), []).children).toEqual([copy]);
+  });
 });
 
-describe("an attribute named in another case", () => {
-  it.effect(
-    "is the class or the style still: it is not on a bare element, and not on a sealed one",
+describe("Style.htmlClass and Style.bodyClass", () => {
+  it("give a head entry with the recipe's classes", () => {
+    const entry = Style.bodyClass(plain);
+
+    expect(entry._tag).toBe("BodyClass");
+    expect(entry.tokens.join(" ")).toBe(attrsOf(Style.on(h.div, plain, {}))["class"]);
+    expect(Style.htmlClass(card).tokens).toEqual(classOf(card).split(" "));
+  });
+
+  it("refuse a recipe with a dynamic prop: the head has no inline style", () => {
+    const body = untyped(Style.bodyClass);
+
+    expect(thrown(() => body(tab, { ...all, percent: 40 }))).toBe(
+      'StyleError NotFinite {"prop":"percent"}',
+    );
+  });
+});
+
+describe("a StyleError in a view", () => {
+  const name = classOf(card);
+
+  // effect/ui keeps a view that threw out of the page and goes on: the render does not fail.
+  // What is left of loudness is the render's `failures`, which name the reason.
+  effectIt.effect(
+    "is listed in the render's failures with its reason, and the page lacks the view",
     () =>
       Effect.gen(function* () {
-        const h = yield* helper;
+        const page = yield* rendered((h) => loose(h.div.class("x"), card, {}));
 
-        expect(thrown(() => h.div.attr("CLASS", "mine").pipe(Style.on(ink)))).toBe(
-          violation("NotBare"),
+        expect(page.html).not.toContain(name);
+        expect(page.failures.map((failure) => Cause.pretty(failure.cause)).join("\n")).toContain(
+          'StyleError: NotBare {"tag":"div"}',
         );
-        expect(thrown(() => h.div.attrs({ Style: "color:red" }).pipe(Style.on(ink)))).toBe(
-          violation("NotBare"),
-        );
-        // What the page would have got: effect/ui writes `Style` as the style attribute.
-        expect(built(h.div.attr("Style", "color:red")).attrs).toEqual({ Style: "color:red" });
       }),
   );
-});
 
-describe("a part that writes a class", () => {
-  it.effect("is refused: a part's classes are held in a layer the looks never merged", () =>
+  effectIt.effect("and a view that draws as the types allow fails nothing", () =>
     Effect.gen(function* () {
-      const h = yield* helper;
-      const drawn = widened(h.div.pipe(Style.on(ink)));
+      const page = yield* rendered((h) => h.div.pipe(Style.on(card)));
 
-      // What effect/ui holds of a headless part that calls `.class(...)` on its element.
-      const layered = View.withFields(drawn, {
-        owned: [
-          {
-            owner: { path: "/Mine", depth: 0 },
-            handlers: {},
-            eventOptions: {},
-            refKey: undefined,
-            mount: undefined,
-            tokens: { class: "mine" },
-          },
-        ],
-      });
-
-      expect(built(drawn).attrs["class"]).toBe(classesOf(h, ink)[0]);
-      expect(thrown(() => built(layered))).toBe(violation("Sealed"));
-    }),
-  );
-});
-
-describe("two copies of the package", () => {
-  it.effect("exchange looks and dynamic values, and share the error's tag", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      // A second instance of the module, as a duplicated dependency gives a bundle.
-      vi.resetModules();
-
-      const copy = yield* Effect.promise(() => import("../src/Style.ts"));
-
-      expect(copy.StyleViolation).not.toBe(Style.StyleViolation);
-      expect(built(h.div.pipe(Style.on(ink, copy.set(level, 40)))).attrs["style"]).toBe(
-        `${registered(level)}:40%`,
-      );
-      expect(thrown(() => copy.set(level, Number.NaN))).toBe(violation("NotFinite"));
-      expect(thrown(() => built(widened(h.div.pipe(copy.on(ink))).class("x")))).toBe(
-        violation("Sealed"),
-      );
+      expect(page.html).toContain(`class="${name}"`);
+      expect(page.failures).toEqual([]);
     }),
   );
 });

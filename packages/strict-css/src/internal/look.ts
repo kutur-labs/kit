@@ -1,0 +1,393 @@
+// A look while styles are built: its slots, each a longhand, a token or a pseudo-element's
+// longhand, with the field that sets it. `Look.merge` and `Look.replace` are resolved here by
+// slot, and a slot becomes a class when something is drawn: a look, a recipe's row, an override.
+
+import type * as Look from "../Look.ts";
+import type { Branched, Entry, Field } from "./branches.ts";
+import type { Marked } from "./mark.ts";
+import type { Rule } from "./registry.ts";
+import type { Spec } from "./table.ts";
+import type { Single, Tree } from "./value.ts";
+
+import * as Predicate from "effect/Predicate";
+
+import { fieldOf, framesOf } from "./branches.ts";
+import { whereOf } from "./cond.ts";
+import { InvalidValue, shown } from "./errors.ts";
+import { nameOf, promisedBy as promisedByMark } from "./mark.ts";
+import { emitter, markClass, valueId } from "./names.ts";
+import { shared } from "./realm.ts";
+import { putAtom, store } from "./registry.ts";
+import { group, groupOf, kebab, longhand, movedTo, pseudoLetter } from "./table.ts";
+import { read, Ref, wholeOf } from "./value.ts";
+
+/** One thing a look sets. */
+export interface Slot {
+  /** What two looks must not share: `color`, `::before.color`, `--tone.base`, `mark`. */
+  readonly id: string;
+  /** What a contract and a part's facts hold it by: a longhand, `--group`, a pseudo-element. */
+  readonly holds: ReadonlyArray<string>;
+  /** The letters its class starts with. */
+  readonly key: string;
+  readonly property: Tree;
+  readonly pseudo: string;
+  readonly field: Field;
+  /** The group it was written as: its longhands are one class where one field sets them all. */
+  readonly group?: { readonly name: string; readonly key: string; readonly size: number };
+  /** A mark's name, for the slot `mark`: its class has no rule of its own. */
+  readonly mark?: string;
+}
+
+/** A look as it was made. */
+export interface Held {
+  readonly slots: ReadonlyMap<string, Slot>;
+  /** The facts of a part its fields read, and those its mark promises. */
+  readonly reads: ReadonlyArray<string>;
+}
+
+const looks = shared("looks/1", () => new WeakMap<WeakKey, Held>());
+
+const none: Field = { branches: [], reads: [] };
+
+const heldOf = (slots: ReadonlyMap<string, Slot>, promised: ReadonlyArray<string> = []): Held => ({
+  slots,
+  reads: [
+    ...new Set([...promised, ...[...slots.values()].flatMap((slot) => slot.field.reads)]),
+  ].sort(),
+});
+
+const atomOf = (slot: Slot, key: string, property: Tree, layer: "sc" | "so"): string => {
+  const rules = slot.field.branches.map((branch): Rule => ({
+    ...whereOf(branch.lits),
+    value: branch.value,
+  }));
+
+  const encoding = JSON.stringify([
+    emitter,
+    layer,
+    property,
+    slot.pseudo,
+    rules.map((rule) => [rule.at, rule.own, rule.around, rule.value]),
+  ]);
+
+  const className = `${layer === "so" ? "O" : ""}${key}${valueId(encoding)}`;
+
+  putAtom({ className, layer, property, pseudo: slot.pseudo, rules, encoding });
+
+  return className;
+};
+
+/**
+ * The classes of some slots, in the layer of recipes and looks: one a longhand, and one for a
+ * group whose longhands one field sets.
+ */
+export const classesOf = (slots: ReadonlyArray<Slot>): ReadonlyArray<string> => {
+  const whole = new Set<Slot>();
+  const out: Array<string> = [];
+
+  for (const slot of slots) {
+    if (whole.has(slot)) continue;
+
+    if (slot.mark !== undefined) {
+      out.push(markClass(slot.mark));
+
+      continue;
+    }
+
+    const together =
+      slot.group === undefined
+        ? []
+        : slots.filter(
+            (other) =>
+              other.group?.name === slot.group?.name &&
+              other.pseudo === slot.pseudo &&
+              other.field === slot.field,
+          );
+
+    if (slot.group === undefined || together.length !== slot.group.size) {
+      out.push(atomOf(slot, slot.key, slot.property, "sc"));
+
+      continue;
+    }
+
+    for (const other of together) whole.add(other);
+
+    out.push(
+      atomOf(
+        slot,
+        `${slot.group.key}${pseudoLetter(slot.pseudo) ?? ""}`,
+        [kebab(slot.group.name)],
+        "sc",
+      ),
+    );
+  }
+
+  return out.sort();
+};
+
+// The text of every override made in the realm. An override is its classes and nothing else, and
+// a class is a hash of its rules, so the same text is the same override wherever it was made.
+const overrides = shared("overrides/1", () => new Set<string>());
+
+/**
+ * An override of some slots: its classes in the layer of overrides, one a longhand, so a
+ * contract reads each.
+ */
+export const overrideOf = (slots: ReadonlyArray<Slot>): string => {
+  const text = slots
+    .map((slot) => atomOf(slot, slot.key, slot.property, "so"))
+    .sort()
+    .join(" ");
+
+  overrides.add(text);
+
+  return text;
+};
+
+/** Whether a text is an override `Part.override` made: an override that sets nothing is none. */
+export const isOverride = (text: string): boolean => text !== "" && overrides.has(text);
+
+/** What a value holds if it is a look made while styles are built, or `undefined`. */
+export const lookIn = (value: WeakKey): Held | undefined => looks.get(value);
+
+/**
+ * A look from what it holds. One that reads no fact is drawn as it is, so it is what a compiled
+ * look is: its classes in a list of one. One that reads a fact is drawn by a recipe alone, whose
+ * part has the fact.
+ */
+export const lookOf = <L>(held: Held): L => {
+  const made = Object.freeze(
+    held.reads.length === 0 ? [classesOf([...held.slots.values()]).join(" ")] : {},
+  );
+
+  looks.set(made, held);
+
+  // SAFETY: a look is opaque. While styles are built it is the value that holds its slots.
+  return made as L;
+};
+
+/** What a look holds, or `InvalidValue` for what is no look of this build. */
+export const heldBy = (where: string, look: Look.Any): Held => {
+  // A value that is no object is no key of the map, and is met as a look not made here.
+  const held = looks.get(look);
+
+  if (held === undefined) {
+    throw new InvalidValue({
+      where,
+      value: shown(look),
+      takes:
+        "It takes a look made while styles are built: by Look.make, Look.merge, Look.replace or Token.theme. A compiled look is its classes alone.",
+    });
+  }
+
+  return held;
+};
+
+const leafOf =
+  (where: string, spec: Pick<Spec, "kinds" | "words" | "frames" | "range">) =>
+  (input: Single, reads: Set<string>): Tree => {
+    const frames = framesOf(input);
+
+    if (frames !== undefined) {
+      if (spec.frames) return [Ref.Frames({ id: frames })];
+
+      throw new InvalidValue({
+        where,
+        value: "keyframes",
+        takes: "Keyframes are a value of animationName.",
+      });
+    }
+
+    const value = read(where, spec, input);
+
+    for (const fact of value.reads) reads.add(fact);
+
+    return wholeOf(value);
+  };
+
+// The longhands keyframes animate are keys of the look that names them: an animation beats
+// every declaration, so a part that writes one inline, or a contract, holds them too.
+const animated = (field: Field): ReadonlyArray<string> =>
+  field.branches.flatMap((branch) =>
+    branch.value.flatMap((piece) =>
+      !Predicate.isString(piece) && Ref.$is("Frames")(piece)
+        ? (store().keyframes.get(piece.id)?.animates ?? [])
+        : [],
+    ),
+  );
+
+const unknownKey = (where: string, name: string): never => {
+  throw new InvalidValue({
+    where,
+    value: `the key ${JSON.stringify(name)}`,
+    takes: name.startsWith("--")
+      ? "A token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))."
+      : (movedTo(name)?.replace("strict-css: w", "W").concat(".") ??
+        "It is not a property a look sets."),
+  });
+};
+
+/** The slots one key of a look or of a pseudo-element sets. */
+const slotsOf = (where: string, name: string, written: Entry, pseudo: string): Array<Slot> => {
+  const own = longhand(name);
+  const shared = own === undefined ? group(name) : undefined;
+  const spec = own ?? shared ?? unknownKey(where, name);
+
+  const field = fieldOf(
+    `${where}: ${pseudo}${pseudo === "" ? "" : "."}${name}`,
+    written,
+    leafOf(name, spec),
+  );
+
+  const letter = pseudoLetter(pseudo) ?? "";
+  const prefix = pseudo === "" ? "" : `${pseudo}.`;
+
+  const one = (member: string, key: string): Slot => {
+    const slot: Slot = {
+      id: `${prefix}${member}`,
+      holds:
+        pseudo === ""
+          ? [member, ...(member === "animationName" ? animated(field) : [])]
+          : [pseudo, ...(member === "animationName" ? ["animationName"] : [])],
+      key: `${key}${letter}`,
+      property: [kebab(member)],
+      pseudo,
+      field,
+    };
+
+    return shared === undefined
+      ? slot
+      : { ...slot, group: { name, key: shared.key, size: shared.longhands.length } };
+  };
+
+  return shared === undefined
+    ? [one(name, spec.key)]
+    : shared.longhands.map((member) => one(member, longhand(member)?.key ?? ""));
+};
+
+const put = (where: string, slots: Map<string, Slot>, added: ReadonlyArray<Slot>): void => {
+  for (const slot of added) {
+    if (slots.has(slot.id)) {
+      throw new InvalidValue({
+        where,
+        value: `the key ${JSON.stringify(slot.id)}`,
+        takes: `Two keys of this look set it${
+          groupOf(slot.id) === undefined ? "" : ": a group and one of its longhands"
+        }. Write the longhands.`,
+      });
+    }
+
+    slots.set(slot.id, slot);
+  }
+};
+
+/** What `Look.make` is given: a field a key, a pseudo-element's fields under its name, a mark. */
+export type Fields = Readonly<Record<string, Entry | Marked>>;
+
+const markSlot = (mark: Marked): Slot => ({
+  id: "mark",
+  holds: ["mark"],
+  key: "M",
+  property: [],
+  pseudo: "",
+  field: none,
+  mark: nameOf(mark),
+});
+
+// The slots of a pseudo-element's own fields.
+const pseudoSlots = (where: string, pseudo: string, written: Entry | Marked): Array<Slot> => {
+  if (!Predicate.isObject(written)) {
+    throw new InvalidValue({
+      where: `${where}: ${pseudo}`,
+      value: shown(written),
+      takes: "A pseudo-element takes an object of keys and their values.",
+    });
+  }
+
+  // SAFETY: a pseudo-element's fields are fields again; `fieldOf` refuses what is none.
+  return Object.entries<Entry>(written as Branched).flatMap(([inner, value]) =>
+    slotsOf(where, inner, value, pseudo),
+  );
+};
+
+/** What `Look.make` holds of its fields. `markOf` reads the field `mark`. */
+export const fromFields = (
+  where: string,
+  fields: Fields,
+  markOf: (given: Entry | Marked) => Marked,
+): Held => {
+  if (!Predicate.isObject(fields) || Array.isArray(fields)) {
+    throw new InvalidValue({
+      where,
+      value: shown(fields),
+      takes: "It takes an object of keys and their values.",
+    });
+  }
+
+  const slots = new Map<string, Slot>();
+  let promised: ReadonlyArray<string> = [];
+
+  for (const [name, written] of Object.entries(fields)) {
+    if (name === "mark") {
+      const mark = markOf(written);
+
+      promised = promisedByMark(mark);
+      put(where, slots, [markSlot(mark)]);
+    } else if (pseudoLetter(name) !== undefined) {
+      put(where, slots, pseudoSlots(where, name, written));
+    } else {
+      // SAFETY: a key that is neither holds a field; `fieldOf` refuses what is none.
+      put(where, slots, slotsOf(where, name, written as Entry, ""));
+    }
+  }
+
+  return heldOf(slots, promised);
+};
+
+/** A look of slots made elsewhere: what `Token.theme` gives. */
+export const fromSlots = (slots: ReadonlyArray<Slot>): Held =>
+  heldOf(new Map(slots.map((slot) => [slot.id, slot])));
+
+const promisedBy = (held: Held): ReadonlyArray<string> =>
+  held.reads.filter(
+    (fact) => ![...held.slots.values()].some((slot) => slot.field.reads.includes(fact)),
+  );
+
+/** Looks as one, where no two set one slot. */
+export const merged = (where: string, all: ReadonlyArray<Held>): Held => {
+  const slots = new Map<string, Slot>();
+
+  for (const held of all) {
+    const shared = [...held.slots.keys()].filter((id) => slots.has(id));
+
+    if (shared.length > 0) {
+      throw new InvalidValue({
+        where,
+        value: `looks that both set ${shared.join(", ")}`,
+        takes: "It takes looks that share no key: Look.replace says which one is drawn.",
+      });
+    }
+
+    for (const [id, slot] of held.slots) slots.set(id, slot);
+  }
+
+  return heldOf(slots, all.flatMap(promisedBy));
+};
+
+/** A look with slots of it replaced: each slot of `that` is one `self` sets. */
+export const replaced = (where: string, self: Held, that: Held): Held => {
+  const added = [...that.slots.keys()].filter((id) => !self.slots.has(id));
+
+  if (added.length > 0) {
+    throw new InvalidValue({
+      where,
+      value: `a look that sets ${added.join(", ")}`,
+      takes: "The look replaced does not set these keys: add them with Look.merge.",
+    });
+  }
+
+  return heldOf(new Map([...self.slots, ...that.slots]), [
+    ...promisedBy(self),
+    ...promisedBy(that),
+  ]);
+};

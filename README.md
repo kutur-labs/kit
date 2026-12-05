@@ -29,7 +29,7 @@ Type checks and type-aware lint run on [tsrs](https://github.com/oxc-project/tsr
 - [@kutur-kit/effect-ui-stylex](./packages/effect-ui-stylex/README.md): effect/ui/kit's components, drawn with StyleX as typed view functions, with tokens an app themes, a Vite preset, a reset stylesheet and a browser audit.
 - [@kutur-kit/tsconfig](./packages/tsconfig/README.md): TypeScript and Effect presets.
 - [@kutur-kit/oxc](./packages/oxc/README.md): Oxlint rules and Oxfmt configuration.
-- [@kutur-kit/strict-css](./packages/strict-css/README.md): Typed, compile-first styles for effect/ui: looks as values, one class a property, contracts for a component's parts, a sealed class attribute and a Vite plugin that compiles style modules to text.
+- [@kutur-kit/strict-css](./packages/strict-css/README.md): Typed, compile-first styles for effect/ui: looks whose type is their fields, recipes, values by condition written in the property, contracts for a component's parts, a sealed class attribute, and a Vite plugin that compiles style modules to literals and writes the stylesheet.
 - [@kutur-kit/strict](./packages/strict/README.md): A pnpm hook that requires exact catalog versions, exact release-age exclusions and script names that no pnpm command takes.
 
 See [AGENTS.md](./AGENTS.md) for repository conventions.

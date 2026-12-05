@@ -13,23 +13,24 @@ import { Clash } from "./errors.ts";
 import { dynamicName } from "./names.ts";
 import { Ref } from "./value.ts";
 
-/** One step of a cascade: where it applies, and the value there. */
-export interface Step {
-  readonly at: ReadonlyArray<string>;
+/** One branch of a field as a rule: where it applies, and the value there. */
+export interface Rule {
+  readonly at: ReadonlyArray<Tree>;
   readonly own: Tree;
   readonly around: ReadonlyArray<Tree>;
   readonly value: Tree;
 }
 
-/** One key's whole cascade under one class. */
+/** One key with all of its branches under one class. */
 export interface Atom {
   readonly className: string;
-  /** A group's atom ranks below a longhand's. */
-  readonly rank: "own" | "group";
+  /** A recipe's or a look's, or a caller's override: the layer its rules stand in. */
+  readonly layer: "sc" | "so";
   /** The property, as CSS spells it: a name, or a token's custom property. */
   readonly property: Tree;
   readonly pseudo: string;
-  readonly steps: ReadonlyArray<Step>;
+  /** In the order written: a branch that says more after one that says less. */
+  readonly rules: ReadonlyArray<Rule>;
   readonly encoding: string;
 }
 
@@ -58,6 +59,8 @@ export interface Keyframes {
     readonly stop: string;
     readonly declarations: ReadonlyArray<{ readonly property: string; readonly value: Tree }>;
   }>;
+  /** The longhands the frames set: keys of the look that names them. */
+  readonly animates: ReadonlyArray<string>;
 }
 
 export interface Store {
@@ -70,13 +73,11 @@ export interface Store {
   /** By the custom property each is written to. */
   readonly dynamics: Map<string, Dynamic>;
   readonly keyframes: Map<string, Keyframes>;
-  /** Every look made, as its tokens: what tells a look from other text when a build names it. */
-  readonly looks: Set<string>;
-  /** Every part made, as its two expressions. */
-  readonly parts: Set<string>;
+  /** The dynamic properties a recipe lists, by name: registered whether or not a look reads one. */
+  readonly listed: Set<string>;
 }
 
-const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/2");
+const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/3");
 
 interface Realm {
   [slot]?: Store;
@@ -94,8 +95,7 @@ export const empty = (): Store => ({
   customs: new Map(),
   dynamics: new Map(),
   keyframes: new Map(),
-  looks: new Set(),
-  parts: new Set(),
+  listed: new Set(),
 });
 
 // Everything ever made in the realm that a look can read and its own module may not make again:
@@ -104,12 +104,13 @@ export const empty = (): Store => ({
 // a store what its classes read. The latest content under a name is kept: a pass that makes two
 // is refused by its own store.
 interface Origin {
+  readonly atoms: Map<string, Atom>;
   readonly variables: Map<string, { readonly variable: Variable; readonly custom: string }>;
   readonly dynamics: Map<string, Dynamic>;
   readonly keyframes: Map<string, Keyframes>;
 }
 
-const originSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/origin/1");
+const originSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/origin/2");
 
 const compiledSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/compiled/1");
 
@@ -122,7 +123,18 @@ interface Kept {
 const kept = globalThis as typeof globalThis & Kept;
 
 const origin = (): Origin =>
-  (kept[originSlot] ??= { variables: new Map(), dynamics: new Map(), keyframes: new Map() });
+  (kept[originSlot] ??= {
+    atoms: new Map(),
+    variables: new Map(),
+    dynamics: new Map(),
+    keyframes: new Map(),
+  });
+
+/**
+ * An atom made in the realm before, by its class: one of a module that ran in an earlier pass. A
+ * class is a hash of its rules, so it names the same atom in every pass.
+ */
+export const made = (className: string): Atom | undefined => origin().atoms.get(className);
 
 /**
  * The stylesheets of the style modules a dev server or Vitest compiled, by module: their rules
@@ -183,7 +195,7 @@ export const adopt = (store: Store): void => {
   for (const atom of store.atoms.values()) {
     noteAll(atom.property);
 
-    for (const step of atom.steps) noteAll(step.value);
+    for (const rule of atom.rules) noteAll(rule.value);
   }
 };
 
@@ -202,20 +214,6 @@ export const swap = (next: Store | undefined): Store | undefined => {
   else realm[slot] = next;
 
   return held;
-};
-
-/** Holds a look's tokens as a look, and returns them. */
-export const putLook = (text: string): string => {
-  store().looks.add(text);
-
-  return text;
-};
-
-/** Holds a part's expressions as a part, and returns them. */
-export const putPart = (text: string): string => {
-  store().parts.add(text);
-
-  return text;
 };
 
 let scheduled = false;
@@ -263,6 +261,7 @@ export const putAtom = (atom: Atom): void => {
   }
 
   put(store().atoms, atom.className, `the class ${atom.className}`, atom, true);
+  origin().atoms.set(atom.className, atom);
 };
 
 export const putVariable = (variable: Variable, custom: string): void => {
@@ -309,6 +308,14 @@ export const putKeyframes = (keyframes: Keyframes): void => {
 
   if (!store().keyframes.has(keyframes.id)) {
     store().keyframes.set(keyframes.id, keyframes);
+    changed();
+  }
+};
+
+/** Notes a dynamic property a recipe lists. */
+export const listDynamic = (name: string): void => {
+  if (!store().listed.has(name)) {
+    store().listed.add(name);
     changed();
   }
 };

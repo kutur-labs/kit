@@ -35,5 +35,8 @@
     ],
     "types": ["node", "vite/client"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts", "client.d.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts", "client.d.ts"],
+  // test/messages/errs.ts is refused statement by statement: test/messages.test.ts compiles it
+  // with a project of its own and holds each error to its sentence.
+  "exclude": ["test/messages/errs.ts"]
 }

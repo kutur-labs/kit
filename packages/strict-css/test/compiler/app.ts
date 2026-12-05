@@ -1,4 +1,4 @@
-// The fixture app (test/app) as tests build it: in place, or as a copy under test/.cases with
+// The fixture app (test/site) as tests build it: in place, or as a copy under test/.cases with
 // some files written over, for a test that needs an app of its own. A copy is inside the
 // package, so its modules import the package by name as an app does.
 import type { PluginOption, Rollup } from "vite";
@@ -13,7 +13,7 @@ import { build, createBuilder } from "vite";
 
 import { strictCss, type Options } from "../../src/Vite.ts";
 
-export const appRoot = fileURLToPath(new URL("../app", import.meta.url));
+export const appRoot = fileURLToPath(new URL("../site", import.meta.url));
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -98,7 +98,7 @@ export const page = async (
   return outputOf(result);
 };
 
-/** The fixture's server entry, built: what test/app/server.ts exports. */
+/** The fixture's server entry, built: what test/site/server.ts exports. */
 export interface Served {
   readonly render: () => Promise<string>;
   readonly href: string;

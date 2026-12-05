@@ -53,6 +53,38 @@ export class Clash extends Data.TaggedError("Clash")<{
   }
 }
 
+/** Two branches of a property, or two rules of a recipe, of which neither says more. */
+export class Ambiguous extends Data.TaggedError("Ambiguous")<{
+  /** The property, or the recipe's key. */
+  readonly key: string;
+  readonly first: string;
+  readonly second: string;
+  /** What to write instead. */
+  readonly fix: string;
+}> {
+  override get message(): string {
+    return `${this.key}: ${this.first} and ${this.second} can both hold and neither says more. ${this.fix}`;
+  }
+}
+
+/** A recipe whose variants decide one key in more combinations than a table holds. */
+export class TooManyRows extends Data.TaggedError("TooManyRows")<{
+  /** The variants that decide a key together. */
+  readonly variants: string;
+  /** The keys they decide. */
+  readonly keys: string;
+  readonly rows: number;
+  readonly limit: number;
+  /** The recipe's tables hold too many rows together, and this is the table that passed the limit. */
+  readonly whole?: boolean | undefined;
+}> {
+  override get message(): string {
+    return this.whole === true
+      ? `The tables of this recipe hold ${this.rows} rows together, and a recipe holds ${this.limit}: the table of the variants ${this.variants}, which decide ${this.keys}, is the one that passes it. A compound that names many variants makes a row for every combination of them: name fewer.`
+      : `The variants ${this.variants} decide ${this.keys} together in ${this.rows} combinations, and a table holds ${this.limit}. A compound that names many variants makes a row for every combination of them: name fewer.`;
+  }
+}
+
 /** What a message shows of the value that was refused. */
 export const shown = (cause: unknown): string => {
   if (Predicate.isString(cause)) return JSON.stringify(cause);
@@ -75,9 +107,23 @@ export class ModuleThrew extends Data.TaggedError("ModuleThrew")<{
   readonly thrown: string;
   /** Where it was thrown, as `file:line:column`, when the stack says. */
   readonly at: string;
+  /** The `strict-css` command ran it: Node alone, with nothing of a bundler. */
+  readonly bare?: boolean | undefined;
 }> {
   override get message(): string {
-    return `${this.module} threw when it ran${this.at === "" ? "" : ` at ${this.at}`}: ${this.thrown}. A style module runs at build time, in Node: it reads no browser global and nothing a page computes.`;
+    return `${this.module} threw when it ran${this.at === "" ? "" : ` at ${this.at}`}: ${this.thrown}. A style module runs at build time, in Node: it reads no browser global and nothing a page computes.${this.bare === true ? " The strict-css command runs it as Node does, with no bundler: an alias, import.meta.env, an import with no extension and an enum are a Vite build's to take, so such a module is checked by vite build." : ""}`;
+  }
+}
+
+/** A path given to the `strict-css` command that it cannot work on. */
+export class PathRefused extends Data.TaggedError("PathRefused")<{
+  readonly path: string;
+  readonly issue: "missing" | "empty";
+}> {
+  override get message(): string {
+    return this.issue === "missing"
+      ? `${this.path} is no file and no directory.`
+      : `${this.path} holds no style module: a style module is a file named *.css.ts, *.css.mts, *.css.js or *.css.mjs.`;
   }
 }
 
@@ -86,7 +132,7 @@ export class MixedExport extends Data.TaggedError("MixedExport")<{
   readonly module: string;
   /** The export's name. */
   readonly exported: string;
-  /** A member a compiled module keeps: a look, a part, a dynamic property, data. */
+  /** A member a compiled module keeps: a look, a recipe, an override, data. */
   readonly compiled: string;
   /** A member that exists while styles are built alone: a token, a value, a function. */
   readonly buildTime: string;
@@ -104,24 +150,34 @@ export class BuildOnlyImport extends Data.TaggedError("BuildOnlyImport")<{
   readonly imported: string;
   /** What the export is, or `undefined` for a name the module does not export. */
   readonly found?: string | undefined;
+  /** How the module takes the name, where it is no import of it by name. */
+  readonly through?: "import()" | "export *" | "export" | undefined;
   /** The line of the import in the importer, counted from one. */
   readonly line?: number | undefined;
 }> {
   override get message(): string {
+    if (this.through === "import()" || this.through === "export *") {
+      return `${this.importer} takes ${this.module} whole, with ${this.through}. Its export ${this.imported} is ${this.found}, which exists while styles are built, and what reads it from there is not checked. ${this.through === "import()" ? "Import by name what a view draws." : "Hand on by name what a view draws, or make the index a style module (*.css.ts): a style module hands on anything."}`;
+    }
+
+    if (this.through === "export" && this.found !== undefined) {
+      return `${this.importer} hands on ${this.imported} from ${this.module}. ${this.imported} is ${this.found}, which exists while styles are built: a module that imports it from there would have undefined. Make the index a style module (*.css.ts): a style module hands on anything.`;
+    }
+
     if (this.imported === "*") {
-      return `${this.importer} imports ${this.module} as a namespace. A compiled style module holds its looks, parts and data alone, so import them by name.`;
+      return `${this.importer} imports ${this.module} as a namespace. A compiled style module holds its recipes, looks, overrides and data alone, so import them by name.`;
     }
 
     return this.found === undefined
       ? `${this.importer} imports ${this.imported} from ${this.module}, which exports no such name.`
-      : `${this.importer} imports ${this.imported} from ${this.module}. ${this.imported} is ${this.found}, which exists while styles are built: a compiled style module keeps looks, parts, dynamic properties and plain data. Read it in a style module, and export what is made of it.`;
+      : `${this.importer} imports ${this.imported} from ${this.module}. ${this.imported} is ${this.found}, which exists while styles are built: a compiled style module keeps recipes, looks that read no fact, overrides, conditions and plain data. Read it in a style module, and export what is made of it.`;
   }
 }
 
 /** A module that is no style module imports an authoring module as a value. */
 export class AuthoringInBundle extends Data.TaggedError("AuthoringInBundle")<{
   readonly importer: string;
-  /** The authoring module: `Look`, `Token`, `Css`, `Cond` or `Part`. */
+  /** The authoring module: `Look`, `Recipe`, `Token`, `Css`, `Cond` or `Part`. */
   readonly authoring: string;
   /** The importer is a package's module, not the app's. */
   readonly dependency?: boolean;
@@ -130,7 +186,7 @@ export class AuthoringInBundle extends Data.TaggedError("AuthoringInBundle")<{
   override get message(): string {
     return this.dependency === true
       ? `${this.importer} imports ${this.authoring}: its package makes looks when it runs. List the package in the plugin's libraries option, so its style modules are compiled with the app's.`
-      : `${this.importer} imports ${this.authoring}. Looks are made in style modules (*.css.ts): move the call to one and import what it exports. A module that makes looks for tests alone is named by the plugin's authoring option. (import type is fine.)`;
+      : `${this.importer} imports ${this.authoring}. Looks and recipes are made in style modules (*.css.ts): move the call to one and import what it exports. A module that makes looks for tests alone is named by the plugin's authoring option. (import type is fine.)`;
   }
 }
 
@@ -145,8 +201,14 @@ export class NotScanned extends Data.TaggedError("NotScanned")<{ readonly module
 export class NamesMissing extends Data.TaggedError("NamesMissing")<{
   /** What has no name: the build, or one class, fact or property of it. */
   readonly missing: string;
+  /** The token or dynamic property named has a name, and another default than the stylesheet's. */
+  readonly stale?: boolean | undefined;
 }> {
   override get message(): string {
+    if (this.stale === true) {
+      return `${this.missing.startsWith("dynamic ") ? `The dynamic property ${this.missing.slice(8)}` : `The token ${this.missing}`} has another default in this build than in the build that wrote the stylesheet, which a page of this build would be drawn with. Build the client again and pass names.from its .vite/strict-css.json, or build both with vite build --app.`;
+    }
+
     return `${this.missing} has no short name from the build that wrote the stylesheet. Build both with vite build --app, pass names.from the client build's .vite/strict-css.json, or set names: "hash".`;
   }
 }
@@ -155,8 +217,14 @@ export class NamesMissing extends Data.TaggedError("NamesMissing")<{
 export class NameTaken extends Data.TaggedError("NameTaken")<{
   readonly className: string;
   readonly file: string;
+  /** The name is a cascade layer of this package's, `sc` or `so`, and no class. */
+  readonly layer?: boolean | undefined;
 }> {
   override get message(): string {
+    if (this.layer === true) {
+      return `The cascade layer ${this.className} is named in ${this.file}. sc and so are the layers of this package's stylesheet, and the first stylesheet to name them orders them: a caller's override could be put under the recipe it is over. Give the layer another name.`;
+    }
+
     return `The short class ${this.className} is also a class of ${this.file}. List it in names.avoid, or set names.prefix.`;
   }
 }
@@ -182,7 +250,7 @@ export class LookAsText extends Data.TaggedError("LookAsText")<{
   readonly className: string;
 }> {
   override get message(): string {
-    return `${this.module}: ${this.exported} is text that holds the class ${this.className}, and is no look: a build would not name it again, and nothing would merge it. Join looks with Look.all.`;
+    return `${this.module}: ${this.exported} is text that holds the class ${this.className}, and is no look: a build would not name it again, and no element is drawn with text. Export the look, or join looks with Look.merge.`;
   }
 }
 
@@ -202,6 +270,8 @@ export const codes = {
   Unreachable: "SC002",
   SelfReference: "SC003",
   Clash: "SC004",
+  Ambiguous: "SC005",
+  TooManyRows: "SC006",
   ModuleThrew: "SC101",
   MixedExport: "SC102",
   BuildOnlyImport: "SC103",
@@ -215,7 +285,7 @@ export const codes = {
 } as const;
 
 /** What a style module throws when it runs. */
-export type Thrown = InvalidValue | Unreachable | SelfReference | Clash;
+export type Thrown = InvalidValue | Unreachable | SelfReference | Clash | Ambiguous | TooManyRows;
 
 /** What a build refuses. */
 export type Refusal =

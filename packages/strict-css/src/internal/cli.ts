@@ -13,6 +13,7 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 
 import {
   assemble,
@@ -23,8 +24,9 @@ import {
   type Compiled,
   type Evaluator,
 } from "./compiler.ts";
-import { ManifestInvalid, printed as line, type Refusal } from "./errors.ts";
+import { ManifestInvalid, PathRefused, printed as line, type Refusal } from "./errors.ts";
 import { encodeManifest, manifestName, sheetName, sourceOf } from "./manifest.ts";
+import { empty } from "./registry.ts";
 
 /** A style module by its file name. */
 export const styleModule = /\.css\.[cm]?[jt]s$/;
@@ -35,7 +37,7 @@ export const styleModule = /\.css\.[cm]?[jt]s$/;
 const found = (
   paths: ReadonlyArray<string>,
   matching: RegExp,
-): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<ReadonlyArray<string>, PathRefused, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -69,43 +71,58 @@ const found = (
       (given) => {
         const whole = path.resolve(given);
 
-        return Effect.flatMap(Effect.orDie(fs.stat(whole)), (info) =>
-          info.type === "Directory"
-            ? below(whole)
-            : Effect.sync(() => {
-                out.add(whole);
-              }),
+        return Effect.flatMap(
+          // A path that is not there is the author's to read as a sentence, not as a stack.
+          Effect.mapError(fs.stat(whole), () => new PathRefused({ path: given, issue: "missing" })),
+          (info) =>
+            info.type === "Directory"
+              ? below(whole)
+              : Effect.sync(() => {
+                  out.add(whole);
+                }),
         );
       },
       { discard: true },
     );
 
-    return [...out].sort();
+    // A directory with no style module is a path written wrong more often than an app with no
+    // style: "0 style modules, nothing refused" would pass a check that checked nothing.
+    return out.size === 0
+      ? yield* new PathRefused({ path: paths.join(" "), issue: "empty" })
+      : [...out].sort();
   });
 
 /** Prints a refusal as one line and ends the process with 1. Any other failure is left as it is. */
 export const reported = <E, R>(
-  run: Effect.Effect<void, E | Refusal, R>,
-): Effect.Effect<void, Exclude<E, Refusal>, R> =>
-  Effect.catchIf(run, isRefusal, (refusal) =>
-    Effect.andThen(
-      Console.error(line(diagnose(refusal))),
-      Effect.sync(() => {
-        process.exitCode = 1;
-      }),
-    ),
+  run: Effect.Effect<void, E | Refusal | PathRefused, R>,
+): Effect.Effect<void, Exclude<E, Refusal | PathRefused>, R> =>
+  Effect.catchIf(
+    run,
+    (error): error is Refusal | PathRefused => isRefusal(error) || error instanceof PathRefused,
+    (refused) =>
+      Effect.andThen(
+        Console.error(
+          refused instanceof PathRefused
+            ? `strict-css: ${refused.message}`
+            : line(diagnose(refused)),
+        ),
+        failed,
+      ),
   );
+
+const failed = Effect.sync(() => {
+  process.exitCode = 1;
+});
 
 const compiledFrom = (
   paths: ReadonlyArray<string>,
   matching: RegExp,
-): Effect.Effect<Compiled, Refusal, Evaluator | FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<Compiled, Refusal | PathRefused, Evaluator | FileSystem.FileSystem | Path.Path> =>
   Effect.flatMap(found(paths, matching), (ids) => compile(ids));
 
-const paths = Argument.variadic(
-  Argument.String("paths").pipe(
-    Argument.withDescription("Style modules, or directories that hold them"),
-  ),
+const paths = Argument.String("paths").pipe(
+  Argument.withDescription("Style modules, or directories that hold them"),
+  Argument.variadic({ min: 1 }),
 );
 
 const build = Command.make(
@@ -192,10 +209,30 @@ const extract = Command.make(
 
 const check = Command.make("check", { paths }, (given) =>
   Effect.gen(function* () {
-    const compiled = yield* compiledFrom(given.paths, styleModule);
+    const ids = yield* found(given.paths, styleModule);
+    const refused = new Set<string>();
+    const store = empty();
+    const modules: Array<Compiled["modules"][number]> = [];
 
-    yield* assemble(compiled, { names: "hash" });
-    yield* Console.log(`strict-css: ${compiled.modules.length} style modules, nothing refused`);
+    // A module at a time, so that each module's refusal is reported and not the first alone. A
+    // module that imports a refused one is refused with the same line, which is said once. One
+    // store for all of them: one name with two contents in two modules is refused in it.
+    for (const id of ids) {
+      const result = yield* Effect.result(compile([id], { store }));
+
+      if (Result.isFailure(result)) refused.add(line(diagnose(result.failure)));
+      else modules.push(...result.success.modules);
+    }
+
+    return yield* refused.size > 0
+      ? Effect.andThen(
+          Effect.forEach(refused, (each) => Console.error(each), { discard: true }),
+          failed,
+        )
+      : Effect.andThen(
+          assemble({ store, modules }, { names: "hash" }),
+          Console.log(`strict-css: ${ids.length} style modules, nothing refused`),
+        );
   }),
 ).pipe(Command.withDescription("Run style modules and report what a build would refuse"));
 

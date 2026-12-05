@@ -1,29 +1,65 @@
-// A style module: a button's looks and the contract of its root.
+// A style module: everything a button can be drawn with, as one recipe.
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Token from "@kutur-kit/strict-css/Token";
 
-import { edge, palette, ring } from "./tokens.css.ts";
+import { palette, space, tone } from "./tokens.css.ts";
+
+// Conditions are values. A conjunction is one too.
+const hover = Cond.and(Cond.hover, Cond.hoverable);
+
+const focused = Cond.focusVisible;
+
+const forced = Cond.forcedColors;
 
 /**
  * What effect/ui/kit's Button does to its element: it marks a disabled one with
- * `data-disabled`. A caller may set every property but `boxShadow`, which draws the focus ring.
+ * `data-disabled`. A caller may set every property but `boxShadow`, and may theme `tone`.
  */
-export const root = Part.deny(Part.facts({ states: { disabled: true } }), ["boxShadow"]);
+const facts = Part.facts({ states: { disabled: true } });
 
-export const base = Look.make({
+export const root = Part.make(facts, { deny: ["boxShadow"], tokens: [tone] });
+
+const control = Look.make({
   display: "inline-flex",
+  alignItems: "center",
+  paddingInline: space.pad,
   paddingBlock: "0.5rem",
-  paddingInline: "0.75rem",
   borderRadius: "0.375rem",
-  color: palette.text,
-  backgroundColor: palette.surface,
-  boxShadow: [edge, Cond.focusVisible(Css.shadows(edge, ring))],
-  // Every condition at once: under a pointer that hovers, and not while disabled.
-  opacity: [
-    1,
-    Cond.all(Cond.hover, Cond.hoverable, Cond.not(Cond.state("disabled")))(0.9),
-    Cond.state("disabled")(0.5),
-  ],
+  // The branch for both is nested: under forced colors, and there under focus.
+  outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
+  outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
+  outlineColor: palette.accent,
+  opacity: { rest: 1, [facts.states.disabled]: 0.5 },
+});
+
+const solid = Look.make({
+  color: tone.on,
+  backgroundColor: { rest: tone.base, [hover]: Css.mix(tone.base, 85, tone.on) },
+});
+
+const ghost = Look.make({
+  color: tone.base,
+  backgroundColor: { rest: "transparent", [hover]: Css.mix(tone.base, 10, "transparent") },
+});
+
+export const button = Recipe.make(root, {
+  base: control,
+  variants: {
+    variant: Recipe.withDefault({ solid, ghost }, "solid"),
+    tone: Recipe.optional({
+      accent: Token.theme(tone, { base: palette.accent, on: palette.surface }),
+    }),
+    wide: Recipe.flag(Look.make({ inlineSize: "100%", justifyContent: "center" })),
+  },
+  compound: {
+    // A wide ghost button has an edge. The rule names two variants, so it wins over each one's.
+    wideGhost: {
+      when: { variant: "ghost", wide: true },
+      look: Look.make({ boxShadow: Css.shadow({ inset: true, spread: "1px", color: tone.base }) }),
+    },
+  },
 });

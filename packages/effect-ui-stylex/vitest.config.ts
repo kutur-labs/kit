@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     // No DOM: these tests render views to HTML, drive Vite and compile fixtures.
     // vitest.browser.config.ts runs test/browser and the README's example in Chromium.
-    exclude: [...configDefaults.exclude, "test/browser/**"],
+    // scratchpad/ is ignored by git and holds probes of its own: none of it is the suite.
+    exclude: [...configDefaults.exclude, "scratchpad/**", "test/browser/**"],
   },
 });

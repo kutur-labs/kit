@@ -1,89 +1,302 @@
-// A condition as data: what the stylesheet's writer makes a rule's selector from. `Cond` gives
-// each one its type; `Look` and `Token` read them back here.
+// A condition's text as data: the literals of a conjunction, what each is in a stylesheet, and
+// the two relations the branches of a property are held to. The types of `Cond` say the same of
+// a condition's type; this is what a value behind a cast, or from JavaScript, meets.
 
-import type { Cond, When } from "../Cond.ts";
-import type { Single, Tree } from "./value.ts";
+import type { Tree } from "./value.ts";
 
-import * as Predicate from "effect/Predicate";
+import { InvalidValue } from "./errors.ts";
+import { Ref } from "./value.ts";
 
-import { InvalidValue, shown } from "./errors.ts";
-
-/** Where a step applies. */
+/** Where a rule applies. */
 export interface Where {
-  /** The rules around the rule, outermost first: `@media (...)`, `@supports (...)`. */
-  readonly at: ReadonlyArray<string>;
+  /** The rules around the rule: `@media (...)`, `@supports (...)`, `@container ...`. */
+  readonly at: ReadonlyArray<Tree>;
   /** A compound selector the element itself matches. */
   readonly own: Tree;
-  /** Selectors that end at the element: what a mark's `within` and `after` make. */
+  /** Selectors that end at the element: what a mark's `within` and `beside` make. */
   readonly around: ReadonlyArray<Tree>;
-  /** The facts of a part it reads. */
-  readonly reads: ReadonlyArray<string>;
-  /** A condition of the page alone. */
-  readonly page: boolean;
 }
 
-const whereKey = "~strict-css/cond";
+const media = {
+  "@reduced-motion": "(prefers-reduced-motion:reduce)",
+  "@forced-colors": "(forced-colors:active)",
+  "@pointer-coarse": "(pointer:coarse)",
+  "@hover": "(hover:hover)",
+  "@dark": "(prefers-color-scheme:dark)",
+} as const;
 
-const stepKey = "~strict-css/when";
+const isMedia = (literal: string): literal is keyof typeof media => Object.hasOwn(media, literal);
 
-/** A value under a condition, as data. */
-export interface Stepped {
-  readonly [stepKey]: Where;
-  readonly value: Single;
+const pseudo =
+  /^:(?:hover|active|focus-visible|focus-within|disabled|checked|placeholder-shown|first-child|last-child|empty|dir\(rtl\))$/;
+
+const number = String.raw`(?:0|[1-9]\d*)(?:\.\d*[1-9])?`;
+
+const attribute = /^\[(hidden|(?:aria|data)-[a-z][\da-z]*(?:-[\da-z]+)*)(?:=([\w-]+))?\]$/;
+
+const width = new RegExp(`^@min-width:(${number})(rem|px)$`);
+
+const resolution = new RegExp(`^@min-resolution:(${number})dppx$`);
+
+const supported = /^@supports:[A-Za-z]+:[^&]+$/;
+
+const around = /^~(within|beside|has)\(([a-z][\dA-Za-z]*)([^&]*)\)$/;
+
+const container = new RegExp(`^~min-inline-size\\(([a-z][\\dA-Za-z]*)\\):(${number})(rem|px)$`);
+
+const supportsSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/supports/1");
+
+interface Kept {
+  [supportsSlot]?: Map<string, string>;
 }
 
-interface Conditional {
-  readonly [whereKey]: Where;
-}
+// SAFETY: the slot is this package's own, under a name no other code writes.
+const kept = globalThis as typeof globalThis & Kept;
 
-/** A condition: a function from a value to a step, with where it applies beside it. */
-export const condition = (where: Partial<Where>) => {
-  const whole: Where = Object.freeze({
-    at: where.at ?? [],
-    own: where.own ?? [],
-    around: where.around ?? [],
-    reads: where.reads ?? [],
-    page: where.page ?? false,
-  });
+/**
+ * The declaration each `Cond.supports` asks for, by the condition's text. A condition is text,
+ * so the value it names is held beside it: in the realm, as a module of a dependency runs once.
+ */
+export const supports = (): Map<string, string> => (kept[supportsSlot] ??= new Map());
 
-  return Object.assign((value: Single): Stepped => Object.freeze({ [stepKey]: whole, value }), {
-    [whereKey]: whole,
-  });
+const refuse = (literal: string, takes: string): never => {
+  throw new InvalidValue({ where: "a condition", value: JSON.stringify(literal), takes });
 };
 
-const isConditional = (
-  value: Cond<string, boolean>,
-): value is Cond<string, boolean> & Conditional =>
-  Predicate.isFunction(value) && Predicate.hasProperty(value, whereKey);
+/** The literals of a condition, in the order written. */
+export const literals = (cond: string): ReadonlyArray<string> => cond.split("&");
 
-const isStepped = <V extends Single | When<Single, string>>(value: V): value is V & Stepped =>
-  Predicate.isObject(value) && Predicate.hasProperty(value, stepKey);
+/** The negation of one literal. */
+export const negate = (literal: string): string =>
+  literal.startsWith("!") ? literal.slice(1) : `!${literal}`;
 
-/** Whether an entry of a cascade is a value under a condition. */
-export const isWhen = (entry: Single | When<Single, string>): entry is When<Single, string> =>
-  isStepped(entry);
+// A selector of the element itself, for a literal that is one.
+const ownOf = (literal: string): Tree | undefined => {
+  if (pseudo.test(literal)) return [literal];
 
-/** Where a step applies. */
-export const whereOf = (step: When<Single, string>): Where => {
-  if (isStepped(step)) return step[stepKey];
+  const attr = attribute.exec(literal);
 
-  throw new InvalidValue({
-    where: "a cascade",
-    value: shown(step),
-    takes: "A step is a condition of Cond given a value: Cond.hover(value).",
-  });
+  if (attr !== null) {
+    return [attr[2] === undefined ? `[${attr[1] ?? ""}]` : `[${attr[1] ?? ""}="${attr[2]}"]`];
+  }
+
+  const has = around.exec(literal);
+
+  if (has !== null && has[1] === "has") {
+    return [":has(.", Ref.Mark({ name: has[2] ?? "" }), ...inner(literal, has[3] ?? ""), ")"];
+  }
+
+  return undefined;
 };
 
-/** Where a condition applies, or `InvalidValue` for what is no condition. */
-export const whereIs = (from: string, cond: Cond<string, boolean>): Where => {
-  if (isConditional(cond)) return cond[whereKey];
+// The state a mark is read in: one literal of the marked element itself, or its negation.
+const inner = (literal: string, when: string): Tree => {
+  if (when === "") return [];
 
-  throw new InvalidValue({
-    where: from,
-    value: shown(cond),
-    takes: "It takes a condition of Cond.",
-  });
+  const positive = when.startsWith("!") ? when.slice(1) : when;
+  const own = pseudo.test(positive) || attribute.test(positive) ? ownOf(positive) : undefined;
+
+  if (own === undefined) {
+    return refuse(literal, "A mark is read in one literal of the marked element: a state of it.");
+  }
+
+  return positive === when ? own : [":not(", ...own, ")"];
 };
 
-/** A condition's selector and the rules around it, as one text: what tells two steps apart. */
-export const sameAs = (where: Where): string => JSON.stringify([where.at, where.own, where.around]);
+const queryOf = (literal: string): string | undefined => {
+  if (isMedia(literal)) return `@media ${media[literal]}`;
+
+  const wide = width.exec(literal);
+
+  if (wide !== null) return `@media (min-width:${wide[1] ?? ""}${wide[2] ?? ""})`;
+
+  const dense = resolution.exec(literal);
+
+  if (dense !== null) return `@media (min-resolution:${dense[1] ?? ""}dppx)`;
+
+  if (supported.test(literal)) {
+    const declaration = supports().get(literal);
+
+    return declaration === undefined
+      ? refuse(literal, "A @supports condition is made by Cond.supports.")
+      : `@supports (${declaration})`;
+  }
+
+  return undefined;
+};
+
+const under = (at: Tree): Where => ({ at: [at], own: [], around: [] });
+
+// A literal of the page or of a container: a rule around the rule.
+const queried = (literal: string, positive: string, negated: boolean): Where | undefined => {
+  const query = queryOf(positive);
+
+  if (query !== undefined) return under([negated ? query.replace(/^(@\w+) /, "$1 not ") : query]);
+
+  if (positive === "@starting-style") {
+    return negated
+      ? refuse(
+          literal,
+          "@starting-style has no negation: it is the value a transition starts from.",
+        )
+      : under(["@starting-style"]);
+  }
+
+  const sized = container.exec(positive);
+
+  if (sized === null) return undefined;
+
+  const size = `(min-inline-size:${sized[2] ?? ""}${sized[3] ?? ""})`;
+
+  return under([
+    "@container ",
+    Ref.Mark({ name: sized[1] ?? "" }),
+    negated ? ` not ${size}` : ` ${size}`,
+  ]);
+};
+
+// A literal that reads a mark from outside it: a selector that ends at the element.
+const near = (literal: string, positive: string, negated: boolean): Where | undefined => {
+  const found = around.exec(positive);
+
+  if (found === null) return undefined;
+
+  const marked: Tree = [".", Ref.Mark({ name: found[2] ?? "" }), ...inner(literal, found[3] ?? "")];
+
+  // Beside: after it, or before it, which is what `:has()` with a sibling inside says.
+  const selector: Tree =
+    found[1] === "within" ? [...marked, " *"] : [...marked, "~*,:has(~", ...marked, ")"];
+
+  return negated
+    ? { at: [], own: [":not(", ...selector, ")"], around: [] }
+    : { at: [], own: [], around: [selector] };
+};
+
+const one = (literal: string): Where => {
+  const negated = literal.startsWith("!");
+  const positive = negated ? literal.slice(1) : literal;
+  const own = ownOf(positive);
+
+  if (own !== undefined) {
+    return { at: [], own: negated ? [":not(", ...own, ")"] : own, around: [] };
+  }
+
+  return (
+    queried(literal, positive, negated) ??
+    near(literal, positive, negated) ??
+    refuse(literal, "It is no condition of Cond: a condition is made by that module.")
+  );
+};
+
+/** Where the literals of a branch apply, as one rule's selector and the rules around it. */
+export const whereOf = (lits: ReadonlyArray<string>): Where => {
+  const each = lits.map(one);
+
+  return {
+    at: each.flatMap((where) => where.at),
+    own: each.flatMap((where) => where.own),
+    around: each.flatMap((where) => where.around),
+  };
+};
+
+/** The facts of a part a literal reads: a state as `name` or `name=value`. */
+export const factsOf = (lits: ReadonlyArray<string>): ReadonlyArray<string> =>
+  lits.flatMap((literal) => {
+    const attr = attribute.exec(literal.replace(/^!/, ""));
+    const name = attr?.[1];
+
+    if (name === undefined || !name.startsWith("data-")) return [];
+
+    return [attr?.[2] === undefined ? name.slice(5) : `${name.slice(5)}=${attr[2]}`];
+  });
+
+/** Whether every literal is a condition of the page: the only kind a token's default takes. */
+export const isPage = (lits: ReadonlyArray<string>): boolean =>
+  lits.every((literal) => /^!?@/.test(literal) && !literal.endsWith("@starting-style"));
+
+const sizeOf = (
+  literal: string,
+): { readonly head: string; readonly size: number; readonly unit: string } | undefined => {
+  const found = /^(!?(?:@min-width|~min-inline-size\([^)]*\))):([\d.]+)(rem|px)$/.exec(literal);
+
+  return found === null
+    ? undefined
+    : { head: found[1] ?? "", size: Number(found[2]), unit: found[3] ?? "" };
+};
+
+// One literal holds wherever the other does: the same literal, a larger least width, or under a
+// narrower one.
+const implies = (a: string, b: string): boolean => {
+  if (a === b) return true;
+
+  const sizeA = sizeOf(a);
+  const sizeB = sizeOf(b);
+
+  if (sizeA === undefined || sizeB === undefined) return false;
+
+  if (sizeA.head !== sizeB.head || sizeA.unit !== sizeB.unit) return false;
+
+  return sizeA.head.startsWith("!") ? sizeA.size < sizeB.size : sizeA.size > sizeB.size;
+};
+
+/** `a` says at least what `b` says: each literal of `b` is implied by one of `a`. */
+export const says = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
+  b.every((literal) => a.some((own) => implies(own, literal)));
+
+const valued = (literal: string): readonly [string, string] | undefined => {
+  const attr = attribute.exec(literal);
+
+  return attr?.[2] === undefined ? undefined : [attr[1] ?? "", attr[2]];
+};
+
+const apart = (a: string, b: string): boolean => {
+  const least = sizeOf(a);
+  const under = sizeOf(b);
+
+  return (
+    least !== undefined &&
+    under !== undefined &&
+    !least.head.startsWith("!") &&
+    under.head === `!${least.head}` &&
+    least.unit === under.unit &&
+    least.size >= under.size
+  );
+};
+
+/** The two never hold at once: a literal and its negation, two values of one state, two widths. */
+export const excludes = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
+  a.some((own) =>
+    b.some((other) => {
+      const [first, second] = [valued(own), valued(other)];
+
+      return (
+        negate(own) === other ||
+        (first !== undefined &&
+          second !== undefined &&
+          first[0] === second[0] &&
+          first[1] !== second[1]) ||
+        apart(own, other) ||
+        apart(other, own)
+      );
+    }),
+  );
+
+/** Why a conjunction of these literals never holds, or `undefined`. */
+export const inconsistent = (lits: ReadonlyArray<string>): string | undefined => {
+  const twice = lits.find((literal, index) => lits.indexOf(literal) !== index);
+
+  if (twice !== undefined) return `it names ${JSON.stringify(twice)} twice`;
+
+  const negated = lits.find((literal) => lits.includes(negate(literal)));
+
+  if (negated !== undefined) return `it has ${JSON.stringify(negated)} and its negation`;
+
+  return lits.some((literal, index) => excludes([literal], lits.slice(index + 1)))
+    ? "it has two values of one state, or is at least one width and under a narrower one"
+    : undefined;
+};
+
+/** Refuses a literal this module does not read: what a condition typed behind a cast meets. */
+export const known = (literal: string): void => {
+  one(literal);
+};

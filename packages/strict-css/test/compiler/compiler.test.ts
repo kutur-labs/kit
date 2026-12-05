@@ -1,5 +1,8 @@
 // The compiler, run on a table of modules: what a compiled module holds, what is left out, what
-// is refused, and that a pass leaves the realm as it found it.
+// its stylesheet has rules for, what is refused, and that a pass leaves the realm as it found it.
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -12,19 +15,24 @@ import {
   diagnose,
   printed,
   sheetMap,
+  sheetOf,
   type Compiled,
 } from "../../src/internal/compiler.ts";
-import { render } from "../../src/internal/emit.ts";
 import { printed as line } from "../../src/internal/errors.ts";
+import { store } from "../../src/internal/registry.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
+import * as Recipe from "../../src/Recipe.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Token from "../../src/Token.ts";
-import { fresh } from "../fresh.ts";
+import { classOf } from "../untyped.ts";
 import { pointed } from "./app.ts";
+import { evaluated } from "./evaluated.ts";
 import { table } from "./table.ts";
 
 const hashed = { names: "hash" } as const;
+
+const short = { names: "short", prefix: "", avoid: [], from: undefined } as const;
 
 // The one module of a pass.
 const only = (compiled: Compiled) => {
@@ -33,125 +41,171 @@ const only = (compiled: Compiled) => {
   return module === undefined ? Effect.die("The pass compiled no module.") : Effect.succeed(module);
 };
 
+const facts = Part.facts({ states: { on: true } });
+
 const card = () => {
   const ink = Token.vars("compilerInk", { fg: "#102030" });
-  const size = Token.dynamic("compilerSize", "px", 0);
+  const size = Token.dynamic("compilerSize", { unit: "px", initial: 0 });
+  const part = Part.make(facts, { allow: ["color"] });
+  const quiet = Look.make({ opacity: 0.5 });
+  const lit = Look.make({ color: { rest: "#000011", [facts.states.on]: "#000012" } });
 
   return {
     ink,
     wash: Css.mix(ink.fg, 8, "transparent"),
     helper: (share: number) => Css.mix(ink.fg, share, "transparent"),
-    look: Look.make({ color: ink.fg, inlineSize: size }),
-    variants: { quiet: Look.make({ opacity: 0.5 }), loud: Look.make({ opacity: 1 }) },
-    part: Part.allow(Part.plain, ["color"]),
+    look: Look.make({ color: ink.fg, display: "grid" }),
+    lit,
+    cases: { quiet, lit },
+    part,
+    chip: Recipe.make(part, {
+      base: Look.merge(lit, Look.make({ inlineSize: size })),
+      variants: {
+        quiet: Recipe.flag(quiet),
+        roomy: Recipe.optional({ lg: Look.make({ gap: "8px" }) }),
+      },
+      dynamic: { size },
+    }),
+    over: Part.override(part, Look.make({ color: "#000013" })),
+    hover: Cond.hover,
     size,
     columns: 3,
     labels: ["a", null, true],
-    default: Look.make({ display: "grid" }),
+    default: Look.make({ cursor: "grab" }),
   };
 };
 
+// A string an expected value has in place of one it matches.
+const like = (pattern: RegExp): string =>
+  // SAFETY: an asymmetric matcher stands where the expected value has the string it matches.
+  expect.stringMatching(pattern) as string;
+
+const cards = table({ card });
+
 describe("a compiled module", () => {
-  it.effect("holds looks, parts, dynamic properties and data as literals, and nothing else", () =>
+  it.effect("holds looks, recipes, overrides, conditions and data as literals", () =>
     Effect.gen(function* () {
       const compiled = yield* compile(["card"]);
       const { rename } = yield* assemble(compiled, hashed);
       const { code } = yield* printed(yield* only(compiled), { rename });
-      const exported = card();
+      const module = yield* evaluated(code);
 
-      expect(code).toBe(
+      expect(code).not.toMatch(/\bimport\b/);
+      expect(module["look"]).toEqual([like(/^co\d\w{5} di\d\w{5}$/)]);
+      expect(module["over"]).toEqual(like(/^Oco\d\w{5}$/));
+      expect(module["hover"]).toBe(":hover");
+      expect(module["columns"]).toBe(3);
+      expect(module["labels"]).toEqual(["a", null, true]);
+      expect(module["default"]).toEqual([like(/^cu\d\w{5}$/)]);
+      // A recipe: its base, its contract, its defaults, its tables, its dynamic prop and the
+      // state its part writes.
+      expect(module["chip"]).toEqual([
+        like(/^co\d\w{5} wi\d\w{5}$/),
+        /^(?:O(?:co)\d[\da-z]*(?: (?!$)|$))+$/,
+        { quiet: false },
         [
-          `export const look = ${JSON.stringify(exported.look)};`,
-          `export const variants = { quiet: ${JSON.stringify(exported.variants.quiet)}, loud: ${JSON.stringify(exported.variants.loud)} };`,
-          `export const part = ${JSON.stringify(exported.part)};`,
-          // The custom property the stylesheet registers, and the unit `Style.set` writes.
-          `export const size = { "~set": "${/@property (--[\w-]+)/.exec(render(compiled.store))?.[1] ?? ""}|px" };`,
-          "export const columns = 3;",
-          'export const labels = ["a", null, true];',
-          `export default ${JSON.stringify(exported.default)};`,
-          "",
-        ].join("\n"),
-      );
-      // The token, the value and the function exist while styles are built.
-      expect(code).not.toMatch(/ink|wash|helper|import/);
-    }).pipe(Effect.provide(table({ card }))),
+          [["quiet"], { false: "", true: like(/^ op\d\w{5}$/) }],
+          [["roomy"], { lg: like(/^ gp\d\w{5}$/), undefined: "" }],
+        ],
+        { size: [like(/^--y\w{6}$/), "px"] },
+        /^data-(?:on)$/i,
+      ]);
+    }).pipe(Effect.provide(cards)),
   );
 
-  it.effect("maps each export to the line that declares it", () =>
+  it.effect("has as `undefined` what exists while styles are built, and says what each is", () =>
     Effect.gen(function* () {
-      const compiled = yield* compile(["m"]);
-      const { rename } = yield* assemble(compiled, hashed);
-      const { code, map } = yield* printed(yield* only(compiled), { rename });
-
-      expect(code).toBe("export const quiet = 1;\nexport default 2;\n");
-      expect(pointed(map, 0, 0)).toEqual({ source: "m", line: 2 });
-      expect(pointed(map, 1, 0)).toEqual({ source: "m", line: 3 });
-    }).pipe(
-      Effect.provide(
-        table(
-          { m: () => ({ quiet: 1, default: 2 }) },
-          { m: "import x from 'y';\n\nexport const quiet = 1;\n  export default 2;\n" },
-        ),
-      ),
-    ),
-  );
-});
-
-describe("a pass", () => {
-  it.effect("writes the stylesheet of its own modules and leaves the realm's as it was", () =>
-    Effect.gen(function* () {
-      fresh();
-      Look.make({ cursor: "pointer" });
-
-      const before = Sheet.css();
       const compiled = yield* compile(["card"]);
-      const { css } = yield* assemble(compiled, hashed);
+      const module = yield* only(compiled);
+      const { code } = yield* printed(module, yield* assemble(compiled, hashed));
+      const exported = yield* evaluated(code);
 
-      expect(before).toContain("cursor:pointer");
-      expect(Sheet.css()).toBe(before);
-      expect(css).toContain("opacity:.5");
-      expect(css).not.toContain("cursor:pointer");
-    }).pipe(Effect.provide(table({ card }))),
+      expect(Object.fromEntries(module.left)).toEqual({
+        ink: "a token group",
+        wash: "a value",
+        helper: "a function",
+        lit: "a look that reads a fact of a part, which a recipe of that part draws",
+        part: "a contract",
+        size: "a dynamic property",
+      });
+      expect(module.left.map(([name]) => exported[name])).toEqual(module.left.map(() => undefined));
+      // Beside a look a compiled module keeps, one that reads a fact is `undefined` in place.
+      expect(exported["cases"]).toEqual({
+        quiet: [like(/^op\d\w{5}$/)],
+        lit: undefined,
+      });
+    }).pipe(Effect.provide(cards)),
   );
 
-  it.effect("leaves the realm as it was when a module throws", () =>
+  it.effect("keeps one object exported under two names as one object", () =>
     Effect.gen(function* () {
-      fresh();
+      const compiled = yield* compile(["twins"]);
+      const { code } = yield* printed(yield* only(compiled), yield* assemble(compiled, hashed));
+      const exported = yield* evaluated(code);
 
-      const refusal = yield* Effect.flip(compile(["bad"]));
-
-      expect(Sheet.css()).toBe("");
-      expect(refusal._tag).toBe("ModuleThrew");
-      expect(refusal.message).toMatch(
-        /^bad threw when it ran at .*compiler\.test\.ts:\d+:\d+: ReferenceError: document is not defined\. A style module runs at build time, in Node: it reads no browser global and nothing a page computes\.$/,
-      );
+      expect(exported["second"]).toBe(exported["first"]);
+      expect(exported["lookAgain"]).toBe(exported["look"]);
+      expect(exported["look"]).toEqual([like(/^cu\d\w{5}$/)]);
+      // Two objects that are alike are two.
+      expect(exported["alike"]).not.toBe(exported["first"]);
+      expect(exported["alike"]).toEqual(exported["first"]);
+      // The classes of the look are written once, so they are counted once for a short name.
+      expect(code.match(/"cu\d\w{5}"/g)).toHaveLength(1);
     }).pipe(
       Effect.provide(
         table({
-          bad: () => {
-            Look.make({ cursor: "pointer" });
+          twins: () => {
+            const first = { n: 1 };
+            const look = Look.make({ cursor: "grab" });
 
-            throw new ReferenceError("document is not defined");
+            return { first, second: first, alike: { n: 1 }, look, lookAgain: look };
           },
         }),
       ),
     ),
   );
 
-  it.effect("gives one stylesheet and one set of short names whatever order modules ran in", () =>
+  it.effect("writes an export under a name that is no identifier, and a default", () =>
     Effect.gen(function* () {
-      const short = { names: "short", prefix: "", avoid: [], from: undefined } as const;
-      const forward = yield* assemble(yield* compile(["card", "other"]), short);
-      const backward = yield* assemble(yield* compile(["other", "card"]), short);
+      const compiled = yield* compile(["odd"]);
+      const { code } = yield* printed(yield* only(compiled), yield* assemble(compiled, hashed));
+      const exported = yield* evaluated(code);
 
-      expect(backward.css).toBe(forward.css);
-      expect(backward.names).toEqual(forward.names);
+      expect(exported["a-b"]).toBe(1);
+      expect(exported["class"]).toBe(2);
+      expect(exported["default"]).toBe(3);
+    }).pipe(Effect.provide(table({ odd: () => ({ "a-b": 1, class: 2, default: 3 }) }))),
+  );
+
+  it.effect("keeps data exactly: a hole, `undefined`, negative zero and a key `__proto__`", () =>
+    Effect.gen(function* () {
+      const compiled = yield* compile(["data"]);
+      const { code } = yield* printed(yield* only(compiled), yield* assemble(compiled, hashed));
+
+      const exported = yield* evaluated<{
+        readonly sparse: ReadonlyArray<number | undefined>;
+        readonly zero: number;
+        readonly keyed: Readonly<Record<string, number | ReadonlyArray<number> | undefined>>;
+      }>(code);
+
+      const { sparse: list, keyed: object } = exported;
+
+      expect(list).toHaveLength(4);
+      expect([0 in list, 1 in list, 2 in list, 3 in list]).toEqual([true, false, true, false]);
+      expect(list[2]).toBeUndefined();
+      expect(Object.is(exported.zero, -0)).toBe(true);
+      expect(Object.keys(object)).toEqual(["a", "__proto__", "b"]);
+      expect(Object.hasOwn(object, "__proto__")).toBe(true);
+      expect(Reflect.getPrototypeOf(object)).toBe(Object.prototype);
+      expect(object["a"]).toBeUndefined();
     }).pipe(
       Effect.provide(
         table({
-          card,
-          other: () => ({
-            look: Look.make({ opacity: [1, Cond.hover(0.5)], display: "grid" }),
+          data: () => ({
+            // oxlint-disable-next-line no-sparse-arrays -- the hole is what the test is of
+            sparse: [1, , undefined, ,],
+            zero: -0,
+            keyed: { a: undefined, ["__proto__"]: [1], b: 1 },
           }),
         }),
       ),
@@ -159,73 +213,287 @@ describe("a pass", () => {
   );
 });
 
-describe("a refusal", () => {
-  it.effect("names the member of each kind in an export that mixes them", () =>
-    Effect.gen(function* () {
-      const refusal = yield* Effect.flip(compile(["mixed"]));
+describe("a pass's stylesheet", () => {
+  it.effect(
+    "has the rules of the classes its exports hold, and of nothing else that was made",
+    () =>
+      Effect.gen(function* () {
+        const compiled = yield* compile(["kept"]);
+        const { css } = yield* assemble(compiled, hashed);
 
-      expect(line(diagnose(refusal))).toBe(
-        "mixed SC102 MixedExport: mixed: the export theme holds a look at theme.look, which a compiled module keeps, and a token or a value at theme.vars.fg, which exists while styles are built. Export them apart.",
+        // The look a recipe's row was made of has no class of its own in the build, and the look
+        // nothing exports has none at all.
+        expect(compiled.store.atoms.size).toBeGreaterThan(3);
+        expect(css).toMatch(
+          /^@layer sc,so;@layer sc\{\.di\w+\{display:grid\}\.op\w+\{opacity:\.5\}\}@layer so\{\.Oco\w+\{color:#000021\}\}$/,
+        );
+      }).pipe(
+        Effect.provide(
+          table({
+            kept: () => {
+              const part = Part.make(Part.noFacts, {});
+
+              Look.make({ color: "#000020", cursor: "grab" });
+
+              return {
+                chip: Recipe.make(part, {
+                  base: Look.make({ display: "grid" }),
+                  variants: { quiet: Recipe.flag(Look.make({ opacity: 0.5 })) },
+                }),
+                over: Part.override(part, Look.make({ color: "#000021" })),
+              };
+            },
+          }),
+        ),
+      ),
+  );
+
+  it.effect(
+    "registers a dynamic property a recipe lists and no look reads, under a short name too",
+    () =>
+      Effect.gen(function* () {
+        const compiled = yield* compile(["listed"]);
+        const assembled = yield* assemble(compiled, short);
+        const { code } = yield* printed(yield* only(compiled), assembled);
+        const exported = yield* evaluated(code);
+
+        expect(assembled.css).toBe(
+          '@layer sc{.a0{display:grid}}@property --a{syntax:"<length>";inherits:true;initial-value:0px}',
+        );
+        expect(exported["bar"]).toEqual([
+          "a0",
+          /^$/,
+          undefined,
+          undefined,
+          { value: ["--a", "px"] },
+        ]);
+        expect(assembled.names?.dynamics).toEqual({ compilerUnread: "--a" });
+      }).pipe(
+        Effect.provide(
+          table({
+            listed: () => ({
+              bar: Recipe.make(Part.make(Part.noFacts, {}), {
+                base: Look.make({ display: "grid" }),
+                dynamic: { value: Token.dynamic("compilerUnread", { unit: "px", initial: 0 }) },
+              }),
+            }),
+          }),
+        ),
+      ),
+  );
+
+  it.effect("is the same text from the same modules, in two passes and under both namings", () =>
+    Effect.gen(function* () {
+      const built = (named: typeof hashed | typeof short) =>
+        Effect.gen(function* () {
+          const compiled = yield* compile(["card"]);
+          const assembled = yield* assemble(compiled, named);
+
+          return [assembled.css, (yield* printed(yield* only(compiled), assembled)).code];
+        });
+
+      expect(yield* built(hashed)).toEqual(yield* built(hashed));
+      expect(yield* built(short)).toEqual(yield* built(short));
+      expect((yield* built(short))[0]?.length).toBeLessThan((yield* built(hashed))[0]?.length ?? 0);
+    }).pipe(Effect.provide(cards)),
+  );
+
+  it.effect("is, for one module in dev, the rules of that module's exports", () =>
+    Effect.gen(function* () {
+      const compiled = yield* compile(["one", "two"]);
+      const [one, two] = compiled.modules;
+
+      expect(sheetOf(compiled.store, one?.exports ?? [])).toMatch(
+        /^@layer sc\{\.cu\w+\{cursor:grab\}\}$/,
+      );
+      expect(sheetOf(compiled.store, two?.exports ?? [])).toMatch(
+        /^@layer sc\{\.cu\w+\{cursor:pointer\}\}$/,
       );
     }).pipe(
       Effect.provide(
         table({
-          mixed: () => {
-            const vars = Token.vars("compilerMixed", { fg: "#102030" });
-
-            return { theme: { vars, look: Look.make({ color: vars.fg }) } };
-          },
+          one: () => ({ grab: Look.make({ cursor: "grab" }) }),
+          two: () => ({ point: Look.make({ cursor: "pointer" }) }),
         }),
       ),
     ),
   );
 
-  it.effect("is the style module's own, with the place it was thrown", () =>
+  it.effect("maps each rule to the export that holds its class", () =>
     Effect.gen(function* () {
-      const refusal = yield* Effect.flip(compile(["invalid"]));
-      const diagnostic = diagnose(refusal);
+      const compiled = yield* compile(["mapped"]);
+      const assembled = yield* assemble(compiled, short);
+      const map = sheetMap("strict.css", assembled.css, compiled, assembled);
 
-      expect(diagnostic).toMatchObject({
-        code: "SC001",
-        tag: "InvalidValue",
-        message: 'color: "#zz" is not taken. It takes a color, "inherit".',
-      });
-      expect(diagnostic.file).toMatch(/compiler\.test\.ts$/);
-      expect(diagnostic.line).toBeGreaterThan(0);
+      const at = (rule: string) =>
+        pointed(map, 0, assembled.css.lastIndexOf(".", assembled.css.indexOf(rule)));
+
+      expect(at("{cursor:pointer}")).toEqual({ source: "mapped", line: 2 });
+      expect(at("{cursor:grab}")).toEqual({ source: "mapped", line: 0 });
     }).pipe(
       Effect.provide(
-        table({
-          // SAFETY: the value a type refuses, as a cast or JavaScript gives it.
-          invalid: () => ({ look: Look.make({ color: "#zz" as "#000" }) }),
-        }),
+        table(
+          {
+            mapped: () => ({
+              grab: Look.make({ cursor: "grab" }),
+              point: Look.make({ cursor: "pointer" }),
+            }),
+          },
+          { mapped: "export const grab = 1;\n\nexport const point = 2;\n" },
+        ),
       ),
     ),
   );
 });
 
-describe("a stylesheet's source map", () => {
-  it.effect("points each rule to the export that holds its class", () =>
-    Effect.gen(function* () {
-      const compiled = yield* compile(["a.css.ts"]);
-      const assembled = yield* assemble(compiled, hashed);
-      const map = sheetMap("s.css", assembled.css, compiled, assembled);
-      const rule = assembled.css.indexOf("{opacity:.5}");
-      const selector = assembled.css.lastIndexOf(".", rule);
+const here = fileURLToPath(import.meta.url);
 
-      expect(rule).toBeGreaterThan(0);
-      expect(pointed(map, 0, selector)).toEqual({ source: "a.css.ts", line: 1 });
-    }).pipe(
-      Effect.provide(
-        table(
-          {
-            "a.css.ts": () => ({
-              first: Look.make({ display: "grid" }),
-              second: Look.make({ opacity: 0.5 }),
+// The line of this file that holds a marker, counted from one.
+const lineOf = (marker: string): number =>
+  readFileSync(here, "utf8")
+    .split("\n")
+    .findIndex((text) => text.includes(marker)) + 1;
+
+describe("a pass that is refused", () => {
+  const refusedBy = (run: () => object) =>
+    Effect.map(Effect.flip(compile(["bad"])), (refusal) => diagnose(refusal)).pipe(
+      Effect.provide(table({ bad: run })),
+    );
+
+  it.effect("places what a style module threw at the line of the module that made the value", () =>
+    Effect.gen(function* () {
+      const diagnostic = yield* refusedBy(() => ({
+        // SAFETY: a value the types refuse, as JavaScript writes it.
+        bad: Look.make({ inlineSize: "1.rem" as "1rem" }), // marker: uncanonical
+      }));
+
+      expect(diagnostic).toMatchObject({
+        code: "SC001",
+        tag: "InvalidValue",
+        file: here,
+        line: lineOf("marker: uncanonical"),
+      });
+      expect(line(diagnostic)).toMatch(
+        new RegExp(`^${here}:\\d+:\\d+ SC001 InvalidValue: inlineSize: "1\\.rem" is not taken\\. `),
+      );
+    }),
+  );
+
+  it.effect("places a recipe's tie at the recipe, many calls above where it is found", () =>
+    Effect.gen(function* () {
+      const loud = Look.make({ opacity: 1 });
+      const quiet = Look.make({ opacity: 0.5 });
+
+      const diagnostic = yield* refusedBy(() => ({
+        // SAFETY: a recipe the types refuse, as JavaScript writes it. marker: tie, a line above
+        chip: Recipe.make(Part.make(Part.noFacts, {}), {
+          base: Look.empty,
+          variants: { loud: Recipe.flag(loud), quiet: Recipe.flag(quiet) } as never,
+        }),
+      }));
+
+      expect(diagnostic).toMatchObject({
+        code: "SC005",
+        file: here,
+        line: lineOf("marker: tie") + 1,
+      });
+    }),
+  );
+
+  it.effect("says of anything else a module threw which module it was", () =>
+    Effect.gen(function* () {
+      const diagnostic = yield* refusedBy(() => {
+        throw new TypeError("document is not defined");
+      });
+
+      expect(diagnostic.message).toMatch(
+        /^bad threw when it ran at \S+compiler\.test\.ts:\d+:\d+: TypeError: document is not defined\. A style module runs at build time, in Node: /,
+      );
+      expect(diagnostic.code).toBe("SC101");
+    }),
+  );
+
+  it.effect("refuses an export that holds a look and a token", () =>
+    Effect.gen(function* () {
+      const diagnostic = yield* refusedBy(() => {
+        const ink = Token.vars("compilerMixed", { fg: "#102030" });
+
+        return { theme: { ink: ink.fg, look: Look.make({ color: ink.fg }) } };
+      });
+
+      expect(line(diagnostic)).toBe(
+        "bad SC102 MixedExport: bad: the export theme holds a look at theme.look, which a compiled module keeps, and a token at theme.ink, which exists while styles are built. Export them apart.",
+      );
+    }),
+  );
+
+  it.effect("refuses an export that is a look's classes as text", () =>
+    Effect.gen(function* () {
+      const diagnostic = yield* refusedBy(() => ({
+        text: `${classOf(Look.make({ cursor: "grab" }))} extra`,
+      }));
+
+      expect(diagnostic.message).toMatch(
+        /^bad: text is text that holds the class cu\d\w{5}, and is no look: /,
+      );
+      expect(diagnostic.code).toBe("SC110");
+    }),
+  );
+
+  // Under short names the class in such a text would stay hashed and match no rule.
+  it.effect.each([
+    { what: "a selector", write: (name: string) => `.${name}` },
+    { what: "a selector with a state", write: (name: string) => `a:hover>.${name}:focus` },
+    { what: "a quoted attribute", write: (name: string) => `[class~="${name}"]` },
+  ])("refuses an export that is a look's class inside $what", ({ write }) =>
+    Effect.gen(function* () {
+      const diagnostic = yield* refusedBy(() => ({
+        selector: write(classOf(Look.make({ cursor: "grab" }))),
+      }));
+
+      expect(diagnostic.code).toBe("SC110");
+      expect(diagnostic.message).toMatch(/^bad: selector is text that holds the class cu\d\w{5}/);
+    }),
+  );
+
+  it.effect("leaves the realm's store as it was, and nothing of the pass in it", () =>
+    Effect.gen(function* () {
+      const before = store();
+      const held = Sheet.css();
+
+      yield* Effect.flip(
+        compile(["bad"]).pipe(
+          Effect.provide(
+            table({
+              bad: () => {
+                Look.make({ color: "#0000c1" });
+
+                throw new Error("stop");
+              },
             }),
-          },
-          { "a.css.ts": "export const first = 1;\nexport const second = 2;\n" },
+          ),
         ),
-      ),
-    ),
+      );
+
+      expect(store()).toBe(before);
+      expect(Sheet.css()).toBe(held);
+      expect(held).not.toContain("#0000c1");
+    }),
+  );
+});
+
+describe("a class of a module that ran in an earlier pass", () => {
+  it.effect("is drawn by a later pass that exports it, though its module does not run again", () =>
+    Effect.gen(function* () {
+      // As a dependency Node loaded once: the look is made in the first pass alone.
+      let made: Look.Free | undefined;
+
+      const modules = table({ lib: () => ({ lifted: (made ??= Look.make({ zIndex: 31 })) }) });
+      const first = yield* assemble(yield* compile(["lib"]).pipe(Effect.provide(modules)), hashed);
+      const second = yield* assemble(yield* compile(["lib"]).pipe(Effect.provide(modules)), hashed);
+
+      expect(first.css).toMatch(/^@layer sc\{\.zi\w+\{z-index:31\}\}$/);
+      expect(second.css).toBe(first.css);
+    }),
   );
 });

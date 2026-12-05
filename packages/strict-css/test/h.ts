@@ -15,20 +15,24 @@ export const rendered = (view: (h: Html.H<never>) => View.Content<never>) =>
     {},
   );
 
-/** The helper a view is given, taken from a rendered page. */
-export const helper = Effect.gen(function* () {
-  const held: Array<Html.H<never>> = [];
+const held: Array<Html.H<never>> = [];
 
-  yield* rendered((h) => {
+// effect/ui makes the helper for a render and has no other way to one: it is taken from a page.
+// oxlint-disable-next-line kit/no-manual-effect-runtime-in-tests -- the helper is taken once, before any test, for tests that build elements with no effect to run: no clock, no service and no scope is in play
+await Effect.runPromise(
+  rendered((h) => {
     held.push(h);
 
     return h.div;
-  });
+  }),
+);
 
-  const [h] = held;
+const [first] = held;
 
-  return h ?? (yield* Effect.die("The page's view did not run."));
-});
+if (first === undefined) throw new Error("The page's view did not run.");
+
+/** The helper a view is given. */
+export const h: Html.H<never> = first;
 
 /** An element as a render builds it: its tag, its attributes and its properties. */
 export const built = <Handlers, Node>(

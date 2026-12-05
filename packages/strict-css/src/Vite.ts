@@ -1,7 +1,8 @@
 /**
  * The Vite plugin. It runs each style module (`*.css.ts`) at build time and puts in its place a
- * module that holds its exports as text: no import of the library, no call. The stylesheet is a
- * file the build writes.
+ * module that holds its exports as literals: a recipe's tables, a look's classes, an override's
+ * classes, a condition's text. No import of the library, no call. The stylesheet is a file the
+ * build writes, with a rule for each class those literals hold.
  *
  * ```ts
  * // vite.config.ts, and the Vitest config
@@ -41,6 +42,7 @@ import {
   readNames,
   sheetMap,
   sheetOf,
+  stale,
   type Assembled,
   type Compiled,
   type Evaluator,
@@ -69,9 +71,10 @@ import { walk } from "./internal/walk.ts";
  * How a build names classes.
  *
  * @since 0.1.0
+ * @category models
  */
 export interface Names {
-  /** A lowercase string before every short key and custom property, for two apps in one page. */
+  /** Lowercase letters before every short key and custom property, for two apps in one page. */
   readonly prefix?: string;
   /** Classes the build may not use. */
   readonly avoid?: ReadonlyArray<string>;
@@ -84,6 +87,7 @@ export interface Names {
 
 /**
  * @since 0.1.0
+ * @category models
  */
 export interface Options {
   /** Which files are style modules, by path. The default is `*.css.ts`, `.mts`, `.js`, `.mjs`. */
@@ -128,7 +132,7 @@ const sheetPath = "@strict-css/sheet.css";
 
 // The authoring modules, by file: an import that resolves to one is an authoring import however
 // it is spelled, and whichever copy of the package it is in.
-const authoringNames = ["Css", "Cond", "Token", "Look", "Part"];
+const authoringNames = ["Css", "Cond", "Token", "Look", "Part", "Recipe"];
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -228,7 +232,7 @@ const discovered = (root: string): ReadonlyArray<string> => {
 };
 
 // A specifier that may name an authoring module: the package's, or a path that ends as one does.
-const mayBeAuthoring = /strict-css|(?:Css|Cond|Token|Look|Part)(?:\.[jt]s)?$/;
+const mayBeAuthoring = /strict-css|(?:Css|Cond|Token|Look|Part|Recipe)(?:\.[jt]s)?$/;
 
 const cleaned = (id: string): string => id.replace(/[?#].*$/, "");
 
@@ -257,7 +261,7 @@ export const adopt = (id, css) => {
 
 // A module's text that may import a style module or an authoring module: all others are left
 // unparsed.
-const mayImport = /\.css\b|strict-css|\b(?:Css|Cond|Token|Look|Part)\b/;
+const mayImport = /\.css\b|strict-css|\b(?:Css|Cond|Token|Look|Part|Recipe)\b/;
 
 // Vitest's hook for a plugin, as much of it as is used here: Vitest is no dependency of this
 // package.
@@ -298,6 +302,10 @@ interface Imported {
   readonly names: ReadonlyArray<string>;
   /** An `import()`: it takes the module whole, at runtime. */
   readonly dynamic: boolean;
+  /** `export { name } from`: the module hands the name on and reads nothing of it. */
+  readonly handedOn?: boolean;
+  /** `export * from`: the module hands on every export but the default. */
+  readonly star?: boolean;
 }
 
 // The text of a string literal with nothing computed in it, or `undefined`.
@@ -329,11 +337,13 @@ const importsOf = (file: string, code: string): ReadonlyArray<Imported> => {
         const source = entry.moduleRequest.value;
 
         if (entry.importName.kind === "Name") {
-          return [{ source, dynamic: false, names: [entry.importName.name ?? ""] }];
+          return [{ source, dynamic: false, handedOn: true, names: [entry.importName.name ?? ""] }];
         }
 
-        // `export *` takes what the module has; `export * as name` makes a namespace of it.
-        return [{ source, dynamic: false, names: entry.importName.kind === "All" ? ["*"] : [] }];
+        // `export * as name` makes a namespace of the module; `export *` hands on what it has.
+        return entry.importName.kind === "All"
+          ? [{ source, dynamic: false, names: ["*"] }]
+          : [{ source, dynamic: false, star: true, names: [] }];
       }),
     ),
     ...module.dynamicImports.flatMap((each) => {
@@ -361,6 +371,7 @@ const lineOf = (file: string, source: string): number | undefined => {
  * The plugin. Put it in the Vite config and in the Vitest config.
  *
  * @since 0.1.0
+ * @category plugins
  */
 export const strictCss = (options: Options = {}): Plugin => {
   const include = options.include ?? styleModule;
@@ -503,6 +514,13 @@ export const strictCss = (options: Options = {}): Plugin => {
   ): Named => {
     const given = Predicate.isString(options.names) ? {} : (options.names ?? {});
 
+    // A key is a class's leading letters: a digit in the prefix would end it.
+    if (!/^[a-z]*$/.test(given.prefix ?? "")) {
+      throw new Error(
+        `strict-css: names.prefix is lowercase letters, and ${JSON.stringify(given.prefix)} is not.`,
+      );
+    }
+
     return { names: "short", prefix: given.prefix ?? "", avoid: given.avoid ?? [], from };
   };
 
@@ -629,6 +647,10 @@ export const strictCss = (options: Options = {}): Plugin => {
               hashedNames ? { names: "hash" } : short(from?.names),
             );
 
+            // A names file names the stylesheet another build wrote: a token whose default
+            // changed since has its name there, and the old default in that stylesheet.
+            yield* from === undefined ? Effect.void : stale(assembled.store, from.defaults);
+
             const host = yield* Host;
 
             const modules = new Map<
@@ -691,14 +713,40 @@ export const strictCss = (options: Options = {}): Plugin => {
 
     await loaded();
 
-    // An `import()` takes the compiled module whole: it has what a static import of it has.
-    if (!isStyle(module) || importer.imported.dynamic) return undefined;
+    if (!isStyle(module)) return undefined;
 
     // A module the scan missed has no exports here: it is refused where it is loaded.
     const compiled = await compiledOf(module, importer.server);
 
     if (compiled === undefined) return undefined;
 
+    // An `import()` and an `export *` take the module whole, and what reads a name of it is
+    // code no build follows: a view that imports the name from an index file, a property read
+    // of the promise's value. So the module they take has nothing a compiled module lacks.
+    const whole = importer.imported.dynamic
+      ? "import()"
+      : importer.imported.star === true
+        ? "export *"
+        : undefined;
+
+    if (whole !== undefined) {
+      const [first] = compiled.left;
+
+      return first === undefined
+        ? undefined
+        : new BuildOnlyImport({
+            importer: importer.file,
+            module,
+            imported: first[0],
+            found: first[1],
+            through: whole,
+            line: line(),
+          });
+    }
+
+    // A name handed on with `export { name } from` is refused as one imported: the module that
+    // imports it from there is not read for it. A style module hands on what it likes, so an
+    // index of contracts and tokens is itself a style module.
     const missing = importer.imported.names.find(
       (name) => name === "*" || !compiled.exports.some(([held]) => held === name),
     );
@@ -710,6 +758,7 @@ export const strictCss = (options: Options = {}): Plugin => {
           module,
           imported: missing,
           found: compiled.left.find(([name]) => name === missing)?.[1],
+          through: importer.imported.handedOn === true ? "export" : undefined,
           line: line(),
         });
   };
@@ -724,6 +773,42 @@ export const strictCss = (options: Options = {}): Plugin => {
         ([, name = ""]) => name,
       ),
     );
+
+  // A layer of this package's that a stylesheet names, in an `@layer` statement or a block:
+  // `sc`, `so`, or a layer inside one.
+  const layerIn = (css: string): string | undefined =>
+    Array.from(
+      css
+        .replaceAll(/\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'|url\([^)]*\)/g, "")
+        .matchAll(/@layer\s+([^;{}]+)/g),
+      ([, names = ""]) => names.split(","),
+    )
+      .flat()
+      .map((name) => name.trim())
+      .find((name) => /^s[co](?:\.|$)/.test(name));
+
+  // What the first stylesheet of a bundle takes of this build's names: a layer of this
+  // package's, under every naming, or a short class.
+  const takenIn = (
+    bundle: Readonly<
+      Record<
+        string,
+        { readonly type: string; readonly fileName: string; readonly source?: unknown }
+      >
+    >,
+    short: ReadonlySet<string>,
+  ): ConstructorParameters<typeof NameTaken>[0] | undefined =>
+    Object.values(bundle).flatMap((asset) => {
+      if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) return [];
+
+      const css = String(asset.source);
+      const layer = layerIn(css);
+      const className = layer ?? [...classesIn(css)].find((name) => short.has(name));
+
+      return className === undefined
+        ? []
+        : [{ className, file: asset.fileName, layer: layer !== undefined }];
+    })[0];
 
   // The stylesheet's link, for a page of the build. A rule the page's own <style> has for a
   // short class would draw on the elements of this build that have the class.
@@ -741,6 +826,15 @@ export const strictCss = (options: Options = {}): Plugin => {
       .find((name) => short.has(name));
 
     if (taken !== undefined) throw raised(new NameTaken({ className: taken, file }));
+
+    const layered = Array.from(
+      html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi),
+      ([, css = ""]) => layerIn(css) ?? [],
+    ).flat()[0];
+
+    if (layered !== undefined) {
+      throw raised(new NameTaken({ className: layered, file, layer: true }));
+    }
 
     return [{ tag: "link", attrs: { rel: "stylesheet", href }, injectTo: "head" }];
   };
@@ -991,23 +1085,16 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
           return;
         }
 
+        // The layers have one name under every naming.
+        const taken = takenIn(bundle, new Set(Object.values(assembled.names?.classes ?? {})));
+
+        if (taken !== undefined) throw raised(new NameTaken(taken));
+
         if (assembled.names !== undefined) {
-          const short = new Set(Object.values(assembled.names.classes));
-
-          for (const asset of Object.values(bundle)) {
-            if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
-
-            const taken = [...classesIn(String(asset.source))].find((name) => short.has(name));
-
-            if (taken !== undefined) {
-              throw raised(new NameTaken({ className: taken, file: asset.fileName }));
-            }
-          }
-
           this.emitFile({
             type: "asset",
             fileName: ".vite/strict-css.json",
-            source: namesFile(assembled.names, `${resolved().base}${fileName}`),
+            source: namesFile(assembled.names, `${resolved().base}${fileName}`, assembled.store),
           });
         }
 
@@ -1073,6 +1160,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
  * Whether an error a build threw is a refusal of this plugin, and which.
  *
  * @since 0.1.0
+ * @category errors
  */
 export const refusalOf = (cause: unknown): string | undefined => {
   if (isRefusal(cause)) return cause._tag;

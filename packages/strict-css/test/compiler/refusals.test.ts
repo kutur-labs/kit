@@ -45,7 +45,7 @@ describe("a style module", () => {
     const { message } = await refused(() => page(root));
 
     expect(message).toBe(
-      `SC102 MixedExport: ${root}/extra.css.ts: the export theme holds a look at theme.look, which a compiled module keeps, and a token or a value at theme.vars.fg, which exists while styles are built. Export them apart.`,
+      `SC102 MixedExport: ${root}/extra.css.ts: the export theme holds a look at theme.look, which a compiled module keeps, and a token group at theme.vars, which exists while styles are built. Export them apart.`,
     );
   });
 
@@ -61,6 +61,93 @@ describe("a style module", () => {
   });
 });
 
+describe("a cascade the types refuse, written past them", () => {
+  const authoring = `import * as Cond from "@kutur-kit/strict-css/Cond";\n${look}import * as Part from "@kutur-kit/strict-css/Part";\nimport * as Recipe from "@kutur-kit/strict-css/Recipe";\n`;
+
+  const built = async (name: string, lines: ReadonlyArray<string>) => {
+    const root = await copied(name, {
+      "extra.css.ts": `${authoring}\n${lines.join("\n")}\n`,
+      "main.ts": `import "./extra.css.ts";\n`,
+    });
+
+    return { root, ...(await refused(() => page(root))) };
+  };
+
+  it("is refused where two branches overlap and neither says more", async () => {
+    const { root, message, file, line } = await built("tie-branch", [
+      "export const lit = Look.make({",
+      '  color: { rest: "#000", [Cond.hover]: "#111", [Cond.focusVisible]: "#222" },',
+      "});",
+    ]);
+
+    expect(message).toBe(
+      'SC005 Ambiguous: Look.make: color: ":hover" and ":focus-visible" can both hold and neither says more. Nest one in the other, or make one exclude the other with Cond.not.',
+    );
+    expect([file, line]).toEqual([`${root}/extra.css.ts`, 6]);
+  });
+
+  it("is refused where a branch holds for no element", async () => {
+    const { root, message, file, line } = await built("unreachable", [
+      "export const lit = Look.make({",
+      "  opacity: 1,",
+      '  color: { rest: "#000", [Cond.hover]: { rest: "#111", [Cond.not(Cond.hover)]: "#222" } },',
+      "});",
+    ]);
+
+    expect(message).toBe(
+      'SC002 Unreachable: Look.make: color never draws: the branch ":hover&!:hover" holds for no element: it has ":hover" and its negation.',
+    );
+    expect([file, line]).toEqual([`${root}/extra.css.ts`, 6]);
+  });
+
+  it("is refused where two variants of a recipe set one key", async () => {
+    const { root, message, file, line } = await built("tie-rule", [
+      "const part = Part.make(Part.noFacts, {});",
+      "",
+      "export const chip = Recipe.make(part, {",
+      "  base: Look.empty,",
+      "  variants: {",
+      "    wide: Recipe.flag(Look.make({ opacity: 0.5 })),",
+      "    quiet: Recipe.flag(Look.make({ opacity: 0.25 })),",
+      "  },",
+      "});",
+    ]);
+
+    expect(message).toBe(
+      'SC005 Ambiguous: Recipe.make: opacity: the variant "wide" and the variant "quiet" can both hold and neither says more. One rule owns a key: say what the two draw together in a compound that names the variants of both.',
+    );
+    expect([file, line]).toEqual([`${root}/extra.css.ts`, 8]);
+  });
+
+  it("is refused where the variants that decide one key have more combinations than a table holds", async () => {
+    const flags = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+
+    const { root, message, file, line } = await built("rows", [
+      "export const chip = Recipe.make(Part.make(Part.noFacts, {}), {",
+      "  base: Look.empty,",
+      `  variants: { ${flags.map((flag) => `${flag}: Recipe.flag()`).join(", ")} },`,
+      `  compound: { all: { when: { ${flags.map((flag) => `${flag}: true`).join(", ")} }, look: Look.make({ opacity: 0.5 }) } },`,
+      "});",
+    ]);
+
+    expect(message).toBe(
+      "SC006 TooManyRows: The variants a, b, c, d, e, f, g, h, i decide opacity together in 512 combinations, and a table holds 256. A compound that names many variants makes a row for every combination of them: name fewer.",
+    );
+    expect([file, line]).toEqual([`${root}/extra.css.ts`, 6]);
+  });
+
+  it("is refused where a number is not written as JavaScript prints it", async () => {
+    const { root, message, file, line } = await built("uncanonical", [
+      "export const wide = Look.make({",
+      '  inlineSize: "1.rem",',
+      "});",
+    ]);
+
+    expect(message).toMatch(/^SC001 InvalidValue: inlineSize: "1\.rem" is not taken\. /);
+    expect([file, line]).toEqual([`${root}/extra.css.ts`, 6]);
+  });
+});
+
 describe("an ordinary module", () => {
   it("that imports a build-time export of a style module is refused by name", async () => {
     const root = await copied("build-only", {
@@ -68,29 +155,47 @@ describe("an ordinary module", () => {
     });
 
     expect(await refused(() => page(root))).toEqual({
-      message: `SC103 BuildOnlyImport: ${root}/main.ts imports quiet from ${root}/page.css.ts. quiet is a token or a value, which exists while styles are built: a compiled style module keeps looks, parts, dynamic properties and plain data. Read it in a style module, and export what is made of it.`,
+      message: `SC103 BuildOnlyImport: ${root}/main.ts imports quiet from ${root}/page.css.ts. quiet is a value, which exists while styles are built: a compiled style module keeps recipes, looks that read no fact, overrides, conditions and plain data. Read it in a style module, and export what is made of it.`,
       file: `${root}/main.ts`,
       line: 1,
     });
   });
 
   it.each([
-    ["a function", "export const tint = () => 1;", "a function"],
-    ["a class", "export class Looks {}", "the class Looks"],
-    ["a Map", "export const byName = new Map();", "an instance of Map"],
-    ["a condition", `export { hover } from "@kutur-kit/strict-css/Cond";`, "a condition"],
-  ])("that imports %s of a style module is told what the export is", async (_, exported, what) => {
-    const name = /(?:const|class) (\w+)|\{ (\w+) \}/.exec(exported)?.slice(1).find(Boolean) ?? "";
+    ["tint", "export const tint = () => 1;", "a function"],
+    ["Looks", "export class Looks {}", "the class Looks"],
+    ["byName", "export const byName = new Map();", "an instance of Map"],
+    ["ink", `export { ink } from "./tokens.css.ts";`, "a token group"],
+    ["fg", `import { ink } from "./tokens.css.ts";\nexport const fg = ink.fg;`, "a token"],
+    ["toggle", `export { toggle } from "./page.css.ts";`, "a contract"],
+    [
+      "stepped",
+      `export { stepped } from "./page.css.ts";`,
+      "a look that reads a fact of a part, which a recipe of that part draws",
+    ],
+    [
+      "fills",
+      `import { stepped } from "./page.css.ts";\nexport const fills = { on: stepped };`,
+      "an object that holds a look that reads a fact of a part, which a recipe of that part draws",
+    ],
+    [
+      "sizes",
+      `import * as Recipe from "@kutur-kit/strict-css/Recipe";\nexport const sizes = Recipe.optional({ sm: Look.make({ opacity: 1 }) });`,
+      "a variant",
+    ],
+  ])(
+    "that imports %s of a style module is told what the export is",
+    async (name, exported, what) => {
+      const root = await copied("build-only-kind", {
+        "extra.css.ts": `${look}\n${exported}\nexport const plain = Look.make({ opacity: 1 });\n`,
+        "main.ts": `import { plain, ${name} } from "./extra.css.ts";\n\ndocument.body.className = String(plain) + String(${name});\n`,
+      });
 
-    const root = await copied("build-only-kind", {
-      "extra.css.ts": `${look}\n${exported}\nexport const plain = Look.make({ opacity: 1 });\n`,
-      "main.ts": `import { plain, ${name} } from "./extra.css.ts";\n\ndocument.body.className = String(plain) + String(${name});\n`,
-    });
+      const { message } = await refused(() => page(root));
 
-    const { message } = await refused(() => page(root));
-
-    expect(message).toContain(`${name} is ${what}, which exists while styles are built`);
-  });
+      expect(message).toContain(`${name} is ${what}, which exists while styles are built`);
+    },
+  );
 
   it("that imports a name a style module does not export is told so, by an extensionless name too", async () => {
     const root = await copied("typo", {
@@ -104,6 +209,81 @@ describe("an ordinary module", () => {
     );
   });
 
+  // What reads a name through an index file, or off the value of an `import()`, is code no build
+  // follows. Each of these built, and the page had `undefined` where the view read the name.
+  it.each([
+    {
+      how: "hands on a build-time export by name",
+      index: `export { card, toggle } from "./page.css.ts";\n`,
+      main: `import { card, toggle } from "./index.ts";\n\ndocument.body.className = String(card) + String(toggle);\n`,
+      says: (root: string) =>
+        `SC103 BuildOnlyImport: ${root}/index.ts hands on toggle from ${root}/page.css.ts. toggle is a contract, which exists while styles are built: a module that imports it from there would have undefined. Make the index a style module (*.css.ts): a style module hands on anything.`,
+      file: "index.ts",
+    },
+    {
+      how: "hands on a style module whole, with export *",
+      index: `export * from "./page.css.ts";\n`,
+      main: `import { card } from "./index.ts";\n\ndocument.body.className = String(card);\n`,
+      says: (root: string) =>
+        `SC103 BuildOnlyImport: ${root}/index.ts takes ${root}/page.css.ts whole, with export *. Its export toggle is a contract, which exists while styles are built, and what reads it from there is not checked. Hand on by name what a view draws, or make the index a style module (*.css.ts): a style module hands on anything.`,
+      file: "index.ts",
+    },
+    {
+      how: "takes a style module with import()",
+      index: "export const nothing = 0;\n",
+      main: `const looks = await import("./page.css.ts");\n\ndocument.body.className = String(looks.card);\n`,
+      says: (root: string) =>
+        `SC103 BuildOnlyImport: ${root}/main.ts takes ${root}/page.css.ts whole, with import(). Its export toggle is a contract, which exists while styles are built, and what reads it from there is not checked. Import by name what a view draws.`,
+      file: "main.ts",
+    },
+  ])("that $how is refused", async ({ index, main, says, file }) => {
+    const root = await copied("whole", { "index.ts": index, "main.ts": main });
+
+    expect(await refused(() => page(root))).toEqual({
+      message: says(root),
+      file: `${root}/${file}`,
+      line: 1,
+    });
+  });
+
+  it("that hands on what a compiled module keeps, or takes such a module whole, is built", async () => {
+    const root = await copied("whole-kept", {
+      "plain.css.ts": `${look}\nexport const lifted = Look.make({ zIndex: 7 });\nexport const columns = 3;\n`,
+      "index.ts": `export { card } from "./page.css.ts";\nexport * from "./plain.css.ts";\n`,
+      "main.ts": `import { card, lifted } from "./index.ts";\n\nconst plain = await import("./plain.css.ts");\n\ndocument.body.className = String(card) + String(lifted) + String(plain.columns);\n`,
+    });
+
+    const [, css] = sheet(await page(root, { names: "hash" }));
+
+    expect(css).toContain("{z-index:7}");
+  });
+
+  it("is told the same of an index that is a style module, where a view imports from it", async () => {
+    const files = {
+      // A style module hands on anything: another style module imports the contract from here.
+      "index.css.ts": `export { card, toggle } from "./page.css.ts";\n`,
+      "extra.css.ts": `${look}import * as Part from "@kutur-kit/strict-css/Part";\nimport { toggle } from "./index.css.ts";\n\nexport const tinted = Part.override(toggle, Look.make({ color: "#010203" }));\n`,
+    };
+
+    const built = await copied("index-style", {
+      ...files,
+      "main.ts": `import { card } from "./index.css.ts";\nimport { tinted } from "./extra.css.ts";\n\ndocument.body.className = String(card) + String(tinted);\n`,
+    });
+
+    expect(sheet(await page(built, { names: "hash" }))[1]).toContain("{color:#010203}");
+
+    const root = await copied("index-style-refused", {
+      ...files,
+      "main.ts": `import { toggle } from "./index.css.ts";\n\ndocument.body.className = String(toggle);\n`,
+    });
+
+    const { message } = await refused(() => page(root));
+
+    expect(message).toContain(
+      `${root}/main.ts imports toggle from ${root}/index.css.ts. toggle is a contract, which exists while styles are built`,
+    );
+  });
+
   it("that imports a style module as a namespace is refused", async () => {
     const root = await copied("namespace", {
       "main.ts": `import * as looks from "./page.css.ts";\n\ndocument.body.className = String(looks.card);\n`,
@@ -112,7 +292,7 @@ describe("an ordinary module", () => {
     const { message } = await refused(() => page(root));
 
     expect(message).toBe(
-      `SC103 BuildOnlyImport: ${root}/main.ts imports ${root}/page.css.ts as a namespace. A compiled style module holds its looks, parts and data alone, so import them by name.`,
+      `SC103 BuildOnlyImport: ${root}/main.ts imports ${root}/page.css.ts as a namespace. A compiled style module holds its recipes, looks, overrides and data alone, so import them by name.`,
     );
   });
 
@@ -126,12 +306,29 @@ describe("an ordinary module", () => {
     const moved = await copied("moved", { "loud.css.ts": made, "main.ts": main("./loud.css.ts") });
 
     expect(await refused(() => page(inPlace))).toEqual({
-      message: `SC104 AuthoringInBundle: ${inPlace}/loud.ts imports Look. Looks are made in style modules (*.css.ts): move the call to one and import what it exports. A module that makes looks for tests alone is named by the plugin's authoring option. (import type is fine.)`,
+      message: `SC104 AuthoringInBundle: ${inPlace}/loud.ts imports Look. Looks and recipes are made in style modules (*.css.ts): move the call to one and import what it exports. A module that makes looks for tests alone is named by the plugin's authoring option. (import type is fine.)`,
       file: `${inPlace}/loud.ts`,
       line: 1,
     });
     expect((await page(moved)).get("index.html")).toContain('<link rel="stylesheet"');
   });
+
+  it.each(["Recipe", "Part", "Token", "Cond", "Css"])(
+    "that imports %s as a value is refused, as one that imports Look is",
+    async (name) => {
+      const root = await copied("authoring-module", {
+        "made.ts": `import * as ${name} from "@kutur-kit/strict-css/${name}";\n\nexport const made = Object.keys(${name});\n`,
+        "main.ts": `import { made } from "./made.ts";\n\ndocument.title = String(made);\n`,
+      });
+
+      const { message, line } = await refused(() => page(root));
+
+      expect(message).toMatch(
+        new RegExp(`^SC104 AuthoringInBundle: ${root}/made\\.ts imports ${name}\\. `),
+      );
+      expect(line).toBe(1);
+    },
+  );
 
   it("that takes an authoring module with import() is refused as with an import", async () => {
     const root = await copied("dynamic", {
@@ -161,7 +358,7 @@ describe("an ordinary module", () => {
     const script = [...built].find(([name]) => /^assets\/index-[\w-]+\.js$/.test(name))?.[1] ?? "";
 
     // The bundle holds the look as short classes, and nothing of the module that made it.
-    expect(script).toMatch(/"[a-z]\d(?: [a-z]+[\d!][\da-z]*)+"/);
+    expect(script).toMatch(/\["[a-z]\d(?: [a-z]+\d[\da-z]*)+"\]/);
     expect(script).not.toContain("InvalidValue");
     expect(script).not.toContain("padding-inline");
   });
@@ -239,6 +436,58 @@ describe("a build", () => {
     expect(css).not.toContain(".a0{");
   });
 
+  // `@layer so, sc;` in the app's CSS, which the page loads first, put a caller's override
+  // under the recipe it is over; `@layer sc, components;` put the app's layer over every look.
+  it.each([
+    { css: "@layer so, sc;\n", layer: "so", names: {} },
+    {
+      css: "@layer sc, components;\n@layer components { div { margin: 0 } }\n",
+      layer: "sc",
+      names: {},
+    },
+    { css: "@layer sc.inner { div { margin: 0 } }\n", layer: "sc.inner", names: {} },
+    { css: "@layer so { div { margin: 0 } }\n", layer: "so", names: { names: "hash" } as const },
+  ])(
+    "refuses a stylesheet of the build that names the layer $layer",
+    async ({ css, layer, names }) => {
+      const root = await copied("layered", {
+        "plain.css": css,
+        "main.ts": `import "./plain.css";\nimport "./view.ts";\n`,
+      });
+
+      const { message } = await refused(() => page(root, names));
+
+      expect(message).toMatch(
+        new RegExp(
+          String.raw`^SC107 NameTaken: The cascade layer ${layer.replace(".", String.raw`\.`)} is named in assets/index-[\w-]+\.css\. sc and so are the layers of this package's stylesheet, and the first stylesheet to name them orders them: a caller's override could be put under the recipe it is over\. Give the layer another name\.$`,
+        ),
+      );
+    },
+  );
+
+  it("builds beside a stylesheet with layers of its own, and one whose text names ours in a string", async () => {
+    const root = await copied("layered-own", {
+      "plain.css": `@layer reset, score;\n@layer reset { div { margin: 0 } }\n.note::before { content: "@layer sc" }\n`,
+      "main.ts": `import "./plain.css";\nimport "./view.ts";\n`,
+    });
+
+    expect(sheet(await page(root))[1]).toContain("@layer sc{");
+  });
+
+  it("refuses the layer in the page's own <style>", async () => {
+    const root = await copied("layered-inline");
+    const file = `${root}/index.html`;
+
+    await writeFile(
+      file,
+      (await readFile(file, "utf8")).replace("</head>", "<style>@layer so, sc;</style></head>"),
+    );
+
+    const { message } = await refused(() => page(root));
+
+    expect(message).toMatch(/^SC107 NameTaken: The cascade layer so is named in /);
+  });
+
   it("refuses a short class that the page's own <style> has a rule for", async () => {
     const root = await copied("taken-inline");
     const file = `${root}/index.html`;
@@ -276,7 +525,7 @@ describe("a build", () => {
     // its name: the entry's order decides.
     const circle = (first: string, second: string) => ({
       [`${first}.css.ts`]: `${look}import { late } from "./${second}.css.ts";\n\nexport const early = () => Look.make({ opacity: 1 });\nexport const ${first} = Look.make({ cursor: "grab" });\nexport const used = late;\n`,
-      [`${second}.css.ts`]: `${look}import { early } from "./${first}.css.ts";\n\nexport const late = Look.all(early(), Look.make({ display: "block" }));\n`,
+      [`${second}.css.ts`]: `${look}import { early } from "./${first}.css.ts";\n\nexport const late = Look.merge(early(), Look.make({ display: "block" }));\n`,
       "main.ts": `import { late } from "./${second}.css.ts";\nimport { ${first} } from "./${first}.css.ts";\n\ndocument.body.className = String(late) + String(${first});\n`,
     });
 
@@ -303,7 +552,7 @@ describe("an export", () => {
 
     expect(message).toMatch(
       new RegExp(
-        `^SC110 LookAsText: ${root}/extra\\.css\\.ts: glued is text that holds the class op\\d\\w{5}, and is no look: `,
+        `^SC110 LookAsText: ${root}/extra\\.css\\.ts: glued is text that holds the class op\\d\\w{5}, and is no look: a build would not name it again, and no element is drawn with text\\. Export the look, or join looks with Look\\.merge\\.$`,
       ),
     );
   });
@@ -317,7 +566,7 @@ describe("an export", () => {
     const built = await page(root, { names: "hash" });
     const script = [...built].find(([name]) => /^assets\/index-[\w-]+\.js$/.test(name))?.[1] ?? "";
 
-    expect(script).toMatch(/"op\d\w{5}",\s*(?:void 0|undefined),\s*"cu\d\w{5}"/);
+    expect(script).toMatch(/\["op\d\w{5}"\],\s*(?:void 0|undefined),\s*\["cu\d\w{5}"\]/);
   });
 
   it("that another style module adds a member to is compiled with the member", async () => {
@@ -330,6 +579,6 @@ describe("an export", () => {
     const built = await page(root, { names: "hash" });
     const script = [...built].find(([name]) => /^assets\/index-[\w-]+\.js$/.test(name))?.[1] ?? "";
 
-    expect(script).toMatch(/two: "cu\d\w{5}"/);
+    expect(script).toMatch(/two: \["cu\d\w{5}"\]/);
   });
 });

@@ -1,24 +1,35 @@
 // From what a style module exports to the module a bundle holds: the exports as literals and
-// nothing else. A look is its tokens, a part its two expressions, a dynamic property its name
-// and unit; a token, a value, keyframes, a condition, facts and a function exist while styles
-// are built and are left out.
+// nothing else. A look that reads no fact is its classes in a list of one, a recipe its tables,
+// an override its classes, a condition its text. A look that reads a fact of a part, a contract,
+// a token, a value, keyframes, facts, a variant and a function exist while styles are built and
+// are left out.
 
+import type { Compiled, Rows } from "./recipe.ts";
 import type { Store } from "./registry.ts";
 
 import * as Data from "effect/Data";
 import * as Predicate from "effect/Predicate";
 
 import { LookAsText, MixedExport } from "./errors.ts";
+import { isOverride, lookIn } from "./look.ts";
+import { isContract } from "./part.ts";
+import { recipeIn } from "./recipe.ts";
 
-/** A compiled export, as data: what a manifest holds and what a build names again. */
+/** A compiled export, as data. */
 export type Node = Data.TaggedEnum<{
-  Look: { readonly text: string };
-  Part: { readonly text: string };
-  /** A dynamic property: its custom property and its unit, `--name|unit`, under `~set`. */
-  Dynamic: { readonly text: string };
-  Plain: { readonly value: string | number | boolean | null };
-  /** A hole in a list of looks. */
+  /** A look that reads no fact: its classes. */
+  Look: { readonly classes: string };
+  Recipe: { readonly compiled: Compiled };
+  /** A caller's override: its classes, in the layer above every recipe's. */
+  Override: { readonly text: string };
+  /** Data, as it is. `undefined` is a member an object or a list holds as `undefined`. */
+  Plain: { readonly value: string | number | boolean | null | undefined };
+  /** A look that reads a fact beside looks that read none: `undefined` in a compiled module. */
   Undefined: {};
+  /** A hole in a list: no member, where `undefined` would be one. */
+  Hole: {};
+  /** The object an earlier export of the module is: one object under two names stays one. */
+  Same: { readonly as: string };
   List: { readonly items: ReadonlyArray<Node> };
   Members: { readonly entries: ReadonlyArray<readonly [string, Node]> };
 }>;
@@ -57,27 +68,35 @@ interface Found {
   readonly buildTime: string | undefined;
 }
 
-const brand = "~strict-css/";
+// What the authoring modules make that a compiled module does not keep, by the key each holds
+// its data under. The first that is found says what the value is.
+const kinds: ReadonlyArray<readonly [key: string, what: string]> = [
+  ["~strict-css/Token/set", "a dynamic property"],
+  ["~strict-css/var", "a token"],
+  ["~strict-css/Token", "a token group"],
+  ["~strict-css/value", "a value"],
+  ["~strict-css/frames", "keyframes"],
+  ["~strict-css/Cond/Mark", "a mark"],
+  ["~strict-css/Part/Facts", "the facts of a part"],
+  ["~strict-css/Recipe/Flag", "a variant"],
+  ["~strict-css/Recipe/Optional", "a variant"],
+  ["~strict-css/Recipe/Default", "a variant"],
+];
 
-// What the authoring modules make that a compiled module does not keep, by the key each has.
-const kinds = {
-  value: "a token or a value",
-  cond: "a condition",
-  when: "a value under a condition",
-  frames: "keyframes",
-  facts: "the facts of a part",
-} as const;
+const factLook = "a look that reads a fact of a part, which a recipe of that part draws";
 
-const isKind = (name: string): name is keyof typeof kinds => Object.hasOwn(kinds, name);
+// What an object of the authoring modules is, or `undefined` for any other.
+const authored = (value: Holder | ReadonlyArray<Exported>): string | undefined => {
+  if (isContract(value)) return "a contract";
 
-// What an object or a function of the authoring modules is, or `undefined` for any other.
-const authored = (keys: ReadonlyArray<string>): string | undefined => {
-  const marked = keys.find((key) => key.startsWith(brand));
-  const name = marked?.slice(brand.length) ?? "";
+  if (lookIn(value) !== undefined) return factLook;
 
-  if (marked === undefined) return undefined;
-
-  return isKind(name) ? kinds[name] : "a value of the authoring modules";
+  return (
+    kinds.find(([key]) => Object.hasOwn(value, key))?.[1] ??
+    (Object.keys(value).some((key) => key.startsWith("~strict-css/"))
+      ? "a value of the authoring modules"
+      : undefined)
+  );
 };
 
 const instance = (value: Holder): string => {
@@ -91,19 +110,20 @@ const instance = (value: Holder): string => {
   return made === "" ? "an object that is no plain data" : `an instance of ${made}`;
 };
 
+const isHeld = (value: Exported): value is Holder | ReadonlyArray<Exported> =>
+  Predicate.isObjectOrArray(value);
+
+const isList = (value: Holder | ReadonlyArray<Exported>): value is ReadonlyArray<Exported> =>
+  Array.isArray(value);
+
 const described = (value: Exported): string => {
   if (Predicate.isFunction(value)) {
-    return (
-      authored(Object.keys(value)) ??
-      (/^class\b/.test(Function.prototype.toString.call(value))
-        ? `the class ${value.name}`
-        : "a function")
-    );
+    return /^class\b/.test(Function.prototype.toString.call(value))
+      ? `the class ${value.name}`
+      : "a function";
   }
 
-  if (isHeld(value)) {
-    return isList(value) ? "a list" : (authored(Object.keys(value)) ?? instance(value));
-  }
+  if (isHeld(value)) return authored(value) ?? (isList(value) ? "a list" : instance(value));
 
   if (Predicate.isNumber(value)) return `the number ${value}`;
 
@@ -117,22 +137,8 @@ const described = (value: Exported): string => {
 const isPlain = (value: Holder): boolean => {
   const prototype = Reflect.getPrototypeOf(value);
 
-  return (
-    (prototype === Object.prototype || prototype === null) &&
-    !Object.keys(value).some((key) => key.startsWith(brand))
-  );
+  return (prototype === Object.prototype || prototype === null) && authored(value) === undefined;
 };
-
-// A dynamic property holds the text a compiled module has of it: the custom property and its
-// unit.
-const dynamicText = (value: Holder): string | undefined => {
-  const text = value["~set"];
-
-  return Predicate.isString(text) ? text : undefined;
-};
-
-const isList = (value: Holder | ReadonlyArray<Exported>): value is ReadonlyArray<Exported> =>
-  Array.isArray(value);
 
 const compiled = (node: Node, what: string, path: string): Found => ({
   node,
@@ -146,10 +152,13 @@ const buildTime = (value: Exported, path: string): Found => ({
   buildTime: `${described(value)} at ${path}`,
 });
 
-// Text that is no look and holds a look's class: looks joined by hand, or a look with a word
-// added. A build would leave its classes as they are, with no rule under short names.
+// Text that is no override and holds a class: a look's own text taken out of its list, looks
+// joined by hand, or an override with a word added. A build would leave its classes as they
+// are, with no rule under short names.
+// A class is read as a word of the text's, whatever is around it: `".x1abc"` and
+// `"a:hover>.x1abc"` hold one as much as `"x1abc x2def"` does.
 const classIn = (store: Store, text: string): string | undefined =>
-  text.split(/\s+/).find((word) => store.atoms.has(word));
+  text.split(/[^\w-]+/).find((word) => store.atoms.has(word));
 
 const leaf = (
   store: Store,
@@ -158,9 +167,7 @@ const leaf = (
   path: string,
 ): Found => {
   if (Predicate.isString(value)) {
-    if (store.looks.has(value)) return compiled(Node.Look({ text: value }), "a look", path);
-
-    if (store.parts.has(value)) return compiled(Node.Part({ text: value }), "a part", path);
+    if (isOverride(value)) return compiled(Node.Override({ text: value }), "an override", path);
 
     const className = classIn(store, value);
 
@@ -169,20 +176,38 @@ const leaf = (
     return compiled(Node.Plain({ value }), "text", path);
   }
 
-  // NaN and the infinities have no literal a manifest can hold.
+  // NaN and the infinities have no literal.
   return Predicate.isNumber(value) && !Number.isFinite(value)
     ? buildTime(value, path)
     : compiled(Node.Plain({ value }), Predicate.isNumber(value) ? "a number" : String(value), path);
 };
-
-const isHeld = (value: Exported): value is Holder | ReadonlyArray<Exported> =>
-  Predicate.isObjectOrArray(value);
 
 const isLeaf = (value: Exported): value is string | number | boolean | null =>
   value === null ||
   Predicate.isString(value) ||
   Predicate.isNumber(value) ||
   Predicate.isBoolean(value);
+
+// A look or a recipe, as what a compiled module holds of it. A look that reads a fact is drawn
+// by a recipe alone: beside values a compiled module keeps it is `undefined`, which `Style.on`
+// refuses, and by itself it is left out.
+const made = (value: Holder | ReadonlyArray<Exported>, path: string): Found | undefined => {
+  const look = lookIn(value);
+
+  if (look !== undefined) {
+    const [classes] = isList(value) ? value : [];
+
+    return look.reads.length === 0 && Predicate.isString(classes)
+      ? compiled(Node.Look({ classes }), "a look", path)
+      : { node: Node.Undefined(), compiled: undefined, buildTime: undefined };
+  }
+
+  const recipe = recipeIn(value);
+
+  return recipe === undefined
+    ? undefined
+    : compiled(Node.Recipe({ compiled: recipe.compiled }), "a recipe", path);
+};
 
 const walk = (
   store: Store,
@@ -194,33 +219,39 @@ const walk = (
 ): Found => {
   if (isLeaf(value)) return leaf(store, module, value, path);
 
-  // A hole in a list, as a list of looks has: `[base, undefined, accent]`.
-  if (value === undefined && listed) return compiled(Node.Undefined(), "a hole", path);
+  // A member that is `undefined` is data: `{ a: undefined }` has the key `a`.
+  if (value === undefined && listed) {
+    return compiled(Node.Plain({ value: undefined }), "undefined", path);
+  }
 
   if (!isHeld(value) || above.has(value)) return buildTime(value, path);
 
-  const dynamic = isList(value) ? undefined : dynamicText(value);
+  const found = made(value, path);
 
-  if (dynamic !== undefined) {
-    return compiled(Node.Dynamic({ text: dynamic }), "a dynamic property", path);
-  }
+  if (found !== undefined) return found;
 
   if (!isList(value) && !isPlain(value)) return buildTime(value, path);
 
   const within = new Set([...above, value]);
 
-  const found = isList(value)
-    ? value.map(
-        (item, index) =>
-          [String(index), walk(store, module, item, `${path}[${index}]`, within, true)] as const,
-      )
-    : Object.entries<Exported>(value).flatMap(([name, member]) =>
-        member === undefined
-          ? []
-          : [[name, walk(store, module, member, `${path}.${name}`, within)] as const],
+  // `Array.from` and not `map`, which skips a hole and leaves one in its result.
+  const members = isList(value)
+    ? Array.from({ length: value.length }, (_, index) => {
+        const at = `${path}[${index}]`;
+
+        return [
+          String(index),
+          index in value
+            ? walk(store, module, value[index], at, within, true)
+            : compiled(Node.Hole(), "a hole", at),
+        ] as const;
+      })
+    : Object.entries<Exported>(value).map(
+        ([name, member]) =>
+          [name, walk(store, module, member, `${path}.${name}`, within, true)] as const,
       );
 
-  const nodes = found.flatMap(([name, each]) =>
+  const nodes = members.flatMap(([name, each]) =>
     each.node === undefined ? [] : [[name, each.node] as const],
   );
 
@@ -229,11 +260,24 @@ const walk = (
     : Node.Members({ entries: nodes });
 
   return {
-    node: nodes.length < found.length ? undefined : whole,
-    compiled: found.find(([, each]) => each.compiled !== undefined)?.[1].compiled,
-    buildTime: found.find(([, each]) => each.buildTime !== undefined)?.[1].buildTime,
+    node: nodes.length < members.length ? undefined : whole,
+    compiled: members.find(([, each]) => each.compiled !== undefined)?.[1].compiled,
+    buildTime: members.find(([, each]) => each.buildTime !== undefined)?.[1].buildTime,
   };
 };
+
+// Whether a node holds a look that reads a fact, which a compiled module has as `undefined`.
+const soft: (node: Node) => boolean = Node.$match({
+  Look: () => false,
+  Recipe: () => false,
+  Override: () => false,
+  Plain: () => false,
+  Undefined: () => true,
+  Hole: () => false,
+  Same: () => false,
+  List: ({ items }) => items.some((item) => soft(item)),
+  Members: ({ entries }) => entries.some(([, member]) => soft(member)),
+});
 
 /** What a module's exports come to. */
 export interface Classified {
@@ -245,71 +289,122 @@ export interface Classified {
 
 /**
  * The exports of a module that a compiled module keeps, and those it leaves out, each with what
- * it is. An export all of whose leaves are build-time is left out; one that mixes the two is
- * `MixedExport`.
+ * it is. An export with nothing a compiled module keeps is left out; one that holds both a value
+ * it keeps and one that exists while styles are built is `MixedExport`.
  */
 export const classify = (store: Store, module: string, exported: Holder): Classified => {
   const exports: Array<readonly [string, Node]> = [];
   const left: Array<readonly [string, string]> = [];
+  // The first export that is each object, where its name can be written as a binding.
+  const first = new Map<Exported, string>();
 
   for (const name of Object.keys(exported)) {
     const value = exported[name];
-    const found = walk(store, module, value, name, new Set());
+    const earlier = first.get(value);
 
-    if (found.node !== undefined) {
-      exports.push([name, found.node]);
+    const node =
+      earlier === undefined ? keptOf(store, module, name, value) : Node.Same({ as: earlier });
+
+    if (node === undefined) {
+      left.push([name, leftAs(store, module, name, value)]);
 
       continue;
     }
 
-    if (found.compiled !== undefined && found.buildTime !== undefined) {
-      throw new MixedExport({
-        module,
-        exported: name,
-        compiled: found.compiled,
-        buildTime: found.buildTime,
-      });
-    }
+    exports.push([name, node]);
 
-    const listed = Array.isArray(value);
-    const holds = isHeld(value) && (isList(value) || isPlain(value)) ? found.buildTime : undefined;
-
-    left.push([
-      name,
-      holds === undefined
-        ? described(value)
-        : `${listed ? "a list" : "an object"} that holds ${holds}`,
-    ]);
+    if (earlier === undefined && isHeld(value) && bound(name)) first.set(value, name);
   }
 
   return { exports, left };
 };
 
-/** Every leaf of a node, in order. */
-export const leaves: (node: Node) => ReadonlyArray<Node> = Node.$match({
-  Look: (node) => [node],
-  Part: (node) => [node],
-  Dynamic: (node) => [node],
-  Plain: (node) => [node],
-  Undefined: (node) => [node],
-  List: ({ items }) => items.flatMap((item) => leaves(item)),
-  Members: ({ entries }) => entries.flatMap(([, member]) => leaves(member)),
+// What a compiled module keeps of one export, or `undefined` for one it leaves out. An export
+// that holds both a value it keeps and one that exists while styles are built is refused.
+const keptOf = (store: Store, module: string, name: string, value: Exported): Node | undefined => {
+  const found = walk(store, module, value, name, new Set());
+
+  // An empty list and an empty object are data; looks that all read a fact are not.
+  const kept = found.compiled !== undefined || (found.node !== undefined && !soft(found.node));
+
+  if (found.node !== undefined && kept) return found.node;
+
+  if (found.compiled !== undefined && found.buildTime !== undefined) {
+    throw new MixedExport({
+      module,
+      exported: name,
+      compiled: found.compiled,
+      buildTime: found.buildTime,
+    });
+  }
+
+  return undefined;
+};
+
+// What an export a compiled module leaves out is, for the message of a module that imports it.
+const leftAs = (store: Store, module: string, name: string, value: Exported): string => {
+  const plain = isHeld(value) && authored(value) === undefined && recipeIn(value) === undefined;
+
+  return plain && (isList(value) || isPlain(value))
+    ? `${isList(value) ? "a list" : "an object"} that holds ${walk(store, module, value, name, new Set()).buildTime ?? factLook}`
+    : described(value);
+};
+
+const rowClasses = (rows: Rows): ReadonlyArray<string> =>
+  Predicate.isString(rows) ? [rows] : Object.values(rows).flatMap(rowClasses);
+
+/** Every class a node holds, each as often as it is written. */
+export const classesOf: (node: Node) => ReadonlyArray<string> = Node.$match({
+  Look: ({ classes }) => classes.split(" "),
+  Recipe: ({ compiled: [base, , , tables] }) =>
+    [base, ...tables.flatMap(([, rows]) => rowClasses(rows))].flatMap((text) => text.split(" ")),
+  Override: ({ text }) => text.split(" "),
+  Plain: () => [],
+  Undefined: () => [],
+  Hole: () => [],
+  // Its classes are written once, where the export it is the same as is written.
+  Same: () => [],
+  List: ({ items }) => items.flatMap((item) => classesOf(item)),
+  Members: ({ entries }) => entries.flatMap(([, member]) => classesOf(member)),
 });
 
-/** Every look string of some exports, each as often as it is held. */
-export const looksOf = (exports: Exports): ReadonlyArray<string> =>
-  exports.flatMap(([, node]) =>
-    leaves(node).flatMap((each) => (Node.$is("Look")(each) ? [each.text] : [])),
-  );
+/** Every class some exports hold, each as often as it is written. A row's space is no class. */
+export const held = (exports: Exports): ReadonlyArray<string> =>
+  exports.flatMap(([, node]) => classesOf(node)).filter((name) => name !== "");
 
-/** How a build writes each kind of leaf. Hashed names write each as it is. */
+/** The custom properties the recipes of some exports write a dynamic prop to. */
+export const dynamicsOf = (exports: Exports): ReadonlyArray<string> => {
+  const read: (node: Node) => ReadonlyArray<string> = Node.$match({
+    Look: () => [],
+    Recipe: ({ compiled: [, , , , dynamic] }) =>
+      Object.values(dynamic ?? {}).map(([property]) => property),
+    Override: () => [],
+    Plain: () => [],
+    Undefined: () => [],
+    Hole: () => [],
+    Same: () => [],
+    List: ({ items }) => items.flatMap((item) => read(item)),
+    Members: ({ entries }) => entries.flatMap(([, member]) => read(member)),
+  });
+
+  return exports.flatMap(([, node]) => read(node));
+};
+
+/** How a build writes what it names. Hashed names write each as it is. */
 export interface Rename {
-  readonly look: (text: string) => string;
-  readonly part: (text: string) => string;
-  readonly dynamic: (text: string) => string;
+  /** Classes with a space between, and before them in a recipe's row. */
+  readonly classes: (text: string) => string;
+  /** The expression a caller's whole override must match. */
+  readonly contract: (allowed: RegExp) => RegExp;
+  /** The custom property a dynamic prop is written to. */
+  readonly custom: (property: string) => string;
 }
 
-export const asIs: Rename = { look: (text) => text, part: (text) => text, dynamic: (text) => text };
+export const asIs: Rename = {
+  classes: (text) => text,
+  contract: (allowed) => allowed,
+  custom: (property) => property,
+};
 
 const identifier = /^[A-Za-z_$][\w$]*$/;
 
@@ -320,23 +415,82 @@ const reserved = new Set(
   ),
 );
 
+// `__proto__: value` in a literal sets the prototype and makes no key: an own key of that name
+// is written computed. `bare` is for the rows of a table, which set the prototype on purpose.
+const members = (entries: ReadonlyArray<readonly [string, string]>, bare = ""): string =>
+  entries.length === 0 && bare === ""
+    ? "{}"
+    : `{ ${[
+        ...(bare === "" ? [] : [bare]),
+        ...entries.map(
+          ([name, value]) =>
+            `${name === "__proto__" ? '["__proto__"]' : identifier.test(name) ? name : JSON.stringify(name)}: ${value}`,
+        ),
+      ].join(", ")} }`;
+
+// Rows under a variant's cases are written with no prototype, which a literal says with
+// `__proto__: null`: the runtime reads a case as a property.
+const rowsText = (rows: Rows, rename: Rename): string =>
+  Predicate.isString(rows)
+    ? JSON.stringify(rename.classes(rows))
+    : members(
+        Object.entries(rows).map(([name, inside]) => [name, rowsText(inside, rename)] as const),
+        "__proto__: null",
+      );
+
+// A recipe: `[base, allowed, defaults, tables, dynamic, states]`, written to the last member it
+// has: the runtime reads one left out as one that holds nothing.
+const recipeText = (
+  [base, allowed, defaults, tables, dynamic, states]: Compiled,
+  rename: Rename,
+): string => {
+  const written: Array<string | undefined> = [
+    JSON.stringify(rename.classes(base)),
+    String(rename.contract(allowed)),
+    Object.keys(defaults).length === 0
+      ? undefined
+      : members(Object.entries(defaults).map(([name, value]) => [name, JSON.stringify(value)])),
+    tables.length === 0
+      ? undefined
+      : `[${tables
+          .map(([variants, rows]) => `[${JSON.stringify(variants)}, ${rowsText(rows, rename)}]`)
+          .join(", ")}]`,
+    dynamic === undefined
+      ? undefined
+      : members(
+          Object.entries(dynamic).map(([prop, [property, unit]]) => [
+            prop,
+            JSON.stringify([rename.custom(property), unit]),
+          ]),
+        ),
+    states === undefined ? undefined : String(states),
+  ];
+
+  while (written.at(-1) === undefined) written.pop();
+
+  return `[${written.map((member) => member ?? "undefined").join(", ")}]`;
+};
+
+// Whether an export is written `export const name = …`, so that a later export can name it.
+const bound = (name: string): boolean =>
+  name !== "default" && identifier.test(name) && !reserved.has(name);
+
 const literal = (node: Node, rename: Rename): string =>
   Node.$match(node, {
-    Look: ({ text }) => JSON.stringify(rename.look(text)),
-    Part: ({ text }) => JSON.stringify(rename.part(text)),
-    Dynamic: ({ text }) => `{ "~set": ${JSON.stringify(rename.dynamic(text))} }`,
-    Plain: ({ value }) => JSON.stringify(value),
+    Look: ({ classes }) => `[${JSON.stringify(rename.classes(classes))}]`,
+    Recipe: ({ compiled: recipe }) => recipeText(recipe, rename),
+    Override: ({ text }) => JSON.stringify(rename.classes(text)),
+    // JSON has no `undefined` and no negative zero.
+    Plain: ({ value }) =>
+      value === undefined ? "undefined" : Object.is(value, -0) ? "-0" : JSON.stringify(value),
     Undefined: () => "undefined",
-    List: ({ items }) => `[${items.map((item) => literal(item, rename)).join(", ")}]`,
+    Hole: () => "",
+    Same: ({ as }) => as,
+    // A hole is the place between two commas, and a last one needs a comma after it.
+    List: ({ items }) =>
+      `[${items.map((item) => literal(item, rename)).join(", ")}${items.at(-1)?._tag === "Hole" ? "," : ""}]`,
     Members: ({ entries }) =>
-      entries.length === 0
-        ? "{}"
-        : `{ ${entries
-            .map(
-              ([name, member]) =>
-                `${identifier.test(name) ? name : JSON.stringify(name)}: ${literal(member, rename)}`,
-            )
-            .join(", ")} }`,
+      members(entries.map(([name, member]) => [name, literal(member, rename)])),
   });
 
 const base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -436,19 +590,26 @@ export interface Printed {
 /**
  * The compiled module's text: one line an export, no import and no call. `source` is the style
  * module's own text, for the map.
+ *
+ * An export that exists while styles are built is `undefined`. It is there under its name, so a
+ * module that hands it on with `export { name } from` links: a style module that imports it
+ * from there runs the modules as they were authored, and has it.
  */
 export const print = (
-  exports: Exports,
+  kept: Exports,
+  left: ReadonlyArray<string>,
   rename: Rename,
   file: string,
   source: string | undefined,
 ): Printed => {
+  const exports: Exports = [...kept, ...left.map((name) => [name, Node.Undefined()] as const)];
+
   const lines = exports.map(([name, node], index) => {
     const value = literal(node, rename);
 
     if (name === "default") return `export default ${value};`;
 
-    return identifier.test(name) && !reserved.has(name)
+    return bound(name)
       ? `export const ${name} = ${value};`
       : `const _${index} = ${value};\nexport { _${index} as ${JSON.stringify(name)} };`;
   });

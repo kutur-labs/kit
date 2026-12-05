@@ -1,189 +1,379 @@
-// Short names. The claim that matters: a build that renames every class, key and fact changes
-// no decision. A part refuses under short names exactly the looks it refuses under hashed ones,
-// and an element gets the same classes, renamed.
+// Short names: what a build calls its classes, keys and custom properties, and that a contract
+// decides the same under them as under hashed names.
 
-import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
 
-import { describe, expect, it, layer as shared } from "@effect/vitest";
-import { Context, Effect, Layer } from "effect";
-
-import { assemble, compile, type Compiled } from "../../src/internal/compiler.ts";
-import { layer } from "../../src/internal/evaluator-node.ts";
-import { leaves, Node } from "../../src/internal/serialize.ts";
+import * as Cond from "../../src/Cond.ts";
+import * as Css from "../../src/Css.ts";
+import { assemble, compile, printed, type Compiled } from "../../src/internal/compiler.ts";
 import * as Look from "../../src/Look.ts";
+import * as Part from "../../src/Part.ts";
+import * as Recipe from "../../src/Recipe.ts";
 import * as Style from "../../src/Style.ts";
-import { built, helper } from "../h.ts";
+import * as Token from "../../src/Token.ts";
+import { built, h } from "../h.ts";
 import { thrown } from "../thrown.ts";
+import { untyped } from "../untyped.ts";
+import { evaluated, type Literal } from "./evaluated.ts";
 import { table } from "./table.ts";
 
-const fixtures = ["button", "popover"].map((name) =>
-  fileURLToPath(new URL(`../fixtures/${name}.css.ts`, import.meta.url)),
-);
+const hashed = { names: "hash" } as const;
 
-// Node runs a module once, so the fixtures are compiled once for every test that reads them.
-class Fixture extends Context.Service<Fixture, Compiled>()("test/short/Fixture") {}
+const named = (given: { readonly prefix?: string; readonly avoid?: ReadonlyArray<string> } = {}) =>
+  ({
+    names: "short",
+    prefix: given.prefix ?? "",
+    avoid: given.avoid ?? [],
+    from: undefined,
+  }) as const;
 
-const fixture = Layer.effect(Fixture, compile(fixtures).pipe(Effect.provide(layer)));
+// The exports of a pass's one module under some names. `A` is what the module exports.
+const exportsOf = <A = Readonly<Record<string, Literal>>>(
+  compiled: Compiled,
+  naming: Parameters<typeof assemble>[1],
+) =>
+  Effect.gen(function* () {
+    const assembled = yield* assemble(compiled, naming);
+    const [module] = compiled.modules;
 
-const short = { names: "short", prefix: "", avoid: [], from: undefined } as const;
+    const text = yield* module === undefined
+      ? Effect.die("The pass compiled no module.")
+      : printed(module, assembled);
 
-const leavesOf = (compiled: Compiled) =>
-  compiled.modules.flatMap((module) => module.exports.flatMap(([, node]) => leaves(node)));
+    return { assembled, exported: yield* evaluated<A>(text.code) };
+  });
 
-// What `Style.part` does with a part and a look given as the component's own or as a caller's:
-// the classes the element gets, or the refusal.
-const drawn = Effect.gen(function* () {
-  const h = yield* helper;
+describe("short names", () => {
+  const counted = table({
+    counted: () => {
+      const common = Look.make({ display: "grid" });
 
-  return (part: string, look: string, place: "own" | "over"): string => {
-    let classes = "";
+      return {
+        // `display: grid` is written three times, `display: block` once.
+        a: common,
+        b: common,
+        c: Look.merge(common, Look.make({ cursor: "grab" })),
+        d: Look.make({ display: "block" }),
+      };
+    },
+  });
 
-    const refusal = thrown(() => {
-      const own = place === "own" ? [look] : [];
-      const over = place === "over" ? look : undefined;
+  it.effect(
+    "give the class written most the first name of its key, and the key written most the first letter",
+    () =>
+      Effect.gen(function* () {
+        const { assembled, exported } = yield* exportsOf(yield* compile(["counted"]), named());
 
-      // SAFETY: a compiled module's exports are text. `Style` takes them under their opaque
-      // types, which a test that reads a compiler's output has no way to name.
-      const element = h.div.pipe(Style.part(part as never, own as never, over as never));
+        expect(exported).toMatchObject({ a: ["a0"], b: ["a0"], c: ["b0 a0"], d: ["a1"] });
+        expect(assembled.css).toBe(
+          "@layer sc{.a0{display:grid}.a1{display:block}.b0{cursor:grab}}",
+        );
+      }).pipe(Effect.provide(counted)),
+  );
 
-      classes = built(element).attrs["class"] ?? "";
-    });
-
-    return refusal === "nothing" ? classes : refusal.replace(/ .*$/, "");
-  };
-});
-
-shared(fixture)("short names of the fixture components", (it) => {
-  it.effect("change no decision of a part and no class of an element", () =>
+  it.effect("skip a class the build may not use, and put a prefix before every key", () =>
     Effect.gen(function* () {
-      const compiled = yield* Fixture;
-      const { names, rename } = yield* assemble(compiled, short);
-      const draw = yield* drawn;
-      const all = leavesOf(compiled);
-      const looks = all.flatMap((leaf) => (Node.$is("Look")(leaf) ? [leaf.text] : []));
-      const parts = all.flatMap((leaf) => (Node.$is("Part")(leaf) ? [leaf.text] : []));
+      const avoided = yield* exportsOf(yield* compile(["counted"]), named({ avoid: ["a0"] }));
+      const prefixed = yield* exportsOf(yield* compile(["counted"]), named({ prefix: "app" }));
 
-      const renamed = (classes: string): string =>
-        classes
-          .split(" ")
-          .map((token) => names?.classes[token] ?? token)
-          .join(" ");
-
-      const cases = parts.flatMap((part) =>
-        looks.flatMap((look) => (["own", "over"] as const).map((place) => ({ part, look, place }))),
-      );
-
-      const hashed = cases.map(({ part, look, place }) => renamed(draw(part, look, place)));
-
-      const shortened = cases.map(({ part, look, place }) =>
-        draw(rename.part(part), rename.look(look), place),
-      );
-
-      expect(shortened).toEqual(hashed);
-      // Both kinds of outcome are among the cases, so the comparison can see either change.
-      expect(hashed.filter((outcome) => outcome === "StyleViolation").length).toBeGreaterThan(20);
-      expect(hashed.filter((outcome) => /^[a-zA-Z]+\d/.test(outcome)).length).toBeGreaterThan(20);
-    }),
+      expect(avoided.exported).toMatchObject({ a: ["a1"], d: ["a2"] });
+      expect(prefixed.exported).toMatchObject({ a: ["appa0"], c: ["appb0 appa0"] });
+    }).pipe(Effect.provide(counted)),
   );
 
   it.effect(
-    "put the prefix before every class and custom property, and skip a class to avoid",
+    "keep a token's and a mark's key uppercase, and never start one with the O of an override",
     () =>
       Effect.gen(function* () {
-        const compiled = yield* Fixture;
-        const plain = yield* assemble(compiled, short);
-        const prefixed = yield* assemble(compiled, { ...short, prefix: "kit", avoid: ["kita0"] });
+        const { assembled, exported } = yield* exportsOf<
+          Readonly<Record<string, readonly [string]>>
+        >(yield* compile(["marked"]), named());
 
-        const classes = Array.from(
-          prefixed.css.matchAll(/\.([A-Za-z]+\d[\da-z]*)/g),
-          ([, name = ""]) => name,
-        );
+        const classes = Object.values(exported).flatMap(([look]) => look.split(" "));
 
-        const customs = Array.from(prefixed.css.matchAll(/--[\w-]+/g), ([name]) => name);
-
-        expect(plain.css).toContain(".a0{");
-        expect(classes.length).toBeGreaterThan(20);
-        expect(classes.filter((name) => !name.startsWith("kit"))).toEqual([]);
-        expect(classes).not.toContain("kita0");
-        // The variables effect/ui/kit writes keep their names; every other one is the build's.
-        expect([...new Set(customs.filter((name) => !/^--kit[a-z]+$/.test(name)))].sort()).toEqual([
-          "--anchor-width",
-          "--transform-origin",
-        ]);
-      }),
+        // Twenty marks are twenty uppercase keys: one more than reaches the letter O.
+        expect(classes.filter((name) => /^[A-Z]/.test(name))).toHaveLength(20);
+        expect(classes.filter((name) => name.startsWith("O"))).toEqual([]);
+        expect(new Set(classes).size).toBe(classes.length);
+        expect(Object.values(assembled.names?.keys ?? {})).toContain("P");
+      }).pipe(
+        Effect.provide(
+          table({
+            marked: () =>
+              Object.fromEntries(
+                Array.from({ length: 20 }, (_, index) => [
+                  `look${index}`,
+                  Look.make({ mark: Cond.mark(`shortMark${index}`) }),
+                ]),
+              ),
+          }),
+        ),
+      ),
   );
 });
 
-describe("short names", () => {
-  it.effect("give the commonest key and class the shortest name", () =>
-    Effect.gen(function* () {
-      const { css } = yield* assemble(yield* compile(["m"]), short);
+// Contracts of every kind, and an override of each key a caller might set.
+const contracts = () => {
+  const tone = Token.vars("shortTone", { base: "#102030" });
+  const other = Token.vars("shortOther", { base: "#102030" });
+  const facts = Part.facts({ states: { on: true }, writes: ["position"] });
+  const anything = Part.make(Part.noFacts, { tokens: [tone, other], pseudos: ["::before"] });
 
-      // display is set three times and opacity once; grid twice and flex once.
-      expect(css).toBe("@layer sc{.a0{display:grid}.a1{display:flex}.b0{opacity:1}}");
+  const deny = Part.make(facts, { deny: ["boxShadow", "display"], tokens: [tone] });
+  const allow = Part.make(Part.noFacts, { allow: ["color", "opacity"], pseudos: ["::before"] });
+  const none = Part.make(Part.noFacts, { allow: [] });
+  const base = Look.make({ cursor: "grab" });
+  const own = Part.override(deny, Look.make({ opacity: 0.5 }));
+
+  return {
+    deny: Recipe.make(deny, { base }),
+    allow: Recipe.make(allow, { base }),
+    none: Recipe.make(none, { base }),
+    narrowed: Recipe.make(Part.narrow(deny, own), { base }),
+    overrides: {
+      color: Part.override(anything, Look.make({ color: "#000031" })),
+      opacity: Part.override(anything, Look.make({ opacity: 0.25 })),
+      display: Part.override(anything, Look.make({ display: "none" })),
+      shadow: Part.override(
+        anything,
+        Look.make({ boxShadow: Css.shadow({ blur: "2px", color: "#000" }) }),
+      ),
+      position: Part.override(anything, Look.make({ position: "absolute" })),
+      before: Part.override(anything, Look.make({ "::before": { color: "#000032" } })),
+      tone: Part.override(anything, Token.theme(tone, { base: "#000033" })),
+      other: Part.override(anything, Token.theme(other, { base: "#000034" })),
+      two: Part.override(anything, Look.make({ color: "#000035", opacity: 0.75 })),
+      mixed: Part.override(anything, Look.make({ color: "#000036", display: "block" })),
+    },
+  };
+};
+
+type Contracts = ReturnType<typeof contracts>;
+
+const recipes = ["deny", "allow", "none", "narrowed"] as const;
+
+// Whether each recipe takes each override: the override's classes drawn, or the refusal.
+const decisions = (held: Contracts) =>
+  Object.fromEntries(
+    recipes.flatMap((recipe) =>
+      Object.entries(held.overrides).map(([name, override]) => [
+        `${recipe} ${name}`,
+        thrown(() => {
+          // An override made for another contract is what the types refuse and a cast gives.
+          built(untyped(Style.on)(h.div, held[recipe], { override }));
+        }).replace(/ \{.*$/, ""),
+      ]),
+    ),
+  );
+
+describe("a token under short names", () => {
+  it.effect("never takes the name of a custom property its part writes", () =>
+    Effect.gen(function* () {
+      const { assembled } = yield* exportsOf(yield* compile(["placed"]), named());
+
+      // The part writes `--a` and `--b` inline. The token would be `--a`, the first short name.
+      expect(assembled.css).toBe(
+        "@layer sc{:root{--c:4px}.a0{row-gap:var(--c)}.b0{inset-inline-start:var(--b)}.c0{inset-block-start:var(--a)}}",
+      );
     }).pipe(
       Effect.provide(
         table({
-          m: () => ({
-            one: Look.make({ display: "grid", opacity: 1 }),
-            two: Look.make({ display: "grid" }),
-            three: Look.make({ display: "flex" }),
-          }),
+          placed: () => {
+            const facts = Part.facts({ vars: { a: "length", b: "length" } });
+            const gap = Token.vars("shortGap", { row: "4px" });
+
+            return {
+              popup: Recipe.make(Part.make(facts, {}), {
+                base: Look.make({
+                  insetBlockStart: facts.vars.a,
+                  insetInlineStart: facts.vars.b,
+                  rowGap: gap.row,
+                }),
+              }),
+            };
+          },
         }),
       ),
     ),
   );
+});
 
-  it.effect("keep a group's removal of a longhand an earlier look set", () =>
+describe("a contract under short names", () => {
+  it.effect("takes and refuses the overrides it takes and refuses under hashed names", () =>
     Effect.gen(function* () {
-      const h = yield* helper;
-      const compiled = yield* compile(["m"]);
-      const { rename } = yield* assemble(compiled, short);
+      // The exports of `contracts`, compiled: the same names, each a literal `Style` reads.
+      const long = yield* exportsOf<Contracts>(yield* compile(["contracts"]), hashed);
+      const short = yield* exportsOf<Contracts>(yield* compile(["contracts"]), named());
+      const decided = decisions(short.exported);
 
-      const [start = "", inline = ""] = compiled.modules.flatMap((module) =>
-        module.exports.flatMap(([, node]) =>
-          leaves(node).flatMap((leaf) => (Node.$is("Look")(leaf) ? [rename.look(leaf.text)] : [])),
+      expect(decided).toEqual(decisions(long.exported));
+      // The comparison is of decisions that differ: each contract takes some and refuses some.
+      expect(decided).toMatchObject({
+        "deny color": "nothing",
+        "deny display": "StyleError Denied",
+        "deny shadow": "StyleError Denied",
+        "deny position": "StyleError Denied",
+        "deny before": "StyleError Denied",
+        "deny tone": "nothing",
+        "deny other": "StyleError Denied",
+        "deny mixed": "StyleError Denied",
+        "allow color": "nothing",
+        "allow two": "nothing",
+        "allow display": "StyleError Denied",
+        "allow before": "nothing",
+        "allow tone": "StyleError Denied",
+        "none color": "StyleError Denied",
+        "narrowed color": "nothing",
+        "narrowed opacity": "StyleError Denied",
+        "narrowed two": "StyleError Denied",
+      });
+    }).pipe(Effect.provide(table({ contracts }))),
+  );
+
+  // A value for each of fourteen longhands: an override of each is a key of the build.
+  const values = {
+    color: "#000041",
+    opacity: 0.125,
+    display: "none",
+    cursor: "text",
+    zIndex: 3,
+    position: "absolute",
+    flexGrow: 1,
+    flexShrink: 0,
+    rowGap: "2px",
+    columnGap: "2px",
+    inlineSize: "2px",
+    blockSize: "2px",
+    fontSize: "2px",
+    outlineWidth: "2px",
+  } as const;
+
+  const wide = table({
+    contracts: () => {
+      const any = Part.make(Part.noFacts, {});
+      const base = Look.make({ boxSizing: "border-box" });
+
+      return {
+        few: Recipe.make(Part.make(Part.noFacts, { allow: ["color", "opacity"] }), { base }),
+        most: Recipe.make(Part.make(Part.noFacts, { deny: ["color", "opacity"] }), { base }),
+        none: Recipe.make(Part.make(Part.noFacts, { allow: [] }), { base }),
+        overrides: Object.fromEntries(
+          Object.entries(values).map(([name, value]) => [
+            name,
+            // SAFETY: each pair above is a longhand and a value it takes.
+            Part.override(any, untyped(Look.make)({ [name]: value })),
+          ]),
+        ),
+      };
+    },
+  });
+
+  it.effect("is written as the keys it takes or the keys it refuses, whichever is shorter", () =>
+    Effect.gen(function* () {
+      // A compiled recipe is a list whose second member is its contract's expression.
+      const { exported } = yield* exportsOf<{
+        readonly [name: string]: readonly [string, RegExp];
+        readonly overrides: never;
+      }>(yield* compile(["contracts"]), named());
+
+      const contract = (name: string) => exported[name]?.[1] ?? /never/;
+
+      const [, keys = "no keys"] =
+        /^\^\(\?:O(\(\?:[a-z]\|[a-z]\))/.exec(contract("few").source) ?? [];
+
+      // Two of the build's fourteen keys, listed; twelve, as every key but the two; none.
+      expect(contract("few").source).toBe(String.raw`^(?:O${keys}\d[\da-z]*(?: (?!$)|$))+$`);
+      expect(contract("most").source).toBe(
+        String.raw`^(?:O(?!${keys}\d)[a-zA-Z]+\d[\da-z]*(?: (?!$)|$))+$`,
+      );
+      expect(contract("none").source).toBe("^$");
+
+      // Each decides of every override of the build as its contract says.
+      const overrides = (yield* exportsOf<{ readonly overrides: Readonly<Record<string, string>> }>(
+        yield* compile(["contracts"]),
+        named(),
+      )).exported.overrides;
+
+      const takes = (name: string) =>
+        Object.entries(overrides).flatMap(([key, override]) =>
+          contract(name).test(override) ? [key] : [],
+        );
+
+      expect(takes("few")).toEqual(["color", "opacity"]);
+      expect(takes("most")).toEqual(Object.keys(values).slice(2));
+      expect(takes("none")).toEqual([]);
+    }).pipe(Effect.provide(wide)),
+  );
+
+  it.effect("is drawn by a compiled recipe whose rows have no prototype to read a case from", () =>
+    Effect.gen(function* () {
+      const { exported } = yield* exportsOf<{ readonly chip: Recipe.Any }>(
+        yield* compile(["rows"]),
+        named(),
+      );
+
+      const drawn = (props: Readonly<Record<string, string | boolean | undefined>>) =>
+        thrown(() => {
+          built(untyped(Style.on)(h.div, exported.chip, { props }));
+        });
+
+      expect(drawn({ tone: "loud", quiet: true })).toBe("nothing");
+
+      // Read through a prototype, each of these would find a member and draw its text.
+      const refused = (tone: string, quiet: string | boolean): string =>
+        `StyleError UnknownCase ${JSON.stringify({ variants: ["tone", "quiet"], props: { tone, quiet } })}`;
+
+      expect(
+        ["toString", "constructor", "__proto__", "hasOwnProperty"].map((tone) =>
+          drawn({ tone, quiet: true }),
+        ),
+      ).toEqual(
+        ["toString", "constructor", "__proto__", "hasOwnProperty"].map((tone) =>
+          refused(tone, true),
         ),
       );
-
-      // SAFETY: a compiled module's exports are text. `Style` takes them under their opaque
-      // types, which a test that reads a compiler's output has no way to name.
-      const classes = (...looks: ReadonlyArray<string>) =>
-        built(h.div.pipe(Style.on(...(looks as ReadonlyArray<never>)))).attrs["class"];
-
-      // Two classes for the longhand over its group; the group alone when it comes later.
-      expect(classes(inline, start)?.split(" ")).toHaveLength(2);
-      expect(classes(start, inline)).toBe(inline.split(" ")[0]);
+      expect(drawn({ tone: "loud", quiet: "valueOf" })).toBe(refused("loud", "valueOf"));
+      // `{}.constructor.name` is text: read through a prototype it would be drawn as a class.
+      expect(drawn({ tone: "constructor", quiet: "name" })).toBe(refused("constructor", "name"));
     }).pipe(
       Effect.provide(
         table({
-          m: () => ({
-            start: Look.make({ paddingInlineStart: "1px" }),
-            inline: Look.make({ paddingInline: "2px" }),
+          rows: () => ({
+            chip: Recipe.make(Part.make(Part.noFacts, {}), {
+              base: Look.empty,
+              variants: {
+                tone: { loud: Look.make({ opacity: 1 }), calm: Look.make({ opacity: 0.5 }) },
+                quiet: Recipe.flag(),
+              },
+              compound: {
+                both: { when: { tone: "calm", quiet: true }, look: Look.make({ opacity: 0.25 }) },
+              },
+            }),
           }),
         }),
       ),
     ),
   );
 
-  it.effect("refuse a class the names of another build do not have", () =>
+  it.effect("refuses one key set twice, by a wrapper's override and a caller's", () =>
     Effect.gen(function* () {
-      const first = yield* assemble(yield* compile(["m"]), short);
-
-      const second = yield* Effect.flip(
-        assemble(yield* compile(["m", "late"]), { ...short, from: first.names }),
+      const { exported: held } = yield* exportsOf<Contracts>(
+        yield* compile(["contracts"]),
+        named(),
       );
 
-      expect(second.message).toMatch(
-        /^The class op\w+ has no short name from the build that wrote the stylesheet\. Build both with vite build --app, pass names\.from the client build's \.vite\/strict-css\.json, or set names: "hash"\.$/,
+      const both = Style.compose(
+        held.overrides.color,
+        // SAFETY: the types refuse two overrides that share a key: this is what a cast meets.
+        held.overrides.two as never,
       );
-    }).pipe(
-      Effect.provide(
-        table({
-          m: () => ({ look: Look.make({ display: "grid" }) }),
-          late: () => ({ look: Look.make({ opacity: 0.25 }) }),
+
+      expect(
+        thrown(() => {
+          built(h.div.pipe(Style.on(held.allow, { override: both })));
         }),
-      ),
-    ),
+      ).toMatch(/^StyleError Denied \{"override":"O[a-z]\d O[a-z]\d O[a-z]\d"\}$/);
+    }).pipe(Effect.provide(table({ contracts }))),
   );
 });

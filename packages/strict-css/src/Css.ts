@@ -9,6 +9,7 @@
  */
 
 import type { Key, Range } from "./internal/table.ts";
+import type { Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -162,6 +163,7 @@ const taking = (where: string, kinds: ReadonlyArray<Kind>, input: Written, range
  * `color-scheme`, so a region with `colorScheme: "dark"` draws the second.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const lightDark = <A extends In["color"], B extends In["color"]>(
   light: A,
@@ -180,10 +182,11 @@ const spaces = ["oklab", "srgb"] as const;
  * channels scaled: a shadow thinned toward `transparent`.
  *
  * @since 0.1.0
+ * @category constructors
  */
-export const mix = <A extends In["color"], B extends In["color"]>(
+export const mix = <A extends In["color"], B extends In["color"], const N extends number>(
   a: A,
-  share: number,
+  share: N & Share<N>,
   b: B,
   space: (typeof spaces)[number] = "oklab",
 ): Value<"color", ReadsOf<A | B>> => {
@@ -237,6 +240,7 @@ const systemColors = [
  * A system color, for a default under `Cond.forcedColors`.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const system = (name: (typeof systemColors)[number]): Value<"color"> => {
   if (!systemColors.includes(name)) {
@@ -261,6 +265,7 @@ const inRange = (where: string, value: number, range: Range): string => {
  * A color by its channels, each from 0 to 255, and its alpha from 0 to 1.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const rgb = <A extends In["number"] = 1>(
   r: number,
@@ -284,6 +289,7 @@ export const rgb = <A extends In["number"] = 1>(
  * to 1: `oklch(l c h / alpha)`.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const oklch = <A extends In["number"] = 1>(
   lightness: number,
@@ -308,6 +314,7 @@ export const oklch = <A extends In["number"] = 1>(
  * `calc(a * by)`: the kind is `a`'s.
  *
  * @since 0.1.0
+ * @category arithmetic
  */
 export const times = <const A extends In[Measure], const B extends In["number"]>(
   a: A,
@@ -330,6 +337,7 @@ export const times = <const A extends In[Measure], const B extends In["number"]>
  * is the decimal JavaScript makes of it.
  *
  * @since 0.1.0
+ * @category arithmetic
  */
 export const over = <const A extends In[Measure], const B extends In["number"]>(
   a: A,
@@ -376,6 +384,7 @@ const sum =
  * `calc(a + b)`: both of one kind, the first's.
  *
  * @since 0.1.0
+ * @category arithmetic
  */
 export const plus = sum("Css.plus", "+");
 
@@ -383,6 +392,7 @@ export const plus = sum("Css.plus", "+");
  * `calc(a - b)`: both of one kind, the first's.
  *
  * @since 0.1.0
+ * @category arithmetic
  */
 export const minus = sum("Css.minus", "-");
 
@@ -416,6 +426,7 @@ const least =
  * The smallest of some values of one kind: `min(a, b)`.
  *
  * @since 0.1.0
+ * @category arithmetic
  */
 export const min = least("Css.min", "min");
 
@@ -423,6 +434,7 @@ export const min = least("Css.min", "min");
  * The largest of some values of one kind: `max(a, b)`.
  *
  * @since 0.1.0
+ * @category arithmetic
  */
 export const max = least("Css.max", "max");
 
@@ -443,6 +455,7 @@ export interface ShadowLayer<
  * One shadow. Join several with `Css.shadows`.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const shadow = <L extends In["length"] = never, C extends In["color"] = never>(
   layer: ShadowLayer<L, C>,
@@ -469,6 +482,7 @@ export const shadow = <L extends In["length"] = never, C extends In["color"] = n
  * Several shadows on one element, the first on top.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const shadows = <A extends In["shadow"], B extends In["shadow"] = never>(
   first: A,
@@ -496,6 +510,7 @@ export type Physical = (typeof physical)[number];
  * writes inline.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const props = (
   first: Key | Physical,
@@ -524,11 +539,52 @@ export const props = (
  * An easing curve: `cubic-bezier(a, b, c, d)`.
  *
  * @since 0.1.0
+ * @category constructors
  */
-export const cubicBezier = (a: number, b: number, c: number, d: number): Value<"easing"> =>
-  value("easing", [
+export const cubicBezier = <const A extends number, const C extends number>(
+  a: A & Unit<A>,
+  b: number,
+  c: C & Unit<C>,
+  d: number,
+): Value<"easing"> => {
+  // CSS takes a curve whose two x coordinates are within 0 and 1, and drops the declaration of
+  // any other.
+  for (const x of [a, c]) {
+    if (!(x >= 0 && x <= 1)) {
+      throw new InvalidValue({
+        where: "Css.cubicBezier",
+        value: shown(x),
+        takes: "The first and the third number are x coordinates, from 0 to 1.",
+      });
+    }
+  }
+
+  return value("easing", [
     `cubic-bezier(${[a, b, c, d].map((n) => finite("Css.cubicBezier", n)).join(",")})`,
   ]);
+};
+
+type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
+
+// A number written where it is given is held to its range in the types; one that is computed
+// has the type `number`, and the constructor holds it when the style module runs.
+type Unit<N extends number> = number extends N
+  ? unknown
+  : `${N}` extends "0" | "1" | `0.${string}` | `${string}e-${string}`
+    ? unknown
+    : Wrong<"an x coordinate of a curve is a number from 0 to 1">;
+
+type Share<N extends number> = number extends N
+  ? unknown
+  : `${N}` extends `-${string}` | `${string}e+${string}`
+    ? Wrong<"the share is a number from 0 to 100">
+    : (`${N}` extends `${infer Whole}.${string}` ? Whole : `${N}`) extends
+          | Digit
+          | `${Digit}${Digit}`
+          | "100"
+          | `${string}e-${string}`
+      ? unknown
+      : Wrong<"the share is a number from 0 to 100">;
 
 const generic = new Set([
   "system-ui",
@@ -548,6 +604,7 @@ const generic = new Set([
  * A font stack. A generic family is written bare and any other name quoted and escaped.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const fontStack = (first: string, ...rest: ReadonlyArray<string>): Value<"fontFamily"> =>
   value("fontFamily", [
@@ -570,6 +627,7 @@ export const fontStack = (first: string, ...rest: ReadonlyArray<string>): Value<
  * A CSS string, for `content`. Quoted and escaped.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const str = (text: string): Value<"string"> => {
   if (!Predicate.isString(text)) {
@@ -595,6 +653,7 @@ const trackWords = ["auto", "min-content", "max-content"];
  * times the tracks repeat: a count, or as many as fit.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const tracks = <const L extends readonly [Track, ...ReadonlyArray<Track>]>(
   list: L,
@@ -628,6 +687,7 @@ export const tracks = <const L extends readonly [Track, ...ReadonlyArray<Track>]
  * left that may shrink below its content.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const minmax = <
   A extends Exclude<Track, In["tracks"]>,
@@ -659,6 +719,7 @@ export const minmax = <
  * `a` rounded to the nearest multiple of `step`: `round(a, step)`. Both of one kind, the first's.
  *
  * @since 0.1.0
+ * @category arithmetic
  */
 export const round = <const A extends In[Measure], const B extends In[KindOf<A> & Measure]>(
   a: A,
@@ -685,6 +746,7 @@ export const round = <const A extends In[Measure], const B extends In[KindOf<A> 
  * ```
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const durations = <const T extends readonly [In["time"], ...ReadonlyArray<In["time"]>]>(
   ...each: T
@@ -703,6 +765,7 @@ export const durations = <const T extends readonly [In["time"], ...ReadonlyArray
  * for `translate`, a size for `maskSize`.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const xy = <X extends In["length"], Y extends In["length"]>(
   x: X,
@@ -720,6 +783,7 @@ export const xy = <X extends In["length"], Y extends In["length"]>(
  * and `left` left out is `right`.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const inset = <
   const S extends readonly [
@@ -765,6 +829,7 @@ const isPlaced = (stop: Stop): stop is readonly [In["color"], In["length"]] => A
  * the box, physical as CSS has it, or an angle.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const linearGradient = <const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>]>(
   to: (typeof sides)[number] | In["angle"],
@@ -799,6 +864,7 @@ const axes = ["block", "inline", "x", "y"] as const;
  * A timeline that follows a scroller, for `animationTimeline`: `scroll(scroller axis)`.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const scroll = (
   scroller: (typeof scrollers)[number] = "nearest",
@@ -822,6 +888,7 @@ export const scroll = (
  * The curve of a corner, for `cornerShape`: 1 is a circle's, 2 a squircle's.
  *
  * @since 0.1.0
+ * @category constructors
  */
 export const superellipse = (curve: number): Value<"corner"> => {
   if (!(curve >= 0)) {

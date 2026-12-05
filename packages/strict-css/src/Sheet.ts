@@ -1,9 +1,9 @@
 /**
- * The stylesheet of the looks made so far, where no build wrote one: a server that renders with
- * interpreted modules, a script that writes a static file, a test.
+ * The stylesheet of the looks and recipes made so far, where no build wrote one: a server that
+ * renders with its style modules run as they are, a script that writes a static file, a test.
  *
  * ```ts
- * import "./Button.css.ts"
+ * import "./button.css.ts"
  *
  * const page = `<style>${Sheet.css()}</style>${html}`
  * ```
@@ -14,7 +14,9 @@
  * @since 0.1.0
  */
 
-import type { Items, Look } from "./Look.ts";
+import type * as Look from "./Look.ts";
+import type * as Part from "./Part.ts";
+import type * as Recipe from "./Recipe.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -22,61 +24,99 @@ import { hashed, render } from "./internal/emit.ts";
 import { adopt, compiledSheets, store } from "./internal/registry.ts";
 import { Ref } from "./internal/value.ts";
 
-// SAFETY: a look is opaque. At runtime it is its tokens, or a hole, or a list of them; anything
-// else a cast put there holds no class.
-const classesOf = (looks: Items<Look<string, string>>): ReadonlyArray<string> => {
-  if (Array.isArray(looks))
-    return looks.flatMap((look: Items<Look<string, string>>) => classesOf(look));
+/**
+ * What a style module makes that a stylesheet has rules for: a look, a recipe, an override.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Made = Look.Any | Recipe.Any | Part.Override<string, string>;
 
-  return Predicate.isString(looks) ? looks.split(" ") : [];
+// What a recipe holds besides its classes: its tables, their rows, and two expressions.
+type Held =
+  | string
+  | RegExp
+  | boolean
+  | undefined
+  | ReadonlyArray<Held>
+  | { readonly [name: string]: Held };
+
+// The classes in what a style module makes: a look is `[classes]`, a recipe holds its base and
+// its rows, an override is its classes.
+const classesIn = (made: Held): ReadonlyArray<string> => {
+  if (Predicate.isString(made)) return made.split(" ");
+
+  if (made instanceof RegExp || !Predicate.isObjectOrArray(made)) return [];
+
+  return Object.values<Held>(made).flatMap(classesIn);
 };
 
 /**
- * The stylesheet's text. With no argument it has a rule for every look made in this realm, and
- * the tokens, dynamic properties and keyframes they read. Given looks, it has the rules of those
- * looks alone, which is what a test of one component reads. The same looks give the same text in
- * any order.
+ * The stylesheet's text. With no argument it has a rule for every look, recipe and override
+ * made in this realm, and the tokens, dynamic properties and keyframes they read. Given some of
+ * them, it has their rules alone, which is what a test of one component reads. The same
+ * arguments give the same text in any order.
  *
- * Under the Vite plugin in a dev server or in Vitest, the style modules the plugin compiled add
- * their rules whole: a compiled look is text, and no build names which rule is whose.
+ * Where the plugin compiled the style modules (`vite dev`, Vitest with the plugin), a module's
+ * rules are text: all of them are in the stylesheet, and a value given is answered with the
+ * rules of the whole module that made it.
  *
  * @since 0.1.0
+ * @category stylesheet
  */
-export const css = (...looks: ReadonlyArray<Items<Look<string, string>>>): string => {
+export const css = (...made: ReadonlyArray<Made>): string => {
   const all = store();
 
-  // A token made while another store was the realm's, as by a build in this process.
+  // A token made while another store was the realm's.
   adopt(all);
 
-  const compiled = [...compiledSheets().values()].join("");
+  // The stylesheets of the style modules a dev server or Vitest compiled, where the plugin runs.
+  const compiled = [...compiledSheets().values()];
 
-  if (looks.length === 0) return render(all) + compiled;
+  if (made.length === 0) return [render(all), ...compiled].join("");
 
-  const held = new Set(classesOf(looks));
+  // SAFETY: a look, a recipe and an override are opaque. Each is the strings a view reads.
+  const held = new Set(classesIn(made as never));
 
-  return (
-    render({
-      ...all,
-      atoms: new Map([...all.atoms.entries()].filter(([className]) => held.has(className))),
-    }) + compiled
-  );
+  const own = render({
+    ...all,
+    atoms: new Map([...all.atoms.entries()].filter(([className]) => held.has(className))),
+    listed: new Set(),
+  });
+
+  // A compiled module holds its rules as text: the text of each module that made one of the
+  // values is given whole.
+  const others = [...held].filter((className) => className !== "" && !all.atoms.has(className));
+
+  return [
+    own,
+    ...compiled.filter((css) => others.some((className) => css.includes(`.${className}`))),
+  ].join("");
 };
 
-/** A class of the stylesheet, and what it declares. */
-export interface Atom {
+/**
+ * A class of the stylesheet, and what it declares.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Class {
   readonly className: string;
   /** The property, as CSS spells it. A token's custom property for a class of a theme. */
   readonly property: string;
   /** The pseudo-element it draws, or `""`. */
   readonly pseudo: string;
+  /** Whether it is of a caller's override: its rules are in the layer above the others. */
+  readonly override: boolean;
 }
 
 /**
  * The classes of the stylesheet, to say in a test what an element's class sets.
  *
  * @since 0.1.0
+ * @category stylesheet
  */
-export const atoms = (): ReadonlyArray<Atom> =>
+export const classes = (): ReadonlyArray<Class> =>
   [...store().atoms.values()].map((atom) => ({
     className: atom.className,
     property: atom.property
@@ -87,4 +127,5 @@ export const atoms = (): ReadonlyArray<Atom> =>
       })
       .join(""),
     pseudo: atom.pseudo,
+    override: atom.layer === "so",
   }));

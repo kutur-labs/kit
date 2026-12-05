@@ -1,530 +1,514 @@
 /**
- * The runtime: looks onto elements. This is the one module of the package a view imports, and
- * all of the package a compiled bundle holds.
+ * The runtime: a recipe or a look onto an element. The one module of the package a view imports,
+ * and all of it a compiled bundle holds.
  *
  * ```ts
- * h.section.pipe(Style.on(card, dense && compact))
+ * h.section.pipe(Style.on(card))
  *
- * h.div.pipe(Style.part(meter, [bar, Style.set(progress, percent)], options.style))
+ * h.button.pipe(Style.on(button, { props: { variant: "solid", size: undefined }, override: options.style }))
  *
- * Style.part(h.button, root, [base], options.style, (element) => Button(h, { element }))
+ * Style.on(h.button, button, { props, part: (element) => Button(h, { element }) })
  * ```
  *
- * Everything it handles is a string. A look is its tokens, separated by spaces:
+ * A recipe is `[base, allowed, defaults, tables, dynamic, states]`: the classes every
+ * combination has, the expression a caller's whole override must match, the case of each variant
+ * left out, a table for each set of variants that decide a key together, the dynamic properties,
+ * and the expression that names the state attributes its part writes. A table is the variants it
+ * reads and, under their cases, the classes. A look is `[base]`. Drawing is one own-property
+ * read a variant: nothing is merged, split or remembered.
  *
- * - an atom: a key (letters) and a value id (a digit first), `co1x8f3a`. It reaches the element.
- * - a tombstone: a key and `!`. A look that sets a group carries one for each longhand.
- * - a marker: `?` and a fact the look reads, `?disabled`. It never reaches the element.
- *
- * A part is two expressions separated by a space: what no token on it may be, and what a
- * caller's may not be besides. `Style.set` returns `=--name:40%`.
- *
- * It does the same in every build: there is no development mode.
+ * `Recipe.make` and `Look.make` give exactly these values, so a view draws the same with the
+ * style modules run as they are (Node, Vitest) and with them compiled to literals by a build.
+ * It refuses the same in every build.
  *
  * @since 0.1.0
  */
 
-import type { PropName } from "./internal/table.ts";
-import type { Items, Look } from "./Look.ts";
-import type { Part } from "./Part.ts";
-import type { Dynamic } from "./Token.ts";
-import type * as Html from "effect/ui/html/Html";
+import type { Sealed, Unsealed } from "./internal/sealed.ts";
+import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
+import type * as Look from "./Look.ts";
+import type * as Part from "./Part.ts";
+import type * as Recipe from "./Recipe.ts";
 
 import * as Data from "effect/Data";
 import * as HtmlHead from "effect/ui/html/HtmlHead";
 import * as View from "effect/ui/View";
 
-import { token } from "./internal/token.ts";
+export type {
+  Sealed,
+  SealedElement,
+  SealedSvgElement,
+  SealedVoidElement,
+  Unsealed,
+} from "./internal/sealed.ts";
 
-declare const SetId: unique symbol;
+/**
+ * What was wrong.
+ *
+ * - `NotBare`: the element came with a class, a style, a `forward` hook or a state attribute of
+ *   the recipe's part, or is no element. A part of effect/ui/kit is given as `part`.
+ * - `Resealed`: a class, a style or a state attribute was written to a drawn element.
+ * - `Uncompiled`: what was drawn is no look or recipe: a class string, a look that reads a fact
+ *   of a part, a value a build left out.
+ * - `UnknownCase`: a prop is no case of its variant.
+ * - `Denied`: the override sets a key its recipe's contract refuses, or one key twice.
+ * - `NotFinite`: a dynamic prop is no finite number.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Reason = Data.TaggedEnum<{
+  NotBare: { readonly tag: string };
+  Resealed: { readonly tag: string };
+  // What was drawn in place of a look or a recipe: anything a cast or JavaScript gives.
+  Uncompiled: { readonly given: unknown };
+  UnknownCase: {
+    readonly variants: ReadonlyArray<string>;
+    readonly props: Readonly<Record<string, string | number | boolean | undefined>>;
+  };
+  Denied: { readonly override: string };
+  NotFinite: { readonly prop: string };
+}>;
 
 /**
  * A program the types reject, met at runtime: through a cast, from JavaScript, or from a builder
- * whose type was widened. Match it by `_tag`: `instanceof` is false across two copies of the
- * package.
+ * whose type was widened. One error, and what was wrong is its `reason`, as in
+ * `effect/PlatformError`.
  *
- * - `NotAToken`: something in a list of looks that is no look, such as a class string.
- * - `Denied`: a look the part's contract refuses, or one that reads a fact the element lacks.
- * - `NotBare`: the element already has a class, a style or a `forward` hook.
- * - `Sealed`: the element's class or style was written after its looks were.
- * - `NotFinite`: `Style.set` with a value that is no finite number.
+ * It is thrown where the element is drawn. effect/ui keeps a view that threw out of the page,
+ * logs the error and lists it in a server render's `failures`: the render itself does not fail.
  *
  * @since 0.1.0
+ * @category errors
  */
-export class StyleViolation extends Data.TaggedError("StyleViolation")<{
-  readonly reason: "Denied" | "NotBare" | "Sealed" | "NotFinite" | "NotAToken";
-  /** What was refused: a token, a tag, an attribute or a custom property. */
-  readonly detail: string;
-  readonly message: string;
-}> {}
+export class StyleError extends Data.TaggedError("StyleError")<{
+  readonly reason: Reason;
+}> {
+  // What effect/ui logs for a view that threw: the reason's name, then what it is about, as
+  // `UnknownCase {"variants":"size","given":"xl"}`. A sentence for each reason is in the README
+  // and not in every page's bytes.
+  override get message(): string {
+    const { _tag, ...about } = this.reason;
 
-/** What `Style.set` returns: one dynamic property and its number, for a component's own looks. */
-export interface Assignment<out N extends string = string> {
-  readonly [SetId]: N;
+    return `${_tag} ${JSON.stringify(about)}`;
+  }
 }
 
-/** What a sealed element says where a class or a style is written on it. */
-export interface SealedBy<Hint extends string> {
-  readonly "strict-css": Hint;
-}
+/**
+ * @since 0.1.0
+ * @category guards
+ */
+export const isStyleError = (u: unknown): u is StyleError =>
+  // By its tag and not by a type id or the class: an error of a second copy of this package, as
+  // a library's own, is one too, and a field for an id is bytes of every page.
+  // SAFETY: a read of one key, of anything: what is no object has none.
+  (u as Partial<StyleError> | undefined)?._tag === "StyleError";
 
-type Hint =
-  SealedBy<"this element's class and style are set by its looks: pass a look to the component's style option, or Style.set for a number">;
-
-type Again =
-  SealedBy<"this element has its looks already: give every look to one Style.on or Style.part">;
-
-// effect/ui folds ASCII case in an attribute's name, so `Style` and `CLASS` are the two sealed
-// attributes too.
-type SealedName<Name extends string> = (Name extends `aria-${string}`
-  ? keyof Html.AriaAttributes
-  : Name) &
-  (Lowercase<Name> extends "class" | "style" ? Hint : unknown);
-
-type SealedValue<Name extends string> = Name extends keyof Html.AriaAttributes | "role"
-  ? Html.Attributes[Name]
-  : string | undefined;
-
-type SealedAttributes<A> = {
-  readonly [Name in keyof A]: Lowercase<Name & string> extends "class" | "style" ? Hint : A[Name];
+const fail = <T extends Reason["_tag"]>(
+  _tag: T,
+  about: Omit<Extract<Reason, { readonly _tag: T }>, "_tag">,
+): never => {
+  // SAFETY: the signature holds `about` to the fields of the reason named.
+  throw new StyleError({ reason: { _tag, ...about } as never });
 };
 
-// The DOM properties that write the same two things.
-type SealedProp<Name extends string> = Name &
-  (Name extends "className" | "classList" | "style" ? Hint : unknown);
+// --- What a compiled module holds ---------------------------------------------------------------
 
-interface SealedProps {
-  readonly className?: never;
-  readonly classList?: never;
-  readonly style?: never;
+type Given = Readonly<Record<string, string | number | boolean | undefined>>;
+
+// A table's rows: the classes, under one name for each of its variants' cases.
+interface Nested {
+  readonly [name: string]: Rows;
 }
 
-/**
- * An element whose class and style are its looks'. It is the builder it was, less the methods
- * that write either, through every method that returns the builder.
- */
-export interface SealedElement<
-  out Msg,
-  out R,
-  in out E,
-  in out Node,
-  out Tag extends string,
-> extends Html.Element<Msg, R, E, Node, Tag> {
-  readonly "~With"?: SealedElement<Msg, R | this["~Add"], E, Node, Tag>;
-  /** Sealed: this element's classes are its looks'. Pass a look to the component's `style`. */
-  readonly class: never;
-  /** Sealed: this element's inline style is its looks'. Use `Style.set` for a number. */
-  readonly style: never;
-  /** Sealed: a hook set now would get the element after its looks were checked. */
-  readonly forward: never;
-  attr<Name extends string>(name: SealedName<Name>, value: SealedValue<Name>): this;
-  attrs<A extends Html.Attributes>(attributes: A & SealedAttributes<A>): this;
-  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
-  prop<Name extends string>(name: SealedProp<Name>, value: unknown): this;
-  props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps): this;
+type Rows = string | Nested;
+
+type Table = readonly [variants: ReadonlyArray<string>, rows: Rows];
+
+type Compiled = readonly [
+  base: string,
+  allowed?: RegExp,
+  defaults?: Given,
+  tables?: ReadonlyArray<Table>,
+  dynamic?: Readonly<Record<string, readonly [property: string, unit: string]>>,
+  states?: RegExp,
+];
+
+// What `on` is given, as its body reads it: the types of `on` hold a view to more.
+interface Loose {
+  readonly props?: Given | undefined;
+  readonly override?: string | undefined;
+  readonly part?: ((element: Builder) => Builder | undefined) | undefined;
+  readonly wrap?: ((drawn: Builder) => Builder) | undefined;
 }
 
-/** `SealedElement`, for an element that takes no children. */
-export interface SealedVoidElement<
-  out Msg,
-  out R,
-  in out E,
-  in out Node,
-  out Tag extends string,
-> extends Html.VoidElement<Msg, R, E, Node, Tag> {
-  readonly "~With"?: SealedVoidElement<Msg, R | this["~Add"], E, Node, Tag>;
-  /** Sealed: this element's classes are its looks'. Pass a look to the component's `style`. */
-  readonly class: never;
-  /** Sealed: this element's inline style is its looks'. Use `Style.set` for a number. */
-  readonly style: never;
-  /** Sealed: a hook set now would get the element after its looks were checked. */
-  readonly forward: never;
-  attr<Name extends string>(name: SealedName<Name>, value: SealedValue<Name>): this;
-  attrs<A extends Html.Attributes>(attributes: A & SealedAttributes<A>): this;
-  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
-  prop<Name extends string>(name: SealedProp<Name>, value: unknown): this;
-  props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps): this;
+// What the signature of a pipe refuses by a sentence, as the implementation's signature reads it.
+interface Refused {
+  readonly part?: Wrong<string>;
+  readonly wrap?: Wrong<string>;
 }
 
-/** A builder, sealed. */
-export type Sealed<B> =
-  B extends Html.Element<infer Msg, infer R, infer E, infer Node, infer Tag>
-    ? SealedElement<Msg, R, E, Node, Tag>
-    : B extends Html.VoidElement<infer Msg, infer R, infer E, infer Node, infer Tag>
-      ? SealedVoidElement<Msg, R, E, Node, Tag>
-      : B & { readonly class: never; readonly style: never; readonly forward: never };
-
-/** A builder that has no looks yet: a sealed one is the sentence that says so. */
-export type Unsealed<B> = B extends { readonly class: never } ? Again : unknown;
-
-/**
- * What a decorated builder is. A part of a headless component is generic in its builder and
- * returns the builder's chain type; any other function returns what it says.
- */
-export type Decorated<D extends (builder: never) => object | undefined, B> =
-  unknown extends ReturnType<D>
-    ? B extends { readonly attr: (...args: never) => infer Chain }
-      ? Chain
-      : B
-    : NonNullable<ReturnType<D>>;
-
-type Hole = false | null | undefined;
-
-/** A look that reads no fact: what an element with no part takes. */
-type Free = Look<string>;
-
-/**
- * A component's own look that the part cannot take becomes the sentence that says why, so the
- * error names the property or the state and not two unions of a hundred names.
- */
-export type Taken<L, S extends string, W extends PropName> =
-  L extends Look<infer K, infer R>
-    ? [K & W] extends [never]
-      ? [R] extends [S]
-        ? L
-        : `strict-css: this part has no state "${Exclude<R, S>}"`
-      : `strict-css: effect/ui/kit writes "${K & W}" inline on this part`
-    : L;
-
-/** One of a component's own looks on a part, or a list of them. */
-export type OwnItem = Look<string, string> | Assignment | Hole | ReadonlyArray<OwnItem>;
-
-/** A component's own looks on a part: looks, holes, `Style.set` results and lists of them. */
-export type Own = ReadonlyArray<OwnItem>;
-
-// A list among the looks is held as the looks are, four lists deep: deeper ones are left to the
-// runtime, which refuses the same looks.
-type TakenItem<L, S extends string, W extends PropName, Depth extends ReadonlyArray<0>> =
-  L extends ReadonlyArray<unknown>
-    ? Depth["length"] extends 4
-      ? L
-      : TakenAll<L, S, W, [...Depth, 0]>
-    : Taken<L, S, W>;
-
-type TakenAll<L, S extends string, W extends PropName, Depth extends ReadonlyArray<0> = []> = {
-  readonly [I in keyof L]: TakenItem<L[I], S, W, Depth>;
-};
-
-// What the seal reads of effect/ui's builder: `elementAttrs`, `elementProps`, `owned`, `hooks`
-// and `tag`. They are typed here by effect itself, so a release that renames one fails the
-// typecheck on the line that reads it.
 type Builder = View.ElementBuilder<unknown, unknown, unknown, unknown>;
 
-// What a list of looks holds at runtime: every look and every `Style.set` result is a string.
-type Given = string | Hole | ReadonlyArray<Given>;
+type Fields = Builder["elementAttrs"] | Builder["elementProps"];
 
-// What the public functions are given: looks and assignments, which are opaque types over
-// strings. `Look.make`, `Token.theme`, `Style.set` and a compiled style module all give strings,
-// and what is none is refused below by its text: nothing here trusts that a string is a look.
-type Opaque = ReadonlyArray<Items<Look<string, string> | Assignment>>;
+const none: { readonly [name: string]: undefined } = {};
 
-const fail = (reason: StyleViolation["reason"], detail: string): never => {
-  throw new StyleViolation({ reason, detail, message: `${reason}: ${detail}` });
-};
+// An override's class is `O`, its longhand's letters and a number. Two of one longhand are a
+// wrapper's and a caller's, and which is drawn would be their order in the sheet.
+const twice = /(?:^| )(O[a-zA-Z]+)\d.* \1\d/;
 
-const assignment = /^=--[\w-]+:-?[\d.]+(?:e[+-]?\d+)?[a-z%]*$/;
+// The overrides found to set no longhand twice. An override is a text a build wrote, or two of
+// them joined, so an app has a few; the expression above reads a text once and not on every
+// element drawn with it, which was a third of the time of an element with an override.
+const once = new Set<string>();
 
-// An element with no part: its looks read no fact.
-const free = "^\\?";
+// The row of a table for some props. A variant left out is its default, and one with none is
+// the row "undefined": only an optional variant has it. The rows under a case have no prototype,
+// as `Recipe.make` and a build write them, so a prop that names a member of `Object.prototype`
+// is no case, and a read is the whole lookup.
+const rowOf = (table: Table, props: Given, defaults: Given): string => {
+  let at: Rows | undefined = table[1];
 
-// The merge is remembered per contract, in a tree walked by the look strings themselves: they
-// are constants of the bundle, so a walk builds no key.
-interface Memo extends Map<Given | 1, Memo> {
-  out?: string;
-  deny?: ReadonlyArray<RegExp>;
-}
-
-const memo: Memo = new Map();
-
-const step = (from: Memo, item: Given | 1): Memo => {
-  let next = from.get(item);
-
-  if (!next) from.set(item, (next = new Map()));
-
-  return next;
-};
-
-const isList: (items: Given) => items is ReadonlyArray<Given> = Array.isArray;
-
-// Follows a list of looks down the tree, one step a look. What `Style.set` returned is no step:
-// it goes to `inline`, and is refused where there is none to take it, as in a caller's override.
-const walk = (from: Memo, items: Given, inline?: Array<string>): Memo => {
-  if (!items) return from;
-
-  if (isList(items)) return items.reduce((at, item) => walk(at, item, inline), from);
-
-  if (items[0] !== "=") return step(from, items);
-
-  if (inline && assignment.test(items)) inline.push(items.slice(1));
-  else fail("NotAToken", items);
-
-  return from;
-};
-
-// A list as one text. What a cast put there that is no string becomes text that is no token.
-const flat = (items: ReadonlyArray<Given>): string =>
-  items.map((item) => (item && isList(item) ? flat(item) : item || "")).join(" ");
-
-// Later wins per key. Run once for each list of looks an element is given.
-const merge = (contract: Memo, part: string, own: Given, over: Given): string => {
-  // A part's expressions, made once: what no token on it may be, and what a caller's may not be
-  // besides. A part always has the first: the default is never read.
-  const [all = token, callers] = (contract.deny ??= part
-    .split(" ")
-    .map((source) => new RegExp(source)));
-
-  const byKey: Record<string, string> = {};
-
-  const take = (looks: Given, caller?: RegExp) => {
-    for (const item of flat([looks]).split(" ")) {
-      if (item && item[0] !== "=") {
-        // A token's key is its leading letters; a marker has none, and never reaches the element.
-        const key = (token.exec(item) ?? fail("NotAToken", item))[1];
-
-        if (all.test(item) || caller?.test(item)) fail("Denied", item);
-
-        if (key) byKey[key] = item;
-      }
-    }
-  };
-
-  let out = "";
-
-  take(own);
-  take(over, callers);
-
-  for (const key in byKey) {
-    if (!byKey[key]?.endsWith("!")) out += (out && " ") + byKey[key];
+  for (const name of table[0]) {
+    // SAFETY: a case is read by its text, which a property read makes of a boolean and of
+    // `undefined`; under the last variant `at` is the row, and no variant is left to read it by.
+    at = (at as Nested | undefined)?.[(props[name] ?? defaults[name]) as string];
   }
 
+  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- this module is the bytes an app ships for every page, and this line runs once a table for every element drawn: a guard of effect's own is an import and a call more
+  return typeof at === "string" ? at : fail("UnknownCase", { variants: table[0], props });
+};
+
+// The classes of a recipe for some props: its base and a row of each table. A row holds the
+// space before its classes, so a row that draws nothing adds nothing.
+const classesOf = (
+  target: Compiled,
+  { props = none, override }: Loose,
+  inline?: Array<string>,
+): string => {
+  // A class string, a look that reads a fact of a part, a value a build left out, or anything
+  // else that is no look or recipe.
+  if (!Array.isArray(target)) fail("Uncompiled", { given: target });
+
+  const [base, allowed, defaults = none, tables = [], dynamic] = target;
+  let out = base;
+
+  for (const table of tables) out += rowOf(table, props, defaults);
+
+  for (const prop in dynamic) {
+    const value = props[prop];
+
+    if (!inline || !Number.isFinite(value)) return fail("NotFinite", { prop });
+
+    inline.push(`${dynamic[prop]?.[0]}:${value}${dynamic[prop]?.[1]}`);
+  }
+
+  if (override) {
+    // A look has no contract: nothing passes.
+    if (!allowed?.test(override) || (!once.has(override) && twice.test(override))) {
+      fail("Denied", { override });
+    }
+
+    once.add(override);
+    out += ` ${override}`;
+  }
+
+  // A recipe with no base starts with a row's space, which a class attribute takes.
   return out;
 };
 
-const resolve = (part: string, own: Given, over?: Given, inline?: Array<string>): string => {
-  const contract = step(memo, part);
-  // `1` is no look: it parts the component's looks from the caller's.
-  const at = walk(step(walk(contract, own, inline), 1), over);
+const bare = (builder: Builder | undefined): Builder =>
+  View.isElementBuilder(builder) ? builder : fail("NotBare", { tag: "" });
 
-  return (at.out ??= merge(contract, part, own, over));
-};
-
-const bare = <B>(builder: B): B & Builder =>
-  View.isElementBuilder(builder) ? builder : fail("NotBare", "");
-
-// The names that write an element's class or its style: the two attributes, and the DOM
-// properties `className`, `classList` and `style`. effect/ui folds the case of an attribute's
-// name, so `Style` and `CLASS` are the two attributes as well.
 const sealed = /^(?:class(?:Name|List)?|style)$/i;
 
-// Whether a record of attributes or of properties holds one of those names with a value other
-// than `allowed` gives it. With none allowed, the name alone is too much.
-const written = (
-  fields: Builder["elementAttrs"] | Builder["elementProps"],
-  allowed?: { readonly [name: string]: string | undefined },
-): boolean => {
-  // A loop, and no list of the names: this runs twice for every element drawn.
+// Whether `fields` holds a sealed name with another value than `kept` has: a class, a style, or
+// a state attribute of the part, which is the part's to write.
+const written = (fields: Fields, kept: Fields, states?: RegExp): boolean => {
   for (const name in fields) {
-    if (sealed.test(name) && (!allowed || fields[name] !== allowed[name])) return true;
+    if ((sealed.test(name) || states?.test(name)) && fields[name] !== kept[name]) return true;
   }
 
   return false;
 };
 
-// What a bare element's class and style are: nothing.
-const none = {};
+const draw = (given: Builder, target: Compiled, options: Loose = none) => {
+  const inline: Array<string> = [];
+  // First, as it refuses what is no look or recipe: nothing below reads one that is none.
+  // No class at all for a recipe that draws nothing: an empty attribute is still an attribute.
+  const classes = classesOf(target, options, inline) || undefined;
+  const builder = bare(given);
+  const states = target[5];
 
-const seal = (decorated: Builder, classes: string, inline: ReadonlyArray<string>): Builder => {
-  const kept = decorated.elementAttrs["style"];
+  if (written(builder.elementAttrs, none, states) || builder.hooks) {
+    fail("NotBare", { tag: builder.tag });
+  }
 
-  // What the element's class and style are, from here on.
-  const own = {
-    class: classes || undefined,
-    style: (kept ? [kept, ...inline] : inline).join(";") || undefined,
-  };
+  let element = builder;
+
+  if (options.part) {
+    const decorated = options.part(builder);
+
+    if (!decorated) return undefined;
+
+    element = bare(decorated);
+  }
+
+  const kept = element.elementAttrs["style"];
+  const style = (kept ? [kept, ...inline] : inline).join(";");
+
+  // One attribute where there is no inline style: effect/ui copies the builder for each write,
+  // and a class alone is what most elements are drawn with.
+  const drawn = style ? element.attrs({ class: classes, style }) : element.attr("class", classes);
+
+  const own = drawn.elementAttrs;
 
   // Set last, so it runs first: it gets what the caller's chain holds, before any part writes.
-  return decorated.attrs(own).forward((node: Builder) => {
+  // Read both ways, so a sealed attribute taken off is met as one that was changed.
+  const out = drawn.forward((node: Builder) => {
     const now = node.elementAttrs;
 
     if (
-      now["class"] !== own.class ||
-      now["style"] !== own.style ||
-      written(now, own) ||
-      written(node.elementProps) ||
+      // A chain that wrote no attribute after the seal holds the same record.
+      (now !== own && (written(now, own, states) || written(own, now, states))) ||
+      written(node.elementProps, none) ||
       node.owned.some((layer) => layer.tokens["class"] !== undefined)
     ) {
-      fail("Sealed", node.tag);
+      fail("Resealed", { tag: node.tag });
     }
 
     return node;
   });
+
+  return options.wrap ? out.forward(options.wrap) : out;
 };
 
-const draw = <B>(
-  given: B,
-  part: string,
-  looks: Opaque,
-  over?: Opaque[number],
-  decorate?: (builder: B) => object | undefined,
-): Builder | undefined => {
-  const builder = bare(given);
-  const inline: Array<string> = [];
+// --- What a view writes -------------------------------------------------------------------------
 
-  // The element before anything is written on it: a hook set before the seal's would run after
-  // it, and could write what the seal has passed. A name set to `undefined` is an attribute
-  // removed: the element is bare of it.
-  if (written(builder.elementAttrs, none) || builder.hooks) fail("NotBare", builder.tag);
+/** What `Style.on` puts on an element: a recipe, or a look that reads no fact. */
+export type Target = Recipe.Any | Look.Free;
 
-  // SAFETY: see `Opaque`. At runtime these are strings, holes and lists of them.
-  const classes = resolve(part, looks as ReadonlyArray<Given>, over as Given, inline);
-  const decorated = decorate ? decorate(builder) : builder;
+type PropsFor<R> = R extends Recipe.Any ? Recipe.Props<R> : {};
 
-  return decorated && seal(bare(decorated), classes, inline);
+type OverrideFor<R> = R extends Recipe.Any ? Recipe.Override<R> : undefined;
+
+// The props given, held to the recipe's: a prop the recipe does not have is a sentence, also
+// where the props come in a variable and TypeScript's own excess check is off.
+type Exact<P, R> = {
+  readonly [K in keyof P]: K extends keyof PropsFor<R>
+    ? PropsFor<R>[K]
+    : Wrong<`"${K & string}" is not a prop of this recipe`>;
 };
+
+// The props that are written: one given as `undefined` is written, one left out is not.
+type Written<P> = { readonly [K in keyof P]-?: {} extends Pick<P, K> ? never : K }[keyof P];
+
+type Named<P, R> = [Exclude<keyof PropsFor<R>, Written<P>>] extends [never]
+  ? unknown
+  : WrongKeys<
+      "these props of the recipe are not given: name each, `undefined` for its default",
+      Exclude<keyof PropsFor<R>, Written<P>> & string
+    >;
 
 /**
- * Puts looks on an element of your own, and seals it. Later looks win per key; a hole is left
- * out. A `Style.set` result writes its number to the element's inline style.
+ * Every prop of a recipe, named: one left to its default is written `undefined`. What a view
+ * that builds its props apart from `Style.on` annotates them with.
  *
  * @since 0.1.0
+ * @category models
  */
-export const on =
-  (...looks: ReadonlyArray<Items<Free | Assignment>>) =>
-  <B>(builder: B & Unsealed<B>): Sealed<B> =>
-    // SAFETY: with no part to decorate it, `draw` returns the builder it sealed. `Sealed`
-    // describes that builder less the methods that write a class or a style, which the seal's
-    // hook refuses at runtime.
-    draw(builder, free, looks) as Builder & Sealed<B>;
-
-type Over<A extends string, S extends string> = Items<Look<NoInfer<A>, NoInfer<S>>>;
-
-// What a decorated builder is once sealed, or `undefined` where the part drew nothing.
-type SealedOr<D> = D extends undefined ? undefined : Sealed<D>;
+export type Complete<R> = { readonly [K in keyof PropsFor<R>]-?: PropsFor<R>[K] };
 
 /**
- * Puts looks on an element with a contract, and seals it: the component's own looks, then the
- * caller's override, which is held to what the contract allows.
+ * The options of `Style.on`.
  *
- * `decorate` is what the part does to its element: a headless part of effect/ui/kit, or the
- * wrap of a part of your own. It runs between the check of the bare element and the seal, so
- * what it writes inline is kept and what a caller writes is refused. Where it returns
- * `undefined`, as a closed panel's part does, so does this.
+ * - `props`: the recipe's props, every one named: a prop left to its default is written
+ *   `undefined`. A variant added to a recipe is then an error in each view that draws it.
+ * - `override`: the caller's override, made with `Part.override` for the recipe's contract. A
+ *   component passes its `style` option here.
+ * - `part`: what a headless part of effect/ui/kit does to the element. It runs between the check
+ *   of the bare element and the seal.
+ * - `wrap`: places the drawn element in another (a portal, a positioner). It is given the
+ *   element sealed and runs after the seal, so what it writes to the element is refused.
  *
- * Given the element first, `decorate` reads its type from it:
+ * @since 0.1.0
+ * @category models
+ */
+export type Options<R, B, D, P = PropsFor<R>> = Drawing<R, P> & {
+  readonly part?: ((element: B) => D) | undefined;
+  readonly wrap?: ((drawn: Drawn<NoInfer<D>, NoInfer<B>, R>) => Placed) | undefined;
+};
+
+/**
+ * The options of `Style.on` in a pipe: `props` and `override`. A part and a placement are typed
+ * by the element they are given, which a pipe gives later: both go with the element, in
+ * `Style.on(element, recipe, options)`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Piped<R, P = PropsFor<R>> = Drawing<R, P> & {
+  readonly part?: Wrong<"a part is typed by its element: give it with the element, in Style.on(element, recipe, { part })">;
+  readonly wrap?: Wrong<"a placement is typed by its element: give it with the element, in Style.on(element, recipe, { wrap })">;
+};
+
+// What both forms take: the props and the caller's override.
+type Drawing<R, P> = ([keyof PropsFor<R>] extends [never]
+  ? { readonly props?: undefined }
+  : { readonly props: P & Exact<P, R> & Named<P, R> }) & {
+  readonly override?: OverrideFor<R>;
+};
+
+// What `wrap` returns: effect/ui's own bound for a builder of any message and requirement.
+// oxlint-disable-next-line typescript/no-explicit-any -- the four parameters are invariant or contravariant in turn, so no other bound takes every builder
+type Placed = View.ElementBuilder<any, any, any, any>;
+
+// What can be drawn on: a builder of effect/ui, by the two fields the runtime reads first.
+type Drawable = Pick<Builder, "tag" | "elementAttrs">;
+
+// A recipe for the head: there is no inline style there to hold a dynamic prop's number.
+type Static<R> =
+  R extends Recipe.Recipe<unknown, infer D>
+    ? [keyof D["dynamic"]] extends [never]
+      ? unknown
+      : Wrong<`"${keyof D["dynamic"] & string}" is a dynamic prop: <html> and <body> take none`>
+    : unknown;
+
+// What is drawn is one recipe or one look. Of `flag ? a : b` the props of neither are checked,
+// and what is neither is named: `R` has no bound, since a value that failed one would be
+// reported as "not assignable to Target" and nothing more.
+type One<R> =
+  IsUnion<R> extends true
+    ? Wrong<"what is drawn is one recipe or one look, and this is one of several: make the choice a variant of one recipe">
+    : [R] extends [Recipe.Any]
+      ? unknown
+      : [R] extends [Look.Any]
+        ? [R] extends [Look.Free]
+          ? unknown
+          : Wrong<"this look reads a state or a custom property of a part, or was widened to Look.Any: a recipe made for that part draws it">
+        : [R] extends [Part.Part<infer _S, infer _W, infer _G>]
+          ? Wrong<"a contract is not drawn: draw the recipe made with it">
+          : [R] extends [Part.Override<string, string>]
+            ? Wrong<"an override is drawn over a recipe: Style.on(recipe, { props, override })">
+            : Wrong<"Style.on draws a recipe or a look made in a style module">;
+
+// What is drawn, or the sentence alone: beside a union of two recipes the compiler prints the
+// recipes and cuts the sentence off.
+type Aimed<R> = One<R> extends Wrong<infer S> ? Wrong<S> : R;
+
+// A recipe drawn with no options: one with no prop.
+type Whole<R> =
+  One<R> extends Wrong<infer S>
+    ? Wrong<S>
+    : [keyof PropsFor<R>] extends [never]
+      ? unknown
+      : Wrong<"this recipe has props: name each in { props }, `undefined` for its default">;
+
+// A part of effect/ui/kit is generic in its builder and returns the builder's chain type. Given
+// as `part` itself, its result is inferred from its constraint, which is `any`: the element
+// drawn is then the chain type of the builder given.
+type Drawn<D, B, R> = 0 extends 1 & D
+  ? Sealed<B extends { readonly attr: (...args: never) => infer Chain } ? Chain : B, States<R>>
+  : D extends undefined
+    ? undefined
+    : Sealed<D, States<R>>;
+
+// The names of the states a recipe's part writes, as its element's `data-*` attributes spell
+// them: a fact is a state, a state's value, or a custom property.
+type States<R> =
+  R extends Recipe.Recipe<Part.Part<infer S, infer _W, infer _G>, infer _D>
+    ? S extends `--${string}`
+      ? never
+      : Lowercase<S extends `${infer N}=${string}` ? N : S>
+    : never;
+
+/**
+ * Draws an element with a recipe or a look, and seals it: its class and its style are the
+ * recipe's from then on.
+ *
+ * @since 0.1.0
+ * @category combinators
+ */
+export function on<B extends Drawable, R, D = B, const P extends PropsFor<R> = PropsFor<R>>(
+  self: B & Unsealed<B>,
+  recipe: Aimed<R>,
+  options: Options<R, NoInfer<B>, D, P>,
+): Drawn<D, B, R>;
+export function on<R>(
+  recipe: R & Whole<R>,
+): <B extends Drawable>(self: B & Unsealed<B>) => Drawn<B, B, R>;
+export function on<R, const P extends PropsFor<R> = PropsFor<R>>(
+  recipe: Aimed<R>,
+  options: Piped<R, P>,
+): <B extends Drawable>(self: B & Unsealed<B>) => Drawn<B, B, R>;
+export function on(first: Builder | Compiled, second?: Compiled | Loose | Refused, third?: Loose) {
+  // A look or a recipe is a list and an element is none, so the form is known by where the list
+  // is. `classesOf` refuses what is neither.
+  // SAFETY: the signatures above hold each argument to the form the list tells.
+  return Array.isArray(first)
+    ? (self: Builder) => draw(self, first as Compiled, second as Loose)
+    : draw(first as Builder, second as Compiled, third);
+}
+
+const joined = (own: string, given: string | undefined): string =>
+  given ? `${own} ${given}` : own;
+
+type Apart<A extends string, B extends string> = [Extract<A, B>] extends [never]
+  ? unknown
+  : WrongKeys<"both overrides set these keys: narrow the contract with Part.narrow", Extract<A, B>>;
+
+/**
+ * A wrapper's own override and its caller's, as one. The two set no key in common: the caller's
+ * is made for the contract `Part.narrow` gives, which refuses the wrapper's keys.
  *
  * ```ts
- * Style.part(h.button, root, [base], options.style, (element) => Button(h, { element }))
+ * Button(h, { ...options, style: Style.compose(corner, options.style) })
  * ```
  *
  * @since 0.1.0
+ * @category combinators
  */
-export function part<
-  S extends string,
-  W extends PropName,
+export const compose: <
   A extends string,
-  const L extends Own,
-  D extends (builder: never) => object,
->(
-  contract: Part<S, W, A>,
-  own: L & TakenAll<NoInfer<L>, S, W>,
-  over: Over<A, S>,
-  decorate: D,
-): <B extends Parameters<D>[0]>(builder: B & Unsealed<B>) => Sealed<Decorated<D, B>>;
-export function part<
   S extends string,
-  W extends PropName,
-  A extends string,
-  const L extends Own,
-  D extends (builder: never) => object | undefined,
+  B extends string = never,
+  T extends string = never,
 >(
-  contract: Part<S, W, A>,
-  own: L & TakenAll<NoInfer<L>, S, W>,
-  over: Over<A, S>,
-  decorate: D,
-): <B extends Parameters<D>[0]>(builder: B & Unsealed<B>) => Sealed<Decorated<D, B>> | undefined;
-export function part<S extends string, W extends PropName, A extends string, const L extends Own>(
-  contract: Part<S, W, A>,
-  own: L & TakenAll<NoInfer<L>, S, W>,
-  over?: Over<A, S>,
-): <B>(builder: B & Unsealed<B>) => Sealed<B>;
-export function part<
-  B,
-  S extends string,
-  W extends PropName,
-  A extends string,
-  const L extends Own,
-  D = B,
->(
-  builder: B & Unsealed<B>,
-  contract: Part<S, W, A>,
-  own: L & TakenAll<NoInfer<L>, S, W>,
-  over?: Over<A, S>,
-  decorate?: (builder: B) => D & (object | undefined),
-): SealedOr<D>;
-export function part<B extends object>(
-  first: B | Part<string, PropName, string>,
-  second: Part<string, PropName, string> | Own,
-  third?: Own | Opaque[number],
-  fourth?: Opaque[number] | ((builder: B) => object | undefined),
-  fifth?: (builder: B) => object | undefined,
-) {
-  if (View.isElementBuilder(first)) {
-    // SAFETY: the form with the element first: after it come the contract, the looks, the
-    // override and the part's function. A contract is an opaque type over the expressions
-    // `Part.allow` and `Part.deny` write, as one string, and the looks are checked as text by
-    // `draw`, whatever a cast put in either place.
-    return draw(
-      first,
-      second as typeof second & string,
-      third as typeof third & Opaque,
-      fourth as typeof fourth & Opaque[number],
-      fifth,
-    );
-  }
+  own: Part.Override<A, S>,
+  given: (Part.Override<B, T> | undefined) & Apart<A, B>,
+) => Part.Override<A | B, S | T> =
+  // SAFETY: an override is opaque. It is its classes, so two joined are the classes of both,
+  // and `on` refuses two of one longhand.
+  joined as never;
 
-  // SAFETY: the form for a pipe: the same four arguments, with the element to come.
-  return (builder: B) =>
-    draw(
-      builder,
-      first as typeof first & string,
-      second as typeof second & Opaque,
-      third as typeof third & Opaque[number],
-      fourth as typeof fourth & ((builder: B) => object | undefined),
-    );
-}
+// What the two below are given, as their bodies read it.
+type Head<Entry> = <R>(
+  recipe: R & One<R> & Static<R>,
+  ...props: [keyof PropsFor<R>] extends [never] ? [] : [props: Complete<R>]
+) => Entry;
+
+const head =
+  <Entry>(entry: (classes: string) => Entry) =>
+  (recipe: Compiled, props?: Given): Entry =>
+    entry(classesOf(recipe, { props }));
 
 /**
- * A number for a dynamic property, written to the element's inline style with the property's
- * unit. It is an item of a component's own looks, never of a caller's override.
+ * A recipe or a look for `<html>`: an entry for the document's head.
  *
  * @since 0.1.0
+ * @category head
  */
-export const set = <N extends string>(property: Dynamic<N>, value: number): Assignment<N> => {
-  const [name = "", unit = ""] = property["~set"].split("|");
-
-  if (!Number.isFinite(value)) fail("NotFinite", name);
-
-  const text = `=${name}:${value}${unit}`;
-
-  // SAFETY: an assignment is opaque. At runtime it is this text, which `Style.on` and
-  // `Style.part` hold to the form of a dynamic property and a number.
-  return text as typeof text & Assignment<N>;
-};
+export const htmlClass: Head<HtmlHead.HtmlClass> =
+  // SAFETY: a look and a recipe are opaque. Each is the list `classesOf` reads, or is refused.
+  head(HtmlHead.htmlClass) as never;
 
 /**
- * Looks on `<html>`: an entry for the document's head.
+ * A recipe or a look for `<body>`: an entry for the document's head.
  *
  * @since 0.1.0
+ * @category head
  */
-export const root = (...looks: ReadonlyArray<Items<Free>>): HtmlHead.HtmlClass =>
-  // SAFETY: see `Opaque`.
-  HtmlHead.htmlClass(resolve(free, looks as ReadonlyArray<Given>));
-
-/**
- * Looks on `<body>`: an entry for the document's head.
- *
- * @since 0.1.0
- */
-export const body = (...looks: ReadonlyArray<Items<Free>>): HtmlHead.BodyClass =>
-  // SAFETY: see `Opaque`.
-  HtmlHead.bodyClass(resolve(free, looks as ReadonlyArray<Given>));
+export const bodyClass: Head<HtmlHead.BodyClass> =
+  // SAFETY: as `htmlClass`.
+  head(HtmlHead.bodyClass) as never;

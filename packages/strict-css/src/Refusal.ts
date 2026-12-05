@@ -3,9 +3,9 @@
  * `instanceof` (which is false across two copies of the package: match by `_tag` where two may
  * meet).
  *
- * A style module throws the first four when it runs, in Node, in Vitest and in a build alike.
- * The others are a build's: the Vite plugin and the `strict-css` command print each with the
- * code in `codes`. `Style.StyleViolation` is the runtime's, and is in `Style`.
+ * A style module throws the first six when it runs, in Node, in Vitest and in a build alike.
+ * The others are a build's, kept for the compiler: each has a code in `codes`.
+ * `Style.StyleError` is the runtime's, and is in `Style`.
  *
  * ```ts
  * import * as Refusal from "@kutur-kit/strict-css/Refusal"
@@ -25,102 +25,134 @@ export {
    * A value its key or its constructor does not take.
    *
    * @since 0.1.0
+   * @category errors
    */
   InvalidValue,
   /**
    * A declaration that can never draw.
    *
    * @since 0.1.0
+   * @category errors
    */
   Unreachable,
   /**
    * A theme whose value reads the property it sets.
    *
    * @since 0.1.0
+   * @category errors
    */
   SelfReference,
   /**
    * Two contents under one name.
    *
    * @since 0.1.0
+   * @category errors
    */
   Clash,
+  /**
+   * Two branches of a property, or two rules of a recipe, of which neither says more. The types
+   * refuse the same; this is what a cast or JavaScript meets.
+   *
+   * @since 0.1.0
+   * @category errors
+   */
+  Ambiguous,
+  /**
+   * A recipe whose variants decide one key in more combinations than a table holds.
+   *
+   * @since 0.1.0
+   * @category errors
+   */
+  TooManyRows,
   /**
    * A style module, or a module it imports, threw when it ran.
    *
    * @since 0.1.0
+   * @category errors
    */
   ModuleThrew,
   /**
    * An export that holds both a compiled value and a build-time one.
    *
    * @since 0.1.0
+   * @category errors
    */
   MixedExport,
   /**
    * A module that is no style module imports a name a compiled style module does not have.
    *
    * @since 0.1.0
+   * @category errors
    */
   BuildOnlyImport,
   /**
    * A module that is no style module imports an authoring module as a value.
    *
    * @since 0.1.0
+   * @category errors
    */
   AuthoringInBundle,
   /**
    * A style module first met after the build named its classes.
    *
    * @since 0.1.0
+   * @category errors
    */
   NotScanned,
   /**
    * A build with short names that cannot know the names its stylesheet has.
    *
    * @since 0.1.0
+   * @category errors
    */
   NamesMissing,
   /**
    * A short class that another stylesheet of the build has a rule for.
    *
    * @since 0.1.0
+   * @category errors
    */
   NameTaken,
   /**
    * A library's manifest that this package cannot read.
    *
    * @since 0.1.0
+   * @category errors
    */
   ManifestInvalid,
   /**
    * A package of compiled style modules that the build was not told of.
    *
    * @since 0.1.0
+   * @category errors
    */
   LibraryNotListed,
   /**
    * An export that is text made of looks' classes, and no look.
    *
    * @since 0.1.0
+   * @category errors
    */
   LookAsText,
   /**
    * The code a diagnostic prints for each refusal, by tag.
    *
    * @since 0.1.0
+   * @category errors
    */
   codes,
   /**
    * What a style module throws when it runs.
    *
    * @since 0.1.0
+   * @category errors
    */
   type Thrown,
   /**
    * What a build refuses.
    *
    * @since 0.1.0
+   * @category errors
    */
   type Refusal,
 } from "./internal/errors.ts";

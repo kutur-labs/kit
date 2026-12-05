@@ -1,0 +1,81 @@
+// A style module: every kind of thing a compiled module holds, each drawn by view.ts.
+import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Token from "@kutur-kit/strict-css/Token";
+
+import { ink, progress, space, tone, wash } from "./tokens.css.ts";
+
+const facts = Part.facts({ states: { on: true } });
+
+/** An element of the page's own that says when it is on, and lets a caller set its color. */
+export const toggle = Part.make(facts, { allow: ["color"], tokens: [tone] });
+
+export const card = Look.make({
+  display: "block",
+  color: ink.fg,
+  backgroundColor: ink.bg,
+  paddingInline: "32px",
+  paddingBlock: space.gap,
+  borderRadius: "6px",
+});
+
+/** It reads a fact of the toggle, so a recipe of the toggle draws it and no view does. */
+export const stepped = Look.make({
+  color: { rest: "#000001", [facts.states.on]: "#000003" },
+  fontSize: { rest: "14px", [Cond.minWidth("1px")]: "15px" },
+});
+
+export const switcher = Recipe.make(toggle, {
+  base: Look.merge(stepped, Look.make({ backgroundColor: wash(20) })),
+  variants: {
+    size: Recipe.withDefault(
+      {
+        sm: Look.make({ paddingInlineStart: "4px" }),
+        lg: Look.make({ paddingInlineStart: "16px" }),
+      },
+      "sm",
+    ),
+    quiet: Recipe.flag(Look.make({ opacity: 0.5 })),
+  },
+  compound: {
+    // It names two variants, so it is drawn over what each one sets.
+    quietLarge: { when: { size: "lg", quiet: true }, look: Look.make({ opacity: 0.75 }) },
+  },
+});
+
+/** A caller's override of the toggle: its color, and the tone it reads. */
+export const brand = Part.override(
+  toggle,
+  Look.merge(Look.make({ color: "#7c3aed" }), Token.theme(tone, { base: "#7c3aed" })),
+);
+
+export const meter = Recipe.make(Part.make(Part.noFacts, { allow: ["backgroundColor"] }), {
+  base: Look.make({ inlineSize: progress, blockSize: "4px", backgroundColor: tone.base }),
+  dynamic: { value: progress },
+});
+
+export const quoted = Look.make({ "::before": { content: Css.str("a }"), color: ink.accent } });
+
+const held = Look.keyframes({ from: { opacity: 0.5 }, to: { opacity: 0.5 } });
+
+export const dimmed = Look.make({ animationName: held, animationDuration: "100s" });
+
+const row = Cond.mark("row");
+
+export const rowLook = Look.make({ mark: row, display: "grid", rowGap: "8px" });
+
+export const cell = Look.make({ opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 } });
+
+/** A look no view draws and no export holds has no rule in a build's stylesheet. */
+Look.make({ color: "#abcdef" });
+
+/** A condition is its text, and plain data stays as it is. */
+export const wide = Cond.minWidth("1px");
+
+export const columns = 3;
+
+/** A build-time value: other style modules import it, and no compiled module has it. */
+export const quiet = wash(8);

@@ -1,237 +1,224 @@
-// A part's contract in every build: what a caller's override may set, what a look may read, and
-// what no look sets because the part writes it inline. The types reject each refused line; these
-// are the same lines behind a cast.
+// Contracts and overrides: what `Part.override` compiles to, what a contract's expression lets
+// through at runtime, and what `Part` refuses when a style module runs.
+import { describe, expect, it } from "vitest";
 
-import type { Html } from "effect/ui/html";
-
-import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
-
-import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
+import * as Recipe from "../src/Recipe.ts";
+import * as Sheet from "../src/Sheet.ts";
 import * as Style from "../src/Style.ts";
 import * as Token from "../src/Token.ts";
-import { built, helper } from "./h.ts";
+import { built, h } from "./h.ts";
 import { thrown } from "./thrown.ts";
+import { classOf, untyped } from "./untyped.ts";
 
-// SAFETY: a look the contract's types refuse, handed over as a cast does.
-const smuggled = <K extends string, S extends string>(look: Look.Look<K, S>) =>
-  look as Look.Look<K, S> & Look.Look<never>;
+const tone = Token.vars("partTestTone", { base: "#000" });
 
-// SAFETY: a list a constructor's types refuse, handed over as a cast does.
-const behindCast = <T>(written: T) => written as never;
+const other = Token.vars("partTestOther", { base: "#000" });
 
-const tone = Token.vars("partTestTone", { base: "#111111" });
+const facts = Part.facts({ states: { open: true }, writes: ["translate"] });
 
-const other = Token.vars("partTestOther", { base: "#111111" });
+const ringed = Part.make(facts, { deny: ["boxShadow"], tokens: [tone], pseudos: ["::before"] });
 
-const facts = Part.facts({
-  states: { open: true, side: ["top", "bottom"] },
-  writes: ["position", "insetInlineStart"],
-  vars: { anchorWidth: "length" },
-});
+const narrow = Part.make(facts, { allow: ["color", "paddingInline"] });
 
-const looks = {
-  color: Look.make({ color: "#222222" }),
-  shadow: Look.make({ boxShadow: "none" }),
-  start: Look.make({ paddingInlineStart: "1rem" }),
-  inline: Look.make({ paddingInline: "1rem" }),
-  block: Look.make({ paddingBlock: "1rem" }),
-  radius: Look.make({ borderRadius: "1rem" }),
-  tone: Token.theme(tone, { base: "#333333" }),
-  other: Token.theme(other, { base: "#333333" }),
-  before: Look.pseudo("::before", { opacity: 0 }),
-  after: Look.pseudo("::after", { opacity: 0 }),
-  animated: Look.make({ animationName: Look.keyframes({ from: { opacity: 0 } }) }),
-  mark: Cond.mark("partTestRow").look,
-  opens: Look.make({ opacity: [1, Cond.state("open")(0)] }),
-  closes: Look.make({ opacity: [1, Cond.state("closed")(0)] }),
-  top: Look.make({ opacity: [1, Cond.state("side", "top")(0)] }),
-  left: Look.make({ opacity: [1, Cond.state("side", "left")(0)] }),
-  anchored: Look.make({ inlineSize: facts.vars.anchorWidth }),
-  placed: Look.make({ position: "fixed" }),
-  inset: Look.make({ insetInline: 0 }),
-};
+const recipeOf = <R extends Part.Rule>(part: Part.Part<"open", "translate", R>) =>
+  Recipe.make(part, { base: Look.make({ color: "#000001", boxShadow: "none" }) });
 
-type Name = keyof typeof looks;
+const override = (part: Part.Any, look: Look.Any): string =>
+  String(untyped(Part.override)(part, look));
 
-// Whether a contract takes a look as a caller's override, and as one of the component's own.
-const taken = <S extends string, W extends Part.PropName, A extends string>(
-  h: Html.H<never>,
-  contract: Part.Part<S, W, A>,
-  name: Name,
-  as: "caller" | "own",
-): boolean => {
-  const look = smuggled(looks[name]);
+// An override the types would refuse for this recipe, given as a cast gives it.
+const draw = (recipe: Recipe.Any | Look.Any, given: string) =>
+  built(untyped(Style.on)(h.div, recipe, { override: given }));
 
-  try {
-    built(
-      h.div.pipe(as === "caller" ? Style.part(contract, [], look) : Style.part(contract, [look])),
-    );
+describe("Part.override", () => {
+  it("is one class a longhand, in the layer above every recipe's", () => {
+    const corner = Part.override(ringed, Look.make({ paddingInline: "1px", color: "#000002" }));
 
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-describe("a contract that denies", () => {
-  const contract = Part.deny(
-    Part.plain,
-    ["boxShadow", "paddingInlineStart"],
-    ["--partTestTone", "::before"],
-  );
-
-  it.effect("refuses a caller the denied properties, and a group that sets one", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const caller = (name: Name) => taken(h, contract, name, "caller");
-
-      expect(caller("shadow")).toBe(false);
-      expect(caller("start")).toBe(false);
-      expect(caller("inline")).toBe(false);
-      expect(caller("color")).toBe(true);
-      expect(caller("block")).toBe(true);
-      expect(caller("mark")).toBe(true);
-    }),
-  );
-
-  it.effect("takes the token groups and pseudo-elements it lists and no other", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const caller = (name: Name) => taken(h, contract, name, "caller");
-
-      expect(caller("tone")).toBe(true);
-      expect(caller("other")).toBe(false);
-      expect(caller("before")).toBe(true);
-      expect(caller("after")).toBe(false);
-    }),
-  );
-
-  it.effect("never takes a caller's keyframes, and takes the component's own", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      expect(taken(h, contract, "animated", "caller")).toBe(false);
-      expect(taken(h, contract, "animated", "own")).toBe(true);
-      expect(taken(h, contract, "shadow", "own")).toBe(true);
-    }),
-  );
-
-  it.effect("throws Denied, naming the token", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      expect(thrown(() => h.div.pipe(Style.part(contract, [], smuggled(looks.shadow))))).toBe(
-        "StyleViolation Denied",
-      );
-    }),
-  );
-});
-
-describe("a contract that allows", () => {
-  const contract = Part.allow(Part.plain, [
-    "color",
-    "paddingInlineStart",
-    "paddingInlineEnd",
-    "borderRadius",
-    "--partTestTone",
-  ]);
-
-  it.effect("takes the keys it lists, a group whose longhands it lists, and nothing else", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const caller = (name: Name) => taken(h, contract, name, "caller");
-
-      expect(caller("color")).toBe(true);
-      expect(caller("start")).toBe(true);
-      expect(caller("inline")).toBe(true);
-      expect(caller("radius")).toBe(true);
-      expect(caller("tone")).toBe(true);
-      expect(caller("mark")).toBe(true);
-      expect(caller("block")).toBe(false);
-      expect(caller("shadow")).toBe(false);
-      expect(caller("other")).toBe(false);
-      expect(caller("before")).toBe(false);
-      expect(caller("animated")).toBe(false);
-    }),
-  );
-});
-
-describe("a contract that allows one longhand of a group", () => {
-  const contract = Part.allow(Part.plain, ["paddingInlineStart"]);
-
-  it.effect("takes the longhand and refuses the group, which would set the other one too", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      expect(taken(h, contract, "start", "caller")).toBe(true);
-      expect(taken(h, contract, "inline", "caller")).toBe(false);
-    }),
-  );
-});
-
-describe("a part's facts", () => {
-  const contract = Part.deny(facts, []);
-
-  it.effect("let a look read a state, a state's value and a variable the part has", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      for (const as of ["caller", "own"] as const) {
-        expect(taken(h, contract, "opens", as), as).toBe(true);
-        expect(taken(h, contract, "top", as), as).toBe(true);
-        expect(taken(h, contract, "anchored", as), as).toBe(true);
-        expect(taken(h, contract, "closes", as), as).toBe(false);
-        expect(taken(h, contract, "left", as), as).toBe(false);
-      }
-    }),
-  );
-
-  it.effect("refuse every look a property the part writes inline, and a group that holds one", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-
-      for (const as of ["caller", "own"] as const) {
-        expect(taken(h, contract, "placed", as), as).toBe(false);
-        expect(taken(h, contract, "inset", as), as).toBe(false);
-        expect(taken(h, contract, "block", as), as).toBe(true);
-      }
-    }),
-  );
-
-  it("refuse a contract that allows what the part writes, or an animation", () => {
-    expect(() => Part.allow(facts, behindCast(["position"]))).toThrow(/writes position inline/);
-    expect(() => Part.allow(facts, behindCast(["insetInline"]))).toThrow(
-      /writes insetInlineStart inline/,
-    );
-    expect(() => Part.allow(Part.plain, behindCast(["animationName"]))).toThrow(
-      /allows no animationName/,
-    );
-    expect(thrown(() => Part.allow(Part.plain, behindCast(["colour"])))).toBe(
-      "InvalidValue Part.allow",
+    expect(classOf(corner)).toMatch(/^Oco\w+ Opde\w+ Opds\w+$/);
+    expect(Sheet.css(corner)).toMatch(
+      /^@layer sc,so;@layer so\{\.Oco\w+\{color:#000002\}\.Opde\w+\{padding-inline-end:1px\}\.Opds\w+\{padding-inline-start:1px\}\}$/,
     );
   });
 
-  it("refuse a contract made of what is no facts, and facts that name no state or longhand", () => {
-    expect(() => Part.deny(behindCast({ vars: {} }), [])).toThrow(/made of facts/);
-    expect(() => Part.deny(behindCast(Part.deny(Part.plain, [])), [])).toThrow(/made of facts/);
-    expect(thrown(() => Part.facts({ states: { 'open"]': true } }))).toBe(
-      "InvalidValue Part.facts",
+  it("goes after the recipe's classes on the element it is given to", () => {
+    const recipe = recipeOf(ringed);
+    const corner = Part.override(ringed, Look.make({ color: "#000002" }));
+
+    const classes = (
+      built(Style.on(h.div, recipe, { override: corner })).attrs["class"] ?? ""
+    ).split(" ");
+
+    expect(classes.at(-1)).toBe(classOf(corner));
+    expect(classes).toHaveLength(3);
+  });
+
+  it.each([
+    ["a key the contract denies", ringed, () => Look.make({ boxShadow: "none" })],
+    ["a key the part writes inline", ringed, () => Look.make({ translate: "1px" })],
+    [
+      "keyframes",
+      ringed,
+      () => Look.make({ animationName: Look.keyframes({ from: { opacity: 0 } }) }),
+    ],
+    [
+      "a pseudo-element the contract does not list",
+      ringed,
+      () => Look.make({ "::after": { content: Css.str("") } }),
+    ],
+    [
+      "a listed pseudo-element's keyframes",
+      ringed,
+      () => Look.make({ "::before": { animationName: Look.keyframes({ to: { opacity: 0 } }) } }),
+    ],
+    [
+      "a token group the contract does not list",
+      ringed,
+      () => Token.theme(other, { base: "#111" }),
+    ],
+    ["a key an allow list leaves out", narrow, () => Look.make({ display: "grid" })],
+    [
+      "a state the part lacks",
+      ringed,
+      () => Look.make({ opacity: { rest: 1, "[data-closed]": 0 } }),
+    ],
+  ])("refuses %s", (_, part, look) => {
+    expect(thrown(() => override(part, look()))).toBe("InvalidValue Part.override");
+  });
+
+  it("takes what the contract leaves: a listed group's theme, a listed pseudo-element, a state of the part", () => {
+    expect(
+      thrown(() =>
+        Part.override(
+          ringed,
+          Look.mergeAll(
+            Token.theme(tone, { base: "#111" }),
+            Look.make({ "::before": { content: Css.str(""), boxShadow: "none" } }),
+            Look.make({ opacity: { rest: 1, [facts.states.open]: 0 } }),
+          ),
+        ),
+      ),
+    ).toBe("nothing");
+    expect(
+      thrown(() => Part.override(narrow, Look.make({ paddingInlineStart: 0, color: "#111" }))),
+    ).toBe("nothing");
+  });
+});
+
+describe("a contract at runtime", () => {
+  // An override made for a looser contract, given to a stricter one: what a cast lets through
+  // the types, and what a library compiled by another build could hold.
+  const loose = Part.make(facts, {});
+  const shadow = override(loose, Look.make({ boxShadow: "none" }));
+  const ink = override(loose, Look.make({ color: "#000003" }));
+
+  it("refuses an override that sets a denied key, and takes one that does not", () => {
+    expect(thrown(() => draw(recipeOf(ringed), shadow))).toBe(
+      `StyleError Denied {"override":"${shadow}"}`,
     );
-    expect(() => Part.facts({ writes: behindCast(["paddingInline"]) })).toThrow(
-      /A part writes longhands/,
+    expect(thrown(() => draw(recipeOf(ringed), `${ink} ${shadow}`))).toBe(
+      `StyleError Denied {"override":"${ink} ${shadow}"}`,
+    );
+    expect(draw(recipeOf(ringed), ink).attrs["class"]).toContain(ink);
+  });
+
+  it("refuses, under an allow list, every key not listed", () => {
+    expect(thrown(() => draw(recipeOf(narrow), shadow))).toContain("StyleError Denied");
+    expect(draw(recipeOf(narrow), ink).attrs["class"]).toContain(ink);
+  });
+
+  it("refuses a class of a recipe given as an override", () => {
+    // `opacity`'s class starts with the letters `op`: no class of a recipe starts as an
+    // override's does.
+    const recipeClass = classOf(Look.make({ opacity: 0.5 }));
+
+    expect(recipeClass).toMatch(/^op\d/);
+    expect(thrown(() => draw(recipeOf(ringed), recipeClass))).toContain("StyleError Denied");
+  });
+
+  it.each([
+    ["a trailing space", (name: string) => `${name} `],
+    ["text after the class", (name: string) => `${name} card`],
+    [
+      "one longhand twice",
+      (name: string) => `${name} ${override(loose, Look.make({ color: "#000004" }))}`,
+    ],
+  ])("refuses %s", (_, from) => {
+    expect(thrown(() => draw(recipeOf(ringed), from(ink)))).toContain("StyleError Denied");
+  });
+
+  // An override's text is read for a longhand set twice once, and remembered where it had none.
+  it("draws an override again, and refuses one with a longhand twice again", () => {
+    const twice = `${ink} ${override(loose, Look.make({ color: "#000006" }))}`;
+
+    expect(draw(recipeOf(ringed), ink).attrs["class"]).toContain(ink);
+    expect(draw(recipeOf(ringed), ink).attrs["class"]).toContain(ink);
+    expect(thrown(() => draw(recipeOf(ringed), twice))).toContain("StyleError Denied");
+    expect(thrown(() => draw(recipeOf(ringed), twice))).toContain("StyleError Denied");
+    // Remembered for its longhands alone: a contract that refuses its key still does.
+    expect(draw(recipeOf(Part.make(facts, {})), shadow).attrs["class"]).toContain(shadow);
+    expect(thrown(() => draw(recipeOf(ringed), shadow))).toContain("StyleError Denied");
+  });
+
+  it("refuses every override on a look, which has no contract", () => {
+    expect(thrown(() => draw(Look.make({ display: "grid" }), ink))).toContain("StyleError Denied");
+  });
+});
+
+describe("Part.narrow and Style.compose", () => {
+  const own = Part.override(ringed, Look.make({ position: "absolute" }));
+  const narrowed = Part.narrow(ringed, own);
+  const recipe = recipeOf(ringed);
+
+  it("joins a wrapper's override and its caller's", () => {
+    const given = Part.override(narrowed, Look.make({ color: "#000005" }));
+
+    expect(
+      built(Style.on(h.div, recipe, { override: Style.compose(own, given) })).attrs["class"],
+    ).toContain(`${classOf(own)} ${classOf(given)}`);
+    expect(Style.compose(own, undefined)).toBe(own);
+  });
+
+  it("refuses, for the narrowed contract, the keys the wrapper sets", () => {
+    expect(thrown(() => override(narrowed, Look.make({ position: "relative" })))).toBe(
+      "InvalidValue Part.override",
+    );
+    expect(thrown(() => override(narrowed, Look.make({ boxShadow: "none" })))).toBe(
+      "InvalidValue Part.override",
     );
   });
 
-  it.effect("read a variable's value as kit's own custom property", () =>
-    Effect.gen(function* () {
-      const h = yield* helper;
-      const doubled = Look.make({ maxInlineSize: Css.times(facts.vars.anchorWidth, 2) });
+  it("refuses at runtime a caller's override of a key the wrapper set", () => {
+    const clash = override(ringed, Look.make({ position: "relative" }));
 
-      expect(built(h.div.pipe(Style.part(contract, [doubled]))).attrs["class"]).toMatch(/^wx\d/);
-    }),
-  );
+    expect(thrown(() => draw(recipe, `${classOf(own)} ${clash}`))).toContain("StyleError Denied");
+  });
+
+  it("refuses what is no override", () => {
+    expect(thrown(() => untyped(Part.narrow)(ringed, "card"))).toBe("InvalidValue Part.narrow");
+  });
+});
+
+describe("Part.make and Part.facts refuse", () => {
+  const make = untyped(Part.make);
+
+  it.each([
+    ["both deny and allow", () => make(facts, { deny: ["color"], allow: ["color"] })],
+    ["a group in deny", () => make(facts, { deny: ["paddingInline"] })],
+    ["a key the part writes, in allow", () => make(facts, { allow: ["translate"] })],
+    ["animationName in allow", () => make(facts, { allow: ["animationName"] })],
+    ["a token group given by name", () => make(facts, { tokens: ["partTestTone"] })],
+    ["what is no facts", () => make({}, {})],
+  ])("%s", (_, run) => {
+    expect(thrown(run)).toBe("InvalidValue Part.make");
+  });
+
+  it("a state that is no data-* name, and a write that is no longhand", () => {
+    const of = untyped(Part.facts);
+
+    expect(thrown(() => of({ states: { "Is Open": true } }))).toBe("InvalidValue Part.facts");
+    expect(thrown(() => of({ writes: ["paddingInline"] }))).toBe("InvalidValue Part.facts");
+  });
 });

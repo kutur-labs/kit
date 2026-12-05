@@ -1,7 +1,7 @@
 {
   "name": "@kutur-kit/strict-css",
   "version": "0.0.0",
-  "description": "Typed, compile-first styles for effect/ui: looks as values, one class per property, part contracts, a sealed class attribute, and a Vite plugin that compiles style modules to text and writes the stylesheet.",
+  "description": "Typed, compile-first styles for effect/ui: looks whose type is their fields, recipes, values by condition written in the property, part contracts, a sealed class attribute, and a Vite plugin that compiles style modules to literals and writes the stylesheet.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -23,6 +23,7 @@
     "./Css": "./src/Css.ts",
     "./Look": "./src/Look.ts",
     "./Part": "./src/Part.ts",
+    "./Recipe": "./src/Recipe.ts",
     "./Refusal": "./src/Refusal.ts",
     "./Sheet": "./src/Sheet.ts",
     "./Style": "./src/Style.ts",
@@ -47,6 +48,10 @@
       "./Part": {
         "types": "./dist/Part.d.ts",
         "default": "./dist/Part.js"
+      },
+      "./Recipe": {
+        "types": "./dist/Recipe.d.ts",
+        "default": "./dist/Recipe.js"
       },
       "./Refusal": {
         "types": "./dist/Refusal.d.ts",
@@ -80,6 +85,7 @@
     "prepack": "pnpm run build",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts && vitest run --config vitest.built.config.ts",
+    "test:packed": "vitest run --config vitest.packed.config.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
   "devDependencies": {

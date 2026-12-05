@@ -1,7 +1,7 @@
 // The README's examples are files that `typecheck` compiles and test/guide.test.ts runs: each
 // code block under a `<!-- demo: path -->` comment holds its file, as the formatter leaves both.
-// Its requirements name the release of effect the workspace pins, and its table every module
-// the package exports.
+// Its requirements name the release of effect the workspace pins, its table every module the
+// package exports, and its size the size test/budget.test.ts holds the runtime to.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -24,8 +24,6 @@ describe("README", () => {
   it("has its examples", () => {
     expect(demos.map(({ file }) => file)).toEqual([
       "packages/strict-css/test/guide/tokens.css.ts",
-      "packages/strict-css/test/guide/card.css.ts",
-      "packages/strict-css/test/guide/card.ts",
       "packages/strict-css/test/guide/button.css.ts",
       "packages/strict-css/test/guide/button.ts",
       "packages/strict-css/test/guide/page.css.ts",

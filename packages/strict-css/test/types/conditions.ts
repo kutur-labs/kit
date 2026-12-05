@@ -1,0 +1,160 @@
+import * as Cond from "../../src/Cond.ts";
+import * as Look from "../../src/Look.ts";
+import * as Token from "../../src/Token.ts";
+// Conditions: ordered widths, a dark page, @starting-style, :has() and container queries.
+// Every `@ts-expect-error` is a refusal; an unused one is an error.
+import { hover } from "../app/conds.css.ts";
+import { ringed } from "../app/looks.css.ts";
+import { color, space } from "../app/tokens.css.ts";
+
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+const holds = <T extends true>(): T | undefined => undefined;
+
+// === 1. Widths are ordered ======================================================================
+
+const sm = Cond.minWidth("40rem");
+
+const md = Cond.minWidth("48rem");
+
+const lg = Cond.minWidth("64rem");
+
+const xl = Cond.minWidth("80rem");
+
+holds<Equal<Cond.CompareWidth<"48rem", "40rem">, 1>>();
+
+holds<Equal<Cond.CompareWidth<"9rem", "10rem">, -1>>();
+
+holds<Equal<Cond.CompareWidth<"37.5rem", "37.25rem">, 1>>();
+
+holds<Equal<Cond.CompareWidth<"37.5rem", "37rem">, 1>>();
+
+holds<Equal<Cond.CompareWidth<"0.5rem", "0.75rem">, -1>>();
+
+holds<Equal<Cond.CompareWidth<"48rem", "48rem">, 0>>();
+
+holds<Equal<Cond.CompareWidth<"768px", "48rem">, never>>();
+
+// Flat, any key order, one type.
+const flat = Look.make({
+  gap: { rest: space.x2, [sm]: space.x3, [md]: space.x4, [lg]: space.x6, [xl]: "2rem" },
+});
+
+const flatReordered = Look.make({
+  gap: { [xl]: "2rem", [md]: space.x4, rest: space.x2, [lg]: space.x6, [sm]: space.x3 },
+});
+
+holds<Equal<typeof flat, typeof flatReordered>>();
+
+holds<
+  Equal<
+    Look.FieldsOf<typeof flat>["gap"],
+    {
+      readonly rest: "0.5rem";
+      readonly "@min-width:40rem": "0.75rem";
+      readonly "@min-width:48rem": "1rem";
+      readonly "@min-width:64rem": "1.5rem";
+      readonly "@min-width:80rem": "2rem";
+    }
+  >
+>();
+
+// @ts-expect-error -- W1 two units are not compared
+Look.make({ gap: { rest: 0, [Cond.minWidth("768px")]: "1rem", [lg]: "2rem" } });
+
+// @ts-expect-error -- W2 a width nested in a wider one says nothing: they are one condition
+Look.make({ gap: { rest: 0, [md]: { rest: "1rem", [sm]: "2rem" } } });
+
+// @ts-expect-error -- W3 at least 64rem and under 40rem never holds
+Cond.and(lg, Cond.not(sm));
+
+// Two units are not compared either way: a range across them is no contradiction.
+Cond.and(Cond.minWidth("768px"), Cond.not(lg));
+
+holds<Equal<Cond.Unmet<"@min-width:768px", "@min-width:64rem">, "@min-width:64rem">>();
+
+holds<Equal<Cond.Unmet<"@min-width:80rem", "@min-width:64rem" | ":hover">, ":hover">>();
+
+// A range, and ranges that do not meet, flat.
+const smOnly = Cond.and(sm, Cond.not(md));
+
+Look.make({ gap: { rest: 0, [smOnly]: "1rem", [md]: "2rem" } });
+
+// @ts-expect-error -- W4 a width and a state still can both hold: the branch for both is written
+Look.make({ gap: { rest: 0, [sm]: "1rem", [md]: "2rem", [hover]: "3rem" } });
+
+// @ts-expect-error -- W5 an exponent
+Cond.minWidth("1e3px");
+
+// @ts-expect-error -- W6 below zero
+Cond.minWidth("-50px");
+
+// @ts-expect-error -- W7 a leading zero: one width is one text
+Cond.minWidth("048rem");
+
+// @ts-expect-error -- W8 a trailing zero
+Cond.minWidth("1.50rem");
+
+// @ts-expect-error -- W9 no digit after the point
+Cond.minWidth("1.rem");
+
+declare const anyPx: `${number}px`;
+
+// @ts-expect-error -- W10 a width that is no literal
+Cond.minWidth(anyPx);
+
+// === 2. The other conditions ==================================================================
+
+// A dark page, for what is no colour.
+holds<Equal<Cond.Page<typeof Cond.dark>, true>>();
+
+export const edges = Token.vars("edges", { width: { rest: "1px", [Cond.dark]: "0px" } });
+
+Look.make({ fontWeight: { rest: 400, [Cond.dark]: 500 } });
+
+// @ts-expect-error -- S1 dark and not dark never hold together
+Cond.and(Cond.dark, Cond.not(Cond.dark));
+
+// @starting-style.
+Look.make({ opacity: { rest: 1, [Cond.starting]: 0 } });
+
+holds<Equal<Cond.Page<typeof Cond.starting>, false>>();
+
+// @ts-expect-error -- S2 a token's default is not under @starting-style
+Token.vars("x", { a: { rest: "#fff", [Cond.starting]: "#000" } });
+
+// @ts-expect-error -- S3 starting and hover can both hold
+Look.make({ opacity: { rest: 1, [Cond.starting]: 0, [hover]: 0.5 } });
+
+// :has().
+const input = Cond.mark("input");
+
+const invalid = Cond.has(input, Cond.aria("invalid", "true"));
+
+holds<Equal<typeof invalid, "~has(input[aria-invalid=true])">>();
+
+Look.make({ outlineColor: { rest: "transparent", [invalid]: "#c00" } });
+
+// A container query: widths of one mark are ordered, of two marks are not.
+const card = Cond.mark("card");
+
+const aside = Cond.mark("aside");
+
+const cardMd = Cond.minInlineSize(card, "24rem");
+
+const cardLg = Cond.minInlineSize(card, "36rem");
+
+holds<Equal<typeof cardMd, "~min-inline-size(card):24rem">>();
+
+Look.make({ gap: { rest: 0, [cardMd]: "1rem", [cardLg]: "2rem" } });
+
+// @ts-expect-error -- S4 two containers
+Look.make({ gap: { rest: 0, [cardMd]: "1rem", [Cond.minInlineSize(aside, "36rem")]: "2rem" } });
+
+// @ts-expect-error -- S5 a container's width and the viewport's
+Look.make({ gap: { rest: 0, [cardMd]: "1rem", [md]: "2rem" } });
+
+holds<Equal<Cond.Page<typeof cardMd>, false>>();
+
+export { color, ringed };

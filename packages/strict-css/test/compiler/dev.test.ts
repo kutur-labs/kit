@@ -30,7 +30,7 @@ beforeAll(async () => {
     }),
     "node_modules/shade-tokens/index.js": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const shade = Token.vars("devShade", { edge: "#0a0b0c" });\n`,
     "width.ts": `export const width = "1px";\n`,
-    "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { shade } from "shade-tokens";\n\nimport { width } from "./width.ts";\n\nexport const edged = Look.make({ outlineColor: shade.edge, outlineWidth: width });\n`,
+    "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { shade } from "shade-tokens";\n\nimport { width } from "./width.ts";\n\nexport const edged = Look.make({ outlineColor: shade.edge, outlineWidth: width as "1px" });\n`,
   });
 
   server = await createServer({
@@ -86,13 +86,14 @@ const exportsMark = (code: string): string => /data\.strictCss = "(\w+)"/.exec(c
 describe("a style module in dev", () => {
   it("is sent as its exports under hashed names, with its own rules and no authoring import", async () => {
     const code = await sent("page.css.ts");
-    const card = /export const card = "([^"]+)"/.exec(code)?.[1] ?? "";
+    const card = /export const card = \["([^"]+)"\]/.exec(code)?.[1] ?? "";
     const padding = card.split(" ").find((token) => token.startsWith("pin")) ?? "none";
 
-    expect(card).toMatch(/^di\d\w{5} co\d\w{5} /);
+    expect(card).toMatch(/^bg\d\w{5} co\d\w{5} /);
     expect(code).toContain(`.${padding}{padding-inline:32px}`);
-    expect(code).toContain('__strictCss("page.css.ts", "@layer sc{');
-    expect(code).not.toMatch(/strict-css\/(?:Look|Token|Css|Cond|Part)|src\/Look/);
+    // The module has an override, so its rules name both layers, in their order.
+    expect(code).toContain('__strictCss("page.css.ts", "@layer sc,so;@layer sc{');
+    expect(code).not.toMatch(/strict-css\/(?:Look|Token|Css|Cond|Part|Recipe)|src\/Look/);
   });
 
   it("renders on the server with classes the served stylesheet has rules for", async () => {

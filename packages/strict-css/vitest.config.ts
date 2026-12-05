@@ -12,6 +12,7 @@ export default defineConfig({
       "scratchpad/**",
       "test/browser/**",
       "test/built/**",
+      "test/packed/**",
       "test/vitest-app/**",
     ],
   },

@@ -6,17 +6,21 @@ import * as Token from "@kutur-kit/strict-css/Token";
 
 /** The page's colors. Forced colors are answered here, once, for every look that reads one. */
 export const palette = Token.vars("palette", {
-  surface: [Css.lightDark("#ffffff", "#0a0a0a"), Cond.forcedColors(Css.system("Canvas"))],
-  text: [Css.lightDark("#171717", "#ededed"), Cond.forcedColors(Css.system("CanvasText"))],
-  accent: [Css.lightDark("#0068d6", "#52a8ff"), Cond.forcedColors(Css.system("Highlight"))],
+  surface: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [Cond.forcedColors]: Css.system("Canvas") },
+  text: {
+    rest: Css.lightDark("#171717", "#ededed"),
+    [Cond.forcedColors]: Css.system("CanvasText"),
+  },
+  accent: {
+    rest: Css.lightDark("#0068d6", "#52a8ff"),
+    [Cond.forcedColors]: Css.system("Highlight"),
+  },
 });
 
-/** 0 where the user asked for less motion, so every duration written with it is. */
-export const motion = Token.vars("motion", { scale: [1, Cond.reducedMotion(0)] });
+/** What a button is filled with and written in: a theme sets both for a tone. */
+export const tone = Token.vars("tone", { base: palette.text, on: palette.surface });
 
-export const space = Token.vars("space", { card: "1rem" });
-
-/** A hairline drawn as a shadow. A value, for other style modules to compose. */
-export const edge = Css.shadow({ spread: "1px", color: Css.mix(palette.text, 14, "transparent") });
-
-export const ring = Css.shadow({ spread: "2px", color: palette.accent });
+/** The space around a button's label, wider from 48rem. */
+export const space = Token.vars("space", {
+  pad: { rest: "0.75rem", [Cond.minWidth("48rem")]: "1rem" },
+});
