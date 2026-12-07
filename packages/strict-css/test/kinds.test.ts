@@ -7,7 +7,10 @@ import { describe, expect, it } from "vitest";
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
+import * as Part from "../src/Part.ts";
+import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Token from "../src/Token.ts";
 import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
 
@@ -165,6 +168,270 @@ describe("a design system's looks", () => {
   });
 });
 
+describe("what the new values compile to", () => {
+  // A filter applies its functions in turn: a blur of a saturated picture is not the same
+  // picture as a saturated blur.
+  it("a filter's functions in the order they are written, which is no order of their names", () => {
+    const look = Look.make({
+      filter: Css.filter({ saturate: 1.8, blur: "8px", hueRotate: "90deg", brightness: 1.2 }),
+    });
+
+    expect(declared(look)).toEqual([
+      "filter:saturate(1.8) blur(8px) hue-rotate(90deg) brightness(1.2)",
+    ]);
+  });
+
+  // A sum is no value where a function's argument goes: `blur(1px + 2px)` is dropped.
+  it("a sum in a filter and in a text's shadow, in a calc of its own", () => {
+    const look = Look.make({
+      filter: Css.filter({
+        blur: Css.plus("1px", "2px"),
+        hueRotate: Css.plus("10deg", "20deg"),
+        dropShadow: { x: Css.plus("1px", "2px"), color: "#000000" },
+      }),
+      textShadow: Css.textShadow({ x: Css.plus("1px", "2px"), color: "#000000" }),
+    });
+
+    expect(declared(look)).toEqual([
+      "filter:blur(calc(1px + 2px)) hue-rotate(calc(10deg + 20deg)) drop-shadow(calc(1px + 2px) 0 0 #000)",
+      "text-shadow:calc(1px + 2px) 0 0 #000",
+    ]);
+  });
+
+  it("a text's shadows of a hex color, a composed one and a token, the first on top", () => {
+    const ink = Token.vars("kindsTestInk", { shade: "#000001" });
+
+    const look = Look.make({
+      textShadow: Css.textShadow(
+        { y: "1px", color: "#000000" },
+        { x: "2px", color: Css.rgb(0, 0, 0, 0.5) },
+        { blur: "3px", color: ink.shade },
+      ),
+    });
+
+    expect(declared(look).map((rule) => rule.replace(/var\([^)]*\)/, "var()"))).toEqual([
+      "text-shadow:0 1px 0 #000,2px 0 0 rgb(0 0 0/.5),0 0 3px var()",
+    ]);
+  });
+
+  // Every browser reads `background-clip` unprefixed for a box; `text` alone needs the prefix.
+  it("backgroundClip of a box under its own name alone", () => {
+    const boxes = [
+      Look.make({ backgroundClip: "border-box" }),
+      Look.make({ backgroundClip: "padding-box" }),
+      Look.make({ backgroundClip: "content-box" }),
+    ];
+
+    expect(boxes.flatMap(declared)).toEqual([
+      "background-clip:border-box",
+      "background-clip:padding-box",
+      "background-clip:content-box",
+    ]);
+  });
+
+  it("the tracks a grid adds: one size, a share, a track between two sizes, a list in turn", () => {
+    const sizes = [
+      Look.make({ gridAutoRows: "10rem" }),
+      Look.make({ gridAutoRows: Css.tracks(["1fr"]) }),
+      Look.make({ gridAutoRows: Css.minmax("2rem", "auto") }),
+      Look.make({
+        gridAutoColumns: Css.tracks(["1fr", "2rem", Css.minmax("1rem", "max-content")]),
+      }),
+    ];
+
+    expect(sizes.flatMap(declared)).toEqual([
+      "grid-auto-rows:10rem",
+      "grid-auto-rows:1fr",
+      "grid-auto-rows:minmax(2rem,auto)",
+      "grid-auto-columns:1fr 2rem minmax(1rem,max-content)",
+    ]);
+  });
+
+  it("a gutter on both edges, a place by two lengths, and the space between cells by two", () => {
+    const look = Look.make({
+      scrollbarGutter: "stable both-edges",
+      // A place before the box's start is a place: `object-position` reads a negative length.
+      objectPosition: Css.xy("-10px", "20%"),
+      borderSpacing: Css.xy("2px", "4px"),
+    });
+
+    expect(declared(look)).toEqual([
+      "border-spacing:2px 4px",
+      "object-position:-10px 20%",
+      "scrollbar-gutter:stable both-edges",
+    ]);
+  });
+});
+
+describe("what the port of the components asked for", () => {
+  it("scale by two factors, an underline's offset and a context menu's cursor", () => {
+    const mirrored = Look.make({
+      scale: { rest: 1, [Cond.rtl]: Css.factors(-1, 1) },
+      textUnderlineOffset: "0.2em",
+      cursor: "context-menu",
+    });
+
+    expect(declared(mirrored)).toEqual([
+      ":where(:dir(rtl))scale:-1 1",
+      "cursor:context-menu",
+      "scale:1",
+      "text-underline-offset:.2em",
+    ]);
+  });
+
+  it("refuses a factor that is no number, and factors where a key takes one number", () => {
+    expect(thrown(() => untyped(Css.factors)("1px", 1))).toBe(
+      'InvalidValue Css.factors: "1px" is not taken. It takes a number.',
+    );
+    expect(thrown(() => untyped(Look.make)({ opacity: Css.factors(1, 1) }))).toBe(
+      "InvalidValue opacity: a factors is not taken. It takes a number.",
+    );
+  });
+
+  it("a custom property a part writes in some states only is read with what it is otherwise", () => {
+    const facts = Part.facts({
+      vars: { anchorWidth: ["length", "0px"], origin: ["position", "center"], gap: "length" },
+    });
+
+    const popup = Recipe.make(Part.make(facts, {}), {
+      base: Look.make({
+        minInlineSize: Css.max("12rem", Css.plus(facts.vars.anchorWidth, "0.5rem")),
+        transformOrigin: facts.vars.origin,
+        rowGap: facts.vars.gap,
+      }),
+    });
+
+    expect(
+      [...Sheet.css(popup).matchAll(/\{([^{}]*)\}/g)].map(([, body = ""]) => body).sort(),
+    ).toEqual([
+      "min-inline-size:max(12rem,var(--anchor-width,0px) + .5rem)",
+      "row-gap:var(--gap)",
+      "transform-origin:var(--origin,center)",
+    ]);
+  });
+
+  it("refuses what a part's custom property is otherwise where its kind does not take it", () => {
+    expect(thrown(() => untyped(Part.facts)({ vars: { anchorWidth: ["length", "wide"] } }))).toBe(
+      'InvalidValue Part.facts: "wide" is not taken. It takes a length.',
+    );
+  });
+});
+
+describe("what the rest of the components asked for", () => {
+  it("a dot under today's number, and a cut out of a stacked avatar", () => {
+    const today = Look.make({
+      backgroundImage: Css.radialGradient(
+        ["50%", Css.minus("100%", "0.25rem")],
+        ["currentColor", "0.09375rem"],
+        ["transparent", "0.125rem"],
+      ),
+      maskImage: Css.radialGradient(["-8px", "50%"], "transparent", "#000"),
+    });
+
+    expect(declared(today)).toEqual([
+      "background-image:radial-gradient(circle at 50% calc(100% - .25rem),currentColor .09375rem,transparent .125rem)",
+      "mask-image:radial-gradient(circle at -8px 50%,transparent,#000)",
+    ]);
+  });
+
+  it("refuses a gradient's centre that is no length", () => {
+    expect(thrown(() => untyped(Css.radialGradient)(["center", "50%"], "#000", "#fff"))).toBe(
+      'InvalidValue Css.radialGradient: "center" is not taken. It takes a length.',
+    );
+  });
+
+  it("a sheet's padding past what the screen's edge covers", () => {
+    const sheet = Look.make({
+      paddingBlockEnd: Css.max("1.5rem", Css.env("safe-area-inset-bottom")),
+      paddingBlockStart: Css.plus("1rem", Css.env("safe-area-inset-top", "0.5rem")),
+    });
+
+    expect(declared(sheet)).toEqual([
+      "padding-block-end:max(1.5rem,env(safe-area-inset-bottom,0px))",
+      "padding-block-start:calc(1rem + env(safe-area-inset-top,.5rem))",
+    ]);
+  });
+
+  it("refuses a name the browser's surroundings do not have", () => {
+    expect(thrown(() => untyped(Css.env)("keyboard-inset-height"))).toBe(
+      'InvalidValue Css.env: "keyboard-inset-height" is not taken. It takes one of safe-area-inset-top, safe-area-inset-right, safe-area-inset-bottom, safe-area-inset-left.',
+    );
+  });
+
+  it("a popover kept in the top layer while it leaves, and an underline in another color", () => {
+    const kept = Look.make({
+      transitionBehavior: "allow-discrete",
+      transitionProperty: Css.props("display", "overlay", "textDecorationColor"),
+      textDecorationColor: { rest: "#999", [Cond.visited]: "#666" },
+      overflowClipMargin: "4px",
+    });
+
+    expect(declared(kept)).toEqual([
+      ":where(:visited)text-decoration-color:#666",
+      "overflow-clip-margin:4px",
+      "text-decoration-color:#999",
+      "transition-behavior:allow-discrete",
+      "transition-property:display,overlay,text-decoration-color",
+    ]);
+  });
+
+  it("refuses a property a transition cannot name", () => {
+    expect(thrown(() => untyped(Css.props)("opacity", "underlay"))).toBe(
+      'InvalidValue Css.props: "underlay" is not taken. It takes the keys a look sets, and width, height, top, right, bottom, left, overlay.',
+    );
+  });
+
+  it("a scroller's content, its inherited bound and the cursors of a scrub area", () => {
+    const scroller = Look.make({
+      display: "flow-root",
+      maxBlockSize: "inherit",
+      maxInlineSize: "inherit",
+      cursor: { rest: "ew-resize", [Cond.disabled]: "auto" },
+    });
+
+    expect(declared(scroller)).toEqual([
+      ":where(:disabled)cursor:auto",
+      "cursor:ew-resize",
+      "display:flow-root",
+      "max-block-size:inherit",
+      "max-inline-size:inherit",
+    ]);
+    expect(declared(Look.make({ cursor: "ns-resize" }))).toEqual(["cursor:ns-resize"]);
+  });
+
+  it("a corner a popup grows from until its positioner names the point", () => {
+    const facts = Part.facts({ vars: { transformOrigin: ["position", "top left"] } });
+
+    const popup = Recipe.make(Part.make(facts, {}), {
+      base: Look.make({
+        transformOrigin: facts.vars.transformOrigin,
+        maskPosition: "bottom right",
+      }),
+    });
+
+    expect(
+      [...Sheet.css(popup).matchAll(/\{([^{}]*)\}/g)].map(([, body = ""]) => body).sort(),
+    ).toEqual(["mask-position:bottom right", "transform-origin:var(--transform-origin,top left)"]);
+  });
+
+  it("a look less a key its part writes inline, and less one longhand of a group", () => {
+    const base = Look.make({ userSelect: "none", paddingInline: "4px", color: "#111" });
+
+    expect(declared(Look.omit(base, ["userSelect"]))).toEqual(["color:#111", "padding-inline:4px"]);
+    expect(declared(Look.omit(base, ["paddingInlineEnd", "color"]))).toEqual([
+      "-webkit-user-select:none;user-select:none",
+      "padding-inline-start:4px",
+    ]);
+    expect(declared(Look.omit(base, ["paddingInline", "userSelect"]))).toEqual(["color:#111"]);
+  });
+
+  it("refuses to take a key off a look that does not set it", () => {
+    expect(thrown(() => untyped(Look.omit)(Look.make({ color: "#111" }), ["opacity"]))).toBe(
+      "InvalidValue Look.omit: opacity is not taken. It takes keys the look sets.",
+    );
+  });
+});
+
 describe("Css.filter, Css.textShadow and Css.span refuse", () => {
   const filter = untyped(Css.filter);
 
@@ -195,6 +462,38 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
       "InvalidValue Css.filter: 90 is not taken. It takes an angle.",
     ],
     [
+      // A browser drops a filter with a negative amount.
+      "a negative amount",
+      () => filter({ brightness: -1 }),
+      "InvalidValue Css.filter: -1 is not taken. It takes 0 or more.",
+    ],
+    [
+      "a drop shadow with a negative blur",
+      () => filter({ dropShadow: { blur: "-1px", color: "#000" } }),
+      'InvalidValue Css.filter: "-1px" is not taken. It takes 0 or more.',
+    ],
+    [
+      "a drop shadow with a spread",
+      () => filter({ dropShadow: { spread: "1px", color: "#000" } }),
+      'InvalidValue Css.filter: "spread" is not taken. A drop shadow has x, y, blur and color, and no spread or inset, which are a box\'s (Css.shadow).',
+    ],
+    [
+      // The types refuse it (test/messages/errs.ts): left unread, the shadow was drawn without it.
+      "a text's shadow with a spread",
+      () => untyped(Css.textShadow)({ spread: "1px", color: "#000" }),
+      "InvalidValue Css.textShadow: \"spread\" is not taken. A text's shadow has x, y, blur and color, and no spread or inset, which are a box's (Css.shadow).",
+    ],
+    [
+      "a text's shadow with no layer",
+      () => untyped(Css.textShadow)(),
+      'InvalidValue Css.textShadow: a text shadow with no layer is not taken. A text shadow has a layer: for none, the key takes "none".',
+    ],
+    [
+      "a box's shadow with a field it does not have",
+      () => untyped(Css.shadow)({ sprad: "1px", color: "#000" }),
+      'InvalidValue Css.shadow: "sprad" is not taken. A shadow has inset, x, y, blur, spread and color.',
+    ],
+    [
       "a text's shadow with a negative blur",
       () => Css.textShadow({ blur: "-2px", color: "#000" }),
       'InvalidValue Css.textShadow: "-2px" is not taken. It takes 0 or more.',
@@ -211,6 +510,49 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
     ],
   ])("%s", (_, run, refusal) => {
     expect(thrown(run)).toBe(refusal);
+  });
+
+  // Each is a declaration a browser drops.
+  it.each([
+    [
+      "a negative space between cells",
+      { borderSpacing: "-2px" },
+      'InvalidValue borderSpacing: "-2px" is not taken. It takes 0 or more.',
+    ],
+    [
+      "a negative space between cells, as one of two",
+      { borderSpacing: Css.xy("2px", "-0.5px") },
+      'InvalidValue borderSpacing: "-.5px" is not taken. It takes 0 or more.',
+    ],
+    [
+      "a negative size of an added track",
+      { gridAutoRows: "-1px" },
+      'InvalidValue gridAutoRows: "-1px" is not taken. It takes 0 or more.',
+    ],
+    [
+      "added tracks that repeat",
+      { gridAutoColumns: Css.tracks(["1fr"], 2) },
+      "InvalidValue gridAutoColumns: a repeat of tracks is not taken. It takes its tracks written out: Css.tracks with no count. A browser reads repeat() in gridTemplateRows and gridTemplateColumns alone.",
+    ],
+    [
+      "a gutter on both edges that is not stable",
+      { scrollbarGutter: "both-edges" },
+      'InvalidValue scrollbarGutter: "both-edges" is not taken. It takes "auto", "stable", "stable both-edges".',
+    ],
+    [
+      "a place written as text",
+      { objectPosition: "10% 20%" },
+      'InvalidValue objectPosition: "10% 20%" is not taken. It takes a position, a pair.',
+    ],
+  ])("a look with %s", (_, fields, refusal) => {
+    expect(thrown(() => untyped(Look.make)(fields))).toBe(refusal);
+  });
+
+  // A calculation's number is no build's to know: the two of a pair are held where they are text.
+  it("takes a pair whose lengths are calculated, for a key that reads none below 0", () => {
+    const look = Look.make({ borderSpacing: Css.xy(Css.minus("2px", "4px"), Css.max("-1px", 0)) });
+
+    expect(declared(look)).toEqual(["border-spacing:calc(2px - 4px) max(-1px,0)"]);
   });
 
   it("a key takes the kind made for it and no other", () => {

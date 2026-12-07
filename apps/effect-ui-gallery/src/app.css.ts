@@ -1,0 +1,272 @@
+import { coarse, forced, hover, reduced, squircle } from "@kutur-kit/effect-ui/conds";
+import { corner, focus, free, sizes } from "@kutur-kit/effect-ui/looks";
+import { color, font, pill, radius, space, type } from "@kutur-kit/effect-ui/tokens";
+// A style module: the gallery's shell. Its header, the pages' links, the page and the theme
+// picker, beside the page where there is room and in a dialog where there is not.
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+
+import { roomy, wide } from "./kit.css.ts";
+import { swatches } from "./theme.css.ts";
+
+import { button } from "@kutur-kit/effect-ui/button.css";
+import { popup, viewport } from "@kutur-kit/effect-ui/dialog.css";
+
+// Where the sticky header ends, which the theme panel's offset counts on.
+const headerSize = "3.5rem";
+
+const outdent = (length: "0.5rem" | "1rem" | "1.5rem") => Css.times(length, -1);
+
+const quiet = Look.make({
+  color: color.fgMuted,
+  fontSize: font.sm,
+  fontWeight: type.quiet,
+  lineHeight: font.lineSm,
+});
+
+/** The shell's looks: one export, which the view imports by name. */
+export const looks = {
+  root: Look.make({ minBlockSize: "100dvh", backgroundColor: color.bg, color: color.fg }),
+  header: Look.make({
+    position: "sticky",
+    insetBlockStart: 0,
+    zIndex: 1,
+    borderBlockEndWidth: "1px",
+    borderBlockEndStyle: "solid",
+    borderBlockEndColor: color.border,
+    backgroundColor: Css.mix(color.bg, 80, "transparent"),
+    backdropFilter: Css.filter({ saturate: 1.8, blur: "12px" }),
+  }),
+  bar: Look.make({
+    boxSizing: "border-box",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.x4,
+    minBlockSize: headerSize,
+    maxInlineSize: "88rem",
+    marginInline: "auto",
+    paddingInline: { rest: space.x4, [roomy]: space.x6 },
+  }),
+  wordmark: Look.mergeAll(
+    focus.ring,
+    corner.control,
+    Look.make({
+      display: "inline-flex",
+      gap: space.x2,
+      alignItems: "center",
+      minBlockSize: { rest: "2rem", [coarse]: "2.75rem" },
+      color: color.fg,
+      fontSize: font.md,
+      fontWeight: font.semibold,
+      letterSpacing: font.tight,
+      lineHeight: font.lineMd,
+      textDecorationLine: "none",
+    }),
+  ),
+  // The mark: the page's text color with a notch in the page's own.
+  mark: Look.merge(
+    corner.item,
+    Look.make({
+      display: "grid",
+      placeItems: "center",
+      inlineSize: "1.25rem",
+      blockSize: "1.25rem",
+      backgroundColor: { rest: color.fg, [forced]: Css.system("CanvasText") },
+      forcedColorAdjust: "none",
+    }),
+  ),
+  notch: Look.make({
+    inlineSize: "0.375rem",
+    blockSize: "0.375rem",
+    borderRadius: pill,
+    backgroundColor: { rest: color.bg, [forced]: Css.system("Canvas") },
+  }),
+  version: Look.make({
+    color: color.fgMuted,
+    fontFamily: type.mono,
+    fontSize: font.xs,
+    fontWeight: font.regular,
+    letterSpacing: 0,
+  }),
+  end: Look.make({ display: "flex", alignItems: "center", gap: space.x1 }),
+  // The panel replaces the Theme dialog where it fits.
+  themeButton: Look.make({ display: { rest: "inline-flex", [wide]: "none" } }),
+  // The pages' links beside the page, the page, and the picker beside it. Below 72rem the links
+  // are a row over the page and the picker is the Theme dialog.
+  layout: Look.make({
+    boxSizing: "border-box",
+    display: { rest: "block", [wide]: "grid" },
+    gridTemplateColumns: { [wide]: Css.tracks(["11rem", Css.minmax(0, "1fr"), "15rem"]) },
+    columnGap: space.x12,
+    maxInlineSize: "88rem",
+    marginInline: "auto",
+    paddingInline: { rest: space.x4, [roomy]: space.x6 },
+  }),
+  // Beside the page it is a column that stays while the page scrolls. Over the page it is one
+  // row that scrolls sideways, out to the screen's edges.
+  nav: Look.make({
+    position: { [wide]: "sticky" },
+    insetBlockStart: headerSize,
+    display: "flex",
+    flexDirection: { rest: "row", [wide]: "column" },
+    gap: { rest: space.x1, [wide]: space.x6 },
+    alignSelf: "start",
+    boxSizing: "border-box",
+    maxBlockSize: { [wide]: Css.minus("100dvh", headerSize) },
+    marginInlineStart: {
+      rest: outdent(space.x4),
+      [roomy]: outdent(space.x6),
+      [wide]: outdent(space.x2),
+    },
+    marginInlineEnd: { rest: outdent(space.x4), [roomy]: outdent(space.x6), [wide]: 0 },
+    paddingBlock: { rest: space.x3, [wide]: "3rem" },
+    paddingInline: { rest: space.x4, [roomy]: space.x6, [wide]: 0 },
+    overflowX: { rest: "auto", [wide]: "visible" },
+    overflowY: { rest: "visible", [wide]: "auto" },
+    scrollbarWidth: "none",
+  }),
+  navGroup: Look.make({
+    display: "flex",
+    flexDirection: { rest: "row", [wide]: "column" },
+    gap: { rest: space.x1, [wide]: "2px" },
+  }),
+  // A group's name shows where the links are a column.
+  navLabel: Look.make({
+    display: { rest: "none", [wide]: "block" },
+    paddingBlock: space.x1,
+    paddingInline: space.x2,
+    color: color.fgMuted,
+    fontSize: font.xs,
+    fontWeight: type.quiet,
+    lineHeight: font.lineXs,
+  }),
+  main: Look.make({
+    boxSizing: "border-box",
+    minInlineSize: 0,
+    paddingBlockStart: { rest: "1.5rem", [wide]: "3rem" },
+    paddingBlockEnd: { rest: "4rem", [wide]: "6rem" },
+  }),
+  // Beside the page, below the header, and still while the page scrolls.
+  aside: Look.make({
+    display: { rest: "none", [wide]: "block" },
+    position: "sticky",
+    insetBlockStart: headerSize,
+    alignSelf: "start",
+    boxSizing: "border-box",
+    maxBlockSize: Css.minus("100dvh", headerSize),
+    paddingBlock: "3rem",
+    overflowY: "auto",
+  }),
+  panel: Look.make({ display: "grid", gap: space.x5 }),
+  panelTitle: Look.make({
+    marginBlock: 0,
+    marginInline: 0,
+    fontSize: font.md,
+    fontWeight: font.semibold,
+    letterSpacing: font.tight,
+    lineHeight: font.lineMd,
+  }),
+  group: Look.make({ display: "grid", gap: space.gap }),
+  label: quiet,
+  // A track of small choices, the chosen one raised off it. It takes their size, so its corner
+  // is theirs and 2px: the two are concentric across the track's padding.
+  segments: Look.merge(
+    sizes.sm,
+    Look.make({
+      boxSizing: "border-box",
+      display: "grid",
+      gridAutoColumns: Css.minmax(0, "1fr"),
+      gridAutoFlow: "column",
+      gap: "2px",
+      paddingBlock: "2px",
+      paddingInline: "2px",
+      borderRadius: {
+        rest: Css.plus(radius.control, "2px"),
+        [squircle]: Css.plus(radius.controlSmooth, "2px"),
+      },
+      cornerShape: radius.curve,
+      backgroundColor: color.field,
+    }),
+  ),
+  swatches: Look.make({ display: "flex", flexWrap: "wrap", gap: space.x1 }),
+  note: Look.merge(quiet, Look.make({ marginBlock: 0, marginInline: 0, textWrapStyle: "pretty" })),
+  mono: Look.make({ fontFamily: type.mono, fontSize: font.xs }),
+};
+
+/** An accent's own color, which forced colors would replace with the page's. */
+export const dot = Recipe.make(free, {
+  base: Look.make({
+    inlineSize: "0.875rem",
+    blockSize: "0.875rem",
+    borderRadius: pill,
+    forcedColorAdjust: "none",
+  }),
+  variants: { accent: swatches },
+});
+
+const pressable = Recipe.part(button);
+
+const segment = Look.make({ minInlineSize: 0, paddingInline: space.x1 });
+
+const start = Look.make({ justifyContent: "flex-start", paddingInline: space.x2 });
+
+// Forced colors keep neither a fill nor a text color, so there what is chosen takes the
+// system's selection colors.
+const selected = (fill: Css.Value<"color", Css.TokenRead<"palette">>) =>
+  Look.make({
+    backgroundColor: { rest: fill, [forced]: Css.system("Highlight") },
+    color: { rest: color.fg, [forced]: Css.system("HighlightText") },
+    forcedColorAdjust: "none",
+  });
+
+// Not chosen: muted and light, so the chosen one reads as the place.
+const resting = Look.make({
+  color: { rest: color.fgMuted, [hover]: color.fg },
+  fontWeight: type.text,
+});
+
+/** The overrides of the shell's buttons, each made for the Button's contract. */
+export const overrides = {
+  // One choice of a row of them, on the track or raised off it.
+  segmentIdle: Part.override(pressable, Look.merge(segment, resting)),
+  segmentChosen: Part.override(pressable, Look.merge(segment, selected(color.control))),
+  // A link to another page, and the one to the page shown.
+  link: Part.override(pressable, Look.merge(start, resting)),
+  current: Part.override(pressable, Look.merge(start, selected(color.bgHover))),
+};
+
+// The Theme dialog rises from the screen's end edge, as wide as the screen.
+const sheet = Look.make({
+  gap: space.x5,
+  maxInlineSize: "none",
+  borderEndStartRadius: 0,
+  borderEndEndRadius: 0,
+  // `max(1.5rem, env(safe-area-inset-bottom))` in a stylesheet: strict-css has no `env()` yet.
+  paddingBlockEnd: space.x6,
+  // It slides where a dialog grows.
+  transitionProperty: Css.props("translate", "opacity"),
+});
+
+/** The overrides of the Theme dialog's elements. */
+export const themeDialog = {
+  viewport: Part.override(
+    Recipe.part(viewport),
+    Look.make({ alignItems: "end", justifyItems: "center", paddingBlock: 0, paddingInline: 0 }),
+  ),
+  sheet: Part.override(Recipe.part(popup), sheet),
+  // Its own first frame and exit: below the screen, and under reduced motion a fade in place.
+  sheetAway: Part.override(
+    Recipe.part(popup),
+    Look.merge(
+      sheet,
+      Look.make({
+        translate: { rest: Css.xy(0, "100%"), [reduced]: "none" },
+        scale: "none",
+        opacity: { rest: 1, [reduced]: 0 },
+      }),
+    ),
+  ),
+};

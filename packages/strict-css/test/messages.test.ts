@@ -45,7 +45,18 @@ const expected = source.flatMap((text, index) => {
 
   const blank = source.indexOf("", index);
 
-  return [{ line: index + 2, end: blank === -1 ? source.length : blank, sentence: text.slice(11) }];
+  // A line `// never: …` after the sentence is one the error must not hold: a second sentence
+  // beside the first, or the compiler's own words in place of one.
+  const next = source[index + 1] ?? "";
+
+  return [
+    {
+      line: index + 2,
+      end: blank === -1 ? source.length : blank,
+      sentence: text.slice(11),
+      never: next.startsWith("// never: ") ? next.slice(10) : undefined,
+    },
+  ];
 });
 
 // tsrs escapes a quote inside a string literal type.
@@ -64,6 +75,13 @@ describe("a refusal in the types", () => {
 
   it.each(expected)("line $line says: $sentence", ({ line, end, sentence }) => {
     expect(said(line, end)).toContain(sentence);
+  });
+
+  it.each(
+    expected.flatMap(({ never, ...rest }) => (never === undefined ? [] : [{ ...rest, never }])),
+  )("line $line does not say: $never", ({ line, end, never }) => {
+    expect(said(line, end)).not.toBe("");
+    expect(said(line, end)).not.toContain(never);
   });
 
   // One wrong field once failed the inference of the whole look, and every other field was

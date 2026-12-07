@@ -14,8 +14,11 @@ import { InvalidValue, shown } from "./errors.ts";
 export type Ref = Data.TaggedEnum<{
   /** A token, by `group.name`. */
   Var: { readonly id: string };
-  /** A custom property effect/ui/kit writes inline, by its own name. */
-  Fact: { readonly name: string };
+  /**
+   * A custom property effect/ui/kit writes inline, by its own name. `otherwise` is the text
+   * read where the part writes none.
+   */
+  Fact: { readonly name: string; readonly otherwise?: string };
   /** A number a view gives as a prop of a recipe that lists it under `dynamic`. */
   Dynamic: { readonly name: string };
   Frames: { readonly id: string };
@@ -90,7 +93,17 @@ const keywords: Readonly<Record<Kind, ReadonlyArray<string>>> = {
   shadow: ["none"],
   properties: ["none", "all"],
   fontFamily: [],
-  position: ["center", "top", "bottom", "left", "right"],
+  position: [
+    "center",
+    "top",
+    "bottom",
+    "left",
+    "right",
+    "top left",
+    "top right",
+    "bottom left",
+    "bottom right",
+  ],
   string: [],
   tracks: [],
   times: [],
@@ -102,7 +115,11 @@ const keywords: Readonly<Record<Kind, ReadonlyArray<string>>> = {
   filter: [],
   textShadow: [],
   span: [],
+  factors: [],
 };
+
+/** The words a kind takes as they are written, beside its text forms. */
+export const keywordsOf = (kind: Kind): ReadonlyArray<string> => keywords[kind];
 
 // `0.5rem` is `.5rem` and `#ffffff` is `#fff`: the same value in fewer bytes.
 const trimmed = (text: string): string => text.replace(/^(-?)0+(?=\.\d)/, "$1");
@@ -195,6 +212,37 @@ const within = (
   return { kind, tree: [text], math: false, reads: [] };
 };
 
+// A length or a number as a tree holds it: `-.5px` for "-0.5px".
+const measureText = /^-?(?:\d+\.?\d*|\.\d+)[a-z%]*$/;
+
+// A composed value, held to what the property reads of it beyond its kind. The two lengths of a
+// pair are held to the property's range as one length is: `border-spacing:2px -4px` is dropped
+// as `border-spacing:-4px` is. A length inside a calculation or a function is no length of the
+// pair. And tracks that repeat are refused where the property takes them written out.
+const composedWithin = (where: string, range: Range | undefined, kind: Kind, tree: Tree): void => {
+  if (range?.repeats === false && Predicate.isString(tree[0]) && tree[0].startsWith("repeat(")) {
+    throw new InvalidValue({
+      where,
+      value: "a repeat of tracks",
+      takes:
+        "It takes its tracks written out: Css.tracks with no count. A browser reads repeat() in gridTemplateRows and gridTemplateColumns alone.",
+    });
+  }
+
+  if (kind !== "pair") return;
+
+  let depth = 0;
+
+  for (const piece of tree) {
+    if (!Predicate.isString(piece)) continue;
+
+    if (piece.endsWith("(")) depth += 1;
+    else if (piece === ")") depth -= 1;
+    else if (depth === 0 && measureText.test(piece))
+      within(where, range, "length", piece, shown(piece));
+  }
+};
+
 /** What one written value comes to: its text, and the facts it reads. */
 export interface Read {
   readonly kind: Kind | undefined;
@@ -217,6 +265,8 @@ export const read = (
     const kind = kindOf(input);
 
     if (spec.kinds.includes(kind)) {
+      composedWithin(where, spec.range, kind, input.tree);
+
       return { kind, tree: input.tree, math: input.math, reads: input.reads };
     }
   } else {

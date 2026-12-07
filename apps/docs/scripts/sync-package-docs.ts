@@ -10,7 +10,8 @@ const packages = [
   { name: "access", group: "libraries" },
   { name: "assets", group: "libraries" },
   { name: "audit", group: "libraries" },
-  { name: "effect-ui-stylex", group: "libraries" },
+  { name: "effect-ui", group: "libraries" },
+  { name: "strict-css", group: "libraries" },
   { name: "oxc", group: "tools" },
   { name: "strict", group: "tools" },
   { name: "tsconfig", group: "tools" },
@@ -111,17 +112,14 @@ await writeFile(
   JSON.stringify({ title: "Hands-on guides", pages: ["permissions", "storage"] }),
 );
 
-// The Effect UI section: guides from templates in `content/effect-ui`, and a reference of the
-// components generated from the gallery's catalog. Every TypeScript block is a file of
-// `@kutur-kit/effect-ui-stylex` that its typecheck compiles and its tests run, embedded where a
-// template says `<!-- demo: path -->`.
+// The Effect UI section: a reference of the components, generated from the gallery's catalog.
+// Each example is a file of `@kutur-kit/effect-ui` that its typecheck compiles and its tests
+// draw. The package's README, a page of its own, is the guide.
 const uiOutput = new URL("effect-ui/", generated);
-
-const componentOutput = new URL("components/", uiOutput);
 
 await rm(uiOutput, { recursive: true, force: true });
 
-await mkdir(componentOutput, { recursive: true });
+await mkdir(uiOutput, { recursive: true });
 
 const repository = "https://github.com/kutur-labs/kit/blob/main";
 
@@ -156,49 +154,13 @@ const example = async (path: string) => {
 
 const fenced = (code: string) => "```ts\n" + code + "```";
 
-// The install command the package's README shows.
-const install = /```sh\n[\s\S]*?```/.exec(
-  await readFile(new URL("packages/effect-ui-stylex/README.md", root), "utf8"),
-)?.[0];
-
-if (install === undefined) {
-  throw new Error("packages/effect-ui-stylex/README.md has no install command.");
-}
-
-const guides = ["index", "design-system", "theming", "styling", "accessibility"];
-
-for (const guide of guides) {
-  const template = await readFile(new URL(`effect-ui/${guide}.mdx`, content), "utf8");
-
-  const demos = await Promise.all(
-    Array.from(template.matchAll(/^<!-- demo: (\S+) -->$/gm), async ([marker, path = ""]) => {
-      const { about, code } = await example(path);
-
-      return [marker, `${about}\n\n${fenced(code)}`] as const;
-    }),
-  );
-
-  await writeFile(
-    new URL(`${guide}.mdx`, uiOutput),
-    demos.reduce(
-      (page, [marker, block]) => page.replace(marker, () => block),
-      template.replace("<!-- install -->", () => install),
-    ),
-  );
-}
-
-await writeFile(
-  new URL("meta.json", uiOutput),
-  JSON.stringify({ title: "Effect UI components", pages: [...guides, "components"] }),
-);
-
 const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
 
 // What a component's module draws: the functions it exports whose names start with a capital, in
 // source order, and effect/ui/kit's components it exports unchanged.
 const exportsOf = async (module: string) => {
   const source = await readFile(
-    new URL(`packages/effect-ui-stylex/src/components/${module}.ts`, root),
+    new URL(`packages/effect-ui/src/components/${module}.ts`, root),
     "utf8",
   );
 
@@ -218,10 +180,7 @@ const code = (names: ReadonlyArray<string>) => names.map((name) => `\`${name}\``
 for (const family of families) {
   const sections = await Promise.all(
     family.pages.map(async ({ page, title, summary }) => {
-      const { about, code: shown } = await example(
-        `packages/effect-ui-stylex/test/usage/${page}.ts`,
-      );
-
+      const { about, code: shown } = await example(`packages/effect-ui/test/usage/${page}.ts`);
       const { components, functions } = await exportsOf(page);
 
       // The example's comment opens with the component's name and a sentence on what it is, which
@@ -233,13 +192,13 @@ for (const family of families) {
         `## ${title}`,
         summary,
         [
-          `\`@kutur-kit/effect-ui-stylex/${page}\``,
+          `\`@kutur-kit/effect-ui/${page}\``,
           components.length > 0 ? ` exports effect/ui/kit's ${code(components)} and` : "",
-          ` draws ${code(functions)}.`,
+          ` draws ${code(functions)}. \`@kutur-kit/effect-ui/${page}.css\` holds its recipes.`,
         ].join(""),
         how,
         fenced(shown),
-        `[Gallery page](${gallery}/${page}.ts) · [Source](${repository}/packages/effect-ui-stylex/src/components/${page}.ts)`,
+        `[Gallery page](${gallery}/${page}.ts) · [Source](${repository}/packages/effect-ui/src/components/${page}.ts)`,
       ]
         .filter((part) => part !== "")
         .join("\n\n");
@@ -247,20 +206,22 @@ for (const family of families) {
   );
 
   await writeFile(
-    new URL(`${slug(family.name)}.mdx`, componentOutput),
+    new URL(`${slug(family.name)}.mdx`, uiOutput),
     `---\ntitle: ${JSON.stringify(family.name)}\ndescription: ${JSON.stringify(family.summary)}\n---\n\n${sections.join("\n\n")}\n`,
   );
 }
 
 await writeFile(
-  new URL("index.mdx", componentOutput),
+  new URL("index.mdx", uiOutput),
   [
     "---",
-    'title: "All components"',
-    'description: "The components of @kutur-kit/effect-ui-stylex by family, each with an example."',
+    'title: "Effect UI components"',
+    'description: "The components of @kutur-kit/effect-ui by family, each with an example."',
     "---",
     "",
-    "Each component has a module, `@kutur-kit/effect-ui-stylex/<name>`, which exports effect/ui/kit's component unchanged and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, and returns the builder, so you chain the children. Props, events and keyboard behaviour are effect/ui/kit's.",
+    "[`@kutur-kit/effect-ui`](/docs/packages/effect-ui) draws effect/ui/kit's components with [`@kutur-kit/strict-css`](/docs/packages/strict-css). Its page says how to install it, add the Vite preset and theme it.",
+    "",
+    "Each component has a module, `@kutur-kit/effect-ui/<name>`, which exports effect/ui/kit's component unchanged and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, and returns the element, so you chain the children. Props, events and keyboard behaviour are effect/ui/kit's. `@kutur-kit/effect-ui/<name>.css` holds the recipes, whose contracts an app's override is made for.",
     "",
     "Every example is a view function of an app: its state arrives as arguments, and the messages it sends are the app's. The package's tests compile each one and draw it.",
     "",
@@ -275,7 +236,7 @@ await writeFile(
       "| --- | --- |",
       ...family.pages.map(
         ({ title, summary }) =>
-          `| [${title}](/docs/effect-ui/components/${slug(family.name)}#${title.toLowerCase()}) | ${summary} |`,
+          `| [${title}](/docs/effect-ui/${slug(family.name)}#${title.toLowerCase()}) | ${summary} |`,
       ),
       "",
     ]),
@@ -283,9 +244,9 @@ await writeFile(
 );
 
 await writeFile(
-  new URL("meta.json", componentOutput),
+  new URL("meta.json", uiOutput),
   JSON.stringify({
-    title: "Components",
+    title: "Effect UI components",
     pages: ["index", ...families.map((family) => slug(family.name))],
   }),
 );

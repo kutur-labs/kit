@@ -1,21 +1,16 @@
 // The RadioGroup page: one of a few options, all in view, in a column or a row, with its disabled,
 // read-only and invalid states.
-import type { RadioGroupItem } from "@kutur-kit/effect-ui-stylex/radio-group";
+import type { RadioGroupItem } from "@kutur-kit/effect-ui/radio-group";
 
-import { choice } from "@kutur-kit/effect-ui-stylex/looks";
-import {
-  RadioGroup,
-  RadioGroupRadio,
-  RadioGroupRoot,
-} from "@kutur-kit/effect-ui-stylex/radio-group";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { RadioGroup, RadioGroupRadio, RadioGroupRoot } from "@kutur-kit/effect-ui/radio-group";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { captionOf, choiceRow, groupHeading } from "../choices.ts";
 import { pageHeader, section, stack } from "../kit.ts";
+import { choices } from "./forms.css.ts";
 
 const Group = Schema.Literals(["plan", "paper", "billing", "seats", "region"]);
 
@@ -50,20 +45,6 @@ const regions: ReadonlyArray<Option> = ["Europe", "Americas"].map((value) => ({
   value,
   label: value,
 }));
-
-const s = stylex.create({
-  column: { display: "grid", gap: space.gap, inlineSize: "100%", maxInlineSize: "22rem" },
-  // Groups side by side, each as tall as its own radios, and under each other on a narrow page.
-  groups: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "flex-start",
-    gap: space.x8,
-    inlineSize: "100%",
-    maxInlineSize: "40rem",
-  },
-  group: { display: "grid", gap: space.gap, flexGrow: 1, flexBasis: "12rem" },
-});
 
 const RadioGroupPageMessage = UiSchema.TaggedEnum({
   Picked: { group: Group, value: Schema.String },
@@ -110,9 +91,9 @@ export const RadioGroupPage = Html.component({
               : RadioGroupPageMessage.Picked({ group: name, value }),
         },
         view: (radioGroup) =>
-          h.div.attrs(stylex.attrs(s.group)).children(
+          Style.on(h, "div", choices.group).children(
             groupHeading(h, `${name}-heading`, heading),
-            RadioGroupRoot(h, radioGroup, { style: look.inline === true && choice.inline })
+            RadioGroupRoot(h, radioGroup, { inline: look.inline === true })
               .attr("aria-labelledby", `${name}-heading`)
               .children(
                 options.map((option) => {
@@ -135,7 +116,7 @@ export const RadioGroupPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/radio-group",
+        eyebrow: "@kutur-kit/effect-ui/radio-group",
         title: "RadioGroup",
         lead: "effect/ui/kit's RadioGroup, drawn: rings the size of the line, filled with the accent around a dot once picked, at the pitch of a list's items under a heading that starts where they do.",
       }),
@@ -149,7 +130,7 @@ export const RadioGroupPage = Html.component({
             "One radio is picked at a time, with a click on it or on its label, or with the arrow keys, which move and pick. The dot grows in and fades out.",
           code: "RadioGroupRoot(h, radioGroup).children(items.map((item) => RadioGroupRadio(h, radioGroup, item)))",
         },
-        h.div.attrs(stylex.attrs(s.column)).children(group("plan", "Plan", plans)),
+        Style.on(h, "div", choices.column).children(group("plan", "Plan", plans)),
       ),
 
       section(
@@ -158,12 +139,12 @@ export const RadioGroupPage = Html.component({
           id: "row",
           heading: "In a row",
           caption:
-            "choice.inline lays the radios side by side. Every arrow key still moves between them, and wraps around the ends.",
-          code: "RadioGroupRoot(h, radioGroup, { style: choice.inline })",
+            "`inline` lays the radios side by side. Every arrow key still moves between them, and wraps around the ends.",
+          code: "RadioGroupRoot(h, radioGroup, { inline: true })",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(group("paper", "Paper", papers, { inline: true })),
+        Style.on(h, "div", choices.column).children(
+          group("paper", "Paper", papers, { inline: true }),
+        ),
       ),
 
       section(
@@ -175,7 +156,7 @@ export const RadioGroupPage = Html.component({
             "A disabled radio is dimmed, and the arrow keys skip it. A read-only group keeps its look and takes focus, and no key or press changes it. An invalid one takes the danger color on its edges and its focus ring.",
           code: "RadioGroup(h, { props: { value, items, readOnly: true }, view })",
         },
-        h.div.attrs(stylex.attrs(s.groups)).children(
+        Style.on(h, "div", choices.groups).children(
           group("billing", "Billing", billing),
           group("seats", "Seats, set by your plan", seats, { readOnly: true }),
           group("region", "Region, required", regions, {

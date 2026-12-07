@@ -1,10 +1,10 @@
 // The Tabs page: the segmented look with its sliding indicator, the line look, a vertical list
 // beside its panels, and tabs with icons beside a button of the same size.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { Icon } from "@kutur-kit/effect-ui-stylex/icons";
-import { Input } from "@kutur-kit/effect-ui-stylex/input";
-import { corner, surface, text } from "@kutur-kit/effect-ui-stylex/looks";
+import { Button } from "@kutur-kit/effect-ui/button";
+import { Icon } from "@kutur-kit/effect-ui/icons";
+import { Input } from "@kutur-kit/effect-ui/input";
+import { text } from "@kutur-kit/effect-ui/looks";
 import {
   Tabs,
   TabsIndicator,
@@ -13,14 +13,14 @@ import {
   TabsRoot,
   TabsTab,
   type TabsVariant,
-} from "@kutur-kit/effect-ui-stylex/tabs";
-import { font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/tabs";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { Search, pageHeader, section, stack } from "../kit.ts";
+import { tabs as looks } from "./pages.css.ts";
 
 const List = Schema.Literals(["demo", "line", "vertical", "icons"]);
 
@@ -55,19 +55,6 @@ const views = [
   { value: "list", label: "List" },
 ];
 
-const s = stylex.create({
-  root: { inlineSize: "100%", maxInlineSize: "30rem" },
-  panel: {
-    display: "grid",
-    gap: space.x1,
-    paddingBlock: space.x4,
-    paddingInline: space.x5,
-  },
-  title: { margin: 0, fontSize: font.lg, fontWeight: font.semibold, lineHeight: font.lineLg },
-  bar: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
-  grow: { flexGrow: 1, flexBasis: "10rem" },
-});
-
 const Grid = <Msg>(h: Html.H<Msg>) =>
   Icon(h, "M3 3h4v4H3z", "M9 3h4v4H9z", "M3 9h4v4H3z", "M9 9h4v4H9z");
 
@@ -95,7 +82,7 @@ const tabsOf = (
     },
     onEmit: { Selected: ({ value }) => TabsPageMessage.Selected({ list, value }) },
     view: (tabs) =>
-      TabsRoot(h, tabs, { style: s.root }).children(
+      TabsRoot(h, tabs, { style: looks.root }).children(
         TabsList(h, tabs, { variant: options.variant })
           .attr("aria-label", "Project")
           .children(
@@ -105,13 +92,11 @@ const tabsOf = (
             TabsIndicator(h, tabs, { variant: options.variant }),
           ),
         sections.map((section) =>
-          TabsPanel(h, tabs, section.value, { style: corner.card })?.children(
-            h.div
-              .attrs(stylex.attrs(surface.card, s.panel))
-              .children(
-                h.h3.attrs(stylex.attrs(s.title)).children(section.title),
-                h.p.attrs(stylex.attrs(text.muted)).children(section.text),
-              ),
+          TabsPanel(h, tabs, section.value, { style: looks.card })?.children(
+            Style.on(h, "div", looks.panel).children(
+              Style.on(h, "h3", looks.title).children(section.title),
+              Style.on(h, "p", text.muted).children(section.text),
+            ),
           ),
         ),
       ),
@@ -145,7 +130,7 @@ export const TabsPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/tabs",
+        eyebrow: "@kutur-kit/effect-ui/tabs",
         title: "Tabs",
         lead: "The elements of effect/ui/kit's Tabs, drawn in two looks: a segmented well as tall as a button, and quiet labels over a hairline. The indicator slides from tab to tab once the browser has measured them; until then the active tab marks itself.",
       }),
@@ -199,9 +184,9 @@ export const TabsPage = Html.component({
           props: { value: model.icons, tabs: views.map(({ value }) => ({ value })) },
           onEmit: { Selected: ({ value }) => TabsPageMessage.Selected({ list: "icons", value }) },
           view: (tabs) =>
-            TabsRoot(h, tabs, { style: s.root }).children(
-              h.div.attrs(stylex.attrs(s.bar)).children(
-                h.div.attrs(stylex.attrs(s.grow)).children(
+            TabsRoot(h, tabs, { style: looks.root }).children(
+              Style.on(h, "div", looks.bar).children(
+                Style.on(h, "div", looks.grow).children(
                   Input(h, {
                     props: { value: model.query },
                     onUpdate: ({ value }) => TabsPageMessage.Typed({ query: value }),
@@ -221,18 +206,14 @@ export const TabsPage = Html.component({
                 Button(h, { variant: "solid" }).children("New project"),
               ),
               views.map((view) =>
-                TabsPanel(h, tabs, view.value, { style: corner.card })?.children(
-                  h.div
-                    .attrs(stylex.attrs(surface.card, s.panel))
-                    .children(
-                      h.p
-                        .attrs(stylex.attrs(text.muted))
-                        .children(
-                          model.query === ""
-                            ? `Every project, as a ${view.label.toLowerCase()}.`
-                            : `Projects that match “${model.query}”, as a ${view.label.toLowerCase()}.`,
-                        ),
+                TabsPanel(h, tabs, view.value, { style: looks.card })?.children(
+                  Style.on(h, "div", looks.panel).children(
+                    Style.on(h, "p", text.muted).children(
+                      model.query === ""
+                        ? `Every project, as a ${view.label.toLowerCase()}.`
+                        : `Projects that match “${model.query}”, as a ${view.label.toLowerCase()}.`,
                     ),
+                  ),
                 ),
               ),
             ),

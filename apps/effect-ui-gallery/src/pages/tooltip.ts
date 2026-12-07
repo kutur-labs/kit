@@ -1,20 +1,20 @@
 // The Tooltip page: labels for a toolbar of icon buttons, with and without an arrow, on each side.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { Icon, type Draws } from "@kutur-kit/effect-ui-stylex/icons";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
+import { Button } from "@kutur-kit/effect-ui/button";
+import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
 import {
   Tooltip,
   TooltipArrow,
   TooltipContent,
   TooltipProvider,
-} from "@kutur-kit/effect-ui-stylex/tooltip";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/tooltip";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
+import { tooltips } from "./overlays.css.ts";
 
 const Bold = <Msg>(h: Draws<Msg>) =>
   Icon(h, "M4.5 3h4.25a2.5 2.5 0 0 1 0 5H4.5Z", "M4.5 8h5a2.5 2.5 0 0 1 0 5h-5Z");
@@ -45,12 +45,6 @@ const sides = [
 ] as const;
 
 const Name = Schema.String;
-
-const s = stylex.create({
-  // The quieter part of a label.
-  keys: { opacity: 0.64, marginInlineStart: space.x2 },
-  toolbar: { display: "flex", gap: space.x1 },
-});
 
 const TooltipPageMessage = UiSchema.TaggedEnum({
   Opened: { name: Name },
@@ -83,8 +77,7 @@ export const TooltipPage = Html.component({
         key: group,
         props: {},
         view: () =>
-          h.div
-            .attrs(stylex.attrs(s.toolbar))
+          Style.on(h, "div", tooltips.toolbar)
             .attr("role", "toolbar")
             .attr("aria-label", "Text")
             .children(
@@ -104,7 +97,7 @@ export const TooltipPage = Html.component({
                       TooltipContent(h, tooltip).children(
                         arrow && TooltipArrow(h, tooltip),
                         label,
-                        h.span.attrs(stylex.attrs(s.keys)).children(keys),
+                        Style.on(h, "span", tooltips.keys).children(keys),
                       ),
                     ),
                 });
@@ -114,7 +107,7 @@ export const TooltipPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/tooltip",
+        eyebrow: "@kutur-kit/effect-ui/tooltip",
         title: "Tooltip",
         lead: "A short label beside what it names: a small control's box, inverted, so it reads as a label of the page and not as a surface to act on. It fades in as it shows and out faster.",
       }),

@@ -1,6 +1,5 @@
 // The gallery on Effect UI's test host: the whole tree runs, with a Router in memory, and its
-// view is data. Its routes, titles and links, and the theme its picker writes on <html>. What
-// needs a browser is in test/browser/pages.test.ts.
+// view is data. Its routes, titles and links, and the theme its picker writes on <html>.
 import type { HtmlHead } from "effect/ui/html";
 
 import { describe, expect, it } from "@effect/vitest";
@@ -11,7 +10,6 @@ import { Locator, TestHost } from "effect/ui/testing";
 
 import { App } from "../src/app.ts";
 import { AppRoute } from "../src/routes.ts";
-import { htmlClass, initial } from "../src/theme.ts";
 
 const at = (url: string) =>
   Layer.mergeAll(Router.memory({ routes: AppRoute, url }), TestHost.layer());
@@ -35,10 +33,8 @@ const choice = (group: string, name: string) =>
     HtmlLocator.role("button", { name }),
   );
 
-const tokens = (classes: string) => classes.split(" ").sort();
-
 const pages = [
-  { path: "/", title: "Overview", heading: "Effect UI's components, drawn with StyleX" },
+  { path: "/", title: "Overview", heading: "Effect UI's components, drawn with strict-css" },
   { path: "/button", title: "Button", heading: "Button" },
   { path: "/dialog", title: "Dialog", heading: "Dialog" },
   { path: "/field", title: "Field", heading: "Field" },
@@ -95,9 +91,7 @@ describe("the gallery", () => {
           yield* app.expect(heading(page.heading)).toExist();
           yield* app.expect(current).toHaveCount(1);
           yield* app.expect(current).toHaveText(page.title);
-          expect(app.root.head().title, page.path).toBe(
-            `${page.title} · @kutur-kit/effect-ui-stylex`,
-          );
+          expect(app.root.head().title, page.path).toBe(`${page.title} · @kutur-kit/effect-ui`);
         }
       }),
     );
@@ -110,7 +104,7 @@ describe("the gallery", () => {
           yield* navigate(url);
           yield* app.expect(heading("Not found")).toExist();
           yield* app.expect(current).toBeAbsent();
-          expect(app.root.head().title, url).toBe("Not found · @kutur-kit/effect-ui-stylex");
+          expect(app.root.head().title, url).toBe("Not found · @kutur-kit/effect-ui");
         }
       }),
     );
@@ -121,29 +115,40 @@ describe("the gallery", () => {
         const written = () => [...app.root.head<HtmlHead.HtmlHead>().html.class].sort();
 
         yield* app.expect(choice("Scheme", "System")).toHaveAttribute("aria-pressed", "true");
-        expect(written()).toEqual(tokens(htmlClass(initial)));
+
+        const initial = written();
+
+        expect(initial).not.toEqual([]);
 
         yield* app.click(choice("Scheme", "Dark"));
+
+        const dark = written();
+
+        // A choice is classes of its own: the scheme's replace the system's, and no other.
+        expect(dark).not.toEqual(initial);
+        expect(dark).toHaveLength(initial.length);
+
         yield* app.click(choice("Accent", "Violet"));
         yield* app.click(choice("Radius", "Full"));
         yield* app.click(choice("Density", "Roomy"));
 
-        const picked = {
-          scheme: "dark",
-          accent: "violet",
-          corner: "full",
-          density: "roomy",
-        } as const;
+        const picked = written();
 
         yield* app.expect(choice("Accent", "Violet")).toHaveAttribute("aria-pressed", "true");
         yield* app.expect(choice("Accent", "Blue")).toHaveAttribute("aria-pressed", "false");
-        expect(written()).toEqual(tokens(htmlClass(picked)));
-        // Each choice is a class of its own: the four differ from the defaults'.
-        expect(written()).not.toEqual(tokens(htmlClass(initial)));
+        // The defaults of the accent, the radius and the density are the package's own, and
+        // draw no class: each of the three picked adds its theme's.
+        expect(picked.length).toBeGreaterThan(dark.length);
+        expect(picked).toEqual(expect.arrayContaining(dark));
 
         yield* navigate("/select");
         yield* app.expect(heading("Select")).toExist();
-        expect(written()).toEqual(tokens(htmlClass(picked)));
+        expect(written()).toEqual(picked);
+
+        yield* app.click(choice("Accent", "Blue"));
+        yield* app.click(choice("Radius", "6"));
+        yield* app.click(choice("Density", "Compact"));
+        expect(written()).toEqual(dark);
       }),
     );
   });

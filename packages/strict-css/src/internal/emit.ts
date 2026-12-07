@@ -201,7 +201,10 @@ export const render = (store: Store, naming: Naming = hashed): string => {
 
       return fallback === undefined ? `var(${custom})` : `var(${custom},${text(fallback)})`;
     },
-    Fact: ({ name }) => `var(${held("a fact", customText, name)})`,
+    Fact: ({ name, otherwise }) =>
+      otherwise === undefined
+        ? `var(${held("a fact", customText, name)})`
+        : `var(${held("a fact", customText, name)},${otherwise})`,
     Dynamic: ({ name }) => `var(${held("a dynamic property", customText, naming.dynamic(name))})`,
     Frames: ({ id }) => held("keyframes", nameText, naming.keyframes(id)),
     Mark: ({ name }) => held("a mark", nameText, naming.mark(name)),

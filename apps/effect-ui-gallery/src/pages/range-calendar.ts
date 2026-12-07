@@ -3,16 +3,16 @@
 
 import type { DateTime } from "effect";
 
-import { text } from "@kutur-kit/effect-ui-stylex/looks";
-import { RangeCalendar, RangeCalendarContent } from "@kutur-kit/effect-ui-stylex/range-calendar";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { text } from "@kutur-kit/effect-ui/looks";
+import { RangeCalendar, RangeCalendarContent } from "@kutur-kit/effect-ui/range-calendar";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { day, long, nights, november, today } from "../dates.ts";
 import { pageHeader, section, stack } from "../kit.ts";
+import { dates } from "./dates.css.ts";
 
 const Which = Schema.Literals(["stay", "booked"]);
 
@@ -29,10 +29,6 @@ type Held = typeof Held.Type;
 const RangeCalendarPageMessage = UiSchema.TaggedEnum({
   Picked: { calendar: Which, start: Schema.DateTimeUtc, end: Schema.DateTimeUtc },
   Turned: { calendar: Which, month: Schema.DateTimeUtc },
-});
-
-const s = stylex.create({
-  column: { display: "grid", gap: space.x3, justifyItems: "center" },
 });
 
 // A stay in words: its nights and its two dates.
@@ -66,7 +62,7 @@ export const RangeCalendarPage = Html.component({
 
   view: (h, model) => {
     const calendar = (which: Which, props: Readonly<{ min?: DateTime.Utc; readOnly?: boolean }>) =>
-      h.div.attrs(stylex.attrs(s.column)).children(
+      Style.on(h, "div", dates.calendar).children(
         RangeCalendar(h, {
           key: which,
           props: {
@@ -84,12 +80,12 @@ export const RangeCalendarPage = Html.component({
           },
           view: (range) => RangeCalendarContent(h, range),
         }),
-        h.output.attrs(stylex.attrs(text.muted)).children(said(model[which].range)),
+        Style.on(h, "output", text.muted).children(said(model[which].range)),
       );
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/range-calendar",
+        eyebrow: "@kutur-kit/effect-ui/range-calendar",
         title: "RangeCalendar",
         lead: "effect/ui/kit's RangeCalendar, drawn as Calendar is, with a band from the range's first day to its last.",
       }),

@@ -1,24 +1,24 @@
 // The DateField page: a date typed into a field like every other, in a Field with its label and
 // caption, in another locale's order, and in its states.
 
-import { DateField, DateFieldInput } from "@kutur-kit/effect-ui-stylex/date-field";
+import { DateField, DateFieldInput } from "@kutur-kit/effect-ui/date-field";
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui-stylex/field";
-import { CalendarIcon } from "@kutur-kit/effect-ui-stylex/icons";
-import { text } from "@kutur-kit/effect-ui-stylex/looks";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/field";
+import { CalendarIcon } from "@kutur-kit/effect-ui/icons";
+import { text } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { DateTime, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { day, long } from "../dates.ts";
 import { pageHeader, section, stack } from "../kit.ts";
+import { dates } from "./dates.css.ts";
 
 const Which = Schema.Literals(["back", "arrival", "start"]);
 
@@ -26,20 +26,6 @@ type Which = typeof Which.Type;
 
 const DateFieldPageMessage = UiSchema.TaggedEnum({
   Committed: { field: Which, date: Schema.NullOr(Schema.DateTimeUtc) },
-});
-
-const s = stylex.create({
-  column: { display: "grid", gap: space.x4, inlineSize: "100%", maxInlineSize: "18rem" },
-  columns: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(3, minmax(0, 1fr))",
-      "@media (max-width: 48rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x4,
-    alignItems: "start",
-    inlineSize: "100%",
-  },
 });
 
 const Dates = Schema.Struct({
@@ -92,7 +78,7 @@ export const DateFieldPage = Html.component({
               FieldRoot(h, field).children(
                 FieldLabel(h, field).children(options.label),
                 DateFieldInput(h, dateField, {
-                  element: field.control(h.input),
+                  part: field.control,
                   invalid: field.invalid,
                   leading: CalendarIcon(h),
                 }),
@@ -106,7 +92,7 @@ export const DateFieldPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/date-field",
+        eyebrow: "@kutur-kit/effect-ui/date-field",
         title: "DateField",
         lead: "effect/ui/kit's DateField, drawn as Input is: a date typed into a field, read in the locale's order and committed on Enter or as focus leaves.",
       }),
@@ -118,16 +104,14 @@ export const DateFieldPage = Html.component({
           heading: "In a Field",
           caption:
             "The placeholder is the locale's pattern. A date that does not exist goes back to the one the field holds as focus leaves. ISO dates are read too.",
-          code: "DateField(h, { props: { value, locale }, onEmit, view: (dateField) => DateFieldInput(h, dateField, { element: field.control(h.input), leading: CalendarIcon(h) }) })",
+          code: "DateField(h, { props: { value, locale }, onEmit, view: (dateField) => DateFieldInput(h, dateField, { part: field.control, leading: CalendarIcon(h) }) })",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(
-            dated("back", { label: "Return", caption: "The day you fly home." }),
-            h.output
-              .attrs(stylex.attrs(text.muted))
-              .children(model.back === null ? "No return date." : `Back on ${long(model.back)}.`),
+        Style.on(h, "div", dates.column).children(
+          dated("back", { label: "Return", caption: "The day you fly home." }),
+          Style.on(h, "output", text.muted).children(
+            model.back === null ? "No return date." : `Back on ${long(model.back)}.`,
           ),
+        ),
       ),
 
       section(
@@ -139,7 +123,7 @@ export const DateFieldPage = Html.component({
             "Another locale reads and writes the month first. Invalid takes the danger edge and ring; read-only keeps the focus; disabled dims the field.",
           code: 'DateField(h, { props: { value, locale: "en-US", readOnly: true }, … })',
         },
-        h.div.attrs(stylex.attrs(s.columns)).children(
+        Style.on(h, "div", dates.columns).children(
           dated("arrival", {
             label: "Arrival",
             caption: "Month, day, year.",
@@ -151,7 +135,7 @@ export const DateFieldPage = Html.component({
             invalid: true,
             error: "Pick a day after the arrival.",
           }),
-          h.div.attrs(stylex.attrs(s.column)).children(
+          Style.on(h, "div", dates.column).children(
             Field(h, {
               key: "booked",
               view: (field) =>
@@ -165,7 +149,7 @@ export const DateFieldPage = Html.component({
                   view: (dateField) =>
                     FieldRoot(h, field).children(
                       FieldLabel(h, field).children("Booked on"),
-                      DateFieldInput(h, dateField, { element: field.control(h.input) }),
+                      DateFieldInput(h, dateField, { part: field.control }),
                     ),
                 }),
             }),
@@ -183,7 +167,7 @@ export const DateFieldPage = Html.component({
                   view: (dateField) =>
                     FieldRoot(h, field).children(
                       FieldLabel(h, field).children("Renews on"),
-                      DateFieldInput(h, dateField, { element: field.control(h.input) }),
+                      DateFieldInput(h, dateField, { part: field.control }),
                     ),
                 }),
             }),

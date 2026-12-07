@@ -1,10 +1,10 @@
 // The runtime's budget. `Style` is all of the package a compiled bundle holds, so its size is
-// what an app pays: 1,649 bytes and 936 gzipped. The limits are a few bytes above that, so
-// growth is a decision, and the gzipped one is below what StyleX 0.19.2's `props` and `attrs`
-// are when measured the same way (a Vite lib build, then Vite's minify): 1,752 bytes and 945
-// gzipped from the ES module an app's bundler resolves, and 1,885 and 1,002 from the CommonJS
-// file `require` resolves. Time per element is measured by scratchpad/parity/measure.mjs, not
-// asserted here: a timing is the machine's as much as the code's.
+// what an app pays: 1,685 bytes and 965 gzipped. The limits are a few bytes above that, so
+// growth is a decision. The last one was 34 bytes, 19 gzipped: the element `wrap` is given is
+// sealed before `wrap` runs, and where it is built after that its class alone is held, so a part
+// of effect/ui/kit that takes it as a second element can write to it (a scrollbar's thumb).
+// Time per element is measured by scratchpad/parity/measure.mjs, not asserted here: a timing is
+// the machine's as much as the code's.
 
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -43,7 +43,7 @@ it.effect("ships a runtime within its budget, with nothing of the authoring modu
     expect(code).not.toContain("@layer");
     // Nor the errors a style module throws: `StyleError` is the runtime's one.
     expect(code).not.toContain("InvalidValue");
-    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(1655);
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(940);
+    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(1690);
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(968);
   }),
 );

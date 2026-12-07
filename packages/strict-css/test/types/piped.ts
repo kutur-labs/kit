@@ -1,7 +1,7 @@
 // The piped forms of `Look.merge`, `Look.replace` and `Part.override`: each has the type of its
 // data-first form, exactly, alone and written as an argument of another constructor. What each
 // refuses is in test/messages/errs.ts, with its sentence.
-import { pipe } from "effect";
+import { flow, pipe } from "effect";
 
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
@@ -86,3 +86,31 @@ export const shownPiped = pipe(shown, Part.override(ringed));
 holds<Equal<typeof shownDirect, Part.Override<"opacity", "open">>>();
 
 holds<Equal<typeof shownPiped, Part.Override<"opacity", "open">>>();
+
+// --- Under `flow`: the function is made before its look is known --------------------------------
+
+// Each alone is the function its piped form is, and gives the type of the data-first form.
+export const mergedFlowed = flow(Look.merge(grid))(ink);
+
+export const replacedFlowed = flow(Look.replace(paper))(ink);
+
+export const cornerFlowed = flow(Part.override(ringed))(grid);
+
+holds<Equal<typeof mergedFlowed, typeof merged>>();
+
+holds<Equal<typeof replacedFlowed, typeof replaced>>();
+
+holds<Equal<typeof cornerFlowed, typeof corner>>();
+
+// After a function whose result is known, a piped combinator is held to that result.
+const inked = (looks: ReadonlyArray<typeof ink>) => looks[0] ?? ink;
+
+export const afterKnown = flow(inked, Look.merge(grid), Part.override(ringed));
+
+holds<Equal<ReturnType<typeof afterKnown>, Part.Override<"color" | "display", never>>>();
+
+// Two piped combinators in one `flow` are not composed: the second is held to the look the
+// first gives, which is not known before the function is called, and a check has no answer for
+// a look it cannot read. `pipe(look, …)` is the form for a chain.
+// @ts-expect-error -- the look the first combinator gives is not known where the second is held to it
+export const chained = flow(Look.merge(grid), Part.override(ringed));

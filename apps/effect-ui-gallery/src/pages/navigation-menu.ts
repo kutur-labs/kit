@@ -1,21 +1,20 @@
 // The NavigationMenu page: a row of links to this gallery's pages with the current one marked, the
 // same links as a sidebar's column, and a site's header where the links stand beside buttons.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { surface } from "@kutur-kit/effect-ui-stylex/looks";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   NavigationMenu,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
   NavigationMenuRoot,
-} from "@kutur-kit/effect-ui-stylex/navigation-menu";
-import { font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/navigation-menu";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
+import { navs } from "./overlays.css.ts";
 
 // Pages of this gallery whose components also move focus with the arrow keys. Each link opens like
 // any link, and the one to this page is the current one.
@@ -35,24 +34,6 @@ const site = [
   { path: "#blog", label: "Blog" },
 ];
 
-const s = stylex.create({
-  // A column of links needs a width of its own.
-  sidebar: { inlineSize: "13rem" },
-  header: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: space.x4,
-    inlineSize: "100%",
-    maxInlineSize: "40rem",
-    paddingBlock: space.x2,
-    paddingInline: `${space.x4} ${space.x2}`,
-  },
-  brand: { margin: 0, fontSize: font.md, fontWeight: font.semibold, lineHeight: font.lineMd },
-  grow: { flexGrow: 1 },
-  actions: { display: "flex", gap: space.x2 },
-});
-
 const links = <Msg>(
   h: Html.H<Msg>,
   { label, orientation }: Readonly<{ label: string; orientation: "horizontal" | "vertical" }>,
@@ -62,7 +43,7 @@ const links = <Msg>(
     props: { value: null, orientation },
     view: (navigation) =>
       NavigationMenuRoot(h, navigation, {
-        style: orientation === "vertical" ? s.sidebar : undefined,
+        style: orientation === "vertical" ? navs.sidebar : undefined,
       })
         .attr("aria-label", label)
         .children(
@@ -89,7 +70,7 @@ export const NavigationMenuPage = Html.component({
   view: (h) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/navigation-menu",
+        eyebrow: "@kutur-kit/effect-ui/navigation-menu",
         title: "NavigationMenu",
         lead: "The elements of effect/ui/kit's NavigationMenu, drawn: links as quiet buttons, the one to the page being shown filled and marked as current. The arrow keys move between them.",
       }),
@@ -127,13 +108,13 @@ export const NavigationMenuPage = Html.component({
             "The links are as tall as the buttons beside them, and their labels start where a button's do.",
           code: "h.header.children(brand, NavigationMenuRoot(h, navigation), actions)",
         },
-        h.header.attrs(stylex.attrs(surface.card, s.header)).children(
-          h.p.attrs(stylex.attrs(s.brand)).children("Northwind"),
+        Style.on(h, "header", navs.header).children(
+          Style.on(h, "p", navs.brand).children("Northwind"),
           NavigationMenu(h, {
             key: "site",
             props: { value: null },
             view: (navigation) =>
-              NavigationMenuRoot(h, navigation, { style: s.grow })
+              NavigationMenuRoot(h, navigation, { style: navs.grow })
                 .attr("aria-label", "Site")
                 .children(
                   NavigationMenuList(h, navigation).children(
@@ -147,12 +128,10 @@ export const NavigationMenuPage = Html.component({
                   ),
                 ),
           }),
-          h.div
-            .attrs(stylex.attrs(s.actions))
-            .children(
-              Button(h, { variant: "ghost" }).children("Log in"),
-              Button(h, { variant: "solid" }).children("Sign up"),
-            ),
+          Style.on(h, "div", navs.actions).children(
+            Button(h, { variant: "ghost" }).children("Log in"),
+            Button(h, { variant: "solid" }).children("Sign up"),
+          ),
         ),
       ),
     ),

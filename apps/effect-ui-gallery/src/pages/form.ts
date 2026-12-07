@@ -1,7 +1,7 @@
 // The Form page: a form that reports a submit and focuses its first invalid field, and one laid
 // out on a line.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Field,
   FieldDescription,
@@ -10,30 +10,16 @@ import {
   FieldLabel,
   FieldRoot,
   type FieldParts,
-} from "@kutur-kit/effect-ui-stylex/field";
-import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui-stylex/form";
-import { field as fieldLook } from "@kutur-kit/effect-ui-stylex/looks";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/field";
+import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui/form";
+import { field as fieldLook } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { At, Search, User, pageHeader, section, stack } from "../kit.ts";
-
-const s = stylex.create({
-  narrow: { display: "grid", gap: space.x3, inlineSize: "100%", maxInlineSize: "22rem" },
-  // One line: the field takes the room the button leaves, and the button stands on its line.
-  inline: {
-    gridTemplateColumns: "minmax(0, 1fr) auto",
-    alignItems: "end",
-    gap: space.x2,
-    inlineSize: "100%",
-    maxInlineSize: "28rem",
-  },
-  // The actions at the form's end, the main one last.
-  end: { justifyContent: "flex-end" },
-});
+import { forms } from "./forms.css.ts";
 
 const Name = Schema.Literals(["name", "email", "query"]);
 
@@ -99,7 +85,7 @@ export const FormPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/form",
+        eyebrow: "@kutur-kit/effect-ui/form",
         title: "Form",
         lead: "effect/ui/kit's Form, drawn: its fields one under the other and its actions in a row. It reports a submit with the values of its named controls, and then focuses the first invalid one.",
       }),
@@ -113,7 +99,7 @@ export const FormPage = Html.component({
             "Sign up with no name or no address: each field says what is wrong, and focus goes to the first. The button submits, and so does Enter in a field.",
           code: 'FormRoot(h, form).children(…fields, FormActions(h).children(Button(h, { props: { type: "submit" } })))',
         },
-        h.div.attrs(stylex.attrs(s.narrow)).children(
+        Style.on(h, "div", forms.narrow).children(
           Form(h, {
             key: "sign-up",
             onEmit: ({ fields }) => Message.SubmittedSignUp({ fields }),
@@ -144,10 +130,10 @@ export const FormPage = Html.component({
                       FieldError(h, field)?.children("Enter an email address."),
                     ),
                 }),
-                FormActions(h, { style: s.end }).children(
-                  h.output
-                    .attrs(stylex.attrs(fieldLook.caption))
-                    .children(model.signedUp === null ? "" : `Signed up ${model.signedUp}.`),
+                FormActions(h, { style: forms.end }).children(
+                  Style.on(h, "output", fieldLook.caption).children(
+                    model.signedUp === null ? "" : `Signed up ${model.signedUp}.`,
+                  ),
                   Button(h, { variant: "solid", props: { type: "submit" } }).children("Sign up"),
                 ),
               ),
@@ -161,15 +147,15 @@ export const FormPage = Html.component({
           id: "inline",
           heading: "On one line",
           caption:
-            "A style on the root lays a form out as the page needs: here a field and its button, which stands on the field's line at the field's height.",
-          code: "FormRoot(h, form, { style: s.inline })",
+            "An override of the root lays a form out as the page needs: here a field and its button, which stands on the field's line at the field's height.",
+          code: "FormRoot(h, form, { style: inline })",
         },
-        h.div.attrs(stylex.attrs(s.narrow)).children(
+        Style.on(h, "div", forms.narrow).children(
           Form(h, {
             key: "search",
             onEmit: ({ fields }) => Message.SubmittedSearch({ fields }),
             view: (form) =>
-              FormRoot(h, form, { style: s.inline })
+              FormRoot(h, form, { style: forms.inline })
                 .attr("role", "search")
                 .children(
                   Field(h, {
@@ -183,9 +169,9 @@ export const FormPage = Html.component({
                   Button(h, { props: { type: "submit" } }).children("Search"),
                 ),
           }),
-          h.output
-            .attrs(stylex.attrs(fieldLook.caption))
-            .children(model.searched ?? "Nothing searched yet."),
+          Style.on(h, "output", fieldLook.caption).children(
+            model.searched ?? "Nothing searched yet.",
+          ),
         ),
       ),
     );

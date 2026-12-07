@@ -6,6 +6,7 @@ import type * as UiMenu from "effect/ui/kit/Menu";
 import type * as UiPopover from "effect/ui/kit/Popover";
 
 import { pipe } from "effect/Function";
+import * as UiButton from "effect/ui/kit/Button";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
@@ -128,11 +129,11 @@ holds<Equal<typeof plain, Div>>();
 export const portalled = Style.on(h, "div", card, {
   part: menu.empty,
   wrap: (drawn) => {
-    // Marked as lent, and as the element to place: what `wrap` returns holds it, and is not it.
+    // Marked as the element to place: what `wrap` returns holds it, and is not it.
     holds<
       Equal<
         typeof drawn,
-        Style.SealedElement<never, Style.Lent, Html.Events, HTMLDivElement, "div", "~placed">
+        Style.SealedElement<never, Style.Placement, Html.Events, HTMLDivElement, "div", "~placed">
       >
     >();
 
@@ -370,3 +371,18 @@ export const ordinary = Look.make({
 
 // A ratio is one number.
 export const sixteenByNine = Look.make({ aspectRatio: Css.over(16, 9) });
+
+// What a part returns is held to the lent element by its requirements, and past them by its
+// states or its tag. A part that holds the lent element in another of the same tag returns the
+// type `Button` of effect/ui/kit returns for it: effect/ui gives a parent its child's
+// requirements, as it gives a component its element's. The types take both, and a build
+// refuses the first (`NotBare`, test/style.test.ts).
+export const held = Style.on(h, "button", card, {
+  part: (element) => h.button.attr("id", "outer").children(element),
+});
+
+export const decorated = Style.on(h, "button", card, {
+  part: (element) => UiButton.Button(h, { element }),
+});
+
+holds<Equal<typeof held, typeof decorated>>();

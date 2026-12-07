@@ -38,11 +38,20 @@ const clamped = Look.make({ display: "-webkit-box", lineClamp: 2, overflow: "hid
 
 const lettered = Look.make({
   color: palette.text,
-  textShadow: Css.textShadow({ y: "1px", blur: "2px", color: Css.rgb(0, 0, 0, 0.4) }),
+  // Layers, the first on top: each has its own color, a hex beside a composed one.
+  textShadow: Css.textShadow(
+    { y: "1px", color: "#000000" },
+    { y: "1px", blur: "2px", color: Css.rgb(0, 0, 0, 0.4) },
+  ),
+});
+
+/** A gradient: the side or the angle it runs to, then two stops or more. */
+const shaded = Look.make({
+  backgroundImage: Css.linearGradient("bottom", "transparent", Css.rgb(0, 0, 0, 0.6)),
 });
 
 /** `Look.merge(a, b)`, written as a pipe: the look piped is the one merged into. */
-export const caption = pipe(clamped, Look.merge(lettered));
+export const caption = pipe(clamped, Look.merge(lettered), Look.merge(shaded));
 
 /** A dialog's backdrop: what is behind it is blurred. */
 export const dialog = Look.make({

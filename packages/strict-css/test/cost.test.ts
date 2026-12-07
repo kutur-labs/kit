@@ -7,15 +7,15 @@
 //
 // Measured, with what the same fixture cost at the stage before and before the types were made
 // cheaper at all:
-// - looks.ts: 114,151 (122,242; 10,179,529), of which 28,000 are three piped calls
-// - recipe.ts: 166,317 (204,126; 2,858,958)
-// - test/app: 673,067 (701,486; 9,535,163)
+// - looks.ts: 112,574 (114,151; 10,179,529), of which 28,000 are three piped calls
+// - recipe.ts: 166,136 (166,317; 2,858,958)
+// - test/app: 677,812 (673,067; 9,535,163)
 //
 // Of test/app, 162,000 are effect/ui's own: the first call of one component by another infers
 // `Msg` through `Html.H<Msg>`, once a program.
 //
 // The package itself is held too: its sources and tests as `typecheck` compiles them
-// (2,368,443), and the bytes of the declarations a build emits (232,850), which a
+// (2,478,393), and the bytes of the declarations a build emits (238,587), which a
 // consumer's checker reads whole.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";

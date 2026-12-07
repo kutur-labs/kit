@@ -1,8 +1,8 @@
 // The Toast page: notices stacked in the corner, which spread under the pointer, with an action,
 // a close button, and an error that stays.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { text } from "@kutur-kit/effect-ui-stylex/looks";
+import { Button } from "@kutur-kit/effect-ui/button";
+import { text } from "@kutur-kit/effect-ui/looks";
 import {
   ToastAction,
   ToastClose,
@@ -13,8 +13,8 @@ import {
   ToastRoot,
   ToastTitle,
   ToastViewport,
-} from "@kutur-kit/effect-ui-stylex/toast";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/toast";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -104,7 +104,7 @@ export const ToastPage = Html.component({
       view: (toasts) =>
         stack(h).children(
           pageHeader(h, {
-            eyebrow: "@kutur-kit/effect-ui-stylex/toast",
+            eyebrow: "@kutur-kit/effect-ui/toast",
             title: "Toast",
             lead: "Brief notices in the corner at the end of the screen, the newest in front. At rest they lie stacked; under the pointer or the keyboard they spread into a column and their timers wait.",
           }),
@@ -119,9 +119,9 @@ export const ToastPage = Html.component({
               code: "ToastRoot(h, toasts, toast).children(ToastContent(h, toasts, toast).children(ToastTitle(…), ToastDescription(…), ToastClose(…)))",
             },
             ToastButtons(h, {}),
-            h.output
-              .attrs(stylex.attrs(text.muted))
-              .children(`Retried ${model.retries} · Undone ${model.undone}`),
+            Style.on(h, "output", text.muted).children(
+              `Retried ${model.retries} · Undone ${model.undone}`,
+            ),
           ),
 
           ToastViewport(h, toasts).children(

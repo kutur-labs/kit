@@ -5,7 +5,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiMenu from "effect/ui/kit/Menu";
 
-import { pipe } from "effect";
+import { flow, pipe } from "effect";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
@@ -45,6 +45,10 @@ declare const someStates: { readonly open?: true };
 declare const anyPx: `${number}px`;
 
 const card = Look.make({ display: "grid" });
+
+const visitedMark = Cond.mark("errsVisited");
+
+const insetLayer = { color: Css.rgb(0, 0, 0, 0.5), inset: true } as const;
 
 const drawn = Style.on(h, "div", card);
 
@@ -938,16 +942,23 @@ Look.make({ lineClamp: 0 });
 // expect: "lineClamp" takes a whole number
 Look.make({ lineClamp: 2.5 });
 
-// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property
+// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
 Look.make({ opacity: { rest: 1, [Cond.visited]: 0.5 } });
 
-// expect: "textDecorationLine": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property
+// expect: "textDecorationLine": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
 Look.make({
   textDecorationLine: { rest: "underline", [hover]: { rest: "none", [Cond.visited]: "none" } },
 });
 
+// A visited link that is marked, read from an element inside it or around it, is one too.
+// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
+Look.make({ opacity: { rest: 1, [Cond.within(visitedMark, Cond.visited)]: 0.5 } });
+
+// expect: "display": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
+Look.make({ display: { rest: "block", [Cond.has(visitedMark, Cond.visited)]: "none" } });
+
 // A custom property is none of them either.
-// expect: "base": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property
+// expect: "base": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
 Token.theme(tone, { base: { rest: "#000", [Cond.visited]: "#111" } });
 
 // --- A key the contract refuses, and the token groups it reads ---------------------------------
@@ -1053,6 +1064,71 @@ pipe(flag ? card : Look.make({ color: "#000" }), Part.override(free));
 // expect: this contract was widened to Part.Any: its facts are not known, so nothing can be held to it
 pipe(card, Part.override(anyPart));
 
+// A value that is no look has that one sentence: of its keys nothing is said.
+// expect: this is no look: Look.make({ … }) makes one, and Look.empty is the look that sets nothing
+// never: both looks set these keys
+pipe("a0", Look.merge(card));
+
+// expect: this is no look: Look.make({ … }) makes one, and Look.empty is the look that sets nothing
+// never: reduced to 'never'
+pipe("a0", Look.replace(card));
+
+// expect: this is no look: Look.make({ … }) makes one, and Look.empty is the look that sets nothing
+// never: is not assignable to type 'Like'
+pipe("a0", Part.override(free));
+
+// Under `flow` the function is made before its look is known: one piped combinator is held to
+// its look where the function is called.
+// expect: both looks set these keys: Look.replace says which one is drawn
+flow(Look.merge(Look.make({ display: "flex" })))(card);
+
+// expect: the look replaced does not set these keys: add them with Look.merge
+flow(Look.replace(Look.make({ color: "#000" })))(card);
+
+// expect: this contract refuses these keys
+flow(Part.override(ringed))(Look.make({ boxShadow: "none" }));
+
+// --- Sentences a first attempt at a dialog, a table and a gallery met in other words -------------
+
+// A recipe with no base: the base is named, also where it sets nothing.
+// expect: a recipe names its base, the look every combination has: Look.empty for a base that sets nothing
+// never: this is no look
+Recipe.make(free, { variants: { on: Recipe.flag(card) } });
+
+// A calculation written as text, in a constructor that takes values.
+// expect: Css.min does not take "calc(100vw + 2rem)": a calculation is not written as text. Css.plus, Css.minus, Css.times and Css.over make one
+Css.min("32rem", "calc(100vw + 2rem)");
+
+// The one error, and nothing of the facts of a part: the look reads none.
+// expect: Css.min does not take "calc(100vw + 2rem)": a calculation is not written as text. Css.plus, Css.minus, Css.times and Css.over make one
+// never: this part does not have these facts
+Recipe.make(free, {
+  base: Look.make({ maxInlineSize: Css.min("32rem", "calc(100vw + 2rem)") }),
+});
+
+// expect: Css.max does not take "2s": it takes values of one kind, and its first is of the kind length
+Css.max("1rem", "2s");
+
+// expect: Css.plus does not take "wide": it takes a length, a number, a time or an angle, each written with its unit
+Css.plus("wide", "1px");
+
+// expect: Css.minus does not take "1px": it takes values of one kind, and its first is of the kind number
+Css.minus(3, "1px");
+
+// expect: write borderBlockEndWidth, borderBlockEndStyle, borderBlockEndColor
+Look.make({ borderBlockEnd: "1px solid" });
+
+// expect: write lineClamp
+Look.make({ WebkitLineClamp: 2 });
+
+// A text's shadow has no spread: the field is refused, in a record written in place and in one
+// of a variable, and a layer's color is its own.
+// expect: "spread" is no part of a text's shadow: it has x, y, blur and color, and no spread or inset, which are a box's (Css.shadow)
+Css.textShadow({ spread: "1px", color: "#000000" });
+
+// expect: "inset" is no part of a text's shadow: it has x, y, blur and color, and no spread or inset, which are a box's (Css.shadow)
+Css.textShadow({ y: "1px", color: "#000000" }, insetLayer);
+
 // --- The element a part and a wrap return ------------------------------------------------------
 
 // expect: a part returns the element it is given, or undefined where it draws none
@@ -1071,6 +1147,16 @@ Style.on(h, "div", card, { part: (element) => (flag ? element : h.div) });
 // A function typed to take any element returns the type of none that was lent.
 // expect: a part returns the element it is given, or undefined where it draws none
 Style.on(h, "div", card, { part: (element: typeof h.div) => element.attr("id", "a") });
+
+// An element that holds the lent one requires what that one does, and is not it.
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: (element) => h.section.children(element) });
+
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: (element) => drawn.children(element) });
+
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: (element) => h.section.children(h.div.children(element)) });
 
 // expect: wrap returns an element that holds the one it is given: h.section.children(drawn)
 Style.on(h, "div", card, { wrap: () => h.section });

@@ -13,15 +13,15 @@ import {
   AutocompleteList,
   AutocompleteStatus,
   AutocompleteTrigger,
-} from "@kutur-kit/effect-ui-stylex/autocomplete";
-import { field as fieldLook, frame } from "@kutur-kit/effect-ui-stylex/looks";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/autocomplete";
+import { field as fieldLook, frame } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { Search, pageHeader, section, stack } from "../kit.ts";
+import { combos } from "./forms.css.ts";
 
 // Tags other posts carry. A tag that is not listed is as good as one that is. "release" is kept
 // for the maintainers, so that suggestion is disabled.
@@ -38,10 +38,6 @@ const tags = [
 const Name = Schema.Literals(["tag", "label", "archived"]);
 
 type Name = typeof Name.Type;
-
-const s = stylex.create({
-  field: { display: "grid", gap: space.gap, inlineSize: "100%", maxInlineSize: "20rem" },
-});
 
 const Typed = Schema.Struct({ open: Schema.Boolean, text: Schema.String });
 
@@ -85,18 +81,16 @@ const autocomplete = (h: Html.H<typeof Message.Type>, options: Options) => {
       Settled: () => undefined,
     },
     view: (parts) =>
-      h.div.attrs(stylex.attrs(s.field)).children(
+      Style.on(h, "div", combos.field).children(
         AutocompleteLabel(h, parts).children(options.label),
         AutocompleteInputGroup(h, parts).children(
-          options.icon === true && h.span.attrs(stylex.attrs(frame.icon)).children(Search(h)),
-          AutocompleteInput(h, parts, {
-            element: h.input.attr("placeholder", "Type a tag"),
-          }),
+          options.icon === true && Style.on(h, "span", frame.icon).children(Search(h)),
+          AutocompleteInput(h, parts).attr("placeholder", "Type a tag"),
           AutocompleteClear(h, parts, { label: `Clear the ${options.label.toLowerCase()}` }),
           options.trigger === true && AutocompleteTrigger(h, parts, { label: "Show the tags" }),
         ),
         options.caption !== undefined &&
-          h.p.attrs(stylex.attrs(fieldLook.caption)).children(options.caption),
+          Style.on(h, "p", fieldLook.caption).children(options.caption),
         AutocompleteContent(h, parts).children(
           AutocompleteEmpty(h, parts).children("No tag matches. Yours will be new."),
           AutocompleteList(h, parts).children(
@@ -131,7 +125,7 @@ export const AutocompletePage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/autocomplete",
+        eyebrow: "@kutur-kit/effect-ui/autocomplete",
         title: "Autocomplete",
         lead: "The elements of effect/ui/kit's Autocomplete, drawn as Combobox's are: the text stays free, and the list only suggests ways to finish it. An icon of yours sits in the start cap, and the text starts a gap behind it.",
       }),
@@ -143,7 +137,7 @@ export const AutocompletePage = Html.component({
           heading: "Suggestions",
           caption:
             "Type to see the tags that match, and a count under them. A press alone opens nothing: the list waits for text. Enter fills in the highlighted tag; any other text is kept as it is.",
-          code: "AutocompleteInputGroup(h, autocomplete).children(h.span.attrs(stylex.attrs(frame.icon)).children(Search(h)), AutocompleteInput(h, autocomplete), AutocompleteClear(h, autocomplete))",
+          code: 'AutocompleteInputGroup(h, autocomplete).children(Style.on(h, "span", frame.icon).children(Search(h)), AutocompleteInput(h, autocomplete), AutocompleteClear(h, autocomplete))',
         },
         autocomplete(h, {
           name: "tag",

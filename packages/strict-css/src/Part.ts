@@ -17,7 +17,7 @@
  * @since 0.1.0
  */
 
-import type { Kind, Value } from "./Css.ts";
+import type { In, Kind, Value } from "./Css.ts";
 import type { Key, PropName, PseudoName, Sets } from "./internal/table.ts";
 import type { Name, StateName, StateValue, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
@@ -40,7 +40,7 @@ import {
   type Stated,
 } from "./internal/part.ts";
 import { kebab, longhand } from "./internal/table.ts";
-import { compose, Ref } from "./internal/value.ts";
+import { compose, keywordsOf, read, Ref } from "./internal/value.ts";
 
 declare const TypeId: unique symbol;
 
@@ -179,6 +179,20 @@ type CheckedStates<St> = [keyof St] extends [never]
 // Each value of a state, held to what an attribute's value is spelt with.
 type Valued<L> = { readonly [I in keyof L]: L[I] & StateValue<L[I] & string> };
 
+/**
+ * A custom property a part writes in some states only: its kind, and the value read where the
+ * part writes none, as `var(--anchor-width, 0px)` has one. What it is otherwise is one text of
+ * the kind: a length for a length, a keyword of a position for a position.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Sometimes = {
+  readonly [K in Kind]: readonly [kind: K, otherwise: Exclude<In[K], Value<K, string>>];
+}[Kind];
+
+type KindIn<V> = V extends readonly [infer K extends Kind, unknown] ? K : V & Kind;
+
 type StatesIn<St> = {
   readonly [N in keyof St & string]: St[N] extends ReadonlyArray<infer Member extends string>
     ? `${N}=${Member}`
@@ -223,7 +237,7 @@ export const isFacts = (u: unknown): u is Facts<string, PropName, unknown, unkno
 export const facts = <
   const St extends States = {},
   const Ws extends ReadonlyArray<PropName> = readonly [],
-  const Vr extends Readonly<Record<string, Kind>> = {},
+  const Vr extends Readonly<Record<string, Kind | Sometimes>> = {},
 >(of: {
   readonly states?: (St & CheckedStates<St>) | undefined;
   readonly writes?: (Ws & Listed_<Ws, "writes">) | undefined;
@@ -238,7 +252,7 @@ export const facts = <
 }): Facts<
   StatesIn<St> | `--${keyof Vr & string}`,
   Ws[number],
-  { readonly [N in keyof Vr & string]: Value<Vr[N], `--${N}`> },
+  { readonly [N in keyof Vr & string]: Value<KindIn<Vr[N]>, `--${N}`> },
   StateConds<St>
 > => {
   const names: Array<string> = [];
@@ -287,7 +301,7 @@ export const facts = <
   }
 
   const vars = Object.fromEntries(
-    Object.entries<Kind>(of.vars ?? {}).map(([name, kind]) => {
+    Object.entries<Kind | Sometimes>(of.vars ?? {}).map(([name, written]) => {
       if (!/^[a-z][\dA-Za-z]*$/.test(name)) {
         refuse(name, "A variable is named in camel case: anchorWidth is --anchor-width.");
       }
@@ -296,7 +310,26 @@ export const facts = <
 
       names.push(custom);
 
-      return [name, compose(kind, [Ref.Fact({ name: custom })], { reads: [custom] })];
+      if (Predicate.isString(written)) {
+        return [name, compose(written, [Ref.Fact({ name: custom })], { reads: [custom] })];
+      }
+
+      // What is read where the part writes no value: one text of the variable's kind.
+      const [kind, otherwise] = written;
+
+      const { tree } = read("Part.facts", { kinds: [kind], words: keywordsOf(kind) }, otherwise);
+
+      // One text: what reads a token or another fact has no meaning where the part writes none.
+      const text = tree.flatMap((piece) => (Predicate.isString(piece) ? [piece] : []));
+
+      if (text.length !== tree.length) {
+        refuse(String(otherwise), "What a variable is otherwise is one text of its kind.");
+      }
+
+      return [
+        name,
+        compose(kind, [Ref.Fact({ name: custom, otherwise: text.join("") })], { reads: [custom] }),
+      ];
     }),
   );
 
@@ -474,8 +507,14 @@ type AllowedOf<P> = P extends Part<infer _S, infer _W, infer R> ? Allowed<R> : n
  * @category models
  */
 export interface OverrideFor<P> {
-  <L extends Look.Like>(
-    look: L & Held<Look.FieldsOf<L>, FactsOf<P>, AllowedOf<P>>,
+  <L>(
+    // A look first: of a value that is none, nothing is said of its keys.
+    look: L &
+      NoInfer<
+        Look.Alone<L> extends Wrong<infer Said>
+          ? Wrong<Said>
+          : Held<Look.FieldsOf<L>, FactsOf<P>, AllowedOf<P>>
+      >,
   ): Override<Look.Keys<Look.FieldsOf<L>>, Look.Facts<Look.FieldsOf<L>>>;
 }
 

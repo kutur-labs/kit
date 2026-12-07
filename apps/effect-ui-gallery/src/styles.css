@@ -1,7 +1,8 @@
 /* Self-hosted, so the gallery looks the same on every system and loads nothing from a third
-   party. src/theme.ts names the two typefaces. */
+   party. src/theme.css.ts names the two typefaces. */
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
-/* The two rules StyleX cannot express. StyleX appends its own rules to this file. */
-@import "@kutur-kit/effect-ui-stylex/reset.css";
+/* The two rules a look cannot express. The looks' own rules are a stylesheet of their own,
+   which src/document.ts links. */
+@import "@kutur-kit/effect-ui/reset.css";

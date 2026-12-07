@@ -30,7 +30,7 @@ const media = {
 const isMedia = (literal: string): literal is keyof typeof media => Object.hasOwn(media, literal);
 
 const pseudo =
-  /^:(?:hover|active|focus|focus-visible|focus-within|visited|invalid|nth-child\((?:odd|even)\)|disabled|checked|placeholder-shown|first-child|last-child|empty|dir\(rtl\))$/;
+  /^:(?:hover|active|focus|focus-visible|focus-within|has\(:focus-visible\)|visited|invalid|nth-child\((?:odd|even)\)|disabled|checked|placeholder-shown|first-child|last-child|empty|dir\(rtl\))$/;
 
 const number = String.raw`(?:0|[1-9]\d*)(?:\.\d*[1-9])?`;
 
@@ -108,6 +108,11 @@ const marked = (literal: string, name: string, when: string): Tree => {
   if (when === "") return [mark];
 
   const positive = when.startsWith("!") ? when.slice(1) : when;
+
+  if (positive.startsWith(":has(")) {
+    return refuse(literal, "A mark is not read by it: a browser reads no :has() inside another.");
+  }
+
   const own = pseudo.test(positive) || attribute.test(positive) ? ownOf(positive) : undefined;
 
   if (own === undefined) {
@@ -254,6 +259,7 @@ const sizeOf = (
 const implied = new Map([
   [":focus-visible", [":focus", ":focus-within"]],
   [":focus", [":focus-within"]],
+  [":has(:focus-visible)", [":focus-within"]],
 ]);
 
 const above = (literal: string): ReadonlyArray<string> => implied.get(literal) ?? [];

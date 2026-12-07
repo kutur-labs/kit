@@ -1,0 +1,204 @@
+// A style module: everything a toast's elements can be drawn with, a recipe each. Raised
+// notices in the corner at the end of the page's last line, the newest in front. At rest they
+// lie stacked behind it, each a step smaller; spread, they stand in a column.
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Token from "@kutur-kit/strict-css/Token";
+
+import { focused, reduced } from "../design/conds.css.ts";
+import * as Facts from "../design/facts.css.ts";
+import { edge, focus, popup, ringed, surface, themes } from "../design/looks.css.ts";
+import { font, layers, palette, shadow, space, time, type } from "../design/tokens.css.ts";
+
+const parts = {
+  // The region's shadow holds its focus ring.
+  viewport: Part.make(Facts.toast.viewport, { deny: ["boxShadow"], tokens: [...themes, layers] }),
+  // A toast lies where the stack puts it, and its shadow holds its focus ring.
+  root: Part.make(Facts.toast.root, {
+    deny: ["boxShadow", "translate", "scale", "position"],
+    tokens: [...themes, layers],
+  }),
+  content: Part.make(Facts.toast.content, { tokens: themes }),
+  text: Part.make(Part.noFacts, { tokens: themes }),
+};
+
+const stacked = Facts.toast.root.vars;
+
+// The room between two spread toasts, and how far each toast behind the front one peeks out
+// above it while they are stacked.
+const gap = space.x2;
+
+const peek = "0.625rem";
+
+// How far up a toast lies: stacked, a step for each toast in front of it, and spread, the
+// height of those toasts and a gap for each.
+const lifted = Css.times(Css.times(peek, stacked.toastIndex), -1);
+
+const spread = Css.times(Css.plus(stacked.toastOffsetY, Css.times(gap, stacked.toastIndex)), -1);
+
+// A transition's time for the opacity alone, where the user asked for less motion.
+const fading = <T extends Css.In["time"]>(duration: T) =>
+  ({ rest: duration, [reduced]: Css.durations(duration, "0s", "0s", "0s") }) as const;
+
+/**
+ * The region the toasts lie in. The browser centres a popover over the page: this puts the
+ * stack in the corner at the end of the last line. The toasts lie on its bottom edge and give
+ * it no height, so it takes the front toast's: F6 focuses the stack itself, and its ring then
+ * surrounds that toast.
+ */
+export const viewport = Recipe.make(parts.viewport, {
+  base: Look.mergeAll(
+    focus.ring,
+    surface.topLayer,
+    Look.make({
+      insetBlockStart: "auto",
+      insetBlockEnd: space.x4,
+      insetInlineStart: "auto",
+      insetInlineEnd: space.x4,
+      inlineSize: Css.min("22rem", Css.minus("100vw", "2rem")),
+      blockSize: Facts.toast.viewport.vars.toastFrontmostHeight,
+      marginBlock: 0,
+      marginInline: 0,
+      fontFamily: type.sans,
+      fontSize: font.md,
+      lineHeight: font.lineMd,
+    }),
+  ),
+});
+
+/**
+ * One toast: a raised surface, as a popup's, whose shadow is the edge under its focus ring.
+ * Every toast lies on the viewport's bottom edge, the front one over the others. Stacked, each
+ * behind it is moved up by a step, shrunk by one and as tall as the front one; spread, each is
+ * moved up by the toasts in front of it and keeps its own height. A box over the gap above it
+ * keeps the pointer on the stack between two spread toasts.
+ */
+export const root = Recipe.make(parts.root, {
+  base: Look.mergeAll(
+    Look.replace(
+      surface.raised,
+      Look.merge(edge.focusable, Look.make({ boxShadow: Css.shadows(layers.ring, layers.edge) })),
+    ),
+    Token.theme(layers, {
+      edge: shadow.popup,
+      ring: { rest: shadow.none, [focused]: shadow.ring },
+    }),
+    Look.make({
+      position: "absolute",
+      insetBlockStart: "auto",
+      insetBlockEnd: 0,
+      insetInline: 0,
+      zIndex: Css.minus(1000, stacked.toastIndex),
+      display: "grid",
+      blockSize: stacked.toastFrontmostHeight,
+      paddingBlock: space.x3,
+      paddingInline: space.x4,
+      overflow: "clip",
+      // A focus ring inside a toast is not cut at its edge.
+      overflowClipMargin: space.x1,
+      transformOrigin: Css.xy("50%", "100%"),
+      translate: Css.xy(0, lifted),
+      scale: Css.minus(1, Css.times(stacked.toastIndex, 0.05)),
+      transitionDuration: fading(time.slow),
+      transitionProperty: Css.props("opacity", "translate", "scale", "height"),
+      transitionTimingFunction: time.out,
+      "::after": {
+        content: Css.str(""),
+        position: "absolute",
+        insetInline: 0,
+        insetBlockEnd: "100%",
+        blockSize: gap,
+      },
+    }),
+  ),
+  variants: {
+    /** Spread, a toast takes its own height, so text a user spaces wider is never cut off. */
+    expanded: Recipe.flag(
+      Look.make({ blockSize: "auto", translate: Css.xy(0, spread), scale: "none" }),
+    ),
+    /** A toast's first frame and its exit: faded, and faster out. */
+    away: Recipe.flag(Look.make({ opacity: 0, transitionDuration: fading(time.instant) })),
+    /** A toast past the provider's limit, which effect/ui/kit makes inert. */
+    limited: Recipe.flag(Look.make({ pointerEvents: "none" })),
+  },
+  compound: {
+    // It comes from below its place, and leaves that way. Under reduced motion it fades where
+    // it lies.
+    below: {
+      when: { away: true, expanded: false },
+      look: Look.make({
+        translate: {
+          rest: Css.xy(0, Css.plus("100%", lifted)),
+          [reduced]: Css.xy(0, lifted),
+        },
+      }),
+    },
+    belowSpread: {
+      when: { away: true, expanded: true },
+      look: Look.make({
+        translate: {
+          rest: Css.xy(0, Css.plus("100%", spread)),
+          [reduced]: Css.xy(0, spread),
+        },
+      }),
+    },
+    unseen: { when: { limited: true, away: false }, look: Look.make({ opacity: 0 }) },
+  },
+});
+
+/**
+ * What a toast holds: the title over the description, the buttons at the end, centred on both.
+ * The content of a toast behind the front one hides while the stack lies stacked.
+ */
+export const content = Recipe.make(parts.content, {
+  base: Look.make({
+    display: "grid",
+    gridTemplateColumns: Css.tracks([Css.minmax(0, "1fr"), "auto", "auto"]),
+    alignItems: "center",
+    columnGap: space.x2,
+    rowGap: space.x1,
+    opacity: { [Facts.toast.content.states.behind]: 0 },
+    transitionDuration: time.fast,
+    transitionProperty: Css.props("opacity"),
+  }),
+  variants: {
+    /** The stack is spread: every toast shows its content. */
+    expanded: Recipe.flag(Look.make({ opacity: 1 })),
+  },
+});
+
+/** The toast's title: the size of its text, set off by weight. */
+export const title = Recipe.make(parts.text, {
+  base: Look.merge(popup.title, Look.make({ gridColumnStart: 1 })),
+  variants: {
+    /** An error's title takes the danger color. */
+    error: Recipe.flag(Look.make({ color: palette.danger })),
+  },
+});
+
+/** The toast's description, under its title: quiet by weight and color. */
+export const description = Recipe.make(parts.text, {
+  base: Look.merge(popup.description, Look.make({ gridColumnStart: 1 })),
+});
+
+// The buttons stand on the title's line, and span the description's too where there is one, so
+// they centre on the text either way.
+const tall = Look.make({ gridRowEnd: Css.span(2) });
+
+const second = Look.make({ gridColumnStart: 2, gridRowStart: 1 });
+
+const third = Look.make({ gridColumnStart: 3, gridRowStart: 1 });
+
+/** The place of a toast's own action, an override of a `Button`: beside the text. */
+export const action = {
+  line: Part.override(ringed, second),
+  tall: Part.override(ringed, Look.merge(second, tall)),
+};
+
+/** The place of a toast's close button, an override of a `Button`: at the toast's end. */
+export const close = {
+  line: Part.override(ringed, third),
+  tall: Part.override(ringed, Look.merge(third, tall)),
+};

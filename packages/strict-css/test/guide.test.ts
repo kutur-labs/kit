@@ -155,9 +155,10 @@ it("makes the values of the gallery's looks with their constructors, and its pip
   expect(css).toContain("grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))");
   expect(css).toContain("filter:brightness(1.1) saturate(1.2)");
   expect(css).toContain("grid-column-end:span 2");
-  // The caption is the two looks merged: the clamp of one and the shadow of the other.
+  // The caption is three looks merged: the clamp of one, the shadows of another, a gradient.
   expect(css).toContain("-webkit-line-clamp:2");
-  expect(css).toContain("text-shadow:0 1px 2px rgb(0 0 0/.4)");
+  expect(css).toContain("text-shadow:0 1px 0 #000,0 1px 2px rgb(0 0 0/.4)");
+  expect(css).toContain("background-image:linear-gradient(to bottom,transparent,rgb(0 0 0/.6))");
   expect(css).toContain("backdrop-filter:blur(8px)");
   // The piped override is one a view passes as `override`.
   expect(Part.isOverride(raised)).toBe(true);

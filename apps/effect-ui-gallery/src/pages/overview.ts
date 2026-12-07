@@ -2,9 +2,7 @@
 // laid out as an app's settings page would be: every variant, tone and size of Button, a form
 // with Selects, a Dialog and a region with themes of its own.
 
-import type { Size, Tone, Variant } from "@kutur-kit/effect-ui-stylex/looks";
-
-import { Button, buttonStyles } from "@kutur-kit/effect-ui-stylex/button";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Dialog,
   DialogContent,
@@ -12,16 +10,15 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@kutur-kit/effect-ui-stylex/dialog";
+} from "@kutur-kit/effect-ui/dialog";
 import {
   Field,
   FieldDescription,
   FieldInput,
   FieldLabel,
   FieldRoot,
-} from "@kutur-kit/effect-ui-stylex/field";
-import { Input, InputClear } from "@kutur-kit/effect-ui-stylex/input";
-import { corner, field, focus, surface } from "@kutur-kit/effect-ui-stylex/looks";
+} from "@kutur-kit/effect-ui/field";
+import { Input, InputClear } from "@kutur-kit/effect-ui/input";
 import {
   Select,
   SelectContent,
@@ -30,16 +27,8 @@ import {
   SelectItem,
   SelectLabel,
   SelectTrigger,
-} from "@kutur-kit/effect-ui-stylex/select";
-import {
-  color,
-  font,
-  layers,
-  radius,
-  shadow,
-  space,
-} from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/select";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -57,15 +46,18 @@ import {
   type ItemGroup,
 } from "../kit.ts";
 import { AppRoute } from "../routes.ts";
-import { region } from "../theme.ts";
+import { looks as look } from "./overview.css.ts";
+import { selects } from "./pages.css.ts";
 
-const variants = ["solid", "outline", "soft", "ghost"] as const satisfies ReadonlyArray<Variant>;
+import { button } from "@kutur-kit/effect-ui/button.css";
 
-const tones = ["neutral", "accent", "danger"] as const satisfies ReadonlyArray<Tone>;
+const variants = ["solid", "outline", "soft", "ghost"] as const;
 
-const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
+const tones = ["neutral", "accent", "danger"] as const;
 
-const sizeNames = { sm: "Small", md: "Medium", lg: "Large" } satisfies Record<Size, string>;
+const sizes = ["sm", "md", "lg"] as const;
+
+const sizeNames = { sm: "Small", md: "Medium", lg: "Large" } as const;
 
 const titled = (name: string) => `${name.slice(0, 1).toUpperCase()}${name.slice(1)}`;
 
@@ -118,185 +110,6 @@ const members = [
   { name: "Margaret Hamilton", role: "Viewer" },
 ] as const;
 
-const s = stylex.create({
-  hero: { display: "grid", gap: space.x5 },
-  // The index: each family under its name and one sentence, its components side by side.
-  index: { display: "grid", gap: space.x10 },
-  family: { display: "grid", gap: space.x4 },
-  familyHeader: { display: "grid", gap: space.x1 },
-  entries: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 14rem), 1fr))",
-    gap: space.x3,
-    margin: 0,
-    paddingBlock: 0,
-    paddingInline: 0,
-    listStyleType: "none",
-  },
-  // A component's link, after `focus.ring`: a card as tall as its row, with a card's edge, which
-  // the pointer tints. Forced colors drop the edge, so there an outline inside the box is it.
-  entry: {
-    [layers.edge]: shadow.card,
-    boxSizing: "border-box",
-    display: "grid",
-    gap: space.x1,
-    alignContent: "start",
-    blockSize: "100%",
-    paddingBlock: space.x4,
-    paddingInline: space.x4,
-    outlineColor: {
-      default: "transparent",
-      "@media (forced-colors: active)": { default: "LinkText", ":focus-visible": "Highlight" },
-    },
-    outlineOffset: {
-      default: 2,
-      "@media (forced-colors: active)": { default: -1, ":focus-visible": 2 },
-    },
-    outlineStyle: {
-      default: "none",
-      ":focus-visible": "solid",
-      "@media (forced-colors: active)": "solid",
-    },
-    outlineWidth: {
-      default: 2,
-      "@media (forced-colors: active)": { default: 1, ":focus-visible": 2 },
-    },
-    backgroundColor: {
-      default: color.raised,
-      ":hover": { default: null, "@media (hover: hover)": color.bgHover },
-    },
-    color: color.fg,
-    textDecorationLine: "none",
-    transitionDuration: {
-      default: "0s",
-      ":hover": { default: null, "@media (hover: hover)": "100ms" },
-    },
-    transitionProperty: "background-color",
-  },
-  entryTitle: { fontSize: font.md, fontWeight: font.medium, lineHeight: font.lineMd },
-  // Quiet by its weight and its color, at the size of the name over it.
-  entrySummary: {
-    color: color.fgMuted,
-    fontSize: font.md,
-    fontWeight: font.quiet,
-    lineHeight: font.lineMd,
-    textWrap: "pretty",
-  },
-  blocks: { display: "grid", gap: space.x6 },
-  // A card: the library's raised surface in the page's flow.
-  card: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)" },
-  cardHeader: {
-    display: "grid",
-    gap: space.x1,
-    paddingBlock: `${space.x5} 0`,
-    paddingInline: { default: space.x6, "@media (max-width: 40rem)": space.x4 },
-  },
-  cardTitle: {
-    margin: 0,
-    fontSize: font.lg,
-    fontWeight: font.semibold,
-    letterSpacing: font.tight,
-    lineHeight: font.lineLg,
-  },
-  cardText: {
-    margin: 0,
-    color: color.fgMuted,
-    fontSize: font.md,
-    fontWeight: font.quiet,
-    lineHeight: font.lineMd,
-    textWrap: "pretty",
-  },
-  cardBody: {
-    display: "grid",
-    gap: space.x5,
-    paddingBlock: space.x5,
-    paddingInline: { default: space.x6, "@media (max-width: 40rem)": space.x4 },
-  },
-  // The band under a card, a well inset by 4px whose corner is the card's less that: what the
-  // card does on its start side, its action on its end side. It names its fill as the surface
-  // its action lies on, so the action's focus ring stands clear of it by that fill.
-  cardFooter: {
-    [layers.surface]: color.bgHover,
-    display: "flex",
-    flexWrap: "wrap",
-    gap: space.x3,
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBlock: `0 ${space.x1}`,
-    marginInline: space.x1,
-    paddingBlock: space.x2,
-    paddingInline: {
-      default: `${space.x5} ${space.x2}`,
-      "@media (max-width: 40rem)": `${space.x3} ${space.x2}`,
-    },
-    borderRadius: {
-      default: `calc(${radius.card} - ${space.x1})`,
-      "@supports (corner-shape: squircle)": `calc(${radius.cardSmooth} - ${space.x1})`,
-    },
-    cornerShape: radius.curve,
-    backgroundColor: color.bgHover,
-  },
-  // A row per tone: its name, then the four variants.
-  matrix: { display: "grid", gap: space.x4 },
-  tone: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "5rem minmax(0, 1fr)",
-      "@media (max-width: 40rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x2,
-    alignItems: "center",
-  },
-  toneName: {
-    color: color.fgMuted,
-    fontSize: font.md,
-    fontWeight: font.quiet,
-    lineHeight: font.lineMd,
-  },
-  variantRow: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
-  fields: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(2, minmax(0, 1fr))",
-      "@media (max-width: 40rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x5,
-  },
-  hint: {
-    margin: 0,
-    color: color.fgMuted,
-    fontSize: font.sm,
-    fontWeight: font.quiet,
-    lineHeight: font.lineSm,
-  },
-  wide: { inlineSize: "100%" },
-  row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x3 },
-  // The search field, and the action beside it.
-  toolbar: { display: "flex", alignItems: "center", gap: space.x2 },
-  list: { display: "grid", margin: 0, paddingBlock: 0, paddingInline: 0, listStyleType: "none" },
-  // A row of a list: who, and what they may do.
-  member: {
-    display: "flex",
-    gap: space.x3,
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingBlock: space.x2,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: "solid",
-    borderBlockStartColor: {
-      default: color.border,
-      "@media (forced-colors: active)": "GrayText",
-    },
-  },
-  first: { borderBlockStartWidth: 0 },
-  name: { fontSize: font.md, fontWeight: font.text, lineHeight: font.lineMd },
-  empty: { paddingBlock: space.x4, textAlign: "center" },
-  hairline: {
-    blockSize: 1,
-    backgroundColor: { default: color.border, "@media (forced-colors: active)": "GrayText" },
-  },
-});
-
 const OverviewMessage = UiSchema.TaggedEnum({
   ToggledRegion: { open: Schema.Boolean },
   PickedRegion: { value: Schema.String },
@@ -323,17 +136,13 @@ const card = (
   { title, text }: Readonly<{ title: string; text: string }>,
   ...content: ReadonlyArray<View.Content<Message, never>>
 ) =>
-  h.section
-    .attrs(stylex.attrs(surface.card, s.card))
-    .children(
-      h.div
-        .attrs(stylex.attrs(s.cardHeader))
-        .children(
-          h.h3.attrs(stylex.attrs(s.cardTitle)).children(title),
-          h.p.attrs(stylex.attrs(s.cardText)).children(text),
-        ),
-      content,
-    );
+  Style.on(h, "section", look.card).children(
+    Style.on(h, "div", look.cardHeader).children(
+      Style.on(h, "h3", look.cardTitle).children(title),
+      Style.on(h, "p", look.cardText).children(text),
+    ),
+    content,
+  );
 
 /** The overview: the gallery's first page. */
 export const OverviewPage = Html.component({
@@ -395,42 +204,35 @@ export const OverviewPage = Html.component({
     );
 
     return stack(h).children(
-      h.div.attrs(stylex.attrs(s.hero)).children(
+      Style.on(h, "div", look.hero).children(
         pageHeader(h, {
-          eyebrow: "@kutur-kit/effect-ui-stylex",
-          title: "Effect UI's components, drawn with StyleX",
-          lead: "Typed view functions over effect/ui/kit: one variant, tone and size for every control, state as values, and tokens an app themes with createTheme.",
+          eyebrow: "@kutur-kit/effect-ui",
+          title: "Effect UI's components, drawn with strict-css",
+          lead: "Typed view functions over effect/ui/kit: one variant, tone and size for every control, state as values, and tokens an app themes with Token.theme.",
         }),
-        h.p
-          .attrs(stylex.attrs(s.cardText))
-          .children(
-            "Theme sets the scheme, the accent, the radius and the density of every page: beside the page on a wide screen, and behind the Theme button on a narrow one.",
-          ),
+        Style.on(h, "p", look.cardText).children(
+          "Theme sets the scheme, the accent, the radius and the density of every page: beside the page on a wide screen, and behind the Theme button on a narrow one.",
+        ),
       ),
 
-      h.div.attrs(stylex.attrs(s.index)).children(
+      Style.on(h, "div", look.index).children(
         families.map((family) =>
-          h.section
+          Style.on(h, "section", look.family)
             .key(family.name)
-            .attrs({ "aria-labelledby": anchorOf(family), ...stylex.attrs(s.family) })
+            .attr("aria-labelledby", anchorOf(family))
             .children(
-              h.div
-                .attrs(stylex.attrs(s.familyHeader))
-                .children(
-                  h.h2.id(anchorOf(family)).attrs(stylex.attrs(s.cardTitle)).children(family.name),
-                  h.p.attrs(stylex.attrs(s.cardText)).children(family.summary),
-                ),
-              h.ul.attrs(stylex.attrs(s.entries)).children(
+              Style.on(h, "div", look.familyHeader).children(
+                Style.on(h, "h2", look.cardTitle).id(anchorOf(family)).children(family.name),
+                Style.on(h, "p", look.cardText).children(family.summary),
+              ),
+              Style.on(h, "ul", look.entries).children(
                 family.pages.map(({ page, title, summary }) =>
                   h.li.key(page).children(
-                    h.a
-                      .attrs({
-                        href: AppRoute.print(AppRoute.Component({ params: { page } })),
-                        ...stylex.attrs(focus.ring, corner.card, s.entry),
-                      })
+                    Style.on(h, "a", look.entry)
+                      .attr("href", AppRoute.print(AppRoute.Component({ params: { page } })))
                       .children(
-                        h.span.attrs(stylex.attrs(s.entryTitle)).children(title),
-                        h.span.attrs(stylex.attrs(s.entrySummary)).children(summary),
+                        Style.on(h, "span", look.entryTitle).children(title),
+                        Style.on(h, "span", look.entrySummary).children(summary),
                       ),
                   ),
                 ),
@@ -439,82 +241,62 @@ export const OverviewPage = Html.component({
         ),
       ),
 
-      h.div
-        .attrs(stylex.attrs(s.familyHeader))
-        .children(
-          h.h2.attrs(stylex.attrs(s.cardTitle)).children("In an app"),
-          h.p
-            .attrs(stylex.attrs(s.cardText))
-            .children(
-              "The components as a settings page would lay them out, on cards of the page's own.",
-            ),
+      Style.on(h, "div", look.familyHeader).children(
+        Style.on(h, "h2", look.cardTitle).children("In an app"),
+        Style.on(h, "p", look.cardText).children(
+          "The components as a settings page would lay them out, on cards of the page's own.",
         ),
+      ),
 
-      h.div.attrs(stylex.attrs(s.blocks)).children(
+      Style.on(h, "div", look.blocks).children(
         card(
           h,
           {
             title: "Button",
             text: "Four variants in three tones and three sizes. An icon's box is the label's line, and it sits in the cap: as far from the end as from the top and the bottom.",
           },
-          h.div
+          Style.on(h, "div", look.cardBody)
             .id("buttons")
-            .attrs(stylex.attrs(s.cardBody))
             .children(
-              h.div.attrs(stylex.attrs(s.matrix)).children(
+              Style.on(h, "div", look.matrix).children(
                 tones.map((tone) =>
-                  h.div
+                  Style.on(h, "div", look.tone)
                     .key(tone)
-                    .attrs({
-                      role: "group",
-                      "aria-label": `${titled(tone)} buttons`,
-                      ...stylex.attrs(s.tone),
-                    })
+                    .attrs({ role: "group", "aria-label": `${titled(tone)} buttons` })
                     .children(
-                      h.div.attrs(stylex.attrs(s.toneName)).children(titled(tone)),
-                      h.div.attrs(stylex.attrs(s.variantRow)).children(
+                      Style.on(h, "div", look.toneName).children(titled(tone)),
+                      Style.on(h, "div", look.variantRow).children(
                         variants.map((variant) =>
-                          Button(h, {
-                            element: h.button.key(variant),
-                            variant,
-                            tone,
-                          }).children(titled(variant)),
+                          Button(h, { variant, tone }).key(variant).children(titled(variant)),
                         ),
                       ),
                     ),
                 ),
               ),
-              h.div.attrs(stylex.attrs(s.hairline)),
-              h.div.attrs(stylex.attrs(s.row)).children(
+              Style.on(h, "div", look.hairline),
+              Style.on(h, "div", look.row).children(
                 sizes.map((size) =>
-                  Button(h, {
-                    element: h.button.key(size),
-                    variant: "solid",
-                    size,
-                    icon: "start",
-                  }).children(Plus(h), titled(sizeNames[size])),
+                  Button(h, { variant: "solid", size, icon: "start" })
+                    .key(size)
+                    .children(Plus(h), titled(sizeNames[size])),
                 ),
                 sizes.map((size) =>
-                  Button(h, { element: h.button.key(`${size}-icon`), size, icon: "only" })
+                  Button(h, { size, icon: "only" })
+                    .key(`${size}-icon`)
                     .attr("aria-label", `Add, ${sizeNames[size].toLowerCase()}`)
                     .children(Plus(h)),
                 ),
               ),
-              h.div.attrs(stylex.attrs(s.hairline)),
-              h.div
-                .attrs(stylex.attrs(s.row))
-                .children(
-                  Button(h, { variant: "outline", icon: "end" }).children(
-                    "Continue",
-                    ArrowRight(h),
-                  ),
-                  Button(h, { variant: "ghost", tone: "danger", icon: "only" })
-                    .attr("aria-label", "Delete")
-                    .children(Trash(h)),
-                  Button(h, { variant: "solid", props: { disabled: true } }).children("Disabled"),
-                  Button(h, { variant: "outline", props: { disabled: true } }).children("Disabled"),
-                  Button(h, { variant: "outline", active: true }).children("Held"),
-                ),
+              Style.on(h, "div", look.hairline),
+              Style.on(h, "div", look.row).children(
+                Button(h, { variant: "outline", icon: "end" }).children("Continue", ArrowRight(h)),
+                Button(h, { variant: "ghost", tone: "danger", icon: "only" })
+                  .attr("aria-label", "Delete")
+                  .children(Trash(h)),
+                Button(h, { variant: "solid", props: { disabled: true } }).children("Disabled"),
+                Button(h, { variant: "outline", props: { disabled: true } }).children("Disabled"),
+                Button(h, { variant: "outline", active: true }).children("Held"),
+              ),
             ),
         ),
 
@@ -524,11 +306,10 @@ export const OverviewPage = Html.component({
             title: "Project settings",
             text: "A label and a caption start where the icon in the field's cap does, a gap from the field. A Select's trigger is a field too, and its list lies under it item for item.",
           },
-          h.div
+          Style.on(h, "div", look.cardBody)
             .id("settings")
-            .attrs(stylex.attrs(s.cardBody))
             .children(
-              h.div.attrs(stylex.attrs(s.fields)).children(
+              Style.on(h, "div", look.fields).children(
                 Field(h, {
                   key: "name",
                   props: { described: true, filled: model.name !== "" },
@@ -574,9 +355,9 @@ export const OverviewPage = Html.component({
                     Settled: () => undefined,
                   },
                   view: (select) =>
-                    h.div.attrs(stylex.attrs(field.root)).children(
+                    Style.on(h, "div", look.field).children(
                       SelectLabel(h, select).children("Region"),
-                      SelectTrigger(h, select, { style: s.wide }),
+                      SelectTrigger(h, select, { style: selects.wide }),
                       SelectContent(h, select).children(
                         regionGroups.map(({ name, items }) =>
                           SelectGroup(h, select, name)
@@ -587,9 +368,7 @@ export const OverviewPage = Html.component({
                             ),
                         ),
                       ),
-                      h.p
-                        .attrs(stylex.attrs(field.caption))
-                        .children("Where the project's functions run."),
+                      Style.on(h, "p", look.caption).children("Where the project's functions run."),
                     ),
                 }),
                 Select(h, {
@@ -609,25 +388,21 @@ export const OverviewPage = Html.component({
                     Settled: () => undefined,
                   },
                   view: (select) =>
-                    h.div
-                      .attrs(stylex.attrs(field.root))
-                      .children(
-                        SelectLabel(h, select).children("Runtime"),
-                        SelectTrigger(h, select, { style: s.wide }),
-                        SelectContent(h, select).children(
-                          runtimes.map((item) => SelectItem(h, select, item)),
-                        ),
-                        h.p.attrs(stylex.attrs(field.caption)).children("New deployments use it."),
+                    Style.on(h, "div", look.field).children(
+                      SelectLabel(h, select).children("Runtime"),
+                      SelectTrigger(h, select, { style: selects.wide }),
+                      SelectContent(h, select).children(
+                        runtimes.map((item) => SelectItem(h, select, item)),
                       ),
+                      Style.on(h, "p", look.caption).children("New deployments use it."),
+                    ),
                 }),
               ),
             ),
-          h.div.attrs(stylex.attrs(s.cardFooter)).children(
-            h.p
-              .attrs(stylex.attrs(s.hint))
-              .children(
-                model.saved === 0 ? "Changes apply to the next deployment." : "Saved just now.",
-              ),
+          Style.on(h, "div", look.cardFooter).children(
+            Style.on(h, "p", look.hint).children(
+              model.saved === 0 ? "Changes apply to the next deployment." : "Saved just now.",
+            ),
             Button(h, {
               variant: "solid",
               size: "sm",
@@ -642,11 +417,10 @@ export const OverviewPage = Html.component({
             title: "Members",
             text: "An Input holds an icon and a clear button in its caps, and keeps its size as the button comes and goes. A Dialog takes any drawn Button as its trigger.",
           },
-          h.div
+          Style.on(h, "div", look.cardBody)
             .id("members")
-            .attrs(stylex.attrs(s.cardBody))
             .children(
-              h.div.attrs(stylex.attrs(s.toolbar)).children(
+              Style.on(h, "div", look.toolbar).children(
                 Input(h, {
                   props: { value: model.search },
                   onUpdate: ({ value }) => OverviewMessage.TypedSearch({ value }),
@@ -699,15 +473,13 @@ export const OverviewPage = Html.component({
                             Settled: () => undefined,
                           },
                           view: (select) =>
-                            h.div
-                              .attrs(stylex.attrs(field.root))
-                              .children(
-                                SelectLabel(h, select).children("Role"),
-                                SelectTrigger(h, select, { style: s.wide }),
-                                SelectContent(h, select).children(
-                                  roles.map((item) => SelectItem(h, select, item)),
-                                ),
+                            Style.on(h, "div", look.field).children(
+                              SelectLabel(h, select).children("Role"),
+                              SelectTrigger(h, select, { style: selects.wide }),
+                              SelectContent(h, select).children(
+                                roles.map((item) => SelectItem(h, select, item)),
                               ),
+                            ),
                         }),
                         DialogFooter(h).children(
                           dialog.close(Button(h)).children("Cancel"),
@@ -721,23 +493,20 @@ export const OverviewPage = Html.component({
                 }),
               ),
               shown.length === 0
-                ? h.p
-                    .attrs(stylex.attrs(s.hint, s.empty))
-                    .children(`No member matches "${model.search}".`)
-                : h.ul.attrs(stylex.attrs(s.list)).children(
-                    shown.map(({ name, role }, index) =>
-                      h.li
+                ? Style.on(h, "p", look.empty).children(`No member matches "${model.search}".`)
+                : Style.on(h, "ul", look.list).children(
+                    shown.map(({ name, role }) =>
+                      Style.on(h, "li", look.member)
                         .key(name)
-                        .attrs(stylex.attrs(s.member, index === 0 && s.first))
                         .children(
-                          h.span.attrs(stylex.attrs(s.name)).children(name),
-                          h.span.attrs(stylex.attrs(s.hint)).children(role),
+                          Style.on(h, "span", look.name).children(name),
+                          Style.on(h, "span", look.hint).children(role),
                         ),
                     ),
                   ),
             ),
-          h.div.attrs(stylex.attrs(s.cardFooter)).children(
-            h.p.attrs(stylex.attrs(s.hint)).children("Deleting a project cannot be undone."),
+          Style.on(h, "div", look.cardFooter).children(
+            Style.on(h, "p", look.hint).children("Deleting a project cannot be undone."),
             Dialog(h, {
               key: "delete",
               props: { open: model.deleteOpen },
@@ -783,23 +552,26 @@ export const OverviewPage = Html.component({
           h,
           {
             title: "A theme on a region",
-            text: "Three createTheme classes on one element: rounder corners, a looser density and another brand. Everything below follows, and the page around it stays.",
+            text: "Three Token.theme looks on one element: rounder corners, a looser density and another brand. Everything below follows, and the page around it stays.",
           },
-          h.div
+          Style.on(h, "div", look.cardBody)
             .id("region")
-            .attrs(stylex.attrs(s.cardBody))
             .children(
-              h.div.attrs(stylex.attrs(region.round, region.roomy, region.violet, s.row)).children(
+              Style.on(h, "div", look.themed).children(
                 Button(h, { variant: "solid", tone: "accent" }).children("Upgrade"),
                 Button(h, { variant: "soft", tone: "accent" }).children("See plans"),
                 Button(h, { variant: "outline" }).children("Later"),
-                h.a
-                  .attrs({
-                    href: AppRoute.print(AppRoute.Component({ params: { page: "select" } })),
-                    ...stylex.attrs(
-                      buttonStyles({ variant: "ghost", tone: "accent", icon: "end" }),
-                    ),
-                  })
+                Style.on(h, "a", button, {
+                  props: {
+                    variant: "ghost",
+                    tone: "accent",
+                    size: undefined,
+                    icon: "end",
+                    active: undefined,
+                    disabled: undefined,
+                  },
+                })
+                  .attr("href", AppRoute.print(AppRoute.Component({ params: { page: "select" } })))
                   .children("A Select in a region", ArrowRight(h)),
               ),
             ),

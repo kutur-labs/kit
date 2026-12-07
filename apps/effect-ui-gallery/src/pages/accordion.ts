@@ -1,25 +1,24 @@
 // The Accordion page: questions that open one at a time, settings that open several, items side
 // by side, and an accordion in a card at each size.
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
 
 import {
   Accordion,
   AccordionItem,
   AccordionItemHeader,
+  AccordionItemIcon,
   AccordionItemPanel,
   AccordionItemRoot,
   AccordionItemTrigger,
   AccordionRoot,
   type HeadingLevel,
-} from "@kutur-kit/effect-ui-stylex/accordion";
-import { surface } from "@kutur-kit/effect-ui-stylex/looks";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/accordion";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
+import { accordions as look } from "./rest.css.ts";
 
 const List = Schema.Literals(["demo", "multiple", "horizontal", "card"]);
 
@@ -71,18 +70,6 @@ const environments: ReadonlyArray<Topic> = [
   { id: "development", title: "Local", text: "Your machine, with the team's variables." },
 ];
 
-const s = stylex.create({
-  root: { inlineSize: "100%", maxInlineSize: "30rem" },
-  text: { margin: 0, textWrap: "pretty" },
-  // The card's padding is the accordion's room: its items' fills keep 4px off the card's edge.
-  card: {
-    inlineSize: "100%",
-    maxInlineSize: "30rem",
-    paddingBlock: space.x2,
-    paddingInline: space.x2,
-  },
-});
-
 const AccordionPageMessage = UiSchema.TaggedEnum({
   Toggled: { list: List, open: Schema.Array(Schema.String) },
 });
@@ -96,7 +83,7 @@ const topics = (
   list: List,
   entries: ReadonlyArray<Topic>,
   open: ReadonlyArray<string>,
-  options: Readonly<{ level: HeadingLevel; size?: Size }>,
+  options: Readonly<{ level: HeadingLevel; size?: "sm" | "md" | "lg" }>,
 ) =>
   Accordion(h, {
     key: list,
@@ -109,7 +96,7 @@ const topics = (
     view: (accordion) =>
       AccordionRoot(h, accordion, {
         size: options.size,
-        style: list === "card" ? undefined : s.root,
+        style: list === "card" ? undefined : look.root,
       }).children(
         entries.map(({ id, title, text, disabled }, index) =>
           AccordionItem(h, {
@@ -118,11 +105,9 @@ const topics = (
             view: (item) =>
               AccordionItemRoot(h, item).children(
                 AccordionItemHeader(h, item, { level: options.level }).children(
-                  AccordionItemTrigger(h, item).children(title),
+                  AccordionItemTrigger(h, item).children(title, AccordionItemIcon(h, item)),
                 ),
-                AccordionItemPanel(h, item)?.children(
-                  h.p.attrs(stylex.attrs(s.text)).children(text),
-                ),
+                AccordionItemPanel(h, item)?.children(Style.on(h, "p", look.text).children(text)),
               ),
           }),
         ),
@@ -154,7 +139,7 @@ export const AccordionPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/accordion",
+        eyebrow: "@kutur-kit/effect-ui/accordion",
         title: "Accordion",
         lead: "The elements of effect/ui/kit's Accordion and AccordionItem, drawn. Each item is a heading over a quiet row with a chevron in its end cap, and a panel that opens over its height, its text where the row's label starts.",
       }),
@@ -166,7 +151,7 @@ export const AccordionPage = Html.component({
           heading: "One open at a time",
           caption:
             "Opening an item closes the one that was open. A disabled item takes no focus and no press.",
-          code: "AccordionItemTrigger(h, item).children(title)",
+          code: "AccordionItemTrigger(h, item).children(title, AccordionItemIcon(h, item))",
         },
         topics(h, "demo", questions, model.demo, { level: 3 }),
       ),
@@ -202,9 +187,9 @@ export const AccordionPage = Html.component({
             "The root's size is every item's: a shorter row and its panel's text, which still starts where the label does.",
           code: 'AccordionRoot(h, accordion, { size: "sm" })',
         },
-        h.div
-          .attrs(stylex.attrs(surface.card, s.card))
-          .children(topics(h, "card", channels, model.card, { level: 3, size: "sm" })),
+        Style.on(h, "div", look.card).children(
+          topics(h, "card", channels, model.card, { level: 3, size: "sm" }),
+        ),
       ),
     ),
 });

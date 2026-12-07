@@ -1,0 +1,102 @@
+// A style module: everything Avatar's elements can be drawn with, a recipe each. A circle as tall
+// as a control of the size around it, so an avatar lines up with the buttons and fields in its
+// row.
+import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+
+import { rtl } from "../design/conds.css.ts";
+import { edge, free, sizes, themes } from "../design/looks.css.ts";
+import { box, color, font, pill, shadow, size, space, type } from "../design/tokens.css.ts";
+
+// How far an avatar in a stack overlaps the one before it.
+const overlap = Css.times(size.drawn, 0.25);
+
+const half = Css.times(size.drawn, 0.5);
+
+// A circle cut out of the avatar around a point on its middle line: the avatar that overlaps
+// it, and 2px of room around that one.
+const cutAt = <X extends Css.In["length"]>(x: X) =>
+  Css.radialGradient(
+    [x, "50%"],
+    ["transparent", Css.plus(half, "2px")],
+    ["#000", Css.plus(half, "2.5px")],
+  );
+
+const parts = {
+  // The circle clips its picture.
+  root: Part.make(Part.noFacts, { deny: ["overflowX", "overflowY"], tokens: themes }),
+};
+
+/**
+ * A circle that clips its picture. Its edge is a field's: a hairline of shadow, which keeps a
+ * pale picture apart from the page, with a drop and a glow. Forced colors drop shadows, so there
+ * an outline inside the box is the edge.
+ */
+export const root = Recipe.make(parts.root, {
+  base: Look.merge(
+    edge.forced,
+    Look.make({
+      boxSizing: "border-box",
+      position: "relative",
+      display: "inline-flex",
+      flexShrink: 0,
+      alignItems: "center",
+      justifyContent: "center",
+      inlineSize: size.drawn,
+      blockSize: size.drawn,
+      overflow: "hidden",
+      borderRadius: pill,
+      backgroundColor: color.bgHover,
+      boxShadow: shadow.edge,
+      color: color.fg,
+      fontFamily: type.sans,
+      verticalAlign: "middle",
+      userSelect: "none",
+    }),
+  ),
+  variants: {
+    /** Left out, the size around the avatar, and `md` on a page: 28, 36 or 44px. */
+    size: Recipe.optional(sizes),
+    /** Overlaps the avatar before it in an `AvatarGroup` with `stacked`. */
+    stacked: Recipe.flag(
+      Look.make({
+        marginInlineStart: { rest: Css.times(overlap, -1), [Cond.first]: 0 },
+        marginInlineEnd: 0,
+        // The avatar after this one lies over its end: a mask cuts this one back around it, so
+        // the gap between two shows whatever lies behind the group. The last is whole.
+        maskImage: {
+          rest: cutAt(Css.minus(Css.plus("100%", half), overlap)),
+          [rtl]: { rest: cutAt(Css.minus(overlap, half)), [Cond.last]: "none" },
+          [Cond.last]: "none",
+        },
+      }),
+    ),
+  },
+});
+
+/** Fills the circle whatever the picture's shape: a wide one is cropped, not squeezed. */
+export const image = Recipe.make(free, {
+  base: Look.make({ display: "block", inlineSize: "100%", blockSize: "100%", objectFit: "cover" }),
+});
+
+/** Initials or an icon, centred, at the size of the text of the controls beside it. */
+export const fallback = Recipe.make(free, {
+  base: Look.make({
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: color.fg,
+    fontSize: box.font,
+    fontWeight: font.medium,
+    lineHeight: box.line,
+  }),
+});
+
+/** Avatars in a row, a gap apart. Stacked, the avatars draw the overlap and stand side by side. */
+export const group = Recipe.make(free, {
+  base: Look.make({ display: "inline-flex", alignItems: "center", gap: space.x2 }),
+  variants: { stacked: Recipe.flag(Look.make({ gap: 0 })) },
+});

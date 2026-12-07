@@ -1,56 +1,25 @@
 // The Input page: the field's box, an icon and a clear button in its caps, its sizes and its
 // states.
 
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
-
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { Input, InputClear } from "@kutur-kit/effect-ui-stylex/input";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { Button } from "@kutur-kit/effect-ui/button";
+import { Input, InputClear } from "@kutur-kit/effect-ui/input";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { At, Globe, Lock, Search, User, pageHeader, section, stack } from "../kit.ts";
+import { inputs } from "./pages.css.ts";
 
 const sizes = [
   { size: "sm", label: "Small" },
   { size: "md", label: "Medium" },
   { size: "lg", label: "Large" },
-] as const satisfies ReadonlyArray<Readonly<{ size: Size; label: string }>>;
+] as const;
 
 const Name = Schema.Literals(["demo", "plain", "leading", "both", "sm", "md", "lg", "still"]);
 
 type Name = typeof Name.Type;
-
-const s = stylex.create({
-  narrow: { inlineSize: "100%", maxInlineSize: "20rem" },
-  column: {
-    display: "grid",
-    gap: space.x4,
-    inlineSize: "100%",
-    maxInlineSize: "20rem",
-  },
-  columns: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(3, minmax(0, 1fr))",
-      "@media (max-width: 48rem)": "minmax(0, 1fr)",
-    },
-    gap: space.x4,
-    // Controls of three heights stand on one line, each label right over its own.
-    alignItems: "end",
-    inlineSize: "100%",
-  },
-  // A field and the button beside it, which stays where it is as the clear button comes and goes.
-  toolbar: {
-    display: "flex",
-    gap: space.x2,
-    alignItems: "center",
-    inlineSize: "100%",
-    maxInlineSize: "24rem",
-  },
-});
 
 const InputPageMessage = UiSchema.TaggedEnum({
   Typed: { name: Name, value: Schema.String },
@@ -90,7 +59,7 @@ export const InputPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/input",
+        eyebrow: "@kutur-kit/effect-ui/input",
         title: "Input",
         lead: "effect/ui/kit's Input, drawn: a field whose edge is a hairline of shadow, with room in each cap for an icon or a button that is concentric with its corner.",
       }),
@@ -108,7 +77,7 @@ export const InputPage = Html.component({
           ...held("demo"),
           leading: Search(h),
           trailing: clear("demo", "Clear the search"),
-          style: s.narrow,
+          style: inputs.narrow,
         }).attrs({
           type: "search",
           "aria-label": "Search projects",
@@ -125,7 +94,7 @@ export const InputPage = Html.component({
             "An icon's box is the line of the text. It sits as far from the field's end as from its top and bottom, and the text starts a gap behind it. A press on an icon lands in the field.",
           code: "Input(h, { props, leading: At(h), trailing: InputClear(h, { hidden, onPress }) })",
         },
-        h.div.attrs(stylex.attrs(s.columns)).children(
+        Style.on(h, "div", inputs.columns).children(
           Input(h, held("plain")).attrs({ "aria-label": "Name", placeholder: "No adornment" }),
           Input(h, { ...held("leading"), leading: User(h) }).attrs({
             "aria-label": "User name",
@@ -148,14 +117,11 @@ export const InputPage = Html.component({
             "24, 32 and 38 pixels tall at the package's density, with a line of 16, 18 and 20. The cap follows: half of what the height leaves around the line. Under a finger every size is at least 44 tall and its text at least 16px.",
           code: 'Input(h, { size: "lg", props, leading: At(h) })',
         },
-        h.div.attrs(stylex.attrs(s.columns)).children(
+        Style.on(h, "div", inputs.columns).children(
           sizes.map(({ size, label }) =>
-            Input(h, {
-              ...held(size),
-              element: h.input.key(size),
-              size,
-              leading: At(h),
-            }).attrs({ type: "email", "aria-label": `${label} email`, placeholder: label }),
+            Input(h, { ...held(size), size, leading: At(h) })
+              .key(size)
+              .attrs({ type: "email", "aria-label": `${label} email`, placeholder: label }),
           ),
         ),
       ),
@@ -169,7 +135,7 @@ export const InputPage = Html.component({
             "A placeholder is as quiet as 4.5:1 allows. Invalid turns the edge and the focus ring to the danger color. Disabled dims the field and takes the pointer from it.",
           code: "Input(h, { props: { value, disabled: true }, invalid })",
         },
-        h.div.attrs(stylex.attrs(s.column)).children(
+        Style.on(h, "div", inputs.column).children(
           Input(h, { props: { value: "" }, leading: User(h) }).attrs({
             "aria-label": "Empty",
             placeholder: "Empty",
@@ -199,7 +165,7 @@ export const InputPage = Html.component({
             "The clear button lies over the end cap, in room the field always keeps. Type and clear: the field, its text and the button beside it stay where they are.",
           code: 'InputClear(h, { hidden: value === "", onPress: Message.Cleared() })',
         },
-        h.div.attrs(stylex.attrs(s.toolbar)).children(
+        Style.on(h, "div", inputs.toolbar).children(
           Input(h, {
             ...held("still"),
             leading: Search(h),

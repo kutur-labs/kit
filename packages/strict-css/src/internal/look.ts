@@ -27,6 +27,7 @@ import {
   pseudoLetter,
   unvisitable,
   visitable,
+  visits,
 } from "./table.ts";
 import { read, Ref, wholeOf } from "./value.ts";
 
@@ -246,8 +247,7 @@ const slotsOf = (where: string, name: string, written: Entry, pseudo: string): A
     written,
     leafOf(name, spec),
     // A rule for `:visited` that sets another property is one no browser applies.
-    (lits) =>
-      lits.includes(":visited") && !visitable.some((key) => key === name) ? unvisitable : undefined,
+    (lits) => (visits(lits) && !visitable.some((key) => key === name) ? unvisitable : undefined),
   );
 
   const letter = pseudoLetter(pseudo) ?? "";
@@ -391,6 +391,24 @@ export const merged = (where: string, all: ReadonlyArray<Held>): Held => {
   }
 
   return heldOf(slots, all.flatMap(promisedBy));
+};
+
+/** A look less some longhands of its own, each of which it sets. */
+export const without = (where: string, self: Held, longhands: ReadonlyArray<string>): Held => {
+  const unset = longhands.filter((id) => !self.slots.has(id));
+
+  if (unset.length > 0) {
+    throw new InvalidValue({
+      where,
+      value: unset.join(", "),
+      takes: "It takes keys the look sets.",
+    });
+  }
+
+  return heldOf(
+    new Map([...self.slots].filter(([id]) => !longhands.includes(id))),
+    promisedBy(self),
+  );
 };
 
 /** A look with slots of it replaced: each slot of `that` is one `self` sets. */

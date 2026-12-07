@@ -1,23 +1,23 @@
 // The Collapsible page: questions that open on their own, another anatomy with an icon button for
 // a trigger, a panel find-in-page can reach, and a disabled one.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Collapsible,
+  CollapsibleIcon,
   CollapsiblePanel,
   CollapsibleRoot,
   CollapsibleTrigger,
   type CollapsibleParts,
-} from "@kutur-kit/effect-ui-stylex/collapsible";
-import { Icon } from "@kutur-kit/effect-ui-stylex/icons";
-import { corner, surface } from "@kutur-kit/effect-ui-stylex/looks";
-import { color, font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/collapsible";
+import { Icon } from "@kutur-kit/effect-ui/icons";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
+import { collapsibles as look } from "./rest.css.ts";
 
 const Name = Schema.Literals(["deploy", "rollback", "branches", "found", "disabled"]);
 
@@ -44,40 +44,6 @@ const questions = {
 
 const branches = ["main", "preview/onboarding", "fix/edge-cache", "feat/regions"];
 
-const s = stylex.create({
-  column: { display: "grid", gap: space.x1, inlineSize: "100%", maxInlineSize: "30rem" },
-  text: { margin: 0, textWrap: "pretty" },
-  // Another anatomy: a heading with an icon button at its end over a list that opens under it.
-  card: {
-    display: "grid",
-    gap: space.x2,
-    inlineSize: "100%",
-    maxInlineSize: "22rem",
-    paddingBlock: space.x3,
-    paddingInline: space.x3,
-  },
-  head: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.x2,
-    paddingInline: `${space.x2} 0`,
-  },
-  heading: { margin: 0, fontSize: font.md, fontWeight: font.semibold, lineHeight: font.lineMd },
-  branch: {
-    margin: 0,
-    paddingBlock: space.x2,
-    paddingInline: space.x3,
-    backgroundColor: color.bgSubtle,
-    fontFamily: font.mono,
-    fontSize: font.sm,
-    lineHeight: font.lineSm,
-  },
-  branches: { display: "grid", gap: space.x2 },
-  // The panel's own text indent is a row's: this one lines its branches up with the first.
-  flush: { paddingInline: 0 },
-});
-
 const CollapsiblePageMessage = UiSchema.TaggedEnum({
   Toggled: { name: Name, open: Schema.Boolean },
 });
@@ -102,17 +68,20 @@ const answer = (
     },
     view: (collapsible) =>
       CollapsibleRoot(h, collapsible).children(
-        CollapsibleTrigger(h, collapsible).children(questions[name].title),
+        CollapsibleTrigger(h, collapsible).children(
+          questions[name].title,
+          CollapsibleIcon(h, collapsible),
+        ),
         CollapsiblePanel(h, collapsible)?.children(
-          h.p.attrs(stylex.attrs(s.text)).children(questions[name].text),
+          Style.on(h, "p", look.text).children(questions[name].text),
         ),
       ),
   });
 
 const branchList = (h: Html.H<Message>, collapsible: CollapsibleParts) =>
-  h.div.attrs(stylex.attrs(surface.card, s.card)).children(
-    h.div.attrs(stylex.attrs(s.head)).children(
-      h.h3.attrs(stylex.attrs(s.heading)).children("4 branches deployed"),
+  Style.on(h, "div", look.card).children(
+    Style.on(h, "div", look.head).children(
+      Style.on(h, "h3", look.heading).children("4 branches deployed"),
       collapsible
         .trigger(
           Button(h, { variant: "ghost", size: "sm", icon: "only", active: collapsible.open }),
@@ -120,17 +89,13 @@ const branchList = (h: Html.H<Message>, collapsible: CollapsibleParts) =>
         .attr("aria-label", "Show every branch")
         .children(Fold(h)),
     ),
-    h.p.attrs(stylex.attrs(corner.item, s.branch)).children(branches[0]),
-    CollapsiblePanel(h, collapsible, { style: s.flush })?.children(
-      h.div
-        .attrs(stylex.attrs(s.branches))
-        .children(
-          branches
-            .slice(1)
-            .map((branch) =>
-              h.p.key(branch).attrs(stylex.attrs(corner.item, s.branch)).children(branch),
-            ),
-        ),
+    Style.on(h, "p", look.branch).children(branches[0]),
+    CollapsiblePanel(h, collapsible, { style: look.flush })?.children(
+      Style.on(h, "div", look.branches).children(
+        branches
+          .slice(1)
+          .map((branch) => Style.on(h, "p", look.branch).key(branch).children(branch)),
+      ),
     ),
   );
 
@@ -154,7 +119,7 @@ export const CollapsiblePage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/collapsible",
+        eyebrow: "@kutur-kit/effect-ui/collapsible",
         title: "Collapsible",
         lead: "The elements of effect/ui/kit's Collapsible, drawn: a quiet row with a chevron in its end cap, over a panel that opens over its height and fades. Its trigger is behaviour only, so any drawn Button may be one.",
       }),
@@ -166,14 +131,12 @@ export const CollapsiblePage = Html.component({
           heading: "Questions",
           caption:
             "Each question opens and closes on its own, with a press or with Enter and Space.",
-          code: "CollapsibleTrigger(h, collapsible).children(title)",
+          code: "CollapsibleTrigger(h, collapsible).children(title, CollapsibleIcon(h, collapsible))",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(
-            answer(h, "deploy", isOpen("deploy")),
-            answer(h, "rollback", isOpen("rollback")),
-          ),
+        Style.on(h, "div", look.column).children(
+          answer(h, "deploy", isOpen("deploy")),
+          answer(h, "rollback", isOpen("rollback")),
+        ),
       ),
 
       section(
@@ -205,9 +168,9 @@ export const CollapsiblePage = Html.component({
             "With hiddenUntilFound the closed panel stays in the page, and opens when find-in-page reaches its text.",
           code: "Collapsible(h, { props: { open, hiddenUntilFound: true }, onEmit, view })",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(answer(h, "found", isOpen("found"), { hiddenUntilFound: true })),
+        Style.on(h, "div", look.column).children(
+          answer(h, "found", isOpen("found"), { hiddenUntilFound: true }),
+        ),
       ),
 
       section(
@@ -218,9 +181,9 @@ export const CollapsiblePage = Html.component({
           caption: "The trigger is dimmed and takes no press.",
           code: "Collapsible(h, { props: { open, disabled: true }, onEmit, view })",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(answer(h, "disabled", isOpen("disabled"), { disabled: true })),
+        Style.on(h, "div", look.column).children(
+          answer(h, "disabled", isOpen("disabled"), { disabled: true }),
+        ),
       ),
     );
   },

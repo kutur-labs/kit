@@ -1,45 +1,32 @@
 // The Button page: its variants, tones, sizes and states, and the ways an app
 // makes it its own.
 
-import { Button, buttonStyles, type ButtonOptions } from "@kutur-kit/effect-ui-stylex/button";
-import { color, font, space, tone } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { Button, type ButtonOptions } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { ArrowRight, Plus, Trash, pageHeader, row, section, stack } from "../kit.ts";
+import { buttons } from "./pages.css.ts";
 
-const s = stylex.create({
-  rows: { display: "grid", justifyItems: "center", gap: space.x4 },
-  // Tabular digits keep the buttons still as the count grows.
-  count: {
-    minInlineSize: "5rem",
-    color: color.fgMuted,
-    fontSize: font.md,
-    fontVariantNumeric: "tabular-nums",
-    lineHeight: font.lineMd,
-  },
-  // A tone of the app's own: the two colors every variant draws with, hover included.
-  violet: {
-    [tone.base]: "light-dark(#7c3aed, #a78bfa)",
-    [tone.on]: "light-dark(#ffffff, #0a0a0a)",
-  },
-  // A variant of the app's own, over the ghost button: a link in the text's flow.
-  link: {
-    paddingInline: 0,
-    textDecorationLine: {
-      default: "underline",
-      ":hover": { default: null, "@media (hover: hover)": "none" },
-    },
-    textUnderlineOffset: "0.2em",
-    backgroundColor: "transparent",
-  },
-});
+import { button } from "@kutur-kit/effect-ui/button.css";
 
 /** The app's own button: the library's, with one more look. A function, as the library's is. */
-const LinkButton = <Msg, R = never>(h: Html.H<Msg>, options: ButtonOptions<Msg, R> = {}) =>
-  Button(h, { ...options, variant: "ghost", style: [s.link, options.style] });
+const LinkButton = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: Omit<ButtonOptions<Msg, R>, "variant" | "style"> = {},
+) => Button(h, { ...options, variant: "ghost", style: buttons.link });
+
+// Every prop of the button's recipe, each left to its default.
+const unset = {
+  variant: undefined,
+  tone: undefined,
+  size: undefined,
+  icon: undefined,
+  active: undefined,
+  disabled: undefined,
+};
 
 const ButtonPageMessage = UiSchema.TaggedEnum({ PressedAdd: {}, PressedReset: {} });
 
@@ -59,7 +46,7 @@ export const ButtonPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/button",
+        eyebrow: "@kutur-kit/effect-ui/button",
         title: "Button",
         lead: "effect/ui/kit's Button, drawn: call it as you would Button, with a variant, a tone and a size beside props and onPress.",
       }),
@@ -84,7 +71,7 @@ export const ButtonPage = Html.component({
           }).children("Reset"),
           Button(h, { variant: "soft" }).children("Soft"),
           Button(h, { variant: "ghost" }).children("Ghost"),
-          h.output.attrs(stylex.attrs(s.count)).children(`Count: ${model.count}`),
+          Style.on(h, "output", buttons.count).children(`Count: ${model.count}`),
         ),
       ),
 
@@ -97,7 +84,7 @@ export const ButtonPage = Html.component({
             "Neutral, accent for the brand's action and danger for one that destroys. A tone sets two custom properties on the button, and every variant draws with them.",
           code: 'Button(h, { variant: "soft", tone: "danger" })',
         },
-        h.div.attrs(stylex.attrs(s.rows)).children(
+        Style.on(h, "div", buttons.rows).children(
           (["neutral", "accent", "danger"] as const).map((name) =>
             row(h)
               .key(name)
@@ -176,13 +163,13 @@ export const ButtonPage = Html.component({
           id: "restyle",
           heading: "Your own",
           caption:
-            "A style replaces properties of the button it is passed to. A tone of your own is two custom properties, and a variant of your own is a function that calls the library's.",
-          code: 'Button(h, { variant: "soft", style: styles.violet })',
+            "An override replaces properties of the button it is passed to. A tone of your own is a theme of two tokens, and a variant of your own is a function that calls the package's.",
+          code: 'Button(h, { variant: "soft", style: violet })',
         },
         row(h).children(
-          Button(h, { variant: "solid", style: s.violet }).children("Violet"),
-          Button(h, { variant: "soft", style: s.violet }).children("Violet"),
-          Button(h, { variant: "outline", style: s.violet }).children("Violet"),
+          Button(h, { variant: "solid", style: buttons.violet }).children("Violet"),
+          Button(h, { variant: "soft", style: buttons.violet }).children("Violet"),
+          Button(h, { variant: "outline", style: buttons.violet }).children("Violet"),
           LinkButton(h).children("A link button"),
         ),
       ),
@@ -192,21 +179,15 @@ export const ButtonPage = Html.component({
         {
           id: "links",
           heading: "On another element",
-          caption: "The styles are a value, so a link takes the button's look without being one.",
-          code: 'h.a.attrs({ href, ...stylex.attrs(buttonStyles({ variant: "outline" })) })',
+          caption: "The recipe is a value, so a link takes the button's look without being one.",
+          code: 'Style.on(h, "a", button, { props }).attr("href", href)',
         },
         row(h).children(
-          h.a
-            .attrs({
-              href: "/",
-              ...stylex.attrs(buttonStyles({ variant: "outline", icon: "end" })),
-            })
+          Style.on(h, "a", button, { props: { ...unset, variant: "outline", icon: "end" } })
+            .attr("href", "/")
             .children("Overview", ArrowRight(h)),
-          h.a
-            .attrs({
-              href: "/select",
-              ...stylex.attrs(buttonStyles({ variant: "solid", tone: "accent" })),
-            })
+          Style.on(h, "a", button, { props: { ...unset, variant: "solid", tone: "accent" } })
+            .attr("href", "/select")
             .children("Select"),
         ),
       ),

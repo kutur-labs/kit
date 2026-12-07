@@ -6,14 +6,14 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-// The repository's own config turns the rules for @kutur-kit/effect-ui-stylex on by path. A glob
-// that no longer matches after a directory moves switches its rules off without a report, so
-// these files stand where the package's and an app's do and each must draw its rule.
+// The repository's own config turns the rules for @kutur-kit/effect-ui on by path. A glob that
+// no longer matches after a directory moves switches its rules off without a report, so these
+// files stand where the package's and an app's do and each must draw its rule.
 const repository = fileURLToPath(new URL("../../../oxlint.config.ts", import.meta.url));
 
-const library = "packages/effect-ui-stylex";
+const library = "packages/effect-ui";
 
-const stylex = `import * as stylex from "@stylexjs/stylex";
+const authoring = `import * as Look from "@kutur-kit/strict-css/Look";
 `;
 
 type Case = Readonly<{
@@ -26,13 +26,13 @@ type Case = Readonly<{
 
 const cases: ReadonlyArray<Case> = [
   {
-    file: `${library}/src/mechanism/vite.ts`,
+    // The preset draws nothing: it takes effect/ui's types alone.
+    file: `${library}/src/vite.ts`,
     code: `import { Dialog } from "effect/ui/kit/Dialog";
-import { looks } from "../design/looks.ts";
 
-export const used = [Dialog, looks];
+export const used = Dialog;
 `,
-    reported: ["eslint(no-restricted-imports)", "kit(effect-ui-stylex-layers)"],
+    reported: ["eslint(no-restricted-imports)"],
   },
   {
     file: `${library}/src/testing.ts`,
@@ -44,7 +44,7 @@ export const used = Component;
   },
   {
     // The audit takes types alone, from any module.
-    file: `${library}/src/mechanism/audit.ts`,
+    file: `${library}/src/audit.ts`,
     code: `import { join } from "node:path";
 
 const root = join("a", "b");
@@ -54,58 +54,44 @@ export const audit = () => root;
     reported: ["eslint(no-restricted-imports)", "kit(self-contained-function)"],
   },
   {
-    file: `${library}/src/components/dialog.ts`,
-    code: `${stylex}import { Component } from "effect/ui";
-import { Html } from "effect/ui/html";
-import { Dialog } from "effect/ui/kit";
+    // A component imports effect/ui by module, and its style module follows the preset an app
+    // extends.
+    file: `${library}/src/components/dialog.css.ts`,
+    code: `${authoring}import { Component } from "effect/ui";
 
-// A look a caller's \`paddingInline\` cannot replace, and a hover style a tap would keep.
-export const styles = stylex.create({
-  base: { paddingInlineEnd: 4 },
-  hovered: { color: { default: "black", ":hover": "red" } },
-});
-export const used = [Component, Html, Dialog];
+const base = { color: "#000" } as const;
+
+export const used = Component;
+
+export const look = Look.make({ ...base, opacity: { rest: 1, ":hover": 0.5 } });
 `,
     reported: [
       "eslint(no-restricted-imports)",
-      "eslint(no-restricted-imports)",
-      "eslint(no-restricted-imports)",
-      "kit(effect-ui-look-level)",
-      "kit(effect-ui-stylex-hover-gate)",
+      "kit(strict-css-no-spread)",
+      "kit(strict-css-condition-key)",
     ],
   },
   {
-    // What the files above are reported for, written as the package writes it.
-    file: `${library}/src/components/button.ts`,
-    code: `${stylex}import type { Html } from "effect/ui/html";
-import { Component } from "effect/ui/Component";
-import { Button as Base } from "effect/ui/kit/Button";
-import { looks } from "../design/looks.ts";
+    file: "apps/effect-ui-gallery/src/pages/button.css.ts",
+    code: `${authoring}import { trap } from "effect/ui/kit/internal/focus";
 
-export const styles = stylex.create({ base: { paddingInline: 4 } });
-export const used = [Component, Base, looks] satisfies ReadonlyArray<Html.Child | object>;
+const base = { color: "#000" } as const;
+
+export const used = trap;
+
+export const look = Look.make({ ...base });
+`,
+    reported: ["kit(effect-ui-internal-import)", "kit(strict-css-no-spread)"],
+  },
+  {
+    // The audit's rule is the audit's alone.
+    file: `${library}/src/internal/helper.ts`,
+    code: `const root = "a";
+
+export const helper = () => root;
 `,
     reported: [],
-    clean: [
-      "eslint(no-restricted-imports)",
-      "kit(effect-ui-stylex-layers)",
-      "kit(effect-ui-look-level)",
-      "kit(effect-ui-stylex-hover-gate)",
-    ],
-  },
-  {
-    file: "apps/effect-ui-gallery/src/pages/button.ts",
-    code: `${stylex}import { trap } from "effect/ui/kit/internal/focus";
-import { Button } from "@kutur-kit/effect-ui-stylex/src/components/button.ts";
-
-export const styles = stylex.create({ hovered: { color: { default: "black", ":hover": "red" } } });
-export const used = [trap, Button];
-`,
-    reported: [
-      "kit(effect-ui-internal-import)",
-      "kit(effect-ui-stylex-subpath)",
-      "kit(effect-ui-stylex-hover-gate)",
-    ],
+    clean: ["kit(self-contained-function)"],
   },
 ];
 

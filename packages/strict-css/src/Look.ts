@@ -45,7 +45,7 @@ import * as Predicate from "effect/Predicate";
 
 import { framed } from "./internal/branches.ts";
 import { Clash, InvalidValue, shown } from "./internal/errors.ts";
-import { fromFields, heldBy, lookIn, lookOf, merged, replaced } from "./internal/look.ts";
+import { fromFields, heldBy, lookIn, lookOf, merged, replaced, without } from "./internal/look.ts";
 import { markOf } from "./internal/mark.ts";
 import { contentId } from "./internal/names.ts";
 import { putKeyframes, store } from "./internal/registry.ts";
@@ -387,7 +387,7 @@ export type CheckedValue<Name extends string, Rg, V> = 0 extends 1 & V
                 ? [Clashes<Flat<V>>] extends [never]
                   ? [Visits<Name, Flat<V>>] extends [never]
                     ? CheckedBranches<Name, Rg, V>
-                    : Wrong<`"${Name}": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property`>
+                    : Wrong<`"${Name}": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property`>
                   : Wrong<`"${Name}": ${Clashes<Flat<V>>}`>
                 : Wrong<Broken<Flat<V>>>;
 
@@ -604,9 +604,13 @@ export type Facts<F> = {
 export type Slots<F> =
   | Sets<keyof F & Key>
   | Extract<keyof F, `--${string}` | "mark">
-  | {
-      readonly [E in keyof F & PseudoName]: `${E}.${Sets<keyof F[E] & Key>}`;
-    }[keyof F & PseudoName];
+  | Within<F, keyof F>;
+
+// The properties of each pseudo-element, one name at a time. A record of the names read by all
+// of them at once says the same of a look that is known; of one that is not, as the look a
+// piped combinator is given under `flow`, the compiler writes out every name with every
+// property, and stops ("a union type that is too complex to represent").
+type Within<F, E> = E extends keyof F & PseudoName ? `${E}.${Sets<keyof F[E] & Key>}` : never;
 
 /** A look that sets keys among `A` and reads facts among `S`. */
 export interface Bounded<out A extends string, out S extends string> {
@@ -762,9 +766,14 @@ type Other = readonly [] | readonly [that: Like];
  */
 export interface MergeWith<B> {
   <A>(
-    self: A & Alone<A> & Disjoint<FieldsOf<A>, FieldsOf<B>>,
+    self: A & Piped<A, Disjoint<FieldsOf<A>, FieldsOf<B>>>,
   ): NoInfer<Look<Merged<FieldsOf<A>, FieldsOf<B>>>>;
 }
+
+// What a piped combinator holds the look it is given to: being a look first, and then what the
+// two looks are held to together. One sentence: of a value that is no look nothing is said of
+// its keys, and two sentences in one intersection are `never`, which names neither.
+type Piped<A, Together> = Alone<A> extends Wrong<infer S> ? Wrong<S> : Together;
 
 type MergedAll<Ls> = Ls extends readonly [infer Head, ...infer Tail]
   ? Merged<FieldsOf<Head>, MergedAll<Tail>>
@@ -893,9 +902,44 @@ export const replace: <A, const Bs extends Other = readonly []>(
  */
 export interface ReplaceWith<B> {
   <A>(
-    self: A & Alone<A> & Replaces<FieldsOf<A>, FieldsOf<B>>,
+    self: A & Piped<A, Replaces<FieldsOf<A>, FieldsOf<B>>>,
   ): NoInfer<Look<Overridden<FieldsOf<A>, FieldsOf<B>>>>;
 }
+
+type Omitted<A, S> = Simplify<
+  KeptOfKeys<A, S> & KeptOfGroups<A, S> & { readonly [E in keyof A & PseudoName]: A[E] }
+>;
+
+/**
+ * A look less some of its keys: what a part writes in its element's inline style, which a look
+ * drawn on that part cannot set. A key of a group leaves the group's other longhands. A key the
+ * look does not set is a type error.
+ *
+ * ```ts
+ * // effect/ui/kit writes `user-select` inline on a stepper.
+ * Look.omit(control.base, ["userSelect"])
+ * ```
+ *
+ * @since 0.1.0
+ * @category combinators
+ */
+export const omit: <A, const Ks extends readonly [Key, ...ReadonlyArray<Key>]>(
+  self: A & Alone<A>,
+  keys: {
+    readonly [I in keyof Ks]: [Exclude<Sets<Ks[I]>, Slots<FieldsOf<A>>>] extends [never]
+      ? Ks[I]
+      : Wrong<`the look does not set "${Ks[I] & string}"`>;
+  },
+) => NoInfer<Look<Omitted<FieldsOf<A>, Sets<Ks[number]>>>> =
+  // SAFETY: a look is opaque; `heldBy` refuses what is none, and `without` a key it does not set.
+  ((self: Any, keys: ReadonlyArray<string>): Any =>
+    lookOf(
+      without(
+        "Look.omit",
+        heldBy("Look.omit", self),
+        keys.flatMap((key): ReadonlyArray<string> => group(key)?.longhands ?? [key]),
+      ),
+    )) as never;
 
 // --- Keyframes ----------------------------------------------------------------------------------
 

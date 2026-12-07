@@ -1,0 +1,106 @@
+// A style module: everything VirtualList's elements can be drawn with, a recipe each: a card that
+// scrolls, and rows of one line parted by hairlines.
+import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Token from "@kutur-kit/strict-css/Token";
+
+import { forced } from "../design/conds.css.ts";
+import { corner, edge, focus, free, ringed, themes } from "../design/looks.css.ts";
+import { box, color, ground, layers, shadow, size, type } from "../design/tokens.css.ts";
+
+// effect/ui/kit writes these inline in some layouts only, so they are refused to a caller and
+// not listed as facts: the list's padding stands in for the rows it does not render, and a row
+// is placed and, with `measure: false`, sized.
+const parts = {
+  list: Part.make(Part.noFacts, {
+    deny: ["paddingBlockStart", "paddingBlockEnd"],
+    tokens: themes,
+  }),
+  item: Part.make(Part.noFacts, {
+    deny: [
+      "boxSizing",
+      "blockSize",
+      "marginBlockStart",
+      "marginBlockEnd",
+      "position",
+      "insetInlineStart",
+      "insetInlineEnd",
+      "insetBlockStart",
+      "translate",
+      "borderBlockStartWidth",
+      "borderBlockEndWidth",
+    ],
+    tokens: themes,
+  }),
+};
+
+/**
+ * A card that scrolls, 20rem tall unless an override sets a `blockSize`: effect/ui/kit renders
+ * the items near what its viewport shows, and a viewport that does not scroll would grow to the
+ * whole list. The keyboard focuses it to scroll, and its edge is the card's, under the ring.
+ * Scrolling to its end leaves the page still.
+ */
+export const viewport = Recipe.make(ringed, {
+  base: Look.mergeAll(
+    Look.replace(
+      focus.ring,
+      Look.merge(edge.focusable, Token.theme(layers, { edge: shadow.card })),
+    ),
+    corner.card,
+    Look.make({
+      boxSizing: "border-box",
+      blockSize: "20rem",
+      overflow: "auto",
+      overscrollBehavior: "contain",
+      borderStyle: "none",
+      backgroundColor: color.raised,
+      color: color.fg,
+      fontSize: box.font,
+      lineHeight: box.line,
+    }),
+  ),
+});
+
+/** The `<table>` of a list drawn as a table's body. */
+export const table = Recipe.make(free, {
+  base: Look.make({ inlineSize: "100%", borderCollapse: "collapse" }),
+});
+
+/**
+ * Around the rows. A list's marks and margins would show inside the card. It names the card's
+ * fill for the focus rings of what its rows hold: the viewport's own ring lies on what is behind
+ * the card.
+ */
+export const list = Recipe.make(parts.list, {
+  base: Look.merge(
+    Token.theme(ground, { fill: color.raised }),
+    Look.make({ marginBlock: 0, marginInline: 0, paddingInline: 0, listStyleType: "none" }),
+  ),
+});
+
+/**
+ * One line, centred in the row's height without making the row a flex container, which a `<tr>`
+ * cannot be, where a list's item starts its text. With `measure: false` effect/ui/kit sizes the
+ * row inline, its border box, so an `itemSize` counts the hairline. Counts and ids keep one width
+ * from row to row.
+ */
+export const item = Recipe.make(parts.item, {
+  base: Look.make({
+    alignContent: "center",
+    overflow: "hidden",
+    paddingInline: size.pad,
+    borderColor: { rest: color.border, [forced]: Css.system("GrayText") },
+    borderStyle: "solid",
+    borderBlockStartWidth: 0,
+    borderBlockEndWidth: { rest: "1px", [Cond.last]: 0 },
+    borderInlineStartWidth: 0,
+    borderInlineEndWidth: 0,
+    fontVariantNumeric: "tabular-nums",
+    fontWeight: type.text,
+    textOverflow: "ellipsis",
+    textWrapMode: "nowrap",
+  }),
+});

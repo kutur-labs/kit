@@ -1,0 +1,90 @@
+import type { Plugin, UserConfig } from "vite";
+
+import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve, sep } from "node:path";
+
+import * as StrictCss from "@kutur-kit/strict-css/vite";
+
+import { devStylesheets } from "./internal/dev-stylesheets.ts";
+
+/** The options of `@kutur-kit/strict-css/vite`: the preset hands them on. */
+export type Options = StrictCss.Options;
+
+// This package's style modules are compiled with the app's: its classes take the app's names
+// and only the looks the app draws add rules. A dependency of the app's own package.json is
+// found by its manifest; named here, the package is compiled where it is a dependency of a
+// dependency too, and where it is linked as source.
+const packages = ["@kutur-kit/effect-ui"];
+
+// The packages that Node finds from `root` in a node_modules directory, which Vite pre-bundles. A
+// linked one, such as a workspace package, is a symlink to its source, which Vite serves as
+// source already.
+const installedFrom = (root: string, names: ReadonlyArray<string>) => {
+  const fromRoot = createRequire(join(root, "package.json"));
+
+  return names.filter((name) => {
+    const directory = (fromRoot.resolve.paths(name) ?? [])
+      .map((modules) => join(modules, name))
+      .find(existsSync);
+
+    return directory !== undefined && realpathSync(directory).includes(`${sep}node_modules${sep}`);
+  });
+};
+
+// The modules of effect/ui/kit, as a package installed at `root` imports them: `effect/ui/kit`
+// for the entry and `effect/ui/kit/Dialog` for dist/ui/kit/Dialog.js. effect's `./*` export names
+// every file beside the entry and keeps `internal/` to the package. None where effect is not
+// installed or has no effect/ui, which ships from 4.2.0. Sorted, since a directory lists in no
+// set order and Vite keys its pre-bundle cache on the list.
+const uiKitModules = (root: string) => {
+  const kit = "effect/ui/kit";
+
+  const dist = (createRequire(join(root, "package.json")).resolve.paths("effect") ?? [])
+    .map((modules) => join(modules, "effect/dist/ui/kit"))
+    .find(existsSync);
+
+  return dist === undefined
+    ? []
+    : readdirSync(dist)
+        .flatMap((file) => {
+          if (!file.endsWith(".js")) return [];
+
+          return [file === "index.js" ? kit : `${kit}/${file.slice(0, -".js".length)}`];
+        })
+        .sort();
+};
+
+/**
+ * `@kutur-kit/strict-css` for an Effect UI app that draws this package, in dev, build and
+ * Vitest: use it in place of `strictCss()`, in vite.config.ts and vitest.config.ts. It takes the
+ * same options. It compiles the app's style modules and this package's as one, and in dev each
+ * document that passes through Vite's `transformIndexHtml` links the stylesheets its module
+ * scripts import, so a page the server rendered paints with the app's own CSS before its scripts
+ * run.
+ */
+// Vite takes a mutable array of plugins.
+export const effectUi = (options: Options = {}): Array<Plugin> => [
+  StrictCss.strictCss({
+    ...options,
+    libraries: [...new Set([...packages, ...(options.libraries ?? [])])],
+  }),
+  {
+    name: "@kutur-kit/effect-ui:shared-ui-kit",
+    apply: "serve",
+    // Vite serves a package it keeps out of pre-bundling as it is, and what such a package
+    // imports from node_modules as it is too. For this package's components, once installed,
+    // those are effect/ui/kit's modules, and through them a second copy of effect/ui beside the
+    // pre-bundled one the app's own imports get: a part then rejects the app's builders as none
+    // of its own. Pre-bundled, the modules share the app's copy. A linked package's imports are
+    // found as the app's own are.
+    config: (config: UserConfig) => {
+      const root = resolve(config.root ?? "");
+
+      return installedFrom(root, packages).length === 0
+        ? {}
+        : { optimizeDeps: { include: uiKitModules(root) } };
+    },
+  },
+  devStylesheets,
+];

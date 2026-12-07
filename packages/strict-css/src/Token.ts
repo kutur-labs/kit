@@ -27,7 +27,7 @@ import { InvalidValue, SelfReference, shown } from "./internal/errors.ts";
 import { fromSlots, lookOf, type Slot } from "./internal/look.ts";
 import { customKey, customName, dynamicName, groupKey } from "./internal/names.ts";
 import { putDynamic, putGroup, putTokens, putVariable } from "./internal/registry.ts";
-import { unvisitable } from "./internal/table.ts";
+import { unvisitable, visits } from "./internal/table.ts";
 import {
   compose,
   finite,
@@ -573,7 +573,7 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
         return wholeOf(value);
       },
       // A custom property is none of what a browser draws on a visited link.
-      (lits) => (lits.includes(":visited") ? unvisitable : undefined),
+      (lits) => (visits(lits) ? unvisitable : undefined),
     );
 
     return {

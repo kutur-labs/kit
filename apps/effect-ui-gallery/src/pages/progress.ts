@@ -1,7 +1,7 @@
 // The Progress page: a task's progress as a label and its share over a thin track, which a
 // segment sweeps across while the share is unknown.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Progress,
   ProgressContent,
@@ -10,18 +10,14 @@ import {
   ProgressRoot,
   ProgressTrack,
   ProgressValue,
-} from "@kutur-kit/effect-ui-stylex/progress";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/progress";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
-
-const s = stylex.create({
-  column: { display: "grid", gap: space.x5, inlineSize: "100%", maxInlineSize: "22rem" },
-});
+import { bars as look } from "./rest.css.ts";
 
 const ProgressPageMessage = UiSchema.TaggedEnum({ Advanced: {}, Reset: {} });
 
@@ -41,7 +37,7 @@ export const ProgressPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/progress",
+        eyebrow: "@kutur-kit/effect-ui/progress",
         title: "Progress",
         lead: "effect/ui/kit's Progress, drawn as Meter is: a task's progress as a label and its share over a thin track, which a segment sweeps while the share is unknown.",
       }),
@@ -55,7 +51,7 @@ export const ProgressPage = Html.component({
             "Draw the parts yourself to show other text in place of the share: here Done, while a screen reader still hears 100%.",
           code: 'ProgressRoot(h, progress).children(ProgressLabel(h, progress).children("Uploading"), ProgressValue(h, progress).children(done ? "Done" : undefined), ProgressTrack(h, progress).children(ProgressIndicator(h, progress)))',
         },
-        h.div.attrs(stylex.attrs(s.column)).children(
+        Style.on(h, "div", look.column).children(
           Progress(h, {
             key: "upload",
             props: { value: model.uploaded },
@@ -84,7 +80,7 @@ export const ProgressPage = Html.component({
             "While the value is null a segment sweeps across the track. Under reduced motion it fills the track and breathes instead: a segment standing still would read as a value.",
           code: 'Progress(h, { props: { value: null, valueText: "Checking for changes" }, view: (progress) => ProgressContent(h, progress, { label }) })',
         },
-        h.div.attrs(stylex.attrs(s.column)).children(
+        Style.on(h, "div", look.column).children(
           Progress(h, {
             key: "sync",
             props: { value: null, valueText: "Checking for changes" },

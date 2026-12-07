@@ -1,36 +1,40 @@
 // The Menu page: a list of actions with icons, shortcuts, a group, a submenu and a destructive
 // action; checkbox and radio items; a filter; and a context menu.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { Icon, type Draws } from "@kutur-kit/effect-ui-stylex/icons";
-import { field, focus, text } from "@kutur-kit/effect-ui-stylex/looks";
+import { Button } from "@kutur-kit/effect-ui/button";
+import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
+import { text } from "@kutur-kit/effect-ui/looks";
 import {
   ContextMenu,
   Menu,
   MenuCheckboxItem,
+  MenuCheckboxItemIndicator,
   MenuChevron,
   MenuClear,
   MenuContent,
   MenuEmpty,
   MenuGroup,
   MenuGroupLabel,
-  menuHoldsClear,
   MenuInput,
   MenuItem,
   MenuList,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuRadioItemIndicator,
   MenuSeparator,
   MenuShortcut,
+  MenuSubmenuChevron,
   MenuSubmenuTrigger,
-} from "@kutur-kit/effect-ui-stylex/menu";
-import { color, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/menu";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, Plus, row, section, stack, Trash } from "../kit.ts";
+import { file } from "./pages.css.ts";
+
+import { holdsClear } from "@kutur-kit/effect-ui/menu.css";
 
 const Copy = <Msg>(h: Draws<Msg>) =>
   Icon(
@@ -93,18 +97,6 @@ const Opened = Schema.Literals(["actions", "share", "view", "commands", "file"])
 
 type Opened = typeof Opened.Type;
 
-const s = stylex.create({
-  // A file in a list, which a right click or a long press opens a menu on.
-  file: {
-    display: "grid",
-    placeItems: "center",
-    inlineSize: "16rem",
-    paddingBlock: space.x8,
-    color: color.fgMuted,
-    cursor: "context-menu",
-  },
-});
-
 const MenuPageMessage = UiSchema.TaggedEnum({
   Opened: { menu: Opened },
   Closed: { menu: Opened },
@@ -166,13 +158,13 @@ export const MenuPage = Html.component({
   },
 
   view: (h, model) => {
-    const chosen = h.output
-      .attrs(stylex.attrs(text.muted))
-      .children(model.last === null ? "Nothing chosen yet." : `Chose ${model.last}.`);
+    const chosen = Style.on(h, "output", text.muted).children(
+      model.last === null ? "Nothing chosen yet." : `Chose ${model.last}.`,
+    );
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/menu",
+        eyebrow: "@kutur-kit/effect-ui/menu",
         title: "Menu",
         lead: "A raised list of actions beside its trigger. Its items are a Select's: the same height, highlight and marks, so a menu and a select read as one family. ContextMenu hands its view the same parts.",
       }),
@@ -234,6 +226,7 @@ export const MenuPage = Html.component({
                         MenuSubmenuTrigger(h, menu, share, { value: "share" }).children(
                           Share(h),
                           "Share",
+                          MenuSubmenuChevron(h, menu, share, "share"),
                         ),
                         MenuContent(h, share).children(
                           targets.map((target) =>
@@ -287,8 +280,14 @@ export const MenuPage = Html.component({
                 .trigger({ element: Button(h, { icon: "end", active: menu.open }) })
                 .children("View", MenuChevron(h, menu)),
               MenuContent(h, menu).children(
-                MenuCheckboxItem(h, menu, { value: "word-count" }).children("Word count"),
-                MenuCheckboxItem(h, menu, { value: "outline" }).children("Outline"),
+                MenuCheckboxItem(h, menu, { value: "word-count" }).children(
+                  "Word count",
+                  MenuCheckboxItemIndicator(h, menu, "word-count"),
+                ),
+                MenuCheckboxItem(h, menu, { value: "outline" }).children(
+                  "Outline",
+                  MenuCheckboxItemIndicator(h, menu, "outline"),
+                ),
                 MenuSeparator(h, menu),
                 MenuGroup(h, menu, "sort").children(
                   MenuGroupLabel(h, menu, "sort").children("Sort by"),
@@ -297,7 +296,11 @@ export const MenuPage = Html.component({
                     .children(
                       view.flatMap((item) =>
                         item.value.startsWith("by-")
-                          ? [MenuRadioItem(h, menu, item).key(item.value).children(item.label)]
+                          ? [
+                              MenuRadioItem(h, menu, item)
+                                .key(item.value)
+                                .children(item.label, MenuRadioItemIndicator(h, menu, item.value)),
+                            ]
                           : [],
                       ),
                     ),
@@ -335,7 +338,7 @@ export const MenuPage = Html.component({
               menu
                 .trigger({ element: Button(h, { icon: "end", active: menu.open }) })
                 .children("Commands", MenuChevron(h, menu)),
-              MenuContent(h, menu, { style: menuHoldsClear }).children(
+              MenuContent(h, menu, { style: holdsClear }).children(
                 MenuInput(h, menu).attrs({
                   "aria-label": "Filter commands",
                   placeholder: "Type a command",
@@ -367,12 +370,9 @@ export const MenuPage = Html.component({
           onEmit: events("file"),
           view: (menu) =>
             h.div.children(
-              menu
-                .trigger(
-                  h.div
-                    .attrs(stylex.attrs(focus.ring, field.box, s.file))
-                    .attr("aria-label", "spring-notes.md"),
-                )
+              // The trigger writes an inline style, so it is given as the element's part.
+              Style.on(h, "div", file, { part: menu.trigger })
+                .attr("aria-label", "spring-notes.md")
                 .children("spring-notes.md"),
               MenuContent(h, menu).children(
                 MenuItem(h, menu, { value: "open-file" }).children("Open"),

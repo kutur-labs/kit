@@ -1,7 +1,7 @@
 // The Drawer page: a sheet across the bottom with a grip, one down the end side with a corner
 // button, and one from the top.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Drawer,
   DrawerDescription,
@@ -10,26 +10,19 @@ import {
   DrawerSheet,
   DrawerTitle,
   type DrawerSwipeDirection,
-} from "@kutur-kit/effect-ui-stylex/drawer";
-import { list, text } from "@kutur-kit/effect-ui-stylex/looks";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/drawer";
+import { list, text } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
+import { drawers } from "./overlays.css.ts";
 
 const Edge = Schema.Literals(["down", "right", "up"]);
 
 type Edge = typeof Edge.Type;
-
-const s = stylex.create({
-  // A sheet across a wide screen keeps its content to a reading width, centred.
-  narrow: { justifySelf: "center", inlineSize: "100%", maxInlineSize: "32rem" },
-  options: { display: "grid", gap: space.x2, gridTemplateColumns: "repeat(3, minmax(0, 1fr))" },
-  outline: { display: "grid", gap: space.x1, margin: 0, padding: 0, listStyle: "none" },
-});
 
 const headings = ["Spring notes", "The first stanza", "Second stanza", "A turn", "The ending"];
 
@@ -78,26 +71,22 @@ export const DrawerPage = Html.component({
                       DrawerTitle(h, drawer).children("Outline"),
                       DrawerDescription(h, drawer).children("The headings of this draft."),
                     ),
-                    h.ol
-                      .attrs(stylex.attrs(s.outline))
-                      .children(
-                        headings.map((heading) =>
-                          h.li.key(heading).attrs(stylex.attrs(list.item)).children(heading),
-                        ),
+                    Style.on(h, "ol", drawers.outline).children(
+                      headings.map((heading) =>
+                        Style.on(h, "li", list.item).key(heading).children(heading),
                       ),
+                    ),
                   ]
                 : [
-                    h.div
-                      .attrs(stylex.attrs(s.narrow))
-                      .children(
-                        DrawerHeader(h, drawer).children(
-                          DrawerTitle(h, drawer).children("Tip the author"),
-                          DrawerDescription(h, drawer).children(
-                            "Every coffee goes to the writer of this draft.",
-                          ),
+                    Style.on(h, "div", drawers.narrow).children(
+                      DrawerHeader(h, drawer).children(
+                        DrawerTitle(h, drawer).children("Tip the author"),
+                        DrawerDescription(h, drawer).children(
+                          "Every coffee goes to the writer of this draft.",
                         ),
                       ),
-                    h.div.attrs(stylex.attrs(s.narrow, s.options)).children(
+                    ),
+                    Style.on(h, "div", drawers.options).children(
                       [3, 5, 10].map((amount) =>
                         Button(h, {
                           size: "lg",
@@ -108,14 +97,12 @@ export const DrawerPage = Html.component({
                           .children(`€${amount}`),
                       ),
                     ),
-                    h.div
-                      .attrs(stylex.attrs(s.narrow))
-                      .children(
-                        DrawerFooter(h).children(
-                          drawer.close(Button(h)).children("Not now"),
-                          drawer.close(Button(h, { variant: "solid" })).children("Send"),
-                        ),
+                    Style.on(h, "div", drawers.narrow).children(
+                      DrawerFooter(h).children(
+                        drawer.close(Button(h)).children("Not now"),
+                        drawer.close(Button(h, { variant: "solid" })).children("Send"),
                       ),
+                    ),
                   ],
             ),
           ),
@@ -123,7 +110,7 @@ export const DrawerPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/drawer",
+        eyebrow: "@kutur-kit/effect-ui/drawer",
         title: "Drawer",
         lead: "A modal sheet at an edge of the screen that slides in from it and follows a swipe back out. The swipe direction names the edge. DrawerSheet draws the whole of it around your content.",
       }),
@@ -139,7 +126,7 @@ export const DrawerPage = Html.component({
         },
         row(h).children(
           sheet("down", "Tip the author", "down"),
-          h.output.attrs(stylex.attrs(text.muted)).children(`Last tip: €${model.amount}`),
+          Style.on(h, "output", text.muted).children(`Last tip: €${model.amount}`),
         ),
       ),
 

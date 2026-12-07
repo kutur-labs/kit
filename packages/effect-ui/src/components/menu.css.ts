@@ -1,0 +1,247 @@
+// A style module: everything Menu's elements can be drawn with, a recipe each. A raised list of
+// actions beside its trigger, whose items are a Select's: the same surface, item, highlight and
+// marks.
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+
+import { forced, hover, rtl } from "../design/conds.css.ts";
+import * as Facts from "../design/facts.css.ts";
+import {
+  anchored,
+  control,
+  field,
+  focus,
+  free,
+  list,
+  listBox,
+  motion,
+  origin,
+  positioned,
+  ringed,
+  sizes,
+  surface,
+  themes,
+  tones,
+} from "../design/looks.css.ts";
+import { color, layers, size, space, time, tone, type } from "../design/tokens.css.ts";
+
+const placed = Facts.menuPopup.vars;
+
+const parts = {
+  // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
+  // scrolls its items.
+  popup: Part.make(Facts.menuPopup, {
+    deny: ["display", "overflowX", "overflowY"],
+    tokens: themes,
+  }),
+  // A shortcut stands at its item's end, a gap past the label.
+  shortcut: Part.make(Part.noFacts, {
+    deny: ["marginInlineStart", "marginInlineEnd", "paddingInlineStart", "paddingInlineEnd"],
+    tokens: themes,
+  }),
+  // The filter's shadow holds its focus ring, and its end padding is the clear button's room.
+  input: Part.make(Part.noFacts, {
+    deny: [
+      "boxShadow",
+      "paddingInlineStart",
+      "paddingInlineEnd",
+      "marginBlockStart",
+      "marginBlockEnd",
+    ],
+    tokens: [...themes, layers],
+  }),
+  // The items under a filter scroll.
+  list: Part.make(Part.noFacts, { deny: ["overflowX", "overflowY"], tokens: themes }),
+};
+
+/**
+ * A manual popover under the positioner over the whole page, for a menu that should dim or
+ * block it.
+ */
+export const backdrop = surface.topLayer;
+
+/** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
+export const positioner = Recipe.make(positioned, {
+  base: Look.merge(surface.topLayer, anchored),
+});
+
+/**
+ * The raised list of actions, its padding hanging out of both sides of the trigger. It is as
+ * wide as its trigger or 12rem, whichever is wider: a context menu opens at a point, which has
+ * no width. A change effect/ui/kit marks as instant skips the fade.
+ */
+export const popup = Recipe.make(parts.popup, {
+  base: Look.replace(
+    Look.mergeAll(surface.raised, origin, motion.pop, listBox),
+    Look.make({
+      minInlineSize: Css.max("12rem", Css.plus(placed.anchorWidth, Css.times(space.x1, 2))),
+      transitionDuration: { rest: time.fast, [Facts.menuPopup.states.instant]: "0s" },
+    }),
+  ),
+  variants: {
+    /**
+     * The size of the items: `md` when left out, whatever the trigger's, so a menu of a small
+     * toolbar or a menubar lists its actions at the size of the page's.
+     */
+    size: Recipe.withDefault(sizes, "md"),
+    /** Leaving, or not yet in. */
+    away: Recipe.flag(Look.mergeAll(motion.hidden, motion.shrunk, motion.brisk)),
+  },
+});
+
+/** The override that positions a popup for `MenuClear`: `MenuPopup(h, menu, { style })`. */
+export const holdsClear = Part.override(parts.popup, Look.make({ position: "relative" }));
+
+/** A chevron for the end of a trigger's label, which turns over while the menu is open. */
+export const chevron = Recipe.make(free, {
+  base: Look.mergeAll(list.mark, motion.move, motion.turn),
+  variants: { open: Recipe.flag(motion.turned) },
+});
+
+const itemBase = Look.merge(list.item, focus.inside);
+
+const itemVariants = {
+  /** A destructive action: the danger color, and its tint where highlighted. */
+  danger: Recipe.flag(tones.danger),
+  highlighted: Recipe.flag(list.highlighted),
+  disabled: Recipe.flag(control.disabled),
+};
+
+// `danger` and `highlighted` both say what the item's color is, so each pair of them is a rule.
+// The highlight sets the color under forced colors alone, and that holds for a destructive
+// action too: highlighted, it is told by the tint of its tone.
+const dangerRules = {
+  dangerous: {
+    when: { danger: true, highlighted: false },
+    look: Look.make({ color: tone.base }),
+  },
+  dangerHighlighted: {
+    when: { danger: true, highlighted: true },
+    look: Look.make({
+      backgroundColor: color.toneSoft,
+      color: { [forced]: Css.system("HighlightText") },
+    }),
+  },
+} as const;
+
+/**
+ * An action. effect/ui/kit moves the highlight with the pointer and the arrow keys, so the item
+ * has no hover look. Its shadow holds its focus ring, so an override sets no `boxShadow`.
+ */
+export const item = Recipe.make(ringed, {
+  base: itemBase,
+  variants: itemVariants,
+  compound: dangerRules,
+});
+
+/** An item that is a link: it keeps the popup's text color, and no underline. */
+export const linkItem = Recipe.make(ringed, {
+  base: Look.merge(itemBase, Look.make({ color: "inherit", textDecorationLine: "none" })),
+  variants: itemVariants,
+  compound: dangerRules,
+});
+
+// A mark at an item's end, past its label.
+const endMark = Look.merge(list.mark, Look.make({ marginInlineStart: "auto" }));
+
+/** The tick of a checkbox item, the dot of a radio item. */
+export const indicator = Recipe.make(free, {
+  base: endMark,
+  variants: { highlighted: Recipe.flag(list.markHighlighted) },
+});
+
+/**
+ * The chevron of an item that opens a submenu. It points where the submenu opens: to the end of
+ * the line.
+ */
+export const next = Recipe.make(free, {
+  base: Look.merge(endMark, Look.make({ scale: { [rtl]: Css.factors(-1, 1) } })),
+  variants: { highlighted: Recipe.flag(list.markHighlighted) },
+});
+
+/**
+ * A keyboard shortcut at an item's end, quiet by its color and weight, in figures that keep one
+ * width.
+ */
+export const shortcut = Recipe.make(parts.shortcut, {
+  base: Look.make({
+    marginInlineStart: "auto",
+    paddingInlineStart: space.x4,
+    color: color.fgMuted,
+    fontFamily: type.sans,
+    fontWeight: type.quiet,
+    fontVariantNumeric: "tabular-nums",
+    letterSpacing: "0.04em",
+  }),
+});
+
+/** The items of one setting, or under one heading. */
+export const group = Recipe.make(free, { base: list.group });
+
+/** The heading of a group: where the items' labels start, quiet by weight and color. */
+export const groupLabel = Recipe.make(free, { base: list.label });
+
+/** A hairline between items, across the popup. */
+export const separator = Recipe.make(free, { base: list.separator });
+
+/**
+ * The filter, first in the popup: a field, with the clear button's room at its end. It keeps
+ * its own height in the column.
+ */
+export const input = Recipe.make(parts.input, {
+  base: Look.merge(
+    Look.replace(
+      field.box,
+      Look.make({ paddingInlineEnd: size.capText, marginBlockEnd: space.x1 }),
+    ),
+    Look.make({ flexShrink: 0, inlineSize: "100%" }),
+  ),
+});
+
+/**
+ * The button that empties the filter, over the end cap of the input: a square of the field's
+ * height.
+ */
+export const clear = Look.merge(
+  focus.ring,
+  Look.make({
+    position: "absolute",
+    insetBlockStart: space.x1,
+    insetInlineEnd: space.x1,
+    display: "grid",
+    placeItems: "center",
+    inlineSize: size.height,
+    blockSize: size.height,
+    marginBlock: 0,
+    marginInline: 0,
+    paddingBlock: 0,
+    paddingInline: 0,
+    borderStyle: "none",
+    backgroundColor: "transparent",
+    color: { rest: color.fgMuted, [hover]: color.fg },
+    lineHeight: "inherit",
+    cursor: "pointer",
+  }),
+);
+
+/** A menu with a filter: the input stays, and the items under it scroll. */
+export const items = Recipe.make(parts.list, {
+  base: Look.make({
+    display: "flex",
+    flexDirection: "column",
+    minBlockSize: 0,
+    overflowY: "auto",
+  }),
+});
+
+/** What shows where no item matches the filter. */
+export const empty = Recipe.make(free, {
+  base: Look.make({
+    paddingBlock: space.x2,
+    paddingInline: size.cap,
+    color: color.fgMuted,
+    fontWeight: type.quiet,
+  }),
+});

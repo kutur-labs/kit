@@ -1,0 +1,70 @@
+// A style module: the group of a RadioGroup, a radio's ring and the dot inside it, a recipe
+// each.
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+
+import { calm } from "../design/conds.css.ts";
+import * as Facts from "../design/facts.css.ts";
+import { choice, control, field, free, ringed, sizes, themes } from "../design/looks.css.ts";
+import { pill, time } from "../design/tokens.css.ts";
+
+const parts = {
+  indicator: Part.make(Facts.radio.indicator, { tokens: themes }),
+};
+
+const { "starting-style": starting, "ending-style": ending } = Facts.radio.indicator.states;
+
+/** The radios, each in a `choice.row` with its label, one under the other. */
+export const root = Recipe.make(free, {
+  base: choice.group,
+  variants: {
+    /** Left out, the size around the group, and `md` on a page. */
+    size: Recipe.optional(sizes),
+    /** Side by side, wrapping where they do not fit. */
+    inline: Recipe.flag(choice.inline),
+  },
+});
+
+/**
+ * A ring, the line square: a field's fill in a hairline at rest, the accent while picked. Its
+ * shadow holds its focus ring, so an override sets no `boxShadow`.
+ */
+export const radio = Recipe.make(ringed, {
+  base: choice.round,
+  variants: {
+    /** Picked. */
+    on: Recipe.flag(choice.on),
+    /** The group's value is wrong: the edge and the focus ring take the danger color. */
+    invalid: Recipe.flag(field.invalid),
+    readOnly: Recipe.flag(choice.readOnly),
+    disabled: Recipe.flag(control.disabled),
+  },
+  compound: {
+    // A filled ring is lit from above, as a solid control is, unless its edge says it is invalid.
+    lifted: { when: { on: true, invalid: false }, look: choice.lifted },
+  },
+});
+
+// 2/5 of the ring on whole pairs of pixels, so the dot centres on a pixel in a ring of an even
+// size.
+const dot = Css.round(Css.times("1lh", 0.4), "2px");
+
+/**
+ * A dot in the tone's label color. It grows in and fades out; under reduced motion it only
+ * fades.
+ */
+export const indicator = Recipe.make(parts.indicator, {
+  base: Look.make({
+    inlineSize: dot,
+    blockSize: dot,
+    borderRadius: pill,
+    backgroundColor: "currentColor",
+    opacity: { rest: 1, [starting]: 0, [ending]: 0 },
+    scale: { rest: 1, [calm]: { rest: 1, [starting]: 0.4, [ending]: 0.4 } },
+    transitionDuration: time.fast,
+    transitionProperty: Css.props("opacity", "scale"),
+    transitionTimingFunction: time.out,
+  }),
+});

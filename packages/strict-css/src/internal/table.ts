@@ -30,6 +30,8 @@ export interface Range {
   readonly whole?: boolean;
   /** Any number but 0. */
   readonly nonZero?: boolean;
+  /** `false` for tracks written out: a browser drops `repeat()` in `grid-auto-rows`. */
+  readonly repeats?: false;
 }
 
 const p = <const K extends ReadonlyArray<Kind>, const W extends ReadonlyArray<string>>(
@@ -48,6 +50,10 @@ const within = <S extends Spec, const R extends Range>(spec: S, range: R): S & {
 const from0 = { min: 0 } as const;
 
 const whole = { whole: true } as const;
+
+const listed = { min: 0, repeats: false } as const;
+
+const trackWords = ["auto", "min-content", "max-content"] as const;
 
 const line = { whole: true, nonZero: true } as const;
 
@@ -172,8 +178,9 @@ export const longhands = {
   blockSize: within(p("he", lengths, ...sizes), from0),
   minInlineSize: within(p("wn", lengths, ...sizes), from0),
   minBlockSize: within(p("hn", lengths, ...sizes), from0),
-  maxInlineSize: within(p("wx", lengths, ...maxSizes), from0),
-  maxBlockSize: within(p("hx", lengths, ...maxSizes), from0),
+  // `inherit` lets a scroller inside an element bounded by its maximum scroll at that bound.
+  maxInlineSize: within(p("wx", lengths, ...maxSizes, "inherit"), from0),
+  maxBlockSize: within(p("hx", lengths, ...maxSizes, "inherit"), from0),
   aspectRatio: within(p("ar", numbers, "auto"), from0),
   rowGap: within(p("gr", lengths), from0),
   columnGap: within(p("gc", lengths), from0),
@@ -192,6 +199,8 @@ export const longhands = {
     "contents",
     "none",
     "revert",
+    // A block that holds its floats and its children's margins: a scroller's content.
+    "flow-root",
     // What `lineClamp` cuts lines in: the one layout every browser clamps.
     "-webkit-box",
   ),
@@ -223,7 +232,7 @@ export const longhands = {
   scrollbarWidth: p("sbw", none, "auto", "thin", "none"),
   zIndex: within(p("zi", numbers, "auto"), whole),
   opacity: within(p("op", numbers), { min: 0, max: 1 }),
-  scale: p("sc", numbers, "none"),
+  scale: p("sc", ["number", "factors"], "none"),
   rotate: p("ro", ["angle"], "none"),
   transformOrigin: p("to", ["position", "pair"]),
   translate: p("tl", ["length", "pair"], "none"),
@@ -236,7 +245,21 @@ export const longhands = {
   maskSize: p("ms", ["length", "pair"], "auto", "cover", "contain"),
   objectFit: p("of", none, "fill", "contain", "cover", "none", "scale-down"),
   appearance: p("ap", none, "none", "auto"),
-  cursor: p("cu", none, "default", "pointer", "not-allowed", "text", "grab", "grabbing"),
+  cursor: p(
+    "cu",
+    none,
+    "default",
+    "pointer",
+    "not-allowed",
+    "text",
+    "grab",
+    "grabbing",
+    "context-menu",
+    // What the browser would show there: a control that takes the pointer's default back.
+    "auto",
+    "ew-resize",
+    "ns-resize",
+  ),
   pointerEvents: p("pe", none, "auto", "none"),
   userSelect: p("us", none, "auto", "none", "text", "all"),
   touchAction: p("tca", none, "auto", "none", "manipulation", "pan-x", "pan-y"),
@@ -293,8 +316,9 @@ export const longhands = {
   // `text` clips the background to the glyphs: a gradient as the text's color.
   backgroundClip: p("bgk", none, ...boxes, "text"),
   objectPosition: p("opo", ["position", "pair"]),
-  gridAutoRows: p("gar", ["length", "tracks"], "auto", "min-content", "max-content"),
-  gridAutoColumns: p("gac", ["length", "tracks"], "auto", "min-content", "max-content"),
+  // The size of the tracks a grid adds, in turn: a list is written out, and none repeats.
+  gridAutoRows: within(p("gar", ["length", "tracks"], ...trackWords), listed),
+  gridAutoColumns: within(p("gac", ["length", "tracks"], ...trackWords), listed),
   borderCollapse: p("bcl", none, "separate", "collapse"),
   borderSpacing: within(p("bsp", ["length", "pair"]), from0),
   tableLayout: p("tly", none, "auto", "fixed"),
@@ -303,6 +327,12 @@ export const longhands = {
   // The lines a block of text shows before it is cut with an ellipsis. Every browser reads it
   // under the prefixed name, on an element with `display: "-webkit-box"` and a hidden overflow.
   lineClamp: within(p("lcl", numbers, "none"), { min: 1, whole: true }),
+  // How far under its text an underline is drawn.
+  textUnderlineOffset: p("tuo", lengths, "auto"),
+  // The color of an underline, where it is not the text's.
+  textDecorationColor: p("tdc", colors),
+  // How far past its box an element with `overflow: clip` still paints.
+  overflowClipMargin: within(p("ocm", lengths), from0),
 } as const satisfies Readonly<Record<string, Spec>>;
 
 /** A longhand: what a contract and a part's facts name. */
@@ -449,6 +479,15 @@ export const moved = {
   borderBottom: "write borderBlockEndWidth, borderBlockEndStyle, borderBlockEndColor",
   borderLeft: "write borderInlineStartWidth, borderInlineStartStyle, borderInlineStartColor",
   borderRight: "write borderInlineEndWidth, borderInlineEndStyle, borderInlineEndColor",
+  borderBlockStart: "write borderBlockStartWidth, borderBlockStartStyle, borderBlockStartColor",
+  borderBlockEnd: "write borderBlockEndWidth, borderBlockEndStyle, borderBlockEndColor",
+  borderInlineStart: "write borderInlineStartWidth, borderInlineStartStyle, borderInlineStartColor",
+  borderInlineEnd: "write borderInlineEndWidth, borderInlineEndStyle, borderInlineEndColor",
+  // A prefixed name: the key is the property's own, and the stylesheet has the prefix where a
+  // browser still reads it.
+  WebkitLineClamp: "write lineClamp",
+  WebkitBackdropFilter: "write backdropFilter",
+  WebkitBackgroundClip: "write backgroundClip",
 } as const satisfies Readonly<Record<string, string>>;
 
 export type Moved = typeof moved;
@@ -505,6 +544,7 @@ export const visitable = [
   "backgroundColor",
   "outlineColor",
   "caretColor",
+  "textDecorationColor",
   "fill",
   "stroke",
   "borderColor",
@@ -519,7 +559,14 @@ export type Visitable = (typeof visitable)[number];
 
 /** What is said of a branch of `:visited` under any other key. */
 export const unvisitable =
-  "A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property.";
+  "A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property.";
+
+/**
+ * Whether a branch holds on a visited link: of the element itself, or of a marked one the branch
+ * names (`Cond.within(mark, Cond.visited)`). `!:visited` is every other element.
+ */
+export const visits = (lits: ReadonlyArray<string>): boolean =>
+  lits.some((lit) => /(?<!!):visited/.test(lit));
 
 /** The pseudo-elements a look can draw, each with the letter that ends its keys. */
 export const pseudos = {

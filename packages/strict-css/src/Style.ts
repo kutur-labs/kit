@@ -25,7 +25,7 @@
  * @since 0.1.0
  */
 
-import type { Lend, Lent, Sealed } from "./internal/sealed.ts";
+import type { Borrowed, Lend, Lent, Placement, Placing, Sealed } from "./internal/sealed.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type * as Part from "./Part.ts";
@@ -36,7 +36,9 @@ import * as Data from "effect/Data";
 import * as HtmlHead from "effect/ui/html/HtmlHead";
 
 export type {
+  Lend,
   Lent,
+  Placement,
   Sealed,
   SealedElement,
   SealedSvgElement,
@@ -48,9 +50,10 @@ export type {
  *
  * - `NotBare`: what `h` holds under the tag is no element, or one that was written to: an
  *   attribute, a property or a `forward` hook. A part of effect/ui/kit is given as `part`. Or
- *   `part` returned what is no element, or an element of another tag.
+ *   `part` returned anything but the element it was given: what is no element, another element,
+ *   one that holds the given one, or the given one with a class or a style written to it.
  * - `Resealed`: a class, a style or a state attribute of the part was written to a drawn
- *   element, or `part` wrote a class or a style to the element it was given.
+ *   element.
  * - `Unplaced`: `wrap` returned an element that does not hold the drawn one.
  * - `Uncompiled`: what was drawn is no look or recipe: a class string, a look that reads a fact
  *   of a part, a value a build left out.
@@ -297,7 +300,8 @@ export type Complete<R> = { readonly [K in keyof PropsFor<R>]-?: PropsFor<R>[K] 
  * - `override`: the caller's override, made with `Part.override` for the recipe's contract. A
  *   component passes its `style` option here.
  * - `part`: what a part or a component of effect/ui/kit does to the element. It is given the
- *   element `h` makes, before the seal, and returns that element: another one is a type error.
+ *   element `h` makes, before the seal, and returns that element: another one is `NotBare` in
+ *   every build, and a type error wherever its type tells it from the one given.
  * - `wrap`: places the drawn element in another (a portal, a positioner). It is given the
  *   element sealed and runs after the seal, so what it writes to the element is refused. It
  *   returns an element that holds the drawn one among its children, at any depth: another is a
@@ -311,7 +315,7 @@ export type Options<R, B, Pt, P = PropsFor<R>, Wr = Outer> = Drawing<R, P> & {
   // Where the part draws nothing there is nothing to place, and `wrap` is not called.
   readonly wrap?:
     | ((
-        drawn: Lend<NonNullable<Made<NoInfer<Pt>, NoInfer<B>>>, States<R> | Placed>,
+        drawn: Placing<NonNullable<Made<NoInfer<Pt>, NoInfer<B>>>, States<R> | Placed>,
       ) => Wr & Places<Wr>)
     | undefined;
 };
@@ -320,18 +324,20 @@ export type Options<R, B, Pt, P = PropsFor<R>, Wr = Outer> = Drawing<R, P> & {
 type Placed = "~placed";
 
 // What `wrap` returns holds the element it was given. A child's requirements are its parent's,
-// so the parent of the drawn element requires `Lent`, and `h.section` alone does not. The drawn
+// so the parent of the drawn element requires `Placement`, and `h.section` alone does not. The drawn
 // element itself is none: placed in nothing, it is what `Style.on` returns without a `wrap`.
 type Places<D> = 0 extends 1 & D
   ? // `any` is every type, a sentence among them: the runtime refuses what holds no element.
     unknown
   : [D] extends [Outer]
-    ? [Strays<D>] extends [never]
-      ? [D] extends [{ readonly "~strict-css/states"?: (_: never) => infer St }]
-        ? [Placed] extends [St]
-          ? Wrong<"wrap places the drawn element in another: this returns the element itself">
+    ? [D] extends [{ readonly "~R"?: (_: never) => infer Rq }]
+      ? [Placement] extends [Rq]
+        ? [D] extends [{ readonly "~strict-css/states"?: (_: never) => infer St }]
+          ? [Placed] extends [St]
+            ? Wrong<"wrap places the drawn element in another: this returns the element itself">
+            : unknown
           : unknown
-        : unknown
+        : Wrong<Unplaced>
       : Wrong<Unplaced>
     : Wrong<Unplaced>;
 
@@ -411,22 +417,36 @@ type Made<Pt, B> = Pt extends (element: B) => infer D
     : [D] extends [Absent]
       ? B
       : [D] extends [Drawable | undefined]
-        ? [Strays<D>] extends [never]
+        ? [Strays<D, B>] extends [never]
           ? D
           : Unheld
         : Unheld
   : Unheld;
 
 // What a part returns that is not the element it was given: `h.span`, an element drawn before,
-// one of a variable. The element lent to a part requires `Lent`, and effect/ui carries an
-// element's requirements through every method and every part of the kit.
-type Strays<D> = D extends undefined
+// one of a variable, an element that holds the lent one. The element lent to a part requires
+// `Lent`, and effect/ui carries an element's requirements through every method and every part
+// of the kit. A child's requirements are its parent's too, so what requires `Lent` is held to
+// more: a sealed element is the lent one by its states, and any other has the lent one's tag.
+// That one is what `Button` of effect/ui/kit returns, and an element of the tag that holds the
+// lent one has the same type: the runtime tells the two apart, in every build.
+type Strays<D, B> = D extends undefined
   ? never
   : D extends { readonly "~R"?: (_: never) => infer Rq }
     ? [Lent] extends [Rq]
-      ? never
+      ? D extends { readonly "~strict-css/sealed": true }
+        ? D extends { readonly "~strict-css/states"?: (_: never) => infer St }
+          ? [Borrowed] extends [St]
+            ? never
+            : D
+          : D
+        : [TagOf<D>] extends [TagOf<B>]
+          ? never
+          : D
       : D
     : D;
+
+type TagOf<B> = B extends { readonly "~Tag"?: infer Tag } ? Tag : never;
 
 // What the part of a call with none returns: the default of `Pt`, which no part is.
 interface Absent {
@@ -477,8 +497,7 @@ type At<H, T> = H[T & keyof H];
 
 // The element a part is given: the one `h` makes, with its class, its style and `forward`
 // refused as a drawn element's are, and marked as lent. A part of effect/ui/kit takes it as the
-// builder it is; a function written in place that writes a style to it, or that returns another
-// element, is a type error.
+// builder it is; a function written in place that writes a style to it is a type error.
 type Given_<B> = Lend<B>;
 
 // `h`, and not an element: the sentence where an element is given in its place.
@@ -541,45 +560,27 @@ export function on(
     return fail("NotBare", { tag });
   }
 
-  let element: Builder | undefined = made;
+  const { wrap } = loose;
   let placed = false;
 
-  if (loose.part) {
-    element = loose.part(made);
-
-    if (!element) return undefined;
-
-    // What the part returns is the element it was given, with what the part did to it. The
-    // types hold it to that element itself (`Lent`). Here it is held to what another element
-    // would draw differently: its tag, and a class or a style of its own. effect/ui copies a
-    // builder for every write, so the element given is found in the one returned only by a
-    // mark on it: its prototype made an element with a part of the kit four times slower to
-    // build, and a field of the builder took this module past its budget. An element that
-    // passes these and the seal's hook is drawn as the one given would be. What is no builder
-    // has no tag.
-    if (element.tag !== made.tag) return fail("NotBare", { tag });
-
-    // The class and the style are the recipe's. A part of effect/ui/kit writes neither to the
-    // builder: its class is a layer's, which the seal refuses, and its inline style is written
-    // where the element is built, beside the recipe's.
-    if (written(element.elementAttrs, none)) return fail("Resealed", { tag });
-  }
-
-  const style = inline.join(";");
-
-  // One attribute where there is no inline style: effect/ui copies the builder for each write,
-  // and a class alone is what most elements are drawn with.
-  const drawn = style ? element.attrs({ class: classes, style }) : element.attr("class", classes);
-  const own = drawn.elementAttrs;
-
-  // Set last, so it runs first: it gets what the caller's chain holds, before any part writes.
-  // Read both ways, so a sealed attribute taken off is met as one that was changed.
-  const out = drawn.forward((node: Builder) => {
+  // The last of the element's hooks, so it runs first: it gets what the caller's chain holds,
+  // before any part writes. Read both ways, so a sealed attribute taken off is met as one that
+  // was changed.
+  const seal = (node: Builder, whole?: true): Builder => {
     const now = node.elementAttrs;
+    // What the element held where it was sealed. A part that builds the element it is lent,
+    // before it returns it, builds one that is not sealed yet: it is held to what was lent.
+    const own = element.elementAttrs;
 
     if (
-      // A chain that wrote no attribute after the seal holds the same record.
-      (now !== own && (written(now, own, states) || written(own, now, states))) ||
+      // The element `wrap` is given was held to all of this before `wrap` ran (`whole`). Where
+      // it is built inside what `wrap` returns, a part of effect/ui/kit that took it as a
+      // second element, as a scrollbar takes its thumb, has run its hooks, with the states and
+      // the inline style it writes. The class is still the recipe's.
+      (wrap && !whole
+        ? now["class"] !== own["class"]
+        : // A chain that wrote no attribute after the seal holds the same record.
+          now !== own && (written(now, own, states) || written(own, now, states))) ||
       // A class or a style written as a DOM property is one too.
       written(node.elementProps, none) ||
       node.owned.some((layer) => "class" in layer.tokens)
@@ -590,21 +591,56 @@ export function on(
     placed = true;
 
     return node;
-  });
+  };
 
-  const { wrap } = loose;
+  // The element is lent to a part with the seal as its first hook. effect/ui copies a builder
+  // for every write and keeps the hooks it holds first, in a part of the kit too. So what a
+  // part returns is the element it was lent where its first hook is this call's: no other
+  // element has it, and one that holds the lent element among its children has hooks of its own.
+  let element = made.forward(seal);
+
+  if (loose.part) {
+    const returned = loose.part(element);
+
+    if (!returned) return undefined;
+
+    // What is no builder has no hooks. The class and the style are the recipe's: a part of
+    // effect/ui/kit writes neither to the builder. Its class is a layer's, which the seal
+    // refuses, and its inline style is written where the element is built, beside the recipe's.
+    const hooks = returned.hooks;
+
+    if (hooks?.[0] !== seal || written(returned.elementAttrs, none)) fail("NotBare", { tag });
+
+    element = returned;
+
+    // The seal goes after the hooks the part set, so it runs before them. In place, and not by
+    // a second `forward`: that is one more copy of the builder, a sixth of what an element
+    // with a part of the kit costs to draw.
+    // SAFETY: the list was made in this call, by the `forward` above or by a write of the part
+    // to the lent element, and only builders made of that element hold it.
+    (hooks as Array<unknown>).push((hooks as Array<unknown>).shift());
+  }
+
+  const style = inline.join(";");
+
+  // One attribute where there is no inline style: effect/ui copies the builder for each write,
+  // and a class alone is what most elements are drawn with.
+  element = style ? element.attrs({ class: classes, style }) : element.attr("class", classes);
 
   return wrap
-    ? out.forward((node: Builder) => {
-        // The hook above runs where the drawn element is built, which a parent does to its
-        // children: what `wrap` returns without building it does not hold it.
+    ? element.forward((node: Builder) => {
+        // Sealed here, with nothing but the caller's chain written: `wrap` may hand the element
+        // to a part, whose hooks then run before the seal's.
+        seal(node, true);
+        // The hook above runs again where the drawn element is built, which a parent does to
+        // its children: what `wrap` returns without building it does not hold it.
         placed = false;
 
         const outer = wrap(node);
 
         return placed ? outer : fail("Unplaced", { tag });
       })
-    : out;
+    : element;
 }
 
 const joined = (own: string, given: string | undefined): string =>

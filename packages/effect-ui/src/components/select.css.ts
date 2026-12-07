@@ -1,0 +1,107 @@
+// A style module: everything Select's elements can be drawn with, a recipe each.
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+
+import * as Facts from "../design/facts.css.ts";
+import {
+  anchored,
+  control,
+  field,
+  focus,
+  free,
+  list,
+  listBox,
+  motion,
+  origin,
+  positioned,
+  ringed,
+  sizes,
+  surface,
+  themes,
+} from "../design/looks.css.ts";
+import { color } from "../design/tokens.css.ts";
+
+const parts = {
+  // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
+  // scrolls its items.
+  popup: Part.make(Facts.popup, { deny: ["display", "overflowX", "overflowY"], tokens: themes }),
+};
+
+export const label = Recipe.make(free, { base: field.label });
+
+/**
+ * A field that is pressed, not typed in: the value starts at its start cap and the chevron sits
+ * in its end cap. It does not shrink under a press, as a button does.
+ */
+export const trigger = Recipe.make(ringed, {
+  base: Look.merge(
+    Look.replace(
+      field.control,
+      Look.make({ justifyContent: "space-between", minInlineSize: "10rem", scale: "none" }),
+    ),
+    Look.make({ textAlign: "start" }),
+  ),
+  variants: {
+    /** Left out, the size around the trigger, and `md` on a page. */
+    size: Recipe.optional(sizes),
+    open: Recipe.flag(),
+    /** The field's value is wrong: the edge and the focus ring take the danger color. */
+    invalid: Recipe.flag(field.invalid),
+    disabled: Recipe.flag(control.disabled),
+  },
+  compound: {
+    // An open field keeps the edge it has under the pointer, unless its own says it is invalid.
+    held: { when: { open: true, invalid: false }, look: field.held },
+  },
+});
+
+// A long label ends in an ellipsis rather than pushing the chevron out.
+export const value = Recipe.make(free, {
+  base: Look.make({ flexGrow: 1, minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis" }),
+  variants: { placeholder: Recipe.flag(Look.make({ color: color.fgMuted })) },
+});
+
+export const icon = Recipe.make(free, {
+  base: Look.mergeAll(list.mark, motion.move, motion.turn),
+  variants: { open: Recipe.flag(motion.turned) },
+});
+
+export const positioner = Recipe.make(positioned, {
+  base: Look.merge(surface.topLayer, anchored),
+});
+
+export const popup = Recipe.make(parts.popup, {
+  base: Look.mergeAll(surface.raised, origin, motion.pop, listBox),
+  variants: {
+    size: Recipe.optional(sizes),
+    /** Leaving, or not yet in. */
+    away: Recipe.flag(Look.merge(motion.hidden, motion.brisk)),
+    /** Over its trigger, where it has no side to grow from. */
+    unscaled: Recipe.flag(motion.unscaled),
+  },
+  compound: {
+    shrunk: { when: { away: true, unscaled: false }, look: motion.shrunk },
+  },
+});
+
+export const item = Recipe.make(ringed, {
+  base: Look.merge(list.item, focus.inside),
+  variants: {
+    highlighted: Recipe.flag(list.highlighted),
+    disabled: Recipe.flag(control.disabled),
+  },
+});
+
+export const itemText = Recipe.make(free, { base: list.itemText });
+
+export const itemIndicator = Recipe.make(free, {
+  base: list.mark,
+  variants: { highlighted: Recipe.flag(list.markHighlighted) },
+});
+
+export const group = Recipe.make(free, { base: list.group });
+
+export const groupLabel = Recipe.make(free, { base: list.label });
+
+export const separator = Recipe.make(free, { base: list.separator });

@@ -240,8 +240,13 @@ type Reaches<R, L> =
     : never;
 
 // The base, held to a look first: what is none has no fields to say anything of.
-type FitBase<B, S extends string, W extends PropName, G extends Grant> =
-  Look.Alone<B> extends Wrong<infer Said> ? Wrong<Said> : FitsPart<Look.FieldsOf<B>, S, W, G>;
+// A recipe with no `base` infers none, and is told to name one: a base left out and a base that
+// draws nothing are the same recipe, and one of the two is written.
+type FitBase<B, S extends string, W extends PropName, G extends Grant> = unknown extends B
+  ? Wrong<"a recipe names its base, the look every combination has: Look.empty for a base that sets nothing">
+  : Look.Alone<B> extends Wrong<infer Said>
+    ? Wrong<Said>
+    : FitsPart<Look.FieldsOf<B>, S, W, G>;
 
 type FitLook<L, S extends string, W extends PropName, G extends Grant> = [L] extends [Look.Like]
   ? IsUnion<L> extends true

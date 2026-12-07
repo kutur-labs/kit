@@ -1,0 +1,58 @@
+// A style module: everything Dialog's elements can be drawn with, a recipe each.
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+
+import * as Facts from "../design/facts.css.ts";
+import { free, modal, modalWidths, motion, surface, text, themes } from "../design/looks.css.ts";
+
+const parts = {
+  // The backdrop covers the page, so a caller sets what it paints and nothing of its box.
+  backdrop: Part.make(Facts.backdrop, {
+    allow: ["backgroundColor", "backdropFilter", "opacity"],
+    tokens: themes,
+  }),
+  // The popup scrolls what does not fit.
+  popup: Part.make(Part.noFacts, { deny: ["overflowX", "overflowY"], tokens: themes }),
+  // Its end is kept clear of the close button.
+  header: Part.make(Part.noFacts, {
+    deny: ["paddingInlineStart", "paddingInlineEnd"],
+    tokens: themes,
+  }),
+};
+
+/** The dimmed layer behind the popup. A scrim fades and does not shrink. */
+export const backdrop = Recipe.make(parts.backdrop, {
+  base: Look.merge(surface.scrim, motion.slow),
+  variants: {
+    /** Leaving, or not yet in. */
+    away: Recipe.flag(Look.mergeAll(motion.hidden, motion.unscaled, motion.brisk)),
+  },
+});
+
+/** The layer that centres the popup on the page. */
+export const viewport = Recipe.make(free, { base: modal.viewport });
+
+/** The panel: a raised surface over the scrim, rounder and farther off the page than a popup. */
+export const popup = Recipe.make(parts.popup, {
+  base: Look.mergeAll(surface.modal, motion.slow, modal.popup),
+  variants: {
+    /** The panel's width: 24, 32 (default) or 44rem at most. */
+    width: Recipe.withDefault(modalWidths, "md"),
+    /** Leaving, or not yet in. */
+    away: Recipe.flag(Look.mergeAll(motion.hidden, motion.shrunk, motion.brisk)),
+  },
+});
+
+/** The title over the description, clear of the corner button. */
+export const header = Recipe.make(parts.header, { base: Look.merge(modal.header, modal.clear) });
+
+export const title = Recipe.make(free, { base: text.title });
+
+export const description = Recipe.make(free, { base: text.muted });
+
+/** The actions, the main one last; they wrap under each other where they do not fit. */
+export const footer = Recipe.make(free, { base: modal.footer });
+
+/** The close button's place: the popup's corner. An override of a `Button`. */
+export const corner = modal.corner;

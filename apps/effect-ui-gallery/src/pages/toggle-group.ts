@@ -1,22 +1,17 @@
 // The ToggleGroup page: segments in a well that share one value, one at a time or several, in a
 // row or a column, with icons and in every size.
 
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
-import type { ToggleGroupItem as Item } from "@kutur-kit/effect-ui-stylex/toggle-group";
+import type { ToggleGroupItem as Item } from "@kutur-kit/effect-ui/toggle-group";
 
-import { Icon, type Draws } from "@kutur-kit/effect-ui-stylex/icons";
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-  ToggleGroupRoot,
-} from "@kutur-kit/effect-ui-stylex/toggle-group";
-import { color, font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
+import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
+import { toggleGroups as look } from "./rest.css.ts";
 
 const Group = Schema.Literals(["align", "marks", "mode", "icons", "sm", "md", "lg"]);
 
@@ -68,19 +63,9 @@ const views: ReadonlyArray<Option> = [
   { value: "board", label: "Board", glyph: glyphs.board },
 ];
 
-const sizes = ["sm", "md", "lg"] as const satisfies ReadonlyArray<Size>;
+const sizes = ["sm", "md", "lg"] as const;
 
-const s = stylex.create({
-  column: { display: "grid", justifyItems: "center", gap: space.x4 },
-  sample: {
-    margin: 0,
-    color: color.fgMuted,
-    fontSize: font.md,
-    fontWeight: font.quiet,
-    lineHeight: font.lineMd,
-  },
-  rows: { display: "grid", justifyItems: "center", gap: space.x4 },
-});
+type Size = (typeof sizes)[number];
 
 const ToggleGroupPageMessage = UiSchema.TaggedEnum({
   Toggled: { group: Group, value: Schema.Array(Schema.String) },
@@ -157,7 +142,7 @@ export const ToggleGroupPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/toggle-group",
+        eyebrow: "@kutur-kit/effect-ui/toggle-group",
         title: "ToggleGroup",
         lead: "effect/ui/kit's ToggleGroup, drawn: segments in a well as tall as a control, the pressed one raised out of it, so the group stands in a row of buttons and fields at their height.",
       }),
@@ -171,18 +156,14 @@ export const ToggleGroupPage = Html.component({
             "Pressing a segment releases the others, and pressing it again releases it. The arrow keys move between them and Tab leaves the group.",
           code: "ToggleGroupRoot(h, toggleGroup).children(items.map((item) => ToggleGroupItem(h, toggleGroup, item)))",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(
-            group("align", "Alignment", alignments),
-            h.p
-              .attrs(stylex.attrs(s.sample))
-              .children(
-                aligned === undefined
-                  ? "No alignment set."
-                  : `Aligned ${alignments.find(({ value }) => value === aligned)?.label.toLowerCase() ?? ""}.`,
-              ),
+        Style.on(h, "div", look.column).children(
+          group("align", "Alignment", alignments),
+          Style.on(h, "p", look.sample).children(
+            aligned === undefined
+              ? "No alignment set."
+              : `Aligned ${alignments.find(({ value }) => value === aligned)?.label.toLowerCase() ?? ""}.`,
           ),
+        ),
       ),
 
       section(
@@ -193,12 +174,10 @@ export const ToggleGroupPage = Html.component({
           caption: "With multiple, each segment is pressed and released on its own.",
           code: "ToggleGroup(h, { props: { value, items, multiple: true }, onEmit, view })",
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(
-            group("marks", "Text style", marks, { multiple: true }),
-            h.p.attrs(stylex.attrs(s.sample)).children(sentence(model.values["marks"] ?? [])),
-          ),
+        Style.on(h, "div", look.column).children(
+          group("marks", "Text style", marks, { multiple: true }),
+          Style.on(h, "p", look.sample).children(sentence(model.values["marks"] ?? [])),
+        ),
       ),
 
       section(
@@ -234,7 +213,7 @@ export const ToggleGroupPage = Html.component({
             "As tall as every control of its size. A segment is four pixels inside the well, its corner concentric with the well's.",
           code: 'ToggleGroupRoot(h, toggleGroup, { size: "lg" })',
         },
-        h.div.attrs(stylex.attrs(s.rows)).children(
+        Style.on(h, "div", look.rows).children(
           sizes.map((size) =>
             row(h)
               .key(size)

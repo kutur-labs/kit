@@ -30,7 +30,6 @@ import type { Key, PropName, ValueOf } from "./internal/table.ts";
 import type { Name, Wrong } from "./internal/wrong.ts";
 import type { Facts as Facts_ } from "./Part.ts";
 
-import * as Function from "effect/Function";
 import * as Predicate from "effect/Predicate";
 
 import { supports as supported } from "./internal/cond.ts";
@@ -53,6 +52,7 @@ type PseudoAtom =
   | ":focus"
   | ":focus-visible"
   | ":focus-within"
+  | ":has(:focus-visible)"
   | ":visited"
   | ":invalid"
   | ":nth-child(odd)"
@@ -164,7 +164,7 @@ export type Page<C> = [Literals<C>] extends [`@${string}` | `!@${string}`]
 // focus, and one that has the focus has it within.
 type Above<L> = L extends ":focus-visible"
   ? ":focus" | ":focus-within"
-  : L extends ":focus"
+  : L extends ":focus" | ":has(:focus-visible)"
     ? ":focus-within"
     : never;
 
@@ -381,6 +381,17 @@ export const focusVisible = ":focus-visible" as const;
  * @category conditions
  */
 export const focusWithin = ":focus-within" as const;
+
+/**
+ * An element inside this one has the keyboard's focus ring: `:has(:focus-visible)`. A thumb that
+ * holds a slider's `<input>` draws its ring by it. `focusWithin` also holds after a pointer's
+ * press. It says more than `focusWithin`, and is no state a mark is read in: a browser reads no
+ * `:has()` inside another.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const focusVisibleWithin = ":has(:focus-visible)" as const;
 
 /**
  * @since 0.1.0
@@ -648,21 +659,33 @@ export interface With<B extends Any> {
   ): `${A}&${B}`;
 }
 
-// The two forms of `and`, as one list of arguments each.
-type Sides = readonly [that: Any] | readonly [self: Any, that: Any];
+// The two forms of `and`, as one list of arguments each: the condition a pipe joins to, or two
+// conditions and more.
+type Sides = readonly [that: Any] | readonly [self: Any, that: Any, ...more: ReadonlyArray<Any>];
 
-// Each argument, held to a condition of this module, and the two to a conjunction that can hold.
-type CheckedSides<Cs> = Cs extends readonly [infer A, infer B]
-  ? readonly [self: A & Known<A>, that: B & Known<B> & Consistent<Literals<A | B>> & Once<A, B>]
-  : Cs extends readonly [infer B]
-    ? readonly [that: B & Known<B>]
-    : never;
+// A literal two of the conditions name.
+type Twice<Cs> = Cs extends readonly [infer A, ...infer Rest]
+  ? Extract<Literals<A>, Literals<Rest[number]>> | Twice<Rest>
+  : never;
 
-type Joined<Cs> = Cs extends readonly [infer A extends Any, infer B extends Any]
-  ? `${A}&${B}`
-  : Cs extends readonly [infer B extends Any]
-    ? With<B>
-    : never;
+// Each argument, held to a condition of this module, and all of them to a conjunction that can
+// hold and names no literal twice.
+type CheckedSides<Cs extends ReadonlyArray<unknown>> = Cs extends readonly [infer B]
+  ? readonly [that: B & Known<B>]
+  : {
+      readonly [I in keyof Cs]: Cs[I] &
+        Known<Cs[I]> &
+        Consistent<Literals<Cs[number]>> &
+        ([Twice<Cs>] extends [never] ? unknown : Wrong<`"${Twice<Cs> & string}" is named twice`>);
+    };
+
+type JoinedAll<Cs> = Cs extends readonly [infer A extends Any, ...infer Rest]
+  ? Rest extends readonly []
+    ? A
+    : `${A}&${JoinedAll<Rest>}`
+  : never;
+
+type Joined<Cs> = Cs extends readonly [infer B extends Any] ? With<B> : JoinedAll<Cs>;
 
 /**
  * Both at once. A conjunction that never holds is a type error: a literal with its negation, or
@@ -670,7 +693,7 @@ type Joined<Cs> = Cs extends readonly [infer A extends Any, infer B extends Any]
  *
  * ```ts
  * Cond.and(Cond.hover, Cond.hoverable)        // ":hover&@hover"
- * Cond.and(Cond.and(forced, focused), hover)  // "@forced-colors&:focus-visible&:hover&@hover"
+ * Cond.and(forced, focused, hover)            // "@forced-colors&:focus-visible&:hover&@hover"
  * pipe(Cond.active, Cond.and(calm))
  * ```
  *
@@ -682,8 +705,9 @@ export const and: <const Cs extends Sides>(...sides: Cs & CheckedSides<Cs>) => J
   // function with an overload that returns a function is put off while the call around it is
   // inferred, and the check of one side reads the other: in `Cond.and(Cond.and(a, b), c)` the
   // outer `self` was then inferred as `Cond.Any` and the call refused.
-  // SAFETY: `dual` tells the forms apart by the number of arguments, as `Sides` does.
-  Function.dual(2, (self: string, that: string) => `${self}&${that}`) as never;
+  // SAFETY: the forms are told apart by the number of arguments, as `Sides` does.
+  ((...sides: ReadonlyArray<string>) =>
+    sides.length === 1 ? (self: string) => `${self}&${sides.join("&")}` : sides.join("&")) as never;
 
 /**
  * Not in this condition. It takes one literal: the negation of a conjunction is no conjunction,
@@ -759,7 +783,9 @@ type One<L> = L extends `${string}&${string}` ? Wrong<"a mark is read in one lit
 // page is the same inside and outside the mark, and a mark is no state of another.
 type Local<L> = L extends `${"" | "!"}${"@" | "~"}${string}`
   ? Wrong<"a mark is read by a state or a pseudo-class of the marked element: join a condition of the page with Cond.and">
-  : unknown;
+  : L extends `${"" | "!"}:has(${string}`
+    ? Wrong<"a mark is not read by Cond.focusVisibleWithin: a browser reads no :has() inside another">
+    : unknown;
 
 type Around<R extends string> = {
   <N extends string, S extends string>(mark: Mark<N, S>): `~${R}(${N})`;

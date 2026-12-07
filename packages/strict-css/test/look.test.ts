@@ -150,6 +150,16 @@ describe("a field", () => {
       'InvalidValue Look.make: the key "padding" is not taken. Write paddingBlock and paddingInline.',
     ],
     [
+      "one side's border in one key",
+      { borderBlockEnd: "1px solid" },
+      'InvalidValue Look.make: the key "borderBlockEnd" is not taken. Write borderBlockEndWidth, borderBlockEndStyle, borderBlockEndColor.',
+    ],
+    [
+      "a property under its prefixed name",
+      { WebkitLineClamp: 2 },
+      'InvalidValue Look.make: the key "WebkitLineClamp" is not taken. Write lineClamp.',
+    ],
+    [
       "a token written as a key",
       { "--tone.base": "#000" },
       'InvalidValue Look.make: the key "--tone.base" is not taken. A token is assigned by Token.theme: Look.merge(look, Token.theme(group, values)).',

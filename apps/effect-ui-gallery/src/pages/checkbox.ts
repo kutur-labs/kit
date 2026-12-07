@@ -1,18 +1,19 @@
 // The Checkbox page: a box with its label and caption, a box that stands for several, its states
 // and its sizes.
 
-import type { Size } from "@kutur-kit/effect-ui-stylex/looks";
+import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui-stylex/checkbox";
-import { sizes as sized } from "@kutur-kit/effect-ui-stylex/looks";
-import { box, size as measure, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+import { Checkbox, CheckboxRoot } from "@kutur-kit/effect-ui/checkbox";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { captionOf, choiceRow } from "../choices.ts";
 import { pageHeader, section, stack } from "../kit.ts";
+import { column, nested, sized } from "./pages.css.ts";
+
+type Size = NonNullable<Recipe.Props<typeof sized>["size"]>;
 
 const Draft = Schema.Literals(["Spring notes", "Second stanza", "Untitled"]);
 
@@ -22,17 +23,7 @@ const sizes = [
   { size: "sm", label: "Small, a 16px mark" },
   { size: "md", label: "Medium, an 18px mark" },
   { size: "lg", label: "Large, a 20px mark" },
-] as const satisfies ReadonlyArray<Readonly<{ size: Size; label: string }>>;
-
-const s = stylex.create({
-  column: { display: "grid", inlineSize: "100%", maxInlineSize: "22rem" },
-  // The drafts under the box that ticks them all: their boxes under its label.
-  nested: {
-    display: "grid",
-    paddingInlineStart: `calc(${measure.icon} + ${space.gap})`,
-    lineHeight: box.line,
-  },
-});
+] as const;
 
 const CheckboxPageMessage = UiSchema.TaggedEnum({
   ToggledTerms: { checked: Schema.Boolean },
@@ -90,9 +81,8 @@ export const CheckboxPage = Html.component({
         props: { id, ...props },
         onEmit: { Toggled: ({ checked }) => onToggle?.(checked) },
         view: (checkbox) =>
-          h.div
+          Style.on(h, "div", sized, { props: { size } })
             .key(id)
-            .attrs(stylex.attrs(size !== undefined && sized[size]))
             .children(choiceRow(h, { id, mark: CheckboxRoot(h, checkbox), label })),
       });
 
@@ -100,7 +90,7 @@ export const CheckboxPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/checkbox",
+        eyebrow: "@kutur-kit/effect-ui/checkbox",
         title: "Checkbox",
         lead: "effect/ui/kit's Checkbox, drawn: a box the size of the line beside it, in the cap of a row as tall as a control, so a column of them lines up with the fields and buttons around it.",
       }),
@@ -114,7 +104,7 @@ export const CheckboxPage = Html.component({
             "A field's fill in a hairline at 3:1, filled with the accent once ticked, and the tick wipes in. The label beside it names it and a click on the label ticks it.",
           code: "Checkbox(h, { props: { id, checked }, onEmit, view: (checkbox) => CheckboxRoot(h, checkbox) })",
         },
-        h.div.attrs(stylex.attrs(s.column)).children(
+        Style.on(h, "div", column).children(
           Checkbox(h, {
             key: "terms",
             props: { id: "terms", checked: model.terms },
@@ -139,25 +129,23 @@ export const CheckboxPage = Html.component({
             "Neither ticked nor unticked: a dash stands for some of the drafts. A press ticks them all.",
           code: "Checkbox(h, { props: { checked, indeterminate: true }, onEmit, view })",
         },
-        h.div.attrs(stylex.attrs(s.column)).children(
+        Style.on(h, "div", column).children(
           labelled(
             "every",
             "Every draft",
             { checked: every, indeterminate: model.drafts.length > 0 && !every },
             (checked) => CheckboxPageMessage.ToggledEveryDraft({ checked }),
           ),
-          h.div
-            .attrs(stylex.attrs(s.nested))
-            .children(
-              Draft.literals.map((draft) =>
-                labelled(
-                  `draft-${Draft.literals.indexOf(draft)}`,
-                  draft,
-                  { checked: model.drafts.includes(draft) },
-                  (checked) => CheckboxPageMessage.ToggledDraft({ draft, checked }),
-                ),
+          Style.on(h, "div", nested).children(
+            Draft.literals.map((draft) =>
+              labelled(
+                `draft-${Draft.literals.indexOf(draft)}`,
+                draft,
+                { checked: model.drafts.includes(draft) },
+                (checked) => CheckboxPageMessage.ToggledDraft({ draft, checked }),
               ),
             ),
+          ),
         ),
       ),
 
@@ -170,7 +158,7 @@ export const CheckboxPage = Html.component({
             "A disabled box is dimmed and takes no press. A read-only one keeps its look and its place in the tab order. An invalid one takes the danger color on its edge and its focus ring.",
           code: "CheckboxRoot(h, checkbox, { invalid: true })",
         },
-        h.div.attrs(stylex.attrs(s.column)).children(
+        Style.on(h, "div", column).children(
           labelled("keep", "Keep a copy, set by your organisation", {
             checked: true,
             disabled: true,
@@ -203,21 +191,19 @@ export const CheckboxPage = Html.component({
           heading: "Sizes",
           caption:
             "The box is the line of its label at every size, in a row as tall as a control of that size. Put the size on what holds the row.",
-          code: "h.div.attrs(stylex.attrs(sizes.lg)).children(choiceRow)",
+          code: 'Style.on(h, "div", sized, { props: { size: "lg" } }).children(choiceRow)',
         },
-        h.div
-          .attrs(stylex.attrs(s.column))
-          .children(
-            sizes.map(({ size, label }) =>
-              labelled(
-                `size-${size}`,
-                label,
-                { checked: model.sized.includes(size) },
-                (checked) => CheckboxPageMessage.ToggledSize({ size, checked }),
-                size,
-              ),
+        Style.on(h, "div", column).children(
+          sizes.map(({ size, label }) =>
+            labelled(
+              `size-${size}`,
+              label,
+              { checked: model.sized.includes(size) },
+              (checked) => CheckboxPageMessage.ToggledSize({ size, checked }),
+              size,
             ),
           ),
+        ),
       ),
     );
   },

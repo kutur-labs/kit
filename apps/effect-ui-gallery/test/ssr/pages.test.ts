@@ -1,6 +1,6 @@
 // Runs in Chromium, for its DOM: Effect UI's `ssr` renders a page of the gallery on the server,
 // hydrates that HTML with the same props and fails with what hydration did not adopt. It reads
-// the app's source, where test/browser reads the production build.
+// the app's source, which the preset compiles.
 
 import { expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
@@ -15,7 +15,7 @@ const at = (url: string) =>
   Layer.mergeAll(Router.memory({ routes: AppRoute, url }), TestHost.layer());
 
 const rendered = [
-  { path: "/", heading: "Effect UI's components, drawn with StyleX", page: "OverviewPage" },
+  { path: "/", heading: "Effect UI's components, drawn with strict-css", page: "OverviewPage" },
   { path: "/button", heading: "Button", page: "ButtonPage" },
   { path: "/dialog", heading: "Dialog", page: "DialogPage" },
   { path: "/field", heading: "Field", page: "FieldPage" },
@@ -50,7 +50,7 @@ const rendered = [
   { path: "/popover", heading: "Popover", page: "PopoverPage" },
   { path: "/preview-card", heading: "PreviewCard", page: "PreviewCardPage" },
   // /toast is not here: its region is a popover that shows on mount, which a document this
-  // harness does not make fully active refuses. test/browser/pages.test.ts hydrates it.
+  // harness does not make fully active refuses.
   { path: "/tooltip", heading: "Tooltip", page: "TooltipPage" },
   { path: "/accordion", heading: "Accordion", page: "AccordionPage" },
   { path: "/collapsible", heading: "Collapsible", page: "CollapsiblePage" },

@@ -298,6 +298,7 @@ await test("lists every command and alias of the installed pnpm", () => {
       ...(/\[alias(?:es)?: ([^\]]+)\]/.exec(entry)?.[1]?.split(", ") ?? []),
     ]);
 
-  // pnpm leaves `pm` out of its help.
-  assert.deepEqual([...pnpmCommands].sort(), [...listed, "pm"].sort());
+  // pnpm leaves `fund` and `pm` out of its help. Both are built-ins: `pnpm fund --help` and
+  // `pnpm pm --help` print pnpm's own usage.
+  assert.deepEqual([...pnpmCommands].sort(), [...listed, "fund", "pm"].sort());
 });

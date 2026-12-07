@@ -1,7 +1,7 @@
 // The Dialog page: the whole dialog as `DialogContent` draws it, its widths, a
 // popup that scrolls, and another anatomy composed from the same drawn elements.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -13,14 +13,14 @@ import {
   DialogTitle,
   DialogViewport,
   type DialogWidth,
-} from "@kutur-kit/effect-ui-stylex/dialog";
-import { color, font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/dialog";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, row, section, stack } from "../kit.ts";
+import { dialogs } from "./pages.css.ts";
 
 const Name = Schema.Literals(["demo", "sm", "md", "lg", "long", "sheet"]);
 
@@ -44,32 +44,6 @@ const terms = [
   "Members of a team see every project of that team.",
   "We may change these terms, and will tell you thirty days before.",
 ];
-
-const s = stylex.create({
-  body: { margin: 0, color: color.fgMuted, fontSize: font.md, lineHeight: font.lineMd },
-  list: {
-    display: "grid",
-    gap: space.x3,
-    margin: 0,
-    paddingBlock: 0,
-    paddingInline: `${space.x5} 0`,
-    color: color.fgMuted,
-    fontSize: font.md,
-    lineHeight: font.lineMd,
-  },
-  // Another anatomy: a panel that rises from the screen's end edge over a blurred page.
-  blur: { backdropFilter: "blur(6px)" },
-  bottom: { placeItems: "end center", paddingBlock: 0, paddingInline: 0 },
-  sheet: { maxInlineSize: "none", borderEndStartRadius: 0, borderEndEndRadius: 0 },
-  // The sheet slides where the dialog grows: its own first frame and exit, after the library's.
-  // Under reduced motion it fades in place, as the dialog does.
-  moves: { transitionProperty: "translate, opacity" },
-  below: {
-    translate: { default: "0 100%", "@media (prefers-reduced-motion: reduce)": "none" },
-    scale: "none",
-    opacity: { default: 1, "@media (prefers-reduced-motion: reduce)": 0 },
-  },
-});
 
 const DialogPageMessage = UiSchema.TaggedEnum({
   Opened: { name: Name },
@@ -103,7 +77,7 @@ export const DialogPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/dialog",
+        eyebrow: "@kutur-kit/effect-ui/dialog",
         title: "Dialog",
         lead: "The elements of effect/ui/kit's Dialog, drawn. DialogContent is the whole dialog: the portal, the backdrop, the popup and a close button in its corner.",
       }),
@@ -126,9 +100,9 @@ export const DialogPage = Html.component({
               dialog
                 .trigger(Button(h, { variant: "outline", tone: "danger", active: dialog.open }))
                 .children("Delete project…"),
-              h.output
-                .attrs(stylex.attrs(s.body))
-                .children(model.confirmed === 0 ? "Nothing deleted." : "Project deleted."),
+              Style.on(h, "output", dialogs.body).children(
+                model.confirmed === 0 ? "Nothing deleted." : "Project deleted.",
+              ),
               DialogContent(h, dialog, { width: "sm" })?.children(
                 DialogHeader(h).children(
                   DialogTitle(h, dialog).children("Delete the project?"),
@@ -204,13 +178,9 @@ export const DialogPage = Html.component({
                   DialogTitle(h, dialog).children("Terms of service"),
                   DialogDescription(h, dialog).children("Last changed on 3 November 2026."),
                 ),
-                h.ol
-                  .attrs(stylex.attrs(s.list))
-                  .children(
-                    [...terms, ...terms].map((term, index) =>
-                      h.li.key(String(index)).children(term),
-                    ),
-                  ),
+                Style.on(h, "ol", dialogs.list).children(
+                  [...terms, ...terms].map((term, index) => h.li.key(String(index)).children(term)),
+                ),
                 DialogFooter(h).children(
                   dialog.close(Button(h)).children("Decline"),
                   dialog.close(Button(h, { variant: "solid" })).children("Accept"),
@@ -226,8 +196,8 @@ export const DialogPage = Html.component({
           id: "anatomy",
           heading: "Another anatomy",
           caption:
-            "The library has no Sheet. An app composes one from the drawn backdrop, viewport and popup, with styles of its own on each.",
-          code: "DialogPopup(h, dialog, { style: [styles.sheet, dialog.transitionStatus !== null && styles.below] })",
+            "The package has no Sheet. An app composes one from the drawn backdrop, viewport and popup, with an override of its own on each.",
+          code: "DialogPopup(h, dialog, { style: dialog.transitionStatus === null ? styles.sheet : styles.sheetAway })",
         },
         Dialog(h, {
           key: "sheet",
@@ -237,10 +207,10 @@ export const DialogPage = Html.component({
             h.div.children(
               dialog.trigger(Button(h, { active: dialog.open })).children("Open the sheet"),
               dialog.portal(h.div)?.children(
-                DialogBackdrop(h, dialog, { style: s.blur }),
-                DialogViewport(h, dialog, { style: s.bottom }).children(
+                DialogBackdrop(h, dialog, { style: dialogs.blur }),
+                DialogViewport(h, dialog, { style: dialogs.bottom }).children(
                   DialogPopup(h, dialog, {
-                    style: [s.sheet, s.moves, dialog.transitionStatus !== null && s.below],
+                    style: dialog.transitionStatus === null ? dialogs.sheet : dialogs.sheetAway,
                   }).children(
                     DialogHeader(h).children(
                       DialogTitle(h, dialog).children("Share the project"),

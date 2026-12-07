@@ -1,21 +1,21 @@
 // The VirtualList page: ten thousand issues in a card that renders the rows in view, and buttons
 // that jump to one.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { color, font, space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
+import { Button } from "@kutur-kit/effect-ui/button";
 import {
   VirtualList,
   VirtualListItem,
   VirtualListList,
   VirtualListViewport,
-} from "@kutur-kit/effect-ui-stylex/virtual-list";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/virtual-list";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { VirtualListScrollTarget, type VirtualListScrollTo } from "effect/ui/kit/VirtualList";
 
 import { pageHeader, section, stack } from "../kit.ts";
+import { virtualLists as look } from "./rest.css.ts";
 
 const count = 10_000;
 
@@ -28,22 +28,6 @@ const middle = 5000;
 // A count with its thousands apart, as `10,000`. Spelled out here rather than by `Intl`, whose
 // separators may differ between the server's ICU data and the browser's.
 const counted = (value: number) => String(value).replaceAll(/\B(?=(\d{3})+$)/g, ",");
-
-const s = stylex.create({
-  demo: { display: "grid", gap: space.x3, inlineSize: "100%", maxInlineSize: "26rem" },
-  // The app's own height, over the card's 20rem.
-  viewport: { blockSize: "15rem" },
-  detail: { marginInlineStart: space.x2, color: color.fgMuted, fontWeight: font.quiet },
-  status: {
-    margin: 0,
-    color: color.fgMuted,
-    fontSize: font.md,
-    fontVariantNumeric: "tabular-nums",
-    fontWeight: font.quiet,
-    lineHeight: font.lineMd,
-  },
-  buttons: { display: "flex", flexWrap: "wrap", gap: space.x2 },
-});
 
 const Jump = Schema.Struct({ index: Schema.Int, id: Schema.Int });
 
@@ -82,7 +66,7 @@ export const VirtualListPage = Html.component({
   view: (h, model) =>
     stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/virtual-list",
+        eyebrow: "@kutur-kit/effect-ui/virtual-list",
         title: "VirtualList",
         lead: "The elements of effect/ui/kit's VirtualList, drawn: a card that scrolls and renders only the rows near what it shows, each a control's height over a hairline.",
       }),
@@ -96,7 +80,7 @@ export const VirtualListPage = Html.component({
             "The scrollbar is the whole list's, the rows are drawn as they come into view, and a button scrolls to one.",
           code: "VirtualListItem(h, list, index).children(`Issue ${index + 1}`)",
         },
-        h.div.attrs(stylex.attrs(s.demo)).children(
+        Style.on(h, "div", look.demo).children(
           VirtualList(h, {
             props: {
               count,
@@ -107,7 +91,7 @@ export const VirtualListPage = Html.component({
             onEmit: ({ first, last }) => VirtualListPageMessage.Scrolled({ first, last }),
             view: (list) =>
               // A named region, since the keyboard focuses the viewport to scroll it.
-              VirtualListViewport(h, list, { style: s.viewport })
+              VirtualListViewport(h, list, { style: look.viewport })
                 .attrs({ role: "region", "aria-label": "Issues" })
                 .children(
                   VirtualListList(h, list).children(
@@ -115,22 +99,20 @@ export const VirtualListPage = Html.component({
                       VirtualListItem(h, list, index).children(
                         // The space reads the row as two words to a screen reader.
                         `Issue ${counted(index + 1)} `,
-                        h.span
-                          .attrs(stylex.attrs(s.detail))
-                          .children(index % 3 === 0 ? "Closed" : "Open"),
+                        Style.on(h, "span", look.detail).children(
+                          index % 3 === 0 ? "Closed" : "Open",
+                        ),
                       ),
                     ),
                   ),
                 ),
           }),
-          h.p
-            .attrs(stylex.attrs(s.status))
-            .children(
-              model.shown === null
-                ? `${counted(count)} issues.`
-                : `Issues ${counted(model.shown.first + 1)} to ${counted(model.shown.last + 1)} of ${counted(count)}.`,
-            ),
-          h.div.attrs(stylex.attrs(s.buttons)).children(
+          Style.on(h, "p", look.status).children(
+            model.shown === null
+              ? `${counted(count)} issues.`
+              : `Issues ${counted(model.shown.first + 1)} to ${counted(model.shown.last + 1)} of ${counted(count)}.`,
+          ),
+          Style.on(h, "div", look.buttons).children(
             Button(h, {
               onPress: VirtualListPageMessage.PressedJump({ index: middle - 1 }),
             }).children(`Go to issue ${counted(middle)}`),

@@ -14,7 +14,7 @@ function isBorrowedMemberName(node: ESTree.Node): boolean {
   return parent.property === node && parent.computed === false;
 }
 
-// CSS and SVG properties whose names contain "shape", as StyleX, React and SVG write them.
+// CSS and SVG properties whose names contain "shape", as a style object, React and SVG write them.
 const CSS_PROPERTY = /^(?:shape(?:Outside|Margin|ImageThreshold|Rendering)|corner(?:Top|Right|Bottom|Left|Start|End|Block|Inline)*Shape)$/;
 
 /** Return whether an identifier is a key or attribute that names a CSS or SVG property. */

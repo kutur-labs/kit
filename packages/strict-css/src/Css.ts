@@ -53,7 +53,8 @@ export type Kind =
   | "corner"
   | "filter"
   | "textShadow"
-  | "span";
+  | "span"
+  | "factors";
 
 /**
  * A token group a value reads: `~token:palette`. A value holds one for each group made by
@@ -125,7 +126,14 @@ export interface In {
   readonly shadow: Value<"shadow", string> | "none";
   readonly properties: Value<"properties", string> | "none" | "all";
   readonly fontFamily: Value<"fontFamily", string>;
-  readonly position: Value<"position", string> | "center" | "top" | "bottom" | "left" | "right";
+  readonly position:
+    | Value<"position", string>
+    | "center"
+    | "top"
+    | "bottom"
+    | "left"
+    | "right"
+    | `${"top" | "bottom"} ${"left" | "right"}`;
   readonly string: Value<"string", string>;
   readonly tracks: Value<"tracks", string>;
   readonly times: Value<"times", string>;
@@ -137,6 +145,7 @@ export interface In {
   readonly filter: Value<"filter", string>;
   readonly textShadow: Value<"textShadow", string>;
   readonly span: Value<"span", string>;
+  readonly factors: Value<"factors", string>;
 }
 
 /** The kind of something written: a composed value's own, or the one its text form belongs to. */
@@ -381,15 +390,43 @@ export const over = <const A extends In[Measure], const B extends In["number"]>(
   );
 };
 
+// What is said of an operand that is none. The operands are inferred as they are written and
+// held to their kind by a sentence: a bound on the type parameter answers a text that is none
+// with the union of every form a length has, and the parameter is then inferred as that bound,
+// whose values read any fact of a part, so the look around was refused a second time for facts
+// it does not read.
+type Shown<V> = V extends string ? `"${V}"` : V extends number ? `${V}` : "this value";
+
+// A sentence and no alias of `Wrong`: the compiler prints an alias of an object type by its
+// name, and the error would not hold the sentence.
+type Unfit<Where extends string, V, Takes extends string> = V extends `calc(${string}`
+  ? `${Where} does not take ${Shown<V>}: a calculation is not written as text. Css.plus, Css.minus, Css.times and Css.over make one`
+  : `${Where} does not take ${Shown<V>}: it takes ${Takes}`;
+
+// The first operand: a value of one of the four kinds a calculation has.
+type Operand<Where extends string, A> = [A] extends [In[Measure]]
+  ? unknown
+  : Wrong<Unfit<Where, A, "a length, a number, a time or an angle, each written with its unit">>;
+
+// Another operand: of the kind of the first. Of a first that is none, nothing more is said.
+type Fellow<Where extends string, A, B> = [A] extends [In[Measure]]
+  ? [B] extends [In[KindOf<A> & Measure]]
+    ? unknown
+    : Wrong<Unfit<Where, B, `values of one kind, and its first is of the kind ${KindOf<A>}`>>
+  : unknown;
+
 const sum =
-  (where: string, sign: string) =>
-  <const A extends In[Measure], const B extends In[KindOf<A> & Measure]>(
-    a: A,
-    b: B,
+  <const Where extends string>(where: Where, sign: string) =>
+  <const A, const B>(
+    a: A & Operand<Where, A>,
+    b: B & Fellow<Where, A, B>,
   ): Value<KindOf<A> & Measure, ReadsOf<A | B>> => {
-    const first = taking(where, measures, a);
+    // SAFETY: each parameter's type is the value, or the sentence for one that is none; both
+    // are read again here.
+    const first = taking(where, measures, a as Written);
     // A sum is of one kind: a length and a time have none.
-    const second = taking(where, first.kind === undefined ? measures : [first.kind], b);
+    // SAFETY: as the first.
+    const second = taking(where, first.kind === undefined ? measures : [first.kind], b as Written);
 
     return value(
       first.kind ?? "number",
@@ -416,14 +453,16 @@ export const plus = sum("Css.plus", "+");
 export const minus = sum("Css.minus", "-");
 
 const least =
-  (where: string, name: string) =>
-  <const A extends In[Measure], const B extends In[KindOf<A> & Measure] = never>(
-    a: A,
-    ...rest: ReadonlyArray<B>
-  ): Value<KindOf<A> & Measure, ReadsOf<A | B>> => {
-    const first = taking(where, measures, a);
+  <const Where extends string>(where: Where, name: string) =>
+  <const A, const Bs extends ReadonlyArray<unknown> = readonly []>(
+    a: A & Operand<Where, A>,
+    ...rest: Bs & { readonly [I in keyof Bs]: Fellow<Where, A, Bs[I]> }
+  ): Value<KindOf<A> & Measure, ReadsOf<A | Bs[number]>> => {
+    // SAFETY: as in `sum`.
+    const first = taking(where, measures, a as Written);
 
-    const others = rest.map((other) =>
+    // SAFETY: as the first.
+    const others = (rest as ReadonlyArray<Written>).map((other) =>
       taking(where, first.kind === undefined ? measures : [first.kind], other),
     );
 
@@ -457,6 +496,22 @@ export const min = least("Css.min", "min");
  */
 export const max = least("Css.max", "max");
 
+// A record of a constructor, held to the fields it reads. The types refuse another field of a
+// record written in place; one left unread here would be drawn without what its author wrote.
+const fieldsOf = (
+  where: string,
+  given: Partial<ShadowLayer>,
+  fields: ReadonlyArray<string>,
+  takes: string,
+): void => {
+  const stray = Object.keys(given).find((name) => !fields.includes(name));
+
+  if (stray !== undefined) throw new InvalidValue({ where, value: shown(stray), takes });
+};
+
+// What a shadow of a text and one that follows a shape have: no spread, and none is inset.
+const textShadowFields: ReadonlyArray<string> = ["x", "y", "blur", "color"];
+
 /** One layer of a shadow. A length left out is 0. */
 export interface ShadowLayer<
   out L extends In["length"] = In["length"],
@@ -479,6 +534,13 @@ export interface ShadowLayer<
 export const shadow = <L extends In["length"] = never, C extends In["color"] = never>(
   layer: ShadowLayer<L, C>,
 ): Value<"shadow", ReadsOf<L | C>> => {
+  fieldsOf(
+    "Css.shadow",
+    layer,
+    ["inset", "x", "y", "blur", "spread", "color"],
+    "A shadow has inset, x, y, blur, spread and color.",
+  );
+
   // A blur below 0 is a shadow the browser drops.
   const lengths = [layer.x, layer.y, layer.blur, layer.spread].map((length, index) =>
     taking("Css.shadow", ["length"], length ?? 0, index === 2 ? { min: 0 } : undefined),
@@ -524,12 +586,20 @@ const physical = ["width", "height", "top", "right", "bottom", "left"] as const;
  */
 export type Physical = (typeof physical)[number];
 
+// Named by a transition and set by no look: what keeps a closing popover in the top layer while
+// it leaves.
+const transitional = ["overlay"] as const;
+
+/** A property a transition names and no look sets. */
+export type Transitional = (typeof transitional)[number];
+
 type Unkeyed<N> =
   `"${N & string}" is no key of a look: a property is named as a look names it, in camelCase (backgroundColor, inlineSize)`;
 
 /**
- * The properties a transition names: keys of a look, not text, and the physical names a part
- * writes inline.
+ * The properties a transition names: keys of a look, not text, the physical names a part
+ * writes inline, and `overlay`, which a popover that leaves with a transition names beside
+ * `display`.
  *
  * @since 0.1.0
  * @category constructors
@@ -538,7 +608,9 @@ export const props = <const Ks extends readonly [string, ...ReadonlyArray<string
   // Each name held to a key by itself: of a list of keys, one that is none was reported as "not
   // assignable" to a union of every key a look has.
   ...given: {
-    readonly [I in keyof Ks]: Ks[I] extends Key | Physical ? Ks[I] : Wrong<Unkeyed<Ks[I]>>;
+    readonly [I in keyof Ks]: Ks[I] extends Key | Physical | Transitional
+      ? Ks[I]
+      : Wrong<Unkeyed<Ks[I]>>;
   }
 ): Value<"properties", never> => {
   // SAFETY: the parameter's type is the names, or the sentence for one that is no key; each is
@@ -549,12 +621,12 @@ export const props = <const Ks extends readonly [string, ...ReadonlyArray<string
     if (
       longhand(name) === undefined &&
       group(name) === undefined &&
-      !physical.some((own) => own === name)
+      ![...physical, ...transitional].some((own) => own === name)
     ) {
       throw new InvalidValue({
         where: "Css.props",
         value: shown(name),
-        takes: `It takes the keys a look sets, and ${physical.join(", ")}.`,
+        takes: `It takes the keys a look sets, and ${[...physical, ...transitional].join(", ")}.`,
       });
     }
   }
@@ -805,6 +877,23 @@ export const xy = <X extends In["length"], Y extends In["length"]>(
 };
 
 /**
+ * Two factors for `scale`, across and then down: `Css.factors(-1, 1)` mirrors an element, as an
+ * arrow drawn for a left-to-right page is turned over on a right-to-left one.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const factors = <X extends In["number"], Y extends In["number"]>(
+  x: X,
+  y: Y,
+): Value<"factors", ReadsOf<X | Y>> => {
+  const across = taking("Css.factors", ["number"], x);
+  const down = taking("Css.factors", ["number"], y);
+
+  return value("factors", [...wholeOf(across), " ", ...wholeOf(down)], [across, down]);
+};
+
+/**
  * A rectangle cut in from the edges of the box, for `clipPath`: `inset(top right bottom left)`.
  * The sides are physical, as CSS has them. `right` left out is `top`, `bottom` left out is `top`
  * and `left` left out is `right`.
@@ -851,6 +940,17 @@ const isSide = (to: (typeof sides)[number] | In["angle"]): to is (typeof sides)[
 
 const isPlaced = (stop: Stop): stop is readonly [In["color"], In["length"]] => Array.isArray(stop);
 
+const stopsOf = (where: string, along: ReadonlyArray<Stop>) =>
+  along.map((stop) => {
+    const color = taking(where, ["color"], isPlaced(stop) ? stop[0] : stop);
+    const place = isPlaced(stop) ? taking(where, ["length"], stop[1]) : undefined;
+
+    return {
+      tree: [...color.tree, ...(place === undefined ? [] : [" ", ...wholeOf(place)])],
+      reads: [...color.reads, ...(place?.reads ?? [])],
+    };
+  });
+
 /**
  * A gradient along a line, for `backgroundImage` and `maskImage`: `linear-gradient(to right, ...)`. `to` is a side of
  * the box, physical as CSS has it, or an angle.
@@ -866,21 +966,79 @@ export const linearGradient = <const S extends readonly [Stop, Stop, ...Readonly
     ? { tree: [`to ${to}`], reads: [] }
     : taking("Css.linearGradient", ["angle"], to);
 
-  const stops = along.map((stop: Stop) => {
-    const color = taking("Css.linearGradient", ["color"], isPlaced(stop) ? stop[0] : stop);
-    const place = isPlaced(stop) ? taking("Css.linearGradient", ["length"], stop[1]) : undefined;
-
-    return {
-      tree: [...color.tree, ...(place === undefined ? [] : [" ", ...wholeOf(place)])],
-      reads: [...color.reads, ...(place?.reads ?? [])],
-    };
-  });
+  const stops = stopsOf("Css.linearGradient", along);
 
   return value(
     "image",
     ["linear-gradient(", ...toward.tree, ...stops.flatMap((stop) => [",", ...stop.tree]), ")"],
     [toward, ...stops],
   );
+};
+
+/**
+ * A gradient out of a point in circles, for `backgroundImage` and `maskImage`:
+ * `radial-gradient(circle at x y, ...)`. The point is measured from the left and the top of the
+ * box, physical as CSS has it, and a stop's place from the point.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const radialGradient = <
+  X extends In["length"],
+  Y extends In["length"],
+  const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>],
+>(
+  at: readonly [x: X, y: Y],
+  ...along: S
+): Value<"image", ReadsOf<X | Y> | StopReads<S[number]>> => {
+  const x = taking("Css.radialGradient", ["length"], at[0]);
+  const y = taking("Css.radialGradient", ["length"], at[1]);
+  const stops = stopsOf("Css.radialGradient", along);
+
+  return value(
+    "image",
+    [
+      "radial-gradient(circle at ",
+      ...wholeOf(x),
+      " ",
+      ...wholeOf(y),
+      ...stops.flatMap((stop) => [",", ...stop.tree]),
+      ")",
+    ],
+    [x, y, ...stops],
+  );
+};
+
+const insets = [
+  "safe-area-inset-top",
+  "safe-area-inset-right",
+  "safe-area-inset-bottom",
+  "safe-area-inset-left",
+] as const;
+
+/**
+ * A length the browser's surroundings give: `env(safe-area-inset-bottom, 0px)`, what a screen's
+ * rounded corner or a home indicator covers. `otherwise` is what a browser that knows no such
+ * name reads.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const env = <const L extends In["length"] = "0px">(
+  name: (typeof insets)[number],
+  otherwise?: L,
+): Value<"length", ReadsOf<L>> => {
+  if (!insets.includes(name)) {
+    throw new InvalidValue({
+      where: "Css.env",
+      value: shown(name),
+      takes: `It takes one of ${insets.join(", ")}.`,
+    });
+  }
+
+  const fallback = taking("Css.env", ["length"], otherwise ?? "0px");
+
+  return value("length", [`env(${name},`, ...wholeOf(fallback), ")"], [fallback]);
 };
 
 const scrollers = ["nearest", "root", "self"] as const;
@@ -1009,21 +1167,28 @@ export const filter = <
     if (name === "dropShadow") {
       const layer = steps.dropShadow;
 
-      return layer === undefined
-        ? []
-        : [
-            [
-              "drop-shadow(",
-              ...taken("length", layer.x ?? 0),
-              " ",
-              ...taken("length", layer.y ?? 0),
-              " ",
-              ...taken("length", layer.blur ?? 0, { min: 0 }),
-              " ",
-              ...taken("color", layer.color),
-              ")",
-            ],
-          ];
+      if (layer === undefined) return [];
+
+      fieldsOf(
+        "Css.filter",
+        layer,
+        textShadowFields,
+        "A drop shadow has x, y, blur and color, and no spread or inset, which are a box's (Css.shadow).",
+      );
+
+      return [
+        [
+          "drop-shadow(",
+          ...taken("length", layer.x ?? 0),
+          " ",
+          ...taken("length", layer.y ?? 0),
+          " ",
+          ...taken("length", layer.blur ?? 0, { min: 0 }),
+          " ",
+          ...taken("color", layer.color),
+          ")",
+        ],
+      ];
     }
 
     const amount = amounts.find((known) => known === name);
@@ -1057,27 +1222,67 @@ export const filter = <
   );
 };
 
-interface TextShadowLayer<L, C> {
-  readonly x?: L;
-  readonly y?: L;
-  readonly blur?: L;
-  readonly color: C;
+/**
+ * One shadow of a text. A length left out is 0.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface TextShadowLayer {
+  readonly x?: In["length"];
+  readonly y?: In["length"];
+  readonly blur?: In["length"];
+  readonly color: In["color"];
 }
+
+// Each layer held to the four fields a text's shadow has. The layers are inferred one by one,
+// so a hex layer stands beside one made by `Css.rgb` or read from a token; a field inferred so
+// is not held to the layer's by the compiler's own check of a record written in place.
+type TextShadowLayers<Ls> = {
+  readonly [I in keyof Ls]: {
+    readonly [K in keyof Ls[I]]: K extends keyof TextShadowLayer
+      ? Ls[I][K]
+      : Wrong<`"${K & string}" is no part of a text's shadow: it has x, y, blur and color, and no spread or inset, which are a box's (Css.shadow)`>;
+  };
+};
 
 /**
  * The shadows of an element's text, for `textShadow`, the first on top. A text's shadow has no
  * spread and none is inset: `Css.shadow` is the box's.
  *
+ * ```ts
+ * Css.textShadow({ y: "1px", color: "#000000" }, { blur: "4px", color: Css.rgb(0, 0, 0, 0.5) })
+ * ```
+ *
  * @since 0.1.0
  * @category constructors
  */
-export const textShadow = <L extends In["length"] = never, C extends In["color"] = never>(
-  first: TextShadowLayer<L, C>,
-  ...rest: ReadonlyArray<TextShadowLayer<L, C>>
-): Value<"textShadow", ReadsOf<L | C>> => {
+export const textShadow = <
+  const Ls extends readonly [TextShadowLayer, ...ReadonlyArray<TextShadowLayer>],
+>(
+  ...given: Ls & TextShadowLayers<Ls>
+): Value<"textShadow", ReadsOf<Ls[number][keyof TextShadowLayer]>> => {
+  // SAFETY: the parameter's type is the layers, or the sentence for a field that is none; each
+  // field is read again below.
+  const all = given as ReadonlyArray<TextShadowLayer>;
   const read_: Array<Read> = [];
 
-  const layers = [first, ...rest].map((layer): Tree => {
+  if (all.length === 0) {
+    throw new InvalidValue({
+      where: "Css.textShadow",
+      value: "a text shadow with no layer",
+      takes: 'A text shadow has a layer: for none, the key takes "none".',
+    });
+  }
+
+  const layers = all.map((layer): Tree => {
+    fieldsOf(
+      "Css.textShadow",
+      layer,
+      textShadowFields,
+      "A text's shadow has x, y, blur and color, and no spread or inset, which are a box's (Css.shadow).",
+    );
+
     const lengths = [layer.x, layer.y, layer.blur].map((length, index) =>
       taking("Css.textShadow", ["length"], length ?? 0, index === 2 ? { min: 0 } : undefined),
     );

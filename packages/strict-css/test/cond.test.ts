@@ -54,6 +54,12 @@ describe("a condition", () => {
       Cond.and(Cond.forcedColors, Cond.minWidth("40rem")),
       "@media (forced-colors:active){@media (min-width:40rem){&{opacity:0}}}",
     ],
+    [
+      Cond.and(Cond.hover, Cond.hoverable, Cond.not(Cond.disabled), Cond.not(Cond.checked)),
+      "@media (hover:hover){&:where(:not(:checked):not(:disabled):hover){opacity:0}}",
+    ],
+    [Cond.focusVisibleWithin, "&:where(:has(:focus-visible)){opacity:0}"],
+    [Cond.not(Cond.focusVisibleWithin), "&:where(:not(:has(:focus-visible))){opacity:0}"],
     [Cond.within(row), "&:where(.MARK *){opacity:0}"],
     [Cond.within(row, Cond.hover), "&:where(.MARK:hover *){opacity:0}"],
     [Cond.within(row, "[data-open]"), "&:where(.MARK[data-open] *){opacity:0}"],
@@ -79,17 +85,52 @@ describe("a condition", () => {
     expect(Sheet.css(visited)).toMatch(/\.co\w+:where\(:visited\)\{color:#551a8b\}/);
     expect(Sheet.css(visited)).toMatch(/:where\(:visited\)\{border-color:#551a8b\}/);
     expect(thrown(() => make({ opacity: { rest: 1, [Cond.visited]: 0 } }))).toBe(
-      'InvalidValue Look.make: opacity: the branch ":visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property.',
+      'InvalidValue Look.make: opacity: the branch ":visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property.',
     );
     expect(
       thrown(() =>
         make({ display: { rest: "block", [Cond.and(Cond.hover, Cond.visited)]: "none" } }),
       ),
     ).toBe(
-      'InvalidValue Look.make: display: the branch ":hover&:visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, fill and stroke on a visited link, and no other property.',
+      'InvalidValue Look.make: display: the branch ":hover&:visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property.',
     );
     // Every element but a visited link takes any property.
     expect(ruleOf(Cond.not(Cond.visited))).toBe("&:where(:not(:visited)){opacity:0}");
+  });
+
+  // The rule of a marked link that was visited is one for a visited link too: the types refuse
+  // it under another key (test/messages/errs.ts), and so does the style module when it runs.
+  it.each([
+    [
+      "an element inside a visited one",
+      Cond.within(row, Cond.visited),
+      "~within(condTestRow:visited)",
+    ],
+    [
+      "an element that holds a visited one",
+      Cond.has(row, Cond.visited),
+      "~has(condTestRow:visited)",
+    ],
+    [
+      "a hovered element inside a visited one",
+      Cond.and(Cond.hover, Cond.within(row, Cond.visited)),
+      ":hover&~within(condTestRow:visited)",
+    ],
+  ])("refuses %s under a key no browser draws there", (_, cond, branch) => {
+    expect(thrown(() => untyped(Look.make)({ opacity: { rest: 1, [cond]: 0 } }))).toBe(
+      `InvalidValue Look.make: opacity: the branch ${JSON.stringify(branch)} is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property.`,
+    );
+  });
+
+  it("draws a color inside a visited element, and any key inside one that was not", () => {
+    const inside = Look.make({
+      color: { rest: "#00e", [Cond.within(row, Cond.visited)]: "#551a8b" },
+    });
+
+    expect(Sheet.css(inside)).toMatch(/:where\(\.M\w+:visited \*\)\{color:#551a8b\}/);
+    expect(ruleOf(Cond.within(row, Cond.not(Cond.visited)))).toBe(
+      "&:where(.MARK:not(:visited) *){opacity:0}",
+    );
   });
 
   // A ring says more than the focus, and the focus more than the focus within: each rule comes
@@ -182,7 +223,7 @@ describe("Cond refuses, when a style module runs", () => {
     [
       "a keyword the property does not take",
       () => supports("display", "griddy"),
-      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid", "contents", "none", "revert", "-webkit-box".',
+      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid", "contents", "none", "revert", "flow-root", "-webkit-box".',
     ],
     [
       "one name for two values of a property",
@@ -201,6 +242,11 @@ describe("Cond refuses, when a style module runs", () => {
       "a width with a trailing dot",
       () => make({ opacity: { rest: 1, "@min-width:1.rem": 0 } }),
       'InvalidValue a condition: "@min-width:1.rem" is not taken. It is no condition of Cond: a condition is made by that module.',
+    ],
+    [
+      "a mark read by an element inside it that has the focus ring",
+      () => make({ opacity: { rest: 1, "~has(condTestRow:has(:focus-visible))": 0 } }),
+      'InvalidValue a condition: "~has(condTestRow:has(:focus-visible))" is not taken. A mark is not read by it: a browser reads no :has() inside another.',
     ],
     [
       "a mark read in a query of the page",

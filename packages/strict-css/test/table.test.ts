@@ -177,6 +177,9 @@ const pinned = {
   captionSide: "cps",
   scrollbarGutter: "sbg",
   lineClamp: "lcl",
+  textUnderlineOffset: "tuo",
+  textDecorationColor: "tdc",
+  overflowClipMargin: "ocm",
 };
 
 it("keeps the key of every property it has had", () => {

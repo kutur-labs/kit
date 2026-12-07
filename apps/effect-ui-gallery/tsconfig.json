@@ -14,8 +14,7 @@
         "allowedUnstableApis": ["@effect/vitest", "effect/http", "effect/ui"]
       }
     ],
-    "types": ["node", "vite/client"]
+    "types": ["node", "vite/client", "@kutur-kit/strict-css/client"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "vite/**/*.ts", "*.config.ts"],
-  "exclude": ["consumer/**"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "vite/**/*.ts", "*.config.ts"]
 }

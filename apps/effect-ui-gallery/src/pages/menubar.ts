@@ -1,23 +1,24 @@
 // The Menubar page: an application's bar of menus, and a vertical one.
 
-import { Button } from "@kutur-kit/effect-ui-stylex/button";
-import { text } from "@kutur-kit/effect-ui-stylex/looks";
+import { Button } from "@kutur-kit/effect-ui/button";
+import { text } from "@kutur-kit/effect-ui/looks";
 import {
   Menu,
   MenuCheckboxItem,
+  MenuCheckboxItemIndicator,
   MenuContent,
   MenuItem,
   MenuSeparator,
   MenuShortcut,
-} from "@kutur-kit/effect-ui-stylex/menu";
-import { Menubar, MenubarRoot } from "@kutur-kit/effect-ui-stylex/menubar";
-import { space } from "@kutur-kit/effect-ui-stylex/tokens.stylex";
-import * as stylex from "@stylexjs/stylex";
+} from "@kutur-kit/effect-ui/menu";
+import { Menubar, MenubarRoot } from "@kutur-kit/effect-ui/menubar";
+import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { pageHeader, section, stack } from "../kit.ts";
+import { menubars } from "./overlays.css.ts";
 
 type Entry = Readonly<{
   value: string;
@@ -75,10 +76,6 @@ const menus: ReadonlyArray<Readonly<{ name: string; label: string; items: Readon
 const labels = new Map(
   menus.flatMap(({ items }) => items.map(({ value, label }) => [value, label])),
 );
-
-const s = stylex.create({
-  demo: { display: "grid", justifyItems: "center", gap: space.x4 },
-});
 
 const MenubarPageMessage = UiSchema.TaggedEnum({
   Opened: { name: Schema.String },
@@ -161,7 +158,10 @@ export const MenubarPage = Html.component({
                           item.checkbox === true
                             ? MenuCheckboxItem(h, menu, { value: item.value })
                                 .key(item.value)
-                                .children(item.label)
+                                .children(
+                                  item.label,
+                                  MenuCheckboxItemIndicator(h, menu, item.value),
+                                )
                             : MenuItem(h, menu, item)
                                 .key(item.value)
                                 .children(
@@ -179,7 +179,7 @@ export const MenubarPage = Html.component({
 
     return stack(h).children(
       pageHeader(h, {
-        eyebrow: "@kutur-kit/effect-ui-stylex/menubar",
+        eyebrow: "@kutur-kit/effect-ui/menubar",
         title: "Menubar",
         lead: "A bar of menus, as an application's. The bar is a medium control tall with the edge of a field, and its triggers are small quiet buttons concentric with it; the menus list their actions at the page's size.",
       }),
@@ -193,14 +193,12 @@ export const MenubarPage = Html.component({
             "Press a trigger to open its menu; once one is open, the pointer and the arrow keys move between them.",
           code: 'MenubarRoot(h, menubar).children(Menu(h, { view: (menu) => … Button(h, { variant: "ghost", active: menu.open }) … }))',
         },
-        h.div
-          .attrs(stylex.attrs(s.demo))
-          .children(
-            bar("demo", "horizontal"),
-            h.output
-              .attrs(stylex.attrs(text.muted))
-              .children(model.last === null ? "Nothing picked yet." : `Picked ${model.last}.`),
+        Style.on(h, "div", menubars.demo).children(
+          bar("demo", "horizontal"),
+          Style.on(h, "output", text.muted).children(
+            model.last === null ? "Nothing picked yet." : `Picked ${model.last}.`,
           ),
+        ),
       ),
 
       section(
