@@ -60,7 +60,7 @@ export const helped = Look.make(Object.assign({}, { ...base }));
 // And one in no constructor's argument is plain data.
 export const plain = { ...base, color: "#111" };
 // The looks of a list are arguments, not a record's keys.
-export const all = Look.mergeAll(...[shared]);
+export const all = Look.merge(...[shared]);
 `,
     errors: [],
   },
@@ -94,6 +94,49 @@ export const keyed = Look.make({
 });
 // A text that looks like a condition in no constructor's argument is plain data.
 export const table = { ":hover": 1 };
+`,
+    errors: [],
+  },
+  {
+    // The preamble is nine lines and the module starts on the eleventh. A text under a name, or
+    // in brackets, is the text; a constructor under another name is the constructor.
+    file: "aliased-bad.css.ts",
+    code: `${preamble}
+const hoverKey = ":hover";
+const make = Look.make;
+const { make: recipe, flag } = Recipe;
+
+export const named = Look.make({ color: { rest: "#000", [hoverKey]: "#111" } });
+export const bracketed = Look.make({ color: { rest: "#000", [":hover"]: "#111" } });
+export const later = Look.make({ color: { rest: "#000", [lateKey]: "#111" } });
+export const aliased = make({ ...base, ":hover": "#111" });
+export const destructured = recipe(Part.make(facts, {}), {
+  base: Look.empty,
+  variants: { on: flag(make({ ...base })) },
+});
+const lateKey = "@forced-colors" as const;
+`,
+    errors: [
+      "strict-css-condition-key:14",
+      "strict-css-condition-key:15",
+      "strict-css-condition-key:16",
+      "strict-css-no-spread:17",
+      "strict-css-condition-key:17",
+      "strict-css-no-spread:20",
+    ],
+  },
+  {
+    file: "aliased-good.css.ts",
+    code: `${preamble}
+// A name bound to a condition Cond makes, and a text that is no condition, are keys as before.
+const hover = Cond.hover;
+const before = "::before";
+const make = Look.make;
+
+export const keyed = make({ color: { rest: "#000", [hover]: "#111" }, [before]: { color: "#000" } });
+// A function of the module's own that is given a spread is that function's.
+const own = <T>(fields: T) => fields;
+export const mine = own({ ...base });
 `,
     errors: [],
   },

@@ -129,7 +129,7 @@ describe("Part.override", () => {
       thrown(() =>
         Part.override(
           ringed,
-          Look.mergeAll(
+          Look.merge(
             Token.theme(tone, { base: "#111" }),
             Look.make({ "::before": { content: Css.str(""), boxShadow: "none" } }),
             Look.make({ opacity: { rest: 1, [facts.states.open]: 0 } }),

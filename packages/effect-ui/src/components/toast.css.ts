@@ -49,7 +49,7 @@ const fading = <T extends Css.In["time"]>(duration: T) =>
  * surrounds that toast.
  */
 export const viewport = Recipe.make(parts.viewport, {
-  base: Look.mergeAll(
+  base: Look.merge(
     focus.ring,
     surface.topLayer,
     Look.make({
@@ -76,7 +76,7 @@ export const viewport = Recipe.make(parts.viewport, {
  * keeps the pointer on the stack between two spread toasts.
  */
 export const root = Recipe.make(parts.root, {
-  base: Look.mergeAll(
+  base: Look.merge(
     Look.replace(
       surface.raised,
       Look.merge(edge.focusable, Look.make({ boxShadow: Css.shadows(layers.ring, layers.edge) })),

@@ -701,6 +701,23 @@ export const recipeOf = (compiled: Compiled, part: WeakKey): Compiled => {
 /** What a recipe was made as, or `undefined` for what is no recipe made here. */
 export const recipeIn = (value: WeakKey): Made | undefined => recipes.get(value);
 
+/**
+ * A value frozen whole: it, and every list and record in it. A recipe is read by `Style.on` as
+ * it was compiled, so a view that writes to one throws, as it does to one a build compiled.
+ *
+ * Its expressions are left as they are: `Style.on` matches each by `RegExp.prototype.exec`
+ * itself, which reads nothing a view can write to one, and a frozen expression is matched by a
+ * browser's slow path.
+ */
+export const whole = <Value extends object>(value: Value): Value => {
+  for (const member of Object.values<unknown>(Object.freeze(value))) {
+    // A list, or a record with or without a prototype.
+    if (Predicate.isObjectKeyword(member) && !Predicate.isRegExp(member)) whole(member);
+  }
+
+  return value;
+};
+
 /** Compiles a recipe's definition for a contract. */
 export const compile = (contract: Contract, definition: Definition): Compiled => {
   if (!Predicate.isObject(definition)) {

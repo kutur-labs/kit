@@ -104,3 +104,72 @@ const shared = Part.make(Part.noFacts, { deny: sharedDeny });
 Part.override(shared, Look.make({ display: "none" }));
 
 export const allowed = Part.override(shared, Look.make({ opacity: 1 }));
+
+// --- The outside review, round 3 ---------------------------------------------------------------
+
+const spun = Part.facts({ vars: { angle: "angle" } });
+
+// A gradient's angle is read as its stops are: one that reads a fact of a part is a look of that
+// part's alone. The angle's reads were dropped, and the look was drawn by any part.
+const swept = Look.make({
+  backgroundImage: Css.linearGradient(spun.vars.angle, "#ff0000", "#0000ff"),
+});
+
+const bare = Part.make(Part.noFacts, {});
+
+// @ts-expect-error -- the look reads a fact the part does not have
+Part.override(bare, swept);
+
+// @ts-expect-error -- the same, as a recipe's base
+Recipe.make(bare, { base: swept });
+
+export const sweptByItsPart = Recipe.make(Part.make(spun, {}), { base: swept });
+
+// A side and a written angle read nothing.
+holds<Equal<typeof toRight, Css.Value<"image", never>>>();
+
+const toRight = Css.linearGradient("right", "#ff0000", "#0000ff");
+
+export const turned = Look.make({
+  backgroundImage: Css.linearGradient("45deg", "#ff0000", "#0000ff"),
+});
+
+// @ts-expect-error -- @starting-style has no negation
+Cond.not(Cond.starting);
+
+export const unhovered = Cond.not(Cond.hover);
+
+const colored = Part.make(Part.noFacts, { allow: ["color"] });
+
+// @ts-expect-error -- an override that sets no key narrows nothing
+Part.narrow(colored, Part.override(colored, Look.empty));
+
+export const narrowed = Part.narrow(colored, Part.override(colored, Look.make({ color: "#f00" })));
+
+// Each length of a shadow is its own: a zero beside a length, and a length a token gives.
+export const lifted = Css.shadow({ x: 0, y: "4px", blur: "8px", spread: 0, color: "#000000" });
+
+holds<Equal<typeof lifted, Css.Value<"shadow", never>>>();
+
+// @ts-expect-error -- a color is no length
+Css.shadow({ x: "#000000", color: "#000000" });
+
+// @ts-expect-error -- a shadow has a color
+Css.shadow({ x: 0, y: "4px" });
+
+// One function for any number of looks: two or more are merged, and one is the piped form.
+const three = Look.merge(red, Look.make({ display: "grid" }), Look.make({ opacity: 1 }));
+
+holds<
+  Equal<
+    typeof three,
+    Look.Look<{ readonly color: "#f00"; readonly display: "grid"; readonly opacity: 1 }>
+  >
+>();
+
+const pipedIn = pipe(red, Look.merge(Look.make({ display: "grid" })));
+
+holds<Equal<typeof pipedIn, Look.Look<{ readonly color: "#f00"; readonly display: "grid" }>>>();
+
+// @ts-expect-error -- the third look sets a key the first sets
+Look.merge(red, Look.make({ display: "grid" }), Look.make({ color: "#000" }));

@@ -54,7 +54,7 @@ export const nestedPiped = Recipe.make(ringed, {
 
 holds<Equal<typeof nested, typeof nestedPiped>>();
 
-export const all = Look.mergeAll(
+export const all = Look.merge(
   Look.replace(ink, paper),
   pipe(grid, Look.merge(Look.make({ opacity: 1 }))),
 );

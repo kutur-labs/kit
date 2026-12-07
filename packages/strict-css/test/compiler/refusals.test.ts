@@ -51,6 +51,63 @@ describe("a style module", () => {
     );
   });
 
+  // Both marks are one class, so a look that reads one reads the states of the other's element.
+  it("that makes a mark of a name another module's mark has is refused, with both places", async () => {
+    const root = await copied("mark-twice", {
+      "extra.css.ts": `import * as Cond from "@kutur-kit/strict-css/Cond";\n${look}\nconst row = Cond.mark("row");\n\nexport const other = Look.make({ mark: row, display: "block" });\n`,
+      "main.ts": `import "./view.ts";\nimport { other } from "./extra.css.ts";\n\ndocument.body.className = String(other);\n`,
+    });
+
+    const { message } = await refused(() => page(root));
+
+    expect(message).toMatch(
+      new RegExp(
+        `^SC004 Clash: Two contents are named the mark row: the one made at ${root}/page\\.css\\.ts:\\d+:\\d+ and the one made at ${root}/extra\\.css\\.ts:\\d+:\\d+\\. Rename one of them\\.$`,
+      ),
+    );
+  });
+
+  it("that reads a mark another module made, and makes none of the name, is built", async () => {
+    const root = await copied("mark-shared", {
+      "marks.css.ts": `import * as Cond from "@kutur-kit/strict-css/Cond";\n\nexport const pane = Cond.mark("pane");\n`,
+      "extra.css.ts": `import * as Cond from "@kutur-kit/strict-css/Cond";\n${look}import { pane } from "./marks.css.ts";\n\nexport const held = Look.make({ mark: pane, display: "block" });\nexport const inside = Look.make({ opacity: { rest: 1, [Cond.within(pane, Cond.hover)]: 0.5 } });\n`,
+      "main.ts": `import "./view.ts";\nimport { held, inside } from "./extra.css.ts";\n\ndocument.body.className = String(held) + String(inside);\n`,
+    });
+
+    expect(sheet(await page(root))[1]).toMatch(/:where\(\.[A-Z]\d:hover \*\)\{opacity:\.5\}/);
+  });
+
+  // The key is what a part allows a theme by and what a merge tells two themes apart by. It is
+  // three letters of a hash, and these two names share theirs.
+  it("that makes two tokens whose keys hash alike is refused", async () => {
+    const root = await copied("key-clash", {
+      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const col = Token.vars("col", { t3tz: "#333333", t5xz: "#444444" });\n`,
+      "main.ts": `import "./extra.css.ts";\nimport "./view.ts";\n`,
+    });
+
+    const { message } = await refused(() => page(root, { names: "hash" }));
+
+    expect(message).toBe(
+      "SC004 Clash: Two contents are named the key letters Xovtsnyq: the token col.t3tz and the token col.t5xz. The name is a hash of the content, and these two hash alike: change either one, by any detail.",
+    );
+  });
+
+  it("that merges two themes which set tokens in a circle is refused, though each is fine alone", async () => {
+    const root = await copied("theme-circle", {
+      "extra.css.ts": `${look}import * as Token from "@kutur-kit/strict-css/Token";\n\nconst ring = Token.vars("ring", { a: "#111111", b: "#222222" });\n\nexport const both = Look.merge(Token.theme(ring, { a: ring.b }), Token.theme(ring, { b: ring.a }));\n`,
+      "main.ts": `import { both } from "./extra.css.ts";\n\ndocument.body.className = String(both);\n`,
+    });
+
+    const { message, file, line } = await refused(() => page(root));
+
+    expect({ message, file, line }).toEqual({
+      message:
+        "SC003 SelfReference: A theme sets ring.a to a value that reads ring.b, which reads ring.a. A custom property that reads itself has no value.",
+      file: `${root}/extra.css.ts`,
+      line: 6,
+    });
+  });
+
   it("that names a token group as another module does, with other content, is refused", async () => {
     const root = await copied("clash", {
       "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const ink = Token.vars("ink", { fg: "#ff0000" });\n`,
@@ -255,6 +312,48 @@ describe("an ordinary module", () => {
     expect(message).toBe(
       `SC103 BuildOnlyImport: ${root}/main.ts imports crad from ${root}/page.css.ts, which exports no such name.`,
     );
+  });
+
+  // What a name resolves to is the style module, whatever the name says. Each of these built,
+  // and the page had `undefined` where it read the token group.
+  it("that imports a build-time export through an alias with no .css in its name is refused", async () => {
+    const root = await copied("build-only-alias", {
+      "main.ts": `import { ink } from "@ink";\n\ndocument.body.className = String(ink);\n`,
+    });
+
+    const { message } = await refused(() =>
+      page(root, {}, { alias: { "@ink": `${root}/tokens.css.ts` } }),
+    );
+
+    expect(message).toMatch(
+      new RegExp(
+        `^SC103 BuildOnlyImport: ${root}/main\\.ts imports ink from ${root}/tokens\\.css\\.ts\\. ink is a token group, `,
+      ),
+    );
+  });
+
+  it("that imports a build-time export of a file the include option names is refused, and a look of it is built", async () => {
+    const styles = `${look}import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const pal = Token.vars("includePal", { fg: "#111111" });\nexport const card = Look.make({ color: pal.fg });\n`;
+    const include = /\.styles\.ts$/;
+
+    const refusedRoot = await copied("build-only-include", {
+      "card.styles.ts": styles,
+      "main.ts": `import { card, pal } from "./card.styles.ts";\n\ndocument.body.className = String(card) + String(pal);\n`,
+    });
+
+    const builtRoot = await copied("include", {
+      "card.styles.ts": styles,
+      "main.ts": `import { card } from "./card.styles.ts";\n\ndocument.body.className = String(card);\n`,
+    });
+
+    const { message } = await refused(() => page(refusedRoot, { include }));
+
+    expect(message).toMatch(
+      new RegExp(
+        `^SC103 BuildOnlyImport: ${refusedRoot}/main\\.ts imports pal from ${refusedRoot}/card\\.styles\\.ts\\. pal is a token group, `,
+      ),
+    );
+    expect(sheet(await page(builtRoot, { include }))[1]).toContain("{color:var(--a)}");
   });
 
   // What reads a name through an index file, or off the value of an `import()`, is code no build
@@ -569,6 +668,66 @@ describe("a build", () => {
     },
   );
 
+  // An at-rule's name is read in any case, a comment is white space and an escape is the
+  // character it stands for: each of these named the layer as a browser reads it, and built.
+  it.each([
+    ["in capitals", "@LAYER sc {}\n"],
+    ["after a comment", "@layer/* first */sc {}\n"],
+    ["with an escape", String.raw`@layer s\63 {}` + "\n"],
+  ])("refuses a stylesheet of the build that names the layer sc %s", async (_, css) => {
+    const root = await copied("layered-spelt", {
+      "plain.css": css,
+      "main.ts": `import "./plain.css";\nimport "./view.ts";\n`,
+    });
+
+    const { message } = await refused(() => page(root, { names: "hash" }));
+
+    expect(message).toMatch(/^SC107 NameTaken: The cascade layer sc is named in assets\/index-/);
+  });
+
+  it.each([
+    {
+      what: "custom property",
+      css: ".note { --a: 1 }\n",
+      said: /^SC107 NameTaken: The short custom property --a of this build is also declared in assets\/index-[\w-]+\.css: each would be read as the other\. Set names\.prefix, or give the other another name\.$/,
+    },
+    {
+      what: "custom property, registered",
+      css: '@property --a { syntax: "*"; inherits: false }\n',
+      said: /^SC107 NameTaken: The short custom property --a of this build is also declared in /,
+    },
+    {
+      what: "keyframes",
+      css: "@keyframes k0 { to { opacity: 0 } }\n",
+      said: /^SC107 NameTaken: The short keyframes k0 of this build are also declared in /,
+    },
+  ])(
+    "refuses a short $what that another stylesheet of the build declares, until a prefix parts them",
+    async ({ css, said }) => {
+      const root = await copied("taken-custom", {
+        "plain.css": css,
+        "main.ts": `import "./plain.css";\nimport "./view.ts";\n`,
+      });
+
+      const { message } = await refused(() => page(root));
+      const [, prefixed] = sheet(await page(root, { names: { prefix: "app" } }));
+
+      expect(message).toMatch(said);
+      expect(prefixed).toContain("--appa:");
+      expect(prefixed).toContain("@keyframes appk0{");
+    },
+  );
+
+  it("builds beside a stylesheet that reads a short custom property and declares others", async () => {
+    const root = await copied("taken-read", {
+      "plain.css":
+        ".note { --note: 1; color: var(--a); animation-name: fade }\n@keyframes fade { to { opacity: 0 } }\n",
+      "main.ts": `import "./plain.css";\nimport "./view.ts";\n`,
+    });
+
+    expect(sheet(await page(root))[1]).toContain("@keyframes k0{");
+  });
+
   it("builds beside a stylesheet with layers of its own, and one whose text names ours in a string", async () => {
     const root = await copied("layered-own", {
       "plain.css": `@layer reset, score;\n@layer reset { div { margin: 0 } }\n.note::before { content: "@layer sc" }\n`,
@@ -670,7 +829,9 @@ describe("an export", () => {
     const built = await page(root, { names: "hash" });
     const script = [...built].find(([name]) => /^assets\/index-[\w-]+\.js$/.test(name))?.[1] ?? "";
 
-    expect(script).toMatch(/\["op\d\w{5}"\],\s*(?:void 0|undefined),\s*\["cu\d\w{5}"\]/);
+    expect(script).toMatch(
+      /\(\["op\d\w{5}"\]\),\s*(?:void 0|undefined),\s*(?:\/\* @__PURE__ \*\/ )?\w+\(\["cu\d\w{5}"\]\)/,
+    );
   });
 
   it("that another style module adds a member to is compiled with the member", async () => {
@@ -683,7 +844,7 @@ describe("an export", () => {
     const built = await page(root, { names: "hash" });
     const script = [...built].find(([name]) => /^assets\/index-[\w-]+\.js$/.test(name))?.[1] ?? "";
 
-    expect(script).toMatch(/two: \["cu\d\w{5}"\]/);
+    expect(script).toMatch(/two: (?:\/\* @__PURE__ \*\/ )?\w+\(\["cu\d\w{5}"\]\)/);
   });
 });
 

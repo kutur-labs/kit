@@ -214,7 +214,7 @@ const target = Look.make({
 export const control = {
   // For an element that is positioned: a day of a calendar draws it too.
   target,
-  base: Look.mergeAll(
+  base: Look.merge(
     cornered(radius.control, radius.controlSmooth),
     target,
     Look.make({
@@ -265,7 +265,7 @@ export const fills = {
       forcedColorAdjust: "none",
     }),
   ),
-  outline: Look.mergeAll(
+  outline: Look.merge(
     Token.theme(layers, { edge: { rest: shadow.edgeTone, [hover]: shadow.edgeToneStrong } }),
     forcedRing,
     Look.make({
@@ -319,7 +319,7 @@ export const field = {
   // a size with it, and the three agree on it.
   root: Look.make({ display: "grid", gap: space.gap, minInlineSize: 0 }),
   // The box of a control that holds a value, with its focus ring: an input.
-  box: Look.mergeAll(
+  box: Look.merge(
     Look.replace(ring, fieldEdge),
     cornered(radius.control, radius.controlSmooth),
     fieldText,
@@ -385,7 +385,7 @@ export const field = {
 
 // --- Surfaces ----------------------------------------------------------------------------------
 
-const raised = Look.mergeAll(
+const raised = Look.merge(
   Token.theme(ground, { fill: color.raised }),
   cornered(radius.popup, radius.popupSmooth),
   forcedEdge,
@@ -409,7 +409,7 @@ export const surface = {
     Look.merge(rounded(radius.modal, radius.modalSmooth), Look.make({ boxShadow: shadow.modal })),
   ),
   // A panel in the page's flow: a card. It sets no type, so it reads as the page does.
-  card: Look.mergeAll(
+  card: Look.merge(
     Token.theme(ground, { fill: color.raised }),
     cornered(radius.card, radius.cardSmooth),
     forcedEdge,
@@ -564,7 +564,7 @@ export const text = {
 
 // A mark without its corner: a checkbox takes the mark's, and a radio's ring and a switch's
 // track are round.
-const markBody = Look.mergeAll(
+const markBody = Look.merge(
   Look.replace(ring, Look.merge(Token.theme(layers, { edge: shadow.edgeStrong }), forcedRing)),
   Token.theme(tone, { base: palette.accent, on: palette.onAccent }),
   target,
@@ -661,7 +661,7 @@ const segmentCorner = Css.max("0px", Css.minus(radius.control, well));
 const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, Css.times(well, 1.5)));
 
 export const segments = {
-  well: Look.mergeAll(
+  well: Look.merge(
     cornered(radius.control, radius.controlSmooth),
     Look.replace(forcedEdge, Look.make({ outlineColor: Css.system("ButtonBorder") })),
     Look.make({
@@ -1034,7 +1034,7 @@ export const rule = {
 const inside = Cond.focusWithin;
 
 const frameButton = Look.replace(
-  Look.mergeAll(ring, control.base, tones.neutral, fills.ghost),
+  Look.merge(ring, control.base, tones.neutral, fills.ghost),
   Look.merge(
     caps.only,
     Look.make({
@@ -1049,7 +1049,7 @@ const frameButton = Look.replace(
  * clear button, a trigger. The box is a field's, with the ring while focus is anywhere inside.
  */
 export const frame = {
-  box: Look.mergeAll(
+  box: Look.merge(
     Token.theme(layers, {
       edge: { rest: shadow.edge, [hover]: shadow.edgeStrong },
       ring: { rest: shadow.none, [inside]: shadow.ring },
@@ -1182,7 +1182,7 @@ export const disclosure = {
   // a whole row the edges would jump.
   trigger: Look.merge(
     Look.replace(
-      Look.mergeAll(ring, control.base, tones.neutral, fills.ghost),
+      Look.merge(ring, control.base, tones.neutral, fills.ghost),
       Look.merge(
         caps.end,
         Look.make({
@@ -1196,7 +1196,7 @@ export const disclosure = {
     Look.make({ inlineSize: "100%", textAlign: "start" }),
   ),
   // The chevron's box, which turns over while the panel shows.
-  icon: Look.mergeAll(list.mark, motion.move, motion.turn),
+  icon: Look.merge(list.mark, motion.move, motion.turn),
   // While the panel closes: it leaves faster than it came. The height's transition is movement
   // and snaps under reduced motion; the fade stays.
   leaving: Look.make({

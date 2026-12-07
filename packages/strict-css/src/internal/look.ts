@@ -13,7 +13,7 @@ import * as Predicate from "effect/Predicate";
 
 import { fieldOf, framesOf } from "./branches.ts";
 import { whereOf } from "./cond.ts";
-import { InvalidValue, shown } from "./errors.ts";
+import { InvalidValue, SelfReference, shown } from "./errors.ts";
 import { nameOf, promisedBy as promisedByMark } from "./mark.ts";
 import { emitter, markClass, valueId } from "./names.ts";
 import { shared } from "./realm.ts";
@@ -29,7 +29,7 @@ import {
   visitable,
   visits,
 } from "./table.ts";
-import { read, Ref, wholeOf } from "./value.ts";
+import { read, readsVariable, Ref, wholeOf } from "./value.ts";
 
 /** One thing a look sets. */
 export interface Slot {
@@ -372,6 +372,39 @@ const promisedBy = (held: Held): ReadonlyArray<string> =>
     (fact) => ![...held.slots.values()].some((slot) => slot.field.reads.includes(fact)),
   );
 
+/**
+ * Refuses themes that set tokens in a circle on one element: `--a: var(--b); --b: var(--a)`
+ * leaves both with no value, as `--a: var(--a)` does. What each token set reads of the others is
+ * followed back to itself, under whatever condition: a circle that closes in one state of the
+ * page is a circle.
+ */
+export const uncircular = (slots: Iterable<Slot>): void => {
+  const themes = new Map(
+    [...slots].flatMap((slot) => (slot.id.startsWith("--") ? [[slot.id.slice(2), slot]] : [])),
+  );
+
+  if (themes.size < 2 && ![...themes].some(([id, slot]) => reads(slot, id))) return;
+
+  const readBy = (id: string): ReadonlyArray<string> => {
+    const slot = themes.get(id);
+
+    return slot === undefined ? [] : [...themes.keys()].filter((other) => reads(slot, other));
+  };
+
+  const back = (from: string, at: string, way: ReadonlyArray<string>): void => {
+    for (const next of readBy(at)) {
+      if (next === from) throw new SelfReference({ token: from, through: way });
+
+      if (!way.includes(next)) back(from, next, [...way, next]);
+    }
+  };
+
+  for (const id of themes.keys()) back(id, id, []);
+};
+
+const reads = (slot: Slot, id: string): boolean =>
+  slot.field.branches.some((branch) => readsVariable(branch.value, id));
+
 /** Looks as one, where no two set one slot. */
 export const merged = (where: string, all: ReadonlyArray<Held>): Held => {
   const slots = new Map<string, Slot>();
@@ -389,6 +422,9 @@ export const merged = (where: string, all: ReadonlyArray<Held>): Held => {
 
     for (const [id, slot] of held.slots) slots.set(id, slot);
   }
+
+  // Each theme was checked alone where it was made: two of them close a circle only together.
+  if (all.length > 1) uncircular(slots.values());
 
   return heldOf(slots, all.flatMap(promisedBy));
 };
@@ -423,8 +459,9 @@ export const replaced = (where: string, self: Held, that: Held): Held => {
     });
   }
 
-  return heldOf(new Map([...self.slots, ...that.slots]), [
-    ...promisedBy(self),
-    ...promisedBy(that),
-  ]);
+  const slots = new Map([...self.slots, ...that.slots]);
+
+  uncircular(slots.values());
+
+  return heldOf(slots, [...promisedBy(self), ...promisedBy(that)]);
 };

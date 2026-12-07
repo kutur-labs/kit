@@ -12,7 +12,7 @@ import { color, device, font, ground, space, type } from "../design/tokens.css.t
  * sets the type of what it holds: the size of a control's text, quiet by weight and color.
  */
 export const root = Recipe.make(free, {
-  base: Look.mergeAll(
+  base: Look.merge(
     Token.theme(ground, { fill: color.bgSubtle }),
     corner.card,
     Look.make({

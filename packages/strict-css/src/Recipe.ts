@@ -38,6 +38,7 @@ import * as Predicate from "effect/Predicate";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { contractOf } from "./internal/part.ts";
 import {
+  whole,
   compile,
   likeOf,
   recipeIn,
@@ -501,7 +502,7 @@ export const make = <
 > => {
   // SAFETY: the checks above hold the definition to more than the internals' type says, which
   // reads every part of it again when the style module runs.
-  const made = Object.freeze(compile(contractOf("Recipe.make", part), definition as never));
+  const made = whole(compile(contractOf("Recipe.make", part), definition as never));
 
   // SAFETY: a recipe is opaque. It is the tables a view reads, as a compiled one is.
   return recipeOf(made, part) as never;

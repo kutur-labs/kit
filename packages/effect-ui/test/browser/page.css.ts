@@ -20,6 +20,8 @@ export const swatches = {
   onAccent: Look.make({ color: palette.onAccent }),
   danger: Look.make({ color: palette.danger }),
   onDanger: Look.make({ color: palette.onDanger }),
+  // A tint of the tone around the swatch: read it within a toned element.
+  toneSoft: Look.make({ color: color.toneSoft }),
 };
 
 /** A weight of the type scale, on `fontWeight`. */

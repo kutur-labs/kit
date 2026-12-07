@@ -77,7 +77,7 @@ export const positioner = Recipe.make(positioned, {
  */
 export const popup = Recipe.make(parts.popup, {
   base: Look.replace(
-    Look.mergeAll(surface.raised, origin, motion.pop, listBox),
+    Look.merge(surface.raised, origin, motion.pop, listBox),
     Look.make({
       minInlineSize: Css.max("12rem", Css.plus(placed.anchorWidth, Css.times(space.x1, 2))),
       transitionDuration: { rest: time.fast, [Facts.menuPopup.states.instant]: "0s" },
@@ -90,7 +90,7 @@ export const popup = Recipe.make(parts.popup, {
      */
     size: Recipe.withDefault(sizes, "md"),
     /** Leaving, or not yet in. */
-    away: Recipe.flag(Look.mergeAll(motion.hidden, motion.shrunk, motion.brisk)),
+    away: Recipe.flag(Look.merge(motion.hidden, motion.shrunk, motion.brisk)),
   },
 });
 
@@ -99,7 +99,7 @@ export const holdsClear = Part.override(parts.popup, Look.make({ position: "rela
 
 /** A chevron for the end of a trigger's label, which turns over while the menu is open. */
 export const chevron = Recipe.make(free, {
-  base: Look.mergeAll(list.mark, motion.move, motion.turn),
+  base: Look.merge(list.mark, motion.move, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
 
@@ -113,8 +113,9 @@ const itemVariants = {
 };
 
 // `danger` and `highlighted` both say what the item's color is, so each pair of them is a rule.
-// The highlight sets the color under forced colors alone, and that holds for a destructive
-// action too: highlighted, it is told by the tint of its tone.
+// A highlighted destructive action keeps its tone on the tone's tint. Forced colors drop the
+// tint, so there it takes the system's selection pair, as every highlighted item does: the text
+// color and the fill are set together, or one would be read against the other's default.
 const dangerRules = {
   dangerous: {
     when: { danger: true, highlighted: false },
@@ -123,8 +124,8 @@ const dangerRules = {
   dangerHighlighted: {
     when: { danger: true, highlighted: true },
     look: Look.make({
-      backgroundColor: color.toneSoft,
-      color: { [forced]: Css.system("HighlightText") },
+      backgroundColor: { rest: color.toneSoft, [forced]: Css.system("Highlight") },
+      color: { rest: tone.base, [forced]: Css.system("HighlightText") },
     }),
   },
 } as const;

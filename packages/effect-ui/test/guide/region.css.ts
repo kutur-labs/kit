@@ -6,7 +6,7 @@ import * as Look from "@kutur-kit/strict-css/Look";
 
 import { roomy, soft } from "../app/theme.css.ts";
 
-export const region = Look.mergeAll(
+export const region = Look.merge(
   soft,
   roomy,
   Look.make({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x2 }),

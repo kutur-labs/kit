@@ -24,7 +24,7 @@ const pace = Look.make({
 });
 
 export const root = Recipe.make(ringed, {
-  base: Look.mergeAll(
+  base: Look.merge(
     focus.ring,
     pace,
     Look.make({

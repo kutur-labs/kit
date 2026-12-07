@@ -20,17 +20,22 @@
  * - a state of its part is as the function given as `part` wrote it, where it was applied or in
  *   a hook it set, and no later write changed it.
  *
- * The check is the element's own `forward` hook, so it reads what effect/ui is about to draw
- * whatever wrote it: a method, a function generic in its builder, another hook, or a write to
- * the record the builder holds.
+ * The class and the inline style are written by the element's own `forward` hook, on the node
+ * effect/ui draws: no builder holds them. The hook reads what the element is built with once,
+ * into records of its own, checks those and draws them. So it reads what effect/ui is about to
+ * draw whatever wrote it (a method, a function generic in its builder, another hook, a write to
+ * the record or to a layer the builder holds), an accessor or a proxy answers it once, and a
+ * write that comes after reaches no node. A builder whose hook was taken off is the element
+ * `h` made: it has no class of a recipe.
  *
  * A recipe is `[base, allowed, defaults, tables, dynamic, states, writes]`: the classes every
  * combination has, the expression a caller's whole override must match, the case of each variant
  * left out, a table for each set of variants that decide a key together, the dynamic properties,
  * the expression that names the state attributes its part writes, and the expression the part's
  * share of the inline style must match. A table is the variants it reads and, under their cases,
- * the classes. A look is `[base]`. Drawing is one own-property read a variant: nothing is
- * merged, split or remembered.
+ * the classes. A look is `[base]`. Each is frozen with every list and record in it, and read
+ * through a copy of its lists made where it is first drawn. Drawing is one own-property read a
+ * variant: nothing is merged, split or remembered.
  *
  * `Recipe.make` and `Look.make` give exactly these values, so a view draws the same with the
  * style modules run as they are (Node, Vitest) and with them compiled to literals by a build.
@@ -77,13 +82,15 @@ export type {
  *   `part` returned anything but the element it was given: what is no element, another element,
  *   or the given one with a class or a style written to it. Or `lend` names no element of a
  *   part that is running.
- * - `Resealed`: the element was built with anything but its recipe's classes; with an inline
- *   style that declares more than the recipe's dynamic properties and what its part's contract
- *   says the part writes; or with a class, a style or a state of the part written after `part`
- *   returned. However it was written: by a method, a function generic in its builder, a
- *   `forward` hook or to the builder's record. It says the class and the inline style the
- *   element held. An element built inside its part, before it is drawn, held neither.
- * - `Unplaced`: `wrap` returned an element that does not hold the drawn one.
+ * - `Resealed`: the element was built with a class written to it; with an inline style that
+ *   declares more than what its part's contract says the part writes; with a state of the part
+ *   written, changed or taken off after `part` returned; or with another tag. However it was
+ *   written: by a method, a function generic in its builder, a `forward` hook, to the builder's
+ *   record or in a layer. It says the class and the inline style that were written. Also an
+ *   element built by anything but its own hook: one its part did not return, or one built
+ *   inside its part, before it is drawn.
+ * - `Unplaced`: `wrap` returned an element that does not hold the drawn one, as it was built
+ *   while `wrap` ran.
  * - `Uncompiled`: what was drawn is no look or recipe: a class string, a look that reads a fact
  *   of a part, a value a build left out.
  * - `UnknownCase`: a prop is no case of its variant.
@@ -170,7 +177,7 @@ type Table = readonly [variants: ReadonlyArray<string>, rows: Rows];
 type Compiled = readonly [
   base: string,
   // A build writes an expression.
-  allowed?: Pick<RegExp, "test">,
+  allowed?: RegExp,
   defaults?: Given,
   tables?: ReadonlyArray<Table>,
   dynamic?: Readonly<Record<string, readonly [property: string, unit: string]>>,
@@ -204,7 +211,11 @@ interface Typed extends Omit<Loose, "part" | "wrap" | "lend"> {
 
 type Builder = View.ElementBuilder<unknown, unknown, unknown, unknown>;
 
-type Fields = Builder["elementAttrs"] | Builder["elementProps"];
+type Built = View.Element<unknown, unknown>;
+
+type Attrs = Builder["elementAttrs"];
+
+type Fields = Attrs | Builder["elementProps"];
 
 const none: { readonly [name: string]: undefined } = {};
 
@@ -217,6 +228,36 @@ const twice = /(?:^| )(O[a-zA-Z]+)\d.* \1\d/;
 // element drawn with it, which was a third of the time of an element with an override. Only a
 // text its contract takes is held, and that starts with `O`: no name of a prototype's member.
 const once: Record<string, true> = {};
+
+// Whether an expression of a recipe matches a text, by `RegExp.prototype.exec` itself: a view
+// can write a `test` or an `exec` of its own to an expression, and an expression that is frozen
+// against that is one a browser matches by its slow path, on every element.
+const matches = (expression: RegExp | undefined, text: string): Matched =>
+  expression && twice.exec.call(expression, text);
+
+// What `matches` answers: what matched, or nothing.
+type Matched = RegExpExecArray | null | undefined;
+
+// A look or a recipe as `Style.on` reads it: its lists, copied where it is first drawn. What a
+// style module exports is frozen whole, so the copy holds what was compiled, and a browser
+// reads a list that is not frozen several times faster: a recipe of six variants was 100 ns an
+// element slower read as it is exported. A class string, a look that reads a fact of a part,
+// a value a build left out and anything else that is no look or recipe has no list to copy.
+const read = new WeakMap<object, Compiled>();
+
+const copy = <Value>(value: Value): Value =>
+  // SAFETY: a copy of a list is a list of what it held, each list in it copied the same way.
+  Array.isArray(value) ? (value.map(copy) as Value) : value;
+
+const compiled = (target: Compiled): Compiled => {
+  if (!Array.isArray(target)) fail("Uncompiled", { given: target });
+
+  let held = read.get(target);
+
+  if (!held) read.set(target, (held = copy(target)));
+
+  return held;
+};
 
 // The classes of a recipe for some props: its base and a row of each table. A row holds the
 // space before its classes, so a row that draws nothing adds nothing.
@@ -231,10 +272,6 @@ const classesOf = (
   override?: string,
   inline?: Array<string>,
 ): string => {
-  // A class string, a look that reads a fact of a part, a value a build left out, or anything
-  // else that is no look or recipe.
-  if (!Array.isArray(target)) fail("Uncompiled", { given: target });
-
   const [base, allowed, defaults = none, tables = [], dynamic] = target;
   let out = base;
 
@@ -262,12 +299,15 @@ const classesOf = (
   }
 
   if (override) {
+    // Read once: what a cast gives in place of a text may answer each read with another.
+    override = `${override}`;
+
     // A look has no contract: nothing passes.
     // The contract is an expression: what a cast gives in its place is met as one that takes
     // nothing, whatever it holds under `test`.
     if (
       allowed?.test !== twice.test ||
-      !allowed.test(override) ||
+      !matches(allowed, override) ||
       (!once[override] && twice.test(override))
     ) {
       fail("Denied", { override });
@@ -286,12 +326,24 @@ const sealed = /^(class(name|list)?|style|dataset)$/i;
 
 // Whether `fields` holds a name at all, or with `kept` a sealed name with another value than
 // `kept` has: a class, a style, or a state attribute of the part, which is the part's to write.
+// `but` is a name left out: the inline style, where a part wrote it.
 // `undefined` for no: a second `return` is nine bytes of every page.
-const written = (fields: Fields, kept?: Fields, states?: RegExp): true | undefined => {
+const written = (
+  fields: Fields,
+  kept?: Fields,
+  states?: RegExp,
+  but?: string | false,
+): true | undefined => {
   for (const name in fields) {
     // The values first: the expressions are read for a name whose value differs, and most
     // elements are built with none.
-    if (!kept || (fields[name] !== kept[name] && (sealed.test(name) || states?.test(name)))) {
+    if (
+      !kept ||
+      // A name that holds `undefined` is written too: an accessor on the record gives one.
+      ((fields[name] !== kept[name] || fields[name] === undefined) &&
+        name !== but &&
+        (sealed.test(name) || matches(states, name)))
+    ) {
       return true;
     }
   }
@@ -299,33 +351,12 @@ const written = (fields: Fields, kept?: Fields, states?: RegExp): true | undefin
   return undefined;
 };
 
-// Whether a node is an element with these classes, and with an inline style of these dynamic
-// properties and of what a part's contract says the part writes; with `deep`, whether it is one
-// or holds one.
-const drawn = (
-  node: View.Node<unknown, unknown>,
-  classes: string | undefined,
-  style: string,
-  writes: RegExp | undefined,
-  // The hooks the element had left where it was built: none for the node itself.
-  deep: Builder["hooks"],
-): boolean | undefined => {
-  // SAFETY: a node that is no element has no attributes, and is read as one that has none.
-  const { attrs, props = none, children } = node as Partial<View.Element<unknown, unknown>>;
-  const inline = attrs?.["style"] ?? "";
+const { assign } = Object;
 
-  return (
-    (attrs &&
-      // The recipe's classes and no other: a part's class is a token of its layer, which
-      // effect/ui joins to the attribute where it builds the element.
-      attrs["class"] === classes &&
-      // A recipe carries the expression the part's declarations must match.
-      (inline === style || writes?.test(inline.replace(style, ""))) &&
-      // A class or a style written as a DOM property is one too.
-      !written(props, none)) ||
-    (deep && children?.some((child) => drawn(child, classes, style, writes, deep)))
-  );
-};
+// A copy of a builder with fields written, its hooks among them: `View.withFields` types the
+// fields a chain writes, and a builder's own `forward` may be one a caller put there.
+const copied = <Fields extends object>(builder: Builder, fields: Fields) =>
+  assign(View.withFields(builder, {}), fields);
 
 // The element a running `part` was given: what `lend` names. One at a time, as a part is a
 // call: a part that draws an element with a part of its own puts this back when that returns.
@@ -371,7 +402,8 @@ export type Complete<R> = { readonly [K in keyof PropsFor<R>]-?: PropsFor<R>[K] 
  * The options of `Style.on`.
  *
  * - `props`: the recipe's props, every one named: a prop left to its default is written
- *   `undefined`. A variant added to a recipe is then an error in each view that draws it.
+ *   `undefined`. A variant added to a recipe is then an error in each view that gives it props.
+ *   A recipe whose every variant may be left out is also drawn with no props, and its defaults.
  * - `override`: the caller's override, made with `Part.override` for the recipe's contract. A
  *   component passes its `style` option here.
  * - `part`: what a part or a component of effect/ui/kit does to the element. It is given the
@@ -381,7 +413,8 @@ export type Complete<R> = { readonly [K in keyof PropsFor<R>]-?: PropsFor<R>[K] 
  *   after its caller's (a trigger's chevron). It is given the element sealed, with what its
  *   caller chained, and what it writes to the element's class, style or states is refused. It
  *   returns an element that holds the drawn one among its children, at any depth, or the drawn
- *   one: another is a type error and an `Unplaced`.
+ *   one: another is a type error and an `Unplaced`. What it puts beside the element is
+ *   required by the element `Style.on` returns: a service of a child, a command of a component.
  * - `lend`: the element a part is given, named inside that part: what is drawn is an element
  *   the part takes beside its own, as a scrollbar takes its thumb. The part that takes it writes
  *   its states over the element's. An element no part took is sealed as any other.
@@ -415,10 +448,14 @@ type Places<D> = 0 extends 1 & D
 
 type Unplaced = "wrap returns an element that holds the one it is given: h.section.children(drawn)";
 
-// The props and the caller's override.
+// The props and the caller's override. A recipe whose every variant may be left out is drawn
+// with no props at all, and its defaults: a view that gives props names each, as for any
+// recipe.
 type Drawing<R, P> = ([keyof PropsFor<R>] extends [never]
   ? { readonly props?: undefined }
-  : { readonly props: P & Exact<P, R> & Named<P, R> }) & {
+  : {} extends PropsFor<R>
+    ? { readonly props?: (P & Exact<P, R> & Named<P, R>) | undefined }
+    : { readonly props: P & Exact<P, R> & Named<P, R> }) & {
   readonly override?: OverrideFor<R>;
 };
 
@@ -464,13 +501,13 @@ type One<R> =
 // recipes and cuts the sentence off.
 type Aimed<R> = One<R> extends Wrong<infer S> ? Wrong<S> : R;
 
-// A recipe drawn with no options: one with no prop.
+// A recipe drawn with no options: one with no prop, or whose every variant may be left out.
 type Whole<R> =
   One<R> extends Wrong<infer S>
     ? Wrong<S>
-    : [keyof PropsFor<R>] extends [never]
+    : {} extends PropsFor<R>
       ? unknown
-      : Wrong<"this recipe has props: name each in { props }, `undefined` for its default">;
+      : Wrong<"this recipe has a prop with no default: name each prop in { props }, `undefined` for a default">;
 
 // What the builder's own methods return: the element as it is chained.
 type Chain<B> = B extends { readonly attr: (...args: never) => infer Chained } ? Chained : B;
@@ -532,14 +569,26 @@ type Unheld = Wrong<"a part returns the element it is given, or undefined where 
 // the sentence and not the name of an alias.
 type Returns<Pt, B> = Made<Pt, B> extends Wrong<infer Said> ? Wrong<Said> : unknown;
 
-type Drawn<Pt, B, R> =
+type Drawn<Pt, B, R, Wr = never> =
   Made<Pt, B> extends infer D
     ? D extends Unheld
       ? never
       : D extends undefined
         ? undefined
-        : Sealed<D, States<R>>
+        : Sealed<D, States<R>, Brought<Wr>>
     : never;
+
+// What the element `wrap` returns requires beside the drawn one: a service of a child `wrap`
+// puts next to it, a command of a component it places the element in. The drawn element is
+// built into what `wrap` returns, so its view requires the same. `Placement` is the drawn
+// element's own, and no view provides it.
+type Brought<Wr> = [Wr] extends [never]
+  ? never
+  : 0 extends 1 & Wr
+    ? never
+    : [Wr] extends [{ readonly "~R"?: (_: never) => infer Rq }]
+      ? Exclude<Rq, Placement>
+      : never;
 
 // The names of the states a recipe's part writes, as its element's `data-*` attributes spell
 // them: a fact is a state, a state's value, or a custom property.
@@ -601,7 +650,7 @@ export function on<
   tag: T & Held<H, T>,
   recipe: Aimed<R>,
   options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P, Wr>,
-): Drawn<Pt, Given_<At<H, T>>, R>;
+): Drawn<Pt, Given_<At<H, T>>, R, Wr>;
 export function on<H, const T extends Tag<H>, R>(
   h: H & Vocabulary<H>,
   tag: T & Held<H, T>,
@@ -612,19 +661,22 @@ export function on<H, const T extends Tag<H>, R>(
 export function on(
   h: Readonly<Record<string, Builder | undefined>>,
   tag: string,
-  target: Compiled,
+  given: Compiled,
   options: Typed = none,
 ) {
+  // First, as it refuses what is no look or recipe: nothing below reads one that is none.
+  const target = compiled(given);
   // SAFETY: the signatures above hold `part` and `wrap` to the element `h` makes for the tag,
   // which no one type of `Loose` says.
   const { props, override, part, wrap, lend } = options as Loose;
   const dynamics: Array<string> = [];
-  // First, as it refuses what is no look or recipe: nothing below reads one that is none.
   // No class at all for a recipe that draws nothing: an empty attribute is still an attribute.
   const classes = classesOf(target, props, override, dynamics) || undefined;
   const style = dynamics.join(";");
   const made = h[tag];
+  // Read by index: a destructuring walks the list.
   const states = target[5];
+  const writes = target[6];
 
   // The element as `h` made it, with nothing written: a record made by hand can hold another
   // under the tag. What is no builder has no layers; effect/ui's own guard would be a module of
@@ -639,107 +691,185 @@ export function on(
     return fail("NotBare", { tag });
   }
 
-  let placed: boolean | undefined;
-
-  // What the element holds in place of its recipe's: a state of the part, where the two read
-  // the same.
-  const resealed = (held: Builder["elementAttrs"]) =>
+  // What was written to the element in place of its recipe's.
+  const resealed = (held: Partial<Attrs>) =>
     fail("Resealed", { tag, class: held["class"], style: held["style"] });
 
-  // The one place the element is held to its recipe: its hook, where effect/ui builds it. An
-  // element with a part has it twice, around the hooks the part set.
-  //
-  // Last of the hooks, so the first to run, it gets what the caller's chain holds: every write
-  // since the part returned, by a method, a helper, a hook set later or to the record itself.
-  // It builds the element, which runs the part's hooks and then this hook again: first of the
-  // hooks, so the last to run, it builds the node effect/ui draws and reads that. No hook is
-  // left to write to it. An element with no part has no hook between the two, and one call is
-  // both.
-  const seal = (node: Builder): View.Element<unknown, unknown> => {
-    const now = node.elementAttrs;
-    const left = node.hooks;
+  // The node `finish` made last: none since `wrap` was called, until the element is built.
+  let issued: Built | undefined;
 
-    if (
-      (left || !part) &&
-      // An element lent to a part, which that part took: effect/ui gives the element a new list
-      // of layers where a part is applied, and keeps the list through every other write. The
-      // part wrote its states over the element's, and its hooks ran before this one.
-      !(lend && node.owned !== element.owned) &&
-      // Read both ways, so a state taken off is met as one that was changed: a class or a
-      // style taken off is missed where the element is built.
-      (written(now, own, states) || (states && written(own, now, states)))
-    ) {
-      resealed(now);
-    }
+  // Whether a node is the drawn element or holds it: a hook of a part puts a field's control
+  // in an element beside its hidden input, and `wrap` places the element in another. A part
+  // of effect/ui/kit also copies the node it built with attributes of its own, and the copy is
+  // read as the node was written: the recipe's class and no other, the dynamic properties and
+  // then what the contract says the part writes, and no class or style under another spelling
+  // or as a DOM property.
+  const holds = (node: View.Node<unknown, unknown>): Matched | boolean => {
+    // SAFETY: a node that is no element has no attributes, and is read as one that has none.
+    const { attrs, props: properties = none, children } = node as Partial<Built>;
+    const inline = attrs?.["style"];
+    const rest = (inline ?? style).replace(style, "");
 
-    placed = true;
-
-    const built = View.build(node, []);
-
-    // What the part's hooks made of the element is the node this hook built, or one that holds
-    // it: a part puts a field's control in an element beside its hidden input. A hook that
-    // built another element in the element's place, or changed the node, gave neither.
-    return drawn(built, classes, style, target[6], left) ? built : resealed(built.attrs);
+    return (
+      node === issued ||
+      (attrs &&
+        attrs["class"] === classes &&
+        !written(attrs, { class: classes, style: inline }) &&
+        !written(properties, none) &&
+        (!rest || matches(writes, rest))) ||
+      children?.some(holds)
+    );
   };
 
-  // The element is lent to a part with the seal as its first hook. effect/ui copies a builder
+  // The hooks the part set, after `finish`: none for an element whose part set no hook.
+  let kept: Builder["hooks"];
+  // What the element held where it was sealed, in a record no caller has: the states its part
+  // wrote.
+  let own: Fields = none;
+  // What `finish` holds the element's record to: that, or what `enter` read of it before the
+  // part's hooks ran.
+  let seen = own;
+  let owned = made.owned;
+  // Whether `enter` is building the element: `finish` builds nothing outside it.
+  let open: boolean | undefined;
+
+  // Whether a part took the element while the part it was lent by ran: effect/ui gives an
+  // element a new list of layers where a part is applied. That part wrote its states over the
+  // element's, and what it wrote is held as what the hooks of a part write.
+  const taken = (node: Builder) => lend && lend === lending && node.owned !== owned;
+
+  // Whether a class or a style was written, under any spelling, or a state was written, taken
+  // off or changed since the element was sealed. Read both ways, so a state taken off is met
+  // as one that was changed.
+  const changed = (now: Fields) => written(now, own, states) || written(own, now, states);
+
+  // The one place the recipe's class and inline style are written: on the node effect/ui
+  // draws, where it is built. No builder holds them, so an element whose hooks were taken off
+  // is one `h` made, with no class of a recipe.
+  //
+  // It reads the element once, into records of its own, and checks and returns those: a
+  // getter that answers twice, a proxy and a write to the builder that comes later reach
+  // neither the check nor the page.
+  const finish = (node: Builder): Built => {
+    // After every hook: one left would have the last word. The node is written to below:
+    // it was made by this call, and no other code holds it yet.
+    const built: Built & { attrs: Attrs; props: Fields } =
+      open && !node.hooks ? View.build(node, []) : resealed(none);
+
+    open = false;
+
+    // After the hooks of a part the record is one made of what `enter` read, which holds the
+    // tokens of the element's layers: effect/ui would read those a second time.
+    const attrs = (built.attrs = { ...(kept ? node.elementAttrs : built.attrs) });
+    const inline = attrs["style"];
+
+    if (
+      built.tag !== tag ||
+      written((built.props = { ...built.props }), none) ||
+      // What a part's hooks or a part that took the element wrote is the part's: its states,
+      // and the inline declarations its contract lists.
+      (kept || taken(node) ? written(attrs, seen, undefined, "style") : changed(attrs)) ||
+      // A recipe carries the expression the part's declarations must match.
+      (inline && !matches(writes, inline))
+    ) {
+      resealed(attrs);
+    }
+
+    // The dynamic properties, then what the part wrote.
+    if (style) attrs["style"] = inline ? `${style};${inline}` : style;
+
+    // The class first: every drawn element's tag is then followed by the same text, which a
+    // page's compression reads. It is 2,171 bytes of the gallery's 44 pages, gzipped.
+    if (classes) built.attrs = { class: classes, ...attrs };
+
+    return (issued = built);
+  };
+
+  // The element's one hook, as its caller holds it. It gets what the caller's chain made of
+  // the element: every write since `Style.on` returned, by a method, a helper, to the record
+  // itself or in a layer. With hooks of a part it first builds the element without them and
+  // reads that once: a class or a style written, or a state that is not as the part left it,
+  // is refused. Then it builds the element with the part's hooks and the record it read: what
+  // the hooks write is the part's, and `finish` runs after them.
+  const enter = (node: Builder): Built => {
+    open = true;
+
+    if (!kept) return finish(node);
+
+    // Both are written to the builder effect/ui copied for this hook.
+    const now = { ...View.build(assign(node, { hooks: undefined }), []).attrs };
+
+    if (!taken(node) && changed(now)) resealed(now);
+
+    seen = now;
+
+    // The part's hooks are the ones kept here, whatever list the builder came with.
+    const built = View.build(assign(node, { hooks: kept, elementAttrs: now }), []);
+
+    // A hook that built another element in the element's place, or returned a copy of it with
+    // another class, gave no node that fits.
+    return holds(built) ? built : resealed(built.attrs);
+  };
+
+  // The drawn element: `from` with `enter` as its hook, and after it the hook that places
+  // what `wrap` returns.
+  const sealing = (from: Builder) =>
+    copied(from, {
+      hooks: wrap
+        ? [
+            enter,
+            (node: Builder) => {
+              issued = undefined;
+
+              // What `wrap` returns is built here. It holds the drawn element, which was built
+              // in this call: an element `wrap` built and left out is not held, and one drawn
+              // before was not built here.
+              const outer = View.toNode(wrap(node));
+
+              return issued && holds(outer) ? outer : fail("Unplaced", { tag });
+            },
+          ]
+        : [enter],
+    });
+
+  if (!part) return sealing(made);
+
+  // The element is lent to a part with `finish` as its first hook. effect/ui copies a builder
   // for every write and keeps the hooks it holds first, in a part of the kit too. So what a
   // part returns is the element it was lent where its first hook is this call's: no other
-  // element has it, and one that holds the lent element among its children has hooks of its own.
-  let element = made.forward(seal);
+  // element has it, and one that holds the lent element among its children has hooks of its
+  // own.
+  const lent = copied(made, { hooks: [finish] });
+  const outer = lending;
 
-  if (part) {
-    const outer = lending;
+  lending = lent;
 
-    lending = element;
+  let returned: Builder | undefined;
 
-    const returned = part(element);
-
+  try {
+    returned = part(lent);
+  } finally {
+    // Also where the part threw: a view that caught the error has no part running.
     lending = outer;
-
-    if (!returned) return undefined;
-
-    // What is no builder has no hooks. The class and the style are the recipe's: a part of
-    // effect/ui/kit writes neither to the builder. Its class is a layer's and its inline style
-    // is written where the element is built, and the seal reads both there.
-    const hooks = returned.hooks;
-
-    if (hooks?.[0] !== seal || written(returned.elementAttrs, none)) fail("NotBare", { tag });
-
-    element = returned;
-
-    // The seal again, after the hooks the part set, so it runs before them. In place, and not
-    // by a second `forward`: that is one more copy of the builder, a sixth of what an element
-    // with a part of the kit costs to draw.
-    // SAFETY: the list was made in this call, by the `forward` above or by a write of the part
-    // to the lent element, and only builders made of that element hold it.
-    (hooks as Array<unknown>).push(seal);
   }
 
-  // What the element holds where it is sealed, in a record no caller has: the states the part
-  // wrote, the class and the dynamic properties. A write to the element's own record is met
-  // as any other.
-  const own: Fields = { ...element.elementAttrs, class: classes, style: style || undefined };
+  // An element its part did not draw is built by no one: `finish` builds only inside `enter`.
+  if (!returned) return undefined;
 
-  // One attribute where there is no inline style: effect/ui copies the builder for each write,
-  // and a class alone is what most elements are drawn with.
-  element = style ? element.attrs({ class: classes, style }) : element.attr("class", classes);
+  // What is no builder has no hooks. The class and the style are the recipe's: a part of
+  // effect/ui/kit writes neither to the builder. Its class is a layer's and its inline style
+  // is written where the element is built, and `finish` reads both there.
+  const hooks = returned.hooks;
 
-  return wrap
-    ? element.forward((node: Builder) => {
-        // The seal runs where the drawn element is built, which a parent does to its children:
-        // what `wrap` returns without building it does not hold it. It runs after `wrap`, so
-        // what `wrap` wrote to the element is refused as what a caller chained is.
-        placed = false;
+  seen = own = { ...returned.elementAttrs };
 
-        const outer = wrap(node);
+  if (!hooks || hooks[0] !== finish || written(own, none)) return fail("NotBare", { tag });
 
-        // The element itself, with children after its caller's, is built once this hook
-        // returns. It holds the hooks it was given with, the seal among them, so the seal still
-        // runs on it; an element made apart has other hooks or none.
-        return placed || outer.hooks === node.hooks ? outer : fail("Unplaced", { tag });
-      })
-    : element;
+  if (hooks.length > 1) kept = hooks;
+
+  owned = returned.owned;
+
+  return sealing(returned);
 }
 
 const joined = (own: string, given: string | undefined): string =>
@@ -777,13 +907,17 @@ export const compose: <
 type Head<Entry> = <R, const P extends Complete<R> = Complete<R>>(
   recipe: R & One<R> & Static<R>,
   // Held to the recipe's props as `on` holds them: also where they come in a variable.
-  ...props: [keyof PropsFor<R>] extends [never] ? [] : [props: P & Exact<P, R>]
+  ...props: [keyof PropsFor<R>] extends [never]
+    ? []
+    : {} extends PropsFor<R>
+      ? [props?: P & Exact<P, R>]
+      : [props: P & Exact<P, R>]
 ) => Entry;
 
 const head =
   <Entry>(entry: (classes: string) => Entry) =>
   (recipe: Compiled, props?: Given): Entry =>
-    entry(classesOf(recipe, props));
+    entry(classesOf(compiled(recipe), props));
 
 /**
  * A recipe or a look for `<html>`: an entry for the document's head.

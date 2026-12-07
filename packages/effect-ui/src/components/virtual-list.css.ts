@@ -50,7 +50,7 @@ const parts = {
  * Scrolling to its end leaves the page still.
  */
 export const viewport = Recipe.make(parts.viewport, {
-  base: Look.mergeAll(
+  base: Look.merge(
     Look.replace(
       focus.ring,
       Look.merge(edge.focusable, Token.theme(layers, { edge: shadow.card })),

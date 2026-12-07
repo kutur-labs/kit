@@ -53,6 +53,7 @@ import {
   type Module,
   type Named,
 } from "./internal/compiler.ts";
+import { withdrawSupports } from "./internal/cond.ts";
 import {
   AuthoringInBundle,
   BuildOnlyImport,
@@ -66,7 +67,7 @@ import {
 } from "./internal/errors.ts";
 import { Host, innerName, layer } from "./internal/evaluator-vite.ts";
 import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
-import { empty, type Listed } from "./internal/registry.ts";
+import { empty, withdraw, type Listed } from "./internal/registry.ts";
 import { asIs } from "./internal/serialize.ts";
 import { walk } from "./internal/walk.ts";
 
@@ -77,7 +78,12 @@ import { walk } from "./internal/walk.ts";
  * @category models
  */
 export interface Names {
-  /** Lowercase letters before every short key and custom property, for two apps in one page. */
+  /**
+   * Lowercase letters in every short name, for two apps in one page. They lead a custom property
+   * (`--appa`), keyframes (`appk0`) and a class (`appa0`). A class that starts with a capital
+   * keeps it first, since the capital is what a contract reads the class by: the `O` of a
+   * caller's override (`Oappa0`), and the capital of a token's or a mark's key (`Bapp0`).
+   */
   readonly prefix?: string;
   /** Classes the build may not use. */
   readonly avoid?: ReadonlyArray<string>;
@@ -311,6 +317,11 @@ export const adopt = (id, css, classes) => {
   }
   if (style.textContent !== css) style.textContent = css;
 };
+// A style module no page imports any more takes its rules with it.
+export const drop = (id) => {
+  sheets.get(id)?.remove();
+  sheets.delete(id);
+};
 `;
 
 // A module's text that may import a style module or an authoring module: all others are left
@@ -352,6 +363,13 @@ interface Built {
   /** The stylesheet's file in the output, or `undefined` when another build wrote it. */
   readonly fileName: string | undefined;
   readonly href: string;
+}
+
+/** The short names of a build, by what each names: what another stylesheet may not declare. */
+interface Short {
+  readonly classes: ReadonlySet<string>;
+  readonly customs: ReadonlySet<string>;
+  readonly keyframes: ReadonlySet<string>;
 }
 
 interface Imported {
@@ -443,7 +461,9 @@ export const strictCss = (given: Options = {}): Plugin => {
   let runtime: ManagedRuntime.ManagedRuntime<Evaluator | Host, never> | undefined;
   let libraries: Promise<ReadonlyArray<Library>> | undefined;
   let built: Promise<Built> | undefined;
-  let devStore = empty();
+  // What every module the dev server compiled has made, for as long as the server runs: a
+  // module's own entries leave it when a file the module reads changes.
+  const devStore = empty();
   let refusedSince = false;
   // By edited file: the style modules made from it, until the hot update that follows is sent.
   const affected = new Map<string, ReadonlyArray<string>>();
@@ -835,15 +855,26 @@ export const strictCss = (given: Options = {}): Plugin => {
     // The package's own modules import each other, and a test may make a look.
     const free = isOwn(file) || authoring.test(file);
 
-    // Most modules name no style module and no authoring module: their text says so, and they
-    // are not parsed.
-    if (!mayImport.test(code)) return undefined;
+    // What a name resolves to decides whether it is a style module: an alias, a path with no
+    // extension and a file the `include` option names say nothing in the name. So every import
+    // of the app's own modules and of its libraries' is resolved. A module of another package
+    // can name a style module only by a name that says so, and most say nothing: their text is
+    // not parsed.
+    const outside = file.includes("/node_modules/") && libraryOf(file) === undefined;
+
+    if (outside ? !mayImport.test(code) : !/\bimport\b|\bexport\b/.test(code)) return undefined;
 
     for (const imported of importsOf(file, code)) {
-      // A style module may be named with no extension: what the name resolves to decides.
-      if (!/\.css\b/.test(imported.source) && (free || !mayBeAuthoring.test(imported.source))) {
+      if (
+        outside &&
+        !/\.css\b/.test(imported.source) &&
+        (free || !mayBeAuthoring.test(imported.source))
+      ) {
         continue;
       }
+
+      // Node's own modules are no file of the app.
+      if (imported.source.startsWith("node:")) continue;
 
       const target = await resolve(imported.source);
 
@@ -858,29 +889,80 @@ export const strictCss = (given: Options = {}): Plugin => {
     return undefined;
   };
 
+  // A stylesheet's text as a browser reads its names: a comment is a space, a string and a URL
+  // are nothing, and an escape is the character it stands for (`s\63` is `sc`).
+  const bare = (css: string): string =>
+    css
+      .replaceAll(/\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'|url\([^)]*\)/g, " ")
+      .replaceAll(/\\(?:([\dA-Fa-f]{1,6})\s?|([^\n]))/g, (_, hex?: string, other?: string) =>
+        hex === undefined
+          ? (other ?? "")
+          : String.fromCodePoint(Number.parseInt(hex, 16) || 0xff_fd),
+      );
+
   // Classes of a stylesheet's text, as its selectors name them.
   const classesIn = (css: string): ReadonlySet<string> =>
-    new Set(
-      Array.from(
-        css
-          .replaceAll(/\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'|url\([^)]*\)/g, "")
-          .matchAll(/\.(-?[A-Za-z_][\w-]*)/g),
-        ([, name = ""]) => name,
-      ),
-    );
+    new Set(Array.from(bare(css).matchAll(/\.(-?[A-Za-z_][\w-]*)/g), ([, name = ""]) => name));
 
-  // A layer of this package's that a stylesheet names, in an `@layer` statement or a block:
-  // `sc`, `so`, or a layer inside one.
+  // A layer of this package's that a stylesheet names, in an `@layer` statement or a block, or
+  // in the `layer()` of an `@import`: `sc`, `so`, or a layer inside one. An at-rule's name is
+  // read in any case; a layer's is not.
   const layerIn = (css: string): string | undefined =>
     Array.from(
-      css
-        .replaceAll(/\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'|url\([^)]*\)/g, "")
-        .matchAll(/@layer\s+([^;{}]+)/g),
-      ([, names = ""]) => names.split(","),
+      bare(css).matchAll(/@layer\s+([^;{}]+)|\blayer\(\s*([^)]+)\)/gi),
+      ([, names, imported]) => (names ?? imported ?? "").split(","),
     )
       .flat()
       .map((name) => name.trim())
       .find((name) => /^s[co](?:\.|$)/.test(name));
+
+  // A short custom property or short keyframes of the build that a stylesheet declares too: a
+  // declaration or an `@property` of the one, `@keyframes` of the other. Hashed names are of
+  // their content, and are not looked for.
+  const customIn = (
+    css: string,
+    short: Short,
+  ): Pick<ConstructorParameters<typeof NameTaken>[0], "className" | "what"> | undefined => {
+    const text = bare(css);
+
+    const property = Array.from(
+      text.matchAll(/(?:[;{]|^|@property)\s*(--[\w-]+)\s*[:{]/gi),
+      ([, name = ""]) => name,
+    ).find((name) => short.customs.has(name));
+
+    if (property !== undefined) return { className: property, what: "custom property" };
+
+    const frames = Array.from(
+      text.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)/gi),
+      ([, name = ""]) => name,
+    ).find((name) => short.keyframes.has(name));
+
+    return frames === undefined ? undefined : { className: frames, what: "keyframes" };
+  };
+
+  // The short names a build gave, by what each names.
+  const shortOf = (names: Assembled["names"]): Short => ({
+    classes: new Set(Object.values(names?.classes ?? {})),
+    customs: new Set([
+      ...Object.values(names?.variables ?? {}),
+      ...Object.values(names?.dynamics ?? {}),
+    ]),
+    keyframes: new Set(Object.values(names?.keyframes ?? {})),
+  });
+
+  // What a stylesheet's text takes of this build's names, if anything.
+  const takenBy = (
+    css: string,
+    short: Short,
+  ): Omit<ConstructorParameters<typeof NameTaken>[0], "file"> | undefined => {
+    const layer = layerIn(css);
+
+    if (layer !== undefined) return { className: layer, layer: true };
+
+    const className = [...classesIn(css)].find((name) => short.classes.has(name));
+
+    return className === undefined ? customIn(css, short) : { className };
+  };
 
   // What the first stylesheet of a bundle takes of this build's names: a layer of this
   // package's, under every naming, or a short class.
@@ -891,18 +973,14 @@ export const strictCss = (given: Options = {}): Plugin => {
         { readonly type: string; readonly fileName: string; readonly source?: unknown }
       >
     >,
-    short: ReadonlySet<string>,
+    short: Short,
   ): ConstructorParameters<typeof NameTaken>[0] | undefined =>
     Object.values(bundle).flatMap((asset) => {
       if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) return [];
 
-      const css = String(asset.source);
-      const layer = layerIn(css);
-      const className = layer ?? [...classesIn(css)].find((name) => short.has(name));
+      const taken = takenBy(String(asset.source), short);
 
-      return className === undefined
-        ? []
-        : [{ className, file: asset.fileName, layer: layer !== undefined }];
+      return taken === undefined ? [] : [{ ...taken, file: asset.fileName }];
     })[0];
 
   // The stylesheet's link, for a page of the build. A rule the page's own <style> has for a
@@ -911,25 +989,14 @@ export const strictCss = (given: Options = {}): Plugin => {
     if (inner || resolved().command !== "build") return [];
 
     const { href, assembled } = await build(false);
-    const short = new Set(Object.values(assembled.names?.classes ?? {}));
+    const short = shortOf(assembled.names);
 
     const taken = Array.from(
       html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi),
-      ([, css = ""]) => [...classesIn(css)],
-    )
-      .flat()
-      .find((name) => short.has(name));
-
-    if (taken !== undefined) throw raised(new NameTaken({ className: taken, file }));
-
-    const layered = Array.from(
-      html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi),
-      ([, css = ""]) => layerIn(css) ?? [],
+      ([, css = ""]) => takenBy(css, short) ?? [],
     ).flat()[0];
 
-    if (layered !== undefined) {
-      throw raised(new NameTaken({ className: layered, file, layer: true }));
-    }
+    if (taken !== undefined) throw raised(new NameTaken({ ...taken, file }));
 
     return [{ tag: "link", attrs: { rel: "stylesheet", href }, injectTo: "head" }];
   };
@@ -1030,9 +1097,6 @@ export const strictCss = (given: Options = {}): Plugin => {
         stale.map(([each]) => each),
       );
 
-      // Nothing is compared with its earlier self: the modules that read the file run again,
-      // with everything they import, against a store that holds nothing.
-      devStore = empty();
       dev.delete(file);
 
       for (const [each] of stale) {
@@ -1040,13 +1104,22 @@ export const strictCss = (given: Options = {}): Plugin => {
         settled.delete(each);
       }
 
-      await hosted().runPromise(
+      // The modules that read the file run again, and what they made leaves the store: nothing
+      // is compared with its earlier self. What every other module made stays, so a name the
+      // edit gives a second content is refused as it is in a build.
+      const again = await hosted().runPromise(
         Effect.gen(function* () {
           const host = yield* Host;
+          const modules = host.rerun(file);
 
           yield* host.forget;
+
+          return modules;
         }),
       );
+
+      withdraw(devStore, again);
+      withdrawSupports(again);
     },
 
     // An edit of a file a style module imports updates that style module in the page: its rules
@@ -1115,7 +1188,7 @@ export const strictCss = (given: Options = {}): Plugin => {
       );
 
       const adopting = (more: string): string =>
-        `import { adopt as __strictCss } from ${JSON.stringify(devClient)};
+        `import { adopt as __strictCss, drop as __strictCssDrop } from ${JSON.stringify(devClient)};
 __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stringify(module.css)}${more});
 `;
 
@@ -1138,6 +1211,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
   import.meta.hot.accept(() => {
     if (import.meta.hot.data.strictCss !== ${stamp}) import.meta.hot.invalidate();
   });
+  import.meta.hot.prune(() => __strictCssDrop(${JSON.stringify(path.relative(resolved().root, file))}));
 }
 `,
         map: module.map,
@@ -1216,7 +1290,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
         }
 
         // The layers have one name under every naming.
-        const taken = takenIn(bundle, new Set(Object.values(assembled.names?.classes ?? {})));
+        const taken = takenIn(bundle, shortOf(assembled.names));
 
         if (taken !== undefined) throw raised(new NameTaken(taken));
 

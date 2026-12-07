@@ -129,15 +129,38 @@ const opened = async (name: keyof typeof engines): Promise<Outcomes> => {
   }
 };
 
-const cases = Object.entries<Attack>(attacks).map(([name, attack]) => ({ name, end: attack.end }));
+// Each attack with its end, in a page or in a server's render.
+const casesOf = (where: "page" | "server") => {
+  const cases = Object.entries<Attack>(attacks).map(([name, attack]) => ({
+    name,
+    end: where === "server" ? (attack.server ?? attack.end) : attack.end,
+  }));
 
-const refusedCases = cases.flatMap(({ name, end }) =>
-  "refused" in end ? [{ name, reason: end.refused }] : [],
-);
+  return {
+    refused: cases.flatMap(({ name, end }) =>
+      "refused" in end ? [{ name, reason: end.refused }] : [],
+    ),
+    thrown: cases.flatMap(({ name, end }) =>
+      "thrown" in end ? [{ name, error: end.thrown }] : [],
+    ),
+    drawn: cases.flatMap(({ name, end }) => ("drawn" in end ? [{ name, holds: end.drawn }] : [])),
+    // Drawn as `h` made it: no class of a look or a recipe of the app is in what was drawn.
+    bare: cases.flatMap(({ name, end }) => ("bare" in end ? [{ name }] : [])),
+  };
+};
 
-const drawnCases = cases.flatMap(({ name, end }) =>
-  "drawn" in end ? [{ name, holds: end.drawn }] : [],
-);
+const inPage = casesOf("page");
+
+const onServer = casesOf("server");
+
+// The classes of the app's looks and recipes, as a server drew each with no attack.
+const recipeClasses = (outcomes: Outcomes): ReadonlyArray<string> =>
+  ["a recipe's element", "a component of effect/ui/kit as the part"].flatMap(
+    (name) => /class="([^"]+)"/.exec(outcomes[name]?.html ?? "")?.[1]?.split(" ") ?? [],
+  );
+
+// What an element of the attack's is called in the page: a view that threw is left out of it.
+const element = /<(?:article|aside|button|section|svg)/;
 
 it("ships the runtime minified: the seal's own names are gone from the bundle", () => {
   expect(bundle).toContain("Resealed");
@@ -149,15 +172,30 @@ describe("a server's render of the built app", () => {
     expect(Object.keys(server).sort()).toEqual(Object.keys(attacks).sort());
   });
 
-  it.each(refusedCases)("refuses $name: $reason", ({ name, reason }) => {
+  it.each(onServer.refused)("refuses $name: $reason", ({ name, reason }) => {
     expect(server[name]?.thrown).toContain(`StyleError: ${reason} {`);
     // The view that threw is left out of the page.
-    expect(server[name]?.html).not.toMatch(/<(?:article|button|section)/);
+    expect(server[name]?.html).not.toMatch(element);
   });
 
-  it.each(drawnCases)("draws $name", ({ name, holds }) => {
+  it.each(onServer.thrown)("stops $name where it writes: $error", ({ name, error }) => {
+    expect(server[name]?.thrown).toContain(`${error}: `);
+    expect(server[name]?.html).not.toMatch(element);
+  });
+
+  it.each(onServer.drawn)("draws $name", ({ name, holds }) => {
     expect(server[name]?.thrown).toBe("");
     expect(server[name]?.html).toMatch(holds);
+  });
+
+  it("knows the classes of the app's recipes", () => {
+    expect(recipeClasses(server).length).toBeGreaterThan(1);
+  });
+
+  it.each(onServer.bare)("draws $name with no class of a recipe", ({ name }) => {
+    const classes = /class="([^"]*)"/.exec(server[name]?.html ?? "")?.[1]?.split(" ") ?? [];
+
+    expect(classes.filter((token) => recipeClasses(server).includes(token))).toEqual([]);
   });
 });
 
@@ -172,13 +210,24 @@ describe.each(["chromium", "firefox", "webkit"] as const)("the built app in %s",
     expect(Object.keys(page).sort()).toEqual(Object.keys(attacks).sort());
   });
 
-  it.each(refusedCases)("refuses $name: $reason", ({ name, reason }) => {
-    expect(page[name]?.thrown).toMatch(new RegExp(`^${reason} \\{`));
-    expect(page[name]?.html).not.toMatch(/<(?:article|button|section)/);
+  it.each(inPage.refused)("refuses $name: $reason", ({ name, reason }) => {
+    expect(page[name]?.thrown).toMatch(new RegExp(`^StyleError: ${reason} \\{`));
+    expect(page[name]?.html).not.toMatch(element);
   });
 
-  it.each(drawnCases)("draws $name", ({ name, holds }) => {
+  it.each(inPage.thrown)("stops $name where it writes: $error", ({ name, error }) => {
+    expect(page[name]?.thrown).toMatch(new RegExp(`^${error}: `));
+    expect(page[name]?.html).not.toMatch(element);
+  });
+
+  it.each(inPage.drawn)("draws $name", ({ name, holds }) => {
     expect(page[name]?.thrown).toBe("");
     expect(page[name]?.html).toMatch(holds);
+  });
+
+  it.each(inPage.bare)("draws $name with no class of a recipe", ({ name }) => {
+    const classes = /class="([^"]*)"/.exec(page[name]?.html ?? "")?.[1]?.split(" ") ?? [];
+
+    expect(classes.filter((token) => recipeClasses(page).includes(token))).toEqual([]);
   });
 });

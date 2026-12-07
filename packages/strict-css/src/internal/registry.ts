@@ -10,6 +10,7 @@ import * as Predicate from "effect/Predicate";
 
 import { render } from "./emit.ts";
 import { Clash } from "./errors.ts";
+import { noted, withdrawn, type Makers } from "./makers.ts";
 import { dynamicName } from "./names.ts";
 import { Ref } from "./value.ts";
 
@@ -93,6 +94,15 @@ export interface Store {
   readonly keyframes: Map<string, Keyframes>;
   /** The dynamic properties a recipe lists, by name: registered whether or not a look reads one. */
   readonly listed: Set<string>;
+  /** Each mark made, by name, to where it was made: a second place under one name is a `Clash`. */
+  readonly marks: Map<string, string>;
+  /** Each key letters of a custom property, to the token it is of. */
+  readonly customKeys: Map<string, string>;
+  /**
+   * The modules that made each entry a second content is refused under, by table and key. A dev
+   * server takes an edited module's entries out with `withdraw`.
+   */
+  readonly makers: Makers;
 }
 
 const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/3");
@@ -115,7 +125,40 @@ export const empty = (): Store => ({
   dynamics: new Map(),
   keyframes: new Map(),
   listed: new Set(),
+  marks: new Map(),
+  customKeys: new Map(),
+  makers: new Map(),
 });
+
+// The tables an entry is refused in under a second content, and so withdrawn from with the
+// module that made it. An atom and keyframes are named by their content: a stale one is the
+// same one.
+const owned = [
+  "variables",
+  "customs",
+  "groups",
+  "tokensOf",
+  "dynamics",
+  "marks",
+  "customKeys",
+] as const;
+
+const makes = (table: (typeof owned)[number], key: string): void => {
+  noted(store().makers, `${table}\0${key}`);
+};
+
+/**
+ * Takes out of `store` what only `modules` made: the tokens, groups, dynamic properties and
+ * marks a module makes again when it runs again, with another content if its file changed.
+ */
+export const withdraw = (store: Store, modules: ReadonlySet<string>): void => {
+  for (const entry of withdrawn(store.makers, modules)) {
+    const at = entry.indexOf("\0");
+    const table = owned.find((name) => name === entry.slice(0, at));
+
+    if (table !== undefined) store[table].delete(entry.slice(at + 1));
+  }
+};
 
 // Everything ever made in the realm that a look can read and its own module may not make again:
 // a token, a dynamic property, keyframes. A module of a dependency runs once in a process, so a
@@ -319,12 +362,16 @@ export const putVariable = (variable: Variable, custom: string): void => {
 
   put(all.variables, variable.id, `the token ${variable.id}`, variable);
   all.customs.set(custom, variable.id);
+  makes("variables", variable.id);
+  makes("customs", custom);
   origin().variables.set(variable.id, { variable, custom });
 };
 
 /** Holds a token group's letters for the group. Two groups whose letters meet are a `Clash`. */
 export const putGroup = (letters: string, name: string): void => {
   const held = store().groups.get(letters);
+
+  makes("groups", letters);
 
   if (held === undefined) store().groups.set(letters, name);
   else if (held !== name) {
@@ -344,10 +391,54 @@ export const putGroup = (letters: string, name: string): void => {
  */
 export const putTokens = (name: string, tokens: Tokens): void => {
   put(store().tokensOf, name, `the token group ${name}`, tokens);
+  makes("tokensOf", name);
+};
+
+/**
+ * Holds the key letters of a token's custom property for the token: what a part allows a theme
+ * by, and the leading letters of the class that sets it. Two tokens whose letters meet would be
+ * allowed and denied as one, and a theme of one would replace a theme of the other in a merge.
+ */
+export const putCustomKey = (letters: string, token: string): void => {
+  const held = store().customKeys.get(letters);
+
+  makes("customKeys", letters);
+
+  if (held === undefined) store().customKeys.set(letters, token);
+  else if (held !== token) {
+    throw new Clash({
+      named: `the key letters ${letters}`,
+      first: `the token ${held}`,
+      second: `the token ${token}`,
+      hashed: true,
+    });
+  }
+};
+
+/**
+ * Holds a mark's name for the place that made it. A second mark of the name, made elsewhere, is
+ * a `Clash`: both would be one class, and a look that reads one would read the states of the
+ * other's element. The same place again is the same module run again.
+ */
+export const putMark = (name: string, place: string | undefined): void => {
+  const held = store().marks.get(name);
+
+  makes("marks", name);
+
+  if (held === undefined || place === undefined) {
+    if (place !== undefined) store().marks.set(name, place);
+  } else if (held !== place) {
+    throw new Clash({
+      named: `the mark ${name}`,
+      first: `the one made at ${held}`,
+      second: `the one made at ${place}`,
+    });
+  }
 };
 
 export const putDynamic = (dynamic: Dynamic, custom: string): void => {
   put(store().dynamics, custom, `the dynamic property ${custom}`, dynamic);
+  makes("dynamics", custom);
   origin().dynamics.set(custom, dynamic);
 };
 

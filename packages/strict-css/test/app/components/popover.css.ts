@@ -28,7 +28,7 @@ export const backdrop = Recipe.make(parts.backdrop, {
 export const positioner = Recipe.make(positioned, { base: popup.positioner });
 
 export const panel = Recipe.make(parts.popup, {
-  base: Look.mergeAll(surface.raised, popup.panel, motion.origin, motion.pop),
+  base: Look.merge(surface.raised, popup.panel, motion.origin, motion.pop),
   variants: {
     /** Leaving, or not yet in. */
     away: Recipe.flag(motion.away),

@@ -504,7 +504,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node --input-type=module -e 'import { rmSync } from \"node:fs\"; rmSync(\"dist\", { recursive: true, force: true });' && tsrs -p tsconfig.build.json && strict-css build dist",
+    "build": "node ../../scripts/build-package.ts strict-css build {out}",
     "lint:package": "publint --pack pnpm --strict",
     "prepack": "pnpm run build",
     "test": "vitest run",

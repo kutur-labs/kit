@@ -1,7 +1,7 @@
-import { defineRule } from "@oxlint/plugins";
+import { defineRule, type ESTree } from "@oxlint/plugins";
 
-import { type Imports, importsOf, keyOf } from "../rules/imports.ts";
-import { isAuthoringCall, objectsIn } from "./calls.ts";
+import { type Imported, importsOf, keyOf } from "../rules/imports.ts";
+import { aliasesIn, isAuthoringCall, objectsIn, textIn, textOf } from "./calls.ts";
 
 // A condition's text: a state (`:hover`), a query (`@min-width:48rem`), an attribute
 // (`[data-open]`), a mark (`~within(row)`) or a negation (`!:hover`). `::before` is a
@@ -21,24 +21,48 @@ export const conditionKey = defineRule({
     },
   },
   createOnce(context) {
-    let imports: Imports = new Map();
+    let imports = new Map<string, Imported>();
+    // The names bound to a text, wherever in the module: a key computed from one is the text.
+    let texts = new Map<string, string>();
+    let computed: Array<readonly [name: string, key: ESTree.Node]> = [];
 
     return {
       Program(program) {
-        imports = importsOf(program);
+        imports = new Map(importsOf(program));
+        texts = new Map();
+        computed = [];
+      },
+      // A constructor under another name is the constructor: `const make = Look.make`.
+      VariableDeclarator(node) {
+        for (const [name, imported] of aliasesIn(node, imports)) imports.set(name, imported);
+
+        const text = textIn(node);
+
+        if (text !== undefined) texts.set(...text);
       },
       CallExpression(node) {
         if (!isAuthoringCall(node, imports)) return;
 
-        for (const object of objectsIn(node.arguments)) {
-          for (const property of object.properties) {
-            if (
-              property.type === "Property" &&
-              !property.computed &&
-              condition.test(keyOf(property) ?? "")
-            ) {
-              context.report({ node: property.key, messageId: "text" });
-            }
+        const properties = objectsIn(node.arguments).flatMap((object) => object.properties);
+
+        for (const property of properties) {
+          if (property.type !== "Property") continue;
+
+          // `[":hover"]` is the text in brackets, and `[hover]` may be a name for it.
+          const written = property.computed ? textOf(property.key) : keyOf(property);
+
+          if (condition.test(written ?? "")) {
+            context.report({ node: property.key, messageId: "text" });
+          } else if (property.computed && property.key.type === "Identifier") {
+            computed.push([property.key.name, property.key]);
+          }
+        }
+      },
+      // A name may be bound after the look that reads it is written, in a function called later.
+      "Program:exit"() {
+        for (const [name, key] of computed) {
+          if (!imports.has(name) && condition.test(texts.get(name) ?? "")) {
+            context.report({ node: key, messageId: "text" });
           }
         }
       },

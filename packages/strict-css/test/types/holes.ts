@@ -79,8 +79,8 @@ const wide = (l: Look.Any): Look.Any => l;
 
 const hidden = wide(Look.make({ insetInlineStart: "1rem" }));
 
-// @ts-expect-error -- in Look.mergeAll
-Look.mergeAll(hidden, Look.empty);
+// @ts-expect-error -- in Look.merge
+Look.merge(hidden, Look.empty);
 
 const arrow = Part.make(Facts.arrow.block, {});
 

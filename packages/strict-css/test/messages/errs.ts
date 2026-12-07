@@ -142,7 +142,7 @@ Cond.within(Cond.mark("row"), "[data-open]");
 
 // --- A value by condition -----------------------------------------------------------------------
 
-// expect: "color": ":focus-visible" and ":hover&@hover" can both hold and neither says more: nest one in the other
+// expect: "color": ":focus-visible" and ":hover&@hover" can both hold and neither says more: say what is drawn where both hold, by nesting one in the other: { ":focus-visible": { rest: a, ":hover&@hover": b }, ":hover&@hover": c }
 Look.make({ color: { rest: "#000", [focused]: "#111", [hover]: "#222" } });
 
 // expect: can both hold and their values are composed
@@ -223,7 +223,7 @@ Look.replace(card, Look.make({ color: "#000" }));
 
 // expect: this look was widened to Look.Any
 // SAFETY: the statement is of a look whose type was widened, which a cast does.
-Look.mergeAll(card as Look.Any, Look.empty);
+Look.merge(card as Look.Any, Look.empty);
 
 // --- Tokens -------------------------------------------------------------------------------------
 
@@ -319,8 +319,11 @@ Style.on(h, "button", button, { props: { ...others, variant: undefined, bogus: 1
 // expect: these props of the recipe are not given: name each, `undefined` for its default", "active" | "disabled" | "icon" | "size" | "tone"
 Style.on(h, "button", button, { props: { variant: "solid" } });
 
-// expect: this recipe has props: name each in { props }
+// expect: this recipe has a prop with no default: name each prop in { props }
 Style.on(h, "div", root);
+
+// expect: Property 'props' is missing in type '{ override: undefined; }' but required
+Style.on(h, "div", root, { override: undefined });
 
 // expect: is not assignable to type 'Fitting<Only<"color">, never>'
 Style.on(h, "div", painted, { override: Part.override(free, Look.make({ opacity: 1 })) });
@@ -718,7 +721,7 @@ Recipe.make(free, { base: anyLook });
 Part.override(free, anyLook);
 
 // expect: this look is one of several: a look is one record
-Look.mergeAll(flag ? card : Look.make({ color: "#000" }));
+Look.merge(flag ? card : Look.make({ color: "#000" }));
 
 // The look itself is inferred, and not its fields: of `flag ? a : b` the fields of one look were
 // inferred, and the other was "not assignable" with no sentence.
@@ -795,11 +798,11 @@ Recipe.withDefault({ sm: card, lg: Look.empty }, "md");
 // expect: the default is one case, a literal: this one was widened to string
 Recipe.withDefault({ sm: card, lg: Look.empty }, text);
 
-// expect: Look.mergeAll takes its looks written out: of a list of unknown length the types read no field
-Look.mergeAll(...someLooks);
+// expect: Look.merge takes its looks written out: of a list of unknown length the types read no field
+Look.merge(...someLooks);
 
-// expect: Look.mergeAll takes its looks written out: of a list of unknown length the types read no field
-Look.mergeAll(...restLooks);
+// expect: Look.merge takes its looks written out: of a list of unknown length the types read no field
+Look.merge(...restLooks);
 
 // expect: a theme sets a token: this one sets none
 Token.theme(tone, {});
@@ -860,7 +863,7 @@ Style.htmlClass(stated);
 Look.merge(card, Look.make({ position: "flx" }));
 
 // expect: "color": "#12" is no hex color: #rgb, #rgba, #rrggbb or #rrggbbaa
-Look.mergeAll(card, Look.make({ color: { rest: "#000", [hover]: "#12" } }));
+Look.merge(card, Look.make({ color: { rest: "#000", [hover]: "#12" } }));
 
 // expect: both looks set these keys: Look.replace says which one is drawn
 Look.merge(card, Look.merge(Look.make({ color: "#000" }), Look.make({ color: "#fff" })));
@@ -869,13 +872,13 @@ Look.merge(card, Look.merge(Look.make({ color: "#000" }), Look.make({ color: "#f
 Look.merge(card, Look.replace(card, Look.make({ display: "flex" })));
 
 // expect: another of these looks sets these keys too: Look.replace says which one is drawn
-Look.mergeAll(card, Look.replace(card, Look.make({ display: "flex" })));
+Look.merge(card, Look.make({ opacity: 1 }), Look.replace(card, Look.make({ display: "flex" })));
 
 // expect: the look replaced does not set these keys: add them with Look.merge
 Look.replace(card, Look.merge(Look.make({ display: "flex" }), Look.make({ color: "#000" })));
 
 // expect: the look replaced does not set these keys: add them with Look.merge
-Look.replace(card, Look.mergeAll(Look.make({ display: "flex" }), Look.make({ color: "#000" })));
+Look.replace(card, Look.merge(Look.make({ display: "flex" }), Look.make({ color: "#000" })));
 
 // expect: effect/ui/kit writes these inline on this part
 Recipe.make(Part.make(Part.facts({ writes: ["display"] }), {}), {
@@ -1254,7 +1257,7 @@ Cond.and(Cond.odd, Cond.even);
 // expect: this conjunction never holds: it has two literals of which one never holds where the other does
 Cond.and(Cond.focusVisible, Cond.not(Cond.focus));
 
-// expect: "color": ":focus" and ":hover" can both hold and neither says more: nest one in the other
+// expect: "color": ":focus" and ":hover" can both hold and neither says more: say what is drawn where both hold, by nesting one in the other: { ":focus": { rest: a, ":hover": b }, ":hover": c }
 Look.make({ color: { rest: "#000", [Cond.focus]: "#111", [Cond.hover]: "#222" } });
 
 // --- CSS written as a stylesheet has it: each names what to write --------------------------------
@@ -1305,8 +1308,33 @@ Look.make({ color: "#000", ...card });
 
 // The sentence, with the recipe printed as its name and its contract: it was the recipe's whole
 // definition first, and the sentence after it.
-// expect: but required in type 'Wrong<"this recipe has props: name each in { props }, `undefined` for its default">'
-Style.on(h, "button", button);
+// expect: but required in type 'Wrong<"this recipe has a prop with no default: name each prop in { props }, `undefined` for a default">'
+Style.on(h, "div", root);
 
 // expect: "aspectRatio" does not take "16 / 9": a ratio is one number, made by Css.over(16, 9)
 Look.make({ aspectRatio: "16 / 9" });
+
+// --- The outside review, round 3 ---------------------------------------------------------------
+
+const reviewTone = Token.vars("messagesReviewTone", { accent: "#0068d6" });
+
+// expect: "@dark" and "@forced-colors" can both hold and neither says more: say what is drawn where both hold, by nesting one in the other: { "@dark": { rest: a, "@forced-colors": b }, "@forced-colors": c }. A color by scheme needs no "@dark" branch: Css.lightDark(light, dark) is one value
+Token.theme(reviewTone, {
+  accent: { rest: "#2563eb", [Cond.dark]: "#60a5fa", [Cond.forcedColors]: Css.system("Highlight") },
+});
+
+// expect: @starting-style has no negation: it is the value a transition starts from
+Cond.not(Cond.starting);
+
+const reviewColored = Part.make(Part.noFacts, { allow: ["color"] });
+
+// expect: this override sets no key, so it narrows nothing: the wrapped part is the contract
+Part.narrow(reviewColored, Part.override(reviewColored, Look.empty));
+
+const reviewSpun = Part.facts({ vars: { angle: "angle" } });
+
+// expect: this part does not have these facts
+Part.override(
+  Part.make(Part.noFacts, {}),
+  Look.make({ backgroundImage: Css.linearGradient(reviewSpun.vars.angle, "#ff0000", "#0000ff") }),
+);

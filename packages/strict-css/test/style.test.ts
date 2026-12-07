@@ -4,7 +4,7 @@ import type { Html } from "effect/ui/html";
 // refusal here is of a program the types refuse (test/types), met behind a cast, so the calls
 // that are refused go through `loose`.
 import { it as effectIt } from "@effect/vitest";
-import { Cause, Effect } from "effect";
+import { Cause, Effect, Predicate } from "effect";
 import { View } from "effect/ui";
 import * as UiButton from "effect/ui/kit/Button";
 import * as UiInput from "effect/ui/kit/Input";
@@ -329,8 +329,11 @@ describe("Style.on", () => {
       "Resealed",
       (drawn: Bare) => drawn.attr("data-selected", "").children(h.i),
     ],
-    // A hook is one more than the element was given with: it is no longer that element.
-    ["a hook", "Unplaced", (drawn: Bare) => drawn.forward((node: Bare) => node.class("x"))],
+    [
+      "a hook that writes a class",
+      "Resealed",
+      (drawn: Bare) => drawn.forward((node: Bare) => node.class("x")),
+    ],
   ])("refuses %s on the element wrap returns as itself: %s", (_, refusal, wrap) => {
     expect(
       refusedWith(() => built(loose(h, "div", tab, { props: { ...all, percent: 5 }, wrap }))),
@@ -578,7 +581,6 @@ describe("the seal", () => {
     ["an upper-case CLASS attribute", write((drawn) => drawn.attr("CLASS", "x"))],
     ["style", write((drawn) => drawn.style({ boxShadow: "none" }))],
     ["a class among other attributes", write((drawn) => drawn.attrs({ id: "a", class: "x" }))],
-    ["the class taken off", write((drawn) => drawn.attr("class", undefined))],
     ["className as a property", write((drawn) => drawn.prop("className", "x"))],
     ["classList as a property", write((drawn) => drawn.props({ classList: "x" }))],
     [
@@ -640,47 +642,292 @@ describe("the seal", () => {
   });
 });
 
-// What a `Resealed` says: the element's tag, and the class and the inline style it held in place
-// of its recipe's. A state that was forged leaves both as the recipe's.
+// The seal reads what an element is built with once, into a record of its own, and draws that
+// record: what answers a second read otherwise, and what is written later, reaches neither the
+// check nor the node. No builder holds the recipe's class, so a builder whose hooks were taken
+// off is the element `h` made.
+describe("what the seal reads", () => {
+  const sealed = (): Bare => untyped(() => Style.on(h, "div", plain))();
+
+  const drawn = (): Bare => sealed().attr("lang", "en");
+
+  // An accessor that answers `late` from the read after `reads`.
+  const answering = (name: string, reads: number, late: string): Bare => {
+    const element = drawn();
+    let read = 0;
+
+    Object.defineProperty(element.elementAttrs, name, {
+      enumerable: true,
+      configurable: true,
+      get: () => (read++ < reads ? undefined : late),
+    });
+
+    return element;
+  };
+
+  it.each([
+    ["a class", "class", "x"],
+    ["a style", "style", "box-shadow:none"],
+    ["a state of the part", "data-selected", ""],
+    ["a class in another case", "CLASS", "x"],
+  ])("refuses %s an accessor answers on any read", (_, name, late) => {
+    for (const reads of [0, 1, 2, 3, 4, 5]) {
+      expect(refusedWith(() => built(answering(name, reads, late)))).toBe(
+        'StyleError Resealed {"tag":"div"}',
+      );
+    }
+  });
+
+  it("draws the record as it read it: a write that comes after reaches no node", () => {
+    const element = drawn();
+    const node = built(element);
+
+    Object.assign(element.elementAttrs, { "data-selected": "", class: "x" });
+
+    expect(node.attrs).toEqual({ class: classOf(plain), lang: "en" });
+    expect(refusedWith(() => built(element))).toBe('StyleError Resealed {"tag":"div"}');
+  });
+
+  it("draws what a proxy shows the one read, and nothing it shows a later one", () => {
+    let read = 0;
+
+    const veiled = new Proxy(
+      { "data-selected": "" },
+      { ownKeys: (held) => (read++ < 1 ? [] : Reflect.ownKeys(held)) },
+    );
+
+    const node = built(Object.assign(drawn(), { elementAttrs: veiled }));
+
+    expect(node.attrs).toEqual({ class: classOf(plain) });
+    expect(read).toBe(1);
+  });
+
+  it("holds an element with a part's hooks to the tokens of a layer written after", () => {
+    const hooked = (): Bare =>
+      loose(h, "div", plain, { part: (lent: Bare) => lent.forward((node) => node) });
+
+    const layered = (tokens: Readonly<Record<string, string>>) =>
+      untyped(View.withFields)(hooked(), {
+        owned: [{ handlers: {}, eventOptions: {}, tokens }],
+      });
+
+    expect(attrsOf(hooked())).toEqual({ class: classOf(plain) });
+    expect(attrsOf(layered({ "aria-describedby": "a" }))).toEqual({
+      class: classOf(plain),
+      "aria-describedby": "a",
+    });
+
+    for (const tokens of [{ "data-selected": "" }, { class: "x" }, { style: "top:0" }]) {
+      expect(refusedWith(() => built(layered(tokens)))).toBe('StyleError Resealed {"tag":"div"}');
+    }
+  });
+
+  it("writes the class where it builds the element: a builder holds none", () => {
+    const element = Style.on(h, "div", plain);
+
+    expect(element.elementAttrs).toEqual({});
+    expect(built(element).attrs).toEqual({ class: classOf(plain) });
+  });
+
+  // The limit the README states: a builder is a value whose fields a program can write.
+  it("draws an element whose hooks were taken off as h made it, with no class", () => {
+    const stripped = Object.assign(drawn(), { hooks: undefined }).attr("style", "top:0");
+
+    expect(built(stripped).attrs).toEqual({ lang: "en", style: "top:0" });
+  });
+
+  it("builds nothing where a hook was put before its own", () => {
+    const element = Style.on(h, "div", plain);
+
+    Array.prototype.unshift.call(element.hooks, (node: Bare) => node.attr("data-selected", ""));
+
+    expect(refusedWith(() => built(element))).toBe('StyleError Resealed {"tag":"div"}');
+  });
+
+  it("refuses an element built with another tag than it was drawn for", () => {
+    expect(
+      refusedWith(() => built(Object.assign(Style.on(h, "div", plain), { tag: "style" }))),
+    ).toBe('StyleError Resealed {"tag":"div"}');
+    expect(refusedWith(() => built(loose({ div: h.span }, "div", plain)))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+  });
+
+  it("makes the element with no method of what h holds: a forward of its own sets no hook", () => {
+    const own = Object.assign(h.div.key("k"), {
+      forward<This>(this: This): This {
+        return this;
+      },
+    });
+
+    const element: Bare = loose({ div: own }, "div", plain);
+
+    expect(built(element).attrs).toEqual({ class: classOf(plain) });
+    expect(refusedWith(() => built(element.attr("style", "top:0")))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+  });
+
+  it("builds no element its part did not return", () => {
+    const kept: Array<Bare> = [];
+
+    loose(h, "div", plain, {
+      part: (lent: Bare) => {
+        kept.push(lent);
+
+        return undefined;
+      },
+    });
+
+    expect(refusedWith(() => kept.map((lent) => built(lent.attr("data-selected", ""))))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+  });
+
+  it("lends no element once its part threw", () => {
+    const kept: Array<unknown> = [];
+
+    expect(
+      thrown(() =>
+        loose(h, "div", plain, {
+          part: (lent: Bare) => {
+            kept.push(lent);
+
+            throw new Error("left");
+          },
+        }),
+      ),
+    ).toBe("left");
+    expect(thrown(() => loose(h, "div", card, { lend: kept[0] }))).toBe(
+      'StyleError NotBare {"tag":"div"}',
+    );
+  });
+});
+
+// A look and a recipe are frozen whole, as a build writes them: what `Style.on` reads is what
+// was made.
+describe("a look and a recipe", () => {
+  // Every list, record and expression a value holds, itself among them.
+  const inside = (value: WeakKey): ReadonlyArray<WeakKey> => {
+    const members: ReadonlyArray<unknown> = Object.values(value);
+
+    return [
+      value,
+      ...members.flatMap((member) => (Predicate.isObjectKeyword(member) ? inside(member) : [])),
+    ];
+  };
+
+  const expressions = (value: WeakKey) =>
+    inside(value).filter((member) => member instanceof RegExp);
+
+  it("are frozen with every list and record in them", () => {
+    const lists = inside(tab).filter((member) => !(member instanceof RegExp));
+
+    expect(lists.length).toBeGreaterThan(8);
+    expect(lists.filter((member) => !Object.isFrozen(member))).toEqual([]);
+    expect(inside(card).filter((member) => !Object.isFrozen(member))).toEqual([]);
+  });
+
+  it.each([
+    ["its base", () => Object.assign(tab, { 0: "x" })],
+    ["its contract", () => Object.assign(tab, { 1: /^/ })],
+    ["a row of a table", () => inside(tab).map((member) => Object.assign(member, { loud: "x" }))],
+    ["a look's classes", () => Object.assign(card, { 0: "x" })],
+  ])("throw where a view writes %s", (_, write) => {
+    expect(write).toThrow(TypeError);
+  });
+
+  // An expression is not frozen: a browser matches a frozen one by its slow path. `Style.on`
+  // matches by `RegExp.prototype.exec` itself, which reads nothing a view can write to one.
+  it("are read as they were made where a view writes to an expression of one", () => {
+    const stated = Recipe.make(part, { base: Look.make({ color: "#00000b" }) });
+    const tinted = Part.override(part, Look.make({ color: "#00000c" }));
+    const denied = classOf(Part.override(Part.make(facts, {}), Look.make({ boxShadow: "none" })));
+
+    expect(expressions(stated)).toHaveLength(2);
+
+    for (const expression of expressions(stated)) {
+      Object.assign(expression, { exec: () => ["all"], lastIndex: 9 });
+    }
+
+    const drawn: Bare = untyped(() => Style.on(h, "div", stated, { override: tinted }))();
+
+    expect(attrsOf(drawn)["class"]).toBe(`${classOf(stated)} ${classOf(tinted)}`);
+    expect(thrown(() => loose(h, "div", stated, { override: denied }))).toBe(
+      `StyleError Denied {"override":"${denied}"}`,
+    );
+
+    for (const expression of expressions(stated)) Object.assign(expression, { exec: () => null });
+
+    expect(refusedWith(() => built(drawn.attr("data-side", "top")))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+  });
+
+  it("still take an override and name the part's states, frozen", () => {
+    const tinted = Part.override(part, Look.make({ color: "#000009" }));
+
+    expect(attrsOf(Style.on(h, "div", plain, { override: tinted }))["class"]).toContain(
+      classOf(tinted),
+    );
+    const stated: Bare = untyped(() => Style.on(h, "div", plain))();
+
+    expect(refusedWith(() => built(stated.attr("data-side", "top")))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+  });
+
+  // Behind a cast: an override is a text, read once.
+  it("reads an override once", () => {
+    const tinted = classOf(Part.override(part, Look.make({ color: "#00000a" })));
+    let read = 0;
+
+    const attrs = attrsOf(
+      loose(h, "div", plain, {
+        override: { toString: () => (read++ < 1 ? tinted : `${tinted} x`) },
+      }),
+    );
+
+    expect(attrs["class"]).toBe(`${classOf(plain)} ${tinted}`);
+    expect(read).toBe(1);
+  });
+});
+
+// What a `Resealed` says: the element's tag, and the class and the inline style that were written
+// to it: its builder holds neither. A state that was forged leaves both out.
 describe("what a Resealed says", () => {
   const five = () => Style.on(h, "div", tab, { props: { ...all, percent: 5 } });
 
-  const { class: classes, style } = attrsOf(five());
+  const { style } = attrsOf(five());
 
   // A write to the record the builder holds, with no method of the builder.
+  // The record of an element with no attribute is effect/ui's own, shared and frozen: the
+  // element is given one of its own first.
   const poked = (drawn: Bare, fields: Readonly<Record<string, string>>): Bare => {
-    Object.assign(drawn.elementAttrs, fields);
+    const own = drawn.attr("id", "a");
 
-    return drawn;
+    Object.assign(own.elementAttrs, fields);
+
+    return own;
   };
 
   const sealed = (): Bare => untyped(five)();
 
   it.each([
-    ["a class chained", () => sealed().class("x"), { class: `${classes} x`, style }],
-    [
-      "a style chained",
-      () => sealed().attr("style", "color:red"),
-      { class: classes, style: "color:red" },
-    ],
-    ["a state chained", () => sealed().attr("data-selected", ""), { class: classes, style }],
-    ["the class taken off", () => sealed().attr("class", undefined), { style }],
-    ["the style taken off", () => sealed().attr("style", undefined), { class: classes }],
-    ["a class written to the record", () => poked(sealed(), { class: "x" }), { class: "x", style }],
+    ["a class chained", () => sealed().class("x"), { class: "x" }],
+    ["a style chained", () => sealed().attr("style", "color:red"), { style: "color:red" }],
+    ["a state chained", () => sealed().attr("data-selected", ""), {}],
+    ["a class written to the record", () => poked(sealed(), { class: "x" }), { class: "x" }],
     [
       "a style written to the record",
       () => poked(sealed(), { style: "color:red" }),
-      { class: classes, style: "color:red" },
+      { style: "color:red" },
     ],
-    [
-      "a state written to the record",
-      () => poked(sealed(), { "data-selected": "" }),
-      { class: classes, style },
-    ],
+    ["a state written to the record", () => poked(sealed(), { "data-selected": "" }), {}],
     [
       "a second dynamic property after the recipe's",
       () => sealed().attr("style", `${style};--other:1`),
-      { class: classes, style: `${style};--other:1` },
+      { style: `${style};--other:1` },
     ],
   ])("of %s: what the element held", (_, write, held) => {
     expect(thrown(() => built(write()))).toBe(
@@ -695,7 +942,18 @@ describe("what a Resealed says", () => {
     });
 
     expect(thrown(() => built(drawn))).toBe(
-      `StyleError Resealed ${JSON.stringify({ tag: "div", class: classes, style: "color:red" })}`,
+      `StyleError Resealed ${JSON.stringify({ tag: "div", style: "color:red" })}`,
+    );
+  });
+
+  it("of a style a part's hook wrote that its contract does not list: that style", () => {
+    const drawn = loose(h, "div", tab, {
+      props: { ...all, percent: 5 },
+      part: (lent: Bare) => lent.forward((node) => node.attr("style", "color:red")),
+    });
+
+    expect(thrown(() => built(drawn))).toBe(
+      `StyleError Resealed ${JSON.stringify({ tag: "div", style: "color:red" })}`,
     );
   });
 
@@ -711,7 +969,7 @@ describe("what a Resealed says", () => {
     // The reason's fields, in the order it holds them: its name, the tag, the class, the style.
     expect(
       caught.flatMap((cause) => (Style.isStyleError(cause) ? [Object.values(cause.reason)] : [])),
-    ).toEqual([["Resealed", "div", `${classes} x`, style]]);
+    ).toEqual([["Resealed", "div", "x", undefined]]);
   });
 });
 
@@ -733,10 +991,8 @@ describe("the inline style of a part's element", () => {
     attrsOf(
       loose(h, "div", placed, {
         props: { percent: 5 },
-        part: (lent: Bare) =>
-          lent.forward((node) =>
-            node.attr("style", `${String(node.elementAttrs["style"])};${style}`),
-          ),
+        // As a part of effect/ui/kit writes: the builder holds no style of the recipe's.
+        part: (lent: Bare) => lent.forward((node) => node.attr("style", style)),
       }),
     )["style"];
 
@@ -766,34 +1022,19 @@ describe("the inline style of a part's element", () => {
     expect(refusedWith(() => drawn(style))).toBe('StyleError Resealed {"tag":"div"}');
   });
 
-  it("takes the part's declarations before the dynamic properties, as a portal writes them", () => {
-    const before = attrsOf(
-      loose(h, "div", placed, {
-        props: { percent: 5 },
-        part: (lent: Bare) =>
-          lent.forward((node) =>
-            node.attr("style", `position:fixed;${String(node.elementAttrs["style"])}`),
-          ),
-      }),
-    )["style"];
-
-    expect(before).toMatch(/^position:fixed;--y\w+:5%$/);
-  });
-
   // A recipe with no part's facts takes its dynamic properties, as it wrote them, and no more.
   it("holds an element whose contract lists nothing to its dynamic properties", () => {
-    const hooked = (style: (own: string) => string) =>
+    const hooked = (style: string | undefined) =>
       loose(h, "div", tab, {
         props: { ...all, percent: 5 },
-        part: (lent: Bare) =>
-          lent.forward((node) => node.attr("style", style(String(node.elementAttrs["style"])))),
+        part: (lent: Bare) => lent.forward((node) => node.attr("style", style)),
       });
 
-    expect(attrsOf(hooked((own) => own))["style"]).toMatch(/^--y\w+:5%$/);
-    expect(refusedWith(() => built(hooked((own) => `${own};top:0`)))).toBe(
-      'StyleError Resealed {"tag":"div"}',
-    );
-    expect(refusedWith(() => built(hooked((own) => own.replace("5%", "6%"))))).toBe(
+    const own = attrsOf(hooked(undefined))["style"] ?? "";
+
+    expect(own).toMatch(/^--y\w+:5%$/);
+    expect(refusedWith(() => built(hooked("top:0")))).toBe('StyleError Resealed {"tag":"div"}');
+    expect(refusedWith(() => built(hooked(own.replace("5%", "6%"))))).toBe(
       'StyleError Resealed {"tag":"div"}',
     );
   });
@@ -852,7 +1093,7 @@ describe("an element lent to a part", () => {
         expect(failures).toEqual([]);
         expect(html).toMatch(
           new RegExp(
-            `<div [^>]*data-scroll-area-scrollbar-y="[^"]+" class="${classOf(track)}"[^>]*>` +
+            `<div class="${classOf(track)}" [^>]*data-scroll-area-scrollbar-y="[^"]+"[^>]*>` +
               `<div class="${classOf(thumb)}" data-orientation="vertical" data-scroll-area-thumb-y="[^"]+" ` +
               `style="height:var\\(--scroll-area-thumb-height\\);visibility:hidden"></div></div>`,
           ),
@@ -873,14 +1114,15 @@ describe("an element lent to a part", () => {
     ["a class", (drawn: Bare) => drawn.attr("class", "x")],
     ["a class as a token", (drawn: Bare) => drawn.class("x")],
     ["a class as a DOM property", (drawn: Bare) => drawn.prop("className", "x")],
-    ["the class taken off", (drawn: Bare) => drawn.attr("class", undefined)],
     ["a style its contract does not list", (drawn: Bare) => drawn.attr("style", "color:red")],
     [
       "a style written to its record",
       (drawn: Bare) => {
-        Object.assign(drawn.elementAttrs, { style: "color:red" });
+        const own = drawn.attr("id", "a");
 
-        return drawn;
+        Object.assign(own.elementAttrs, { style: "color:red" });
+
+        return own;
       },
     ],
     [

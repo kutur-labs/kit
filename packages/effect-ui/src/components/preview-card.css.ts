@@ -28,7 +28,7 @@ import { color, time } from "../design/tokens.css.ts";
  * lines would cover half of.
  */
 export const link = Recipe.make(ringed, {
-  base: Look.mergeAll(
+  base: Look.merge(
     focus.ring,
     corner.item,
     Look.make({
@@ -55,7 +55,7 @@ export const positioner = Recipe.make(positioned, { base: anchored });
  * leaves faster.
  */
 export const card = Recipe.make(floating, {
-  base: Look.mergeAll(surface.raised, popup.panel, origin, motion.pop),
+  base: Look.merge(surface.raised, popup.panel, origin, motion.pop),
   variants: {
     /** Leaving, or not yet in. */
     away: Recipe.flag(Look.merge(motion.hidden, motion.shrunk)),

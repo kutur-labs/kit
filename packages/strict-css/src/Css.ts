@@ -531,9 +531,22 @@ export interface ShadowLayer<
  * @since 0.1.0
  * @category constructors
  */
-export const shadow = <L extends In["length"] = never, C extends In["color"] = never>(
-  layer: ShadowLayer<L, C>,
-): Value<"shadow", ReadsOf<L | C>> => {
+export const shadow = <
+  // Each length is inferred alone: one parameter for the four was inferred from the first, and
+  // `{ x: 0, y: "4px" }` then refused the second.
+  X extends In["length"] = never,
+  Y extends In["length"] = never,
+  B extends In["length"] = never,
+  S extends In["length"] = never,
+  C extends In["color"] = never,
+>(layer: {
+  readonly inset?: boolean;
+  readonly x?: X;
+  readonly y?: Y;
+  readonly blur?: B;
+  readonly spread?: S;
+  readonly color: C;
+}): Value<"shadow", ReadsOf<X | Y | B | S | C>> => {
   fieldsOf(
     "Css.shadow",
     layer,
@@ -958,10 +971,13 @@ const stopsOf = (where: string, along: ReadonlyArray<Stop>) =>
  * @since 0.1.0
  * @category constructors
  */
-export const linearGradient = <const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>]>(
-  to: (typeof sides)[number] | In["angle"],
+export const linearGradient = <
+  const To extends (typeof sides)[number] | In["angle"],
+  const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>],
+>(
+  to: To,
   ...along: S
-): Value<"image", StopReads<S[number]>> => {
+): Value<"image", ReadsOf<To> | StopReads<S[number]>> => {
   const toward = isSide(to)
     ? { tree: [`to ${to}`], reads: [] }
     : taking("Css.linearGradient", ["angle"], to);

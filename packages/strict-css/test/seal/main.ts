@@ -29,7 +29,7 @@ for (const [name, attack] of Object.entries(attacks)) {
         try {
           return run();
         } catch (cause) {
-          thrown[name] = cause instanceof Error ? cause.message : String(cause);
+          thrown[name] = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
           told();
 
           throw cause;

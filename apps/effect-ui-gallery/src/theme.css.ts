@@ -90,4 +90,4 @@ export const swatches = {
 };
 
 /** Themes for one region of a page: rounder corners, larger controls, another brand. */
-export const region = Look.mergeAll(large, roomy, violet);
+export const region = Look.merge(large, roomy, violet);

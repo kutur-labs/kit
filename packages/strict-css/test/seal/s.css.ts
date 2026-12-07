@@ -1,5 +1,6 @@
 // A style module: what the attacks in attacks.ts are drawn with. A card whose part has one
 // state and writes one inset inline, and the two elements of a scrollbar of effect/ui/kit.
+import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -18,8 +19,13 @@ const base = Look.make({
   },
 });
 
+const root = Part.make(facts, { deny: ["boxShadow"] });
+
 /** A part's element: a look that reads the part's state. */
-export const card = Recipe.make(Part.make(facts, { deny: ["boxShadow"] }), { base });
+export const card = Recipe.make(root, { base });
+
+/** An override the card's contract takes. */
+export const blue = Part.override(root, Look.make({ color: "#0000ff" }));
 
 /** The same with a dynamic property, which is written to the inline style. */
 export const sized = Recipe.make(Part.make(facts, { deny: ["boxShadow"] }), {
@@ -46,4 +52,35 @@ const trackFacts = Part.facts({
 /** The scrollbar: effect/ui/kit places it along an edge of the root. */
 export const track = Recipe.make(Part.make(trackFacts, {}), {
   base: Look.make({ display: "flex" }),
+});
+
+const scrollbarFacts = Part.facts({
+  states: { selected: true },
+  writes: ["position", "touchAction", "userSelect"],
+  sometimes: ["top", "bottom", "inset-inline-start", "inset-inline-end"],
+});
+
+/** A scrollbar whose look reads a state effect/ui/kit does not write. */
+export const selectable = Recipe.make(Part.make(scrollbarFacts, {}), { base });
+
+const pressFacts = Part.facts({ states: { pressed: true } });
+
+/** A toggle's element: its look reads the state the toggle writes. */
+export const press = Recipe.make(Part.make(pressFacts, {}), {
+  base: Look.make({
+    display: "block",
+    boxShadow: {
+      rest: Css.shadow({ spread: "1px", color: "#ff0000" }),
+      [pressFacts.states.pressed]: Css.shadow({ spread: "4px", color: "#00ff00" }),
+    },
+  }),
+});
+
+/** A look that reads an attribute no part owns. */
+export const chosen = Look.make({
+  display: "block",
+  boxShadow: {
+    rest: Css.shadow({ spread: "1px", color: "#ff0000" }),
+    [Cond.aria("selected", "true")]: Css.shadow({ spread: "4px", color: "#00ff00" }),
+  },
 });

@@ -62,7 +62,7 @@ export const marked = Look.make({
 
 export const merged = Look.merge(plain, marked);
 
-export const all = Look.mergeAll(plain, marked, Token.theme(tone, { base: "#111111" }));
+export const all = Look.merge(plain, marked, Token.theme(tone, { base: "#111111" }));
 
 export const replaced = Look.replace(
   plain,

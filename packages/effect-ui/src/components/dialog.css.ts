@@ -27,7 +27,7 @@ export const backdrop = Recipe.make(parts.backdrop, {
   base: Look.merge(surface.scrim, motion.slow),
   variants: {
     /** Leaving, or not yet in. */
-    away: Recipe.flag(Look.mergeAll(motion.hidden, motion.unscaled, motion.brisk)),
+    away: Recipe.flag(Look.merge(motion.hidden, motion.unscaled, motion.brisk)),
   },
 });
 
@@ -36,12 +36,12 @@ export const viewport = Recipe.make(parts.viewport, { base: modal.viewport });
 
 /** The panel: a raised surface over the scrim, rounder and farther off the page than a popup. */
 export const popup = Recipe.make(parts.popup, {
-  base: Look.mergeAll(surface.modal, motion.slow, modal.popup),
+  base: Look.merge(surface.modal, motion.slow, modal.popup),
   variants: {
     /** The panel's width: 24, 32 (default) or 44rem at most. */
     width: Recipe.withDefault(modalWidths, "md"),
     /** Leaving, or not yet in. */
-    away: Recipe.flag(Look.mergeAll(motion.hidden, motion.shrunk, motion.brisk)),
+    away: Recipe.flag(Look.merge(motion.hidden, motion.shrunk, motion.brisk)),
   },
 });
 

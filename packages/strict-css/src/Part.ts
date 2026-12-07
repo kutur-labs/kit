@@ -635,9 +635,11 @@ export interface Fitting<in out R extends Rule, out S extends string> extends Ov
   S
 > {}
 
-type Made<K extends string, A extends string> = [Exclude<K, A>] extends [never]
-  ? unknown
-  : WrongKeys<"this override was not made for this contract: it sets these keys", Exclude<K, A>>;
+type Made<K extends string, A extends string> = [K] extends [never]
+  ? Wrong<"this override sets no key, so it narrows nothing: the wrapped part is the contract">
+  : [Exclude<K, A>] extends [never]
+    ? unknown
+    : WrongKeys<"this override was not made for this contract: it sets these keys", Exclude<K, A>>;
 
 /**
  * The contract of a component that wraps another and restyles it: the wrapped part's, less the

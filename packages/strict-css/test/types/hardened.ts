@@ -246,7 +246,7 @@ const page = Recipe.make(free, { base: card, variants: { wide: Recipe.flag() } }
 export const head = [Style.htmlClass(page, { wide: true }), Style.bodyClass(card)] as const;
 
 // --- A look made or put together inside another call has the type it has alone -------------------
-// `Look.merge`, `Look.mergeAll` and `Look.replace` return `NoInfer<Look<…>>`, so a call written
+// `Look.merge`, `Look.merge` and `Look.replace` return `NoInfer<Look<…>>`, so a call written
 // as an argument is not inferred from the parameter it is given to. Its type is the one it has
 // in a statement of its own.
 
@@ -291,7 +291,7 @@ holds<
   >
 >();
 
-const allInline = Look.mergeAll(
+const allInline = Look.merge(
   Look.replace(wide, Look.merge(narrow, padded)),
   Look.merge(Look.make({ opacity: 1 }), Look.make({ "::before": { content: Css.str("") } })),
   Look.make({ "::before": { position: "absolute" } }),

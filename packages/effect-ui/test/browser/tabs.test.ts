@@ -319,6 +319,50 @@ it.live("stands a vertical list beside its panels, its tabs as wide as the list"
   }),
 );
 
+// The hairline, the room before it and the active tab's bar are one edge of the list: the end
+// edge, which is the left one on a right-to-left page.
+describe.each(["ltr", "rtl"] as const)("a vertical line list on a %s page", (dir) => {
+  it.live("keeps its tabs one step from the hairline at its end edge", () =>
+    Effect.gen(function* () {
+      const root = yield* container(dir);
+
+      yield* BrowserHost.mountEffect(
+        Sections,
+        { value: "overview", orientation: "vertical", variant: "line" },
+        root,
+      );
+
+      const list = listOf(root);
+      const computed = getComputedStyle(list);
+
+      const [start, end] =
+        dir === "ltr" ? (["Left", "Right"] as const) : (["Right", "Left"] as const);
+
+      expect({
+        paddingStart: computed[`padding${start}`],
+        paddingEnd: computed[`padding${end}`],
+        hairlineStart: computed[`border${start}Width`],
+        hairlineEnd: computed[`border${end}Width`],
+      }).toEqual({
+        paddingStart: "0px",
+        paddingEnd: "4px",
+        hairlineStart: "0px",
+        hairlineEnd: "1px",
+      });
+
+      const edges = list.getBoundingClientRect();
+      const first = tab("Overview").getBoundingClientRect();
+
+      // From the tab's end edge to the inside of the hairline.
+      expect(dir === "ltr" ? edges.right - 1 - first.right : first.left - (edges.left + 1)).toBe(4);
+      // The active tab's own bar lies over the hairline, at the same edge.
+      expect(getComputedStyle(tab("Overview"), "::after")[dir === "ltr" ? "right" : "left"]).toBe(
+        "-5px",
+      );
+    }),
+  );
+});
+
 it.live("breaks a word a narrow panel beside a vertical list has no room for", () =>
   Effect.gen(function* () {
     const root = yield* container();

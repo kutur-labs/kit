@@ -5,7 +5,9 @@
 import type { Tree } from "./value.ts";
 
 import { InvalidValue } from "./errors.ts";
+import { noted, withdrawn, type Makers } from "./makers.ts";
 import { promisedTo } from "./mark.ts";
+import { shared } from "./realm.ts";
 import { Ref } from "./value.ts";
 
 /** Where a rule applies. */
@@ -60,6 +62,22 @@ const kept = globalThis as typeof globalThis & Kept;
  * so the value it names is held beside it: in the realm, as a module of a dependency runs once.
  */
 export const supports = (): Map<string, string> => (kept[supportsSlot] ??= new Map());
+
+const supportsMakers = shared("supports-makers/1", (): Makers => new Map());
+
+/** Holds the declaration a `Cond.supports` asks for, for the module that is running. */
+export const putSupports = (made: string, declaration: string): void => {
+  supports().set(made, declaration);
+  noted(supportsMakers, made);
+};
+
+/**
+ * Forgets the conditions only `modules` made: one of them, run again after its file changed,
+ * may give a name another declaration.
+ */
+export const withdrawSupports = (modules: ReadonlySet<string>): void => {
+  for (const made of withdrawn(supportsMakers, modules)) supports().delete(made);
+};
 
 const refuse = (literal: string, takes: string): never => {
   throw new InvalidValue({ where: "a condition", value: JSON.stringify(literal), takes });

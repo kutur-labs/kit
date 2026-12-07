@@ -16,7 +16,7 @@ export const backdrop = Recipe.make(Recipe.part(dialogBackdrop), {
   base: Look.merge(surface.scrim, motion.slow),
   variants: {
     /** Leaving, or not yet in. */
-    away: Recipe.flag(Look.mergeAll(motion.hidden, motion.unscaled, motion.brisk)),
+    away: Recipe.flag(Look.merge(motion.hidden, motion.unscaled, motion.brisk)),
   },
 });
 
@@ -25,12 +25,12 @@ export const viewport = Recipe.make(Recipe.part(dialogViewport), { base: modal.v
 
 /** The panel, as a Dialog's: a raised surface over the scrim. */
 export const popup = Recipe.make(Recipe.part(dialogPopup), {
-  base: Look.mergeAll(surface.modal, motion.slow, modal.popup),
+  base: Look.merge(surface.modal, motion.slow, modal.popup),
   variants: {
     /** The panel's width: 24 (default), 32 or 44rem at most. A question and its answers. */
     width: Recipe.withDefault(modalWidths, "sm"),
     /** Leaving, or not yet in. */
-    away: Recipe.flag(Look.mergeAll(motion.hidden, motion.shrunk, motion.brisk)),
+    away: Recipe.flag(Look.merge(motion.hidden, motion.shrunk, motion.brisk)),
   },
 });
 

@@ -64,7 +64,7 @@ export const looks = {
   }),
   // A component's link: a card as tall as its row, with a card's edge, which the pointer tints.
   // Forced colors drop the edge, so there an outline inside the box is it.
-  entry: Look.mergeAll(
+  entry: Look.merge(
     Look.replace(
       focus.ring,
       Look.merge(

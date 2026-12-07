@@ -233,7 +233,7 @@ holds<
 Look.merge(control.disabled, Look.make({ opacity: 1 }));
 
 // @ts-expect-error -- 3.14 the same among several
-Look.mergeAll(control.disabled, Look.make({ cursor: "default" }), Look.make({ cursor: "wait" }));
+Look.merge(control.disabled, Look.make({ cursor: "default" }), Look.make({ cursor: "wait" }));
 
 // @ts-expect-error -- 3.15 the same for a group and its longhand
 Look.merge(Look.make({ paddingInline: 0 }), Look.make({ paddingInlineStart: "1rem" }));

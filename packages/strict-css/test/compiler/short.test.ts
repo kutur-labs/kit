@@ -82,6 +82,45 @@ describe("short names", () => {
     }).pipe(Effect.provide(counted)),
   );
 
+  // The capital is what a contract reads a class by, so it stays first: `Names.prefix` says so.
+  it.effect(
+    "put a prefix after the capital that leads an override, a theme and a mark, and before a custom property and keyframes",
+    () =>
+      Effect.gen(function* () {
+        const { assembled, exported } = yield* exportsOf(
+          yield* compile(["capitals"]),
+          named({ prefix: "app" }),
+        );
+
+        expect(exported).toMatchObject({
+          own: "Oappa0",
+          marked: ["Bapp0 appa1"],
+          themed: ["Aapp0"],
+          moving: ["appb0"],
+        });
+        expect(assembled.css).toContain(".Aapp0{--appa:#000001}");
+        expect(assembled.css).toContain("@keyframes appk0{");
+      }).pipe(
+        Effect.provide(
+          table({
+            capitals: () => {
+              const tone = Token.vars("prefixTone", { base: "#102030" });
+              const part = Part.make(Part.noFacts, { allow: ["display"] });
+
+              return {
+                own: Part.override(part, Look.make({ display: "grid" })),
+                marked: Look.make({ mark: Cond.mark("prefixRow"), display: "block" }),
+                themed: Token.theme(tone, { base: "#000001" }),
+                moving: Look.make({
+                  animationName: Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
+                }),
+              };
+            },
+          }),
+        ),
+      ),
+  );
+
   it.effect(
     "keep a token's and a mark's key uppercase, and never start one with the O of an override",
     () =>

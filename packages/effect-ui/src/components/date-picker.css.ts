@@ -30,7 +30,7 @@ export const positioner = Recipe.make(positioned, {
  * its popover shows.
  */
 export const popup = Recipe.make(parts.popup, {
-  base: Look.mergeAll(
+  base: Look.merge(
     surface.raised,
     Look.make({ transformOrigin: Facts.datePopup.vars.transformOrigin }),
     popups.appears,

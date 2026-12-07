@@ -503,6 +503,20 @@ const rowsText = (rows: Rows, rename: Rename): string =>
         "__proto__: null",
       );
 
+// A look and a recipe are frozen whole, as `Look.make` and `Recipe.make` give them: the list,
+// and each list and record in it. A view that writes to one throws, in a build as where the
+// style modules run as they are: what `Style.on` reads is what was compiled.
+// `whole` is the name the module declares `wholly` under. The call is marked as one a bundler
+// may drop with an export no module reads.
+const ice = (text: string, whole: string): string => `/* @__PURE__ */ ${whole}(${text})`;
+
+// The function a compiled module freezes its looks and recipes with: a value, and every list
+// and record in it. One a module and not one a value: a recipe of the gallery holds some eight
+// of them, and `Object.freeze` written around each was 29 kB of its scripts. An expression is
+// left as it is: `Style.on` matches it by `RegExp.prototype.exec` itself.
+const wholly = (whole: string): string =>
+  `const ${whole} = (value) => { for (const key in Object.freeze(value)) value[key] instanceof RegExp || Object(value[key]) !== value[key] || ${whole}(value[key]); return value; };`;
+
 // A recipe: `[base, allowed, defaults, tables, dynamic, states, writes]`, written to the last member it
 // has: the runtime reads one left out as one that holds nothing.
 const recipeText = (
@@ -541,10 +555,10 @@ const recipeText = (
 const bound = (name: string): boolean =>
   name !== "default" && identifier.test(name) && !reserved.has(name);
 
-const literal = (node: Node, rename: Rename): string =>
+const literal = (node: Node, rename: Rename, whole: string): string =>
   Node.$match(node, {
-    Look: ({ classes }) => `[${JSON.stringify(rename.classes(classes))}]`,
-    Recipe: ({ compiled: recipe }) => recipeText(recipe, rename),
+    Look: ({ classes }) => ice(`[${JSON.stringify(rename.classes(classes))}]`, whole),
+    Recipe: ({ compiled: recipe }) => ice(recipeText(recipe, rename), whole),
     Override: ({ text }) => JSON.stringify(rename.classes(text)),
     // JSON has no `undefined` and no negative zero.
     Plain: ({ value }) =>
@@ -555,13 +569,13 @@ const literal = (node: Node, rename: Rename): string =>
     // A hole is the place between two commas, and a last one needs a comma after it.
     List: ({ items, frozen }) =>
       iced(
-        `[${items.map((item) => literal(item, rename)).join(", ")}${items.at(-1)?._tag === "Hole" ? "," : ""}]`,
+        `[${items.map((item) => literal(item, rename, whole)).join(", ")}${items.at(-1)?._tag === "Hole" ? "," : ""}]`,
         frozen,
       ),
     Members: ({ entries, frozen, bare }) =>
       iced(
         members(
-          entries.map(([name, member]) => [name, literal(member, rename)]),
+          entries.map(([name, member]) => [name, literal(member, rename, whole)]),
           bare === true ? "__proto__: null" : "",
         ),
         frozen,
@@ -684,8 +698,15 @@ export const print = (
 ): Printed => {
   const exports: Exports = [...kept, ...left.map((name) => [name, Node.Undefined()] as const)];
 
-  const lines = exports.map(([name, node], index) => {
-    const value = literal(node, rename);
+  // A name no export has: an export under a name that is no identifier is bound as `_3`.
+  const taken = new Set(exports.map(([name]) => name));
+
+  const whole = ["f", ...exports.map((_, index) => `f${index}`), ""].find(
+    (name) => !taken.has(name),
+  );
+
+  const written = exports.map(([name, node], index) => {
+    const value = literal(node, rename, whole ?? "f");
 
     if (name === "default") return `export default ${value};`;
 
@@ -694,13 +715,21 @@ export const print = (
       : `const _${index} = ${value};\nexport { _${index} as ${JSON.stringify(name)} };`;
   });
 
-  const marks = exports.flatMap(([name], index) => {
-    const position = declared(source ?? "", name);
-    const mark: ReadonlyArray<readonly [number, Position]> = [[0, position]];
+  // Declared first, and only by a module that holds a look or a recipe.
+  const frozen = written.some((line) => line.includes(`${whole}(`));
+  const lines = frozen ? [wholly(whole ?? "f"), ...written] : written;
 
-    // An export under a name that is no identifier takes two lines.
-    return (lines[index] ?? "").includes("\n") ? [mark, mark] : [mark];
-  });
+  const marks = [
+    // The function's line points at no declaration.
+    ...(frozen ? [[]] : []),
+    ...exports.flatMap(([name], index) => {
+      const position = declared(source ?? "", name);
+      const mark: ReadonlyArray<readonly [number, Position]> = [[0, position]];
+
+      // An export under a name that is no identifier takes two lines.
+      return (written[index] ?? "").includes("\n") ? [mark, mark] : [mark];
+    }),
+  ];
 
   return {
     code: lines.length === 0 ? "export {};\n" : `${lines.join("\n")}\n`,

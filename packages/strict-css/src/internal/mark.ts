@@ -8,6 +8,7 @@ import * as Predicate from "effect/Predicate";
 import { InvalidValue, shown } from "./errors.ts";
 import { factsIn } from "./part.ts";
 import { shared } from "./realm.ts";
+import { putMark } from "./registry.ts";
 
 /** The key a mark holds its name under. */
 export const MarkTypeId = "~strict-css/Cond/Mark";
@@ -31,6 +32,21 @@ export const markNames = (): ReadonlyArray<string> => [...marks.keys()];
 /** The facts the mark of a name promises, or `undefined` where no mark has the name. */
 export const promisedTo = (name: string): ReadonlyArray<string> | undefined => marks.get(name);
 
+// The package's own frames, as source and as built, and Node's.
+const own = /[/\\]strict-css[/\\](?:src|dist)[/\\]|\bnode:/;
+
+// Where a mark was made: the first frame of a stack that is not this package's. It tells two
+// marks of one name apart, in every host: a second place under the name is another mark.
+const madeAt = (stack: string | undefined): string | undefined => {
+  for (const line of (stack ?? "").split("\n").slice(1)) {
+    const place = /\(?((?:[a-z]+:\/\/)?[^\s()]+:\d+:\d+)\)?\s*$/.exec(line)?.[1];
+
+    if (place !== undefined && !own.test(place)) return place;
+  }
+
+  return undefined;
+};
+
 /** A mark, from a name and the facts of the part its element has. */
 export const markFrom = (name: string, facts?: Stated): Marked => {
   if (!Predicate.isString(name) || !/^[a-z][\dA-Za-z]*$/.test(name)) {
@@ -43,6 +59,8 @@ export const markFrom = (name: string, facts?: Stated): Marked => {
 
   const promises = facts === undefined ? [] : factsIn("Cond.mark", facts).facts;
 
+  // Before the name is held for these facts: a second mark of it made elsewhere is refused.
+  putMark(name, madeAt(new Error("at").stack));
   // The last one made: a style module that is run again makes its marks again.
   marks.set(name, promises);
 

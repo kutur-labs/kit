@@ -29,7 +29,7 @@ export const row = Look.make({ display: "flex", flexWrap: "wrap", gap: space.x2 
  * A region with two themes: its controls, and the dialog drawn inside it, are rounder and
  * larger. The brand on `<html>` still reaches it.
  */
-export const region = Look.mergeAll(soft, roomy, row);
+export const region = Look.merge(soft, roomy, row);
 
 const buttonPart = Recipe.part(button);
 

@@ -23,10 +23,10 @@ import * as Predicate from "effect/Predicate";
 import { fieldOf, type Entry } from "./internal/branches.ts";
 import { isPage, whereOf } from "./internal/cond.ts";
 import { given, setKey } from "./internal/dynamic.ts";
-import { InvalidValue, SelfReference, shown } from "./internal/errors.ts";
-import { fromSlots, lookOf, type Slot } from "./internal/look.ts";
+import { InvalidValue, shown } from "./internal/errors.ts";
+import { fromSlots, lookOf, uncircular, type Slot } from "./internal/look.ts";
 import { customKey, customName, dynamicName, groupKey } from "./internal/names.ts";
-import { putDynamic, putGroup, putTokens, putVariable } from "./internal/registry.ts";
+import { putCustomKey, putDynamic, putGroup, putTokens, putVariable } from "./internal/registry.ts";
 import { unvisitable, visits } from "./internal/table.ts";
 import {
   compose,
@@ -35,7 +35,6 @@ import {
   kindOf,
   kindOfWritten,
   read,
-  readsVariable,
   Ref,
   refers,
   wholeOf,
@@ -324,6 +323,7 @@ const groupOf = (
         },
         customName(id),
       );
+      putCustomKey(customKey(groupName, name), id);
 
       return [name, Object.freeze({ ...compose(kind, [Ref.Var({ id })]), [idKey]: id })];
     }),
@@ -586,25 +586,7 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
     };
   });
 
-  // `--a: var(--b); --b: var(--a)` on one element leaves both with no value, as `--a: var(--a)`
-  // does. What each token of the theme reads of the others is followed back to itself.
-  const ids = slots.map((slot) => slot.id.slice(2));
-
-  const readBy = (id: string): ReadonlyArray<string> => {
-    const branches = slots[ids.indexOf(id)]?.field.branches ?? [];
-
-    return ids.filter((other) => branches.some((branch) => readsVariable(branch.value, other)));
-  };
-
-  const back = (from: string, at: string, way: ReadonlyArray<string>): void => {
-    for (const next of readBy(at)) {
-      if (next === from) throw new SelfReference({ token: from, through: way });
-
-      if (!way.includes(next)) back(from, next, [...way, next]);
-    }
-  };
-
-  for (const id of ids) back(id, id, []);
+  uncircular(slots);
 
   return lookOf(fromSlots(slots));
 };

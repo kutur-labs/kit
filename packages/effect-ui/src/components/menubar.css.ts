@@ -20,7 +20,7 @@ import { color, ground, layers, radius, shadow, space } from "../design/tokens.c
  * Forced colors paint that fill Canvas, as the page, so there its outline is outside it.
  */
 export const root = Recipe.make(ringed, {
-  base: Look.mergeAll(
+  base: Look.merge(
     Look.replace(
       focus.inside,
       Look.merge(edge.focusable, Token.theme(layers, { edge: shadow.edge })),

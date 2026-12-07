@@ -45,7 +45,7 @@ const parts = {
  * the moment the tooltip closes. It stays shown for the label's exit, so the exit plays.
  */
 export const positioner = Recipe.make(parts.positioner, {
-  base: Look.mergeAll(surface.topLayer, anchored, popups.kept),
+  base: Look.merge(surface.topLayer, anchored, popups.kept),
 });
 
 /**
@@ -55,7 +55,7 @@ export const positioner = Recipe.make(parts.positioner, {
  * control; forced colors take the fill away, so there an outline inside it is its edge.
  */
 export const label = Recipe.make(parts.popup, {
-  base: Look.mergeAll(
+  base: Look.merge(
     sizes.sm,
     edge.forced,
     Look.make({
@@ -81,7 +81,7 @@ export const label = Recipe.make(parts.popup, {
   variants: {
     /** Closed: the look it leaves to, while its positioner stays. */
     gone: Recipe.flag(
-      Look.mergeAll(motion.hidden, motion.shrunk, Look.replace(motion.pop, motion.brisk)),
+      Look.merge(motion.hidden, motion.shrunk, Look.replace(motion.pop, motion.brisk)),
     ),
   },
 });

@@ -1,7 +1,7 @@
 import { defineRule } from "@oxlint/plugins";
 
-import { type Imports, importsOf } from "../rules/imports.ts";
-import { isAuthoringCall, objectsIn } from "./calls.ts";
+import { type Imported, importsOf } from "../rules/imports.ts";
+import { aliasesIn, isAuthoringCall, objectsIn } from "./calls.ts";
 
 export const noSpread = defineRule({
   meta: {
@@ -17,11 +17,15 @@ export const noSpread = defineRule({
     },
   },
   createOnce(context) {
-    let imports: Imports = new Map();
+    let imports = new Map<string, Imported>();
 
     return {
       Program(program) {
-        imports = importsOf(program);
+        imports = new Map(importsOf(program));
+      },
+      // A constructor under another name is the constructor: `const make = Look.make`.
+      VariableDeclarator(node) {
+        for (const [name, imported] of aliasesIn(node, imports)) imports.set(name, imported);
       },
       CallExpression(node) {
         if (!isAuthoringCall(node, imports)) return;

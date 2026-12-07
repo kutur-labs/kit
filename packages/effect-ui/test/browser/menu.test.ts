@@ -16,6 +16,7 @@ import {
   isClear,
   media,
   settle,
+  systemColor,
   transitions,
   drawnOf,
 } from "./page.ts";
@@ -172,6 +173,40 @@ it.live("draws a destructive action in the danger color", () =>
 
     expect(getComputedStyle(item("Rename").element()).color).toBe(colorOf("fg"));
   }),
+);
+
+// The text color and the fill are read together: either alone against the other's default is
+// what made the action unreadable.
+it.live(
+  "keeps a highlighted destructive action in its tone on the tone's tint, and in the system's selection colors under forced colors",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* mounted();
+
+      actions.element().focus();
+      yield* Effect.promise(() => userEvent.keyboard("{Enter}"));
+      yield* shown(root);
+      // From Duplicate, the next action that starts with the letter.
+      yield* Effect.promise(() => userEvent.keyboard("{ArrowDown}d"));
+      yield* Effect.promise(() => expect.element(item("Delete")).toHaveFocus());
+
+      const remove = item("Delete").element();
+
+      const drawn = () => {
+        const { color, backgroundColor } = getComputedStyle(remove);
+
+        return { color, backgroundColor };
+      };
+
+      yield* eventually(
+        drawn,
+        media.forcedColors
+          ? { color: systemColor("HighlightText"), backgroundColor: systemColor("Highlight") }
+          : { color: colorOf("danger"), backgroundColor: colorOf("toneSoft", remove) },
+      );
+      // The tint is the danger tone's, not the highlight every other item takes.
+      expect(colorOf("toneSoft", remove)).not.toBe(colorOf("bgHover"));
+    }),
 );
 
 it.live("ticks its checkbox item and moves its radio, staying open for both", () =>

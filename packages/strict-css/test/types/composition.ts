@@ -79,11 +79,56 @@ declare const complete: Style.Complete<typeof wide>;
 
 Style.on(h, "button", wide, { props: complete });
 
-// @ts-expect-error -- A3 a recipe with props, drawn with an override and no props
-Style.on(h, "button", wide, { override: undefined });
+// A3 Every variant of `wide` may be left out, so it is drawn with no props, and its defaults.
+export const defaults = [
+  Style.on(h, "button", wide),
+  Style.on(h, "button", wide, { override: undefined }),
+  Style.on(h, "button", wide, { props: undefined }),
+  Style.on(h, "button", wide, { part: (element) => UiButton.Button(h, { element }) }),
+] as const;
 
-// @ts-expect-error -- A4 and with no options: a recipe with props is drawn with every one named
-Style.on(h, "button", wide);
+holds<Equal<(typeof defaults)[0], (typeof defaults)[1]>>();
+
+// A view that gives props still names each: A1 and A2 above.
+// @ts-expect-error -- A3 some props of a recipe whose variants all have defaults
+Style.on(h, "button", wide, { props: { variant: "solid" } });
+
+// A variant with no default is one a view cannot leave out, and neither is a dynamic property.
+const sized = Recipe.make(ringed, {
+  base: control.base,
+  variants: { size: sizes, tone: Recipe.withDefault(tones, "neutral") },
+});
+
+const percent = Token.dynamic("compositionPercent", { unit: "%", initial: 0 });
+
+const filled = Recipe.make(ringed, {
+  base: Look.make({ inlineSize: percent }),
+  dynamic: { percent },
+});
+
+// @ts-expect-error -- A4 a recipe with a variant that has no default, drawn with no options
+Style.on(h, "button", sized);
+
+// @ts-expect-error -- A4 and with an override and no props
+Style.on(h, "button", sized, { override: undefined });
+
+// @ts-expect-error -- A4 and with its props left undefined
+Style.on(h, "button", sized, { props: undefined });
+
+// @ts-expect-error -- A4 a recipe with a dynamic property, drawn with no options
+Style.on(h, "div", filled);
+
+Style.on(h, "button", sized, { props: { size: "md", tone: undefined } });
+
+Style.on(h, "div", filled, { props: { percent: 40 } });
+
+// The head takes a recipe the same way.
+Style.htmlClass(wide);
+
+Style.htmlClass(wide, { ...complete });
+
+// @ts-expect-error -- A4 a recipe for the head with a variant that has no default
+Style.htmlClass(sized);
 
 // === 2. Several elements: one view binds the variants they share (app/components/tabs.ts) =======
 

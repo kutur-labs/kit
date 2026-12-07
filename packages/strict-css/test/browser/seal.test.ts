@@ -144,7 +144,9 @@ it.live.each([
   [
     "lent, with a style written to its record",
     (h: H, lend: Style.Lending): Bare => {
-      const drawn = lent(h, lend);
+      // An element with no attribute holds effect/ui's own empty record, which is frozen: this
+      // one is given a record of its own first.
+      const drawn = lent(h, lend).attr("lang", "en");
 
       Object.assign(drawn.elementAttrs, { style: "box-shadow:none" });
 
@@ -167,9 +169,11 @@ it.live.each([
   [
     "a class, to its record",
     (drawn: Bare) => {
-      Object.assign(drawn.elementAttrs, { class: "mine" });
+      const own = drawn.attr("lang", "en");
 
-      return drawn;
+      Object.assign(own.elementAttrs, { class: "mine" });
+
+      return own;
     },
   ],
 ] as const)(

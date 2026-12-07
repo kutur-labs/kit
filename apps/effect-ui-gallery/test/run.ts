@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { Schema } from "effect";
@@ -72,6 +74,19 @@ export const startVite = async (
   { dependencyCache = "rebuilt" }: StartOptions = {},
 ): Promise<DevServer> => {
   const port = await freePort();
+  // A dependency cache of this process's servers, which no other run of the tests shares. A
+  // server started with `--force` empties the cache, and one started in this directory while
+  // another ran, as two runs of the tests do, emptied it under the first, which then answered
+  // 500. The app's config is given through one that names the cache: Vite's command has no
+  // flag for it. A server started `"kept"` finds what the one before it left.
+  const cache = join(cwd, `node_modules/.vite-test-${process.pid}`);
+  const config = join(cache, "vite.config.ts");
+
+  mkdirSync(cache, { recursive: true });
+  writeFileSync(
+    config,
+    `import { mergeConfig } from "vite";\n\nimport app from ${JSON.stringify(join(cwd, "vite.config.ts"))};\n\nexport default mergeConfig(app, { cacheDir: ${JSON.stringify(join(cache, "cache"))} });\n`,
+  );
 
   const child = spawn(
     process.execPath,
@@ -79,6 +94,8 @@ export const startVite = async (
       vite,
       ...args,
       ...(dependencyCache === "rebuilt" ? ["--force"] : []),
+      "--config",
+      config,
       "--host",
       "127.0.0.1",
       "--port",
@@ -104,6 +121,9 @@ export const startVite = async (
     child.kill("SIGKILL");
     await exited;
   };
+
+  // Left for a server this process starts after, and gone with the process.
+  process.once("exit", () => rmSync(cache, { recursive: true, force: true }));
 
   const api = await request.newContext();
 

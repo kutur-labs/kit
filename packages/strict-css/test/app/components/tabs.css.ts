@@ -106,7 +106,7 @@ export const root = Recipe.make(free, {
 
 // The stops of the list's mask along its scroll: whole at an end it has reached, and fading at
 // an end tabs lie past.
-const fades = (to: Parameters<typeof Css.linearGradient>[0]) => {
+const fades = (to: "left" | "right") => {
   const between = Css.linearGradient(
     to,
     ["transparent", "1px"],
@@ -194,12 +194,12 @@ export const list = Recipe.make(parts.list, {
 const underline = Css.times(Css.plus(below, "1px"), -1);
 
 export const tab = Recipe.make(ringed, {
-  base: Look.mergeAll(focus.ring, control.base, tones.neutral),
+  base: Look.merge(focus.ring, control.base, tones.neutral),
   variants: {
     variant: Recipe.like(variant, {
       // A segment is drawn as a ToggleGroup's: its ring inside it, where the next one would
       // cover one outside.
-      segment: Look.mergeAll(segments.item, focus.inside, Look.make({ flexGrow: 1 })),
+      segment: Look.merge(segments.item, focus.inside, Look.make({ flexGrow: 1 })),
       // A line tab is a ghost button with its ring around it.
       line: Look.replace(
         fills.ghost,

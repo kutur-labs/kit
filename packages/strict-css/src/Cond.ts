@@ -32,7 +32,7 @@ import type { Facts as Facts_ } from "./Part.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { supports as supported } from "./internal/cond.ts";
+import { putSupports, supports as supported } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { markFrom, MarkTypeId } from "./internal/mark.ts";
 import { group, kebab, longhand } from "./internal/table.ts";
@@ -602,7 +602,7 @@ export function supports(
     });
   }
 
-  supported().set(made, declaration);
+  putSupports(made, declaration);
 
   return made;
 }
@@ -721,7 +721,9 @@ export const not = <const A extends Any>(
     Known<A> &
     (A extends `${string}&${string}`
       ? Wrong<"Cond.not takes one literal: negate the member of the conjunction that must not hold">
-      : unknown),
+      : A extends typeof starting
+        ? Wrong<"@starting-style has no negation: it is the value a transition starts from">
+        : unknown),
 ): Negate<A> =>
   // SAFETY: `Negate` is this expression in the types.
   (self.startsWith("!") ? self.slice(1) : `!${self}`) as never;
@@ -759,7 +761,8 @@ export const isMark = (u: unknown): u is Mark<string, string> =>
   Predicate.hasProperty(u, MarkTypeId);
 
 /**
- * Names an element. The build refuses a second mark of one name (`Refusal.NameTaken`).
+ * Names an element. A second mark of the name, made elsewhere in the app or in a library of it, is refused
+ * (`Refusal.Clash`): the two would be one class.
  *
  * @since 0.1.0
  * @category marks

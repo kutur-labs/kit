@@ -66,7 +66,7 @@ export const value = Recipe.make(free, {
 });
 
 export const icon = Recipe.make(free, {
-  base: Look.mergeAll(list.mark, motion.move, motion.turn),
+  base: Look.merge(list.mark, motion.move, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
 
@@ -75,7 +75,7 @@ export const positioner = Recipe.make(positioned, {
 });
 
 export const popup = Recipe.make(parts.popup, {
-  base: Look.mergeAll(surface.raised, origin, motion.pop, listBox),
+  base: Look.merge(surface.raised, origin, motion.pop, listBox),
   variants: {
     size: Recipe.optional(sizes),
     /** Leaving, or not yet in. */

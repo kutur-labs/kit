@@ -109,7 +109,7 @@ export const root = Recipe.make(free, {
 
 // The stops of the list's mask along its scroll: whole at an end it has reached, and fading at
 // an end tabs lie past.
-const fades = (to: Parameters<typeof Css.linearGradient>[0]) => {
+const fades = (to: "left" | "right") => {
   const between = Css.linearGradient(
     to,
     ["transparent", "1px"],
@@ -177,14 +177,14 @@ export const list = Recipe.make(parts.list, {
     size,
   },
   compound: {
-    // Beside the panels, the hairline at the list's end edge. `padding-inline` under
-    // `:dir(rtl)` with its values turned over is the physical right side in both directions.
+    // Beside the panels, the hairline at the list's end edge, and the room before it at the same
+    // edge: both are logical, so both turn over on a right-to-left page.
     lineVertical: {
       when: { variant: "line", orientation: "vertical" },
       look: Look.make({
         paddingBlock: 0,
-        paddingInlineStart: { rest: 0, [rtl]: below },
-        paddingInlineEnd: { rest: below, [rtl]: 0 },
+        paddingInlineStart: 0,
+        paddingInlineEnd: below,
         borderBlockEndWidth: 0,
         borderInlineEndWidth: "1px",
       }),
@@ -197,12 +197,12 @@ export const list = Recipe.make(parts.list, {
 const underline = Css.times(Css.plus(below, "1px"), -1);
 
 export const tab = Recipe.make(ringed, {
-  base: Look.mergeAll(focus.ring, control.base, tones.neutral),
+  base: Look.merge(focus.ring, control.base, tones.neutral),
   variants: {
     variant: Recipe.like(variant, {
       // A segment is drawn as a ToggleGroup's: its ring inside it, where the next one would
       // cover one outside.
-      segment: Look.mergeAll(segments.item, focus.inset, Look.make({ flexGrow: 1 })),
+      segment: Look.merge(segments.item, focus.inset, Look.make({ flexGrow: 1 })),
       // A line tab is a ghost button with its ring around it.
       line: Look.replace(
         fills.ghost,
@@ -270,8 +270,8 @@ export const tab = Recipe.make(ringed, {
       look: Look.make({
         "::after": {
           insetBlock: 0,
-          insetInlineStart: { rest: "auto", [rtl]: underline },
-          insetInlineEnd: { rest: underline, [rtl]: "auto" },
+          insetInlineStart: "auto",
+          insetInlineEnd: underline,
           inlineSize: bar,
           blockSize: "auto",
         },
@@ -306,7 +306,7 @@ export const indicator = Recipe.make(parts.indicator, {
   ),
   variants: {
     variant: Recipe.like(variant, {
-      segment: Look.mergeAll(
+      segment: Look.merge(
         segments.corner,
         fromLeft,
         Look.make({

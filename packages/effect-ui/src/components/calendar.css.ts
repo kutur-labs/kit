@@ -152,7 +152,7 @@ const pickable = Cond.and(
  * a fill means only the pointer or a pick. Forced colors keep the fills: every color here is a
  * system color there. RangeCalendar's day replaces its fill, its color and its corners.
  */
-export const dayLook = Look.mergeAll(
+export const dayLook = Look.merge(
   focus.ring,
   corner.item,
   // Round corners take the pointer from the corners of the day, so a box of the target's size

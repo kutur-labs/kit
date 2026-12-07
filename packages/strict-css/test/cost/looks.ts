@@ -6,7 +6,7 @@
 // - a `Look.merge` or `Look.replace` written as an argument had its result inferred from the
 //   parameter it was given to, and so had its piped form, given to a function that takes a look;
 // - every look given to a combinator was held to `Look.Any`, its keys and facts worked out;
-// - each look of `Look.mergeAll` was held to the keys of every other.
+// - each look of `Look.merge` was held to the keys of every other.
 // test/cost.test.ts counts what the checker instantiates for this file.
 import { pipe } from "effect/Function";
 
@@ -78,12 +78,12 @@ const before = Look.make({
   },
 });
 
-export const control = Look.mergeAll(wide, nested, before, Token.theme(tone, { edge: "#999999" }));
+export const control = Look.merge(wide, nested, before, Token.theme(tone, { edge: "#999999" }));
 
 export const field = Look.merge(
   Look.replace(
     Look.merge(wide, nested),
-    Look.mergeAll(
+    Look.merge(
       Look.make({ paddingInline: "0.5rem", fontWeight: 400 }),
       Look.make({ outlineOffset: "-2px" }),
     ),
@@ -99,7 +99,7 @@ export const quiet = Look.replace(
   ),
 );
 
-export const mark = Look.mergeAll(
+export const mark = Look.merge(
   Look.replace(nested, Look.make({ outlineStyle: "solid" })),
   Look.replace(wide, Look.make({ display: "inline-grid", marginInlineStart: "0.25rem" })),
   before,

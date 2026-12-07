@@ -99,7 +99,7 @@ export const trigger = Recipe.make(ringed, { base: frame.button });
 
 /** The box of the trigger's chevron, which turns over while the popup shows. */
 export const icon = Recipe.make(free, {
-  base: Look.mergeAll(frame.mark, motion.move, motion.turn),
+  base: Look.merge(frame.mark, motion.move, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
 
@@ -125,7 +125,7 @@ export const chips = Recipe.make(free, {
  * shadow, so there an outline inside the chip is its edge, and the ring while it has focus.
  */
 export const chip = Recipe.make(ringed, {
-  base: Look.mergeAll(
+  base: Look.merge(
     Look.replace(
       focus.inside,
       Look.merge(
@@ -181,12 +181,12 @@ export const positioner = Recipe.make(positioned, { base: surface.topLayer });
  * lies under the input's. It fades and grows from the field and leaves faster.
  */
 export const popup = Recipe.make(parts.popup, {
-  base: Look.mergeAll(surface.raised, origin, motion.pop, listBox),
+  base: Look.merge(surface.raised, origin, motion.pop, listBox),
   variants: {
     /** The field's size, where the field was given one: an item is as tall as it inside. */
     size: Recipe.optional(sizes),
     /** Leaving, or not yet in. */
-    away: Recipe.flag(Look.mergeAll(motion.hidden, motion.shrunk, motion.brisk)),
+    away: Recipe.flag(Look.merge(motion.hidden, motion.shrunk, motion.brisk)),
   },
 });
 

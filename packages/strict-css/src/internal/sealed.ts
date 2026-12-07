@@ -297,7 +297,7 @@ export interface SealedSvgElement<
  * @since 0.1.0
  * @category models
  */
-export type Sealed<B, St extends string = never> = Sealing<B, St, never>;
+export type Sealed<B, St extends string = never, Add = never> = Sealing<B, St, Add>;
 
 /**
  * What the element `wrap` is given requires, and so every element that holds it. A marker of its

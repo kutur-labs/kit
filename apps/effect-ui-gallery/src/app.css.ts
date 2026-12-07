@@ -50,7 +50,7 @@ export const looks = {
     marginInline: "auto",
     paddingInline: { rest: space.x4, [roomy]: space.x6 },
   }),
-  wordmark: Look.mergeAll(
+  wordmark: Look.merge(
     focus.ring,
     corner.control,
     Look.make({

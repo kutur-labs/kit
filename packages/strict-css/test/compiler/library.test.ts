@@ -93,7 +93,7 @@ const fixture = Layer.effect(
 const text = (file: string) => Effect.promise(() => readFile(file, "utf8"));
 
 shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
-  it.effect("leaves in each style module its exports as literals, with no import", () =>
+  it.effect("leaves in each style module its exports as frozen literals, with no import", () =>
     Effect.gen(function* () {
       const { dist } = yield* Fixture;
       const badge = yield* text(path.join(dist, "badge.css.js"));
@@ -103,12 +103,13 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
         readFile(path.join(dist, "badge.css.js.map"), "utf8").catch(() => "removed"),
       );
 
-      // The recipe: its base, its contract's expression and its part's state. The contract
-      // itself exists while styles are built: it is `undefined` here, under its name, so the
-      // module that hands it on links.
+      // The function that freezes a look or a recipe whole, then the recipe: its base, its
+      // contract's expression and its part's state. The contract itself exists while styles
+      // are built: it is `undefined` here, under its name, so the module that hands it on links.
       expect(badge).toMatch(
-        /^export const badge = \["co\d\w{5} di\d\w{5}", \/\^\(\?:O\(\?!\(\?:an\|di\)\\d\)\[a-z\]\+\\d\[\\da-z\]\*\(\?: \(\?!\$\)\|\$\)\)\+\$\/, undefined, undefined, undefined, \/\^data-\(\?:on\)\$\/i\];\nexport const part = undefined;\n$/,
+        /^const f = \(value\) => \{ for \(const key in Object\.freeze\(value\)\) value\[key\] instanceof RegExp \|\| Object\(value\[key\]\) !== value\[key\] \|\| f\(value\[key\]\); return value; \};\nexport const badge = \/\* @__PURE__ \*\/ f\(\["co\d\w{5} di\d\w{5}", \/\^\(\?:O\(\?!\(\?:an\|di\)\\d\)\[a-z\]\+\\d\[\\da-z\]\*\(\?: \(\?!\$\)\|\$\)\)\+\$\/, undefined, undefined, undefined, \/\^data-\(\?:on\)\$\/i\]\);\nexport const part = undefined;\n$/,
       );
+      expect(badge).not.toMatch(/\bimport\b/);
       expect(tokens).toBe("export const hue = undefined;\n");
       // The map described the module before it was compiled.
       expect(map).toBe("removed");
@@ -249,6 +250,47 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
         return { library, copy, ...(await refused(() => both(copy, options))) };
       });
     });
+
+  // Each library was compiled alone, where its mark was the only one of the name. The app runs
+  // both as they were authored, in one pass: the two marks would be one class in its stylesheet.
+  it.effect("is refused beside another compiled library whose mark has the name of its own", () =>
+    Effect.gen(function* () {
+      const marked = (name: string) => ({
+        [`node_modules/${name}/package.json`]: JSON.stringify({
+          name,
+          version: "1.0.0",
+          type: "module",
+          exports: { ".": "./dist/row.css.js", "./package.json": "./package.json" },
+        }),
+        [`node_modules/${name}/dist/row.css.js`]: `import * as Cond from "@kutur-kit/strict-css/Cond";\nimport * as Look from "@kutur-kit/strict-css/Look";\n\nconst row = Cond.mark("sharedRow");\n\nexport const row_${name.replace("-", "_")} = Look.make({ mark: row, display: "grid" });\n`,
+      });
+
+      const { copy, message } = yield* Effect.gen(function* () {
+        const copy = yield* Effect.promise(() =>
+          copied("two-marks", {
+            ...marked("mark-one"),
+            ...marked("mark-two"),
+            "server.ts": `import { row_mark_one } from "mark-one";\nimport { row_mark_two } from "mark-two";\n\nexport { href } from "virtual:strict-css";\n\nexport const held = { row_mark_one, row_mark_two };\n`,
+          }),
+        );
+
+        yield* cli("build", path.join(copy, "node_modules/mark-one/dist"));
+        yield* cli("build", path.join(copy, "node_modules/mark-two/dist"));
+
+        const said = yield* Effect.promise(() =>
+          refused(() => both(copy, { libraries: ["mark-one", "mark-two"] })),
+        );
+
+        return { copy, ...said };
+      });
+
+      expect(message).toMatch(
+        new RegExp(
+          `^SC004 Clash: Two contents are named the mark sharedRow: the one made at ${copy}/node_modules/mark-one/dist/row\\.css\\.js:\\d+:\\d+ and the one made at ${copy}/node_modules/mark-two/dist/row\\.css\\.js:\\d+:\\d+\\. Rename one of them\\.$`,
+        ),
+      );
+    }),
+  );
 
   it.effect("is refused by an app that was not told of it, by the first of its modules met", () =>
     Effect.gen(function* () {

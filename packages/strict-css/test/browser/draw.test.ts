@@ -97,7 +97,7 @@ const recipes = {
   holder: Look.make({ opacity: { rest: 0.5, [Cond.has(box)]: 1 } }),
   quoted: Look.make({ "::before": { content: Css.str('a "quoted" }'), color: ink.fg } }),
   // An element around the others that themes both groups, and reads the local one itself.
-  around: Look.mergeAll(
+  around: Look.merge(
     Token.theme(own, { fill: "#ff0000" }),
     Token.theme(open, { fill: "#00ff00" }),
     Look.make({ backgroundColor: own.fill }),

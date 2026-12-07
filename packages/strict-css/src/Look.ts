@@ -200,9 +200,20 @@ type Between<U, PA extends string, VA, PB extends string, VB> =
                 ? VA extends Var<Kind, string, string, string>
                   ? never
                   : VA extends Value<Kind, string> | Frames<string>
-                    ? `"${Amp<PA>}" and "${Amp<PB>}" can both hold and their values are composed, so the types cannot tell them apart: nest one in the other`
+                    ? `"${Amp<PA>}" and "${Amp<PB>}" can both hold and their values are composed, so the types cannot tell them apart: ${Nested<PA, PB>}`
                     : never
-                : `"${Amp<PA>}" and "${Amp<PB>}" can both hold and neither says more: nest one in the other`;
+                : `"${Amp<PA>}" and "${Amp<PB>}" can both hold and neither says more: ${Nested<PA, PB>}`;
+
+// What to write in place of two branches that can both hold. A color by scheme is the pair an
+// author most often meets this with, under "@dark" beside "@forced-colors".
+type Nested<
+  PA extends string,
+  PB extends string,
+> = `say what is drawn where both hold, by nesting one in the other: { "${Amp<PA>}": { rest: a, "${Amp<PB>}": b }, "${Amp<PB>}": c }${"@dark" extends
+  | Amp<PA>
+  | Amp<PB>
+  ? '. A color by scheme needs no "@dark" branch: Css.lightDark(light, dark) is one value'
+  : ""}`;
 
 type Clashes<U, A = U, B = U> =
   A extends Branch<infer PA, infer VA>
@@ -664,7 +675,7 @@ export const empty: Look<{}> = lookOf(merged("Look.empty", []));
 // --- Putting looks together ---------------------------------------------------------------------
 
 // The three below return `NoInfer<Look<…>>`. A call written as an argument, as in
-// `Look.mergeAll(Look.replace(a, b), c)`, is otherwise inferred from the parameter it is given
+// `Look.merge(Look.replace(a, b), c)`, is otherwise inferred from the parameter it is given
 // to: the checker relates that parameter to the fields `Merged` and `Overridden` make of two
 // unknown looks, which cost over a million instantiations a file. The fields come from the two
 // looks alone, so nothing is lost.
@@ -730,33 +741,6 @@ type Merged<A, B> = Simplify<
     }
 >;
 
-/**
- * Two looks as one, where they share no key. A shared key is a type error that names it.
- *
- * ```ts
- * Look.merge(ring, Token.theme(layers, { edge: shadow.none }))
- * ```
- *
- * @since 0.1.0
- * @category combinators
- */
-export const merge: <A, const Bs extends Other = readonly []>(
-  self: A & Alone<A>,
-  ...that: Bs & { readonly [I in keyof Bs]: Disjoint<FieldsOf<A>, FieldsOf<Bs[I]>> }
-) => Bs extends readonly [infer B]
-  ? NoInfer<Look<Merged<FieldsOf<A>, FieldsOf<B>>>>
-  : MergeWith<A> =
-  // One signature for both forms, and not the two overloads `dual` is typed with: a call of an
-  // overloaded function written as an argument, as in
-  // `Recipe.make(part, { base: Look.merge(a, b) })`, is inferred against the parameter it is
-  // given to and loses its looks' fields. The second look is a list of one or of none, so an
-  // error is on the look that is wrong; with none, the look given is the one merged in. An
-  // optional parameter in its place reads the first look alone of `flag ? a : b`.
-  // SAFETY: `dual` tells the forms apart by the number of arguments, as the signature does.
-  Function.dual(2, (self: Any, that: Any): Any =>
-    lookOf(merged("Look.merge", [heldBy("Look.merge", self), heldBy("Look.merge", that)])),
-  ) as never;
-
 // The second look of a combinator of two: there, or left to the piped form.
 type Other = readonly [] | readonly [that: Like];
 
@@ -777,12 +761,16 @@ export interface MergeWith<B> {
 // its keys, and two sentences in one intersection are `never`, which names neither.
 type Piped<A, Together> = Alone<A> extends Wrong<infer S> ? Wrong<S> : Together;
 
+// The last look of a list is its own fields: merged with the look that sets nothing, each list
+// cost one more record than it has looks, and most lists are of two.
 type MergedAll<Ls> = Ls extends readonly [infer Head, ...infer Tail]
-  ? Merged<FieldsOf<Head>, MergedAll<Tail>>
+  ? Tail extends readonly []
+    ? FieldsOf<Head>
+    : Merged<FieldsOf<Head>, MergedAll<Tail>>
   : {};
 
 type Counted =
-  "Look.mergeAll takes its looks written out: of a list of unknown length the types read no field";
+  "Look.merge takes its looks written out: of a list of unknown length the types read no field";
 
 // The keys more than one look of a list sets. `Seen` is the keys of the looks read so far, so a
 // list of n looks is read once: held to the keys of every other look, each of the n was read
@@ -803,29 +791,52 @@ type DisjointAt<F, Both> =
         >;
 
 /**
- * Several looks as one, where no two share a key.
+ * Looks as one, where no two share a key. A shared key is a type error on each look that sets
+ * it. Given one look, it is the piped form: a function of the look that one is merged into.
+ *
+ * ```ts
+ * Look.merge(ring, control.base, tones.neutral)
+ * pipe(ring, Look.merge(Token.theme(layers, { edge: shadow.none })))
+ * ```
+ *
+ * One function for any number of looks, as `Cond.and` is for conditions: the forms are told
+ * apart by the number of arguments, so the piped form takes one look.
  *
  * @since 0.1.0
  * @category combinators
  */
-export const mergeAll: <const Ls extends ReadonlyArray<Like>>(
+export const merge: <const Ls extends ReadonlyArray<Like>>(
   // A list of a length the types do not know (`...looks` of an array, a tuple with a rest or an
   // optional member) has no fields to read: it was typed as the look that sets nothing.
   ...looks: number extends Ls["length"]
     ? ReadonlyArray<Wrong<Counted>>
     : IsUnion<Ls["length"]> extends true
       ? ReadonlyArray<Wrong<Counted>>
-      : { readonly [I in keyof Ls]: Ls[I] & DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>> }
-) => NoInfer<Look<MergedAll<Ls>>> =
+      : Ls["length"] extends 2
+        ? readonly [Ls[0] & Alone<Ls[0]>, Ls[1] & Disjoint<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>]
+        : { readonly [I in keyof Ls]: Ls[I] & DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>> }
+) => Ls extends readonly [infer B] ? MergeWith<B> : NoInfer<Look<MergedAll<Ls>>> =
+  // One signature for both forms, and not the two overloads `dual` is typed with: a call of an
+  // overloaded function written as an argument, as in
+  // `Recipe.make(part, { base: Look.merge(a, b) })`, is inferred against the parameter it is
+  // given to and loses its looks' fields.
   // SAFETY: the signature's parameter is the looks, or the sentence for a list no type reads,
-  // and `heldBy` refuses what is no look.
-  ((...looks: ReadonlyArray<Any>): Any =>
-    lookOf(
-      merged(
-        "Look.mergeAll",
-        looks.map((look) => heldBy("Look.mergeAll", look)),
-      ),
-    )) as never;
+  // and `heldBy` refuses what is no look. The forms are told apart as the signature tells them.
+  ((...looks: ReadonlyArray<Any>): Any | ((self: Any) => Any) => {
+    const [that] = looks;
+
+    return looks.length === 1 && that !== undefined
+      ? (self: Any): Any => mergedOf([self, that])
+      : mergedOf(looks);
+  }) as never;
+
+const mergedOf = (looks: ReadonlyArray<Any>): Any =>
+  lookOf(
+    merged(
+      "Look.merge",
+      looks.map((look) => heldBy("Look.merge", look)),
+    ),
+  );
 
 // The keys of `A` that `B` leaves alone: a longhand is replaced by its group and the reverse.
 type Kept<A, B> = KeptOfKeys<A, Slots<B>> & KeptOfGroups<A, Sets<keyof B & Key>>;

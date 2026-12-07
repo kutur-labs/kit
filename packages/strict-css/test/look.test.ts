@@ -231,7 +231,7 @@ describe("Look.merge and Look.replace", () => {
     expect(classOf(Look.merge(ink, paper)).split(" ")).toEqual(
       [classOf(ink), classOf(paper)].sort(),
     );
-    expect(classOf(Look.mergeAll(ink, paper, Look.empty))).toBe(classOf(Look.merge(ink, paper)));
+    expect(classOf(Look.merge(ink, paper, Look.empty))).toBe(classOf(Look.merge(ink, paper)));
   });
 
   it("gives, piped, the look its data-first form gives, and refuses what that refuses", () => {
@@ -344,6 +344,24 @@ describe("Token.theme", () => {
     expect(thrown(() => theme(tone, { base: Css.mix(tone.base, 50, "#fff") }))).toBe(
       "SelfReference A theme sets lookTestTone.base to a value that reads lookTestTone.base. A custom property that reads itself has no value.",
     );
+  });
+
+  it("refuses two themes that set tokens in a circle once they are one look, by merge or by replace", () => {
+    const ring = Token.vars("lookTestRing", { a: "#111111", b: "#222222" });
+    const aFromB = Token.theme(ring, { a: ring.b });
+    const bFromA = Token.theme(ring, { b: ring.a });
+
+    const said =
+      "SelfReference A theme sets lookTestRing.a to a value that reads lookTestRing.b, which reads lookTestRing.a. A custom property that reads itself has no value.";
+
+    expect(thrown(() => Look.merge(aFromB, bFromA))).toBe(said);
+    expect(
+      thrown(() => Look.replace(Look.merge(aFromB, Token.theme(ring, { b: "#333333" })), bFromA)),
+    ).toBe(said);
+    // Each alone, and two that read each other one way only, are looks.
+    expect(
+      classOf(Look.merge(aFromB, Token.theme(ring, { b: "#333333" }))).split(" "),
+    ).toHaveLength(2);
   });
 
   it("refuses a theme that sets no token, and a pseudo-element with no field", () => {

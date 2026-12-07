@@ -112,7 +112,7 @@ export const focus = {
 };
 
 export const control = {
-  base: Look.mergeAll(
+  base: Look.merge(
     corner(radius.control, radius.controlSmooth),
     Look.make({
       boxSizing: "border-box",
@@ -172,7 +172,7 @@ export const fills = {
       forcedColorAdjust: "none",
     }),
   ),
-  outline: Look.mergeAll(
+  outline: Look.merge(
     Token.theme(layers, { edge: { rest: shadow.edgeTone, [hover]: shadow.edgeToneStrong } }),
     forcedRing,
     Look.make({
@@ -202,7 +202,7 @@ export const held = {
 };
 
 export const surface = {
-  raised: Look.mergeAll(
+  raised: Look.merge(
     Token.theme(ground, { fill: color.raised }),
     corner(radius.popup, radius.popupSmooth),
     forcedEdge,
@@ -237,7 +237,7 @@ const segmentCorner = Css.max("0px", Css.minus(radius.control, inset));
 const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, Css.times(inset, 1.5)));
 
 export const segments = {
-  well: Look.mergeAll(
+  well: Look.merge(
     corner(radius.control, radius.controlSmooth),
     Look.replace(forcedEdge, Look.make({ outlineColor: Css.system("ButtonBorder") })),
     Look.make({

@@ -85,12 +85,18 @@ const outputOf = (result: Rollup.RolldownOutput | ReadonlyArray<Rollup.RolldownO
 export const page = async (
   root: string,
   options: Options = {},
-  more: { readonly plugins?: ReadonlyArray<PluginOption>; readonly sourcemap?: boolean } = {},
+  more: {
+    readonly plugins?: ReadonlyArray<PluginOption>;
+    readonly sourcemap?: boolean;
+    /** `resolve.alias` of the app's config, by name. */
+    readonly alias?: Readonly<Record<string, string>>;
+  } = {},
 ): Promise<Output> => {
   const result = await build({
     configFile: false,
     root,
     logLevel: "silent",
+    resolve: { alias: { ...more.alias } },
     plugins: [strictCss(options), ...(more.plugins ?? [])],
     build: { write: false, minify: false, sourcemap: more.sourcemap ?? false },
   });

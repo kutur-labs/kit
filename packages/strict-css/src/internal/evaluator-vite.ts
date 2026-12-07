@@ -7,6 +7,7 @@
 
 import type { InlineConfig, ResolvedConfig, RunnableDevEnvironment } from "vite";
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile } from "node:fs/promises";
 import { SourceMap, type SourceMapPayload } from "node:module";
 import path from "node:path";
@@ -26,9 +27,15 @@ import {
   type Plugin,
   type PluginOption,
 } from "vite";
+import {
+  ESModulesEvaluator,
+  type EvaluatedModuleNode,
+  type ModuleRunnerContext,
+} from "vite/module-runner";
 
 import { Evaluator, placeOf, thrown, type Library, type Place } from "./compiler.ts";
 import { NotKept, type Refusal } from "./errors.ts";
+import { runningBy } from "./makers.ts";
 import { exportsOf, isHolder } from "./serialize.ts";
 
 /** The plugin that marks the server style modules run in. */
@@ -49,6 +56,39 @@ const exportsThen = (file: string, code: string): boolean => {
   );
 };
 
+// The module whose body is running, through every await of it: a module's imports run inside
+// it, each as itself. One for every server of the process, since the realm has one reader.
+const bodies = new AsyncLocalStorage<string>();
+
+runningBy(() => bodies.getStore());
+
+// Runs each module as the runner does, and says which one is running to what it makes. A module
+// that began and did not end threw, or waits on one that did.
+class Attributing extends ESModulesEvaluator {
+  readonly unfinished = new Set<string>();
+
+  override async runInlinedModule(
+    context: ModuleRunnerContext,
+    code: string,
+    module?: Readonly<EvaluatedModuleNode>,
+  ): Promise<void> {
+    const file = module?.file;
+
+    // What a module exports is in its context: the runner reads nothing of what this returns.
+    if (file === undefined) {
+      await super.runInlinedModule(context, code);
+
+      return;
+    }
+
+    await bodies.run(file, async () => {
+      this.unfinished.add(file);
+      await super.runInlinedModule(context, code);
+      this.unfinished.delete(file);
+    });
+  }
+}
+
 /** The server's environment that runs modules. */
 export class Host extends Context.Service<
   Host,
@@ -58,6 +98,12 @@ export class Host extends Context.Service<
     readonly forget: Effect.Effect<void>;
     /** The files a module, once run, was made from: itself and all it imports. */
     readonly files: (id: string) => ReadonlyArray<string>;
+    /**
+     * The modules that run again after a file changed, by file: the file's own, every module
+     * that imports it through any number of others, and every module that began to run and did
+     * not end. What these made is what the store forgets.
+     */
+    readonly rerun: (file: string) => ReadonlySet<string>;
   }
 >()("@kutur-kit/strict-css/Host") {}
 
@@ -124,6 +170,7 @@ const started = (
   config: ResolvedConfig,
   libraries: ReadonlyArray<Library>,
   guard: (file: string) => Refusal | undefined,
+  evaluator: Attributing,
 ) =>
   Effect.acquireRelease(
     Effect.promise(async () =>
@@ -194,7 +241,7 @@ const started = (
                 createEnvironment: (name, resolved) =>
                   createRunnableDevEnvironment(name, resolved, {
                     hot: false,
-                    runnerOptions: { sourcemapInterceptor: false, hmr: false },
+                    runnerOptions: { sourcemapInterceptor: false, hmr: false, evaluator },
                   }),
               },
             },
@@ -255,7 +302,8 @@ export const layer = (
   const host = Layer.effect(
     Host,
     Effect.gen(function* () {
-      const server = yield* started(config, libraries, guard);
+      const attributing = new Attributing();
+      const server = yield* started(config, libraries, guard, attributing);
       const { ssr } = server.environments;
 
       const environment = yield* isRunnableDevEnvironment(ssr)
@@ -267,7 +315,24 @@ export const layer = (
         forget: Effect.sync(() => {
           environment.moduleGraph.invalidateAll();
           environment.runner.clearCache();
+          attributing.unfinished.clear();
         }),
+        rerun: (file) => {
+          const seen = new Set<string>(attributing.unfinished);
+          const queue = [...(environment.moduleGraph.getModulesByFile(file) ?? [])];
+
+          seen.add(file);
+
+          for (const node of queue) {
+            if (node.file !== null) seen.add(node.file);
+
+            for (const importer of node.importers) {
+              if (!queue.includes(importer)) queue.push(importer);
+            }
+          }
+
+          return seen;
+        },
         files: (id) => {
           const seen = new Set<string>();
           const queue = [environment.moduleGraph.getModuleById(id)];

@@ -262,8 +262,14 @@ export class NameTaken extends Data.TaggedError("NameTaken")<{
   readonly file: string;
   /** The name is a cascade layer of this package's, `sc` or `so`, and no class. */
   readonly layer?: boolean | undefined;
+  /** The name is a short custom property or short keyframes of the build, and no class. */
+  readonly what?: "custom property" | "keyframes" | undefined;
 }> {
   override get message(): string {
+    if (this.what !== undefined) {
+      return `The short ${this.what} ${this.className} of this build ${this.what === "keyframes" ? "are" : "is"} also declared in ${this.file}: each would be read as the other. Set names.prefix, or give the other another name.`;
+    }
+
     if (this.layer === true) {
       return `The cascade layer ${this.className} is named in ${this.file}. sc and so are the layers of this package's stylesheet, and the first stylesheet to name them orders them: a caller's override could be put under the recipe it is over. Give the layer another name.`;
     }

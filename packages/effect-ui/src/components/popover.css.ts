@@ -40,7 +40,7 @@ export const positioner = Recipe.make(positioned, { base: anchored });
  * and leaves faster.
  */
 export const panel = Recipe.make(parts.popup, {
-  base: Look.mergeAll(surface.raised, popup.panel, origin, motion.pop),
+  base: Look.merge(surface.raised, popup.panel, origin, motion.pop),
   variants: {
     /** Leaving, or not yet in. */
     away: Recipe.flag(Look.merge(motion.hidden, motion.shrunk)),

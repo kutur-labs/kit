@@ -7,6 +7,7 @@ import path from "node:path";
 import { setTimeout as later } from "node:timers/promises";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
+import { Predicate } from "effect";
 import { createServer, type ViteDevServer } from "vite";
 
 import { strictCss } from "../../src/Vite.ts";
@@ -19,8 +20,20 @@ let server: ViteDevServer | undefined;
 
 const dev = (): ViteDevServer => server ?? expect.fail("The server did not start.");
 
+// A token group alone. `g7kx` and `gjax` hash to the same four key letters.
+const group = (name: string, color: string) =>
+  `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const ${name} = Token.vars("${name}", { c: "${color}" });\n`;
+
+// A look under a `Cond.supports` of one name, whatever its value.
+const supported = (value: string) =>
+  `import * as Cond from "@kutur-kit/strict-css/Cond";\nimport * as Css from "@kutur-kit/strict-css/Css";\nimport * as Look from "@kutur-kit/strict-css/Look";\n\nconst wide = Cond.supports("color", ${value}, { as: "devWide" });\n\nexport const box = Look.make({ color: { rest: "#000000", [wide]: "#112233" } });\n`;
+
 beforeAll(async () => {
   root = await copied("dev", {
+    // There before the server starts: its watcher reports a file made later as a change of it.
+    "first.css.ts": group("g7kx", "#111111"),
+    "second.css.ts": group("gjax", "#222222"),
+    "supported.css.ts": supported("Css.oklch(0.7, 0.2, 240)"),
     // A package that makes a token. Node loads it once: it does not run again after an edit.
     "node_modules/shade-tokens/package.json": JSON.stringify({
       name: "shade-tokens",
@@ -86,7 +99,7 @@ const exportsMark = (code: string): string => /data\.strictCss = "(\w+)"/.exec(c
 describe("a style module in dev", () => {
   it("is sent as its exports under hashed names, with its own rules and no authoring import", async () => {
     const code = await sent("page.css.ts");
-    const card = /export const card = \["([^"]+)"\]/.exec(code)?.[1] ?? "";
+    const card = /export const card = \/\* @__PURE__ \*\/ f\(\["([^"]+)"\]\)/.exec(code)?.[1] ?? "";
     const padding = card.split(" ").find((token) => token.startsWith("pin")) ?? "none";
 
     expect(card).toMatch(/^bg\d\w{5} co\d\w{5} /);
@@ -167,6 +180,57 @@ describe("a style module in dev", () => {
     );
 
     expect(await sent("page.css.ts")).toContain("{border-radius:8px}");
+  });
+});
+
+// What a module made stays in the server's store until a file the module reads changes. The
+// store was emptied on every edit: a name two modules gave two contents was refused once, and
+// not again after an edit of a third file.
+describe("what the modules of a dev server made, after an edit", () => {
+  it("still refuses a module whose token group's key meets that of a module not edited", async () => {
+    const clash =
+      /SC004 Clash: Two contents are named the key letters lyew: the token group g7kx and the token group gjax\./;
+
+    expect(await sent("first.css.ts")).toContain("export");
+    await expect(sent("second.css.ts")).rejects.toThrow(clash);
+
+    // A file another compiled module reads: neither of the two.
+    await edited("width.ts", (text) => text.replace(/"\d+px"/, '"3px"'));
+
+    await expect(sent("second.css.ts")).rejects.toThrow(clash);
+
+    // Once the first module no longer makes the group, the second is compiled.
+    await edited("first.css.ts", () => group("g7ky", "#111111"));
+
+    expect(await sent("second.css.ts")).toContain("export const gjax");
+  });
+
+  it("compiles a module again after its mark moved to another line", async () => {
+    await edited("page.css.ts", (text) =>
+      text.replace('const row = Cond.mark("row");', '\n\nconst row = Cond.mark("row");'),
+    );
+
+    expect(await sent("page.css.ts")).toContain("{row-gap:8px}");
+  });
+
+  it("gives a Cond.supports name the value it was edited to", async () => {
+    expect(await sent("supported.css.ts")).toContain("@supports (color:oklch(.7 .2 240))");
+
+    await edited("supported.css.ts", () => supported("Css.oklch(0.6, 0.2, 240)"));
+
+    expect(await sent("supported.css.ts")).toContain("@supports (color:oklch(.6 .2 240))");
+  });
+
+  it("takes a module's rules out of the page when no module imports it any more", async () => {
+    const code = await sent("page.css.ts");
+
+    expect(code).toMatch(/import\.meta\.hot\.prune\(\(\) => __strictCssDrop\("page\.css\.ts"\)\)/);
+
+    const client = await dev().environments.client.pluginContainer.load("\0virtual:strict-css/dev");
+
+    expect(Predicate.isString(client) ? client : client?.code).toContain(
+      "sheets.get(id)?.remove()",
+    );
   });
 });
 

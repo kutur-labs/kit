@@ -51,7 +51,7 @@ export const item = Recipe.make(free, { base: Look.make({ display: "flex" }) });
 export const link = Recipe.make(ringed, {
   base: Look.merge(
     Look.replace(
-      Look.mergeAll(focus.ring, control.base, tones.neutral, segments.off),
+      Look.merge(focus.ring, control.base, tones.neutral, segments.off),
       Look.make({ justifyContent: "flex-start" }),
     ),
     Look.make({ flexGrow: 1 }),
