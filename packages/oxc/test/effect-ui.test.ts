@@ -10,7 +10,7 @@ type Case = Readonly<{
   file: string;
   code: string;
   // The message id of each report.
-  errors: ReadonlyArray<"internal" | "file">;
+  errors: ReadonlyArray<"internal" | "file" | "library">;
 }>;
 
 const cases: ReadonlyArray<Case> = [
@@ -63,13 +63,46 @@ export const used = [Component, Html, Dialog, a, b, c, d];
   },
 ];
 
+const libraryCases: ReadonlyArray<Case> = [
+  {
+    file: "library-path-bad.ts",
+    code: `// A file of @kutur-kit/effect-ui by a path: into node_modules, into a workspace's packages,
+// and to its build.
+import { button } from "../node_modules/@kutur-kit/effect-ui/src/components/button.css.ts";
+import { Button } from "../../packages/effect-ui/src/components/button.ts";
+import type { ButtonOptions } from "../../packages/effect-ui/dist/components/button.js";
+
+export const lazy = () => import("/repo/node_modules/@kutur-kit/effect-ui/dist/design/looks.css.js");
+export const used = [button, Button] satisfies ReadonlyArray<ButtonOptions<never> | object>;
+`,
+    errors: ["library", "library", "library", "library"],
+  },
+  {
+    file: "library-path-good.ts",
+    code: `import { Button } from "@kutur-kit/effect-ui/button";
+import { button } from "@kutur-kit/effect-ui/button.css";
+// An app's own directory of that name, and another package's.
+import { a } from "./effect-ui/components/a";
+import { b } from "../src/components/b.ts";
+import { c } from "../node_modules/other-effect-ui/src/c.ts";
+
+export const used = [Button, button, a, b, c];
+`,
+    errors: [],
+  },
+];
+
 const source = fileURLToPath(new URL("../src/effect-ui.ts", import.meta.url));
 
 type Diagnostic = Readonly<{ code: string; message: string; filename: string }>;
 
 // Each message of the rule starts with the words of its own.
 const idOf = (message: string) =>
-  message.startsWith("Import the module of effect/ui that exports this") ? "internal" : "file";
+  message.startsWith("Import the module of effect/ui that exports this")
+    ? "internal"
+    : message.startsWith("Import @kutur-kit/effect-ui by a module")
+      ? "library"
+      : "file";
 
 await test("the effect-ui preset reports an import of effect/ui's internals and of its files", (context) => {
   const directory = mkdtempSync(join(tmpdir(), "kit-effect-ui-"));
@@ -79,7 +112,9 @@ await test("the effect-ui preset reports an import of effect/ui's internals and 
 
   writeFileSync(config, `import preset from ${JSON.stringify(source)};\nexport default preset;\n`);
 
-  for (const { file, code } of cases) writeFileSync(join(directory, file), code);
+  for (const { file, code } of [...cases, ...libraryCases]) {
+    writeFileSync(join(directory, file), code);
+  }
 
   const result = spawnSync(
     "pnpm",
@@ -101,7 +136,7 @@ await test("the effect-ui preset reports an import of effect/ui's internals and 
     [],
   );
 
-  for (const { file, errors } of cases) {
+  for (const { file, errors } of [...cases, ...libraryCases]) {
     const found = diagnostics
       .filter(
         ({ filename, code }) =>
@@ -120,4 +155,8 @@ await test("the effect-ui preset reports an import of effect/ui's internals and 
     /effect exports nothing under an `internal` directory, so effect\/ui\/kit\/internal\/focus is no part of its API/,
   );
   assert.match(messages, /effect\/dist\/ui\/kit\/Dialog\.js names a file of the package/);
+  assert.match(
+    messages,
+    /Import @kutur-kit\/effect-ui by a module its package exports.*\.\.\/\.\.\/packages\/effect-ui\/src\/components\/button\.ts names a file of the package/,
+  );
 });

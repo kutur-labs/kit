@@ -5,7 +5,11 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { free, modal, modalWidths, motion, surface, text } from "../design/looks.css.ts";
-import { backdrop as dialogBackdrop, popup as dialogPopup } from "./dialog.css.ts";
+import {
+  backdrop as dialogBackdrop,
+  popup as dialogPopup,
+  viewport as dialogViewport,
+} from "./dialog.css.ts";
 
 /** The dimmed layer behind the popup. A scrim fades and does not shrink. */
 export const backdrop = Recipe.make(Recipe.part(dialogBackdrop), {
@@ -17,7 +21,7 @@ export const backdrop = Recipe.make(Recipe.part(dialogBackdrop), {
 });
 
 /** The layer that centres the popup on the page. */
-export const viewport = Recipe.make(free, { base: modal.viewport });
+export const viewport = Recipe.make(Recipe.part(dialogViewport), { base: modal.viewport });
 
 /** The panel, as a Dialog's: a raised surface over the scrim. */
 export const popup = Recipe.make(Recipe.part(dialogPopup), {

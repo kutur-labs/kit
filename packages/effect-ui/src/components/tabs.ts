@@ -89,7 +89,7 @@ export const TabsElements = <Msg>(
         },
         override: options.style,
         part: (element) => tabs.tab({ element, value: item.value }),
-      }).key(item.value),
+      }),
 
     indicator: (options: Styled<typeof indicator> = {}) =>
       Style.on(h, "span", indicator, {
@@ -103,6 +103,6 @@ export const TabsElements = <Msg>(
         props: { orientation },
         override: options.style,
         part: (element) => tabs.panel({ element, value }),
-      })?.key(value),
+      }),
   };
 };

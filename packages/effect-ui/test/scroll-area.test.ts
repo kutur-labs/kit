@@ -118,6 +118,31 @@ describe("ScrollArea", () => {
     }),
   );
 
+  // effect/ui/kit's parts say whether the pointer is over the area and whether it scrolls: a
+  // wheel or a key scrolls an area the pointer is not over, and its scrollbar shows then too.
+  it.effect.each([
+    { name: "the pointer is over the area", hovering: true, scrolling: false },
+    { name: "the area scrolls", hovering: false, scrolling: true },
+  ])("shows a scrollbar while $name", ({ hovering, scrolling }) =>
+    Effect.gen(function* () {
+      const all = yield* drawn((h: Html.H<Message>) =>
+        ScrollArea(h, {
+          view: (scrollArea) =>
+            ScrollAreaRoot(h, scrollArea).children(
+              ScrollAreaScrollbar(h, { ...scrollArea, hovering, scrolling }, { keepMounted: true }),
+            ),
+        }),
+      );
+
+      const [scrollbar] = scrollbarsOf(all);
+
+      if (scrollbar === undefined) throw new Error("The scrollbar is kept.");
+
+      expect(valueOf(scrollbar, "opacity")).toBe("1");
+      expect(valueOf(scrollbar, "pointer-events")).toBe("auto");
+    }),
+  );
+
   it.effect(
     "draws a thumb in each scrollbar, as thick as its room, with the length effect/ui/kit writes",
     () =>

@@ -109,6 +109,20 @@ export interface Lent {
 }
 
 /**
+ * What a drawn element requires, and no element that holds it: a parent reads its children's
+ * requirements off `~R`, which leaves this out. A component of effect/ui/kit that is given an
+ * element returns its own type with the requirements it infers from the whole element, this
+ * one among them. So `Button(h, { element: drawn })` requires what no view provides, and the
+ * view that holds it does not type-check: such a component is given as `part`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Drawn {
+  readonly "~strict-css/drawn": "a drawn element is not given to a component of effect/ui/kit: the component is the part option of Style.on";
+}
+
+/**
  * A state no part has: what the element lent to a part has for its states, and no element that
  * holds it. A part of effect/ui/kit that is generic in its builder returns the type it was given,
  * and so does a function that chains the element's own methods.
@@ -117,6 +131,15 @@ export interface Lent {
  * @category models
  */
 export type Borrowed = "~lent";
+
+/**
+ * What the `lend` option of `Style.on` names: the element a part is given, and no other. A drawn
+ * element has its recipe's states, and one `h` makes is not sealed.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Lending extends Marked, Stateful<Borrowed> {}
 
 /**
  * The element a part is given: sealed, as a drawn one is, and marked as lent.
@@ -152,7 +175,7 @@ export interface SealedElement<
 >
   extends Html.Element<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
   // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
-  readonly "~R"?: (_: never) => Exclude<R, Lent>;
+  readonly "~R"?: (_: never) => Exclude<R, Lent | Drawn>;
   readonly "~With"?: SealedElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -192,7 +215,7 @@ export interface SealedVoidElement<
 >
   extends Html.VoidElement<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
   // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
-  readonly "~R"?: (_: never) => Exclude<R, Lent>;
+  readonly "~R"?: (_: never) => Exclude<R, Lent | Drawn>;
   readonly "~With"?: SealedVoidElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -238,7 +261,7 @@ export interface SealedSvgElement<
 >
   extends Html.SvgElement<Msg, R, Node, Tag>, Marked, Stateful<St> {
   // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
-  readonly "~R"?: (_: never) => Exclude<R, Lent>;
+  readonly "~R"?: (_: never) => Exclude<R, Lent | Drawn>;
   readonly "~With"?: SealedSvgElement<Msg, R | this["~Add"], Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -300,17 +323,17 @@ type Sealing<B, St extends string, Add> =
   // An element that is sealed already, as the one a part was given: its parameters are read off
   // the same interface, where reading them off effect/ui's own compares every member of both.
   B extends SealedElement<infer Msg, infer R, infer E, infer Node, infer Tag, infer _St>
-    ? SealedElement<Msg, Exclude<R, Lent> | Add, E, Node, Tag, St>
+    ? SealedElement<Msg, Exclude<R, Lent> | Add | Drawn, E, Node, Tag, St>
     : B extends SealedVoidElement<infer Msg, infer R, infer E, infer Node, infer Tag, infer _St>
-      ? SealedVoidElement<Msg, Exclude<R, Lent> | Add, E, Node, Tag, St>
+      ? SealedVoidElement<Msg, Exclude<R, Lent> | Add | Drawn, E, Node, Tag, St>
       : B extends SealedSvgElement<infer Msg, infer R, infer Node, infer Tag, infer _St>
-        ? SealedSvgElement<Msg, Exclude<R, Lent> | Add, Node, Tag, St>
+        ? SealedSvgElement<Msg, Exclude<R, Lent> | Add | Drawn, Node, Tag, St>
         : B extends Html.Element<infer Msg, infer R, infer E, infer Node, infer Tag>
-          ? SealedElement<Msg, Exclude<R, Lent> | Add, E, Node, Tag, St>
+          ? SealedElement<Msg, Exclude<R, Lent> | Add | Drawn, E, Node, Tag, St>
           : B extends Html.VoidElement<infer Msg, infer R, infer E, infer Node, infer Tag>
-            ? SealedVoidElement<Msg, Exclude<R, Lent> | Add, E, Node, Tag, St>
+            ? SealedVoidElement<Msg, Exclude<R, Lent> | Add | Drawn, E, Node, Tag, St>
             : B extends Html.SvgElement<infer Msg, infer R, infer Node, infer Tag>
-              ? SealedSvgElement<Msg, Exclude<R, Lent> | Add, Node, Tag, St>
+              ? SealedSvgElement<Msg, Exclude<R, Lent> | Add | Drawn, Node, Tag, St>
               : [Add] extends [never]
                 ? B & Marked
                 : B & Marked & { readonly "~R"?: (_: never) => Add };

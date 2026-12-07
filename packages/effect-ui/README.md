@@ -185,7 +185,7 @@ A function that draws an element takes, in this order:
 
 It applies its own part and returns the element, for the caller to chain attributes and children on. A function whose name ends in `Content` draws a component's usual elements in one call (`DialogContent`, `MenuContent`, `SliderContent`); the functions beside it draw each element alone. A function returns `undefined` where effect/ui/kit draws nothing, as `DialogContent` while the dialog is closed and `FieldError` while the field is valid: its type says so, and the caller writes `?.`.
 
-A drawn element's class and style are its recipe's. `Style.on` makes the element, so a function takes none: a key, an id and every other attribute is chained on what it returns, and a class, a style or a state of the part chained there is a type error. A part of effect/ui/kit that takes an element, such as a trigger, takes a drawn one: `menu.trigger({ element: Button(h, { icon: "end" }) })`. Where a second part goes on the same element before the component's own, a function has a `part` option: `CheckboxRoot(h, checkbox, { part: field.control })`. An id that effect/ui/kit reads from the element, as a NumberField reads its input's for its buttons, goes through `part` too: `NumberFieldInput(h, parts, { part: (element) => element.id("seats") })`.
+A drawn element's class and style are its recipe's. `Style.on` makes the element, so a function takes none: a key, an id and every other attribute is chained on what it returns, and a class, a style or a state of the part chained there is a type error. A part of effect/ui/kit that takes an element, such as a trigger, takes a drawn one: `menu.trigger({ element: Button(h, { icon: "end" }) })`. A component of effect/ui/kit that takes one, as a detached `DialogTrigger`, `MenuTrigger` or `PopoverTrigger`, is the button's `part`: `Button(h, { active: open, part: (element) => DialogTrigger(h, { element, props: { open }, onPress }) })`. Given a drawn button as its `element`, such a component does not type-check where its view is used (`Type 'Drawn' is not assignable to type 'never'`). Where a second part goes on the same element before the component's own, a function has a `part` option: `CheckboxRoot(h, checkbox, { part: field.control })`. An id that effect/ui/kit reads from the element, as a NumberField reads its input's for its buttons, goes through `part` too: `NumberFieldInput(h, parts, { part: (element) => element.id("seats") })`.
 
 A mark a component draws after its caller's children comes with the element: a Collapsible's and an Accordion item's trigger end in their chevron, and a menu's checkbox, radio and submenu items in their tick, dot and chevron. The caller chains the label alone.
 
@@ -328,6 +328,124 @@ export const Invite = <Msg>(
         }),
         FormActions(h).children(
           Button(h, { variant: "solid", props: { type: "submit" } }).children("Send invite"),
+        ),
+      ),
+  });
+```
+
+### A select and a menu
+
+A Select and a Menu are controlled: `open` is a prop, and the app holds it. effect/ui/kit asks for a change with `RequestedOpen` and `RequestedClose`, and draws nothing open until the app passes `open: true` back. The value of a Select is a prop too, which the app sets when the select emits `Picked`.
+
+Each component emits its own events, and `onEmit` names every one: one the app has no use for returns `undefined`.
+
+| Component | Emits                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| `Select`  | `RequestedOpen`, `RequestedClose`, `Picked` (`value`), `Settled`                                  |
+| `Menu`    | `RequestedOpen`, `RequestedClose`, `Picked` (`value`), `Highlighted`, `Settled`, `RequestedQuery` |
+| `Tabs`    | `Selected` (`value`)                                                                              |
+
+The component is told its `items`, each a `value` and a `label`: effect/ui/kit reads them for the keyboard, for typing ahead and for a select's trigger. `SelectContent` and `MenuContent` take options, not items: they draw the popup in its positioner and return the popup, and each item is chained on it as an element of its own. `SelectItem` takes an item and draws its label. `MenuItem` takes the item's `value`, and its label is chained on it beside whatever else the row holds, such as a shortcut.
+
+<!-- demo: packages/effect-ui/test/usage/select.ts -->
+
+```ts
+// Select: a field that is pressed, and a raised list of options. `SelectContent` draws the popup
+// in its positioner, and returns the popup for the items.
+
+import type { Html } from "effect/ui/html";
+
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+} from "@kutur-kit/effect-ui/select";
+
+const regions = [
+  { value: "fra1", label: "Frankfurt" },
+  { value: "iad1", label: "Washington, D.C." },
+  { value: "hnd1", label: "Tokyo", disabled: true },
+] as const;
+
+export const Region = <Msg>(
+  h: Html.H<Msg>,
+  model: Readonly<{ open: boolean; region: string | null }>,
+  on: Readonly<{ opened: Msg; closed: Msg; picked: (region: string) => Msg }>,
+) =>
+  Select(h, {
+    props: {
+      open: model.open,
+      value: model.region,
+      items: regions,
+      placeholder: "Pick a region",
+      sideOffset: 6,
+    },
+    onEmit: {
+      RequestedOpen: () => on.opened,
+      RequestedClose: () => on.closed,
+      Picked: (event) => on.picked(String(event.value)),
+      Settled: () => undefined,
+    },
+    view: (select) =>
+      h.div.children(
+        SelectLabel(h, select).children("Region"),
+        SelectTrigger(h, select),
+        SelectContent(h, select).children(regions.map((item) => SelectItem(h, select, item))),
+      ),
+  });
+```
+
+<!-- demo: packages/effect-ui/test/usage/menu.ts -->
+
+```ts
+// Menu: a raised list of actions beside its trigger, which takes a `Button` with a chevron in its
+// end cap. The menu is told its items, and each drawn item names its own.
+
+import type { Html } from "effect/ui/html";
+
+import { Button } from "@kutur-kit/effect-ui/button";
+import {
+  Menu,
+  MenuChevron,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuShortcut,
+} from "@kutur-kit/effect-ui/menu";
+
+const actions = [
+  { value: "rename", label: "Rename" },
+  { value: "duplicate", label: "Duplicate" },
+  { value: "delete", label: "Delete" },
+] as const;
+
+export const Actions = <Msg>(
+  h: Html.H<Msg>,
+  open: boolean,
+  on: Readonly<{ opened: Msg; closed: Msg; picked: (action: string) => Msg }>,
+) =>
+  Menu(h, {
+    props: { open, items: actions, align: "start", sideOffset: 6 },
+    onEmit: {
+      RequestedOpen: () => on.opened,
+      RequestedClose: () => on.closed,
+      Picked: (event) => on.picked(event.value),
+      Highlighted: () => undefined,
+      Settled: () => undefined,
+      RequestedQuery: () => undefined,
+    },
+    view: (menu) =>
+      h.div.children(
+        menu
+          .trigger({ element: Button(h, { icon: "end", active: menu.open }).id("actions") })
+          .children("Actions", MenuChevron(h, menu)),
+        MenuContent(h, menu).children(
+          MenuItem(h, menu, { value: "rename" }).children("Rename", MenuShortcut(h).children("F2")),
+          MenuItem(h, menu, { value: "duplicate" }).children("Duplicate"),
+          MenuSeparator(h, menu),
+          MenuItem(h, menu, { value: "delete" }, { danger: true }).children("Delete"),
         ),
       ),
   });
@@ -773,9 +891,9 @@ The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in
 
 - **An app with no plugin draws the package and makes no override for it.** It imports the compiled modules and links `@kutur-kit/effect-ui/strict.css`. The tokens and the contracts exist while styles are built, so an app's own style module that reads one needs the plugin.
 - **`described: true` is checked when the field is drawn.** See [A field and a form](#a-field-and-a-form).
-- **What effect/ui/kit writes on a part is declared by hand.** `/facts` lists the states, the inline properties and the custom properties of the parts the components draw. The package's tests hold each state and each custom property to the JavaScript of the effect that is installed, and its browser tests fail where a look sets a property a part writes inline. A property a release starts to write inline that no look sets is not found.
-- **An inline style effect/ui/kit writes in some states only is not in a part's facts.** A Select's popup over its trigger, a Collapsible's panel while a change is instant, a Tooltip's positioner, a ScrollArea's thumb and a VirtualList's rows get such styles. The part's contract refuses those keys to a caller, and the inline style wins over the recipe's value where both are set. `inlineOverrides` reports them unless its `sometimes` names them.
-- **A part that writes an inline style is given where the element is drawn.** A context menu's trigger is one: `Style.on(h, "div", look, { part: menu.trigger })`. Applied to a drawn element it is refused as `Resealed`.
+- **What effect/ui/kit writes on a part is declared by hand.** `/facts` lists the states, the inline properties and the custom properties of the parts the components draw. The package's tests hold each state and each custom property to the JavaScript of the effect that is installed, and its browser tests fail where a look sets a property a part writes inline. An element is built with no inline declaration its part's facts leave out: a property a release of effect starts to write inline is a `StyleError` (`Resealed`, with the style the element held) in the state that writes it, and that view is left out of the page.
+- **An inline style effect/ui/kit writes in some states only is in a part's facts as `sometimes`.** A Select's popup over its trigger, a Collapsible's panel while a change is instant, a Tooltip's positioner, a ScrollArea's thumb and a VirtualList's rows get such styles. The part's contract refuses those keys to a caller, and the inline style wins over the recipe's value where both are set. `inlineOverrides` reports them unless its `sometimes` names them.
+- **A part that writes an inline style is given where the element is drawn, with a recipe whose contract lists what it writes.** A context menu's area is an app's own element: `Style.on(h, "div", area, { part: menu.trigger })`, with `area` a recipe of a contract made of `contextArea` of `/facts`. Applied to a drawn element, or drawn with a look, it is refused as `Resealed`. An app's own facts for a part of effect/ui/kit are held the same way for what the part writes inline. A state they name that the part never writes is refused by nothing.
 - **An override is for every width.** strict-css has no condition for a viewport below a width, so an override that holds on a narrow screen alone states the wide screen's value under `Cond.minWidth`.
 - **Only lint keeps a view to a drawn function where one exists.** `dialog.popup(h.div)` draws a bare `<div>`, with none of the component's look. The rule reads the direct form: a part kept in a variable or taken from a parts object given to a helper is not seen.
 - **Toasts lie stacked behind the front one** until the pointer or the keyboard is on the stack, or a finger taps it. `audit`'s focus rule reports the ones behind as covered: audit a page with its toasts spread.

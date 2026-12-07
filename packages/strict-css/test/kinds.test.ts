@@ -149,6 +149,19 @@ describe("a design system's looks", () => {
     ]);
   });
 
+  // An edge drawn inside the box and a shadow outside it are two layers of one `boxShadow`:
+  // a layer that lost its `inset` would be drawn outside, around the box.
+  it("a box's shadow: an inset edge, an outer shadow, and the two as layers", () => {
+    const edge = Css.shadow({ inset: true, spread: "1px", color: "#0003" });
+    const lifted = Css.shadow({ inset: false, y: "2px", blur: "4px", color: "#0003" });
+
+    expect(declared(Look.make({ boxShadow: edge }))).toEqual(["box-shadow:inset 0 0 0 1px #0003"]);
+    expect(declared(Look.make({ boxShadow: lifted }))).toEqual(["box-shadow:0 2px 4px 0 #0003"]);
+    expect(declared(Look.make({ boxShadow: Css.shadows(edge, lifted) }))).toEqual([
+      "box-shadow:inset 0 0 0 1px #0003,0 2px 4px 0 #0003",
+    ]);
+  });
+
   it("a heading with a shadow, and one painted with a gradient", () => {
     const heading = Look.make({
       textShadow: Css.textShadow(

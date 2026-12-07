@@ -25,7 +25,10 @@ import { color } from "../design/tokens.css.ts";
 const parts = {
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
-  popup: Part.make(Facts.popup, { deny: ["display", "overflowX", "overflowY"], tokens: themes }),
+  popup: Part.make(Facts.select.popup, {
+    deny: ["display", "overflowX", "overflowY"],
+    tokens: themes,
+  }),
 };
 
 export const label = Recipe.make(free, { base: field.label });

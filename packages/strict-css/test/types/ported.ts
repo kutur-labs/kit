@@ -113,7 +113,7 @@ Css.radialGradient(["center", "50%"], "#000", "#fff");
 
 // --- lend: an element drawn for a part that takes it beside its own ----------------------------
 
-const thumbFacts = Part.facts({ states: { scrolling: true } });
+const thumbFacts = Part.facts({ states: { scrolling: true }, sometimes: ["height", "width"] });
 
 const thumb = Recipe.make(Part.make(thumbFacts, {}), { base: Look.make({ flexShrink: 0 }) });
 
@@ -121,43 +121,50 @@ const track = Look.make({ display: "flex" });
 
 declare const scrollArea: Component.Headless.Parts<typeof UiScrollArea.ScrollArea>;
 
-// A scrollbar of effect/ui/kit takes its thumb as a second element. The result is the
-// scrollbar, sealed, or `undefined` where the part draws none.
+// A scrollbar of effect/ui/kit takes its thumb as a second element, which the element the
+// scrollbar's part is given lends. The result is the scrollbar, sealed, or `undefined` where
+// the part draws none.
 export const bar = Style.on(h, "div", track, {
-  part: (element) =>
-    scrollArea.scrollbar({
-      element,
-      thumb: Style.on(h, "div", thumb, { lend: true }),
-      keepMounted: true,
-    }),
+  part: (element) => {
+    // A lent element has the type of any drawn one: its class, its style and the states of its
+    // part are refused.
+    const lent = Style.on(h, "div", thumb, { lend: element });
+
+    holds<
+      Equal<
+        typeof lent,
+        Style.SealedElement<never, Style.Drawn, Html.Events, HTMLDivElement, "div", "scrolling">
+      >
+    >();
+
+    // @ts-expect-error -- this element's class and style are its recipe's
+    lent.attr("style", "box-shadow:none");
+
+    // @ts-expect-error -- this attribute is a state of the element's part
+    lent.attr("data-scrolling", "");
+
+    return scrollArea.scrollbar({ element, thumb: lent, keepMounted: true });
+  },
 });
 
 holds<
   Equal<
     typeof bar,
-    Style.SealedElement<never, never, Html.Events, HTMLDivElement, "div"> | undefined
+    Style.SealedElement<never, Style.Drawn, Html.Events, HTMLDivElement, "div"> | undefined
   >
 >();
 
-// A lent element has the type of any drawn one: its class, its style and the states of its
-// part are refused.
-export const lent = Style.on(h, "div", thumb, { lend: true });
+// What lends is the element a part is given, and nothing else: an element is lent inside the
+// part that takes it.
 
-holds<
-  Equal<
-    typeof lent,
-    Style.SealedElement<never, never, Html.Events, HTMLDivElement, "div", "scrolling">
-  >
->();
+// @ts-expect-error -- `true` is no element of a part
+Style.on(h, "div", thumb, { lend: true });
 
-// @ts-expect-error -- this element's class and style are its recipe's
-lent.attr("style", "box-shadow:none");
+// @ts-expect-error -- an element `h` makes is not one a part is given
+Style.on(h, "div", thumb, { lend: h.div });
 
-// @ts-expect-error -- this attribute is a state of the element's part
-lent.attr("data-scrolling", "");
-
-// @ts-expect-error -- lend is a boolean
-Style.on(h, "div", thumb, { lend: "thumb" });
+// @ts-expect-error -- a drawn element is not one a part is given
+Style.on(h, "div", thumb, { lend: Style.on(h, "div", track) });
 
 // --- wrap: places, and writes nothing ----------------------------------------------------------
 

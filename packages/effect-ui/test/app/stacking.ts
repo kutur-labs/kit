@@ -10,11 +10,12 @@ import { Cross } from "@kutur-kit/effect-ui/icons";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@kutur-kit/effect-ui/select";
 import { Tooltip } from "effect/ui/kit/Tooltip";
 
-/** A detached trigger takes the drawn button as its element. */
+/** A detached trigger is a component of effect/ui/kit: the button goes through it as its part. */
 export const OpenSettings = <Msg>(h: Html.H<Msg>, open: boolean, onPress: Msg) =>
-  DialogTrigger(h, { element: Button(h, { active: open }), props: { open }, onPress }).children(
-    "Settings",
-  );
+  Button(h, {
+    active: open,
+    part: (element) => DialogTrigger(h, { element, props: { open }, onPress }),
+  }).children("Settings");
 
 /** A part on a drawn button: an icon alone, and a label. */
 export const Dismiss = <Msg>(h: Html.H<Msg>, open: boolean, onEmit: () => Msg) =>

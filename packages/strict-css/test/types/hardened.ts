@@ -99,7 +99,7 @@ const plain = Style.on(h, "div", card, {});
 
 type Div<St extends string = never> = Style.SealedElement<
   never,
-  never,
+  Style.Drawn,
   Html.Events,
   HTMLDivElement,
   "div",
@@ -113,14 +113,17 @@ holds<Equal<typeof written, Div | undefined>>();
 holds<
   Equal<
     typeof clear,
-    Style.SealedElement<never, never, Html.Events, HTMLButtonElement, "button"> | undefined
+    Style.SealedElement<never, Style.Drawn, Html.Events, HTMLButtonElement, "button"> | undefined
   >
 >();
 
 holds<Equal<typeof placed, Div<"anchor-hidden">>>();
 
 holds<
-  Equal<typeof titled, Style.SealedElement<never, never, Html.Events, HTMLHeadingElement, "h2">>
+  Equal<
+    typeof titled,
+    Style.SealedElement<never, Style.Drawn, Html.Events, HTMLHeadingElement, "h2">
+  >
 >();
 
 holds<Equal<typeof plain, Div>>();
@@ -133,7 +136,13 @@ export const portalled = Style.on(h, "div", card, {
     holds<
       Equal<
         typeof drawn,
-        Style.SealedElement<never, Style.Placement, Html.Events, HTMLDivElement, "div">
+        Style.SealedElement<
+          never,
+          Style.Drawn | Style.Placement,
+          Html.Events,
+          HTMLDivElement,
+          "div"
+        >
       >
     >();
 
@@ -349,13 +358,13 @@ export const onTypes = [
   holds<
     Equal<
       ReturnType<typeof Style.on<typeof h, "div", typeof card>>,
-      Style.SealedElement<never, never, Html.EventsOf<"div">, HTMLDivElement, "div">
+      Style.SealedElement<never, Style.Drawn, Html.EventsOf<"div">, HTMLDivElement, "div">
     >
   >(),
   holds<
     Equal<
       ReturnType<typeof Style.on<typeof h, "input", typeof card>>,
-      Style.SealedVoidElement<never, never, Html.EventsOf<"input">, HTMLInputElement, "input">
+      Style.SealedVoidElement<never, Style.Drawn, Html.EventsOf<"input">, HTMLInputElement, "input">
     >
   >(),
 ];
@@ -383,7 +392,7 @@ export const decorated = Style.on(h, "button", card, {
 holds<
   Equal<
     typeof decorated,
-    Style.SealedElement<never, never, Html.EventsOf<"button">, HTMLButtonElement, "button">
+    Style.SealedElement<never, Style.Drawn, Html.EventsOf<"button">, HTMLButtonElement, "button">
   >
 >();
 

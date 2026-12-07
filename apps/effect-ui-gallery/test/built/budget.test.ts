@@ -79,12 +79,16 @@ const stylex = {
   htmlGzip: 249_656,
 };
 
-// Measured: 54,172 / 10,386, 926,606 / 310,776, 784,579 and 182,580.
+// Measured: 54,172 / 10,386, 933,447 / 312,665, 784,579 and 182,622. The scripts grew by 6,841
+// bytes when a recipe began to carry the expression its part's inline style must match, which
+// the seal reads where an element is built: 53 recipes of the gallery have one. They are 131
+// bytes under StyleX's, so the scripts' limit is StyleX's, and what grows them next is a
+// decision about the comparison.
 const held = {
   cssBytes: 54_600,
   cssGzip: 10_460,
-  jsBytes: 930_000,
-  jsGzip: 312_000,
+  jsBytes: stylex.jsBytes,
+  jsGzip: 313_600,
   classBytes: 792_000,
   htmlGzip: 184_400,
 };

@@ -80,7 +80,7 @@ export const ScrollAreaScrollbar = <Msg>(
             thumb: Style.on(h, "div", thumb, {
               props: { orientation },
               override: options.thumbStyle,
-              lend: true,
+              lend: element,
             }),
             orientation,
             // Kept, the part draws the scrollbar in every state: whether one is drawn was

@@ -43,10 +43,13 @@ export default defineConfig({
           name: "built",
           include: ["test/browser/**/*.test.ts"],
           globalSetup: ["test/browser/global-setup.ts"],
-          // `pnpm release` runs this beside the packages' browser suites, eleven browsers at
-          // once on one machine, where a page has taken more than 30 seconds to answer its
-          // keys. The bound only caps a wait: a passing test ends as soon as it has passed.
-          testTimeout: 90_000,
+          testTimeout: 30_000,
+          // A poll waits for the page to answer a press or a key, and returns as soon as it
+          // has. Vitest caps one at a second, which is a bound on the machine and not on the
+          // app: beside the packages' browser suites, eleven browsers on one machine, a page
+          // has taken longer to draw a click, and the test failed with nothing wrong. The cap
+          // is the test's own, less the time to say which poll it was.
+          expect: { poll: { timeout: 25_000 } },
         },
       },
       {

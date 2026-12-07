@@ -1,7 +1,10 @@
 // A style module: the looks of the page in document.ts.
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { field } from "../../src/design/looks.css.ts";
+import * as Facts from "../../src/design/facts.css.ts";
+import { field, themes } from "../../src/design/looks.css.ts";
 import { space } from "../../src/design/tokens.css.ts";
 
 export const s = {
@@ -13,5 +16,7 @@ export const s = {
     paddingInline: space.x6,
   }),
   // The area a context menu opens on: a file in a list, which the keyboard reaches.
-  file: Look.replace(field.box, Look.make({ paddingBlock: space.x6, paddingInline: space.x8 })),
+  file: Recipe.make(Part.make(Facts.contextArea, { tokens: themes }), {
+    base: Look.replace(field.box, Look.make({ paddingBlock: space.x6, paddingInline: space.x8 })),
+  }),
 };

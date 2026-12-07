@@ -8,6 +8,7 @@ import { Button } from "../src/components/button.ts";
 import { holdsClear } from "../src/components/menu.css.ts";
 import {
   Menu,
+  MenuBackdrop,
   MenuCheckboxItem,
   MenuClear,
   MenuContent,
@@ -76,6 +77,34 @@ const settings = (query: string) =>
   );
 
 describe("Menu", () => {
+  // The one part of a menu `MenuContent` leaves out. effect/ui/kit lays the backdrop over the
+  // page inline, so its contract lists what it writes: an element built with a declaration its
+  // contract lacks is refused, and the view is left out of the page.
+  it.effect("draws a backdrop over the page, laid out by effect/ui/kit and transparent", () =>
+    Effect.gen(function* () {
+      const all = yield* drawn((h: Html.H<Message>) =>
+        Menu(h, {
+          props: { open: true, items: [{ value: "rename", label: "Rename" }] },
+          onEmit: events,
+          view: (menu) =>
+            h.div.children(
+              menu.trigger({ element: Button(h).id("more") }).children("More"),
+              MenuBackdrop(h, menu).attr("data-test", "backdrop"),
+              MenuContent(h, menu).children(MenuItem(h, menu, { value: "rename" })),
+            ),
+        }),
+      );
+
+      const backdrop = withAttribute(all, "data-test", "backdrop");
+
+      expect(backdrop.attributes.get("style")).toBe(
+        "position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;user-select:none;-webkit-user-select:none",
+      );
+      expect(valueOf(backdrop, "background-color")).toBe("transparent");
+      expect(properties(backdrop)).not.toContain("position");
+    }),
+  );
+
   it.effect("keeps a closed menu out of the open state, and its trigger's chevron unturned", () =>
     Effect.gen(function* () {
       const closed = yield* actions(false);

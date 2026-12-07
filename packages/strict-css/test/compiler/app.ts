@@ -25,10 +25,12 @@ let made = 0;
 export const copied = async (
   name: string,
   files: Readonly<Record<string, string>> = {},
+  // Another app of the tests' than the fixture: test/seal.
+  from = appRoot,
 ): Promise<string> => {
   const root = path.join(cases, `${name}-${process.pid}-${made++}`);
 
-  await cp(appRoot, root, { recursive: true });
+  await cp(from, root, { recursive: true });
   // The package as an installed library finds it: a module under node_modules has no other way
   // to import it by name.
   await mkdir(path.join(root, "node_modules/@kutur-kit"), { recursive: true });
@@ -146,7 +148,13 @@ export interface App {
  * Builds an app's page and its server entry as one app, to `dist/client` and `dist/server`, or
  * with a `base` to the directory of that name under `dist`.
  */
-export const both = async (root: string, options: Options = {}, base = "/"): Promise<App> => {
+export const both = async (
+  root: string,
+  options: Options = {},
+  base = "/",
+  // As an app ships: the runtime's names are a minifier's.
+  minify = false,
+): Promise<App> => {
   const out = base === "/" ? "dist/client" : `dist${base}`;
 
   const builder = await createBuilder({
@@ -157,8 +165,8 @@ export const both = async (root: string, options: Options = {}, base = "/"): Pro
     plugins: [strictCss(options)],
     builder: {},
     environments: {
-      client: { build: { outDir: out, minify: false } },
-      ssr: { build: { outDir: "dist/server", ssr: "server.ts", minify: false } },
+      client: { build: { outDir: out, minify } },
+      ssr: { build: { outDir: "dist/server", ssr: "server.ts", minify } },
     },
   });
 

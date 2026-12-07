@@ -18,7 +18,7 @@ import { given, givenIn, writtenBy } from "./dynamic.ts";
 import { Ambiguous, Exposed, InvalidValue, shown, TooManyRows } from "./errors.ts";
 import { classesOf, heldBy } from "./look.ts";
 import { groupKey } from "./names.ts";
-import { expression, leaves, statesOf } from "./part.ts";
+import { expression, leaves, statesOf, writesOf } from "./part.ts";
 import { shared } from "./realm.ts";
 import { listDynamic, store } from "./registry.ts";
 import { Ref, type Tree } from "./value.ts";
@@ -44,6 +44,7 @@ export type Compiled = readonly [
   tables: ReadonlyArray<readonly [variants: ReadonlyArray<string>, rows: Rows]>,
   dynamic: Readonly<Record<string, readonly [property: string, unit: string]>> | undefined,
   states: RegExp | undefined,
+  writes: RegExp | undefined,
 ];
 
 /** The most rows one table holds, and the most a recipe does. */
@@ -765,5 +766,6 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
     compiledOf(rules, tables),
     dynamic,
     statesOf(contract.facts),
+    writesOf(contract.facts),
   ];
 };

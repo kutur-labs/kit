@@ -37,6 +37,7 @@ import {
   DialogContent,
   DialogPopup,
   DialogTitle,
+  DialogTrigger,
 } from "../../src/components/dialog.ts";
 import * as drawer from "../../src/components/drawer.css.ts";
 import { FieldError, FieldInput, FieldRoot, type Field } from "../../src/components/field.ts";
@@ -456,3 +457,30 @@ declare const avatar: AvatarParts;
 AvatarRoot(h, avatar, { stacked: true });
 
 export const ok61 = AvatarGroup(h, { stacked: true }).children(AvatarRoot(h, avatar));
+
+// 17. A component of effect/ui/kit that takes an element is the button's `part`. Given a drawn
+// button it returns its own type, on which a class type-checks again, with the requirement of
+// the drawn element: no view provides it.
+
+const detached = DialogTrigger(h, { element: Button(h), props: { open: false } });
+
+// @ts-expect-error -- Type 'Drawn' is not assignable to type 'never'
+export const o11: Html.Element<never, never, object, HTMLButtonElement, "button"> = detached;
+
+// @ts-expect-error -- as above, with a class written to it
+export const o12: Html.Element<never, never, object, HTMLButtonElement, "button"> =
+  detached.class("mine");
+
+export const ok62: Html.Element<never, never, Html.Events, HTMLButtonElement, "button"> = Button(
+  h,
+  {
+    part: (element) => DialogTrigger(h, { element, props: { open: false } }),
+  },
+);
+
+// A part that is generic in its element takes the drawn button, and what it returns is sealed.
+
+declare const dialogParts: Component.Headless.Parts<typeof Dialog>;
+
+// @ts-expect-error -- this element's class and style are its recipe's
+dialogParts.trigger(Button(h)).class("mine");

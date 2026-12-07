@@ -22,23 +22,35 @@ import * as Facts from "../src/design/facts.css.ts";
 const writers = new Map<string, ReadonlyArray<string>>([
   ["positioner", ["Positioning", "Popover", "Select", "Menu"]],
   ["popup", ["Positioning"]],
-  ["datePopup", ["Positioning"]],
+  ["popoverPopup", ["Positioning", "Dialog"]],
+  ["menuItem", ["Menu"]],
+  ["menuBackdrop", ["Menu", "internal/blocker"]],
+  ["contextArea", ["Menu"]],
+  ["datePopup", ["Positioning", "Dialog"]],
   ["menuPopup", ["Positioning", "Menu"]],
   ["arrow.block", ["Positioning"]],
   ["arrow.inline", ["Positioning"]],
   ["backdrop", ["Dialog", "Popover", "Menu"]],
+  ["dialog.popup", ["Dialog"]],
+  ["dialog.viewport", ["Dialog"]],
   ["tabs.panel", ["Tabs"]],
   ["tabs.indicator", ["Tabs"]],
-  ["accordionPanel", ["Accordion"]],
+  ["accordionPanel", ["Accordion", "Collapsible"]],
   ["collapsiblePanel", ["Collapsible"]],
   ["drawer.backdrop", ["Drawer"]],
-  ["drawer.popup", ["Drawer"]],
+  ["drawer.popup", ["Drawer", "Dialog"]],
   ["drawer.area", ["Drawer"]],
   ["drawerIndent", ["Drawer"]],
   ["day", ["Calendar"]],
   ["rangeDay", ["Calendar", "RangeCalendar"]],
   ["clear", ["internal/combobox"]],
   ["meterIndicator", ["Meter"]],
+  ["progressIndicator", ["Progress"]],
+  ["select.popup", ["Positioning", "Select"]],
+  ["select.list", ["Select"]],
+  ["virtualList.viewport", ["VirtualList"]],
+  ["virtualList.list", ["VirtualList"]],
+  ["virtualList.item", ["VirtualList"]],
   ["numberField.stepper", ["NumberField"]],
   ["numberField.scrubArea", ["NumberField"]],
   ["numberField.scrubAreaCursor", ["NumberField"]],
@@ -69,9 +81,34 @@ const named = (name: string, fact: Stated) => ({
 });
 
 // facts.css.ts exports a fact, or a record of the facts of one component's parts.
-const { arrow, tabs, drawer, numberField, slider, radio, scrollArea, toast, ...alone } = Facts;
+const {
+  arrow,
+  dialog,
+  tabs,
+  drawer,
+  numberField,
+  slider,
+  radio,
+  scrollArea,
+  toast,
+  select,
+  virtualList,
+  ...alone
+} = Facts;
 
-const grouped = { arrow, tabs, drawer, numberField, slider, radio, scrollArea, toast };
+const grouped = {
+  arrow,
+  dialog,
+  tabs,
+  drawer,
+  numberField,
+  slider,
+  radio,
+  scrollArea,
+  toast,
+  select,
+  virtualList,
+};
 
 // The facts of facts.css.ts by their path.
 const facts = [

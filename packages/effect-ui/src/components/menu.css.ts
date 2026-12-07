@@ -19,7 +19,6 @@ import {
   motion,
   origin,
   positioned,
-  ringed,
   sizes,
   surface,
   themes,
@@ -31,7 +30,7 @@ const placed = Facts.menuPopup.vars;
 
 const parts = {
   // effect/ui/kit says inline whether it takes the pointer.
-  backdrop: Part.make(Facts.backdrop, { tokens: themes }),
+  backdrop: Part.make(Facts.menuBackdrop, { tokens: themes }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
   popup: Part.make(Facts.menuPopup, {
@@ -54,6 +53,8 @@ const parts = {
     ],
     tokens: [...themes, layers],
   }),
+  // An item's shadow holds its focus ring.
+  item: Part.make(Facts.menuItem, { deny: ["boxShadow"], tokens: [...themes, layers] }),
   // The items under a filter scroll.
   list: Part.make(Part.noFacts, { deny: ["overflowX", "overflowY"], tokens: themes }),
 };
@@ -132,14 +133,14 @@ const dangerRules = {
  * An action. effect/ui/kit moves the highlight with the pointer and the arrow keys, so the item
  * has no hover look. Its shadow holds its focus ring, so an override sets no `boxShadow`.
  */
-export const item = Recipe.make(ringed, {
+export const item = Recipe.make(parts.item, {
   base: itemBase,
   variants: itemVariants,
   compound: dangerRules,
 });
 
 /** An item that is a link: it keeps the popup's text color, and no underline. */
-export const linkItem = Recipe.make(ringed, {
+export const linkItem = Recipe.make(parts.item, {
   base: Look.merge(itemBase, Look.make({ color: "inherit", textDecorationLine: "none" })),
   variants: itemVariants,
   compound: dangerRules,

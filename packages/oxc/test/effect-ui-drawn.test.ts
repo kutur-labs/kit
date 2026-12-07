@@ -208,6 +208,49 @@ export const other = { hover: 1 }.hover;
   },
 ];
 
+// A class set twice in one element's chain: each case is one element.
+const classCases: ReadonlyArray<Case> = [
+  {
+    file: "class-bad.ts",
+    code: `import type { Html } from "effect/ui/html";
+
+export const twice = <M>(h: Html.H<M>, active: boolean) => [
+  h.div.class("row").class(active && "active"),
+  h.div.class("row").attr("id", "a").attr("class", "other"),
+  h.div.attrs({ class: "row", id: "b" }).children("x").class("wide"),
+  h.div.prop("className", "row").class("wide"),
+  h.div.class("a").class("b").class("c"),
+];
+`,
+    errors: [
+      "effect-ui-class:4",
+      "effect-ui-class:5",
+      "effect-ui-class:6",
+      "effect-ui-class:7",
+      "effect-ui-class:8",
+      "effect-ui-class:8",
+    ],
+    messages: ["Set this element's class once, as .class(a, b)."],
+  },
+  {
+    file: "class-good.ts",
+    code: `import type { Html } from "effect/ui/html";
+
+export const once = <M>(h: Html.H<M>, active: boolean) => [
+  h.div.class("row", active && "active").attr("id", "a"),
+  // Two elements, a class each.
+  h.div.class("row").children(h.span.class("cell")),
+  h.div.attr("id", "b").attrs({ title: "t" }),
+];
+// Another object's method of that name is called once in a chain too.
+export const other = { class: (name: string) => ({ id: (id: string) => name + id }) }
+  .class("a")
+  .id("b");
+`,
+    errors: [],
+  },
+];
+
 const source = fileURLToPath(new URL("../src/effect-ui.ts", import.meta.url));
 
 type Diagnostic = Readonly<{
@@ -225,7 +268,9 @@ await test("the effect-ui preset reports a bare part and a hover on every device
 
   writeFileSync(config, `import preset from ${JSON.stringify(source)};\nexport default preset;\n`);
 
-  for (const { file, code } of cases) writeFileSync(join(directory, file), code);
+  for (const { file, code } of [...cases, ...classCases]) {
+    writeFileSync(join(directory, file), code);
+  }
 
   const result = spawnSync(
     "pnpm",
@@ -247,7 +292,7 @@ await test("the effect-ui preset reports a bare part and a hover on every device
     [],
   );
 
-  for (const { file, errors, messages = [] } of cases) {
+  for (const { file, errors, messages = [] } of [...cases, ...classCases]) {
     const reported = diagnostics.filter(
       ({ filename, code }) => filename === join(directory, file) && code.startsWith("kit("),
     );

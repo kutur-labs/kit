@@ -3,6 +3,7 @@
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
+import * as Facts from "../design/facts.css.ts";
 import { bar, themes } from "../design/looks.css.ts";
 
 export { label, root, track, value } from "./meter.css.ts";
@@ -10,7 +11,7 @@ export { label, root, track, value } from "./meter.css.ts";
 const parts = {
   // effect/ui/kit writes the indicator's start, its height and its width inline while the value
   // is known, and nothing while it is not: no fact, and a caller sets none of them.
-  indicator: Part.make(Part.noFacts, {
+  indicator: Part.make(Facts.progressIndicator, {
     deny: ["insetInlineStart", "insetInlineEnd", "blockSize", "inlineSize"],
     tokens: themes,
   }),

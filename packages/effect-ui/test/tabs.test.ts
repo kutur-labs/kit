@@ -2,11 +2,13 @@
 import type { Html } from "effect/ui/html";
 
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+import { Html as Ui, HtmlServer } from "effect/ui/html";
+import * as View from "effect/ui/View";
 
 import { Tabs, TabsElements, type TabsVariant } from "../src/components/tabs.ts";
-import { done, drawn, type Message } from "./draw.ts";
-import { properties, valueOf, withAttribute, withText } from "./html.ts";
+import { done, drawn, Message } from "./draw.ts";
+import { elements, properties, valueOf, withAttribute, withText } from "./html.ts";
 
 const sections = [
   { value: "overview", label: "Overview", text: "Two deployments today." },
@@ -50,7 +52,52 @@ const tabs = (
     }),
   );
 
+// What effect/ui matches siblings by: a tab that moves in the list keeps its element, and the
+// focus the keyboard left on it, only where each tab and each panel is keyed by its value.
+// effect/ui/kit's parts key them, so the functions here set no key of their own: this fails if
+// a release of effect stops.
+const keys = () =>
+  Effect.map(
+    HtmlServer.renderToHtml(
+      Ui.component({ name: "Keyed", model: Schema.Struct({}), message: Message }).make({
+        init: () => ({}),
+        update: { Did: ($) => $.model },
+        view: (h) =>
+          Tabs(h, {
+            props: { value: "logs", tabs: sections.map(({ value }) => ({ value })) },
+            onEmit: { Selected: done },
+            view: (parts) => {
+              const ui = TabsElements(h, parts);
+
+              const built = [
+                ...sections.map((section) => View.build(ui.tab({ value: section.value }), [])),
+                ...sections.flatMap((section) => {
+                  const panel = ui.panel(section.value);
+
+                  return panel === undefined ? [] : [View.build(panel, [])];
+                }),
+              ];
+
+              return h.ul.children(
+                built.map((element) =>
+                  h.li.children(`${String(element.attrs["role"])}:${String(element.elementKey)}`),
+                ),
+              );
+            },
+          }),
+      }),
+      {},
+    ),
+    ({ html }) => elements(html).flatMap(({ tag, text }) => (tag === "li" ? [text] : [])),
+  );
+
 describe("Tabs", () => {
+  it.effect("keys each tab and the drawn panel by its value", () =>
+    Effect.gen(function* () {
+      expect(yield* keys()).toEqual(["tab:overview", "tab:logs", "tab:billing", "tabpanel:logs"]);
+    }),
+  );
+
   it.effect("draws the tabs in the list and the active tab's panel alone", () =>
     Effect.gen(function* () {
       const all = yield* tabs(undefined);

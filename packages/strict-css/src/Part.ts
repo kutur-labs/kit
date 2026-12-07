@@ -212,6 +212,15 @@ type StateConds<St> = {
  *   of them: `facts.states.side.top`.
  * - `vars`: a value for each custom property the part writes.
  *
+ * What `Part.facts` is given beside them says what the part writes in its element's inline
+ * style, and a drawn element is built with no other declaration:
+ *
+ * - `writes`: the longhands it writes in every state. No look sets one, and an inline style may
+ *   spell one as a part does: `left` for `insetInlineStart`, `inset`, `-webkit-user-select`.
+ * - `sometimes`: what it writes in some states only, or what has no longhand, as the style
+ *   attribute spells it: `transform`, `transition-duration`. A look may set what one sets, and
+ *   the part's value replaces it while it is written.
+ *
  * @since 0.1.0
  * @category models
  */
@@ -241,6 +250,7 @@ export const facts = <
 >(of: {
   readonly states?: (St & CheckedStates<St>) | undefined;
   readonly writes?: (Ws & Listed_<Ws, "writes">) | undefined;
+  readonly sometimes?: ReadonlyArray<string> | undefined;
   readonly vars?:
     | (Vr &
         ([keyof Vr] extends [never]
@@ -300,6 +310,12 @@ export const facts = <
     }
   }
 
+  for (const name of of.sometimes ?? []) {
+    if (!/^-?[a-z]+(?:-[a-z]+)*$/.test(name)) {
+      refuse(name, "It is named as an inline style spells it: transform, transition-duration.");
+    }
+  }
+
   const vars = Object.fromEntries(
     Object.entries<Kind | Sometimes>(of.vars ?? {}).map(([name, written]) => {
       if (!/^[a-z][\dA-Za-z]*$/.test(name)) {
@@ -337,6 +353,7 @@ export const facts = <
     facts: names,
     writes: [...(of.writes ?? [])],
     states: Object.keys(of.states ?? {}),
+    sometimes: [...(of.sometimes ?? [])],
   };
 
   // SAFETY: facts are opaque. Their type holds the states and the writes; `Part.make` takes the

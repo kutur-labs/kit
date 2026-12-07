@@ -8,18 +8,24 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { forced } from "../design/conds.css.ts";
-import { corner, edge, focus, free, ringed, themes } from "../design/looks.css.ts";
+import * as Facts from "../design/facts.css.ts";
+import { corner, edge, focus, free, themes } from "../design/looks.css.ts";
 import { box, color, ground, layers, shadow, size, type } from "../design/tokens.css.ts";
 
 // effect/ui/kit writes these inline in some layouts only, so they are refused to a caller and
 // not listed as facts: the list's padding stands in for the rows it does not render, and a row
 // is placed and, with `measure: false`, sized.
 const parts = {
-  list: Part.make(Part.noFacts, {
+  // Its shadow holds its focus ring.
+  viewport: Part.make(Facts.virtualList.viewport, {
+    deny: ["boxShadow"],
+    tokens: [...themes, layers],
+  }),
+  list: Part.make(Facts.virtualList.list, {
     deny: ["paddingBlockStart", "paddingBlockEnd"],
     tokens: themes,
   }),
-  item: Part.make(Part.noFacts, {
+  item: Part.make(Facts.virtualList.item, {
     deny: [
       "boxSizing",
       "blockSize",
@@ -43,7 +49,7 @@ const parts = {
  * whole list. The keyboard focuses it to scroll, and its edge is the card's, under the ring.
  * Scrolling to its end leaves the page still.
  */
-export const viewport = Recipe.make(ringed, {
+export const viewport = Recipe.make(parts.viewport, {
   base: Look.mergeAll(
     Look.replace(
       focus.ring,

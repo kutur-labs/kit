@@ -1,5 +1,6 @@
 import { definePlugin } from "@oxlint/plugins";
 
+import { elementClass } from "./effect-ui/class.ts";
 import { hoverGate } from "./effect-ui/hover-gate.ts";
 import { rawPart } from "./effect-ui/raw-part.ts";
 import { commentProse } from "./rules/comment-prose.ts";
@@ -15,6 +16,7 @@ export default definePlugin({
   meta: { name: "@kutur-kit/oxc" },
   rules: {
     "comment-prose": commentProse,
+    "effect-ui-class": elementClass,
     "effect-ui-hover-gate": hoverGate,
     "effect-ui-internal-import": internalImport,
     "effect-ui-raw-part": rawPart,

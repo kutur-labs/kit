@@ -1,7 +1,9 @@
 // The runtime's budget. `Style` is all of the package a compiled bundle holds, so its size is
-// what an app pays: 1,720 bytes and 974 gzipped. The limits are a few bytes above that, so
-// growth is a decision. The last one was 19 bytes and 8 gzipped: `wrap` may return the element
-// it is given, so a component draws a mark after its caller's children.
+// what an app pays: 1,993 bytes and 1,132 gzipped. The limits are a few bytes above that, so
+// growth is a decision. The last one was 273 bytes and 158 gzipped, for the seal as it is now:
+// an element is held to its recipe where effect/ui builds it, whatever wrote to it, and a
+// `Resealed` says what the element held. scratchpad/design/api2/API.md, Stage 15, has what each
+// part of it cost and what was measured in its place.
 // The time of an element is printed by `pnpm bench` (bench/draw.ts), not asserted: a
 // timing is the machine's as much as the code's. The sizes of a built app are held by
 // apps/effect-ui-gallery/test/built/budget.test.ts.
@@ -43,7 +45,7 @@ it.effect("ships a runtime within its budget, with nothing of the authoring modu
     expect(code).not.toContain("@layer");
     // Nor the errors a style module throws: `StyleError` is the runtime's one.
     expect(code).not.toContain("InvalidValue");
-    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(1724);
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(976);
+    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(1995);
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(1134);
   }),
 );

@@ -12,6 +12,7 @@ import * as Part from "@kutur-kit/strict-css/Part";
 const placed = {
   transformOrigin: "position",
   anchorWidth: "length",
+  availableWidth: "length",
   availableHeight: "length",
 } as const;
 
@@ -30,11 +31,24 @@ export const positioner = Part.facts({
     "marginInlineStart",
     "marginInlineEnd",
   ],
+  // Until a menu has started, and on a tooltip no pointer may enter.
+  sometimes: ["pointer-events"],
   vars: placed,
 });
 
 /** A popup inside a positioner: it reads what the positioner writes. */
 export const popup = Part.facts({ vars: placed });
+
+/** A Popover's popup: a popup in a positioner that is a Dialog's popup too. */
+export const popoverPopup = Part.facts({
+  vars: {
+    transformOrigin: "position",
+    anchorWidth: "length",
+    availableWidth: "length",
+    availableHeight: "length",
+    nestedDialogs: "number",
+  },
+});
 
 /**
  * A DatePicker's popup. Its positioner names the point it grows from once it has placed it:
@@ -44,7 +58,10 @@ export const datePopup = Part.facts({
   vars: {
     transformOrigin: ["position", "top left"],
     anchorWidth: "length",
+    availableWidth: "length",
     availableHeight: "length",
+    // A Dialog's popup: how many dialogs are open over it.
+    nestedDialogs: "number",
   },
 });
 
@@ -58,9 +75,19 @@ export const menuPopup = Part.facts({
     transformOrigin: "position",
     // A context menu opens at a point, which has no width: its positioner writes none.
     anchorWidth: ["length", "0px"],
+    availableWidth: "length",
     availableHeight: "length",
   },
 });
+
+/**
+ * The area a ContextMenu opens over, which is an app's own element: effect/ui/kit keeps a long
+ * press there from opening the browser's callout.
+ */
+export const contextArea = Part.facts({ sometimes: ["-webkit-touch-callout"] });
+
+/** An item of a Menu: one a filter leaves out is hidden inline too. */
+export const menuItem = Part.facts({ sometimes: ["display"] });
 
 /**
  * An arrow. One element, two sets of facts: effect/ui/kit writes `left` while the popup is above
@@ -71,8 +98,42 @@ export const arrow = {
   inline: Part.facts({ writes: ["position", "insetBlockStart", "insetBlockEnd"] }),
 };
 
+/**
+ * What effect/ui/kit's Dialog writes on its popup: how many dialogs are open over it. A popup
+ * of a Popover or a DatePicker is one too.
+ */
+export const dialog = {
+  popup: Part.facts({ vars: { nestedDialogs: "number" } }),
+  // Closed, it takes no press.
+  viewport: Part.facts({ sometimes: ["pointer-events"] }),
+};
+
 /** A backdrop of Popover's or Dialog's. */
 export const backdrop = Part.facts({ writes: ["userSelect", "pointerEvents"] });
+
+/**
+ * A backdrop of Menu's: a layer over the whole page, which effect/ui/kit lays out inline. It
+ * takes the pointer while the menu is open and the pointer did not open it.
+ */
+export const menuBackdrop = Part.facts({
+  writes: [
+    "position",
+    "insetBlockStart",
+    "insetBlockEnd",
+    "insetInlineStart",
+    "insetInlineEnd",
+    "inlineSize",
+    "blockSize",
+    "maxInlineSize",
+    "maxBlockSize",
+    "marginBlockStart",
+    "marginBlockEnd",
+    "marginInlineStart",
+    "marginInlineEnd",
+    "userSelect",
+  ],
+  sometimes: ["pointer-events"],
+});
 
 export const tabs = {
   // Held for one frame while a panel enters, and while it leaves.
@@ -94,7 +155,13 @@ export const tabs = {
  */
 export const accordionPanel = Part.facts({
   states: { "starting-style": true },
-  vars: { accordionPanelHeight: "length" },
+  sometimes: ["animation-name", "animation-duration", "transition-duration"],
+  vars: {
+    accordionPanelHeight: "length",
+    accordionPanelWidth: "length",
+    collapsiblePanelHeight: "length",
+    collapsiblePanelWidth: "length",
+  },
 });
 
 /**
@@ -106,7 +173,8 @@ export const accordionPanel = Part.facts({
  */
 export const collapsiblePanel = Part.facts({
   states: { "starting-style": true },
-  vars: { collapsiblePanelHeight: "length" },
+  sometimes: ["animation-name", "animation-duration", "transition-duration"],
+  vars: { collapsiblePanelHeight: "length", collapsiblePanelWidth: "length" },
 });
 
 // What effect/ui/kit writes on a drawer's elements.
@@ -118,16 +186,23 @@ export const drawer = {
   }),
   // Where the sheet's snap point rests it, how far the swipe that holds it has moved it, and
   // how fast the last swipe was, 0.1 to 1.
+  // It is a Dialog's popup, and counts the dialogs and the drawers open over it. Its own height
+  // and the front drawer's are written once they are measured.
   popup: Part.facts({
     vars: {
       drawerSnapPointOffset: "length",
       drawerSwipeMovementX: "length",
       drawerSwipeMovementY: "length",
       drawerSwipeStrength: "number",
+      drawerHeight: "length",
+      drawerFrontmostHeight: "length",
+      nestedDrawers: "number",
+      nestedDialogs: "number",
     },
   }),
-  // Which way a finger scrolls the page through the strip.
-  area: Part.facts({ writes: ["touchAction"] }),
+  // Which way a finger scrolls the page through the strip, which takes no press while the
+  // drawer is open and at rest.
+  area: Part.facts({ writes: ["touchAction"], sometimes: ["pointer-events"] }),
 };
 
 // What effect/ui/kit writes on the indent: how far a swipe has moved the drawer away, 0 to 1.
@@ -170,6 +245,11 @@ export const clear = Part.facts({ states: { visible: true } });
  */
 export const meterIndicator = Part.facts({
   writes: ["insetInlineStart", "blockSize", "inlineSize"],
+});
+
+/** What effect/ui/kit's Progress writes on its indicator: a Meter's, and nothing while the value is unknown. */
+export const progressIndicator = Part.facts({
+  sometimes: ["inset-inline-start", "height", "width"],
 });
 
 // What effect/ui/kit does to a NumberField's parts.
@@ -225,11 +305,20 @@ export const scrollArea = {
   // As wide as its content at least: `min-width`, the physical name.
   content: Part.facts({ writes: ["minInlineSize"] }),
   // Placed along an edge of the root, by other insets across than down.
-  scrollbar: Part.facts({ writes: ["position", "touchAction", "userSelect"] }),
-  // Its length along the scrollbar, as `height` or `width` by the orientation, and where it is,
-  // as a `transform`: neither holds in every state, so `writes` lists none.
-  thumb: Part.facts({ states: { orientation: ["vertical", "horizontal"], scrolling: true } }),
-  corner: Part.facts({ writes: ["position", "inlineSize", "blockSize"] }),
+  scrollbar: Part.facts({
+    writes: ["position", "touchAction", "userSelect"],
+    sometimes: ["top", "bottom", "inset-inline-start", "inset-inline-end"],
+  }),
+  // Its length along the scrollbar, as `height` or `width` by the orientation, and hidden
+  // until it is measured: neither holds in every state. Where it is, is a `transform` written
+  // to the element in the page.
+  thumb: Part.facts({
+    states: { orientation: ["vertical", "horizontal"], scrolling: true },
+    sometimes: ["height", "width", "visibility"],
+  }),
+  corner: Part.facts({
+    writes: ["position", "insetBlockEnd", "insetInlineEnd", "inlineSize", "blockSize"],
+  }),
 };
 
 // What effect/ui/kit writes on a toast's elements.
@@ -240,13 +329,60 @@ export const toast = {
   // toast's height, which it inherits from the viewport. That one has no value to read
   // otherwise: until the viewport writes it, a size that reads it is the property's own `auto`.
   root: Part.facts({
+    // Which way a finger scrolls the page over a toast a swipe dismisses.
+    sometimes: ["touch-action"],
     vars: {
       toastIndex: ["number", 0],
       toastOffsetY: ["length", "0px"],
       toastFrontmostHeight: "length",
+      toastHeight: "length",
     },
   }),
   // On the content of a toast behind the front one. The one state the parts object does not
   // carry per toast.
   content: Part.facts({ states: { behind: true } }),
+};
+
+/**
+ * What effect/ui/kit's Select writes on its popup and on its list while the popup lies over the
+ * trigger: the one that holds the items scrolls them.
+ */
+const aligned = ["position", "max-height", "overflow-x", "overflow-y", "scrollbar-width"] as const;
+
+export const select = {
+  popup: Part.facts({ vars: placed, sometimes: aligned }),
+  list: Part.facts({ sometimes: aligned }),
+};
+
+/**
+ * What effect/ui/kit's VirtualList writes on its list and on a row. By the layout: the list's
+ * padding stands in for the rows it does not render, and a row is placed and, with
+ * `measure: false`, sized.
+ */
+export const virtualList = {
+  // The browser's scroll anchoring would move the list as rows are measured.
+  viewport: Part.facts({ sometimes: ["overflow-anchor"] }),
+  list: Part.facts({
+    sometimes: [
+      "position",
+      "padding-block-start",
+      "padding-block-end",
+      "padding-inline-start",
+      "padding-inline-end",
+      "overflow-anchor",
+    ],
+  }),
+  item: Part.facts({
+    sometimes: [
+      "box-sizing",
+      "block-size",
+      "inline-size",
+      "position",
+      "inset-inline",
+      "top",
+      "transform",
+      "margin-block-start",
+      "margin-inline-start",
+    ],
+  }),
 };

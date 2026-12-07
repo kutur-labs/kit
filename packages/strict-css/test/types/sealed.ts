@@ -34,7 +34,13 @@ same<typeof tab, Style.Sealed<Bare, "selected" | "side" | "anchor-hidden">>(true
 same<typeof plain, Style.Sealed<Bare>>(true);
 
 same<
-  Style.Sealed<Bare> extends Style.SealedElement<never, never, infer _E, HTMLDivElement, "div">
+  Style.Sealed<Bare> extends Style.SealedElement<
+    never,
+    Style.Drawn,
+    infer _E,
+    HTMLDivElement,
+    "div"
+  >
     ? true
     : false,
   true

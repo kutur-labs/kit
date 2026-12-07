@@ -242,7 +242,7 @@ describe("the packed package, installed outside the workspace", () => {
     expect(styles).toContain(
       'export declare const allowTwo: Part.Part<never, never, Part.Only<"alignItems" | "justifyContent">>;',
     );
-    expect(views).toContain("Style.SealedElement<Msg, never, Html.Events, HTMLDivElement,");
+    expect(views).toContain("Style.SealedElement<Msg, Style.Drawn, Html.Events, HTMLDivElement,");
     expect(`${styles}${views}`).not.toMatch(/internal\/|dist\//);
   });
 

@@ -12,6 +12,7 @@ const effectUi = {
     { name: "kit", specifier: fileURLToPath(new URL(`./plugin.${extension}`, import.meta.url)) },
   ],
   rules: {
+    "kit/effect-ui-class": "error",
     "kit/effect-ui-hover-gate": "error",
     "kit/effect-ui-internal-import": "error",
     "kit/effect-ui-raw-part": "error",

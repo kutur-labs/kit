@@ -503,10 +503,10 @@ const rowsText = (rows: Rows, rename: Rename): string =>
         "__proto__: null",
       );
 
-// A recipe: `[base, allowed, defaults, tables, dynamic, states]`, written to the last member it
+// A recipe: `[base, allowed, defaults, tables, dynamic, states, writes]`, written to the last member it
 // has: the runtime reads one left out as one that holds nothing.
 const recipeText = (
-  [base, allowed, defaults, tables, dynamic, states]: Compiled,
+  [base, allowed, defaults, tables, dynamic, states, writes]: Compiled,
   rename: Rename,
 ): string => {
   const written: Array<string | undefined> = [
@@ -529,6 +529,7 @@ const recipeText = (
           ]),
         ),
     states === undefined ? undefined : String(states),
+    writes === undefined ? undefined : String(writes),
   ];
 
   while (written.at(-1) === undefined) written.pop();

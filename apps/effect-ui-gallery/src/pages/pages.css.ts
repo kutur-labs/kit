@@ -1,6 +1,6 @@
 import { hover, reduced } from "@kutur-kit/effect-ui/conds";
 import * as Facts from "@kutur-kit/effect-ui/facts";
-import { corner, field, free, sizes, surface } from "@kutur-kit/effect-ui/looks";
+import { corner, field, free, sizes, surface, themes } from "@kutur-kit/effect-ui/looks";
 import { box, color, font, glyph, space, tone } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of the components lay their demos out with, and the overrides
 // they show.
@@ -219,15 +219,17 @@ export const tabs = {
 // --- Menu --------------------------------------------------------------------------------------
 
 /** A file in a list, which a right click or a long press opens a menu on. */
-export const file = Look.merge(
-  Look.replace(field.box, Look.make({ paddingBlock: space.x8, color: color.fgMuted })),
-  Look.make({
-    display: "grid",
-    placeItems: "center",
-    inlineSize: "16rem",
-    cursor: "context-menu",
-  }),
-);
+export const file = Recipe.make(Part.make(Facts.contextArea, { tokens: themes }), {
+  base: Look.merge(
+    Look.replace(field.box, Look.make({ paddingBlock: space.x8, color: color.fgMuted })),
+    Look.make({
+      display: "grid",
+      placeItems: "center",
+      inlineSize: "16rem",
+      cursor: "context-menu",
+    }),
+  ),
+});
 
 // --- Select ------------------------------------------------------------------------------------
 

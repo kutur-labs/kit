@@ -10,7 +10,7 @@ import * as Predicate from "effect/Predicate";
 import { InvalidValue, shown } from "./errors.ts";
 import { groupKey } from "./names.ts";
 import { shared } from "./realm.ts";
-import { group, longhand, longhands, pseudoLetter } from "./table.ts";
+import { group, groupOf, groups, kebab, longhand, longhands, pseudoLetter } from "./table.ts";
 
 /** The key facts hold their data under. */
 export const FactsTypeId = "~strict-css/Part/Facts";
@@ -23,6 +23,8 @@ export interface PartFacts {
   readonly writes: ReadonlyArray<string>;
   /** The names of its states: its element's `data-*` attributes. */
   readonly states: ReadonlyArray<string>;
+  /** What else it writes inline, as the style attribute spells each property. */
+  readonly sometimes: ReadonlyArray<string>;
 }
 
 /**
@@ -37,6 +39,7 @@ const isPartFacts = (held: Stated[typeof FactsTypeId]): held is PartFacts =>
   Predicate.hasProperty(held, "facts") &&
   Predicate.hasProperty(held, "writes") &&
   Predicate.hasProperty(held, "states") &&
+  Predicate.hasProperty(held, "sometimes") &&
   Array.isArray(held.facts);
 
 /** The facts held by what `Part.facts` made, or `InvalidValue`. */
@@ -228,3 +231,106 @@ export const statesOf = (facts: PartFacts): RegExp | undefined =>
   facts.states.length === 0
     ? undefined
     : new RegExp(`^data-(?:${[...facts.states].sort().join("|")})$`, "i");
+
+// The physical sides of a logical one. An inline side is either, by the direction of the text,
+// which a part reads where it places an element.
+const sides = new Map([
+  ["block-start", ["top"]],
+  ["block-end", ["bottom"]],
+  ["inline-start", ["left", "right"]],
+  ["inline-end", ["left", "right"]],
+]);
+
+// How an inline style may spell what sets a longhand: the longhand's own name, the physical
+// property of a logical one, each shorthand that sets it and a prefixed twin. A part of
+// effect/ui/kit writes `left`, `width`, `inset` and `-webkit-user-select`, and a look sets
+// `insetInlineStart`, `inlineSize` and `userSelect`.
+const spelled = (name: string): ReadonlyArray<string> => {
+  const own = kebab(name);
+  const set = groupOf(name);
+  const box = /^(margin|padding|inset)-(.+)$/.exec(own);
+  const size = /^(min-|max-|)(inline|block)-size$/.exec(own);
+
+  return [
+    own,
+    ...(set === undefined
+      ? []
+      : [kebab(Object.entries(groups).find(([, spec]) => spec === set)?.[0] ?? own)]),
+    ...(box === null
+      ? []
+      : [
+          box[1] ?? "",
+          ...(sides.get(box[2] ?? "") ?? []).map((side) =>
+            box[1] === "inset" ? side : `${box[1]}-${side}`,
+          ),
+        ]),
+    ...(size === null ? [] : [`${size[1]}${size[2] === "inline" ? "width" : "height"}`]),
+    ...(own === "user-select" ? ["-webkit-user-select"] : []),
+  ];
+};
+
+interface Letters {
+  ends: boolean;
+  readonly next: Map<string, Letters>;
+}
+
+// Names as one pattern, with what they start with written once: `top`, `inset` and
+// `inset-block` are `inset(-block)?|top`. A recipe carries the expression to the page, and a
+// positioner's part writes some twenty names that share a few stems: the groups capture, which
+// nothing reads, as `(?:` is two more bytes a group in every recipe of a part.
+const alternatives = (names: ReadonlyArray<string>): string => {
+  const root: Letters = { ends: false, next: new Map() };
+
+  for (const name of names) {
+    let at = root;
+
+    for (const letter of name) {
+      const found = at.next.get(letter) ?? { ends: false, next: new Map<string, Letters>() };
+
+      at.next.set(letter, found);
+      at = found;
+    }
+
+    at.ends = true;
+  }
+
+  const written = (from: Letters): ReadonlyArray<string> =>
+    [...from.next]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([letter, rest]) => {
+        const after = written(rest);
+
+        if (after.length === 0) return letter;
+
+        // One way on, and no name ends here: the letters follow.
+        if (after.length === 1 && !rest.ends) return `${letter}${after[0]}`;
+
+        const [only = ""] = after;
+
+        return after.length === 1 && only.length === 1
+          ? `${letter}${only}?`
+          : `${letter}(${after.join("|")})${rest.ends ? "?" : ""}`;
+      });
+
+  return written(root).join("|");
+};
+
+/**
+ * The expression the part's share of an element's inline style must match: declarations of the
+ * properties the part writes, and of no other. `undefined` for a part that writes none. A
+ * declaration ends at a semicolon, so a value holds none, and what holds one is refused. A
+ * name is written as a part writes it: in lower case, with its colon after it.
+ */
+export const writesOf = (facts: PartFacts): RegExp | undefined => {
+  const names = [
+    ...new Set([
+      ...facts.writes.flatMap(spelled),
+      ...facts.sometimes,
+      ...facts.facts.filter((fact) => fact.startsWith("--")),
+    ]),
+  ];
+
+  return names.length === 0
+    ? undefined
+    : new RegExp(`^;?(\\s*(${alternatives(names)}):[^;]*(;|$))*\\s*$`);
+};

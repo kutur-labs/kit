@@ -19,13 +19,19 @@ import { untyped } from "../untyped.ts";
 
 const thumbFacts = Part.facts({
   states: { scrolling: true, orientation: ["vertical", "horizontal"] },
+  sometimes: ["height", "width", "visibility"],
 });
 
 const thumb = Recipe.make(Part.make(thumbFacts, {}), {
   base: Look.make({ flexShrink: 0, backgroundColor: "#000011" }),
 });
 
-const track = Recipe.make(Part.make(Part.noFacts, {}), { base: Look.make({ display: "flex" }) });
+const trackFacts = Part.facts({
+  writes: ["position", "touchAction", "userSelect"],
+  sometimes: ["top", "bottom", "inset-inline-start", "inset-inline-end"],
+});
+
+const track = Recipe.make(Part.make(trackFacts, {}), { base: Look.make({ display: "flex" }) });
 
 const loose = untyped(Style.on);
 
@@ -34,7 +40,10 @@ type H = Html.H<never>;
 // The builder a chain of `h.div` returns.
 type Bare = ReturnType<H["div"]["attr"]>;
 
-const lent = (h: H): Bare => loose(h, "div", thumb, { lend: true });
+// A thumb, lent by the element the scrollbar's part is given.
+type Thumb = (h: H, lend: Style.Lending) => Bare;
+
+const lent: Thumb = (h, lend) => loose(h, "div", thumb, { lend });
 
 const container = Effect.acquireRelease(
   Effect.sync(() => document.body.appendChild(document.createElement("div"))),
@@ -54,7 +63,12 @@ const page = (view: (h: H, keep: Keep) => View.Content<never>) =>
       try {
         return draw();
       } catch (cause) {
-        thrown.push(Style.isStyleError(cause) ? `${cause._tag} ${cause.message}` : String(cause));
+        // The reason and the element's tag: a `Resealed` also says what the element held.
+        thrown.push(
+          Style.isStyleError(cause)
+            ? `${cause._tag} ${cause.reason._tag} ${"tag" in cause.reason ? cause.reason.tag : ""}`
+            : String(cause),
+        );
 
         return h.div;
       }
@@ -76,7 +90,7 @@ const page = (view: (h: H, keep: Keep) => View.Content<never>) =>
   });
 
 // A scroll area whose scrollbar is given the thumb `drawThumb` makes.
-const scrollArea = (drawThumb: (h: H) => Bare) => (h: H, keep: Keep) =>
+const scrollArea = (drawThumb: Thumb) => (h: H, keep: Keep) =>
   UiScrollArea.ScrollArea(h, {
     view: (parts) =>
       keep(
@@ -84,7 +98,7 @@ const scrollArea = (drawThumb: (h: H) => Bare) => (h: H, keep: Keep) =>
           parts.root(h.div).children(
             Style.on(h, "div", track, {
               part: (element) =>
-                parts.scrollbar({ element, thumb: drawThumb(h), keepMounted: true }),
+                parts.scrollbar({ element, thumb: drawThumb(h, element), keepMounted: true }),
             }),
           ),
         h,
@@ -94,7 +108,7 @@ const scrollArea = (drawThumb: (h: H) => Bare) => (h: H, keep: Keep) =>
 it.live("draws a thumb lent to a scrollbar, with its recipe's rules and the kit's length", () =>
   Effect.gen(function* () {
     const { root, thrown } = yield* page(
-      scrollArea((h) => Style.on(h, "div", thumb, { lend: true })),
+      scrollArea((h, lend) => Style.on(h, "div", thumb, { lend })),
     );
 
     const drawn = root.querySelector<HTMLElement>("[data-scroll-area-thumb-y]");
@@ -121,13 +135,27 @@ it.live.each([
   ["drawn without lend", (h: H): Bare => loose(h, "div", thumb, {})],
   [
     "lent, with a class written before the scrollbar takes it",
-    (h: H): Bare => lent(h).attr("class", "mine"),
+    (h: H, lend: Style.Lending): Bare => lent(h, lend).attr("class", "mine"),
+  ],
+  [
+    "lent, with a style its contract does not list written before the scrollbar takes it",
+    (h: H, lend: Style.Lending): Bare => lent(h, lend).attr("style", "box-shadow:none"),
+  ],
+  [
+    "lent, with a style written to its record",
+    (h: H, lend: Style.Lending): Bare => {
+      const drawn = lent(h, lend);
+
+      Object.assign(drawn.elementAttrs, { style: "box-shadow:none" });
+
+      return drawn;
+    },
   ],
 ] as const)("leaves a scroll area out of the page whose thumb is %s", ([, drawThumb]) =>
   Effect.gen(function* () {
     const { root, thrown } = yield* page(scrollArea(drawThumb));
 
-    expect(thrown).toEqual(['StyleError Resealed {"tag":"div"}']);
+    expect(thrown).toEqual(["StyleError Resealed div"]);
     expect(root.querySelector("[data-scroll-area-thumb-y]")).toBeNull();
   }).pipe(Effect.scoped),
 );
@@ -136,6 +164,14 @@ it.live.each([
   ["a style", (drawn: Bare) => drawn.attr("style", "box-shadow:none")],
   ["a state of the part", (drawn: Bare) => drawn.attr("data-scrolling", "")],
   ["a class", (drawn: Bare) => drawn.attr("class", "mine")],
+  [
+    "a class, to its record",
+    (drawn: Bare) => {
+      Object.assign(drawn.elementAttrs, { class: "mine" });
+
+      return drawn;
+    },
+  ],
 ] as const)(
   "leaves a view out of the page whose wrap writes %s to the element it places",
   ([, write]) =>
@@ -153,7 +189,7 @@ it.live.each([
         ),
       );
 
-      expect(thrown).toEqual(['StyleError Resealed {"tag":"article"}']);
+      expect(thrown).toEqual(["StyleError Resealed article"]);
       expect(root.querySelector("article")).toBeNull();
     }).pipe(Effect.scoped),
 );

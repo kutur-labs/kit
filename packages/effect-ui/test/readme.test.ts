@@ -41,6 +41,8 @@ describe("README", () => {
       "packages/effect-ui/test/usage/dialog.ts",
       "packages/effect-ui/test/usage/field.ts",
       "packages/effect-ui/test/usage/form.ts",
+      "packages/effect-ui/test/usage/select.ts",
+      "packages/effect-ui/test/usage/menu.ts",
       "packages/effect-ui/test/usage/tabs.ts",
       "packages/effect-ui/test/guide/restyle.css.ts",
       "packages/effect-ui/test/guide/restyle.ts",

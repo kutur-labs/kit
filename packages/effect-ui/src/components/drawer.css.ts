@@ -30,6 +30,8 @@ const parts = {
   // Drawn, not styled: the grip, and the strip a swipe starts in.
   handle: Part.make(Part.noFacts, { allow: [], tokens: themes }),
   area: Part.make(Facts.drawer.area, { allow: [], tokens: themes }),
+  // A Dialog's: closed, it takes no press.
+  viewport: Part.make(Facts.dialog.viewport, { tokens: themes }),
 };
 
 const moved = Facts.drawer.popup.vars;
@@ -72,7 +74,7 @@ export const backdrop = Recipe.make(parts.backdrop, {
 });
 
 /** The layer the popup stands in, at the edge its swipe direction names. */
-export const viewport = Recipe.make(free, {
+export const viewport = Recipe.make(parts.viewport, {
   base: Look.make({ position: "fixed", insetBlock: 0, insetInline: 0, display: "grid" }),
 });
 

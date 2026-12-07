@@ -48,6 +48,14 @@ const all = { tone: undefined, size: undefined, on: undefined } as const;
 
 const loose = untyped(Style.on);
 
+// What a call threw, with a `Resealed` cut to its tag: it also says the class and the inline
+// style the element held, which the tests under "what a Resealed says" compare whole.
+const refusedWith = (run: () => void): string =>
+  thrown(run).replace(
+    /^(StyleError Resealed \{"tag":"\w+")(?:,"(?:class|style)":"[^"]*")*\}$/,
+    "$1}",
+  );
+
 // The builder a chain of `h.div` returns.
 type Bare = ReturnType<typeof h.div.attr>;
 
@@ -120,8 +128,17 @@ describe("Style.on", () => {
     ["another element of the tag", () => h.div.attr("id", "other")],
     ["what is no element", () => "text"],
     ["an object that is no builder", () => ({ owned: [], elementAttrs: {} })],
-    ["a built element", (lent: Bare) => View.build(lent, [])],
     ["an element drawn before", () => Style.on(h, "div", plain)],
+  ])("refuses a part that returns %s", (_, part) => {
+    expect(refusedWith(() => loose(h, "div", card, { part }))).toBe(
+      'StyleError NotBare {"tag":"div"}',
+    );
+  });
+
+  // An element that holds the lent one has built it: a child is built where it is given. The
+  // lent element has no class yet, and is built with none.
+  it.each([
+    ["a built element", (lent: Bare) => View.build(lent, [])],
     [
       "an element of the tag that holds the lent one",
       (lent: Bare) => h.div.attr("id", "outer").children(lent),
@@ -136,8 +153,8 @@ describe("Style.on", () => {
       "an element with a hook of its own that holds it",
       (lent: Bare) => h.div.forward((node) => node).children(lent),
     ],
-  ])("refuses a part that returns %s", (_, part) => {
-    expect(thrown(() => loose(h, "div", card, { part }))).toBe('StyleError NotBare {"tag":"div"}');
+  ])("refuses a part that builds the element it is lent, into %s", (_, part) => {
+    expect(thrown(() => loose(h, "div", card, { part }))).toBe('StyleError Resealed {"tag":"div"}');
   });
 
   it("refuses the element lent to another call of the tag", () => {
@@ -150,7 +167,7 @@ describe("Style.on", () => {
         },
       });
 
-    expect(thrown(drawn)).toBe('StyleError NotBare {"tag":"div"}');
+    expect(refusedWith(drawn)).toBe('StyleError NotBare {"tag":"div"}');
   });
 
   // The class and the style are the recipe's. A part of effect/ui/kit writes neither to the
@@ -161,18 +178,29 @@ describe("Style.on", () => {
     ["a class", (element: Bare) => element.class("x")],
     ["a class as an attribute", (element: Bare) => element.attr("CLASS", "x")],
   ])("refuses a part that writes %s to the element it is lent", (_, part) => {
-    expect(thrown(() => loose(h, "div", tab, { props: { ...all, percent: 5 }, part }))).toBe(
+    expect(refusedWith(() => loose(h, "div", tab, { props: { ...all, percent: 5 }, part }))).toBe(
       'StyleError NotBare {"tag":"div"}',
     );
   });
 
-  // The seal is the lent element's first hook and is moved behind the part's, so it runs before
-  // them: a part of the kit writes a state and an inline style in a hook, where the element is
-  // built, and the seal run after such a hook would refuse what the part wrote.
-  it("runs the seal before the hooks a part sets, in the order the part set them", () => {
+  // The seal is the lent element's first hook, and is set again after the part's: it runs
+  // before them, on what the caller chained, and after them, on what effect/ui draws. A part of
+  // the kit writes a state and an inline style in a hook, where the element is built.
+  it("runs the hooks a part sets between the seal's two runs, in the order the part set them", () => {
     const order: Array<string> = [];
 
-    const drawn = loose(h, "div", plain, {
+    const moved = Recipe.make(
+      Part.make(
+        Part.facts({
+          states: { selected: true, side: ["top", "bottom"] },
+          sometimes: ["translate"],
+        }),
+        {},
+      ),
+      { base: Look.make({ color: "#000001" }) },
+    );
+
+    const drawn = loose(h, "div", moved, {
       part: (lent: Bare) =>
         lent
           .forward((node) => {
@@ -188,7 +216,7 @@ describe("Style.on", () => {
     });
 
     expect(attrsOf(drawn)).toEqual({
-      class: classOf(plain),
+      class: classOf(moved),
       "data-side": "top",
       style: "translate:1px",
       "data-selected": "top",
@@ -196,24 +224,61 @@ describe("Style.on", () => {
     expect(order).toEqual(["second", "first"]);
   });
 
-  // The seal is the lent element's hook from the start, and is in force once the element is
-  // drawn: built before, inside the part, the lent element is the one `h` made and what the
-  // part wrote to it so far.
-  it("builds the lent element with no class where a part builds it before returning it", () => {
-    const early: Array<unknown> = [];
+  // What a part's hook writes inline is what the part's contract lists: `plain` lists nothing.
+  it.each([
+    ["a property the contract does not list", (node: Bare) => node.style({ translate: "1px" })],
+    ["a class", (node: Bare) => node.class("x")],
+    ["a class as a DOM property", (node: Bare) => node.prop("className", "x")],
+    ["another element in the element's place", () => h.div.attr("id", "other")],
+    [
+      "a copy of the built element with another class",
+      (node: Bare) => ({ ...View.build(node, []), attrs: { class: "x" } }),
+    ],
+  ])("refuses a hook a part set that gives %s", (_, hook) => {
+    const drawn = loose(h, "div", plain, { part: (lent: Bare) => lent.forward(hook) });
 
-    const drawn = loose(h, "div", card, {
-      part: (lent: Bare) => {
-        const titled = lent.attr("title", "a");
+    expect(refusedWith(() => built(drawn))).toBe('StyleError Resealed {"tag":"div"}');
+  });
 
-        early.push(View.build(titled, []).attrs);
-
-        return titled;
-      },
+  // A field's control is put beside its hidden input by a hook of effect/ui/kit, and a disabled
+  // one is built there and copied: what comes of the hooks holds the element, as it was built.
+  it("takes a hook a part set that puts the element in another, or copies what it built", () => {
+    const held = loose(h, "div", plain, {
+      part: (lent: Bare) => lent.forward((node) => h.span.children(node, h.i)),
     });
 
-    expect(early).toEqual([{ title: "a" }]);
-    expect(attrsOf(drawn)).toEqual({ title: "a", class: classOf(card) });
+    const copied = loose(h, "div", plain, {
+      part: (lent: Bare) =>
+        lent.forward((node) => {
+          const element = View.build(h.span.children(node), []);
+
+          return { ...element, children: element.children.map((child) => ({ ...child })) };
+        }),
+    });
+
+    expect(built(held)).toMatchObject({
+      tag: "span",
+      children: [{ tag: "div", attrs: { class: classOf(plain) } }, { tag: "i" }],
+    });
+    expect(built(copied)).toMatchObject({
+      tag: "span",
+      children: [{ tag: "div", attrs: { class: classOf(plain) } }],
+    });
+  });
+
+  // Built inside its part, the lent element is the one `h` made: it has no class yet, and an
+  // element built with no class is not its recipe's.
+  it("refuses the lent element built inside its part, before it is drawn", () => {
+    const drawn = () =>
+      loose(h, "div", card, {
+        part: (lent: Bare) => {
+          View.build(lent.attr("title", "a"), []);
+
+          return lent;
+        },
+      });
+
+    expect(thrown(drawn)).toBe('StyleError Resealed {"tag":"div"}');
   });
 
   it("draws one builder the same each time it is built", () => {
@@ -267,9 +332,9 @@ describe("Style.on", () => {
     // A hook is one more than the element was given with: it is no longer that element.
     ["a hook", "Unplaced", (drawn: Bare) => drawn.forward((node: Bare) => node.class("x"))],
   ])("refuses %s on the element wrap returns as itself: %s", (_, refusal, wrap) => {
-    expect(thrown(() => built(loose(h, "div", tab, { props: { ...all, percent: 5 }, wrap })))).toBe(
-      `StyleError ${refusal} {"tag":"div"}`,
-    );
+    expect(
+      refusedWith(() => built(loose(h, "div", tab, { props: { ...all, percent: 5 }, wrap }))),
+    ).toBe(`StyleError ${refusal} {"tag":"div"}`);
   });
 
   // `wrap` places. The seal runs where the element is built, after `wrap`, so what `wrap` wrote
@@ -289,7 +354,7 @@ describe("Style.on", () => {
     ["a class, in a hook", (drawn: Bare) => drawn.forward((node: Bare) => node.attr("class", "x"))],
   ])("refuses %s wrap writes to the element it places", (_, write) => {
     expect(
-      thrown(() =>
+      refusedWith(() =>
         built(
           loose(h, "div", tab, {
             props: { ...all, percent: 5 },
@@ -305,10 +370,10 @@ describe("Style.on", () => {
       wrap: (inner: Bare) => h.section.children(inner),
     });
 
-    expect(thrown(() => built(drawn.attr("style", "color:red")))).toBe(
+    expect(refusedWith(() => built(drawn.attr("style", "color:red")))).toBe(
       'StyleError Resealed {"tag":"div"}',
     );
-    expect(thrown(() => built(drawn.attr("data-selected", "")))).toBe(
+    expect(refusedWith(() => built(drawn.attr("data-selected", "")))).toBe(
       'StyleError Resealed {"tag":"div"}',
     );
   });
@@ -323,7 +388,7 @@ describe("Style.on", () => {
       (drawn: typeof h.div) => h.section.children(...[drawn].slice(1)),
     ],
   ])("refuses a wrap that returns %s", (_, wrap) => {
-    expect(thrown(() => built(loose(h, "div", card, { wrap })))).toBe(
+    expect(refusedWith(() => built(loose(h, "div", card, { wrap })))).toBe(
       'StyleError Unplaced {"tag":"div"}',
     );
   });
@@ -340,7 +405,7 @@ describe("Style.on", () => {
 
     place = false;
 
-    expect(thrown(() => built(drawn))).toBe('StyleError Unplaced {"tag":"div"}');
+    expect(refusedWith(() => built(drawn))).toBe('StyleError Unplaced {"tag":"div"}');
   });
 
   it.each([
@@ -438,7 +503,7 @@ describe("Style.on", () => {
       'NotBare {"tag":"div"}',
     ],
   ])("refuses %s", (_, run, refusal) => {
-    expect(thrown(() => built(run()))).toBe(`StyleError ${refusal}`);
+    expect(refusedWith(() => built(run()))).toBe(`StyleError ${refusal}`);
   });
 
   // The rows under a case have no prototype. Read through one, `__proto__` twice is `null`,
@@ -461,7 +526,7 @@ describe("Style.on", () => {
   // element, so the component is given as `part`; one applied before is met only in a record
   // made by hand, and is refused there.
   it("takes a kit component as `part`, and refuses an element one decorated before", () => {
-    expect(thrown(() => loose({ button: UiButton.Button(h) }, "button", card, {}))).toBe(
+    expect(refusedWith(() => loose({ button: UiButton.Button(h) }, "button", card, {}))).toBe(
       'StyleError NotBare {"tag":"button"}',
     );
 
@@ -544,7 +609,7 @@ describe("the seal", () => {
       ),
     ],
   ])("refuses %s written after", (_, run) => {
-    expect(thrown(run)).toBe('StyleError Resealed {"tag":"div"}');
+    expect(refusedWith(run)).toBe('StyleError Resealed {"tag":"div"}');
   });
 
   // A kit component given a drawn element sets its hook on it: the hook writes `type`, which
@@ -575,20 +640,185 @@ describe("the seal", () => {
   });
 });
 
+// What a `Resealed` says: the element's tag, and the class and the inline style it held in place
+// of its recipe's. A state that was forged leaves both as the recipe's.
+describe("what a Resealed says", () => {
+  const five = () => Style.on(h, "div", tab, { props: { ...all, percent: 5 } });
+
+  const { class: classes, style } = attrsOf(five());
+
+  // A write to the record the builder holds, with no method of the builder.
+  const poked = (drawn: Bare, fields: Readonly<Record<string, string>>): Bare => {
+    Object.assign(drawn.elementAttrs, fields);
+
+    return drawn;
+  };
+
+  const sealed = (): Bare => untyped(five)();
+
+  it.each([
+    ["a class chained", () => sealed().class("x"), { class: `${classes} x`, style }],
+    [
+      "a style chained",
+      () => sealed().attr("style", "color:red"),
+      { class: classes, style: "color:red" },
+    ],
+    ["a state chained", () => sealed().attr("data-selected", ""), { class: classes, style }],
+    ["the class taken off", () => sealed().attr("class", undefined), { style }],
+    ["the style taken off", () => sealed().attr("style", undefined), { class: classes }],
+    ["a class written to the record", () => poked(sealed(), { class: "x" }), { class: "x", style }],
+    [
+      "a style written to the record",
+      () => poked(sealed(), { style: "color:red" }),
+      { class: classes, style: "color:red" },
+    ],
+    [
+      "a state written to the record",
+      () => poked(sealed(), { "data-selected": "" }),
+      { class: classes, style },
+    ],
+    [
+      "a second dynamic property after the recipe's",
+      () => sealed().attr("style", `${style};--other:1`),
+      { class: classes, style: `${style};--other:1` },
+    ],
+  ])("of %s: what the element held", (_, write, held) => {
+    expect(thrown(() => built(write()))).toBe(
+      `StyleError Resealed ${JSON.stringify({ tag: "div", ...held })}`,
+    );
+  });
+
+  it("of a write to the record of the element wrap is given", () => {
+    const drawn = loose(h, "div", tab, {
+      props: { ...all, percent: 5 },
+      wrap: (given: Bare) => h.section.children(poked(given, { style: "color:red" })),
+    });
+
+    expect(thrown(() => built(drawn))).toBe(
+      `StyleError Resealed ${JSON.stringify({ tag: "div", class: classes, style: "color:red" })}`,
+    );
+  });
+
+  it("is the error's reason, with the same fields", () => {
+    const caught: Array<unknown> = [];
+
+    try {
+      built(sealed().class("x"));
+    } catch (cause) {
+      caught.push(cause);
+    }
+
+    // The reason's fields, in the order it holds them: its name, the tag, the class, the style.
+    expect(
+      caught.flatMap((cause) => (Style.isStyleError(cause) ? [Object.values(cause.reason)] : [])),
+    ).toEqual([["Resealed", "div", `${classes} x`, style]]);
+  });
+});
+
+// What a part writes inline is what its contract lists, spelled as an inline style spells it.
+describe("the inline style of a part's element", () => {
+  const placed = Recipe.make(
+    Part.make(
+      Part.facts({
+        writes: ["position", "insetInlineStart", "insetBlockStart", "inlineSize", "userSelect"],
+        sometimes: ["transform", "pointer-events"],
+        vars: { anchorWidth: "length" },
+      }),
+      {},
+    ),
+    { base: Look.make({ color: "#000001" }), dynamic: { percent } },
+  );
+
+  const drawn = (style: string) =>
+    attrsOf(
+      loose(h, "div", placed, {
+        props: { percent: 5 },
+        part: (lent: Bare) =>
+          lent.forward((node) =>
+            node.attr("style", `${String(node.elementAttrs["style"])};${style}`),
+          ),
+      }),
+    )["style"];
+
+  it.each([
+    ["the longhands it lists", "position:absolute;inset-inline-start:0;inline-size:1px"],
+    ["their physical names", "left:0;right:0;top:0;width:1px"],
+    ["a shorthand that sets one", "inset:0 auto auto 0"],
+    ["a prefixed twin", "user-select:none;-webkit-user-select:none"],
+    ["what it writes in some states", "transform:translateY(4px);pointer-events:none"],
+    ["a custom property of its facts", "--anchor-width:12px"],
+    ["a space after a semicolon, and a last semicolon", "position:absolute; top: 0; "],
+  ])("takes %s", (_, style) => {
+    expect(drawn(style)).toMatch(/^--y\w+:5%;/);
+    expect(drawn(style)?.endsWith(style)).toBe(true);
+  });
+
+  it.each([
+    ["a property it does not list", "color:red"],
+    ["one it lists beside one it does not", "position:absolute;color:red"],
+    ["a custom property that is not its own", "--tone-base:red"],
+    ["the dynamic property again", "--other:1"],
+    ["a name in another case", "POSITION:absolute"],
+    ["a name with a space before its colon", "position :absolute"],
+    ["an inset it does not list", "bottom:0"],
+    ["a value that holds a semicolon", "position:absolute;;color:red"],
+  ])("refuses %s", (_, style) => {
+    expect(refusedWith(() => drawn(style))).toBe('StyleError Resealed {"tag":"div"}');
+  });
+
+  it("takes the part's declarations before the dynamic properties, as a portal writes them", () => {
+    const before = attrsOf(
+      loose(h, "div", placed, {
+        props: { percent: 5 },
+        part: (lent: Bare) =>
+          lent.forward((node) =>
+            node.attr("style", `position:fixed;${String(node.elementAttrs["style"])}`),
+          ),
+      }),
+    )["style"];
+
+    expect(before).toMatch(/^position:fixed;--y\w+:5%$/);
+  });
+
+  // A recipe with no part's facts takes its dynamic properties, as it wrote them, and no more.
+  it("holds an element whose contract lists nothing to its dynamic properties", () => {
+    const hooked = (style: (own: string) => string) =>
+      loose(h, "div", tab, {
+        props: { ...all, percent: 5 },
+        part: (lent: Bare) =>
+          lent.forward((node) => node.attr("style", style(String(node.elementAttrs["style"])))),
+      });
+
+    expect(attrsOf(hooked((own) => own))["style"]).toMatch(/^--y\w+:5%$/);
+    expect(refusedWith(() => built(hooked((own) => `${own};top:0`)))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+    expect(refusedWith(() => built(hooked((own) => own.replace("5%", "6%"))))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+  });
+});
+
 // A scrollbar of effect/ui/kit takes two elements: its own and its thumb. It writes the thumb's
 // states, sets the hook that writes the thumb's length inline and builds the thumb into the
-// scrollbar, all where it is applied. So the thumb is drawn first, with `lend`, and the seal
-// runs after the part's hook.
-describe("an element drawn with lend", () => {
+// scrollbar, all where it is applied. So the thumb is drawn inside the scrollbar's part, lent
+// by the element that part is given.
+describe("an element lent to a part", () => {
   const thumbFacts = Part.facts({
     states: { scrolling: true, orientation: ["vertical", "horizontal"] },
+    sometimes: ["height", "width", "visibility"],
   });
 
   const thumb = Recipe.make(Part.make(thumbFacts, {}), { base: Look.make({ flexShrink: 0 }) });
 
-  const track = Recipe.make(Part.make(Part.noFacts, {}), { base: Look.make({ display: "flex" }) });
+  const trackFacts = Part.facts({
+    writes: ["position", "touchAction", "userSelect"],
+    sometimes: ["top", "bottom", "inset-inline-start", "inset-inline-end"],
+  });
 
-  type Thumb = (h: Html.H<never>) => Bare;
+  const track = Recipe.make(Part.make(trackFacts, {}), { base: Look.make({ display: "flex" }) });
+
+  type Thumb = (h: Html.H<never>, lend: Style.Lending) => Bare;
 
   // The page of a scroll area whose scrollbar is given the thumb `drawThumb` makes.
   const page = (drawThumb: Thumb) =>
@@ -598,7 +828,11 @@ describe("an element drawn with lend", () => {
           scrollArea.root(h.div).children(
             Style.on(h, "div", track, {
               part: (element) =>
-                scrollArea.scrollbar({ element, thumb: drawThumb(h), keepMounted: true }),
+                scrollArea.scrollbar({
+                  element,
+                  thumb: drawThumb(h, element),
+                  keepMounted: true,
+                }),
             }),
           ),
       }),
@@ -607,13 +841,13 @@ describe("an element drawn with lend", () => {
   const reasons = (failures: ReadonlyArray<{ readonly cause: Cause.Cause<unknown> }>) =>
     failures.map((failure) => Cause.pretty(failure.cause)).join("\n");
 
-  const lent = (h: Html.H<never>): Bare => loose(h, "div", thumb, { lend: true });
+  const lent: Thumb = (h, lend) => loose(h, "div", thumb, { lend });
 
   effectIt.effect(
     "is drawn in the part that takes it, with its recipe's class, the part's states and the part's inline style",
     () =>
       Effect.gen(function* () {
-        const { html, failures } = yield* page((h) => Style.on(h, "div", thumb, { lend: true }));
+        const { html, failures } = yield* page((h, lend) => Style.on(h, "div", thumb, { lend }));
 
         expect(failures).toEqual([]);
         expect(html).toMatch(
@@ -628,10 +862,10 @@ describe("an element drawn with lend", () => {
 
   effectIt.effect("is refused in that part where it was drawn without lend", () =>
     Effect.gen(function* () {
-      const { html, failures } = yield* page((h) => Style.on(h, "div", thumb));
+      const { html, failures } = yield* page((h) => loose(h, "div", thumb));
 
       expect(html).not.toContain(classOf(thumb));
-      expect(reasons(failures)).toContain('StyleError: Resealed {"tag":"div"}');
+      expect(reasons(failures)).toContain('StyleError: Resealed {"tag":"div"');
     }),
   );
 
@@ -640,24 +874,41 @@ describe("an element drawn with lend", () => {
     ["a class as a token", (drawn: Bare) => drawn.class("x")],
     ["a class as a DOM property", (drawn: Bare) => drawn.prop("className", "x")],
     ["the class taken off", (drawn: Bare) => drawn.attr("class", undefined)],
+    ["a style its contract does not list", (drawn: Bare) => drawn.attr("style", "color:red")],
+    [
+      "a style written to its record",
+      (drawn: Bare) => {
+        Object.assign(drawn.elementAttrs, { style: "color:red" });
+
+        return drawn;
+      },
+    ],
+    [
+      "a hook that writes a style its contract does not list",
+      (drawn: Bare) => drawn.forward((node) => node.attr("style", "color:red")),
+    ],
   ] as const)("is refused with %s written to it before the part takes it", ([, write]) =>
     Effect.gen(function* () {
-      const { html, failures } = yield* page((h) => write(lent(h)));
+      const { html, failures } = yield* page((h, lend) => write(lent(h, lend)));
 
       expect(html).not.toContain("scroll-area-thumb");
-      expect(reasons(failures)).toContain('StyleError: Resealed {"tag":"div"}');
+      expect(reasons(failures)).toContain('StyleError: Resealed {"tag":"div"');
     }),
   );
 
-  // Until a part takes it, it is sealed as any drawn element is.
+  // An element no part took is sealed as any drawn element is: here the part that lends it
+  // holds it as a child, and takes nothing.
   it.each([
-    ["a style", (drawn: Bare) => drawn.attr("style", "box-shadow:none")],
+    ["a style", (drawn: Bare) => drawn.attr("style", "height:1px")],
     ["a state of its part", (drawn: Bare) => drawn.attr("data-scrolling", "")],
     ["a class", (drawn: Bare) => drawn.class("x")],
   ])("is refused with %s written to it where no part took it", (_, write) => {
-    expect(thrown(() => built(h.section.children(write(lent(h)))))).toBe(
-      'StyleError Resealed {"tag":"div"}',
-    );
+    const held = () =>
+      Style.on(h, "div", track, {
+        part: (element) => element.children(write(lent(h, element))),
+      });
+
+    expect(refusedWith(held)).toBe('StyleError Resealed {"tag":"div"}');
   });
 
   // A component of the kit that is no part sets a hook and applies no layer: the seal holds
@@ -667,12 +918,58 @@ describe("an element drawn with lend", () => {
       base: Look.make({ color: "#000005" }),
     });
 
-    const pressed = UiButton.Button(h, {
-      element: Style.on(h, "button", button, { lend: true }),
-      props: { disabled: true },
+    const pressed = () =>
+      Style.on(h, "div", track, {
+        part: (element) =>
+          element.children(
+            UiButton.Button(h, {
+              element: loose(h, "button", button, { lend: element }),
+              props: { disabled: true },
+            }),
+          ),
+      });
+
+    expect(refusedWith(pressed)).toBe('StyleError Resealed {"tag":"button"}');
+  });
+
+  // What lends is the element of the part that is running: an element is lent inside the part
+  // that takes it, and nowhere else.
+  it("is refused where lend names no element of a part that is running", () => {
+    const kept: Array<unknown> = [];
+
+    Style.on(h, "div", track, {
+      part: (element) => {
+        kept.push(element);
+
+        return element;
+      },
     });
 
-    expect(thrown(() => built(pressed))).toBe('StyleError Resealed {"tag":"button"}');
+    expect(thrown(() => loose(h, "div", thumb, { lend: true }))).toBe(
+      'StyleError NotBare {"tag":"div"}',
+    );
+    expect(thrown(() => loose(h, "div", thumb, { lend: kept[0] }))).toBe(
+      'StyleError NotBare {"tag":"div"}',
+    );
+    expect(thrown(() => loose(h, "div", thumb, { lend: h.div }))).toBe(
+      'StyleError NotBare {"tag":"div"}',
+    );
+  });
+
+  // A part that draws an element with a part of its own lends again once that returns.
+  it("is lent by its part after an element drawn inside that part had a part of its own", () => {
+    const drawn = Style.on(h, "div", track, {
+      part: (element) =>
+        element.children(
+          Style.on(h, "div", track, { part: (inner) => inner }),
+          Style.on(h, "div", thumb, { lend: element }),
+        ),
+    });
+
+    expect(built(drawn).children).toMatchObject([
+      { attrs: { class: classOf(track) } },
+      { attrs: { class: classOf(thumb) } },
+    ]);
   });
 
   // `wrap` only places: a part that takes the drawn element there writes to a sealed one.
@@ -694,23 +991,39 @@ describe("an element drawn with lend", () => {
       );
 
       expect(html).not.toContain(classOf(thumb));
-      expect(reasons(failures)).toContain('StyleError: Resealed {"tag":"div"}');
+      expect(reasons(failures)).toContain('StyleError: Resealed {"tag":"div"');
     }),
   );
 
-  // The limit of `lend`, which the README states: the part that took the element wrote its
-  // states and its inline style after the seal, and a style written to the element before that
-  // part took it is not told from the part's. Each such write is a type error
-  // (test/types/ported.ts), but for one behind a function generic in its builder.
-  effectIt.effect("does not tell a style written before the part took it from the part's", () =>
+  // A part of the kit writes every state it has, on or off: one written to the element before
+  // the part took it is the part's again.
+  effectIt.effect("has the states its part writes as the part wrote them", () =>
     Effect.gen(function* () {
-      const { html, failures } = yield* page((h) => lent(h).attr("style", "box-shadow:none"));
+      const forged = yield* page((h, lend) => lent(h, lend).attr("data-scrolling", ""));
+      const drawn = yield* page(lent);
 
-      expect(failures).toEqual([]);
-      expect(html).toContain(
-        'style="box-shadow:none;height:var(--scroll-area-thumb-height);visibility:hidden"',
-      );
+      expect(forged.failures).toEqual([]);
+      expect(forged.html).toBe(drawn.html);
+      expect(forged.html).not.toContain("data-scrolling");
     }),
+  );
+
+  // The limit, which the README states: the function given as `part` is the part. A property
+  // its contract lists, written to a lent element inside it before the part of the kit takes
+  // the element, is not told from what that part writes.
+  effectIt.effect(
+    "does not tell a property its contract lists, written inside the part, from the kit's",
+    () =>
+      Effect.gen(function* () {
+        const { html, failures } = yield* page((h, lend) =>
+          lent(h, lend).attr("style", "width:1px"),
+        );
+
+        expect(failures).toEqual([]);
+        expect(html).toContain(
+          'style="width:1px;height:var(--scroll-area-thumb-height);visibility:hidden"',
+        );
+      }),
   );
 });
 
@@ -734,7 +1047,7 @@ describe("Style.htmlClass and Style.bodyClass", () => {
   it("refuse a recipe with a dynamic prop: the head has no inline style", () => {
     const body = untyped(Style.bodyClass);
 
-    expect(thrown(() => body(tab, { ...all, percent: 40 }))).toBe(
+    expect(refusedWith(() => body(tab, { ...all, percent: 40 }))).toBe(
       'StyleError NotFinite {"prop":"percent"}',
     );
   });
@@ -771,7 +1084,7 @@ describe("a StyleError in a view", () => {
       expect(page.html).not.toContain("outer");
       expect(page.html).not.toContain(name);
       expect(page.failures.map((failure) => Cause.pretty(failure.cause)).join("\n")).toContain(
-        'StyleError: NotBare {"tag":"article"}',
+        'StyleError: Resealed {"tag":"article"}',
       );
     }),
   );

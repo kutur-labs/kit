@@ -1179,7 +1179,7 @@ Style.on(h, "div", card, { wrap: () => h.section });
 // expect: wrap returns an element that holds the one it is given: h.section.children(drawn)
 Style.on(h, "div", card, { wrap: () => drawn });
 
-// --- What wrap is given, and an element drawn with lend: sealed as any drawn one ----------------
+// --- What wrap is given, and an element lent to a part: sealed as any drawn one -----------------
 
 // expect: this element's class and style are its recipe's
 Style.on(h, "div", stated, {
@@ -1197,13 +1197,34 @@ Style.on(h, "div", stated, {
 });
 
 // expect: this element's class and style are its recipe's
-Style.on(h, "div", stated, { lend: true }).attr("style", "box-shadow:none");
+Style.on(h, "div", card, {
+  part: (element) =>
+    element.children(
+      Style.on(h, "div", stated, { lend: element }).attr("style", "box-shadow:none"),
+    ),
+});
 
 // expect: this attribute is a state of the element's part: the part writes it and the recipe's looks read it
-Style.on(h, "div", stated, { lend: true }).attr("data-selected", "");
+Style.on(h, "div", card, {
+  part: (element) =>
+    element.children(Style.on(h, "div", stated, { lend: element }).attr("data-selected", "")),
+});
 
-// expect: this element's class and style are its recipe's
-Style.on(h, "div", stated, { lend: true }).class("mine");
+// expect: is not assignable to type 'Lending'
+Style.on(h, "div", stated, { lend: true });
+
+// expect: is not assignable to type 'Lending'
+Style.on(h, "div", stated, { lend: drawn });
+
+// --- A component of effect/ui/kit given a drawn element ----------------------------------------
+
+// expect: Type 'Drawn' is not assignable to type 'never'
+export const pressed: Html.Element<never, never, Html.Events, HTMLButtonElement, "button"> =
+  UiButton.Button(h, { element: Style.on(h, "button", card) });
+
+// expect: Type 'Drawn' is not assignable to type 'never'
+export const classed: Html.Element<never, never, Html.Events, HTMLButtonElement, "button"> =
+  UiButton.Button(h, { element: Style.on(h, "button", card) }).class("mine");
 
 // --- A sealed element's attributes, named by what the types read -------------------------------
 

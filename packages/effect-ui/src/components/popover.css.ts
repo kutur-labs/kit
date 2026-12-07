@@ -9,7 +9,6 @@ import {
   anchored,
   arrowed,
   arrows,
-  floating,
   free,
   motion,
   origin,
@@ -21,6 +20,8 @@ import {
 
 const parts = {
   backdrop: Part.make(Facts.backdrop, { tokens: themes }),
+  // It reads what its positioner writes, and a caller may set every property.
+  popup: Part.make(Facts.popoverPopup, { tokens: themes }),
 };
 
 /**
@@ -38,7 +39,7 @@ export const positioner = Recipe.make(positioned, { base: anchored });
  * The raised panel: as wide as its content, 20rem at most. It fades and grows from the trigger
  * and leaves faster.
  */
-export const panel = Recipe.make(floating, {
+export const panel = Recipe.make(parts.popup, {
   base: Look.mergeAll(surface.raised, popup.panel, origin, motion.pop),
   variants: {
     /** Leaving, or not yet in. */
