@@ -160,4 +160,25 @@ describe("ScrollArea", () => {
         );
       }),
   );
+
+  // effect/ui/kit's scrollbar part takes the scrollbar and its thumb at once. The function
+  // returns the scrollbar, so a caller's attribute is the scrollbar's.
+  it.effect("returns the scrollbar: what a caller chains is written to it, not to the thumb", () =>
+    Effect.gen(function* () {
+      const all = yield* drawn((h: Html.H<Message>) =>
+        ScrollArea(h, {
+          view: (scrollArea) =>
+            ScrollAreaRoot(h, scrollArea).children(
+              ScrollAreaScrollbar(h, scrollArea, { keepMounted: true })?.attr("id", "down"),
+            ),
+        }),
+      );
+
+      const named = withAttribute(all, "id", "down");
+
+      expect(named.attributes.has("data-scroll-area-scrollbar-y")).toBe(true);
+      expect(named.attributes.has("data-scroll-area-thumb-y")).toBe(false);
+      expect(all.filter((element) => element.ancestors[0] === named)).toHaveLength(1);
+    }),
+  );
 });

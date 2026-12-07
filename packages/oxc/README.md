@@ -85,11 +85,13 @@ The rules recognise a constructor by its import from `@kutur-kit/strict-css`, as
 
 ### effect/ui
 
-`/effect-ui` has one rule, for an app that draws with Effect UI:
+`/effect-ui` is for an app that draws with Effect UI and `@kutur-kit/effect-ui`. It checks what the types of both cannot see:
 
-| Rule                            | Reports                                                                                                                                                                               |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kit/effect-ui-internal-import` | An import of a module under an `internal` directory of effect/ui, such as `effect/ui/kit/internal/focus`, or of a file of the effect package, such as `effect/dist/ui/kit/Dialog.js`. |
+| Rule                            | Reports                                                                                                                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kit/effect-ui-raw-part`        | In the `view` of a component of `@kutur-kit/effect-ui`, a part applied to a bare element where the package has a drawn function, as `dialog.popup(h.div)`, and a `trigger` or `close` on a bare element in place of a `Button`. |
+| `kit/effect-ui-hover-gate`      | `Cond.hover` of `@kutur-kit/strict-css` that is not joined with `Cond.hoverable`: touch browsers keep `:hover` after a tap. `hover` of `@kutur-kit/effect-ui/conds` is the two joined.                                          |
+| `kit/effect-ui-internal-import` | An import of a module under an `internal` directory of effect/ui, such as `effect/ui/kit/internal/focus`, or of a file of the effect package, such as `effect/dist/ui/kit/Dialog.js`.                                           |
 
 ```ts
 import effect from "@kutur-kit/oxc/effect";
@@ -103,7 +105,11 @@ export default defineConfig({
 });
 ```
 
-The rule reads a module named with a literal in an import, a re-export, `import()`, `require`, `import.meta.glob`, `import.meta.resolve`, `new URL(…, import.meta.url)` and a mock. It does not read a specifier computed at run time.
+The rules recognise the components and `Cond` by their imports, named, aliased or as a namespace, and read each file on its own.
+
+- `kit/effect-ui-raw-part` reads the direct form, `dialog.popup(h.div)` in the `view` the component is given. It does not follow a part kept in a variable, or a parts object given to a helper as a parameter. A context menu's `trigger` is an area of the page and takes any element.
+- `kit/effect-ui-hover-gate` takes `Cond.and(Cond.hover, Cond.hoverable)`, the same around another call of `Cond`, as `Cond.and(Cond.within(row, Cond.hover), Cond.hoverable)`, and a branch nested under `[Cond.hoverable]`.
+- `kit/effect-ui-internal-import` reads a module named with a literal in an import, a re-export, `import()`, `require`, `import.meta.glob`, `import.meta.resolve`, `new URL(…, import.meta.url)` and a mock. It does not read a specifier computed at run time.
 
 ### Suppression comments
 

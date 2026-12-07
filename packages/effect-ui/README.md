@@ -18,35 +18,123 @@ pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/strict-css@alpha 'effect@^4.2.0'
 
 ### The build
 
-`effectUi()` is the plugin of `@kutur-kit/strict-css` for an app that draws this package. Put it in the Vite config and in the Vitest config, in place of `strictCss()`: it takes the same options. It compiles the app's style modules and this package's as one, so the package's classes take the app's names and only the looks the app draws add rules.
+`effectUi()` is the plugin of `@kutur-kit/strict-css` for an app that draws this package. Put it in the Vite config and in the Vitest config, in place of `strictCss()`: it takes the same options. It compiles the app's style modules and this package's as one, so the package's classes take the app's names and only the looks the app draws add rules. In `vite dev` it also links a document's stylesheets before its scripts run, so a page the server rendered paints with them.
+
+<!-- demo: packages/effect-ui/test/guide/vite.config.ts -->
 
 ```ts
+// The preset in `vite.config.ts`, and the same in `vitest.config.ts`, in place of `strictCss()`:
+// it compiles the app's style modules and the package's as one.
+
 import { effectUi } from "@kutur-kit/effect-ui/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({ plugins: [effectUi()] });
 ```
 
-Import the reset stylesheet once, from the app's entry or its own CSS. It holds two rules a look cannot express: an element with `hidden` and a closed popover stay hidden whatever class sets their `display`.
+### The page
+
+The page's own looks go on `<html>` and `<body>`, through the root component's `head`. The same module imports the reset stylesheet, once.
+
+<!-- demo: packages/effect-ui/test/guide/page.ts -->
 
 ```ts
-import "@kutur-kit/effect-ui/reset.css";
-```
+// The page's look, for the root component's `head`. The server renders both classes, so the first
+// paint has them, and what the top layer holds inherits them.
 
-The page's own looks go on `<html>` and `<body>`, through the app's `head`:
-
-```ts
 import { page } from "@kutur-kit/effect-ui/looks";
 import * as Style from "@kutur-kit/strict-css/Style";
 
+// The two rules a look cannot express: an element with `hidden` and a closed popover stay
+// hidden whatever class sets their `display`. Import it once, here or in the app's own CSS.
+import "@kutur-kit/effect-ui/reset.css";
+
+/** `<html>` takes the page's colors and typeface in the system's scheme, `<body>` its text size. */
 export const head = [Style.htmlClass(page.root), Style.bodyClass(page.body)];
+```
+
+A style is made in a style module, a file named `*.css.ts`, and a view draws it with `Style.on(h, tag, look)`, which makes the element. A token is read where styles are made: a view imports the looks a style module exports and no token.
+
+<!-- demo: packages/effect-ui/test/guide/welcome.css.ts -->
+
+```ts
+// A style module of the app: the looks of its first page. Tokens are read here, where styles
+// are made, and a view imports the looks.
+
+import { space } from "@kutur-kit/effect-ui/tokens";
+import * as Look from "@kutur-kit/strict-css/Look";
+
+export const page = Look.make({
+  display: "grid",
+  gap: space.x4,
+  maxInlineSize: "20rem",
+  paddingBlock: space.x8,
+  paddingInline: space.x6,
+});
+```
+
+<!-- demo: packages/effect-ui/test/guide/welcome.ts -->
+
+```ts
+// A whole page: its head puts the page's look on `<html>` and `<body>`, and its view draws a
+// field and a button.
+
+import { Button } from "@kutur-kit/effect-ui/button";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
+import * as Style from "@kutur-kit/strict-css/Style";
+import { Schema } from "effect";
+import { Head, UiSchema } from "effect/ui";
+import { Html, HtmlHead } from "effect/ui/html";
+
+import { head } from "./page.ts";
+import { page } from "./welcome.css.ts";
+
+const Message = UiSchema.TaggedEnum({ Typed: { name: Schema.String }, Saved: {} });
+
+export const Welcome = Html.component({
+  name: "Welcome",
+  model: Schema.Struct({ name: Schema.String, saved: Schema.NullOr(Schema.String) }),
+  message: Message,
+}).make({
+  init: () => ({ name: "", saved: null }),
+
+  update: {
+    Typed: ($, { name }) => $.evolve({ name }),
+    Saved: ($) => $.evolve({ saved: $.model.name }),
+  },
+
+  head: () => [Head.title("Welcome"), HtmlHead.lang("en"), ...head],
+
+  view: (h, model) =>
+    // `Style.on` makes the element for a look of the app's own.
+    Style.on(h, "main", page).children(
+      Field(h, {
+        props: {},
+        view: (field) =>
+          FieldRoot(h, field).children(
+            FieldLabel(h, field).children("Name"),
+            FieldInput(h, field, {
+              props: { value: model.name },
+              onUpdate: ({ value }) => Message.Typed({ name: value }),
+            }).attrs({ name: "name", autocomplete: "name" }),
+          ),
+      }),
+      Button(h, { variant: "solid", tone: "accent", onPress: Message.Saved() }).children("Save"),
+      h.output.children(model.saved === null ? "Not saved yet." : `Saved as ${model.saved}.`),
+    ),
+});
 ```
 
 ### A component
 
-Each component is a module of its own. It exports effect/ui/kit's component unchanged, and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, applies its own part and returns the element, for the caller to chain attributes and children on.
+Each component is a module of its own. It exports effect/ui/kit's component unchanged, and a function for each element it draws. Props, events and keyboard behaviour are effect/ui/kit's: `Dialog(h, { props, onEmit, view })` is its call, and `view` is given the component's parts.
+
+<!-- demo: packages/effect-ui/test/usage/dialog.ts -->
 
 ```ts
+// Dialog: a modal panel over a scrim. `DialogContent` draws the portal, the backdrop and a close
+// button around the popup, and is `undefined` while the dialog is closed.
+
 import type { Html } from "effect/ui/html";
 
 import { Button } from "@kutur-kit/effect-ui/button";
@@ -88,13 +176,22 @@ export const Rename = <Msg>(
   });
 ```
 
-A drawn element's class and style are its recipe's. `Style.on` makes the element, so a function takes none: a key, an id and every other attribute is chained on what it returns. A part of effect/ui/kit that takes an element, such as a trigger, takes a drawn one: `menu.trigger({ element: Button(h, { icon: "end" }) })`. Where a second part goes on the same element before the component's own, a function has a `part` option: `CheckboxRoot(h, checkbox, { part: field.control })`. An id that effect/ui/kit reads from the element, as a NumberField reads its input's for its buttons, goes through `part` too: `NumberFieldInput(h, parts, { part: (element) => element.id("seats") })`.
+A function that draws an element takes, in this order:
 
-A module with `Content` in a function's name draws a component's usual elements in one call (`DialogContent`, `MenuContent`, `SliderContent`); the functions beside it draw each element alone.
+1. `h`, the view's.
+2. The parts object its component hands `view`, where the element is a part of the component: `DialogTitle(h, dialog)`. A function types it with `Pick`, so it takes the parts of its own component and reads no other. An element that is no part, as `DialogHeader(h)`, takes none.
+3. What says which one it draws, where a component has several of a kind: a tab's or a menu item's entry (`{ value }`), a panel's value, a toast.
+4. Options: the recipe's props a caller chooses (`size`, `variant`, `tone`, `width`, `icon`), each a closed union, and `style`, a caller's override. A function over a component of effect/ui/kit, as `Button`, `Input` and `Toggle`, takes that component's options too: `props`, `onPress`, `onUpdate`.
+
+It applies its own part and returns the element, for the caller to chain attributes and children on. A function whose name ends in `Content` draws a component's usual elements in one call (`DialogContent`, `MenuContent`, `SliderContent`); the functions beside it draw each element alone. A function returns `undefined` where effect/ui/kit draws nothing, as `DialogContent` while the dialog is closed and `FieldError` while the field is valid: its type says so, and the caller writes `?.`.
+
+A drawn element's class and style are its recipe's. `Style.on` makes the element, so a function takes none: a key, an id and every other attribute is chained on what it returns, and a class, a style or a state of the part chained there is a type error. A part of effect/ui/kit that takes an element, such as a trigger, takes a drawn one: `menu.trigger({ element: Button(h, { icon: "end" }) })`. Where a second part goes on the same element before the component's own, a function has a `part` option: `CheckboxRoot(h, checkbox, { part: field.control })`. An id that effect/ui/kit reads from the element, as a NumberField reads its input's for its buttons, goes through `part` too: `NumberFieldInput(h, parts, { part: (element) => element.id("seats") })`.
+
+A mark a component draws after its caller's children comes with the element: a Collapsible's and an Accordion item's trigger end in their chevron, and a menu's checkbox, radio and submenu items in their tick, dot and chevron. The caller chains the label alone.
 
 | Module             | Draws                                                                                                             |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `/accordion`       | `AccordionRoot`, `AccordionItemRoot`, `AccordionItemHeader`, `AccordionItemTrigger`, `AccordionItemIcon`, …       |
+| `/accordion`       | `AccordionRoot`, `AccordionItemRoot`, `AccordionItemHeader`, `AccordionItemIcon`, `AccordionItemTrigger`, …       |
 | `/alert-dialog`    | `AlertDialogBackdrop`, `AlertDialogViewport`, `AlertDialogPopup`, `AlertDialogHeader`, `AlertDialogTitle`, …      |
 | `/autocomplete`    | `AutocompleteLabel`, `AutocompleteInputGroup`, `AutocompleteInput`, `AutocompleteClear`, `AutocompleteTrigger`, … |
 | `/avatar`          | `AvatarRoot`, `AvatarImage`, `AvatarFallback`, `AvatarContent`, `AvatarGroup`                                     |
@@ -102,7 +199,7 @@ A module with `Content` in a function's name draws a component's usual elements 
 | `/calendar`        | `CalendarRoot`, `CalendarHeading`, `CalendarPrevious`, `CalendarNext`, `CalendarGrid`, …                          |
 | `/checkbox-group`  | `CheckboxGroupRoot`                                                                                               |
 | `/checkbox`        | `CheckboxIndicator`, `CheckboxRoot`                                                                               |
-| `/collapsible`     | `CollapsibleRoot`, `CollapsibleTrigger`, `CollapsibleIcon`, `CollapsiblePanel`                                    |
+| `/collapsible`     | `CollapsibleRoot`, `CollapsibleIcon`, `CollapsibleTrigger`, `CollapsiblePanel`                                    |
 | `/combobox`        | `ComboboxLabel`, `ComboboxInputGroup`, `ComboboxInput`, `ComboboxClear`, `ComboboxTrigger`, …                     |
 | `/date-field`      | `PatternInput`, `DateFieldInput`                                                                                  |
 | `/date-picker`     | `DatePickerInput`, `DatePickerTrigger`, `DatePickerPositioner`, `DatePickerPopup`, `DatePickerContent`            |
@@ -130,7 +227,7 @@ A module with `Content` in a function's name draws a component's usual elements 
 | `/separator`       | `Separator`                                                                                                       |
 | `/slider`          | `SliderRoot`, `SliderLabel`, `SliderValue`, `SliderControl`, `SliderTrack`, …                                     |
 | `/switch`          | `SwitchThumb`, `SwitchRoot`                                                                                       |
-| `/tabs`            | `TabsRoot`, `TabsList`, `TabsTab`, `TabsIndicator`, `TabsPanel`                                                   |
+| `/tabs`            | `TabsElements`                                                                                                    |
 | `/time-field`      | `TimeFieldInput`                                                                                                  |
 | `/toast`           | `ToastViewport`, `ToastRoot`, `ToastContent`, `ToastTitle`, `ToastDescription`, …                                 |
 | `/toggle-group`    | `ToggleGroupRoot`, `ToggleGroupItem`                                                                              |
@@ -138,38 +235,309 @@ A module with `Content` in a function's name draws a component's usual elements 
 | `/toolbar`         | `ToolbarRoot`, `ToolbarGroup`, `ToolbarButton`, `ToolbarLink`, `ToolbarInput`, …                                  |
 | `/tooltip`         | `TooltipPositioner`, `TooltipPopup`, `TooltipArrow`, `TooltipContent`                                             |
 | `/virtual-list`    | `VirtualListViewport`, `VirtualListTable`, `VirtualListList`, `VirtualListTableBody`, `VirtualListItem`, …        |
+| `/icons`           | `Icon` and the glyphs                                                                                             |
+| `/tokens`          | the token groups and the formulas over them                                                                       |
+| `/looks`           | the shared looks, cases and contracts                                                                             |
+| `/conds`           | the conditions the looks are keyed with                                                                           |
+| `/facts`           | what effect/ui/kit writes on each part                                                                            |
+| `/vite`            | `effectUi`                                                                                                        |
+| `/testing`         | `audit`, `recordMotion`, `inlineOverrides`, `variations`, `hairline`                                              |
+| `/reset.css`       | the two rules a look cannot express                                                                               |
+| `/strict.css`      | the compiled stylesheet, for an app with no plugin                                                                |
+
+Each component has a second entry, its style module, with `.css` after its name: `/button.css` exports the recipe `Button` draws.
 
 `/icons` draws the glyphs the components use, and `Icon`, which draws an app's own the same way: in a box as tall as the line of the text beside it.
 
-### A caller's override
+### A field and a form
 
-Each function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is an entry beside the component, with `.css` after its name, and exports its recipes: `Recipe.part(recipe)` is the contract. An override that sets a key the contract refuses is a type error where it is written.
+A Field is effect/ui/kit's `Field` around its drawn parts. `FieldInput` is an `Input` as the field's control: call it as you would `Input`, with `props: { value }` and `onUpdate`, which is given the event and not the text.
+
+<!-- demo: packages/effect-ui/test/usage/field.ts -->
 
 ```ts
+// Field: a label, an input, a description and an error as one stack. The error shows while the
+// field is invalid.
+
+import type { Html } from "effect/ui/html";
+
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldInput,
+  FieldLabel,
+  FieldRoot,
+} from "@kutur-kit/effect-ui/field";
+
+export const Email = <Msg>(
+  h: Html.H<Msg>,
+  model: Readonly<{ email: string; invalid: boolean }>,
+  typed: (email: string) => Msg,
+) =>
+  Field(h, {
+    props: { invalid: model.invalid, described: true },
+    view: (field) =>
+      FieldRoot(h, field).children(
+        FieldLabel(h, field).children("Email"),
+        FieldInput(h, field, {
+          props: { value: model.email },
+          onUpdate: (event) => typed(event.value),
+        }).attrs({ type: "email", name: "email", autocomplete: "email" }),
+        FieldDescription(h, field).children("We only use it to sign you in."),
+        FieldError(h, field)?.children("Enter an email address."),
+      ),
+  });
+```
+
+**A field that draws `FieldDescription` sets `described: true`.** effect/ui/kit points the control at the description with `aria-describedby` from that prop, and fails the field's render without it: the page shows no field, and the error is `Field: the description was drawn without the described prop`. The types cannot say so. The parts a view is given have one type whatever props the field was given, and `description` is a member of it in both cases.
+
+A Form is effect/ui/kit's `Form` around `FormRoot`, which takes the form's parts as every root does. `FormActions` is the row of its buttons. A submit reports the values of the form's named controls, so each control has a `name`.
+
+<!-- demo: packages/effect-ui/test/usage/form.ts -->
+
+```ts
+// Form: a column of fields over a row of actions. A submit reports the values of its named
+// controls.
+
+import type { Html } from "effect/ui/html";
+
+import { Button } from "@kutur-kit/effect-ui/button";
+import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
+import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui/form";
+
+export const Invite = <Msg>(
+  h: Html.H<Msg>,
+  email: string,
+  on: Readonly<{ typed: (email: string) => Msg; submitted: Msg }>,
+) =>
+  Form(h, {
+    onEmit: () => on.submitted,
+    view: (form) =>
+      FormRoot(h, form).children(
+        Field(h, {
+          props: {},
+          view: (field) =>
+            FieldRoot(h, field).children(
+              FieldLabel(h, field).children("Email"),
+              FieldInput(h, field, {
+                props: { value: email },
+                onUpdate: (event) => on.typed(event.value),
+              }).attrs({ type: "email", name: "email" }),
+            ),
+        }),
+        FormActions(h).children(
+          Button(h, { variant: "solid", props: { type: "submit" } }).children("Send invite"),
+        ),
+      ),
+  });
+```
+
+### Elements that share a variant
+
+A list of tabs, its tabs and its indicator are drawn in one of two looks, and the list and its tabs at one size. `TabsElements` takes both once and gives a function for each element, so a list and a tab of two variants cannot be written.
+
+<!-- demo: packages/effect-ui/test/usage/tabs.ts -->
+
+```ts
+// Tabs: panels behind a list of tabs. `TabsElements` takes the `variant` the list, each tab and
+// the indicator share, once: `segment`, the default, or `line`.
+
+import type { Html } from "effect/ui/html";
+
+import { Tabs, TabsElements } from "@kutur-kit/effect-ui/tabs";
+
+const sections = [
+  { value: "overview", label: "Overview", text: "Two deployments today." },
+  { value: "logs", label: "Logs", text: "No errors in the last hour." },
+] as const;
+
+export const Sections = <Msg>(
+  h: Html.H<Msg>,
+  value: string | null,
+  selected: (value: string) => Msg,
+) =>
+  Tabs(h, {
+    props: { value, tabs: sections.map((section) => ({ value: section.value })) },
+    onEmit: { Selected: (event) => selected(event.value) },
+    view: (tabs) => {
+      const ui = TabsElements(h, tabs, { variant: "line" });
+
+      return ui.root().children(
+        ui
+          .list()
+          .attr("aria-label", "Project")
+          .children(
+            sections.map((section) => ui.tab(section).children(section.label)),
+            ui.indicator(),
+          ),
+        sections.map((section) => ui.panel(section.value)?.children(h.p.children(section.text))),
+      );
+    },
+  });
+```
+
+A group that changes how what it holds is drawn says so by itself: `AvatarGroup(h, { stacked: true })` overlaps the avatars in it, and an `AvatarRoot` takes no option for it. A size is set once on a root, as `FieldRoot`, `ToolbarRoot` and `NumberFieldRoot` take it, and the controls inside follow.
+
+### A caller's override
+
+Each function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is an entry beside the component, with `.css` after its name, and exports its recipes: `Recipe.part(recipe)` is the contract. An override that sets a key the contract refuses is a type error where it is written. A key is a longhand or a group of them, as `paddingInline` and `paddingBlock`: a shorthand of several properties, as `padding`, is no key, and its error names the keys to write.
+
+<!-- demo: packages/effect-ui/test/guide/restyle.css.ts -->
+
+```ts
+// A style module of the app: overrides of a Button, each made for its contract, and a variant of
+// the app's own over it.
+
+import { hover } from "@kutur-kit/effect-ui/conds";
+import { color, tone } from "@kutur-kit/effect-ui/tokens";
+import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Token from "@kutur-kit/strict-css/Token";
 
-// A style module of the app: page.css.ts.
 import { button } from "@kutur-kit/effect-ui/button.css";
 
-/** A button as wide as its container. */
-export const wide = Part.override(Recipe.part(button), Look.make({ inlineSize: "100%" }));
+/** What a caller of `Button` may set: its recipe's contract. */
+const contract = Recipe.part(button);
+
+/** A one-off: it replaces a key of the element it is given to, in every state. */
+export const wide = Part.override(contract, Look.make({ inlineSize: "100%" }));
+
+/** A tone of the app's own: two tokens, and every variant draws with them, hover included. */
+export const violet = Part.override(
+  contract,
+  Token.theme(tone, {
+    base: Css.lightDark("#7c3aed", "#a78bfa"),
+    on: Css.lightDark("#ffffff", "#0a0a0a"),
+  }),
+);
+
+/** Over the ghost variant: the label alone, in the accent, underlined under the pointer. */
+export const link = Part.override(
+  contract,
+  Look.make({
+    minInlineSize: 0,
+    minBlockSize: 0,
+    paddingInline: 0,
+    backgroundColor: "transparent",
+    color: color.ring,
+    textDecorationLine: { rest: "none", [hover]: "underline" },
+  }),
+);
+
+/** What a caller of the app's link button may still set: the contract, less what `link` set. */
+export const linkPart = Part.narrow(contract, link);
 ```
+
+<!-- demo: packages/effect-ui/test/guide/restyle.ts -->
 
 ```ts
-import { Button } from "@kutur-kit/effect-ui/button";
+// Restyling: a one-off, a tone of the app's own, a variant of the app's own, and a button's look
+// on a link.
 
-import { wide } from "./page.css.ts";
+import type * as Part from "@kutur-kit/strict-css/Part";
+import type { Html } from "effect/ui/html";
 
-Button(h, { variant: "solid", style: wide }).children("Continue");
+import { Button, type ButtonOptions } from "@kutur-kit/effect-ui/button";
+import * as Style from "@kutur-kit/strict-css/Style";
+
+import { link, type linkPart, violet, wide } from "./restyle.css.ts";
+
+import { button } from "@kutur-kit/effect-ui/button.css";
+
+/** What the app's link button takes: a `Button`'s options, with an override for what is left. */
+export type LinkButtonOptions<Msg, R = never> = Omit<ButtonOptions<Msg, R>, "variant" | "style"> & {
+  readonly style?: Part.OverrideOf<typeof linkPart>;
+};
+
+/** The app's own button: the library's, with one more look. A function, as the library's is. */
+export const LinkButton = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: LinkButtonOptions<Msg, R> = {},
+) =>
+  // The two overrides as one. They share no key: the caller's was made for the narrowed contract.
+  Button(h, { ...options, variant: "ghost", style: Style.compose(link, options.style) });
+
+export const Footer = <Msg>(
+  h: Html.H<Msg>,
+  on: Readonly<{ saved: Msg; upgraded: Msg; signedOut: Msg }>,
+) =>
+  h.div.children(
+    Button(h, { variant: "solid", style: wide, onPress: on.saved }).children("Save changes"),
+    Button(h, { variant: "soft", style: violet, onPress: on.upgraded }).children("Upgrade"),
+    LinkButton(h, { onPress: on.signedOut }).children("Sign out"),
+    // A recipe draws another element too, with every prop named: a link that reads as a button.
+    Style.on(h, "a", button, {
+      props: {
+        variant: "ghost",
+        tone: undefined,
+        size: "sm",
+        icon: undefined,
+        active: undefined,
+        disabled: undefined,
+      },
+    })
+      .attr("href", "/docs")
+      .children("Docs"),
+  );
 ```
 
-A recipe draws another element too. A link that reads as a button is `Style.on(h, "a", button, { props })`, with every prop of the recipe named.
+A contract refuses what the element needs for itself. A control's `box-shadow` holds its focus ring, so no override sets `boxShadow`: the edge at rest is the token `layers.edge`. What effect/ui/kit writes in an element's inline style, as a positioner's place, is refused too, since the inline style would win. A number the page computes is no override's: a recipe of the app's own lists it as a dynamic prop.
+
+### An element of your own
+
+An element of the app's own is drawn as the package draws its own: a recipe in a style module, made of the shared looks, and a view function that takes `h` and an override.
+
+<!-- demo: packages/effect-ui/test/guide/card.css.ts -->
+
+```ts
+// A style module of the app: an element of its own, drawn as the library draws its own. One
+// recipe an element, made of a shared look, with a contract for a caller's override.
+
+import { free, surface } from "@kutur-kit/effect-ui/looks";
+import { space } from "@kutur-kit/effect-ui/tokens";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+
+/** A card on the page. `free` is the contract of an element no part owns: a caller sets any key. */
+export const card = Recipe.make(free, {
+  base: Look.merge(
+    surface.card,
+    Look.make({ display: "grid", gap: space.x2, paddingBlock: space.x5, paddingInline: space.x5 }),
+  ),
+});
+```
+
+<!-- demo: packages/effect-ui/test/guide/card.ts -->
+
+```ts
+// An element of the app's own: a view function that takes `h` and an override, and returns the
+// element for its caller to chain on, as the library's do.
+
+import type * as Recipe from "@kutur-kit/strict-css/Recipe";
+import type { Html } from "effect/ui/html";
+
+import { text } from "@kutur-kit/effect-ui/looks";
+import * as Style from "@kutur-kit/strict-css/Style";
+
+import { card } from "./card.css.ts";
+
+/** A card on the page. Chain its children on it. */
+export const Card = <Msg>(h: Html.H<Msg>, options: Recipe.Options<typeof card> = {}) =>
+  Style.on(h, "section", card, { override: options.style });
+
+export const Plan = <Msg>(h: Html.H<Msg>) =>
+  Card(h).children(
+    Style.on(h, "h2", text.title).children("Pro"),
+    Style.on(h, "p", text.muted).children("Unlimited projects, and a team of ten."),
+  );
+```
 
 ### Tokens and themes
 
-`/tokens`, `/looks` and `/conds` are for an app's style modules: the token groups, the shared looks and cases, and the conditions the package's own looks are written with.
+`/tokens`, `/looks` and `/conds` are for an app's style modules: the token groups, the shared looks and cases, and the conditions the package's own looks are written with. `hover` of `/conds` holds only where the device hovers, so a look keyed with it does not stick after a tap.
 
 | Group     | Made by        | Holds                                                                          |
 | --------- | -------------- | ------------------------------------------------------------------------------ |
@@ -185,34 +553,230 @@ A recipe draws another element too. A link that reads as a button is `Style.on(h
 
 A theme is a look that sets tokens of a group, for the element it is drawn on and what that holds. An app draws it on `<html>`, on a region, or gives it as an override.
 
+<!-- demo: packages/effect-ui/test/app/theme.css.ts -->
+
 ```ts
 import { forced } from "@kutur-kit/effect-ui/conds";
-// A style module of the app: theme.css.ts.
-import { corners, palette } from "@kutur-kit/effect-ui/tokens";
+import { free, page, schemes } from "@kutur-kit/effect-ui/looks";
+import { corners, palette, scale } from "@kutur-kit/effect-ui/tokens";
+// A style module: an app's whole theme. A brand, two themes for regions, and the recipe of
+// `<html>`.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-/** A brand: another accent, which names what it is under forced colors as the palette does. */
-export const brand = Look.merge(
-  Token.theme(palette, {
-    accent: { rest: Css.lightDark("#15803d", "#4ade80"), [forced]: Css.system("Highlight") },
-  }),
-  Token.theme(corners, { radius: "0.75rem" }),
+/**
+ * A green accent and a warmer page, in both schemes. Every formula over them follows. A theme's
+ * value replaces the token's under every condition, so each restates the system color the
+ * palette takes under forced colors.
+ */
+export const brand = Token.theme(palette, {
+  accent: { rest: Css.lightDark("#0b6b3a", "#3ddc84"), [forced]: Css.system("Highlight") },
+  onAccent: { rest: Css.lightDark("#ffffff", "#04210f"), [forced]: Css.system("HighlightText") },
+  bg: { rest: Css.lightDark("#fcfcfa", "#0c0d0c"), [forced]: Css.system("Canvas") },
+});
+
+/** Rounder corners for one region, such as a marketing section. The brand around it stays. */
+export const soft = Token.theme(corners, { radius: "1rem" });
+
+/** Larger controls for a region with room to spare, such as a sign-up form. */
+export const roomy = Token.theme(scale, { density: 1.125 });
+
+/**
+ * `<html>`: the page's colors and the brand, in the scheme an app stores, the system's unless
+ * the user chose one. The server renders its class, so the first paint has it, and the top
+ * layer inherits it.
+ */
+export const html = Recipe.make(free, {
+  base: Look.merge(page.base, brand),
+  variants: { scheme: Recipe.withDefault(schemes, "system") },
+});
+
+/** `<body>`: the size of the page's text. */
+export const body = page.body;
+```
+
+<!-- demo: packages/effect-ui/test/app/theme.ts -->
+
+```ts
+// An app's theme in its head: the class of `<html>` and of `<body>`.
+import type * as Recipe from "@kutur-kit/strict-css/Recipe";
+
+import * as Style from "@kutur-kit/strict-css/Style";
+
+import { body, html } from "./theme.css.ts";
+
+/** The scheme an app stores: the system's, or one the user chose. */
+export type Scheme = NonNullable<Recipe.Props<typeof html>["scheme"]>;
+
+/** Entries for the document's head: the page's colors, the scheme and the brand. */
+export const head = (scheme: Scheme) => [Style.htmlClass(html, { scheme }), Style.bodyClass(body)];
+```
+
+A theme on a region reaches the controls in it and what they open: a popup is drawn where the view wrote it, so it inherits from there in the top layer too.
+
+<!-- demo: packages/effect-ui/test/guide/region.css.ts -->
+
+```ts
+// A style module of the app: a region with two themes. A theme is a look, so it merges with the
+// region's own.
+
+import { space } from "@kutur-kit/effect-ui/tokens";
+import * as Look from "@kutur-kit/strict-css/Look";
+
+import { roomy, soft } from "../app/theme.css.ts";
+
+export const region = Look.mergeAll(
+  soft,
+  roomy,
+  Look.make({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.x2 }),
 );
+```
+
+<!-- demo: packages/effect-ui/test/guide/region.ts -->
+
+```ts
+// A theme on a region: the controls in it are rounder and larger, and so is what they open,
+// since a popup is drawn where the view wrote it. The brand on `<html>` still reaches the region.
+
+import type { Html } from "effect/ui/html";
+import type * as View from "effect/ui/View";
+
+import * as Style from "@kutur-kit/strict-css/Style";
+
+import { region } from "./region.css.ts";
+
+export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) =>
+  Style.on(h, "section", region).children(controls);
 ```
 
 ### Testing
 
-`/testing` is a browser audit for an app's Playwright or Vitest browser tests: control edges, keyboard focus, targets, reflow, clipped text, motion and forced-color states. `hairline` names the package's text fields for the audit's `hairline` option.
+`/testing` is a browser audit for an app's Playwright or Vitest browser tests. happy-dom computes no styles or layout, so the checks run in a browser. `audit` checks the page as it is, and `recordMotion` logs what moves for it. axe-core checks the rest: text contrast, names, roles and ARIA.
+
+| Rule         | Checks                                                                                                                                                                            |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `edge`       | A control's most contrasting border, resting outline, ring of its shadow, fill or shown mark, and an icon button's mark, reach 3:1 (WCAG 1.4.11); a `hairline` field shows a fill |
+| `focus`      | Keyboard focus shows, uncovered, as an outline or box-shadow ring of 3:1, at `kit` a 2px outline (2.4.7, 1.4.11, 2.4.11)                                                          |
+| `target`     | 24px targets, or at `AA` smaller ones whose 24px circles meet no other target; at `kit` 44px under a coarse pointer (2.5.8, 2.5.5); links in a line of text are exempt            |
+| `reflow`     | No sideways scrolling, and no fixed box or its content past the viewport's edge (1.4.10)                                                                                          |
+| `clipped`    | No cut-off text, with or without 1.4.12's spacing                                                                                                                                 |
+| `motion`     | No CSS transition or animation longer than a frame moves anything under reduced motion (2.3.3)                                                                                    |
+| `state`      | States stay visible under forced colors (1.4.1)                                                                                                                                   |
+| `unmeasured` | An edge, mark or focus ring over an image or gradient backdrop, which `audit` cannot measure: check its 3:1 by eye                                                                |
+
+`inlineOverrides` returns the class declarations that can never apply because the element's `style` attribute declares the same property: effect/ui/kit places and sizes some parts inline, and an inline declaration beats every class. Call it with every state of the page drawn. `sometimes` names the properties an element's attribute declares in some states only, as a look names them: `{ "[role=listbox]": ["max-block-size"] }`.
+
+`variations` holds one browser context per axis: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer raises the `target` rule to 44px. With `@vitest/browser-playwright`, make each variation a browser instance. `audit` reads focus as Chromium reports it: run it there.
+
+<!-- demo: packages/effect-ui/test/guide/vitest.browser.config.ts -->
+
+```ts
+// Vitest's browser mode with `@vitest/browser-playwright`: each variation is a browser instance,
+// so every test runs once in each.
+
+import { variations } from "@kutur-kit/effect-ui/testing";
+import { effectUi } from "@kutur-kit/effect-ui/vite";
+import { playwright } from "@vitest/browser-playwright";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [effectUi()],
+  test: {
+    include: ["test/browser/**/*.test.ts"],
+    browser: {
+      enabled: true,
+      headless: true,
+      instances: variations.map(({ name, viewport, ...contextOptions }) => ({
+        browser: "chromium",
+        name,
+        viewport,
+        provider: playwright({ contextOptions }),
+      })),
+    },
+  },
+});
+```
+
+A test mounts a page, acts on it and asks for the findings, which are data: an empty list where there are none. `hairline` names the package's text fields for the audit's `hairline` option, since a field of this package rests at a faint edge on a fill of its own.
+
+<!-- demo: packages/effect-ui/test/browser/welcome.test.ts -->
+
+```ts
+// A page's own check in Chromium, as the documentation shows it: the page answers, and its look
+// passes the audit in each variation the config runs.
+
+import { it } from "@effect/vitest";
+import { audit, hairline, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui/testing";
+import { Effect } from "effect";
+import { BrowserHost } from "effect/ui/html";
+import { expect } from "vitest";
+import { page } from "vitest/browser";
+
+import "@kutur-kit/effect-ui/reset.css";
+
+import { Welcome } from "../guide/welcome.ts";
+
+// Before the app renders: it logs what moves, for the audit's `motion` rule.
+recordMotion();
+
+const container = Effect.acquireRelease(
+  Effect.sync(() => document.body.appendChild(document.createElement("div"))),
+  (element) => Effect.sync(() => element.remove()),
+);
+
+it.live("the welcome page saves a name, and passes the audit", () =>
+  Effect.gen(function* () {
+    yield* BrowserHost.mountEffect(Welcome, {}, yield* container);
+
+    yield* Effect.promise(() => page.getByRole("textbox", { name: "Name" }).fill("Ada"));
+    yield* Effect.promise(() => page.getByRole("button", { name: "Save" }).click());
+    yield* Effect.promise(() =>
+      expect.element(page.getByRole("status")).toHaveTextContent("Saved as Ada."),
+    );
+
+    // `hairline` names the package's fields, which rest at a faint edge on a fill of their own.
+    expect(yield* Effect.promise(() => audit({ hairline }))).toEqual([]);
+    // No class sets a property that effect/ui/kit declares inline on the same element.
+    expect(inlineOverrides()).toEqual([]);
+  }),
+);
+```
+
+In Playwright, add `recordMotion` as an init script, which runs again on every navigation, and evaluate `audit` in the page. In Playwright Test, each variation is a project: `projects: variations.map(({ name, ...use }) => ({ name, use }))`.
+
+<!-- demo: packages/effect-ui/test/guide/playwright.ts -->
+
+```ts
+// The checks from Playwright, which runs them in the page with `page.evaluate`.
+
+import type { Page } from "playwright";
+
+import { audit, recordMotion, type Finding } from "@kutur-kit/effect-ui/testing";
+
+/** Call it before the page's first navigation: an init script runs again on every one. */
+export const watchMotion = (page: Page) => page.addInitScript(recordMotion);
+
+/** What `audit` finds on the page as it is, outside a frame the app does not draw. */
+export const findings = (page: Page): Promise<ReadonlyArray<Finding>> =>
+  page.evaluate(audit, { exclude: "#payment-frame" });
+```
+
+`audit` waits for animations and effect/ui/kit's transitions to end. Its options are `root` (what to check, `body` unless given), `exclude` (subtrees to skip), `level` (`"kit"`, the default, or `"AA"` for WCAG 2.2 AA alone) and `hairline`. A finding holds its `rule`, the element it is `at` and a `message` that says what to change.
+
+### Lint
+
+The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in an app that draws this package: a part applied to a bare element where the package has a drawn function (`dialog.popup(h.div)`), a `trigger` or a `close` on a bare element in place of a `Button`, a hover condition that holds on a device with no pointer to hover with, and an import of effect/ui's internals. Extend it beside `/strict-css`.
 
 ## Limitations
 
 - **An app with no plugin draws the package and makes no override for it.** It imports the compiled modules and links `@kutur-kit/effect-ui/strict.css`. The tokens and the contracts exist while styles are built, so an app's own style module that reads one needs the plugin.
-- **A mark after a caller's children is the caller's to chain.** A menu's checkbox, radio and submenu items, a Collapsible's trigger and an Accordion item's trigger do not draw their own mark: the caller chains `MenuCheckboxItemIndicator`, `MenuRadioItemIndicator`, `MenuSubmenuChevron`, `CollapsibleIcon` or `AccordionItemIcon` last. A sealed element takes no hook that could add it after the caller's children.
-- **What effect/ui/kit writes on a part is declared by hand.** `/facts` lists the states, the inline properties and the custom properties of the parts the components draw. Nothing fails when a release of effect writes another.
-- **An inline style effect/ui/kit writes in some states only is not in a part's facts.** A Select's popup over its trigger, a Collapsible's panel while a change is instant, a Tooltip's positioner, a ScrollArea's thumb and a VirtualList's rows get such styles. The part's contract refuses those keys to a caller, and the inline style wins over the recipe's value where both are set.
+- **`described: true` is checked when the field is drawn.** See [A field and a form](#a-field-and-a-form).
+- **What effect/ui/kit writes on a part is declared by hand.** `/facts` lists the states, the inline properties and the custom properties of the parts the components draw. The package's tests hold each state and each custom property to the JavaScript of the effect that is installed, and its browser tests fail where a look sets a property a part writes inline. A property a release starts to write inline that no look sets is not found.
+- **An inline style effect/ui/kit writes in some states only is not in a part's facts.** A Select's popup over its trigger, a Collapsible's panel while a change is instant, a Tooltip's positioner, a ScrollArea's thumb and a VirtualList's rows get such styles. The part's contract refuses those keys to a caller, and the inline style wins over the recipe's value where both are set. `inlineOverrides` reports them unless its `sometimes` names them.
 - **A part that writes an inline style is given where the element is drawn.** A context menu's trigger is one: `Style.on(h, "div", look, { part: menu.trigger })`. Applied to a drawn element it is refused as `Resealed`.
-- **What is chained on a `ScrollAreaScrollbar` is its thumb's.** effect/ui/kit's scrollbar part takes the scrollbar and the thumb at once, so the thumb is drawn first and placed in its scrollbar. A key goes on the scrollbar.
+- **An override is for every width.** strict-css has no condition for a viewport below a width, so an override that holds on a narrow screen alone states the wide screen's value under `Cond.minWidth`.
+- **Only lint keeps a view to a drawn function where one exists.** `dialog.popup(h.div)` draws a bare `<div>`, with none of the component's look. The rule reads the direct form: a part kept in a variable or taken from a parts object given to a helper is not seen.
+- **Toasts lie stacked behind the front one** until the pointer or the keyboard is on the stack, or a finger taps it. `audit`'s focus rule reports the ones behind as covered: audit a page with its toasts spread.
 - **WebKit before Safari 18.2 shows its own scrollbars in a ScrollArea**, beside the drawn ones: effect/ui/kit hides them with `scrollbar-width: none`, which those versions do not read.
-- **The components' browser tests are not in the package.** Each component has a server-render test of its markup and its looks. Pointer, keyboard, focus and motion in a browser have no test here, and neither has the audit of `/testing`.

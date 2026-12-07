@@ -1,17 +1,20 @@
-// The package as it publishes: packed with pnpm, which runs its build and applies
-// `publishConfig`, and installed with @kutur-kit/strict-css, packed the same way, into an app
+// The package as it publishes: packed with pnpm, which applies `publishConfig`, from the build
+// the task graph made, and installed with @kutur-kit/strict-css, packed the same way, into an app
 // outside the workspace. The app uses the Vite preset and draws a Button and a Dialog. What the
 // workspace's own tests cannot see is here: an export that points at a file the tarball lacks, a
 // declaration that does not resolve, a peer that is not declared, a compiled module that draws a
 // class its stylesheet has no rule for.
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { Schema } from "effect";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Predicate, Schema } from "effect";
+import { chromium, request, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import { elements, type Rendered } from "../html.ts";
 
@@ -73,17 +76,142 @@ const pinned = (from: typeof Versions.Type, names: ReadonlyArray<string>) =>
 
 // The tarball of a workspace package, as `pnpm publish` would upload it.
 const pack = (directory: string, into: string): string => {
-  // The build's own output comes before the JSON, which pnpm prints last and indents, and
-  // closes with a brace at the start of a line.
-  const packed = execFileSync("pnpm", ["pack", "--pack-destination", into, "--json"], {
-    cwd: directory,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
+  // Packed without its scripts: `prepack` builds, and a build deletes `dist` first. The task
+  // `test:packed` depends on `build`, here and in @kutur-kit/strict-css, so both are built, and
+  // a second build here would take `dist` from under the tasks that run beside this one and
+  // read it. A publish runs `prepack`, with nothing beside it.
+  //
+  // pnpm prints the JSON last and indents it, and closes with a brace at the start of a line.
+  const packed = execFileSync(
+    "pnpm",
+    ["pack", "--pack-destination", into, "--json", "--config.ignore-scripts=true"],
+    { cwd: directory, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+  );
 
   return Schema.decodeSync(Packed)(
     packed.slice(packed.search(/^\{$/m), packed.lastIndexOf("\n}") + 2),
   ).filename;
+};
+
+// What a finding of the audit holds that the test reads.
+interface Found {
+  readonly rule: string;
+}
+
+// The functions of `/testing` that Playwright sends to a page, as the tests call them.
+const Testing = Schema.Struct({
+  audit: Schema.declare(
+    (u): u is (options: { readonly root: string }) => Promise<ReadonlyArray<Found>> =>
+      Predicate.isFunction(u),
+  ),
+  recordMotion: Schema.declare((u): u is () => void => Predicate.isFunction(u)),
+  inlineOverrides: Schema.declare((u): u is () => ReadonlyArray<Found> => Predicate.isFunction(u)),
+});
+
+const Listening = Schema.Struct({ port: Schema.Int });
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const server = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = Schema.decodeUnknownSync(Listening)(server.address());
+
+      server.close(() => resolve(port));
+    });
+  });
+
+// Vite in the app, as `vite dev` or `vite preview`, on a free port, until the test ends. It
+// resolves once the server answers, or rejects with what the server printed.
+const serving = async (
+  command: "dev" | "preview",
+  cwd: string,
+  ...flags: ReadonlyArray<string>
+) => {
+  const port = await freePort();
+
+  const child = spawn(
+    "pnpm",
+    [
+      "exec",
+      "vite",
+      command,
+      ...flags,
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--strictPort",
+    ],
+    { cwd, env: { ...process.env, NO_COLOR: "1" } },
+  );
+
+  let output = "";
+
+  child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+
+  const exited = new Promise<void>((resolve) => child.on("close", () => resolve()));
+
+  onTestFinished(async () => {
+    child.kill();
+
+    // A server that does not stop when asked is killed, so a failed test reports its reason.
+    if (!(await Promise.race([exited.then(() => true), delay(5000, false)]))) {
+      child.kill("SIGKILL");
+      await exited;
+    }
+  });
+
+  const url = `http://127.0.0.1:${port}/`;
+  const api = await request.newContext();
+
+  onTestFinished(() => api.dispose());
+
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const answers = await api.head(url).then(
+      () => true,
+      () => false,
+    );
+
+    if (answers) return { url, output: () => output };
+
+    await delay(100);
+  }
+
+  throw new Error(`vite ${command} did not answer on ${url}:\n${output}`);
+};
+
+// A page of the app in Chromium, with what it logged as an error, once it drew the dialog.
+const opened = async (
+  url: string,
+  before: (page: Page) => Promise<void> = () => Promise.resolve(),
+) => {
+  const browser = await chromium.launch();
+
+  onTestFinished(() => browser.close());
+
+  const page = await (await browser.newContext({ reducedMotion: "reduce" })).newPage();
+  const errors: Array<string> = [];
+
+  // Effect UI logs a view that failed with `console.log`, and draws nothing of the component.
+  page.on("console", (message) => {
+    if (message.type() === "error" || /^\[[\d:.]+\] (?:WARN|ERROR|FATAL) /.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  await before(page);
+  await page.goto(url);
+
+  // An app that draws nothing is reported with what it logged, not as a timeout.
+  const drew = await page
+    .getByRole("heading", { name: "Rename the project" })
+    .waitFor({ timeout: 30_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+
+  return { page, errors: drew ? errors : [...errors, "The app drew no dialog."] };
 };
 
 // The classes of the elements drawn that no rule of the stylesheet names.
@@ -127,6 +255,23 @@ beforeAll(async () => {
   // The examples the documentation shows, as the app's own views.
   await cp(path.join(packageRoot, "test/usage/button.ts"), path.join(app, "usage/button.ts"));
   await cp(path.join(packageRoot, "test/usage/dialog.ts"), path.join(app, "usage/dialog.ts"));
+
+  // Every module the package exports, so the app's typecheck compiles each one's declarations
+  // and what they import: a declaration that does not resolve fails there.
+  const { publishConfig } = Schema.decodeSync(Manifest)(
+    await readFile(path.join(packageRoot, "package.json"), "utf8"),
+  );
+
+  await writeFile(
+    path.join(app, "usage/every-module.ts"),
+    Object.entries(publishConfig?.exports ?? {})
+      .flatMap(([name, entry]) =>
+        Schema.is(Built)(entry)
+          ? [`import type {} from "@kutur-kit/effect-ui${name.slice(1)}";`]
+          : [],
+      )
+      .join("\n"),
+  );
   await writeFile(
     path.join(app, "tsconfig.json"),
     JSON.stringify({
@@ -262,6 +407,65 @@ describe("the packed package, installed outside the workspace", () => {
       (await readFile(path.join(app, "node_modules/@kutur-kit/effect-ui/dist/strict.css"), "utf8"))
         .length / 2,
     );
+  });
+
+  it("type-checks the app under NodeNext resolution", async () => {
+    await writeFile(
+      path.join(app, "tsconfig.node.json"),
+      JSON.stringify({
+        extends: "./tsconfig.json",
+        compilerOptions: { module: "NodeNext", moduleResolution: "NodeNext" },
+      }),
+    );
+
+    const checked = await run(
+      "pnpm",
+      ["exec", "tsrs", "--noEmit", "-p", "tsconfig.node.json"],
+      app,
+    );
+
+    expect(checked).toEqual({ code: 0, output: "", errors: "" });
+  });
+
+  // Vite serves an installed package as it is, and what it imports from node_modules as it is
+  // too: effect/ui/kit's modules, with a second copy of effect/ui beside the one the app's own
+  // imports get, whose parts reject the app's builders. The preset pre-bundles them, and the
+  // page draws.
+  it("serves the app in vite dev, compiled and styled, with one copy of effect/ui", async () => {
+    const server = await serving("dev", site, "--force");
+    const { page, errors } = await opened(server.url);
+    const save = page.getByRole("button", { name: "Save changes" });
+
+    expect(errors, server.output()).toEqual([]);
+    // A drawn button's edge is a shadow, so it has no border; a bare one has the browser's 2px.
+    expect(await save.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe("0px");
+    expect(await save.evaluate((element) => getComputedStyle(element).display)).toBe("inline-flex");
+  });
+
+  // `/testing` as it is published, sent to the built app's page as Playwright sends it.
+  it("audits the built app's open dialog from the packed testing module", async () => {
+    const testing = Schema.decodeUnknownSync(Testing)(
+      await import(
+        pathToFileURL(path.join(app, "node_modules/@kutur-kit/effect-ui/dist/testing.js")).href
+      ),
+    );
+
+    const server = await serving("preview", site);
+
+    const { page, errors } = await opened(server.url, async (fresh) => {
+      await fresh.addInitScript(testing.recordMotion);
+    });
+
+    expect(errors, server.output()).toEqual([]);
+    // The look loaded: the popup is the drawn panel, padded, not bare markup.
+    expect(
+      await page
+        .locator('[data-dialog-portal] [id$="-popup"]')
+        .evaluate((popup) => getComputedStyle(popup).paddingTop),
+    ).not.toBe("0px");
+    // The dialog is modal: the audit is of what is in it, which covers the page behind.
+    expect(await page.evaluate(testing.audit, { root: "[data-dialog-portal]" })).toEqual([]);
+    expect(await page.evaluate(testing.inlineOverrides)).toEqual([]);
   });
 
   it("draws a Button with no plugin, from the compiled modules and the package's stylesheet", async () => {

@@ -1,0 +1,62 @@
+---
+title: Getting started
+description: Install @kutur-kit/effect-ui, add the Vite preset and draw a first page.
+---
+
+`@kutur-kit/effect-ui` draws the components of [effect/ui/kit](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui/kit) with [`@kutur-kit/strict-css`](/docs/packages/strict-css). effect/ui/kit holds each component's behaviour and hands its view the parts of the component. This package has a function for each part: it makes the element, applies the part and draws it with one recipe.
+
+## Install
+
+Install the package with `@kutur-kit/strict-css` and `effect`. The Vite preset, the reset stylesheet and the browser audit are modules of the same package. Effect UI ships in `effect` from 4.2.0, as `effect/ui`, `effect/ui/html` and `effect/ui/kit`, so there is no other package to install for it.
+
+<!-- install -->
+
+## Add the Vite preset
+
+Use `effectUi()` in place of `strictCss()`, in `vite.config.ts` and in `vitest.config.ts`. It compiles your style modules and the package's as one:
+
+<!-- demo: packages/effect-ui/test/guide/vite.config.ts -->
+
+## Put the page's look on the document
+
+`page.root` holds the page's colors, its typeface and `color-scheme`, and `page.body` the size of its text. Both go in the root component's `head`. The same module imports the reset stylesheet, which holds the two rules a look cannot express: an element with `hidden` and a closed popover stay hidden whatever `display` a class sets.
+
+<!-- demo: packages/effect-ui/test/guide/page.ts -->
+
+## Draw a first page
+
+A style is made in a style module, a file named `*.css.ts`. It reads the package's tokens there:
+
+<!-- demo: packages/effect-ui/test/guide/welcome.css.ts -->
+
+The root component writes the two classes from its `head`, so the server renders them. Its view calls the drawn functions as it calls any other view function:
+
+<!-- demo: packages/effect-ui/test/guide/welcome.ts -->
+
+- `Button` is effect/ui/kit's `Button` with a look. It takes `variant`, `tone` and `size` beside `props` and `onPress`, and returns the `<button>`, so you chain the children.
+- `Field` is effect/ui/kit's own component, exported unchanged. `FieldRoot`, `FieldLabel` and `FieldInput` draw the parts it hands its view.
+- The app's own elements are drawn with `Style.on(h, tag, look)`, which makes the element.
+
+## Mount the page
+
+The client entry mounts the root component on an element of `index.html`: `Layer.launch(BrowserHost.mount(Welcome, {}, root)).pipe(Effect.runFork)`, with `BrowserHost` from `effect/ui/html` and `root` the element. In the browser, Effect UI writes the `head` to the document as it mounts.
+
+## Next
+
+<Cards>
+  <Card title="The design system" href="/docs/effect-ui/design-system">
+    Tokens, variant, tone and size, and the geometry every control shares.
+  </Card>
+  <Card title="Theming" href="/docs/effect-ui/theming">
+    The scheme, the accent, the radius and the density, for the page or for one region.
+  </Card>
+  <Card title="Styling your own" href="/docs/effect-ui/styling">
+    The `style` option, a tone or a variant of your own, and elements you draw yourself.
+  </Card>
+  <Card title="Accessibility and testing" href="/docs/effect-ui/accessibility">
+    What the components hold to, and the audit that checks your pages for it.
+  </Card>
+  <Card title="Components" href="/docs/effect-ui/components">
+    The 43 components by family, each with an example.
+  </Card>
+</Cards>

@@ -240,6 +240,9 @@ catalogs:
     '@alchemy.run/test':
       specifier: 2.0.0-beta.87
       version: 2.0.0-beta.87
+    '@axe-core/playwright':
+      specifier: 4.14.0
+      version: 4.14.0
     '@effect/platform-node':
       specifier: 4.2.0
       version: 4.2.0
@@ -517,6 +520,9 @@ importers:
         specifier: catalog:runtime
         version: 4.2.0
     devDependencies:
+      '@axe-core/playwright':
+        specifier: catalog:testing
+        version: 4.14.0(playwright-core@1.65.1)
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.70.0
@@ -763,9 +769,15 @@ importers:
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.6
+      '@vitest/browser-playwright':
+        specifier: catalog:testing
+        version: 5.1.0(playwright@1.65.1)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)
       effect:
         specifier: catalog:runtime
         version: 4.2.0
+      playwright:
+        specifier: catalog:testing
+        version: 1.65.1
       publint:
         specifier: catalog:tooling
         version: 0.3.25
@@ -794,6 +806,9 @@ importers:
       '@effect/tsgo':
         specifier: catalog:tooling
         version: 0.70.0
+      '@kutur-kit/effect-ui':
+        specifier: workspace:*
+        version: link:../effect-ui
       '@kutur-kit/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -1044,6 +1059,12 @@ packages:
         optional: true
       vitest:
         optional: true
+
+  '@axe-core/playwright@4.14.0':
+    resolution: {integrity: sha512-SGUhG5PIHd2eMdpgBF2PyQLOhX+qyDR2PT4cmoS4Qk2ak+jX/rrSvst9l0PGv5WTHolKpUMvVmoHpr4cZgf1RQ==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      playwright-core: '>= 1.0.0'
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -3792,6 +3813,10 @@ packages:
 
   async@3.2.6:
     resolution: {integrity: sha512-htCUDlxyyCLMgaM3xXg0C0LW2xqfuQ6p05pCEIsXuyQ+a1koYKTuBMzRNwmybfLgvJDMd0r1LTn4+E0Ti6C2AA==}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   b4a@1.9.0:
     resolution: {integrity: sha512-dpfcF9fDNR6++cthXR67iyhgqWy9CBouAvIWhIntzBG6cvK/cnIPiZQjBwi/ZqjjBEDGfoNDtmB0kTjroOJ3pQ==}
@@ -6544,6 +6569,11 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
+  '@axe-core/playwright@4.14.0(playwright-core@1.65.1)':
+    dependencies:
+      axe-core: 4.14.1
+      playwright-core: 1.65.1
+
   '@babel/code-frame@7.29.7':
     dependencies:
       '@babel/helper-validator-identifier': 7.29.7
@@ -9045,6 +9075,8 @@ snapshots:
   async-lock@1.4.1: {}
 
   async@3.2.6: {}
+
+  axe-core@4.14.1: {}
 
   b4a@1.9.0: {}
 

@@ -9,7 +9,6 @@ import {
   Accordion,
   AccordionItem,
   AccordionItemHeader,
-  AccordionItemIcon,
   AccordionItemPanel,
   AccordionItemRoot,
   AccordionItemTrigger,
@@ -47,10 +46,7 @@ const faq = (
               view: (item) =>
                 AccordionItemRoot(h, item).children(
                   AccordionItemHeader(h, item, { level: options.level }).children(
-                    AccordionItemTrigger(h, item).children(
-                      question.title,
-                      AccordionItemIcon(h, item),
-                    ),
+                    AccordionItemTrigger(h, item).children(question.title),
                   ),
                   AccordionItemPanel(h, item)?.children(h.p.children(question.answer)),
                 ),

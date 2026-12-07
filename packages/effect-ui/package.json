@@ -508,6 +508,7 @@
     "lint:package": "publint --pack pnpm --strict",
     "prepack": "pnpm run build",
     "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
     "test:packed": "vitest run --config vitest.packed.config.ts",
     "typecheck": "effect-tsgo tsrs -p tsconfig.json --noEmit"
   },
@@ -518,7 +519,9 @@
     "@kutur-kit/strict-css": "workspace:*",
     "@kutur-kit/tsconfig": "workspace:*",
     "@types/node": "catalog:tooling",
+    "@vitest/browser-playwright": "catalog:testing",
     "effect": "catalog:runtime",
+    "playwright": "catalog:testing",
     "publint": "catalog:tooling",
     "tsrs": "catalog:tooling",
     "vite": "catalog:tooling",

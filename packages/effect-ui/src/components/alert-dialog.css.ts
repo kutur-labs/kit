@@ -5,10 +5,10 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { free, modal, modalWidths, motion, surface, text } from "../design/looks.css.ts";
-import * as Dialog from "./dialog.css.ts";
+import { backdrop as dialogBackdrop, popup as dialogPopup } from "./dialog.css.ts";
 
 /** The dimmed layer behind the popup. A scrim fades and does not shrink. */
-export const backdrop = Recipe.make(Recipe.part(Dialog.backdrop), {
+export const backdrop = Recipe.make(Recipe.part(dialogBackdrop), {
   base: Look.merge(surface.scrim, motion.slow),
   variants: {
     /** Leaving, or not yet in. */
@@ -20,7 +20,7 @@ export const backdrop = Recipe.make(Recipe.part(Dialog.backdrop), {
 export const viewport = Recipe.make(free, { base: modal.viewport });
 
 /** The panel, as a Dialog's: a raised surface over the scrim. */
-export const popup = Recipe.make(Recipe.part(Dialog.popup), {
+export const popup = Recipe.make(Recipe.part(dialogPopup), {
   base: Look.mergeAll(surface.modal, motion.slow, modal.popup),
   variants: {
     /** The panel's width: 24 (default), 32 or 44rem at most. A question and its answers. */

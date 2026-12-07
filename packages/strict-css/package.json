@@ -85,6 +85,7 @@
     "access": "public"
   },
   "scripts": {
+    "bench": "node bench/draw.ts",
     "build": "node --input-type=module -e 'import { rmSync } from \"node:fs\"; rmSync(\"dist\", { recursive: true, force: true });' && tsrs -p tsconfig.build.json",
     "lint:package": "publint --pack pnpm --strict",
     "prepack": "pnpm run build",

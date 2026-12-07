@@ -59,7 +59,7 @@ export const AvatarPage = Html.component({
     const avatar = (
       person: Person,
       key: string,
-      options: Readonly<{ label?: string; size?: Size; stacked?: boolean }> = {},
+      options: Readonly<{ label?: string; size?: Size }> = {},
     ) =>
       Avatar(h, {
         key,
@@ -68,7 +68,6 @@ export const AvatarPage = Html.component({
           AvatarContent(h, parts, {
             label: options.label,
             size: options.size,
-            stacked: options.stacked,
             fallback: person.initials,
           }),
       });
@@ -109,14 +108,14 @@ export const AvatarPage = Html.component({
           heading: "A stack",
           caption:
             "Each avatar overlaps the one before it by a quarter, and a mask cuts the gap, so the card shows through it in both schemes, with no ring of a color to match.",
-          code: "AvatarGroup(h, { stacked: true }).children(AvatarContent(h, avatar, { label, stacked: true, fallback }))",
+          code: "AvatarGroup(h, { stacked: true }).children(people.map((person) => AvatarContent(h, avatar, person)))",
         },
         row(h).children(
           AvatarGroup(h, { stacked: true })
             .attrs({ role: "group", "aria-label": "Editors" })
             .children(
               team.map((person) =>
-                avatar(person, `stack-${person.initials}`, { label: person.name, stacked: true }),
+                avatar(person, `stack-${person.initials}`, { label: person.name }),
               ),
             ),
           Button(h, { icon: "only" }).attr("aria-label", "Invite an editor").children(Plus(h)),

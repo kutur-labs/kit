@@ -4,15 +4,7 @@ import type { Html } from "effect/ui/html";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import {
-  Tabs,
-  TabsIndicator,
-  TabsList,
-  TabsPanel,
-  TabsRoot,
-  TabsTab,
-  type TabsVariant,
-} from "../src/components/tabs.ts";
+import { Tabs, TabsElements, type TabsVariant } from "../src/components/tabs.ts";
 import { done, drawn, type Message } from "./draw.ts";
 import { properties, valueOf, withAttribute, withText } from "./html.ts";
 
@@ -37,25 +29,24 @@ const tabs = (
         })),
       },
       onEmit: { Selected: done },
-      view: (parts) =>
-        TabsRoot(h, parts).children(
-          TabsList(h, parts, { variant })
+      view: (parts) => {
+        const ui = TabsElements(h, parts, { variant });
+
+        return ui.root().children(
+          ui
+            .list()
             .attr("aria-label", "Project")
             .children(
               sections.map((section) =>
-                TabsTab(
-                  h,
-                  parts,
-                  { value: section.value, disabled: "disabled" in section },
-                  { variant },
-                ).children(section.label),
+                ui
+                  .tab({ value: section.value, disabled: "disabled" in section })
+                  .children(section.label),
               ),
-              TabsIndicator(h, parts, { variant }),
+              ui.indicator(),
             ),
-          sections.map((section) =>
-            TabsPanel(h, parts, section.value)?.children(h.p.children(section.text)),
-          ),
-        ),
+          sections.map((section) => ui.panel(section.value)?.children(h.p.children(section.text))),
+        );
+      },
     }),
   );
 

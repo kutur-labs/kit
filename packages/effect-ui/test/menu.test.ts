@@ -9,7 +9,6 @@ import { holdsClear } from "../src/components/menu.css.ts";
 import {
   Menu,
   MenuCheckboxItem,
-  MenuCheckboxItemIndicator,
   MenuClear,
   MenuContent,
   MenuEmpty,
@@ -18,7 +17,8 @@ import {
   MenuList,
   MenuRadioGroup,
   MenuRadioItem,
-  MenuRadioItemIndicator,
+  MenuShortcut,
+  MenuSubmenuTrigger,
 } from "../src/components/menu.ts";
 import { did, done, drawn, type Message } from "./draw.ts";
 import { properties, valueOf, withAttribute, withText, within } from "./html.ts";
@@ -28,6 +28,15 @@ const actions = (open: boolean) =>
   drawn((h) => Actions(h, open, { opened: did, closed: did, picked: done }));
 
 const nothing = () => undefined;
+
+const events = {
+  RequestedOpen: done,
+  RequestedClose: done,
+  Picked: done,
+  Highlighted: nothing,
+  Settled: nothing,
+  RequestedQuery: nothing,
+};
 
 // A menu with a filter, which holds `query`: empty, it lists every item.
 const settings = (query: string) =>
@@ -44,14 +53,7 @@ const settings = (query: string) =>
           { value: "off", label: "Off", disabled: true },
         ],
       },
-      onEmit: {
-        RequestedOpen: done,
-        RequestedClose: done,
-        Picked: done,
-        Highlighted: nothing,
-        Settled: nothing,
-        RequestedQuery: nothing,
-      },
+      onEmit: events,
       view: (menu) =>
         h.div.children(
           menu.trigger({ element: Button(h).id("view") }).children("View"),
@@ -59,23 +61,11 @@ const settings = (query: string) =>
             MenuInput(h, menu).attr("aria-label", "Filter"),
             MenuClear(h, menu),
             MenuList(h, menu).children(
-              MenuCheckboxItem(h, menu, { value: "wrap" }).children(
-                "Word wrap",
-                MenuCheckboxItemIndicator(h, menu, "wrap"),
-              ),
-              MenuCheckboxItem(h, menu, { value: "minimap" }).children(
-                "Minimap",
-                MenuCheckboxItemIndicator(h, menu, "minimap"),
-              ),
+              MenuCheckboxItem(h, menu, { value: "wrap" }).children("Word wrap"),
+              MenuCheckboxItem(h, menu, { value: "minimap" }).children("Minimap"),
               MenuRadioGroup(h, menu).children(
-                MenuRadioItem(h, menu, { value: "light" }).children(
-                  "Light",
-                  MenuRadioItemIndicator(h, menu, "light"),
-                ),
-                MenuRadioItem(h, menu, { value: "dark" }).children(
-                  "Dark",
-                  MenuRadioItemIndicator(h, menu, "dark"),
-                ),
+                MenuRadioItem(h, menu, { value: "light" }).children("Light"),
+                MenuRadioItem(h, menu, { value: "dark" }).children("Dark"),
               ),
               MenuItem(h, menu, { value: "off", disabled: true }).children("Off"),
               MenuEmpty(h, menu)?.children("No setting matches."),
@@ -146,6 +136,48 @@ describe("Menu", () => {
       expect(marks("Light")).toHaveLength(1);
       expect(marks("Dark")).toHaveLength(0);
       expect(withText(all, "Light").ancestors[0]?.attributes.get("role")).toBe("group");
+    }),
+  );
+
+  it.effect("draws an item's mark after what its caller chains on it", () =>
+    Effect.gen(function* () {
+      const all = yield* drawn((h: Html.H<Message>) =>
+        Menu(h, {
+          props: {
+            open: true,
+            items: [
+              { value: "wrap", label: "Word wrap", checked: true },
+              { value: "more", label: "More" },
+            ],
+          },
+          onEmit: events,
+          view: (menu) =>
+            h.div.children(
+              menu.trigger({ element: Button(h) }).children("View"),
+              MenuContent(h, menu).children(
+                MenuCheckboxItem(h, menu, { value: "wrap" })
+                  .id("wrap")
+                  .children(h.b.children("Word wrap"), MenuShortcut(h).children("⌥Z")),
+                Menu(h, {
+                  props: { open: false, items: [], parentItem: "more" },
+                  onEmit: events,
+                  view: (more) =>
+                    MenuSubmenuTrigger(h, menu, more, { value: "more" })
+                      .id("more")
+                      .children(h.b.children("More")),
+                }),
+              ),
+            ),
+        }),
+      );
+
+      const inside = (id: string) =>
+        all
+          .filter((element) => element.ancestors[0] === withAttribute(all, "id", id))
+          .map(({ tag }) => tag);
+
+      expect(inside("wrap")).toEqual(["b", "kbd", "span"]);
+      expect(inside("more")).toEqual(["b", "span"]);
     }),
   );
 

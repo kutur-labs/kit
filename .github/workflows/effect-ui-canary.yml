@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-26.04
     # The browser suites of CI's `browser` job, with typecheck, the server
     # renders and oxc's tests around them.
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,10 +33,13 @@ jobs:
       # released at its version.
       - run: node scripts/pin-effect-ui-canary.ts
       - run: pnpm install --no-frozen-lockfile
-      - uses: ./.github/actions/chromium
+      - uses: ./.github/actions/browsers
       # The packages and the gallery. @kutur-kit/effect-ui reads effect/ui/kit's
       # parts and their state by type, and @kutur-kit/strict-css four fields of
       # its element builder, so their typechecks name what a release renamed.
       # The test tasks are the server renders and the builds of the fixtures.
       - run: pnpm exec turbo run typecheck test --filter @kutur-kit/strict-css --filter @kutur-kit/effect-ui --filter @kutur-kit/effect-ui-gallery
-      - run: pnpm exec turbo run test:browser --filter @kutur-kit/strict-css --filter @kutur-kit/effect-ui-gallery
+      - run: pnpm exec turbo run test:browser --filter @kutur-kit/strict-css --filter @kutur-kit/effect-ui --filter @kutur-kit/effect-ui-gallery
+      # Holds the /effect-ui preset's table of drawn parts to the package, and its fixtures to
+      # the rules.
+      - run: pnpm exec turbo run test --filter @kutur-kit/oxc

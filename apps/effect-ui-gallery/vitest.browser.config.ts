@@ -32,19 +32,40 @@ const imported = [
   ),
 ].sort();
 
-// Chromium runs the tests itself, for a real DOM: Effect UI's `ssr` renders and hydrates the
-// app's source, which effectUi() compiles as it does for the build.
 export default defineConfig({
-  plugins: [effectUi()],
-  optimizeDeps: { include: imported },
   test: {
-    include: ["test/ssr/**/*.test.ts"],
-    browser: {
-      enabled: true,
-      headless: true,
-      screenshotFailures: false,
-      provider: playwright(),
-      instances: [{ browser: "chromium" }],
-    },
+    projects: [
+      {
+        // Node drives Chromium through Playwright against the production build, which
+        // global-setup.ts serves, and against the dev server dev.test.ts starts. Nothing in this
+        // project compiles a style module, so its files import no module of src/ that draws.
+        test: {
+          name: "built",
+          include: ["test/browser/**/*.test.ts"],
+          globalSetup: ["test/browser/global-setup.ts"],
+          // `pnpm release` runs this beside the packages' browser suites, eleven browsers at
+          // once on one machine, where a page has taken more than 30 seconds to answer its
+          // keys. The bound only caps a wait: a passing test ends as soon as it has passed.
+          testTimeout: 90_000,
+        },
+      },
+      {
+        // Chromium runs the tests itself, for a real DOM: Effect UI's `ssr` renders and hydrates
+        // the app's source, which effectUi() compiles as it does for the build.
+        plugins: [effectUi()],
+        optimizeDeps: { include: imported },
+        test: {
+          name: "ssr",
+          include: ["test/ssr/**/*.test.ts"],
+          browser: {
+            enabled: true,
+            headless: true,
+            screenshotFailures: false,
+            provider: playwright(),
+            instances: [{ browser: "chromium" }],
+          },
+        },
+      },
+    ],
   },
 });

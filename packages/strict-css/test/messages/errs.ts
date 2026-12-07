@@ -6,6 +6,7 @@ import type * as Html from "effect/ui/html/Html";
 import type * as UiMenu from "effect/ui/kit/Menu";
 
 import { flow, pipe } from "effect";
+import * as UiButton from "effect/ui/kit/Button";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
@@ -1148,9 +1149,23 @@ Style.on(h, "div", card, { part: (element) => (flag ? element : h.div) });
 // expect: a part returns the element it is given, or undefined where it draws none
 Style.on(h, "div", card, { part: (element: typeof h.div) => element.attr("id", "a") });
 
-// An element that holds the lent one requires what that one does, and is not it.
+// An element that holds the lent one is not it: of another tag,
 // expect: a part returns the element it is given, or undefined where it draws none
 Style.on(h, "div", card, { part: (element) => h.section.children(element) });
+
+// of the lent one's own tag,
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: (element) => h.div.children(element) });
+
+// with an attribute of its own,
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "div", card, { part: (element) => h.div.attr("id", "outer").children(element) });
+
+// or given to a component of effect/ui/kit, which returns the holder's requirements.
+// expect: a part returns the element it is given, or undefined where it draws none
+Style.on(h, "button", card, {
+  part: (element) => UiButton.Button(h, { element: h.button.children(element) }),
+});
 
 // expect: a part returns the element it is given, or undefined where it draws none
 Style.on(h, "div", card, { part: (element) => drawn.children(element) });
@@ -1164,11 +1179,31 @@ Style.on(h, "div", card, { wrap: () => h.section });
 // expect: wrap returns an element that holds the one it is given: h.section.children(drawn)
 Style.on(h, "div", card, { wrap: () => drawn });
 
-// expect: wrap places the drawn element in another: this returns the element itself
-Style.on(h, "div", card, { wrap: (placing) => placing });
+// --- What wrap is given, and an element drawn with lend: sealed as any drawn one ----------------
 
-// expect: wrap places the drawn element in another: this returns the element itself
-Style.on(h, "div", card, { wrap: (placing) => placing.attr("id", "a").children("text") });
+// expect: this element's class and style are its recipe's
+Style.on(h, "div", stated, {
+  wrap: (placing) => h.section.children(placing.attr("style", "box-shadow:none")),
+});
+
+// expect: this attribute is a state of the element's part: the part writes it and the recipe's looks read it
+Style.on(h, "div", stated, {
+  wrap: (placing) => h.section.children(placing.attr("data-selected", "")),
+});
+
+// expect: a sealed element takes no forward hook
+Style.on(h, "div", stated, {
+  wrap: (placing) => h.section.children(placing.forward((node) => node)),
+});
+
+// expect: this element's class and style are its recipe's
+Style.on(h, "div", stated, { lend: true }).attr("style", "box-shadow:none");
+
+// expect: this attribute is a state of the element's part: the part writes it and the recipe's looks read it
+Style.on(h, "div", stated, { lend: true }).attr("data-selected", "");
+
+// expect: this element's class and style are its recipe's
+Style.on(h, "div", stated, { lend: true }).class("mine");
 
 // --- A sealed element's attributes, named by what the types read -------------------------------
 

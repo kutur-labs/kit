@@ -55,6 +55,12 @@ const uiKitModules = (root: string) => {
         .sort();
 };
 
+// The modules a view module of this package imports beside effect/ui/kit's: the runtime of
+// @kutur-kit/strict-css, which seals every element, and effect's DateTime, which the calendars
+// read. Vite serves an installed copy of this package as it is, so it finds them only as a
+// page loads, and pre-bundles a second time: the page then holds two builds of effect/ui.
+const runtime = ["@kutur-kit/strict-css/Style", "effect/DateTime"];
+
 /**
  * `@kutur-kit/strict-css` for an Effect UI app that draws this package, in dev, build and
  * Vitest: use it in place of `strictCss()`, in vite.config.ts and vitest.config.ts. It takes the
@@ -83,8 +89,9 @@ export const effectUi = (options: Options = {}): Array<Plugin> => [
 
       return installedFrom(root, packages).length === 0
         ? {}
-        : { optimizeDeps: { include: uiKitModules(root) } };
+        : { optimizeDeps: { include: [...runtime, ...uiKitModules(root)] } };
     },
   },
-  devStylesheets,
+  // Vitest's documents run no app entry: the links are for a dev server's alone.
+  { ...devStylesheets, apply: (_config, env) => env.command === "serve" && env.mode !== "test" },
 ];

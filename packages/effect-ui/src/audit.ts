@@ -1725,9 +1725,14 @@ export const inlineOverrides = ({
     }
   }
 
-  // A rule for a state the element is not in now still names it.
+  // A rule for a state the element is not in now still names it, and so does one for an
+  // element out of that state. A stylesheet that writes each condition in `:where()`, as
+  // @kutur-kit/strict-css does, is left with an empty one, which no selector takes.
   const resting = (selector: string) =>
-    selector.replaceAll(/:(?:hover|active|focus-visible|focus-within|focus)\b/g, "");
+    selector
+      .replaceAll(/:(?:hover|active|focus-visible|focus-within|focus)\b/g, "")
+      .replaceAll(/:not\(\)/g, "")
+      .replaceAll(/:(?:where|is)\(\)/g, "");
 
   const names = (element: Element, selector: string) => {
     if (selector.includes("::")) return false;

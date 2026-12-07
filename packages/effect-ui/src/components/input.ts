@@ -1,3 +1,4 @@
+import type { Through } from "../internal/through.ts";
 // Input: effect/ui/kit's Input, drawn: a field's box, with an icon or a button in either cap.
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type * as Html from "effect/ui/html/Html";
@@ -23,11 +24,8 @@ export type InputLook<Msg, R = never> = Recipe.Options<typeof frame> &
     /** An override of the `<input>` itself. `style` is for the box the page lays out around it. */
     readonly inputStyle?: Recipe.Override<typeof input> | undefined;
     /** Another part the `<input>` goes through first, as a field's `control`. */
-    readonly part?: ((element: Lent<Msg>) => Lent<Msg>) | undefined;
+    readonly part?: Through<Msg, "input"> | undefined;
   };
-
-/** The `<input>` a part is given, for an option that takes one more part. */
-type Lent<Msg> = Style.Lend<Html.H<Msg>["input"]>;
 
 type Kit<Msg, R> = Parameters<typeof UiInput.Input<Msg, R>>[1];
 

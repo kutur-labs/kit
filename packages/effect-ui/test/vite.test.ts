@@ -1,0 +1,323 @@
+// @vitest-environment node
+// effectUi() is @kutur-kit/strict-css's plugin with this package named as a library, and two
+// plugins of its own for dev: one pre-bundles effect/ui/kit's modules where the package is
+// installed, and one links a document's stylesheets before its scripts run.
+import type { ConfigEnv, Plugin } from "vite";
+
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+import * as Predicate from "effect/Predicate";
+import { createServer, resolveConfig } from "vite";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { effectUi } from "../src/vite.ts";
+
+const dev: ConfigEnv = { command: "serve", mode: "development" };
+
+const vitest: ConfigEnv = { command: "serve", mode: "test" };
+
+const production: ConfigEnv = { command: "build", mode: "production" };
+
+const applies = (plugin: Plugin | undefined, env: ConfigEnv) =>
+  Predicate.isFunction(plugin?.apply) ? plugin.apply({}, env) : undefined;
+
+// The plugins of the package's own. The stylesheet's plugin reads the package's manifest from
+// the app's root, where an app has it installed: these tests' roots are bare directories.
+const own = () => effectUi().filter(({ name }) => name.startsWith("@kutur-kit/effect-ui:"));
+
+// A document with a script from public/, which Vite refuses to transform and the browser loads as
+// it is, written with its type last and unquoted, then the client entry twice, a script from
+// another origin, a relative one and Vite's client.
+const page =
+  '<!doctype html><html><head><meta charset="utf-8"><script src="/analytics.js" type=module></script></head><body><script type="module" src="/entry.ts"></script><script type="module" src="/entry.ts"></script><script type="module" src="//cdn.example/lib.js"></script><script type="module" src="./relative.ts"></script><script type="module" src="/@vite/client"></script></body></html>';
+
+// A dev server over an app whose entry imports stylesheets directly, as a value, through a
+// re-exported module and a named re-export, and a module from another origin, which Vite's module
+// graph does not know.
+const devServer = async (base: string) => {
+  const root = await mkdtemp(join(tmpdir(), "effect-ui-dev-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+
+  const files = {
+    "entry.ts":
+      'import "./first.css";\nimport inline from "./value.css?inline";\nimport "https://cdn.example/lib.js";\nexport * from "./reexported.ts";\nexport { b } from "./named.ts";\nexport const local = 1;\nconsole.log(inline);\n',
+    // A module that accepts updates imports Vite's client, which the walk must not follow. It
+    // imports a stylesheet the entry has too.
+    "reexported.ts":
+      'import "./first.css";\nimport "./second.css";\nimport "./shared.ts";\nexport const a = 1;\nimport.meta.hot?.accept();\n',
+    "named.ts": 'import "./third.css";\nimport "./shared.ts";\nexport const b = 2;\n',
+    "shared.ts": "export const shared = 1;\n",
+    "relative.ts": 'import "./relative.css";\n',
+    "public/analytics.js": "console.log(1);\n",
+  };
+
+  await mkdir(join(root, "public"));
+
+  for (const [name, code] of Object.entries(files)) await writeFile(join(root, name), code);
+
+  for (const name of ["first", "value", "second", "third", "relative"]) {
+    await writeFile(join(root, `${name}.css`), `.${name} { color: red; }\n`);
+  }
+
+  const server = await createServer({
+    configFile: false,
+    logLevel: "silent",
+    root,
+    base,
+    plugins: own(),
+    // Pre-transforms would transform the client's imports whatever the walk does.
+    server: { middlewareMode: true, ws: false, preTransformRequests: false },
+  });
+
+  onTestFinished(() => server.close());
+  // As a browser that loaded a page before does.
+  await server.transformRequest("/@vite/client");
+
+  return server;
+};
+
+describe("effectUi", () => {
+  it("names this package as a library of the app's, with the app's own", () => {
+    const [stylesheet] = effectUi({ libraries: ["@acme/ui"] });
+
+    // The first plugin is @kutur-kit/strict-css's: it compiles the package's style modules with
+    // the app's.
+    expect(stylesheet?.name).toBe("strict-css");
+  });
+
+  // Vite serves the installed components as they are, and with them the effect/ui/kit modules
+  // they import, each with a second copy of effect/ui beside the app's pre-bundled one. The
+  // packed app of test/packed holds the failure that follows; this holds the list.
+  it("pre-bundles what the installed package imports, not what a linked or a missing one does", async () => {
+    const components = "@kutur-kit/effect-ui";
+
+    const included = async (place: (root: string) => Promise<void>) => {
+      const root = await mkdtemp(join(tmpdir(), "effect-ui-vite-"));
+      onTestFinished(() => rm(root, { recursive: true, force: true }));
+      // The entry, two components, a declaration and a module the package keeps to itself.
+      await mkdir(join(root, "node_modules/effect/dist/ui/kit/internal"), { recursive: true });
+
+      for (const file of ["index.js", "Dialog.js", "Dialog.d.ts", "Tabs.js", "internal/id.js"]) {
+        await writeFile(join(root, "node_modules/effect/dist/ui/kit", file), "");
+      }
+
+      await mkdir(join(root, "node_modules/@kutur-kit"), { recursive: true });
+      await place(root);
+
+      const config = await resolveConfig({ configFile: false, root, plugins: own() }, "serve");
+
+      return config.optimizeDeps.include ?? [];
+    };
+
+    expect({
+      installed: await included((root) => mkdir(join(root, "node_modules", components))),
+      missing: await included(() => Promise.resolve()),
+      linked: await included(async (root) => {
+        await mkdir(join(root, "linked"));
+        await symlink(join(root, "linked"), join(root, "node_modules", components));
+      }),
+    }).toEqual({
+      installed: [
+        "@kutur-kit/strict-css/Style",
+        "effect/DateTime",
+        "effect/ui/kit",
+        "effect/ui/kit/Dialog",
+        "effect/ui/kit/Tabs",
+      ],
+      missing: [],
+      linked: [],
+    });
+  });
+
+  // Vite's client adds a script's stylesheets only once the script runs. A document names its
+  // client entry without `base`, and Vite adds it to the document's URLs after the plugin runs.
+  for (const base of ["/", "/app/"]) {
+    it(`links the stylesheets a document's scripts import in dev, under base ${base}`, async () => {
+      const server = await devServer(base);
+      // The modules the walk asks Vite to transform.
+      const walked = vi.spyOn(server.environments.client, "transformRequest");
+
+      const html = await server.transformIndexHtml("/", page);
+
+      // Each stylesheet once, in the order the browser evaluates the modules that import them:
+      // not the one imported as a value, and not the one behind a relative script.
+      expect(
+        Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
+      ).toEqual([`${base}first.css`, `${base}second.css`, `${base}third.css`]);
+
+      // The head's elements: Vite's client, the document's own two, then the links, at the end of
+      // the head.
+      expect(
+        Array.from(
+          html.slice(0, html.indexOf("</head>")).matchAll(/<([a-z]+)[ >]/g),
+          ([, tag]) => tag,
+        ),
+      ).toEqual(["html", "head", "script", "meta", "script", "link", "link", "link"]);
+
+      // Each module once, though the document names the entry twice and two modules import the
+      // shared one. Not Vite's client, nor a script from another origin or a relative one.
+      expect(walked.mock.calls.map(([url]) => url)).toEqual([
+        "/analytics.js",
+        "/entry.ts",
+        "/reexported.ts",
+        "/shared.ts",
+        "/named.ts",
+      ]);
+    });
+  }
+
+  // On a cold start Vite holds the first pre-bundle until the modules requested so far have been
+  // transformed. A walk that transformed the entry before then waited for itself, and the server
+  // answered nothing from then on, a stop signal included. A tab left open reloads as the server
+  // restarts.
+  it("answers a document that arrives as a server with no dependency cache starts", async () => {
+    // Inside the package, so the entry's import of effect resolves as an app's does.
+    const root = await mkdtemp(join(import.meta.dirname, "../node_modules/.effect-ui-cold-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    await writeFile(join(root, "first.css"), ".first { color: red; }\n");
+    await writeFile(
+      join(root, "index.ts"),
+      'import "./first.css";\nimport { pipe } from "effect/Function";\nconsole.log(pipe);\n',
+    );
+
+    const server = await createServer({
+      configFile: false,
+      logLevel: "silent",
+      root,
+      cacheDir: join(root, "cache"),
+      plugins: own(),
+      server: { middlewareMode: true, ws: false },
+    });
+
+    // A server whose walk waits for itself never closes either.
+    onTestFinished(() => {
+      void server.close();
+    });
+
+    const answered = await Promise.race([
+      server.transformIndexHtml(
+        "/",
+        '<!doctype html><html><head></head><body><script type="module" src="/index.ts"></script></body></html>',
+      ),
+      delay(5000, "No document after five seconds."),
+    ]);
+
+    expect(answered).toContain('<link rel="stylesheet" href="/first.css"');
+  });
+
+  // The dependency optimizer finishing mid-walk fails a transform with this code.
+  it("walks again when a transform fails on an outdated pre-bundle", async () => {
+    const server = await devServer("/");
+
+    const client = server.environments.client;
+    const transform = client.transformRequest.bind(client);
+    const transforms = vi.spyOn(client, "transformRequest");
+
+    // Fails the entry's first transform, and no transform after it.
+    transforms.mockImplementation((url) =>
+      url === "/entry.ts" && transforms.mock.calls.filter(([asked]) => asked === url).length === 1
+        ? Promise.reject(
+            Object.assign(new Error("outdated"), { code: "ERR_OUTDATED_OPTIMIZED_DEP" }),
+          )
+        : transform(url),
+    );
+
+    const html = await server.transformIndexHtml("/", page);
+
+    expect(
+      Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g), ([, href]) => href),
+    ).toEqual(["/first.css", "/second.css", "/third.css"]);
+  });
+
+  it("walks once when the walk fails for another reason, and reports the failure", async () => {
+    const server = await devServer("/");
+
+    const graph = server.environments.client.moduleGraph;
+    const known = graph.getModuleByUrl.bind(graph);
+    const lookups = vi.spyOn(graph, "getModuleByUrl");
+
+    // Fails the walk's first lookup of the stylesheet, and no lookup after it.
+    lookups.mockImplementation((url) =>
+      url === "/first.css" && lookups.mock.calls.filter(([asked]) => asked === url).length === 1
+        ? Promise.reject(new Error("The module graph failed."))
+        : known(url),
+    );
+
+    await expect(server.transformIndexHtml("/", page)).rejects.toThrow("The module graph failed.");
+  });
+
+  it("links a document's stylesheets in dev alone", () => {
+    const links = effectUi().find((plugin) => plugin.name.endsWith(":dev-stylesheets"));
+
+    expect({
+      dev: applies(links, dev),
+      vitest: applies(links, vitest),
+      build: applies(links, production),
+    }).toEqual({ dev: true, vitest: false, build: false });
+  });
+
+  it("names each plugin of its own after the package", () => {
+    expect(own().map(({ name }) => name)).toEqual([
+      "@kutur-kit/effect-ui:shared-ui-kit",
+      "@kutur-kit/effect-ui:dev-stylesheets",
+    ]);
+  });
+});
+
+// The list above is written by hand: this holds it to what the view modules import.
+describe("what the preset pre-bundles for an installed package", () => {
+  it("names every module the components import beside effect/ui/kit's and types", async () => {
+    const { readdir, readFile } = await import("node:fs/promises");
+    const components = join(import.meta.dirname, "../src/components");
+
+    const sources = await Promise.all(
+      (await readdir(components))
+        .filter((file) => file.endsWith(".ts") && !file.endsWith(".css.ts"))
+        .map((file) => readFile(join(components, file), "utf8")),
+    );
+
+    // A value import of a package: `import type` is erased, and a path is the package's own.
+    const imported = new Set(
+      sources.flatMap((source) =>
+        Array.from(
+          source.matchAll(/^(?:import|export) (?!type\b)[^;]*? from "([^."][^"]*)";$/gm),
+          ([, name = ""]) => name,
+        ),
+      ),
+    );
+
+    const config = await resolveConfig(
+      {
+        configFile: false,
+        root: await installedRoot(),
+        plugins: own(),
+      },
+      "serve",
+    );
+
+    const included = new Set(config.optimizeDeps.include ?? []);
+
+    expect([...imported].filter((name) => !name.startsWith("effect/ui/kit/")).sort()).toEqual([
+      "@kutur-kit/strict-css/Style",
+      "effect/DateTime",
+    ]);
+    expect([...imported].filter((name) => !included.has(name))).toEqual([]);
+  });
+});
+
+// A root where this package is installed, with the effect/ui/kit modules the components import.
+const installedRoot = async () => {
+  const root = await mkdtemp(join(tmpdir(), "effect-ui-vite-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "node_modules/@kutur-kit/effect-ui"), { recursive: true });
+  await mkdir(join(root, "node_modules/effect/dist/ui"), { recursive: true });
+  await symlink(
+    join(import.meta.dirname, "../node_modules/effect/dist/ui/kit"),
+    join(root, "node_modules/effect/dist/ui/kit"),
+  );
+
+  return root;
+};

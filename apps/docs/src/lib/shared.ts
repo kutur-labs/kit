@@ -15,9 +15,8 @@ export const gitConfig = {
 const getDocsUrl = createGetUrl(docsRoute);
 
 /**
- * The repository file a page is edited in. Package pages, guides and the Effect UI
- * reference are generated: from package READMEs, from templates in `content/` and from
- * the gallery's catalog.
+ * The repository file a page is edited in. Package pages, guides and the Effect
+ * UI section are generated from package READMEs and from templates in `content/`.
  */
 export function getPageSourcePath(path: string) {
   if (path.startsWith("packages/")) {
@@ -26,9 +25,9 @@ export function getPageSourcePath(path: string) {
 
   // The reference of the components is generated from the gallery's catalog and the examples
   // beside the package's tests.
-  if (path.startsWith("effect-ui/")) return "apps/effect-ui-gallery/src/catalog.ts";
+  if (path.startsWith("effect-ui/components/")) return "apps/effect-ui-gallery/src/catalog.ts";
 
-  if (path.startsWith("guides/") || path === "index.mdx") {
+  if (path.startsWith("guides/") || path.startsWith("effect-ui/") || path === "index.mdx") {
     return `apps/docs/content/${path}`;
   }
 

@@ -134,9 +134,9 @@ describe("a style module in dev", () => {
     const after = await sent("edge.css.ts");
 
     expect(before).toContain("{outline-width:1px}");
-    expect(before).toMatch(/:root\{--x\w{6}:#0a0b0c\}/);
+    expect(before).toMatch(/:where\(:root\)\{--x\w{6}:#0a0b0c\}/);
     expect(after).toContain("{outline-width:2px}");
-    expect(after).toMatch(/:root\{--x\w{6}:#0a0b0c\}/);
+    expect(after).toMatch(/:where\(:root\)\{--x\w{6}:#0a0b0c\}/);
   });
 
   it("changes a look's class when the look is edited, so its importers update", async () => {
@@ -167,5 +167,70 @@ describe("a style module in dev", () => {
     );
 
     expect(await sent("page.css.ts")).toContain("{border-radius:8px}");
+  });
+});
+
+// The plugin runs style modules in a Vite server of its own, which loads the app's config file
+// again and so runs the app's plugins. One that names packages to pre-bundle, as
+// @kutur-kit/effect-ui's preset does for an installed package, has that server pre-bundle them
+// too.
+describe("the app's pre-bundled dependencies in dev", () => {
+  it("are left as the app's server wrote them once a style module is compiled", async () => {
+    const app = await copied("dev-deps", {
+      "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const edged = Look.make({ outlineWidth: "1px" });\n`,
+      "vite.config.ts": [
+        'import { strictCss } from "@kutur-kit/strict-css/vite";',
+        "",
+        "export default {",
+        "  plugins: [",
+        "    strictCss(),",
+        '    { name: "names-a-dependency", config: () => ({ optimizeDeps: { include: ["effect/Function"] } }) },',
+        "  ],",
+        "  optimizeDeps: { noDiscovery: true },",
+        "};",
+        "",
+      ].join("\n"),
+    });
+
+    const cacheDir = path.join(app, "node_modules/.vite");
+
+    const started = await createServer({
+      configFile: path.join(app, "vite.config.ts"),
+      root: app,
+      cacheDir,
+      logLevel: "silent",
+      server: { port: 0, host: "127.0.0.1", ws: false },
+    });
+
+    try {
+      await started.listen();
+      await started.environments.client.depsOptimizer?.scanProcessing;
+
+      const metadata = () => readFile(path.join(cacheDir, "deps/_metadata.json"), "utf8");
+
+      // The app's server writes its pre-bundle as it starts.
+      await expect
+        .poll(() => metadata().catch(() => ""), { timeout: 10_000 })
+        .toContain("effect/Function");
+
+      const before = await metadata();
+
+      // Compiling a style module starts the plugin's own server. The app's server answers no
+      // request while it writes its first pre-bundle, so the module is asked for until it does.
+      await expect
+        .poll(
+          () =>
+            started.environments.client.transformRequest("/edge.css.ts").then(
+              (sentModule) => sentModule?.code ?? "",
+              () => "",
+            ),
+          { timeout: 20_000 },
+        )
+        .toContain("edged");
+      await later(1000);
+      expect(await metadata()).toBe(before);
+    } finally {
+      await started.close();
+    }
   });
 });

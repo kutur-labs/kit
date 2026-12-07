@@ -5,15 +5,7 @@ import { Button } from "@kutur-kit/effect-ui/button";
 import { Icon } from "@kutur-kit/effect-ui/icons";
 import { Input } from "@kutur-kit/effect-ui/input";
 import { text } from "@kutur-kit/effect-ui/looks";
-import {
-  Tabs,
-  TabsIndicator,
-  TabsList,
-  TabsPanel,
-  TabsRoot,
-  TabsTab,
-  type TabsVariant,
-} from "@kutur-kit/effect-ui/tabs";
+import { Tabs, TabsElements, type TabsVariant } from "@kutur-kit/effect-ui/tabs";
 import * as Style from "@kutur-kit/strict-css/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -81,25 +73,29 @@ const tabsOf = (
       tabs: sections.map(({ value, disabled }) => ({ value, disabled })),
     },
     onEmit: { Selected: ({ value }) => TabsPageMessage.Selected({ list, value }) },
-    view: (tabs) =>
-      TabsRoot(h, tabs, { style: looks.root }).children(
-        TabsList(h, tabs, { variant: options.variant })
+    view: (tabs) => {
+      const ui = TabsElements(h, tabs, { variant: options.variant });
+
+      return ui.root({ style: looks.root }).children(
+        ui
+          .list()
           .attr("aria-label", "Project")
           .children(
-            sections.map((tab) =>
-              TabsTab(h, tabs, tab, { variant: options.variant }).children(tab.label),
-            ),
-            TabsIndicator(h, tabs, { variant: options.variant }),
+            sections.map((tab) => ui.tab(tab).children(tab.label)),
+            ui.indicator(),
           ),
         sections.map((section) =>
-          TabsPanel(h, tabs, section.value, { style: looks.card })?.children(
-            Style.on(h, "div", looks.panel).children(
-              Style.on(h, "h3", looks.title).children(section.title),
-              Style.on(h, "p", text.muted).children(section.text),
+          ui
+            .panel(section.value, { style: looks.card })
+            ?.children(
+              Style.on(h, "div", looks.panel).children(
+                Style.on(h, "h3", looks.title).children(section.title),
+                Style.on(h, "p", text.muted).children(section.text),
+              ),
             ),
-          ),
         ),
-      ),
+      );
+    },
   });
 
 /** Tabs' page. */
@@ -142,7 +138,7 @@ export const TabsPage = Html.component({
           heading: "Segmented",
           caption:
             "The active tab is raised out of the well, as a pressed ToggleGroup item is. The arrow keys move focus, and Enter or Space activates.",
-          code: "TabsList(h, tabs).children(tabs.map(TabsTab), TabsIndicator(h, tabs))",
+          code: "ui.list().children(tabs.map((tab) => ui.tab(tab)), ui.indicator())",
         },
         tabsOf(h, "demo", model.demo, { variant: "segment" }),
       ),
@@ -154,7 +150,7 @@ export const TabsPage = Html.component({
           heading: "Line",
           caption:
             "Quiet labels over a hairline, the active one in the text's color over a bar that slides.",
-          code: 'TabsList(h, tabs, { variant: "line" })',
+          code: 'TabsElements(h, tabs, { variant: "line" })',
         },
         tabsOf(h, "line", model.line, { variant: "line" }),
       ),
@@ -177,14 +173,16 @@ export const TabsPage = Html.component({
           heading: "Beside other controls",
           caption:
             "The well is as tall as a button and an input, and an icon in a tab's cap is concentric with the well's corner.",
-          code: 'TabsTab(h, tabs, tab, { icon: "only" }).attr("aria-label", "Grid").children(Grid(h))',
+          code: 'ui.tab(tab, { icon: "only" }).attr("aria-label", "Grid").children(Grid(h))',
         },
         Tabs(h, {
           key: "icons",
           props: { value: model.icons, tabs: views.map(({ value }) => ({ value })) },
           onEmit: { Selected: ({ value }) => TabsPageMessage.Selected({ list: "icons", value }) },
-          view: (tabs) =>
-            TabsRoot(h, tabs, { style: looks.root }).children(
+          view: (tabs) => {
+            const ui = TabsElements(h, tabs);
+
+            return ui.root({ style: looks.root }).children(
               Style.on(h, "div", looks.bar).children(
                 Style.on(h, "div", looks.grow).children(
                   Input(h, {
@@ -193,30 +191,35 @@ export const TabsPage = Html.component({
                     leading: Search(h),
                   }).attrs({ "aria-label": "Search projects", placeholder: "Search projects" }),
                 ),
-                TabsList(h, tabs)
+                ui
+                  .list()
                   .attr("aria-label", "View")
                   .children(
                     views.map((view) =>
-                      TabsTab(h, tabs, view, { icon: "only" })
+                      ui
+                        .tab(view, { icon: "only" })
                         .attr("aria-label", view.label)
                         .children(view.value === "grid" ? Grid(h) : Rows(h)),
                     ),
-                    TabsIndicator(h, tabs),
+                    ui.indicator(),
                   ),
                 Button(h, { variant: "solid" }).children("New project"),
               ),
               views.map((view) =>
-                TabsPanel(h, tabs, view.value, { style: looks.card })?.children(
-                  Style.on(h, "div", looks.panel).children(
-                    Style.on(h, "p", text.muted).children(
-                      model.query === ""
-                        ? `Every project, as a ${view.label.toLowerCase()}.`
-                        : `Projects that match “${model.query}”, as a ${view.label.toLowerCase()}.`,
+                ui
+                  .panel(view.value, { style: looks.card })
+                  ?.children(
+                    Style.on(h, "div", looks.panel).children(
+                      Style.on(h, "p", text.muted).children(
+                        model.query === ""
+                          ? `Every project, as a ${view.label.toLowerCase()}.`
+                          : `Projects that match “${model.query}”, as a ${view.label.toLowerCase()}.`,
+                      ),
                     ),
                   ),
-                ),
               ),
-            ),
+            );
+          },
         }),
       ),
     ),

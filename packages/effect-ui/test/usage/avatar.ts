@@ -23,7 +23,6 @@ export const Editors = <Msg>(h: Html.H<Msg>, people: ReadonlyArray<Person>) =>
             AvatarContent(h, avatar, {
               label: person.name,
               fallback: person.initials,
-              stacked: true,
             }),
         }),
       ),

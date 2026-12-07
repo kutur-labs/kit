@@ -1,8 +1,12 @@
 {
   "extends": ["//"],
   "tasks": {
-    "test:packed": {
+    "test:browser": {
       "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "test:packed": {
+      "dependsOn": ["build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/pnpm-workspace.yaml",

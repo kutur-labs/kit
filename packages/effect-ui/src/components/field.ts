@@ -37,7 +37,12 @@ export const FieldLabel = <Msg>(
   options: Recipe.Options<typeof label> = {},
 ) => Style.on(h, "label", label, { override: options.style, part: field.label });
 
-/** The `<p>` that explains the field, which the control is described by. */
+/**
+ * The `<p>` that explains the field, which the control is described by. The field that draws it
+ * sets `described: true` in its props: effect/ui/kit points the control at the description from
+ * that prop, and fails the field's render without it. The parts have one type whatever the
+ * props, so the types cannot say so.
+ */
 export const FieldDescription = <Msg>(
   h: Html.H<Msg>,
   field: Pick<FieldParts, "description">,

@@ -25,6 +25,11 @@ const cutAt = <X extends Css.In["length"]>(x: X) =>
     ["#000", Css.plus(half, "2.5px")],
   );
 
+/** On a stacked `AvatarGroup`, so the avatars in it overlap with no option of their own. */
+const stack = Cond.mark("avatarStack");
+
+const stacked = Cond.within(stack);
+
 const parts = {
   // The circle clips its picture.
   root: Part.make(Part.noFacts, { deny: ["overflowX", "overflowY"], tokens: themes }),
@@ -39,6 +44,18 @@ export const root = Recipe.make(parts.root, {
   base: Look.merge(
     edge.forced,
     Look.make({
+      // In a stacked group an avatar overlaps the one before it.
+      marginInlineStart: { [stacked]: { rest: Css.times(overlap, -1), [Cond.first]: 0 } },
+      marginInlineEnd: { [stacked]: 0 },
+      // The avatar after this one lies over its end: a mask cuts this one back around it, so
+      // the gap between two shows whatever lies behind the group. The last is whole.
+      maskImage: {
+        [stacked]: {
+          rest: cutAt(Css.minus(Css.plus("100%", half), overlap)),
+          [rtl]: { rest: cutAt(Css.minus(overlap, half)), [Cond.last]: "none" },
+          [Cond.last]: "none",
+        },
+      },
       boxSizing: "border-box",
       position: "relative",
       display: "inline-flex",
@@ -60,20 +77,6 @@ export const root = Recipe.make(parts.root, {
   variants: {
     /** Left out, the size around the avatar, and `md` on a page: 28, 36 or 44px. */
     size: Recipe.optional(sizes),
-    /** Overlaps the avatar before it in an `AvatarGroup` with `stacked`. */
-    stacked: Recipe.flag(
-      Look.make({
-        marginInlineStart: { rest: Css.times(overlap, -1), [Cond.first]: 0 },
-        marginInlineEnd: 0,
-        // The avatar after this one lies over its end: a mask cuts this one back around it, so
-        // the gap between two shows whatever lies behind the group. The last is whole.
-        maskImage: {
-          rest: cutAt(Css.minus(Css.plus("100%", half), overlap)),
-          [rtl]: { rest: cutAt(Css.minus(overlap, half)), [Cond.last]: "none" },
-          [Cond.last]: "none",
-        },
-      }),
-    ),
   },
 });
 
@@ -98,5 +101,5 @@ export const fallback = Recipe.make(free, {
 /** Avatars in a row, a gap apart. Stacked, the avatars draw the overlap and stand side by side. */
 export const group = Recipe.make(free, {
   base: Look.make({ display: "inline-flex", alignItems: "center", gap: space.x2 }),
-  variants: { stacked: Recipe.flag(Look.make({ gap: 0 })) },
+  variants: { stacked: Recipe.flag(Look.make({ mark: stack, gap: 0 })) },
 });

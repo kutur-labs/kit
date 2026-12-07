@@ -30,6 +30,8 @@ import { color, layers, size, space, time, tone, type } from "../design/tokens.c
 const placed = Facts.menuPopup.vars;
 
 const parts = {
+  // effect/ui/kit says inline whether it takes the pointer.
+  backdrop: Part.make(Facts.backdrop, { tokens: themes }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
   popup: Part.make(Facts.menuPopup, {
@@ -60,7 +62,7 @@ const parts = {
  * A manual popover under the positioner over the whole page, for a menu that should dim or
  * block it.
  */
-export const backdrop = surface.topLayer;
+export const backdrop = Recipe.make(parts.backdrop, { base: surface.topLayer });
 
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
 export const positioner = Recipe.make(positioned, {

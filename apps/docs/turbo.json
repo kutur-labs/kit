@@ -8,6 +8,10 @@
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/packages/effect-ui/src/components/*.ts",
         "$TURBO_ROOT$/packages/effect-ui/test/usage/*.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/guide/**",
+        "$TURBO_ROOT$/packages/effect-ui/test/app/theme.css.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/app/theme.ts",
+        "$TURBO_ROOT$/packages/effect-ui/test/browser/welcome.test.ts",
         "$TURBO_ROOT$/apps/effect-ui-gallery/src/catalog.ts"
       ],
       "outputs": [

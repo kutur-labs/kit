@@ -5,7 +5,6 @@ import {
   Accordion,
   AccordionItem,
   AccordionItemHeader,
-  AccordionItemIcon,
   AccordionItemPanel,
   AccordionItemRoot,
   AccordionItemTrigger,
@@ -105,7 +104,7 @@ const topics = (
             view: (item) =>
               AccordionItemRoot(h, item).children(
                 AccordionItemHeader(h, item, { level: options.level }).children(
-                  AccordionItemTrigger(h, item).children(title, AccordionItemIcon(h, item)),
+                  AccordionItemTrigger(h, item).children(title),
                 ),
                 AccordionItemPanel(h, item)?.children(Style.on(h, "p", look.text).children(text)),
               ),
@@ -151,7 +150,7 @@ export const AccordionPage = Html.component({
           heading: "One open at a time",
           caption:
             "Opening an item closes the one that was open. A disabled item takes no focus and no press.",
-          code: "AccordionItemTrigger(h, item).children(title, AccordionItemIcon(h, item))",
+          code: "AccordionItemHeader(h, item).children(AccordionItemTrigger(h, item).children(title))",
         },
         topics(h, "demo", questions, model.demo, { level: 3 }),
       ),

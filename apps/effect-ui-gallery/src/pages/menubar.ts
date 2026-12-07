@@ -5,7 +5,6 @@ import { text } from "@kutur-kit/effect-ui/looks";
 import {
   Menu,
   MenuCheckboxItem,
-  MenuCheckboxItemIndicator,
   MenuContent,
   MenuItem,
   MenuSeparator,
@@ -158,10 +157,7 @@ export const MenubarPage = Html.component({
                           item.checkbox === true
                             ? MenuCheckboxItem(h, menu, { value: item.value })
                                 .key(item.value)
-                                .children(
-                                  item.label,
-                                  MenuCheckboxItemIndicator(h, menu, item.value),
-                                )
+                                .children(item.label)
                             : MenuItem(h, menu, item)
                                 .key(item.value)
                                 .children(

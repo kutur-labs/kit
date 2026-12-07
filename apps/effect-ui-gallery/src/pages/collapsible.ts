@@ -4,7 +4,6 @@
 import { Button } from "@kutur-kit/effect-ui/button";
 import {
   Collapsible,
-  CollapsibleIcon,
   CollapsiblePanel,
   CollapsibleRoot,
   CollapsibleTrigger,
@@ -68,10 +67,7 @@ const answer = (
     },
     view: (collapsible) =>
       CollapsibleRoot(h, collapsible).children(
-        CollapsibleTrigger(h, collapsible).children(
-          questions[name].title,
-          CollapsibleIcon(h, collapsible),
-        ),
+        CollapsibleTrigger(h, collapsible).children(questions[name].title),
         CollapsiblePanel(h, collapsible)?.children(
           Style.on(h, "p", look.text).children(questions[name].text),
         ),
@@ -131,7 +127,7 @@ export const CollapsiblePage = Html.component({
           heading: "Questions",
           caption:
             "Each question opens and closes on its own, with a press or with Enter and Space.",
-          code: "CollapsibleTrigger(h, collapsible).children(title, CollapsibleIcon(h, collapsible))",
+          code: "CollapsibleRoot(h, collapsible).children(CollapsibleTrigger(h, collapsible).children(title))",
         },
         Style.on(h, "div", look.column).children(
           answer(h, "deploy", isOpen("deploy")),

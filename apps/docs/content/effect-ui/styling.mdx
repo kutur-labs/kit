@@ -1,0 +1,61 @@
+---
+title: Styling your own
+description: The style option and its contract, a tone or a variant of your own, and elements you draw with the same looks.
+---
+
+## The `style` option
+
+Every function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is `@kutur-kit/effect-ui/<name>.css`, and `Recipe.part(recipe)` is the contract of the element a recipe draws. An override's rules are in a cascade layer after the recipes', so it replaces a key in every state.
+
+<!-- demo: packages/effect-ui/test/guide/restyle.css.ts -->
+
+<!-- demo: packages/effect-ui/test/guide/restyle.ts -->
+
+| Need                        | Write                                                                   |
+| --------------------------- | ----------------------------------------------------------------------- |
+| A one-off                   | `style: wide` on the function that draws the element                    |
+| A theme for one element     | `Part.override(contract, Token.theme(group, values))`                   |
+| A variant of your own       | A function that calls the library's with `Style.compose(own, style)`    |
+| The look on another element | `Style.on(h, "a", button, { props })`, with every prop of the recipe    |
+| A number the page computes  | A recipe of your own that lists it under `dynamic`, and gives it a prop |
+
+The types refuse what would not apply, where the override is written:
+
+- A shorthand of several properties, such as `padding`, `margin`, `inset`, `border` and `background`. A key is a longhand or a group of them: `paddingInline`, `paddingBlock`, `borderColor`. The error names the keys to write.
+- A property effect/ui/kit writes inline on that element, such as an inset on a positioner and `overflow` on a popup that scrolls. A class cannot change an inline declaration.
+- `boxShadow` on a focusable control, whose shadow holds the focus ring. Theme `layers.edge` for a shadow of your own at rest.
+
+An override replaces a key with all its branches: a plain `backgroundColor` on a solid button removes its hover. Set a tone to change a control's colors.
+
+A drawn element's class and style are its recipe's: `.class(...)`, a `style` attribute and a state of its part chained on one are type errors, and refused in every build.
+
+## A tone of your own
+
+A tone is two tokens. Every variant draws with them, hover included: `violet` in the style module above is one, given to a `Button` as its `style`.
+
+## An element of your own
+
+Draw your own elements as the package draws its own: one recipe an element, made of the shared looks, with a contract that says what a caller may set. A state is a variant of the recipe, and the view gives it as a prop.
+
+<!-- demo: packages/effect-ui/test/guide/card.css.ts -->
+
+<!-- demo: packages/effect-ui/test/guide/card.ts -->
+
+`@kutur-kit/strict-css` has the types a view reads of a recipe:
+
+| Type                     | For                                                                         |
+| ------------------------ | --------------------------------------------------------------------------- |
+| `Recipe.Options<R>`      | The options of a drawn function: the recipe's props and an optional `style` |
+| `Recipe.Options<R, "a">` | The same, less the props the function sets itself                           |
+| `Recipe.Override<R>`     | An override made for the recipe's contract                                  |
+| `Part.OverrideOf<P>`     | An override made for a contract, as one `Part.narrow` gives a wrapper       |
+| `Recipe.Props<R>`        | The recipe's props: each variant a closed union                             |
+
+## Lint
+
+The `/effect-ui` preset of [`@kutur-kit/oxc`](/docs/packages/oxc) reports what the types cannot see:
+
+- a part on a bare element where a drawn function exists, such as `dialog.popup(h.div)`;
+- a `trigger` or a `close` on a bare element in place of a `Button`;
+- a hover condition that holds on a device with no pointer to hover with, which a touch browser keeps on the last element tapped;
+- an import of effect/ui's internals.

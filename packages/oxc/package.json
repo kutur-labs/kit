@@ -75,6 +75,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:tooling",
+    "@kutur-kit/effect-ui": "workspace:*",
     "@kutur-kit/tsconfig": "workspace:*",
     "@types/node": "catalog:tooling",
     "oxfmt": "catalog:tooling",

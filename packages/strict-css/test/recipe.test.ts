@@ -130,6 +130,35 @@ describe("a recipe", () => {
   });
 });
 
+describe("the guards", () => {
+  it("tell a recipe, a look and a contract from each other, and from what is none", () => {
+    const look = ink("#00000c");
+    const recipe = Recipe.make(part, { base: look });
+
+    expect(
+      [recipe, look, part, {}, [], "a", undefined].map((made) => Recipe.isRecipe(made)),
+    ).toEqual([true, false, false, false, false, false, false]);
+    expect([recipe, look, part, {}, [], "a", undefined].map((made) => Look.isLook(made))).toEqual([
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect([recipe, look, part, {}, [], "a", undefined].map((made) => Part.isPart(made))).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+});
+
 describe("Recipe.like", () => {
   it("keeps the default of the variant it is like, with its own looks", () => {
     const variant = Recipe.withDefault(Recipe.literals(["a", "b"]), "b");

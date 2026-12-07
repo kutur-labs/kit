@@ -649,7 +649,9 @@ export const make = <const F extends Written>(
  * @since 0.1.0
  * @category guards
  */
-export const isLook = (u: unknown): u is Any => Predicate.isObject(u) && lookIn(u) !== undefined;
+export const isLook = (u: unknown): u is Any =>
+  // A look is a list of one text: its classes.
+  Predicate.isObjectOrArray(u) && lookIn(u) !== undefined;
 
 /**
  * The look that sets nothing.

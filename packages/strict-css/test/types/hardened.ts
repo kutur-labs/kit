@@ -129,11 +129,11 @@ holds<Equal<typeof plain, Div>>();
 export const portalled = Style.on(h, "div", card, {
   part: menu.empty,
   wrap: (drawn) => {
-    // Marked as the element to place: what `wrap` returns holds it, and is not it.
+    // Marked as the element to place: what `wrap` returns holds it, or is it.
     holds<
       Equal<
         typeof drawn,
-        Style.SealedElement<never, Style.Placement, Html.Events, HTMLDivElement, "div", "~placed">
+        Style.SealedElement<never, Style.Placement, Html.Events, HTMLDivElement, "div">
       >
     >();
 
@@ -372,17 +372,42 @@ export const ordinary = Look.make({
 // A ratio is one number.
 export const sixteenByNine = Look.make({ aspectRatio: Css.over(16, 9) });
 
-// What a part returns is held to the lent element by its requirements, and past them by its
-// states or its tag. A part that holds the lent element in another of the same tag returns the
-// type `Button` of effect/ui/kit returns for it: effect/ui gives a parent its child's
-// requirements, as it gives a component its element's. The types take both, and a build
-// refuses the first (`NotBare`, test/style.test.ts).
-export const held = Style.on(h, "button", card, {
-  part: (element) => h.button.attr("id", "outer").children(element),
-});
-
+// What a part returns is held to the lent element. `Button` of effect/ui/kit returns
+// `ButtonElement<Msg, R>` with the requirements it infers from the element, `Lent` among them.
+// An element of the same tag that holds the lent one has its child's requirements, read off the
+// child's `~R`, which leaves `Lent` out: it is another type, and refused.
 export const decorated = Style.on(h, "button", card, {
   part: (element) => UiButton.Button(h, { element }),
 });
 
-holds<Equal<typeof held, typeof decorated>>();
+holds<
+  Equal<
+    typeof decorated,
+    Style.SealedElement<never, never, Html.EventsOf<"button">, HTMLButtonElement, "button">
+  >
+>();
+
+Style.on(h, "button", card, {
+  // @ts-expect-error -- a part returns the element it is given, or undefined where it draws none
+  part: (element) => h.button.attr("id", "outer").children(element),
+});
+
+// The same holder, given to the component: the component returns the holder's requirements.
+Style.on(h, "button", card, {
+  // @ts-expect-error -- a part returns the element it is given, or undefined where it draws none
+  part: (element) => UiButton.Button(h, { element: h.button.children(element) }),
+});
+
+declare const either: boolean;
+
+// One of two: the holder is refused beside the lent element.
+Style.on(h, "button", card, {
+  // @ts-expect-error -- a part returns the element it is given, or undefined where it draws none
+  part: (element) => (either ? element : h.button.children(element)),
+});
+
+// Two deep, and around a child that is not the lent element.
+Style.on(h, "button", card, {
+  // @ts-expect-error -- a part returns the element it is given, or undefined where it draws none
+  part: (element) => h.button.children(h.span.children(element)),
+});

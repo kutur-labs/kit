@@ -63,22 +63,6 @@ export const AccordionItemHeader = <Msg>(
     options.level === undefined ? undefined : String(options.level),
   );
 
-/**
- * The button that opens and closes the item's panel: a quiet row as wide as the item, its label
- * at the start. Chain the label on it, and its `AccordionItemIcon` last, and put it in
- * `AccordionItemHeader`.
- */
-export const AccordionItemTrigger = <Msg>(
-  h: Html.H<Msg>,
-  accordionItem: Pick<AccordionItemParts, "trigger" | "disabled">,
-  options: Recipe.Options<typeof trigger, "disabled"> = {},
-) =>
-  Style.on(h, "button", trigger, {
-    props: { disabled: accordionItem.disabled },
-    override: options.style,
-    part: accordionItem.trigger,
-  });
-
 /** The chevron in the trigger's end cap, which turns over while the item's panel shows. */
 export const AccordionItemIcon = <Msg>(
   h: Html.H<Msg>,
@@ -89,6 +73,24 @@ export const AccordionItemIcon = <Msg>(
     props: { open: accordionItem.open },
     override: options.style,
   }).children(Chevron(h));
+
+/**
+ * The button that opens and closes the item's panel: a quiet row as wide as the item, its label
+ * at the start and a chevron in its end cap that turns over while the panel shows. Chain the
+ * label on it; the chevron comes after it. Put it in `AccordionItemHeader`.
+ */
+export const AccordionItemTrigger = <Msg>(
+  h: Html.H<Msg>,
+  accordionItem: Pick<AccordionItemParts, "trigger" | "open" | "disabled">,
+  options: Recipe.Options<typeof trigger, "disabled"> = {},
+) =>
+  Style.on(h, "button", trigger, {
+    props: { disabled: accordionItem.disabled },
+    override: options.style,
+    part: accordionItem.trigger,
+    // After the caller's label: `wrap` is given the element with what its caller chained.
+    wrap: (drawn) => drawn.children(AccordionItemIcon(h, accordionItem)),
+  });
 
 /**
  * The item's panel, named by its trigger: it opens over its height and fades in, and closes

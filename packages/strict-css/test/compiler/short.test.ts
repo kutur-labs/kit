@@ -175,7 +175,7 @@ describe("a token under short names", () => {
 
       // The part writes `--a` and `--b` inline. The token would be `--a`, the first short name.
       expect(assembled.css).toBe(
-        "@layer sc{:root{--c:4px}.a0{row-gap:var(--c)}.b0{inset-inline-start:var(--b)}.c0{inset-block-start:var(--a)}}",
+        "@layer sc{:where(:root){--c:4px}.a0{row-gap:var(--c)}.b0{inset-inline-start:var(--b)}.c0{inset-block-start:var(--a)}}",
       );
     }).pipe(
       Effect.provide(

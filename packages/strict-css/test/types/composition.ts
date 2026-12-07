@@ -176,8 +176,14 @@ const card = Look.make({ display: "grid" });
 
 export const framed = Style.on(h, "div", card, { wrap: (drawn) => h.section.children(drawn) });
 
+// The element itself, with children of the component's after its caller's.
+export const marked = Style.on(h, "div", card, { wrap: (drawn) => drawn.children(h.span) });
+
 // @ts-expect-error -- D1 the wrap is given the element sealed
 Style.on(h, "div", card, { wrap: (drawn) => drawn.class("x") });
+
+// @ts-expect-error -- D1b and what it returns is sealed too
+Style.on(h, "div", card, { wrap: (drawn) => drawn.children(h.span).attr("style", "color:red") });
 
 // @ts-expect-error -- D2 and after it the element takes no hook, as before
 framed.forward((node) => node);

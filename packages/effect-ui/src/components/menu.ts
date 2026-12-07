@@ -42,8 +42,11 @@ export type MenuParts = Component.Headless.Parts<typeof UiMenu.Menu>;
  * A manual popover under the positioner over the whole page, for a menu that should dim or block
  * it. `MenuContent` draws none.
  */
-export const MenuBackdrop = <Msg>(h: Html.H<Msg>, menu: Pick<MenuParts, "backdrop">) =>
-  Style.on(h, "div", backdrop, { part: menu.backdrop });
+export const MenuBackdrop = <Msg>(
+  h: Html.H<Msg>,
+  menu: Pick<MenuParts, "backdrop">,
+  options: Recipe.Options<typeof backdrop> = {},
+) => Style.on(h, "div", backdrop, { override: options.style, part: menu.backdrop });
 
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */
 export const MenuPositioner = <Msg>(
@@ -166,13 +169,13 @@ export const MenuCheckboxItemIndicator = <Msg>(
   })?.children(Check(h));
 
 /**
- * An item that turns a setting on and off. Chain its label on it, and its
- * `MenuCheckboxItemIndicator` last: a tick at its end while it is on. Whether it is on is the
- * `checked` of its entry in the menu's `items`. It leaves the menu open, unless `closeOnClick`.
+ * An item that turns a setting on and off, with a tick at its end while it is on. Chain its
+ * label on it; the tick comes after it. Whether it is on is the `checked` of its entry in the
+ * menu's `items`. It leaves the menu open, unless `closeOnClick`.
  */
 export const MenuCheckboxItem = <Msg>(
   h: Html.H<Msg>,
-  menu: Pick<MenuParts, "checkboxItem" | "highlighted">,
+  menu: Pick<MenuParts, "checkboxItem" | "checkboxItemIndicator" | "highlighted">,
   value: MenuItemValue,
   options: MenuItemOptions = {},
 ) =>
@@ -181,6 +184,8 @@ export const MenuCheckboxItem = <Msg>(
     override: options.style,
     part: (element) =>
       menu.checkboxItem({ element, value: value.value, closeOnClick: options.closeOnClick }),
+    // After the caller's label: `wrap` is given the element with what its caller chained.
+    wrap: (drawn) => drawn.children(MenuCheckboxItemIndicator(h, menu, value.value)),
   });
 
 /** The `<div>` around the radio items of one setting. */
@@ -202,13 +207,13 @@ export const MenuRadioItemIndicator = <Msg>(
   })?.children(Dot(h));
 
 /**
- * One choice of a radio group. Chain its label on it, and its `MenuRadioItemIndicator` last: a
- * dot at its end while it is picked. The picked one is the item whose entry in the menu's
- * `items` has `checked`.
+ * One choice of a radio group, with a dot at its end while it is picked. Chain its label on it;
+ * the dot comes after it. The picked one is the item whose entry in the menu's `items` has
+ * `checked`.
  */
 export const MenuRadioItem = <Msg>(
   h: Html.H<Msg>,
-  menu: Pick<MenuParts, "radioItem" | "highlighted">,
+  menu: Pick<MenuParts, "radioItem" | "radioItemIndicator" | "highlighted">,
   value: MenuItemValue,
   options: MenuItemOptions = {},
 ) =>
@@ -217,6 +222,7 @@ export const MenuRadioItem = <Msg>(
     override: options.style,
     part: (element) =>
       menu.radioItem({ element, value: value.value, closeOnClick: options.closeOnClick }),
+    wrap: (drawn) => drawn.children(MenuRadioItemIndicator(h, menu, value.value)),
   });
 
 /** The chevron at the end of an item that opens a submenu. */
@@ -231,9 +237,9 @@ export const MenuSubmenuChevron = <Msg>(
   }).children(ChevronRight(h));
 
 /**
- * The item that opens a submenu: `submenu` is the parts of the inner `Menu`, whose `parentItem`
- * is `value.value`. Chain its label on it, and its `MenuSubmenuChevron` last. It stays
- * highlighted while the submenu shows.
+ * The item that opens a submenu, with a chevron at its end: `submenu` is the parts of the inner
+ * `Menu`, whose `parentItem` is `value.value`. Chain its label on it; the chevron comes after
+ * it. It stays highlighted while the submenu shows.
  */
 export const MenuSubmenuTrigger = <Msg>(
   h: Html.H<Msg>,
@@ -246,6 +252,7 @@ export const MenuSubmenuTrigger = <Msg>(
     props: itemProps(menu.highlighted === value.value || submenu.open, value, options),
     override: options.style,
     part: (element) => menu.item({ element: submenu.submenuTrigger(element), value: value.value }),
+    wrap: (drawn) => drawn.children(MenuSubmenuChevron(h, menu, submenu, value.value)),
   });
 
 /** A keyboard shortcut at the end of an item, as `⌘D`. */

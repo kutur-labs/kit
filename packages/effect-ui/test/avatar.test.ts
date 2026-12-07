@@ -20,7 +20,9 @@ const people = [
   { name: "Alan Turing", initials: "AT" },
 ] as const;
 
-const group = (options: AvatarRootOptions & { readonly named?: boolean } = {}) =>
+const group = (
+  options: AvatarRootOptions & { readonly named?: boolean; readonly stacked?: boolean } = {},
+) =>
   Effect.map(
     drawn((h: Html.H<Message>) =>
       AvatarGroup(h, { stacked: options.stacked })
@@ -33,7 +35,6 @@ const group = (options: AvatarRootOptions & { readonly named?: boolean } = {}) =
               view: (avatar) =>
                 AvatarContent(h, avatar, {
                   size: options.size,
-                  stacked: options.stacked,
                   label: options.named === true ? person.name : undefined,
                   fallback: person.initials,
                 }),
@@ -93,31 +94,57 @@ describe("Avatar", () => {
     }),
   );
 
-  it.effect("overlaps each stacked avatar but the first, in a group with no gap", () =>
-    Effect.gen(function* () {
-      const apart = yield* group();
-      const stacked = yield* group({ stacked: true });
-      const avatar = first(stacked.avatars);
-      const atFirst = rules(avatar).filter(({ when }) => when.includes(":first-child"));
+  it.effect(
+    "overlaps each avatar but the first in a stacked group, with no option of its own",
+    () =>
+      Effect.gen(function* () {
+        const apart = yield* group();
+        const stacked = yield* group({ stacked: true });
+        const avatar = first(stacked.avatars);
 
-      expect(properties(first(apart.avatars))).not.toContain("margin-inline-start");
-      expect(valueOf(avatar, "margin-inline-start")).toContain("-1");
-      expect(atFirst.flatMap(({ declares }) => declares)).toEqual(["margin-inline-start:0"]);
-      // A mask cuts each back around the avatar that overlaps it, and the last is whole.
-      expect(valueOf(avatar, "mask-image")).toMatch(
-        /^radial-gradient\(circle at calc\(\(100% \+ .+ 50%,transparent /,
-      );
-      expect(
-        rules(avatar)
-          .filter(({ when }) => when === ":where(:last-child)")
-          .flatMap(({ declares }) => declares),
-      ).toEqual(["mask-image:none"]);
-      expect(properties(first(apart.avatars))).not.toContain("mask-image");
-      expect(valueOf(apart.root, "gap")).not.toBe("0");
-      expect(valueOf(stacked.root, "gap")).toBe("0");
-    }),
+        // What an avatar's classes declare for a property, under the conditions each holds in.
+        const drawnFor = (property: string) =>
+          rules(avatar).filter(({ declares }) =>
+            declares.some((declared) => declared.startsWith(`${property}:`)),
+          );
+
+        // The classes the stacked group has and the other has not: one of them is its mark,
+        // which every rule of the overlap reads, so an avatar outside such a group draws none.
+        const marks = stacked.root.classes.filter((name) => !apart.root.classes.includes(name));
+
+        const inStack = (when: string) => marks.some((mark) => when.includes(`:where(.${mark} *)`));
+
+        expect(drawnFor("margin-inline-start").map(({ when }) => inStack(when))).toEqual([
+          true,
+          true,
+        ]);
+        expect(drawnFor("mask-image").every(({ when }) => inStack(when))).toBe(true);
+        expect(
+          drawnFor("margin-inline-start")
+            .filter(({ when }) => when.includes(":first-child"))
+            .flatMap(({ declares }) => declares),
+        ).toEqual(["margin-inline-start:0"]);
+        // A mask cuts each back around the avatar that overlaps it, and the last is whole.
+        expect(
+          drawnFor("mask-image")
+            .filter(({ when }) => !when.includes(":dir(rtl)") && !when.includes(":last-child"))
+            .flatMap(({ declares }) => declares),
+        ).toEqual([
+          expect.stringMatching(
+            /^mask-image:radial-gradient\(circle at calc\(\(100% \+ .+ 50%,transparent /,
+          ),
+        ]);
+        expect(
+          drawnFor("mask-image")
+            .filter(({ when }) => when.includes(":last-child"))
+            .flatMap(({ declares }) => declares),
+        ).toEqual(["mask-image:none", "mask-image:none"]);
+        // One recipe draws both: the group says which, and the avatar takes no option for it.
+        expect(avatar.classes).toEqual(first(apart.avatars).classes);
+        expect(valueOf(apart.root, "gap")).not.toBe("0");
+        expect(valueOf(stacked.root, "gap")).toBe("0");
+      }),
   );
-
   it.effect("sets the size it is given, and none where it is left out", () =>
     Effect.gen(function* () {
       const classesOf = (size: AvatarRootOptions["size"]) =>

@@ -1,3 +1,4 @@
+import type { Through } from "../internal/through.ts";
 // Checkbox: the elements of effect/ui/kit's Checkbox, drawn. Each takes the view's `h` and the
 // parts `Checkbox` hands its view, applies its own part and returns the element.
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -30,9 +31,6 @@ export const CheckboxIndicator = <Msg>(
     part: checkbox.indicator,
   }).children(checkbox.indeterminate ? Minus(h) : Check(h));
 
-/** The `<button>` a part is given, for an option that takes one more part. */
-type Lent<Msg> = Style.Lend<Html.H<Msg>["button"]>;
-
 /**
  * The box, the line square, with its indicator inside: a field's fill in a hairline at rest, the
  * accent once ticked or indeterminate. Name it with a `<label>` whose `for` is its id, in
@@ -46,7 +44,7 @@ export const CheckboxRoot = <Msg>(
     "root" | "indicator" | "checked" | "indeterminate" | "disabled" | "readOnly"
   >,
   options: Recipe.Options<typeof root, "on" | "readOnly" | "disabled"> & {
-    readonly part?: ((element: Lent<Msg>) => Lent<Msg>) | undefined;
+    readonly part?: Through<Msg, "button"> | undefined;
   } = {},
 ) =>
   Style.on(h, "button", root, {

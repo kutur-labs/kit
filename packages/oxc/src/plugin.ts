@@ -1,5 +1,7 @@
 import { definePlugin } from "@oxlint/plugins";
 
+import { hoverGate } from "./effect-ui/hover-gate.ts";
+import { rawPart } from "./effect-ui/raw-part.ts";
 import { commentProse } from "./rules/comment-prose.ts";
 import { internalImport } from "./rules/effect-ui-internal-import.ts";
 import { noManualEffectRuntimeInTests } from "./rules/no-manual-effect-runtime-in-tests.ts";
@@ -13,7 +15,9 @@ export default definePlugin({
   meta: { name: "@kutur-kit/oxc" },
   rules: {
     "comment-prose": commentProse,
+    "effect-ui-hover-gate": hoverGate,
     "effect-ui-internal-import": internalImport,
+    "effect-ui-raw-part": rawPart,
     "no-manual-effect-runtime-in-tests": noManualEffectRuntimeInTests,
     "no-suppression-directives": noSuppressionDirectives,
     "no-yield-in-if": noYieldInIf,

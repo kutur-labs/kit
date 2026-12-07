@@ -2,7 +2,7 @@
 //
 //   @layer sc,so;
 //   @layer sc{
-//     :root{ defaults that read no other token, once; their values under queries }
+//     :where(:root){ defaults that read no other token, once; their values under queries }
 //     .co1x8f3a{color:...}                      an atom: its value where no branch holds
 //     .co1x8f3a:where(:hover){color:...}        and its branches, at one specificity
 //   }
@@ -343,7 +343,10 @@ export const render = (store: Store, naming: Naming = hashed): string => {
 
     return pieces.length === 0
       ? ""
-      : `:root{${pieces.join(";")}${nested === "" ? "" : `;${nested}`}}`;
+      : // At no specificity: a theme drawn on `<html>` is a class of the same element, and in
+        // `vite dev` each style module brings the defaults it reads in a `<style>` of its own,
+        // after the theme's where that module loads later.
+        `:where(:root){${pieces.join(";")}${nested === "" ? "" : `;${nested}`}}`;
   };
 
   const body = `${root()}${containers}${layer("sc")}`;

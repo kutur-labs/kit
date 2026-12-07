@@ -9,6 +9,7 @@ import type { InlineConfig, ResolvedConfig, RunnableDevEnvironment } from "vite"
 
 import { readFile } from "node:fs/promises";
 import { SourceMap, type SourceMapPayload } from "node:module";
+import path from "node:path";
 
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
@@ -132,6 +133,10 @@ const started = (
           root: config.root,
           mode: config.mode,
           envDir: config.envDir,
+          // A cache of its own. The app's plugins run here too, and one that names packages
+          // to pre-bundle would have this server write them over the app's own pre-bundle,
+          // under the pages that already hold modules of it.
+          cacheDir: path.join(config.cacheDir, "strict-css"),
           logLevel: "error",
           clearScreen: false,
           appType: "custom",

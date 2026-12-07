@@ -49,9 +49,9 @@ export const ScrollAreaContent = <Msg>(
  * the pointer is over the area or the content scrolls. `undefined` while nothing overflows that
  * way, unless `keepMounted`.
  *
- * effect/ui/kit's scrollbar part takes the two elements at once, so the thumb is drawn first and
- * placed in its scrollbar. What is chained on the result is the thumb's, but a key, which goes
- * on the scrollbar.
+ * effect/ui/kit's scrollbar part takes the two elements at once and places the thumb in the
+ * scrollbar, so the thumb is drawn to be lent to it. What is chained on the result is the
+ * scrollbar's.
  */
 export const ScrollAreaScrollbar = <Msg>(
   h: Html.H<Msg>,
@@ -71,18 +71,22 @@ export const ScrollAreaScrollbar = <Msg>(
   const overflows = orientation === "vertical" ? scrollArea.hasOverflowY : scrollArea.hasOverflowX;
 
   return options.keepMounted === true || overflows
-    ? Style.on(h, "div", thumb, {
-        props: { orientation },
-        override: options.thumbStyle,
-        wrap: (drawn) =>
-          Style.on(h, "div", scrollbar, {
-            props: { orientation, shown: scrollArea.hovering || scrollArea.scrolling },
-            override: options.style,
-            part: (element) =>
-              scrollArea.scrollbar({ element, thumb: drawn, orientation, keepMounted: true }),
-            // Kept, the part draws the scrollbar in every state. Its type says it may draw
-            // none: the thumb is then placed in a `<div>` of no look.
-          }) ?? h.div.children(drawn),
+    ? Style.on(h, "div", scrollbar, {
+        props: { orientation, shown: scrollArea.hovering || scrollArea.scrolling },
+        override: options.style,
+        part: (element) =>
+          scrollArea.scrollbar({
+            element,
+            thumb: Style.on(h, "div", thumb, {
+              props: { orientation },
+              override: options.thumbStyle,
+              lend: true,
+            }),
+            orientation,
+            // Kept, the part draws the scrollbar in every state: whether one is drawn was
+            // decided above.
+            keepMounted: true,
+          }),
       })
     : undefined;
 };

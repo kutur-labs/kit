@@ -1,0 +1,20 @@
+// A style module: the looks of the page in visit.ts.
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+
+import { free, sizes } from "../../src/design/looks.css.ts";
+import { space } from "../../src/design/tokens.css.ts";
+
+export const s = {
+  // Under a finger the calendar is 308px wide, which a 320px screen holds with 4px each side.
+  /** The page, at the size its controls take. */
+  page: Recipe.make(free, {
+    base: Look.make({
+      display: "grid",
+      justifyItems: "start",
+      paddingBlock: space.x6,
+      paddingInline: space.x1,
+    }),
+    variants: { size: Recipe.optional(sizes) },
+  }),
+};

@@ -1,0 +1,43 @@
+---
+title: Accessibility and testing
+description: What the components hold to, and the browser audit that checks your pages for it.
+---
+
+effect/ui/kit gives each component its roles, its keyboard and its focus management. This package's looks add what CSS decides, and its browser tests hold each to it in seven variations: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch.
+
+| What               | How it is drawn                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Text contrast      | 4.5:1 for every text token on every surface it is drawn on, placeholders and captions included                      |
+| Edges              | A control's edge, fill or mark reaches 3:1. A field rests at a hairline on a fill of its own and turns 3:1 on hover |
+| Focus              | A 2px ring in the accent, 2px off the control or inside one that lies in another control, for the keyboard only     |
+| Pointer targets    | 24px under a mouse and 44px under a finger, with a hit area inside a control that is smaller than that              |
+| Reduced motion     | Movement stops and fades stay                                                                                       |
+| Forced colors      | Every edge is an outline, and a picked or highlighted item takes the system's selection colors                      |
+| Text spacing, zoom | Sizes are in rem, and text a reader spaces wider is not cut off, except in toasts while they lie stacked            |
+
+Naming a control stays the app's job: an icon button takes `aria-label`, a field its `FieldLabel`, and a scroll region a role and a name.
+
+## The audit
+
+`@kutur-kit/effect-ui/testing` exports the checks the package's own tests run. They need a browser's layout and focus, so they run in Chromium, under Vitest's browser mode or through Playwright's `page.evaluate`.
+
+- `audit()` checks the page as it is: control edges, keyboard focus, pointer targets, reflow, clipped text, movement under reduced motion and states under forced colors. Each finding names its rule, its element and what to change.
+- `inlineOverrides()` returns the class declarations that can never apply, because effect/ui/kit declares the same property inline on that element.
+- `recordMotion()` logs what moves, for the audit's `motion` rule. Call it before the app renders.
+- `variations` holds one browser context per axis.
+
+axe-core checks the rest: names, roles, ARIA and text contrast.
+
+## Run each test in every variation
+
+<!-- demo: packages/effect-ui/test/guide/vitest.browser.config.ts -->
+
+## Audit a page
+
+<!-- demo: packages/effect-ui/test/browser/welcome.test.ts -->
+
+Pass `hairline`, which the same module exports. It names the package's fields, which the `edge` rule then asks for a fill at rest and not for a 3:1 edge.
+
+Audit each state a page has: open a dialog or a list, then call `audit` with `root` set to it. A modal surface covers the page behind it, so the audit keeps to the root.
+
+The [package reference](/docs/packages/effect-ui#testing) lists each rule and the options of `audit`.

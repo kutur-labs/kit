@@ -31,22 +31,6 @@ export const CollapsibleRoot = <Msg>(
     part: collapsible.root,
   });
 
-/**
- * The button that opens and closes the panel: a quiet row as wide as the root, its label at the
- * start. Chain the label on it, and its `CollapsibleIcon` last. For another anatomy, give
- * `collapsible.trigger` a `Button`.
- */
-export const CollapsibleTrigger = <Msg>(
-  h: Html.H<Msg>,
-  collapsible: Pick<CollapsibleParts, "trigger" | "disabled">,
-  options: Recipe.Options<typeof trigger, "disabled"> = {},
-) =>
-  Style.on(h, "button", trigger, {
-    props: { disabled: collapsible.disabled },
-    override: options.style,
-    part: collapsible.trigger,
-  });
-
 /** The chevron in the trigger's end cap, which turns over while the panel shows. */
 export const CollapsibleIcon = <Msg>(
   h: Html.H<Msg>,
@@ -57,6 +41,24 @@ export const CollapsibleIcon = <Msg>(
     props: { open: collapsible.open },
     override: options.style,
   }).children(Chevron(h));
+
+/**
+ * The button that opens and closes the panel: a quiet row as wide as the root, its label at the
+ * start and a chevron in its end cap that turns over while the panel shows. Chain the label on
+ * it; the chevron comes after it. For another anatomy, give `collapsible.trigger` a `Button`.
+ */
+export const CollapsibleTrigger = <Msg>(
+  h: Html.H<Msg>,
+  collapsible: Pick<CollapsibleParts, "trigger" | "open" | "disabled">,
+  options: Recipe.Options<typeof trigger, "disabled"> = {},
+) =>
+  Style.on(h, "button", trigger, {
+    props: { disabled: collapsible.disabled },
+    override: options.style,
+    part: collapsible.trigger,
+    // After the caller's label: `wrap` is given the element with what its caller chained.
+    wrap: (drawn) => drawn.children(CollapsibleIcon(h, collapsible)),
+  });
 
 /**
  * The panel: it opens over its height and fades in, and closes faster, and effect/ui/kit

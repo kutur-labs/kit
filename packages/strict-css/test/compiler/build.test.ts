@@ -461,7 +461,7 @@ describe("two builds in one process", () => {
     const first = sheet(await page(root, { names: "hash" }))[1];
     const second = sheet(await page(root, { names: "hash" }))[1];
 
-    expect(first).toMatch(/:root\{--x\w{6}:#0a0b0c\}/);
+    expect(first).toMatch(/:where\(:root\)\{--x\w{6}:#0a0b0c\}/);
     expect(first).toContain("{z-index:7}");
     expect(second).toBe(first);
   });

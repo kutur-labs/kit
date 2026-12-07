@@ -49,8 +49,7 @@ const rendered = [
   { path: "/menubar", heading: "Menubar", page: "MenubarPage" },
   { path: "/popover", heading: "Popover", page: "PopoverPage" },
   { path: "/preview-card", heading: "PreviewCard", page: "PreviewCardPage" },
-  // /toast is not here: its region is a popover that shows on mount, which a document this
-  // harness does not make fully active refuses.
+  { path: "/toast", heading: "Toast", page: "ToastPage" },
   { path: "/tooltip", heading: "Tooltip", page: "TooltipPage" },
   { path: "/accordion", heading: "Accordion", page: "AccordionPage" },
   { path: "/collapsible", heading: "Collapsible", page: "CollapsiblePage" },

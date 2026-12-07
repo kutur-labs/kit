@@ -1,8 +1,10 @@
 // A style module: what effect/ui/kit 4.2.0 does to the parts this package draws. For each part,
 // the `data-*` states a look reads, the longhands it writes in the element's inline style and
 // the custom properties it writes there. A component's style module makes its contracts of
-// these. They are written by hand from effect/ui/kit's source: a state is listed where a look
-// reads it, and nothing fails when a release writes another property inline.
+// these. They are written by hand from effect/ui/kit's source, and a state is listed where a
+// look reads it. test/facts.test.ts holds each state and each custom property to the JavaScript
+// of the effect that is installed, and test/browser/audit.test.ts fails where a look sets a
+// property a part writes inline.
 import * as Part from "@kutur-kit/strict-css/Part";
 
 // What a positioner writes for itself and for what it holds: the point its popup grows from,

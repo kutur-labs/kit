@@ -212,7 +212,7 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
       const { app } = yield* Fixture;
       const held = yield* heldBy(app.server);
       const [, css] = sheet(app.client);
-      const [, token = ""] = /:root\{[^}]*?(--[a-z]+):#456/.exec(css) ?? [];
+      const [, token = ""] = /:where\(:root\)\{[^}]*?(--[a-z]+):#456/.exec(css) ?? [];
       const classes = held.tinted[0].split(" ");
 
       // The token's custom property is one: the badge's color, the theme and the outline read it.
@@ -388,7 +388,7 @@ describe("the strict-css command, run by Node", () => {
 
         expect([built.code, extracted.code]).toEqual([0, 0]);
         expect(css).toMatch(/@layer so\{\.Odi\w+\{display:none\}\.Oop\w+\{opacity:\.5\}\}$/);
-        expect(css).toMatch(/:root\{--x\w{6}:#456\}/);
+        expect(css).toMatch(/:where\(:root\)\{--x\w{6}:#456\}/);
       }),
     60_000,
   );
@@ -521,7 +521,7 @@ describe("strict-css extract and check", () => {
 
       process.exitCode = before;
 
-      expect(css).toMatch(/^@layer sc,so;@layer sc\{:root\{/);
+      expect(css).toMatch(/^@layer sc,so;@layer sc\{:where\(:root\)\{/);
       expect(css).toContain("{padding-inline:32px}");
       expect(code).toBe(1);
       expect(printed).toEqual([

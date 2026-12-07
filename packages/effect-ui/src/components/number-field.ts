@@ -1,3 +1,4 @@
+import type { Through } from "../internal/through.ts";
 // NumberField: the elements of effect/ui/kit's NumberField, drawn. A field for a number with a
 // minus button in its start cap and a plus button in its end cap, and a scrub area, usually
 // around its label, that a drag across changes the number from.
@@ -52,9 +53,6 @@ export const NumberFieldGroup = <Msg>(
   options: Recipe.Options<typeof group> = {},
 ) => Style.on(h, "div", group, { override: options.style, part: numberField.group });
 
-/** The `<input>` a part is given, for an option that takes one more part. */
-type Lent<Msg> = Style.Lend<Html.H<Msg>["input"]>;
-
 /** What `NumberFieldInput` takes. */
 export interface NumberFieldInputOptions<Msg> {
   /** The value is wrong: the edge and the focus ring take the danger color. */
@@ -66,7 +64,7 @@ export interface NumberFieldInputOptions<Msg> {
    * caller's is given here too, as `(element) => element.id("seats")`: effect/ui/kit reads it
    * where its own part runs, for the buttons' `aria-controls`.
    */
-  readonly part?: ((element: Lent<Msg>) => Lent<Msg>) | undefined;
+  readonly part?: Through<Msg, "input"> | undefined;
 }
 
 /**
@@ -91,7 +89,7 @@ export type NumberFieldStepperOptions = Recipe.Options<typeof stepper, "side">;
 // A button of a field that is off or read-only steps nothing: it dims and takes no pointer.
 const stepperProps = (
   numberField: Pick<NumberFieldParts, "disabled" | "readOnly">,
-  side: "start" | "end",
+  side: Recipe.Props<typeof stepper>["side"],
   options: NumberFieldStepperOptions,
 ) => ({
   side,

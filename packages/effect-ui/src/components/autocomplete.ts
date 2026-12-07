@@ -1,3 +1,4 @@
+import type { Through } from "../internal/through.ts";
 // Autocomplete: the elements of effect/ui/kit's Autocomplete, drawn as Combobox's are. The text
 // is free and the list only suggests ways to finish it, so nothing is selected: no chips and no
 // ticks. The input group is the field: the input, the clear button and the trigger lie in it in
@@ -74,9 +75,6 @@ export const AutocompleteInputGroup = <Msg>(
     part: autocomplete.inputGroup,
   });
 
-/** The `<input>` a part is given, for an option that takes one more part. */
-type Lent<Msg> = Style.Lend<Html.H<Msg>["input"]>;
-
 /**
  * The `<input>`, which draws nothing of its own: the group is the field. `part` is another part
  * it goes through first, as a field's `control`.
@@ -85,7 +83,7 @@ export const AutocompleteInput = <Msg>(
   h: Html.H<Msg>,
   autocomplete: Pick<AutocompleteParts, "input">,
   options: Recipe.Options<typeof input> & {
-    readonly part?: ((element: Lent<Msg>) => Lent<Msg>) | undefined;
+    readonly part?: Through<Msg, "input"> | undefined;
   } = {},
 ) =>
   Style.on(h, "input", input, {

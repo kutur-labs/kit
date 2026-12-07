@@ -1,6 +1,7 @@
 import antiSlop from "@kutur-kit/oxc/anti-slop";
 import app from "@kutur-kit/oxc/app";
 import effect from "@kutur-kit/oxc/effect";
+import effectUi from "@kutur-kit/oxc/effect-ui";
 import strictCss from "@kutur-kit/oxc/strict-css";
 import { defineConfig } from "oxlint";
 
@@ -110,11 +111,28 @@ export default defineConfig({
         "packages/strict-css/test/guide/{button,gallery,page,tabs,tokens}*.ts",
         // The package and the gallery draw with strict-css as an app does.
         "packages/effect-ui/src/**",
-        "packages/effect-ui/test/{usage/*,*.css}.ts",
+        "packages/effect-ui/test/{usage,app,guide}/*.ts",
+        "packages/effect-ui/test/**/*.css.ts",
         "apps/effect-ui-gallery/src/**",
+        "apps/effect-ui-gallery/consumer/src/**",
       ],
       jsPlugins: strictCss.jsPlugins,
       rules: strictCss.rules,
+    },
+    {
+      // The package, the gallery and the README's examples draw effect/ui/kit's components as an
+      // app does, so they follow the preset an app extends: no part on a bare element where a
+      // drawn function exists, and no hover that sticks after a tap. This override's rules join
+      // the one above, where a file is in both.
+      files: [
+        "packages/effect-ui/src/**",
+        "packages/effect-ui/test/{usage,app,guide}/*.ts",
+        "packages/effect-ui/test/**/*.css.ts",
+        "apps/effect-ui-gallery/src/**",
+        "apps/effect-ui-gallery/consumer/src/**",
+      ],
+      jsPlugins: effectUi.jsPlugins,
+      rules: effectUi.rules,
     },
     {
       // Playwright sends the exported functions of the audit module to a page as source, where

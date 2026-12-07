@@ -35,6 +35,11 @@ const ink = Token.vars("drawTestInk", { fg: "#102030" });
 
 const soft = Token.vars("drawTestSoft", { fg: Css.mix(ink.fg, 100, "#fff") });
 
+// A theme for `<html>`, and a look that reads the token it sets.
+const green = Token.theme(ink, { fg: "#00ff00" });
+
+const inked = Look.make({ color: ink.fg });
+
 // A group that is an element's own, and one a theme inherits.
 const own = Token.local("drawTestOwn", { fill: "#000010" });
 
@@ -324,6 +329,34 @@ it.live("reaches, with a theme, a default that reads the themed token", () =>
     expect(getComputedStyle(sample("toned-red")).color).toMatch(
       /^(?:rgb\(255, 0, 0\)|oklab\(0\.62\d+ 0\.22\d+ 0\.12\d+\))$/,
     );
+  }),
+);
+
+// `vite dev` gives each style module a `<style>` of its own with the defaults it reads, so a
+// module loaded after the theme's states the default again, later in the page.
+it.live("sets a token with a theme drawn on <html>, whatever states its default after", () =>
+  Effect.gen(function* () {
+    const html = document.documentElement;
+    const before = html.className;
+    const again = document.head.appendChild(document.createElement("style"));
+
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        html.className = before;
+        again.remove();
+      }),
+    );
+
+    again.textContent = Sheet.css(inked);
+    html.className = Style.htmlClass(green).tokens.join(" ");
+
+    const probe = document.body.appendChild(document.createElement("span"));
+
+    yield* Effect.addFinalizer(() => Effect.sync(() => probe.remove()));
+    probe.className = Style.htmlClass(inked).tokens.join(" ");
+
+    expect(again.textContent).toContain("#102030");
+    expect(getComputedStyle(probe).color).toBe("rgb(0, 255, 0)");
   }),
 );
 

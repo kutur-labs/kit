@@ -1,3 +1,4 @@
+import type { Through } from "../internal/through.ts";
 // Combobox: the elements of effect/ui/kit's Combobox, drawn. Each takes the view's `h` and the
 // parts `Combobox` hands its view, applies its own part and returns the element. The input
 // group is the field: the input, the chips of a combobox with `multiple`, the clear button and
@@ -79,9 +80,6 @@ export const ComboboxInputGroup = <Msg>(
     part: combobox.inputGroup,
   });
 
-/** The `<input>` a part is given, for an option that takes one more part. */
-type Lent<Msg> = Style.Lend<Html.H<Msg>["input"]>;
-
 /**
  * The `<input>`, which draws nothing of its own: the group is the field. `part` is another part
  * it goes through first, as a field's `control`. It is keyed, so it stays the element it was,
@@ -91,7 +89,7 @@ export const ComboboxInput = <Msg>(
   h: Html.H<Msg>,
   combobox: Pick<ComboboxParts, "input" | "multiple">,
   options: Recipe.Options<typeof input, "chips"> & {
-    readonly part?: ((element: Lent<Msg>) => Lent<Msg>) | undefined;
+    readonly part?: Through<Msg, "input"> | undefined;
   } = {},
 ) =>
   Style.on(h, "input", input, {

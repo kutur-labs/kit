@@ -85,7 +85,7 @@ describe("Token.vars", () => {
     const custom = /gap:var\((--x\w+)\)/.exec(css)?.[1] ?? "none";
 
     expect(css).toContain(
-      `:root{${custom}:1rem;@media (min-width:40rem){${custom}:1.5rem}@media (min-width:48rem){${custom}:2rem}}`,
+      `:where(:root){${custom}:1rem;@media (min-width:40rem){${custom}:1.5rem}@media (min-width:48rem){${custom}:2rem}}`,
     );
   });
 

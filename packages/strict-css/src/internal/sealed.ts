@@ -89,15 +89,17 @@ export interface Stateful<in out St extends string> {
 }
 
 /**
- * What the element a part is given requires, and no other element does. effect/ui carries an
- * element's requirements through every method and every part, its own `Button` among them, which
- * returns no type of its argument's but `ButtonElement<Msg, R>`. So what a part returns has this
- * requirement where it is the element it was given, and `h.span` or an element drawn before has
- * not. `Sealed` takes it off again.
+ * What the element a part is given requires, and no other element does. `Button` of
+ * effect/ui/kit returns no type of its argument's but `ButtonElement<Msg, R>`, with the
+ * requirements it infers from the element. So what such a component returns requires `Lent`
+ * where it is the element it was given, and `h.span` or an element drawn before does not.
+ * `Sealed` takes it off again.
  *
- * A child's requirements are its parent's too. So what `wrap` returns requires it where it holds
- * the drawn element, and an element that holds the one lent to a part is told from that one by
- * `Borrowed`, where its type says so.
+ * A parent has its children's requirements, which effect/ui reads off a child's `~R`. A sealed
+ * element's `~R` leaves `Lent` out, so an element that holds the lent one does not require it:
+ * `h.button.children(lent)` is told from `Button(h, { element: lent })`, whose requirements are
+ * inferred from the whole element. A part that is generic in its builder returns the sealed
+ * type it was given, which is the lent one by `Borrowed`.
  *
  * @since 0.1.0
  * @category models
@@ -149,6 +151,8 @@ export interface SealedElement<
   in out St extends string = never,
 >
   extends Html.Element<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
+  // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
+  readonly "~R"?: (_: never) => Exclude<R, Lent>;
   readonly "~With"?: SealedElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -187,6 +191,8 @@ export interface SealedVoidElement<
   in out St extends string = never,
 >
   extends Html.VoidElement<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
+  // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
+  readonly "~R"?: (_: never) => Exclude<R, Lent>;
   readonly "~With"?: SealedVoidElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -231,6 +237,8 @@ export interface SealedSvgElement<
   in out St extends string = never,
 >
   extends Html.SvgElement<Msg, R, Node, Tag>, Marked, Stateful<St> {
+  // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
+  readonly "~R"?: (_: never) => Exclude<R, Lent>;
   readonly "~With"?: SealedSvgElement<Msg, R | this["~Add"], Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;

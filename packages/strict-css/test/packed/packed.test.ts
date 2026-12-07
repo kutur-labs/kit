@@ -1,5 +1,5 @@
-// The package as it publishes: packed with pnpm, which runs its build and applies
-// `publishConfig`, and installed with its peers into an app outside the workspace. The app is the
+// The package as it publishes: packed with pnpm, which applies `publishConfig`, from the build
+// the task graph made, and installed with its peers into an app outside the workspace. The app is the
 // README's examples. What the workspace's own tests cannot see is here: an export that points at
 // a file the tarball lacks, a declaration that does not resolve, a peer that is not declared.
 import { execFile, execFileSync } from "node:child_process";
@@ -67,13 +67,17 @@ beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "strict-css-packed-"));
   app = path.join(root, "app");
 
-  // The build's own output comes before the JSON, which pnpm prints last and indents, and
-  // closes with a brace at the start of a line.
-  const packed = execFileSync("pnpm", ["pack", "--pack-destination", root, "--json"], {
-    cwd: packageRoot,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
+  // Packed without its scripts: `prepack` builds, and a build deletes `dist` first. The task
+  // `test:packed` depends on `build`, so `dist` is built, and a second build here would take
+  // it from under the tasks that run beside this one and read it (the build of a package that
+  // runs this one's command). A publish runs `prepack`, with nothing beside it.
+  //
+  // pnpm prints the JSON last and indents it, and closes with a brace at the start of a line.
+  const packed = execFileSync(
+    "pnpm",
+    ["pack", "--pack-destination", root, "--json", "--config.ignore-scripts=true"],
+    { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+  );
 
   const { filename } = Schema.decodeSync(Packed)(
     packed.slice(packed.search(/^\{$/m), packed.lastIndexOf("\n}") + 2),

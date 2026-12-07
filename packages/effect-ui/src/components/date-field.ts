@@ -1,3 +1,4 @@
+import type { Through } from "../internal/through.ts";
 // DateField: the input of effect/ui/kit's DateField, drawn as `Input` draws its own: a field's
 // box, with an icon or a button in either cap.
 import type * as Part from "@kutur-kit/strict-css/Part";
@@ -25,12 +26,9 @@ export type DateInputOptions<Msg, R = never> = Omit<InputLook<Msg, R>, "inputSty
   readonly inputStyle?: Part.OverrideOf<typeof dateInput>;
 };
 
-/** The `<input>` a part is given. */
-type Lent<Msg> = Style.Lend<Html.H<Msg>["input"]>;
-
 /** What draws a typed value: the part of its `<input>`, the pattern it reads and its state. */
 export interface Typed<Msg> {
-  readonly input: (element: Lent<Msg>) => Lent<Msg>;
+  readonly input: Through<Msg, "input">;
   readonly pattern: string;
   readonly disabled: boolean;
 }

@@ -5,7 +5,6 @@ import type { Html } from "effect/ui/html";
 
 import {
   Collapsible,
-  CollapsibleIcon,
   CollapsiblePanel,
   CollapsibleRoot,
   CollapsibleTrigger,
@@ -17,10 +16,7 @@ export const Details = <Msg>(h: Html.H<Msg>, open: boolean, toggled: (open: bool
     onEmit: { Toggled: (event) => toggled(event.open), Settled: () => undefined },
     view: (collapsible) =>
       CollapsibleRoot(h, collapsible).children(
-        CollapsibleTrigger(h, collapsible).children(
-          "Build details",
-          CollapsibleIcon(h, collapsible),
-        ),
+        CollapsibleTrigger(h, collapsible).children("Build details"),
         CollapsiblePanel(h, collapsible)?.children(
           h.p.children("Built in 41 seconds from the main branch."),
         ),

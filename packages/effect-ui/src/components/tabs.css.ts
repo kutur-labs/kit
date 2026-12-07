@@ -5,6 +5,7 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
+import * as Struct from "effect/Struct";
 
 import { calm, forced, hover, reduced, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
@@ -82,7 +83,8 @@ const variant = Recipe.withDefault(Recipe.literals(["segment", "line"]), "segmen
 
 const orientation = Recipe.literals(["horizontal", "vertical"]);
 
-const icon = Recipe.optional(Recipe.literals(["start", "end", "both", "only"]));
+// The ends of a button that hold an icon, by name: each look's compound draws its own caps.
+const icon = Recipe.optional(Recipe.literals(Struct.keys(caps)));
 
 const size = Recipe.optional(sizes);
 

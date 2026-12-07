@@ -1,16 +1,9 @@
-// Tabs: panels behind a list of tabs. The list, each tab and the indicator take the same
-// `variant`: `segment`, the default, or `line`.
+// Tabs: panels behind a list of tabs. `TabsElements` takes the `variant` the list, each tab and
+// the indicator share, once: `segment`, the default, or `line`.
 
 import type { Html } from "effect/ui/html";
 
-import {
-  Tabs,
-  TabsIndicator,
-  TabsList,
-  TabsPanel,
-  TabsRoot,
-  TabsTab,
-} from "@kutur-kit/effect-ui/tabs";
+import { Tabs, TabsElements } from "@kutur-kit/effect-ui/tabs";
 
 const sections = [
   { value: "overview", label: "Overview", text: "Two deployments today." },
@@ -25,18 +18,18 @@ export const Sections = <Msg>(
   Tabs(h, {
     props: { value, tabs: sections.map((section) => ({ value: section.value })) },
     onEmit: { Selected: (event) => selected(event.value) },
-    view: (tabs) =>
-      TabsRoot(h, tabs).children(
-        TabsList(h, tabs, { variant: "line" })
+    view: (tabs) => {
+      const ui = TabsElements(h, tabs, { variant: "line" });
+
+      return ui.root().children(
+        ui
+          .list()
           .attr("aria-label", "Project")
           .children(
-            sections.map((section) =>
-              TabsTab(h, tabs, section, { variant: "line" }).children(section.label),
-            ),
-            TabsIndicator(h, tabs, { variant: "line" }),
+            sections.map((section) => ui.tab(section).children(section.label)),
+            ui.indicator(),
           ),
-        sections.map((section) =>
-          TabsPanel(h, tabs, section.value)?.children(h.p.children(section.text)),
-        ),
-      ),
+        sections.map((section) => ui.panel(section.value)?.children(h.p.children(section.text))),
+      );
+    },
   });

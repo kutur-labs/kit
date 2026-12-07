@@ -515,7 +515,8 @@ export const make = <
  * @category guards
  */
 export const isRecipe = (u: unknown): u is Any =>
-  Predicate.isObject(u) && recipeIn(u) !== undefined;
+  // A recipe is a list: its base's classes and its tables.
+  Predicate.isObjectOrArray(u) && recipeIn(u) !== undefined;
 
 /**
  * A variant that is on or off, with the look it has while on. With no look it draws nothing of

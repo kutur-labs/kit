@@ -1,0 +1,50 @@
+---
+title: Theming
+description: Set the scheme, the accent, the radius and the density with Token.theme, for the page or for one region.
+---
+
+A theme is a `Token.theme` of one group of knobs. It is a look: draw it on `<html>` for the whole page, or on any element for what that element holds. Popups follow, since effect/ui/kit draws a popup where the view wrote it.
+
+## A whole theme
+
+<!-- demo: packages/effect-ui/test/app/theme.css.ts -->
+
+The root component puts the recipe's classes in its `head`:
+
+<!-- demo: packages/effect-ui/test/app/theme.ts -->
+
+## Scheme
+
+Light and dark are not themes. Every color is a `light-dark()` pair, and `color-scheme` picks one. `page.root` follows the system. `schemes.light` and `schemes.dark` set one scheme, on `<html>` or on any element: a dark sidebar in a light page is a look of the sidebar merged with `schemes.dark`.
+
+## Accent and colors
+
+`palette` holds the page's two colors, the accent, the danger color, the two colors of labels on those fills, and the darkest drop of a shadow. Every grey is `fg` mixed into `bg`, so a theme that tints either tints them all.
+
+- Keep 4.5:1 between `accent` and `onAccent`, and between `accent` and `bg`: the accent is the fill of a solid control and the color of an outlined one's label.
+- A theme's value replaces the token's under every condition. The palette takes the system's colors under forced colors, so a theme that sets one of its colors restates that value, as `brand` does.
+
+## Radius
+
+`corners.radius` is the corner of a medium control, `0.375rem`. A small control takes 3/4 of it and a large one 5/4, an item in a popup 4px less than the popup, a card 4/3 and a modal surface 5/3. A popup, a card and a modal surface stop growing at limits of their own, so a theme of pill controls keeps its boxes.
+
+## Density and motion
+
+`scale.density` multiplies every control's height. A medium control is 36px at a density of 1, and the default, `0.875`, draws it at 32px. A height is rounded to whole pairs of pixels, and is 44px at least under a finger. `scale.motion` multiplies every duration. Reduced motion is the user's setting and needs no theme: movement stops and fades stay.
+
+## Typefaces
+
+`type.sans` and `type.mono` name the typefaces, which the app loads itself. `type.text` and `type.quiet` are the two weights of quiet text.
+
+## A region
+
+A theme sets the tokens it names and leaves the others of its group, so themes combine on one element, and a region keeps the brand around it:
+
+<!-- demo: packages/effect-ui/test/guide/region.css.ts -->
+
+<!-- demo: packages/effect-ui/test/guide/region.ts -->
+
+## Limits
+
+- A theme for one drawn element is an override: `Part.override(contract, Token.theme(group, values))`, given as the element's `style`. The element's contract lists the groups an override may theme.
+- A control sets `tone` on itself, so a theme of `tone` around a control does not reach it. A [tone of your own](/docs/effect-ui/styling#a-tone-of-your-own) is an override of the control.

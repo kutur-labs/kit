@@ -7,13 +7,12 @@ import { Effect } from "effect";
 
 import {
   Collapsible,
-  CollapsibleIcon,
   CollapsiblePanel,
   CollapsibleRoot,
   CollapsibleTrigger,
 } from "../src/components/collapsible.ts";
 import { done, drawn, type Message } from "./draw.ts";
-import { properties, rules, valueOf, withText, type Rendered } from "./html.ts";
+import { properties, rules, valueOf, withAttribute, withText, type Rendered } from "./html.ts";
 
 type Props = NonNullable<Parameters<typeof Collapsible<Message, never>>[1]["props"]>;
 
@@ -28,7 +27,7 @@ const details = (props: Props, size?: "sm" | "lg") =>
       onEmit: { Toggled: done, Settled: () => undefined },
       view: (collapsible) =>
         CollapsibleRoot(h, collapsible, { size }).children(
-          CollapsibleTrigger(h, collapsible).children(title, CollapsibleIcon(h, collapsible)),
+          CollapsibleTrigger(h, collapsible).children(title),
           CollapsiblePanel(h, collapsible)?.children(h.p.children(answer)),
         ),
     }),
@@ -69,6 +68,29 @@ describe("Collapsible", () => {
       expect(valueOf(trigger, "inline-size")).toBe("100%");
       expect(valueOf(trigger, "justify-content")).toBe("space-between");
       expect(valueOf(chevronOf(all), "rotate")).toBe("180deg");
+    }),
+  );
+
+  it.effect("draws the chevron after what its caller chains on the trigger", () =>
+    Effect.gen(function* () {
+      const all = yield* drawn((h: Html.H<Message>) =>
+        Collapsible(h, {
+          props: { open: false },
+          onEmit: { Toggled: done, Settled: () => undefined },
+          view: (collapsible) =>
+            CollapsibleRoot(h, collapsible).children(
+              CollapsibleTrigger(h, collapsible)
+                .id("more")
+                .children(h.b.children("Shipping"), h.i.children("2 days")),
+            ),
+        }),
+      );
+
+      const trigger = withAttribute(all, "id", "more");
+
+      expect(
+        all.filter((element) => element.ancestors[0] === trigger).map(({ tag }) => tag),
+      ).toEqual(["b", "i", "span"]);
     }),
   );
 

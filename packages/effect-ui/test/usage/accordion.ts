@@ -7,7 +7,6 @@ import {
   Accordion,
   AccordionItem,
   AccordionItemHeader,
-  AccordionItemIcon,
   AccordionItemPanel,
   AccordionItemRoot,
   AccordionItemTrigger,
@@ -36,10 +35,7 @@ export const Questions = <Msg>(
             view: (item) =>
               AccordionItemRoot(h, item).children(
                 AccordionItemHeader(h, item).children(
-                  AccordionItemTrigger(h, item).children(
-                    question.title,
-                    AccordionItemIcon(h, item),
-                  ),
+                  AccordionItemTrigger(h, item).children(question.title),
                 ),
                 AccordionItemPanel(h, item)?.children(h.p.children(question.answer)),
               ),

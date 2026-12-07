@@ -1,0 +1,92 @@
+// A focusable element draws its focus ring as the first layer of its `box-shadow`, and a
+// caller's override replaces a key in every state: a `boxShadow` in one would replace the ring.
+// So the contract of every recipe that draws the ring refuses `boxShadow` to a caller.
+// test/types/guarantees.ts holds a few of them by name; this asks every recipe the components
+// export, so a new one cannot leave it out.
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Sheet from "@kutur-kit/strict-css/Sheet";
+import { describe, expect, it } from "vitest";
+
+import { focus, free } from "../src/design/looks.css.ts";
+
+// What a style module of the components exports: a recipe, a look, a contract, an override, or
+// a record of looks.
+type Exported =
+  | Recipe.Any
+  | Look.Any
+  | Part.Any
+  | Part.Override<string, string>
+  | Readonly<Record<string, Look.Any>>;
+
+// Every style module of the components, and what each exports.
+const modules = import.meta.glob<Readonly<Record<string, Exported>>>("../src/components/*.css.ts", {
+  eager: true,
+});
+
+const recipes = Object.entries(modules).flatMap(([file, exported]) =>
+  Object.entries(exported).flatMap(([name, value]) =>
+    Recipe.isRecipe(value)
+      ? [{ name: `${file.slice(file.lastIndexOf("/") + 1)}: ${name}`, recipe: value }]
+      : [],
+  ),
+);
+
+// The shadow the ring is: its two layers, read off the look that draws it.
+const [ringShadow = "none"] = /box-shadow:[^;}]+/.exec(Sheet.css(focus.ring)) ?? [];
+
+const shadowed = Look.make({ boxShadow: "none" });
+
+// `Part.override` and `Recipe.part` as JavaScript calls them: the types refuse the override
+// this asks about, and say nothing of a recipe whose own type is not known.
+// SAFETY: the call is of what the runtime refuses, which no typed call reaches.
+const override: (contract: Part.Any, look: Look.Any) => Part.Override<string, string> =
+  Part.override as never;
+
+// SAFETY: a recipe made here holds its contract, which `isRecipe` has found it to be.
+const contractOf: (recipe: Recipe.Any) => Part.Any = Recipe.part as never;
+
+// Whether a contract leaves a caller the shadow: the override is made, or refused.
+const takesShadow = (contract: Part.Any) => {
+  try {
+    override(contract, shadowed);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+describe("a focus ring", () => {
+  const ringed = recipes.filter(({ recipe }) => Sheet.css(recipe).includes(ringShadow));
+
+  it("is read off the look that draws it", () => {
+    expect(ringShadow).toMatch(/^box-shadow:var\(--\w+.*var\(--\w+/);
+  });
+
+  it("is drawn by the recipes of the controls", () => {
+    expect(ringed.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        "button.css.ts: button",
+        "select.css.ts: trigger",
+        "select.css.ts: item",
+        "menu.css.ts: item",
+        "combobox.css.ts: inputGroup",
+        "slider.css.ts: thumb",
+        "tabs.css.ts: tab",
+        "input.css.ts: input",
+      ]),
+    );
+  });
+
+  it("is safe from a caller's override of every recipe that draws it", () => {
+    expect(
+      ringed.flatMap(({ name, recipe }) => (takesShadow(contractOf(recipe)) ? [name] : [])),
+    ).toEqual([]);
+  });
+
+  it("is reported open on a contract that leaves a caller the shadow", () => {
+    expect(takesShadow(free)).toBe(true);
+  });
+});

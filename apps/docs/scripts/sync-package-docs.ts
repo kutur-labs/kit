@@ -112,14 +112,17 @@ await writeFile(
   JSON.stringify({ title: "Hands-on guides", pages: ["permissions", "storage"] }),
 );
 
-// The Effect UI section: a reference of the components, generated from the gallery's catalog.
-// Each example is a file of `@kutur-kit/effect-ui` that its typecheck compiles and its tests
-// draw. The package's README, a page of its own, is the guide.
+// The Effect UI section: guides from templates in `content/effect-ui`, and a reference of the
+// components generated from the gallery's catalog. Every TypeScript block is a file of
+// `@kutur-kit/effect-ui` that its typecheck compiles and its tests run, embedded where a
+// template says `<!-- demo: path -->`.
 const uiOutput = new URL("effect-ui/", generated);
+
+const componentOutput = new URL("components/", uiOutput);
 
 await rm(uiOutput, { recursive: true, force: true });
 
-await mkdir(uiOutput, { recursive: true });
+await mkdir(componentOutput, { recursive: true });
 
 const repository = "https://github.com/kutur-labs/kit/blob/main";
 
@@ -153,6 +156,42 @@ const example = async (path: string) => {
 };
 
 const fenced = (code: string) => "```ts\n" + code + "```";
+
+// The install command the package's README shows.
+const install = /```sh\n[\s\S]*?```/.exec(
+  await readFile(new URL("packages/effect-ui/README.md", root), "utf8"),
+)?.[0];
+
+if (install === undefined) {
+  throw new Error("packages/effect-ui/README.md has no install command.");
+}
+
+const guides = ["index", "design-system", "theming", "styling", "accessibility"];
+
+for (const guide of guides) {
+  const template = await readFile(new URL(`effect-ui/${guide}.mdx`, content), "utf8");
+
+  const demos = await Promise.all(
+    Array.from(template.matchAll(/^<!-- demo: (\S+) -->$/gm), async ([marker, path = ""]) => {
+      const { about, code } = await example(path);
+
+      return [marker, `${about}\n\n${fenced(code)}`] as const;
+    }),
+  );
+
+  await writeFile(
+    new URL(`${guide}.mdx`, uiOutput),
+    demos.reduce(
+      (page, [marker, block]) => page.replace(marker, () => block),
+      template.replace("<!-- install -->", () => install),
+    ),
+  );
+}
+
+await writeFile(
+  new URL("meta.json", uiOutput),
+  JSON.stringify({ title: "Effect UI components", pages: [...guides, "components"] }),
+);
 
 const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
 
@@ -206,20 +245,18 @@ for (const family of families) {
   );
 
   await writeFile(
-    new URL(`${slug(family.name)}.mdx`, uiOutput),
+    new URL(`${slug(family.name)}.mdx`, componentOutput),
     `---\ntitle: ${JSON.stringify(family.name)}\ndescription: ${JSON.stringify(family.summary)}\n---\n\n${sections.join("\n\n")}\n`,
   );
 }
 
 await writeFile(
-  new URL("index.mdx", uiOutput),
+  new URL("index.mdx", componentOutput),
   [
     "---",
-    'title: "Effect UI components"',
+    'title: "All components"',
     'description: "The components of @kutur-kit/effect-ui by family, each with an example."',
     "---",
-    "",
-    "[`@kutur-kit/effect-ui`](/docs/packages/effect-ui) draws effect/ui/kit's components with [`@kutur-kit/strict-css`](/docs/packages/strict-css). Its page says how to install it, add the Vite preset and theme it.",
     "",
     "Each component has a module, `@kutur-kit/effect-ui/<name>`, which exports effect/ui/kit's component unchanged and a function for each element it draws. A function takes the view's `h` and the parts the component hands its view, and returns the element, so you chain the children. Props, events and keyboard behaviour are effect/ui/kit's. `@kutur-kit/effect-ui/<name>.css` holds the recipes, whose contracts an app's override is made for.",
     "",
@@ -236,7 +273,7 @@ await writeFile(
       "| --- | --- |",
       ...family.pages.map(
         ({ title, summary }) =>
-          `| [${title}](/docs/effect-ui/${slug(family.name)}#${title.toLowerCase()}) | ${summary} |`,
+          `| [${title}](/docs/effect-ui/components/${slug(family.name)}#${title.toLowerCase()}) | ${summary} |`,
       ),
       "",
     ]),
@@ -244,9 +281,9 @@ await writeFile(
 );
 
 await writeFile(
-  new URL("meta.json", uiOutput),
+  new URL("meta.json", componentOutput),
   JSON.stringify({
-    title: "Effect UI components",
+    title: "Components",
     pages: ["index", ...families.map((family) => slug(family.name))],
   }),
 );

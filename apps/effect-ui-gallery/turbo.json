@@ -2,7 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "test:browser": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["build"],
       "outputs": []
     }
   }

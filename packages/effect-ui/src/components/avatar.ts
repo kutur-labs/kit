@@ -15,7 +15,7 @@ export { Avatar } from "effect/ui/kit/Avatar";
 /** What `Avatar`'s view gets: its parts, and the image's `imageLoadingStatus`. */
 export type AvatarParts = Component.Headless.Parts<typeof UiAvatar.Avatar>;
 
-/** What `AvatarRoot` takes: a `size`, `stacked` in a stacked group, and an override. */
+/** What `AvatarRoot` takes: a `size` and an override. */
 export type AvatarRootOptions = Recipe.Options<typeof root>;
 
 /** The `<span>` around the picture and the fallback: a circle as tall as a control. */
@@ -25,7 +25,7 @@ export const AvatarRoot = <Msg>(
   options: AvatarRootOptions = {},
 ) =>
   Style.on(h, "span", root, {
-    props: { size: options.size, stacked: options.stacked },
+    props: { size: options.size },
     override: options.style,
     part: avatar.root,
   });
@@ -78,7 +78,7 @@ export const AvatarContent = <Msg, R = never>(
 
 /**
  * A `<div>` that lays avatars in a row, a gap apart; with `stacked`, each overlaps the one before
- * it. Pass `stacked` to each `AvatarRoot` in it too.
+ * it.
  */
 export const AvatarGroup = <Msg>(h: Html.H<Msg>, options: Recipe.Options<typeof group> = {}) =>
   Style.on(h, "div", group, { props: { stacked: options.stacked }, override: options.style });

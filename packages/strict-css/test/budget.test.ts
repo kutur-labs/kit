@@ -1,10 +1,10 @@
 // The runtime's budget. `Style` is all of the package a compiled bundle holds, so its size is
-// what an app pays: 1,685 bytes and 965 gzipped. The limits are a few bytes above that, so
-// growth is a decision. The last one was 34 bytes, 19 gzipped: the element `wrap` is given is
-// sealed before `wrap` runs, and where it is built after that its class alone is held, so a part
-// of effect/ui/kit that takes it as a second element can write to it (a scrollbar's thumb).
-// Time per element is measured by scratchpad/parity/measure.mjs, not asserted here: a timing is
-// the machine's as much as the code's.
+// what an app pays: 1,720 bytes and 974 gzipped. The limits are a few bytes above that, so
+// growth is a decision. The last one was 19 bytes and 8 gzipped: `wrap` may return the element
+// it is given, so a component draws a mark after its caller's children.
+// The time of an element is printed by `pnpm bench` (bench/draw.ts), not asserted: a
+// timing is the machine's as much as the code's. The sizes of a built app are held by
+// apps/effect-ui-gallery/test/built/budget.test.ts.
 
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -43,7 +43,7 @@ it.effect("ships a runtime within its budget, with nothing of the authoring modu
     expect(code).not.toContain("@layer");
     // Nor the errors a style module throws: `StyleError` is the runtime's one.
     expect(code).not.toContain("InvalidValue");
-    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(1690);
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(968);
+    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(1724);
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(976);
   }),
 );

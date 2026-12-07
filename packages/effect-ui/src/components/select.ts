@@ -1,3 +1,4 @@
+import type { Through } from "../internal/through.ts";
 // Select: the elements of effect/ui/kit's Select, drawn. Each takes the view's `h` and the parts
 // `Select` hands its view, applies its own part and returns the element.
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -38,9 +39,6 @@ export const SelectLabel = <Msg>(
   options: Recipe.Options<typeof label> = {},
 ) => Style.on(h, "div", label, { override: options.style, part: select.label });
 
-/** The `<button>` a part is given, for an option that takes one more part. */
-type Lent<Msg> = Style.Lend<Html.H<Msg>["button"]>;
-
 /**
  * The button that shows the selected label before a chevron: a field, which keeps the edge it
  * has under the pointer while the popup shows. `part` is another part the button goes through
@@ -50,7 +48,7 @@ export const SelectTrigger = <Msg>(
   h: Html.H<Msg>,
   select: Pick<SelectParts, "trigger" | "value" | "icon" | "open" | "placeholder" | "disabled">,
   options: Recipe.Options<typeof trigger, "open" | "disabled"> & {
-    readonly part?: ((element: Lent<Msg>) => Lent<Msg>) | undefined;
+    readonly part?: Through<Msg, "button"> | undefined;
   } = {},
 ) =>
   Style.on(h, "button", trigger, {

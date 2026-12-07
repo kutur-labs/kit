@@ -8,7 +8,6 @@ import {
   ContextMenu,
   Menu,
   MenuCheckboxItem,
-  MenuCheckboxItemIndicator,
   MenuChevron,
   MenuClear,
   MenuContent,
@@ -20,10 +19,8 @@ import {
   MenuList,
   MenuRadioGroup,
   MenuRadioItem,
-  MenuRadioItemIndicator,
   MenuSeparator,
   MenuShortcut,
-  MenuSubmenuChevron,
   MenuSubmenuTrigger,
 } from "@kutur-kit/effect-ui/menu";
 import * as Style from "@kutur-kit/strict-css/Style";
@@ -226,7 +223,6 @@ export const MenuPage = Html.component({
                         MenuSubmenuTrigger(h, menu, share, { value: "share" }).children(
                           Share(h),
                           "Share",
-                          MenuSubmenuChevron(h, menu, share, "share"),
                         ),
                         MenuContent(h, share).children(
                           targets.map((target) =>
@@ -280,14 +276,8 @@ export const MenuPage = Html.component({
                 .trigger({ element: Button(h, { icon: "end", active: menu.open }) })
                 .children("View", MenuChevron(h, menu)),
               MenuContent(h, menu).children(
-                MenuCheckboxItem(h, menu, { value: "word-count" }).children(
-                  "Word count",
-                  MenuCheckboxItemIndicator(h, menu, "word-count"),
-                ),
-                MenuCheckboxItem(h, menu, { value: "outline" }).children(
-                  "Outline",
-                  MenuCheckboxItemIndicator(h, menu, "outline"),
-                ),
+                MenuCheckboxItem(h, menu, { value: "word-count" }).children("Word count"),
+                MenuCheckboxItem(h, menu, { value: "outline" }).children("Outline"),
                 MenuSeparator(h, menu),
                 MenuGroup(h, menu, "sort").children(
                   MenuGroupLabel(h, menu, "sort").children("Sort by"),
@@ -296,11 +286,7 @@ export const MenuPage = Html.component({
                     .children(
                       view.flatMap((item) =>
                         item.value.startsWith("by-")
-                          ? [
-                              MenuRadioItem(h, menu, item)
-                                .key(item.value)
-                                .children(item.label, MenuRadioItemIndicator(h, menu, item.value)),
-                            ]
+                          ? [MenuRadioItem(h, menu, item).key(item.value).children(item.label)]
                           : [],
                       ),
                     ),

@@ -1,3 +1,5 @@
+import type { Html } from "effect/ui/html";
+
 // The runtime: what `Style.on` draws, what it refuses, and what the seal holds after it. Every
 // refusal here is of a program the types refuse (test/types), met behind a cast, so the calls
 // that are refused go through `loose`.
@@ -6,6 +8,7 @@ import { Cause, Effect } from "effect";
 import { View } from "effect/ui";
 import * as UiButton from "effect/ui/kit/Button";
 import * as UiInput from "effect/ui/kit/Input";
+import * as UiScrollArea from "effect/ui/kit/ScrollArea";
 import * as UiSeparator from "effect/ui/kit/Separator";
 import * as UiToggle from "effect/ui/kit/Toggle";
 import { describe, expect, it } from "vitest";
@@ -239,48 +242,58 @@ describe("Style.on", () => {
     ]);
   });
 
-  it("refuses what wrap writes to the element it places", () => {
-    expect(
-      thrown(() =>
-        built(
-          loose(h, "div", card, {
-            wrap: (drawn: typeof h.div) => h.section.children(drawn.class("x")),
-          }),
-        ),
-      ),
-    ).toBe('StyleError Resealed {"tag":"div"}');
-  });
-
-  // A scrollbar of effect/ui/kit takes its thumb as a second element: it writes the thumb's
-  // states and its inline length in a hook, and places it. The hook runs before the seal's.
-  it("lets what wrap hands the drawn element to write its states and its inline style", () => {
-    const decorate = (thumb: Bare) =>
-      thumb
-        .attr("data-selected", "")
-        .forward((node: Bare) => node.attr("style", "height:var(--thumb)"));
-
-    const scrollbar = built(
-      loose(h, "div", plain, {
-        wrap: (drawn: Bare) => Style.on(h, "div", card).children(decorate(drawn)),
-      }),
+  // A trigger's chevron: what the component draws after whatever its caller chains.
+  it("takes from wrap the element itself, with children after its caller's", () => {
+    const marked = built(
+      Style.on(h, "div", card, { wrap: (drawn) => drawn.children(h.i) })
+        .attr("title", "t")
+        .children(h.b),
     );
 
-    expect(scrollbar.attrs).toEqual({ class: classOf(card) });
-    expect(scrollbar.children).toMatchObject([
-      {
-        tag: "div",
-        attrs: { class: classOf(plain), "data-selected": "", style: "height:var(--thumb)" },
-      },
-    ]);
+    expect(marked).toMatchObject({
+      tag: "div",
+      attrs: { class: classOf(card), title: "t" },
+      children: [{ tag: "b" }, { tag: "i" }],
+    });
   });
 
-  it("refuses a class what wrap hands the drawn element to writes over the recipe's", () => {
+  it.each([
+    ["a style", "Resealed", (drawn: Bare) => drawn.children(h.i).attr("style", "box-shadow:none")],
+    [
+      "a state of the part",
+      "Resealed",
+      (drawn: Bare) => drawn.attr("data-selected", "").children(h.i),
+    ],
+    // A hook is one more than the element was given with: it is no longer that element.
+    ["a hook", "Unplaced", (drawn: Bare) => drawn.forward((node: Bare) => node.class("x"))],
+  ])("refuses %s on the element wrap returns as itself: %s", (_, refusal, wrap) => {
+    expect(thrown(() => built(loose(h, "div", tab, { props: { ...all, percent: 5 }, wrap })))).toBe(
+      `StyleError ${refusal} {"tag":"div"}`,
+    );
+  });
+
+  // `wrap` places. The seal runs where the element is built, after `wrap`, so what `wrap` wrote
+  // is refused as what a caller chained is: the types refuse each of these too, but for the
+  // first three behind a function generic in its builder (scratchpad/verify5/prod/attacks.ts).
+  it.each([
+    ["a style", (drawn: Bare) => drawn.attr("style", "box-shadow:none")],
+    ["a state of the part", (drawn: Bare) => drawn.attr("data-selected", "")],
+    ["a class", (drawn: Bare) => drawn.class("x")],
+    [
+      "a style, as a field",
+      (drawn: Bare) =>
+        View.withFields(drawn, {
+          elementAttrs: { ...drawn.elementAttrs, style: "box-shadow:none" },
+        }),
+    ],
+    ["a class, in a hook", (drawn: Bare) => drawn.forward((node: Bare) => node.attr("class", "x"))],
+  ])("refuses %s wrap writes to the element it places", (_, write) => {
     expect(
       thrown(() =>
         built(
-          loose(h, "div", card, {
-            wrap: (drawn: Bare) =>
-              h.section.children(drawn.forward((node: Bare) => node.attr("class", "x"))),
+          loose(h, "div", tab, {
+            props: { ...all, percent: 5 },
+            wrap: (drawn: Bare) => h.section.children(write(drawn)),
           }),
         ),
       ),
@@ -305,7 +318,6 @@ describe("Style.on", () => {
   it.each([
     ["another element", () => h.section],
     ["an element drawn before", () => Style.on(h, "div", card)],
-    ["the element itself, placed in nothing", (drawn: typeof h.div) => drawn],
     [
       "an element that leaves the drawn one out",
       (drawn: typeof h.div) => h.section.children(...[drawn].slice(1)),
@@ -365,6 +377,17 @@ describe("Style.on", () => {
       // A compiled recipe holds an expression there. A text has no `test` to call.
       "an override over a recipe whose contract a cast made a text",
       () => loose(h, "div", ["a0", "^O"], { override: "Oc9" }),
+      'Denied {"override":"Oc9"}',
+    ],
+    [
+      // What a cast made a record with something else under `test` is no expression either.
+      "an override over a recipe whose contract a cast made a record",
+      () => loose(h, "div", ["a0", { test: 1 }], { override: "Oc9" }),
+      'Denied {"override":"Oc9"}',
+    ],
+    [
+      "an override over a recipe whose contract a cast made a function that takes everything",
+      () => loose(h, "div", ["a0", { test: () => true }], { override: "Oc9" }),
       'Denied {"override":"Oc9"}',
     ],
     ["what is no element", () => loose({ div: {} }, "div", card, {}), 'NotBare {"tag":"div"}'],
@@ -552,6 +575,145 @@ describe("the seal", () => {
   });
 });
 
+// A scrollbar of effect/ui/kit takes two elements: its own and its thumb. It writes the thumb's
+// states, sets the hook that writes the thumb's length inline and builds the thumb into the
+// scrollbar, all where it is applied. So the thumb is drawn first, with `lend`, and the seal
+// runs after the part's hook.
+describe("an element drawn with lend", () => {
+  const thumbFacts = Part.facts({
+    states: { scrolling: true, orientation: ["vertical", "horizontal"] },
+  });
+
+  const thumb = Recipe.make(Part.make(thumbFacts, {}), { base: Look.make({ flexShrink: 0 }) });
+
+  const track = Recipe.make(Part.make(Part.noFacts, {}), { base: Look.make({ display: "flex" }) });
+
+  type Thumb = (h: Html.H<never>) => Bare;
+
+  // The page of a scroll area whose scrollbar is given the thumb `drawThumb` makes.
+  const page = (drawThumb: Thumb) =>
+    rendered((h) =>
+      UiScrollArea.ScrollArea(h, {
+        view: (scrollArea) =>
+          scrollArea.root(h.div).children(
+            Style.on(h, "div", track, {
+              part: (element) =>
+                scrollArea.scrollbar({ element, thumb: drawThumb(h), keepMounted: true }),
+            }),
+          ),
+      }),
+    );
+
+  const reasons = (failures: ReadonlyArray<{ readonly cause: Cause.Cause<unknown> }>) =>
+    failures.map((failure) => Cause.pretty(failure.cause)).join("\n");
+
+  const lent = (h: Html.H<never>): Bare => loose(h, "div", thumb, { lend: true });
+
+  effectIt.effect(
+    "is drawn in the part that takes it, with its recipe's class, the part's states and the part's inline style",
+    () =>
+      Effect.gen(function* () {
+        const { html, failures } = yield* page((h) => Style.on(h, "div", thumb, { lend: true }));
+
+        expect(failures).toEqual([]);
+        expect(html).toMatch(
+          new RegExp(
+            `<div [^>]*data-scroll-area-scrollbar-y="[^"]+" class="${classOf(track)}"[^>]*>` +
+              `<div class="${classOf(thumb)}" data-orientation="vertical" data-scroll-area-thumb-y="[^"]+" ` +
+              `style="height:var\\(--scroll-area-thumb-height\\);visibility:hidden"></div></div>`,
+          ),
+        );
+      }),
+  );
+
+  effectIt.effect("is refused in that part where it was drawn without lend", () =>
+    Effect.gen(function* () {
+      const { html, failures } = yield* page((h) => Style.on(h, "div", thumb));
+
+      expect(html).not.toContain(classOf(thumb));
+      expect(reasons(failures)).toContain('StyleError: Resealed {"tag":"div"}');
+    }),
+  );
+
+  effectIt.effect.each([
+    ["a class", (drawn: Bare) => drawn.attr("class", "x")],
+    ["a class as a token", (drawn: Bare) => drawn.class("x")],
+    ["a class as a DOM property", (drawn: Bare) => drawn.prop("className", "x")],
+    ["the class taken off", (drawn: Bare) => drawn.attr("class", undefined)],
+  ] as const)("is refused with %s written to it before the part takes it", ([, write]) =>
+    Effect.gen(function* () {
+      const { html, failures } = yield* page((h) => write(lent(h)));
+
+      expect(html).not.toContain("scroll-area-thumb");
+      expect(reasons(failures)).toContain('StyleError: Resealed {"tag":"div"}');
+    }),
+  );
+
+  // Until a part takes it, it is sealed as any drawn element is.
+  it.each([
+    ["a style", (drawn: Bare) => drawn.attr("style", "box-shadow:none")],
+    ["a state of its part", (drawn: Bare) => drawn.attr("data-scrolling", "")],
+    ["a class", (drawn: Bare) => drawn.class("x")],
+  ])("is refused with %s written to it where no part took it", (_, write) => {
+    expect(thrown(() => built(h.section.children(write(lent(h)))))).toBe(
+      'StyleError Resealed {"tag":"div"}',
+    );
+  });
+
+  // A component of the kit that is no part sets a hook and applies no layer: the seal holds
+  // the lent element whole, as it holds any other.
+  it("is sealed whole under a kit component that is no part", () => {
+    const button = Recipe.make(Part.make(Part.facts({ states: { disabled: true } }), {}), {
+      base: Look.make({ color: "#000005" }),
+    });
+
+    const pressed = UiButton.Button(h, {
+      element: Style.on(h, "button", button, { lend: true }),
+      props: { disabled: true },
+    });
+
+    expect(thrown(() => built(pressed))).toBe('StyleError Resealed {"tag":"button"}');
+  });
+
+  // `wrap` only places: a part that takes the drawn element there writes to a sealed one.
+  effectIt.effect("is what a thumb needs: one that wrap hands to the scrollbar is refused", () =>
+    Effect.gen(function* () {
+      const { html, failures } = yield* rendered((h) =>
+        UiScrollArea.ScrollArea(h, {
+          view: (scrollArea) =>
+            scrollArea.root(h.div).children(
+              loose(h, "div", thumb, {
+                wrap: (drawn: Bare) =>
+                  Style.on(h, "div", track, {
+                    part: (element) =>
+                      scrollArea.scrollbar({ element, thumb: drawn, keepMounted: true }),
+                  }),
+              }),
+            ),
+        }),
+      );
+
+      expect(html).not.toContain(classOf(thumb));
+      expect(reasons(failures)).toContain('StyleError: Resealed {"tag":"div"}');
+    }),
+  );
+
+  // The limit of `lend`, which the README states: the part that took the element wrote its
+  // states and its inline style after the seal, and a style written to the element before that
+  // part took it is not told from the part's. Each such write is a type error
+  // (test/types/ported.ts), but for one behind a function generic in its builder.
+  effectIt.effect("does not tell a style written before the part took it from the part's", () =>
+    Effect.gen(function* () {
+      const { html, failures } = yield* page((h) => lent(h).attr("style", "box-shadow:none"));
+
+      expect(failures).toEqual([]);
+      expect(html).toContain(
+        'style="box-shadow:none;height:var(--scroll-area-thumb-height);visibility:hidden"',
+      );
+    }),
+  );
+});
+
 describe("Style.htmlClass and Style.bodyClass", () => {
   // A recipe for no part: `<body>` has no state a part writes.
   const page = Recipe.make(Part.make(Part.noFacts, {}), {
@@ -596,13 +758,13 @@ describe("a StyleError in a view", () => {
       }),
   );
 
-  // The program the types take (test/types/hardened.ts): a part that holds the element it was
-  // lent in another of the same tag. No class is drawn on the outer element.
+  // A part that holds the element it was lent in another of the same tag: the types refuse it
+  // (test/types/hardened.ts), and so does every build. No class is drawn on the outer element.
   effectIt.effect("keeps a part's element around the lent one out of a server render", () =>
     Effect.gen(function* () {
       const page = yield* rendered((h) =>
-        Style.on(h, "article", card, {
-          part: (element) => h.article.attr("id", "outer").children(element),
+        loose(h, "article", card, {
+          part: (element: typeof h.article) => h.article.attr("id", "outer").children(element),
         }),
       );
 
