@@ -1,5 +1,5 @@
 // `vite dev`, started here on a free port: vite/server-rendering.ts renders each page through the
-// server entry, and effectUiStylex() links the stylesheets in the document it passes through
+// server entry, and effectUi() links the stylesheets in the document it passes through
 // Vite, so a page in dev paints styled before its scripts run, as the build's does.
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

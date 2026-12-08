@@ -1,6 +1,5 @@
 // The package is imported by the modules it exports. A file under its `src` or its `dist` is no
-// module of it: the import does not resolve, which is the error the lint rule
-// `effect-ui-stylex-subpath` reported.
+// module of it: the import does not resolve.
 
 // @ts-expect-error -- nor a directory of its design
 import type {} from "@kutur-kit/effect-ui/design/looks.css.ts";

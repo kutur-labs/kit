@@ -2,8 +2,6 @@
 "@kutur-kit/oxc": minor
 ---
 
-The `/effect-ui-stylex` preset is removed with `@kutur-kit/effect-ui-stylex`, and `@stylexjs/eslint-plugin` is no longer a peer. The package's successor, `@kutur-kit/effect-ui`, draws with `@kutur-kit/strict-css`, whose style modules the `/strict-css` preset lints. When upgrading, replace `@kutur-kit/oxc/effect-ui-stylex` and `dist/effect-ui-stylex.json` in your config with `/effect-ui` and `/strict-css`, and remove the `kit/effect-ui-stylex-*`, `kit/effect-ui-state-key` and `kit/effect-ui-look-level` rules from your overrides and suppression comments.
-
 The new `/effect-ui` preset is for an app that draws with Effect UI and `@kutur-kit/effect-ui`:
 
 - `kit/effect-ui-raw-part` reports a part applied to a bare element where the package has a drawn function, as `dialog.popup(h.div)`, and a `trigger` or a `close` on a bare element in place of a `Button`.

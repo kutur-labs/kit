@@ -1,6 +1,6 @@
 // The package is one, so its layers are held here: the design knows no component, what draws
 // nothing (the preset, the audit and what they share) knows neither, and a component reaches
-// another by the names it exports. The lint rule `effect-ui-stylex-layers` held the same.
+// another by the names it exports.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
