@@ -79,3 +79,36 @@ await test("app reports @ts-expect-error with a description", () => {
   assert.equal(status, 1, output);
   assert.match(output, /typescript\(ban-ts-comment\)/);
 });
+
+await test("app reports process.env, sync fs calls and unbounded concurrency", () => {
+  const { status, output } = lint(
+    [
+      'import { readFileSync } from "node:fs";',
+      'export const read = () => readFileSync(process.env.CONFIG_PATH ?? "config.json", "utf8");',
+      "export const fetchAll = (ids: ReadonlyArray<string>, load: (id: string) => Promise<string>) =>",
+      "  Promise.all(ids.map((id) => load(id)));",
+      "export const effectAll = (run: (opts: { readonly concurrency: string }) => void) =>",
+      '  run({ concurrency: "unbounded" });',
+      "",
+    ].join("\n"),
+  );
+
+  assert.equal(status, 1, output);
+  assert.match(output, /node\(no-process-env\)/);
+  assert.match(output, /node\(no-sync\)/);
+  assert.match(output, /kit\(no-unbounded-concurrency\): Unbounded concurrency in `Promise\.all/);
+  assert.match(output, /kit\(no-unbounded-concurrency\): `concurrency: "unbounded"`/);
+});
+
+await test("app accepts fixed Promise.all tuples and bounded concurrency", () => {
+  const { status, output } = lint(
+    [
+      "export const pair = (a: Promise<number>, b: Promise<string>) => Promise.all([a, b]);",
+      "export const bounded = (run: (opts: { readonly concurrency: number }) => void) =>",
+      "  run({ concurrency: 10 });",
+      "",
+    ].join("\n"),
+  );
+
+  assert.equal(status, 0, output);
+});
