@@ -113,23 +113,33 @@ export const layers = Token.local("layers", { edge: noShadow, ring: noShadow });
  */
 export const ground = Token.vars("ground", { fill: palette.bg });
 
+// The share of a mix each helper below is given, checked to the range of a share when the module
+// runs: the types read no computed number.
+const share = (given: number) => Css.number(given, { min: 0, max: 100 });
+
 // A grey is the text color mixed into the page color in OKLab, so a brand that tints `bg` or `fg`
 // tints every grey. A dark page needs a larger share than a light one for the same step to show,
 // so each takes two shares, and `color-scheme` picks.
 const grey = (light: number, dark: number) =>
-  Css.lightDark(Css.mix(palette.fg, light, palette.bg), Css.mix(palette.fg, dark, palette.bg));
+  Css.lightDark(
+    Css.mix(palette.fg, share(light), palette.bg),
+    Css.mix(palette.fg, share(dark), palette.bg),
+  );
 
 // The text color over whatever is behind: a fill that stands off a page, a card and a dialog by
 // the same step, and an edge that shows over a scrim, where an opaque grey would glow.
 const wash = (light: number, dark: number) =>
   Css.lightDark(
-    Css.mix(palette.fg, light, "transparent"),
-    Css.mix(palette.fg, dark, "transparent"),
+    Css.mix(palette.fg, share(light), "transparent"),
+    Css.mix(palette.fg, share(dark), "transparent"),
   );
 
 // The same from a control's tone, so an outlined or soft control takes its tone's tint.
 const tint = (light: number, dark: number) =>
-  Css.lightDark(Css.mix(tone.base, light, "transparent"), Css.mix(tone.base, dark, "transparent"));
+  Css.lightDark(
+    Css.mix(tone.base, share(light), "transparent"),
+    Css.mix(tone.base, share(dark), "transparent"),
+  );
 
 export const color = {
   bg: palette.bg,
@@ -344,7 +354,7 @@ const glow = Css.shadow({
 });
 
 // A share of the palette's darkest drop, for the drops nearer the surface.
-const far = (share: number) => Css.mix(palette.shadow, share, "transparent", "srgb");
+const far = (given: number) => Css.mix(palette.shadow, share(given), "transparent", "srgb");
 
 // A focus ring: 2px of the fill behind the control, then 2px of the ring's color, so it follows
 // the corner 4px out and stands clear of the control on any surface.

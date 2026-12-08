@@ -121,7 +121,12 @@ export interface Options<
   T extends ReadonlyArray<string> = ReadonlyArray<string>,
 > extends Parts<G, I, O, N> {
   readonly navigation?: "auto" | "none" | undefined;
-  readonly types?: (T & { readonly [K in keyof T]: Named<T[K] & string> }) | "none" | undefined;
+  readonly types?:
+    | (T & { readonly [K in keyof T]: Named<T[K] & string> } & (T["length"] extends 0
+          ? Wrong<'a transition is of a type or more: "none" for none'>
+          : unknown))
+    | "none"
+    | undefined;
 }
 
 // The words a transition's name must not be beside the keywords of every name.
@@ -253,7 +258,7 @@ export const makeClass = <
   const O extends Look.Declarations = {},
   const N extends Look.Declarations = {},
 >(
-  name: Name & Named<Name>,
+  name: Name & Named<Name, "match-element">,
   options: Parts<G, I, O, N> &
     ([keyof G | keyof I | keyof O | keyof N] extends [never]
       ? Wrong<"a class draws a part: give it group, imagePair, old or new">

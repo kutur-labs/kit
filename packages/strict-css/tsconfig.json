@@ -44,6 +44,7 @@
     "client.d.ts"
   ],
   // test/messages/errs.ts is refused statement by statement: test/messages.test.ts compiles it
-  // with a project of its own and holds each error to its sentence.
-  "exclude": ["test/messages/errs.ts"]
+  // with a project of its own and holds each error to its sentence. test/seam/cases.ts is
+  // compiled the same way by test/seam.test.ts, which holds the refusals to the run's.
+  "exclude": ["test/messages/errs.ts", "test/seam/cases.ts"]
 }

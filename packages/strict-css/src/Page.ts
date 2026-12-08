@@ -23,7 +23,7 @@
  */
 
 import type { In, Value } from "./Css.ts";
-import type { Block, Declaration } from "./internal/registry.ts";
+import type { Block, Declaration } from "./internal/store.ts";
 import type { RangeOf } from "./internal/table.ts";
 import type { IsUnion, Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";

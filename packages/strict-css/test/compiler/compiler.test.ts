@@ -53,7 +53,8 @@ const card = () => {
   return {
     ink,
     wash: Css.mix(ink.fg, 8, "transparent"),
-    helper: (share: number) => Css.mix(ink.fg, share, "transparent"),
+    helper: (share: number) =>
+      Css.mix(ink.fg, Css.number(share, { min: 0, max: 100 }), "transparent"),
     look: Look.make({ color: ink.fg, display: "grid" }),
     lit,
     cases: { quiet, lit },

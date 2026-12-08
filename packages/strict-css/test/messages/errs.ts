@@ -1538,10 +1538,10 @@ Css.steps(1, "jump-none");
 // expect: a ratio's height is 0 or more
 Css.ratio(0, -1);
 
-// expect: a slant is an angle from -90deg to 90deg
+// expect: a slant is an angle in degrees from -90deg to 90deg
 Css.oblique("120deg");
 
-// expect: a slant is an angle from -90deg to 90deg
+// expect: a slant is an angle in degrees from -90deg to 90deg
 Css.oblique("-90.5deg");
 
 // expect: a name is written out: a text widened to string is read by no check

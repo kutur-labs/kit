@@ -17,10 +17,18 @@ export interface Tried {
   readonly declarations: ReadonlyArray<string>;
 }
 
+/** An element to build: its tag, attributes, text and children. */
+export interface Markup {
+  readonly tag: string;
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly text?: string;
+  readonly children?: ReadonlyArray<Markup>;
+}
+
 /** One pseudo-element: the markup that has it, on the element marked `data-x`. */
 export interface Stage {
   readonly pseudo: string;
-  readonly html: string;
+  readonly markup: Markup;
   /** Declarations the element itself needs for the pseudo-element to be there. */
   readonly element?: string;
   /** Declarations the pseudo-element has before the one that is tried. */
@@ -39,30 +47,53 @@ export interface PseudoAnswered {
   readonly applies: Readonly<Record<string, ReadonlyArray<string>>>;
 }
 
+// The element the key is tried on, marked `data-x`.
+const marked = (
+  tag: string,
+  attributes: Readonly<Record<string, string>> = {},
+  text = "text",
+): Markup => ({ tag, attributes: { "data-x": "", ...attributes }, text });
+
 /** The markup each pseudo-element of a look is asked on. */
 export const stages: ReadonlyArray<Stage> = [
-  { pseudo: "::before", html: "<div data-x>text</div>", base: 'content:"x"' },
-  { pseudo: "::after", html: "<div data-x>text</div>", base: 'content:"x"' },
-  { pseudo: "::placeholder", html: '<input data-x placeholder="text">' },
-  { pseudo: "::backdrop", html: "<dialog data-x>text</dialog>" },
-  { pseudo: "::selection", html: "<p data-x>text</p>" },
-  { pseudo: "::marker", html: "<ul><li data-x>text</li></ul>" },
-  { pseudo: "::first-line", html: "<p data-x>text text</p>" },
-  { pseudo: "::first-letter", html: "<p data-x>text text</p>" },
-  { pseudo: "::file-selector-button", html: '<input data-x type="file">' },
-  { pseudo: "::details-content", html: "<details data-x open><summary>s</summary>text</details>" },
-  { pseudo: "::target-text", html: "<p data-x>text</p>" },
-  { pseudo: "::spelling-error", html: "<p data-x>text</p>" },
-  { pseudo: "::grammar-error", html: "<p data-x>text</p>" },
-  { pseudo: "::cue", html: "<video data-x></video>" },
+  { pseudo: "::before", markup: marked("div"), base: 'content:"x"' },
+  { pseudo: "::after", markup: marked("div"), base: 'content:"x"' },
+  { pseudo: "::placeholder", markup: marked("input", { placeholder: "text" }, "") },
+  { pseudo: "::backdrop", markup: marked("dialog") },
+  { pseudo: "::selection", markup: marked("p") },
+  { pseudo: "::marker", markup: { tag: "ul", children: [marked("li")] } },
+  { pseudo: "::first-line", markup: marked("p", {}, "text text") },
+  { pseudo: "::first-letter", markup: marked("p", {}, "text text") },
+  { pseudo: "::file-selector-button", markup: marked("input", { type: "file" }, "") },
+  {
+    pseudo: "::details-content",
+    markup: {
+      tag: "details",
+      attributes: { "data-x": "", open: "" },
+      text: "text",
+      children: [{ tag: "summary", text: "s" }],
+    },
+  },
+  { pseudo: "::target-text", markup: marked("p") },
+  { pseudo: "::spelling-error", markup: marked("p") },
+  { pseudo: "::grammar-error", markup: marked("p") },
+  { pseudo: "::cue", markup: marked("video", {}, "") },
   {
     pseudo: "::checkmark",
-    html: "<select data-s><option data-x selected>a</option></select>",
+    markup: {
+      tag: "select",
+      attributes: { "data-s": "" },
+      children: [marked("option", { selected: "" }, "a")],
+    },
     element: "appearance:base-select",
   },
   {
     pseudo: "::picker-icon",
-    html: "<select data-x><option>a</option></select>",
+    markup: {
+      tag: "select",
+      attributes: { "data-x": "" },
+      children: [{ tag: "option", text: "a" }],
+    },
     element: "appearance:base-select",
   },
 ];
@@ -75,11 +106,27 @@ export const applied = (asked: PseudoAsked): PseudoAnswered => {
   document.head.append(sheet);
   document.body.append(host);
 
+  const build = (markup: Markup): Element => {
+    const element = document.createElement(markup.tag);
+
+    for (const [name, value] of Object.entries(markup.attributes ?? {})) {
+      element.setAttribute(name, value);
+    }
+
+    element.append(...(markup.children ?? []).map(build));
+
+    if (markup.text !== undefined && markup.text !== "") element.append(markup.text);
+
+    return element;
+  };
+
   // A width is computed for a border that is drawn, so each line has a style throughout.
   const lines = "border-style:solid;outline-style:solid;column-rule-style:solid";
 
   const measure = (stage: Stage | undefined): ReadonlyArray<string> => {
-    host.innerHTML = stage?.html ?? "<div data-x>text</div>";
+    host.replaceChildren(
+      build(stage?.markup ?? { tag: "div", attributes: { "data-x": "" }, text: "text" }),
+    );
 
     const element = host.querySelector("[data-x]");
 

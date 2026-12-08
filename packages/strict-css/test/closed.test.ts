@@ -127,10 +127,10 @@ describe("a keyword and a kind the engines do not read", () => {
 
 describe("the constructors refuse what a browser drops", () => {
   it("an area that is no rectangle", () => {
-    expect(said(() => Css.areas(["a", "b"], ["b", "a"]))).toBe(
+    expect(said(() => untyped(Css.areas)(["a", "b"], ["b", "a"]))).toBe(
       'Css.areas: the area "a" is not taken. The cells of an area are one rectangle.',
     );
-    expect(said(() => Css.areas(["a", "a", "b"], ["a", ".", "b"]))).toBe(
+    expect(said(() => untyped(Css.areas)(["a", "a", "b"], ["a", ".", "b"]))).toBe(
       'Css.areas: the area "a" is not taken. The cells of an area are one rectangle.',
     );
     expect(drawn("gridTemplateAreas", Css.areas(["a", "a", "b"], ["a", "a", "."]))).toBe(
@@ -164,9 +164,9 @@ describe("the constructors refuse what a browser drops", () => {
   });
 
   it("images faded by more than the whole", () => {
-    expect(said(() => Css.crossFade([Css.url("/a.png"), "80%"], [Css.url("/b.png"), "80%"]))).toBe(
-      "Css.crossFade: shares of 160% is not taken. The shares come to 100% or less.",
-    );
+    expect(
+      said(() => untyped(Css.crossFade)([Css.url("/a.png"), "80%"], [Css.url("/b.png"), "80%"])),
+    ).toBe("Css.crossFade: shares of 160% is not taken. The shares come to 100% or less.");
     expect(
       drawn(
         "backgroundImage",

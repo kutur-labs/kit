@@ -80,20 +80,40 @@ const frees: ReadonlyArray<Look.Free> = [red];
 
 export const drawnFrees = frees.map((look) => Style.on(h, "div", look));
 
-// A share and a curve written in place are held to their ranges; a computed number is `number`,
-// which the constructor holds when the style module runs.
+// A share and a curve written in place are held to their ranges. A computed number is checked
+// by `Css.number`, whose ends the constructor holds to its range; one widened to `number` and
+// not checked is refused.
 declare const share: number;
+
+const checkedShare = Css.number(share, { min: 0, max: 100 });
+
+const checkedUnit = Css.number(share, { min: 0, max: 1 });
 
 export const mixes = [
   Css.mix("#000", 0, "#fff"),
   Css.mix("#000", 8, "#fff"),
   Css.mix("#000", 99.5, "#fff"),
   Css.mix("#000", 100, "#fff"),
-  Css.mix("#000", share, "#fff"),
+  Css.mix("#000", checkedShare, "#fff"),
+  Css.mix("#000", checkedUnit, "#fff"),
   Css.cubicBezier(0, 0, 1, 1),
   Css.cubicBezier(0.2, -2, 0.75, 3),
-  Css.cubicBezier(share, 0, share, 1),
+  Css.cubicBezier(checkedUnit, 0, checkedUnit, 1),
 ];
+
+// @ts-expect-error -- a computed share no check has read
+Css.mix("#000", share, "#fff");
+
+// @ts-expect-error -- a share checked to ends past the range of a share
+Css.mix("#000", Css.number(share, { min: 0, max: 200 }), "#fff");
+
+// @ts-expect-error -- a curve's x checked to ends past 0 to 1
+Css.cubicBezier(checkedShare, 0, 1, 1);
+
+// @ts-expect-error -- a count of steps is whole: a check that asks for no whole number proves none
+Css.steps(Css.number(share, { min: 1 }));
+
+export const counted = Css.steps(Css.number(share, { min: 1, whole: true }));
 
 // A list shared by several contracts is declared `as const`: its members are then what it holds.
 const sharedDeny = ["boxShadow", "display"] as const;

@@ -18,6 +18,7 @@
  * @since 0.1.0
  */
 
+import type { Listed } from "./internal/store.ts";
 import type { HtmlTagDescriptor, Plugin, ResolvedConfig } from "vite";
 
 import { createHash } from "node:crypto";
@@ -68,7 +69,7 @@ import {
 } from "./internal/errors.ts";
 import { Host, innerName, layer } from "./internal/evaluator-vite.ts";
 import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
-import { empty, withdraw, type Listed } from "./internal/registry.ts";
+import { empty, withdraw } from "./internal/registry.ts";
 import { asIs } from "./internal/serialize.ts";
 import { walk } from "./internal/walk.ts";
 

@@ -8,6 +8,8 @@
 // tie are made, or thrown, when the style module runs. The compiler places what was thrown in
 // its source, leaves out what no element is drawn with, and names the rest.
 
+import type { Listed, Store } from "./store.ts";
+
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -22,7 +24,7 @@ import {
   type Thrown,
 } from "./errors.ts";
 import { contentId } from "./names.ts";
-import { adopt, empty, made, swap, type Listed, type Store } from "./registry.ts";
+import { adopt, empty, made, swap } from "./registry.ts";
 import {
   asIs,
   classesOf,

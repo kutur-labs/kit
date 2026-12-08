@@ -169,6 +169,7 @@ describe("the data of a path", () => {
     ["M0 0 banana", "is no command of a path"],
     ["M0 0,L1 1", "is no command of a path"],
     ["M0 0 L1 1,", "is no command of a path"],
+    ["M1. 2.", "lacks a number"],
     ["L 1 1", "It starts with a move"],
     ["", "It starts with a move"],
   ])("%s is none: %s", (data, why) => {

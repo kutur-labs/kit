@@ -14,7 +14,7 @@ import * as Predicate from "effect/Predicate";
 
 import { NamesMissing } from "./errors.ts";
 import { exposedName, markClass, ruleLead, ruleLetter } from "./names.ts";
-import { ruleKey, treesOf, type Store } from "./registry.ts";
+import { ruleKey, treesOf, type Store } from "./store.ts";
 import { Ref } from "./value.ts";
 
 /** The names of one build, each from its hashed name. Plain data: it is the names file. */

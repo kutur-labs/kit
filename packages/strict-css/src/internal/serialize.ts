@@ -5,7 +5,7 @@
 // are left out.
 
 import type { Compiled, Rows } from "./recipe.ts";
-import type { Store } from "./registry.ts";
+import type { Store } from "./store.ts";
 
 import * as Data from "effect/Data";
 import * as Predicate from "effect/Predicate";

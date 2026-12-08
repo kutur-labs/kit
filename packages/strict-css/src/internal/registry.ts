@@ -3,144 +3,26 @@
 // twice, add to one stylesheet. Making the same content twice is no error; two contents under
 // one name are a `Clash`.
 
-import type { Kind } from "../Css.ts";
+import type {
+  Atom,
+  Dynamic,
+  Keyframes,
+  Listed,
+  NamedRule,
+  Store,
+  Tokens,
+  Variable,
+} from "./store.ts";
 import type { RuleKind, Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import { render } from "./emit.ts";
 import { Clash } from "./errors.ts";
-import { noted, withdrawn, type Makers } from "./makers.ts";
+import { noted, withdrawn } from "./makers.ts";
 import { dynamicName } from "./names.ts";
+import { ruleKey, treesOf } from "./store.ts";
 import { Ref } from "./value.ts";
-
-/** One branch of a field as a rule: where it applies, and the value there. */
-export interface Rule {
-  readonly at: ReadonlyArray<Tree>;
-  readonly own: Tree;
-  readonly around: ReadonlyArray<Tree>;
-  readonly value: Tree;
-}
-
-/** One key with all of its branches under one class. */
-export interface Atom {
-  readonly className: string;
-  /** A recipe's or a look's, or a caller's override: the layer its rules stand in. */
-  readonly layer: "sc" | "so";
-  /** The property, as CSS spells it: a name, or a token's custom property. */
-  readonly property: Tree;
-  readonly pseudo: string;
-  /** In the order written: a branch that says more after one that says less. */
-  readonly rules: ReadonlyArray<Rule>;
-  readonly encoding: string;
-}
-
-/** A token: a custom property with its default. */
-export interface Variable {
-  readonly id: string;
-  readonly kind: Kind;
-  /** The default at rest, then its values under conditions of the page. */
-  readonly steps: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly value: Tree }>;
-  /** Declared once at the root. A default that reads a token is a fallback where it is read. */
-  readonly rooted: boolean;
-  /**
-   * Registered as a property that does not inherit: a theme of it stays on the element it is set
-   * on. Its default is a fallback where it is read, since a declaration at the root would stay
-   * there too.
-   */
-  readonly local: boolean;
-  /** The default as an author reads it, for the message of two contents under one name. */
-  readonly shown?: string | undefined;
-  /** Made by `Token.consts`: no theme sets it, so it is what its default says on every element. */
-  readonly fixed?: boolean | undefined;
-  readonly encoding: string;
-}
-
-/** A custom property a view sets inline, registered so a wrong value falls back. */
-export interface Dynamic {
-  readonly name: string;
-  readonly syntax: string;
-  readonly initial: string;
-  readonly encoding: string;
-}
-
-export interface Keyframes {
-  readonly id: string;
-  readonly stops: ReadonlyArray<{
-    readonly stop: string;
-    readonly declarations: ReadonlyArray<{ readonly property: string; readonly value: Tree }>;
-  }>;
-  /** The longhands the frames set: keys of the look that names them. */
-  readonly animates: ReadonlyArray<string>;
-}
-
-/** One declaration of a named rule: a descriptor or a property, and its value. */
-export interface Declaration {
-  readonly property: string;
-  readonly value: Tree;
-}
-
-/** One block of a named rule: `@page name:first{…}`, a face of a family, the old image of a transition. */
-export interface Block {
-  /** What stands between the rule's name and its brace: a page's `:first`, a transition's part. */
-  readonly prelude: string;
-  readonly declarations: ReadonlyArray<Declaration>;
-  /** Rules inside the block: the margin boxes of a page, by `@top-center`. */
-  readonly nested: ReadonlyArray<{
-    readonly at: string;
-    readonly declarations: ReadonlyArray<Declaration>;
-  }>;
-}
-
-/**
- * A rule a value names: the faces of a font family, a counter style, a fallback of a position, a
- * page, a view transition. Named by its content, as keyframes are, and written to a stylesheet
- * whose classes read it.
- */
-export interface NamedRule {
-  readonly kind: RuleKind;
-  readonly id: string;
-  readonly blocks: ReadonlyArray<Block>;
-  readonly encoding: string;
-}
-
-/** The key of a named rule in a store: its kind and its content's id. */
-export const ruleKey = (kind: RuleKind, id: string): string => `${kind}:${id}`;
-
-/** A token group as it was made: one name made twice with other tokens is two groups. */
-export interface Tokens {
-  readonly encoding: string;
-  readonly shown: string;
-}
-
-export interface Store {
-  readonly atoms: Map<string, Atom>;
-  readonly variables: Map<string, Variable>;
-  /** The letters of each token group in its keys, to the group's name. */
-  readonly groups: Map<string, string>;
-  /** What each token group is, by name: what made it, and the names of its tokens. */
-  readonly tokensOf: Map<string, Tokens>;
-  /** Each token's custom property, to the token. */
-  readonly customs: Map<string, string>;
-  /** By the custom property each is written to. */
-  readonly dynamics: Map<string, Dynamic>;
-  readonly keyframes: Map<string, Keyframes>;
-  /** The rules values name, by `ruleKey`. */
-  readonly rules: Map<string, NamedRule>;
-  /** The rules an author names, by `ruleKey` of the name, to their content: a view transition. */
-  readonly ruleNames: Map<string, Tokens>;
-  /** The dynamic properties a recipe lists, by name: registered whether or not a look reads one. */
-  readonly listed: Set<string>;
-  /** Each mark made, by name, to where it was made: a second place under one name is a `Clash`. */
-  readonly marks: Map<string, string>;
-  /** Each key letters of a custom property, to the token it is of. */
-  readonly customKeys: Map<string, string>;
-  /**
-   * The modules that made each entry a second content is refused under, by table and key. A dev
-   * server takes an edited module's entries out with `withdraw`.
-   */
-  readonly makers: Makers;
-}
 
 const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/3");
 
@@ -250,14 +132,6 @@ export const made = (className: string): Atom | undefined => origin().atoms.get(
  */
 export const compiledSheets = (): Map<string, string> => (kept[compiledSlot] ??= new Map());
 
-/** A class of a stylesheet, and what it declares: what `Sheet.classes` lists. */
-export interface Listed {
-  readonly className: string;
-  readonly property: string;
-  readonly pseudo: string;
-  readonly override: boolean;
-}
-
 /** The classes of the same modules, by module: their rules are text, which names no property. */
 export const compiledClasses = (): Map<string, ReadonlyArray<Listed>> =>
   (kept[listedSlot] ??= new Map());
@@ -330,13 +204,6 @@ export const adopt = (store: Store): void => {
     for (const rule of atom.rules) noteAll(rule.value);
   }
 };
-
-/** The values a named rule holds: what its declarations read is in the stylesheet with it. */
-export const treesOf = (rule: NamedRule | undefined): ReadonlyArray<Tree> =>
-  (rule?.blocks ?? []).flatMap((block) => [
-    ...block.declarations.map((declaration) => declaration.value),
-    ...block.nested.flatMap((inner) => inner.declarations.map((declaration) => declaration.value)),
-  ]);
 
 /** The realm's store, made when first asked for. */
 export const store = (): Store => (realm[slot] ??= empty());

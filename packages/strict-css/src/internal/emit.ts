@@ -32,7 +32,7 @@ import {
   type NamedRule,
   type Rule,
   type Store,
-} from "./registry.ts";
+} from "./store.ts";
 import { pseudoLetter } from "./table.ts";
 import { Ref } from "./value.ts";
 

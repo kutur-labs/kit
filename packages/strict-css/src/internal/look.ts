@@ -5,7 +5,7 @@
 import type * as Look from "../Look.ts";
 import type { Branched, Entry, Field } from "./branches.ts";
 import type { Marked } from "./mark.ts";
-import type { Rule } from "./registry.ts";
+import type { Rule } from "./store.ts";
 import type { Spec } from "./table.ts";
 import type { Single, Tree } from "./value.ts";
 
@@ -241,7 +241,7 @@ const counted = shared("counted/1", () => new WeakMap<Tree, number>());
  * three durations. A key that is one value beside lists is the value of each, and the key that
  * leads the set (`animationName`) is one where it is no list.
  */
-const evenly = (where: string, slots: ReadonlyMap<string, Slot>): void => {
+export const evenly = (where: string, slots: ReadonlyMap<string, Slot>): void => {
   for (const [at, found] of countsOf(slots)) {
     if (new Set(found.values()).size < 2) continue;
 
@@ -254,6 +254,10 @@ const evenly = (where: string, slots: ReadonlyMap<string, Slot>): void => {
     });
   }
 };
+
+/** Whether a slot is of a set of lists a browser reads side by side: `animationName`'s. */
+export const sided = (slot: Slot): boolean =>
+  leadOf(slot.pseudo === "" ? slot.id : slot.id.slice(slot.pseudo.length + 1)) !== undefined;
 
 // The counts of each set's lists, by the element they are of and the key that leads the set:
 // each as `key count`, so the sentence names them.

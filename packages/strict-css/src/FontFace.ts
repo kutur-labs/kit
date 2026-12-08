@@ -31,7 +31,15 @@
  */
 
 import type { In, List, Value } from "./Css.ts";
-import type { CompareHex, Hex, Longer, OutOfRange, Plain } from "./internal/decimal.ts";
+import type {
+  Checked as CheckedNumber,
+  CompareHex,
+  Hex,
+  Longer,
+  OutOfRange,
+  OutOfRangeText,
+  Plain,
+} from "./internal/decimal.ts";
 import type { IsUnion, Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -303,8 +311,8 @@ type WeightWrong<W> = W extends number
     : never
   : never;
 
-type SlantWrong<A> = A extends `${infer D extends number}deg`
-  ? OutOfRange<D, "-90", "90", false> extends infer S extends string
+type SlantWrong<A> = A extends `${infer D}deg`
+  ? OutOfRangeText<D, "-90", "90"> extends infer S extends string
     ? [S] extends [never]
       ? never
       : `the slant ${S}: a slant is from -90deg to 90deg`
@@ -680,13 +688,16 @@ type Twice<Fs, Seen = never> = Fs extends readonly [infer F, ...infer Rest]
     : Twice<Rest, Seen>
   : never;
 
-// Whether what a face says was widened: the run alone knows it.
+// Whether what a face says was computed: checked by `Css.number`, or widened where a widened
+// value is taken. The run alone knows what it is.
 type Widened<S> = true extends {
-  readonly [I in keyof S]: number extends Ends<S[I]>
+  readonly [I in keyof S]: Ends<S[I]> extends CheckedNumber
     ? true
-    : string extends Ends<S[I]>
+    : number extends Ends<S[I]>
       ? true
-      : false;
+      : string extends Ends<S[I]>
+        ? true
+        : false;
 }[keyof S & number]
   ? true
   : false;

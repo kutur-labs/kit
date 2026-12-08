@@ -4,7 +4,7 @@
 // nowhere else. `FontFace`, `CounterStyle`, `PositionTry`, `Page` and `ViewTransition` make them.
 
 import type { Kind, Value } from "../Css.ts";
-import type { Block, Declaration } from "./registry.ts";
+import type { Block, Declaration } from "./store.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -14,6 +14,7 @@ import { contentId, emitter } from "./names.ts";
 import { putRule, putRuleName } from "./registry.ts";
 import { group, kebab, leadOf, longhand } from "./table.ts";
 import {
+  anchoredWithin,
   compose,
   framesOf,
   isComposed,
@@ -172,6 +173,10 @@ export const declarationsOf = (
     // SAFETY: `read` refuses what is no value of the key.
     const value =
       frames === undefined ? read(`${where}: ${name}`, spec, given as Single) : undefined;
+
+    // A side of an anchor of the other axis is refused here as in a look: the types refuse it
+    // in both.
+    if (value !== undefined) anchoredWithin(`${where}: ${name}`, spec.range, value.tree);
 
     if (value !== undefined && value.reads.length > 0) {
       refuse(

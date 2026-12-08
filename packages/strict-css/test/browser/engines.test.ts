@@ -274,6 +274,7 @@ describe("the data of a path, by the engine", () => {
       "M0 0 T1 1 2 2",
       "M0 0 S1 1 2 2 3",
       "M0 0 Q1 1 2",
+      "M1. 2.",
     ];
 
     const taken = cases.filter((data) => pathProblem(data) === undefined);

@@ -16,11 +16,12 @@ import * as Predicate from "effect/Predicate";
 
 import { given, givenIn, writtenBy } from "./dynamic.ts";
 import { Ambiguous, Exposed, InvalidValue, shown, TooManyRows } from "./errors.ts";
-import { classesOf, heldBy } from "./look.ts";
+import { classesOf, evenly, heldBy, sided } from "./look.ts";
 import { groupKey } from "./names.ts";
 import { expression, leaves, statesOf, writesOf } from "./part.ts";
 import { shared } from "./realm.ts";
-import { listDynamic, ruleKey, store, treesOf } from "./registry.ts";
+import { listDynamic, store } from "./registry.ts";
+import { ruleKey, treesOf } from "./store.ts";
 import { Ref, type Tree } from "./value.ts";
 
 /** The keys the three kinds of variant hold their data under. */
@@ -599,6 +600,67 @@ const rowOf = (
   );
 };
 
+/**
+ * Refuses lists a browser reads side by side that are not of one length in a combination of
+ * cases: a base of two keyframes and a case of three durations, or a case of one variant with
+ * two names and one of another with three durations. Each combination draws, of every slot of a
+ * set, what the rule that wins there sets, as its row does.
+ */
+const evenAcross = (rules: ReadonlyArray<Rule>, variants: ReadonlyMap<string, Variant>): void => {
+  const setting = (rule: Rule): boolean =>
+    rule.all.some((held) => [...held.slots.values()].some(sided));
+
+  const ids = [
+    ...new Set(
+      rules.flatMap((rule) =>
+        rule.all.flatMap((held) =>
+          [...held.slots.values()].flatMap((slot) => (sided(slot) ? [slot.id] : [])),
+        ),
+      ),
+    ),
+  ];
+
+  // The variants a slot of a set is decided by: of these the combinations differ.
+  const deciding = [...variants.values()].filter((variant) =>
+    rules.some((rule) => rule.axes.includes(variant.name) && setting(rule)),
+  );
+
+  if (deciding.length === 0) return;
+
+  const walk = (index: number, chosen: Chosen): void => {
+    const variant = deciding[index];
+
+    if (variant !== undefined) {
+      for (const value of variant.values) walk(index + 1, { ...chosen, [variant.name]: value });
+
+      return;
+    }
+
+    const applied = rules.flatMap((rule): ReadonlyArray<Applied> => {
+      const held = rule.drawn(chosen);
+
+      return held === undefined ? [] : [{ rule, held }];
+    });
+
+    const drawn = new Map(
+      ids.flatMap((id) =>
+        winnerOf(
+          id,
+          applied.filter(({ held }) => held.slots.has(id)),
+        ).map((slot) => [id, slot] as const),
+      ),
+    );
+
+    const named = Object.entries(chosen)
+      .map(([name, value]) => `${name} ${value}`)
+      .join(", ");
+
+    evenly(`Recipe.make: ${named}`, drawn);
+  };
+
+  walk(0, {});
+};
+
 // The rows of a table: under each case of its first variant, the rows of the rest.
 const rowsOf = (rules: ReadonlyArray<Rule>, table: Table, index: number, chosen: Chosen): Rows => {
   const variant = table.variants[index];
@@ -777,6 +839,8 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
       groups: [...new Set(exposed.map((found) => found.token.split(".")[0] ?? ""))],
     });
   }
+
+  evenAcross(rules, variants);
 
   const tables = tablesOf(rules, variants);
 

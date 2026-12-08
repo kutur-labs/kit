@@ -197,15 +197,17 @@ export const read = (asked: ReadonlyArray<Asked>): ReadonlyArray<string> => {
 
         // An engine that reads no scroll state drops a `container-type` that names one.
         host.style.cssText = `container-type:${one.text.startsWith("scroll-state") ? "scroll-state" : "size"};inline-size:100px;block-size:100px;overflow:auto`;
-        host.innerHTML = '<p class="x">x</p>';
-        document.body.append(host);
+        const child = document.createElement("p");
 
-        const child = host.firstElementChild;
+        child.className = "x";
+        child.textContent = "x";
+        host.append(child);
+        document.body.append(host);
 
         const styled = (query: string): boolean => {
           sheet.textContent = `@container ${query}{.x{outline-style:solid}}`;
 
-          return child !== null && getComputedStyle(child).outlineStyle === "solid";
+          return getComputedStyle(child).outlineStyle === "solid";
         };
 
         const answer = styled(one.text) || styled(`not ${one.text}`);

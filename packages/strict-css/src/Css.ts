@@ -8,6 +8,14 @@
  * @since 0.1.0
  */
 
+import type {
+  Checked,
+  CompareNumber,
+  OutOfRangeText,
+  Plain,
+  Proven,
+  Sum,
+} from "./internal/decimal.ts";
 import type { Named } from "./internal/ident.ts";
 import type { Key, Range } from "./internal/table.ts";
 import type { IsUnion, Wrong } from "./internal/wrong.ts";
@@ -17,7 +25,7 @@ import * as Predicate from "effect/Predicate";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { identOf } from "./internal/ident.ts";
 import { anchorText } from "./internal/names.ts";
-import { pathProblem } from "./internal/path.ts";
+import { pathProblem, type PathData } from "./internal/path.ts";
 import { alone } from "./internal/properties.ts";
 import { group, kebab, longhand } from "./internal/table.ts";
 import {
@@ -867,72 +875,91 @@ export const cubicBezier = <const A extends number, const C extends number>(
 
 type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 
-// A number written where it is given is held to its range in the types; one that is computed
-// has the type `number`, and the constructor holds it when the style module runs.
-// The checks below hold a number written as a literal to what the constructor reads, with the
-// sentence the run gives. A number widened to `number` is held by the run alone.
+// A number written where it is given is held to its range in the types, with the sentence the
+// run gives. One that is computed has the type `number`, which no check of the types reads: it
+// is refused, as a value widened to `number` is refused by a key of a look. A program the run
+// refuses is a type error where its values are written out, and a style module runs when the
+// build does, so each of its numbers can be.
+
+// A number widened to `number`, as the sentence of the constructor that refuses it.
+type Computed =
+  Wrong<"a number is written out, or checked by Css.number: a number widened to number is read by no check">;
+
+// A number `Css.number` checked to ends within `Lo` to `Hi`: what the check proves, or `Says`.
+type Gate<N, Lo extends string, Hi extends string, Whole extends boolean, Says extends string> =
+  Proven<N, Lo, Hi, Whole> extends true ? unknown : Wrong<Says>;
 
 // From 0 to 1.
-type UpToOne<N, Says extends string> = N extends number
-  ? number extends N
-    ? unknown
-    : `${N}` extends "0" | "1" | `0.${string}` | `${string}e-${string}`
-      ? unknown
-      : Wrong<Says>
-  : unknown;
-
-// From 0 to 100.
-type UpToHundred<N, Says extends string> = N extends number
-  ? number extends N
-    ? unknown
-    : `${N}` extends `-${string}` | `${string}e+${string}`
-      ? Wrong<Says>
-      : (`${N}` extends `${infer Whole}.${string}` ? Whole : `${N}`) extends
-            | Digit
-            | `${Digit}${Digit}`
-            | "100"
-            | `${string}e-${string}`
+type UpToOne<N, Says extends string> = N extends Checked
+  ? Gate<N, "0", "1", false, Says>
+  : N extends number
+    ? number extends N
+      ? Computed
+      : `${N}` extends "0" | "1" | `0.${string}` | `${string}e-${string}`
         ? unknown
         : Wrong<Says>
-  : unknown;
+    : unknown;
+
+// From 0 to 100.
+type UpToHundred<N, Says extends string> = N extends Checked
+  ? Gate<N, "0", "100", false, Says>
+  : N extends number
+    ? number extends N
+      ? Computed
+      : `${N}` extends `-${string}` | `${string}e+${string}`
+        ? Wrong<Says>
+        : (`${N}` extends `${infer Whole}.${string}` ? Whole : `${N}`) extends
+              | Digit
+              | `${Digit}${Digit}`
+              | "100"
+              | `${string}e-${string}`
+          ? unknown
+          : Wrong<Says>
+    : unknown;
 
 // 0 or more.
-type NotBelowZero<N, Says extends string> = N extends number
-  ? number extends N
-    ? unknown
-    : `${N}` extends `-${string}`
-      ? Wrong<Says>
-      : unknown
-  : unknown;
+type NotBelowZero<N, Says extends string> = N extends Checked
+  ? Gate<N, "0", "", false, Says>
+  : N extends number
+    ? number extends N
+      ? Computed
+      : `${N}` extends `-${string}`
+        ? Wrong<Says>
+        : unknown
+    : unknown;
 
 type UnderFive = "0" | "1" | "2" | "3" | "4";
 
 // From 0 to 255.
-type UpToByte<N, Says extends string> = N extends number
-  ? number extends N
-    ? unknown
-    : `${N}` extends `-${string}` | `${string}e+${string}`
-      ? Wrong<Says>
-      : `${N}` extends "255" | `${string}e-${string}`
-        ? unknown
-        : (`${N}` extends `${infer Whole}.${string}` ? Whole : `${N}`) extends
-              | Digit
-              | `${Digit}${Digit}`
-              | `1${Digit}${Digit}`
-              | `2${UnderFive}${Digit}`
-              | `25${UnderFive}`
+type UpToByte<N, Says extends string> = N extends Checked
+  ? Gate<N, "0", "255", false, Says>
+  : N extends number
+    ? number extends N
+      ? Computed
+      : `${N}` extends `-${string}` | `${string}e+${string}`
+        ? Wrong<Says>
+        : `${N}` extends "255" | `${string}e-${string}`
           ? unknown
-          : Wrong<Says>
-  : unknown;
+          : (`${N}` extends `${infer Whole}.${string}` ? Whole : `${N}`) extends
+                | Digit
+                | `${Digit}${Digit}`
+                | `1${Digit}${Digit}`
+                | `2${UnderFive}${Digit}`
+                | `25${UnderFive}`
+            ? unknown
+            : Wrong<Says>
+    : unknown;
 
 // A whole number, 1 or more.
-type Counted<N, Says extends string> = N extends number
-  ? number extends N
-    ? unknown
-    : `${N}` extends "0" | `-${string}` | `${string}.${string}` | `${string}e-${string}`
-      ? Wrong<Says>
-      : unknown
-  : unknown;
+type Counted<N, Says extends string> = N extends Checked
+  ? Gate<N, "1", "", true, Says>
+  : N extends number
+    ? number extends N
+      ? Computed
+      : `${N}` extends "0" | `-${string}` | `${string}.${string}` | `${string}e-${string}`
+        ? Wrong<Says>
+        : unknown
+    : unknown;
 
 type Unit<N extends number> = UpToOne<N, "an x coordinate of a curve is a number from 0 to 1">;
 
@@ -1524,11 +1551,13 @@ export const env = <const L extends In["length"] = "0px">(
 const segments = ["width", "height", "top", "right", "bottom", "left"] as const;
 
 // A place among the segments: a whole number, 0 or more.
-type Place<N extends number> = number extends N
-  ? unknown
-  : `${N}` extends `-${string}` | `${string}.${string}` | `${string}e${string}`
-    ? Wrong<"a segment is counted in whole numbers from 0">
-    : unknown;
+type Place<N extends number> = N extends Checked
+  ? Gate<N, "0", "", true, "a segment is counted in whole numbers from 0">
+  : number extends N
+    ? Computed
+    : `${N}` extends `-${string}` | `${string}.${string}` | `${string}e${string}`
+      ? Wrong<"a segment is counted in whole numbers from 0">
+      : unknown;
 
 /**
  * A size or an edge of one segment of a viewport a fold or a hinge splits, by the segment's
@@ -1973,6 +2002,73 @@ export const seq = <const Ps extends readonly [Item, Item, ...ReadonlyArray<Item
   return made as typeof made & Seq<Ps, ReadsOf<Ps[number]>>;
 };
 
+/**
+ * A number computed in a style module, checked when the module runs to the ends given: from
+ * `min`, to `max`, whole where `whole` is `true`. Its type holds those ends, so a constructor
+ * that holds a number to a range takes it where the ends are within that range. A number
+ * widened to `number` with no check is refused: no check of the types reads it.
+ *
+ * ```ts
+ * const wash = (share: number) =>
+ *   Css.mix(palette.fg, Css.number(share, { min: 0, max: 100 }), "transparent")
+ * ```
+ *
+ * It throws `InvalidValue` for a number outside its ends, one that is no whole number where
+ * `whole` asks for one, and one that is not finite.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const number = <
+  const Lo extends number = never,
+  const Hi extends number = never,
+  const W extends boolean = false,
+>(
+  given: number,
+  ends: {
+    readonly min?: Lo & WrittenNumber<Lo>;
+    readonly max?: Hi & WrittenNumber<Hi>;
+    readonly whole?: W;
+  },
+): number & Checked<EndOf<Lo>, EndOf<Hi>, W> => {
+  const { min, max, whole } = ends;
+
+  const holds =
+    Number.isFinite(given) &&
+    (min === undefined || given >= min) &&
+    (max === undefined || given <= max) &&
+    (whole !== true || Number.isInteger(given));
+
+  if (!holds) {
+    throw new InvalidValue({
+      where: "Css.number",
+      value: shown(given),
+      takes: `It takes a finite number${min === undefined ? "" : ` of ${min} or more`}${max === undefined ? "" : `${min === undefined ? "" : ","} ${max} or less`}${whole === true ? ", a whole number" : ""}.`,
+    });
+  }
+
+  // SAFETY: the ends are in the number's type alone, where a constructor reads them.
+  return given as number & Checked<EndOf<Lo>, EndOf<Hi>, W>;
+};
+
+/**
+ * What `Css.number` checked of a number: its ends, each a decimal with a sign or `""` for none,
+ * and whether it is whole.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type { Checked };
+
+type EndOf<N extends number> = [N] extends [never] ? "" : `${N}`;
+
+// An end of `Css.number`, written as JavaScript prints it: the types compare the two as text.
+type WrittenNumber<N extends number> = number extends N
+  ? Wrong<"an end of Css.number is written out">
+  : `${N}` extends `${string}e${string}` | "Infinity" | "-Infinity" | "NaN"
+    ? Wrong<"an end of Css.number is a number with no exponent">
+    : unknown;
+
 // --- Helpers of the constructors below ------------------------------------------------------------
 
 const among = <T extends string>(where: string, given: T, known: ReadonlyArray<T>): T => {
@@ -2009,8 +2105,23 @@ const call = (name: string, args: ReadonlyArray<Tree>, sep = ","): Tree => [
  * @since 0.1.0
  * @category constructors
  */
-export const ident = <const N extends string>(name: N & Named<N>): Value<"ident", never> =>
-  value("ident", [identOf("Css.ident", name)]);
+export const ident = <const N extends string>(name: N & Named<N>): Ident<N> => {
+  const made: Value<"ident", never> = value("ident", [identOf("Css.ident", name)]);
+
+  // SAFETY: the name is in the value's type alone, where a key that keeps words reads it.
+  return made as Ident<N>;
+};
+
+/**
+ * A name `Css.ident` made, with the name in its type: a key whose grammar keeps a word for
+ * itself (`span` of a grid line, `and` of a container's name) refuses it as a name.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Ident<out N extends string = string> extends Value<"ident", never> {
+  readonly "~Name": N;
+}
 
 /**
  * A name CSS writes with two dashes: an anchor, a scroll or view timeline, a font palette.
@@ -2844,6 +2955,22 @@ export const imageSet = <
   );
 };
 
+// The shares written as text, summed: each from 0% to 100%, as JavaScript prints its number, and
+// all of them 100% or less. A share that is a value of a token is known to no build.
+type Shares<Ls, Sum_ extends string = "0"> = Ls extends readonly [infer H, ...infer T]
+  ? H extends readonly [unknown, `${infer N}%`]
+    ? string extends N
+      ? Wrong<"a share is written out: a text widened to string is read by no check">
+      : N extends `-${string}`
+        ? Wrong<`a share is 0% or more: "${N}%" is below`>
+        : Plain<N> extends true
+          ? Shares<T, Sum<Sum_, N>>
+          : Wrong<`"${N}%" is no share as JavaScript prints its number`>
+    : Shares<T, Sum_>
+  : CompareNumber<Sum_, "100"> extends 1
+    ? Wrong<`the shares come to ${Sum_}%: they come to 100% or less`>
+    : unknown;
+
 /** One image of a cross-fade: an image, or an image and its share. */
 export type Faded = In["image"] | In["url"] | readonly [In["image"] | In["url"], In["percentage"]];
 
@@ -2857,7 +2984,7 @@ const isShared = (layer: Faded): layer is readonly [In["image"] | In["url"], In[
  * @category constructors
  */
 export const crossFade = <const Ls extends readonly [Faded, ...ReadonlyArray<Faded>]>(
-  ...layers: Ls
+  ...layers: Ls & Shares<Ls>
 ): Value<"image", string> => {
   const all = layers.map((layer) => {
     const drawn = taking("Css.crossFade", ["image", "url"], isShared(layer) ? layer[0] : layer);
@@ -2868,6 +2995,17 @@ export const crossFade = <const Ls extends readonly [Faded, ...ReadonlyArray<Fad
       reads: drawn.reads,
     };
   });
+
+  // A share is from 0% to 100%: a browser drops the image of one outside them.
+  for (const layer of layers) {
+    if (isShared(layer) && Predicate.isString(layer[1]) && layer[1].startsWith("-")) {
+      throw new InvalidValue({
+        where: "Css.crossFade",
+        value: shown(layer[1]),
+        takes: "A share is 0% or more.",
+      });
+    }
+  }
 
   // The shares written as text are of one whole: a browser drops more than 100% of them. A
   // share that is a token or a calculation is known to no build.
@@ -3186,11 +3324,12 @@ export const subgrid = (...names: ReadonlyArray<In["tracks"]>): Value<"tracks", 
  * @since 0.1.0
  * @category constructors
  */
-export const areas = (
-  first: ReadonlyArray<string>,
-  ...rest: ReadonlyArray<ReadonlyArray<string>>
+export const areas = <
+  const Rs extends readonly [ReadonlyArray<string>, ...ReadonlyArray<ReadonlyArray<string>>],
+>(
+  ...rows: Rs & Areas<Rs>
 ): Value<"areas", never> => {
-  const rows = [first, ...rest];
+  const [first = []] = rows;
 
   if (first.length === 0 || rows.some((row) => row.length !== first.length)) {
     throw new InvalidValue({
@@ -3229,6 +3368,53 @@ export const areas = (
       .join(" "),
   ]);
 };
+
+// What the types say of the rows of `Css.areas`, as the run says it: each cell a name or `.`,
+// every row as long as the first, and each area one rectangle.
+type Areas<Rs extends ReadonlyArray<ReadonlyArray<string>>> = string extends Rs[number][number]
+  ? Wrong<"a name of an area is written out: a text widened to string is read by no check">
+  : Rs[0]["length"] extends 0
+    ? Wrong<"every row has the same number of cells, one or more">
+    : IsUnion<Rs[number]["length"]> extends true
+      ? Wrong<"every row has the same number of cells, one or more">
+      : [Unnamed<Exclude<Rs[number][number], ".">>] extends [never]
+        ? [NoRectangle<Rs, Exclude<Rs[number][number], ".">>] extends [never]
+          ? unknown
+          : Wrong<`the cells of the area "${NoRectangle<Rs, Exclude<Rs[number][number], ".">> & string}" are no rectangle`>
+        : Wrong<`"${Unnamed<Exclude<Rs[number][number], ".">> & string}" is no name of an area: letters, digits, - and _, no digit first, and no keyword of CSS`>;
+
+type Unnamed<C> = C extends string ? (Named<C> extends Wrong<string> ? C : never) : never;
+
+// A row as a text: `x` for a cell of `N`, `.` for another.
+type Mask<Row, N> = Row extends readonly [infer H, ...infer T]
+  ? `${H extends N ? "x" : "."}${Mask<T, N>}`
+  : "";
+
+// The rows a text: `x` for a row with a cell of `N`.
+type Rows<Rs, N> = Rs extends readonly [infer H, ...infer T]
+  ? `${Mask<H, N> extends `${string}x${string}` ? "x" : "."}${Rows<T, N>}`
+  : "";
+
+// Whether the `x` of a text are apart: `x.x`.
+type Apart<M> = M extends `${string}x.${string}x${string}` ? true : false;
+
+// The names whose cells are no rectangle: in rows apart, apart in a row, or in other columns in
+// two rows.
+type NoRectangle<Rs, Names> = Names extends string
+  ? Apart<Rows<Rs, Names>> extends true
+    ? Names
+    : Extract<RowMasks<Rs, Names>, `${string}x${string}`> extends infer M
+      ? IsUnion<M> extends true
+        ? Names
+        : Apart<M> extends true
+          ? Names
+          : never
+      : never
+  : never;
+
+type RowMasks<Rs, N> = Rs extends readonly [infer H, ...infer T]
+  ? Mask<H, N> | RowMasks<T, N>
+  : never;
 
 // --- Shapes ---------------------------------------------------------------------------------------
 
@@ -3382,9 +3568,11 @@ export const xywh = boxed("Css.xywh", "xywh", false);
 export const path = <const D extends string>(
   data: D &
     WrittenOut<D, "the data of a path"> &
-    (D extends `${"M" | "m"}${string}` | ` ${string}`
+    (string extends D
       ? unknown
-      : Wrong<"the data of a path starts with a move: M or m">),
+      : PathData<D> extends true
+        ? unknown
+        : Wrong<"this is no data of a path: it starts with a move, M or m, and each command has its numbers in full, apart by spaces or one comma">),
 ): Value<"path", never> => {
   if (!Predicate.isString(data)) {
     throw new InvalidValue({
@@ -3544,20 +3732,14 @@ export const reversed = (name: In["ident"]): Value<"reversed", never> =>
   value("reversed", ["reversed(", ...taking("Css.reversed", ["ident"], name).tree, ")"]);
 
 // A slant written out, held to what the run holds it to: -90deg to 90deg.
-type Slanted<A extends string> = string extends A
-  ? unknown
-  : A extends `${"-" | ""}${infer Degrees}deg`
-    ? (Degrees extends `${infer Whole}.${infer Part}` ? [Whole, Part] : [Degrees, "0"]) extends [
-        infer Whole,
-        infer Part,
-      ]
-      ? Whole extends Digit | `${Exclude<Digit, "9">}${Digit}`
-        ? unknown
-        : [Whole, Part] extends ["90", "0"]
-          ? unknown
-          : Wrong<"a slant is an angle from -90deg to 90deg">
-      : unknown
-    : unknown;
+// A slant: degrees as JavaScript prints a number, from -90 to 90. A turn or a radian is the same
+// angle written a second way, and Chromium alone keeps `oblique 1turn`, which is 360deg: an
+// angle no engine keeps written in degrees.
+type Slanted<A extends string> = A extends `${infer D}deg`
+  ? [OutOfRangeText<D, "-90", "90">] extends [never]
+    ? unknown
+    : Wrong<"a slant is an angle in degrees from -90deg to 90deg, as JavaScript prints its number">
+  : Wrong<"a slant is an angle in degrees from -90deg to 90deg, as JavaScript prints its number">;
 
 const symbolTypes = ["cyclic", "numeric", "alphabetic", "symbolic", "fixed"] as const;
 
@@ -3666,8 +3848,11 @@ export const quotes = (
       .join(" "),
   ]);
 
+// Degrees as JavaScript prints a number: no exponent, no leading or trailing zero.
+const slant = /^(-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?)deg$/;
+
 /**
- * A slanted face by its angle, for `fontStyle`: `oblique 14deg`.
+ * A slanted face by its angle in degrees, for `fontStyle`: `oblique 14deg`.
  *
  * @since 0.1.0
  * @category constructors
@@ -3675,34 +3860,52 @@ export const quotes = (
 export const oblique = <const A extends Dim<"deg">>(
   angle: A & Slanted<A>,
 ): Value<"slant", never> => {
-  const by = taking("Css.oblique", ["angle"], angle);
-  const degrees = Number.parseFloat(angle);
+  const degrees = Predicate.isString(angle) ? slant.exec(angle)?.[1] : undefined;
 
-  if (!(degrees >= -90 && degrees <= 90)) {
+  if (degrees === undefined || !(Math.abs(Number(degrees)) <= 90)) {
     throw new InvalidValue({
       where: "Css.oblique",
       value: shown(angle),
-      takes: "It takes an angle from -90deg to 90deg.",
+      takes: "It takes an angle in degrees from -90deg to 90deg, as JavaScript prints its number.",
     });
   }
 
-  return value("slant", ["oblique ", ...by.tree]);
+  return value("slant", ["oblique ", ...taking("Css.oblique", ["angle"], angle).tree]);
 };
 
-type FourLetters<T extends string> = T extends `${infer _A}${infer _B}${infer _C}${infer D}`
-  ? D extends `${infer _D}${infer Rest}`
-    ? Rest extends ""
-      ? unknown
-      : Wrong<"a tag is four characters of ASCII">
+// The characters of ASCII a tag is written in: from the space to the tilde.
+type Ascii =
+  | (" " | "!" | '"' | "#" | "$" | "%" | "&" | "'" | "(" | ")" | "*" | "+" | "," | "-" | ".")
+  | ("/" | Digit | ":" | ";" | "<" | "=" | ">" | "?" | "@" | "[" | "\\" | "]" | "^" | "_")
+  | ("`" | "{" | "|" | "}" | "~" | Uppercase<Lower> | Lower);
+
+type Lower =
+  | ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m")
+  | ("n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z");
+
+type FourLetters<T extends string> = T extends `${infer A}${infer B}${infer C}${infer D}`
+  ? [A, B, C, D] extends [Ascii, Ascii, Ascii, Ascii]
+    ? unknown
     : Wrong<"a tag is four characters of ASCII">
   : Wrong<"a tag is four characters of ASCII">;
 
 // A feature's setting: a whole number, 0 or more.
-type Setting<N extends number> = number extends N
+type Setting<N extends number> = N extends Checked
+  ? Gate<N, "0", "", true, "a feature is set to a whole number, 0 or more">
+  : number extends N
+    ? Computed
+    : `${N}` extends `-${string}` | `${string}.${string}` | `${string}e${string}`
+      ? Wrong<"a feature is set to a whole number, 0 or more">
+      : unknown;
+
+// A place on an axis: any number but one widened, and one a stylesheet has.
+type Finite<N extends number> = N extends Checked
   ? unknown
-  : `${N}` extends `-${string}` | `${string}.${string}` | `${string}e${string}`
-    ? Wrong<"a feature is set to a whole number, 0 or more">
-    : unknown;
+  : number extends N
+    ? Computed
+    : `${N}` extends "Infinity" | "-Infinity" | "NaN"
+      ? Wrong<"a place on an axis is a finite number">
+      : unknown;
 
 const tagged = (where: string, tag: string): void => {
   if (!Predicate.isString(tag) || !/^[ -~]{4}$/.test(tag)) {
@@ -3747,9 +3950,9 @@ export const feature = <const T extends string, const S extends number = 1>(
  * @since 0.1.0
  * @category constructors
  */
-export const axis = <const T extends string>(
+export const axis = <const T extends string, const P extends number>(
   tag: T & WrittenOut<T, "a tag"> & FourLetters<T>,
-  place: number,
+  place: P & Finite<P>,
 ): Value<"axis", never> => {
   tagged("Css.axis", tag);
 

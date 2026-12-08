@@ -111,7 +111,11 @@ describe("what the package declares", () => {
   // documentation and the keys each pseudo-element takes, which the engines gave.
   // Raised for the options of the at-rule modules checked in the types, and the sentences of
   // the names: 537,343 measured.
-  it("is within 540,000 bytes of declarations", () => {
+  // Stage 24: 562,421 measured. The checks the run made alone are in the types now: the places
+  // among the children compared exactly (6,525), the grammar of a path (3,759), sums of
+  // decimals and the ends of `Css.number` (4,762), the areas, shares, tags and slants of `Css`
+  // and the lists of a recipe's combinations.
+  it("is within 565,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -131,7 +135,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(540_000);
+      expect(bytes).toBeLessThanOrEqual(565_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

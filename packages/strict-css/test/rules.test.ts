@@ -42,7 +42,7 @@ describe("FontFace", () => {
   const face = (weight: number) =>
     FontFace.make({
       sources: [FontFace.source(Css.url(`/inter-${weight}.woff2`), { format: "woff2" })],
-      weight,
+      weight: Css.number(weight, { min: 1, max: 1000 }),
     });
 
   it("writes a rule a face under one family name, which the look's font-family reads", () => {

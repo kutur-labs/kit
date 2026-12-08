@@ -59,17 +59,26 @@ export const layers = Token.local("layers", { edge: noShadow, ring: noShadow });
 /** The fill an element sits on, until a surface inside sets its own: a focus ring's gap reads it. */
 export const ground = Token.vars("ground", { fill: palette.bg });
 
+// A share of a mix the helpers below are given, checked to the range of a share.
+const share = (given: number) => Css.number(given, { min: 0, max: 100 });
+
 const grey = (light: number, dark: number) =>
-  Css.lightDark(Css.mix(palette.fg, light, palette.bg), Css.mix(palette.fg, dark, palette.bg));
+  Css.lightDark(
+    Css.mix(palette.fg, share(light), palette.bg),
+    Css.mix(palette.fg, share(dark), palette.bg),
+  );
 
 const wash = (light: number, dark: number) =>
   Css.lightDark(
-    Css.mix(palette.fg, light, "transparent"),
-    Css.mix(palette.fg, dark, "transparent"),
+    Css.mix(palette.fg, share(light), "transparent"),
+    Css.mix(palette.fg, share(dark), "transparent"),
   );
 
 const tint = (light: number, dark: number) =>
-  Css.lightDark(Css.mix(tone.base, light, "transparent"), Css.mix(tone.base, dark, "transparent"));
+  Css.lightDark(
+    Css.mix(tone.base, share(light), "transparent"),
+    Css.mix(tone.base, share(dark), "transparent"),
+  );
 
 export const color = {
   bg: palette.bg,
@@ -202,7 +211,7 @@ const glow = Css.shadow({
   color: Css.lightDark(Css.rgb(255, 255, 255, 0.2), Css.rgb(255, 255, 255, 0.16)),
 });
 
-const far = (share: number) => Css.mix(palette.shadow, share, "transparent", "srgb");
+const far = (given: number) => Css.mix(palette.shadow, share(given), "transparent", "srgb");
 
 const ring = (ink: Css.Value<"color">) =>
   Css.shadows(

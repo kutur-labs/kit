@@ -17,4 +17,5 @@ export const space = Token.vars("space", { gap: "8px" });
 /** How far the bar has come: a number the view gives the meter's recipe. */
 export const progress = Token.dynamic("progress", { unit: "%", initial: 0 });
 
-export const wash = (share: number) => Css.mix(tone.base, share, "transparent");
+export const wash = (share: number) =>
+  Css.mix(tone.base, Css.number(share, { min: 0, max: 100 }), "transparent");

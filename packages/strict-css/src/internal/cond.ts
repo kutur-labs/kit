@@ -86,7 +86,7 @@ const pseudoNames = [
   "defined",
   "playing",
   // A step and an offset, each a whole number: what `Cond.nth` and its three fellows write.
-  String.raw`nth-(?:last-)?(?:child|of-type)\(-?\d+n\+-?\d+\)`,
+  String.raw`nth-(?:last-)?(?:child|of-type)\((?:0|-?[1-9]\d*)n\+(?:0|-?[1-9]\d*)\)`,
 ];
 
 const pseudo = new RegExp(`^:(?:${pseudoNames.join("|")})$`);
@@ -149,7 +149,8 @@ export const negate = (literal: string): string =>
 
 // A selector of the element itself, for a literal that is one.
 const ownOf = (literal: string): Tree | undefined => {
-  if (pseudo.test(literal)) return [literal];
+  // A browser reads `2n-1` and drops `2n+-1`.
+  if (pseudo.test(literal)) return [literal.replace("n+-", "n-")];
 
   const attr = attribute.exec(literal);
 
@@ -214,6 +215,9 @@ const queryOf = (literal: string): string | undefined => {
   if (wide !== null) return `@media (min-${wide[1] ?? ""}:${wide[2] ?? ""}${wide[3] ?? ""})`;
 
   const dense = resolution.exec(literal);
+
+  // A density of 0 is held by every screen: `Cond.minResolution` takes one above it.
+  if (dense !== null && dense[1] === "0") return refuse(literal, "A density is above 0.");
 
   if (dense !== null) return `@media (min-resolution:${dense[1] ?? ""}dppx)`;
 
@@ -445,12 +449,35 @@ const placedApart = (a: string, b: string): boolean => {
 
   if (first === undefined || second === undefined || first.counted !== second.counted) return false;
 
+  if (far(a, b)) return false;
+
   if (first.finite !== undefined) return !first.finite.some((place) => holds(second, place));
 
   if (second.finite !== undefined) return !second.finite.some((place) => holds(first, place));
 
   return (first.start - second.start) % gcd(first.step, second.step) !== 0;
 };
+
+// The types compare two places of one count exactly while each step and offset is from -999
+// to 999: past that the arithmetic of a type costs more than a check is worth. A conjunction of
+// two such places with a number past it is refused here too, so the run and the types agree.
+const placeBound = 999;
+
+const pastBound = (literal: string): boolean => {
+  const found = /\((-?\d+)n\+(-?\d+)\)$/.exec(literal);
+
+  return (
+    found !== null &&
+    (Math.abs(Number(found[1])) > placeBound || Math.abs(Number(found[2])) > placeBound)
+  );
+};
+
+/** Two literals of places counted one way, with a step or an offset the types do not compare. */
+const far = (a: string, b: string): boolean =>
+  a !== b &&
+  placesOf(a)?.counted !== undefined &&
+  placesOf(a)?.counted === placesOf(b)?.counted &&
+  (pastBound(a) || pastBound(b));
 
 /** Whether a literal names places no child is at: `Cond.nth(0, 0)`, `Cond.nth(-2, 0)`. */
 const placeless = (literal: string): boolean => placesOf(literal)?.finite?.length === 0;
@@ -542,6 +569,10 @@ export const inconsistent = (lits: ReadonlyArray<string>): string | undefined =>
   const nowhere = lits.find((literal) => placeless(literal));
 
   if (nowhere !== undefined) return `${JSON.stringify(nowhere)} names no place among the children`;
+
+  if (lits.some((literal, index) => lits.slice(index + 1).some((other) => far(literal, other)))) {
+    return "it has two places among the children counted one way, with a step or an offset past 999: a type compares them from -999 to 999";
+  }
 
   const apartAt = lits.find((literal, index) =>
     lits.slice(index + 1).some((other) => placedApart(literal, other)),

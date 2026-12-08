@@ -374,7 +374,11 @@ type Outside<Rg, V extends string | number> = Rg extends unknown
                 ? CompareNumber<`${V}`, `${Max}`> extends 1
                   ? `takes no number above ${Max}`
                   : never
-                : never
+                : // JavaScript prints a number from 1e21 up with an exponent: it is above any end
+                  // a key has.
+                  `${V}` extends `${string}e+${string}`
+                  ? `takes no number above ${Max}`
+                  : never
               : never)
           | (Rg extends { readonly whole: true }
               ? `${V}` extends `${string}.${string}` | `${string}e${string}`
@@ -395,7 +399,13 @@ type Under<V extends string, Min extends string> = Min extends "0"
     ? CompareNumber<V, Min> extends -1
       ? `takes no number below ${Min}`
       : never
-    : never;
+    : // JavaScript prints a number above 0 and below 1e-6 with an exponent: it is below an end
+      // from 1e-6 up.
+      V extends `${string}e-${string}`
+      ? CompareNumber<"0.000001", Min> extends 1
+        ? never
+        : `takes no number below ${Min}`
+      : never;
 
 // What of an anchor a key reads, from its range: the axis of an inset, and whether it reads a
 // size. A key with no range reads neither.
@@ -453,10 +463,21 @@ type Ranged<Name extends string, Rg, V> = V extends `#${infer Digits}`
         ? [OutsideEach<Rg, I>] extends [never]
           ? V
           : Wrong<`"${Name}" ${OutsideEach<Rg, I>}`>
-        : V;
+        : [KeptWord<Rg, V>] extends [never]
+          ? V
+          : Wrong<`"${Name}" ${KeptWord<Rg, V>}`>;
 
 // `Outside` of each value of a list by itself.
-type OutsideEach<Rg, I> = I extends string | number ? Outside<Rg, I> : never;
+type OutsideEach<Rg, I> = I extends string | number ? Outside<Rg, I> : KeptWord<Rg, I>;
+
+// A name `Css.ident` made that the key's grammar keeps for itself, in any case: "AND" is "and".
+type KeptWord<Rg, V> = V extends { readonly "~Name": infer N extends string }
+  ? Rg extends { readonly reserved: ReadonlyArray<infer W> }
+    ? Lowercase<N> extends W
+      ? `keeps "${Lowercase<N>}" for itself: a name is another word`
+      : never
+    : never
+  : never;
 
 type CheckedBranches<Name extends string, Rg, B> = {
   readonly [C in keyof B]: C extends "rest"
@@ -651,13 +672,82 @@ type UnevenSet<F, L extends Lead, Keys> = [Extract<Keys, L | Parallel[L]>] exten
  * @since 0.1.0
  * @category models
  */
-export type Even<F, Keys = keyof F> = [Extract<Keys, InSet>] extends [never]
-  ? unknown
-  : { readonly [L in Lead]: UnevenSet<F, L, Keys> }[Lead] extends infer S
+export type Even<F, Keys = keyof F> = [UnevenIn<F, Keys>] extends [never]
+  ? [UnevenUnder<F, Keys>] extends [never]
+    ? unknown
+    : Wrong<`together, ${UnevenUnder<F, Keys> & string}`>
+  : Wrong<`together, ${UnevenIn<F, Keys> & string}`>;
+
+// What is wrong between the lists of a record's sets, or never.
+type UnevenIn<F, Keys> = [Extract<Keys, InSet>] extends [never]
+  ? never
+  : { readonly [L in Lead]: UnevenSet<F, L, Keys> }[Lead];
+
+// The same of each pseudo-element's fields: those of `::before` are read side by side too.
+type UnevenUnder<F, Keys> = {
+  readonly [E in Extract<Keys, PseudoName> & keyof F]: UnevenIn<F[E], keyof F[E]> extends infer S
     ? [S] extends [never]
-      ? unknown
-      : Wrong<`together, ${S & string}`>
+      ? never
+      : `under "${E}", ${S & string}`
     : never;
+}[Extract<Keys, PseudoName> & keyof F];
+
+/**
+ * The fields of a look a browser reads side by side, flat: a key of a set at the element's own,
+ * and `"::before|animationName"` for one under a pseudo-element. What a recipe holds across the
+ * combinations of its variants.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Side<F> = {
+  readonly [K in Extract<keyof F, InSet> | PseudoPairs<F>]: K extends `${infer E}|${infer P}`
+    ? E extends keyof F
+      ? P extends keyof F[E]
+        ? F[E][P]
+        : never
+      : never
+    : K extends keyof F
+      ? F[K]
+      : never;
+};
+
+type PseudoPairs<F> = {
+  readonly [E in Extract<keyof F, PseudoName>]: `${E}|${Extract<keyof F[E], InSet> & string}`;
+}[Extract<keyof F, PseudoName>];
+
+type SideKey<P extends string, K extends string> = P extends "" ? K : `${P}|${K}`;
+
+type SidePrefix<R> = {
+  readonly [K in keyof R]: K extends `${infer E}|${string}` ? E : "";
+}[keyof R];
+
+// The counts of one set's lists in a flat record, at one element or pseudo-element.
+type SideCounts<R, P extends string, L extends Lead> =
+  | (SideKey<P, L> extends keyof R ? CountIn<R[SideKey<P, L>], 1> : never)
+  | {
+      readonly [K in Parallel[L]]: SideKey<P, K> extends keyof R
+        ? CountIn<R[SideKey<P, K>], never>
+        : never;
+    }[Parallel[L]];
+
+/**
+ * What is wrong between the lists of a flat record of `Side`, as a sentence, or never.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type UnevenSide<R> = {
+  readonly [P in SidePrefix<R> & string]: {
+    readonly [L in Lead]: UnevenOf<SideCounts<R, P, L>, L>;
+  }[Lead] extends infer S
+    ? [S] extends [never]
+      ? never
+      : P extends ""
+        ? S
+        : `under "${P}", ${S & string}`
+    : never;
+}[SidePrefix<R> & string];
 
 // The keys of the fields of each look of a list.
 type KeysOfAll<Ls> = Ls extends readonly [infer Head, ...infer Tail]

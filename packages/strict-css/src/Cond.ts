@@ -27,6 +27,7 @@
 import type { Kind, Value } from "./Css.ts";
 import type { implied, opposed } from "./internal/cond.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
+import type { Far, Placeless, PlacedApart, Whole as WholeText } from "./internal/places.ts";
 import type { Key, PropName, ValueOf } from "./internal/table.ts";
 import type { Name, Wrong } from "./internal/wrong.ts";
 import type { Facts as Facts_ } from "./Part.ts";
@@ -161,21 +162,27 @@ type Measured<L, W extends string> =
 // A literal with a number in it that the pattern of `Atom` takes and a browser does not, or that
 // is one number written a second way: "@min-width:-5rem", "@min-width:48.0rem". And a property
 // of `@supports` that is no key of a look.
-type Unsound<L> = L extends `${"" | "!"}@min-${"width" | "height"}:${infer W}`
-  ? Measured<L, W>
-  : L extends `${"" | "!"}~min-inline-size(${string}):${infer W}`
+type Unsound<L> = L extends `${"" | "!"}:nth-${string}(${infer A}n+${infer B})`
+  ? [WholeText<A>, WholeText<B>] extends [true, true]
+    ? never
+    : `"${L}": a step and an offset are whole numbers, written as Cond.nth writes them: "3n+-1"`
+  : L extends `${"" | "!"}@min-${"width" | "height"}:${infer W}`
     ? Measured<L, W>
-    : L extends `${"" | "!"}@min-resolution:${infer D}dppx`
-      ? Plain<D> extends true
-        ? D extends "0"
-          ? `"${L}": a density is above 0`
-          : never
-        : `"${L}": a density is a plain decimal, written one way: "2dppx", "1.5dppx"`
-      : L extends `${"" | "!"}@supports:${infer K}:${string}`
-        ? K extends Key
-          ? never
-          : `"${L}": "${K}" is no key of a look`
-        : never;
+    : L extends `${"" | "!"}~min-inline-size(${string}):${infer W}`
+      ? Measured<L, W>
+      : L extends `${"" | "!"}@min-resolution:${infer D}dppx`
+        ? Plain<D> extends true
+          ? D extends "0"
+            ? `"${L}": a density is above 0`
+            : never
+          : `"${L}": a density is a plain decimal, written one way: "2dppx", "1.5dppx"`
+        : L extends `${"" | "!"}@supports:${infer K}:${infer N}`
+          ? K extends Key
+            ? Word<N> extends true
+              ? never
+              : `"${L}": "${N}" is no name of Cond.supports: letters, digits, _ and -`
+            : `"${L}": "${K}" is no key of a look`
+          : never;
 
 /**
  * The literals of a condition: `Literals<":hover&@hover">` is `":hover" | "@hover"`.
@@ -257,54 +264,6 @@ export type Excludes<A, B> = [
       ? true
       : false
   : true;
-
-// --- Places among the children, where a type can tell ------------------------------------------
-
-type Even = "0" | "2" | "4" | "6" | "8";
-
-type Half<N extends number> = `${N}` extends `${string}${Even}` ? "even" : "odd";
-
-type Counted = "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type";
-
-// The half of the places a literal names, by what it counts: every place of an even step has
-// the offset's.
-type HalfOf<L> = L extends ":nth-child(odd)" | ":first-child" | ":only-child"
-  ? readonly ["nth-child", "odd"]
-  : L extends ":nth-child(even)"
-    ? readonly ["nth-child", "even"]
-    : L extends `:${infer C extends Counted}(${infer A extends number}n+${infer B extends number})`
-      ? Half<A> extends "even"
-        ? readonly [C, Half<B>]
-        : never
-      : never;
-
-// The one place a literal names, by what it counts.
-type PlaceOf<L> = L extends ":first-child" | ":only-child"
-  ? readonly ["nth-child", 1]
-  : L extends ":last-child"
-    ? readonly ["nth-last-child", 1]
-    : L extends ":first-of-type" | ":only-of-type"
-      ? readonly ["nth-of-type", 1]
-      : L extends ":last-of-type"
-        ? readonly ["nth-last-of-type", 1]
-        : L extends `:${infer C extends Counted}(0n+${infer B extends number})`
-          ? readonly [C, B]
-          : never;
-
-// `true` where two tags of one thing counted differ.
-type Differ<X, Y> = X extends readonly [infer C, infer V]
-  ? Y extends readonly [C, infer W]
-    ? [V] extends [W]
-      ? never
-      : true
-    : never
-  : never;
-
-/**
- * `true` where no child is at a place of both literals, as far as a type tells: two halves of
- * the places, or two single places. The run decides every pair of steps and offsets exactly.
- */
-type PlacedApart<A, B> = Differ<HalfOf<A>, HalfOf<B>> | Differ<PlaceOf<A>, PlaceOf<B>>;
 
 // --- Widths, ordered ----------------------------------------------------------------------------
 
@@ -413,9 +372,15 @@ export type Consistent<L> = string extends L
   ? Wrong<"a condition is a literal: this one was widened to string">
   : Excludes<L, L> extends true
     ? Wrong<`this conjunction never holds: ${Shown<L>}`>
-    : unknown;
+    : [Far<L>] extends [never]
+      ? unknown
+      : Wrong<`"${Far<L> & string}": a branch with two places among the children counted one way takes steps and offsets from -999 to 999, the numbers a type compares`>;
 
-type Shown<L> = [Extract<L, Negate<L>>] extends [never]
+type Shown<L> = [Placeless<L>] extends [never]
+  ? Shown_<L>
+  : `"${Placeless<L> & string}" names no place among the children`;
+
+type Shown_<L> = [Extract<L, Negate<L>>] extends [never]
   ? [Extract<L | Above<L>, Without<L>>] extends [never]
     ? true extends Apart<L, L>
       ? "it is at least one size and under a smaller one"
@@ -1074,9 +1039,11 @@ export function supports<const K extends Key, const V extends string>(
   value: V &
     (V extends `${string}&${string}` | `#${string}`
       ? Wrong<"a value given as text is a keyword: a value Css makes is named with { as }">
-      : [V] extends [ValueOf<K>]
-        ? unknown
-        : Wrong<`"${K}" does not take "${V}"`>),
+      : Word<V> extends false
+        ? Wrong<"a value given as text is a keyword: letters, digits, _ and -">
+        : [V] extends [ValueOf<K>]
+          ? unknown
+          : Wrong<`"${K}" does not take "${V}"`>),
 ): `@supports:${K}:${V}`;
 export function supports<const K extends Key, const N extends string>(
   property: K,
@@ -1139,9 +1106,26 @@ export function supports(
 
 type Named<N> = string extends N
   ? Wrong<"a name is a literal">
-  : N extends `${string}&${string}`
-    ? Wrong<'a name has no "&"'>
-    : unknown;
+  : Word<N> extends true
+    ? unknown
+    : Wrong<"a name is letters, digits, _ and -">;
+
+type WordCharacter =
+  | Digit
+  | "_"
+  | "-"
+  | ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m")
+  | ("n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z");
+
+// Whether a text is one or more letters of ASCII, digits, `_` and `-`: what names a condition
+// of `Cond.supports`.
+type Word<N> = N extends `${infer C}${infer R}`
+  ? Lowercase<C> extends WordCharacter
+    ? R extends ""
+      ? true
+      : Word<R>
+    : false
+  : false;
 
 // A mark's name is part of a class's and a container's.
 type MarkName<N extends string> = string extends N
