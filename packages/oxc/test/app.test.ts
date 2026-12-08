@@ -25,9 +25,11 @@ const lint = (source: string) => {
     const file = join(directory, "source.ts");
     writeFileSync(file, source);
 
-    const result = spawnSync("pnpm", ["exec", "oxlint", "--config", config, file], {
-      encoding: "utf8",
-    });
+    const result = spawnSync(
+      "pnpm",
+      ["exec", "oxlint", "--config", config, "--format", "unix", file],
+      { encoding: "utf8" },
+    );
 
     return { status: result.status, output: result.stdout + result.stderr };
   } finally {
@@ -96,8 +98,11 @@ await test("app reports process.env, sync fs calls and unbounded concurrency", (
   assert.equal(status, 1, output);
   assert.match(output, /node\(no-process-env\)/);
   assert.match(output, /node\(no-sync\)/);
-  assert.match(output, /kit\(no-unbounded-concurrency\): Unbounded concurrency in `Promise\.all/);
-  assert.match(output, /kit\(no-unbounded-concurrency\): `concurrency: "unbounded"`/);
+  assert.match(
+    output,
+    /Unbounded concurrency in `Promise\.all.*\[Error\/kit\(no-unbounded-concurrency\)\]/,
+  );
+  assert.match(output, /`concurrency: "unbounded"`.*\[Error\/kit\(no-unbounded-concurrency\)\]/);
 });
 
 await test("app accepts fixed Promise.all tuples and bounded concurrency", () => {
