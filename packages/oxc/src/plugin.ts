@@ -6,7 +6,12 @@ import { rawPart } from "./effect-ui/raw-part.ts";
 import { commentProse } from "./rules/comment-prose.ts";
 import { internalImport } from "./rules/effect-ui-internal-import.ts";
 import { noManualEffectRuntimeInTests } from "./rules/no-manual-effect-runtime-in-tests.ts";
+import { noPlaceholderCode } from "./rules/no-placeholder-code.ts";
+import { noSilentCatch } from "./rules/no-silent-catch.ts";
+import { noSkippedOrFocusedTests } from "./rules/no-skipped-or-focused-tests.ts";
 import { noSuppressionDirectives } from "./rules/no-suppression-directives.ts";
+import { noUnboundedConcurrency } from "./rules/no-unbounded-concurrency.ts";
+import { noUnsafeHtml } from "./rules/no-unsafe-html.ts";
 import { noYieldInIf } from "./rules/no-yield-in-if.ts";
 import { selfContainedFunction } from "./rules/self-contained-function.ts";
 import { conditionKey as strictCssConditionKey } from "./strict-css/condition-key.ts";
@@ -21,7 +26,12 @@ export default definePlugin({
     "effect-ui-internal-import": internalImport,
     "effect-ui-raw-part": rawPart,
     "no-manual-effect-runtime-in-tests": noManualEffectRuntimeInTests,
+    "no-placeholder-code": noPlaceholderCode,
+    "no-silent-catch": noSilentCatch,
+    "no-skipped-or-focused-tests": noSkippedOrFocusedTests,
     "no-suppression-directives": noSuppressionDirectives,
+    "no-unbounded-concurrency": noUnboundedConcurrency,
+    "no-unsafe-html": noUnsafeHtml,
     "no-yield-in-if": noYieldInIf,
     "self-contained-function": selfContainedFunction,
     "strict-css-condition-key": strictCssConditionKey,

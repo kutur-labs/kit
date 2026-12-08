@@ -24,6 +24,7 @@ const llmMiddleware = createMiddleware().server(({ next, request }) => {
     url.pathname = getPageMarkdownUrl({ slugs }).url;
 
     // this URL has two representations, selected by `Accept`
+    // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router signals redirects by throwing `redirect()`
     throw redirect({ href: url.href, headers: { Vary: "Accept" } });
   }
 

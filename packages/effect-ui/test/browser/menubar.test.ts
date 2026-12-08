@@ -172,6 +172,7 @@ it.live("rings the bar while it is the tab stop, before it has found its trigger
     const root = yield* container();
     const { html } = yield* HtmlServer.renderToHtml(EditorBar, { open: null });
 
+    // oxlint-disable-next-line kit/no-unsafe-html -- mounts server-rendered HTML to test pre-hydration focus
     root.innerHTML = html;
 
     const bar = root.querySelector<HTMLElement>("[role=menubar]") ?? root;
