@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
+import { implied } from "../src/internal/cond.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Sheet from "../src/Sheet.ts";
@@ -25,6 +26,16 @@ const ruleOf = (cond: string): string => {
     .replaceAll(/M[a-z]{5}0/g, "MARK");
 };
 
+describe("a language and a direction", () => {
+  it("refuses a tag that is none, and an element whose text runs both ways", () => {
+    expect(said(() => ruleOf(":lang(e)"))).toMatch(/^a condition: ":lang\(e\)" is not taken\./);
+    expect(said(() => ruleOf(":lang(fr-çà)"))).toMatch(/is not taken\./);
+    expect(said(() => ruleOf(untyped(Cond.and)(Cond.ltr, Cond.rtl)))).toMatch(
+      /holds for no element/,
+    );
+  });
+});
+
 describe("a condition", () => {
   it.each([
     [Cond.hover, "&:where(:hover){opacity:0}"],
@@ -40,6 +51,8 @@ describe("a condition", () => {
     [Cond.focus, "&:where(:focus){opacity:0}"],
     [Cond.invalid, "&:where(:invalid){opacity:0}"],
     [Cond.odd, "&:where(:nth-child(odd)){opacity:0}"],
+    [Cond.ltr, "&:where(:dir(ltr)){opacity:0}"],
+    [Cond.lang("zh-Hant"), "&:where(:lang(zh-Hant)){opacity:0}"],
     [Cond.even, "&:where(:nth-child(even)){opacity:0}"],
     [Cond.minWidth("37.5rem"), "@media (min-width:37.5rem){&{opacity:0}}"],
     [Cond.not(Cond.minWidth("600px")), "@media not (min-width:600px){&{opacity:0}}"],
@@ -166,9 +179,9 @@ describe("a condition", () => {
         (cond) => thrown(() => make({ opacity: { rest: 1, [cond]: 0 } })),
       ),
     ).toEqual([
-      'Unreachable Look.make: opacity never draws: the branch ":nth-child(odd)&:nth-child(even)" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.',
-      'Unreachable Look.make: opacity never draws: the branch ":focus-visible&!:focus" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.',
-      'Unreachable Look.make: opacity never draws: the branch "!:focus-within&:focus" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.',
+      'Unreachable Look.make: opacity never draws: the branch ":nth-child(odd)&:nth-child(even)" holds for no element: it has two places among the children that no child is at both of.',
+      'Unreachable Look.make: opacity never draws: the branch ":focus-visible&!:focus" holds for no element: it has two states of which an element has one at most, or is at least one size and under a smaller one.',
+      'Unreachable Look.make: opacity never draws: the branch "!:focus-within&:focus" holds for no element: it has two states of which an element has one at most, or is at least one size and under a smaller one.',
     ]);
     // The focus beside the hover is two conditions of which neither says more.
     expect(thrown(() => make({ opacity: { rest: 1, [Cond.focus]: 0, [Cond.hover]: 0.5 } }))).toBe(
@@ -223,7 +236,7 @@ describe("Cond refuses, when a style module runs", () => {
     [
       "a keyword the property does not take",
       () => supports("display", "griddy"),
-      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "flow", "flow-root", "table", "flex", "grid", "ruby", "block", "block flow", "block flow-root", "block table", "block flex", "block grid", 55 more keywords.',
+      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "flow", "flow-root", "table", "flex", "grid", "ruby", "block", "block flow", "block flow-root", "block table", "block flex", "block grid", 56 more keywords.',
     ],
     [
       "one name for two values of a property",
@@ -296,5 +309,100 @@ describe("Cond refuses, when a style module runs", () => {
     expect(thrown(() => make({ opacity: { rest: 1, "~within(condTestRow[data-open])": 0 } }))).toBe(
       "nothing",
     );
+  });
+});
+
+// Conjunctions no element is ever in, by the one table the types read too
+// (`implied` and `opposed` of internal/cond.ts) and by arithmetic on places and sizes.
+describe("two conditions that never hold at once", () => {
+  const make = untyped(Look.make);
+
+  const never = (a: string, b: string): string =>
+    thrown(() => make({ opacity: { rest: 1, [`${a}&${b}`]: 0 } }));
+
+  it.each([
+    [Cond.first, Cond.even],
+    [Cond.onlyChild, Cond.even],
+    [Cond.nth(2, 1), Cond.even],
+    [Cond.nth(2, 0), Cond.odd],
+    [Cond.first, Cond.nth(0, 2)],
+    [Cond.nth(4, 1), Cond.nth(6, 2)],
+    [Cond.nth(-1, 3), Cond.nth(1, 4)],
+    [Cond.nth(3, 0), Cond.nth(0, 4)],
+    [Cond.last, Cond.nthLast(0, 2)],
+    [Cond.firstOfType, Cond.nthOfType(2, 0)],
+  ])("%s and %s are places no child is at both of", (a, b) => {
+    expect(never(a, b)).toMatch(
+      /holds for no element: it has two places among the children that no child is at both of\.$/,
+    );
+  });
+
+  it.each([
+    [Cond.print, Cond.screen],
+    [Cond.outOfRange, Cond.valid],
+    [Cond.outOfRange, Cond.userValid],
+    [Cond.minHeight("600px"), Cond.not(Cond.minHeight("400px"))],
+    [Cond.minHeight("600px"), Cond.not(Cond.minHeight("600px"))],
+  ])("%s and %s are states of which one holds at most", (a, b) => {
+    expect(never(a, b)).toMatch(/^Unreachable Look\.make: opacity never draws: /);
+  });
+
+  // The arithmetic is exact: places that meet somewhere are taken.
+  it.each([
+    [Cond.nth(2, 1), Cond.odd, "3"],
+    [Cond.nth(4, 1), Cond.nth(6, 3), "9"],
+    [Cond.nth(3, 0), Cond.even, "6"],
+    [Cond.nth(-1, 3), Cond.nth(2, 1), "1"],
+    [Cond.first, Cond.last, "an only child"],
+    [Cond.nth(0, 2), Cond.nthLast(0, 2), "the second of three"],
+    [Cond.minHeight("400px"), Cond.not(Cond.minHeight("600px")), "500px"],
+    [Cond.minHeight("600px"), Cond.not(Cond.minWidth("400px")), "a tall, narrow page"],
+  ])("%s and %s both hold (%s)", (a, b, where) => {
+    expect(never(a, b), where).toBe("nothing");
+  });
+
+  it("refuses a place no child is at", () => {
+    expect(thrown(() => make({ opacity: { rest: 1, [Cond.nth(0, 0)]: 0 } }))).toMatch(
+      /":nth-child\(0n\+0\)" names no place among the children\.$/,
+    );
+    expect(thrown(() => make({ opacity: { rest: 1, [Cond.nth(-2, 0)]: 0 } }))).toMatch(
+      /names no place among the children\.$/,
+    );
+  });
+
+  // Branches of conditions that exclude each other are no two answers for one element.
+  it.each([
+    [Cond.first, Cond.even],
+    [Cond.print, Cond.screen],
+    [Cond.outOfRange, Cond.valid],
+    [Cond.nth(0, 2), Cond.nth(0, 3)],
+    [Cond.minHeight("600px"), Cond.not(Cond.minHeight("400px"))],
+  ])("branches of %s and %s are not ambiguous", (a, b) => {
+    expect(thrown(() => make({ opacity: { rest: 1, [a]: 0, [b]: 0.5 } }))).toBe("nothing");
+  });
+
+  it("still calls two conditions that can both hold ambiguous", () => {
+    expect(thrown(() => make({ opacity: { rest: 1, [Cond.first]: 0, [Cond.odd]: 0.5 } }))).toBe(
+      "nothing",
+    );
+    expect(thrown(() => make({ opacity: { rest: 1, [Cond.last]: 0, [Cond.even]: 0.5 } }))).toMatch(
+      /^Ambiguous /,
+    );
+    expect(
+      thrown(() => make({ opacity: { rest: 1, [Cond.nth(3, 0)]: 0, [Cond.even]: 0.5 } })),
+    ).toMatch(/^Ambiguous /);
+  });
+
+  it("keeps the table closed: what an entry implies, it lists", () => {
+    const open = Object.entries<ReadonlyArray<string>>(implied).flatMap(([literal, list]) =>
+      list.flatMap((one) =>
+        (Object.hasOwn(implied, one) ? Object.entries<ReadonlyArray<string>>(implied) : [])
+          .filter(([name]) => name === one)
+          .flatMap(([, further]) => further.filter((far) => !list.includes(far)))
+          .map((far) => `${literal} lacks ${far}`),
+      ),
+    );
+
+    expect(open).toEqual([]);
   });
 });

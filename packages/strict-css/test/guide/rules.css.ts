@@ -11,12 +11,15 @@ import * as ViewTransition from "@kutur-kit/strict-css/ViewTransition";
 // `@font-face`: a family is its faces, and a value of `fontFamily`.
 const inter = FontFace.family(
   FontFace.make({
-    sources: [FontFace.local("Inter"), FontFace.source(Css.url("/fonts/inter.woff2"), "woff2")],
+    sources: [
+      FontFace.local("Inter"),
+      FontFace.source(Css.url("/fonts/inter.woff2"), { format: "woff2" }),
+    ],
     weight: [100, 900],
     display: "swap",
   }),
   FontFace.make({
-    sources: [FontFace.source(Css.url("/fonts/inter-italic.woff2"), "woff2")],
+    sources: [FontFace.source(Css.url("/fonts/inter-italic.woff2"), { format: "woff2" })],
     weight: [100, 900],
     style: "italic",
     display: "swap",

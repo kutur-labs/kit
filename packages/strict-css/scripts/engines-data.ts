@@ -27,10 +27,43 @@ export interface EngineFile {
   readonly answers: Readonly<Record<string, string>>;
   /** A property an engine reads as a shorthand, with the longhands it sets. */
   readonly sets: Readonly<Record<string, ReadonlyArray<string>>>;
-  /** Unprefixed properties an engine reads that the data lacks. */
+  /** Properties an engine lists that the data lacks, each with the engines that read it. */
   readonly beyond: Readonly<Record<string, string>>;
+  /**
+   * The keywords every property was tried with: every identifier of the data, and every one in
+   * a value an engine computes for an element nothing styles.
+   */
+  readonly pool: ReadonlyArray<string>;
+  /**
+   * What an engine reads of a property that the data does not give it: keywords of the pool and
+   * kinds of value. By the property's name in CSS.
+   */
+  readonly found: Readonly<Record<string, Discovered>>;
+  /**
+   * By the pseudo-element and the key: the engines whose computed style of the pseudo-element a
+   * declaration of the key changes. See scripts/engine-pseudo.ts.
+   */
+  readonly applies: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** By the key: the engines whose computed style of a plain element its declaration changes. */
+  readonly plain: Readonly<Record<string, string>>;
+  /**
+   * By the form's id (`@font-face|font-weight|bold`): the engines that keep the form of an
+   * at-rule when they read it back from the CSSOM. See scripts/engine-rules.ts.
+   */
+  readonly descriptors: Readonly<Record<string, string>>;
+  /**
+   * By `kind|name` (`selector|:lang()`, `atrule|@scope`, `media|hover`): the engines that read
+   * what is no property. See scripts/engine-inventory.ts.
+   */
+  readonly inventory: Readonly<Record<string, string>>;
   /** How many answers of `CSS.supports` the declaration read back contradicted. */
   readonly lies: Readonly<Record<Engine, number>>;
+}
+
+/** What discovery adds to one property. */
+export interface Discovered {
+  readonly words?: ReadonlyArray<string>;
+  readonly kinds?: ReadonlyArray<string>;
 }
 
 export const enginesFile = path.join(import.meta.dirname, "engines.json");
@@ -89,6 +122,15 @@ export interface Answers {
   readonly reads: (css: string) => ReadonlyArray<Engine>;
   /** The engines that answered yes to a question. */
   readonly yes: (id: string) => ReadonlyArray<Engine>;
+  /** What the engines read of a property beyond its grammar in the data. */
+  readonly found: (css: string) => Discovered;
+  /**
+   * Whether a pseudo-element takes a key: an engine applies it there, or none can be asked,
+   * since the key changes no computed style of a plain element either.
+   */
+  readonly applies: (pseudo: string, key: string) => boolean;
+  /** The pseudo-elements the engines were asked about. */
+  readonly pseudos: ReadonlyArray<string>;
 }
 
 export const answersFrom = (file: EngineFile): Answers => ({
@@ -96,6 +138,10 @@ export const answersFrom = (file: EngineFile): Answers => ({
   versions: `${titles.chromium} ${file.engines.chromium}, ${titles.firefox} ${file.engines.firefox} and ${titles.webkit} ${file.engines.webkit}`,
   reads: (css) => listed(file.properties[css]),
   yes: (id) => listed(file.answers[id]),
+  found: (css) => file.found[css] ?? {},
+  applies: (pseudo, key) =>
+    listed(file.applies[pseudo]?.[key]).length > 0 || listed(file.plain[key]).length === 0,
+  pseudos: Object.keys(file.applies),
 });
 
 /** The committed answers, or `undefined` before the engines were first asked. */

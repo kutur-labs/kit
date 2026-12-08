@@ -70,10 +70,15 @@ describe("what the types cost to check", () => {
     expect(floor.instantiations).toBeGreaterThan(0);
   });
 
+  // Stage 22 moved two of these: the table has 18 keys and 192 keywords more, which every
+  // look's keys are checked against (looks 58,620 to 60,955, app 581,839 to 594,383).
   it.each([
-    { name: "looks", budget: 60_000 },
-    { name: "recipe", budget: 89_000 },
-    { name: "app", budget: 590_000 },
+    // Raised for the lists a browser reads side by side, held to one length across
+    // `Look.merge`, `Look.replace` and a recipe's base and cases: 62,962, 89,302 and 621,577
+    // measured, of which the check is about 1,400, 1,200 and 23,700.
+    { name: "looks", budget: 64_000 },
+    { name: "recipe", budget: 91_000 },
+    { name: "app", budget: 625_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -102,7 +107,11 @@ describe("what the package declares", () => {
   // A type an alias no module exports, or a check written out in a signature, is printed in
   // full in every declaration that uses it.
   // The five modules of the rules a value names are 33,000 of them.
-  it("is within 492,000 bytes of declarations", () => {
+  // Stage 22: 20,336 more for the 18 keys, the 192 keywords, their engines in each key's
+  // documentation and the keys each pseudo-element takes, which the engines gave.
+  // Raised for the options of the at-rule modules checked in the types, and the sentences of
+  // the names: 537,343 measured.
+  it("is within 540,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -122,7 +131,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(492_000);
+      expect(bytes).toBeLessThanOrEqual(540_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

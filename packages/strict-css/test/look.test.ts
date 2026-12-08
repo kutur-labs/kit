@@ -179,12 +179,12 @@ describe("a field", () => {
     [
       "two values of one state",
       { color: { rest: "#000", [sides.states.side.top]: { [sides.states.side.bottom]: "#111" } } },
-      'Look.make: color never draws: the branch "[data-side=top]&[data-side=bottom]" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.',
+      'Look.make: color never draws: the branch "[data-side=top]&[data-side=bottom]" holds for no element: it has two states of which an element has one at most, or is at least one size and under a smaller one.',
     ],
     [
       "at least one width and under a narrower one",
       { color: { rest: "#000", [md]: { [Cond.not(sm)]: "#111" } } },
-      'Look.make: color never draws: the branch "@min-width:48rem&!@min-width:40rem" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.',
+      'Look.make: color never draws: the branch "@min-width:48rem&!@min-width:40rem" holds for no element: it has two states of which an element has one at most, or is at least one size and under a smaller one.',
     ],
   ])("says of %s why the branch never draws", (_, fields, sentence) => {
     expect(said(() => make(fields))).toBe(sentence);

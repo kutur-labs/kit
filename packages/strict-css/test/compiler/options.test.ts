@@ -1,12 +1,41 @@
 // The plugin's options are held where the plugin is made: a value that is not what an option
 // is fails the config with the option's name, before Vite transforms a module.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { holdTo } from "../../src/internal/baseline.ts";
+import * as Look from "../../src/Look.ts";
 import { strictCss } from "../../src/Vite.ts";
 import { said } from "../thrown.ts";
 import { untyped } from "../untyped.ts";
 
 const plugin = untyped(strictCss);
+
+// The option `engines` is the baseline of every look made after the plugin: what the plugin
+// compiles. A plugin made without it takes what any engine reads.
+describe("strictCss with a baseline", () => {
+  const make = untyped(Look.make);
+
+  afterEach(() => {
+    holdTo(0);
+  });
+
+  it("refuses a key fewer engines read, and a plugin without the option takes it again", () => {
+    strictCss({ engines: 3 });
+
+    expect(said(() => make({ baselineSource: "first" }))).toBe(
+      'Look.make: the key "baselineSource" is not taken. Chromium and Firefox alone read it, and this build takes what 3 of the 3 engines read: the option engines.',
+    );
+
+    strictCss({ engines: 2 });
+
+    expect(said(() => make({ baselineSource: "first" }))).toBe("nothing");
+    expect(said(() => make({ animationTrigger: "none" }))).toMatch(/Chromium alone reads it/);
+
+    strictCss();
+
+    expect(said(() => make({ animationTrigger: "none" }))).toBe("nothing");
+  });
+});
 
 describe("strictCss", () => {
   it.each([
@@ -43,7 +72,12 @@ describe("strictCss", () => {
     [
       "an option it does not have",
       { authorings: /x/ },
-      'strict-css: the plugin has no option "authorings". Its options are include, always, names, libraries, authoring.',
+      'strict-css: the plugin has no option "authorings". Its options are include, always, names, libraries, authoring, engines.',
+    ],
+    [
+      "a baseline of more engines than were asked",
+      { engines: 4 },
+      "strict-css: the option engines is 1, 2 or 3: how many engines must read a key, and was given 4.",
     ],
   ])("refuses %s, by the option's name", (_, options, sentence) => {
     expect(said(() => plugin(options))).toBe(sentence);

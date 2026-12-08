@@ -1,0 +1,272 @@
+// What the engines decided, held when a style module runs: test/types/engines.ts holds the same
+// in the types. Each case here is one r3's verification found the table wrong about, either way.
+import { afterEach, describe, expect, it } from "vitest";
+
+import * as Css from "../src/Css.ts";
+import { holdTo } from "../src/internal/baseline.ts";
+import { pathProblem } from "../src/internal/path.ts";
+import { longhands } from "../src/internal/properties.ts";
+import { inapplicable } from "../src/internal/table.ts";
+import * as Look from "../src/Look.ts";
+import * as Sheet from "../src/Sheet.ts";
+import { thrown } from "./thrown.ts";
+import { untyped } from "./untyped.ts";
+
+const make = untyped(Look.make);
+
+const cssOf = (fields: Parameters<typeof make>[0]): string => {
+  const look: Look.Any = make(fields);
+
+  return Sheet.css(look);
+};
+
+describe("a key the engines read and the data lacks", () => {
+  it("is written under the prefixed name, where no engine reads another", () => {
+    const css = cssOf({
+      tapHighlightColor: "#102030",
+      textSecurity: "disc",
+      boxOrient: "vertical",
+    });
+
+    expect(css).toContain("{-webkit-tap-highlight-color:#102030}");
+    expect(css).toContain("{-webkit-text-security:disc}");
+    expect(css).toContain("{-webkit-box-orient:vertical}");
+    expect(css).not.toMatch(/[{;]tap-highlight-color:/);
+  });
+
+  it("is named by a transition under that name too", () => {
+    expect(cssOf({ transitionProperty: Css.props("tapHighlightColor") })).toContain(
+      "{transition-property:-webkit-tap-highlight-color}",
+    );
+  });
+
+  it("takes a keyword the data spells another way, and one the data gives no property", () => {
+    const css = cssOf({
+      positionVisibility: "anchors-visible",
+      animationTrigger: "none",
+      positionTryFallbacks: "top",
+      scale: "50%",
+      gridAutoColumns: "1fr",
+    });
+
+    expect(css).toContain("{position-visibility:anchors-visible}");
+    expect(css).toContain("{animation-trigger:none}");
+    expect(css).toContain("{position-try-fallbacks:top}");
+    expect(css).toContain("{scale:50%}");
+    expect(css).toContain("{grid-auto-columns:1fr}");
+  });
+
+  it("has the three baseline properties as keys, and under verticalAlign what every engine reads", () => {
+    const css = cssOf({
+      alignmentBaseline: "central",
+      baselineShift: "sub",
+      baselineSource: "first",
+    });
+
+    expect(css).toContain("{alignment-baseline:central}");
+    expect(css).toContain("{baseline-shift:sub}");
+    expect(css).toContain("{baseline-source:first}");
+    expect(cssOf({ verticalAlign: "middle" })).toContain("{vertical-align:middle}");
+    // Firefox alone reads these under vertical-align.
+    expect(thrown(() => make({ verticalAlign: "first" }))).toMatch(/^InvalidValue verticalAlign: /);
+    expect(thrown(() => make({ verticalAlign: "central" }))).toMatch(
+      /^InvalidValue verticalAlign: /,
+    );
+  });
+
+  it("refuses the two halves of a background's position by the key that sets both", () => {
+    expect(thrown(() => make({ backgroundPositionX: "1px" }))).toBe(
+      'InvalidValue Look.make: the key "backgroundPositionX" is not taken. Write backgroundPosition.',
+    );
+  });
+});
+
+describe("a number an engine drops", () => {
+  it.each(["zIndex", "order", "orphans", "widows", "columnCount", "mathDepth", "lineClamp"])(
+    "%s: 1e21, which is written with an exponent",
+    (key) => {
+      expect(thrown(() => make({ [key]: 1e21 }))).toBe(
+        `InvalidValue ${key}: 1e+21 is not taken. It takes a whole number${key === "zIndex" || key === "order" || key === "mathDepth" ? "" : key === "orphans" || key === "widows" || key === "columnCount" || key === "lineClamp" ? ", 1 or more" : ""}.`,
+      );
+    },
+  );
+
+  it("takes the largest whole number that is written in digits", () => {
+    expect(cssOf({ zIndex: 999999999999999900000 })).toContain("{z-index:999999999999999900000}");
+  });
+
+  it("a feature set to a part of one, and a size of an anchor as a flex basis", () => {
+    expect(thrown(() => untyped(Css.feature)("liga", 1.5))).toBe(
+      "InvalidValue Css.feature: 1.5 is not taken. A feature is set to a whole number, 0 or more: 0 is off and 1 is on.",
+    );
+    expect(thrown(() => untyped(Css.feature)("liga", -1))).toMatch(
+      /^InvalidValue Css\.feature: -1 /,
+    );
+    expect(
+      cssOf({
+        fontFeatureSettings: Css.feature("liga", 2),
+        fontVariationSettings: Css.axis("wght", 1.5),
+      }),
+    ).toContain('{font-variation-settings:"wght" 1.5}');
+    expect(thrown(() => make({ flexBasis: Css.anchorSize("width") }))).toBe(
+      "InvalidValue flexBasis: a size of an anchor is not taken. Css.anchorSize is read by the insets, the sizes and the margins.",
+    );
+    expect(cssOf({ inlineSize: Css.anchorSize("width") })).toContain("anchor-size(width)");
+  });
+
+  it("a channel of a color outside its range, as the types refuse it", () => {
+    expect(thrown(() => untyped(Css.oklch)(2, 0.1, 40))).toMatch(/^InvalidValue Css\.oklch: 2 /);
+    expect(thrown(() => untyped(Css.rgb)(300, 0, 0))).toMatch(/^InvalidValue Css\.rgb: 300 /);
+    expect(cssOf({ color: Css.rgb(255, 254.5, 0) })).toContain("{color:rgb(255 254.5 0)}");
+    expect(cssOf({ color: Css.oklch(1, 0.4, 40, 0.5) })).toContain("{color:oklch(1 .4 40/.5)}");
+  });
+});
+
+describe("a name a property keeps for itself", () => {
+  it.each([
+    ["containerName", "and"],
+    ["containerName", "or"],
+    ["containerName", "not"],
+    ["gridRowStart", "span"],
+    ["gridColumnEnd", "SPAN"],
+  ])("%s refuses the name %s", (key, name) => {
+    expect(thrown(() => make({ [key]: untyped(Css.ident)(name) }))).toMatch(
+      new RegExp(`^InvalidValue ${key}: the name "${name}" is not taken\\. The property keeps `),
+    );
+  });
+
+  it("takes any other name there, and refuses a keyword of CSS in any case", () => {
+    expect(
+      cssOf({ containerName: Css.ident("android"), gridRowStart: Css.ident("spanner") }),
+    ).toContain("{container-name:android}");
+    expect(thrown(() => untyped(Css.ident)("None"))).toMatch(/^InvalidValue Css\.ident: "None" /);
+    expect(thrown(() => untyped(Css.ident)("revert-rule"))).toMatch(/^InvalidValue Css\.ident: /);
+    expect(thrown(() => untyped(Css.dashed)("--a"))).toMatch(/^InvalidValue Css\.dashed: /);
+  });
+});
+
+// test/browser/values.test.ts asks each engine that reads `d` for the same verdicts.
+describe("the data of a path", () => {
+  it.each([
+    "M0 0L1 1z",
+    "M0 0 a1 1 0 011 1",
+    "M.5.5-1-1",
+    "M0 0 1 1 2 2Z M1,1",
+    " M 0 0 C1 1 2 2 3 3 4 4 5 5 6 6 z ",
+    "m1e2-1E-1h3v-4q1 1 2 2t3,3s1 1 2 2",
+  ])("%s is a path", (data) => {
+    expect(pathProblem(data)).toBeUndefined();
+    expect(cssOf({ d: untyped(Css.path)(data) })).toContain("{d:path(");
+  });
+
+  it.each([
+    ["M", "lacks a number"],
+    ["M 0", "lacks a number"],
+    ["M 0 0 L", "lacks a number"],
+    ["M0,0 a1 1 0 2 0 1 1", "lacks a number"],
+    ["M1-1.5.5e1", "lacks a number"],
+    ["M0 0 C1 1 2 2 3 3 4 4", "lacks a number"],
+    ["M0 0 banana", "is no command of a path"],
+    ["M0 0,L1 1", "is no command of a path"],
+    ["M0 0 L1 1,", "is no command of a path"],
+    ["L 1 1", "It starts with a move"],
+    ["", "It starts with a move"],
+  ])("%s is none: %s", (data, why) => {
+    expect(pathProblem(data)).toContain(why);
+    expect(thrown(() => untyped(Css.path)(data))).toMatch(/^InvalidValue Css\.path: /);
+  });
+});
+
+describe("a pseudo-element takes what an engine applies to it", () => {
+  it.each([
+    ["::marker", "lineHeight", 2],
+    ["::marker", "letterSpacing", "1px"],
+    ["::marker", "textTransform", "uppercase"],
+    ["::marker", "cursor", "pointer"],
+    ["::placeholder", "textAlign", "center"],
+    ["::placeholder", "caretColor", "#102030"],
+    ["::placeholder", "visibility", "hidden"],
+    ["::first-line", "visibility", "hidden"],
+    ["::selection", "backgroundColor", "#102030"],
+  ])("%s takes %s", (pseudo, key, value) => {
+    expect(thrown(() => make({ [pseudo]: { [key]: value } }))).toBe("nothing");
+  });
+
+  it.each([
+    ["::selection", "strokeDasharray", "2px"],
+    ["::selection", "fontWeight", 700],
+    ["::marker", "inlineSize", "1px"],
+    ["::target-text", "paddingBlock", "1px"],
+    ["::backdrop", "float", "inline-start"],
+  ])("%s refuses %s", (pseudo, key, value) => {
+    expect(thrown(() => make({ [pseudo]: { [key]: value } }))).toMatch(
+      new RegExp(
+        `^InvalidValue Look\\.make: ${pseudo}: the key "${key}" is not taken\\. No browser applies it to ${pseudo}: `,
+      ),
+    );
+  });
+
+  it("takes a group where it takes each longhand of the group", () => {
+    expect(inapplicable("::selection", "paddingBlock")).toBeDefined();
+    expect(inapplicable("::first-letter", "paddingBlock")).toBeUndefined();
+    expect(inapplicable("::before", "paddingBlock")).toBeUndefined();
+  });
+});
+
+describe("the baseline of a build", () => {
+  afterEach(() => {
+    holdTo(0);
+  });
+
+  it("is off by default: a key one engine reads is taken", () => {
+    expect(longhands.animationTrigger.engines).toBe("Chromium");
+    expect(thrown(() => make({ animationTrigger: "none" }))).toBe("nothing");
+  });
+
+  it("refuses a key fewer engines read, with the engines that read it", () => {
+    holdTo(2);
+
+    expect(thrown(() => make({ animationTrigger: "none" }))).toBe(
+      'InvalidValue Look.make: the key "animationTrigger" is not taken. Chromium alone reads it, and this build takes what 2 of the 3 engines read: the option engines.',
+    );
+    // Two engines read these, and three read the last.
+    expect(thrown(() => make({ baselineSource: "first", tapHighlightColor: "#102030" }))).toBe(
+      "nothing",
+    );
+
+    holdTo(3);
+
+    expect(thrown(() => make({ baselineSource: "first" }))).toBe(
+      'InvalidValue Look.make: the key "baselineSource" is not taken. Chromium and Firefox alone read it, and this build takes what 3 of the 3 engines read: the option engines.',
+    );
+    expect(thrown(() => make({ color: "#102030", display: "grid" }))).toBe("nothing");
+  });
+
+  it("refuses a keyword fewer engines read, of a key every engine reads", () => {
+    expect(longhands.baselineShift.engines).toBeUndefined();
+    expect(longhands.baselineShift.some?.["baseline"]).toBe("Chromium and WebKit");
+    expect(longhands.baselineShift.some?.["center"]).toBe("Firefox");
+
+    holdTo(3);
+
+    expect(thrown(() => make({ baselineShift: "baseline" }))).toBe(
+      'InvalidValue baselineShift: "baseline" is not taken. Chromium and WebKit alone read it, and this build takes what 3 of the 3 engines read: the option engines.',
+    );
+    expect(thrown(() => make({ baselineShift: "sub" }))).toBe("nothing");
+
+    holdTo(2);
+
+    expect(thrown(() => make({ baselineShift: "baseline" }))).toBe("nothing");
+    expect(thrown(() => make({ baselineShift: "center" }))).toMatch(
+      /^InvalidValue baselineShift: "center" is not taken\. Firefox alone reads it/,
+    );
+  });
+
+  it("holds a group by its longhands, and a keyword in a list", () => {
+    holdTo(3);
+
+    expect(thrown(() => make({ cornerShape: "round" }))).toMatch(
+      /^InvalidValue Look\.make: the key "cornerShape" is not taken\. Chromium and WebKit alone read it/,
+    );
+  });
+});

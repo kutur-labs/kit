@@ -250,10 +250,14 @@ type FitBase<B, S extends string, W extends PropName, G extends Grant> = unknown
     ? Wrong<Said>
     : FitsPart<Look.FieldsOf<B>, S, W, G>;
 
-type FitLook<L, S extends string, W extends PropName, G extends Grant> = [L] extends [Look.Like]
+// A case is drawn over the base: the lists a browser reads side by side are held to one length
+// across the two.
+type OverBase<Bf, F> = Look.Even<Omit<Bf, keyof F> & F, keyof Bf | keyof F>;
+
+type FitLook<L, S extends string, W extends PropName, G extends Grant, Bf> = [L] extends [Look.Like]
   ? IsUnion<L> extends true
     ? Wrong<Several>
-    : L & Fits<Look.FieldsOf<L>, S, W, G>
+    : L & Fits<Look.FieldsOf<L>, S, W, G> & OverBase<Bf, Look.FieldsOf<L>>
   : Wrong<"a case is a look: Look.make({ … }), or Look.empty for a case that draws nothing">;
 
 // Of `flag ? a : b` as a case the recipe would check the fields of neither: a tie, a key the
@@ -266,7 +270,9 @@ type Reserved<N> = N extends "undefined"
   ? Wrong<'a case is not named "undefined": that is the row of a prop left out'>
   : never;
 
-type FitCases<C, S extends string, W extends PropName, G extends Grant> = [keyof C] extends [never]
+type FitCases<C, S extends string, W extends PropName, G extends Grant, Bf> = [keyof C] extends [
+  never,
+]
   ? Wrong<"a variant has a case">
   : {} extends Record<keyof C, 1>
     ? Wrong<"the cases of a variant are literals: these were widened to string">
@@ -274,22 +280,22 @@ type FitCases<C, S extends string, W extends PropName, G extends Grant> = [keyof
         readonly [N in keyof C]-?: {} extends Pick<C, N>
           ? Wrong<`the case "${N & string}" is optional: a variant has a case or does not`>
           : [Reserved<N>] extends [never]
-            ? FitLook<C[N], S, W, G>
+            ? FitLook<C[N], S, W, G, Bf>
             : Reserved<N>;
       };
 
-type FitAxis<A, S extends string, W extends PropName, G extends Grant> =
+type FitAxis<A, S extends string, W extends PropName, G extends Grant, Bf> =
   IsUnion<A> extends true
     ? Wrong<"this variant is one of several: its cases are one record, known where the recipe is made">
     : A extends Flag<infer F>
-      ? A & Fits<F, S, W, G>
+      ? A & Fits<F, S, W, G> & OverBase<Bf, F>
       : A extends Optional<infer C>
-        ? Optional<FitCases<C, S, W, G>>
+        ? Optional<FitCases<C, S, W, G, Bf>>
         : A extends Default<infer C, infer N>
           ? IsUnion<N> extends true
             ? Wrong<"the default is one case: this one is one of several">
-            : Default<FitCases<C, S, W, G>, N>
-          : FitCases<A, S, W, G>;
+            : Default<FitCases<C, S, W, G, Bf>, N>
+          : FitCases<A, S, W, G, Bf>;
 
 type AxisSlots<A> =
   A extends Flag<infer F>
@@ -317,13 +323,19 @@ type Inherited =
 
 // A record of string has no variant the checks below could name. The props a view gives are
 // read by name off a plain object, so a variant has no name every object has a member of.
-type CheckedAxes<V, S extends string, W extends PropName, G extends Grant> = string extends keyof V
+type CheckedAxes<
+  V,
+  S extends string,
+  W extends PropName,
+  G extends Grant,
+  Bf,
+> = string extends keyof V
   ? Wrong<"the variants of a recipe are literals: these were widened to string">
   : {
       readonly [A in keyof V]: A extends Inherited
         ? Wrong<`"${A & string}" is a member of every object: name the variant otherwise`>
         : [Rivals<V, A>] extends [never]
-          ? FitAxis<V[A], S, W, G>
+          ? FitAxis<V[A], S, W, G, Bf>
           : WrongKeys<
               `"${A & string}" and "${Rivals<V, A> & string}" set one key and neither names more. One variant owns a key: say what the two draw together in a compound`,
               SharedWith<V, A>
@@ -410,14 +422,14 @@ type CheckedRule<V, R, S extends string, W extends PropName, G extends Grant> = 
             : Wrong<"a compound names more than one variant: give `when`, or write these looks as the variant's cases">;
           readonly by: A;
           readonly looks: R extends { readonly looks: infer L }
-            ? Table<V[A], L> & FitCases<L, S, W, G>
+            ? Table<V[A], L> & FitCases<L, S, W, G, {}>
             : Table<V[A], {}>;
           readonly look?: never;
         }
     : { readonly by: Wrong<`"${A & string}" is not a variant of this recipe`> }
   : {
       readonly when: Selection<V, WhenOf<R>>;
-      readonly look: R extends { readonly look: infer L } ? FitLook<L, S, W, G> : Look.Like;
+      readonly look: R extends { readonly look: infer L } ? FitLook<L, S, W, G, {}> : Look.Like;
       readonly by?: never;
       readonly looks?: never;
     };
@@ -488,7 +500,7 @@ export const make = <
   definition: {
     // The look and not its fields: `flag ? a : b` is then inferred as the two, and named.
     readonly base: B & FitBase<B, S | Given<Dy>, W, A>;
-    readonly variants?: V & CheckedAxes<V, S | Given<Dy>, W, A>;
+    readonly variants?: V & CheckedAxes<V, S | Given<Dy>, W, A, Look.FieldsOf<B>>;
     readonly compound?: C & CheckedRules<V, C, S | Given<Dy>, W, A>;
     readonly dynamic?: Dy & CheckedDynamic<V, Dy>;
   },

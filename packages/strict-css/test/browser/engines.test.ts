@@ -7,25 +7,27 @@ import type { Row } from "../../scripts/properties.ts";
 import { describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
+import { askedOf, read as readNamed } from "../../scripts/engine-inventory.ts";
 import { probe, type Question } from "../../scripts/engine-probe.ts";
-import { questionsOf } from "../../scripts/engine-values.ts";
+import { applied, stages } from "../../scripts/engine-pseudo.ts";
+import { forms, kept } from "../../scripts/engine-rules.ts";
+import { questionsOf, triedOf } from "../../scripts/engine-values.ts";
 import answers from "../../scripts/engines.json" with { type: "json" };
+import { inventory } from "../../scripts/inventory.ts";
 import { declared } from "../../src/internal/emit.ts";
-import { longhands } from "../../src/internal/properties.ts";
-import { kebab } from "../../src/internal/table.ts";
+import { pathProblem } from "../../src/internal/path.ts";
+import { alone, longhands } from "../../src/internal/properties.ts";
+import { kebab, wide } from "../../src/internal/table.ts";
 
 const engine = server.browser;
-
-// The properties the table has no row for under the data's name: the two a look sets by one
-// key, which the stylesheet writes under prefixed names.
-const added = ["fontSmoothing", "lineClamp"];
 
 // A row as the generator has it, from the committed table: the table's lists and sequences are
 // the generator's own, written out as data.
 const rows = Object.entries(longhands).map(([name, spec]): Row => {
   const row: Row = {
     name,
-    css: added.includes(name) ? "" : kebab(name),
+    // The stylesheet's writer has the prefixed name of a key that has no other.
+    css: kebab(name),
     key: spec.key,
     kinds: spec.kinds,
     words: spec.words,
@@ -48,7 +50,23 @@ const says = (held: string | undefined): boolean =>
 
 const asked: ReadonlyArray<Question> = rows.flatMap((row) => questionsOf(row, declared));
 
-const answered = probe({ names: Object.keys(answers.properties), questions: asked });
+// The kinds discovery tries: scripts/engines.ts has the same texts.
+const kindTexts = {
+  color: ["#102030"],
+  length: ["1px"],
+  percentage: ["10%"],
+  number: ["1"],
+  time: ["1s"],
+  angle: ["10deg"],
+  resolution: ["2dppx"],
+};
+
+const answered = probe({
+  names: Object.keys(answers.properties),
+  questions: asked,
+  pool: answers.pool,
+  kinds: kindTexts,
+});
 
 const read = new Set(answered.ids);
 
@@ -98,6 +116,21 @@ describe(`scripts/engines.json, asked of ${engine} again`, () => {
 // The pairs of keys of which the data says one property sets the other: test/properties.test.ts
 // pins the list. An engine that read the first as a shorthand would drop the second here.
 describe("two keys a specification calls a shorthand and its longhand", () => {
+  // Firefox alone expands `vertical-align`; what the key takes there (what every engine reads)
+  // sets the three baseline properties to what they start as.
+  it.skipIf(engine === "firefox")(
+    "vertical-align leaves the three baseline properties as they were set",
+    () => {
+      const style = document.createElement("div").style;
+
+      style.cssText = "alignment-baseline:central;baseline-shift:sub;vertical-align:middle";
+
+      expect(style.getPropertyValue("alignment-baseline")).toBe("central");
+      expect(style.getPropertyValue("baseline-shift")).toBe("sub");
+      expect(style.getPropertyValue("vertical-align")).toBe("middle");
+    },
+  );
+
   it.each([["text-align", "text-align-last"]])("%s leaves %s as it was set", (first, second) => {
     const style = document.createElement("div").style;
 
@@ -105,5 +138,198 @@ describe("two keys a specification calls a shorthand and its longhand", () => {
 
     expect(style.getPropertyValue(second)).toBe("center");
     expect(style.getPropertyValue(first)).toBe("left");
+  });
+});
+
+// Discovery, again: what this engine keeps of the pool under each key's property is in the
+// table. A keyword the table lacks here is one an engine reads and a look refuses.
+describe(`what ${engine} reads that nobody told the table`, () => {
+  // By hand, in scripts/by-hand.ts: `vertical-align` takes what every engine reads under it.
+  const strict = ["verticalAlign"];
+
+  const foundOf = (name: string) => {
+    const property = kebab(name);
+
+    return answered.found[alone[property] ?? property];
+  };
+
+  it("was asked with the pool the file holds", () => {
+    expect(answers.pool.length).toBeGreaterThan(2500);
+    expect(Object.keys(answered.found).length).toBeGreaterThan(400);
+  });
+
+  it("is in the table: every keyword of the pool this engine keeps under a key", () => {
+    const lacking = Object.entries(longhands).flatMap(([name, spec]) =>
+      strict.includes(name)
+        ? []
+        : (foundOf(name)?.words ?? [])
+            .filter((word) => !wide.includes(word) && !spec.words.includes(word))
+            .map((word) => `${name}: ${word}`),
+    );
+
+    expect(lacking).toEqual([]);
+  });
+
+  it("is in the table: every kind written as text this engine keeps under a key", () => {
+    const lacking = Object.entries(longhands).flatMap(([name, spec]) => {
+      const kinds: ReadonlyArray<string> = spec.kinds;
+
+      return strict.includes(name)
+        ? []
+        : (foundOf(name)?.kinds ?? [])
+            .filter(
+              (kind) =>
+                !kinds.includes(kind) &&
+                // A length is written as a percentage where the engine reads one.
+                !(kind === "percentage" && kinds.includes("length")),
+            )
+            .map((kind) => `${name}: ${kind}`);
+    });
+
+    expect(lacking).toEqual([]);
+  });
+
+  it("reads the keywords every property takes", () => {
+    const style = document.createElement("div").style;
+
+    expect(
+      wide.filter((word) => {
+        style.cssText = `color:${word}`;
+
+        return style.cssText === "";
+      }),
+    ).toEqual([]);
+  });
+});
+
+// The pseudo-elements, again: the keys a declaration of which changes the style this engine
+// computes for each, against the file.
+describe(`what ${engine} applies to a pseudo-element`, () => {
+  const sets: Readonly<Record<string, ReadonlyArray<string>>> = answers.sets;
+  const drawn = applied({ stages, keys: triedOf(rows, declared, alone, sets) });
+
+  const held = (record: Readonly<Record<string, string>>, key: string): boolean =>
+    says(record[key]);
+
+  it("measures a plain element as the file says", () => {
+    const plain: Readonly<Record<string, string>> = answers.plain;
+
+    expect(
+      rows
+        .filter((row) => held(plain, row.name) !== drawn.plain.includes(row.name))
+        .map((row) => row.name),
+    ).toEqual([]);
+  });
+
+  it.each(stages.map((stage) => stage.pseudo))("applies to %s the keys the file says", (pseudo) => {
+    const all: Readonly<Record<string, Readonly<Record<string, string>>>> = answers.applies;
+    const record = all[pseudo] ?? {};
+    const now = drawn.applies[pseudo] ?? [];
+
+    expect(
+      rows
+        .filter((row) => held(record, row.name) !== now.includes(row.name))
+        .map((row) => row.name),
+    ).toEqual([]);
+  });
+});
+
+// `Css.path` reads the grammar every engine reads, where the engine reads `d` at all.
+describe("the data of a path, by the engine", () => {
+  const style = document.createElement("div").style;
+
+  const reads = (data: string): boolean => {
+    style.cssText = `d:path("${data}")`;
+
+    return style.cssText !== "";
+  };
+
+  it.runIf(reads("M0 0"))("is a path to Css.path where it is one to the engine", () => {
+    const cases = [
+      "M0 0L1 1z",
+      "M0 0 a1 1 0 011 1",
+      "M.5.5-1-1",
+      "M0 0 1 1 2 2Z M1,1",
+      "m1e2-1E-1h3v-4q1 1 2 2t3,3s1 1 2 2",
+      "M",
+      "M 0",
+      "M 0 0 L",
+      "M0,0 a1 1 0 2 0 1 1",
+      "M1-1.5.5e1",
+      "M0 0 C1 1 2 2 3 3 4 4",
+      "M0 0 banana",
+      "M0 0,L1 1",
+      "M0 0 L1 1,",
+      "L 1 1",
+      "M0 0Z1 1",
+      "M0 0 L 1 1 Z Z",
+      "M+1+1",
+      "M1 1e",
+      "M 1 .",
+      "M0 0A1 1 0 0 0 1",
+      "M0 0  \tL1 1",
+      "M0 0L1 1 z ",
+      "M0 0 H1 2 3",
+      "M0 0 V-1",
+      "M0 0 T1 1 2 2",
+      "M0 0 S1 1 2 2 3",
+      "M0 0 Q1 1 2",
+    ];
+
+    const taken = cases.filter((data) => pathProblem(data) === undefined);
+    const refused = cases.filter((data) => pathProblem(data) !== undefined);
+
+    // What Css.path takes, the engine reads.
+    expect(taken).toHaveLength(12);
+    expect(taken.filter((data) => !reads(data))).toEqual([]);
+
+    // And what it refuses, the engine drops, but for what one engine alone lets by: a comma
+    // with no number after it in Chromium, and an exponent with no digits in Firefox. A path
+    // is held to what every engine reads.
+    const lenient = new Map([
+      ["chromium", ["M0 0,L1 1", "M0 0 L1 1,"]],
+      ["firefox", ["M1 1e"]],
+    ]);
+
+    expect(refused.filter((data) => reads(data))).toEqual(lenient.get(engine) ?? []);
+  });
+});
+
+// The at-rules: each form of scripts/engine-rules.ts, asked of this engine again. The options of
+// the rule modules are held to these answers in test/rules-engines.test.ts.
+describe(`what ${engine} keeps of an at-rule`, () => {
+  const descriptors: Readonly<Record<string, string>> = answers.descriptors;
+  const keeps = new Set(kept(forms));
+
+  it("is asked every form the file has an answer for", () => {
+    const ids = new Set(forms.map((form) => form.id));
+
+    expect(forms.length).toBeGreaterThan(250);
+    expect(Object.keys(descriptors).filter((id) => !ids.has(id))).toEqual([]);
+  });
+
+  it("keeps every form the file says this engine keeps, and no other", () => {
+    expect(forms.filter((form) => says(descriptors[form.id]) !== keeps.has(form.id))).toEqual([]);
+  });
+});
+
+// What is no property: the at-rules, selectors and features of scripts/inventory.ts, asked of this
+// engine again.
+describe(`what ${engine} reads that is no property`, () => {
+  const asked = askedOf({
+    atrules: (inventory["atrule"] ?? []).map(([name]) => name),
+    selectors: (inventory["selector"] ?? []).map(([name]) => name),
+    media: (inventory["media"] ?? []).map(([name]) => name),
+    container: (inventory["container"] ?? []).map(([name]) => name),
+  });
+
+  const reads = new Set(readNamed(asked));
+  const held: Readonly<Record<string, string>> = answers.inventory;
+
+  it("reads what the file says this engine reads, and nothing else", () => {
+    expect(asked.length).toBeGreaterThan(250);
+    expect(
+      asked.map((one) => `${one.kind}|${one.id}`).filter((id) => says(held[id]) !== reads.has(id)),
+    ).toEqual([]);
   });
 });

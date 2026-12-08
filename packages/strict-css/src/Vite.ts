@@ -33,6 +33,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { parseSync } from "vite";
 
+import { holdTo } from "./internal/baseline.ts";
 import { styleModule } from "./internal/cli.ts";
 import {
   assemble,
@@ -119,6 +120,13 @@ export interface Options {
    * files, `*.test.*` and `*.spec.*`: a look a test makes has the names a compiled one has.
    */
   readonly authoring?: RegExp;
+  /**
+   * The baseline: how many of the three engines that were asked (Chromium, Firefox and WebKit,
+   * as scripts/engines.json has them) must read a key or a keyword for a look to take it. A
+   * look that sets one fewer engines read is refused when its module is compiled, with the
+   * engines that read it. The default, 1, takes what any engine reads.
+   */
+  readonly engines?: 1 | 2 | 3;
 }
 
 const Texts = Schema.Array(Schema.String);
@@ -143,6 +151,7 @@ const optionTypes = {
     Schema.RegExp,
     "one RegExp, tested against a file's path: several are joined with | in one expression",
   ],
+  engines: [Schema.Literals([1, 2, 3]), "1, 2 or 3: how many engines must read a key"],
 } as const satisfies Readonly<Record<keyof Options, readonly [Schema.Top, string]>>;
 
 const isOption = (name: string): name is keyof Options => Object.hasOwn(optionTypes, name);
@@ -455,6 +464,9 @@ export const strictCss = (given: Options = {}): Plugin => {
   const options = checkedOptions(given);
   const include = options.include ?? styleModule;
   const authoring = options.authoring ?? /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+
+  holdTo(options.engines ?? 0);
+
   let libraryNames: ReadonlyArray<string> = options.libraries ?? [];
   let known: ReadonlyArray<Library> = [];
 
@@ -945,8 +957,21 @@ export const strictCss = (given: Options = {}): Plugin => {
     // counter style, a page, a fallback of a position and the name of a view transition.
     const rule = [
       ...text.matchAll(/@(?:counter-style|position-try|page)\s+(-{0,2}[\w-]+)/gi),
-      ...text.matchAll(/font-family\s*:\s*["']?([\w-]+)["']?\s*[;}]/gi),
+      // A family is named in a string as often as not, and `bare` has no strings.
+      ...Array.from(
+        css
+          .replaceAll(/\/\*[\s\S]*?\*\//g, " ")
+          .matchAll(/font-family\s*:\s*(?:"([\w-]+)"|'([\w-]+)'|([\w-]+))\s*[;}]/gi),
+        ([, double, single, plain]) => ["", double ?? single ?? plain ?? ""],
+      ),
       ...text.matchAll(/::view-transition-[a-z-]+\(\s*([\w-]+)\s*\)/gi),
+      // An element another stylesheet names would be animated by this build's rules: by its
+      // transition's name, or by a class of transitions.
+      ...text.matchAll(/view-transition-name\s*:\s*([\w-]+)/gi),
+      ...text.matchAll(/::view-transition-[a-z-]+\(\s*[\w*-]*\.([\w-]+)/gi),
+      ...Array.from(text.matchAll(/view-transition-class\s*:\s*([\w\s-]+)/gi), ([, names = ""]) =>
+        names.trim().split(/\s+/),
+      ).flatMap((names) => names.map((name) => ["", name])),
     ]
       .map(([, name = ""]) => name)
       .find((name) => short.rules.has(name));

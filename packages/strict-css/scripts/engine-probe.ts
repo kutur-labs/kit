@@ -16,6 +16,24 @@ export interface Asked {
   /** Every property name the W3C's data has. */
   readonly names: ReadonlyArray<string>;
   readonly questions: ReadonlyArray<Question>;
+  /**
+   * Keywords to try on every property the engine reads: discovery. A specification proposes
+   * them, and so does each engine by the values its properties compute to. Left out, nothing is
+   * discovered.
+   */
+  readonly pool?: ReadonlyArray<string>;
+  /** Texts that stand for the kinds a property is tried with, by the kind. */
+  readonly kinds?: Readonly<Record<string, ReadonlyArray<string>>>;
+}
+
+/** What an engine was found to read of one property that nobody told it to be asked. */
+export interface Found {
+  /** What a declaration of `inherit` sets: the property alone, its longhands, or the name it is an alias of. */
+  readonly sets: ReadonlyArray<string>;
+  /** The keywords of the pool the engine keeps as written. */
+  readonly words: ReadonlyArray<string>;
+  /** The kinds of the question whose text the engine keeps. */
+  readonly kinds: ReadonlyArray<string>;
 }
 
 /** What one engine answered. */
@@ -27,8 +45,14 @@ export interface Answered {
   readonly ids: ReadonlyArray<string>;
   /** A property the engine reads as several: the longhands it sets. */
   readonly sets: Readonly<Record<string, ReadonlyArray<string>>>;
-  /** Unprefixed properties the engine reads that the data lacks. */
+  /** Properties the engine lists that the data lacks, a prefixed one among them. */
   readonly beyond: ReadonlyArray<string>;
+  /** Every property the engine lists on a style or computes for an element. */
+  readonly listed: ReadonlyArray<string>;
+  /** The identifiers in the value each property computes to on an element nothing styles. */
+  readonly initials: ReadonlyArray<string>;
+  /** What discovery found, by the property: for each the engine reads, of the data or beyond it. */
+  readonly found: Readonly<Record<string, Found>>;
   /** The ids where `CSS.supports` and the declaration read back disagree. */
   readonly lies: ReadonlyArray<string>;
 }
@@ -83,18 +107,88 @@ export const probe = (asked: Asked): Answered => {
     if (yes !== supported(question.declarations)) lies.add(question.id);
   }
 
-  const own = new Set<string>();
+  // An engine lists its properties on a style: in camel case (`webkitTextSecurity`,
+  // `MozOsxFontSmoothing`), and Firefox in CSS's own spelling beside it.
+  const members = (): ReadonlyArray<string> => {
+    const all: Array<string> = [];
 
-  // An engine lists its properties on a style: in camel case, and Firefox in CSS's own spelling
-  // beside it.
-  // oxlint-disable-next-line typescript/no-for-in-array -- a style lists its properties where a loop over its indexes would list what is set, which is nothing
-  for (const member in holder.style) {
-    const name = member.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+    // oxlint-disable-next-line typescript/no-for-in-array -- a style lists its properties where a loop over its indexes would list what is set, which is nothing
+    for (const member in holder.style) {
+      const dashed = member.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
-    if (/^[a-z]+(?:-[a-z]+)*$/.test(name) && !known.has(name) && read(`${name}:inherit`)) {
-      own.add(name);
+      all.push(/^(?:webkit|moz|ms|epub)-/.test(dashed) ? `-${dashed}` : dashed);
     }
-  }
+
+    return all.filter((name) => /^-?[a-z]+(?:-[a-z0-9]+)*$/.test(name));
+  };
+
+  // And it computes each longhand for an element nothing styles: the names as CSS spells them,
+  // each with the identifiers in its value.
+  const computedOf = (): ReadonlyArray<readonly [string, ReadonlyArray<string>]> => {
+    document.body.append(holder);
+    holder.style.cssText = "";
+
+    const computed = getComputedStyle(holder);
+
+    const all = Array.from({ length: computed.length }, (_, index) => computed.item(index))
+      .filter((name) => !name.startsWith("--"))
+      .map(
+        (name) =>
+          [
+            name,
+            computed.getPropertyValue(name).match(/(?<![\w#.(-])-?[a-z][a-z0-9-]*(?![\w(-])/g) ??
+              [],
+          ] as const,
+      );
+
+    holder.remove();
+
+    return all;
+  };
+
+  const computed = computedOf();
+
+  const listed = new Set(
+    [...members(), ...computed.map(([name]) => name)].filter((name) => read(`${name}:inherit`)),
+  );
+
+  const initials = new Set(computed.flatMap(([, words]) => words));
+  const own = new Set([...listed].filter((name) => !known.has(name)));
+  const pool = asked.pool ?? [];
+
+  // A keyword every color property takes is a color's name, which `Css.named` writes.
+  const colors = new Set(pool.filter((word) => CSS.supports("color", word)));
+
+  // Whether the engine keeps a keyword as it is written: one it keeps as another text is a
+  // legacy name of that one.
+  const keeps = (name: string, word: string): boolean => {
+    holder.style.cssText = `${name}:${word}`;
+
+    const text = holder.style.getPropertyValue(name).toLowerCase();
+
+    return holder.style.cssText !== "" && (text === word || text === "");
+  };
+
+  const discover = (name: string): Found => {
+    // A property that keeps a word nobody defined takes a name of the author's: an identifier,
+    // which is no keyword.
+    const free = CSS.supports(name, "zz-no-such-word");
+    const colored = CSS.supports(name, "#102030");
+
+    return {
+      sets: kept(`${name}:inherit`),
+      words: (free ? [] : pool).filter(
+        (word) => CSS.supports(name, word) && !(colored && colors.has(word)) && keeps(name, word),
+      ),
+      kinds: Object.entries(asked.kinds ?? {}).flatMap(([kind, texts]) =>
+        texts.some((text) => read(`${name}:${text}`)) ? [kind] : [],
+      ),
+    };
+  };
+
+  const found = Object.fromEntries(
+    (asked.pool === undefined ? [] : [...names, ...own]).map((name) => [name, discover(name)]),
+  );
 
   return {
     agent: navigator.userAgent,
@@ -102,6 +196,9 @@ export const probe = (asked: Asked): Answered => {
     ids: [...ids],
     sets,
     beyond: [...own].sort(),
+    listed: [...listed].sort(),
+    initials: [...initials].sort(),
+    found,
     lies: [...lies],
   };
 };

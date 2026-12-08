@@ -377,7 +377,7 @@ type Outside<Rg, V extends string | number> = Rg extends unknown
                 : never
               : never)
           | (Rg extends { readonly whole: true }
-              ? `${V}` extends `${string}.${string}` | `${string}e-${string}`
+              ? `${V}` extends `${string}.${string}` | `${string}e${string}`
                 ? "takes a whole number"
                 : never
               : never)
@@ -448,7 +448,15 @@ type Ranged<Name extends string, Rg, V> = V extends `#${infer Digits}`
       ? [Outside<Rg, V>] extends [never]
         ? V
         : Wrong<`"${Name}" ${Outside<Rg, V>}`>
-      : V;
+      : // Each value of a list is held as one value of the key is: the run holds each so.
+        V extends { readonly "~Items": infer I }
+        ? [OutsideEach<Rg, I>] extends [never]
+          ? V
+          : Wrong<`"${Name}" ${OutsideEach<Rg, I>}`>
+        : V;
+
+// `Outside` of each value of a list by itself.
+type OutsideEach<Rg, I> = I extends string | number ? Outside<Rg, I> : never;
 
 type CheckedBranches<Name extends string, Rg, B> = {
   readonly [C in keyof B]: C extends "rest"
@@ -630,6 +638,32 @@ type UnevenOf<N, L extends string> = [N] extends [never]
       ? `a browser reads the lists beside "${L}" side by side, and these are not of one length: each has as many values as "${L}", or is one value for every one of them`
       : never;
 
+// What is wrong between the lists of one set in a record, or never: nothing is asked of a set
+// the record sets no key of.
+type UnevenSet<F, L extends Lead, Keys> = [Extract<Keys, L | Parallel[L]>] extends [never]
+  ? never
+  : UnevenOf<Counts<F, L>, L>;
+
+/**
+ * What is said of the fields of looks put together, of the lists a browser reads side by side:
+ * a sentence where two of one set are not of one length, as `Look.make` says of one look's.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Even<F, Keys = keyof F> = [Extract<Keys, InSet>] extends [never]
+  ? unknown
+  : { readonly [L in Lead]: UnevenSet<F, L, Keys> }[Lead] extends infer S
+    ? [S] extends [never]
+      ? unknown
+      : Wrong<`together, ${S & string}`>
+    : never;
+
+// The keys of the fields of each look of a list.
+type KeysOfAll<Ls> = Ls extends readonly [infer Head, ...infer Tail]
+  ? keyof FieldsOf<Head> | KeysOfAll<Tail>
+  : never;
+
 // A key of no set is asked that alone, here: asked through an alias, every key of every look
 // was one more type.
 type CheckedProperty<F, K extends keyof F & Key> = [Overlap<F, K>] extends [never]
@@ -651,7 +685,7 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
         : K extends AppliesTo<E>
           ? CheckedProperty<F, K>
           : K extends Key
-            ? Wrong<`CSS does not apply "${K}" to ${E}: a browser drops it there`>
+            ? Wrong<`no browser applies "${K}" to ${E}: scripts/engines.json has what a declaration of it changes there in Chromium, Firefox and WebKit`>
             : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>;
     };
 
@@ -883,6 +917,10 @@ type Disjoint<A, B> = [Each<A, B>] extends [never]
       >
   : Wrong<Each<A, B>>;
 
+// The first check's sentence, or the second's: two sentences in one intersection are `never`,
+// which names neither.
+type Then<First, Second> = First extends Wrong<string> ? First : Second;
+
 type Merged<A, B> = Simplify<
   Omit<A, PseudoName> &
     Omit<B, PseudoName> & {
@@ -947,12 +985,25 @@ export const merge: <const Ls extends ReadonlyArray<Like>>(
     : IsUnion<Ls["length"]> extends true
       ? ReadonlyArray<Wrong<Counted>>
       : Ls["length"] extends 2
-        ? readonly [Ls[0] & Alone<Ls[0]>, Ls[1] & Disjoint<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>]
+        ? readonly [
+            Ls[0] & Alone<Ls[0]>,
+            Ls[1] &
+              Then<
+                Disjoint<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>,
+                Even<
+                  Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>,
+                  keyof FieldsOf<Ls[0]> | keyof FieldsOf<Ls[1]>
+                >
+              >,
+          ]
         : Ls["length"] extends 0 | 1
           ? // One member, so that one look is "not assignable" to the sentence: against a list
             // of two the compiler counts the arguments and says no more.
             readonly [look: Wrong<Lone>]
-          : { readonly [I in keyof Ls]: Ls[I] & DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>> }
+          : {
+              readonly [I in keyof Ls]: Ls[I] &
+                Then<DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>>, Even<MergedAll<Ls>, KeysOfAll<Ls>>>;
+            }
 ) => NoInfer<Look<MergedAll<Ls>>> =
   // One signature, and no overloads: a call of an overloaded function written as an argument,
   // as in `Recipe.make(part, { base: Look.merge(a, b) })`, is inferred against the parameter it
@@ -1044,7 +1095,12 @@ type Piped<A, Together> = Alone<A> extends Wrong<infer S> ? Wrong<S> : Together;
  */
 export const replace: <A, const Bs extends Other = readonly []>(
   self: A & Alone<A>,
-  ...that: Bs & { readonly [I in keyof Bs]: Replaces<FieldsOf<A>, FieldsOf<Bs[I]>> }
+  ...that: Bs & {
+    readonly [I in keyof Bs]: Then<
+      Replaces<FieldsOf<A>, FieldsOf<Bs[I]>>,
+      Even<Overridden<FieldsOf<A>, FieldsOf<Bs[I]>>, keyof FieldsOf<A> | keyof FieldsOf<Bs[I]>>
+    >;
+  }
 ) => Bs extends readonly [infer B]
   ? NoInfer<Look<Overridden<FieldsOf<A>, FieldsOf<B>>>>
   : ReplaceWith<A> =
@@ -1061,7 +1117,14 @@ export const replace: <A, const Bs extends Other = readonly []>(
  */
 export interface ReplaceWith<B> {
   <A>(
-    self: A & Piped<A, Replaces<FieldsOf<A>, FieldsOf<B>>>,
+    self: A &
+      Piped<
+        A,
+        Then<
+          Replaces<FieldsOf<A>, FieldsOf<B>>,
+          Even<Overridden<FieldsOf<A>, FieldsOf<B>>, keyof FieldsOf<A> | keyof FieldsOf<B>>
+        >
+      >,
   ): NoInfer<Look<Overridden<FieldsOf<A>, FieldsOf<B>>>>;
 }
 
@@ -1153,7 +1216,11 @@ export type CheckedDeclarations<F> = string extends keyof F
         readonly [K in keyof F]: K extends Key
           ? [Overlap<F, K>] extends [never]
             ? [F[K]] extends [Declared<K>]
-              ? Below<K, RangeOf<K>, F[K]>
+              ? [K] extends [InSet]
+                ? [Uneven<F, K>] extends [never]
+                  ? Below<K, RangeOf<K>, F[K]>
+                  : Wrong<`"${K}": ${Uneven<F, K>}`>
+                : Below<K, RangeOf<K>, F[K]>
               : F[K] extends Value<Kind, string>
                 ? [F[K]] extends [ValueOf<K>]
                   ? Wrong<`"${K}" reads a fact of a part: a rule that is no element's reads none`>

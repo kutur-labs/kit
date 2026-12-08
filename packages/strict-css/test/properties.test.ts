@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import { byHand, excluded, grouped, untyped, untypedSamples } from "../scripts/by-hand.ts";
 import { untypedId } from "../scripts/engine-values.ts";
-import { answersOf, pinned } from "../scripts/engines-data.ts";
+import { answersFrom, answersOf, pinned } from "../scripts/engines-data.ts";
 import { askedOf, hashOf } from "../scripts/engines.ts";
 import { camel, generate, generateFrom } from "../scripts/properties.ts";
 import * as CounterStyle from "../src/CounterStyle.ts";
@@ -79,7 +79,11 @@ describe("every longhand of the data", () => {
 
     const out = new Map(made.out.map((gone) => [gone.css, gone]));
 
+    // A property the engines read under a prefixed name alone is a key by the name less it.
+    const prefixed = new Set(made.rows.map((row) => row.prefixed));
+
     const unset = longhands
+      .filter((property) => !prefixed.has(property.name))
       .filter((property) => longhand(camel(property.name)) === undefined)
       .filter((property) => (out.get(property.name)?.reason ?? "") === "")
       .map((property) => property.name);
@@ -113,17 +117,41 @@ describe("every longhand of the data", () => {
       parts: count("part"),
       excluded: count("excluded"),
       unread: count("unread"),
+      // Beyond the data: a property another key's sets, and one engine's own prefixed one.
+      sets: count("sets"),
+      vendor: count("vendor"),
+      // The keys the engines alone give, and what discovery added to the rows of the data.
+      prefixed: made.rows.filter((row) => row.prefixed !== undefined).length,
+      beyond: made.rows.filter((row) => Object.hasOwn(answers?.file.beyond ?? {}, row.css)).length,
+      foundWords: made.rows.reduce(
+        (sum, row) =>
+          sum +
+          (answers?.found(row.css).words ?? []).filter((word) => row.words.includes(word)).length,
+        0,
+      ),
+      foundKinds: made.rows.reduce(
+        (sum, row) =>
+          sum +
+          (answers?.found(row.css).kinds ?? []).filter((kind) => row.kinds.includes(kind)).length,
+        0,
+      ),
       byHand: Object.keys(byHand).length,
       untyped: Object.keys(untyped).length,
     }).toEqual({
-      longhands: 403,
+      longhands: 421,
       aliases: 63,
       shorthands: 161,
       physical: 56,
       parts: 14,
-      excluded: 29,
+      excluded: 27,
       unread: 118,
-      byHand: 64,
+      sets: 13,
+      vendor: 23,
+      prefixed: 11,
+      beyond: 4,
+      foundWords: 159,
+      foundKinds: 18,
+      byHand: 65,
       untyped: 36,
     });
   });
@@ -171,6 +199,7 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   symbols: Css.symbols("cyclic", "*"),
   ray: Css.ray("45deg"),
   feature: Css.feature("liga", 0),
+  axis: Css.axis("wght", 625),
   range: Css.range("entry", "25%"),
   areas: Css.areas(["a", "b"]),
   turned: Css.turned("x", "45deg"),
@@ -182,6 +211,8 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   fallback: PositionTry.make({ insetBlockStart: "0px" }),
   page: Page.make({ size: "a4" }),
   transition: ViewTransition.make("propertiesTestSample"),
+  transitionClass: ViewTransition.makeClass("propertiesTestSample", { old: { opacity: 0 } }),
+  anchor: Css.anchorName("thing"),
   reversed: Css.reversed(Css.ident("thing")),
   path: Css.path("M0 0L1 1"),
 };
@@ -317,6 +348,40 @@ describe("what the engines were asked: scripts/engines.json", () => {
     expect(answers === undefined ? "" : hashOf(askedOf(answers.file))).toBe(answers?.file.asked);
   });
 
+  // The generator against answers of its own: what no engine reads leaves the table, whatever
+  // the committed answers say of it.
+  it("drops a list, a kind, a keyword and a sequence that no engine reads", () => {
+    const file = answers?.file;
+
+    if (file === undefined) throw new Error("scripts/engines.json is missing");
+
+    const before = made.rows.find((row) => row.name === "transitionDuration");
+    const translate = made.rows.find((row) => row.name === "translate");
+
+    expect(before?.many).toBeDefined();
+    expect(before?.kinds).toContain("time");
+    expect(translate?.words).toContain("none");
+
+    const without = generateFrom(
+      answersFrom({
+        ...file,
+        answers: {
+          ...file.answers,
+          "m|transitionDuration": "",
+          "k|transitionDuration|time": "",
+          "w|translate|none": "",
+        },
+      }),
+    ).rows;
+
+    const after = without.find((row) => row.name === "transitionDuration");
+
+    expect(after?.many).toBeUndefined();
+    expect(after?.kinds).not.toContain("time");
+    expect(without.find((row) => row.name === "translate")?.words).not.toContain("none");
+    expect(without.find((row) => row.name === "translate")?.unread).toContain("none");
+  });
+
   it("never had CSS.supports contradict a declaration read back", () => {
     expect(answers?.file.lies).toEqual({ chromium: 0, firefox: 0, webkit: 0 });
   });
@@ -363,13 +428,13 @@ describe("what the engines were asked: scripts/engines.json", () => {
       firefox: missing("firefox"),
       webkit: missing("webkit"),
     }).toEqual({
-      draftKeys: 521,
-      keys: 403,
-      draftKeywords: 3265,
-      keywords: 2369,
-      chromium: { keys: 9, keywords: 177 },
-      firefox: { keys: 72, keywords: 416 },
-      webkit: { keys: 55, keywords: 302 },
+      draftKeys: 524,
+      keys: 421,
+      draftKeywords: 3282,
+      keywords: 2561,
+      chromium: { keys: 10, keywords: 194 },
+      firefox: { keys: 79, keywords: 462 },
+      webkit: { keys: 59, keywords: 339 },
     });
   });
 
@@ -469,7 +534,16 @@ describe("one property, one key", () => {
         .map((longhand_) => `${row.name} sets ${cssOf.get(longhand_) ?? ""}`),
     );
 
-    expect(pairs).toEqual([]);
+    // One exception, by hand (`whole` in scripts/by-hand.ts): Firefox alone expands
+    // `vertical-align`, and the key takes what every engine reads under it, which in Firefox
+    // sets the three to what they start as.
+    expect(pairs).toEqual([
+      "verticalAlign sets alignmentBaseline",
+      "verticalAlign sets baselineShift",
+      "verticalAlign sets baselineSource",
+    ]);
+    expect(answers?.yes("p|verticalAlign")).toHaveLength(3);
+    expect(made.rows.find((row) => row.name === "verticalAlign")?.some).toBeUndefined();
   });
 
   it("refuses the shorthand the data does not call one: textBox", () => {
@@ -488,6 +562,11 @@ describe("one property, one key", () => {
   });
 
   it("names the pairs the data says one sets the other of: the browser test holds each apart", () => {
-    expect(specPairs(made.rows)).toEqual([["text-align", "text-align-last"]]);
+    expect(specPairs(made.rows)).toEqual([
+      ["text-align", "text-align-last"],
+      ["vertical-align", "alignment-baseline"],
+      ["vertical-align", "baseline-shift"],
+      ["vertical-align", "baseline-source"],
+    ]);
   });
 });

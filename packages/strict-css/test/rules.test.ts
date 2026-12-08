@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
 import * as FontFace from "../src/FontFace.ts";
+import { holdTo } from "../src/internal/baseline.ts";
 import { hashed, render } from "../src/internal/emit.ts";
 import { runningBy } from "../src/internal/makers.ts";
 import { store, withdraw } from "../src/internal/registry.ts";
@@ -40,14 +41,17 @@ beforeEach(fresh);
 describe("FontFace", () => {
   const face = (weight: number) =>
     FontFace.make({
-      sources: [FontFace.source(Css.url(`/inter-${weight}.woff2`), "woff2")],
+      sources: [FontFace.source(Css.url(`/inter-${weight}.woff2`), { format: "woff2" })],
       weight,
     });
 
   it("writes a rule a face under one family name, which the look's font-family reads", () => {
     const inter = FontFace.family(
       FontFace.make({
-        sources: [FontFace.local("Inter"), FontFace.source(Css.url("/inter.woff2"), "woff2")],
+        sources: [
+          FontFace.local("Inter"),
+          FontFace.source(Css.url("/inter.woff2"), { format: "woff2" }),
+        ],
         weight: [100, 900],
         stretch: ["75%", "125%"],
         display: "swap",
@@ -56,7 +60,7 @@ describe("FontFace", () => {
       FontFace.make({
         sources: [FontFace.source(Css.url("/inter-italic.woff2"))],
         weight: 400,
-        style: [-12, 0],
+        style: ["-12deg", "0deg"],
         sizeAdjust: "90%",
         ascentOverride: "95%",
       }),
@@ -95,6 +99,107 @@ describe("FontFace", () => {
     expect(draw(FontFace.family(face(400)))).not.toBe(draw(FontFace.family(face(500))));
   });
 
+  it("takes every form of a descriptor an engine keeps: keywords, ranges in either order, one-sided slants", () => {
+    const face = (options: Omit<FontFace.Options, "sources">): string => {
+      const make = untyped(FontFace.make);
+
+      return rulesOf(
+        Sheet.css(
+          Look.make({
+            fontFamily: FontFace.family(make({ sources: [FontFace.local("Inter")], ...options })),
+          }),
+        ),
+      ).join("");
+    };
+
+    expect(face({ weight: "bold" })).toContain(";font-weight:bold}");
+    expect(face({ weight: [900, 100] })).toContain(";font-weight:900 100}");
+    expect(face({ weight: 400.5 })).toContain(";font-weight:400.5}");
+    expect(face({ style: "oblique" })).toContain(";font-style:oblique}");
+    expect(face({ style: Css.oblique("10deg") })).toContain(";font-style:oblique 10deg}");
+    expect(face({ style: ["10deg", "-10deg"] })).toContain(";font-style:oblique 10deg -10deg}");
+    expect(face({ stretch: "condensed" })).toContain(";font-stretch:condensed}");
+    expect(face({ stretch: ["125%", "75%"] })).toContain(";font-stretch:125% 75%}");
+    expect(face({ ascentOverride: "normal", lineGapOverride: "0%" })).toContain(
+      ";ascent-override:normal;line-gap-override:0%}",
+    );
+    expect(face({ unicodeRange: ["u+26", "U+10????", "U+0-10FFFF"] })).toContain(
+      ";unicode-range:u+26,U+10????,U+0-10FFFF}",
+    );
+    expect(
+      face({ featureSettings: Css.list(Css.feature("liga", 0), Css.feature("ss01")) }),
+    ).toContain(';font-feature-settings:"liga" 0,"ss01"}');
+    expect(face({ variationSettings: Css.axis("wght", 625) })).toContain(
+      ';font-variation-settings:"wght" 625}',
+    );
+    expect(face({ languageOverride: Css.str("TRK") })).toContain(';font-language-override:"TRK"}');
+    expect(
+      rulesOf(
+        Sheet.css(
+          Look.make({
+            fontFamily: FontFace.family(
+              FontFace.make({
+                sources: [
+                  FontFace.source(Css.url("/a.woff2"), {
+                    format: "woff2",
+                    tech: ["variations", "color-COLRv1"],
+                  }),
+                ],
+              }),
+            ),
+          }),
+        ),
+      ).join(""),
+    ).toContain('src:url("/a.woff2") format("woff2") tech(variations,color-COLRv1)');
+  });
+
+  it("holds a form fewer engines keep to the build's engines", () => {
+    const make = untyped(FontFace.make);
+    const sources = [FontFace.local("Inter")];
+
+    holdTo(2);
+
+    try {
+      expect(said(() => make({ sources, weight: "auto" }))).toBe(
+        "FontFace.make: weight: font-weight: auto is not taken. Chromium alone reads it, and this build takes what 2 of the 3 engines read: the option engines.",
+      );
+      expect(said(() => make({ sources, weight: ["bold", 900] }))).toMatch(
+        /Firefox alone reads it/,
+      );
+      expect(said(() => make({ sources, variationSettings: Css.axis("wght", 1) }))).toBe("nothing");
+      expect(said(() => make({ sources, languageOverride: "normal" }))).toMatch(
+        /Firefox alone reads it/,
+      );
+      expect(said(() => untyped(Page.make)({ blank: { margins: { top: "1mm" } } }))).toMatch(
+        /^Page\.make: blank: selector: :blank is not taken\. Firefox alone reads it/,
+      );
+      expect(
+        said(() => untyped(Page.make)({ boxes: { "top-center": { color: "#000000" } } })),
+      ).toMatch(/Chromium alone reads it/);
+      expect(said(() => untyped(Page.make)({ size: ["10vw", "20vh"] }))).toBe("nothing");
+      expect(
+        said(() =>
+          untyped(CounterStyle.make)({ system: "cyclic", symbols: ["a"], speakAs: "spell-out" }),
+        ),
+      ).toMatch(/Chromium alone reads it/);
+    } finally {
+      holdTo(0);
+    }
+
+    holdTo(3);
+
+    try {
+      expect(said(() => untyped(Page.make)({ size: ["10vw", "20vh"] }))).toMatch(
+        /Chromium and WebKit alone read it, and this build takes what 3 of the 3 engines read/,
+      );
+      expect(said(() => untyped(ViewTransition.make)("rulesHeld", { navigation: "auto" }))).toMatch(
+        /Chromium and WebKit alone read it/,
+      );
+    } finally {
+      holdTo(0);
+    }
+  });
+
   it("refuses what is no face of a family", () => {
     const make = untyped(FontFace.make);
     const sources = [FontFace.local("Inter")];
@@ -106,16 +211,23 @@ describe("FontFace", () => {
       /A source is made by FontFace\.source or FontFace\.local\.$/,
     );
     expect(said(() => make({ sources, weight: 1001 }))).toBe(
-      "FontFace.make: weight: 1001 is not taken. It takes a number from 1 to 1000.",
+      'FontFace.make: weight: 1001 is not taken. It takes a number from 1 to 1000, "normal" or "bold".',
     );
-    expect(said(() => make({ sources, weight: [900, 100] }))).toBe(
-      "FontFace.make: weight: [900, 100] is not taken. A range is its two ends, the lower first.",
+    expect(said(() => make({ sources, weight: 1e-7 }))).toMatch(/It takes a number from 1 to 1000/);
+    expect(said(() => make({ sources, weight: [100, 500, 900] }))).toMatch(
+      /A range is its two ends\.$/,
     );
-    expect(said(() => make({ sources, style: "oblique" }))).toMatch(
-      /It takes one of normal, italic\.$/,
+    expect(said(() => make({ sources, style: "slanted" }))).toMatch(
+      /It takes one of normal, italic, oblique\.$/,
     );
-    expect(said(() => make({ sources, style: [0, 120] }))).toMatch(
-      /A slant is from -90 to 90 degrees\.$/,
+    expect(said(() => make({ sources, style: ["0deg", "120deg"] }))).toMatch(
+      /A slant is an angle from -90deg to 90deg\.$/,
+    );
+    expect(said(() => make({ sources, style: [0, 20] }))).toMatch(
+      /A slant is an angle from -90deg to 90deg\.$/,
+    );
+    expect(said(() => make({ sources, ascentOverride: "auto" }))).toMatch(
+      /It takes a percentage of 0 or more/,
     );
     expect(said(() => make({ sources, stretch: "-5%" }))).toMatch(
       /It takes a percentage of 0 or more/,
@@ -124,15 +236,36 @@ describe("FontFace", () => {
       /^FontFace\.make: display: "flash"/,
     );
     expect(said(() => make({ sources, unicodeRange: ["0-FF"] }))).toMatch(/A range is "U\+0131"/);
-    expect(said(() => make({ sources, unicodeRange: ["U+1234567"] }))).toMatch(
-      /A range is "U\+0131"/,
-    );
+
+    // Past the last character, falling, or a wildcard in a range: every engine drops each.
+    for (const range of [
+      "U+1234567",
+      "U+110000",
+      "U+00FF-0000",
+      "U+??????",
+      "U+0-FFFFFF",
+      "U+4?-5F",
+    ]) {
+      expect(said(() => make({ sources, unicodeRange: [range] }))).toMatch(
+        /up to U\+10FFFF, the lower end first\.$/,
+      );
+    }
+
     expect(said(() => make({ sources, fontWeight: 400 }))).toMatch(
       /^FontFace\.make: the option "fontWeight" is not taken\. It takes sources, weight,/,
     );
-    expect(said(() => untyped(FontFace.source)(Css.url("/a.ttf"), "ttf"))).toMatch(
-      /^FontFace\.source: "ttf" is not taken\./,
+    expect(said(() => untyped(FontFace.source)(Css.url("/a.ttf"), { format: "ttf" }))).toMatch(
+      /^FontFace\.source: format: "ttf" is not taken\./,
     );
+    expect(said(() => untyped(FontFace.source)(Css.url("/a.ttf"), "truetype"))).toMatch(
+      /^FontFace\.source: "truetype" is not taken\. It takes an object of its options\.$/,
+    );
+    expect(said(() => untyped(FontFace.source)(Css.url("/a.ttf"), { tech: [] }))).toMatch(
+      /It takes a list of one technology or more\.$/,
+    );
+    expect(
+      said(() => untyped(FontFace.source)(Css.url("/a.ttf"), { tech: ["color-colrv1"] })),
+    ).toMatch(/^FontFace\.source: tech: "color-colrv1" is not taken\./);
     expect(said(() => untyped(FontFace.source)("/a.woff2"))).toMatch(/^FontFace\.source: /);
     expect(said(() => untyped(FontFace.local)(""))).toMatch(/It takes the name of a font\.$/);
     expect(said(() => untyped(FontFace.family)())).toMatch(/A family has a face/);
@@ -188,7 +321,7 @@ describe("CounterStyle", () => {
     const fixed = CounterStyle.make({
       system: "fixed",
       first: 3,
-      symbols: ["a", Css.url("/b.svg")],
+      symbols: ["a", "b"],
       range: [["infinite", 4]],
     });
 
@@ -217,7 +350,7 @@ describe("CounterStyle", () => {
       `@counter-style ${named("cyclic")}{system:cyclic;symbols:"†" "‡";suffix:" "}`,
     );
     expect(rules).toContain(
-      `@counter-style ${named("fixed")}{system:fixed 3;symbols:"a" url("/b.svg");range:infinite 4}`,
+      `@counter-style ${named("fixed")}{system:fixed 3;symbols:"a" "b";range:infinite 4}`,
     );
     expect(css).toContain(`content:counter(item,${named("fixed")})`);
   });
@@ -234,8 +367,15 @@ describe("CounterStyle", () => {
     expect(said(() => make({ system: "cyclic", symbols: [] }))).toMatch(
       /takes one symbol or more\.$/,
     );
-    expect(said(() => make({ system: "cyclic", symbols: [""] }))).toMatch(
-      /A symbol is not empty\.$/,
+    // No engine keeps an image as a symbol.
+    expect(said(() => make({ system: "cyclic", symbols: [Css.url("/a.svg")] }))).toMatch(
+      /^CounterStyle\.make: a symbol: .* is not taken\. A symbol is text\.$/,
+    );
+    expect(said(() => make({ system: "fixed", first: 1.5, symbols: ["a"] }))).toMatch(
+      /It takes a whole number\.$/,
+    );
+    expect(said(() => make({ system: "cyclic", symbols: ["a"], pad: [1e21, "0"] }))).toMatch(
+      /It takes a whole number, 0 or more\.$/,
     );
     expect(said(() => make({ system: "cyclic", additiveSymbols: [[1, "I"]] }))).toMatch(
       /^CounterStyle\.make: the option "additiveSymbols" is not taken\./,
@@ -247,6 +387,19 @@ describe("CounterStyle", () => {
           additiveSymbols: [
             [1, "I"],
             [5, "V"],
+          ],
+        }),
+      ),
+    ).toMatch(/The weights fall: the heaviest symbol is first\.$/);
+    // Two symbols of one weight: an engine drops the descriptor, as it does for weights that rise.
+    expect(
+      said(() =>
+        make({
+          system: "additive",
+          additiveSymbols: [
+            [5, "V"],
+            [5, "v"],
+            [1, "I"],
           ],
         }),
       ),
@@ -360,15 +513,24 @@ describe("Page", () => {
       "Page.make: a page that sets nothing is not taken. It sets a size, an orientation, a margin or a margin box.",
     );
     expect(said(() => make({ size: "a7" }))).toMatch(
-      /^Page\.make: size: "a7" is not taken\. It takes one of a5, a4,/,
+      /^Page\.make: size: "a7" is not taken\. It takes one of auto, a5, a4,/,
     );
     expect(said(() => make({ size: ["a4", "sideways"] }))).toMatch(
       /It takes one of portrait, landscape\.$/,
     );
     expect(said(() => make({ size: ["210mm"] }))).toMatch(/a width and a height\.$/);
-    expect(said(() => make({ margins: { top: "-1mm" } }))).toBe(
-      'Page.make: margins: top: "-1mm" is not taken. It takes 0 or more.',
+    expect(said(() => make({ size: ["-1mm", "10mm"] }))).toBe(
+      'Page.make: size: "-1mm" is not taken. It takes 0 or more.',
     );
+    // No engine keeps a sheet's size in percentages.
+    expect(said(() => make({ size: ["50%", "50%"] }))).toBe(
+      'Page.make: size: "50%" is not taken. A sheet\'s size is no percentage: no engine reads one.',
+    );
+    expect(
+      said(() =>
+        make({ margins: { top: Css.plus("1mm", Token.vars("rulesPage", { gap: "1mm" }).gap) } }),
+      ),
+    ).toMatch(/A page reads no custom property: write the length\.$/);
     expect(said(() => make({ margins: { blockStart: "1mm" } }))).toMatch(
       /^Page\.make: margins: the option "blockStart" is not taken\. It takes top, right, bottom, left\.$/,
     );
@@ -440,13 +602,35 @@ describe("ViewTransition", () => {
       /^Clash .*the view-transition rulesTwice/,
     );
     expect(said(() => make("two words"))).toMatch(
-      /A transition has a name: letters, digits, - and _, a letter first\.$/,
+      /It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS nor match-element\.$/,
     );
+    // A digit first is no identifier, and a keyword of CSS is no name.
+    expect(
+      ["1card", "", "none", "auto", "match-element", "Inherit", "été"].map((name) =>
+        said(() => make(name)),
+      ),
+    ).toEqual(
+      ["1card", "", "none", "auto", "match-element", "Inherit", "été"].map(
+        (name) =>
+          `ViewTransition.make: ${JSON.stringify(name)} is not taken. It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS nor match-element.`,
+      ),
+    );
+    expect(["card1-a_b", "-card", "_card"].map((name) => said(() => make(name)))).toEqual([
+      "nothing",
+      "nothing",
+      "nothing",
+    ]);
     expect(said(() => make("rulesEmpty", { old: {} }))).toMatch(
       /^ViewTransition\.make: old: no property is not taken\./,
     );
-    expect(said(() => make("rulesMode", { navigation: "none" }))).toMatch(
-      /It takes one of auto\.$/,
+    expect(said(() => make("rulesMode", { navigation: "never" }))).toMatch(
+      /It takes one of auto, none\.$/,
+    );
+    expect(said(() => make("rulesTypes", { types: [] }))).toMatch(
+      /^ViewTransition\.make: types: no type is not taken\. It takes a type or more, or "none"\.$/,
+    );
+    expect(said(() => make("rulesTypes", { types: ["1x"] }))).toMatch(
+      /^ViewTransition\.make: types: "1x" is not taken\./,
     );
     expect(said(() => make("rulesPart", { root: { opacity: 0 } }))).toMatch(
       /^ViewTransition\.make: the option "root" is not taken\./,
@@ -454,6 +638,66 @@ describe("ViewTransition", () => {
     // An ident with no transition behind it is no name of one.
     expect(said(() => untyped(Look.make)({ viewTransitionName: Css.ident("card") }))).toMatch(
       /^viewTransitionName: a ident is not taken\./,
+    );
+  });
+
+  it("writes what a page says of transitions between documents: navigation and types", () => {
+    const css = Sheet.css(
+      Look.make({
+        viewTransitionName: ViewTransition.make("rulesDocument", {
+          navigation: "none",
+          types: ["slide", "fade"],
+        }),
+      }),
+    );
+
+    expect(rulesOf(css)).toEqual(["@view-transition{navigation:none;types:slide fade}"]);
+  });
+
+  it("names an exposed transition by its own name, which no short name of a build takes", () => {
+    const exposed = ViewTransition.exposed("appv0", { old: { opacity: 0 } });
+    const hashedOne = ViewTransition.make("rulesBeside", { old: { opacity: 1 } });
+
+    Look.make({ viewTransitionName: exposed });
+    Look.make({ viewTransitionName: hashedOne });
+
+    expect(Sheet.css(Look.make({ viewTransitionName: exposed }))).toContain(
+      "::view-transition-old(appv0){opacity:0}",
+    );
+
+    const names = Short.assign(store(), [], { prefix: "app", avoid: [] });
+    const css = render(store(), Short.naming(names, hashed));
+
+    // The hashed transition would have been the first short name of its kind, `appv0`.
+    expect(Object.values(names.rules)).toEqual(["appv1"]);
+    expect(css).toContain("view-transition-name:appv0");
+    expect(css).toContain("::view-transition-old(appv0){opacity:0}");
+    expect(css).toContain("::view-transition-old(appv1){opacity:1}");
+    expect(thrown(() => ViewTransition.exposed("appv0", { old: { opacity: 1 } }))).toMatch(
+      /^Clash .*the view-transition =appv0/,
+    );
+  });
+
+  it("draws a class's parts for each element of the class, under the class's name", () => {
+    const slow = ViewTransition.makeClass("rulesSlow", { group: { animationDuration: "1s" } });
+    const faded = ViewTransition.makeClass("rulesFaded", { old: { opacity: 0 } });
+    const css = Sheet.css(Look.make({ viewTransitionClass: Css.list(slow, faded) }));
+
+    const [first = "", second = ""] =
+      /view-transition-class:(w\w+) (w\w+)/.exec(css)?.slice(1) ?? [];
+
+    expect(first).toMatch(/^w[\da-z]{6}$/);
+    expect([...rulesOf(css)].sort()).toEqual(
+      [
+        `::view-transition-group(*.${first}){animation-duration:1s}`,
+        `::view-transition-old(*.${second}){opacity:0}`,
+      ].sort(),
+    );
+    expect(said(() => untyped(ViewTransition.makeClass)("rulesNone", {}))).toMatch(
+      /A class draws a part: give it group, imagePair, old or new\.$/,
+    );
+    expect(said(() => untyped(Look.make)({ viewTransitionClass: Css.ident("card") }))).toMatch(
+      /^viewTransitionClass: a ident is not taken\./,
     );
   });
 

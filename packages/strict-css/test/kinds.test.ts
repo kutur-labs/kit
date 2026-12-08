@@ -390,7 +390,7 @@ describe("what the rest of the components asked for", () => {
 
   it("refuses a property a transition cannot name", () => {
     expect(thrown(() => untyped(Css.props)("opacity", "underlay"))).toBe(
-      'InvalidValue Css.props: "underlay" is not taken. It takes the keys a look sets, a token, and width, height, top, right, bottom, left, overlay.',
+      'InvalidValue Css.props: "underlay" is not taken. It takes the keys a look sets, a token, and width, height, top, right, bottom, left, overlay, scroll-position, contents.',
     );
   });
 
@@ -555,7 +555,7 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
     [
       "a place written as text",
       { objectPosition: "10% 20%" },
-      'InvalidValue objectPosition: "10% 20%" is not taken. It takes a position, a pair.',
+      'InvalidValue objectPosition: "10% 20%" is not taken. It takes a position, a pair, a length.',
     ],
   ])("a look with %s", (_, fields, refusal) => {
     expect(thrown(() => untyped(Look.make)(fields))).toBe(refusal);

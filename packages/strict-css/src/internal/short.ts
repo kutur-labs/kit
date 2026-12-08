@@ -13,7 +13,7 @@ import type { RuleKind, Tree } from "./value.ts";
 import * as Predicate from "effect/Predicate";
 
 import { NamesMissing } from "./errors.ts";
-import { markClass, ruleLead, ruleLetter } from "./names.ts";
+import { exposedName, markClass, ruleLead, ruleLetter } from "./names.ts";
 import { ruleKey, treesOf, type Store } from "./registry.ts";
 import { Ref } from "./value.ts";
 
@@ -45,6 +45,7 @@ const ruleKinds: ReadonlyArray<RuleKind> = [
   "position-try",
   "page",
   "view-transition",
+  "view-transition-class",
 ];
 
 const lower = "abcdefghijklmnopqrstuvwxyz";
@@ -267,6 +268,15 @@ export const assign = (store: Store, held: ReadonlyArray<string>, options: Optio
       ),
     );
 
+  // The names rules are given in the stylesheet by their authors.
+  const exposed = new Set(
+    [...uses.rules.keys()].flatMap((key) => {
+      const name = exposedName(key.slice(key.indexOf(":") + 1));
+
+      return name === undefined ? [] : [name];
+    }),
+  );
+
   return {
     keys: Object.fromEntries(keys),
     classes: Object.fromEntries(classes),
@@ -280,14 +290,20 @@ export const assign = (store: Store, held: ReadonlyArray<string>, options: Optio
     ),
     // Each kind has a sequence of its own, under its letter: a family, a counter style and a
     // page are names of different things, and a fallback of a position is a dashed name.
+    // A rule named in the stylesheet by its author keeps that name, and no short name is one.
     rules: Object.fromEntries(
       ruleKinds.flatMap((kind) =>
         named(
-          new Map([...uses.rules].filter(([key]) => key.startsWith(`${kind}:`))),
+          new Map(
+            [...uses.rules].filter(
+              ([key]) =>
+                key.startsWith(`${kind}:`) && exposedName(key.slice(kind.length + 1)) === undefined,
+            ),
+          ),
           (index) =>
             `${ruleLead(kind)}${options.prefix}${ruleLetter(kind)}${nth(index, digits + lower, digits + lower)}`,
           // A custom property of the build and a dashed name of it are one kind of name.
-          (short) => customs.some(([, taken]) => taken === short),
+          (short) => customs.some(([, taken]) => taken === short) || exposed.has(short),
         ),
       ),
     ),
@@ -309,7 +325,7 @@ export const naming = (names: Names, hashed: Naming): Naming => ({
   dynamic: (name) => lookup(names.dynamics, name, "The dynamic property"),
   keyframes: (id) => lookup(names.keyframes, id, "The keyframes"),
   mark: (name) => lookup(names.classes, hashed.mark(name), "The mark"),
-  rule: (kind, id) => lookup(names.rules, ruleKey(kind, id), `The ${kind} rule`),
+  rule: (kind, id) => exposedName(id) ?? lookup(names.rules, ruleKey(kind, id), `The ${kind} rule`),
 });
 
 /** Classes under short names: a look's, an override's, or a recipe's row with its space. */

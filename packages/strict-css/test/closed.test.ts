@@ -214,7 +214,7 @@ describe("an anchor", () => {
       "insetInlineStart: the bottom of an anchor is not taken. It is an inset of the inline axis: left and right are its sides, and start, end, self-start, self-end and center are sides of either axis.",
     );
     expect(
-      drawn("insetBlockEnd", Css.plus(Css.anchor("left", { of: Css.dashed("tip") }), "4px")),
+      drawn("insetBlockEnd", Css.plus(Css.anchor("left", { of: Css.anchorName("tip") }), "4px")),
     ).toContain("the left of an anchor is not taken");
     expect(drawn("insetInlineStart", Css.plus(Css.anchor("right"), "4px"))).toBe(
       "inset-inline-start:calc(anchor(right) + 4px)",
@@ -237,14 +237,14 @@ describe("a pseudo-element", () => {
   it.each([
     ["::marker", "inlineSize", "1px"],
     ["::selection", "fontWeight", 700],
-    ["::first-line", "display", "none"],
-    ["::first-letter", "display", "none"],
-    ["::placeholder", "inlineSize", "1px"],
+    ["::first-line", "boxDecorationBreak", "clone"],
+    ["::first-letter", "boxDecorationBreak", "clone"],
+    ["::cue", "inlineSize", "1px"],
     ["::target-text", "paddingBlock", "1px"],
-  ])("%s refuses %s, which CSS does not apply to it", (pseudo, key, value) => {
+  ])("%s refuses %s, which no engine applies to it", (pseudo, key, value) => {
     expect(said(() => make({ [pseudo]: { [key]: value } }))).toMatch(
       new RegExp(
-        `^Look\\.make: ${pseudo}: the key "${key}" is not taken\\. CSS applies some properties to ${pseudo} and no other: `,
+        `^Look\\.make: ${pseudo}: the key "${key}" is not taken\\. No browser applies it to ${pseudo}: Chromium [\\d.]+, Firefox [\\d.]+ and WebKit [\\d.]+ were asked what a declaration of it changes there\\.$`,
       ),
     );
   });
@@ -276,7 +276,7 @@ describe("states of which an element has one at most", () => {
     [Cond.moreContrast, Cond.lessContrast],
   ])("%s and %s are no conjunction, and are two branches of one field", (a, b) => {
     expect(said(() => make({ color: { rest: "#000000", [`${a}&${b}`]: "#ffffff" } }))).toBe(
-      `Look.make: color never draws: the branch "${a}&${b}" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.`,
+      `Look.make: color never draws: the branch "${a}&${b}" holds for no element: it has two states of which an element has one at most, or is at least one size and under a smaller one.`,
     );
     expect(said(() => make({ color: { rest: "#000000", [a]: "#111111", [b]: "#222222" } }))).toBe(
       "nothing",
@@ -317,10 +317,12 @@ describe("forms a look could not write", () => {
     expect(drawn("willChange", "contents")).toBe("will-change:contents");
   });
 
-  it("the source of a baseline, as a value of verticalAlign", () => {
-    expect(drawn("verticalAlign", "first")).toBe("vertical-align:first");
-    expect(drawn("baselineSource", "first")).toBe(
-      'Look.make: the key "baselineSource" is not taken. Write verticalAlign.',
+  // Chromium and WebKit read `vertical-align` as a property of its own, and Firefox as a
+  // shorthand of the three baseline properties: `first` is read under it by Firefox alone.
+  it("the source of a baseline, by its own key", () => {
+    expect(drawn("baselineSource", "first")).toBe("baseline-source:first");
+    expect(drawn("verticalAlign", "first")).toBe(
+      'verticalAlign: "first" is not taken. It takes a length, "baseline", "top", "middle", "bottom", "text-top", "text-bottom", "sub", "super".',
     );
   });
 

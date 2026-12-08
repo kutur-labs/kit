@@ -463,6 +463,27 @@ describe("the strict-css command, run by Node", () => {
     }),
   );
 
+  it.effect("check --engines refuses a key fewer engines read, and takes it without", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(() =>
+        copied("cli-check-engines", {
+          "styles/a.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const one = Look.make({\n  baselineSource: "first",\n});\n`,
+        }),
+      );
+
+      const taken = yield* run(root, "check", "styles");
+      const two = yield* run(root, "check", "styles", "--engines", "2");
+      const three = yield* run(root, "check", "styles", "--engines", "3");
+      const four = yield* run(root, "check", "styles", "--engines", "4");
+
+      expect([taken.code, two.code, three.code]).toEqual([0, 0, 1]);
+      expect(three.printed).toContain(
+        'SC001 InvalidValue: Look.make: the key "baselineSource" is not taken. Chromium and Firefox alone read it, and this build takes what 3 of the 3 engines read: the option engines.',
+      );
+      expect(four.code).not.toBe(0);
+    }),
+  );
+
   it.effect("check refuses one name with two contents in two modules, each fine alone", () =>
     Effect.gen(function* () {
       const group = (value: string) =>

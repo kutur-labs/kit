@@ -1,0 +1,195 @@
+// The inventory of what CSS has beside its properties (scripts/inventory.ts) against the W3C's
+// data, the package's modules and the engines' answers (scripts/engines.json).
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+import { describe, expect, it } from "vitest";
+
+import answers from "../scripts/engines.json" with { type: "json" };
+import { inventory, type Entry } from "../scripts/inventory.ts";
+import * as Cond from "../src/Cond.ts";
+import * as CounterStyle from "../src/CounterStyle.ts";
+import * as Css from "../src/Css.ts";
+import * as FontFace from "../src/FontFace.ts";
+import * as Look from "../src/Look.ts";
+import * as Page from "../src/Page.ts";
+import * as PositionTry from "../src/PositionTry.ts";
+import * as Token from "../src/Token.ts";
+import * as ViewTransition from "../src/ViewTransition.ts";
+
+interface Data {
+  readonly atrules: ReadonlyArray<{
+    readonly name: string;
+    readonly descriptors?: ReadonlyArray<{ readonly name: string }>;
+  }>;
+  readonly selectors: ReadonlyArray<{ readonly name: string }>;
+  readonly functions: ReadonlyArray<{ readonly name: string }>;
+}
+
+// SAFETY: the package's own file; names are all that is read.
+const data = JSON.parse(
+  readFileSync(createRequire(import.meta.url).resolve("@webref/css/css.json"), "utf8"),
+) as Data;
+
+const featuresOf = (rule: string): ReadonlyArray<string> =>
+  (data.atrules.find((one) => one.name === rule)?.descriptors ?? []).map((one) => one.name);
+
+// By the kind of name, the names the data has.
+const names = {
+  atrule: data.atrules.map((one) => one.name),
+  selector: data.selectors.map((one) => one.name),
+  media: featuresOf("@media"),
+  container: featuresOf("@container"),
+  function: data.functions.map((one) => one.name),
+  descriptor: data.atrules
+    .filter((one) => one.name !== "@media" && one.name !== "@container")
+    .flatMap((one) => (one.descriptors ?? []).map((each) => `${one.name}/${each.name}`)),
+};
+
+// The members each module exports, by the module's name.
+const modules = new Map(
+  Object.entries({
+    Cond,
+    CounterStyle,
+    Css,
+    FontFace,
+    Look,
+    Page,
+    PositionTry,
+    Token,
+    ViewTransition,
+  }).map(([name, module]) => [name, new Set(Object.keys(module))]),
+);
+
+const all = Object.entries(inventory).flatMap(([kind, entries]) =>
+  entries.map(([name, entry]) => ({ kind, name, entry })),
+);
+
+const isBy = (entry: Entry): entry is { readonly by: string } => "by" in entry;
+
+const measured: Readonly<Record<string, string>> = answers.inventory;
+
+const forms: Readonly<Record<string, string>> = answers.descriptors;
+
+// The engines that read a name, of the kinds the engines were asked about by name: every one
+// where the file has no entry.
+const readers = (kind: string, name: string): number => {
+  const engines = measured[`${kind}|${name}`];
+
+  return engines === undefined ? 3 : engines === "" ? 0 : engines.split(" ").length;
+};
+
+// The selectors of a page are asked of `@page`, not of `CSS.supports`.
+const pageSelectors = [":first", ":left", ":right", ":blank"];
+
+describe("the inventory of CSS beside its properties", () => {
+  it("has an entry for each name of the data, and none it lacks", () => {
+    for (const [kind, held] of Object.entries(names)) {
+      const entries = new Map(inventory[kind]);
+
+      expect(held.filter((name) => !entries.has(name))).toEqual([]);
+      expect([...entries.keys()].filter((name) => !held.includes(name))).toEqual([]);
+    }
+  });
+
+  it("names constructors the package exports", () => {
+    const missing = all.flatMap(({ name, entry }) =>
+      isBy(entry)
+        ? [...entry.by.matchAll(/\b([A-Z][A-Za-z]+)\.([a-z][A-Za-z]*)\b/g)].flatMap(
+            ([written = "", module = "", member = ""]) =>
+              modules.get(module)?.has(member) === true ? [] : [`${name}: ${written}`],
+          )
+        : [],
+    );
+
+    expect(missing).toEqual([]);
+    expect(all.filter(({ entry }) => isBy(entry) && !/[A-Z]\w*\.\w/.test(entry.by))).toEqual([]);
+  });
+
+  it("says no engine reads a name exactly where none does", () => {
+    const asked = all.filter(({ kind }) =>
+      ["atrule", "selector", "media", "container"].includes(kind),
+    );
+
+    const said = (entry: Entry): boolean => !isBy(entry) && entry.excluded === "no engine reads it";
+
+    expect(
+      asked
+        .filter(({ kind, name }) => !(kind === "selector" && pageSelectors.includes(name)))
+        .filter(({ kind, name, entry }) => said(entry) !== (readers(kind, name) === 0))
+        .map(({ kind, name }) => `${kind} ${name}`),
+    ).toEqual([]);
+  });
+
+  it("writes nothing no engine reads", () => {
+    const unread = all.filter(({ kind, name, entry }) => {
+      if (!isBy(entry)) return false;
+
+      if (kind === "selector" && pageSelectors.includes(name)) {
+        return forms[`@page|selector|${name}`] === "";
+      }
+
+      return (
+        ["atrule", "selector", "media", "container"].includes(kind) && readers(kind, name) === 0
+      );
+    });
+
+    expect(unread.map(({ kind, name }) => `${kind} ${name}`)).toEqual([]);
+  });
+
+  it("says no engine reads a descriptor where none keeps any form of it", () => {
+    const dropped = all.filter(
+      ({ kind, entry }) =>
+        kind === "descriptor" && !isBy(entry) && entry.excluded === "no engine reads it",
+    );
+
+    expect(dropped.length).toBeGreaterThan(5);
+
+    for (const { name } of dropped) {
+      const [rule = "", descriptor = ""] = name.split("/");
+      const asked = Object.entries(forms).filter(([id]) => id.startsWith(`${rule}|${descriptor}|`));
+
+      expect(asked.length, name).toBeGreaterThan(0);
+      expect(
+        asked.filter(([, engines]) => engines !== ""),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it("is counted: what is written and what is left out, by why", () => {
+    const counts = Object.fromEntries(
+      Object.entries(inventory).map(([kind, entries]) => {
+        const values = entries.map(([, entry]) => entry);
+
+        return [
+          kind,
+          {
+            written: values.filter((entry) => isBy(entry)).length,
+            unread: values.filter(
+              (entry) => !isBy(entry) && entry.excluded === "no engine reads it",
+            ).length,
+            notYet: values.filter(
+              (entry) => !isBy(entry) && entry.excluded.startsWith("not yet expressible"),
+            ).length,
+            otherwise: values.filter(
+              (entry) =>
+                !isBy(entry) &&
+                entry.excluded !== "no engine reads it" &&
+                !entry.excluded.startsWith("not yet expressible"),
+            ).length,
+          },
+        ];
+      }),
+    );
+
+    expect(counts).toEqual({
+      atrule: { written: 27, unread: 14, notYet: 11, otherwise: 4 },
+      selector: { written: 73, unread: 37, notYet: 36, otherwise: 16 },
+      media: { written: 18, unread: 10, notYet: 12, otherwise: 5 },
+      container: { written: 1, unread: 1, notYet: 9, otherwise: 0 },
+      function: { written: 95, unread: 0, notYet: 67, otherwise: 3 },
+      descriptor: { written: 32, unread: 8, notYet: 10, otherwise: 0 },
+    });
+  });
+});

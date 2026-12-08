@@ -25,6 +25,7 @@
  */
 
 import type { Kind, Value } from "./Css.ts";
+import type { implied, opposed } from "./internal/cond.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Key, PropName, ValueOf } from "./internal/table.ts";
 import type { Name, Wrong } from "./internal/wrong.ts";
@@ -64,6 +65,8 @@ type PseudoAtom =
   | ":last-child"
   | ":empty"
   | ":dir(rtl)"
+  | ":dir(ltr)"
+  | `:lang(${string})`
   | ":target"
   | ":valid"
   | ":user-invalid"
@@ -103,7 +106,6 @@ type PageAtom =
   | "@contrast-more"
   | "@contrast-less"
   | "@reduced-transparency"
-  | "@reduced-data"
   | "@inverted-colors"
   | "@standalone"
   | "@gamut-p3"
@@ -206,41 +208,17 @@ export type Page<C> = [Literals<C>] extends [`@${string}` | `!@${string}`]
     : false
   : false;
 
-// What holds wherever a literal does, besides itself: an element with a focus ring has the
-// focus, and one that has the focus has it within.
-interface Implied {
-  readonly ":focus-visible": ":focus" | ":focus-within";
-  readonly ":focus": ":focus-within";
-  readonly ":has(:focus-visible)": ":focus-within";
-  readonly ":user-invalid": ":invalid";
-  readonly ":user-valid": ":valid";
-  readonly ":only-child": ":first-child" | ":last-child";
-  readonly ":only-of-type": ":first-of-type" | ":last-of-type";
-  readonly ":visited": ":any-link";
-}
+// What holds wherever a literal does, besides itself, and the states of which an element has
+// one at most: the tables the run reads (internal/cond.ts), as types.
+type Implied = typeof implied;
 
-type Above<L> = L extends keyof Implied ? Implied[L] : never;
+type Above<L> = L extends keyof Implied ? Implied[L][number] : never;
 
-// The states of which an element has one at most: the two halves of a list, a control that is
-// valid or invalid, enabled or disabled, in its range or out of it, and the two of a query.
-interface Opposed {
-  readonly ":nth-child(odd)": ":nth-child(even)";
-  readonly ":nth-child(even)": ":nth-child(odd)";
-  readonly ":valid": ":invalid" | ":user-invalid";
-  readonly ":invalid": ":valid" | ":user-valid";
-  readonly ":user-valid": ":user-invalid";
-  readonly ":user-invalid": ":user-valid";
-  readonly ":enabled": ":disabled";
-  readonly ":disabled": ":enabled";
-  readonly ":in-range": ":out-of-range";
-  readonly ":out-of-range": ":in-range";
-  readonly "@pointer-coarse": "@pointer-fine";
-  readonly "@pointer-fine": "@pointer-coarse";
-  readonly "@contrast-more": "@contrast-less";
-  readonly "@contrast-less": "@contrast-more";
-}
+type Pair = (typeof opposed)[number];
 
-type Opposite<L> = L extends keyof Opposed ? Opposed[L] : never;
+type Opposite<L> = L extends unknown
+  ? Extract<Pair, readonly [L, unknown]>[1] | Extract<Pair, readonly [unknown, L]>[0]
+  : never;
 
 // What never holds where a literal does: its negation, the negation of what it implies, and
 // the other of the two halves of a list.
@@ -258,7 +236,9 @@ type Valued<L> = L extends `[${infer N}=${infer V}]` ? readonly [N, V] : never;
  * @since 0.1.0
  * @category models
  */
-export type Excludes<A, B> = [(Without<A> & B) | (Without<B> & A)] extends [never]
+export type Excludes<A, B> = [
+  (Without<A> & (B | Above<B>)) | (Without<B> & (A | Above<A>)),
+] extends [never]
   ? true extends (
       Valued<A> extends infer X
         ? X extends readonly [infer N, infer V]
@@ -273,10 +253,58 @@ export type Excludes<A, B> = [(Without<A> & B) | (Without<B> & A)] extends [neve
         : never
     )
     ? true
-    : true extends Apart<A, B> | Apart<B, A>
+    : true extends Apart<A, B> | Apart<B, A> | PlacedApart<A, B>
       ? true
       : false
   : true;
+
+// --- Places among the children, where a type can tell ------------------------------------------
+
+type Even = "0" | "2" | "4" | "6" | "8";
+
+type Half<N extends number> = `${N}` extends `${string}${Even}` ? "even" : "odd";
+
+type Counted = "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type";
+
+// The half of the places a literal names, by what it counts: every place of an even step has
+// the offset's.
+type HalfOf<L> = L extends ":nth-child(odd)" | ":first-child" | ":only-child"
+  ? readonly ["nth-child", "odd"]
+  : L extends ":nth-child(even)"
+    ? readonly ["nth-child", "even"]
+    : L extends `:${infer C extends Counted}(${infer A extends number}n+${infer B extends number})`
+      ? Half<A> extends "even"
+        ? readonly [C, Half<B>]
+        : never
+      : never;
+
+// The one place a literal names, by what it counts.
+type PlaceOf<L> = L extends ":first-child" | ":only-child"
+  ? readonly ["nth-child", 1]
+  : L extends ":last-child"
+    ? readonly ["nth-last-child", 1]
+    : L extends ":first-of-type" | ":only-of-type"
+      ? readonly ["nth-of-type", 1]
+      : L extends ":last-of-type"
+        ? readonly ["nth-last-of-type", 1]
+        : L extends `:${infer C extends Counted}(0n+${infer B extends number})`
+          ? readonly [C, B]
+          : never;
+
+// `true` where two tags of one thing counted differ.
+type Differ<X, Y> = X extends readonly [infer C, infer V]
+  ? Y extends readonly [C, infer W]
+    ? [V] extends [W]
+      ? never
+      : true
+    : never
+  : never;
+
+/**
+ * `true` where no child is at a place of both literals, as far as a type tells: two halves of
+ * the places, or two single places. The run decides every pair of steps and offsets exactly.
+ */
+type PlacedApart<A, B> = Differ<HalfOf<A>, HalfOf<B>> | Differ<PlaceOf<A>, PlaceOf<B>>;
 
 // --- Widths, ordered ----------------------------------------------------------------------------
 
@@ -317,19 +345,31 @@ type Implies<A, B> = [A] extends [B]
         : false
       : Sized_<A, B>;
 
-type Sized_<A, B> = A extends `@min-width:${infer WA}`
-  ? B extends `@min-width:${infer WB}`
-    ? Is<CompareWidth<WA, WB>, 1>
-    : false
-  : A extends `!@min-width:${infer WA}`
-    ? B extends `!@min-width:${infer WB}`
-      ? Is<CompareWidth<WA, WB>, -1>
-      : false
-    : A extends `~min-inline-size(${infer N}):${infer WA}`
-      ? B extends `~min-inline-size(${N}):${infer WB}`
+// A least size, as what is measured and the size: of the viewport, or of a container.
+type Least<L> = L extends `@min-width:${infer W}`
+  ? readonly ["@min-width", W]
+  : L extends `@min-height:${infer W}`
+    ? readonly ["@min-height", W]
+    : L extends `~min-inline-size(${infer N}):${infer W}`
+      ? readonly [`~min-inline-size(${N})`, W]
+      : never;
+
+// `true` where both are least sizes of one thing measured and the first is the larger.
+type Larger<A, B> = [Least<A>] extends [never]
+  ? false
+  : [Least<B>] extends [never]
+    ? false
+    : Least<A> extends readonly [infer H, infer WA]
+      ? Least<B> extends readonly [H, infer WB]
         ? Is<CompareWidth<WA, WB>, 1>
         : false
       : false;
+
+type Sized_<A, B> = A extends `!${infer NA}`
+  ? B extends `!${infer NB}`
+    ? Larger<NB, NA>
+    : false
+  : Larger<A, B>;
 
 /**
  * The literals of `B` that the literals of `A` do not imply. `never` where a condition of `A`
@@ -344,10 +384,10 @@ export type Unmet<A, B> = B extends unknown
     : B
   : never;
 
-// At least `WA` wide and narrower than `WB`, where `WA` is not below `WB`.
-type Apart<A, B> = A extends `@min-width:${infer WA}`
-  ? B extends `!@min-width:${infer WB}`
-    ? Is<CompareWidth<WA, WB>, 1> extends true
+// At least one size and under another that is smaller.
+type Apart<A, B> = A extends unknown
+  ? B extends `!${infer NB}`
+    ? Larger<A, NB> extends true
       ? true
       : never
     : never
@@ -376,10 +416,12 @@ export type Consistent<L> = string extends L
     : unknown;
 
 type Shown<L> = [Extract<L, Negate<L>>] extends [never]
-  ? [Extract<L, Without<L>>] extends [never]
+  ? [Extract<L | Above<L>, Without<L>>] extends [never]
     ? true extends Apart<L, L>
-      ? "it is at least one width and under a narrower one"
-      : "it has two values of one state"
+      ? "it is at least one size and under a smaller one"
+      : true extends PlacedApart<L, L>
+        ? "it has two places among the children that no child is at both of"
+        : "it has two values of one state"
     : "it has two literals of which one never holds where the other does"
   : `it has "${Extract<L, Negate<L>> & string}" and its negation`;
 
@@ -508,6 +550,65 @@ export const hidden = "[hidden]" as const;
  * @category conditions
  */
 export const rtl = ":dir(rtl)" as const;
+
+/**
+ * The element's text runs left to right: `:dir(ltr)`. An element is `rtl` or `ltr`, never both.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const ltr = ":dir(ltr)" as const;
+
+// A language tag as BCP 47 writes it, as far as a selector reads it: a language of 2 to 8
+// letters, and subtags of 1 to 8 letters and digits.
+type LangTag<T extends string> = string extends T
+  ? Wrong<"a language tag is written out: a text widened to string is read by no check">
+  : (
+        T extends `${infer Primary}-${infer Rest}`
+          ? [Run<Primary, AsciiLetter, 2>, Subtags<Rest>]
+          : [Run<T, AsciiLetter, 2>, true]
+      ) extends [true, true]
+    ? unknown
+    : Wrong<`"${T}" is no language tag: "en", "en-GB", "zh-Hant"`>;
+
+type AsciiLetter =
+  | ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m")
+  | ("n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z");
+
+type Small = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
+
+// Whether a text is `Least` to 8 characters, each of `Of` in any case.
+type Run<
+  S extends string,
+  Of extends string,
+  Least extends number,
+  N extends ReadonlyArray<0> = [],
+> = S extends `${infer C}${infer R}`
+  ? Lowercase<C> extends Of
+    ? Run<R, Of, Least, [...N, 0]>
+    : false
+  : N["length"] extends (Least extends 2 ? Exclude<Small, 1> : Small)
+    ? true
+    : false;
+
+type Subtags<S extends string> = S extends `${infer One}-${infer Rest}`
+  ? Run<One, AsciiLetter | Digit, 1> extends true
+    ? Subtags<Rest>
+    : false
+  : Run<S, AsciiLetter | Digit, 1>;
+
+/**
+ * The element's content is in a language, or in a dialect of it: `:lang(en)` holds of `en-GB`
+ * too.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const lang = <const T extends string>(tag: T & LangTag<T>): `:lang(${T})` =>
+  // SAFETY: `tag` is `T`; the template of an intersection is not narrowed to the template of `T`.
+  `:lang(${tag})` as `:lang(${T})`;
 
 /**
  * @since 0.1.0
@@ -835,14 +936,6 @@ export const lessContrast = "@contrast-less" as const;
  * @category conditions
  */
 export const reducedTransparency = "@reduced-transparency" as const;
-
-/**
- * The user asked for less data: `@media (prefers-reduced-data: reduce)`.
- *
- * @since 0.1.0
- * @category conditions
- */
-export const reducedData = "@reduced-data" as const;
 
 /**
  * The system inverts every color: `@media (inverted-colors: inverted)`.

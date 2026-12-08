@@ -21,7 +21,7 @@ import * as Predicate from "effect/Predicate";
 
 import { InvalidValue } from "./errors.ts";
 import { customName, dynamicName, framesName, markClass, ruleName } from "./names.ts";
-import { twins } from "./properties.ts";
+import { alone, twins } from "./properties.ts";
 import {
   ruleKey,
   treesOf,
@@ -135,7 +135,7 @@ const webkitOnly = ["box-decoration-break", "initial-letter"];
  * spelling before it where an engine reads that one alone.
  */
 export const declaring =
-  (prefixed: Readonly<Record<string, string>>) =>
+  (prefixed: Readonly<Record<string, string>>, renamed: Readonly<Record<string, string>> = {}) =>
   (property: string, text: string): string => {
     held("a property", propertyText, property);
 
@@ -178,13 +178,18 @@ export const declaring =
         : `-webkit-box-orient:vertical;-webkit-line-clamp:${text};line-clamp:${text}`;
     }
 
+    const only = renamed[property];
+
+    // No engine reads the property under a name without a prefix.
+    if (only !== undefined) return `${only}:${text}`;
+
     const twin = prefixed[property];
 
     return twin === undefined ? `${property}:${text}` : `${twin}:${text};${property}:${text}`;
   };
 
 /** `declaring` with the prefixed names the engines were found to read: scripts/engines.json. */
-export const declared = declaring(twins);
+export const declared = declaring(twins, alone);
 
 const wrapped = (at: ReadonlyArray<string>, inner: string): string =>
   at.reduceRight((body, rule) => `${atRule(rule)}{${body}}`, inner);
@@ -505,6 +510,12 @@ export const render = (store: Store, naming: Naming = hashed): string => {
           block.prelude === ""
             ? `@view-transition{${inside(block, false)}}`
             : `::view-transition-${prelude(block)}(${name}){${inside(block, true)}}`,
+        );
+      }
+
+      case "view-transition-class": {
+        return rule.blocks.map(
+          (block) => `::view-transition-${prelude(block)}(*.${name}){${inside(block, true)}}`,
         );
       }
     }

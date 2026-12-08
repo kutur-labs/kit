@@ -718,6 +718,144 @@ describe("a build", () => {
     },
   );
 
+  // One style module with a rule of each kind a value names; the names are the first of each
+  // kind's sequence. Each line of another stylesheet below declares one of them again.
+  const rules = [
+    'import * as CounterStyle from "@kutur-kit/strict-css/CounterStyle";',
+    'import * as Css from "@kutur-kit/strict-css/Css";',
+    'import * as FontFace from "@kutur-kit/strict-css/FontFace";',
+    'import * as Look from "@kutur-kit/strict-css/Look";',
+    'import * as Page from "@kutur-kit/strict-css/Page";',
+    'import * as PositionTry from "@kutur-kit/strict-css/PositionTry";',
+    'import * as ViewTransition from "@kutur-kit/strict-css/ViewTransition";',
+    "",
+    'const inter = FontFace.family(FontFace.make({ sources: [FontFace.source(Css.url("/inter.woff2"), { format: "woff2" })] }));',
+    'const dagger = CounterStyle.make({ system: "cyclic", symbols: ["†", "‡"] });',
+    'const above = PositionTry.make({ positionArea: "top" });',
+    'const sheet = Page.make({ size: "a4" });',
+    'const hero = ViewTransition.make("hero", { navigation: "auto" });',
+    "",
+    "export const ruled = Look.make({",
+    '  fontFamily: Css.fontStack(inter, "sans-serif"),',
+    "  listStyleType: dagger,",
+    "  positionTryFallbacks: above,",
+    "  page: sheet,",
+    "  viewTransitionName: hero,",
+    "});",
+    "",
+  ].join("\n");
+
+  it.each([
+    { what: "page", css: "@page g0 { margin: 1cm }\n", name: "g0" },
+    {
+      what: "counter style",
+      css: "@counter-style c0 { system: cyclic; symbols: a }\n",
+      name: "c0",
+    },
+    { what: "fallback of a position", css: "@position-try --p0 { inset: 0 }\n", name: "--p0" },
+    {
+      what: "font family",
+      css: '@font-face { font-family: "f0"; src: url(/a.woff2) }\n',
+      name: "f0",
+    },
+    {
+      what: "view transition, by its pseudo-element",
+      css: "::view-transition-group(v0) { animation: none }\n",
+      name: "v0",
+    },
+    {
+      what: "view transition, by the element another stylesheet names",
+      css: ".hero { view-transition-name: v0 }\n",
+      name: "v0",
+    },
+  ])(
+    "refuses a short $what that another stylesheet of the build declares",
+    async ({ css, name }) => {
+      const root = await copied("taken-rule", {
+        "plain.css": css,
+        "rules.css.ts": rules,
+        "main.ts": `import "./plain.css";\nimport { ruled } from "./rules.css.ts";\n\ndocument.body.className = String(ruled);\n`,
+      });
+
+      const { message } = await refused(() => page(root));
+
+      expect(message).toMatch(
+        new RegExp(
+          String.raw`^SC107 NameTaken: The short rule ${name} of this build is also declared in assets/index-[\w-]+\.css: each would be read as the other\.`,
+        ),
+      );
+    },
+  );
+
+  it("builds beside a stylesheet that names another view transition, page and family", async () => {
+    const root = await copied("taken-rule-not", {
+      "plain.css":
+        '.hero { view-transition-name: hero-own }\n@page wide { margin: 1cm }\n@font-face { font-family: "own"; src: url(/a.woff2) }\n',
+      "rules.css.ts": rules,
+      "main.ts": `import "./plain.css";\nimport { ruled } from "./rules.css.ts";\n\ndocument.body.className = String(ruled);\n`,
+    });
+
+    const [, css] = sheet(await page(root));
+
+    expect(css).toContain("@page g0{");
+    expect(css).toContain("view-transition-name:v0");
+  });
+
+  // An exposed transition keeps its name, which another stylesheet may name; a class of
+  // transitions is a short name of the build, which none may.
+  const exposed = [
+    'import * as Css from "@kutur-kit/strict-css/Css";',
+    'import * as Look from "@kutur-kit/strict-css/Look";',
+    'import * as ViewTransition from "@kutur-kit/strict-css/ViewTransition";',
+    "",
+    'const card = ViewTransition.exposed("v0", { old: { opacity: 0 } });',
+    'const hero = ViewTransition.make("hero", { old: { opacity: 1 } });',
+    'const slow = ViewTransition.makeClass("slow", { group: { animationDuration: "1s" } });',
+    'const tip = Css.anchorName("tip");',
+    "",
+    "export const ruled = Look.make({ viewTransitionName: card, viewTransitionClass: slow, anchorName: tip });",
+    "export const other = Look.make({ viewTransitionName: hero, positionAnchor: tip });",
+    "",
+  ].join("\n");
+
+  it("builds an exposed transition under its own name, beside a stylesheet that names it", async () => {
+    const root = await copied("exposed-rule", {
+      "plain.css": "::view-transition-new(v0) { animation: none }\n",
+      "rules.css.ts": exposed,
+      "main.ts": `import "./plain.css";\nimport { other, ruled } from "./rules.css.ts";\n\ndocument.body.className = String(ruled) + String(other);\n`,
+    });
+
+    const [, css] = sheet(await page(root));
+
+    expect(css).toContain("view-transition-name:v0");
+    expect(css).toContain("::view-transition-old(v0){opacity:0}");
+    // The first short name of a transition is the exposed one's, so the hashed one has the next.
+    expect(css).toContain("::view-transition-old(v1){opacity:1}");
+    expect(css).toContain("view-transition-class:w0");
+    expect(css).toContain("::view-transition-group(*.w0){animation-duration:1s}");
+    expect(css).toMatch(/anchor-name:--a[\da-z]{6}/);
+  });
+
+  it.each([
+    { what: "by its pseudo-element", css: "::view-transition-group(*.w0) { animation: none }\n" },
+    { what: "on an element", css: ".x { view-transition-class: a w0 }\n" },
+  ])(
+    "refuses a short class of transitions that another stylesheet names $what",
+    async ({ css }) => {
+      const root = await copied("taken-class", {
+        "plain.css": css,
+        "rules.css.ts": exposed,
+        "main.ts": `import "./plain.css";\nimport { other, ruled } from "./rules.css.ts";\n\ndocument.body.className = String(ruled) + String(other);\n`,
+      });
+
+      const { message } = await refused(() => page(root));
+
+      expect(message).toMatch(
+        /^SC107 NameTaken: The short rule w0 of this build is also declared in/,
+      );
+    },
+  );
+
   it("builds beside a stylesheet that reads a short custom property and declares others", async () => {
     const root = await copied("taken-read", {
       "plain.css":

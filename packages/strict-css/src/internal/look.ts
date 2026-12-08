@@ -11,6 +11,7 @@ import type { Single, Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { below } from "./baseline.ts";
 import { fieldOf, framesOf } from "./branches.ts";
 import { whereOf } from "./cond.ts";
 import { InvalidValue, SelfReference, shown } from "./errors.ts";
@@ -309,6 +310,11 @@ const slotsOf = (where: string, name: string, written: Entry, pseudo: string): A
   const shared = own === undefined ? group(name) : undefined;
   const spec = own ?? shared ?? unknownKey(where, name);
   const refused = inapplicable(pseudo, name);
+  const few = below(spec.engines);
+
+  if (few !== undefined) {
+    throw new InvalidValue({ where, value: `the key ${JSON.stringify(name)}`, takes: few });
+  }
 
   if (refused !== undefined) {
     throw new InvalidValue({

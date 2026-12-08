@@ -88,11 +88,16 @@ const ruleLetters = {
   "position-try": "--p",
   page: "g",
   "view-transition": "v",
+  "view-transition-class": "w",
 } as const;
+
+/** The name in the stylesheet of a rule named by its author there, or `undefined`. */
+export const exposedName = (id: string): string | undefined =>
+  id.startsWith("=") ? id.slice(1) : undefined;
 
 /** A rule a value names, by its kind and its content. */
 export const ruleName = (kind: keyof typeof ruleLetters, id: string): string =>
-  `${ruleLetters[kind]}${base36(`${kind}:${id}`, 6)}`;
+  exposedName(id) ?? `${ruleLetters[kind]}${base36(`${kind}:${id}`, 6)}`;
 
 /** What a short name of a named rule starts with, before the build's prefix. */
 export const ruleLead = (kind: keyof typeof ruleLetters): string =>
@@ -101,6 +106,9 @@ export const ruleLead = (kind: keyof typeof ruleLetters): string =>
 /** The letter of a kind of named rule in a short name, after the build's prefix. */
 export const ruleLetter = (kind: keyof typeof ruleLetters): string =>
   ruleLetters[kind].replace("--", "");
+
+/** The dashed name of an anchor its author named. */
+export const anchorText = (name: string): string => `--a${base36(`anchor:${name}`, 6)}`;
 
 /** A mark's class. It has the shape of a token, and no rule. */
 export const markClass = (name: string): string => `M${letters(`mark:${name}`, 5)}0`;

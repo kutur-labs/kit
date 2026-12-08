@@ -12,9 +12,9 @@
 // scripts/property-keys.json holds every one, and test/table.test.ts pins them.
 
 import type { Kind } from "../Css.ts";
-import type { Hints, Kinds, Props, Ranges } from "./properties.ts";
+import type { Applied, Hints, Kinds, Props, Ranges } from "./properties.ts";
 
-import { engines, longhands, renamed, unread } from "./properties.ts";
+import { applied, engines, longhands, renamed, unread } from "./properties.ts";
 
 export { engines, longhands };
 
@@ -50,6 +50,10 @@ export interface Spec {
   readonly seqs?: ReadonlyArray<Sequence> | undefined;
   /** The keywords a specification gives the property that no engine reads. */
   readonly unread?: ReadonlyArray<string> | undefined;
+  /** The engines that read the property, where not every one does: `Chromium and WebKit`. */
+  readonly engines?: string | undefined;
+  /** The keywords some engines read and some do not, each with the engines that do. */
+  readonly some?: Readonly<Record<string, string>> | undefined;
 }
 
 /** The numbers a property reads. One outside them is a declaration the browser drops. */
@@ -68,6 +72,11 @@ export interface Range {
   readonly anchor?: "block" | "inline";
   /** `true` for a key that reads a size of an anchor (`Css.anchorSize`). */
   readonly anchorSize?: true;
+  /**
+   * The names the key's grammar keeps for itself: `span` where a grid line is named, `and` where
+   * a container is. An engine drops the declaration that has one as a name.
+   */
+  readonly reserved?: ReadonlyArray<string>;
 }
 
 /** The keywords every property takes. */
@@ -77,6 +86,7 @@ export const wide: ReadonlyArray<string> = [
   "unset",
   "revert",
   "revert-layer",
+  "revert-rule",
 ];
 
 /** A longhand: what a contract and a part's facts name. */
@@ -338,81 +348,39 @@ export const pseudos = {
   "::picker-icon": "I",
 } as const;
 
-// The properties of text a first line takes, by CSS Pseudo-Elements 4: a name, or the start of
-// several with `*` after it.
-const firstLine = [
-  ...(["font*", "color", "opacity", "background*", "lineHeight", "letterSpacing"] as const),
-  ...(["wordSpacing", "textDecoration*", "textUnderline*", "textEmphasis*"] as const),
-  ...(["textShadow", "textTransform", "verticalAlign", "WebkitText*", "fill", "stroke*"] as const),
-];
-
-// What a highlight takes: its colors, the lines under its text and the text's shadow.
-const highlight = [
-  ...(["color", "backgroundColor", "textDecoration*", "textUnderline*", "textEmphasis*"] as const),
-  ...(["textShadow", "WebkitText*", "fill", "stroke*"] as const),
-];
-
 /**
- * The keys a pseudo-element takes, where CSS applies some properties to it and no other: a
- * browser drops the rest, so a look that set one would draw nothing with it. A name ending in
- * `*` is every key that starts so. A pseudo-element left out is a box, and takes every key.
- * From CSS Pseudo-Elements 4 (`::first-line` 2.1, `::first-letter` 2.2, the highlights 3.2,
- * `::placeholder` 4.3), CSS Lists 3 (`::marker` 3.1) and WebVTT (`::cue`).
+ * The longhands a pseudo-element takes. The engines decide: a key is taken where a declaration
+ * of it changes the style an engine computes for the pseudo-element (scripts/engine-pseudo.ts),
+ * and a browser drops the rest, so a look that set one would draw nothing with it.
  */
-export const applies = {
-  "::first-line": firstLine,
-  "::placeholder": firstLine,
-  "::first-letter": [
-    ...firstLine,
-    ...(["margin*", "padding*", "border*", "boxShadow", "float", "initialLetter"] as const),
-  ],
-  "::selection": highlight,
-  "::target-text": highlight,
-  "::spelling-error": highlight,
-  "::grammar-error": highlight,
-  "::marker": [
-    ...(["font*", "color", "content", "direction", "unicodeBidi", "textCombineUpright"] as const),
-    ...([
-      "whiteSpaceCollapse",
-      "textWrapMode",
-      "textWrapStyle",
-      "animation*",
-      "transition*",
-    ] as const),
-  ],
-  "::cue": [
-    ...([
-      "color",
-      "opacity",
-      "visibility",
-      "textDecoration*",
-      "textShadow",
-      "background*",
-    ] as const),
-    ...(["outline*", "font*", "lineHeight", "whiteSpaceCollapse", "textWrapMode"] as const),
-    ...(["textCombineUpright", "rubyPosition"] as const),
-  ],
-} as const satisfies Readonly<Partial<Record<PseudoName, ReadonlyArray<string>>>>;
+type Longhands<E> = E extends keyof Applied
+  ? Applied[E] extends { readonly only: infer Only }
+    ? Only & PropName
+    : Applied[E] extends { readonly except: infer Except }
+      ? Exclude<PropName, Except>
+      : PropName
+  : PropName;
 
-type Started<P> = P extends `${infer Head}*` ? `${Head}${string}` : P;
+/** The keys a pseudo-element takes: a group where it takes each longhand of the group. */
+export type AppliesTo<E> =
+  | Longhands<E>
+  | { readonly [G in GroupName]: [Sets<G>] extends [Longhands<E>] ? G : never }[GroupName];
 
-/** The keys a pseudo-element takes: every key, for one that is a box. */
-export type AppliesTo<E> = E extends keyof typeof applies
-  ? Extract<Key, Started<(typeof applies)[E][number]>>
-  : Key;
+const takes = (pseudo: string, name: string): boolean => {
+  const held = applied[pseudo];
 
-/** What is said of a key CSS does not apply to a pseudo-element, or `undefined` for one it does. */
+  if (held?.only !== undefined) return held.only.includes(name);
+
+  return held?.except?.includes(name) !== true;
+};
+
+/** What is said of a key no engine applies to a pseudo-element, or `undefined` for one it takes. */
 export const inapplicable = (pseudo: string, name: string): string | undefined => {
-  const taken: ReadonlyArray<string> | undefined = Object.hasOwn(applies, pseudo)
-    ? // SAFETY: `pseudo` is a key of `applies`, as the line above asked.
-      applies[pseudo as keyof typeof applies]
-    : undefined;
+  const names = isGroup(name) ? groups[name].longhands : [name];
 
-  if (taken === undefined) return undefined;
-
-  return taken.some((own) => (own.endsWith("*") ? name.startsWith(own.slice(0, -1)) : own === name))
+  return names.every((own) => takes(pseudo, own))
     ? undefined
-    : `CSS applies some properties to ${pseudo} and no other: ${taken.join(", ")}.`;
+    : `No browser applies it to ${pseudo}: ${engines} were asked what a declaration of it changes there.`;
 };
 
 /** The pseudo-elements a look draws, as a sentence lists them. */

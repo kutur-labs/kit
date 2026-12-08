@@ -1,0 +1,286 @@
+// The options of the at-rule modules in the types: each form an engine keeps compiles, and each
+// the run refuses is a `@ts-expect-error`, of which an unused one is an error.
+// test/rules-engines.test.ts holds the same forms to the run and to scripts/engines.json.
+import * as CounterStyle from "../../src/CounterStyle.ts";
+import * as Css from "../../src/Css.ts";
+import * as FontFace from "../../src/FontFace.ts";
+import * as Look from "../../src/Look.ts";
+import * as Page from "../../src/Page.ts";
+import * as PositionTry from "../../src/PositionTry.ts";
+import * as ViewTransition from "../../src/ViewTransition.ts";
+
+const sources = [FontFace.local("Inter")] as const;
+
+// --- FontFace ---------------------------------------------------------------------------------
+
+FontFace.make({
+  sources: [FontFace.source(Css.url("/a.woff2"), { format: "woff2", tech: ["variations"] })],
+  weight: [900, 100],
+  style: ["10deg", "-10deg"],
+  stretch: ["125%", "75%"],
+  unicodeRange: ["u+26", "U+10????", "U+0-10FFFF", "U+0000-00FF"],
+  sizeAdjust: "0%",
+  ascentOverride: "normal",
+  descentOverride: "90%",
+  lineGapOverride: "normal",
+  featureSettings: Css.list(Css.feature("liga", 0), Css.feature("ss01")),
+  variationSettings: Css.axis("wght", 625),
+  languageOverride: Css.str("TRK"),
+});
+
+FontFace.make({ sources, weight: "bold", style: "oblique", stretch: "condensed" });
+
+FontFace.make({ sources, weight: ["bold", 900], style: Css.oblique("90deg") });
+
+FontFace.make({ sources, weight: "auto", style: "auto", stretch: "auto" });
+
+FontFace.make({ sources, weight: 400.5 });
+
+// @ts-expect-error -- F1 a weight is from 1 to 1000
+FontFace.make({ sources, weight: 0 });
+
+// @ts-expect-error -- F2 and at each end of a range
+FontFace.make({ sources, weight: [100, 1001] });
+
+// @ts-expect-error -- F3 a weight is written with no exponent
+FontFace.make({ sources, weight: 1e-7 });
+
+// @ts-expect-error -- F4 a slant is from -90deg to 90deg
+FontFace.make({ sources, style: ["0deg", "91deg"] });
+
+// @ts-expect-error -- F5 a slant is an angle in degrees
+FontFace.make({ sources, style: [0, 20] });
+
+// @ts-expect-error -- F6 a width is 0% or more
+FontFace.make({ sources, stretch: "-10%" });
+
+// @ts-expect-error -- F7 a percentage is its number as JavaScript prints it
+FontFace.make({ sources, sizeAdjust: "1e3%" });
+
+// @ts-expect-error -- F8 and is a number
+FontFace.make({ sources, sizeAdjust: "NaN%" });
+
+// @ts-expect-error -- F9 size-adjust has no normal
+FontFace.make({ sources, sizeAdjust: "normal" });
+
+// @ts-expect-error -- F10 past the last character
+FontFace.make({ sources, unicodeRange: ["U+110000"] });
+
+// @ts-expect-error -- F11 a range falls
+FontFace.make({ sources, unicodeRange: ["U+00FF-0000"] });
+
+// @ts-expect-error -- F12 six question marks end past the last character
+FontFace.make({ sources, unicodeRange: ["U+??????"] });
+
+// @ts-expect-error -- F13 a range ends past the last character
+FontFace.make({ sources, unicodeRange: ["U+0-FFFFFF"] });
+
+// @ts-expect-error -- F14 no wildcard in a range
+FontFace.make({ sources, unicodeRange: ["U+4?-5F"] });
+
+// @ts-expect-error -- F15 seven digits
+FontFace.make({ sources, unicodeRange: ["U+1234567"] });
+
+// @ts-expect-error -- F16 a display no engine reads
+FontFace.make({ sources, display: "none" });
+
+// @ts-expect-error -- F17 no format of the specification
+FontFace.source(Css.url("/a.ttf"), { format: "ttf" });
+
+// @ts-expect-error -- F18 an option a face does not have
+FontFace.make({ sources, fontWeight: 400 });
+
+FontFace.family(
+  FontFace.make({ sources, weight: 400 }),
+  FontFace.make({ sources, weight: 700 }),
+  FontFace.make({ sources, weight: 400, style: "italic" }),
+);
+
+FontFace.family(
+  // @ts-expect-error -- F19 two faces that say the same of the family
+  FontFace.make({ sources, weight: 400 }),
+  FontFace.make({ sources, weight: 400 }),
+);
+
+// --- CounterStyle -----------------------------------------------------------------------------
+
+CounterStyle.make({
+  system: "cyclic",
+  symbols: [""],
+  range: [
+    ["infinite", -2],
+    [7, "infinite"],
+  ],
+  pad: [0, "0"],
+  speakAs: Css.ident("decimal"),
+});
+
+CounterStyle.make({ system: "fixed", first: -2, symbols: ["a"], range: "auto" });
+
+CounterStyle.make({
+  system: "additive",
+  additiveSymbols: [
+    [10, "X"],
+    [5, "V"],
+    [0, "z"],
+  ],
+});
+
+// @ts-expect-error -- C1 no engine keeps an image as a symbol
+CounterStyle.make({ system: "cyclic", symbols: [Css.url("/a.png")] });
+
+CounterStyle.make({
+  system: "additive",
+  // @ts-expect-error -- C2 the weights fall
+  additiveSymbols: [
+    [1, "I"],
+    [5, "V"],
+  ],
+});
+
+CounterStyle.make({
+  system: "additive",
+  // @ts-expect-error -- C3 two equal weights
+  additiveSymbols: [
+    [5, "V"],
+    [5, "v"],
+  ],
+});
+
+// @ts-expect-error -- C4 a weight is 0 or more
+CounterStyle.make({ system: "additive", additiveSymbols: [[-1, "I"]] });
+
+// @ts-expect-error -- C5 the first number is whole
+CounterStyle.make({ system: "fixed", first: 1.5, symbols: ["a"] });
+
+// @ts-expect-error -- C6 a range is its lower end first
+CounterStyle.make({ system: "cyclic", symbols: ["a"], range: [[10, 1]] });
+
+// @ts-expect-error -- C7 a range's ends are whole
+CounterStyle.make({ system: "cyclic", symbols: ["a"], range: [[1.5, 3]] });
+
+// @ts-expect-error -- C8 a pad is 0 or more
+CounterStyle.make({ system: "cyclic", symbols: ["a"], pad: [-1, "0"] });
+
+// @ts-expect-error -- C9 an option of another system
+CounterStyle.make({ system: "cyclic", symbols: ["a"], additiveSymbols: [[1, "I"]] });
+
+// --- Page -------------------------------------------------------------------------------------
+
+Look.make({
+  page: Page.make({
+    size: "auto",
+    marginSafety: "clamp",
+    margins: { top: "-5mm", right: "10%", bottom: "auto", left: 0 },
+    first: { size: "210mm" },
+    blank: { margins: { top: "1mm" } },
+  }),
+});
+
+Page.make({ size: ["10vw", "20vh"] });
+
+// @ts-expect-error -- P1 no engine reads a sheet's size in percentages
+Page.make({ size: ["50%", "50%"] });
+
+// @ts-expect-error -- P2 a size is 0 or more
+Page.make({ size: ["-1mm", "10mm"] });
+
+// @ts-expect-error -- P3 a paper no engine reads
+Page.make({ size: "a2" });
+
+// @ts-expect-error -- P4 a page sets something
+Page.make({});
+
+// @ts-expect-error -- P5 a length as JavaScript prints its number
+Page.make({ margins: { top: "1e2mm" } });
+
+// @ts-expect-error -- P6 an option a page does not have
+Page.make({ size: "a4", marks: "crop" });
+
+// --- PositionTry and anchors ------------------------------------------------------------------
+
+const tip = Css.anchorName("typesTip");
+
+Look.make({ anchorName: tip });
+
+Look.make({ anchorName: Css.list(tip, Css.anchorName("typesOther")) });
+
+Look.make({ positionTryFallbacks: PositionTry.make({ positionAnchor: tip }) });
+
+Look.make({ position: "absolute", insetBlockStart: Css.anchor("bottom", { of: tip }) });
+
+// @ts-expect-error -- A1 an anchor is made by Css.anchorName, not by Css.dashed
+Look.make({ positionAnchor: Css.dashed("tip") });
+
+// @ts-expect-error -- A2 an anchor's name is no keyword
+Css.anchorName("none");
+
+// --- ViewTransition ---------------------------------------------------------------------------
+
+const slow = ViewTransition.makeClass("typesSlow", { group: { animationDuration: "1s" } });
+
+Look.make({
+  viewTransitionName: ViewTransition.exposed("typesHero", {
+    navigation: "none",
+    types: ["slide", "fade"],
+  }),
+  viewTransitionClass: Css.list(
+    slow,
+    ViewTransition.makeClass("typesFast", { old: { opacity: 0 } }),
+  ),
+});
+
+ViewTransition.make("-card", { types: "none" });
+
+// @ts-expect-error -- V1 a name is no keyword of CSS
+ViewTransition.make("none");
+
+// @ts-expect-error -- V2 nor match-element, where a transition is named
+ViewTransition.exposed("match-element");
+
+// @ts-expect-error -- V3 a name starts with no digit
+ViewTransition.make("1a");
+
+// @ts-expect-error -- V4 a name has no space
+ViewTransition.make("two words");
+
+// @ts-expect-error -- V5 a name is written in ASCII
+ViewTransition.make("été");
+
+// @ts-expect-error -- V6 a type is a name
+ViewTransition.make("typesTypes", { types: ["1x"] });
+
+// @ts-expect-error -- V7 a class draws a part
+ViewTransition.makeClass("typesEmpty", {});
+
+// @ts-expect-error -- V8 a class is made by ViewTransition.makeClass
+Look.make({ viewTransitionClass: Css.ident("card") });
+
+// --- Lists read side by side, put together ----------------------------------------------------
+
+const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+
+const rise = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+
+ViewTransition.make("typesLists", {
+  new: { animationName: Css.list(fade, rise), animationDuration: Css.list("200ms", "300ms") },
+});
+
+ViewTransition.make("typesUneven", {
+  // @ts-expect-error -- L1 two names and three durations inside a rule
+  new: { animationName: Css.list(fade, rise), animationDuration: Css.list("1s", "2s", "3s") },
+});
+
+const named = Look.make({ animationName: Css.list(fade, rise) });
+
+Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s") }));
+
+// @ts-expect-error -- L2 two names in one look, three durations in another
+Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s", "3s") }));
+
+const timed = Look.make({ animationName: Css.list(fade, rise), animationDuration: "1s" });
+
+Look.replace(timed, Look.make({ animationDuration: Css.list("1s", "2s") }));
+
+// @ts-expect-error -- L3 a duration of three replaced over two names
+Look.replace(timed, Look.make({ animationDuration: Css.list("1s", "2s", "3s") }));

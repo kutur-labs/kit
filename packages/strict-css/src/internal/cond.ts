@@ -34,7 +34,6 @@ const media = {
   "@contrast-more": "(prefers-contrast:more)",
   "@contrast-less": "(prefers-contrast:less)",
   "@reduced-transparency": "(prefers-reduced-transparency:reduce)",
-  "@reduced-data": "(prefers-reduced-data:reduce)",
   "@inverted-colors": "(inverted-colors:inverted)",
   "@standalone": "(display-mode:standalone)",
   "@gamut-p3": "(color-gamut:p3)",
@@ -61,7 +60,8 @@ const pseudoNames = [
   "first-child",
   "last-child",
   "empty",
-  String.raw`dir\(rtl\)`,
+  String.raw`dir\((?:rtl|ltr)\)`,
+  String.raw`lang\([A-Za-z]{2,8}(?:-[\dA-Za-z]{1,8})*\)`,
   "target",
   "valid",
   "user-invalid",
@@ -322,39 +322,138 @@ export const isPage = (lits: ReadonlyArray<string>): boolean =>
 const sizeOf = (
   literal: string,
 ): { readonly head: string; readonly size: number; readonly unit: string } | undefined => {
-  const found = /^(!?(?:@min-width|~min-inline-size\([^)]*\))):([\d.]+)(rem|px)$/.exec(literal);
+  const found = /^(!?(?:@min-width|@min-height|~min-inline-size\([^)]*\))):([\d.]+)(rem|px)$/.exec(
+    literal,
+  );
 
   return found === null
     ? undefined
     : { head: found[1] ?? "", size: Number(found[2]), unit: found[3] ?? "" };
 };
 
-// What holds wherever a literal does, besides itself: an element with a focus ring has the
-// focus, and one that has the focus has it within.
-const implied = new Map([
-  [":focus-visible", [":focus", ":focus-within"]],
-  [":focus", [":focus-within"]],
-  [":has(:focus-visible)", [":focus-within"]],
-  [":user-invalid", [":invalid"]],
-  [":user-valid", [":valid"]],
-  [":only-child", [":first-child", ":last-child"]],
-  [":only-of-type", [":first-of-type", ":last-of-type"]],
-  [":visited", [":any-link"]],
-]);
+/**
+ * What holds wherever a literal does, besides itself: an element with a focus ring has the
+ * focus, one that has the focus has it within, a control out of its range is invalid, and the
+ * first child is an odd one. The table is closed: what an entry's list implies is in the list.
+ * The types of `Cond` read this table and `opposed`, so that a conjunction the types refuse is
+ * one the run refuses.
+ */
+export const implied = {
+  ":focus-visible": [":focus", ":focus-within"],
+  ":focus": [":focus-within"],
+  ":has(:focus-visible)": [":focus-within"],
+  ":user-invalid": [":invalid"],
+  ":user-valid": [":valid"],
+  ":out-of-range": [":invalid"],
+  ":only-child": [":first-child", ":last-child", ":nth-child(odd)"],
+  ":first-child": [":nth-child(odd)"],
+  ":only-of-type": [":first-of-type", ":last-of-type"],
+  ":visited": [":any-link"],
+} as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
 
-const above = (literal: string): ReadonlyArray<string> => implied.get(literal) ?? [];
+const above = (literal: string): ReadonlyArray<string> =>
+  // SAFETY: `literal` is a key of `implied`, as `hasOwn` asked.
+  Object.hasOwn(implied, literal) ? implied[literal as keyof typeof implied] : [];
 
-// The states of which an element has one at most: the two halves of a list, a control that is
-// valid or invalid, enabled or disabled, in its range or out of it, and the two of a query.
-const opposed: ReadonlyArray<readonly [string, string]> = [
+/**
+ * The states of which an element has one at most: the two halves of a list, a control that is
+ * valid or invalid, enabled or disabled, in its range or out of it, the two of a query, and a
+ * page that is printed or shown on a screen.
+ */
+export const opposed = [
   [":nth-child(odd)", ":nth-child(even)"],
   [":valid", ":invalid"],
   [":user-valid", ":user-invalid"],
   [":enabled", ":disabled"],
   [":in-range", ":out-of-range"],
+  [":dir(ltr)", ":dir(rtl)"],
   ["@pointer-coarse", "@pointer-fine"],
   ["@contrast-more", "@contrast-less"],
-];
+  ["@print", "@screen"],
+] as const satisfies ReadonlyArray<readonly [string, string]>;
+
+// --- Places among the children -------------------------------------------------------------------
+
+// The places a literal names among the children it counts: a finite list of them, or every
+// `step` from `start`. Places are counted from 1.
+interface Places {
+  /** What is counted: `nth-child`, `nth-last-child`, `nth-of-type` or `nth-last-of-type`. */
+  readonly counted: string;
+  readonly finite?: ReadonlyArray<number>;
+  readonly start: number;
+  readonly step: number;
+}
+
+const stepped = (counted: string, step: number, offset: number): Places => {
+  if (step > 0) {
+    const start = offset >= 1 ? offset : offset + step * Math.ceil((1 - offset) / step);
+
+    return { counted, start, step };
+  }
+
+  const finite: Array<number> = [];
+
+  // No step is the one place; a step back is the places from the offset down to 1.
+  for (let place = offset; place >= 1; place += step) {
+    finite.push(place);
+
+    if (step === 0) break;
+  }
+
+  return { counted, finite, start: 0, step: 0 };
+};
+
+interface NamedPlaces {
+  readonly [literal: string]: Places;
+}
+
+const named: NamedPlaces = {
+  ":nth-child(odd)": stepped("nth-child", 2, 1),
+  ":nth-child(even)": stepped("nth-child", 2, 0),
+  ":first-child": stepped("nth-child", 0, 1),
+  ":only-child": stepped("nth-child", 0, 1),
+  ":last-child": stepped("nth-last-child", 0, 1),
+  ":first-of-type": stepped("nth-of-type", 0, 1),
+  ":only-of-type": stepped("nth-of-type", 0, 1),
+  ":last-of-type": stepped("nth-last-of-type", 0, 1),
+};
+
+const placesOf = (literal: string): Places | undefined => {
+  const found = /^:(nth-(?:last-)?(?:child|of-type))\((-?\d+)n\+(-?\d+)\)$/.exec(literal);
+
+  return found === null
+    ? named[literal]
+    : stepped(found[1] ?? "", Number(found[2]), Number(found[3]));
+};
+
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
+const holds = (places: Places, place: number): boolean =>
+  places.finite === undefined
+    ? place >= places.start && (place - places.start) % places.step === 0
+    : places.finite.includes(place);
+
+/**
+ * Whether no child is at a place of both: exact. Two endless runs of places meet where their
+ * starts differ by a multiple of the greatest step that divides both steps; a finite one is
+ * tried place by place. Places counted in two ways (from the first and from the last) meet in
+ * a list of some length.
+ */
+const placedApart = (a: string, b: string): boolean => {
+  const first = placesOf(a);
+  const second = placesOf(b);
+
+  if (first === undefined || second === undefined || first.counted !== second.counted) return false;
+
+  if (first.finite !== undefined) return !first.finite.some((place) => holds(second, place));
+
+  if (second.finite !== undefined) return !second.finite.some((place) => holds(first, place));
+
+  return (first.start - second.start) % gcd(first.step, second.step) !== 0;
+};
+
+/** Whether a literal names places no child is at: `Cond.nth(0, 0)`, `Cond.nth(-2, 0)`. */
+const placeless = (literal: string): boolean => placesOf(literal)?.finite?.length === 0;
 
 // One literal, or what it implies, is the opposite of the other or of what that implies.
 const opposes = (a: string, b: string): boolean =>
@@ -424,7 +523,8 @@ export const excludes = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): bo
           first[0] === second[0] &&
           first[1] !== second[1]) ||
         apart(own, other) ||
-        apart(other, own)
+        apart(other, own) ||
+        placedApart(own, other)
       );
     }),
   );
@@ -439,8 +539,20 @@ export const inconsistent = (lits: ReadonlyArray<string>): string | undefined =>
 
   if (negated !== undefined) return `it has ${JSON.stringify(negated)} and its negation`;
 
+  const nowhere = lits.find((literal) => placeless(literal));
+
+  if (nowhere !== undefined) return `${JSON.stringify(nowhere)} names no place among the children`;
+
+  const apartAt = lits.find((literal, index) =>
+    lits.slice(index + 1).some((other) => placedApart(literal, other)),
+  );
+
+  if (apartAt !== undefined) {
+    return "it has two places among the children that no child is at both of";
+  }
+
   return lits.some((literal, index) => excludes([literal], lits.slice(index + 1)))
-    ? "it has two states of which an element has one at most, or is at least one width and under a narrower one"
+    ? "it has two states of which an element has one at most, or is at least one size and under a smaller one"
     : undefined;
 };
 

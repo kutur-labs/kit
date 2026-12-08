@@ -87,7 +87,7 @@ describe("Css.list and Css.seq refuse", () => {
 
   it("a list of more values than the key takes", () => {
     expect(thrown(() => make({ scale: Css.seq(1, 2, 3, 4) }))).toBe(
-      'InvalidValue scale: a seq is not taken. It takes a number, a factors, "none".',
+      'InvalidValue scale: a seq is not taken. It takes a number, a factors, a percentage, "none".',
     );
   });
 

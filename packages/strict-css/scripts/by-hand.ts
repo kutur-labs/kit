@@ -46,7 +46,8 @@ export const terminals: Terminals = {
   "bg-position": ["position", "pair"],
   "custom-ident": ["ident"],
   "dashed-ident": ["dashed"],
-  "anchor-name": ["dashed"],
+  // An anchor `Css.anchorName` made: a dashed name of the author's would be every package's.
+  "anchor-name": ["anchor"],
   // A predefined style by its name (`Css.ident("georgian")`), or one `CounterStyle.make` made.
   "counter-style-name": ["ident", "counterStyle"],
   "counter-name": ["ident"],
@@ -341,10 +342,10 @@ export const byHand: TypedByHand = {
     kinds: ["slant"],
     words: ["oblique"],
   },
-  // `Css.feature("wght", 625)`, one or a list of them.
+  // `Css.axis("wght", 625)`, one or a list of them.
   "font-variation-settings": {
     covers: ["[ <opentype-tag> <number> ]#"],
-    kinds: ["feature"],
+    kinds: ["axis"],
     listed: ",",
   },
   "font-feature-settings": {
@@ -361,6 +362,8 @@ export const byHand: TypedByHand = {
   // transition one `ViewTransition.make` made.
   page: { covers: ["<custom-ident>"], kinds: ["page"] },
   "view-transition-name": { covers: ["<custom-ident>"], kinds: ["transition"] },
+  // A class is one `ViewTransition.makeClass` made, alone or in `Css.list`.
+  "view-transition-class": { covers: ["<custom-ident>+"], kinds: ["transitionClass"], listed: " " },
   filter: { covers: ["<filter-value-list>"], kinds: ["filter", "url"], listed: " " },
   "backdrop-filter": { covers: ["<filter-value-list>"], kinds: ["filter", "url"], listed: " " },
   "position-try-fallbacks": {
@@ -556,19 +559,10 @@ export const excluded: Reasons = {
   "page-break-before": "obsolete: breakBefore replaced it",
   "page-break-inside": "obsolete: breakInside replaced it",
   "-webkit-user-select": "a prefixed spelling of userSelect, which the stylesheet writes",
-  "-webkit-box-align": "the compatibility standard names it and gives no grammar",
-  "-webkit-box-flex": "the compatibility standard names it and gives no grammar",
-  "-webkit-box-ordinal-group": "the compatibility standard names it and gives no grammar",
-  "-webkit-box-orient": "the compatibility standard names it and gives no grammar",
-  "-webkit-box-pack": "the compatibility standard names it and gives no grammar",
   "background-tbd": "a placeholder of the draft, not a property",
   "max-lines": "set by lineClamp",
   "block-ellipsis": "set by lineClamp",
   continue: "set by lineClamp",
-  "alignment-baseline": "set by verticalAlign",
-  "baseline-shift": "set by verticalAlign",
-  "baseline-source":
-    "set by verticalAlign, whose values first and last are this property's: Chromium reads vertical-align as its shorthand",
   "overflow-clip-margin-block-start": "set by overflowClipMargin",
   "overflow-clip-margin-block-end": "set by overflowClipMargin",
   "overflow-clip-margin-inline-start": "set by overflowClipMargin",
@@ -582,12 +576,30 @@ export const excluded: Reasons = {
 };
 
 /**
+ * A property an engine lists that the data lacks, and no look sets, with the reason.
+ * scripts/properties.ts makes a key of each other one the engines read as a longhand.
+ */
+export const excludedBeyond: Reasons = {
+  "-webkit-text-combine": "a legacy name of textCombineUpright, which the engines keep beside it",
+  "-webkit-text-decorations-in-effect": "what an editing command reads: no stylesheet sets it",
+  "-webkit-locale": "the language of the element, which the lang attribute sets",
+  "-webkit-rtl-ordering": "obsolete: unicodeBidi replaced it",
+  "page-orientation": "a descriptor of @page, which Page.make writes",
+  "page-margin-safety": "a descriptor of @page, which Page.make writes",
+};
+
+/**
  * A shorthand of the data a look sets as one key, because the browsers read it as one property.
  * Its longhands in the data are excluded: they would set what the key sets.
  */
 /** A shorthand set as one key: why, and the longhands of it that stay keys of their own. */
 export interface Whole {
-  readonly [property: string]: { readonly reason: string; readonly keeps?: ReadonlyArray<string> };
+  readonly [property: string]: {
+    readonly reason: string;
+    readonly keeps?: ReadonlyArray<string>;
+    /** The key takes what every engine that reads it does, and no more. */
+    readonly every?: true;
+  };
 }
 
 export const whole: Whole = {
@@ -595,7 +607,14 @@ export const whole: Whole = {
   "box-shadow": { reason: "a shadow is one value, made by Css.shadow" },
   "overflow-clip-margin": { reason: "a look sets one margin for the four sides" },
   "animation-delay": { reason: "a delay is one time" },
-  "vertical-align": { reason: "a look aligns a box in its line with one value" },
+  // Firefox expands it into the three baseline properties, and Chromium and WebKit read it as a
+  // property of its own beside them. All four are keys; this one takes what every engine reads
+  // under it, so that it means one thing in each, and the rest is the longhands'.
+  "vertical-align": {
+    reason: "a look aligns a box in its line with one value",
+    keeps: ["alignment-baseline", "baseline-shift", "baseline-source"],
+    every: true,
+  },
   // `text-align-last` is a longhand of its own in every browser, and `text-align` leaves it be.
   "text-align": { reason: "a look aligns text with one value", keeps: ["text-align-last"] },
 };
@@ -626,7 +645,8 @@ export const added: Added = {
 };
 
 // A line of a grid is counted from 1, or from -1 back.
-const line = { range: { whole: true, nonZero: true } } as const;
+// And `span` there is the keyword of a span, which `Css.span` writes.
+const line = { range: { whole: true, nonZero: true, reserved: ["span"] } } as const;
 
 // The data gives `anchor()` and `anchor-size()` to the physical insets, and a look has the
 // flow-relative ones.
@@ -706,6 +726,8 @@ export const also: Also = {
   "grid-row-end": line,
   "grid-column-start": line,
   "grid-column-end": line,
+  // A container query joins conditions with these words, so no container is named one.
+  "container-name": { range: { reserved: ["and", "or", "not"] } },
   // CSS clamps an opacity outside 0 to 1: a look refuses it, since it is drawn as another.
   opacity: { range: { min: 0, max: 1 } },
 };
@@ -760,6 +782,7 @@ export const makers: Reasons = {
   symbols: "Css.symbols",
   ray: "Css.ray",
   feature: "Css.feature",
+  axis: "Css.axis",
   range: "Css.range",
   areas: "Css.areas",
   turned: "Css.turned",
@@ -774,4 +797,6 @@ export const makers: Reasons = {
   fallback: "PositionTry.make",
   page: "Page.make",
   transition: "ViewTransition.make",
+  transitionClass: "ViewTransition.makeClass",
+  anchor: "Css.anchorName",
 };

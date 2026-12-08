@@ -5,6 +5,7 @@
 // name below, so a skipped check is one the test knows of.
 import { describe, expect, it } from "vitest";
 
+import * as Cond from "../../src/Cond.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
 import * as FontFace from "../../src/FontFace.ts";
@@ -52,14 +53,14 @@ describe("FontFace", () => {
       FontFace.make({
         sources: [
           FontFace.local("Arial"),
-          FontFace.source(Css.url("/browser-inter.woff2"), "woff2"),
+          FontFace.source(Css.url("/browser-inter.woff2"), { format: "woff2" }),
         ],
         weight: [100, 900],
         display: "swap",
         unicodeRange: ["U+0000-00FF"],
       }),
       FontFace.make({
-        sources: [FontFace.source(Css.url("/browser-inter-italic.woff2"), "woff2")],
+        sources: [FontFace.source(Css.url("/browser-inter-italic.woff2"), { format: "woff2" })],
         weight: 400,
         style: "italic",
       }),
@@ -137,7 +138,7 @@ describe("PositionTry", () => {
     const above = PositionTry.make({ positionArea: "top", marginBlockEnd: "3px" });
 
     const anchor = Look.make({
-      anchorName: Css.dashed("browserAnchor"),
+      anchorName: Css.anchorName("browserAnchor"),
       position: "fixed",
       insetBlockEnd: "0px",
       insetInlineStart: "40px",
@@ -147,7 +148,7 @@ describe("PositionTry", () => {
 
     const popup = Look.make({
       position: "fixed",
-      positionAnchor: Css.dashed("browserAnchor"),
+      positionAnchor: Css.anchorName("browserAnchor"),
       positionArea: "bottom",
       positionTryFallbacks: above,
       inlineSize: "30px",
@@ -263,6 +264,77 @@ describe("ViewTransition", () => {
     } finally {
       sheet.remove();
       box.remove();
+    }
+  });
+});
+
+describe("ViewTransition.exposed and ViewTransition.makeClass", () => {
+  it("names a snapshot by the name given, and draws a class's parts for each element of the class", async () => {
+    const card = ViewTransition.exposed("browserCard", { old: { opacity: 0.5 } });
+    const slow = ViewTransition.makeClass("browserSlow", { group: { animationDuration: "9s" } });
+
+    const look = Look.make({
+      viewTransitionName: card,
+      viewTransitionClass: slow,
+      inlineSize: "20px",
+      blockSize: "20px",
+    });
+
+    const css = Sheet.css(look);
+    const sheet = drawnWith(css);
+    const box = boxOf(classOf(look));
+    const kind = /view-transition-class:(\w+)/.exec(css)?.[1] ?? "";
+
+    try {
+      expect(getComputedStyle(box).getPropertyValue("view-transition-name")).toBe("browserCard");
+      expect(getComputedStyle(box).getPropertyValue("view-transition-class")).toBe(kind);
+
+      const transition = document.startViewTransition(() => {
+        box.style.blockSize = "40px";
+      });
+
+      await transition.ready;
+
+      const root = document.documentElement;
+
+      expect(getComputedStyle(root, "::view-transition-old(browserCard)").opacity).toBe("0.5");
+      expect(getComputedStyle(root, "::view-transition-group(browserCard)").animationDuration).toBe(
+        "9s",
+      );
+
+      transition.skipTransition();
+      await transition.finished;
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("a language and a direction", () => {
+  it("draws by the element's language and the direction of its text", () => {
+    const look = Look.make({
+      color: { rest: "#000000", [Cond.lang("en")]: "#0000ff" },
+      outlineStyle: { rest: "none", [Cond.ltr]: "solid", [Cond.rtl]: "dashed" },
+    });
+
+    const sheet = drawnWith(Sheet.css(look));
+    const english = boxOf(classOf(look));
+    const arabic = boxOf(classOf(look));
+
+    english.lang = "en-GB";
+    arabic.lang = "ar";
+    arabic.dir = "rtl";
+
+    try {
+      expect(getComputedStyle(english).color).toBe("rgb(0, 0, 255)");
+      expect(getComputedStyle(english).outlineStyle).toBe("solid");
+      expect(getComputedStyle(arabic).color).toBe("rgb(0, 0, 0)");
+      expect(getComputedStyle(arabic).outlineStyle).toBe("dashed");
+    } finally {
+      sheet.remove();
+      english.remove();
+      arabic.remove();
     }
   });
 });

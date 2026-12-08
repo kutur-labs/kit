@@ -8,6 +8,7 @@ import type { Many, Range, Sequence, Spec } from "./table.ts";
 import * as Data from "effect/Data";
 import * as Predicate from "effect/Predicate";
 
+import { below } from "./baseline.ts";
 import { InvalidValue, shown } from "./errors.ts";
 import { unreadBy, wide } from "./table.ts";
 
@@ -35,7 +36,13 @@ export type Ref = Data.TaggedEnum<{
 }>;
 
 /** The rules a value names, by what each is. */
-export type RuleKind = "font-face" | "counter-style" | "position-try" | "page" | "view-transition";
+export type RuleKind =
+  | "font-face"
+  | "counter-style"
+  | "position-try"
+  | "page"
+  | "view-transition"
+  | "view-transition-class";
 
 export const Ref = Data.taggedEnum<Ref>();
 
@@ -369,7 +376,9 @@ const inRange = (range: Range | undefined, kind: Kind, text: string): boolean =>
     (range.percent !== false || !text.endsWith("%")) &&
     (range.min === undefined || number >= range.min) &&
     (range.max === undefined || number <= range.max) &&
-    (range.whole !== true || Number.isInteger(number)) &&
+    // A whole number is digits: JavaScript prints 1e21 and above with an exponent, which no
+    // engine reads as an integer.
+    (range.whole !== true || (Number.isInteger(number) && Math.abs(number) < 1e21)) &&
     (range.nonZero !== true || number !== 0)
   );
 };
@@ -403,6 +412,20 @@ const composedWithin = (where: string, range: Range | undefined, kind: Kind, tre
       value: "a repeat of tracks",
       takes:
         "It takes its tracks written out: Css.tracks with no count. A browser reads repeat() in gridTemplateRows and gridTemplateColumns alone.",
+    });
+  }
+
+  const [name] = tree;
+
+  if (
+    kind === "ident" &&
+    Predicate.isString(name) &&
+    range?.reserved?.includes(name.toLowerCase()) === true
+  ) {
+    throw new InvalidValue({
+      where,
+      value: `the name ${JSON.stringify(name)}`,
+      takes: `The property keeps ${range.reserved.map((word) => JSON.stringify(word)).join(", ")} for itself: a name is another word.`,
     });
   }
 
@@ -484,7 +507,8 @@ export interface Read {
 // A composed value as its key reads it, or `undefined` for one the key does not take.
 const readComposed = (
   where: string,
-  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs"> & Partial<Pick<Spec, "frames">>,
+  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs"> &
+    Partial<Pick<Spec, "frames" | "some" | "engines">>,
   input: Composed,
 ): Read | undefined => {
   const kind = kindOf(input);
@@ -504,6 +528,17 @@ const readComposed = (
   return { kind, tree: input.tree, math: input.math, reads: input.reads };
 };
 
+// A keyword held to the baseline of the build: enough engines read it, or `InvalidValue`.
+const enough = (
+  where: string,
+  spec: Partial<Pick<Spec, "some" | "engines">>,
+  word: string,
+): void => {
+  const few = below(spec.some?.[word] ?? spec.engines);
+
+  if (few !== undefined) throw new InvalidValue({ where, value: shown(word), takes: few });
+};
+
 /**
  * Reads something written where values of `kinds` and the keywords `words` are taken: a composed
  * value of one of the kinds, a text form of one, or a keyword. Anything else is `InvalidValue`,
@@ -512,7 +547,7 @@ const readComposed = (
 export const read = (
   where: string,
   spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs" | "unread"> &
-    Partial<Pick<Spec, "frames">>,
+    Partial<Pick<Spec, "frames" | "some" | "engines">>,
   input: Single,
 ): Read => {
   if (isComposed(input)) {
@@ -527,6 +562,8 @@ export const read = (
     }
 
     if (Predicate.isString(input) && spec.words.includes(input)) {
+      enough(where, spec, input);
+
       return { kind: undefined, tree: [input], math: false, reads: [] };
     }
   }
@@ -549,7 +586,7 @@ const slotText = (slot: Pick<Spec, "kinds" | "words">): string =>
 // that takes them, by the name the stylesheet's writer gives them.
 const listed = (
   where: string,
-  spec: Pick<Spec, "range"> & Partial<Pick<Spec, "frames">>,
+  spec: Pick<Spec, "range"> & Partial<Pick<Spec, "frames" | "some" | "engines">>,
   many: Many,
   input: Composed,
 ): Read => {
@@ -579,7 +616,14 @@ const listed = (
     return wholeOf(
       read(
         where,
-        { kinds: many.kinds, words: many.words, range: spec.range, seqs: many.seqs },
+        {
+          kinds: many.kinds,
+          words: many.words,
+          range: spec.range,
+          seqs: many.seqs,
+          some: spec.some,
+          engines: spec.engines,
+        },
         item,
       ),
     );

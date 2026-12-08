@@ -24,6 +24,8 @@
 
 import type { In, Value } from "./Css.ts";
 import type { Block, Declaration } from "./internal/registry.ts";
+import type { RangeOf } from "./internal/table.ts";
+import type { IsUnion, Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -32,6 +34,7 @@ import { shown } from "./internal/errors.ts";
 import {
   block,
   declarationsOf,
+  heldTo,
   named,
   oneOf,
   onlyOptions,
@@ -72,32 +75,40 @@ export type Box = (typeof boxes)[number];
 /**
  * What a page is made of, and what of it differs on some pages.
  *
- * - `size`: a paper, a paper turned (`["a4", "landscape"]`), `"portrait"` or `"landscape"`
- *   alone, or a width and a height.
- * - `orientation`: how the page's content is turned on its sheet.
- * - `margins`: the page's margins, by the side of the sheet. A sheet has no direction of text,
- *   so its sides are the physical ones.
- * - `boxes`: the properties of each margin box, as a look names them.
+ * - `size`: `"auto"`, a paper, a paper turned (`["a4", "landscape"]`), `"portrait"` or
+ *   `"landscape"` alone, one length for a square sheet, or a width and a height. A length is 0
+ *   or more and no percentage. Firefox drops a size in viewport units.
+ * - `orientation`: how the page's content is turned on its sheet. Chromium and Firefox read it.
+ * - `marginSafety`: what is done of a margin narrower than what the printer cannot print on.
+ *   Chromium alone reads it.
+ * - `margins`: the page's margins, by the side of the sheet: a length, a percentage or
+ *   `"auto"`. A sheet has no direction of text, so its sides are the physical ones.
+ * - `boxes`: the properties of each margin box, as a look names them. Chromium alone reads
+ *   margin boxes.
  *
  * @since 0.1.0
  * @category models
  */
 export interface Sheet {
   readonly size?:
+    | "auto"
     | Paper
     | "portrait"
     | "landscape"
     | readonly [paper: Paper, turned: "portrait" | "landscape"]
+    | In["length"]
     | readonly [width: In["length"], height: In["length"]]
     | undefined;
   readonly orientation?: "upright" | "rotate-left" | "rotate-right" | undefined;
-  readonly margins?: { readonly [S in (typeof sides)[number]]?: In["length"] } | undefined;
+  readonly marginSafety?: "none" | "clamp" | "add" | undefined;
+  readonly margins?: { readonly [S in (typeof sides)[number]]?: In["length"] | "auto" } | undefined;
   readonly boxes?: { readonly [B in Box]?: Look.Declarations } | undefined;
 }
 
 /**
  * A page, and under `first`, `left`, `right` and `blank` what differs on the first page, on the
- * left and the right pages of a spread, and on a page with no content.
+ * left and the right pages of a spread, and on a page with no content. Firefox alone reads
+ * `blank`.
  *
  * @since 0.1.0
  * @category models
@@ -111,15 +122,55 @@ export interface Options extends Sheet {
 
 const kinds = ["first", "left", "right", "blank"] as const;
 
-// The properties of each margin box, held to their keys as a look's are: a sentence in place of
-// one that is wrong.
-type Checked<S> = {
-  readonly [K in keyof S]: K extends "boxes"
-    ? { readonly [B in keyof S[K]]: Look.CheckedDeclarations<S[K][B]> }
-    : K extends (typeof kinds)[number]
-      ? Checked<S[K]>
-      : unknown;
-};
+// What is wrong with a length of a page: a sentence, or never.
+type LengthWrong<Name extends string, Rg, V> = V extends `${string}%`
+  ? [Rg] extends [never]
+    ? never
+    : `"${Name}" takes no percentage: no engine reads one`
+  : V extends "auto" | Paper | "portrait" | "landscape"
+    ? never
+    : Look.CheckedValue<Name, Rg, V> extends Wrong<infer S>
+      ? S
+      : never;
+
+type Said<S> = [S] extends [never] ? unknown : Wrong<S & string>;
+
+type SizeWrong<V> = V extends readonly [infer A, infer B]
+  ? A extends Paper
+    ? never
+    : LengthWrong<"size", RangeOf<"inlineSize">, A> | LengthWrong<"size", RangeOf<"inlineSize">, B>
+  : LengthWrong<"size", RangeOf<"inlineSize">, V>;
+
+/**
+ * What `make` says of a page's options: a sentence in place of one that is wrong. The
+ * properties of each margin box are held to their keys as a look's are.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Checked<S, Nested extends boolean = true> = [keyof S] extends [never]
+  ? Wrong<"a page sets a size, an orientation, a margin or a margin box: this one sets nothing">
+  : {
+      readonly [K in keyof S]: K extends "boxes"
+        ? { readonly [B in keyof S[K]]: Look.CheckedDeclarations<S[K][B]> }
+        : K extends "size"
+          ? Said<SizeWrong<S[K]>>
+          : K extends "margins"
+            ? {
+                readonly [M in keyof S[K]]: M extends (typeof sides)[number]
+                  ? Said<LengthWrong<"margins", never, S[K][M]>>
+                  : Wrong<`"${M & string}" is no side of a sheet: top, right, bottom and left`>;
+              }
+            : K extends (typeof kinds)[number]
+              ? Nested extends true
+                ? Checked<S[K], false>
+                : Wrong<`"${K}" is a page of its own, not one inside another`>
+              : K extends keyof Sheet
+                ? IsUnion<S[K]> extends true
+                  ? Wrong<`"${K}" is one of several values: an option is one literal`>
+                  : unknown
+                : Wrong<`"${K & string}" is no option of a page`>;
+    };
 
 const lengthOf = (where: string, given: Loose): string => {
   // SAFETY: `read` refuses what is no length.
@@ -138,8 +189,26 @@ const lengthOf = (where: string, given: Loose): string => {
   return text.join("");
 };
 
+// A length of a sheet: no percentage, and in viewport units where the build takes what Firefox
+// drops.
+const sideOf = (where: string, given: Loose): string => {
+  if (Predicate.isString(given) && given.endsWith("%")) {
+    return refuse(where, shown(given), "A sheet's size is no percentage: no engine reads one.");
+  }
+
+  const length = lengthOf(where, given);
+
+  if (/\d(?:[sld]?v[whib]|vmin|vmax)$/.test(length)) heldTo(where, "@page|size|10vw 20vh");
+
+  return length;
+};
+
 const sizeOf = (where: string, given: Loose): string => {
-  if (!Array.isArray(given)) return oneOf(where, given, [...sizes, "portrait", "landscape"]);
+  if (!Array.isArray(given)) {
+    return Predicate.isString(given) && /^[a-z]/.test(given)
+      ? oneOf(where, given, ["auto", ...sizes, "portrait", "landscape"])
+      : sideOf(where, given);
+  }
 
   const pair = listOf(given);
   const [first, second] = pair;
@@ -154,7 +223,27 @@ const sizeOf = (where: string, given: Loose): string => {
 
   return sizes.some((paper) => paper === first)
     ? `${oneOf(where, first, sizes)} ${oneOf(where, second, ["portrait", "landscape"])}`
-    : `${lengthOf(where, first)} ${lengthOf(where, second)}`;
+    : `${sideOf(where, first)} ${sideOf(where, second)}`;
+};
+
+// A margin: a length of any sign, a percentage or `auto`.
+const marginOf = (where: string, given: Loose): string => {
+  if (given === "auto") return given;
+
+  // SAFETY: `read` refuses what is no length.
+  const value = read(where, { kinds: ["length"], words: [] }, given as never);
+  const pieces = wholeOf(value);
+  const text = pieces.filter((piece) => Predicate.isString(piece));
+
+  if (value.reads.length > 0 || text.length !== pieces.length) {
+    return refuse(
+      where,
+      "a length that reads a token or a fact",
+      "A page reads no custom property: write the length.",
+    );
+  }
+
+  return text.join("");
 };
 
 const sheetOf = (
@@ -174,6 +263,7 @@ const sheetOf = (
   }
 
   if (sheet["orientation"] !== undefined) {
+    heldTo(`${where}: orientation`, "@page|page-orientation|upright");
     declarations.push({
       property: "page-orientation",
       value: [
@@ -186,6 +276,14 @@ const sheetOf = (
     });
   }
 
+  if (sheet["marginSafety"] !== undefined) {
+    heldTo(`${where}: marginSafety`, "@page|page-margin-safety|clamp");
+    declarations.push({
+      property: "page-margin-safety",
+      value: [oneOf(`${where}: marginSafety`, sheet["marginSafety"], ["none", "clamp", "add"])],
+    });
+  }
+
   if (sheet["margins"] !== undefined) {
     const margins = optionsOf(`${where}: margins`, sheet["margins"]);
 
@@ -195,7 +293,7 @@ const sheetOf = (
       if (margins[side] !== undefined) {
         declarations.push({
           property: `margin-${side}`,
-          value: [lengthOf(`${where}: margins: ${side}`, margins[side])],
+          value: [marginOf(`${where}: margins: ${side}`, margins[side])],
         });
       }
     }
@@ -204,6 +302,8 @@ const sheetOf = (
   const inner = sheet["boxes"] === undefined ? {} : optionsOf(`${where}: boxes`, sheet["boxes"]);
 
   onlyOptions(`${where}: boxes`, inner, boxes);
+
+  if (Object.keys(inner).length > 0) heldTo(`${where}: boxes`, "@page|box|top-center");
 
   const nested = Object.entries(inner).map(([name, fields]) => ({
     at: `@${name}`,
@@ -225,8 +325,9 @@ const sheetOf = (
  * A page.
  *
  * It throws `InvalidValue` for what the types refuse: a page that sets nothing, a paper or a
- * margin box that is none, a margin below 0 or one that reads a token, a property of a margin
- * box its key does not take.
+ * margin box that is none, a size below 0 or in percentages, a length that reads a token, a
+ * property of a margin box its key does not take; and for a form fewer engines read than the
+ * build's `engines`: `orientation`, `boxes`, `blank` and a size in viewport units.
  *
  * @since 0.1.0
  * @category constructors
@@ -234,7 +335,7 @@ const sheetOf = (
 export const make = <const O extends Options>(options: O & Checked<O>): Page => {
   const where = "Page.make";
   const given = optionsOf(where, options);
-  const own = ["size", "orientation", "margins", "boxes"];
+  const own = ["size", "orientation", "marginSafety", "margins", "boxes"];
   const rest = Object.fromEntries(Object.entries(given).filter(([name]) => own.includes(name)));
 
   onlyOptions(where, given, [...own, ...kinds]);
@@ -244,8 +345,12 @@ export const make = <const O extends Options>(options: O & Checked<O>): Page => 
     ...(Object.keys(rest).length === 0 && kinds.some((kind) => given[kind] !== undefined)
       ? []
       : [sheetOf(where, "", rest, own)]),
-    ...kinds.flatMap((kind) =>
-      given[kind] === undefined ? [] : [sheetOf(`${where}: ${kind}`, `:${kind}`, given[kind], own)],
-    ),
+    ...kinds.flatMap((kind) => {
+      if (given[kind] === undefined) return [];
+
+      if (kind === "blank") heldTo(`${where}: blank`, "@page|selector|:blank");
+
+      return [sheetOf(`${where}: ${kind}`, `:${kind}`, given[kind], own)];
+    }),
   ]);
 };

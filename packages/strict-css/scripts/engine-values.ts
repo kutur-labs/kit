@@ -3,6 +3,7 @@
 // them of the draft table, and test/browser/engines.test.ts of the committed one.
 
 import type { Question } from "./engine-probe.ts";
+import type { Tried } from "./engine-pseudo.ts";
 import type { Many, Row, Sequence, Slot } from "./properties.ts";
 
 /** CSS texts by what they stand for: a kind of value. */
@@ -52,6 +53,7 @@ export const standing: Standing = {
   symbols: ['symbols(cyclic "*")'],
   ray: ["ray(45deg)"],
   feature: ['"liga" 0'],
+  axis: ['"wght" 625'],
   range: ["entry 25%"],
   areas: ['"a b"'],
   turned: ["x 45deg"],
@@ -66,6 +68,8 @@ export const standing: Standing = {
   fallback: ["--thing"],
   page: ["thing"],
   transition: ["thing"],
+  transitionClass: ["thing", "thing other"],
+  anchor: ["--thing"],
 };
 
 // A number its property reads: 1, or the nearest its range has.
@@ -163,8 +167,39 @@ export const questionsOf = (
     ...(measures(row).includes("length")
       ? [ask(`c|${row.name}`, "1%"), ask(`n|${row.name}|length`, "-1px")]
       : []),
+    // Whether the key reads a size of an anchor, where the data says it does.
+    ...(row.range?.anchorSize === true ? [ask(`z|${row.name}`, "anchor-size(width)")] : []),
     ...(measures(row).includes("number") ? [ask(`n|${row.name}|number`, "-1")] : []),
     ...(measures(row).includes("percentage") ? [ask(`n|${row.name}|percentage`, "-1%")] : []),
     ...(measures(row).includes("time") ? [ask(`n|${row.name}|time`, "-1s")] : []),
   ];
 };
+
+/** How many values of a key are tried on a pseudo-element. */
+const tries = 4;
+
+/**
+ * Each key of the table as a pseudo-element is asked about it: declarations of a text for each
+ * of its kinds and of its first keywords, read back under the name the stylesheet writes and
+ * the names an engine expands the property into.
+ */
+export const triedOf = (
+  rows: ReadonlyArray<Row>,
+  declared: Declared,
+  alone: Readonly<Record<string, string>>,
+  sets: Readonly<Record<string, ReadonlyArray<string>>>,
+): ReadonlyArray<Tried> =>
+  rows.map((row) => {
+    const property = propertyOf(row);
+
+    const texts = [
+      ...row.kinds.flatMap((kind) => (standing[kind] ?? []).slice(0, 1)),
+      ...row.words,
+    ].slice(0, tries);
+
+    return {
+      name: row.name,
+      reads: [alone[property] ?? property, ...(sets[property] ?? [])],
+      declarations: texts.map((text) => declared(property, text)),
+    };
+  });

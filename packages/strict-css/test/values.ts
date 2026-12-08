@@ -13,7 +13,7 @@ export interface Case {
   readonly declared: string;
 }
 
-const tip = Css.dashed("tip");
+const tip = Css.anchorName("tip");
 
 const step = Css.ident("step");
 
@@ -106,7 +106,7 @@ export const cases: ReadonlyArray<Case> = [
   {
     property: "font-variation-settings",
     look: Look.make({
-      fontVariationSettings: Css.list(Css.feature("wght", 625), Css.feature("slnt", -4)),
+      fontVariationSettings: Css.list(Css.axis("wght", 625), Css.axis("slnt", -4)),
     }),
     declared: '"wght" 625,"slnt" -4',
   },
@@ -126,7 +126,7 @@ export const cases: ReadonlyArray<Case> = [
       position: "absolute",
       insetBlockStart: Css.anchor("bottom", { of: tip, otherwise: "4px" }),
     }),
-    declared: "anchor(--tip bottom,4px)",
+    declared: "anchor(--auf6lmd bottom,4px)",
   },
   {
     property: "aspect-ratio",

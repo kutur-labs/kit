@@ -21,12 +21,15 @@
  */
 
 import type { In, Value } from "./Css.ts";
+import type { CompareSigned, OutOfRange } from "./internal/decimal.ts";
+import type { IsUnion, Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import { shown } from "./internal/errors.ts";
 import {
   block,
+  heldTo,
   named,
   oneOf,
   onlyOptions,
@@ -45,12 +48,12 @@ import { finite, listOf, quoted, read, type Loose, type Tree } from "./internal/
 export type CounterStyle = Value<"counterStyle", never>;
 
 /**
- * A symbol of a counter style: text, or an image by its address.
+ * A symbol of a counter style: text. An image is no symbol: no engine keeps one.
  *
  * @since 0.1.0
  * @category models
  */
-export type Symbol = string | In["url"];
+export type Symbol = string;
 
 type Symbols = readonly [Symbol, ...ReadonlyArray<Symbol>];
 
@@ -63,8 +66,12 @@ interface Shared {
   readonly prefix?: string | undefined;
   /** What is written after the marker. Default `". "`. */
   readonly suffix?: string | undefined;
-  /** The numbers the style writes, each range its two ends: `"infinite"` for no end. */
+  /**
+   * The numbers the style writes, each range its two ends, the lower first: `"infinite"` for no
+   * end. `"auto"` is every number the system writes.
+   */
   readonly range?:
+    | "auto"
     | readonly [
         readonly [from: number | "infinite", to: number | "infinite"],
         ...ReadonlyArray<readonly [from: number | "infinite", to: number | "infinite"]>,
@@ -74,7 +81,11 @@ interface Shared {
   readonly pad?: readonly [length: number, symbol: string] | undefined;
   /** The style that writes a number this one cannot. Default `decimal`. */
   readonly fallback?: In["counterStyle"] | In["ident"] | undefined;
-  readonly speakAs?: (typeof speaks)[number] | undefined;
+  /**
+   * How a screen reader reads the marker: a keyword, or as another style writes it. Chromium and
+   * Firefox read it; `"spell-out"`, Chromium alone.
+   */
+  readonly speakAs?: (typeof speaks)[number] | In["counterStyle"] | In["ident"] | undefined;
 }
 
 /**
@@ -108,6 +119,89 @@ export type Options = Shared &
     | { readonly system: "extends"; readonly extends: In["counterStyle"] | In["ident"] }
   );
 
+// What is wrong with a whole number of a style: a sentence's end, or never.
+type WholeWrong<What extends string, N, Lo extends string> =
+  OutOfRange<N, Lo, "", true> extends infer S extends string
+    ? [S] extends [never]
+      ? never
+      : `${What}: ${S}${Lo extends "" ? "" : `, a whole number ${Lo} or more`}`
+    : never;
+
+type EndWrong<N> = N extends "infinite" ? never : WholeWrong<"a range's end", N, "">;
+
+// Each range: its ends, the lower first.
+type RangeWrong<R> = R extends readonly [infer From, infer To]
+  ? [EndWrong<From> | EndWrong<To>] extends [never]
+    ? [From, To] extends [number, number]
+      ? number extends From | To
+        ? never
+        : CompareSigned<`${From & number}`, `${To & number}`> extends 1
+          ? `the range ${From & number} to ${To & number} falls: a range is its lower end first`
+          : never
+      : never
+    : EndWrong<From> | EndWrong<To>
+  : never;
+
+// Weights, each a whole number 0 or more, each lighter than the one before.
+type WeightsWrong<Ps, Before = never> = Ps extends readonly [
+  readonly [infer W, unknown],
+  ...infer Rest,
+]
+  ? [WholeWrong<"a weight", W, "0">] extends [never]
+    ? [Before] extends [never]
+      ? WeightsWrong<Rest, W>
+      : W extends number
+        ? Before extends number
+          ? number extends W | Before
+            ? WeightsWrong<Rest, W>
+            : CompareSigned<`${W}`, `${Before}`> extends -1
+              ? WeightsWrong<Rest, W>
+              : `the weight ${W} follows ${Before}: the weights fall, the heaviest symbol first`
+          : never
+        : never
+    : WholeWrong<"a weight", W, "0">
+  : never;
+
+type Said<S> = [S] extends [never] ? unknown : Wrong<S & string>;
+
+// The options a system takes.
+type Own<S> = S extends "fixed"
+  ? "symbols" | "first"
+  : S extends "additive"
+    ? "additiveSymbols"
+    : S extends "extends"
+      ? "extends"
+      : "symbols";
+
+/**
+ * What `make` says of a style's options: a sentence in place of one that is wrong.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Checked<O> = {
+  readonly [K in keyof O]: K extends
+    | keyof Shared
+    | "system"
+    | Own<O extends { readonly system: infer S } ? S : never>
+    ? IsUnion<O[K]> extends true
+      ? Wrong<`"${K & string}" is one of several values: an option is one literal`>
+      : K extends "first"
+        ? Said<WholeWrong<"the first number", O[K], "">>
+        : K extends "range"
+          ? O[K] extends ReadonlyArray<infer R>
+            ? Said<RangeWrong<R>>
+            : unknown
+          : K extends "pad"
+            ? O[K] extends readonly [infer N, unknown]
+              ? Said<WholeWrong<"a pad's length", N, "0">>
+              : unknown
+            : K extends "additiveSymbols"
+              ? Said<WeightsWrong<O[K]>>
+              : unknown
+    : Wrong<`"${K & string}" is no option of this system`>;
+};
+
 const systems = [
   "cyclic",
   "symbolic",
@@ -122,14 +216,11 @@ const shared = ["system", "negative", "prefix", "suffix", "range", "pad", "fallb
 
 const where = "CounterStyle.make";
 
-const symbolOf = (given: Loose): Tree => {
-  if (Predicate.isString(given)) {
-    return given === "" ? refuse(where, '""', "A symbol is not empty.") : [quoted(given)];
-  }
-
-  // SAFETY: `read` refuses what is no address.
-  return read(`${where}: a symbol`, { kinds: ["url"], words: [] }, given as In["url"]).tree;
-};
+// An image is no symbol: no engine keeps one, as a symbol, a prefix or a suffix.
+const symbolOf = (given: Loose): Tree =>
+  Predicate.isString(given)
+    ? [quoted(given)]
+    : refuse(`${where}: a symbol`, shown(given), "A symbol is text.");
 
 const textOf = (option: string, given: Loose): string =>
   Predicate.isString(given)
@@ -137,7 +228,10 @@ const textOf = (option: string, given: Loose): string =>
     : refuse(`${where}: ${option}`, shown(given), "It takes text.");
 
 const wholeOf = (option: string, given: Loose, least: number): string =>
-  Predicate.isNumber(given) && Number.isInteger(given) && given >= least
+  Predicate.isNumber(given) &&
+  Number.isInteger(given) &&
+  given >= least &&
+  !/e/i.test(String(given))
     ? finite(`${where}: ${option}`, given)
     : refuse(
         `${where}: ${option}`,
@@ -231,6 +325,8 @@ const endOf = (part: Loose): string =>
   part === "infinite" ? part : wholeOf("range", part, Number.NEGATIVE_INFINITY);
 
 const rangeOf = (given: Loose): Descriptor => {
+  if (given === "auto") return ["range", ["auto"]];
+
   const ranges = listOf(given);
 
   if (ranges.length === 0) {
@@ -246,7 +342,10 @@ const rangeOf = (given: Loose): Descriptor => {
           const low = endOf(ends[0]);
           const high = endOf(ends[1]);
 
-          if (ends.length !== 2 || Number(low) > Number(high)) {
+          const lower = low === "infinite" ? Number.NEGATIVE_INFINITY : Number(low);
+          const higher = high === "infinite" ? Number.POSITIVE_INFINITY : Number(high);
+
+          if (ends.length !== 2 || lower > higher) {
             refuse(`${where}: range`, shown(each), "A range is its two ends, the lower first.");
           }
 
@@ -276,6 +375,18 @@ const negativeOf = (given: Loose): Descriptor => [
   ],
 ];
 
+const speakAsOf = (given: Loose): Descriptor => {
+  const option = `${where}: speakAs`;
+
+  const said: Tree = Predicate.isString(given)
+    ? [oneOf(option, given, speaks)]
+    : styleOf("speakAs", given);
+
+  heldTo(option, `@counter-style|speak-as|${given === "spell-out" ? given : "auto"}`);
+
+  return ["speak-as", said];
+};
+
 // What every system takes, each written by the option's own reader where it is given.
 const sharedOf = (given: Options_): ReadonlyArray<Descriptor> => {
   const { negative, prefix, suffix, range, pad, fallback, speakAs } = given;
@@ -287,9 +398,7 @@ const sharedOf = (given: Options_): ReadonlyArray<Descriptor> => {
     ...(range === undefined ? [] : [rangeOf(range)]),
     ...(pad === undefined ? [] : [padOf(pad)]),
     ...(fallback === undefined ? [] : [["fallback", styleOf("fallback", fallback)] as const]),
-    ...(speakAs === undefined
-      ? []
-      : [["speak-as", [oneOf(`${where}: speakAs`, speakAs, speaks)]] as const]),
+    ...(speakAs === undefined ? [] : [speakAsOf(speakAs)]),
   ];
 };
 
@@ -297,13 +406,15 @@ const sharedOf = (given: Options_): ReadonlyArray<Descriptor> => {
  * A counter style.
  *
  * It throws `InvalidValue` for what the types refuse: a system that is none, a numeric or an
- * alphabetic system with one symbol, additive weights that do not fall, a range whose ends are
- * the wrong way round, an option the system does not take.
+ * alphabetic system with one symbol, a symbol that is no text, a number that is no whole number,
+ * additive weights that do not fall, a range whose ends are the wrong way round, an option the
+ * system does not take; and for `speakAs` where the build's `engines` asks for more engines than
+ * read it.
  *
  * @since 0.1.0
  * @category constructors
  */
-export const make = (options: Options): CounterStyle => {
+export const make = <const O extends Options>(options: O & Checked<O>): CounterStyle => {
   const given = optionsOf(where, options);
   const system = oneOf(`${where}: system`, given["system"], systems);
 

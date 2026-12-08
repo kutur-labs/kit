@@ -8,13 +8,16 @@ import type { Block, Declaration } from "./registry.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { below } from "./baseline.ts";
 import { InvalidValue, shown } from "./errors.ts";
 import { contentId, emitter } from "./names.ts";
 import { putRule, putRuleName } from "./registry.ts";
-import { group, kebab, longhand } from "./table.ts";
+import { group, kebab, leadOf, longhand } from "./table.ts";
 import {
   compose,
   framesOf,
+  isComposed,
+  kindOf,
   read,
   Ref,
   wholeOf,
@@ -26,6 +29,56 @@ import {
 /** Refuses with `InvalidValue`. */
 export const refuse = (where: string, value: string, takes: string): never => {
   throw new InvalidValue({ where, value, takes });
+};
+
+/** By the id of a form of an at-rule, the engines that keep it. */
+export interface ReadBy {
+  readonly [form: string]: string;
+}
+
+/**
+ * The forms of an at-rule that some engines keep and others drop, as scripts/engines.json has
+ * them under `descriptors`, with the engines that keep each: what the build's `engines` holds a
+ * rule to. A form every engine keeps is not here. test/rules-engines.test.ts holds this to the
+ * file.
+ */
+export const readBy: ReadBy = {
+  "@font-face|font-weight|auto": "Chromium",
+  "@font-face|font-weight|bold 900": "Firefox",
+  "@font-face|font-style|auto": "Chromium",
+  "@font-face|font-stretch|auto": "Chromium",
+  "@font-face|font-stretch|condensed expanded": "Firefox",
+  '@font-face|font-variation-settings|"wght" 400': "Chromium and Firefox",
+  "@font-face|font-variation-settings|normal": "Chromium and Firefox",
+  "@font-face|font-language-override|normal": "Firefox",
+  '@font-face|font-language-override|"TRK"': "Firefox",
+  "@counter-style|speak-as|auto": "Chromium and Firefox",
+  "@counter-style|speak-as|bullets": "Chromium and Firefox",
+  "@counter-style|speak-as|numbers": "Chromium and Firefox",
+  "@counter-style|speak-as|words": "Chromium and Firefox",
+  "@counter-style|speak-as|spell-out": "Chromium",
+  "@counter-style|speak-as|decimal": "Chromium and Firefox",
+  "@page|size|10vw 20vh": "Chromium and WebKit",
+  "@page|page-orientation|upright": "Chromium and Firefox",
+  "@page|page-orientation|rotate-left": "Chromium and Firefox",
+  "@page|page-orientation|rotate-right": "Chromium and Firefox",
+  "@page|page-margin-safety|clamp": "Chromium",
+  "@page|selector|:blank": "Firefox",
+  "@page|box|top-center": "Chromium",
+  "@view-transition|navigation|auto": "Chromium and WebKit",
+  "@view-transition|navigation|none": "Chromium and WebKit",
+  "@view-transition|types|slide": "Chromium and WebKit",
+};
+
+/**
+ * Refuses a form of an at-rule fewer engines keep than the build asks for: `form` is its id in
+ * `readBy`, the form the option is written as.
+ */
+export const heldTo = (where: string, form: string): void => {
+  const engines = readBy[form];
+  const said = engines === undefined ? undefined : below(engines);
+
+  if (said !== undefined) refuse(where, form.split("|").slice(1).join(": "), said);
 };
 
 /** The options a constructor is given, by name: each is read back by what takes it. */
@@ -85,6 +138,8 @@ export const declarationsOf = (
   }
 
   const seen = new Map<string, string>();
+
+  evenly(where, written);
 
   return written.map(([name, given]) => {
     const own = longhand(name);
@@ -148,6 +203,44 @@ export const declarationsOf = (
   });
 };
 
+// The lists a browser reads side by side are of one length in a rule as in a look: each has as
+// many values as the key that leads the set, or is one value for every one of them.
+const evenly = (where: string, written: ReadonlyArray<readonly [string, Loose]>): void => {
+  const sets = new Map<string, Map<string, number>>();
+
+  for (const [name, given] of written) {
+    const lead = leadOf(name);
+
+    if (lead === undefined) continue;
+
+    // SAFETY: a value of a rule is a single value, or what `read` refuses below.
+    const single = given as Single;
+
+    const count =
+      isComposed(single) && kindOf(single) === "list"
+        ? (single.items?.length ?? 1)
+        : name === lead
+          ? 1
+          : undefined;
+
+    if (count === undefined) continue;
+
+    const found = sets.get(lead) ?? new Map<string, number>();
+
+    sets.set(lead, found.set(name, count));
+  }
+
+  for (const [lead, found] of sets) {
+    if (new Set(found.values()).size > 1) {
+      refuse(
+        where,
+        `lists of ${[...found.keys()].sort().join(", ")}`,
+        `A browser reads these lists side by side: each has as many values as ${lead}, or is one value for every one of them.`,
+      );
+    }
+  }
+};
+
 /** A block with no rule inside it. */
 export const block = (prelude: string, declarations: ReadonlyArray<Declaration>): Block => ({
   prelude,
@@ -168,8 +261,15 @@ export const named = <K extends Kind>(
 ): Value<K, never> => {
   const [name, blocks] = given.length === 2 ? given : [undefined, given[0]];
   const encoding = JSON.stringify([emitter, kind, blocks]);
-  // A rule its author names is that name's: one name, one content.
-  const id = name === undefined ? contentId(encoding) : contentId(JSON.stringify([kind, name]));
+
+  // A rule its author names is that name's: one name, one content. A name that starts with `=`
+  // is the rule's name in the stylesheet too: `ViewTransition.exposed`.
+  const id =
+    name === undefined
+      ? contentId(encoding)
+      : name.startsWith("=")
+        ? name
+        : contentId(JSON.stringify([kind, name]));
 
   if (name !== undefined) putRuleName(kind, name, encoding);
 

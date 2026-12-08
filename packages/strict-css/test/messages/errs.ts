@@ -142,7 +142,7 @@ Cond.minWidth("1.rem");
 // expect: a width is above 0
 Cond.minWidth("0px");
 
-// expect: this conjunction never holds: it is at least one width and under a narrower one
+// expect: this conjunction never holds: it is at least one size and under a smaller one
 Cond.and(Cond.minWidth("64rem"), Cond.not(Cond.minWidth("40rem")));
 
 // expect: the marked element has no state "open"
@@ -1431,8 +1431,8 @@ Look.make({ fontWidth: "condensed" });
 // expect: Wrong<"write textBoxEdge, textBoxTrim">
 Look.make({ textBox: "trim-both" });
 
-// expect: Wrong<"write verticalAlign">
-Look.make({ baselineSource: "first" });
+// expect: Wrong<"write backgroundPosition">
+Look.make({ backgroundPositionX: "1px" });
 
 // expect: "span" is a keyword of a grid's lines, and no name of one
 Css.lines("span");
@@ -1455,20 +1455,20 @@ Look.make({ insetBlockEnd: Css.plus(Css.anchor("left"), "4px") });
 // expect: "fontSize" reads no size of an anchor: Css.anchorSize is read by the insets, the sizes and the margins
 Look.make({ fontSize: Css.anchorSize("inline") });
 
-// expect: CSS does not apply "inlineSize" to ::marker: a browser drops it there
+// expect: no browser applies "inlineSize" to ::marker
 Look.make({ "::marker": { inlineSize: "1px" } });
 
-// expect: CSS does not apply "fontWeight" to ::selection: a browser drops it there
+// expect: no browser applies "fontWeight" to ::selection
 Look.make({ "::selection": { fontWeight: 700 } });
 
-// expect: CSS does not apply "display" to ::first-line: a browser drops it there
+// expect: no browser applies "display" to ::first-line
 Look.make({ "::first-line": { display: "none" } });
 
-// expect: CSS does not apply "display" to ::first-letter: a browser drops it there
+// expect: no browser applies "display" to ::first-letter
 Look.make({ "::first-letter": { display: "none" } });
 
-// expect: CSS does not apply "inlineSize" to ::placeholder: a browser drops it there
-Look.make({ "::placeholder": { inlineSize: "1px" } });
+// expect: no browser applies "inlineSize" to ::cue
+Look.make({ "::cue": { inlineSize: "1px" } });
 
 // expect: this conjunction never holds: it has two literals of which one never holds where the other does
 Cond.and(Cond.valid, Cond.invalid);
@@ -1641,8 +1641,23 @@ PositionTry.make({});
 // expect: "positionTryFallbacks" takes no value of the kind "dashed": PositionTry.make and Css.list make the values it takes
 Look.make({ positionTryFallbacks: Css.dashed("below") });
 
-// expect: a transition's name is written out: this one was widened to string
+// expect: a name is written out: a text widened to string is read by no check
 ViewTransition.make(text);
+
+// expect: "match-element" is a keyword of CSS, and no name
+ViewTransition.make("match-element");
+
+// expect: "1a" is no name
+ViewTransition.exposed("1a");
+
+// expect: a class draws a part: give it group, imagePair, old or new
+ViewTransition.makeClass("messagesClass", {});
+
+// expect: "viewTransitionClass" takes no value of the kind "ident": ViewTransition.makeClass and Css.list make the values it takes
+Look.make({ viewTransitionClass: Css.ident("card") });
+
+// expect: "positionAnchor" takes no value of the kind "dashed": Css.anchorName makes a value it takes
+Look.make({ positionAnchor: Css.dashed("tip") });
 
 // expect: "opacity" does not take "half"
 ViewTransition.make("messagesHero", { old: { opacity: "half" } });
@@ -1659,6 +1674,21 @@ Look.make({ page: Css.ident("report") });
 // expect: 'blockStart' does not exist in type
 Page.make({ margins: { blockStart: "1mm" } });
 
+// expect: "size" takes no percentage: no engine reads one
+Page.make({ size: ["50%", "50%"] });
+
+// expect: "size" takes no value below 0
+Page.make({ size: "-1mm" });
+
+// expect: a page sets a size, an orientation, a margin or a margin box: this one sets nothing
+Page.make({});
+
+// expect: "marks" is no option of a page
+Page.make({ size: "a4", marks: "crop" });
+
+// expect: 'first' does not exist in type
+Page.make({ first: { first: { size: "a4" } } });
+
 // expect: Type '"a7"' is not assignable to type
 Page.make({ size: "a7" });
 
@@ -1668,8 +1698,44 @@ Page.make({ boxes: { "top-center": { colour: "#000000" } } });
 // expect: a font's name is written out: this one was widened to string
 FontFace.local(text);
 
-// expect: Argument of type '"ttf"' is not assignable to parameter of type
-FontFace.source(Css.url("/a.ttf"), "ttf");
+// expect: Type '"ttf"' is not assignable to type
+FontFace.source(Css.url("/a.ttf"), { format: "ttf" });
+
+// expect: the weight 1001 is outside 1 to 1000: a weight is from 1 to 1000
+FontFace.make({ sources: [FontFace.local("Inter")], weight: 1001 });
+
+// expect: the slant 91 is outside -90 to 90: a slant is from -90deg to 90deg
+FontFace.make({ sources: [FontFace.local("Inter")], style: ["0deg", "91deg"] });
+
+// expect: the percentage "-10%" is below 0: it is 0% or more
+FontFace.make({ sources: [FontFace.local("Inter")], stretch: "-10%" });
+
+// expect: "1e3%" is no percentage as JavaScript prints its number
+FontFace.make({ sources: [FontFace.local("Inter")], sizeAdjust: "1e3%" });
+
+// expect: "U+110000" is past U+10FFFF, the last character
+FontFace.make({ sources: [FontFace.local("Inter")], unicodeRange: ["U+110000"] });
+
+// expect: "U+00FF-0000" falls: a range is its lower end first
+FontFace.make({ sources: [FontFace.local("Inter")], unicodeRange: ["U+00FF-0000"] });
+
+// expect: "U+??????" ends past U+10FFFF, the last character
+FontFace.make({ sources: [FontFace.local("Inter")], unicodeRange: ["U+??????"] });
+
+// expect: "U+4?-5F" is no range
+FontFace.make({ sources: [FontFace.local("Inter")], unicodeRange: ["U+4?-5F"] });
+
+// expect: "display" is one of several values
+FontFace.make({ sources: [FontFace.local("Inter")], display: text === "" ? "swap" : "block" });
+
+// expect: "fontWeight" is no option of a face
+FontFace.make({ sources: [FontFace.local("Inter")], fontWeight: 400 });
+
+// expect: two faces say the same of the family
+FontFace.family(
+  FontFace.make({ sources: [FontFace.local("A")], weight: 400 }),
+  FontFace.make({ sources: [FontFace.local("B")], weight: 400 }),
+);
 
 // expect: Type 'string' is not assignable to type 'Source'
 FontFace.make({ sources: ["/a.woff2"] });
@@ -1682,5 +1748,38 @@ Look.make({
 // expect: Source has 1 element(s) but target requires 2
 CounterStyle.make({ system: "numeric", symbols: ["0"] });
 
-// expect: 'additiveSymbols' does not exist in type
+// expect: "additiveSymbols" is no option of this system
 CounterStyle.make({ system: "cyclic", symbols: ["*"], additiveSymbols: [[1, "I"]] });
+
+// expect: the weight 5 follows 1: the weights fall, the heaviest symbol first
+CounterStyle.make({
+  system: "additive",
+  additiveSymbols: [
+    [1, "I"],
+    [5, "V"],
+  ],
+});
+
+// expect: the weight 5 follows 5: the weights fall, the heaviest symbol first
+CounterStyle.make({
+  system: "additive",
+  additiveSymbols: [
+    [5, "V"],
+    [5, "v"],
+  ],
+});
+
+// expect: a weight: 1.5 is no whole number, a whole number 0 or more
+CounterStyle.make({ system: "additive", additiveSymbols: [[1.5, "I"]] });
+
+// expect: the first number: 1.5 is no whole number
+CounterStyle.make({ system: "fixed", first: 1.5, symbols: ["a"] });
+
+// expect: the range 10 to 1 falls: a range is its lower end first
+CounterStyle.make({ system: "cyclic", symbols: ["a"], range: [[10, 1]] });
+
+// expect: a pad's length: -1 is below 0, a whole number 0 or more
+CounterStyle.make({ system: "cyclic", symbols: ["a"], pad: [-1, "0"] });
+
+// expect: Type 'Value<"url", never>' is not assignable to type 'string'
+CounterStyle.make({ system: "cyclic", symbols: [Css.url("/a.png")] });

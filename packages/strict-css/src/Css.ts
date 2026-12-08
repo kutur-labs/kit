@@ -8,12 +8,17 @@
  * @since 0.1.0
  */
 
+import type { Named } from "./internal/ident.ts";
 import type { Key, Range } from "./internal/table.ts";
 import type { IsUnion, Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./internal/errors.ts";
+import { identOf } from "./internal/ident.ts";
+import { anchorText } from "./internal/names.ts";
+import { pathProblem } from "./internal/path.ts";
+import { alone } from "./internal/properties.ts";
 import { group, kebab, longhand } from "./internal/table.ts";
 import {
   compose,
@@ -68,6 +73,7 @@ export type Kind =
   | "symbols"
   | "ray"
   | "feature"
+  | "axis"
   | "range"
   | "areas"
   | "turned"
@@ -81,6 +87,8 @@ export type Kind =
   | "fallback"
   | "page"
   | "transition"
+  | "transitionClass"
+  | "anchor"
   | "list"
   | "seq";
 
@@ -131,6 +139,14 @@ export interface Frames<out P extends string> {
 }
 
 type Dim<Unit extends string> = `${number}${Unit}`;
+
+/**
+ * A share of the space a grid has left, as text: `"1fr"`. A key that takes tracks takes one.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Fr = Dim<"fr">;
 
 /**
  * The name of a color in CSS: one of the 148, `"rebeccapurple"`. `Css.named` makes the color.
@@ -210,6 +226,7 @@ export interface In {
   readonly symbols: Value<"symbols", string>;
   readonly ray: Value<"ray", string>;
   readonly feature: Value<"feature", string>;
+  readonly axis: Value<"axis", string>;
   readonly range: Value<"range", string>;
   readonly areas: Value<"areas", string>;
   readonly turned: Value<"turned", string>;
@@ -223,6 +240,8 @@ export interface In {
   readonly fallback: Value<"fallback", string>;
   readonly page: Value<"page", string>;
   readonly transition: Value<"transition", string>;
+  readonly transitionClass: Value<"transitionClass", string>;
+  readonly anchor: Value<"anchor", string>;
   readonly list: Value<"list", string>;
   readonly seq: Value<"seq", string>;
 }
@@ -460,55 +479,6 @@ const inRange = (where: string, value: number, range: Range): string => {
   taking(where, ["number"], value, range);
 
   return finite(where, value);
-};
-
-/**
- * A color by its channels, each from 0 to 255, and its alpha from 0 to 1.
- *
- * @since 0.1.0
- * @category constructors
- */
-export const rgb = <A extends In["number"] = 1>(
-  r: number,
-  g: number,
-  b: number,
-  alpha?: A,
-): Value<"color", ReadsOf<A>> => {
-  const channels = [r, g, b]
-    .map((channel) => inRange("Css.rgb", channel, { min: 0, max: 255 }))
-    .join(" ");
-
-  if (alpha === undefined) return value("color", [`rgb(${channels})`]);
-
-  const a = taking("Css.rgb", ["number"], alpha, { min: 0, max: 1 });
-
-  return value("color", [`rgb(${channels}/`, ...a.tree, ")"], [a]);
-};
-
-/**
- * A color by its lightness (0 to 1), chroma (0 or more) and hue in degrees, and its alpha from 0
- * to 1: `oklch(l c h / alpha)`.
- *
- * @since 0.1.0
- * @category constructors
- */
-export const oklch = <A extends In["number"] = 1>(
-  lightness: number,
-  chroma: number,
-  hue: number,
-  alpha?: A,
-): Value<"color", ReadsOf<A>> => {
-  const channels = [
-    inRange("Css.oklch", lightness, { min: 0, max: 1 }),
-    inRange("Css.oklch", chroma, { min: 0 }),
-    finite("Css.oklch", hue),
-  ].join(" ");
-
-  if (alpha === undefined) return value("color", [`oklch(${channels})`]);
-
-  const a = taking("Css.oklch", ["number"], alpha, { min: 0, max: 1 });
-
-  return value("color", [`oklch(${channels}/`, ...a.tree, ")"], [a]);
 };
 
 /**
@@ -776,6 +746,12 @@ export type Physical = (typeof physical)[number];
 // it leaves.
 const transitional = ["overlay"] as const;
 
+// What `willChange` names that is no property: where the element scrolls to, and what it holds.
+const hinted = ["scroll-position", "contents"] as const;
+
+/** What `willChange` names besides a property. */
+export type Hinted = (typeof hinted)[number];
+
 /** A property a transition names and no look sets. */
 export type Transitional = (typeof transitional)[number];
 
@@ -800,7 +776,7 @@ export const props = <
   // Each name held to a key by itself: of a list of keys, one that is none was reported as "not
   // assignable" to a union of every key a look has.
   ...given: {
-    readonly [I in keyof Ks]: Ks[I] extends Key | Physical | Transitional | Custom
+    readonly [I in keyof Ks]: Ks[I] extends Key | Physical | Transitional | Hinted | Custom
       ? Ks[I]
       : Wrong<Unkeyed<Ks[I]>>;
   }
@@ -814,16 +790,17 @@ export const props = <
       if (
         longhand(name) === undefined &&
         group(name) === undefined &&
-        ![...physical, ...transitional].some((own) => own === name)
+        ![...physical, ...transitional, ...hinted].some((own) => own === name)
       ) {
         throw new InvalidValue({
           where: "Css.props",
           value: shown(name),
-          takes: `It takes the keys a look sets, a token, and ${[...physical, ...transitional].join(", ")}.`,
+          takes: `It takes the keys a look sets, a token, and ${[...physical, ...transitional, ...hinted].join(", ")}.`,
         });
       }
 
-      return [kebab(name)];
+      // A key written under a prefixed name is named by that one.
+      return [alone[kebab(name)] ?? kebab(name)];
     }
 
     const tree: Tree = isComposed(name) ? name.tree : [];
@@ -928,6 +905,26 @@ type NotBelowZero<N, Says extends string> = N extends number
       : unknown
   : unknown;
 
+type UnderFive = "0" | "1" | "2" | "3" | "4";
+
+// From 0 to 255.
+type UpToByte<N, Says extends string> = N extends number
+  ? number extends N
+    ? unknown
+    : `${N}` extends `-${string}` | `${string}e+${string}`
+      ? Wrong<Says>
+      : `${N}` extends "255" | `${string}e-${string}`
+        ? unknown
+        : (`${N}` extends `${infer Whole}.${string}` ? Whole : `${N}`) extends
+              | Digit
+              | `${Digit}${Digit}`
+              | `1${Digit}${Digit}`
+              | `2${UnderFive}${Digit}`
+              | `25${UnderFive}`
+          ? unknown
+          : Wrong<Says>
+  : unknown;
+
 // A whole number, 1 or more.
 type Counted<N, Says extends string> = N extends number
   ? number extends N
@@ -946,26 +943,6 @@ type Share<N extends number> = UpToHundred<N, "the share is a number from 0 to 1
 type WrittenOut<N extends string, What extends string> = string extends N
   ? Wrong<`${What} is written out: a text widened to string is read by no check`>
   : unknown;
-
-type Keyword =
-  | "inherit"
-  | "initial"
-  | "unset"
-  | "revert"
-  | "revert-layer"
-  | "default"
-  | "none"
-  | "auto";
-
-// A name as `named` reads it, as far as the types follow: written out, no keyword of CSS, with
-// no space and no digit first.
-type Named<N extends string> = string extends N
-  ? Wrong<"a name is written out: a text widened to string is read by no check">
-  : N extends Keyword
-    ? Wrong<`"${N}" is a keyword of CSS, and no name`>
-    : N extends "" | `${string} ${string}` | `${Digit}${string}`
-      ? Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>
-      : unknown;
 
 const generic = new Set([
   "system-ui",
@@ -1382,6 +1359,8 @@ const sides = [
   ...(["top", "right", "bottom", "left"] as const),
   // A corner: the line ends there, at the angle the box's shape gives.
   ...(["top left", "top right", "bottom left", "bottom right"] as const),
+  // And the corner with its sides the other way about: every engine reads both.
+  ...(["left top", "right top", "left bottom", "right bottom"] as const),
 ];
 
 /**
@@ -1452,7 +1431,7 @@ const stopsOf = (where: string, along: ReadonlyArray<Stop>) =>
  */
 export const linearGradient = <
   const To extends Toward,
-  const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>],
+  const S extends readonly [Stop, ...ReadonlyArray<Stop>],
 >(
   to: To,
   ...along: S
@@ -1479,7 +1458,7 @@ export const linearGradient = <
 export const radialGradient = <
   X extends In["length"],
   Y extends In["length"],
-  const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>],
+  const S extends readonly [Stop, ...ReadonlyArray<Stop>],
 >(
   at: readonly [x: X, y: Y],
   ...along: S
@@ -1540,6 +1519,60 @@ export const env = <const L extends In["length"] = "0px">(
   const fallback = taking("Css.env", ["length"], otherwise ?? "0px");
 
   return value("length", [`env(${name},`, ...wholeOf(fallback), ")"], [fallback]);
+};
+
+const segments = ["width", "height", "top", "right", "bottom", "left"] as const;
+
+// A place among the segments: a whole number, 0 or more.
+type Place<N extends number> = number extends N
+  ? unknown
+  : `${N}` extends `-${string}` | `${string}.${string}` | `${string}e${string}`
+    ? Wrong<"a segment is counted in whole numbers from 0">
+    : unknown;
+
+/**
+ * A size or an edge of one segment of a viewport a fold or a hinge splits, by the segment's
+ * place across and down, each from 0: `env(viewport-segment-width 0 0, 100vw)`. Chromium alone
+ * reads the name; `otherwise` is what the other engines read.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const viewportSegment = <
+  const X extends number,
+  const Y extends number,
+  const L extends In["length"] = "0px",
+>(
+  measure: (typeof segments)[number],
+  across: X & Place<X>,
+  down: Y & Place<Y>,
+  otherwise?: L,
+): Value<"length", ReadsOf<L>> => {
+  if (!segments.includes(measure)) {
+    throw new InvalidValue({
+      where: "Css.viewportSegment",
+      value: shown(measure),
+      takes: `It takes one of ${segments.join(", ")}.`,
+    });
+  }
+
+  for (const place of [across, down]) {
+    if (!Number.isInteger(place) || place < 0 || place >= 1e21) {
+      throw new InvalidValue({
+        where: "Css.viewportSegment",
+        value: shown(place),
+        takes: "A segment is counted in whole numbers from 0.",
+      });
+    }
+  }
+
+  const fallback = taking("Css.viewportSegment", ["length"], otherwise ?? "0px");
+
+  return value(
+    "length",
+    [`env(viewport-segment-${measure} ${across} ${down},`, ...wholeOf(fallback), ")"],
+    [fallback],
+  );
 };
 
 const scrollers = ["nearest", "root", "self"] as const;
@@ -1964,33 +1997,6 @@ const call = (name: string, args: ReadonlyArray<Tree>, sep = ","): Tree => [
 ];
 
 // A name CSS reads as an identifier: letters, digits, `-` and `_`, and no digit first.
-const identText = /^-?[A-Z_a-z][\w-]*$/;
-
-// The words a name must not be: each means something else where a name is read.
-const reserved = [
-  "inherit",
-  "initial",
-  "unset",
-  "revert",
-  "revert-layer",
-  "default",
-  "none",
-  "auto",
-];
-
-const identOf = (where: string, name: string): string => {
-  if (!Predicate.isString(name) || !identText.test(name) || reserved.includes(name)) {
-    throw new InvalidValue({
-      where,
-      value: shown(name),
-      takes:
-        "It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS.",
-    });
-  }
-
-  return name;
-};
-
 // --- Names ----------------------------------------------------------------------------------------
 
 /**
@@ -2015,6 +2021,26 @@ export const ident = <const N extends string>(name: N & Named<N>): Value<"ident"
  */
 export const dashed = <const N extends string>(name: N & Named<N>): Value<"dashed", never> =>
   value("dashed", [`--${identOf("Css.dashed", name)}`]);
+
+/**
+ * An anchor, for `anchorName` on the element others are placed by, for `positionAnchor` on an
+ * element placed by it, for `anchorScope`, and for `Css.anchor` and `Css.anchorSize`.
+ *
+ * ```ts
+ * const tip = Css.anchorName("tip")
+ *
+ * export const button = Look.make({ anchorName: tip })
+ * export const bubble = Look.make({ position: "absolute", positionAnchor: tip, positionArea: "top" })
+ * ```
+ *
+ * The name in the stylesheet is a hash of the one given, `--a` and six characters: no other
+ * stylesheet names it, and two anchors of one name are one anchor.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const anchorName = <const N extends string>(name: N & Named<N>): Value<"anchor", never> =>
+  value("anchor", [anchorText(identOf("Css.anchorName", name))]);
 
 /**
  * A resource by its address: an image, a font, a cursor, an SVG filter or mask. The address is
@@ -2064,6 +2090,7 @@ const channelRanges = {
   percent: { min: 0, max: 100 },
   unit: { min: 0, max: 1 },
   positive: { min: 0 },
+  byte: { min: 0, max: 255 },
   any: {},
 } as const satisfies Readonly<Record<string, Range>>;
 
@@ -2076,7 +2103,9 @@ type Held<T extends Channel, N> = T extends "percent"
     ? UpToOne<N, "this channel is a number from 0 to 1">
     : T extends "positive"
       ? NotBelowZero<N, "this channel is 0 or more">
-      : unknown;
+      : T extends "byte"
+        ? UpToByte<N, "this channel is a number from 0 to 255">
+        : unknown;
 
 const colored =
   <const Where extends string, const Cs extends readonly [Channel, Channel, Channel]>(
@@ -2120,6 +2149,23 @@ const colored =
 
     return value("color", [`${name}(`, ...joined(channels, " "), "/", ...a.tree, ")"], [a]);
   };
+
+/**
+ * A color by its channels, each from 0 to 255, and its alpha from 0 to 1.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const rgb = colored("Css.rgb", "rgb", ["byte", "byte", "byte"]);
+
+/**
+ * A color by its lightness (0 to 1), chroma (0 or more) and hue, and its alpha from 0 to 1:
+ * `oklch(l c h / alpha)`.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const oklch = colored("Css.oklch", "oklch", ["unit", "positive", "hue"]);
 
 /**
  * A color by its hue (degrees, or an angle), saturation and lightness (each 0 to 100, percent):
@@ -2392,13 +2438,13 @@ const anchorSides = [
 
 /** What `Css.anchor` and `Css.anchorSize` read besides: the anchor, and a length where there is none. */
 export interface AnchorOptions<L extends In["length"] = In["length"]> {
-  /** The anchor's name, made by `Css.dashed`. Left out, it is the element's `positionAnchor`. */
-  readonly of?: In["dashed"];
+  /** The anchor, made by `Css.anchorName`. Left out, it is the element's `positionAnchor`. */
+  readonly of?: In["anchor"];
   readonly otherwise?: L;
 }
 
 const anchored = (where: string, options: AnchorOptions | undefined) => {
-  const of = options?.of === undefined ? undefined : taking(where, ["dashed"], options.of);
+  const of = options?.of === undefined ? undefined : taking(where, ["anchor"], options.of);
 
   const otherwise =
     options?.otherwise === undefined ? undefined : taking(where, ["length"], options.otherwise);
@@ -2410,7 +2456,7 @@ const anchored = (where: string, options: AnchorOptions | undefined) => {
  * Where a side of an anchor is, for an inset of a positioned element: `anchor(--tip bottom, 0px)`.
  *
  * ```ts
- * Look.make({ insetBlockStart: Css.anchor("bottom", { of: Css.dashed("tip") }) })
+ * Look.make({ insetBlockStart: Css.anchor("bottom", { of: Css.anchorName("tip") }) })
  * ```
  *
  * @since 0.1.0
@@ -2550,7 +2596,7 @@ const isOffset = (
 
 const gradient =
   <const Where extends string>(where: Where, name: string) =>
-  <const To extends Toward, const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>]>(
+  <const To extends Toward, const S extends readonly [Stop, ...ReadonlyArray<Stop>]>(
     to: To,
     ...along: S
   ): Value<"image", TowardReads<To> | StopReads<S[number]>> => {
@@ -2601,7 +2647,7 @@ const radial =
   <const Where extends string>(where: Where, name: string) =>
   <
     P extends In["position"] | In["pair"] = never,
-    const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>] = readonly [Stop, Stop],
+    const S extends readonly [Stop, ...ReadonlyArray<Stop>] = readonly [Stop],
   >(
     options: RadialOptions<P>,
     ...along: S
@@ -3340,11 +3386,21 @@ export const path = <const D extends string>(
       ? unknown
       : Wrong<"the data of a path starts with a move: M or m">),
 ): Value<"path", never> => {
-  if (!Predicate.isString(data) || !/^\s*[Mm]/.test(data)) {
+  if (!Predicate.isString(data)) {
     throw new InvalidValue({
       where: "Css.path",
       value: shown(data),
       takes: "It takes the data of an SVG path, which starts with a move: M or m.",
+    });
+  }
+
+  const problem = pathProblem(data);
+
+  if (problem !== undefined) {
+    throw new InvalidValue({
+      where: "Css.path",
+      value: shown(data),
+      takes: `It takes the data of an SVG path. ${problem}`,
     });
   }
 
@@ -3633,36 +3689,71 @@ export const oblique = <const A extends Dim<"deg">>(
   return value("slant", ["oblique ", ...by.tree]);
 };
 
-/**
- * A feature or an axis of a font by its four-letter tag, for `fontFeatureSettings` and
- * `fontVariationSettings`: `Css.feature("liga", 0)` is `"liga" 0`, `Css.feature("wght", 625)`.
- *
- * @since 0.1.0
- * @category constructors
- */
-export const feature = <const T extends string>(
-  tag: T &
-    WrittenOut<T, "a tag"> &
-    (T extends `${infer _A}${infer _B}${infer _C}${infer D}`
-      ? D extends `${infer _D}${infer Rest}`
-        ? Rest extends ""
-          ? unknown
-          : Wrong<"a tag is four characters of ASCII">
-        : Wrong<"a tag is four characters of ASCII">
-      : Wrong<"a tag is four characters of ASCII">),
-  setting?: number,
-): Value<"feature", never> => {
+type FourLetters<T extends string> = T extends `${infer _A}${infer _B}${infer _C}${infer D}`
+  ? D extends `${infer _D}${infer Rest}`
+    ? Rest extends ""
+      ? unknown
+      : Wrong<"a tag is four characters of ASCII">
+    : Wrong<"a tag is four characters of ASCII">
+  : Wrong<"a tag is four characters of ASCII">;
+
+// A feature's setting: a whole number, 0 or more.
+type Setting<N extends number> = number extends N
+  ? unknown
+  : `${N}` extends `-${string}` | `${string}.${string}` | `${string}e${string}`
+    ? Wrong<"a feature is set to a whole number, 0 or more">
+    : unknown;
+
+const tagged = (where: string, tag: string): void => {
   if (!Predicate.isString(tag) || !/^[ -~]{4}$/.test(tag)) {
     throw new InvalidValue({
-      where: "Css.feature",
+      where,
       value: shown(tag),
       takes: "A tag is four characters of ASCII.",
     });
   }
+};
 
-  return value("feature", [
-    `${quoted(tag)}${setting === undefined ? "" : ` ${finite("Css.feature", setting)}`}`,
-  ]);
+/**
+ * A feature of a font by its four-letter tag, for `fontFeatureSettings`: `Css.feature("liga", 0)`
+ * is `"liga" 0`. The setting is a whole number: 0 is off, 1 is on, and a larger one picks among
+ * alternates.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const feature = <const T extends string, const S extends number = 1>(
+  tag: T & WrittenOut<T, "a tag"> & FourLetters<T>,
+  setting?: S & Setting<S>,
+): Value<"feature", never> => {
+  tagged("Css.feature", tag);
+
+  // No engine reads a setting that is no whole number, or one below 0.
+  if (setting !== undefined && !(Number.isInteger(setting) && setting >= 0 && setting < 1e21)) {
+    throw new InvalidValue({
+      where: "Css.feature",
+      value: shown(setting),
+      takes: "A feature is set to a whole number, 0 or more: 0 is off and 1 is on.",
+    });
+  }
+
+  return value("feature", [`${quoted(tag)}${setting === undefined ? "" : ` ${setting}`}`]);
+};
+
+/**
+ * An axis of a variable font by its four-letter tag, with the place on it, for
+ * `fontVariationSettings`: `Css.axis("wght", 625)` is `"wght" 625`.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const axis = <const T extends string>(
+  tag: T & WrittenOut<T, "a tag"> & FourLetters<T>,
+  place: number,
+): Value<"axis", never> => {
+  tagged("Css.axis", tag);
+
+  return value("axis", [`${quoted(tag)} ${finite("Css.axis", place)}`]);
 };
 
 const cursors = [

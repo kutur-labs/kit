@@ -15,6 +15,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 
+import { holdTo } from "./baseline.ts";
 import {
   assemble,
   compile,
@@ -125,15 +126,30 @@ const paths = Argument.String("paths").pipe(
   Argument.variadic({ min: 1 }),
 );
 
+// The baseline of the run: see the plugin's option of the same name.
+const engines = Flag.ChoiceWithValue("engines", [
+  ["1", 1],
+  ["2", 2],
+  ["3", 3],
+]).pipe(
+  Flag.withDescription(
+    "Refuse a key or a keyword fewer than this many of Chromium, Firefox and WebKit read",
+  ),
+  Flag.withDefault(0),
+);
+
 const build = Command.make(
   "build",
   {
     directory: Argument.String("directory").pipe(
       Argument.withDescription("A library's build output, such as dist"),
     ),
+    engines,
   },
-  ({ directory }) =>
+  ({ directory, engines: least }) =>
     Effect.gen(function* () {
+      holdTo(least);
+
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = path.resolve(directory);
@@ -193,9 +209,12 @@ const extract = Command.make(
   {
     paths,
     out: Flag.String("out").pipe(Flag.withDescription("The stylesheet's file")),
+    engines,
   },
   (given) =>
     Effect.gen(function* () {
+      holdTo(given.engines);
+
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const compiled = yield* compiledFrom(given.paths, styleModule);
@@ -211,8 +230,10 @@ const extract = Command.make(
     }),
 ).pipe(Command.withDescription("Write the stylesheet of some style modules, with hashed names"));
 
-const check = Command.make("check", { paths }, (given) =>
+const check = Command.make("check", { paths, engines }, (given) =>
   Effect.gen(function* () {
+    holdTo(given.engines);
+
     const ids = yield* found(given.paths, styleModule);
     const refused = new Set<string>();
     const store = empty();

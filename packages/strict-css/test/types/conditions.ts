@@ -222,3 +222,84 @@ export const visited = Look.make({
 export const underlined = Look.make({
   borderBlockEndColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
 });
+
+// === Conjunctions that never hold, from the table the run reads ===============================
+
+// @ts-expect-error -- X1 the first child is an odd one
+Cond.and(Cond.first, Cond.even);
+
+// @ts-expect-error -- X2 an only child is the first
+Cond.and(Cond.onlyChild, Cond.even);
+
+// @ts-expect-error -- X3 a page is printed or on a screen
+Cond.and(Cond.print, Cond.screen);
+
+// @ts-expect-error -- X4 a control out of its range is invalid
+Cond.and(Cond.outOfRange, Cond.valid);
+
+// @ts-expect-error -- X5 a control out of its range is invalid, and one the user left valid is valid
+Cond.and(Cond.userValid, Cond.outOfRange);
+
+// @ts-expect-error -- X6 every place of 2n+1 is odd
+Cond.and(Cond.nth(2, 1), Cond.even);
+
+// @ts-expect-error -- X7 the first is not the second
+Cond.and(Cond.first, Cond.nth(0, 2));
+
+// @ts-expect-error -- X8 at least 600px tall and under 400px
+Cond.and(Cond.minHeight("600px"), Cond.not(Cond.minHeight("400px")));
+
+// @ts-expect-error -- X9 two places counted from the last
+Cond.and(Cond.last, Cond.nthLast(0, 2));
+
+// Places that meet, and sizes of two things, are taken.
+Cond.and(Cond.nth(2, 1), Cond.odd);
+
+Cond.and(Cond.first, Cond.last);
+
+Cond.and(Cond.nth(3, 0), Cond.even);
+
+Cond.and(Cond.minHeight("600px"), Cond.not(Cond.minWidth("400px")));
+
+Cond.and(Cond.minHeight("400px"), Cond.not(Cond.minHeight("600px")));
+
+// Branches of conditions that exclude each other are no two answers for one element.
+Look.make({ opacity: { rest: 1, [Cond.first]: 0, [Cond.even]: 0.5 } });
+
+Look.make({ opacity: { rest: 1, [Cond.print]: 0, [Cond.screen]: 0.5 } });
+
+Look.make({ opacity: { rest: 1, [Cond.outOfRange]: 0, [Cond.valid]: 0.5 } });
+
+Look.make({ opacity: { rest: 1, [Cond.nth(0, 2)]: 0, [Cond.nth(0, 3)]: 0.5 } });
+
+// @ts-expect-error -- X10 the last child may be an even one: neither says more
+Look.make({ opacity: { rest: 1, [Cond.last]: 0, [Cond.even]: 0.5 } });
+
+holds<Cond.Excludes<":first-child", ":nth-child(even)">>();
+
+holds<Equal<Cond.Excludes<":first-child", ":nth-child(odd)">, false>>();
+
+holds<Equal<Cond.Excludes<":nth-child(3n+0)", ":nth-child(even)">, false>>();
+
+// --- Language and direction -----------------------------------------------------------------------
+
+Look.make({ color: { rest: "#000000", [Cond.lang("zh-Hant-TW")]: "#222222" } });
+
+Look.make({ quotes: { rest: "auto", [Cond.lang("en")]: "none" } });
+
+Look.make({ marginInlineStart: { rest: "1px", [Cond.ltr]: "2px", [Cond.rtl]: "3px" } });
+
+// @ts-expect-error -- G1 a language is two letters or more
+Cond.lang("e");
+
+// @ts-expect-error -- G2 a language tag is ASCII letters and digits
+Cond.lang("fr-çà");
+
+// @ts-expect-error -- G3 a language is letters
+Cond.lang("12");
+
+// @ts-expect-error -- G4 written out
+Cond.lang(String("en"));
+
+// @ts-expect-error -- G5 an element's text runs one way
+Look.make({ color: { rest: "#000000", [Cond.and(Cond.ltr, Cond.rtl)]: "#111111" } });
