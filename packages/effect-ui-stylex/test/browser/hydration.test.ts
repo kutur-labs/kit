@@ -41,6 +41,7 @@ import { container, eventually } from "./page.ts";
 // Puts the server's HTML in the page, and returns what became of its elements once `adopted`
 // has run: the ones that left the page, and the ones in the page that the server did not send.
 const sentTo = (root: Element, html: string) => {
+  // oxlint-disable-next-line kit/no-unsafe-html -- mounts server-rendered HTML to test hydration
   root.innerHTML = html;
 
   const sent = [...root.querySelectorAll("*")];

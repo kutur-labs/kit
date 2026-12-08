@@ -11,7 +11,12 @@ import { stateKey } from "./effect-ui-stylex/state-key.ts";
 import { subpath } from "./effect-ui-stylex/subpath.ts";
 import { commentProse } from "./rules/comment-prose.ts";
 import { noManualEffectRuntimeInTests } from "./rules/no-manual-effect-runtime-in-tests.ts";
+import { noPlaceholderCode } from "./rules/no-placeholder-code.ts";
+import { noSilentCatch } from "./rules/no-silent-catch.ts";
+import { noSkippedOrFocusedTests } from "./rules/no-skipped-or-focused-tests.ts";
 import { noSuppressionDirectives } from "./rules/no-suppression-directives.ts";
+import { noUnboundedConcurrency } from "./rules/no-unbounded-concurrency.ts";
+import { noUnsafeHtml } from "./rules/no-unsafe-html.ts";
 import { noYieldInIf } from "./rules/no-yield-in-if.ts";
 import { selfContainedFunction } from "./rules/self-contained-function.ts";
 
@@ -29,7 +34,12 @@ export default definePlugin({
     "effect-ui-stylex-layers": layers,
     "effect-ui-stylex-subpath": subpath,
     "no-manual-effect-runtime-in-tests": noManualEffectRuntimeInTests,
+    "no-placeholder-code": noPlaceholderCode,
+    "no-silent-catch": noSilentCatch,
+    "no-skipped-or-focused-tests": noSkippedOrFocusedTests,
     "no-suppression-directives": noSuppressionDirectives,
+    "no-unbounded-concurrency": noUnboundedConcurrency,
+    "no-unsafe-html": noUnsafeHtml,
     "no-yield-in-if": noYieldInIf,
     "self-contained-function": selfContainedFunction,
   },

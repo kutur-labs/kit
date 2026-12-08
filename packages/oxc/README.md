@@ -37,13 +37,13 @@ Install the required tools in `devDependencies` and include linted files in your
 
 Oxlint 1.92 and later finds an installed tsrs. `effect-tsgo --tsrs-lint` runs Oxlint with the Effect rules on tsrs without patching `node_modules`; plain `oxlint` cannot load them. Check [supported tool versions](https://github.com/Effect-TS/tsgo#supported-package-versions) when upgrading.
 
-`/effect` also warns where code uses a runtime global that has an Effect service, such as `console`, `Date` or `process.env`. Its rules warn, so set `maxWarnings: 0` to fail on them. Turn a rule off with `overrides` only for files where the global is the point, such as a script that prints its result.
+`/effect` also warns where code uses a runtime global that has an Effect service, such as `console`, `Date` or `process.env`, or extends native `Error` in place of a tagged Effect error. Its rules warn, so set `maxWarnings: 0` to fail on them. Turn a rule off with `overrides` only for files where the global is the point, such as a script that prints its result.
 
-In test files (`*.test.*`, `*.spec.*`, `test/**` and `tests/**`), `/effect` also reports manual Effect runners: `Effect.runPromise`, `Effect.runSync` and the other `run*` functions, their `*With` forms and the runners of a `ManagedRuntime` made in the same file. Run effects in tests with `it.effect` from `@effect/vitest`, which provides `TestClock`, and provide services with Layers. The rule also reports runners at module scope: compute a value that a test file needs before its tests run, such as an environment flag, in `vitest.config.ts` and read it with Vitest's `provide` and `inject`.
+In test files (`*.test.*`, `*.spec.*`, `test/**` and `tests/**`), `/base` reports focused (`.only`) and skipped or todo (`.skip`, `.todo`) tests across Vitest, `@effect/vitest`, Jest and `node:test`. `/effect` also reports manual Effect runners: `Effect.runPromise`, `Effect.runSync` and the other `run*` functions, their `*With` forms and the runners of a `ManagedRuntime` made in the same file. Run effects in tests with `it.effect` from `@effect/vitest`, which provides `TestClock`, and provide services with Layers. The rule also reports runners at module scope: compute a value that a test file needs before its tests run, such as an environment flag, in `vitest.config.ts` and read it with Vitest's `provide` and `inject`.
 
 `/anti-slop` is optional and includes the generic and Effect rules from [anti-slop](https://github.com/dmmulroy/anti-slop), and `kit/comment-prose` (see [Prose](#prose)).
 
-`/app` is optional and is for application code. It reports every type assertion (`value as T` and `<T>value`) and every `@ts-expect-error`, `@ts-ignore` and `@ts-nocheck` comment; `as const` and `satisfies` pass. Decode a value of unknown shape with a schema, or narrow it with a type guard. Extend it after `/base` or `/effect`, for the files of the app:
+`/app` is optional and is for application code. It reports every type assertion (`value as T` and `<T>value`), every `@ts-expect-error`, `@ts-ignore` and `@ts-nocheck` comment, direct `process.env` reads, synchronous Node APIs (`*Sync`), `Promise.all`/`Promise.allSettled` over `.map`/`.flatMap` and `{ concurrency: "unbounded" }`; `as const`, `satisfies` and fixed `Promise.all([a, b])` tuples pass. Decode a value of unknown shape with a schema, or narrow it with a type guard. Extend it after `/base` or `/effect`, for the files of the app:
 
 ```ts
 import app from "@kutur-kit/oxc/app";
@@ -58,7 +58,7 @@ export default defineConfig({
 
 A library whose generic API needs an assertion keeps `/base`, with `/anti-slop` to ask each one for a comment that says why it is safe.
 
-`/base` reports a `switch` over a union that misses a member, and a `default` on one that names them all: the `default` would hide a member added later.
+`/base` reports a `switch` over a union that misses a member, and a `default` on one that names them all: the `default` would hide a member added later. It also reports import cycles, `new Function`, `javascript:` URLs, non-`Error` throws and rejections, empty `catch` blocks and empty `.catch(() => {})`/`.then(..., () => {})` rejection handlers, raw HTML sinks (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `createContextualFragment` and `dangerouslySetInnerHTML`) and placeholder errors such as `throw new Error("not implemented")` or `Effect.dieMessage("TODO")`.
 
 ### @kutur-kit/effect-ui-stylex
 

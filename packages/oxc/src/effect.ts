@@ -22,6 +22,8 @@ const effect: OxlintConfig = {
     "effecttsgo/global-timers-in-effect": "warn",
     "effecttsgo/process-env": "warn",
     "effecttsgo/process-env-in-effect": "warn",
+    // Prefer Effect tagged errors (`Data.TaggedError` or `Schema.TaggedErrorClass`) over native `Error`.
+    "effecttsgo/extends-native-error": "warn",
     // Effect's documented form for a service is a class that extends `Context.Service`.
     "effecttsgo/service-not-as-class": "warn",
   },

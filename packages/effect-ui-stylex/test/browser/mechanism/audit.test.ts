@@ -24,6 +24,7 @@ const passing = `<style>
 
 const render = (html: string) => {
   const fixture = document.body.appendChild(document.createElement("div"));
+  // oxlint-disable-next-line kit/no-unsafe-html -- mounts the static HTML test fixture
   fixture.innerHTML = passing + html;
   onTestFinished(() => fixture.remove());
 
