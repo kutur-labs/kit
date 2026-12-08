@@ -12,13 +12,13 @@
 // scripts/property-keys.json holds every one, and test/table.test.ts pins them.
 
 import type { Kind } from "../Css.ts";
-import type { Kinds, Props, Ranges } from "./properties.ts";
+import type { Hints, Kinds, Props, Ranges } from "./properties.ts";
 
-import { longhands, renamed } from "./properties.ts";
+import { engines, longhands, renamed, unread } from "./properties.ts";
 
-export { longhands };
+export { engines, longhands };
 
-export type { Kinds, Props, Ranges, Wide } from "./properties.ts";
+export type { Hints, Kinds, Props, Ranges, Wide } from "./properties.ts";
 
 /** One place of a sequence: the kinds and the keywords written there. */
 export interface Slot {
@@ -48,6 +48,8 @@ export interface Spec {
   readonly range?: Range | undefined;
   readonly many?: Many | undefined;
   readonly seqs?: ReadonlyArray<Sequence> | undefined;
+  /** The keywords a specification gives the property that no engine reads. */
+  readonly unread?: ReadonlyArray<string> | undefined;
 }
 
 /** The numbers a property reads. One outside them is a declaration the browser drops. */
@@ -62,6 +64,10 @@ export interface Range {
   readonly repeats?: false;
   /** `false` for a length that is no percentage: a browser drops `border-width: 50%`. */
   readonly percent?: false;
+  /** The axis of a key that reads a side of an anchor (`Css.anchor`): an inset's own. */
+  readonly anchor?: "block" | "inline";
+  /** `true` for a key that reads a size of an anchor (`Css.anchorSize`). */
+  readonly anchorSize?: true;
 }
 
 /** The keywords every property takes. */
@@ -237,6 +243,16 @@ export const moved: Omit<typeof renamed, keyof typeof reworded> & typeof reworde
 
 export type Moved = typeof moved;
 
+/** A longhand of a specification that no engine reads. */
+export type Unread = (typeof unread)[number];
+
+/** What is said of a key no engine reads, and of a keyword none reads. */
+export const unreadBy = `no browser reads it: ${engines} were asked`;
+
+/** `unreadBy` as a type has it: the engines' versions are in the sentence of the run alone. */
+export type UnreadBy =
+  "no browser engine reads it: scripts/engines.json has what Chromium, Firefox and WebKit were asked";
+
 type Like = { readonly [G in GroupName]: (typeof groups)[G]["like"] };
 
 /** What a key takes: a group takes what each of its longhands does. */
@@ -279,6 +295,8 @@ export const visitable = [
   "textDecorationColor",
   "fill",
   "stroke",
+  "columnRuleColor",
+  "textEmphasisColor",
   "borderColor",
   "borderBlockStartColor",
   "borderBlockEndColor",
@@ -291,7 +309,7 @@ export type Visitable = (typeof visitable)[number];
 
 /** What is said of a branch of `:visited` under any other key. */
 export const unvisitable =
-  "A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property.";
+  "A browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property.";
 
 /**
  * Whether a branch holds on a visited link: of the element itself, or of a marked one the branch
@@ -319,6 +337,83 @@ export const pseudos = {
   "::checkmark": "K",
   "::picker-icon": "I",
 } as const;
+
+// The properties of text a first line takes, by CSS Pseudo-Elements 4: a name, or the start of
+// several with `*` after it.
+const firstLine = [
+  ...(["font*", "color", "opacity", "background*", "lineHeight", "letterSpacing"] as const),
+  ...(["wordSpacing", "textDecoration*", "textUnderline*", "textEmphasis*"] as const),
+  ...(["textShadow", "textTransform", "verticalAlign", "WebkitText*", "fill", "stroke*"] as const),
+];
+
+// What a highlight takes: its colors, the lines under its text and the text's shadow.
+const highlight = [
+  ...(["color", "backgroundColor", "textDecoration*", "textUnderline*", "textEmphasis*"] as const),
+  ...(["textShadow", "WebkitText*", "fill", "stroke*"] as const),
+];
+
+/**
+ * The keys a pseudo-element takes, where CSS applies some properties to it and no other: a
+ * browser drops the rest, so a look that set one would draw nothing with it. A name ending in
+ * `*` is every key that starts so. A pseudo-element left out is a box, and takes every key.
+ * From CSS Pseudo-Elements 4 (`::first-line` 2.1, `::first-letter` 2.2, the highlights 3.2,
+ * `::placeholder` 4.3), CSS Lists 3 (`::marker` 3.1) and WebVTT (`::cue`).
+ */
+export const applies = {
+  "::first-line": firstLine,
+  "::placeholder": firstLine,
+  "::first-letter": [
+    ...firstLine,
+    ...(["margin*", "padding*", "border*", "boxShadow", "float", "initialLetter"] as const),
+  ],
+  "::selection": highlight,
+  "::target-text": highlight,
+  "::spelling-error": highlight,
+  "::grammar-error": highlight,
+  "::marker": [
+    ...(["font*", "color", "content", "direction", "unicodeBidi", "textCombineUpright"] as const),
+    ...([
+      "whiteSpaceCollapse",
+      "textWrapMode",
+      "textWrapStyle",
+      "animation*",
+      "transition*",
+    ] as const),
+  ],
+  "::cue": [
+    ...([
+      "color",
+      "opacity",
+      "visibility",
+      "textDecoration*",
+      "textShadow",
+      "background*",
+    ] as const),
+    ...(["outline*", "font*", "lineHeight", "whiteSpaceCollapse", "textWrapMode"] as const),
+    ...(["textCombineUpright", "rubyPosition"] as const),
+  ],
+} as const satisfies Readonly<Partial<Record<PseudoName, ReadonlyArray<string>>>>;
+
+type Started<P> = P extends `${infer Head}*` ? `${Head}${string}` : P;
+
+/** The keys a pseudo-element takes: every key, for one that is a box. */
+export type AppliesTo<E> = E extends keyof typeof applies
+  ? Extract<Key, Started<(typeof applies)[E][number]>>
+  : Key;
+
+/** What is said of a key CSS does not apply to a pseudo-element, or `undefined` for one it does. */
+export const inapplicable = (pseudo: string, name: string): string | undefined => {
+  const taken: ReadonlyArray<string> | undefined = Object.hasOwn(applies, pseudo)
+    ? // SAFETY: `pseudo` is a key of `applies`, as the line above asked.
+      applies[pseudo as keyof typeof applies]
+    : undefined;
+
+  if (taken === undefined) return undefined;
+
+  return taken.some((own) => (own.endsWith("*") ? name.startsWith(own.slice(0, -1)) : own === name))
+    ? undefined
+    : `CSS applies some properties to ${pseudo} and no other: ${taken.join(", ")}.`;
+};
 
 /** The pseudo-elements a look draws, as a sentence lists them. */
 export const pseudoList = Object.keys(pseudos).join(", ");
@@ -349,9 +444,81 @@ export const longhand = (name: string): Spec | undefined =>
 export const group = (name: string): Group | undefined =>
   isGroup(name) ? groups[name] : undefined;
 
-/** The sentence for a name left out on purpose. */
-export const movedTo = (name: string): string | undefined =>
-  isMoved(name) ? moved[name] : undefined;
+const unreadNames: ReadonlyArray<string> = unread;
+
+/** The sentence for a name left out on purpose, or for one no engine reads. */
+export const movedTo = (name: string): string | undefined => {
+  if (isMoved(name)) return moved[name];
+
+  return unreadNames.includes(name) ? unreadBy : undefined;
+};
+
+// The longhand a key's values are read as: a group's is the one it is like.
+type Named<K> = [K] extends [GroupName] ? Like[K & GroupName] : K;
+
+/**
+ * The end of a type error on a key: the constructors of the composed values it takes, or `""`
+ * for a key whose values are all written as text.
+ */
+export type HintOf<K> = [Named<K>] extends [keyof Hints] ? Hints[Named<K> & keyof Hints] : "";
+
+/**
+ * The keys whose lists a browser reads side by side, under the key that says how many there
+ * are: the second duration is the second animation's. A look holds the lists of one set to one
+ * count; one value beside lists is the value of each.
+ */
+export const parallel = {
+  animationName: [
+    "animationDuration",
+    "animationDelay",
+    "animationTimingFunction",
+    "animationIterationCount",
+    "animationDirection",
+    "animationFillMode",
+    "animationPlayState",
+    "animationComposition",
+    "animationTimeline",
+  ],
+  transitionProperty: [
+    "transitionDuration",
+    "transitionDelay",
+    "transitionTimingFunction",
+    "transitionBehavior",
+  ],
+  backgroundImage: [
+    "backgroundSize",
+    "backgroundPosition",
+    "backgroundRepeat",
+    "backgroundOrigin",
+    "backgroundClip",
+    "backgroundAttachment",
+    "backgroundBlendMode",
+  ],
+  maskImage: [
+    "maskSize",
+    "maskPosition",
+    "maskRepeat",
+    "maskOrigin",
+    "maskClip",
+    "maskMode",
+    "maskComposite",
+  ],
+} as const satisfies { readonly [Lead in PropName]?: ReadonlyArray<PropName> };
+
+/** The keys of each set of lists read side by side, by the key that leads it. */
+export type Parallel = {
+  readonly [Lead in keyof typeof parallel]: (typeof parallel)[Lead][number];
+};
+
+const leads: ReadonlyMap<string, string> = new Map(
+  Object.entries(parallel).flatMap(([lead, rest]) => [
+    [lead, lead],
+    ...rest.map((name): [string, string] => [name, lead]),
+  ]),
+);
+
+/** The key that leads the set of lists a key is one of, or `undefined` for a key of none. */
+export const leadOf = (name: string): string | undefined => leads.get(name);
 
 /** The group that holds a longhand, if one does. */
 export const groupOf = (name: string): Group | undefined =>

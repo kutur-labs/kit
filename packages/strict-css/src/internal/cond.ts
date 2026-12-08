@@ -335,11 +335,35 @@ const implied = new Map([
   [":focus-visible", [":focus", ":focus-within"]],
   [":focus", [":focus-within"]],
   [":has(:focus-visible)", [":focus-within"]],
+  [":user-invalid", [":invalid"]],
+  [":user-valid", [":valid"]],
+  [":only-child", [":first-child", ":last-child"]],
+  [":only-of-type", [":first-of-type", ":last-of-type"]],
+  [":visited", [":any-link"]],
 ]);
 
 const above = (literal: string): ReadonlyArray<string> => implied.get(literal) ?? [];
 
-const halves = [":nth-child(odd)", ":nth-child(even)"];
+// The states of which an element has one at most: the two halves of a list, a control that is
+// valid or invalid, enabled or disabled, in its range or out of it, and the two of a query.
+const opposed: ReadonlyArray<readonly [string, string]> = [
+  [":nth-child(odd)", ":nth-child(even)"],
+  [":valid", ":invalid"],
+  [":user-valid", ":user-invalid"],
+  [":enabled", ":disabled"],
+  [":in-range", ":out-of-range"],
+  ["@pointer-coarse", "@pointer-fine"],
+  ["@contrast-more", "@contrast-less"],
+];
+
+// One literal, or what it implies, is the opposite of the other or of what that implies.
+const opposes = (a: string, b: string): boolean =>
+  opposed.some(([one, other]) =>
+    [
+      [one, other],
+      [other, one],
+    ].some(([x = "", y = ""]) => [a, ...above(a)].includes(x) && [b, ...above(b)].includes(y)),
+  );
 
 // One literal holds wherever the other does: the same literal, one it implies, a larger least
 // width, or under a narrower one.
@@ -394,7 +418,7 @@ export const excludes = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): bo
       return (
         implies(own, negate(other)) ||
         implies(other, negate(own)) ||
-        (own !== other && halves.includes(own) && halves.includes(other)) ||
+        opposes(own, other) ||
         (first !== undefined &&
           second !== undefined &&
           first[0] === second[0] &&
@@ -416,7 +440,7 @@ export const inconsistent = (lits: ReadonlyArray<string>): string | undefined =>
   if (negated !== undefined) return `it has ${JSON.stringify(negated)} and its negation`;
 
   return lits.some((literal, index) => excludes([literal], lits.slice(index + 1)))
-    ? "it has two values of one state, or is at least one width and under a narrower one"
+    ? "it has two states of which an element has one at most, or is at least one width and under a narrower one"
     : undefined;
 };
 

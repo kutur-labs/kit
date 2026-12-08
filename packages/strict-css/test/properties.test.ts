@@ -10,12 +10,19 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { byHand, excluded, untyped } from "../scripts/by-hand.ts";
-import { camel, generate } from "../scripts/properties.ts";
+import { byHand, excluded, grouped, untyped, untypedSamples } from "../scripts/by-hand.ts";
+import { untypedId } from "../scripts/engine-values.ts";
+import { answersOf, pinned } from "../scripts/engines-data.ts";
+import { askedOf, hashOf } from "../scripts/engines.ts";
+import { camel, generate, generateFrom } from "../scripts/properties.ts";
+import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
-import { group, kebab, longhand, movedTo } from "../src/internal/table.ts";
+import { group, groups, kebab, longhand, movedTo } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
+import * as Page from "../src/Page.ts";
+import * as PositionTry from "../src/PositionTry.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as ViewTransition from "../src/ViewTransition.ts";
 import { fresh } from "./fresh.ts";
 import { said } from "./thrown.ts";
 import { untyped as loosely } from "./untyped.ts";
@@ -34,6 +41,19 @@ interface Property {
 const data = JSON.parse(
   readFileSync(createRequire(import.meta.url).resolve("@webref/css/css.json"), "utf8"),
 ) as { readonly properties: ReadonlyArray<Property> };
+
+/** The keys whose property the data calls a shorthand of another key's: `[shorthand, longhand]`. */
+const specPairs = (rows: typeof made.rows): ReadonlyArray<readonly [string, string]> => {
+  const keyed = new Set(rows.map((row) => row.css));
+
+  return data.properties.flatMap((property) =>
+    keyed.has(property.name)
+      ? (property.longhands ?? [])
+          .filter((name) => name !== property.name && keyed.has(name))
+          .map((name) => [property.name, name] as const)
+      : [],
+  );
+};
 
 describe("the generated table", () => {
   it("is what scripts/properties.ts writes from the data", () => {
@@ -92,17 +112,19 @@ describe("every longhand of the data", () => {
       physical: count("physical"),
       parts: count("part"),
       excluded: count("excluded"),
+      unread: count("unread"),
       byHand: Object.keys(byHand).length,
       untyped: Object.keys(untyped).length,
     }).toEqual({
-      longhands: 521,
-      aliases: 64,
-      shorthands: 160,
+      longhands: 403,
+      aliases: 63,
+      shorthands: 161,
       physical: 56,
       parts: 14,
       excluded: 29,
-      byHand: 56,
-      untyped: 40,
+      unread: 118,
+      byHand: 64,
+      untyped: 36,
     });
   });
 
@@ -132,7 +154,6 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   position: Css.position(["right", "4px"], ["bottom", "4px"]),
   string: Css.str("a"),
   tracks: Css.tracks([Css.lines("a"), "1fr"]),
-  times: Css.durations("1s", "2s"),
   pair: Css.xy("1px", "2px"),
   clip: Css.circle("10px", "center"),
   image: Css.conicGradient({ from: "90deg" }, "#000000", "#ffffff"),
@@ -156,8 +177,13 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   content: Css.content([Css.str("a"), "open-quote"]),
   quotes: Css.quotes(["«", "»"]),
   slant: Css.oblique("14deg"),
-  cursor: Css.cursor(Css.url("/a.png"), "pointer"),
+  cursor: Css.cursor([Css.url("/a.png")], "pointer"),
+  counterStyle: CounterStyle.make({ system: "cyclic", symbols: ["*"] }),
+  fallback: PositionTry.make({ insetBlockStart: "0px" }),
+  page: Page.make({ size: "a4" }),
+  transition: ViewTransition.make("propertiesTestSample"),
   reversed: Css.reversed(Css.ident("thing")),
+  path: Css.path("M0 0L1 1"),
 };
 
 // A number its key reads: 1, or the nearest the range has.
@@ -248,14 +274,14 @@ describe("every key of the table", () => {
     },
   );
 
-  it("is set more than five thousand times by those tests", () => {
+  it("is set more than four thousand times by those tests", () => {
     const values = made.rows.flatMap((row) => {
       const spec = longhand(row.name);
 
       return spec === undefined ? [] : valuesOf(spec, frames);
     });
 
-    expect(values.length).toBeGreaterThan(5000);
+    expect(values.length).toBeGreaterThan(4000);
   });
 
   it("is named in CSS as the data names it", () => {
@@ -276,5 +302,192 @@ describe("every key of the table", () => {
     expect(drawn("borderBlockStartWidth", "50%")).toBe(
       'REFUSED borderBlockStartWidth: "50%" is not taken. It takes a length that is no percentage, 0 or more.',
     );
+  });
+});
+
+const answers = answersOf();
+
+describe("what the engines were asked: scripts/engines.json", () => {
+  it("was written for the versions of the engines the pinned Playwright installs", () => {
+    expect(answers?.file.engines).toEqual(pinned());
+  });
+
+  it("answers what the draft table asks now: run scripts/engines.ts where it does not", () => {
+    expect(answers).toBeDefined();
+    expect(answers === undefined ? "" : hashOf(askedOf(answers.file))).toBe(answers?.file.asked);
+  });
+
+  it("never had CSS.supports contradict a declaration read back", () => {
+    expect(answers?.file.lies).toEqual({ chromium: 0, firefox: 0, webkit: 0 });
+  });
+
+  it("leaves no key in the table that no engine reads, and no keyword of one", () => {
+    const read = (id: string): boolean => (answers?.yes(id).length ?? 0) > 0;
+
+    expect(made.rows.filter((row) => !read(`p|${row.name}`)).map((row) => row.name)).toEqual([]);
+    expect(
+      made.rows.flatMap((row) =>
+        row.words.filter((word) => !read(`w|${row.name}|${word}`)).map((word) => [row.name, word]),
+      ),
+    ).toEqual([]);
+    expect(
+      made.rows.flatMap((row) =>
+        row.kinds.filter((kind) => !read(`k|${row.name}|${kind}`)).map((kind) => [row.name, kind]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts what the engines read of the draft table", () => {
+    const words = (rows: typeof made.rows): number =>
+      rows.reduce((count, row) => count + row.words.length, 0);
+
+    const missing = (engine: "chromium" | "firefox" | "webkit") => ({
+      keys: made.rows.filter((row) => answers?.yes(`p|${row.name}`).includes(engine) !== true)
+        .length,
+      keywords: made.rows.reduce(
+        (count, row) =>
+          count +
+          row.words.filter(
+            (word) => answers?.yes(`w|${row.name}|${word}`).includes(engine) !== true,
+          ).length,
+        0,
+      ),
+    });
+
+    expect({
+      draftKeys: generateFrom(undefined).rows.length,
+      keys: made.rows.length,
+      draftKeywords: words(generateFrom(undefined).rows),
+      keywords: words(made.rows),
+      chromium: missing("chromium"),
+      firefox: missing("firefox"),
+      webkit: missing("webkit"),
+    }).toEqual({
+      draftKeys: 521,
+      keys: 403,
+      draftKeywords: 3265,
+      keywords: 2369,
+      chromium: { keys: 9, keywords: 177 },
+      firefox: { keys: 72, keywords: 416 },
+      webkit: { keys: 55, keywords: 302 },
+    });
+  });
+
+  it("names in a key's documentation the engines that read it, where not every one does", () => {
+    expect(made.text).toContain("  /** Chromium alone reads the property. */\n  readonly overlay:");
+    expect(made.text).toMatch(/\/\*\* Firefox and WebKit alone read `[a-z-]+`/);
+  });
+
+  it("refuses by name a longhand of the data that no engine reads", () => {
+    expect(drawn("blockStepSize", "10px")).toBe(
+      `REFUSED Look.make: the key "blockStepSize" is not taken. No browser reads it: ${answers?.versions ?? ""} were asked.`,
+    );
+    expect(longhand("blockStepSize")).toBeUndefined();
+  });
+
+  it("refuses a keyword of the data that no engine reads, and says so", () => {
+    expect(drawn("textAlign", "justify-all")).toBe(
+      `REFUSED textAlign: "justify-all" is not taken. A specification gives the keyword, and no browser reads it: ${answers?.versions ?? ""} were asked. It takes "start", "end", "left", "right", "center", "justify", "match-parent".`,
+    );
+    expect(drawn("strokeWidth", "thin")).toContain("no browser reads it");
+  });
+
+  it("takes the name the engines read where a property has two: fontStretch", () => {
+    expect(drawn("fontStretch", "condensed")).toContain("font-stretch:condensed");
+    expect(drawn("fontWidth", "condensed")).toBe(
+      'REFUSED Look.make: the key "fontWidth" is not taken. Write fontStretch.',
+    );
+  });
+
+  it("writes the prefixed name before a property where an engine reads that one alone", () => {
+    expect(made.twins).toMatchObject({ "text-size-adjust": "-webkit-text-size-adjust" });
+    expect(drawn("textSizeAdjust", "none")).toContain(
+      "{-webkit-text-size-adjust:none;text-size-adjust:none}",
+    );
+  });
+});
+
+// A part of a grammar no look writes is a gap only where an engine reads it. Each is asked of
+// the engines by a text that stands for it (`untypedSamples`).
+describe("the parts of a grammar that are untyped", () => {
+  const parts = made.rows.flatMap((row) =>
+    row.untyped.map((part) => ({
+      key: row.name,
+      part,
+      engines: (answers?.yes(untypedId(row, part)) ?? []).join(" "),
+    })),
+  );
+
+  it("each has a text the engines were asked", () => {
+    expect(parts.filter(({ part }) => untypedSamples[part] === undefined)).toEqual([]);
+  });
+
+  it("are read by no engine, but for six that are gaps", () => {
+    expect(parts.filter(({ engines }) => engines === "").map(({ key }) => key)).toEqual([
+      "borderBlockEndColor",
+      "borderBlockStartColor",
+      "borderInlineEndColor",
+      "borderInlineStartColor",
+      "content",
+      "fill",
+      "float",
+      "float",
+      "outlineColor",
+      "position",
+      "stroke",
+      "timelineTriggerSource",
+    ]);
+    expect(
+      parts.filter(({ engines }) => engines !== "").map(({ key, engines }) => `${key}: ${engines}`),
+    ).toEqual([
+      "animationTrigger: chromium",
+      "dynamicRangeLimit: chromium",
+      "fontPalette: chromium webkit",
+      "fontVariantAlternates: chromium firefox webkit",
+      "linkParameters: webkit",
+      "mathDepth: chromium firefox webkit",
+    ]);
+  });
+
+  it("takes a range of a trigger's timeline as an animation's", () => {
+    expect(drawn("timelineTriggerActiveRangeStart", Css.range("entry", "25%"))).toContain(
+      "timeline-trigger-active-range-start:entry 25%",
+    );
+    expect(drawn("timelineTriggerActiveRangeStart", "auto")).toContain(":auto");
+  });
+});
+
+// A key is one property: no other key's property sets it or resets it, so the order of two
+// rules never decides between two keys of a look. The engines say what a property sets.
+describe("one property, one key", () => {
+  const cssOf = new Map(made.rows.map((row) => [row.css, row.name]));
+
+  it("has no key whose property an engine reads as a shorthand of another key's", () => {
+    const pairs = made.rows.flatMap((row) =>
+      (answers?.file.sets[row.css] ?? [])
+        .filter((longhand_) => longhand_ !== row.css && cssOf.has(longhand_))
+        .map((longhand_) => `${row.name} sets ${cssOf.get(longhand_) ?? ""}`),
+    );
+
+    expect(pairs).toEqual([]);
+  });
+
+  it("refuses the shorthand the data does not call one: textBox", () => {
+    expect(answers?.file.sets["text-box"]).toEqual(["text-box-edge", "text-box-trim"]);
+    expect(drawn("textBox", "trim-both")).toBe(
+      'REFUSED Look.make: the key "textBox" is not taken. Write textBoxEdge, textBoxTrim.',
+    );
+  });
+
+  it("has a group's longhands as keys, and each in one group", () => {
+    const all = Object.values(groups).flatMap((one) => [...one.longhands]);
+
+    expect(all.filter((name) => longhand(name) === undefined)).toEqual([]);
+    expect(new Set(all).size).toBe(all.length);
+    expect(Object.keys(groups)).toEqual(grouped);
+  });
+
+  it("names the pairs the data says one sets the other of: the browser test holds each apart", () => {
+    expect(specPairs(made.rows)).toEqual([["text-align", "text-align-last"]]);
   });
 });

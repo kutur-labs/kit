@@ -18,7 +18,7 @@
  */
 
 import type { In, Kind, Value } from "./Css.ts";
-import type { Key, PropName, PseudoName, Sets } from "./internal/table.ts";
+import type { GroupName, Key, PropName, PseudoName, Sets } from "./internal/table.ts";
 import type { Name, StateName, StateValue, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type { Group, Themable } from "./Token.ts";
@@ -58,7 +58,7 @@ export interface Part<in out S extends string, in out W extends PropName, in out
 }
 
 /**
- * The facts of a contract's part and the longhands effect/ui/kit writes inline on it: `never`
+ * The facts of a contract's part and the longhands the part writes inline on it: `never`
  * for the contract of an element no part owns.
  *
  * @since 0.1.0
@@ -376,10 +376,16 @@ export const noFacts: Facts<never, never> = facts({});
 // An animation beats every declaration, so no contract can hold keyframes to what it allows.
 type Never = "animationName";
 
-type Free<W extends PropName> = {
-  // `Extract`, and no intersection: an intersection of two unions is made member by member.
-  [K in Key]: [Extract<Sets<K>, W | Never>] extends [never] ? K : never;
-}[Key];
+// The keys that set no longhand a part writes: every other longhand, and the groups none of
+// whose longhands is written. A longhand sets itself, so the longhands are one `Exclude`; asked
+// of every key in turn, each contract cost a type for every key of the table, which was a third
+// of what a library of components took to check.
+type Free<W extends PropName> =
+  | Exclude<PropName, W | Never>
+  | {
+      // `Extract`, and no intersection: an intersection of two unions is made member by member.
+      [G in GroupName]: [Extract<Sets<G>, W | Never>] extends [never] ? G : never;
+    }[GroupName];
 
 type Themes<G> = G extends Group.Any ? `--${Group.Name<G>}` : never;
 
@@ -559,7 +565,11 @@ export const override: <
     readonly [I in keyof Ls]: Held<Look.FieldsOf<Ls[I]>, FactsOf<P>, AllowedOf<P>>;
   }
 ) => Ls extends readonly [infer L]
-  ? Override<Look.Keys<Look.FieldsOf<L>>, Look.Facts<Look.FieldsOf<L>>>
+  ? // `NoInfer`: where a call stands in a place that says what it takes (`style:` of a
+    // component), the compiler would infer the look back from every key the contract allows,
+    // a type for each key of the table at each such call: two thirds of the types a library's
+    // tests made. The arguments say all there is to infer.
+    Override<NoInfer<Look.Keys<Look.FieldsOf<L>>>, NoInfer<Look.Facts<Look.FieldsOf<L>>>>
   : OverrideFor<P> =
   // One signature for both forms, as `Look.merge` has. The contract is first in both: with it
   // alone the result is a function of the look, as `Schema.decodeUnknown(schema)` is one of

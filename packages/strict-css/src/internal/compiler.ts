@@ -301,6 +301,7 @@ export const drawn = (store: Store, exports: Exports): Store => {
     customs: new Map(store.customs),
     dynamics: new Map(store.dynamics),
     keyframes: new Map(store.keyframes),
+    rules: new Map(store.rules),
     listed: new Set(
       dynamicsOf(exports).flatMap((property) => store.dynamics.get(property)?.name ?? []),
     ),
@@ -507,7 +508,7 @@ export const readNames = (
     const { defaults } = parsed;
 
     const { names } = parsed;
-    const tables = ["keys", "classes", "variables", "dynamics", "keyframes"] as const;
+    const tables = ["keys", "classes", "variables", "dynamics", "keyframes", "rules"] as const;
 
     if (!Predicate.isObject(names)) return refuse;
 
@@ -530,6 +531,7 @@ export const readNames = (
         variables: read["variables"] ?? {},
         dynamics: read["dynamics"] ?? {},
         keyframes: read["keyframes"] ?? {},
+        rules: read["rules"] ?? {},
       },
     });
   });

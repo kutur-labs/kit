@@ -144,6 +144,69 @@ describe("Drawing.make", () => {
     expect(Drawing.matches(writes, "inset-inline-start:4px;box-shadow:none")).toBeFalsy();
   });
 
+  it("matches the part's share of an inline style as the style attribute spells it", () => {
+    const [, , , writes] = Drawing.make(thumb, { props: { large: undefined, share: 0, turn: 0 } });
+    const taken = (text: string) => Boolean(Drawing.matches(writes, text));
+
+    // The longhand's own name, its physical ones and the shorthand that sets it.
+    expect(["inset-inline-start:4px", "left:4px", "right:4px", "inset:0"].map(taken)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    // Declarations end at a semicolon or at the end; space comes before a name and at the end.
+    expect(taken("left:4px;")).toBe(true);
+    expect(taken("left:4px; inset: 0 ; ")).toBe(true);
+    // A name is in lower case with its colon after it, and a side the part does not write and
+    // a value that is a second declaration are refused.
+    expect(["Left:4px", "left :4px", "top:4px", "left:4px;color:red", "left"].map(taken)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("gives the declarations as a record, the same as the text, with one function for both", () => {
+    const props = { large: true, share: 40, turn: -90 } as const;
+    const [, style] = Drawing.make(thumb, { props });
+    const inline = Drawing.declarations(thumb, { props });
+
+    expect(Object.values(inline)).toEqual(["40%", "-90deg"]);
+    expect(
+      Object.entries(inline)
+        .map(([property, value]) => `${property}:${value}`)
+        .join(";"),
+    ).toBe(style);
+    expect(Drawing.declarations(Look.make({ display: "grid" }))).toEqual({});
+    expect(
+      Drawing.declarations(button, {
+        props: { variant: "ghost", tone: undefined, wide: undefined },
+      }),
+    ).toEqual({});
+
+    const declarations = untyped(Drawing.declarations);
+
+    expect(thrown(() => declarations("a0 b1"))).toBe('StyleError Uncompiled {"given":"a0 b1"}');
+    expect(thrown(() => declarations(thumb, { props: { ...props, share: "40" } }))).toBe(
+      'StyleError NotFinite {"prop":"share"}',
+    );
+  });
+
+  it("is forwarded by a binding's one function, with options and with none", () => {
+    const card = Look.make({ display: "grid" });
+
+    expect(Text.draw("div", card)).toBe(`<div class="${classOf(card)}"></div>`);
+    // The guide's button has a default for every variant.
+    expect(Text.draw("button", button)).toBe(
+      Text.draw("button", button, {
+        props: { variant: undefined, tone: undefined, wide: undefined },
+      }),
+    );
+  });
+
   it("gives a look its classes, and no declaration, state or inline write", () => {
     const card = Look.make({ display: "grid" });
 

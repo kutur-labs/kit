@@ -17,7 +17,7 @@ import * as Data from "effect/Data";
  *
  * - `Uncompiled`: what was drawn is no look or recipe: a class string, a look that reads a fact
  *   of a part, a value a build left out. Or a recipe with a dynamic prop, drawn where there is
- *   no inline style to hold its number, as `<html>` and `<body>`: `given` is then the
+ *   no inline style to hold its number, as the root of a document: `given` is then the
  *   declaration the recipe would need.
  * - `UnknownCase`: a prop is no case of its variant.
  * - `Denied`: the override sets a key its recipe's contract refuses, or one key twice.

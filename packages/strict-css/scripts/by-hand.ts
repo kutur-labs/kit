@@ -18,7 +18,7 @@ import type { Kind } from "../src/Css.ts";
 import type { Range } from "../src/internal/table.ts";
 
 /** What a CSS value type is written as: values of some kinds, or keyframes. */
-export type Stands = Kind | "~frames";
+export type Stands = Kind | "~frames" | "~anchor" | "~anchorSize";
 
 /**
  * The value types a kind stands for. A type left out is read through to its own grammar.
@@ -47,18 +47,20 @@ export const terminals: Terminals = {
   "custom-ident": ["ident"],
   "dashed-ident": ["dashed"],
   "anchor-name": ["dashed"],
-  "counter-style-name": ["ident"],
+  // A predefined style by its name (`Css.ident("georgian")`), or one `CounterStyle.make` made.
+  "counter-style-name": ["ident", "counterStyle"],
   "counter-name": ["ident"],
   ratio: ["number", "ratio"],
-  "basic-shape": ["clip"],
+  "basic-shape": ["clip", "path"],
   "filter-value-list": ["filter", "url"],
   "track-list": ["tracks"],
   "auto-track-list": ["tracks"],
   "track-size": ["length", "tracks"],
   "superellipse()": ["corner"],
   "transform-list": ["transform"],
-  "anchor()": ["length"],
-  "anchor-size()": ["length"],
+  // A length, and a mark on the key: `Css.anchor` is read where the grammar has `anchor()`.
+  "anchor()": ["length", "~anchor"],
+  "anchor-size()": ["length", "~anchorSize"],
   "calc-size()": ["length"],
   "single-transition-property": ["properties"],
   "keyframes-name": ["~frames"],
@@ -151,7 +153,18 @@ export interface TypedByHand {
   readonly [property: string]: ByHand;
 }
 
+// A range of a trigger's timeline is a range of an animation's: `Css.range("entry", "25%")`.
+const activeRange: ByHand = {
+  covers: ["[ auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#"],
+  kinds: ["length", "range"],
+  words: ["auto", "normal"],
+};
+
 export const byHand: TypedByHand = {
+  "timeline-trigger-activation-range-start": range,
+  "timeline-trigger-activation-range-end": range,
+  "timeline-trigger-active-range-start": activeRange,
+  "timeline-trigger-active-range-end": activeRange,
   "block-size": sized,
   "inline-size": sized,
   "min-block-size": sized,
@@ -256,11 +269,18 @@ export const byHand: TypedByHand = {
   },
   "transition-property": { covers: ["<single-transition-property>#"], kinds: ["properties"] },
   "will-change": { covers: ["<animateable-feature>#"], kinds: ["properties"] },
-  "transition-duration": { covers: ["<time [0s,∞]>#"], kinds: ["time", "times"] },
-  "transition-delay": { covers: ["<time>#"], kinds: ["time", "times"] },
+  // One time, or `Css.list` of one a property the transition names.
+  "transition-duration": {
+    covers: ["<time [0s,∞]>#"],
+    kinds: ["time"],
+    range: { min: 0 },
+    listed: ",",
+  },
+  "transition-delay": { covers: ["<time>#"], kinds: ["time"], listed: "," },
   "animation-delay": {
     covers: ["[ <'animation-delay-start'> <'animation-delay-end'>? ]#"],
     kinds: ["time"],
+    listed: ",",
   },
   "grid-template-columns": {
     covers: ["subgrid <line-name-list>?"],
@@ -279,15 +299,18 @@ export const byHand: TypedByHand = {
     words: trackWords,
   },
   "grid-template-areas": { covers: ["<string>+"], kinds: ["areas"] },
+  // One size, or `Css.list` of one a layer.
   "background-size": {
     covers: ["<bg-size>#"],
     kinds: ["length", "pair"],
     words: ["auto", "cover", "contain"],
+    listed: ",",
   },
   "mask-size": {
     covers: ["<bg-size>#"],
     kinds: ["length", "pair"],
     words: ["auto", "cover", "contain"],
+    listed: ",",
   },
   "border-spacing": {
     covers: ["<length [0,∞]>{1,2}"],
@@ -329,11 +352,23 @@ export const byHand: TypedByHand = {
     kinds: ["feature"],
     listed: ",",
   },
-  "offset-path": { covers: ["<offset-path> || <coord-box>"], kinds: ["clip", "ray", "url"] },
+  "offset-path": {
+    covers: ["<offset-path> || <coord-box>"],
+    kinds: ["clip", "path", "ray", "url"],
+  },
+  // One function or one reference, or `Css.list` of them: each is drawn over the one before.
+  // A name with no rule behind it names nothing: a page is one `Page.make` made, and a view
+  // transition one `ViewTransition.make` made.
+  page: { covers: ["<custom-ident>"], kinds: ["page"] },
+  "view-transition-name": { covers: ["<custom-ident>"], kinds: ["transition"] },
+  filter: { covers: ["<filter-value-list>"], kinds: ["filter", "url"], listed: " " },
+  "backdrop-filter": { covers: ["<filter-value-list>"], kinds: ["filter", "url"], listed: " " },
   "position-try-fallbacks": {
     covers: ["[ [ <dashed-ident> || <try-tactic> ] | <position-area> ]#"],
-    kinds: ["dashed"],
+    // A fallback is one `PositionTry.make` made: a dashed name with no rule is no fallback.
+    kinds: ["fallback"],
     words: ["flip-block", "flip-inline", "flip-start", "flip-block flip-inline"],
+    listed: ",",
   },
   "color-scheme": {
     covers: ["[ light | dark | <custom-ident> ]+ && only?"],
@@ -399,16 +434,6 @@ const child = { "child( <integer> )": "no constructor writes child()" };
 
 const nav = {
   "<id> [ current | root | <target-name> ]?": "no kind is an element's id, and none a frame's name",
-};
-
-const triggerRange = {
-  "[ normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#":
-    "Css.range is typed for animationRangeStart and animationRangeEnd alone",
-};
-
-const activeRange = {
-  "[ auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#":
-    "Css.range is typed for animationRangeStart and animationRangeEnd alone",
 };
 
 const voice = {
@@ -485,10 +510,6 @@ export const untyped: Untyped = {
   "portal-stage": { "[ auto | <length> ]{1,4} [ / [ auto | <length> ]{1,2} ]?": nested },
   position: { "running( <custom-ident> )": "no constructor writes running()" },
   "string-set": { "[ <custom-ident> <string>+ ]#": nested },
-  "timeline-trigger-activation-range-start": triggerRange,
-  "timeline-trigger-activation-range-end": triggerRange,
-  "timeline-trigger-active-range-start": activeRange,
-  "timeline-trigger-active-range-end": activeRange,
   "timeline-trigger-source": {
     "[ none | auto | [ <dashed-ident> | <scroll()> | <view()> ]+ ]#": nested,
   },
@@ -500,6 +521,30 @@ export const untyped: Untyped = {
   "voice-volume": {
     "[ [ x-soft | soft | medium | loud | x-loud ] || <decibel> ]": "no kind is a level in decibels",
   },
+};
+
+/**
+ * CSS text that stands for an untyped part, by the part as the generator prints it: what the
+ * engines are asked, so that a part an engine starts to read is a failing test
+ * (test/properties.test.ts) and not a gap nobody sees.
+ */
+export const untypedSamples: Reasons = {
+  "[ none | [ <dashed-ident> <animation-action>+ ]+ ]#": "--trigger play-forwards",
+  "stripes( <color-stripe># )": "stripes(red, blue)",
+  "element( <id-selector> )": "element(#a)",
+  "dynamic-range-limit-mix( [ <'dynamic-range-limit'> && <percentage [0,100]> ]# )":
+    "dynamic-range-limit-mix(standard 50%, no-limit 50%)",
+  "child( <integer> )": "child(1)",
+  "snap-block( <length> , [ start | end | near ]? )": "snap-block(1px, start)",
+  "snap-inline( <length> , [ left | right | near ]? )": "snap-inline(1px, left)",
+  "palette-mix( <color-interpolation-method>? , [ <'font-palette'> && <percentage [0,100]>? ]# )":
+    "palette-mix(in srgb, normal, dark)",
+  "[ stylistic( <font-feature-value-name> ) || historical-forms || styleset( <font-feature-value-name># ) || character-variant( <font-feature-value-name># ) || swash( <font-feature-value-name> ) || ornaments( <font-feature-value-name> ) || annotation( <font-feature-value-name> ) ]":
+    "stylistic(a)",
+  "<param()>#": "param(--a, 1)",
+  "add( <integer> )": "add(1)",
+  "running( <custom-ident> )": "running(a)",
+  "[ none | auto | [ <dashed-ident> | <scroll()> | <view()> ]+ ]#": "--a view()",
 };
 
 /** A longhand of the data no look sets, with the reason. */
@@ -522,7 +567,8 @@ export const excluded: Reasons = {
   continue: "set by lineClamp",
   "alignment-baseline": "set by verticalAlign",
   "baseline-shift": "set by verticalAlign",
-  "baseline-source": "set by verticalAlign",
+  "baseline-source":
+    "set by verticalAlign, whose values first and last are this property's: Chromium reads vertical-align as its shorthand",
   "overflow-clip-margin-block-start": "set by overflowClipMargin",
   "overflow-clip-margin-block-end": "set by overflowClipMargin",
   "overflow-clip-margin-inline-start": "set by overflowClipMargin",
@@ -582,6 +628,12 @@ export const added: Added = {
 // A line of a grid is counted from 1, or from -1 back.
 const line = { range: { whole: true, nonZero: true } } as const;
 
+// The data gives `anchor()` and `anchor-size()` to the physical insets, and a look has the
+// flow-relative ones.
+const blockInset = { range: { anchor: "block", anchorSize: true } } as const;
+
+const inlineInset = { range: { anchor: "inline", anchorSize: true } } as const;
+
 /** What a key takes beside what the data says, and the range it reads where the data has none. */
 /** What a key takes besides, by the property's name in CSS. */
 export interface Also {
@@ -589,10 +641,38 @@ export interface Also {
     readonly kinds?: ReadonlyArray<Kind>;
     readonly words?: ReadonlyArray<string>;
     readonly range?: Range;
+    /** Sequences `Css.seq` writes, each slot the kinds and the keywords written there. */
+    readonly seqs?: ReadonlyArray<
+      ReadonlyArray<{
+        readonly kinds: ReadonlyArray<Kind>;
+        readonly words: ReadonlyArray<string>;
+        readonly range?: Range;
+      }>
+    >;
   };
 }
 
 export const also: Also = {
+  "inset-block-start": blockInset,
+  "inset-block-end": blockInset,
+  "inset-inline-start": inlineInset,
+  "inset-inline-end": inlineInset,
+  // The data has the grammar of SVG 2's draft, a string. Every engine that reads the property
+  // reads `path()`.
+  d: { kinds: ["path"] },
+  // The engines read the keyword of the draft after the one the data has.
+  "view-transition-name": { words: ["match-element"] },
+  // The two features that are no property.
+  "will-change": { words: ["scroll-position", "contents"] },
+  // The third value: how far the origin is from the plane of the element.
+  "transform-origin": {
+    seqs: [
+      [
+        { kinds: ["position", "pair"], words: [] },
+        { kinds: ["length"], words: [], range: { percent: false } },
+      ],
+    ],
+  },
   // SVG gives a paint as a color; the data has the grammar of a draft that splits `fill` up.
   fill: { kinds: ["color"], words: ["context-fill", "context-stroke"] },
   stroke: { kinds: ["color"], words: ["context-fill", "context-stroke"] },
@@ -628,4 +708,70 @@ export const also: Also = {
   "grid-column-end": line,
   // CSS clamps an opacity outside 0 to 1: a look refuses it, since it is drawn as another.
   opacity: { range: { min: 0, max: 1 } },
+};
+
+/**
+ * The groups of src/internal/table.ts, by name: a key of a look that is no row of the table, so
+ * the generator writes no refusal for the shorthand of its name. test/table.test.ts holds this
+ * to the groups.
+ */
+export const grouped: ReadonlyArray<string> = [
+  "paddingBlock",
+  "paddingInline",
+  "marginBlock",
+  "marginInline",
+  "insetBlock",
+  "insetInline",
+  "gap",
+  "borderRadius",
+  "cornerShape",
+  "borderColor",
+  "borderWidth",
+  "borderStyle",
+  "overflow",
+  "overscrollBehavior",
+  "placeItems",
+];
+
+/**
+ * The constructor a kind with no text form is made by: what a key's documentation and its type
+ * error name. A kind left out is written as text ("1px", "#102030", 2).
+ */
+export const makers: Reasons = {
+  properties: "Css.props",
+  fontFamily: "Css.fontStack",
+  string: "Css.str",
+  tracks: "Css.tracks",
+  pair: "Css.xy",
+  clip: "Css.inset",
+  image: "Css.linearGradient",
+  timeline: "Css.scroll",
+  corner: "Css.superellipse",
+  filter: "Css.filter",
+  shadow: "Css.shadow",
+  textShadow: "Css.textShadow",
+  span: "Css.span",
+  factors: "Css.factors",
+  url: "Css.url",
+  ident: "Css.ident",
+  dashed: "Css.dashed",
+  ratio: "Css.ratio",
+  transform: "Css.transform",
+  symbols: "Css.symbols",
+  ray: "Css.ray",
+  feature: "Css.feature",
+  range: "Css.range",
+  areas: "Css.areas",
+  turned: "Css.turned",
+  content: "Css.content",
+  quotes: "Css.quotes",
+  slant: "Css.oblique",
+  cursor: "Css.cursor",
+  reversed: "Css.reversed",
+  position: "Css.position",
+  path: "Css.path",
+  counterStyle: "CounterStyle.make",
+  fallback: "PositionTry.make",
+  page: "Page.make",
+  transition: "ViewTransition.make",
 };

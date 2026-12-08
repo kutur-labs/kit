@@ -286,7 +286,7 @@ describe("Part.make and Part.facts refuse", () => {
     [
       "a key the part writes, in allow",
       () => make(facts, { allow: ["translate"] }),
-      'InvalidValue Part.make: "translate" is not taken. effect/ui/kit writes translate inline on this part, so no class can set it.',
+      'InvalidValue Part.make: "translate" is not taken. The part writes translate inline, so no class can set it.',
     ],
     [
       "animationName in allow",

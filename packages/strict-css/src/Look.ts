@@ -24,17 +24,22 @@
  */
 
 import type * as Cond from "./Cond.ts";
-import type { Frames, Kind, ReadsOf, TokenRead, Value } from "./Css.ts";
+import type { AnchorRead, Count, Frames, Kind, List, ReadsOf, TokenRead, Value } from "./Css.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type {
+  AppliesTo,
   GroupName,
+  HintOf,
   Key,
   KindsOf,
   Moved,
+  Parallel,
   PropName,
   PseudoName,
   RangeOf,
   Sets,
+  Unread,
+  UnreadBy,
   ValueOf,
   Visitable,
 } from "./internal/table.ts";
@@ -106,7 +111,9 @@ type Properties = { readonly [K in Key]?: Field<K> };
  * @category models
  */
 export type Fields = Properties & { readonly [K in keyof Moved]?: Moved[K] } & {
-  readonly [E in PseudoName]?: Properties;
+  readonly [K in Unread]?: UnreadBy;
+} & {
+  readonly [E in PseudoName]?: { readonly [K in AppliesTo<E>]?: Field<K> };
 } & { readonly mark?: Cond.Mark.Any };
 
 // What `make` infers its fields against: every key a look can have, with any value. Held to
@@ -269,14 +276,12 @@ type One<Name extends string, V> = 0 extends 1 & V
         : Wrong<`"${Name}" has a value widened to string or number: a value is one literal`>
       : V;
 
-type Unit =
-  | ("px" | "rem" | "em" | "ch" | "lh" | "rlh" | "vw" | "vh" | "dvw" | "dvh" | "svh" | "lvh")
-  | ("cqi" | "cqb" | "%" | "ms" | "s" | "deg" | "turn");
-
-// `${number}rem` takes every text `Number` reads: "1.rem", "1e3rem", "+1rem", "0x10rem". The
-// number inferred from a text is a literal only where the text is that number printed.
+// `${number}rem` takes every text `Number` reads: "1.rem", "1e3rem", "+1rem", "0x10rem", "1 q".
+// A build writes a number as JavaScript prints it, and refuses any other spelling, so the types
+// do too: by how the text is spelt, whatever its unit, so a unit added to `Css.In` is held with
+// no word here.
 // No text `Number` reads starts with a letter or with "#", so a keyword and a hex color are none
-// of this, and are not asked of each unit in turn.
+// of this.
 type Uncanonical<V> = V extends `${infer First}${string}`
   ? First extends Letter | "#"
     ? never
@@ -289,13 +294,51 @@ type Letter =
   | ("A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M")
   | ("N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z");
 
-type Misprinted<V, U = Unit> = U extends string
-  ? V extends `${infer N extends number}${U}`
-    ? number extends N
-      ? true
-      : never
-    : never
+// A number with a unit that is not the number as JavaScript prints it: a sign that is a plus, a
+// space, no digit before the point or after it, an exponent, another base, a zero before the
+// number or after its last decimal, and a zero below zero. Read step by step and not as one
+// union of patterns: a pattern with two unions in it is their product, and a union of them was
+// a third of what a look cost to check.
+type Misprinted<V> = V extends
+  | `+${string}`
+  | `${string}${" " | "\t" | "\n"}${string}`
+  | `${"" | "-"}.${string}`
+  ? true
+  : V extends `${string}${"e" | "E"}${Digit | "+" | "-"}${string}`
+    ? true
+    : V extends `${infer Sign extends "" | "-"}0${infer After}`
+      ? LedByZero<Sign, After> | Pointed<V>
+      : Pointed<V>;
+
+// What follows a zero the text starts with: nothing or a unit ("0", "0px"), a point ("0.5px"),
+// a digit ("01px") or the letter of another base ("0x10px"; "0x" alone is no dots to a pixel).
+type LedByZero<Sign extends string, After extends string> = After extends `.${string}`
+  ? never
+  : After extends `${Digit}${string}`
+    ? true
+    : After extends `${"x" | "X" | "b" | "B" | "o" | "O"}${infer Rest}`
+      ? Rest extends ""
+        ? BelowZero<Sign>
+        : true
+      : BelowZero<Sign>;
+
+type BelowZero<Sign extends string> = Sign extends "-" ? true : never;
+
+// A point has a digit after it, and the decimals after a point end in no zero.
+type Pointed<V> = V extends `${string}.${infer After}`
+  ? After extends `${Digit}${string}`
+    ? Decimals<After>
+    : true
   : never;
+
+type Decimals<
+  S extends string,
+  Last extends string = "",
+> = S extends `${infer D extends Digit}${infer Rest}`
+  ? Decimals<Rest, D>
+  : Last extends "0"
+    ? true
+    : never;
 
 type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 
@@ -354,21 +397,58 @@ type Under<V extends string, Min extends string> = Min extends "0"
       : never
     : never;
 
+// What of an anchor a key reads, from its range: the axis of an inset, and whether it reads a
+// size. A key with no range reads neither.
+type AxisOf<Rg> = [Rg] extends [never]
+  ? never
+  : Rg extends { readonly anchor: infer Axis extends string }
+    ? Axis
+    : never;
+
+type SizedBy<Rg> = [Rg] extends [never]
+  ? false
+  : Rg extends { readonly anchorSize: true }
+    ? true
+    : false;
+
+// What a value reads of an anchor that its key does not: a sentence's end, or never. A value
+// typed `Css.Value<"length">` says nothing of what it reads, and is held when the module runs.
+type Misanchored<Rg, V> =
+  V extends Value<Kind, infer R>
+    ? Extract<R, AnchorRead> extends infer A
+      ? A extends AnchorRead<"size">
+        ? SizedBy<Rg> extends true
+          ? never
+          : "reads no size of an anchor: Css.anchorSize is read by the insets, the sizes and the margins"
+        : A extends AnchorRead
+          ? [AxisOf<Rg>] extends [never]
+            ? "reads no side of an anchor: Css.anchor is read by the insets"
+            : A extends AnchorRead<"any" | (AxisOf<Rg> & ("block" | "inline"))>
+              ? never
+              : `is an inset of the ${AxisOf<Rg>} axis, and this side of an anchor is of the other: start, end, self-start, self-end and center are sides of either`
+          : never
+      : never
+    : never;
+
 // One value, held to what its key reads: `Rg` is the range of the key, or never.
 type Below<Name extends string, Rg, V> =
   One<Name, V> extends Wrong<infer S>
     ? Wrong<S>
-    : V extends `#${infer Digits}`
-      ? Hex<Digits> extends true
+    : [Misanchored<Rg, V>] extends [never]
+      ? Ranged<Name, Rg, V>
+      : Wrong<`"${Name}" ${Misanchored<Rg, V>}`>;
+
+type Ranged<Name extends string, Rg, V> = V extends `#${infer Digits}`
+  ? Hex<Digits> extends true
+    ? V
+    : Wrong<`"${Name}": "${V}" is no hex color: #rgb, #rgba, #rrggbb or #rrggbbaa`>
+  : [Rg] extends [never]
+    ? V
+    : V extends string | number
+      ? [Outside<Rg, V>] extends [never]
         ? V
-        : Wrong<`"${Name}": "${V}" is no hex color: #rgb, #rgba, #rrggbb or #rrggbbaa`>
-      : [Rg] extends [never]
-        ? V
-        : V extends string | number
-          ? [Outside<Rg, V>] extends [never]
-            ? V
-            : Wrong<`"${Name}" ${Outside<Rg, V>}`>
-          : V;
+        : Wrong<`"${Name}" ${Outside<Rg, V>}`>
+      : V;
 
 type CheckedBranches<Name extends string, Rg, B> = {
   readonly [C in keyof B]: C extends "rest"
@@ -414,7 +494,7 @@ export type CheckedValue<Name extends string, Rg, V> = 0 extends 1 & V
                 ? [Clashes<Flat<V>>] extends [never]
                   ? [Visits<Name, Flat<V>>] extends [never]
                     ? CheckedBranches<Name, Rg, V>
-                    : Wrong<`"${Name}": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property`>
+                    : Wrong<`"${Name}": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property`>
                   : Wrong<`"${Name}": ${Clashes<Flat<V>>}`>
                 : Wrong<Broken<Flat<V>>>;
 
@@ -439,53 +519,10 @@ type Overlap<F, K> = K extends GroupName
 
 type GroupSets<F> = Sets<Extract<keyof F, GroupName>>;
 
-// The kinds with no text form, and what makes a value of each.
-interface Makers {
-  readonly properties: "Css.props";
-  readonly fontFamily: "Css.fontStack";
-  readonly string: "Css.str";
-  readonly tracks: "Css.tracks";
-  readonly times: "Css.durations";
-  readonly pair: "Css.xy";
-  readonly clip: "Css.inset";
-  readonly image: "Css.linearGradient";
-  readonly timeline: "Css.scroll";
-  readonly corner: "Css.superellipse";
-  readonly filter: "Css.filter";
-  readonly textShadow: "Css.textShadow";
-  readonly span: "Css.span";
-  readonly url: "Css.url";
-  readonly ident: "Css.ident";
-  readonly dashed: "Css.dashed";
-  readonly ratio: "Css.ratio";
-  readonly transform: "Css.transform";
-  readonly symbols: "Css.symbols";
-  readonly ray: "Css.ray";
-  readonly feature: "Css.feature";
-  readonly range: "Css.range";
-  readonly areas: "Css.areas";
-  readonly turned: "Css.turned";
-  readonly content: "Css.content";
-  readonly quotes: "Css.quotes";
-  readonly slant: "Css.oblique";
-  readonly cursor: "Css.cursor";
-  readonly reversed: "Css.reversed";
-  readonly list: "Css.list";
-  readonly seq: "Css.seq";
-}
-
-// The kinds many keys take beside their own: none of them is the constructor a key is known by.
-type General = "url" | "ident" | "dashed" | "list" | "seq";
-
-// Where a key takes one such kind, the constructor to reach for: nothing else says that
-// `transitionProperty` is written with `Css.props`.
-type Hint<K extends Key, M = Exclude<Extract<KindsOf<K>, keyof Makers>, General>> = [M] extends [
-  never,
-]
-  ? ""
-  : IsUnion<M> extends true
-    ? ""
-    : `: ${Makers[Extract<M, keyof Makers>]} makes a value it takes`;
+// Where a key takes a composed value, the constructors to reach for, from the generated table:
+// nothing else says that `transitionProperty` is written with `Css.props`, or that a corner's
+// two radii are a `Css.seq`.
+type Hint<K extends Key> = HintOf<K>;
 
 type Colored =
   ': a color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark';
@@ -506,17 +543,19 @@ type Advice<K extends Key, V extends string> = V extends `calc(${string}`
         ? Colored
         : [K] extends ["animationName"]
           ? ": Look.keyframes makes a value it takes"
-          : Hint<K> extends ""
-            ? V extends `${number} / ${number}`
-              ? ": a ratio is made by Css.ratio(16, 9)"
-              : V extends `${string} ${string}`
-                ? [K] extends [GroupName]
-                  ? ": a key takes one value. Where CSS takes several, write the longhands"
-                  : ""
-                : "color" extends KindsOf<K>
-                  ? Colored
-                  : ""
-            : Hint<K>;
+          : [K, V] extends [GroupName, `${string} ${string}`]
+            ? ": a key takes one value. Where CSS takes several, write the longhands"
+            : Hint<K> extends ""
+              ? V extends `${number} / ${number}`
+                ? ": a ratio is made by Css.ratio(16, 9)"
+                : V extends `${string} ${string}`
+                  ? [K] extends [GroupName]
+                    ? ": a key takes one value. Where CSS takes several, write the longhands"
+                    : ""
+                  : "color" extends KindsOf<K>
+                    ? Colored
+                    : ""
+              : Hint<K>;
 
 // A list or a sequence its key does not take: one of values that are not the key's, or one
 // where the key takes a single value.
@@ -561,8 +600,44 @@ type CheckedField<K extends Key, V> = [V] extends [Field<K>]
           : Mistaken<K, K, V>
         : Field<K>;
 
+// The key that leads the set of lists a key is one of: `animationName` for a duration.
+type Lead = keyof Parallel;
+
+type LeadOf<K> = K extends Lead
+  ? K
+  : { readonly [L in Lead]: K extends Parallel[L] ? L : never }[Lead];
+
+// How many values a field is: the count of each list in it, and `Alone` for what is no list.
+type CountIn<V, Alone> = Leaves<V> extends infer W ? (W extends Count<infer N> ? N : Alone) : never;
+
+// The counts of one set's lists in a record. The key that leads the set is one value where it
+// is no list; another key that is one value is the value of each, and counts for nothing.
+type Counts<F, L extends Lead> =
+  | (L extends keyof F ? CountIn<F[L], 1> : never)
+  | { readonly [K in keyof F & Parallel[L]]: CountIn<F[K], never> }[keyof F & Parallel[L]];
+
+// Every key of a set.
+type InSet = Lead | Parallel[Lead];
+
+// What is wrong between the lists of a key's set, as a sentence, or never.
+type Uneven<F, K> = UnevenOf<Counts<F, LeadOf<K>>, LeadOf<K>>;
+
+type UnevenOf<N, L extends string> = [N] extends [never]
+  ? never
+  : number extends N
+    ? `a browser reads the lists beside "${L}" side by side, and one of these is of a length the types do not know: write the list where the look is made`
+    : IsUnion<N> extends true
+      ? `a browser reads the lists beside "${L}" side by side, and these are not of one length: each has as many values as "${L}", or is one value for every one of them`
+      : never;
+
+// A key of no set is asked that alone, here: asked through an alias, every key of every look
+// was one more type.
 type CheckedProperty<F, K extends keyof F & Key> = [Overlap<F, K>] extends [never]
-  ? CheckedField<K, F[K]>
+  ? [K] extends [InSet]
+    ? [Uneven<F, K>] extends [never]
+      ? CheckedField<K, F[K]>
+      : Wrong<`"${K}": ${Uneven<F, K>}`>
+    : CheckedField<K, F[K]>
   : WrongKeys<
       "this key and another of this look set one longhand: write the longhands",
       Overlap<F, K>
@@ -573,9 +648,11 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
   : {
       readonly [K in keyof F]-?: {} extends Pick<F, K>
         ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
-        : K extends Key
+        : K extends AppliesTo<E>
           ? CheckedProperty<F, K>
-          : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>;
+          : K extends Key
+            ? Wrong<`CSS does not apply "${K}" to ${E}: a browser drops it there`>
+            : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>;
     };
 
 /**
@@ -602,13 +679,15 @@ export type Checked<F> = string extends keyof F
                   ? F[K]
                   : K extends keyof Moved
                     ? Wrong<Moved[K]>
-                    : K extends `--${string}`
-                      ? Wrong<"a token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))">
-                      : K extends `::${string}`
-                        ? Wrong<`"${K}" is no pseudo-element a look draws: ::before, ::after, ::placeholder, ::backdrop, ::selection, ::marker, ::first-line, ::first-letter, ::file-selector-button, ::details-content, ::target-text, ::spelling-error, ::grammar-error, ::cue, ::checkmark, ::picker-icon`>
-                        : K extends Cond.Any
-                          ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
-                          : Wrong<`"${K & string}" is not a property a look sets`>;
+                    : K extends Unread
+                      ? Wrong<UnreadBy>
+                      : K extends `--${string}`
+                        ? Wrong<"a token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))">
+                        : K extends `::${string}`
+                          ? Wrong<`"${K}" is no pseudo-element a look draws: ::before, ::after, ::placeholder, ::backdrop, ::selection, ::marker, ::first-line, ::first-letter, ::file-selector-button, ::details-content, ::target-text, ::spelling-error, ::grammar-error, ::cue, ::checkmark, ::picker-icon`>
+                          : K extends Cond.Any
+                            ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
+                            : Wrong<`"${K & string}" is not a property a look sets`>;
       };
 
 // --- What a look says of itself -----------------------------------------------------------------
@@ -624,11 +703,22 @@ type Conds<V> = V extends Leaf
 type FieldFacts<V> =
   V extends Assigned<string, infer W>
     ? FieldFacts<W>
-    : Exclude<ReadsOf<Leaves<V>>, TokenRead> | Cond.Facts<Conds<V>>;
+    : Exclude<ReadsOf<Leaves<V>>, TokenRead | AnchorRead> | Cond.Facts<Conds<V>>;
 
 type OwnFacts<F> = { readonly [K in keyof F]: FieldFacts<F[K]> }[keyof F];
 
-type FramesIn<V> = Leaves<V> extends infer W ? (W extends Frames<infer P> ? P : never) : never;
+// The longhands the keyframes of a field animate: of the keyframes it names, and of each in a
+// list of them.
+type FramesIn<V> =
+  Leaves<V> extends infer W
+    ? W extends Frames<infer P>
+      ? P
+      : W extends List<infer I, string>
+        ? I extends Frames<infer P>
+          ? P
+          : never
+        : never
+    : never;
 
 type Animated<F> = F extends { readonly animationName: infer A } ? FramesIn<A> : never;
 
@@ -1028,6 +1118,55 @@ type IsStop<S> = S extends "from" | "to" | "100%"
 type Frame = {
   readonly [K in Key]?: Exclude<ValueOf<K>, Value<Kind, string>> | (Value<Kind> & ValueOf<K>);
 };
+
+/**
+ * Properties with a value each and no branch, as a frame of keyframes holds them: what a rule
+ * that is no element's takes, as a fallback of a position, a page and a part of a view
+ * transition. No value reads a fact of a part.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Declarations {
+  // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- a bound for inference that no code reads a value from: `CheckedDeclarations` holds each field to its key, so a wrong field is one error, on that field
+  readonly [key: string]: unknown;
+}
+
+// What a declaration of a rule takes for a key: the key's values, less one that reads a fact of
+// a part. A side and a size of an anchor are read: a fallback of a position is made of them.
+type Declared<K extends Key> =
+  | Exclude<ValueOf<K>, Value<Kind, string>>
+  | (Value<Kind, TokenRead | AnchorRead> & ValueOf<K>);
+
+/**
+ * What a constructor says of `Declarations`: each a value of its key, and no longhand set
+ * twice. A refusal is a sentence in place of the field.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type CheckedDeclarations<F> = string extends keyof F
+  ? Wrong<"a rule's keys are literals: these were widened to string">
+  : [keyof F] extends [never]
+    ? Wrong<"a rule sets a property: this one sets none">
+    : {
+        readonly [K in keyof F]: K extends Key
+          ? [Overlap<F, K>] extends [never]
+            ? [F[K]] extends [Declared<K>]
+              ? Below<K, RangeOf<K>, F[K]>
+              : F[K] extends Value<Kind, string>
+                ? [F[K]] extends [ValueOf<K>]
+                  ? Wrong<`"${K}" reads a fact of a part: a rule that is no element's reads none`>
+                  : Mistaken<K, K, F[K]>
+                : F[K] extends Leaf
+                  ? Mistaken<K, K, F[K]>
+                  : Wrong<`"${K}" has a value by condition: a rule that is no element's holds values, never branches`>
+            : WrongKeys<
+                "this key and another of this rule set one longhand: write the longhands",
+                Overlap<F, K>
+              >
+          : Wrong<`"${K & string}" is not a property a look sets`>;
+      };
 
 // `from` is 0% and `to` is 100%: two frames of one stop would be decided by their order.
 type Twin<F, S> = S extends "0%"

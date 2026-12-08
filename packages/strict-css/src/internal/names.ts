@@ -81,6 +81,27 @@ export const contentId = (encoding: string): string => hash(encoding).toString(3
 /** Keyframes, by their content. */
 export const framesName = (id: string): string => `k${base36(`frames:${id}`, 6)}`;
 
+// The letter each kind of named rule starts with. A fallback of a position is a dashed name.
+const ruleLetters = {
+  "font-face": "f",
+  "counter-style": "c",
+  "position-try": "--p",
+  page: "g",
+  "view-transition": "v",
+} as const;
+
+/** A rule a value names, by its kind and its content. */
+export const ruleName = (kind: keyof typeof ruleLetters, id: string): string =>
+  `${ruleLetters[kind]}${base36(`${kind}:${id}`, 6)}`;
+
+/** What a short name of a named rule starts with, before the build's prefix. */
+export const ruleLead = (kind: keyof typeof ruleLetters): string =>
+  kind === "position-try" ? "--" : "";
+
+/** The letter of a kind of named rule in a short name, after the build's prefix. */
+export const ruleLetter = (kind: keyof typeof ruleLetters): string =>
+  ruleLetters[kind].replace("--", "");
+
 /** A mark's class. It has the shape of a token, and no rule. */
 export const markClass = (name: string): string => `M${letters(`mark:${name}`, 5)}0`;
 

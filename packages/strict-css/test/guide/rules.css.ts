@@ -1,0 +1,73 @@
+// Rules a value names: each is made in a style module, and is in the stylesheet where a look
+// reads its value.
+import * as CounterStyle from "@kutur-kit/strict-css/CounterStyle";
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as FontFace from "@kutur-kit/strict-css/FontFace";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Page from "@kutur-kit/strict-css/Page";
+import * as PositionTry from "@kutur-kit/strict-css/PositionTry";
+import * as ViewTransition from "@kutur-kit/strict-css/ViewTransition";
+
+// `@font-face`: a family is its faces, and a value of `fontFamily`.
+const inter = FontFace.family(
+  FontFace.make({
+    sources: [FontFace.local("Inter"), FontFace.source(Css.url("/fonts/inter.woff2"), "woff2")],
+    weight: [100, 900],
+    display: "swap",
+  }),
+  FontFace.make({
+    sources: [FontFace.source(Css.url("/fonts/inter-italic.woff2"), "woff2")],
+    weight: [100, 900],
+    style: "italic",
+    display: "swap",
+  }),
+);
+
+export const body = Look.make({ fontFamily: Css.fontStack(inter, "system-ui", "sans-serif") });
+
+// `@counter-style`: a value of `listStyleType`, and of a counter's `style`.
+const dagger = CounterStyle.make({ system: "cyclic", symbols: ["†", "‡"], suffix: " " });
+
+export const notes = Look.make({ listStyleType: dagger });
+
+// `@position-try`: where an anchored element is placed when it overflows where its look places
+// it. A browser tries the fallbacks in the order of the list.
+const above = PositionTry.make({ positionArea: "top", marginBlockEnd: "4px" });
+
+export const popup = Look.make({
+  position: "absolute",
+  positionArea: "bottom",
+  marginBlockStart: "4px",
+  positionTryFallbacks: Css.list("flip-inline", above),
+});
+
+// `@page`: the sheet an element is printed on, with its margin boxes and its first page.
+const sheet = Page.make({
+  size: ["a4", "portrait"],
+  margins: { top: "20mm", right: "15mm", bottom: "20mm", left: "15mm" },
+  boxes: { "bottom-center": { content: Css.content([Css.counter(Css.ident("page"))]) } },
+  first: { margins: { top: "40mm" } },
+});
+
+export const report = Look.make({ page: sheet });
+
+// A view transition: the name an element is snapshotted under, and the rules of that name's
+// pseudo-elements. Two animations of one element are two lists of one length.
+const fadeIn = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+
+const slideUp = Look.keyframes({
+  from: { translate: Css.xy("0px", "8px") },
+  to: { translate: "0px" },
+});
+
+const hero = ViewTransition.make("hero", {
+  navigation: "auto",
+  group: { animationDuration: "300ms" },
+  old: { animationName: "none" },
+  new: {
+    animationName: Css.list(fadeIn, slideUp),
+    animationDuration: Css.list("200ms", "300ms"),
+  },
+});
+
+export const card = Look.make({ viewTransitionName: hero });

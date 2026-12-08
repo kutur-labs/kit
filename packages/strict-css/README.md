@@ -31,6 +31,11 @@ Import each module as a namespace from its own path. There is no root export.
 | `@kutur-kit/strict-css/Token`            | style modules            | `vars`, `local`, `consts`, `theme`, `dynamic`                                     |
 | `@kutur-kit/strict-css/Part`             | style modules            | `facts`, `noFacts`, `make`, `override`, `narrow`, `isPart`                        |
 | `@kutur-kit/strict-css/Recipe`           | style modules            | `make`, `flag`, `optional`, `withDefault`, `literals`, `like`, `part`, `isRecipe` |
+| `@kutur-kit/strict-css/FontFace`         | style modules            | `make`, `source`, `local`, `family`: the faces of a font family                   |
+| `@kutur-kit/strict-css/CounterStyle`     | style modules            | `make`: a counter style                                                           |
+| `@kutur-kit/strict-css/PositionTry`      | style modules            | `make`: a fallback of an anchored element's position                              |
+| `@kutur-kit/strict-css/Page`             | style modules            | `make`: a printed page, its margins and its margin boxes                          |
+| `@kutur-kit/strict-css/ViewTransition`   | style modules            | `make`: a view transition's name and its pseudo-elements                          |
 | `@kutur-kit/strict-css/effect-ui/Style`  | effect/ui views          | `on`, `htmlClass`, `bodyClass`                                                    |
 | `@kutur-kit/strict-css/effect-ui/Render` | servers, an app's entry  | `strict`, `styleErrors`, `log`, `layer`                                           |
 | `@kutur-kit/strict-css/Override`         | views                    | `compose`                                                                         |
@@ -116,67 +121,71 @@ A table's even rows are `backgroundColor: { rest: "#ffffff", [Cond.nth(2, 0)]: "
 
 `visited` is a branch of `color`, `backgroundColor`, `borderColor` and its longhands, `outlineColor`, `caretColor`, `textDecorationColor`, `fill` and `stroke`, and of no other key. A browser draws those on a visited link and hides every other property of the rule, so that no page learns where its reader has been. `Cond.not(Cond.visited)` is every other element and takes any key.
 
-A pseudo-element is a key of the look with fields of its own: `"::before"`, `"::after"`, `"::placeholder"`, `"::backdrop"`, `"::selection"`, `"::marker"`, `"::first-line"`, `"::first-letter"`, `"::file-selector-button"`, `"::details-content"`, `"::target-text"`, `"::spelling-error"`, `"::grammar-error"`, `"::cue"`, `"::checkmark"` and `"::picker-icon"`. `Look.keyframes` makes a value of `animationName`: a stop is `from`, `to` or a percentage from 0% to 100%, each written once, and a frame holds values and no branches. `Look.empty` is the look that sets nothing. The meter's style module below has a pseudo-element and an animation.
+A pseudo-element is a key of the look with fields of its own: `"::before"`, `"::after"`, `"::placeholder"`, `"::backdrop"`, `"::selection"`, `"::marker"`, `"::first-line"`, `"::first-letter"`, `"::file-selector-button"`, `"::details-content"`, `"::target-text"`, `"::spelling-error"`, `"::grammar-error"`, `"::cue"`, `"::checkmark"` and `"::picker-icon"`. `Look.keyframes` makes a value of `animationName`: a stop is `from`, `to` or a percentage from 0% to 100%, each written once, and a frame holds values and no branches. `Look.empty` is the look that sets nothing. The meter's style module below has a pseudo-element and an animation. Where CSS applies some properties to a pseudo-element and no other, the look takes those: `"::marker"` its font, its color and its content, `"::selection"` and the other highlights their colors and the lines of their text, `"::first-line"`, `"::first-letter"` and `"::placeholder"` the properties of text. Any other key there is a type error, since a browser would drop it.
 
 `Part.facts` says what a headless part does to its element: the states it marks with `data-*` attributes, the longhands it writes inline and the custom properties it sets. `Part.make` makes a contract of it: what is set from outside the recipe. `deny` or `allow` name the keys a caller's override sets, and `tokens` the groups a theme reaches the element with, by an override or from an element around it. `Part.make(Part.noFacts, {})` is the contract of an element no part owns, whose caller sets any key. No contract leaves a caller `animationName`: an animation is drawn over every declaration, so it is always the recipe's.
 
 A key the contract refuses a caller is drawn the same whatever is around the element. So a recipe that draws such a key with a token of a `Token.vars` group its contract does not list is a type error on the look that reads it, with the groups. A value's type holds the groups it reads: a token of `Token.vars` reads its own group and what its default reads, a token of `Token.local` or `Token.consts` what its default reads, and a value `Css` composes what its parts read. The style module refuses the same when it runs (`SC007 Exposed`), with the key, the token, the tokens read on the way to it, and every other such group the recipe reads. It reads two things a type does not hold: the declarations of keyframes, and what the recipe's own `Token.theme` sets a token to. List the group, make it with `Token.local`, or make it with `Token.consts` where no theme sets it.
 
-A key is a longhand of CSS in camelCase: `inlineSize`, `columnCount`, `writingMode`, `scrollSnapType`. A look has every standard longhand, 521 of them, in one spelling each: the flow-relative one where CSS has a physical one beside it (`paddingInlineStart`, `insetBlockEnd`, `borderStartStartRadius`), and for `overflow` and `overscrollBehavior` the axis (`overflowX`). The other spelling is refused, and its error names the key to write, as does a shorthand of several properties (`padding`, `border`, `transition`, `font`, `grid`) and a legacy name (`wordWrap`). Two spellings would be two keys for one property, and which one a browser draws is their order in the stylesheet.
+A key is a longhand of CSS in camelCase: `inlineSize`, `columnCount`, `writingMode`, `scrollSnapType`. A look has every longhand a browser engine reads, 403 of them, in one spelling each: the flow-relative one where CSS has a physical one beside it (`paddingInlineStart`, `insetBlockEnd`, `borderStartStartRadius`), and for `overflow` and `overscrollBehavior` the axis (`overflowX`). The other spelling is refused, and its error names the key to write, as does a shorthand of several properties (`padding`, `border`, `transition`, `font`, `grid`) and a legacy name (`wordWrap`). Two spellings would be two keys for one property, and which one a browser draws is their order in the stylesheet. For the same reason a property the engines read as a shorthand of other keys is refused, whatever a specification calls it: `textBox` sets `textBoxTrim` and `textBoxEdge`, which are the keys.
 
-The table of the longhands is generated: [`src/internal/properties.ts`](src/internal/properties.ts) has each key with the keywords and the kinds of value it takes, written by `scripts/properties.ts` from the W3C's data of CSS ([`@webref/css`](https://github.com/w3c/webref)). What the data does not say is in [`scripts/by-hand.ts`](scripts/by-hand.ts): the 29 longhands no look sets with the reason for each (obsolete, a placeholder, or set by another key), the parts of a grammar a constructor of `Css` writes, and the parts no look can write yet. `node scripts/properties.ts --report` prints all three.
+The table of the longhands is generated: [`src/internal/properties.ts`](src/internal/properties.ts) has each key with the keywords and the kinds of value it takes, written by `scripts/properties.ts` from the W3C's data of CSS ([`@webref/css`](https://github.com/w3c/webref)) and from what the browser engines read of it. The data has what a specification gives a property, drafts among it; `scripts/engines.ts` asks Chromium, Firefox and WebKit, as the pinned Playwright installs them, for every property, every keyword and a value of every kind, and commits the answers as [`scripts/engines.json`](scripts/engines.json). A property or a keyword no engine reads is no part of the table: of the data's 521 longhands 118 are left out, and of 3,265 keywords 896. A look that names one is refused with a sentence that says so. One that some engines read is in the table, and its documentation names them (`overlay`: Chromium alone). Where a property has two names the key is the one more engines read: `fontStretch`, and `fontWidth` names it. A test fails when the answers were written for other versions of the engines than Playwright pins, or for other questions than the table asks now, and a browser test asks each engine again. What the data does not say is in [`scripts/by-hand.ts`](scripts/by-hand.ts): the 29 longhands no look sets with the reason for each (obsolete, a placeholder, or set by another key), the parts of a grammar a constructor of `Css` writes, and the parts no look can write yet. `node scripts/properties.ts --report` prints all three.
 
 The groups set their longhands to one value: `paddingBlock`, `paddingInline`, `marginBlock`, `marginInline`, `insetBlock`, `insetInline`, `gap`, `borderRadius`, `cornerShape`, `borderColor`, `borderWidth`, `borderStyle`, `overflow`, `overscrollBehavior`, `placeItems`.
 
 Every key takes `inherit`, `initial`, `unset`, `revert` and `revert-layer`. Two keys have no property of their name: `fontSmoothing` is the two prefixed properties a browser on macOS reads, and `lineClamp` cuts a text after some lines, written as `-webkit-line-clamp` with the direction of the box beside it, on an element with `display: "-webkit-box"` and a hidden overflow. Some keys are written under a prefixed name too, which Safari reads: `backdropFilter`, `backgroundClip: "text"`, `userSelect`, `textSizeAdjust`, `boxDecorationBreak` and `initialLetter`.
 
-A value is a keyword of the key, a number or a length written as text (`"0.5rem"`, `0`), a token, or a value `Css` makes. CSS written as a stylesheet has it is refused with the constructor to reach for: `"calc(…)"` is `Css.plus`, `Css.minus`, `Css.times` and `Css.over`, and a color is hex or made by a constructor: `"red"` and `"rgb(0 0 0 / 50%)"` are not taken. A length that is no percentage where CSS takes none (`borderWidth`, `outlineOffset`) is held to that. Where CSS takes several values, the key takes them by composition:
+A value is a keyword of the key, a number or a length written as text (`"0.5rem"`, `0`), a token, or a value `Css` makes. CSS written as a stylesheet has it is refused with the constructor to reach for: `"calc(…)"` is `Css.plus`, `Css.minus`, `Css.times` and `Css.over`, and a color is hex or made by a constructor: `"red"` and `"rgb(0 0 0 / 50%)"` are not taken. A length is no percentage where no engine reads one (`borderWidth`, `outlineOffset`, `borderSpacing`), and no value is below 0 where none reads one (`paddingBlock`, `backgroundSize`, `transitionDuration`); a delay may be (`animationDelay: "-1s"`). A key's documentation names the constructors of the composed values it takes, and so does its type error. Where CSS takes several values, the key takes them by composition:
 
-- `Css.list(a, b)` is several values of one key, joined as the key joins them: `animationDirection: Css.list("normal", "reverse")`, `willChange`, `counterIncrement`.
+- `Css.list(a, b)` is several values of one key, joined as the key joins them: `animationDirection: Css.list("normal", "reverse")`, `anchorName`, `counterIncrement`. `willChange` and `transitionProperty` name properties, with `Css.props("opacity", "translate")`.
+- The lists a browser reads side by side are held to one length: the animations of an element (`animationName` with `animationDuration`, `animationDelay` and the rest), its transitions (`transitionProperty`, written with `Css.props`), the layers of its background (`backgroundImage`) and of its mask (`maskImage`). `animationName: Css.list(fadeIn, slideUp)` beside `animationDuration: Css.list("1s", "2s", "3s")` is a type error on both keys. One value beside lists is the value of each: `animationTimingFunction: "ease-out"`. `filter` takes a reference beside its functions, `Css.list(Css.url("#grain"), Css.filter({ blur: "2px" }))`, and `positionTryFallbacks` its fallbacks in the order they are tried.
 - `Css.seq(a, b)` is values one after another: `containIntrinsicBlockSize: Css.seq("auto", "300px")`, `counterReset: Css.seq(Css.ident("step"), 3)`.
 
 Both are typed by the key: a list of values the key does not take, and a sequence it does not have, are type errors, and are refused when the style module runs. Where a key takes a value with no text form, `Css` has its constructor:
 
-| Key                                                         | Written with                                                                                                                                                                       |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a color                                                     | `"#0068d6"`, `Css.lightDark`, `Css.mix`, `Css.rgb`, `Css.oklch`, `Css.system`                                                                                                      |
-| a length, a number, a time, an angle                        | text, or `Css.plus`, `Css.minus`, `Css.times`, `Css.over`, `Css.min`, `Css.max`, `Css.round`                                                                                       |
-| a length the screen gives                                   | `Css.env("safe-area-inset-bottom")`, with what a browser that knows no such name reads, `0px` unless given                                                                         |
-| `boxShadow`                                                 | `Css.shadow`, `Css.shadows`                                                                                                                                                        |
-| `transitionProperty`                                        | `Css.props("opacity", "backgroundColor")`: keys as a look names them, the physical names a part writes, and `overlay` beside `display` for a popover that leaves with a transition |
-| `transitionDuration`, `transitionDelay`                     | a time, or `Css.durations` for one a property                                                                                                                                      |
-| `transitionTimingFunction`, `animationTimingFunction`       | a keyword, or `Css.cubicBezier`                                                                                                                                                    |
-| `translate`, `transformOrigin`, `maskPosition`, `maskSize`  | a length or a keyword, or `Css.xy` for two; `backgroundPosition`, `backgroundSize` too                                                                                             |
-| `fontFamily`                                                | `Css.fontStack`                                                                                                                                                                    |
-| `content`                                                   | `Css.str`                                                                                                                                                                          |
-| `gridTemplateColumns`, `gridTemplateRows`                   | `Css.tracks(["1fr", Css.minmax(0, "1fr")])`                                                                                                                                        |
-| `gridAutoRows`, `gridAutoColumns`                           | a size, `Css.minmax`, or `Css.tracks` with no count: a browser reads no `repeat()` there                                                                                           |
-| `clipPath`, `maskImage`, `animationTimeline`, `cornerShape` | `Css.inset`, `Css.linearGradient("bottom", "transparent", "#00000099")`, `Css.scroll`, `Css.superellipse`                                                                          |
-| `backgroundImage`, `maskImage`                              | `Css.linearGradient`, or `Css.radialGradient(["50%", "100%"], ["currentColor", "2px"], "transparent")`: circles out of a point                                                     |
-| `filter`, `backdropFilter`                                  | `Css.filter({ blur: "8px", saturate: 1.8 })`: its functions in the order written                                                                                                   |
-| `textShadow`                                                | `Css.textShadow({ y: "1px", blur: "2px", color })`, one layer or several, each with its color                                                                                      |
-| `gridColumnEnd`, `gridRowEnd` and their starts              | a line's number, or `Css.span(2)` for a number of tracks                                                                                                                           |
-| `scale`                                                     | a number, or `Css.factors(-1, 1)` for one across and one down                                                                                                                      |
-| `animationName`                                             | `Look.keyframes`                                                                                                                                                                   |
-| a color by its channels                                     | `Css.hsl(210, 80, 50)`, `Css.hwb`, `Css.lab`, `Css.lch`, `Css.oklab`, `Css.inSpace("display-p3", [1, 0.5, 0])`                                                                     |
-| a color made from another                                   | `Css.from(color.accent, "oklch", { l: (l) => Css.times(l, 0.9), alpha: () => 0.5 })`: `oklch(from … calc(l * 0.9) c h / 0.5)`                                                      |
-| a length between two, and by an anchor                      | `Css.clamp("1rem", "4vw", "3rem")`, `Css.abs`, `Css.mod`, `Css.rem`, `Css.fitContent("20rem")`, `Css.anchor("bottom", { of: Css.dashed("tip") })`, `Css.anchorSize("inline")`      |
-| a name                                                      | `Css.ident("card")` for `containerName`, a counter, a grid line or area; `Css.dashed("tip")` for `anchorName`, `positionAnchor`, a timeline                                        |
-| an image, a font or a cursor by its address                 | `Css.url("/img/paper.png")`, and `Css.imageSet([Css.url("/a.png"), "1x"], [Css.url("/a@2x.png"), "2x"])`, `Css.crossFade`                                                          |
-| `backgroundImage`, `maskImage`, `borderImageSource`         | `Css.conicGradient({ from: "90deg" }, "#000000", "#ffffff")`, `Css.radialGradientWith({ figure: "ellipse", at: "center" }, …)`, and each gradient's `repeating…` form              |
-| `objectPosition`, `backgroundPosition`, `offsetPosition`    | `Css.position(["right", "8px"], ["bottom", "8px"])`: a side and how far from it                                                                                                    |
-| `transitionTimingFunction`, `animationTimingFunction`       | `Css.linear(0, [0.25, "75%"], 1)`, `Css.steps(4, "jump-end")`                                                                                                                      |
-| `transform`                                                 | `Css.transform({ perspective: "600px" }, { rotateY: "30deg" }, { skewX: "4deg" })`: its functions in the order written                                                             |
-| `rotate`                                                    | an angle, or `Css.turned("x", "45deg")` for a turn about an axis                                                                                                                   |
-| `aspectRatio`                                               | a number, or `Css.ratio(16, 9)`                                                                                                                                                    |
-| `gridTemplateColumns`, `gridTemplateRows`                   | `Css.tracks([Css.lines("full"), "1fr", Css.lines("end")])` for named lines, `Css.subgrid()` for the tracks of the grid around                                                      |
-| `gridTemplateAreas`                                         | `Css.areas(["head", "head"], ["side", "main"])`, and `gridRowStart: Css.ident("main")`                                                                                             |
-| `clipPath`, `shapeOutside`, `offsetPath`                    | `Css.circle("50%", "center")`, `Css.ellipse`, `Css.polygon(["50%", 0], ["100%", "100%"], [0, "100%"])`, `Css.rect`, `Css.xywh`, `Css.path("M0 0 L10 10 Z")`, `Css.ray("45deg")`    |
-| `animationTimeline`, `animationRangeStart`                  | `Css.view("inline")`, a timeline's name by `Css.dashed`, and `Css.range("entry", "25%")`                                                                                           |
-| `content`, `quotes`                                         | `Css.content([Css.str("("), Css.counter(Css.ident("step")), Css.str(")")], { alt: "" })`, `Css.attr("data-label")`, `Css.quotes(["«", "»"])`                                       |
-| `listStyleType`, `counterReset`                             | a keyword, `Css.ident` for a counter style, `Css.symbols("cyclic", "*", "†")`; `Css.reversed(Css.ident("step"))` for a counter that counts down                                    |
-| `fontStyle`, `fontFeatureSettings`, `fontVariationSettings` | `Css.oblique("14deg")`, `Css.feature("liga", 0)`, `Css.list(Css.feature("wght", 625), Css.feature("slnt", -4))`                                                                    |
-| `cursor`                                                    | a keyword, or `Css.cursor(Css.url("/hand.png"), "pointer", [4, 4])`                                                                                                                |
+| Key                                                         | Written with                                                                                                                                                                                                                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a color                                                     | `"#0068d6"`, `Css.lightDark`, `Css.mix`, `Css.rgb`, `Css.oklch`, `Css.system`                                                                                                                                                         |
+| a length, a number, a time, an angle                        | text, or `Css.plus`, `Css.minus`, `Css.times`, `Css.over`, `Css.min`, `Css.max`, `Css.round`                                                                                                                                          |
+| a length the screen gives                                   | `Css.env("safe-area-inset-bottom")`, with what a browser that knows no such name reads, `0px` unless given                                                                                                                            |
+| `boxShadow`                                                 | `Css.shadow`, `Css.shadows`                                                                                                                                                                                                           |
+| `transitionProperty`                                        | `Css.props("opacity", "backgroundColor")`: keys as a look names them, the physical names a part writes, and `overlay` beside `display` for a popover that leaves with a transition                                                    |
+| `transitionDuration`, `transitionDelay`                     | a time, or `Css.list("0s", "100ms")` for one a property of `Css.props`                                                                                                                                                                |
+| `transitionTimingFunction`, `animationTimingFunction`       | a keyword, or `Css.cubicBezier`                                                                                                                                                                                                       |
+| `translate`, `transformOrigin`, `maskPosition`, `maskSize`  | a length or a keyword, or `Css.xy` for two; `backgroundPosition`, `backgroundSize` too                                                                                                                                                |
+| `fontFamily`                                                | `Css.fontStack`, of names and of families `FontFace.family` made                                                                                                                                                                      |
+| `content`                                                   | `Css.str`                                                                                                                                                                                                                             |
+| `gridTemplateColumns`, `gridTemplateRows`                   | `Css.tracks(["1fr", Css.minmax(0, "1fr")])`                                                                                                                                                                                           |
+| `gridAutoRows`, `gridAutoColumns`                           | a size, `Css.minmax`, or `Css.tracks` with no count: a browser reads no `repeat()` there                                                                                                                                              |
+| `clipPath`, `maskImage`, `animationTimeline`, `cornerShape` | `Css.inset`, `Css.linearGradient("bottom", "transparent", "#00000099")`, `Css.scroll`, `Css.superellipse`                                                                                                                             |
+| `backgroundImage`, `maskImage`                              | `Css.linearGradient`, or `Css.radialGradient(["50%", "100%"], ["currentColor", "2px"], "transparent")`: circles out of a point                                                                                                        |
+| `filter`, `backdropFilter`                                  | `Css.filter({ blur: "8px", saturate: 1.8 })`: its functions in the order written                                                                                                                                                      |
+| `textShadow`                                                | `Css.textShadow({ y: "1px", blur: "2px", color })`, one layer or several, each with its color                                                                                                                                         |
+| `gridColumnEnd`, `gridRowEnd` and their starts              | a line's number, or `Css.span(2)` for a number of tracks                                                                                                                                                                              |
+| `scale`                                                     | a number, or `Css.factors(-1, 1)` for one across and one down                                                                                                                                                                         |
+| `animationName`                                             | `Look.keyframes`                                                                                                                                                                                                                      |
+| a color by its channels                                     | `Css.hsl(210, 80, 50)`, `Css.hwb`, `Css.lab`, `Css.lch`, `Css.oklab`, `Css.inSpace("display-p3", [1, 0.5, 0])`                                                                                                                        |
+| a color made from another                                   | `Css.from(color.accent, "oklch", { l: (l) => Css.times(l, 0.9), alpha: () => 0.5 })`: `oklch(from … calc(l * 0.9) c h / 0.5)`                                                                                                         |
+| a length between two, and by an anchor                      | `Css.clamp("1rem", "4vw", "3rem")`, `Css.abs`, `Css.mod`, `Css.rem`, `Css.fitContent("20rem")`, `Css.anchor("bottom", { of: Css.dashed("tip") })` in an inset of its axis, `Css.anchorSize("inline")` in an inset, a size or a margin |
+| a name                                                      | `Css.ident("card")` for `containerName`, a counter, a grid line or area; `Css.dashed("tip")` for `anchorName`, `positionAnchor`, a timeline                                                                                           |
+| an image, a font or a cursor by its address                 | `Css.url("/img/paper.png")`, and `Css.imageSet([Css.url("/a.png"), "1x"], [Css.url("/a@2x.png"), "2x"])`, `Css.crossFade`                                                                                                             |
+| `backgroundImage`, `maskImage`, `borderImageSource`         | `Css.conicGradient({ from: "90deg" }, "#000000", "#ffffff")`, `Css.radialGradientWith({ figure: "ellipse", at: "center" }, …)`, and each gradient's `repeating…` form                                                                 |
+| `objectPosition`, `backgroundPosition`, `offsetPosition`    | `Css.position(["right", "8px"], ["bottom", "8px"])`: a side and how far from it                                                                                                                                                       |
+| `transitionTimingFunction`, `animationTimingFunction`       | `Css.linear(0, [0.25, "75%"], 1)`, `Css.steps(4, "jump-end")`                                                                                                                                                                         |
+| `transform`                                                 | `Css.transform({ perspective: "600px" }, { rotateY: "30deg" }, { skewX: "4deg" })`: its functions in the order written                                                                                                                |
+| a number computed from an angle, a power, a rounded value   | `Css.sin`, `Css.cos`, `Css.tan`, `Css.asin`, `Css.acos`, `Css.atan`, `Css.atan2`, `Css.pow`, `Css.sqrt`, `Css.log`, `Css.exp`, `Css.hypot`, `Css.sign`, `Css.round(a, step, "up")`                                                    |
+| a color by its name, and colors mixed in a space            | `Css.named("rebeccapurple")`; `Css.mix(a, 30, b, "oklch longer hue")`; `Css.linearGradient({ to: "top left", in: "oklch" }, [a, "10%", "30%"], b)`                                                                                    |
+| `d`, `clipPath`, `offsetPath`                               | `Css.path("M0 0L10 10Z")`                                                                                                                                                                                                             |
+| `rotate`                                                    | an angle, or `Css.turned("x", "45deg")` for a turn about an axis                                                                                                                                                                      |
+| `aspectRatio`                                               | a number, or `Css.ratio(16, 9)`                                                                                                                                                                                                       |
+| `gridTemplateColumns`, `gridTemplateRows`                   | `Css.tracks([Css.lines("full"), "1fr", Css.lines("end")])` for named lines, `Css.subgrid()` for the tracks of the grid around                                                                                                         |
+| `gridTemplateAreas`                                         | `Css.areas(["head", "head"], ["side", "main"])`, and `gridRowStart: Css.ident("main")`                                                                                                                                                |
+| `clipPath`, `shapeOutside`, `offsetPath`                    | `Css.circle("50%", "center")`, `Css.ellipse`, `Css.polygon(["50%", 0], ["100%", "100%"], [0, "100%"])`, `Css.rect`, `Css.xywh`, `Css.path("M0 0 L10 10 Z")`, `Css.ray("45deg")`                                                       |
+| `animationTimeline`, `animationRangeStart`                  | `Css.view("inline")`, a timeline's name by `Css.dashed`, and `Css.range("entry", "25%")`                                                                                                                                              |
+| `content`, `quotes`                                         | `Css.content([Css.str("("), Css.counter(Css.ident("step")), Css.str(")")], { alt: "" })`, `Css.attr("data-label")`, `Css.quotes(["«", "»"])`                                                                                          |
+| `listStyleType`, `counterReset`                             | a keyword, `Css.ident` for a counter style of CSS's own and `CounterStyle.make` for one of the app's, `Css.symbols("cyclic", "*", "†")`; `Css.reversed(Css.ident("step"))` for a counter that counts down                             |
+| `fontStyle`, `fontFeatureSettings`, `fontVariationSettings` | `Css.oblique("14deg")`, `Css.feature("liga", 0)`, `Css.list(Css.feature("wght", 625), Css.feature("slnt", -4))`                                                                                                                       |
+| `cursor`                                                    | a keyword, or `Css.cursor([Css.url("/hand.svg"), [Css.url("/hand.png"), 4, 4]], "pointer")`: images, each with its point or none, and the keyword shown where none can be drawn                                                       |
 
 `Recipe.make` puts an element's looks together. `Recipe.withDefault`, `Recipe.optional` and `Recipe.flag` say what a variant is when its prop is left out. A compound is drawn for more than one variant at once. `Recipe.literals(["horizontal", "vertical"])` makes cases that draw nothing, for a compound to name. `Recipe.like(variant, looks)` is a variant with the cases and the default of another, drawn with looks of its own: one variant of several elements of a component, declared once, with a look for every case in each (`Look.empty` for a case that draws nothing there). A case is not named `undefined`, which is the row of a prop left out.
 
@@ -751,6 +760,98 @@ export const dialog = Look.make({
 export const raised = pipe(Look.make({ zIndex: 1 }), Part.override(tilePart));
 ```
 
+### Fonts, counter styles, fallbacks, pages and view transitions
+
+Five at-rules are a module each. What `make` gives is a value of one kind, which the key that reads it takes and no other key does: a family for `fontFamily`, a counter style for `listStyleType`, a fallback for `positionTryFallbacks`, a page for `page`, a transition for `viewTransitionName`. A name written as text, `Css.ident("card")`, is refused by those keys: it would name a rule that may not exist.
+
+A rule is named by its content, as keyframes are, and a build gives it a short name. A view transition is named by its author, since a page snapshots one element under each name; a second transition of the name with other parts is a `Clash`. The stylesheet has a rule where a class reads its value: a family no look reads is in no stylesheet, and its files are never asked for.
+
+<!-- demo: packages/strict-css/test/guide/rules.css.ts -->
+
+```ts
+// Rules a value names: each is made in a style module, and is in the stylesheet where a look
+// reads its value.
+import * as CounterStyle from "@kutur-kit/strict-css/CounterStyle";
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as FontFace from "@kutur-kit/strict-css/FontFace";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Page from "@kutur-kit/strict-css/Page";
+import * as PositionTry from "@kutur-kit/strict-css/PositionTry";
+import * as ViewTransition from "@kutur-kit/strict-css/ViewTransition";
+
+// `@font-face`: a family is its faces, and a value of `fontFamily`.
+const inter = FontFace.family(
+  FontFace.make({
+    sources: [FontFace.local("Inter"), FontFace.source(Css.url("/fonts/inter.woff2"), "woff2")],
+    weight: [100, 900],
+    display: "swap",
+  }),
+  FontFace.make({
+    sources: [FontFace.source(Css.url("/fonts/inter-italic.woff2"), "woff2")],
+    weight: [100, 900],
+    style: "italic",
+    display: "swap",
+  }),
+);
+
+export const body = Look.make({ fontFamily: Css.fontStack(inter, "system-ui", "sans-serif") });
+
+// `@counter-style`: a value of `listStyleType`, and of a counter's `style`.
+const dagger = CounterStyle.make({ system: "cyclic", symbols: ["†", "‡"], suffix: " " });
+
+export const notes = Look.make({ listStyleType: dagger });
+
+// `@position-try`: where an anchored element is placed when it overflows where its look places
+// it. A browser tries the fallbacks in the order of the list.
+const above = PositionTry.make({ positionArea: "top", marginBlockEnd: "4px" });
+
+export const popup = Look.make({
+  position: "absolute",
+  positionArea: "bottom",
+  marginBlockStart: "4px",
+  positionTryFallbacks: Css.list("flip-inline", above),
+});
+
+// `@page`: the sheet an element is printed on, with its margin boxes and its first page.
+const sheet = Page.make({
+  size: ["a4", "portrait"],
+  margins: { top: "20mm", right: "15mm", bottom: "20mm", left: "15mm" },
+  boxes: { "bottom-center": { content: Css.content([Css.counter(Css.ident("page"))]) } },
+  first: { margins: { top: "40mm" } },
+});
+
+export const report = Look.make({ page: sheet });
+
+// A view transition: the name an element is snapshotted under, and the rules of that name's
+// pseudo-elements. Two animations of one element are two lists of one length.
+const fadeIn = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+
+const slideUp = Look.keyframes({
+  from: { translate: Css.xy("0px", "8px") },
+  to: { translate: "0px" },
+});
+
+const hero = ViewTransition.make("hero", {
+  navigation: "auto",
+  group: { animationDuration: "300ms" },
+  old: { animationName: "none" },
+  new: {
+    animationName: Css.list(fadeIn, slideUp),
+    animationDuration: Css.list("200ms", "300ms"),
+  },
+});
+
+export const card = Look.make({ viewTransitionName: hero });
+```
+
+- **`FontFace`**: `source(Css.url(…), format)` and `local(name)` are where a face comes from. `weight`, `style` and `stretch` are one value or the two ends of a variable font's. Two faces of one family that say the same of it are refused.
+- **`CounterStyle`**: the options are held to the system. `numeric` and `alphabetic` take two symbols or more, `additive` takes `additiveSymbols` with falling weights, and `extends` takes another style and no symbols.
+- **`PositionTry`**: it sets the insets, the margins, the sizes, `alignSelf`, `justifySelf`, `positionAnchor` and `positionArea`. A browser reads no other property in the rule, and each is refused.
+- **`Page`**: `margins` are by the side of the sheet (`top`, `right`, `bottom`, `left`), since a sheet has no direction of text, and take a length that reads no token. `boxes` are the sixteen margin boxes, each with properties as a look names them. `first`, `left`, `right` and `blank` hold what differs on those pages. Chromium draws margin boxes; Firefox and WebKit keep the page's rule and drop them.
+- **`ViewTransition`**: `group`, `imagePair`, `old` and `new` are the rules of `::view-transition-group(name)` and the three others. `navigation: "auto"` writes `@view-transition{navigation:auto}` to a stylesheet that has the transition.
+
+The properties inside a fallback, a margin box and a part of a transition are a value each: no branch, and no value that reads a fact of a part.
+
 ## The build
 
 <!-- demo: packages/strict-css/test/guide/vite.config.ts -->
@@ -971,7 +1072,7 @@ Look.merge(Look.make({ color: "#000" }), Look.make({ color: "#111" }));
 // @ts-expect-error -- this look is one of several: a look is one record. A choice a view makes is a variant of a recipe
 Look.merge(wide ? Look.make({ color: "#000" }) : Look.make({ opacity: 1 }), Look.empty);
 
-// @ts-expect-error -- "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
+// @ts-expect-error -- "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
 Look.make({ opacity: { rest: 1, [Cond.visited]: 0.5 } });
 
 // @ts-expect-error -- "filter" does not take "blur(4px)": Css.filter makes a value it takes
@@ -1090,7 +1191,17 @@ export default defineConfig({ extends: [strictCss] });
 - `states`: an expression that matches the name of an attribute that is a state of the recipe's part, as `data-selected`. The part writes those. `undefined` where the part has none.
 - `writes`: an expression that matches an inline style made only of what the part's contract says the part writes. `undefined` where it writes none.
 
-It throws the `StyleError` for what is drawn: `Uncompiled`, `UnknownCase`, `NotFinite` and `Denied`. A binding writes the first two to the element it makes and holds what else is written there to the other two, with `Drawing.matches`, which matches by `RegExp.prototype.exec` itself whatever a view wrote to the expression. It refuses with `StyleError.fail`. `Drawing.Drawable`, `Drawing.Defaulted`, `Drawing.Options`, `Drawing.Props`, `Drawing.Complete` and `Drawing.States` are the types `Style.on` holds a recipe, its props and its override to, for a binding's own signature.
+The text `writes` matches is declarations as a style attribute holds them, each `name:value` and ended by `;` or by the end of the text: `left:4px;--anchor-width:120px`. A name is in lower case with its colon directly after it. Space may come before a name and after the last declaration, and a value holds no `;`. The names it takes are:
+
+- for each longhand in the facts' `writes`: its own name (`inset-inline-start`), the physical name of a flow-relative one (`left`, `right`, `width`), each shorthand that sets it (`inset`), and `-webkit-user-select` for `user-select`;
+- each name in the facts' `sometimes`, as written there;
+- each custom property of the part.
+
+A renderer whose inline style is a record joins it to this text before it asks. `Drawing.Writes<R>` is the type of what the part writes, by the keys of the facts: the longhands as a look spells them and the custom properties. The physical spellings and `sometimes` are in the expression only.
+
+`Drawing.declarations(recipe, { props })` gives the dynamic props as a record, `{ "--a": "40%" }`, for a renderer whose inline style is one. It is a function of its own, 213 bytes minified and 51 gzipped in a bundle that reads it and none in one that does not.
+
+It throws the `StyleError` for what is drawn: `Uncompiled`, `UnknownCase`, `NotFinite` and `Denied`. A binding writes the first two to the element it makes and holds what else is written there to the other two, with `Drawing.matches`, which matches by `RegExp.prototype.exec` itself whatever a view wrote to the expression. It refuses with `StyleError.fail`. `Drawing.make` has one signature and no overload, `(target: Drawing.Drawable<R>, ...options: Drawing.Arguments<R, P>)`: the options may be left out where the recipe has no prop that must be given. A binding's function with the same parameters gives them on as they are, and `Drawing.Arguments<R, P, More>` adds what the binding takes beside them. `Drawing.Props`, `Drawing.Complete`, `Drawing.States` and `Drawing.Writes` are the other types for a binding's own signature.
 
 This binding draws HTML text. This package's tests draw the button above with it and with `Style.on`, and compare the two.
 
@@ -1133,14 +1244,16 @@ const drawn = (name: string, value: string): string =>
 
 /**
  * An element as HTML text, drawn with a recipe or a look. Its signature is `Drawing`'s own
- * types, so it refuses what `Style.on` refuses of a recipe, its props and its override.
+ * types, so it refuses what `Style.on` refuses of a recipe, its props and its override. With no
+ * options it draws a look, or a recipe whose every variant may be left out.
  */
 export const draw = <R, const P extends Drawing.Props<R> = Drawing.Props<R>>(
   tag: string,
   target: Drawing.Drawable<R>,
-  options: Drawing.Options<R, P> & Element,
+  ...given: Drawing.Arguments<R, P, Element>
 ): string => {
-  const [classes, style, states, writes] = Drawing.make<R, P>(target, options);
+  const [classes, style, states, writes] = Drawing.make<R, P>(target, ...given);
+  const [options = {}]: readonly [Element?] = given;
   const { attributes = {}, part: { style: partStyle = "", ...partAttributes } = {} } = options;
 
   const resealed = (given: Attributes): never =>
@@ -1167,7 +1280,7 @@ export const draw = <R, const P extends Drawing.Props<R> = Drawing.Props<R>>(
 
 ## Size and cost
 
-What a view imports is all of this package a bundle built with the plugin holds: the binding's `Style`, and of the core `Drawing.make`, `Override.compose` and `StyleError`. Built as a library with effect external and minified, that is 2,545 bytes and 1,451 gzipped; this package's tests fail above 2,546 and 1,453. The core's share, `Drawing` with the error it throws, is 811 bytes and 563 gzipped.
+What a view imports is all of this package a bundle built with the plugin holds: the binding's `Style`, and of the core `Drawing.make`, `Override.compose` and `StyleError`. Built as a library with effect external and minified, that is 2,545 bytes and 1,451 gzipped; this package's tests fail above 2,546 and 1,453. The core's share, `Drawing.make` and `Drawing.matches` with the error they throw, is 811 bytes and 563 gzipped.
 
 `pnpm bench` times one element as a view draws it, effect/ui's builder included. On one machine with Node 26.13.1:
 
@@ -1201,10 +1314,12 @@ The types are exact, and the compiler pays for it. A slice of seven components a
 - **In `vite dev`, the overlay of a refused style module clears after an edit of another file**, though the module is still refused: Vite clears its overlay on every update. The refusal is in the terminal, and comes back with the next edit of the module.
 - **A dependency added to `package.json` while a dev server runs is not found as a library**: libraries are discovered when the plugin starts.
 - **An ordinary module that a style module and a view both import runs twice**, once in the build and once in the page: what a style module adds to a list of it is not in the page's.
-- **Some values of CSS have no way to be written yet.** `node scripts/properties.ts --report` lists every part of a property's grammar that is untyped, 40 properties among 521: a list inside a list or a sequence, the functions `stripes()`, `element()`, `child()`, `add()`, `running()`, `palette-mix()`, `param()`, `snap-block()` and `shape()`, and the kinds no value is made of (a frequency, a level in decibels, an element's id). Each of those properties takes its other values. A named color (`red`) is written as hex, a list of keyframes is one animation, and `Css.mix` takes no hue interpolation.
-- **Some at-rules have no module yet**: `@font-face`, `@counter-style`, `@page`, `@scope`, `@view-transition` with its pseudo-elements, `@container` queries of a style or of a block size, and `@property` beyond what `Token` registers. A font is loaded by a stylesheet of the app, and its family named by `Css.fontStack`.
+- **Some values of CSS have no way to be written yet.** `node scripts/properties.ts --report` lists every part of a property's grammar that is untyped, on 17 keys among 403. No engine reads twelve of them (`stripes()`, `element()`, `child()`, `running()`, `snap-block()`), so a look that wrote one would draw nothing. Six are gaps: `animationTrigger`'s actions and `dynamic-range-limit-mix()` (Chromium), `palette-mix()` (Chromium and WebKit), `param()` (WebKit), `add()` of `mathDepth` and the functions of `fontVariantAlternates`, which name values of `@font-feature-values`. Each of those keys takes its other values. A named color is `Css.named("rebeccapurple")` and no text, and a list of keyframes is one animation. `baselineSource` is no key: Chromium reads `vertical-align` as its shorthand, and `verticalAlign: "first"` sets it.
+- **Some at-rules have no form yet**: `@scope`, `@container` queries of a style or of a block size, `@property` beyond what `Token` registers, and an `@page` that is no element's (a page is named, and an element's `page` reads it). `Page` sets a size, an orientation, margins and margin boxes, and no other property of the page's own box.
+- **Lists read side by side are held to one length in the types where one `Look.make` sets them**, in any branch: a list in one state and one of another length in another state are refused too. Lists that `Look.merge` and `Look.replace` put together are held when the style module runs, and those of a recipe's base and its variants are not held.
+- **A value typed `Css.Value<"fallback">`, `"page"`, `"transition"` or `"counterStyle"` is made by its module alone.** `positionAnchor` and `anchorName` still take `Css.dashed`, and `viewTransitionClass` a name written as text.
 - **A range is held for a number and a length written as text.** One inside `Css.seq`, `Css.list` or a calculation is read when the style module runs and not in the types, and a calculation's result is never known.
-- **`:nth-child()` takes no selector**: `Cond.nth(2, 1)` counts every child, and `of` a marked element is not written. `::part()`, `::slotted()`, `::highlight()` and the pseudo-elements of a view transition are no keys: each names an element or a name outside the look, which no contract holds.
+- **`:nth-child()` takes no selector**: `Cond.nth(2, 1)` counts every child, and `of` a marked element is not written. `::part()`, `::slotted()` and `::highlight()` are no keys: each names an element or a name outside the look, which no contract holds.
 - **`:visited` is held to the keys a browser draws, not to the values.** A browser also ignores the alpha of a color there, and a color that was `transparent` at rest. Neither is refused.
 - **A style module is imported by name.** `import * as s from "./tabs.css.ts"` is `BuildOnlyImport`, whatever the module exports.
 - **With the plugin in Vitest or in `vite dev`, `Sheet.css(look)` gives the rules of the whole module** that made the look: a compiled module holds its rules as text.
@@ -1233,7 +1348,7 @@ The types are exact, and the compiler pays for it. A slice of seven components a
 - **An attribute that draws passes the seal.** The seal holds `class`, `style`, `dataset` and the states of the part. `width` on an `<img>`, `fill`, `opacity` and `transform` on an SVG shape, `hidden` and `popover` are attributes of the element that a browser draws with, and a caller writes them to a drawn element whatever its contract refuses: an icon is drawn with `fill` and `stroke`. A rule of the recipe that sets the same property is drawn over a presentational attribute.
 - **A look that reads the element's own state follows it, whoever writes it.** `Cond.aria("selected", "true")`, `Cond.hidden`, `Cond.disabled`, `Cond.checked`, `Cond.empty` and `Cond.rtl` read what an element means: `aria-selected`, `disabled` and `hidden` are attributes effect/ui types for every element, a view sets them on an element it draws (`aria-current` on a link, `disabled` on a button), and a part of effect/ui/kit sets them for its own. A look that reads one is free of any part (`Look.Free`), so no contract names an owner to hold the attribute to, and a seal over attributes could not own `:checked`, `:empty` or `:hover` at all. A state a caller must not set is a state of the part: `Part.facts({ states })`, which a look reads as `facts.states.selected` and the seal holds.
 - **A record typed as less than it holds makes a look typed as less than it draws.** `const less: { readonly color: "#000" } = full` and `Look.make(less)` is a look of `color` to the types and of every field of `full` when the style module runs. No signature tells the two apart: a type parameter is inferred from the type of its argument, and a record written in place and one typed in a variable have one type. What is made of such a look is still held to what it holds: `Part.override`, `Look.merge` and `Recipe.make` read its fields again when the style module runs, and refuse a key the contract refuses or two looks share. Write a look's fields where the look is made.
-- **The keys a look sets are one table.** A property that is not in it has no key: `columnCount`, `writingMode` and `willChange` are three. Two states that can both hold (`hover` and `active`, `hover` and `disabled`) are a pair the property decides by nesting one, and two variants that set one key are a compound: neither is decided for the author.
+- **The keys a look sets are one table.** A property that is not in it has no key: one no engine reads. Two states that can both hold (`hover` and `active`, `hover` and `disabled`) are a pair the property decides by nesting one, and two variants that set one key are a compound: neither is decided for the author.
 - **A `StyleError` leaves its view out of the page unless the app asks otherwise.** effect/ui catches what a view throws. `Render.strict` fails a server render, and `Render.layer` throws the error uncaught in a page, at the cost of a log entry for every message. Without either, the error is in effect/ui's log and in a server render's `failures`.
 - **A theme of a `Token.vars` group reaches every element inside the one it is set on**, whatever their contracts. The types and `SC007 Exposed` hold the keys a contract refuses a caller to the groups it lists. The types read what a value's type holds, so three routes are the build's alone: a token read by keyframes, a token the recipe's own `Token.theme` sets to a value that reads another group, and a value that came through a helper typed `Css.Value<"color">`, which names no group. A helper that is generic in its argument (`<C extends Css.Value<"color">>(color: C)`) keeps the groups. A key the contract leaves a caller reads any group, since a caller sets that key anyway. What CSS itself inherits reaches an element too: a refused key written in `em`, or with `currentColor`, follows the font size and the color around it.
 - **A local token's default is one value.** Its property does not inherit, so a declaration under a media query at the root would stay at the root. A default by condition is given to a `Token.vars` token the local one reads, in a group the contract lists.

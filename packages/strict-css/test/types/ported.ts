@@ -95,7 +95,7 @@ const stepper = Part.make(Part.facts({ writes: ["userSelect"] }), {});
 
 export const step = Recipe.make(stepper, { base: unselectable });
 
-// @ts-expect-error -- effect/ui/kit writes these inline on this part
+// @ts-expect-error -- the part writes these inline
 Recipe.make(stepper, { base });
 
 // --- Css.props, Css.env, Css.radialGradient -----------------------------------------------------
@@ -105,8 +105,8 @@ export const kept = Css.props("display", "overlay");
 // @ts-expect-error -- "underlay" is no key of a look
 Css.props("display", "underlay");
 
-// @ts-expect-error -- the surroundings have four insets and no other name
-Css.env("keyboard-inset-height");
+// @ts-expect-error -- the surroundings have the insets, the keyboard's and the title bar's, and no other name
+Css.env("viewport-inset-height");
 
 // @ts-expect-error -- a gradient's centre is two lengths
 Css.radialGradient(["center", "50%"], "#000", "#fff");

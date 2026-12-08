@@ -263,7 +263,7 @@ export class NameTaken extends Data.TaggedError("NameTaken")<{
   /** The name is a cascade layer of this package's, `sc` or `so`, and no class. */
   readonly layer?: boolean | undefined;
   /** The name is a short custom property or short keyframes of the build, and no class. */
-  readonly what?: "custom property" | "keyframes" | undefined;
+  readonly what?: "custom property" | "keyframes" | "rule" | undefined;
 }> {
   override get message(): string {
     if (this.what !== undefined) {

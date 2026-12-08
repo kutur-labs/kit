@@ -4,7 +4,7 @@
 // one name are a `Clash`.
 
 import type { Kind } from "../Css.ts";
-import type { Tree } from "./value.ts";
+import type { RuleKind, Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -74,6 +74,39 @@ export interface Keyframes {
   readonly animates: ReadonlyArray<string>;
 }
 
+/** One declaration of a named rule: a descriptor or a property, and its value. */
+export interface Declaration {
+  readonly property: string;
+  readonly value: Tree;
+}
+
+/** One block of a named rule: `@page name:first{…}`, a face of a family, the old image of a transition. */
+export interface Block {
+  /** What stands between the rule's name and its brace: a page's `:first`, a transition's part. */
+  readonly prelude: string;
+  readonly declarations: ReadonlyArray<Declaration>;
+  /** Rules inside the block: the margin boxes of a page, by `@top-center`. */
+  readonly nested: ReadonlyArray<{
+    readonly at: string;
+    readonly declarations: ReadonlyArray<Declaration>;
+  }>;
+}
+
+/**
+ * A rule a value names: the faces of a font family, a counter style, a fallback of a position, a
+ * page, a view transition. Named by its content, as keyframes are, and written to a stylesheet
+ * whose classes read it.
+ */
+export interface NamedRule {
+  readonly kind: RuleKind;
+  readonly id: string;
+  readonly blocks: ReadonlyArray<Block>;
+  readonly encoding: string;
+}
+
+/** The key of a named rule in a store: its kind and its content's id. */
+export const ruleKey = (kind: RuleKind, id: string): string => `${kind}:${id}`;
+
 /** A token group as it was made: one name made twice with other tokens is two groups. */
 export interface Tokens {
   readonly encoding: string;
@@ -92,6 +125,10 @@ export interface Store {
   /** By the custom property each is written to. */
   readonly dynamics: Map<string, Dynamic>;
   readonly keyframes: Map<string, Keyframes>;
+  /** The rules values name, by `ruleKey`. */
+  readonly rules: Map<string, NamedRule>;
+  /** The rules an author names, by `ruleKey` of the name, to their content: a view transition. */
+  readonly ruleNames: Map<string, Tokens>;
   /** The dynamic properties a recipe lists, by name: registered whether or not a look reads one. */
   readonly listed: Set<string>;
   /** Each mark made, by name, to where it was made: a second place under one name is a `Clash`. */
@@ -124,6 +161,8 @@ export const empty = (): Store => ({
   customs: new Map(),
   dynamics: new Map(),
   keyframes: new Map(),
+  rules: new Map(),
+  ruleNames: new Map(),
   listed: new Set(),
   marks: new Map(),
   customKeys: new Map(),
@@ -141,6 +180,8 @@ const owned = [
   "dynamics",
   "marks",
   "customKeys",
+  "ruleNames",
+  "rules",
 ] as const;
 
 const makes = (table: (typeof owned)[number], key: string): void => {
@@ -170,9 +211,10 @@ interface Origin {
   readonly variables: Map<string, { readonly variable: Variable; readonly custom: string }>;
   readonly dynamics: Map<string, Dynamic>;
   readonly keyframes: Map<string, Keyframes>;
+  readonly rules: Map<string, NamedRule>;
 }
 
-const originSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/origin/2");
+const originSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/origin/3");
 
 const compiledSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/compiled/1");
 
@@ -193,6 +235,7 @@ const origin = (): Origin =>
     variables: new Map(),
     dynamics: new Map(),
     keyframes: new Map(),
+    rules: new Map(),
   });
 
 /**
@@ -267,6 +310,18 @@ export const adopt = (store: Store): void => {
     },
     Fact: () => undefined,
     Mark: () => undefined,
+    Rule: ({ kind, id }) => {
+      const key = ruleKey(kind, id);
+      const held = from.rules.get(key);
+
+      if (seen.has(`r:${key}`)) return;
+
+      seen.add(`r:${key}`);
+
+      if (!store.rules.has(key) && held !== undefined) store.rules.set(key, held);
+
+      for (const tree of treesOf(store.rules.get(key))) noteAll(tree);
+    },
   });
 
   for (const atom of store.atoms.values()) {
@@ -275,6 +330,13 @@ export const adopt = (store: Store): void => {
     for (const rule of atom.rules) noteAll(rule.value);
   }
 };
+
+/** The values a named rule holds: what its declarations read is in the stylesheet with it. */
+export const treesOf = (rule: NamedRule | undefined): ReadonlyArray<Tree> =>
+  (rule?.blocks ?? []).flatMap((block) => [
+    ...block.declarations.map((declaration) => declaration.value),
+    ...block.nested.flatMap((inner) => inner.declarations.map((declaration) => declaration.value)),
+  ]);
 
 /** The realm's store, made when first asked for. */
 export const store = (): Store => (realm[slot] ??= empty());
@@ -449,6 +511,31 @@ export const putKeyframes = (keyframes: Keyframes): void => {
     store().keyframes.set(keyframes.id, keyframes);
     changed();
   }
+};
+
+/**
+ * Holds a rule a value names. It is named by its content, so the same rule made twice is one
+ * rule, and two contents under one name are two that hash alike: a `Clash`.
+ */
+export const putRule = (rule: NamedRule): void => {
+  const key = ruleKey(rule.kind, rule.id);
+
+  origin().rules.set(key, rule);
+  put(store().rules, key, `the ${rule.kind} rule ${rule.id}`, rule, true);
+  // A rule its author named has another content when its module is edited: it leaves the store
+  // with the module, as a token does.
+  makes("rules", key);
+};
+
+/**
+ * Holds the content of a rule its author named. A second rule of the name with another content
+ * is a `Clash`: both would be one name in the stylesheet.
+ */
+export const putRuleName = (kind: RuleKind, name: string, encoding: string): void => {
+  const key = ruleKey(kind, name);
+
+  put(store().ruleNames, key, `the ${kind} ${name}`, { encoding, shown: encoding });
+  makes("ruleNames", key);
 };
 
 /** Notes a dynamic property a recipe lists. */

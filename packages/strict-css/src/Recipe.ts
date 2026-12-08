@@ -184,7 +184,7 @@ type FitsPart<F, S extends string, W extends PropName, G extends Grant> = [
           Unlisted<Exclude<Look.Facts<F>, S>>
         >
       : WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
-  : WrongKeys<"effect/ui/kit writes these inline on this part", Extract<Look.Keys<F>, W>>;
+  : WrongKeys<"the part writes these inline", Extract<Look.Keys<F>, W>>;
 
 type Unlisted<Fact> = Fact extends `~dynamic:${infer N}` ? N : never;
 

@@ -181,7 +181,7 @@ export const contractFrom = (
           takes:
             key === animation
               ? "A contract allows no animationName: an animation beats every declaration."
-              : `effect/ui/kit writes ${member} inline on this part, so no class can set it.`,
+              : `The part writes ${member} inline, so no class can set it.`,
         });
       }
 

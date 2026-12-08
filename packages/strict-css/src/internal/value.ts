@@ -9,12 +9,15 @@ import * as Data from "effect/Data";
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./errors.ts";
-import { wide } from "./table.ts";
+import { unreadBy, wide } from "./table.ts";
 
 /** A name the stylesheet's writer chooses. */
 export type Ref = Data.TaggedEnum<{
-  /** A token, by `group.name`. */
-  Var: { readonly id: string };
+  /**
+   * A token, by `group.name`. `bare` where its custom property is named and not read:
+   * `transition-property: --angle`.
+   */
+  Var: { readonly id: string; readonly bare?: true };
   /**
    * A custom property effect/ui/kit writes inline, by its own name. `otherwise` is the text
    * read where the part writes none.
@@ -24,7 +27,15 @@ export type Ref = Data.TaggedEnum<{
   Dynamic: { readonly name: string };
   Frames: { readonly id: string };
   Mark: { readonly name: string };
+  /**
+   * A rule of the stylesheet a value names: a font's faces, a counter style, a fallback of a
+   * position, a page, a view transition. By its content, as keyframes are.
+   */
+  Rule: { readonly kind: RuleKind; readonly id: string };
 }>;
+
+/** The rules a value names, by what each is. */
+export type RuleKind = "font-face" | "counter-style" | "position-try" | "page" | "view-transition";
 
 export const Ref = Data.taggedEnum<Ref>();
 
@@ -37,6 +48,33 @@ export type Written = Value<Kind, string> | string | number;
 /** What a key of a look takes besides: keyframes, for `animationName`. */
 export type Single = Written | Frames<string>;
 
+const framesKey = "~strict-css/frames";
+
+interface Framed {
+  readonly [framesKey]: string;
+}
+
+/** Keyframes as a look's value: the id the stylesheet's writer names them by. */
+export const framed = (id: string): Framed => Object.freeze({ [framesKey]: id });
+
+/** What a constructor is given behind a cast: any value, read back before it is used. */
+export type Loose = string | number | boolean | null | undefined | object;
+
+/** A list a constructor is given, or the empty one for what is no list. */
+// oxlint-disable-next-line anti-slop/no-object-parameters -- this is where what a cast let through is read: the constructors of the rules take typed options, and hand each member here to be held to a list
+export const listOf = (given: Loose): ReadonlyArray<Loose> =>
+  // SAFETY: a list's members are values, each read back by what takes it.
+  Array.isArray(given) ? (given as ReadonlyArray<Loose>) : [];
+
+/** The id of keyframes, or `undefined` for a value that is none. */
+// oxlint-disable-next-line anti-slop/no-object-parameters -- a guard: it is asked of what a look, a list and a rule are given, before any of it is read as a value
+export const framesOf = (value: Loose): string | undefined =>
+  Predicate.isObject(value) &&
+  Predicate.hasProperty(value, framesKey) &&
+  Predicate.isString(value[framesKey])
+    ? value[framesKey]
+    : undefined;
+
 const brand = "~strict-css/value";
 
 /** What `Css` and `Token` make. Frozen, and plain data but for a dynamic's `toString`. */
@@ -48,7 +86,7 @@ export interface Composed {
   /** The facts of a part the value reads. */
   readonly reads: ReadonlyArray<string>;
   /** The values of a list or a sequence as they were written: the key that takes it reads them. */
-  readonly items?: ReadonlyArray<Written> | undefined;
+  readonly items?: ReadonlyArray<Single> | undefined;
 }
 
 export const compose = (
@@ -57,7 +95,7 @@ export const compose = (
   options: {
     readonly math?: boolean;
     readonly reads?: ReadonlyArray<string>;
-    readonly items?: ReadonlyArray<Written> | undefined;
+    readonly items?: ReadonlyArray<Single> | undefined;
   } = {},
 ): Composed =>
   Object.freeze({
@@ -128,7 +166,8 @@ const lengthUnits = [
 
 const lengthText = new RegExp(`^-?${magnitude}(?:${lengthUnits.join("|")})$`);
 
-const timeText = new RegExp(`^${magnitude}(?:ms|s)$`);
+// A delay is a time below 0 too; a duration is held to 0 by its key's range.
+const timeText = new RegExp(`^-?${magnitude}(?:ms|s)$`);
 
 const angleText = new RegExp(`^-?${magnitude}(?:deg|turn|rad|grad)$`);
 
@@ -139,6 +178,87 @@ const resolutionText = new RegExp(`^${magnitude}(?:dppx|dpi|dpcm|x)$`);
 const hexText = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i;
 
 const trackText = new RegExp(`^${magnitude}fr$`);
+
+/**
+ * The colors CSS names: the 148 of CSS Color 4, a closed set, which `Css.named` takes. A name
+ * outside it is no color, where a stylesheet would take any word and draw nothing.
+ */
+export const namedColors = [
+  ...(["aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige"] as const),
+  ...(["bisque", "black", "blanchedalmond", "blue", "blueviolet", "brown"] as const),
+  ...(["burlywood", "cadetblue", "chartreuse", "chocolate", "coral", "cornflowerblue"] as const),
+  ...(["cornsilk", "crimson", "cyan", "darkblue", "darkcyan", "darkgoldenrod"] as const),
+  ...(["darkgray", "darkgreen", "darkgrey", "darkkhaki", "darkmagenta", "darkolivegreen"] as const),
+  ...([
+    "darkorange",
+    "darkorchid",
+    "darkred",
+    "darksalmon",
+    "darkseagreen",
+    "darkslateblue",
+  ] as const),
+  ...([
+    "darkslategray",
+    "darkslategrey",
+    "darkturquoise",
+    "darkviolet",
+    "deeppink",
+    "deepskyblue",
+  ] as const),
+  ...(["dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen"] as const),
+  ...(["fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod", "gray"] as const),
+  ...(["green", "greenyellow", "grey", "honeydew", "hotpink", "indianred"] as const),
+  ...(["indigo", "ivory", "khaki", "lavender", "lavenderblush", "lawngreen"] as const),
+  ...([
+    "lemonchiffon",
+    "lightblue",
+    "lightcoral",
+    "lightcyan",
+    "lightgoldenrodyellow",
+    "lightgray",
+  ] as const),
+  ...([
+    "lightgreen",
+    "lightgrey",
+    "lightpink",
+    "lightsalmon",
+    "lightseagreen",
+    "lightskyblue",
+  ] as const),
+  ...([
+    "lightslategray",
+    "lightslategrey",
+    "lightsteelblue",
+    "lightyellow",
+    "lime",
+    "limegreen",
+  ] as const),
+  ...(["linen", "magenta", "maroon", "mediumaquamarine", "mediumblue", "mediumorchid"] as const),
+  ...([
+    "mediumpurple",
+    "mediumseagreen",
+    "mediumslateblue",
+    "mediumspringgreen",
+    "mediumturquoise",
+    "mediumvioletred",
+  ] as const),
+  ...(["midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite", "navy"] as const),
+  ...(["oldlace", "olive", "olivedrab", "orange", "orangered", "orchid"] as const),
+  ...([
+    "palegoldenrod",
+    "palegreen",
+    "paleturquoise",
+    "palevioletred",
+    "papayawhip",
+    "peachpuff",
+  ] as const),
+  ...(["peru", "pink", "plum", "powderblue", "purple", "rebeccapurple"] as const),
+  ...(["red", "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown"] as const),
+  ...(["seagreen", "seashell", "sienna", "silver", "skyblue", "slateblue"] as const),
+  ...(["slategray", "slategrey", "snow", "springgreen", "steelblue", "tan"] as const),
+  ...(["teal", "thistle", "tomato", "turquoise", "violet", "wheat"] as const),
+  ...(["white", "whitesmoke", "yellow", "yellowgreen"] as const),
+];
 
 const keywords: Readonly<Partial<Record<Kind, ReadonlyArray<string>>>> = {
   color: ["transparent", "currentColor"],
@@ -234,10 +354,16 @@ const ranged = (range: Range): string =>
 // A number or a length written as text, held to the property's range: outside it the browser
 // drops the declaration. A composed value is a calculation or a token, whose number no build
 // knows.
+const measured: ReadonlyArray<Kind> = ["number", "length", "percentage", "time"];
+
 const inRange = (range: Range | undefined, kind: Kind, text: string): boolean => {
-  if (range === undefined || (kind !== "number" && kind !== "length")) return true;
+  if (range === undefined || !measured.includes(kind)) return true;
 
   const number = Number.parseFloat(text);
+
+  // The bounds are a number's and a length's. Of a percentage and a time the key reads beside
+  // them, the range says one thing: none is below 0 where the least is 0.
+  if (kind === "percentage" || kind === "time") return range.min !== 0 || number >= 0;
 
   return (
     (range.percent !== false || !text.endsWith("%")) &&
@@ -280,8 +406,12 @@ const composedWithin = (where: string, range: Range | undefined, kind: Kind, tre
     });
   }
 
-  if (kind !== "pair") return;
+  if (kind === "pair") measuresWithin(where, range, tree);
+};
 
+// The lengths of a pair, each held to the key's range. A length inside a calculation or a
+// function is no length of the pair.
+const measuresWithin = (where: string, range: Range | undefined, tree: Tree): void => {
   let depth = 0;
 
   for (const piece of tree) {
@@ -289,8 +419,57 @@ const composedWithin = (where: string, range: Range | undefined, kind: Kind, tre
 
     if (piece.endsWith("(")) depth += 1;
     else if (piece === ")") depth -= 1;
-    else if (depth === 0 && measureText.test(piece))
+    else if (depth === 0 && measureText.test(piece)) {
       within(where, range, "length", piece, shown(piece));
+    }
+  }
+};
+
+// The axis of each physical side, as a look's flow-relative insets have them.
+const physicalSides = { top: "block", bottom: "block", left: "inline", right: "inline" } as const;
+
+const isPhysicalSide = (piece: string | Ref): piece is keyof typeof physicalSides =>
+  Predicate.isString(piece) && Object.hasOwn(physicalSides, piece);
+
+// A side of an anchor, held to the axis of the inset that reads it. The side is the first or the
+// third piece after `anchor(`: an anchor's name and a space may stand before it.
+const sideWithin = (where: string, axis: "block" | "inline" | undefined, after: Tree): void => {
+  if (axis === undefined) {
+    throw new InvalidValue({
+      where,
+      value: "a side of an anchor",
+      takes: "Css.anchor is read by the insets: insetBlockStart, insetInlineEnd.",
+    });
+  }
+
+  const side = after.find((piece) => isPhysicalSide(piece));
+
+  if (side !== undefined && physicalSides[side] !== axis) {
+    throw new InvalidValue({
+      where,
+      value: `the ${side} of an anchor`,
+      takes: `It is an inset of the ${axis} axis: ${axis === "block" ? "top and bottom" : "left and right"} are its sides, and start, end, self-start, self-end and center are sides of either axis.`,
+    });
+  }
+};
+
+/**
+ * Holds a value written for a key to what the key reads of an anchor. A browser reads
+ * `anchor()` in the insets alone, each side on its own axis, and `anchor-size()` in the insets,
+ * the sizes and the margins; anywhere else the declaration is dropped when it is computed, which
+ * no parser reports. A token whose default reads an anchor is known to no build.
+ */
+export const anchoredWithin = (where: string, range: Range | undefined, tree: Tree): void => {
+  for (const [index, piece] of tree.entries()) {
+    if (piece === "anchor-size(" && range?.anchorSize !== true) {
+      throw new InvalidValue({
+        where,
+        value: "a size of an anchor",
+        takes: "Css.anchorSize is read by the insets, the sizes and the margins.",
+      });
+    }
+
+    if (piece === "anchor(") sideWithin(where, range?.anchor, tree.slice(index + 1, index + 4));
   }
 };
 
@@ -305,7 +484,7 @@ export interface Read {
 // A composed value as its key reads it, or `undefined` for one the key does not take.
 const readComposed = (
   where: string,
-  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs">,
+  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs"> & Partial<Pick<Spec, "frames">>,
   input: Composed,
 ): Read | undefined => {
   const kind = kindOf(input);
@@ -332,7 +511,8 @@ const readComposed = (
  */
 export const read = (
   where: string,
-  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs">,
+  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs" | "unread"> &
+    Partial<Pick<Spec, "frames">>,
   input: Single,
 ): Read => {
   if (isComposed(input)) {
@@ -354,7 +534,10 @@ export const read = (
   throw new InvalidValue({
     where,
     value: isComposed(input) ? `a ${kindOf(input)}` : shown(input),
-    takes: taken(spec.kinds, spec.words),
+    takes:
+      Predicate.isString(input) && spec.unread?.includes(input) === true
+        ? `A specification gives the keyword, and ${unreadBy}. ${taken(spec.kinds, spec.words)}`
+        : taken(spec.kinds, spec.words),
   });
 };
 
@@ -362,8 +545,14 @@ export const read = (
 const slotText = (slot: Pick<Spec, "kinds" | "words">): string =>
   [...slot.kinds.map((kind) => `<${kind}>`), ...slot.words].join(" | ");
 
-// A list, each value held to what the key takes of one.
-const listed = (where: string, spec: Pick<Spec, "range">, many: Many, input: Composed): Read => {
+// A list, each value held to what the key takes of one. Keyframes are a value of the one key
+// that takes them, by the name the stylesheet's writer gives them.
+const listed = (
+  where: string,
+  spec: Pick<Spec, "range"> & Partial<Pick<Spec, "frames">>,
+  many: Many,
+  input: Composed,
+): Read => {
   const items = input.items ?? [];
 
   if (items.length < many.min || (many.max !== undefined && items.length > many.max)) {
@@ -374,13 +563,31 @@ const listed = (where: string, spec: Pick<Spec, "range">, many: Many, input: Com
     });
   }
 
-  const each = items.map((item) =>
-    read(where, { kinds: many.kinds, words: many.words, range: spec.range, seqs: many.seqs }, item),
-  );
+  const each = items.map((item): Tree => {
+    const frames = framesOf(item);
+
+    if (frames !== undefined) {
+      if (spec.frames === true) return [Ref.Frames({ id: frames })];
+
+      throw new InvalidValue({
+        where,
+        value: "keyframes",
+        takes: "Keyframes are a value of animationName.",
+      });
+    }
+
+    return wholeOf(
+      read(
+        where,
+        { kinds: many.kinds, words: many.words, range: spec.range, seqs: many.seqs },
+        item,
+      ),
+    );
+  });
 
   return {
     kind: "list",
-    tree: each.flatMap((item, index) => [...(index === 0 ? [] : [many.sep]), ...wholeOf(item)]),
+    tree: each.flatMap((item, index) => [...(index === 0 ? [] : [many.sep]), ...item]),
     math: false,
     reads: input.reads,
   };

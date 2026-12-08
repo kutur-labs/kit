@@ -34,14 +34,16 @@ const drawn = (name: string, value: string): string =>
 
 /**
  * An element as HTML text, drawn with a recipe or a look. Its signature is `Drawing`'s own
- * types, so it refuses what `Style.on` refuses of a recipe, its props and its override.
+ * types, so it refuses what `Style.on` refuses of a recipe, its props and its override. With no
+ * options it draws a look, or a recipe whose every variant may be left out.
  */
 export const draw = <R, const P extends Drawing.Props<R> = Drawing.Props<R>>(
   tag: string,
   target: Drawing.Drawable<R>,
-  options: Drawing.Options<R, P> & Element,
+  ...given: Drawing.Arguments<R, P, Element>
 ): string => {
-  const [classes, style, states, writes] = Drawing.make<R, P>(target, options);
+  const [classes, style, states, writes] = Drawing.make<R, P>(target, ...given);
+  const [options = {}]: readonly [Element?] = given;
   const { attributes = {}, part: { style: partStyle = "", ...partAttributes } = {} } = options;
 
   const resealed = (given: Attributes): never =>

@@ -9,13 +9,19 @@ import { flow, pipe } from "effect";
 import * as UiButton from "effect/ui/kit/Button";
 
 import * as Cond from "../../src/Cond.ts";
+import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
+import * as Drawing from "../../src/Drawing.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
+import * as FontFace from "../../src/FontFace.ts";
 import * as Look from "../../src/Look.ts";
 import * as Override from "../../src/Override.ts";
+import * as Page from "../../src/Page.ts";
 import * as Part from "../../src/Part.ts";
+import * as PositionTry from "../../src/PositionTry.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Token from "../../src/Token.ts";
+import * as ViewTransition from "../../src/ViewTransition.ts";
 import { button } from "../app/components/button.css.ts";
 import { Button } from "../app/components/button.ts";
 import { panel } from "../app/components/popover.css.ts";
@@ -24,6 +30,7 @@ import { focused, forced, hover } from "../app/conds.css.ts";
 import * as Facts from "../app/facts.ts";
 import { fills, free, ringed } from "../app/looks.css.ts";
 import { color, palette, shadow, tone } from "../app/tokens.css.ts";
+import * as Text from "../guide/text.ts";
 
 declare const h: Html.H<never>;
 
@@ -302,7 +309,7 @@ Recipe.make(ringed, {
   compound: { c: { when: { off: true }, look: Look.make({ display: "flex" }) } },
 });
 
-// expect: effect/ui/kit writes these inline on this part
+// expect: the part writes these inline
 Recipe.make(Part.make(Facts.arrow.block, {}), { base: Look.make({ insetInlineStart: 0 }) });
 
 // expect: the cases of a variant are literals
@@ -362,7 +369,7 @@ Style.on(h, "div", stated).attrs({ "data-side": "top" });
 // expect: h has no element "div"
 Style.on({}, "div", card);
 
-// expect: "progress" is a dynamic prop: <html> and <body> take none
+// expect: "progress" is a dynamic prop: its number is an inline declaration, and what is drawn here has no inline style
 Style.bodyClass(
   Recipe.make(free, {
     base: Look.empty,
@@ -856,7 +863,7 @@ Style.htmlClass(button, { ...headProps, bogus: 1 });
 // expect: "bogus" is not a prop of this recipe
 Style.bodyClass(button, looseHead);
 
-// expect: this recipe is for a part of effect/ui/kit, with its states and inline styles: <html> and <body> are no part
+// expect: this recipe is for a part, with its states and inline styles: what is drawn here is no part
 Style.htmlClass(stated);
 
 // --- Looks made and put together inside another call ---------------------------------------------
@@ -885,7 +892,7 @@ Look.replace(card, Look.merge(Look.make({ display: "flex" }), Look.make({ color:
 // expect: the look replaced does not set these keys: add them with Look.merge
 Look.replace(card, Look.merge(Look.make({ display: "flex" }), Look.make({ color: "#000" })));
 
-// expect: effect/ui/kit writes these inline on this part
+// expect: the part writes these inline
 Recipe.make(Part.make(Part.facts({ writes: ["display"] }), {}), {
   base: Look.replace(card, Look.make({ display: "flex" })),
 });
@@ -927,10 +934,10 @@ Style.on(h, "div", card, {
 
 // --- Filters, a text's shadow, a span of tracks, and a visited link ----------------------------
 
-// expect: "filter" does not take "blur(4px)": Css.filter makes a value it takes
+// expect: "filter" does not take "blur(4px)": Css.filter, Css.url and Css.list make the values it takes
 Look.make({ filter: "blur(4px)" });
 
-// expect: "backdropFilter" takes no value of the kind "shadow": Css.filter makes a value it takes
+// expect: "backdropFilter" takes no value of the kind "shadow": Css.filter, Css.url and Css.list make the values it takes
 Look.make({ backdropFilter: Css.shadow({ color: "#000" }) });
 
 // expect: "textShadow" takes no value of the kind "shadow": Css.textShadow makes a value it takes
@@ -951,23 +958,23 @@ Look.make({ lineClamp: 0 });
 // expect: "lineClamp" takes a whole number
 Look.make({ lineClamp: 2.5 });
 
-// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
+// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
 Look.make({ opacity: { rest: 1, [Cond.visited]: 0.5 } });
 
-// expect: "textDecorationLine": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
+// expect: "textDecorationLine": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
 Look.make({
   textDecorationLine: { rest: "underline", [hover]: { rest: "none", [Cond.visited]: "none" } },
 });
 
 // A visited link that is marked, read from an element inside it or around it, is one too.
-// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
+// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
 Look.make({ opacity: { rest: 1, [Cond.within(visitedMark, Cond.visited)]: 0.5 } });
 
-// expect: "display": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
+// expect: "display": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
 Look.make({ display: { rest: "block", [Cond.has(visitedMark, Cond.visited)]: "none" } });
 
 // A custom property is none of them either.
-// expect: "base": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
+// expect: "base": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
 Token.theme(tone, { base: { rest: "#000", [Cond.visited]: "#111" } });
 
 // --- A key the contract refuses, and the token groups it reads ---------------------------------
@@ -1303,7 +1310,24 @@ Look.make({ color: "#000", ...card });
 // expect: but required in type 'Wrong<"this recipe has a prop with no default: name each prop in { props }, `undefined` for a default">'
 Style.on(h, "div", root);
 
-// expect: "aspectRatio" does not take "16 / 9": Css.ratio makes a value it takes
+// One signature draws with options and with none, in the core and in a binding that gives both
+// on: a recipe with a prop that has no default takes a second argument.
+// expect: Expected 2 arguments, but got 1
+Drawing.make(root);
+
+// expect: Expected 3 arguments, but got 2
+Text.draw("div", root);
+
+// expect: Expected 2 arguments, but got 1
+Drawing.declarations(root);
+
+// expect: these props of the recipe are not given: name each, `undefined` for its default", "active" | "disabled" | "icon" | "size" | "tone"
+Text.draw("button", button, { props: { variant: "solid" } });
+
+// expect: "colour" is not a prop of this recipe
+Drawing.declarations(button, { props: { ...others, variant: undefined, colour: 1 } as const });
+
+// expect: "aspectRatio" does not take "16 / 9": Css.ratio and Css.seq make the values it takes
 Look.make({ aspectRatio: "16 / 9" });
 
 // --- The outside review, round 3 ---------------------------------------------------------------
@@ -1368,3 +1392,295 @@ Cond.nth(1.5, 0);
 
 // expect: "@supports:bogus:grid": "bogus" is no key of a look
 Look.make({ color: { rest: "#000000", "@supports:bogus:grid": "#111111" } });
+
+// --- What a browser drops, closed in the types ---------------------------------------------------
+
+// expect: "borderSpacing" takes a length that is no percentage
+Look.make({ borderSpacing: "5%" });
+
+// expect: "containIntrinsicBlockSize" takes a length that is no percentage
+Look.make({ containIntrinsicBlockSize: "5%" });
+
+// expect: "backgroundSize" takes no value below 0
+Look.make({ backgroundSize: "-5px" });
+
+// expect: "transitionDuration" takes no value below 0
+Look.make({ transitionDuration: "-1s" });
+
+// expect: "fontStretch" takes no value below 0
+Look.make({ fontStretch: "-5%" });
+
+// expect: "strokeWidth" does not take "thin"
+Look.make({ strokeWidth: "thin" });
+
+// expect: "textAlign" does not take "justify-all"
+Look.make({ textAlign: "justify-all" });
+
+// expect: "d" takes no value of the kind "string": Css.path makes a value it takes
+Look.make({ d: Css.str("M0 0 L10 10 Z") });
+
+// expect: "textAlign" takes no value of the kind "string"
+Look.make({ textAlign: Css.str(".") });
+
+// expect: no browser engine reads it: scripts/engines.json has what Chromium, Firefox and WebKit were asked
+Look.make({ blockStepSize: "10px" });
+
+// expect: Wrong<"write fontStretch">
+Look.make({ fontWidth: "condensed" });
+
+// expect: Wrong<"write textBoxEdge, textBoxTrim">
+Look.make({ textBox: "trim-both" });
+
+// expect: Wrong<"write verticalAlign">
+Look.make({ baselineSource: "first" });
+
+// expect: "span" is a keyword of a grid's lines, and no name of one
+Css.lines("span");
+
+// expect: "auto" is a keyword of CSS, and no name
+Css.lines("edge", "auto");
+
+// expect: Expected at least 3 arguments, but got 2
+Css.symbols("numeric", "*");
+
+// expect: "inlineSize" reads no side of an anchor: Css.anchor is read by the insets
+Look.make({ inlineSize: Css.anchor("bottom") });
+
+// expect: "insetInlineStart" is an inset of the inline axis, and this side of an anchor is of the other: start, end, self-start, self-end and center are sides of either
+Look.make({ insetInlineStart: Css.anchor("bottom") });
+
+// expect: "insetBlockEnd" is an inset of the block axis, and this side of an anchor is of the other
+Look.make({ insetBlockEnd: Css.plus(Css.anchor("left"), "4px") });
+
+// expect: "fontSize" reads no size of an anchor: Css.anchorSize is read by the insets, the sizes and the margins
+Look.make({ fontSize: Css.anchorSize("inline") });
+
+// expect: CSS does not apply "inlineSize" to ::marker: a browser drops it there
+Look.make({ "::marker": { inlineSize: "1px" } });
+
+// expect: CSS does not apply "fontWeight" to ::selection: a browser drops it there
+Look.make({ "::selection": { fontWeight: 700 } });
+
+// expect: CSS does not apply "display" to ::first-line: a browser drops it there
+Look.make({ "::first-line": { display: "none" } });
+
+// expect: CSS does not apply "display" to ::first-letter: a browser drops it there
+Look.make({ "::first-letter": { display: "none" } });
+
+// expect: CSS does not apply "inlineSize" to ::placeholder: a browser drops it there
+Look.make({ "::placeholder": { inlineSize: "1px" } });
+
+// expect: this conjunction never holds: it has two literals of which one never holds where the other does
+Cond.and(Cond.valid, Cond.invalid);
+
+// expect: this conjunction never holds: it has two literals of which one never holds where the other does
+Cond.and(Cond.valid, Cond.userInvalid);
+
+// expect: this conjunction never holds: it has two literals of which one never holds where the other does
+Cond.and(Cond.enabled, Cond.disabled);
+
+// expect: this conjunction never holds: it has two literals of which one never holds where the other does
+Cond.and(Cond.inRange, Cond.outOfRange);
+
+// expect: this conjunction never holds: it has two literals of which one never holds where the other does
+Cond.and(Cond.coarse, Cond.fine);
+
+// expect: this conjunction never holds: it has two literals of which one never holds where the other does
+Cond.and(Cond.moreContrast, Cond.lessContrast);
+
+// expect: a value of a list is one of several: a value is one literal
+Css.list("1px", text === "a" ? "2px" : "3px");
+
+// expect: a value of a sequence is one of several: a value is one literal
+Css.seq("auto", text === "a" ? "2px" : "3px");
+
+// expect: both looks set these keys: Look.replace says which one is drawn
+Look.merge(...([Look.make({ color: "#102030" }), Look.make({ color: "#405060" })] as const));
+
+// --- A number, held in the types to what the run holds it to ------------------------------------
+
+// expect: "inlineSize": "1.vmin" is not a number as JavaScript prints it: write 1rem, 0.5rem
+Look.make({ inlineSize: "1.vmin" });
+
+// expect: "inlineSize": "1e3pt" is not a number as JavaScript prints it
+Look.make({ inlineSize: "1e3pt" });
+
+// expect: "inlineSize": "+1cqw" is not a number as JavaScript prints it
+Look.make({ inlineSize: "+1cqw" });
+
+// expect: "inlineSize": "0x10mm" is not a number as JavaScript prints it
+Look.make({ inlineSize: "0x10mm" });
+
+// expect: "inlineSize": ".5svw" is not a number as JavaScript prints it
+Look.make({ inlineSize: ".5svw" });
+
+// expect: "inlineSize": "1 q" is not a number as JavaScript prints it
+Look.make({ inlineSize: "1 q" });
+
+// expect: "rotate": "1.rad" is not a number as JavaScript prints it
+Look.make({ rotate: "1.rad" });
+
+// expect: this channel is a number from 0 to 100
+Css.hsl(400, 200, 50);
+
+// expect: this channel is a number from 0 to 100
+Css.hsl(400, 50, -5);
+
+// expect: this channel is 0 or more
+Css.lch(50, -5, 20);
+
+// expect: a count of steps is a whole number, 1 or more
+Css.steps(0);
+
+// expect: jump-none takes 2 steps or more
+Css.steps(1, "jump-none");
+
+// expect: a ratio's height is 0 or more
+Css.ratio(0, -1);
+
+// expect: a slant is an angle from -90deg to 90deg
+Css.oblique("120deg");
+
+// expect: a slant is an angle from -90deg to 90deg
+Css.oblique("-90.5deg");
+
+// expect: a name is written out: a text widened to string is read by no check
+Css.ident(text);
+
+// expect: a name is written out: a text widened to string is read by no check
+Css.dashed(text);
+
+// expect: an address is written out: a text widened to string is read by no check
+Css.url(text);
+
+// expect: the data of a path is written out: a text widened to string is read by no check
+Css.path(text);
+
+// expect: the name of an attribute is written out: a text widened to string is read by no check
+Css.attr(text);
+
+// expect: a tag is written out: a text widened to string is read by no check
+Css.feature(text, 1);
+
+// expect: a tag is four characters of ASCII
+Css.feature("lig", 1);
+
+// expect: Source has 4 element(s) but target allows only 3
+Css.inSpace("srgb", [1, 0.5, 0, 1]);
+
+// expect: Argument of type '"srgb longer hue"' is not assignable to parameter of type
+Css.mix("#ff0000", 30, "#0000ff", "srgb longer hue");
+
+// expect: "--angle" is no key of a look
+Css.props("--angle");
+
+// expect: Argument of type '"redd"' is not assignable to parameter of type
+Css.named("redd");
+
+// --- Lists a browser reads side by side ---------------------------------------------------------
+
+const listFade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+
+const listRise = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+
+declare const someTimes: Css.List<"1s" | "2s">;
+
+// expect: "animationDuration": a browser reads the lists beside "animationName" side by side, and these are not of one length: each has as many values as "animationName", or is one value for every one of them
+Look.make({
+  animationName: Css.list(listFade, listRise),
+  animationDuration: Css.list("1s", "2s", "3s"),
+});
+
+// expect: "animationDelay": a browser reads the lists beside "animationName" side by side, and these are not of one length
+Look.make({ animationName: listFade, animationDelay: Css.list("1s", "2s") });
+
+// expect: "transitionDuration": a browser reads the lists beside "transitionProperty" side by side, and these are not of one length
+Look.make({
+  transitionProperty: Css.props("color", "scale"),
+  transitionDuration: { rest: Css.list("0s", "0s", "0s"), [hover]: "0s" },
+});
+
+// expect: "maskSize": a browser reads the lists beside "maskImage" side by side, and these are not of one length
+Look.make({ maskImage: Css.url("/m.svg"), maskSize: Css.list("cover", "contain") });
+
+// expect: "backgroundRepeat": a browser reads the lists beside "backgroundImage" side by side, and these are not of one length
+Look.make({
+  backgroundSize: Css.list("cover", "contain"),
+  backgroundRepeat: Css.list("repeat", "space", "round"),
+});
+
+// expect: "animationDuration": a browser reads the lists beside "animationName" side by side, and one of these is of a length the types do not know: write the list where the look is made
+Look.make({ animationName: Css.list(listFade, listRise), animationDuration: someTimes });
+
+// expect: "animationDuration" takes a list of its own values, and one of these is none
+Look.make({ animationDuration: Css.list(listFade, "1s") });
+
+// expect: is not assignable to type 'CursorImage'
+Css.cursor([[Css.url("/a.png"), 4]], "pointer");
+
+// expect: Argument of type '[]' is not assignable to parameter of type 'readonly [CursorImage, ...CursorImage[]]'
+Css.cursor([], "pointer");
+
+// --- Rules a value names ------------------------------------------------------------------------
+
+// expect: a fallback of a position does not set "color": it sets the insets, the margins, the sizes, alignSelf, justifySelf, positionAnchor and positionArea
+PositionTry.make({ color: "#000000" });
+
+// expect: "insetBlockStart" does not take "1": a number is written as a number (1), and a length, a time or an angle with its unit ("1px", "1ms")
+PositionTry.make({ insetBlockStart: "1" });
+
+// expect: "marginBlockStart" has a value by condition: a rule that is no element's holds values, never branches
+PositionTry.make({ marginBlockStart: { rest: "0px", [hover]: "1px" } });
+
+// expect: this key and another of this rule set one longhand: write the longhands", "insetBlockStart"
+PositionTry.make({ insetBlock: "0px", insetBlockStart: "1px" });
+
+// expect: a rule sets a property: this one sets none
+PositionTry.make({});
+
+// expect: "positionTryFallbacks" takes no value of the kind "dashed": PositionTry.make and Css.list make the values it takes
+Look.make({ positionTryFallbacks: Css.dashed("below") });
+
+// expect: a transition's name is written out: this one was widened to string
+ViewTransition.make(text);
+
+// expect: "opacity" does not take "half"
+ViewTransition.make("messagesHero", { old: { opacity: "half" } });
+
+// expect: "colour" is not a property a look sets
+ViewTransition.make("messagesHero", { new: { colour: "#000000" } });
+
+// expect: "viewTransitionName" takes no value of the kind "ident": ViewTransition.make makes a value it takes
+Look.make({ viewTransitionName: Css.ident("card") });
+
+// expect: "page" takes no value of the kind "ident": Page.make makes a value it takes
+Look.make({ page: Css.ident("report") });
+
+// expect: 'blockStart' does not exist in type
+Page.make({ margins: { blockStart: "1mm" } });
+
+// expect: Type '"a7"' is not assignable to type
+Page.make({ size: "a7" });
+
+// expect: "colour" is not a property a look sets
+Page.make({ boxes: { "top-center": { colour: "#000000" } } });
+
+// expect: a font's name is written out: this one was widened to string
+FontFace.local(text);
+
+// expect: Argument of type '"ttf"' is not assignable to parameter of type
+FontFace.source(Css.url("/a.ttf"), "ttf");
+
+// expect: Type 'string' is not assignable to type 'Source'
+FontFace.make({ sources: ["/a.woff2"] });
+
+// expect: "listStyleType" takes no value of the kind "fontFamily"
+Look.make({
+  listStyleType: FontFace.family(FontFace.make({ sources: [FontFace.local("Inter")] })),
+});
+
+// expect: Source has 1 element(s) but target requires 2
+CounterStyle.make({ system: "numeric", symbols: ["0"] });
+
+// expect: 'additiveSymbols' does not exist in type
+CounterStyle.make({ system: "cyclic", symbols: ["*"], additiveSymbols: [[1, "I"]] });

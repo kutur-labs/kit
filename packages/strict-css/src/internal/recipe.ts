@@ -20,7 +20,7 @@ import { classesOf, heldBy } from "./look.ts";
 import { groupKey } from "./names.ts";
 import { expression, leaves, statesOf, writesOf } from "./part.ts";
 import { shared } from "./realm.ts";
-import { listDynamic, store } from "./registry.ts";
+import { listDynamic, ruleKey, store, treesOf } from "./registry.ts";
 import { Ref, type Tree } from "./value.ts";
 
 /** The keys the three kinds of variant hold their data under. */
@@ -347,7 +347,7 @@ const fits = (
     throw new InvalidValue({
       where,
       value: `a look that sets ${[...new Set(inline)].join(", ")}`,
-      takes: "effect/ui/kit writes these inline on this part, so no class can set them.",
+      takes: "The part writes these inline, so no class can set them.",
     });
   }
 
@@ -380,6 +380,13 @@ const readWith = (
   if (Ref.$is("Frames")(piece)) {
     return (store().keyframes.get(piece.id)?.stops ?? []).flatMap((stop) =>
       stop.declarations.map((declaration) => [declaration.value, through] as const),
+    );
+  }
+
+  // What a rule a value names reads is read with the value: a token in a fallback's inset.
+  if (Ref.$is("Rule")(piece)) {
+    return treesOf(store().rules.get(ruleKey(piece.kind, piece.id))).map(
+      (tree) => [tree, through] as const,
     );
   }
 

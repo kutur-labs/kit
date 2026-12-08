@@ -3,21 +3,13 @@
 // that says more comes after one that says less, and two that overlap where neither says more
 // are refused.
 
-import type { Single, Tree } from "./value.ts";
-
 import * as Predicate from "effect/Predicate";
 
 import { excludes, factsOf, inconsistent, known, literals, says } from "./cond.ts";
 import { Ambiguous, InvalidValue, shown, Unreachable } from "./errors.ts";
+import { framesOf, type Single, type Tree } from "./value.ts";
 
-const framesKey = "~strict-css/frames";
-
-interface Framed {
-  readonly [framesKey]: string;
-}
-
-/** Keyframes as a look's value: the id the stylesheet's writer names them by. */
-export const framed = (id: string): Framed => Object.freeze({ [framesKey]: id });
+export { framed, framesOf } from "./value.ts";
 
 /** What is written for a key: a value, or its value by condition, each branch the same again. */
 export type Entry = Single | Branched;
@@ -26,14 +18,6 @@ export type Entry = Single | Branched;
 export interface Branched {
   readonly [branch: string]: Entry;
 }
-
-/** The id of keyframes, or `undefined` for a value that is none. */
-export const framesOf = (value: Entry): string | undefined =>
-  Predicate.isObject(value) &&
-  Predicate.hasProperty(value, framesKey) &&
-  Predicate.isString(value[framesKey])
-    ? value[framesKey]
-    : undefined;
 
 /** One branch of a field: the literals on its way, and its value. */
 export interface Branch {

@@ -1,0 +1,517 @@
+// The rules a value names: `@font-face`, `@counter-style`, `@position-try`, `@page` and a view
+// transition's. Each is in the stylesheet where a class reads its value and nowhere else, under
+// a name of its content, and under a short one in an app's build. test/browser/rules.test.ts
+// reads what each does in the three engines; test/messages/errs.ts holds the refusals in the
+// types to their sentences.
+import { beforeEach, describe, expect, it } from "vitest";
+
+import * as CounterStyle from "../src/CounterStyle.ts";
+import * as Css from "../src/Css.ts";
+import * as FontFace from "../src/FontFace.ts";
+import { hashed, render } from "../src/internal/emit.ts";
+import { runningBy } from "../src/internal/makers.ts";
+import { store, withdraw } from "../src/internal/registry.ts";
+import * as Short from "../src/internal/short.ts";
+import * as Look from "../src/Look.ts";
+import * as Page from "../src/Page.ts";
+import * as PositionTry from "../src/PositionTry.ts";
+import * as Sheet from "../src/Sheet.ts";
+import * as Token from "../src/Token.ts";
+import * as ViewTransition from "../src/ViewTransition.ts";
+import { fresh } from "./fresh.ts";
+import { said, thrown } from "./thrown.ts";
+import { untyped } from "./untyped.ts";
+
+// The stylesheet's rules after the classes' layer, one a line.
+const rulesOf = (css: string): ReadonlyArray<string> =>
+  css
+    // The classes' layer ends where the first rule outside it starts.
+    .replace(/^@layer sc\{.*?\}\}(?=@(?!media|supports|container|starting-style)|::|$)/, "")
+    // A margin box is a rule inside its page's.
+    .split(/(?<=\})(?=@(?!top-|bottom-|left-|right-)|::)/)
+    .filter((rule) => rule !== "");
+
+// A hashed name of a rule, by its letter: read out of the class's own declaration.
+const nameIn = (css: string, property: string): string =>
+  new RegExp(`${property}:([\\w-]+)`).exec(css)?.[1] ?? "";
+
+beforeEach(fresh);
+
+describe("FontFace", () => {
+  const face = (weight: number) =>
+    FontFace.make({
+      sources: [FontFace.source(Css.url(`/inter-${weight}.woff2`), "woff2")],
+      weight,
+    });
+
+  it("writes a rule a face under one family name, which the look's font-family reads", () => {
+    const inter = FontFace.family(
+      FontFace.make({
+        sources: [FontFace.local("Inter"), FontFace.source(Css.url("/inter.woff2"), "woff2")],
+        weight: [100, 900],
+        stretch: ["75%", "125%"],
+        display: "swap",
+        unicodeRange: ["U+0000-00FF", "U+0131", "U+4??"],
+      }),
+      FontFace.make({
+        sources: [FontFace.source(Css.url("/inter-italic.woff2"))],
+        weight: 400,
+        style: [-12, 0],
+        sizeAdjust: "90%",
+        ascentOverride: "95%",
+      }),
+    );
+
+    const css = Sheet.css(Look.make({ fontFamily: Css.fontStack(inter, "system-ui") }));
+    const name = nameIn(css, "font-family");
+
+    expect(name).toMatch(/^f[\da-z]{6}$/);
+    expect(css).toContain(`font-family:${name},system-ui}`);
+    expect(rulesOf(css)).toEqual([
+      `@font-face{font-family:${name};src:local("Inter"),url("/inter.woff2") format("woff2");font-weight:100 900;font-stretch:75% 125%;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+4??}`,
+      `@font-face{font-family:${name};src:url("/inter-italic.woff2");font-weight:400;font-style:oblique -12deg 0deg;size-adjust:90%;ascent-override:95%}`,
+    ]);
+  });
+
+  it("writes no rule for a family no look reads, and one rule set for a family two looks read", () => {
+    const read = FontFace.family(face(400));
+
+    FontFace.family(face(700));
+    Look.make({ fontFamily: read });
+    Look.make({ "::before": { fontFamily: Css.fontStack(read, "serif") } });
+
+    const css = Sheet.css();
+
+    expect(css.match(/@font-face/g)).toHaveLength(1);
+    expect(css).toContain("/inter-400.woff2");
+    expect(css).not.toContain("/inter-700.woff2");
+  });
+
+  it("names a family by its faces: the same faces are one family, and others another", () => {
+    const draw = (family: FontFace.Family) =>
+      nameIn(Sheet.css(Look.make({ fontFamily: family })), "font-family");
+
+    expect(draw(FontFace.family(face(400)))).toBe(draw(FontFace.family(face(400))));
+    expect(draw(FontFace.family(face(400)))).not.toBe(draw(FontFace.family(face(500))));
+  });
+
+  it("refuses what is no face of a family", () => {
+    const make = untyped(FontFace.make);
+    const sources = [FontFace.local("Inter")];
+
+    expect(said(() => make({ sources: [] }))).toBe(
+      "FontFace.make: no source is not taken. A face has a source: FontFace.source or FontFace.local.",
+    );
+    expect(said(() => make({ sources: ["/inter.woff2"] }))).toMatch(
+      /A source is made by FontFace\.source or FontFace\.local\.$/,
+    );
+    expect(said(() => make({ sources, weight: 1001 }))).toBe(
+      "FontFace.make: weight: 1001 is not taken. It takes a number from 1 to 1000.",
+    );
+    expect(said(() => make({ sources, weight: [900, 100] }))).toBe(
+      "FontFace.make: weight: [900, 100] is not taken. A range is its two ends, the lower first.",
+    );
+    expect(said(() => make({ sources, style: "oblique" }))).toMatch(
+      /It takes one of normal, italic\.$/,
+    );
+    expect(said(() => make({ sources, style: [0, 120] }))).toMatch(
+      /A slant is from -90 to 90 degrees\.$/,
+    );
+    expect(said(() => make({ sources, stretch: "-5%" }))).toMatch(
+      /It takes a percentage of 0 or more/,
+    );
+    expect(said(() => make({ sources, display: "flash" }))).toMatch(
+      /^FontFace\.make: display: "flash"/,
+    );
+    expect(said(() => make({ sources, unicodeRange: ["0-FF"] }))).toMatch(/A range is "U\+0131"/);
+    expect(said(() => make({ sources, unicodeRange: ["U+1234567"] }))).toMatch(
+      /A range is "U\+0131"/,
+    );
+    expect(said(() => make({ sources, fontWeight: 400 }))).toMatch(
+      /^FontFace\.make: the option "fontWeight" is not taken\. It takes sources, weight,/,
+    );
+    expect(said(() => untyped(FontFace.source)(Css.url("/a.ttf"), "ttf"))).toMatch(
+      /^FontFace\.source: "ttf" is not taken\./,
+    );
+    expect(said(() => untyped(FontFace.source)("/a.woff2"))).toMatch(/^FontFace\.source: /);
+    expect(said(() => untyped(FontFace.local)(""))).toMatch(/It takes the name of a font\.$/);
+    expect(said(() => untyped(FontFace.family)())).toMatch(/A family has a face/);
+    expect(said(() => untyped(FontFace.family)(Look.empty))).toMatch(
+      /A face is made by FontFace\.make\.$/,
+    );
+    expect(said(() => FontFace.family(face(400), face(400)))).toBe(
+      "FontFace.family: two faces of one weight, style, stretch and range of characters is not taken. A browser draws with the later one alone: give each face what it draws of the family.",
+    );
+  });
+
+  it("is a value of fontFamily and of no other key, and a quoted name cannot end the rule", () => {
+    const inter = FontFace.family(face(400));
+
+    const hostile = FontFace.family(
+      FontFace.make({
+        sources: [FontFace.local('a");}*{color:red}'), FontFace.source(Css.url('/a"}b{'))],
+      }),
+    );
+
+    expect(said(() => untyped(Look.make)({ animationName: inter }))).toMatch(
+      /^animationName: a fontFamily is not taken\./,
+    );
+    expect(rulesOf(Sheet.css(Look.make({ fontFamily: hostile })))).toHaveLength(1);
+    expect(Sheet.css()).not.toContain("*{color:red}");
+  });
+});
+
+describe("CounterStyle", () => {
+  it("writes each system's rule, and a style another one falls back to or extends", () => {
+    const dagger = CounterStyle.make({ system: "cyclic", symbols: ["†", "‡"], suffix: " " });
+
+    const roman = CounterStyle.make({
+      system: "additive",
+      additiveSymbols: [
+        [10, "X"],
+        [5, "V"],
+        [1, "I"],
+      ],
+      range: [[1, 39]],
+      fallback: dagger,
+    });
+
+    const padded = CounterStyle.make({
+      system: "extends",
+      extends: roman,
+      pad: [3, "0"],
+      negative: ["(", ")"],
+      prefix: "§",
+      speakAs: "numbers",
+    });
+
+    const fixed = CounterStyle.make({
+      system: "fixed",
+      first: 3,
+      symbols: ["a", Css.url("/b.svg")],
+      range: [["infinite", 4]],
+    });
+
+    const css = Sheet.css(
+      Look.make({ listStyleType: padded }),
+      Look.make({
+        "::marker": { content: Css.content([Css.counter(Css.ident("item"), { style: fixed })]) },
+      }),
+    );
+
+    const name = nameIn(css, "list-style-type");
+    const rules = rulesOf(css);
+
+    const named = (text: string) =>
+      rules.find((rule) => rule.includes(text))?.replace(/^@counter-style (\w+).*$/, "$1") ?? "";
+
+    expect(name).toMatch(/^c[\da-z]{6}$/);
+    expect(rules).toHaveLength(4);
+    expect(rules).toContain(
+      `@counter-style ${name}{system:extends ${named("additive")};negative:"(" ")";prefix:"§";pad:3 "0";speak-as:numbers}`,
+    );
+    expect(rules).toContain(
+      `@counter-style ${named("additive")}{system:additive;additive-symbols:10 "X",5 "V",1 "I";range:1 39;fallback:${named("cyclic")}}`,
+    );
+    expect(rules).toContain(
+      `@counter-style ${named("cyclic")}{system:cyclic;symbols:"†" "‡";suffix:" "}`,
+    );
+    expect(rules).toContain(
+      `@counter-style ${named("fixed")}{system:fixed 3;symbols:"a" url("/b.svg");range:infinite 4}`,
+    );
+    expect(css).toContain(`content:counter(item,${named("fixed")})`);
+  });
+
+  it("refuses what is no counter style", () => {
+    const make = untyped(CounterStyle.make);
+
+    expect(said(() => make({ system: "roman", symbols: ["I"] }))).toMatch(
+      /^CounterStyle\.make: system: "roman" is not taken\. It takes one of cyclic, symbolic,/,
+    );
+    expect(said(() => make({ system: "numeric", symbols: ["0"] }))).toBe(
+      'CounterStyle.make: symbols: ["0"] is not taken. The system numeric takes two symbols or more.',
+    );
+    expect(said(() => make({ system: "cyclic", symbols: [] }))).toMatch(
+      /takes one symbol or more\.$/,
+    );
+    expect(said(() => make({ system: "cyclic", symbols: [""] }))).toMatch(
+      /A symbol is not empty\.$/,
+    );
+    expect(said(() => make({ system: "cyclic", additiveSymbols: [[1, "I"]] }))).toMatch(
+      /^CounterStyle\.make: the option "additiveSymbols" is not taken\./,
+    );
+    expect(
+      said(() =>
+        make({
+          system: "additive",
+          additiveSymbols: [
+            [1, "I"],
+            [5, "V"],
+          ],
+        }),
+      ),
+    ).toMatch(/The weights fall: the heaviest symbol is first\.$/);
+    expect(said(() => make({ system: "additive", additiveSymbols: [[-1, "I"]] }))).toMatch(
+      /It takes a whole number, 0 or more\.$/,
+    );
+    expect(said(() => make({ system: "cyclic", symbols: ["*"], range: [[5, 1]] }))).toMatch(
+      /A range is its two ends, the lower first\.$/,
+    );
+    expect(said(() => make({ system: "cyclic", symbols: ["*"], pad: [2] }))).toMatch(
+      /It takes \[length, symbol\]\.$/,
+    );
+    expect(said(() => make({ system: "cyclic", symbols: ["*"], fallback: "decimal" }))).toMatch(
+      /^CounterStyle\.make: fallback: "decimal" is not taken\. It takes a counterStyle, an ident\.$/,
+    );
+    expect(
+      said(() => make({ system: "extends", extends: Css.ident("decimal"), symbols: ["*"] })),
+    ).toMatch(/^CounterStyle\.make: the option "symbols" is not taken\./);
+  });
+});
+
+describe("PositionTry", () => {
+  it("writes the rule under a dashed name, beside a flip, and reads its tokens with it", () => {
+    const space = Token.vars("rulesTestSpace", { gap: "4px" });
+
+    const below = PositionTry.make({
+      insetBlockStart: Css.anchor("bottom"),
+      insetBlockEnd: "auto",
+      marginBlock: space.gap,
+      positionArea: "bottom",
+    });
+
+    const css = Sheet.css(Look.make({ positionTryFallbacks: Css.list("flip-inline", below) }));
+    const name = /flip-inline,(--[\w-]+)/.exec(css)?.[1] ?? "";
+
+    expect(name).toMatch(/^--p[\da-z]{6}$/);
+    expect(rulesOf(css).at(-1)).toMatch(
+      new RegExp(
+        `^@position-try ${name}\\{inset-block-start:anchor\\(bottom\\);inset-block-end:auto;margin-block:var\\((--x\\w+)\\);position-area:bottom\\}$`,
+      ),
+    );
+    // The token the fallback reads has its default in the stylesheet.
+    expect(css).toMatch(/:where\(:root\)\{--x\w+:4px\}/);
+  });
+
+  it("refuses a property the rule does not take, a group beside its longhand, a branch and no property", () => {
+    const make = untyped(PositionTry.make);
+
+    expect(said(() => make({ color: "#000" }))).toBe(
+      'PositionTry.make: the key "color" is not taken. A fallback sets the insets, the margins, the sizes, alignSelf, justifySelf, positionAnchor and positionArea: a browser reads no other property in the rule.',
+    );
+    expect(said(() => make({ gap: "1px" }))).toMatch(
+      /^PositionTry\.make: the key "gap" is not taken\./,
+    );
+    expect(said(() => make({ insetBlock: "0px", insetBlockStart: "1px" }))).toMatch(
+      /Both set one longhand: write the longhands\.$/,
+    );
+    expect(said(() => make({ insetBlockStart: { rest: "0px", ":hover": "1px" } }))).toMatch(
+      /It holds values, never branches/,
+    );
+    expect(said(() => make({ insetBlockStart: "1" }))).toMatch(
+      /^PositionTry\.make: insetBlockStart: "1"/,
+    );
+    expect(said(() => make({}))).toMatch(/It sets a property: give it one, or leave it out\.$/);
+    expect(said(() => make({ animationName: Look.keyframes({ to: { opacity: 0 } }) }))).toMatch(
+      /^PositionTry\.make: the key "animationName" is not taken\./,
+    );
+    // A dashed name with no rule is no fallback.
+    expect(said(() => untyped(Look.make)({ positionTryFallbacks: Css.dashed("below") }))).toMatch(
+      /^positionTryFallbacks: a dashed is not taken\./,
+    );
+  });
+});
+
+describe("Page", () => {
+  it("writes the page's rule, its margin boxes inside it, and the rule of its first page after it", () => {
+    const sheet = Page.make({
+      size: ["a4", "landscape"],
+      orientation: "rotate-left",
+      margins: { top: "20mm", left: "15mm" },
+      boxes: {
+        "bottom-center": {
+          content: Css.content([Css.counter(Css.ident("page"))]),
+          fontSize: "10px",
+        },
+        "top-left-corner": { color: "#102030" },
+      },
+      first: { margins: { top: "40mm" } },
+      blank: { boxes: { "bottom-center": { content: "none" } } },
+    });
+
+    const css = Sheet.css(Look.make({ page: sheet }));
+    const name = nameIn(css, "page");
+
+    expect(name).toMatch(/^g[\da-z]{6}$/);
+    expect(rulesOf(css)).toEqual([
+      `@page ${name}{size:a4 landscape;page-orientation:rotate-left;margin-top:20mm;margin-left:15mm;@bottom-center{content:counter(page);font-size:10px}@top-left-corner{color:#102030}}`,
+      `@page ${name}:first{margin-top:40mm}`,
+      `@page ${name}:blank{@bottom-center{content:none}}`,
+    ]);
+    expect(
+      rulesOf(Sheet.css(Look.make({ page: Page.make({ size: ["210mm", "297mm"] }) })))[0],
+    ).toMatch(/\{size:210mm 297mm\}$/);
+  });
+
+  it("refuses what is no page", () => {
+    const make = untyped(Page.make);
+
+    expect(said(() => make({}))).toBe(
+      "Page.make: a page that sets nothing is not taken. It sets a size, an orientation, a margin or a margin box.",
+    );
+    expect(said(() => make({ size: "a7" }))).toMatch(
+      /^Page\.make: size: "a7" is not taken\. It takes one of a5, a4,/,
+    );
+    expect(said(() => make({ size: ["a4", "sideways"] }))).toMatch(
+      /It takes one of portrait, landscape\.$/,
+    );
+    expect(said(() => make({ size: ["210mm"] }))).toMatch(/a width and a height\.$/);
+    expect(said(() => make({ margins: { top: "-1mm" } }))).toBe(
+      'Page.make: margins: top: "-1mm" is not taken. It takes 0 or more.',
+    );
+    expect(said(() => make({ margins: { blockStart: "1mm" } }))).toMatch(
+      /^Page\.make: margins: the option "blockStart" is not taken\. It takes top, right, bottom, left\.$/,
+    );
+    expect(said(() => make({ boxes: { "top-middle": { color: "#000" } } }))).toMatch(
+      /^Page\.make: boxes: the option "top-middle" is not taken\./,
+    );
+    expect(said(() => make({ boxes: { "top-center": { colour: "#000" } } }))).toMatch(
+      /^Page\.make: boxes: top-center: the key "colour" is not taken\. It is not a property a look sets\.$/,
+    );
+    expect(said(() => make({ first: { first: { size: "a4" } } }))).toMatch(
+      /^Page\.make: first: the option "first" is not taken\./,
+    );
+    const space = Token.vars("rulesTestPage", { edge: "4px" });
+
+    expect(said(() => make({ margins: { top: space.edge } }))).toMatch(
+      /A page reads no custom property/,
+    );
+  });
+});
+
+describe("ViewTransition", () => {
+  it("writes the name's pseudo-elements, the keyframes they run and the document's opt-in once", () => {
+    const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+
+    const hero = ViewTransition.make("rulesHero", {
+      navigation: "auto",
+      group: { animationDuration: "300ms" },
+      imagePair: { isolation: "auto" },
+      old: { animationName: "none" },
+      new: { animationName: fade, animationDuration: "200ms" },
+    });
+
+    const other = ViewTransition.make("rulesOther", { navigation: "auto" });
+
+    const css = Sheet.css(
+      Look.make({ viewTransitionName: hero }),
+      Look.make({ viewTransitionName: { rest: "none", "@reduced-motion": other } }),
+    );
+
+    const name = /view-transition-name:(v\w+)/.exec(css)?.[1] ?? "";
+    const frames = /@keyframes (\w+)/.exec(css)?.[1] ?? "";
+
+    expect(name).toMatch(/^v[\da-z]{6}$/);
+    expect(rulesOf(css).filter((rule) => !rule.startsWith("@keyframes"))).toEqual([
+      "@view-transition{navigation:auto}",
+      `::view-transition-group(${name}){animation-duration:300ms}`,
+      `::view-transition-image-pair(${name}){isolation:auto}`,
+      `::view-transition-old(${name}){animation-name:none}`,
+      `::view-transition-new(${name}){animation-name:${frames};animation-duration:200ms}`,
+    ]);
+    expect(frames).not.toBe("");
+  });
+
+  it("is a name alone with no option, and two names are two", () => {
+    const a = Sheet.css(Look.make({ viewTransitionName: ViewTransition.make("rulesA") }));
+    const b = Sheet.css(Look.make({ viewTransitionName: ViewTransition.make("rulesB") }));
+
+    expect(rulesOf(a)).toEqual([]);
+    expect(nameIn(a, "view-transition-name")).not.toBe(nameIn(b, "view-transition-name"));
+  });
+
+  it("refuses a second transition of a name with other parts, a name that is none and a part with no property", () => {
+    const make = untyped(ViewTransition.make);
+
+    ViewTransition.make("rulesTwice", { old: { opacity: 0 } });
+    ViewTransition.make("rulesTwice", { old: { opacity: 0 } });
+
+    expect(thrown(() => ViewTransition.make("rulesTwice", { old: { opacity: 1 } }))).toMatch(
+      /^Clash .*the view-transition rulesTwice/,
+    );
+    expect(said(() => make("two words"))).toMatch(
+      /A transition has a name: letters, digits, - and _, a letter first\.$/,
+    );
+    expect(said(() => make("rulesEmpty", { old: {} }))).toMatch(
+      /^ViewTransition\.make: old: no property is not taken\./,
+    );
+    expect(said(() => make("rulesMode", { navigation: "none" }))).toMatch(
+      /It takes one of auto\.$/,
+    );
+    expect(said(() => make("rulesPart", { root: { opacity: 0 } }))).toMatch(
+      /^ViewTransition\.make: the option "root" is not taken\./,
+    );
+    // An ident with no transition behind it is no name of one.
+    expect(said(() => untyped(Look.make)({ viewTransitionName: Css.ident("card") }))).toMatch(
+      /^viewTransitionName: a ident is not taken\./,
+    );
+  });
+
+  it("leaves the store with the module that made it, so an edited module makes it again", () => {
+    let running: string | undefined = "/app/card.css.ts";
+
+    runningBy(() => running);
+
+    try {
+      ViewTransition.make("rulesEdited", { old: { opacity: 0 } });
+      withdraw(store(), new Set(["/app/card.css.ts"]));
+
+      expect(said(() => ViewTransition.make("rulesEdited", { old: { opacity: 1 } }))).toBe(
+        "nothing",
+      );
+    } finally {
+      running = undefined;
+      runningBy(() => undefined);
+    }
+  });
+});
+
+describe("the short names of a build", () => {
+  it("names each kind of rule under its own letter, the commonest first, and writes the stylesheet with them", () => {
+    const inter = FontFace.family(FontFace.make({ sources: [FontFace.local("Inter")] }));
+    const mono = FontFace.family(FontFace.make({ sources: [FontFace.local("Mono")] }));
+    const dagger = CounterStyle.make({ system: "cyclic", symbols: ["†"] });
+    const below = PositionTry.make({ insetBlockStart: "0px" });
+    const sheet = Page.make({ size: "a4" });
+    const hero = ViewTransition.make("rulesShort", { old: { opacity: 0 } });
+
+    Look.make({ fontFamily: inter, listStyleType: dagger, positionTryFallbacks: below });
+    Look.make({
+      fontFamily: Css.fontStack(mono, "monospace"),
+      page: sheet,
+      viewTransitionName: hero,
+    });
+    Look.make({ "::before": { fontFamily: mono } });
+
+    const names = Short.assign(store(), [], { prefix: "app", avoid: [] });
+    const css = render(store(), Short.naming(names, hashed));
+
+    expect(Object.values(names.rules).sort()).toEqual([
+      "--appp0",
+      "appc0",
+      "appf0",
+      "appf1",
+      "appg0",
+      "appv0",
+    ]);
+    // The family two classes read has the shorter name.
+    expect(css).toContain("font-family:appf0,monospace");
+    expect(css).toContain("@font-face{font-family:appf1;");
+    expect(css).toContain("@counter-style appc0{");
+    expect(css).toContain("position-try-fallbacks:--appp0");
+    expect(css).toContain("@position-try --appp0{");
+    expect(css).toContain("@page appg0{size:a4}");
+    expect(css).toContain("::view-transition-old(appv0){opacity:0}");
+    expect(css).not.toMatch(/\b[fcgv][\da-z]{6}\b(?=[;,{}( ])/);
+  });
+});

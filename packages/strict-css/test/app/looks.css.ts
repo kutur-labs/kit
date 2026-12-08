@@ -137,7 +137,7 @@ export const control = {
       cursor: "pointer",
       userSelect: "none",
       scale: { [pressed]: { rest: 0.98, [focused]: "none" } },
-      transitionDuration: { rest: Css.durations("0s", "0s", time.instant), [hover]: time.instant },
+      transitionDuration: { rest: Css.list("0s", "0s", time.instant), [hover]: time.instant },
       transitionProperty: Css.props("backgroundColor", "color", "scale"),
       transitionTimingFunction: time.out,
       position: "relative",

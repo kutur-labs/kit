@@ -103,19 +103,19 @@ describe("Css.list and Css.seq refuse", () => {
 
 describe("the constructors of composed values refuse", () => {
   it.each([
-    ["a name that is a keyword", () => Css.ident("inherit")],
-    ["a name with a space", () => Css.dashed("my tip")],
-    ["an address that is empty", () => Css.url("")],
-    ["a ratio below 0", () => Css.ratio(-16, 9)],
-    ["a saturation above 100", () => Css.hsl(210, 180, 50)],
+    ["a name that is a keyword", () => untyped(Css.ident)("inherit")],
+    ["a name with a space", () => untyped(Css.dashed)("my tip")],
+    ["an address that is empty", () => untyped(Css.url)("")],
+    ["a ratio below 0", () => untyped(Css.ratio)(-16, 9)],
+    ["a saturation above 100", () => untyped(Css.hsl)(210, 180, 50)],
     ["a color space that is none", () => untyped(Css.inSpace)("cmyk", [0, 0, 0])],
     ["a channel the space lacks", () => untyped(Css.from)("#000000", "oklch", { r: () => 1 })],
     ["a clamp of two kinds", () => untyped(Css.clamp)("1rem", "1s", "3rem")],
     ["a side of an anchor that is none", () => untyped(Css.anchor)("middle")],
     ["a side with its offset beside a length", () => Css.position(["right", "8px"], "4px")],
     ["an easing of one point", () => untyped(Css.linear)(0)],
-    ["no step", () => Css.steps(0)],
-    ["one step with jump-none", () => Css.steps(1, "jump-none")],
+    ["no step", () => untyped(Css.steps)(0)],
+    ["one step with jump-none", () => untyped(Css.steps)(1, "jump-none")],
     [
       "a transform of two functions in one step",
       () => untyped(Css.transform)({ scale: 1, rotate: "1deg" }),
@@ -125,15 +125,15 @@ describe("the constructors of composed values refuse", () => {
     ["a track where a line's names go", () => Css.subgrid(Css.tracks(["1fr"]))],
     ["areas of rows of two lengths", () => Css.areas(["a", "b"], ["c"])],
     ["a polygon of two corners", () => untyped(Css.polygon)(["0px", "0px"], ["1px", "1px"])],
-    ["a path that starts with no move", () => Css.path("L10 10")],
-    ["a tag of three letters", () => Css.feature("lig", 1)],
-    ["a slant past a right angle", () => Css.oblique("120deg")],
+    ["a path that starts with no move", () => untyped(Css.path)("L10 10")],
+    ["a tag of three letters", () => untyped(Css.feature)("lig", 1)],
+    ["a slant past a right angle", () => untyped(Css.oblique)("120deg")],
     ["a pair of quotes of one mark", () => untyped(Css.quotes)(["«"])],
     [
       "a cursor with no keyword to fall back on",
       () => untyped(Css.cursor)(Css.url("/a.png"), "hand"),
     ],
-    ["an attribute's name in capitals", () => Css.attr("dataLabel")],
+    ["an attribute's name in capitals", () => untyped(Css.attr)("dataLabel")],
     ["a range that is none", () => untyped(Css.range)("middle")],
   ] as const)("%s", (_, make) => {
     expect(thrown(make)).toMatch(/^InvalidValue Css\.\w+: .+ is not taken\. /);

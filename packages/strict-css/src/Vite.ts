@@ -370,6 +370,8 @@ interface Short {
   readonly classes: ReadonlySet<string>;
   readonly customs: ReadonlySet<string>;
   readonly keyframes: ReadonlySet<string>;
+  /** The rules values name: a font family, a counter style, a page, a fallback, a transition. */
+  readonly rules: ReadonlySet<string>;
 }
 
 interface Imported {
@@ -937,7 +939,19 @@ export const strictCss = (given: Options = {}): Plugin => {
       ([, name = ""]) => name,
     ).find((name) => short.keyframes.has(name));
 
-    return frames === undefined ? undefined : { className: frames, what: "keyframes" };
+    if (frames !== undefined) return { className: frames, what: "keyframes" };
+
+    // A rule a value of the build names, declared again: a font family of `@font-face`, a
+    // counter style, a page, a fallback of a position and the name of a view transition.
+    const rule = [
+      ...text.matchAll(/@(?:counter-style|position-try|page)\s+(-{0,2}[\w-]+)/gi),
+      ...text.matchAll(/font-family\s*:\s*["']?([\w-]+)["']?\s*[;}]/gi),
+      ...text.matchAll(/::view-transition-[a-z-]+\(\s*([\w-]+)\s*\)/gi),
+    ]
+      .map(([, name = ""]) => name)
+      .find((name) => short.rules.has(name));
+
+    return rule === undefined ? undefined : { className: rule, what: "rule" };
   };
 
   // The short names a build gave, by what each names.
@@ -948,6 +962,7 @@ export const strictCss = (given: Options = {}): Plugin => {
       ...Object.values(names?.dynamics ?? {}),
     ]),
     keyframes: new Set(Object.values(names?.keyframes ?? {})),
+    rules: new Set(Object.values(names?.rules ?? {})),
   });
 
   // What a stylesheet's text takes of this build's names, if anything.

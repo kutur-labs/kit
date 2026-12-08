@@ -22,14 +22,16 @@ import {
   group,
   groupOf,
   kebab,
+  leadOf,
   longhand,
   movedTo,
+  inapplicable,
   pseudoLetter,
   unvisitable,
   visitable,
   visits,
 } from "./table.ts";
-import { read, readsVariable, Ref, wholeOf } from "./value.ts";
+import { anchoredWithin, isComposed, kindOf, read, readsVariable, Ref, wholeOf } from "./value.ts";
 
 /** One thing a look sets. */
 export interface Slot {
@@ -114,7 +116,12 @@ export const classesOf = (slots: ReadonlyArray<Slot>): ReadonlyArray<string> => 
               other.field === slot.field,
           );
 
-    if (slot.group === undefined || together.length !== slot.group.size) {
+    // Several values one after another are a longhand's own reading: a shorthand reads them as
+    // one value a longhand, so `border-radius:4px 8px` is two pairs of corners and
+    // `border-start-start-radius:4px 8px` one corner's radius across and down.
+    const several = slot.field.branches.some((branch) => branch.value.includes(" "));
+
+    if (slot.group === undefined || together.length !== slot.group.size || several) {
       out.push(atomOf(slot, slot.key, slot.property, "sc"));
 
       continue;
@@ -210,10 +217,68 @@ const leafOf =
 
     const value = read(where, spec, input);
 
+    anchoredWithin(where, spec.range, value.tree);
+
     for (const fact of value.reads) reads.add(fact);
 
-    return wholeOf(value);
+    const tree = wholeOf(value);
+
+    // How many values a list holds, and how many properties `Css.props` names: the lists a
+    // browser reads side by side are held to one count where the look is put together.
+    if (isComposed(input) && (kindOf(input) === "list" || kindOf(input) === "properties")) {
+      counted.set(tree, input.items?.length ?? 1);
+    }
+
+    return tree;
   };
+
+// The count of a list, by the tree it was read as. A value that is no list has none.
+const counted = shared("counted/1", () => new WeakMap<Tree, number>());
+
+/**
+ * Refuses lists a browser reads side by side that are not of one count: two keyframes with
+ * three durations. A key that is one value beside lists is the value of each, and the key that
+ * leads the set (`animationName`) is one where it is no list.
+ */
+const evenly = (where: string, slots: ReadonlyMap<string, Slot>): void => {
+  for (const [at, found] of countsOf(slots)) {
+    if (new Set(found.values()).size < 2) continue;
+
+    const lead = at.slice(at.indexOf("|") + 1);
+
+    throw new InvalidValue({
+      where,
+      value: `lists of ${[...found.keys()].sort().join(", ")}`,
+      takes: `A browser reads these lists side by side: each has as many values as ${lead}, or is one value for every one of them.`,
+    });
+  }
+};
+
+// The counts of each set's lists, by the element they are of and the key that leads the set:
+// each as `key count`, so the sentence names them.
+const countsOf = (slots: ReadonlyMap<string, Slot>): ReadonlyMap<string, Map<string, number>> => {
+  const sets = new Map<string, Map<string, number>>();
+
+  for (const slot of slots.values()) {
+    const name = slot.pseudo === "" ? slot.id : slot.id.slice(slot.pseudo.length + 1);
+    const lead = leadOf(name);
+
+    if (lead === undefined) continue;
+
+    const at = `${slot.pseudo}|${lead}`;
+    const found = sets.get(at) ?? new Map<string, number>();
+
+    sets.set(at, found);
+
+    for (const branch of slot.field.branches) {
+      const count = counted.get(branch.value) ?? (name === lead ? 1 : undefined);
+
+      if (count !== undefined) found.set(`${name} ${count}`, count);
+    }
+  }
+
+  return sets;
+};
 
 // The longhands keyframes animate are keys of the look that names them: an animation beats
 // every declaration, so a part that writes one inline, or a contract, holds them too.
@@ -232,7 +297,9 @@ const unknownKey = (where: string, name: string): never => {
     value: `the key ${JSON.stringify(name)}`,
     takes: name.startsWith("--")
       ? "A token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))."
-      : (movedTo(name)?.replace(/^w/, "W").concat(".") ?? "It is not a property a look sets."),
+      : (movedTo(name)
+          ?.replace(/^[a-z]/, (letter) => letter.toUpperCase())
+          .concat(".") ?? "It is not a property a look sets."),
   });
 };
 
@@ -241,6 +308,15 @@ const slotsOf = (where: string, name: string, written: Entry, pseudo: string): A
   const own = longhand(name);
   const shared = own === undefined ? group(name) : undefined;
   const spec = own ?? shared ?? unknownKey(where, name);
+  const refused = inapplicable(pseudo, name);
+
+  if (refused !== undefined) {
+    throw new InvalidValue({
+      where: `${where}: ${pseudo}`,
+      value: `the key ${JSON.stringify(name)}`,
+      takes: refused,
+    });
+  }
 
   const field = fieldOf(
     `${where}: ${pseudo}${pseudo === "" ? "" : "."}${name}`,
@@ -360,6 +436,8 @@ export const fromFields = (
     }
   }
 
+  evenly(where, slots);
+
   return heldOf(slots, promised);
 };
 
@@ -426,6 +504,9 @@ export const merged = (where: string, all: ReadonlyArray<Held>): Held => {
   // Each theme was checked alone where it was made: two of them close a circle only together.
   if (all.length > 1) uncircular(slots.values());
 
+  // And so were the lists of each look: those of two looks are read side by side too.
+  if (all.length > 1) evenly(where, slots);
+
   return heldOf(slots, all.flatMap(promisedBy));
 };
 
@@ -462,6 +543,7 @@ export const replaced = (where: string, self: Held, that: Held): Held => {
   const slots = new Map([...self.slots, ...that.slots]);
 
   uncircular(slots.values());
+  evenly(where, slots);
 
   return heldOf(slots, [...promisedBy(self), ...promisedBy(that)]);
 };

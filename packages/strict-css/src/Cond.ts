@@ -208,21 +208,43 @@ export type Page<C> = [Literals<C>] extends [`@${string}` | `!@${string}`]
 
 // What holds wherever a literal does, besides itself: an element with a focus ring has the
 // focus, and one that has the focus has it within.
-type Above<L> = L extends ":focus-visible"
-  ? ":focus" | ":focus-within"
-  : L extends ":focus" | ":has(:focus-visible)"
-    ? ":focus-within"
-    : never;
+interface Implied {
+  readonly ":focus-visible": ":focus" | ":focus-within";
+  readonly ":focus": ":focus-within";
+  readonly ":has(:focus-visible)": ":focus-within";
+  readonly ":user-invalid": ":invalid";
+  readonly ":user-valid": ":valid";
+  readonly ":only-child": ":first-child" | ":last-child";
+  readonly ":only-of-type": ":first-of-type" | ":last-of-type";
+  readonly ":visited": ":any-link";
+}
+
+type Above<L> = L extends keyof Implied ? Implied[L] : never;
+
+// The states of which an element has one at most: the two halves of a list, a control that is
+// valid or invalid, enabled or disabled, in its range or out of it, and the two of a query.
+interface Opposed {
+  readonly ":nth-child(odd)": ":nth-child(even)";
+  readonly ":nth-child(even)": ":nth-child(odd)";
+  readonly ":valid": ":invalid" | ":user-invalid";
+  readonly ":invalid": ":valid" | ":user-valid";
+  readonly ":user-valid": ":user-invalid";
+  readonly ":user-invalid": ":user-valid";
+  readonly ":enabled": ":disabled";
+  readonly ":disabled": ":enabled";
+  readonly ":in-range": ":out-of-range";
+  readonly ":out-of-range": ":in-range";
+  readonly "@pointer-coarse": "@pointer-fine";
+  readonly "@pointer-fine": "@pointer-coarse";
+  readonly "@contrast-more": "@contrast-less";
+  readonly "@contrast-less": "@contrast-more";
+}
+
+type Opposite<L> = L extends keyof Opposed ? Opposed[L] : never;
 
 // What never holds where a literal does: its negation, the negation of what it implies, and
 // the other of the two halves of a list.
-type Without<L> =
-  | Negate<L | Above<L>>
-  | (L extends ":nth-child(odd)"
-      ? ":nth-child(even)"
-      : L extends ":nth-child(even)"
-        ? ":nth-child(odd)"
-        : never);
+type Without<L> = Negate<L | Above<L>> | Opposite<L | Above<L>>;
 
 /** The negation of one literal. */
 export type Negate<L> = L extends `!${infer X}` ? X : L extends string ? `!${L}` : never;

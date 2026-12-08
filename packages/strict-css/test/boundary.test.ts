@@ -100,6 +100,106 @@ const entries = Object.entries(manifest.exports).map(
   ([subpath, source]) => [subpath, path.normalize(source)] as const,
 );
 
+// What loading a file loads: the modules it imports for a value. An import of types is gone
+// when the file is built.
+const loadsOf = (file: string): ReadonlyArray<string> => {
+  const parsed = parseSync(file, readFileSync(path.join(root, file), "utf8"));
+
+  return [
+    ...parsed.module.staticImports.flatMap((entry) =>
+      entry.entries.length === 0 || entry.entries.some((member) => !member.isType)
+        ? [entry.moduleRequest.value]
+        : [],
+    ),
+    ...parsed.module.staticExports.flatMap((entry) =>
+      entry.entries.flatMap((member) =>
+        member.moduleRequest === null || member.isType ? [] : [member.moduleRequest.value],
+      ),
+    ),
+  ];
+};
+
+// Every source a file loads, itself among them.
+const loaded = (file: string, seen = new Set<string>()): ReadonlySet<string> => {
+  if (seen.has(file)) return seen;
+
+  seen.add(file);
+
+  for (const specifier of loadsOf(file)) {
+    const next = resolved(file, specifier);
+
+    if (next !== undefined) loaded(next, seen);
+  }
+
+  return seen;
+};
+
+// The imports a graph of literals cannot follow: `import(name)`, and a module required through
+// `createRequire`.
+const unfollowed = (file: string): ReadonlyArray<string> => {
+  const parsed = parseSync(file, readFileSync(path.join(root, file), "utf8"));
+  const found: Array<string> = [];
+
+  new Visitor({
+    ImportExpression: (node) => {
+      if (node.source.type !== "Literal") found.push(`${file}: import of a computed specifier`);
+    },
+  }).visit(parsed.program);
+
+  return [
+    ...found,
+    ...(graph.get(file) ?? []).flatMap((specifier) =>
+      specifier === "node:module" || specifier === "module" ? [`${file}: ${specifier}`] : [],
+    ),
+  ];
+};
+
+describe("what the graph of imports cannot follow", () => {
+  it("is in the two evaluators alone, which load an app's style modules by their paths", () => {
+    expect(sources.flatMap((file) => unfollowed(file))).toEqual([
+      "src/internal/evaluator-node.ts: import of a computed specifier",
+      "src/internal/evaluator-node.ts: node:module",
+      "src/internal/evaluator-vite.ts: node:module",
+    ]);
+  });
+
+  it("is reached by no entry a view or a style module imports", () => {
+    const evaluators = ["src/internal/evaluator-node.ts", "src/internal/evaluator-vite.ts"];
+
+    const reaching = entries
+      .filter(([, source]) => evaluators.some((evaluator) => loaded(source).has(evaluator)))
+      .map(([subpath]) => subpath);
+
+    expect(reaching).toEqual(["./vite"]);
+  });
+});
+
+describe("what a view loads with the binding", () => {
+  it("is the core's runtime alone: the drawing, the error and the join of two overrides", () => {
+    const files = ["src/effect-ui/Style.ts", "src/effect-ui/Render.ts"].flatMap((file) => [
+      ...loaded(file),
+    ]);
+
+    expect([...new Set(files)].sort()).toEqual([
+      "src/Drawing.ts",
+      "src/StyleError.ts",
+      "src/effect-ui/Render.ts",
+      "src/effect-ui/Style.ts",
+      "src/internal/none.ts",
+    ]);
+  });
+
+  it("is none of the modules a style module is written with", () => {
+    const authoring = ["src/Look.ts", "src/Css.ts", "src/Recipe.ts", "src/internal/properties.ts"];
+
+    expect(
+      sources
+        .filter((file) => file.startsWith(binding))
+        .flatMap((file) => authoring.filter((module) => loaded(file).has(module))),
+    ).toEqual([]);
+  });
+});
+
 describe("the core and the binding for effect/ui", () => {
   it("exports the binding under ./effect-ui, and the core beside it", () => {
     expect(entries.filter(([, source]) => source.startsWith(binding))).toEqual([

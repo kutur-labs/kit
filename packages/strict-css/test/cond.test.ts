@@ -85,14 +85,14 @@ describe("a condition", () => {
     expect(Sheet.css(visited)).toMatch(/\.co\w+:where\(:visited\)\{color:#551a8b\}/);
     expect(Sheet.css(visited)).toMatch(/:where\(:visited\)\{border-color:#551a8b\}/);
     expect(thrown(() => make({ opacity: { rest: 1, [Cond.visited]: 0 } }))).toBe(
-      'InvalidValue Look.make: opacity: the branch ":visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property.',
+      'InvalidValue Look.make: opacity: the branch ":visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property.',
     );
     expect(
       thrown(() =>
         make({ display: { rest: "block", [Cond.and(Cond.hover, Cond.visited)]: "none" } }),
       ),
     ).toBe(
-      'InvalidValue Look.make: display: the branch ":hover&:visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property.',
+      'InvalidValue Look.make: display: the branch ":hover&:visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property.',
     );
     // Every element but a visited link takes any property.
     expect(ruleOf(Cond.not(Cond.visited))).toBe("&:where(:not(:visited)){opacity:0}");
@@ -118,7 +118,7 @@ describe("a condition", () => {
     ],
   ])("refuses %s under a key no browser draws there", (_, cond, branch) => {
     expect(thrown(() => untyped(Look.make)({ opacity: { rest: 1, [cond]: 0 } }))).toBe(
-      `InvalidValue Look.make: opacity: the branch ${JSON.stringify(branch)} is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property.`,
+      `InvalidValue Look.make: opacity: the branch ${JSON.stringify(branch)} is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property.`,
     );
   });
 
@@ -166,9 +166,9 @@ describe("a condition", () => {
         (cond) => thrown(() => make({ opacity: { rest: 1, [cond]: 0 } })),
       ),
     ).toEqual([
-      'Unreachable Look.make: opacity never draws: the branch ":nth-child(odd)&:nth-child(even)" holds for no element: it has two values of one state, or is at least one width and under a narrower one.',
-      'Unreachable Look.make: opacity never draws: the branch ":focus-visible&!:focus" holds for no element: it has two values of one state, or is at least one width and under a narrower one.',
-      'Unreachable Look.make: opacity never draws: the branch "!:focus-within&:focus" holds for no element: it has two values of one state, or is at least one width and under a narrower one.',
+      'Unreachable Look.make: opacity never draws: the branch ":nth-child(odd)&:nth-child(even)" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.',
+      'Unreachable Look.make: opacity never draws: the branch ":focus-visible&!:focus" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.',
+      'Unreachable Look.make: opacity never draws: the branch "!:focus-within&:focus" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.',
     ]);
     // The focus beside the hover is two conditions of which neither says more.
     expect(thrown(() => make({ opacity: { rest: 1, [Cond.focus]: 0, [Cond.hover]: 0.5 } }))).toBe(
@@ -223,7 +223,7 @@ describe("Cond refuses, when a style module runs", () => {
     [
       "a keyword the property does not take",
       () => supports("display", "griddy"),
-      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "flow", "flow-root", "table", "flex", "grid", "ruby", "block", "block flow", "block flow-root", "block table", "block flex", "block grid", 52 more keywords.',
+      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "flow", "flow-root", "table", "flex", "grid", "ruby", "block", "block flow", "block flow-root", "block table", "block flex", "block grid", 55 more keywords.',
     ],
     [
       "one name for two values of a property",

@@ -58,7 +58,7 @@ it.effect("ships a runtime within its budget, with nothing of the authoring modu
 
 it.effect("ships a core that imports nothing of effect/ui, within its budget", () =>
   Effect.gen(function* () {
-    const code = yield* bundled("../src/Drawing.ts");
+    const code = yield* bundled("./budget/core.ts");
 
     // What the bundle imports: effect's `Data`, for the error, and no other module.
     expect([...code.matchAll(/from"([^"]+)"/g)].map(([, source]) => source)).toEqual([
@@ -67,5 +67,20 @@ it.effect("ships a core that imports nothing of effect/ui, within its budget", (
     expect(code).not.toContain("@layer");
     expect(Buffer.byteLength(code)).toBeLessThanOrEqual(813);
     expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(565);
+  }),
+);
+
+it.effect("adds the record of the inline declarations only to a bundle that reads it", () =>
+  Effect.gen(function* () {
+    const core = yield* bundled("./budget/core.ts");
+    const both = yield* bundled("./budget/record.ts");
+
+    // The record is a function of its own: the core above is held to its size without it, and
+    // the function is 213 bytes and 51 gzipped where it is read.
+    expect(Buffer.byteLength(both)).toBeGreaterThan(Buffer.byteLength(core));
+    expect(Buffer.byteLength(both) - Buffer.byteLength(core)).toBeLessThanOrEqual(215);
+    expect(
+      gzipSync(both, { level: 9 }).length - gzipSync(core, { level: 9 }).length,
+    ).toBeLessThanOrEqual(53);
   }),
 );

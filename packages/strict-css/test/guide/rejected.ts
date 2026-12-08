@@ -41,7 +41,7 @@ Look.merge(Look.make({ color: "#000" }), Look.make({ color: "#111" }));
 // @ts-expect-error -- this look is one of several: a look is one record. A choice a view makes is a variant of a recipe
 Look.merge(wide ? Look.make({ color: "#000" }) : Look.make({ opacity: 1 }), Look.empty);
 
-// @ts-expect-error -- "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, caretColor, textDecorationColor, fill and stroke on a visited link, and no other property
+// @ts-expect-error -- "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
 Look.make({ opacity: { rest: 1, [Cond.visited]: 0.5 } });
 
 // @ts-expect-error -- "filter" does not take "blur(4px)": Css.filter makes a value it takes

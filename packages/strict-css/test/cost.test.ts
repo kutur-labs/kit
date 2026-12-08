@@ -71,9 +71,9 @@ describe("what the types cost to check", () => {
   });
 
   it.each([
-    { name: "looks", budget: 68_000 },
-    { name: "recipe", budget: 108_000 },
-    { name: "app", budget: 666_000 },
+    { name: "looks", budget: 60_000 },
+    { name: "recipe", budget: 89_000 },
+    { name: "app", budget: 590_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -94,10 +94,15 @@ describe("what the types cost to check", () => {
   });
 });
 
+// The declarations grew by 36,000 bytes: the table's documentation (the engines that read a key
+// and a keyword where not every one does, and the constructors of a key's composed values, once
+// as a comment an editor shows and once as the end of a type error, `Hints`), the 148 names of
+// `Css.named` and the constructors of the functions of an angle.
 describe("what the package declares", () => {
   // A type an alias no module exports, or a check written out in a signature, is printed in
   // full in every declaration that uses it.
-  it("is within 425,000 bytes of declarations", () => {
+  // The five modules of the rules a value names are 33,000 of them.
+  it("is within 492,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -117,7 +122,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(425_000);
+      expect(bytes).toBeLessThanOrEqual(492_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

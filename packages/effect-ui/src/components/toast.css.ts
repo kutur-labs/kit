@@ -40,7 +40,7 @@ const spread = Css.times(Css.plus(stacked.toastOffsetY, Css.times(gap, stacked.t
 
 // A transition's time for the opacity alone, where the user asked for less motion.
 const fading = <T extends Css.In["time"]>(duration: T) =>
-  ({ rest: duration, [reduced]: Css.durations(duration, "0s", "0s", "0s") }) as const;
+  ({ rest: duration, [reduced]: Css.list(duration, "0s", "0s", "0s") }) as const;
 
 /**
  * The region the toasts lie in. The browser centres a popover over the page: this puts the

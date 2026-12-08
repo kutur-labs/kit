@@ -1,0 +1,524 @@
+// Values a specification's grammar takes and a browser drops, and values a browser reads that
+// the table once refused. Each is closed when a style module runs, whatever a cast lets past the
+// types; test/messages/errs.ts holds the same programs to their sentences in the types.
+import { beforeEach, describe, expect, it } from "vitest";
+
+import * as Cond from "../src/Cond.ts";
+import * as Css from "../src/Css.ts";
+import * as Look from "../src/Look.ts";
+import * as Sheet from "../src/Sheet.ts";
+import * as Token from "../src/Token.ts";
+import { fresh } from "./fresh.ts";
+import { said } from "./thrown.ts";
+import { untyped } from "./untyped.ts";
+
+const make = untyped(Look.make);
+
+// What a look of one key draws, or the sentence it was refused with.
+const drawn = (name: string, value: Css.Item | Readonly<Record<string, string>>): string => {
+  let css = "";
+
+  const refusal = said(() => {
+    css = Sheet.css(make({ [name]: value }));
+  });
+
+  // The rule of the look's own class, less the layer and the class around it.
+  return refusal === "nothing"
+    ? css.replace(/^@layer sc\{\.\w+\{/, "").replace(/\}\}$/, "")
+    : refusal;
+};
+
+beforeEach(fresh);
+
+describe("a length that is no percentage", () => {
+  it.each([
+    "borderSpacing",
+    "columnWidth",
+    "columnRuleWidth",
+    "rowRuleWidth",
+    "borderImageOutset",
+    "overflowClipMargin",
+    "containIntrinsicBlockSize",
+    "containIntrinsicInlineSize",
+    "borderBlockStartWidth",
+    "outlineOffset",
+  ])("%s refuses a percentage, and takes the length", (key) => {
+    expect(drawn(key, "5%")).toBe(
+      `${key}: "5%" is not taken. It takes a length that is no percentage${key === "outlineOffset" ? "" : ", 0 or more"}.`,
+    );
+    expect(drawn(key, "5px")).toMatch(/:5px$/);
+  });
+
+  it("takes a percentage where the engines read one", () => {
+    expect(drawn("inlineSize", "5%")).toBe("inline-size:5%");
+    expect(drawn("translate", "5%")).toBe("translate:5%");
+  });
+});
+
+describe("a value below 0", () => {
+  it.each(["backgroundSize", "maskSize", "strokeDasharray", "paddingBlockStart", "rowGap"])(
+    "%s refuses a length below 0",
+    (key) => {
+      expect(drawn(key, "-5px")).toMatch(
+        new RegExp(`^${key}: "-5px" is not taken\\. It takes .*0 or more\\.$`),
+      );
+    },
+  );
+
+  it("is refused of a pair's lengths and of a list's", () => {
+    expect(drawn("backgroundSize", Css.xy("10px", "-5px"))).toBe(
+      'backgroundSize: "-5px" is not taken. It takes 0 or more.',
+    );
+    expect(drawn("strokeDasharray", Css.list("4px", "-5px"))).toBe(
+      'strokeDasharray: "-5px" is not taken. It takes 0 or more.',
+    );
+  });
+
+  it("is refused of a percentage where the key's least is 0", () => {
+    expect(drawn("fontStretch", "-5%")).toBe(
+      'fontStretch: "-5%" is not taken. It takes 0 or more.',
+    );
+    expect(drawn("fontStretch", "75%")).toBe("font-stretch:75%");
+  });
+
+  it("is taken where the engines read one: a margin, an inset, a delay", () => {
+    expect(drawn("marginBlockStart", "-5px")).toBe("margin-block-start:-5px");
+    expect(drawn("insetInlineStart", "-5px")).toBe("inset-inline-start:-5px");
+    expect(drawn("animationDelay", "-1s")).toBe("animation-delay:-1s");
+    expect(drawn("transitionDelay", "-250ms")).toBe("transition-delay:-250ms");
+    expect(drawn("transitionDelay", Css.list("-1s", "0s"))).toBe("transition-delay:-1s,0s");
+  });
+
+  it("is refused of a duration, as text and as one of several", () => {
+    expect(drawn("transitionDuration", "-1s")).toBe(
+      'transitionDuration: "-1s" is not taken. It takes 0 or more.',
+    );
+    expect(drawn("animationDuration", "-1s")).toBe(
+      'animationDuration: "-1s" is not taken. It takes 0 or more.',
+    );
+    expect(drawn("transitionDuration", Css.list("1s", "-2s"))).toBe(
+      'transitionDuration: "-2s" is not taken. It takes 0 or more.',
+    );
+  });
+});
+
+describe("a keyword and a kind the engines do not read", () => {
+  it("refuses a line's width as a keyword for strokeWidth", () => {
+    expect(drawn("strokeWidth", "thin")).toContain("no browser reads it");
+    expect(drawn("strokeWidth", "2px")).toBe("stroke-width:2px");
+  });
+
+  it("refuses a string for d and for textAlign, and takes a path for d", () => {
+    expect(drawn("d", untyped(Css.str)("M0 0 L10 10 Z"))).toBe(
+      'd: a string is not taken. It takes a path, "none".',
+    );
+    expect(drawn("textAlign", Css.str("."))).toBe(
+      'textAlign: a string is not taken. It takes "start", "end", "left", "right", "center", "justify", "match-parent".',
+    );
+    expect(drawn("d", Css.path("M0 0L10 10Z"))).toBe('d:path("M0 0L10 10Z")');
+  });
+
+  it("takes a path where the engines read one, and no other shape for d", () => {
+    expect(drawn("d", Css.circle("10px"))).toBe('d: a clip is not taken. It takes a path, "none".');
+    expect(drawn("clipPath", Css.path("M0 0L10 10Z"))).toBe('clip-path:path("M0 0L10 10Z")');
+    expect(drawn("offsetPath", Css.path("M0 0L10 10Z"))).toBe('offset-path:path("M0 0L10 10Z")');
+  });
+});
+
+describe("the constructors refuse what a browser drops", () => {
+  it("an area that is no rectangle", () => {
+    expect(said(() => Css.areas(["a", "b"], ["b", "a"]))).toBe(
+      'Css.areas: the area "a" is not taken. The cells of an area are one rectangle.',
+    );
+    expect(said(() => Css.areas(["a", "a", "b"], ["a", ".", "b"]))).toBe(
+      'Css.areas: the area "a" is not taken. The cells of an area are one rectangle.',
+    );
+    expect(drawn("gridTemplateAreas", Css.areas(["a", "a", "b"], ["a", "a", "."]))).toBe(
+      'grid-template-areas:"a a b" "a a ."',
+    );
+  });
+
+  it("a line named span", () => {
+    expect(said(() => untyped(Css.lines)("span"))).toBe(
+      'Css.lines: "span" is not taken. It takes the names of lines, and span is a keyword of a grid\'s lines.',
+    );
+    expect(said(() => untyped(Css.lines)("auto"))).toContain("is no keyword of CSS");
+    expect(said(() => untyped(Css.lines)())).toBe(
+      "Css.lines: no name is not taken. It takes a name or more.",
+    );
+  });
+
+  it("a numeric or an alphabetic system of one symbol", () => {
+    expect(said(() => untyped(Css.symbols)("numeric", "*"))).toBe(
+      "Css.symbols: one symbol is not taken. A numeric system takes two symbols or more.",
+    );
+    expect(said(() => untyped(Css.symbols)("alphabetic", "a"))).toBe(
+      "Css.symbols: one symbol is not taken. A alphabetic system takes two symbols or more.",
+    );
+    expect(drawn("listStyleType", Css.symbols("numeric", "0", "1"))).toBe(
+      'list-style-type:symbols(numeric "0" "1")',
+    );
+    expect(drawn("listStyleType", Css.symbols("cyclic", "*"))).toBe(
+      'list-style-type:symbols(cyclic "*")',
+    );
+  });
+
+  it("images faded by more than the whole", () => {
+    expect(said(() => Css.crossFade([Css.url("/a.png"), "80%"], [Css.url("/b.png"), "80%"]))).toBe(
+      "Css.crossFade: shares of 160% is not taken. The shares come to 100% or less.",
+    );
+    expect(
+      drawn(
+        "backgroundImage",
+        Css.crossFade([Css.url("/a.png"), "80%"], [Css.url("/b.png"), "20%"]),
+      ),
+    ).toBe('background-image:cross-fade(url("/a.png") 80%,url("/b.png") 20%)');
+  });
+
+  it("a color of four channels", () => {
+    expect(said(() => untyped(Css.inSpace)("srgb", [1, 0.5, 0, 1]))).toBe(
+      "Css.inSpace: 4 channels is not taken. It takes three channels, and the alpha after them.",
+    );
+    expect(drawn("color", Css.inSpace("srgb", [1, 0.5, 0], 0.5))).toBe(
+      "color:color(srgb 1 .5 0/.5)",
+    );
+  });
+
+  it("a chroma below 0", () => {
+    expect(said(() => untyped(Css.lch)(50, -5, 20))).toBe(
+      "Css.lch: -5 is not taken. It takes 0 or more.",
+    );
+  });
+
+  it("an address is quoted, with what would end the string escaped", () => {
+    expect(drawn("backgroundImage", Css.url("/a b.png"))).toBe('background-image:url("/a b.png")');
+    expect(drawn("backgroundImage", Css.url('/a").png'))).toBe(
+      'background-image:url("/a\\22 ).png")',
+    );
+  });
+});
+
+describe("an anchor", () => {
+  it("has its sides read by the insets alone", () => {
+    expect(drawn("inlineSize", Css.anchor("bottom"))).toBe(
+      "inlineSize: a side of an anchor is not taken. Css.anchor is read by the insets: insetBlockStart, insetInlineEnd.",
+    );
+    expect(drawn("marginBlockStart", Css.plus(Css.anchor("end"), "4px"))).toContain(
+      "a side of an anchor is not taken",
+    );
+    expect(drawn("insetBlockStart", Css.anchor("bottom"))).toBe("inset-block-start:anchor(bottom)");
+  });
+
+  it("has a physical side read on its own axis, inside a calculation too", () => {
+    expect(drawn("insetInlineStart", Css.anchor("bottom"))).toBe(
+      "insetInlineStart: the bottom of an anchor is not taken. It is an inset of the inline axis: left and right are its sides, and start, end, self-start, self-end and center are sides of either axis.",
+    );
+    expect(
+      drawn("insetBlockEnd", Css.plus(Css.anchor("left", { of: Css.dashed("tip") }), "4px")),
+    ).toContain("the left of an anchor is not taken");
+    expect(drawn("insetInlineStart", Css.plus(Css.anchor("right"), "4px"))).toBe(
+      "inset-inline-start:calc(anchor(right) + 4px)",
+    );
+    expect(drawn("insetBlock", Css.anchor("start"))).toBe("inset-block:anchor(start)");
+  });
+
+  it("has its sizes read by the insets, the sizes and the margins", () => {
+    expect(drawn("fontSize", Css.anchorSize("inline"))).toBe(
+      "fontSize: a size of an anchor is not taken. Css.anchorSize is read by the insets, the sizes and the margins.",
+    );
+    expect(drawn("inlineSize", Css.anchorSize("inline"))).toBe("inline-size:anchor-size(inline)");
+    expect(drawn("marginInlineStart", Css.anchorSize("width"))).toBe(
+      "margin-inline-start:anchor-size(width)",
+    );
+  });
+});
+
+describe("a pseudo-element", () => {
+  it.each([
+    ["::marker", "inlineSize", "1px"],
+    ["::selection", "fontWeight", 700],
+    ["::first-line", "display", "none"],
+    ["::first-letter", "display", "none"],
+    ["::placeholder", "inlineSize", "1px"],
+    ["::target-text", "paddingBlock", "1px"],
+  ])("%s refuses %s, which CSS does not apply to it", (pseudo, key, value) => {
+    expect(said(() => make({ [pseudo]: { [key]: value } }))).toMatch(
+      new RegExp(
+        `^Look\\.make: ${pseudo}: the key "${key}" is not taken\\. CSS applies some properties to ${pseudo} and no other: `,
+      ),
+    );
+  });
+
+  it("takes the properties CSS applies to it", () => {
+    const look = Look.make({
+      "::marker": { color: "#102030", fontWeight: 700, content: Css.str("-") },
+      "::selection": { backgroundColor: "#102030", textDecorationLine: "underline" },
+      "::first-line": { fontVariantCaps: "small-caps", letterSpacing: "1px" },
+      "::first-letter": { paddingInline: "2px", float: "inline-start", fontSize: "32px" },
+      "::placeholder": { color: "#808080", opacity: 0.5 },
+      "::backdrop": { backgroundColor: "#000000", backdropFilter: Css.filter({ blur: "2px" }) },
+      "::before": { display: "block", inlineSize: "1px" },
+    });
+
+    expect(Sheet.css(look)).toContain("::first-letter{padding-inline:2px}");
+    expect(Sheet.css(look)).toContain("::backdrop{background-color:#000}");
+  });
+});
+
+describe("states of which an element has one at most", () => {
+  it.each([
+    [Cond.valid, Cond.invalid],
+    [Cond.userValid, Cond.userInvalid],
+    [Cond.valid, Cond.userInvalid],
+    [Cond.enabled, Cond.disabled],
+    [Cond.inRange, Cond.outOfRange],
+    [Cond.coarse, Cond.fine],
+    [Cond.moreContrast, Cond.lessContrast],
+  ])("%s and %s are no conjunction, and are two branches of one field", (a, b) => {
+    expect(said(() => make({ color: { rest: "#000000", [`${a}&${b}`]: "#ffffff" } }))).toBe(
+      `Look.make: color never draws: the branch "${a}&${b}" holds for no element: it has two states of which an element has one at most, or is at least one width and under a narrower one.`,
+    );
+    expect(said(() => make({ color: { rest: "#000000", [a]: "#111111", [b]: "#222222" } }))).toBe(
+      "nothing",
+    );
+  });
+
+  it("takes a branch of what a state implies under it: an only child is a first child", () => {
+    expect(
+      said(() =>
+        make({ color: { rest: "#000000", [Cond.first]: "#111111", [Cond.onlyChild]: "#222222" } }),
+      ),
+    ).toBe("nothing");
+  });
+});
+
+describe("a visited link", () => {
+  it("draws the colors of a rule between columns and of an emphasis mark", () => {
+    expect(drawn("columnRuleColor", { rest: "#000000", [Cond.visited]: "#ffffff" })).toContain(
+      ":where(:visited){column-rule-color:#fff",
+    );
+    expect(drawn("textEmphasisColor", { rest: "#000000", [Cond.visited]: "#ffffff" })).toContain(
+      ":where(:visited){text-emphasis-color:#fff",
+    );
+  });
+});
+
+describe("forms a look could not write", () => {
+  it("the parts of a keyword in any order", () => {
+    expect(drawn("paintOrder", "stroke fill")).toBe("paint-order:stroke fill");
+    expect(drawn("paintOrder", "markers stroke")).toBe("paint-order:markers stroke");
+    expect(drawn("paintOrder", "markers stroke fill")).toBe("paint-order:markers stroke fill");
+    expect(drawn("paintOrder", "stroke stroke")).toContain("is not taken");
+  });
+
+  it("keywords the engines read and the data lacks", () => {
+    expect(drawn("viewTransitionName", "match-element")).toBe("view-transition-name:match-element");
+    expect(drawn("willChange", "scroll-position")).toBe("will-change:scroll-position");
+    expect(drawn("willChange", "contents")).toBe("will-change:contents");
+  });
+
+  it("the source of a baseline, as a value of verticalAlign", () => {
+    expect(drawn("verticalAlign", "first")).toBe("vertical-align:first");
+    expect(drawn("baselineSource", "first")).toBe(
+      'Look.make: the key "baselineSource" is not taken. Write verticalAlign.',
+    );
+  });
+
+  it("a color space for a mix, with the way round the hue", () => {
+    expect(drawn("color", Css.mix("#ff0000", 30, "#0000ff", "oklch"))).toBe(
+      "color:color-mix(in oklch,red 30%,#00f)".replace("red", "#f00"),
+    );
+    expect(drawn("color", Css.mix("#ff0000", 30, "#0000ff", "hsl longer hue"))).toBe(
+      "color:color-mix(in hsl longer hue,#f00 30%,#00f)",
+    );
+    expect(said(() => untyped(Css.mix)("#ff0000", 30, "#0000ff", "cmyk"))).toContain(
+      '"cmyk" is not taken',
+    );
+    expect(said(() => untyped(Css.mix)("#ff0000", 30, "#0000ff", "srgb longer hue"))).toContain(
+      "is not taken",
+    );
+  });
+
+  it("a gradient to a corner, in a color space, with two places of a stop", () => {
+    expect(drawn("backgroundImage", Css.linearGradient("top left", "#000000", "#ffffff"))).toBe(
+      "background-image:linear-gradient(to top left,#000,#fff)",
+    );
+    expect(
+      drawn(
+        "backgroundImage",
+        Css.linearGradient({ to: "right", in: "oklch" }, ["#000000", "10%", "30%"], "#ffffff"),
+      ),
+    ).toBe("background-image:linear-gradient(to right in oklch,#000 10% 30%,#fff)");
+    expect(
+      drawn(
+        "backgroundImage",
+        Css.repeatingLinearGradient({ to: "45deg", in: "oklch longer hue" }, "#000000", "#ffffff"),
+      ),
+    ).toBe("background-image:repeating-linear-gradient(45deg in oklch longer hue,#000,#fff)");
+    expect(
+      drawn("backgroundImage", Css.radialGradientWith({ in: "oklab" }, "#000000", "#ffffff")),
+    ).toBe("background-image:radial-gradient(in oklab,#000,#fff)");
+    expect(
+      drawn(
+        "backgroundImage",
+        Css.radialGradientWith(
+          { figure: "circle", at: "center", in: "oklab" },
+          "#000000",
+          "#ffffff",
+        ),
+      ),
+    ).toBe("background-image:radial-gradient(circle at center in oklab,#000,#fff)");
+    expect(
+      drawn(
+        "backgroundImage",
+        Css.conicGradient({ from: "90deg", in: "hsl" }, "#000000", "#ffffff"),
+      ),
+    ).toBe("background-image:conic-gradient(from 90deg in hsl,#000,#fff)");
+    expect(
+      said(() => untyped(Css.linearGradient)("right", ["#000000", "1%", "2%", "3%"], "#ffffff")),
+    ).toBe(
+      "Css.linearGradient: a stop of 3 places is not taken. A stop is a color, with one place or two after it.",
+    );
+  });
+
+  it("the functions of an angle, powers and rounding toward a side", () => {
+    expect(drawn("opacity", Css.sin("30deg"))).toBe("opacity:sin(30deg)");
+    expect(drawn("opacity", Css.cos(1))).toBe("opacity:cos(1)");
+    expect(drawn("scale", Css.tan("45deg"))).toBe("scale:tan(45deg)");
+    expect(drawn("rotate", Css.asin(0.5))).toBe("rotate:asin(.5)");
+    expect(drawn("rotate", Css.acos(0.5))).toBe("rotate:acos(.5)");
+    expect(drawn("rotate", Css.atan(1))).toBe("rotate:atan(1)");
+    expect(drawn("rotate", Css.atan2("1px", "2px"))).toBe("rotate:atan2(1px,2px)");
+    expect(drawn("opacity", Css.pow(0.5, 2))).toBe("opacity:pow(.5,2)");
+    expect(drawn("opacity", Css.sqrt(0.25))).toBe("opacity:sqrt(.25)");
+    expect(drawn("opacity", Css.log(8, 2))).toBe("opacity:log(8,2)");
+    expect(drawn("opacity", Css.exp(0))).toBe("opacity:exp(0)");
+    expect(drawn("zIndex", Css.sign("-4px"))).toBe("z-index:sign(-4px)");
+    expect(drawn("inlineSize", Css.hypot("3px", "4px"))).toBe("inline-size:hypot(3px,4px)");
+    expect(drawn("inlineSize", Css.round("13px", "5px", "up"))).toBe(
+      "inline-size:round(up,13px,5px)",
+    );
+    expect(drawn("inlineSize", Css.round("13px", "5px", "to-zero"))).toBe(
+      "inline-size:round(to-zero,13px,5px)",
+    );
+    expect(drawn("inlineSize", Css.round("13px", "5px"))).toBe("inline-size:round(13px,5px)");
+    expect(said(() => untyped(Css.round)("13px", "5px", "sideways"))).toContain("is not taken");
+    expect(said(() => untyped(Css.sin)("1px"))).toContain("is not taken");
+    expect(said(() => untyped(Css.asin)("30deg"))).toContain("is not taken");
+  });
+
+  it("what an on-screen keyboard and a title bar leave of the page", () => {
+    expect(drawn("paddingBlockEnd", Css.env("keyboard-inset-height"))).toBe(
+      "padding-block-end:env(keyboard-inset-height,0px)",
+    );
+    expect(drawn("inlineSize", Css.env("titlebar-area-width", "100%"))).toBe(
+      "inline-size:env(titlebar-area-width,100%)",
+    );
+  });
+
+  it("a token among the properties of a transition, named and not read", () => {
+    const spin = Token.vars("spin", { angle: "0deg" });
+    const look = Look.make({ transitionProperty: Css.props("opacity", spin.angle) });
+
+    expect(Sheet.css(look)).toMatch(/\{transition-property:opacity,--[\w-]+\}/);
+    expect(Sheet.css(look)).not.toContain("transition-property:opacity,var(");
+    expect(said(() => untyped(Css.props)("--angle"))).toContain('"--angle" is not taken');
+    expect(said(() => untyped(Css.props)(Css.str("a")))).toBe(
+      "Css.props: a string is not taken. It takes the keys a look sets, and a token made by Token.vars.",
+    );
+  });
+
+  it("how far the origin of a transform is from the element's plane", () => {
+    expect(drawn("transformOrigin", Css.seq("top left", "4px"))).toBe(
+      "transform-origin:top left 4px",
+    );
+    expect(drawn("transformOrigin", Css.seq(Css.xy("10%", "20%"), "4px"))).toBe(
+      "transform-origin:10% 20% 4px",
+    );
+    expect(drawn("transformOrigin", Css.seq("top left", "4%"))).toContain("is not taken");
+  });
+});
+
+describe("a number the types and the run read alike", () => {
+  it.each(["1.vmin", "1e3pt", "+1cqw", "0x10mm", ".5svw", "1 q", "1.dppx"])(
+    "%s is no text of a length",
+    (text) => {
+      expect(drawn("inlineSize", text)).toContain(`"${text}" is not taken`);
+    },
+  );
+
+  it("takes each of the newer units printed as JavaScript prints a number", () => {
+    expect(drawn("inlineSize", "1.5vmin")).toBe("inline-size:1.5vmin");
+    expect(drawn("inlineSize", "0.5svw")).toBe("inline-size:.5svw");
+    expect(drawn("inlineSize", "2cqmax")).toBe("inline-size:2cqmax");
+    expect(drawn("rotate", "1.5rad")).toBe("rotate:1.5rad");
+  });
+});
+
+describe("a merge of looks spread from a tuple", () => {
+  it("is the merge of the looks written out, and is refused for a key two of them set", () => {
+    const looks = [Look.make({ color: "#102030" }), Look.make({ opacity: 0.5 })] as const;
+    const clash = [Look.make({ color: "#102030" }), Look.make({ color: "#405060" })] as const;
+
+    expect(Sheet.css(Look.merge(...looks))).toBe(
+      Sheet.css(Look.merge(Look.make({ color: "#102030" }), Look.make({ opacity: 0.5 }))),
+    );
+    expect(said(() => untyped(Look.merge)(...clash))).toContain("color");
+  });
+});
+
+describe("the keywords every property takes", () => {
+  it.each(["inherit", "initial", "unset", "revert", "revert-layer"])(
+    "%s is taken by a key of keywords, of a length and of a list",
+    (word) => {
+      expect(drawn("display", word)).toBe(`display:${word}`);
+      expect(drawn("inlineSize", word)).toBe(`inline-size:${word}`);
+      expect(drawn("transitionProperty", word)).toBe(`transition-property:${word}`);
+    },
+  );
+
+  it("are taken by the types of every key: this look compiles", () => {
+    expect(
+      Sheet.css(
+        Look.make({ color: "revert-layer", paddingInline: "revert-layer", zIndex: "unset" }),
+      ),
+    ).toContain("color:revert-layer");
+  });
+});
+
+describe("a length in its place in a sequence", () => {
+  it("is no percentage where the grammar has a length there", () => {
+    expect(drawn("borderImageOutset", untyped(Css.seq)("5%", "1px"))).toContain("is not taken");
+    expect(drawn("borderImageOutset", Css.seq("5px", "1px"))).toBe("border-image-outset:5px 1px");
+    expect(drawn("borderImageOutset", Css.seq(2, "1px"))).toBe("border-image-outset:2 1px");
+  });
+});
+
+describe("the radius of every corner", () => {
+  it("is one length, or a length across and a length down", () => {
+    expect(drawn("borderStartStartRadius", Css.seq("4px", "8px"))).toBe(
+      "border-start-start-radius:4px 8px",
+    );
+    expect(drawn("borderRadius", "4px")).toBe("border-radius:4px");
+
+    // The shorthand reads two lengths as two pairs of corners, so the longhands are written.
+    const css = Sheet.css(make({ borderRadius: Css.seq("4px", "8px") }));
+
+    expect(css).not.toContain("border-radius:");
+    expect(css.match(/border-(?:start|end)-(?:start|end)-radius:4px 8px/g)).toHaveLength(4);
+  });
+});
+
+describe("a color by its name", () => {
+  it("is one of the 148 CSS names, made by Css.named, and no other word", () => {
+    expect(drawn("color", Css.named("rebeccapurple"))).toBe("color:rebeccapurple");
+    expect(drawn("backgroundColor", Css.mix(Css.named("red"), 50, Css.named("blue")))).toBe(
+      "background-color:color-mix(in oklab,red 50%,blue)",
+    );
+    expect(said(() => untyped(Css.named)("redd"))).toBe(
+      'Css.named: "redd" is not taken. It takes one of the 148 colors CSS names: rebeccapurple, tomato, navy.',
+    );
+    expect(said(() => untyped(Css.named)("Red"))).toContain('"Red" is not taken');
+    expect(drawn("color", "red")).toContain('"red" is not taken');
+  });
+});

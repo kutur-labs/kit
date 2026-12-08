@@ -20,16 +20,21 @@
   "sideEffects": false,
   "exports": {
     "./Cond": "./src/Cond.ts",
+    "./CounterStyle": "./src/CounterStyle.ts",
     "./Css": "./src/Css.ts",
     "./Drawing": "./src/Drawing.ts",
+    "./FontFace": "./src/FontFace.ts",
     "./Look": "./src/Look.ts",
     "./Override": "./src/Override.ts",
+    "./Page": "./src/Page.ts",
     "./Part": "./src/Part.ts",
+    "./PositionTry": "./src/PositionTry.ts",
     "./Recipe": "./src/Recipe.ts",
     "./Refusal": "./src/Refusal.ts",
     "./Sheet": "./src/Sheet.ts",
     "./StyleError": "./src/StyleError.ts",
     "./Token": "./src/Token.ts",
+    "./ViewTransition": "./src/ViewTransition.ts",
     "./client": "./client.d.ts",
     "./effect-ui/Render": "./src/effect-ui/Render.ts",
     "./effect-ui/Style": "./src/effect-ui/Style.ts",
@@ -41,6 +46,10 @@
         "types": "./dist/Cond.d.ts",
         "default": "./dist/Cond.js"
       },
+      "./CounterStyle": {
+        "types": "./dist/CounterStyle.d.ts",
+        "default": "./dist/CounterStyle.js"
+      },
       "./Css": {
         "types": "./dist/Css.d.ts",
         "default": "./dist/Css.js"
@@ -48,6 +57,10 @@
       "./Drawing": {
         "types": "./dist/Drawing.d.ts",
         "default": "./dist/Drawing.js"
+      },
+      "./FontFace": {
+        "types": "./dist/FontFace.d.ts",
+        "default": "./dist/FontFace.js"
       },
       "./Look": {
         "types": "./dist/Look.d.ts",
@@ -57,9 +70,17 @@
         "types": "./dist/Override.d.ts",
         "default": "./dist/Override.js"
       },
+      "./Page": {
+        "types": "./dist/Page.d.ts",
+        "default": "./dist/Page.js"
+      },
       "./Part": {
         "types": "./dist/Part.d.ts",
         "default": "./dist/Part.js"
+      },
+      "./PositionTry": {
+        "types": "./dist/PositionTry.d.ts",
+        "default": "./dist/PositionTry.js"
       },
       "./Recipe": {
         "types": "./dist/Recipe.d.ts",
@@ -80,6 +101,10 @@
       "./Token": {
         "types": "./dist/Token.d.ts",
         "default": "./dist/Token.js"
+      },
+      "./ViewTransition": {
+        "types": "./dist/ViewTransition.d.ts",
+        "default": "./dist/ViewTransition.js"
       },
       "./client": {
         "types": "./client.d.ts"

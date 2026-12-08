@@ -1,0 +1,182 @@
+// The rules a value names: the faces of a font family, a counter style, a fallback of a position,
+// a page and a view transition. Each is made of blocks of declarations, named by its content and
+// read by a value of one kind, so the stylesheet has the rule where a class reads the value and
+// nowhere else. `FontFace`, `CounterStyle`, `PositionTry`, `Page` and `ViewTransition` make them.
+
+import type { Kind, Value } from "../Css.ts";
+import type { Block, Declaration } from "./registry.ts";
+
+import * as Predicate from "effect/Predicate";
+
+import { InvalidValue, shown } from "./errors.ts";
+import { contentId, emitter } from "./names.ts";
+import { putRule, putRuleName } from "./registry.ts";
+import { group, kebab, longhand } from "./table.ts";
+import {
+  compose,
+  framesOf,
+  read,
+  Ref,
+  wholeOf,
+  type Loose,
+  type RuleKind,
+  type Single,
+} from "./value.ts";
+
+/** Refuses with `InvalidValue`. */
+export const refuse = (where: string, value: string, takes: string): never => {
+  throw new InvalidValue({ where, value, takes });
+};
+
+/** The options a constructor is given, by name: each is read back by what takes it. */
+export interface Options {
+  readonly [option: string]: Loose;
+}
+
+/** The options of a constructor, or `InvalidValue` for what is no object. */
+export const optionsOf = (where: string, given: Loose): Options => {
+  if (!Predicate.isObject(given) || Array.isArray(given) || Predicate.hasProperty(given, "tree")) {
+    return refuse(where, shown(given), "It takes an object of its options.");
+  }
+
+  // SAFETY: an object that is no list and no composed value: its members are read by name.
+  return given as Options;
+};
+
+/** Refuses an option the constructor does not have: one behind a cast, or a name mistyped. */
+export const onlyOptions = (where: string, given: Options, known: ReadonlyArray<string>): void => {
+  for (const name of Object.keys(given)) {
+    if (!known.includes(name)) {
+      refuse(where, `the option ${JSON.stringify(name)}`, `It takes ${known.join(", ")}.`);
+    }
+  }
+};
+
+/** One of some keywords, or `InvalidValue`. */
+export const oneOf = <const W extends string>(
+  where: string,
+  given: Loose,
+  known: ReadonlyArray<W>,
+): W => {
+  const found = known.find((word) => word === given);
+
+  return found ?? refuse(where, shown(given), `It takes one of ${known.join(", ")}.`);
+};
+
+/** A percentage of 0 or more as text, or `InvalidValue`. */
+export const percentOf = (where: string, given: Loose): string =>
+  Predicate.isString(given) && /^(?:0|[1-9]\d*)(?:\.\d*[1-9])?%$/.test(given)
+    ? given
+    : refuse(where, shown(given), 'It takes a percentage of 0 or more, as "90%".');
+
+/**
+ * The declarations of a record of properties, each held to what its key takes: a value, never
+ * branches, that reads no fact of a part. `allows` says of a key whether the rule takes it.
+ */
+export const declarationsOf = (
+  where: string,
+  fields: Loose,
+  allows: (name: string) => string | undefined = () => undefined,
+): ReadonlyArray<Declaration> => {
+  const written = Object.entries(optionsOf(where, fields));
+
+  if (written.length === 0) {
+    refuse(where, "no property", "It sets a property: give it one, or leave it out.");
+  }
+
+  const seen = new Map<string, string>();
+
+  return written.map(([name, given]) => {
+    const own = longhand(name);
+    const shared = own === undefined ? group(name) : undefined;
+    const spec = own ?? shared;
+    const refused = spec === undefined ? "It is not a property a look sets." : allows(name);
+
+    if (spec === undefined || refused !== undefined) {
+      return refuse(where, `the key ${JSON.stringify(name)}`, refused ?? "");
+    }
+
+    const frames = framesOf(given);
+
+    if (
+      frames === undefined &&
+      Predicate.isObject(given) &&
+      !Predicate.hasProperty(given, "tree")
+    ) {
+      refuse(
+        `${where}: ${name}`,
+        "branches",
+        "It holds values, never branches: a condition has no meaning inside this rule.",
+      );
+    }
+
+    if (frames !== undefined && !spec.frames) {
+      refuse(`${where}: ${name}`, "keyframes", "Keyframes are a value of animationName.");
+    }
+
+    // SAFETY: `read` refuses what is no value of the key.
+    const value =
+      frames === undefined ? read(`${where}: ${name}`, spec, given as Single) : undefined;
+
+    if (value !== undefined && value.reads.length > 0) {
+      refuse(
+        `${where}: ${name}`,
+        `a value that reads ${value.reads.join(", ")}`,
+        "It reads no fact of a part.",
+      );
+    }
+
+    // A group and one of its longhands would be decided by their order in the rule.
+    for (const member of shared?.longhands ?? [name]) {
+      const other = seen.get(member);
+
+      if (other !== undefined) {
+        refuse(
+          where,
+          `the keys ${JSON.stringify(other)} and ${JSON.stringify(name)}`,
+          "Both set one longhand: write the longhands.",
+        );
+      }
+
+      seen.set(member, name);
+    }
+
+    return {
+      property: kebab(name),
+      value: value === undefined ? [Ref.Frames({ id: frames ?? "" })] : wholeOf(value),
+    };
+  });
+};
+
+/** A block with no rule inside it. */
+export const block = (prelude: string, declarations: ReadonlyArray<Declaration>): Block => ({
+  prelude,
+  declarations,
+  nested: [],
+});
+
+/**
+ * Holds a rule under the name of its content, and gives the value that names it: a value of one
+ * kind, read by the keys that take that kind and by no other.
+ */
+export const named = <K extends Kind>(
+  kind: RuleKind,
+  of: K,
+  ...given:
+    | readonly [blocks: ReadonlyArray<Block>]
+    | readonly [name: string, blocks: ReadonlyArray<Block>]
+): Value<K, never> => {
+  const [name, blocks] = given.length === 2 ? given : [undefined, given[0]];
+  const encoding = JSON.stringify([emitter, kind, blocks]);
+  // A rule its author names is that name's: one name, one content.
+  const id = name === undefined ? contentId(encoding) : contentId(JSON.stringify([kind, name]));
+
+  if (name !== undefined) putRuleName(kind, name, encoding);
+
+  putRule({ kind, id, blocks, encoding });
+
+  const made = compose(of, [Ref.Rule({ kind, id })]);
+
+  // SAFETY: Value is opaque: the key that takes it reads it back by the brand `compose` set.
+  return made as typeof made & Value<K, never>;
+};

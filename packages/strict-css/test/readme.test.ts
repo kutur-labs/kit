@@ -37,6 +37,7 @@ describe("README", () => {
       "packages/strict-css/test/guide/meter.css.ts",
       "packages/strict-css/test/guide/meter.ts",
       "packages/strict-css/test/guide/gallery.css.ts",
+      "packages/strict-css/test/guide/rules.css.ts",
       "packages/strict-css/test/guide/vite.config.ts",
       "packages/strict-css/test/guide/server.ts",
       "packages/strict-css/test/guide/vitest.config.ts",

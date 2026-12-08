@@ -240,7 +240,7 @@ export const control = {
       cursor: "pointer",
       userSelect: "none",
       scale: { [pressed]: { rest: 0.98, [focused]: "none" } },
-      transitionDuration: { rest: Css.durations("0s", "0s", time.instant), [hover]: time.instant },
+      transitionDuration: { rest: Css.list("0s", "0s", time.instant), [hover]: time.instant },
       transitionProperty: Css.props("backgroundColor", "color", "scale"),
       transitionTimingFunction: time.out,
       position: "relative",
@@ -1202,7 +1202,7 @@ export const disclosure = {
   leaving: Look.make({
     blockSize: 0,
     opacity: 0,
-    transitionDuration: { rest: time.instant, [reduced]: Css.durations("0s", time.instant) },
+    transitionDuration: { rest: time.instant, [reduced]: Css.list("0s", time.instant) },
   }),
 };
 
@@ -1228,7 +1228,7 @@ export const disclosurePanel = Look.make({
   fontWeight: type.quiet,
   lineHeight: box.line,
   opacity: { [Facts.collapsiblePanel.states["starting-style"]]: 0 },
-  transitionDuration: { rest: time.fast, [reduced]: Css.durations("0s", time.fast) },
+  transitionDuration: { rest: time.fast, [reduced]: Css.list("0s", time.fast) },
   // effect/ui/kit measures the physical height.
   transitionProperty: Css.props("height", "opacity"),
   transitionTimingFunction: time.out,

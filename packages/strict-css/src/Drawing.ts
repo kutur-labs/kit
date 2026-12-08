@@ -9,7 +9,7 @@
  * `make` is a pure function of what a style module exports and what a view gives: it reads no
  * element and knows no renderer. A binding writes `classes` and `style` to the element it
  * makes, and holds what else is written there to `states` and `writes`.
- * `@kutur-kit/strict-css/effect-ui/Style` is the binding for effect/ui.
+ * `@kutur-kit/strict-css/effect-ui/Style` is one binding.
  *
  * A recipe is `[base, allowed, defaults, tables, dynamic, states, writes]`: the classes every
  * combination has, the expression a caller's whole override must match, the case of each variant
@@ -220,8 +220,8 @@ export type Defaulted<R> =
 
 /**
  * `unknown` for a recipe that needs no element of its own: no dynamic prop, whose number is an
- * inline declaration, and no part, whose states and inline writes are an element's. What
- * `<html>` and `<body>` are drawn with.
+ * inline declaration, and no part, whose states and inline writes are an element's. What a
+ * binding draws where it has a class attribute and no more, as on the root of a document.
  *
  * @since 0.1.0
  * @category models
@@ -231,8 +231,8 @@ export type Static<R> =
     ? [keyof D["dynamic"]] extends [never]
       ? [Part.Owned<P>] extends [never]
         ? unknown
-        : Wrong<"this recipe is for a part of effect/ui/kit, with its states and inline styles: <html> and <body> are no part">
-      : Wrong<`"${keyof D["dynamic"] & string}" is a dynamic prop: <html> and <body> take none`>
+        : Wrong<"this recipe is for a part, with its states and inline styles: what is drawn here is no part">
+      : Wrong<`"${keyof D["dynamic"] & string}" is a dynamic prop: its number is an inline declaration, and what is drawn here has no inline style`>
     : unknown;
 
 /**
@@ -249,6 +249,46 @@ export type States<R> =
       ? never
       : Lowercase<S extends `${infer N}=${string}` ? N : S>
     : never;
+
+/**
+ * What a recipe's part writes in its element's inline style, as the part's facts name it: each
+ * longhand under the key a look sets it by, and each custom property by its own name. `never`
+ * for a look and for a recipe whose part writes none.
+ *
+ * ```ts
+ * interface PartStyle<R> {
+ *   readonly [K in Drawing.Writes<R>]?: string
+ * }
+ * ```
+ *
+ * It is the names and not their spelling: the facts' `sometimes`, the physical name of a
+ * flow-relative longhand (`left` for `insetInlineStart`) and a shorthand that sets one are text
+ * `writes` of the drawing matches, and no type.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Writes<R> =
+  R extends Recipe.Recipe<Part.Part<infer S, infer W, infer _G>, infer _D>
+    ? W | (S extends `--${infer Name}` ? `--${Kebab<Name>}` : never)
+    : never;
+
+// A variable of a part's facts as its custom property is spelled: `thumbLength` is
+// `--thumb-length`.
+type Kebab<Name extends string> = Name extends `${infer Head}${infer Rest}`
+  ? `${Head extends Lowercase<Head> ? Head : `-${Lowercase<Head>}`}${Kebab<Rest>}`
+  : Name;
+
+/**
+ * The inline declarations of a recipe's dynamic props as a record: each custom property with
+ * its number and unit, as `{ "--a": "40%" }`. What `declarations` gives.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Inline {
+  readonly [property: `--${string}`]: string;
+}
 
 /**
  * What `make` gives: all of a recipe and its props that reaches an element. A list, as a recipe
@@ -274,6 +314,16 @@ export type States<R> =
  *   the part writes. A binding gives it what the element's inline style holds beside `style`.
  *   `undefined` for a look and for a recipe whose part writes none: the element then takes no
  *   other inline declaration.
+ *
+ * The text `writes` matches is declarations as a style attribute holds them, each
+ * `name:value` and ended by `;` or by the end of the text: `left:4px;--anchor-width:120px`.
+ * A name is in lower case with its colon after it and nothing between them; space may come
+ * before a name and after the last declaration, and a value holds no `;`. The names are, for
+ * each longhand of the facts' `writes`, its own (`inset-inline-start`), the physical one of a
+ * flow-relative longhand (`left`, `right`, `width`), each shorthand that sets it (`inset`) and
+ * `-webkit-user-select` for `user-select`; each name of the facts' `sometimes` as written; and
+ * each custom property of the part. A renderer whose inline style is a record joins it to this
+ * text before it asks.
  *
  * @since 0.1.0
  * @category models
@@ -304,16 +354,84 @@ export const matches = (
 ): RegExpExecArray | null | undefined => expression && twice.exec.call(expression, text);
 
 /**
- * The signatures of `make`: a recipe or a look with its options, or alone where it has no prop
- * that must be given.
+ * The options of a drawing as the parameters after what is drawn: one that may be left out
+ * where the recipe has no prop that must be given, and one that may not where it has. `More`
+ * is what a binding's own function takes beside them. A function with these parameters gives
+ * them on to `make` as they are:
+ *
+ * ```ts
+ * const draw = <R, const P extends Drawing.Props<R> = Drawing.Props<R>>(
+ *   target: Drawing.Drawable<R>,
+ *   ...options: Drawing.Arguments<R, P, { readonly children?: string }>
+ * ) => Drawing.make<R, P>(target, ...options)
+ * ```
  *
  * @since 0.1.0
  * @category models
  */
-export interface Make {
-  <R, const P extends Props<R> = Props<R>>(target: Drawable<R>, options: Options<R, P>): Drawing;
-  <R>(target: Defaulted<R>): Drawing;
+export type Arguments<R, P = Props<R>, More = unknown> =
+  {} extends Props<R> ? [options?: Options<R, P> & More] : [options: Options<R, P> & More];
+
+/**
+ * The signature of `make` and of `declarations`: a recipe or a look with its options, or alone
+ * where it has no prop that must be given. One signature and no overload, so a function with
+ * the same parameters gives them on as they are.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Draw<Drawn> {
+  <R, const P extends Props<R> = Props<R>>(target: Drawable<R>, ...options: Arguments<R, P>): Drawn;
 }
+
+/**
+ * The signature of `make`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Make extends Draw<Drawing> {}
+
+/**
+ * The inline declarations of a recipe's dynamic props as a record, for a renderer whose inline
+ * style is one: what `make` gives as text under `style`, by property. Empty for a look and for
+ * a recipe with no dynamic prop. A function of its own: a bundle that draws text holds none of
+ * it.
+ *
+ * ```ts
+ * const [classes, , states, writes] = Drawing.make(meter, { props })
+ * const style = Drawing.declarations(meter, { props }) // { "--y1a": "40%" }
+ * ```
+ *
+ * It throws `Uncompiled` for what is no look or recipe and `NotFinite` for a dynamic prop that
+ * is no finite number, as `make` does.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const declarations: Draw<Inline> =
+  // SAFETY: as `make`: the signature holds what is drawn to a look or a recipe and the props
+  // to the recipe's.
+  ((given: Compiled, { props = none }: Loose = none): Inline => {
+    if (!Array.isArray(given)) fail("Uncompiled", { given });
+
+    const dynamic = given[4];
+    const inline: Record<`--${string}`, string> = {};
+
+    for (const prop in dynamic) {
+      const value = props[prop];
+
+      if (!Number.isFinite(value)) fail("NotFinite", { prop });
+
+      // SAFETY: `prop` is a key of `dynamic`, read off it by the loop, and a compiled property
+      // is a custom one.
+      const [property, unit] = dynamic[prop] as readonly [`--${string}`, string];
+
+      inline[property] = `${value}${unit}`;
+    }
+
+    return inline;
+  }) as never;
 
 /**
  * Draws a recipe or a look: the classes of its props, the inline declarations of its dynamic

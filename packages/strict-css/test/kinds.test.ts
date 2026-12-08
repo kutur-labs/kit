@@ -366,8 +366,8 @@ describe("what the rest of the components asked for", () => {
   });
 
   it("refuses a name the browser's surroundings do not have", () => {
-    expect(thrown(() => untyped(Css.env)("keyboard-inset-height"))).toBe(
-      'InvalidValue Css.env: "keyboard-inset-height" is not taken. It takes one of safe-area-inset-top, safe-area-inset-right, safe-area-inset-bottom, safe-area-inset-left.',
+    expect(thrown(() => untyped(Css.env)("viewport-inset-height"))).toBe(
+      'InvalidValue Css.env: "viewport-inset-height" is not taken. It takes one of safe-area-inset-top, safe-area-inset-right, safe-area-inset-bottom, safe-area-inset-left, keyboard-inset-top, keyboard-inset-right, keyboard-inset-bottom, keyboard-inset-left, keyboard-inset-width, keyboard-inset-height, titlebar-area-x, titlebar-area-y, titlebar-area-width, titlebar-area-height.',
     );
   });
 
@@ -390,7 +390,7 @@ describe("what the rest of the components asked for", () => {
 
   it("refuses a property a transition cannot name", () => {
     expect(thrown(() => untyped(Css.props)("opacity", "underlay"))).toBe(
-      'InvalidValue Css.props: "underlay" is not taken. It takes the keys a look sets, and width, height, top, right, bottom, left, overlay.',
+      'InvalidValue Css.props: "underlay" is not taken. It takes the keys a look sets, a token, and width, height, top, right, bottom, left, overlay.',
     );
   });
 
@@ -530,12 +530,12 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
     [
       "a negative space between cells",
       { borderSpacing: "-2px" },
-      'InvalidValue borderSpacing: "-2px" is not taken. It takes 0 or more.',
+      'InvalidValue borderSpacing: "-2px" is not taken. It takes a length that is no percentage, 0 or more.',
     ],
     [
       "a negative space between cells, as one of two",
       { borderSpacing: Css.xy("2px", "-0.5px") },
-      'InvalidValue borderSpacing: "-.5px" is not taken. It takes 0 or more.',
+      'InvalidValue borderSpacing: "-.5px" is not taken. It takes a length that is no percentage, 0 or more.',
     ],
     [
       "a negative size of an added track",

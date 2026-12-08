@@ -1,0 +1,298 @@
+// Runs in Chromium, Firefox and WebKit: what each rule a value names does in the engine. A
+// family's faces are in the document's fonts, a counter style writes its symbols, a fallback
+// moves an anchored element that overflows, a page's rule and its margin boxes are kept, and a
+// view transition's pseudo-elements take their rules. What an engine does not read is said by
+// name below, so a skipped check is one the test knows of.
+import { describe, expect, it } from "vitest";
+
+import * as CounterStyle from "../../src/CounterStyle.ts";
+import * as Css from "../../src/Css.ts";
+import * as FontFace from "../../src/FontFace.ts";
+import * as Look from "../../src/Look.ts";
+import * as Page from "../../src/Page.ts";
+import * as PositionTry from "../../src/PositionTry.ts";
+import * as Sheet from "../../src/Sheet.ts";
+import * as ViewTransition from "../../src/ViewTransition.ts";
+import { classOf } from "../untyped.ts";
+
+const engine = /firefox/i.test(navigator.userAgent)
+  ? "firefox"
+  : /chrome/i.test(navigator.userAgent)
+    ? "chromium"
+    : "webkit";
+
+const drawnWith = (css: string): HTMLStyleElement => {
+  const sheet = document.createElement("style");
+
+  sheet.textContent = css;
+  document.head.append(sheet);
+
+  return sheet;
+};
+
+const boxOf = (className: string, tag = "div", text = ""): HTMLElement => {
+  const box = document.createElement(tag);
+
+  box.className = className;
+  box.textContent = text;
+  document.body.append(box);
+
+  return box;
+};
+
+// The rules of a stylesheet the engine kept, by their constructor's name.
+const keptIn = (sheet: HTMLStyleElement): ReadonlyArray<CSSRule> =>
+  Array.from(sheet.sheet?.cssRules ?? []);
+
+const named = (rule: CSSRule): string => rule.constructor.name;
+
+describe("FontFace", () => {
+  it("puts each face in the document's fonts under the name the look's font-family reads", () => {
+    const inter = FontFace.family(
+      FontFace.make({
+        sources: [
+          FontFace.local("Arial"),
+          FontFace.source(Css.url("/browser-inter.woff2"), "woff2"),
+        ],
+        weight: [100, 900],
+        display: "swap",
+        unicodeRange: ["U+0000-00FF"],
+      }),
+      FontFace.make({
+        sources: [FontFace.source(Css.url("/browser-inter-italic.woff2"), "woff2")],
+        weight: 400,
+        style: "italic",
+      }),
+    );
+
+    const look = Look.make({ fontFamily: Css.fontStack(inter, "monospace") });
+    const sheet = drawnWith(Sheet.css(look));
+    const box = boxOf(classOf(look));
+
+    try {
+      const [name = ""] = getComputedStyle(box)
+        .fontFamily.split(",")
+        .map((part) => part.trim());
+
+      const faces = Array.from(document.fonts)
+        .filter((face) => face.family.replaceAll('"', "") === name.replaceAll('"', ""))
+        .map((face) => [face.weight, face.style, face.display, face.unicodeRange.toUpperCase()]);
+
+      expect(name).toMatch(/^"?f[\da-z]{6}"?$/);
+      expect(faces).toEqual([
+        ["100 900", "normal", "swap", "U+0-FF"],
+        ["400", "italic", "auto", "U+0-10FFFF"],
+      ]);
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("CounterStyle", () => {
+  it("writes its symbols where a counter is drawn with it, and in a list's markers", () => {
+    const wide = CounterStyle.make({ system: "cyclic", symbols: ["WWWWWWWW"], suffix: "" });
+
+    const counted = Look.make({
+      display: "inline-block",
+      fontFamily: Css.fontStack("monospace"),
+      "::before": {
+        content: Css.content([Css.counter(Css.ident("browserItem"), { style: wide })]),
+      },
+    });
+
+    const plain = Look.make({ display: "inline-block", fontFamily: Css.fontStack("monospace") });
+    const listed = Look.make({ listStyleType: wide });
+    const sheet = drawnWith(Sheet.css(counted, plain, listed));
+    const drawn = boxOf(classOf(counted));
+    const text = boxOf(classOf(plain), "div", "WWWWWWWW");
+    const item = boxOf(classOf(listed), "li", "x");
+
+    try {
+      // The counter is written with the style's symbol: as wide as the same text.
+      expect(drawn.getBoundingClientRect().width).toBeGreaterThan(20);
+      expect(drawn.getBoundingClientRect().width).toBeCloseTo(
+        text.getBoundingClientRect().width,
+        2,
+      );
+      expect(keptIn(sheet).map(named)).toContain("CSSCounterStyleRule");
+      expect(getComputedStyle(item).listStyleType).toMatch(/^c[\da-z]{6}$/);
+    } finally {
+      sheet.remove();
+      drawn.remove();
+      text.remove();
+      item.remove();
+    }
+  });
+});
+
+describe("PositionTry", () => {
+  // Every engine pinned reads anchor positioning; one that did not would fail here by name.
+  it("is read by the engine", () => {
+    expect(CSS.supports("position-try-fallbacks", "flip-block")).toBe(true);
+  });
+
+  it("moves an anchored element that overflows to where the fallback places it", () => {
+    const above = PositionTry.make({ positionArea: "top", marginBlockEnd: "3px" });
+
+    const anchor = Look.make({
+      anchorName: Css.dashed("browserAnchor"),
+      position: "fixed",
+      insetBlockEnd: "0px",
+      insetInlineStart: "40px",
+      inlineSize: "40px",
+      blockSize: "20px",
+    });
+
+    const popup = Look.make({
+      position: "fixed",
+      positionAnchor: Css.dashed("browserAnchor"),
+      positionArea: "bottom",
+      positionTryFallbacks: above,
+      inlineSize: "30px",
+      blockSize: "30px",
+    });
+
+    const sheet = drawnWith(Sheet.css(anchor, popup));
+    const anchored = boxOf(classOf(anchor));
+    const placed = boxOf(classOf(popup));
+
+    try {
+      const at = anchored.getBoundingClientRect();
+      const drawn = placed.getBoundingClientRect();
+
+      // Below the anchor it is outside the viewport: the fallback draws it above, with its margin.
+      expect(Math.round(at.top - drawn.bottom)).toBe(3);
+      expect(keptIn(sheet).map(named)).toContain("CSSPositionTryRule");
+    } finally {
+      sheet.remove();
+      anchored.remove();
+      placed.remove();
+    }
+  });
+});
+
+describe("Page", () => {
+  // What each engine keeps of a page's rule: its margin boxes as rules inside it, and the
+  // name an element's `page` computes to. WebKit reads the property and computes no value.
+  const reads = {
+    chromium: { boxes: true, computed: true },
+    firefox: { boxes: false, computed: true },
+    webkit: { boxes: false, computed: false },
+  }[engine];
+
+  it("keeps the page's rule under the name the element's page reads, with what the engine reads of it", () => {
+    const paper = Page.make({
+      size: ["a4", "landscape"],
+      margins: { top: "20mm", left: "15mm" },
+      boxes: { "bottom-center": { content: Css.content([Css.str("page")]), fontSize: "10px" } },
+      first: { margins: { top: "40mm" } },
+    });
+
+    const look = Look.make({ page: paper });
+    const css = Sheet.css(look);
+    const sheet = drawnWith(css);
+    const box = boxOf(classOf(look));
+    const name = /page:(\w+)/.exec(css)?.[1] ?? "";
+
+    try {
+      const pages = keptIn(sheet).filter(
+        (rule): rule is CSSPageRule => rule instanceof CSSPageRule,
+      );
+
+      expect(pages.map((rule) => rule.selectorText)).toEqual([name, `${name}:first`]);
+      expect(pages.map((rule) => rule.style.marginTop)).toEqual(["20mm", "40mm"]);
+      expect(pages[0]?.style.marginLeft).toBe("15mm");
+      expect(CSS.supports("page", "auto")).toBe(true);
+      expect(getComputedStyle(box).getPropertyValue("page")).toBe(reads.computed ? name : "");
+      expect(pages[0]?.style.getPropertyValue("size")).toBe("a4 landscape");
+      expect(
+        Array.from(pages[0]?.cssRules ?? []).map((rule) => rule.cssText.replaceAll(/\s+/g, " ")),
+      ).toEqual(reads.boxes ? ['@bottom-center { content: "page"; font-size: 10px; }'] : []);
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("ViewTransition", () => {
+  it("is read by the engine", () => {
+    expect(CSS.supports("view-transition-name", "thing")).toBe(true);
+  });
+
+  it("names the element's snapshot, and draws its pseudo-elements with the transition's rules", async () => {
+    const hero = ViewTransition.make("browserHero", {
+      group: { animationDuration: "7s" },
+      old: { animationName: "none", opacity: 0.25 },
+    });
+
+    const look = Look.make({ viewTransitionName: hero, inlineSize: "20px", blockSize: "20px" });
+    const css = Sheet.css(look);
+    const sheet = drawnWith(css);
+    const box = boxOf(classOf(look));
+    const name = /view-transition-name:(\w+)/.exec(css)?.[1] ?? "";
+
+    try {
+      expect(getComputedStyle(box).getPropertyValue("view-transition-name")).toBe(name);
+      expect(
+        keptIn(sheet).flatMap((rule) => (rule instanceof CSSStyleRule ? [rule.selectorText] : [])),
+      ).toEqual(
+        expect.arrayContaining([
+          `::view-transition-group(${name})`,
+          `::view-transition-old(${name})`,
+        ]),
+      );
+
+      const transition = document.startViewTransition(() => {
+        box.style.blockSize = "40px";
+      });
+
+      await transition.ready;
+
+      const root = document.documentElement;
+
+      expect(getComputedStyle(root, `::view-transition-group(${name})`).animationDuration).toBe(
+        "7s",
+      );
+      expect(getComputedStyle(root, `::view-transition-old(${name})`).opacity).toBe("0.25");
+
+      transition.skipTransition();
+      await transition.finished;
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("lists a browser reads side by side", () => {
+  it("runs two animations of one element, each with its own duration", () => {
+    const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+    const grow = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+
+    const look = Look.make({
+      animationName: Css.list(fade, grow),
+      animationDuration: Css.list("5s", "9s"),
+      animationPlayState: "paused",
+      backgroundImage: Css.list(Css.url("/a.png"), Css.url("/b.png")),
+      backgroundSize: Css.list("cover", Css.xy("10px", "20px")),
+    });
+
+    const sheet = drawnWith(Sheet.css(look));
+    const box = boxOf(classOf(look));
+
+    try {
+      const running = box
+        .getAnimations()
+        .map((animation) => animation.effect?.getTiming().duration);
+
+      expect(running).toEqual([5000, 9000]);
+      expect(getComputedStyle(box).backgroundSize).toBe("cover, 10px 20px");
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});

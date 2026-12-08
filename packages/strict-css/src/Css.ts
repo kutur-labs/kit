@@ -9,7 +9,7 @@
  */
 
 import type { Key, Range } from "./internal/table.ts";
-import type { Wrong } from "./internal/wrong.ts";
+import type { IsUnion, Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -18,13 +18,17 @@ import { group, kebab, longhand } from "./internal/table.ts";
 import {
   compose,
   finite,
+  framesOf,
   isComposed,
   kindOf,
+  namedColors,
   operandOf,
   quoted,
   read,
+  Ref,
   wholeOf,
   type Read,
+  type Single,
   type Tree,
   type Written,
 } from "./internal/value.ts";
@@ -45,7 +49,6 @@ export type Kind =
   | "position"
   | "string"
   | "tracks"
-  | "times"
   | "pair"
   | "clip"
   | "image"
@@ -73,6 +76,11 @@ export type Kind =
   | "slant"
   | "cursor"
   | "reversed"
+  | "path"
+  | "counterStyle"
+  | "fallback"
+  | "page"
+  | "transition"
   | "list"
   | "seq";
 
@@ -86,6 +94,20 @@ export type Kind =
  * @category models
  */
 export type TokenRead<G extends string = string> = `~token:${G}`;
+
+/**
+ * What of an anchor a value reads: a side on one axis (`block`, `inline`), a side on either
+ * (`any`) or a size (`size`). A value made by `Css.anchor` or `Css.anchorSize` holds one, and
+ * so does every value computed from it, since a browser reads `anchor()` in the insets alone,
+ * each on its own axis, and `anchor-size()` in the insets, the sizes and the margins. It is no
+ * fact of a part: `Look.Facts` leaves it out.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type AnchorRead<
+  A extends "block" | "inline" | "any" | "size" = "block" | "inline" | "any" | "size",
+> = `~anchor:${A}`;
 
 /**
  * A composed CSS value of one kind. Opaque: `Css`, `Token` and a part's facts make them.
@@ -109,6 +131,16 @@ export interface Frames<out P extends string> {
 }
 
 type Dim<Unit extends string> = `${number}${Unit}`;
+
+/**
+ * The name of a color in CSS: one of the 148, `"rebeccapurple"`. `Css.named` makes the color.
+ * A name is no text form of a color: the names would be 148 members of the type of every key
+ * that takes a color, which was a sixth of what an app's looks cost to check.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type NamedColor = (typeof namedColors)[number];
 
 type LengthUnit =
   | "px"
@@ -159,7 +191,6 @@ export interface In {
     | `${"top" | "bottom"} ${"left" | "right"}`;
   readonly string: Value<"string", string>;
   readonly tracks: Value<"tracks", string>;
-  readonly times: Value<"times", string>;
   readonly pair: Value<"pair", string>;
   readonly clip: Value<"clip", string>;
   readonly image: Value<"image", string>;
@@ -187,19 +218,39 @@ export interface In {
   readonly slant: Value<"slant", string>;
   readonly cursor: Value<"cursor", string>;
   readonly reversed: Value<"reversed", string>;
+  readonly path: Value<"path", string>;
+  readonly counterStyle: Value<"counterStyle", string>;
+  readonly fallback: Value<"fallback", string>;
+  readonly page: Value<"page", string>;
+  readonly transition: Value<"transition", string>;
   readonly list: Value<"list", string>;
   readonly seq: Value<"seq", string>;
 }
 
 /**
  * Several values of one key, made by `Css.list`. `I` is what each is: a key that takes a list
- * takes one whose values are its own.
+ * takes one whose values are its own. `N` is how many they are.
  *
  * @since 0.1.0
  * @category models
  */
-export interface List<out I, out R extends string = TokenRead> extends Value<"list", R> {
+export interface List<out I, out R extends string = TokenRead, out N extends number = number>
+  extends Value<"list", R>, Count<N> {
   readonly "~Items": I;
+}
+
+/**
+ * How many values a list holds: 2 for `Css.list("1s", "2s")` and for `Css.props("color",
+ * "scale")`. The keys an element's animations are written by are lists a browser reads side by
+ * side, the second duration for the second keyframes, and so are the keys of its transitions, of
+ * its background's layers and of its mask's: a look holds the lists of one such set to one
+ * count.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Count<out N extends number> {
+  readonly "~Count": N;
 }
 
 /**
@@ -236,6 +287,9 @@ type Measure = "length" | "number" | "time" | "angle";
 
 const measures: ReadonlyArray<Kind> = ["length", "number", "time", "angle"];
 
+/** Where `Css.round` rounds to: the nearest step, the one above, the one below, or toward 0. */
+const roundings = ["nearest", "up", "down", "to-zero"] as const;
+
 // The one place a composed value takes its type: the data is `Composed`, and the type is a
 // phantom over it that says its kind and what it reads.
 const value = <K extends Kind, R extends string = never>(
@@ -243,7 +297,7 @@ const value = <K extends Kind, R extends string = never>(
   tree: Tree,
   from: ReadonlyArray<Pick<Read, "reads">> = [],
   math = false,
-  items?: ReadonlyArray<Written>,
+  items?: ReadonlyArray<Single>,
 ): Value<K, R> => {
   const made = compose(kind, tree, {
     math,
@@ -276,7 +330,45 @@ export const lightDark = <A extends In["color"], B extends In["color"]>(
   return value("color", ["light-dark(", ...a.tree, ",", ...b.tree, ")"], [a, b]);
 };
 
-const spaces = ["oklab", "srgb"] as const;
+const rectangular = [
+  ...(["srgb", "srgb-linear", "display-p3", "a98-rgb", "prophoto-rgb", "rec2020"] as const),
+  ...(["lab", "oklab", "xyz", "xyz-d50", "xyz-d65"] as const),
+];
+
+const polar = ["hsl", "hwb", "lch", "oklch"] as const;
+
+const hueWays = ["shorter", "longer", "increasing", "decreasing"] as const;
+
+/**
+ * The color space two colors are mixed in, and a gradient's colors: a rectangular one, or a
+ * polar one, with the way round the hue circle where it is not the shorter (`"oklch longer hue"`).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Interpolation =
+  | (typeof rectangular)[number]
+  | (typeof polar)[number]
+  | `${(typeof polar)[number]} ${(typeof hueWays)[number]} hue`;
+
+const interpolations: ReadonlyArray<string> = [
+  ...rectangular,
+  ...polar,
+  ...polar.flatMap((space) => hueWays.map((way) => `${space} ${way} hue`)),
+];
+
+// `in oklch longer hue`, or `InvalidValue` for a space that is none.
+const interpolated = (where: string, space: string): string => {
+  if (!interpolations.includes(space)) {
+    throw new InvalidValue({
+      where,
+      value: shown(space),
+      takes: `It takes one of ${[...rectangular, ...polar].join(", ")}, and after a polar one the way round the hue: "oklch longer hue".`,
+    });
+  }
+
+  return `in ${space}`;
+};
 
 /**
  * `share` percent of `a` in `b`, mixed in OKLab, or in sRGB where a share of a color is its
@@ -289,7 +381,7 @@ export const mix = <A extends In["color"], B extends In["color"], const N extend
   a: A,
   share: N & Share<N>,
   b: B,
-  space: (typeof spaces)[number] = "oklab",
+  space: Interpolation = "oklab",
 ): Value<"color", ReadsOf<A | B>> => {
   const first = taking("Css.mix", ["color"], a);
   const second = taking("Css.mix", ["color"], b);
@@ -302,23 +394,11 @@ export const mix = <A extends In["color"], B extends In["color"], const N extend
     });
   }
 
-  if (!spaces.includes(space)) {
-    throw new InvalidValue({
-      where: "Css.mix",
-      value: shown(space),
-      takes: `It mixes in one of ${spaces.join(", ")}.`,
-    });
-  }
+  const within = interpolated("Css.mix", space);
 
   return value(
     "color",
-    [
-      `color-mix(in ${space},`,
-      ...first.tree,
-      ` ${finite("Css.mix", share)}%,`,
-      ...second.tree,
-      ")",
-    ],
+    [`color-mix(${within},`, ...first.tree, ` ${finite("Css.mix", share)}%,`, ...second.tree, ")"],
     [first, second],
   );
 };
@@ -356,6 +436,26 @@ export const system = (name: (typeof systemColors)[number]): Value<"color", neve
 };
 
 // A number as CSS text, held to a range: a channel outside it is a color the browser drops.
+/**
+ * A color by its name in CSS: `Css.named("rebeccapurple")`. One of the 148 names of CSS Color 4,
+ * a closed set: a word that is none is a type error, where a stylesheet would take it and draw
+ * nothing.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const named = (name: NamedColor): Value<"color", never> => {
+  if (!namedColors.some((known) => known === name)) {
+    throw new InvalidValue({
+      where: "Css.named",
+      value: shown(name),
+      takes: "It takes one of the 148 colors CSS names: rebeccapurple, tomato, navy.",
+    });
+  }
+
+  return value("color", [name]);
+};
+
 const inRange = (where: string, value: number, range: Range): string => {
   taking(where, ["number"], value, range);
 
@@ -679,6 +779,10 @@ const transitional = ["overlay"] as const;
 /** A property a transition names and no look sets. */
 export type Transitional = (typeof transitional)[number];
 
+// A token: a custom property a transition runs between two values of, where the token's group
+// registers it (a number, a length, a color, an angle or a time).
+type Custom = Value<Kind, string> & { readonly "~token": string };
+
 type Unkeyed<N> =
   `"${N & string}" is no key of a look: a property is named as a look names it, in camelCase (backgroundColor, inlineSize)`;
 
@@ -690,34 +794,69 @@ type Unkeyed<N> =
  * @since 0.1.0
  * @category constructors
  */
-export const props = <const Ks extends readonly [string, ...ReadonlyArray<string>]>(
+export const props = <
+  const Ks extends readonly [string | Custom, ...ReadonlyArray<string | Custom>],
+>(
   // Each name held to a key by itself: of a list of keys, one that is none was reported as "not
   // assignable" to a union of every key a look has.
   ...given: {
-    readonly [I in keyof Ks]: Ks[I] extends Key | Physical | Transitional
+    readonly [I in keyof Ks]: Ks[I] extends Key | Physical | Transitional | Custom
       ? Ks[I]
       : Wrong<Unkeyed<Ks[I]>>;
   }
-): Value<"properties", never> => {
-  // SAFETY: the parameter's type is the names, or the sentence for one that is no key; each is
-  // read again below.
-  const names = given as ReadonlyArray<string>;
+): Value<"properties", ReadsOf<Ks[number]>> & Count<Ks["length"]> => {
+  // SAFETY: the parameter's type is the names and the tokens, or the sentence for one that is
+  // neither; each is read again below.
+  const all = given as ReadonlyArray<string | Value<Kind, string>>;
 
-  for (const name of names) {
-    if (
-      longhand(name) === undefined &&
-      group(name) === undefined &&
-      ![...physical, ...transitional].some((own) => own === name)
-    ) {
-      throw new InvalidValue({
-        where: "Css.props",
-        value: shown(name),
-        takes: `It takes the keys a look sets, and ${[...physical, ...transitional].join(", ")}.`,
-      });
+  const trees = all.map((name): Tree => {
+    if (Predicate.isString(name)) {
+      if (
+        longhand(name) === undefined &&
+        group(name) === undefined &&
+        ![...physical, ...transitional].some((own) => own === name)
+      ) {
+        throw new InvalidValue({
+          where: "Css.props",
+          value: shown(name),
+          takes: `It takes the keys a look sets, a token, and ${[...physical, ...transitional].join(", ")}.`,
+        });
+      }
+
+      return [kebab(name)];
     }
-  }
 
-  return value("properties", [names.map(kebab).join(",")]);
+    const tree: Tree = isComposed(name) ? name.tree : [];
+    const [only] = tree;
+
+    // A token is named by its custom property, which the stylesheet's writer names.
+    if (
+      tree.length === 1 &&
+      only !== undefined &&
+      !Predicate.isString(only) &&
+      Ref.$is("Var")(only)
+    ) {
+      return [Ref.Var({ id: only.id, bare: true })];
+    }
+
+    throw new InvalidValue({
+      where: "Css.props",
+      value: isComposed(name) ? `a ${kindOf(name)}` : shown(name),
+      takes: "It takes the keys a look sets, and a token made by Token.vars.",
+    });
+  });
+
+  const made = value<"properties", ReadsOf<Ks[number]>>(
+    "properties",
+    trees.flatMap((tree, index) => [...(index === 0 ? [] : [","]), ...tree]),
+    [],
+    false,
+    // How many it names: the look that sets it holds the lists beside it to that.
+    all,
+  );
+
+  // SAFETY: the count is opaque as Value is: the look reads it off the names.
+  return made as typeof made & Count<Ks["length"]>;
 };
 
 /**
@@ -753,23 +892,80 @@ type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 
 // A number written where it is given is held to its range in the types; one that is computed
 // has the type `number`, and the constructor holds it when the style module runs.
-type Unit<N extends number> = number extends N
-  ? unknown
-  : `${N}` extends "0" | "1" | `0.${string}` | `${string}e-${string}`
-    ? unknown
-    : Wrong<"an x coordinate of a curve is a number from 0 to 1">;
+// The checks below hold a number written as a literal to what the constructor reads, with the
+// sentence the run gives. A number widened to `number` is held by the run alone.
 
-type Share<N extends number> = number extends N
-  ? unknown
-  : `${N}` extends `-${string}` | `${string}e+${string}`
-    ? Wrong<"the share is a number from 0 to 100">
-    : (`${N}` extends `${infer Whole}.${string}` ? Whole : `${N}`) extends
-          | Digit
-          | `${Digit}${Digit}`
-          | "100"
-          | `${string}e-${string}`
+// From 0 to 1.
+type UpToOne<N, Says extends string> = N extends number
+  ? number extends N
+    ? unknown
+    : `${N}` extends "0" | "1" | `0.${string}` | `${string}e-${string}`
       ? unknown
-      : Wrong<"the share is a number from 0 to 100">;
+      : Wrong<Says>
+  : unknown;
+
+// From 0 to 100.
+type UpToHundred<N, Says extends string> = N extends number
+  ? number extends N
+    ? unknown
+    : `${N}` extends `-${string}` | `${string}e+${string}`
+      ? Wrong<Says>
+      : (`${N}` extends `${infer Whole}.${string}` ? Whole : `${N}`) extends
+            | Digit
+            | `${Digit}${Digit}`
+            | "100"
+            | `${string}e-${string}`
+        ? unknown
+        : Wrong<Says>
+  : unknown;
+
+// 0 or more.
+type NotBelowZero<N, Says extends string> = N extends number
+  ? number extends N
+    ? unknown
+    : `${N}` extends `-${string}`
+      ? Wrong<Says>
+      : unknown
+  : unknown;
+
+// A whole number, 1 or more.
+type Counted<N, Says extends string> = N extends number
+  ? number extends N
+    ? unknown
+    : `${N}` extends "0" | `-${string}` | `${string}.${string}` | `${string}e-${string}`
+      ? Wrong<Says>
+      : unknown
+  : unknown;
+
+type Unit<N extends number> = UpToOne<N, "an x coordinate of a curve is a number from 0 to 1">;
+
+type Share<N extends number> = UpToHundred<N, "the share is a number from 0 to 100">;
+
+// A text written out. A text widened to `string` is known to no check of the types, and the run
+// would be the first to read it.
+type WrittenOut<N extends string, What extends string> = string extends N
+  ? Wrong<`${What} is written out: a text widened to string is read by no check`>
+  : unknown;
+
+type Keyword =
+  | "inherit"
+  | "initial"
+  | "unset"
+  | "revert"
+  | "revert-layer"
+  | "default"
+  | "none"
+  | "auto";
+
+// A name as `named` reads it, as far as the types follow: written out, no keyword of CSS, with
+// no space and no digit first.
+type Named<N extends string> = string extends N
+  ? Wrong<"a name is written out: a text widened to string is read by no check">
+  : N extends Keyword
+    ? Wrong<`"${N}" is a keyword of CSS, and no name`>
+    : N extends "" | `${string} ${string}` | `${Digit}${string}`
+      ? Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>
+      : unknown;
 
 const generic = new Set([
   "system-ui",
@@ -786,27 +982,40 @@ const generic = new Set([
 ]);
 
 /**
- * A font stack. A generic family is written bare and any other name quoted and escaped.
+ * Font families, the first a device has drawn with: `"Inter", system-ui, sans-serif`. A name is
+ * a family of the device, quoted unless it is a generic one, and a family `FontFace.family`
+ * made is the files of the app.
+ *
+ * ```ts
+ * Look.make({ fontFamily: Css.fontStack(inter, "system-ui", "sans-serif") })
+ * ```
  *
  * @since 0.1.0
  * @category constructors
  */
-export const fontStack = (first: string, ...rest: ReadonlyArray<string>): Value<"fontFamily"> =>
-  value("fontFamily", [
-    [first, ...rest]
-      .map((name) => {
-        if (!Predicate.isString(name) || name === "") {
-          throw new InvalidValue({
-            where: "Css.fontStack",
-            value: shown(name),
-            takes: "It takes the names of font families.",
-          });
-        }
+export const fontStack = (
+  first: string | In["fontFamily"],
+  ...rest: ReadonlyArray<string | In["fontFamily"]>
+): Value<"fontFamily", never> =>
+  value(
+    "fontFamily",
+    [first, ...rest].flatMap((name, index): Tree => {
+      const before = index === 0 ? [] : [","];
 
-        return generic.has(name) ? name : quoted(name);
-      })
-      .join(","),
-  ]);
+      if (isComposed(name))
+        return [...before, ...taking("Css.fontStack", ["fontFamily"], name).tree];
+
+      if (!Predicate.isString(name) || name === "") {
+        throw new InvalidValue({
+          where: "Css.fontStack",
+          value: shown(name),
+          takes: "It takes the names of font families, and families FontFace.family made.",
+        });
+      }
+
+      return [...before, generic.has(name) ? name : quoted(name)];
+    }),
+  );
 
 /**
  * A CSS string, for `content`. Quoted and escaped.
@@ -909,40 +1118,178 @@ export const minmax = <
 export const round = <const A extends In[Measure], const B extends In[KindOf<A> & Measure]>(
   a: A,
   step: B,
+  toward: (typeof roundings)[number] = "nearest",
 ): Value<KindOf<A> & Measure, ReadsOf<A | B>> => {
   const first = taking("Css.round", measures, a);
   const second = taking("Css.round", first.kind === undefined ? measures : [first.kind], step);
+  const strategy = among("Css.round", toward, roundings);
 
   return value(
     first.kind ?? "number",
-    ["round(", ...first.tree, ",", ...second.tree, ")"],
+    [
+      // `nearest` is what a browser rounds to where none is written.
+      strategy === "nearest" ? "round(" : `round(${strategy},`,
+      ...first.tree,
+      ",",
+      ...second.tree,
+      ")",
+    ],
     [first, second],
   );
 };
 
+// A function of one value of some kinds that gives a value of one kind.
+const turnedInto =
+  <const Where extends string, const From extends Measure, const To extends Measure>(
+    where: Where,
+    name: string,
+    from: ReadonlyArray<From>,
+    to: To,
+  ) =>
+  <const A extends In[From]>(a: A): Value<To, ReadsOf<A>> => {
+    const first = taking(where, from, a);
+
+    return value(to, call(name, [first.tree]), [first]);
+  };
+
 /**
- * One duration for each property a transition names, in their order.
- *
- * ```ts
- * Look.make({
- *   transitionProperty: Css.props("color", "scale"),
- *   transitionDuration: Css.durations("0s", "100ms"),
- * })
- * ```
+ * The sine of an angle, or of a number of radians: `sin(a)`, a number from -1 to 1.
  *
  * @since 0.1.0
- * @category constructors
+ * @category arithmetic
  */
-export const durations = <const T extends readonly [In["time"], ...ReadonlyArray<In["time"]>]>(
-  ...each: T
-): Value<"times", ReadsOf<T[number]>> => {
-  const all = each.map((time) => taking("Css.durations", ["time"], time));
+export const sin = turnedInto("Css.sin", "sin", ["angle", "number"], "number");
+
+/**
+ * The cosine of an angle, or of a number of radians: `cos(a)`, a number from -1 to 1.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const cos = turnedInto("Css.cos", "cos", ["angle", "number"], "number");
+
+/**
+ * The tangent of an angle, or of a number of radians: `tan(a)`, a number.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const tan = turnedInto("Css.tan", "tan", ["angle", "number"], "number");
+
+/**
+ * The angle whose sine a number is: `asin(a)`.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const asin = turnedInto("Css.asin", "asin", ["number"], "angle");
+
+/**
+ * The angle whose cosine a number is: `acos(a)`.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const acos = turnedInto("Css.acos", "acos", ["number"], "angle");
+
+/**
+ * The angle whose tangent a number is: `atan(a)`.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const atan = turnedInto("Css.atan", "atan", ["number"], "angle");
+
+/**
+ * The angle of the line from the origin to a point, `y` first: `atan2(y, x)`. Both of one kind.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const atan2 = <const Y extends In[Measure], const X extends In[KindOf<Y> & Measure]>(
+  y: Y,
+  x: X,
+): Value<"angle", ReadsOf<Y | X>> => {
+  const first = taking("Css.atan2", measures, y);
+  const second = taking("Css.atan2", first.kind === undefined ? measures : [first.kind], x);
+
+  return value("angle", call("atan2", [first.tree, second.tree]), [first, second]);
+};
+
+/**
+ * The square root of a number: `sqrt(a)`.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const sqrt = turnedInto("Css.sqrt", "sqrt", ["number"], "number");
+
+/**
+ * `e` to the power of a number: `exp(a)`.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const exp = turnedInto("Css.exp", "exp", ["number"], "number");
+
+/**
+ * -1, 0 or 1 by the sign of a value: `sign(a)`, a number.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const sign = turnedInto("Css.sign", "sign", ["length", "number", "time", "angle"], "number");
+
+/**
+ * A number to the power of another: `pow(base, exponent)`.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const pow = <const A extends In["number"], const B extends In["number"]>(
+  base: A,
+  exponent: B,
+): Value<"number", ReadsOf<A | B>> => {
+  const first = taking("Css.pow", ["number"], base);
+  const second = taking("Css.pow", ["number"], exponent);
+
+  return value("number", call("pow", [first.tree, second.tree]), [first, second]);
+};
+
+/**
+ * The logarithm of a number: `log(a)` to the base `e`, or `log(a, base)`.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const log = <const A extends In["number"], const B extends In["number"] = never>(
+  a: A,
+  base?: B,
+): Value<"number", ReadsOf<A | B>> => {
+  const first = taking("Css.log", ["number"], a);
+  const second = base === undefined ? undefined : taking("Css.log", ["number"], base);
 
   return value(
-    "times",
-    all.flatMap((time, index) => [...(index === 0 ? [] : [","]), ...wholeOf(time)]),
-    all,
+    "number",
+    call("log", second === undefined ? [first.tree] : [first.tree, second.tree]),
+    second === undefined ? [first] : [first, second],
   );
+};
+
+/**
+ * The length of the diagonal of its values, each of one kind: `hypot(a, b)`.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const hypot = <const A extends In[Measure], const B extends In[KindOf<A> & Measure]>(
+  a: A,
+  b: B,
+): Value<KindOf<A> & Measure, ReadsOf<A | B>> => {
+  const first = taking("Css.hypot", measures, a);
+  const second = taking("Css.hypot", first.kind === undefined ? measures : [first.kind], b);
+
+  return value(first.kind ?? "number", call("hypot", [first.tree, second.tree]), [first, second]);
 };
 
 /**
@@ -1015,25 +1362,84 @@ export const inset = <
 };
 
 /** A stop of a gradient: a color, or a color and where along the line it is. */
-export type Stop = In["color"] | readonly [In["color"], In["length"]];
+/**
+ * A stop of a gradient: a color, a color at a place, or a color from one place to another
+ * (`red 10% 30%`).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Stop =
+  | In["color"]
+  | readonly [In["color"], In["length"]]
+  | readonly [In["color"], In["length"], In["length"]];
 
-type StopReads<S> = S extends readonly [infer C, infer L] ? ReadsOf<C | L> : ReadsOf<S>;
+type StopReads<S> = S extends readonly [infer C, ...infer Ls]
+  ? ReadsOf<C | Ls[number]>
+  : ReadsOf<S>;
 
-const sides = ["top", "right", "bottom", "left"] as const;
+const sides = [
+  ...(["top", "right", "bottom", "left"] as const),
+  // A corner: the line ends there, at the angle the box's shape gives.
+  ...(["top left", "top right", "bottom left", "bottom right"] as const),
+];
+
+/**
+ * Where a gradient along a line ends: a side or a corner of the box, or the angle of the line.
+ * With `in`, the color space its colors are mixed in: `{ to: "right", in: "oklch" }`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Toward =
+  | (typeof sides)[number]
+  | In["angle"]
+  | { readonly to: (typeof sides)[number] | In["angle"]; readonly in: Interpolation };
+
+type TowardReads<T> = T extends { readonly to: infer To } ? ReadsOf<To> : ReadsOf<T>;
 
 const isSide = (to: (typeof sides)[number] | In["angle"]): to is (typeof sides)[number] =>
   sides.some((side) => side === to);
 
-const isPlaced = (stop: Stop): stop is readonly [In["color"], In["length"]] => Array.isArray(stop);
+const isWithin = (
+  to: Toward,
+): to is { readonly to: (typeof sides)[number] | In["angle"]; readonly in: Interpolation } =>
+  Predicate.isObject(to) && Predicate.hasProperty(to, "to") && Predicate.hasProperty(to, "in");
+
+// `to right in oklch`: where the line ends, and the space of its colors after it.
+const towardOf = (where: string, given: Toward): Pick<Read, "tree" | "reads"> => {
+  const to = isWithin(given) ? given.to : given;
+  const line = isSide(to) ? { tree: [`to ${to}`], reads: [] } : taking(where, ["angle"], to);
+
+  return isWithin(given)
+    ? { tree: [...line.tree, ` ${interpolated(where, given.in)}`], reads: line.reads }
+    : line;
+};
+
+const isPlaced = (
+  stop: Stop,
+): stop is
+  | readonly [In["color"], In["length"]]
+  | readonly [In["color"], In["length"], In["length"]] => Array.isArray(stop);
 
 const stopsOf = (where: string, along: ReadonlyArray<Stop>) =>
   along.map((stop) => {
-    const color = taking(where, ["color"], isPlaced(stop) ? stop[0] : stop);
-    const place = isPlaced(stop) ? taking(where, ["length"], stop[1]) : undefined;
+    const [first, ...places] = isPlaced(stop) ? stop : [stop];
+
+    if (places.length > 2) {
+      throw new InvalidValue({
+        where,
+        value: `a stop of ${places.length} places`,
+        takes: "A stop is a color, with one place or two after it.",
+      });
+    }
+
+    const color = taking(where, ["color"], first);
+    const placed = places.map((place) => taking(where, ["length"], place));
 
     return {
-      tree: [...color.tree, ...(place === undefined ? [] : [" ", ...wholeOf(place)])],
-      reads: [...color.reads, ...(place?.reads ?? [])],
+      tree: [...color.tree, ...placed.flatMap((place) => [" ", ...wholeOf(place)])],
+      reads: [...color.reads, ...placed.flatMap((place) => place.reads)],
     };
   });
 
@@ -1045,15 +1451,13 @@ const stopsOf = (where: string, along: ReadonlyArray<Stop>) =>
  * @category constructors
  */
 export const linearGradient = <
-  const To extends (typeof sides)[number] | In["angle"],
+  const To extends Toward,
   const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>],
 >(
   to: To,
   ...along: S
-): Value<"image", ReadsOf<To> | StopReads<S[number]>> => {
-  const toward = isSide(to)
-    ? { tree: [`to ${to}`], reads: [] }
-    : taking("Css.linearGradient", ["angle"], to);
+): Value<"image", TowardReads<To> | StopReads<S[number]>> => {
+  const toward = towardOf("Css.linearGradient", to);
 
   const stops = stopsOf("Css.linearGradient", along);
 
@@ -1099,11 +1503,19 @@ export const radialGradient = <
 };
 
 const insets = [
-  "safe-area-inset-top",
-  "safe-area-inset-right",
-  "safe-area-inset-bottom",
-  "safe-area-inset-left",
-] as const;
+  ...(["safe-area-inset-top", "safe-area-inset-right"] as const),
+  ...(["safe-area-inset-bottom", "safe-area-inset-left"] as const),
+  // What an on-screen keyboard covers, where a page asks to lay out under it.
+  ...(["keyboard-inset-top", "keyboard-inset-right", "keyboard-inset-bottom"] as const),
+  ...(["keyboard-inset-left", "keyboard-inset-width", "keyboard-inset-height"] as const),
+  // The title bar of an installed app whose window controls overlay the page.
+  ...([
+    "titlebar-area-x",
+    "titlebar-area-y",
+    "titlebar-area-width",
+    "titlebar-area-height",
+  ] as const),
+];
 
 /**
  * A length the browser's surroundings give: `env(safe-area-inset-bottom, 0px)`, what a screen's
@@ -1412,9 +1824,17 @@ export const span = (count: number): Value<"span", never> => {
 /** What is written in a list or a sequence: a text form, or a composed value. */
 export type Item = string | number | Value<Kind, string>;
 
+/** What is written in a list: an item, or keyframes for the list of an element's animations. */
+export type Listed = Item | Frames<string>;
+
 // What a value written in a list or a sequence reads. The key that takes it holds each value to
 // what it takes, when the look is made.
-const readsOf = (where: string, items: ReadonlyArray<Item>): ReadonlyArray<Pick<Read, "reads">> => {
+const readsOf = (
+  where: string,
+  items: ReadonlyArray<Single>,
+  // Keyframes are a value of a list, for the one key that takes them, and of no sequence.
+  frames = false,
+): ReadonlyArray<Pick<Read, "reads">> => {
   if (items.length === 0) {
     throw new InvalidValue({ where, value: "no value", takes: "It takes one value or more." });
   }
@@ -1422,11 +1842,15 @@ const readsOf = (where: string, items: ReadonlyArray<Item>): ReadonlyArray<Pick<
   return items.map((item) => {
     if (isComposed(item)) return { reads: item.reads };
 
-    if (!Predicate.isString(item) && !Predicate.isNumber(item)) {
+    if (
+      !Predicate.isString(item) &&
+      !Predicate.isNumber(item) &&
+      !(frames && framesOf(item) !== undefined)
+    ) {
       throw new InvalidValue({
         where,
         value: shown(item),
-        takes: "It takes values: text, numbers and what the constructors of Css make.",
+        takes: `It takes values: text, numbers${frames ? ", keyframes" : ""} and what the constructors of Css make.`,
       });
     }
 
@@ -1443,22 +1867,44 @@ const readsOf = (where: string, items: ReadonlyArray<Item>): ReadonlyArray<Pick<
  * Look.make({ animationDirection: Css.list("normal", "reverse") })   // normal,reverse
  * ```
  *
+ * A list knows how many values it holds. The lists a browser reads side by side are held to
+ * one count by the look that sets them: those of an element's animations (`animationName`
+ * with `animationDuration`, `animationDelay` and the rest), of its transitions
+ * (`transitionProperty`, written with `Css.props`), of its background's layers
+ * (`backgroundImage`) and of its mask's (`maskImage`). One value where the others are lists is
+ * the value of every one of them, as CSS reads it.
+ *
+ * ```ts
+ * Look.make({
+ *   animationName: Css.list(fadeIn, slideUp),
+ *   animationDuration: Css.list("200ms", "400ms"),
+ *   animationTimingFunction: "ease-out",
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @category constructors
  */
-export const list = <const Is extends readonly [Item, ...ReadonlyArray<Item>]>(
-  ...items: Is
-): List<Is[number], ReadsOf<Is[number]>> => {
+export const list = <const Is extends readonly [Listed, ...ReadonlyArray<Listed>]>(
+  ...items: {
+    readonly [I in keyof Is]: IsUnion<Is[I]> extends true
+      ? Wrong<"a value of a list is one of several: a value is one literal">
+      : Is[I];
+  }
+): List<Is[number], ReadsOf<Is[number]>, Is["length"]> => {
+  // SAFETY: each value is the one written, or a sentence no value has.
+  const written = items as ReadonlyArray<Single>;
+
   const made = value<"list", ReadsOf<Is[number]>>(
     "list",
     [],
-    readsOf("Css.list", items),
+    readsOf("Css.list", written, true),
     false,
-    items,
+    written,
   );
 
   // SAFETY: List is opaque as Value is; the key that takes the list reads its values again.
-  return made as typeof made & List<Is[number], ReadsOf<Is[number]>>;
+  return made as typeof made & List<Is[number], ReadsOf<Is[number]>, Is["length"]>;
 };
 
 /**
@@ -1473,14 +1919,21 @@ export const list = <const Is extends readonly [Item, ...ReadonlyArray<Item>]>(
  * @category constructors
  */
 export const seq = <const Ps extends readonly [Item, Item, ...ReadonlyArray<Item>]>(
-  ...parts: Ps
+  ...parts: {
+    readonly [I in keyof Ps]: IsUnion<Ps[I]> extends true
+      ? Wrong<"a value of a sequence is one of several: a value is one literal">
+      : Ps[I];
+  }
 ): Seq<Ps, ReadsOf<Ps[number]>> => {
+  // SAFETY: each value is the one written, or a sentence no value has.
+  const written = parts as ReadonlyArray<Single>;
+
   const made = value<"seq", ReadsOf<Ps[number]>>(
     "seq",
     [],
-    readsOf("Css.seq", parts),
+    readsOf("Css.seq", written),
     false,
-    parts,
+    written,
   );
 
   // SAFETY: as `list`.
@@ -1525,7 +1978,7 @@ const reserved = [
   "auto",
 ];
 
-const named = (where: string, name: string): string => {
+const identOf = (where: string, name: string): string => {
   if (!Predicate.isString(name) || !identText.test(name) || reserved.includes(name)) {
     throw new InvalidValue({
       where,
@@ -1550,8 +2003,8 @@ const named = (where: string, name: string): string => {
  * @since 0.1.0
  * @category constructors
  */
-export const ident = (name: string): Value<"ident", never> =>
-  value("ident", [named("Css.ident", name)]);
+export const ident = <const N extends string>(name: N & Named<N>): Value<"ident", never> =>
+  value("ident", [identOf("Css.ident", name)]);
 
 /**
  * A name CSS writes with two dashes: an anchor, a scroll or view timeline, a font palette.
@@ -1560,8 +2013,8 @@ export const ident = (name: string): Value<"ident", never> =>
  * @since 0.1.0
  * @category constructors
  */
-export const dashed = (name: string): Value<"dashed", never> =>
-  value("dashed", [`--${named("Css.dashed", name)}`]);
+export const dashed = <const N extends string>(name: N & Named<N>): Value<"dashed", never> =>
+  value("dashed", [`--${identOf("Css.dashed", name)}`]);
 
 /**
  * A resource by its address: an image, a font, a cursor, an SVG filter or mask. The address is
@@ -1574,7 +2027,11 @@ export const dashed = (name: string): Value<"dashed", never> =>
  * @since 0.1.0
  * @category constructors
  */
-export const url = (href: string): Value<"url", never> => {
+export const url = <const H extends string>(
+  href: H &
+    WrittenOut<H, "an address"> &
+    (H extends "" ? Wrong<"an address is not empty"> : unknown),
+): Value<"url", never> => {
   if (!Predicate.isString(href) || href === "") {
     throw new InvalidValue({ where: "Css.url", value: shown(href), takes: "It takes an address." });
   }
@@ -1588,7 +2045,10 @@ export const url = (href: string): Value<"url", never> => {
  * @since 0.1.0
  * @category constructors
  */
-export const ratio = (width: number, height: number): Value<"ratio", never> =>
+export const ratio = <const W extends number, const H extends number>(
+  width: W & NotBelowZero<W, "a ratio's width is 0 or more">,
+  height: H & NotBelowZero<H, "a ratio's height is 0 or more">,
+): Value<"ratio", never> =>
   value("ratio", [
     `${inRange("Css.ratio", width, { min: 0 })}/${inRange("Css.ratio", height, { min: 0 })}`,
   ]);
@@ -1599,23 +2059,49 @@ type Hue = number | In["angle"];
 
 const hueOf = (where: string, hue: Hue): Read => taking(where, ["number", "angle"], hue);
 
+// What a channel of a color function is held to: a hue, or a number in a range.
+const channelRanges = {
+  percent: { min: 0, max: 100 },
+  unit: { min: 0, max: 1 },
+  positive: { min: 0 },
+  any: {},
+} as const satisfies Readonly<Record<string, Range>>;
+
+type Channel = keyof typeof channelRanges | "hue";
+
+// A channel written as a literal, held in the types to what the run holds it to.
+type Held<T extends Channel, N> = T extends "percent"
+  ? UpToHundred<N, "this channel is a number from 0 to 100">
+  : T extends "unit"
+    ? UpToOne<N, "this channel is a number from 0 to 1">
+    : T extends "positive"
+      ? NotBelowZero<N, "this channel is 0 or more">
+      : unknown;
+
 const colored =
-  <const Where extends string>(
+  <const Where extends string, const Cs extends readonly [Channel, Channel, Channel]>(
     where: Where,
     name: string,
-    ranges: readonly [Range | "hue", Range | "hue", Range | "hue"],
+    held: Cs,
     unit: readonly [string, string, string] = ["", "", ""],
   ) =>
-  <A extends In["number"] = 1>(
-    first: number | Hue,
-    second: number,
-    third: number | Hue,
+  <
+    const F extends number | Hue,
+    const S extends number,
+    const T extends number | Hue,
+    A extends In["number"] = 1,
+  >(
+    first: F & Held<Cs[0], F>,
+    second: S & Held<Cs[1], S>,
+    third: T & Held<Cs[2], T>,
     alpha?: A,
   ): Value<"color", ReadsOf<A>> => {
-    const channels = [first, second, third].map((channel, index) => {
-      const range = ranges[index] ?? {};
+    const given: ReadonlyArray<number | Hue> = [first, second, third];
 
-      if (range === "hue") return hueOf(where, channel).tree;
+    const channels = given.map((channel, index) => {
+      const tag = held[index] ?? "any";
+
+      if (tag === "hue") return hueOf(where, channel).tree;
 
       if (!Predicate.isNumber(channel)) {
         throw new InvalidValue({
@@ -1625,7 +2111,7 @@ const colored =
         });
       }
 
-      return [`${inRange(where, channel, range)}${unit[index] ?? ""}`];
+      return [`${inRange(where, channel, channelRanges[tag])}${unit[index] ?? ""}`];
     });
 
     if (alpha === undefined) return value("color", call(name, channels, " "));
@@ -1635,8 +2121,6 @@ const colored =
     return value("color", [`${name}(`, ...joined(channels, " "), "/", ...a.tree, ")"], [a]);
   };
 
-const percent = { min: 0, max: 100 } as const;
-
 /**
  * A color by its hue (degrees, or an angle), saturation and lightness (each 0 to 100, percent):
  * `hsl(h s% l% / alpha)`.
@@ -1644,7 +2128,7 @@ const percent = { min: 0, max: 100 } as const;
  * @since 0.1.0
  * @category constructors
  */
-export const hsl = colored("Css.hsl", "hsl", ["hue", percent, percent], ["", "%", "%"]);
+export const hsl = colored("Css.hsl", "hsl", ["hue", "percent", "percent"], ["", "%", "%"]);
 
 /**
  * A color by its hue, whiteness and blackness (each 0 to 100, percent): `hwb(h w% b% / alpha)`.
@@ -1652,7 +2136,7 @@ export const hsl = colored("Css.hsl", "hsl", ["hue", percent, percent], ["", "%"
  * @since 0.1.0
  * @category constructors
  */
-export const hwb = colored("Css.hwb", "hwb", ["hue", percent, percent], ["", "%", "%"]);
+export const hwb = colored("Css.hwb", "hwb", ["hue", "percent", "percent"], ["", "%", "%"]);
 
 /**
  * A color in CIE Lab: lightness 0 to 100, and its two axes. `lab(l a b / alpha)`.
@@ -1660,7 +2144,7 @@ export const hwb = colored("Css.hwb", "hwb", ["hue", percent, percent], ["", "%"
  * @since 0.1.0
  * @category constructors
  */
-export const lab = colored("Css.lab", "lab", [percent, {}, {}]);
+export const lab = colored("Css.lab", "lab", ["percent", "any", "any"]);
 
 /**
  * A color in CIE LCH: lightness 0 to 100, chroma 0 or more, and hue. `lch(l c h / alpha)`.
@@ -1668,7 +2152,7 @@ export const lab = colored("Css.lab", "lab", [percent, {}, {}]);
  * @since 0.1.0
  * @category constructors
  */
-export const lch = colored("Css.lch", "lch", [percent, { min: 0 }, "hue"]);
+export const lch = colored("Css.lch", "lch", ["percent", "positive", "hue"]);
 
 /**
  * A color in OKLab: lightness 0 to 1, and its two axes. `oklab(l a b / alpha)`.
@@ -1676,7 +2160,7 @@ export const lch = colored("Css.lch", "lch", [percent, { min: 0 }, "hue"]);
  * @since 0.1.0
  * @category constructors
  */
-export const oklab = colored("Css.oklab", "oklab", [{ min: 0, max: 1 }, {}, {}]);
+export const oklab = colored("Css.oklab", "oklab", ["unit", "any", "any"]);
 
 const colorSpaces = [
   ...(["srgb", "srgb-linear", "display-p3", "a98-rgb", "prophoto-rgb", "rec2020"] as const),
@@ -1694,6 +2178,15 @@ export const inSpace = <A extends In["number"] = 1>(
   channels: readonly [number, number, number],
   alpha?: A,
 ): Value<"color", ReadsOf<A>> => {
+  // A fourth channel would be read as nothing: the alpha is the argument after.
+  if (!Array.isArray(channels) || channels.length !== 3) {
+    throw new InvalidValue({
+      where: "Css.inSpace",
+      value: `${Array.isArray(channels) ? channels.length : "no"} channels`,
+      takes: "It takes three channels, and the alpha after them.",
+    });
+  }
+
   const text = `color(${among("Css.inSpace", space, colorSpaces)} ${channels.map((channel) => finite("Css.inSpace", channel)).join(" ")}`;
 
   if (alpha === undefined) return value("color", [`${text})`]);
@@ -1884,6 +2377,14 @@ export const fitContent = <L extends In["length"]>(limit: L): Value<"length", Re
   return value("length", call("fit-content", [wholeOf(most)]), [most]);
 };
 
+// The axis a side of an anchor is on, as a look's flow-relative insets have them: `top` and
+// `bottom` are sides of the block axis. A flow-relative side is one of either axis.
+type SideAxis<S> = S extends "top" | "bottom"
+  ? "block"
+  : S extends "left" | "right"
+    ? "inline"
+    : "any";
+
 const anchorSides = [
   ...(["inside", "outside", "top", "left", "right", "bottom", "start", "end"] as const),
   ...(["self-start", "self-end", "center"] as const),
@@ -1915,10 +2416,13 @@ const anchored = (where: string, options: AnchorOptions | undefined) => {
  * @since 0.1.0
  * @category constructors
  */
-export const anchor = <L extends In["length"] = never>(
-  side: (typeof anchorSides)[number] | In["percentage"],
+export const anchor = <
+  const S extends (typeof anchorSides)[number] | In["percentage"],
+  L extends In["length"] = never,
+>(
+  side: S,
   options?: AnchorOptions<L>,
-): Value<"length", ReadsOf<L>> => {
+): Value<"length", ReadsOf<L> | AnchorRead<SideAxis<S>>> => {
   const { of, otherwise, reads } = anchored("Css.anchor", options);
 
   const word = anchorSides.find((known) => known === side);
@@ -1949,7 +2453,7 @@ const anchorSizes = ["width", "height", "block", "inline", "self-block", "self-i
 export const anchorSize = <L extends In["length"] = never>(
   size: (typeof anchorSizes)[number],
   options?: AnchorOptions<L>,
-): Value<"length", ReadsOf<L>> => {
+): Value<"length", ReadsOf<L> | AnchorRead<"size">> => {
   const { of, otherwise, reads } = anchored("Css.anchorSize", options);
 
   return value(
@@ -2046,14 +2550,11 @@ const isOffset = (
 
 const gradient =
   <const Where extends string>(where: Where, name: string) =>
-  <
-    const To extends (typeof sides)[number] | In["angle"],
-    const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>],
-  >(
+  <const To extends Toward, const S extends readonly [Stop, Stop, ...ReadonlyArray<Stop>]>(
     to: To,
     ...along: S
-  ): Value<"image", ReadsOf<To> | StopReads<S[number]>> => {
-    const toward = isSide(to) ? { tree: [`to ${to}`], reads: [] } : taking(where, ["angle"], to);
+  ): Value<"image", TowardReads<To> | StopReads<S[number]>> => {
+    const toward = towardOf(where, to);
     const stops = stopsOf(where, along);
 
     return value(
@@ -2092,6 +2593,8 @@ export interface RadialOptions<
   readonly extent?: (typeof radialExtents)[number];
   /** The center: a keyword, `Css.position` or `Css.xy`. Left out, the middle of the box. */
   readonly at?: P;
+  /** The color space the gradient's colors are mixed in. Left out, the browser's own. */
+  readonly in?: Interpolation;
 }
 
 const radial =
@@ -2106,8 +2609,8 @@ const radial =
     fieldsOf(
       where,
       Object.keys(options),
-      ["figure", "extent", "at"],
-      "A radial gradient has figure, extent and at.",
+      ["figure", "extent", "at", "in"],
+      "A radial gradient has figure, extent, at and in.",
     );
 
     const at =
@@ -2124,13 +2627,17 @@ const radial =
       .filter((word) => word !== "")
       .join(" ");
 
+    const within = options.in === undefined ? "" : interpolated(where, options.in);
+    const before = head !== "" || at !== undefined;
+
     return value(
       "image",
       [
         `${name}(${head}`,
         ...(at === undefined ? [] : [`${head === "" ? "" : " "}at `, ...at.tree]),
+        within === "" ? "" : `${before ? " " : ""}${within}`,
         ...stops.flatMap((stop, index) => [
-          index === 0 && head === "" && at === undefined ? "" : ",",
+          index === 0 && !before && within === "" ? "" : ",",
           ...stop.tree,
         ]),
         ")",
@@ -2174,6 +2681,8 @@ export interface ConicOptions<
 > {
   readonly from?: A;
   readonly at?: P;
+  /** The color space the gradient's colors are mixed in. Left out, the browser's own. */
+  readonly in?: Interpolation;
 }
 
 const conic =
@@ -2189,7 +2698,12 @@ const conic =
     options: ConicOptions<A, P>,
     ...along: S
   ): Value<"image", ReadsOf<A | P> | StopReads<S[number]>> => {
-    fieldsOf(where, Object.keys(options), ["from", "at"], "A conic gradient has from and at.");
+    fieldsOf(
+      where,
+      Object.keys(options),
+      ["from", "at", "in"],
+      "A conic gradient has from, at and in.",
+    );
 
     const turn = options.from === undefined ? undefined : taking(where, ["angle"], options.from);
 
@@ -2208,10 +2722,15 @@ const conic =
       };
     });
 
-    const head: Tree = [
+    const placed: Tree = [
       ...(turn === undefined ? [] : ["from ", ...wholeOf(turn)]),
       ...(at === undefined ? [] : [`${turn === undefined ? "" : " "}at `, ...at.tree]),
     ];
+
+    const head: Tree =
+      options.in === undefined
+        ? placed
+        : [...placed, `${placed.length === 0 ? "" : " "}${interpolated(where, options.in)}`];
 
     return value(
       "image",
@@ -2304,6 +2823,22 @@ export const crossFade = <const Ls extends readonly [Faded, ...ReadonlyArray<Fad
     };
   });
 
+  // The shares written as text are of one whole: a browser drops more than 100% of them. A
+  // share that is a token or a calculation is known to no build.
+  const shared = layers.reduce(
+    (sum, layer) =>
+      isShared(layer) && Predicate.isString(layer[1]) ? sum + Number.parseFloat(layer[1]) : sum,
+    0,
+  );
+
+  if (shared > 100) {
+    throw new InvalidValue({
+      where: "Css.crossFade",
+      value: `shares of ${shared}%`,
+      takes: "The shares come to 100% or less.",
+    });
+  }
+
   return value(
     "image",
     call(
@@ -2359,12 +2894,20 @@ const jumps = ["jump-start", "jump-end", "jump-none", "jump-both", "start", "end
  * @since 0.1.0
  * @category constructors
  */
-export const steps = (
-  count: number,
-  jump: (typeof jumps)[number] = "end",
+export const steps = <const N extends number, const J extends (typeof jumps)[number] = "end">(
+  count: N &
+    Counted<N, "a count of steps is a whole number, 1 or more"> &
+    (J extends "jump-none"
+      ? N extends 1
+        ? Wrong<"jump-none takes 2 steps or more">
+        : unknown
+      : unknown),
+  jump?: J,
 ): Value<"easing", never> => {
+  const jumped: (typeof jumps)[number] = jump ?? "end";
+
   // `jump-none` holds both ends, so it takes two steps or more.
-  if (!(Number.isInteger(count) && count >= (jump === "jump-none" ? 2 : 1))) {
+  if (!(Number.isInteger(count) && count >= (jumped === "jump-none" ? 2 : 1))) {
     throw new InvalidValue({
       where: "Css.steps",
       value: shown(count),
@@ -2372,7 +2915,7 @@ export const steps = (
     });
   }
 
-  return value("easing", [`steps(${count},${among("Css.steps", jump, jumps)})`]);
+  return value("easing", [`steps(${count},${among("Css.steps", jumped, jumps)})`]);
 };
 
 // --- Transforms -----------------------------------------------------------------------------------
@@ -2534,8 +3077,37 @@ export const turned = <A extends In["angle"]>(
  * @since 0.1.0
  * @category constructors
  */
-export const lines = (first: string, ...rest: ReadonlyArray<string>): Value<"tracks", never> =>
-  value("tracks", [`[${[first, ...rest].map((name) => named("Css.lines", name)).join(" ")}]`]);
+export const lines = <const Ns extends readonly [string, ...ReadonlyArray<string>]>(
+  ...names: {
+    readonly [I in keyof Ns]: Ns[I] extends "span"
+      ? Wrong<'"span" is a keyword of a grid\'s lines, and no name of one'>
+      : Ns[I] & Named<Ns[I]>;
+  }
+): Value<"tracks", never> => {
+  // SAFETY: each name is the text written, or a sentence no value has.
+  const all = names as ReadonlyArray<string>;
+
+  if (all.length === 0) {
+    throw new InvalidValue({
+      where: "Css.lines",
+      value: "no name",
+      takes: "It takes a name or more.",
+    });
+  }
+
+  for (const name of all) {
+    // `[span]` is dropped: where a line is named, `span` counts lines.
+    if (name === "span") {
+      throw new InvalidValue({
+        where: "Css.lines",
+        value: shown(name),
+        takes: "It takes the names of lines, and span is a keyword of a grid's lines.",
+      });
+    }
+  }
+
+  return value("tracks", [`[${all.map((name) => identOf("Css.lines", name)).join(" ")}]`]);
+};
 
 /**
  * The tracks of the grid around, for `gridTemplateColumns` and `gridTemplateRows` of a grid
@@ -2582,10 +3154,31 @@ export const areas = (
     });
   }
 
+  // An area is a rectangle: a name whose cells are any other figure is a template a browser
+  // drops.
+  for (const name of new Set(rows.flat().filter((cell) => cell !== "."))) {
+    const cells = rows.flatMap((row, y) =>
+      row.flatMap((cell, x) => (cell === name ? [{ x, y }] : [])),
+    );
+
+    const xs = cells.map((cell) => cell.x);
+    const ys = cells.map((cell) => cell.y);
+    const across = Math.max(...xs) - Math.min(...xs) + 1;
+    const down = Math.max(...ys) - Math.min(...ys) + 1;
+
+    if (across * down !== cells.length) {
+      throw new InvalidValue({
+        where: "Css.areas",
+        value: `the area ${shown(name)}`,
+        takes: "The cells of an area are one rectangle.",
+      });
+    }
+  }
+
   return value("areas", [
     rows
       .map((row) =>
-        quoted(row.map((cell) => (cell === "." ? cell : named("Css.areas", cell))).join(" ")),
+        quoted(row.map((cell) => (cell === "." ? cell : identOf("Css.areas", cell))).join(" ")),
       )
       .join(" "),
   ]);
@@ -2740,7 +3333,13 @@ export const xywh = boxed("Css.xywh", "xywh", false);
  * @since 0.1.0
  * @category constructors
  */
-export const path = (data: string): Value<"clip", never> => {
+export const path = <const D extends string>(
+  data: D &
+    WrittenOut<D, "the data of a path"> &
+    (D extends `${"M" | "m"}${string}` | ` ${string}`
+      ? unknown
+      : Wrong<"the data of a path starts with a move: M or m">),
+): Value<"path", never> => {
   if (!Predicate.isString(data) || !/^\s*[Mm]/.test(data)) {
     throw new InvalidValue({
       where: "Css.path",
@@ -2749,7 +3348,7 @@ export const path = (data: string): Value<"clip", never> => {
     });
   }
 
-  return value("clip", [`path(${quoted(data)})`]);
+  return value("path", [`path(${quoted(data)})`]);
 };
 
 const raySizes = [
@@ -2826,7 +3425,16 @@ export const range = <L extends In["length"] = never>(
  * @since 0.1.0
  * @category constructors
  */
-export const attr = (name: string, otherwise?: string): Value<"string", never> => {
+export const attr = <const N extends string>(
+  name: N &
+    WrittenOut<N, "the name of an attribute"> &
+    (N extends Lowercase<N>
+      ? N extends "" | `${string} ${string}` | `${Digit}${string}`
+        ? Wrong<"the name of an attribute is lower-case letters, digits and hyphens">
+        : unknown
+      : Wrong<"the name of an attribute is lower-case letters, digits and hyphens">),
+  otherwise?: string,
+): Value<"string", never> => {
   if (!Predicate.isString(name) || !/^[a-z][\da-z-]*$/.test(name)) {
     throw new InvalidValue({
       where: "Css.attr",
@@ -2849,14 +3457,17 @@ export const attr = (name: string, otherwise?: string): Value<"string", never> =
  */
 export const counter = (
   name: In["ident"],
-  options: { readonly style?: In["ident"] | In["symbols"]; readonly between?: string } = {},
+  options: {
+    readonly style?: In["ident"] | In["symbols"] | In["counterStyle"];
+    readonly between?: string;
+  } = {},
 ): Value<"string", never> => {
   const of = taking("Css.counter", ["ident"], name);
 
   const style =
     options.style === undefined
       ? undefined
-      : taking("Css.counter", ["ident", "symbols"], options.style);
+      : taking("Css.counter", ["ident", "symbols", "counterStyle"], options.style);
 
   return value("string", [
     options.between === undefined ? "counter(" : "counters(",
@@ -2876,6 +3487,22 @@ export const counter = (
 export const reversed = (name: In["ident"]): Value<"reversed", never> =>
   value("reversed", ["reversed(", ...taking("Css.reversed", ["ident"], name).tree, ")"]);
 
+// A slant written out, held to what the run holds it to: -90deg to 90deg.
+type Slanted<A extends string> = string extends A
+  ? unknown
+  : A extends `${"-" | ""}${infer Degrees}deg`
+    ? (Degrees extends `${infer Whole}.${infer Part}` ? [Whole, Part] : [Degrees, "0"]) extends [
+        infer Whole,
+        infer Part,
+      ]
+      ? Whole extends Digit | `${Exclude<Digit, "9">}${Digit}`
+        ? unknown
+        : [Whole, Part] extends ["90", "0"]
+          ? unknown
+          : Wrong<"a slant is an angle from -90deg to 90deg">
+      : unknown
+    : unknown;
+
 const symbolTypes = ["cyclic", "numeric", "alphabetic", "symbolic", "fixed"] as const;
 
 /**
@@ -2885,14 +3512,26 @@ const symbolTypes = ["cyclic", "numeric", "alphabetic", "symbolic", "fixed"] as 
  * @since 0.1.0
  * @category constructors
  */
-export const symbols = (
-  type: (typeof symbolTypes)[number],
+export const symbols = <const T extends (typeof symbolTypes)[number]>(
+  type: T,
   first: string,
-  ...rest: ReadonlyArray<string>
-): Value<"symbols", never> =>
-  value("symbols", [
+  ...rest: T extends "numeric" | "alphabetic"
+    ? readonly [string, ...ReadonlyArray<string>]
+    : ReadonlyArray<string>
+): Value<"symbols", never> => {
+  // A number is written in a base, and a base has two digits or more: a browser drops the one.
+  if ((type === "numeric" || type === "alphabetic") && rest.length === 0) {
+    throw new InvalidValue({
+      where: "Css.symbols",
+      value: "one symbol",
+      takes: `A ${type} system takes two symbols or more.`,
+    });
+  }
+
+  return value("symbols", [
     `symbols(${among("Css.symbols", type, symbolTypes)} ${[first, ...rest].map((mark) => quoted(mark)).join(" ")})`,
   ]);
+};
 
 const contentWords = [
   "open-quote",
@@ -2977,7 +3616,9 @@ export const quotes = (
  * @since 0.1.0
  * @category constructors
  */
-export const oblique = (angle: Dim<"deg">): Value<"slant", never> => {
+export const oblique = <const A extends Dim<"deg">>(
+  angle: A & Slanted<A>,
+): Value<"slant", never> => {
   const by = taking("Css.oblique", ["angle"], angle);
   const degrees = Number.parseFloat(angle);
 
@@ -2999,7 +3640,18 @@ export const oblique = (angle: Dim<"deg">): Value<"slant", never> => {
  * @since 0.1.0
  * @category constructors
  */
-export const feature = (tag: string, setting?: number): Value<"feature", never> => {
+export const feature = <const T extends string>(
+  tag: T &
+    WrittenOut<T, "a tag"> &
+    (T extends `${infer _A}${infer _B}${infer _C}${infer D}`
+      ? D extends `${infer _D}${infer Rest}`
+        ? Rest extends ""
+          ? unknown
+          : Wrong<"a tag is four characters of ASCII">
+        : Wrong<"a tag is four characters of ASCII">
+      : Wrong<"a tag is four characters of ASCII">),
+  setting?: number,
+): Value<"feature", never> => {
   if (!Predicate.isString(tag) || !/^[ -~]{4}$/.test(tag)) {
     throw new InvalidValue({
       where: "Css.feature",
@@ -3023,24 +3675,67 @@ const cursors = [
 ];
 
 /**
- * A cursor drawn from an image, and the cursor shown where the image cannot be:
- * `url("hand.png") 4 4, pointer`.
+ * An image a cursor is drawn from: the image alone, or with the point of it that is the
+ * pointer's, across and down from its corner.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type CursorImage =
+  | In["url"]
+  | In["image"]
+  | readonly [image: In["url"] | In["image"], x: number, y: number];
+
+/**
+ * A cursor drawn from images, each tried where the one before it cannot be drawn, and the
+ * cursor shown where none can: `url("hand.svg"), url("hand.png") 4 4, pointer`.
+ *
+ * ```ts
+ * Look.make({
+ *   cursor: Css.cursor([Css.url("/hand.svg"), [Css.url("/hand.png"), 4, 4]], "pointer"),
+ * })
+ * ```
  *
  * @since 0.1.0
  * @category constructors
  */
 export const cursor = (
-  image: In["url"] | In["image"],
+  images: readonly [CursorImage, ...ReadonlyArray<CursorImage>],
   otherwise: (typeof cursors)[number],
-  hotspot?: readonly [x: number, y: number],
 ): Value<"cursor", never> => {
-  const drawn = taking("Css.cursor", ["url", "image"], image);
+  if (!Array.isArray(images) || images.length === 0) {
+    throw new InvalidValue({
+      where: "Css.cursor",
+      value: shown(images),
+      takes: "It takes a list of one image or more, and then a cursor's keyword.",
+    });
+  }
 
   return value("cursor", [
-    ...drawn.tree,
-    ...(hotspot === undefined
-      ? []
-      : [` ${hotspot.map((part) => finite("Css.cursor", part)).join(" ")}`]),
-    `,${among("Css.cursor", otherwise, cursors)}`,
+    ...images.flatMap((image: CursorImage): Tree => {
+      // SAFETY: an image with its point is the list of three written above; the image and the
+      // two numbers are each read below.
+      const [drawn, ...point] = (Array.isArray(image) ? image : [image]) as readonly [
+        In["url"] | In["image"],
+        ...ReadonlyArray<number>,
+      ];
+
+      if (point.length !== 0 && point.length !== 2) {
+        throw new InvalidValue({
+          where: "Css.cursor",
+          value: shown(image),
+          takes: "An image has no point, or one: [image, x, y].",
+        });
+      }
+
+      return [
+        ...taking("Css.cursor", ["url", "image"], drawn).tree,
+        ...(point.length === 0
+          ? []
+          : [` ${point.map((part) => finite("Css.cursor", part)).join(" ")}`]),
+        ",",
+      ];
+    }),
+    among("Css.cursor", otherwise, cursors),
   ]);
 };

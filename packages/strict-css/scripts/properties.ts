@@ -25,12 +25,16 @@ import {
   byAxis,
   byHand,
   excluded,
+  grouped,
+  makers,
   terminals,
   untyped,
   whole,
   type ByHand,
   type Stands,
 } from "./by-hand.ts";
+import { sequenceId } from "./engine-values.ts";
+import { answersOf, engineNames, titled, type Answers, type Engine } from "./engines-data.ts";
 
 type Node = definitionSyntax.DSNode;
 
@@ -44,6 +48,8 @@ interface Feature {
   readonly legacyAliasOf?: string;
   readonly longhands?: ReadonlyArray<string>;
   readonly logicalPropertyGroup?: string;
+  /** The property whose grammar this one has: a legacy name the engines read in its place. */
+  readonly origin?: string;
 }
 
 interface Data {
@@ -84,12 +90,18 @@ export interface Row extends Slot {
   readonly untyped: ReadonlyArray<string>;
   /** What of the parts typed by hand no constructor writes. */
   readonly lacks?: string;
+  /** The engines that read the property, where not every one does. */
+  readonly engines?: string;
+  /** The keywords some engines read and some do not, each with the engines that do. */
+  readonly some?: Readonly<Record<string, string>>;
+  /** The keywords of the grammar no engine reads. */
+  readonly unread?: ReadonlyArray<string>;
 }
 
 /** Why a property of the data is no key of a look. */
 export interface Out {
   readonly css: string;
-  readonly why: "alias" | "shorthand" | "physical" | "part" | "excluded";
+  readonly why: "alias" | "shorthand" | "physical" | "part" | "excluded" | "unread" | "sets";
   readonly reason: string;
   /** What is written in its place, where a sentence says so. */
   readonly write?: string;
@@ -100,6 +112,10 @@ export interface Generated {
   readonly out: ReadonlyArray<Out>;
   readonly text: string;
   readonly keys: Readonly<Record<string, string>>;
+  /** The rows as the data alone gives them, before an engine is asked. */
+  readonly draft: ReadonlyArray<Row>;
+  /** The prefixed name written before a property, for the engines that read it alone. */
+  readonly twins: Readonly<Record<string, string>>;
 }
 
 // The data, read once, and its grammars as they are parsed.
@@ -126,7 +142,7 @@ const longest = 6;
 const wide = ["inherit", "initial", "unset", "revert", "revert-layer"];
 
 /** The value types whose numbers a range holds. */
-const ranged = ["length", "length-percentage", "number", "integer", "percentage"];
+const ranged = ["length", "length-percentage", "number", "integer", "percentage", "time"];
 
 export const camel = (css: string): string =>
   css.replaceAll(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
@@ -173,6 +189,9 @@ const parse = (context: Context, syntax: string): Node => {
   return node;
 };
 
+// A mark on a key, which is no kind of value: keyframes, and what of an anchor the key reads.
+const isMark = (kind: string): boolean => kind.startsWith("~");
+
 const isTerminal = (node: Node): boolean =>
   node.type === "Type" && Object.hasOwn(terminals, node.name);
 
@@ -202,6 +221,16 @@ const product = (
   sep = " ",
 ): ReadonlyArray<string> => a.flatMap((x) => b.map((y) => join(x, y, sep)));
 
+// Every order of some parts, the grammar's own first. More than four parts are left in the
+// grammar's order: their orders are more than a key's keywords can be.
+const orders = <T>(parts: ReadonlyArray<T>): ReadonlyArray<ReadonlyArray<T>> => {
+  if (parts.length < 2 || parts.length > 4) return [parts];
+
+  return parts.flatMap((part, index) =>
+    orders(parts.filter((_, at) => at !== index)).map((rest) => [part, ...rest]),
+  );
+};
+
 // --- A grammar as keywords -------------------------------------------------------------------------
 
 const combinedWords = (
@@ -210,11 +239,17 @@ const combinedWords = (
 ): ReadonlyArray<string> => {
   if (combinator === "|") return [...new Set(parts.flat())];
 
-  // `a || b` is one or more of them, in the grammar's order.
+  // `a || b` is one or more of them, in any order: every order where that is few enough to
+  // write out, and the grammar's own order where it is not.
   if (combinator === "||") {
-    return parts
-      .reduce<ReadonlyArray<string>>((sofar, part) => product(sofar, ["", ...part]), [""])
-      .filter((text) => text !== "");
+    const ordered = (order: ReadonlyArray<ReadonlyArray<string>>): ReadonlyArray<string> =>
+      order
+        .reduce<ReadonlyArray<string>>((sofar, part) => product(sofar, ["", ...part]), [""])
+        .filter((text) => text !== "");
+
+    const every = [...new Set(orders(parts).flatMap((order) => ordered(order)))];
+
+    return every.length > limit ? ordered(parts) : every;
   }
 
   return parts.reduce<ReadonlyArray<string>>((sofar, part) => product(sofar, part), [""]);
@@ -325,6 +360,8 @@ const rangeOf = (node: Node): Range | undefined => {
     repeats: undefined,
     // A browser drops a percentage where the grammar has `<length>`.
     percent: node.name === "length" ? false : undefined,
+    anchor: undefined,
+    anchorSize: undefined,
   });
 
   return Object.keys(range).length === 0 ? undefined : range;
@@ -348,7 +385,7 @@ const slotOf = (context: Context, node: Node): Slot | undefined => {
   if (node.type !== "Type" || !isTerminal(node)) return undefined;
 
   return compact<Slot>({
-    kinds: (terminals[node.name] ?? []).filter((kind) => kind !== "~frames"),
+    kinds: (terminals[node.name] ?? []).filter((kind) => !isMark(kind)),
     words: [],
     range: ranged.includes(node.name) ? rangeOf(node) : undefined,
   });
@@ -387,6 +424,8 @@ const oneSlot = (flat: ReadonlyArray<Sequence>): ReadonlyArray<Sequence> => {
     nonZero: undefined,
     repeats: undefined,
     percent,
+    anchor: undefined,
+    anchorSize: undefined,
   });
 
   return [
@@ -407,9 +446,26 @@ const combinedSequences = (
   if (combinator === "|") return oneSlot(parts.flat());
 
   if (combinator === "||") {
-    return parts
-      .reduce<ReadonlyArray<Sequence>>((sofar, part) => chained(sofar, [[], ...part]), [[]])
-      .filter((sequence) => sequence.length > 0);
+    const ordered = (order: ReadonlyArray<ReadonlyArray<Sequence>>): ReadonlyArray<Sequence> =>
+      order
+        .reduce<ReadonlyArray<Sequence>>((sofar, part) => chained(sofar, [[], ...part]), [[]])
+        .filter((sequence) => sequence.length > 0);
+
+    const seen = new Set<string>();
+
+    const every = orders(parts)
+      .flatMap((order) => ordered(order))
+      .filter((sequence) => {
+        const text = JSON.stringify(sequence);
+
+        if (seen.has(text)) return false;
+
+        seen.add(text);
+
+        return true;
+      });
+
+    return every.length > most ? ordered(parts) : every;
   }
 
   return parts.reduce<ReadonlyArray<Sequence>>((sofar, part) => chained(sofar, part), [[]]);
@@ -605,7 +661,18 @@ const leftOut = (
     };
   }
 
-  if (Object.hasOwn(excluded, css)) return { css, why: "excluded", reason: excluded[css] ?? "" };
+  if (Object.hasOwn(excluded, css)) {
+    const reason = excluded[css] ?? "";
+    // "set by verticalAlign" names the key to write.
+    const by = /^set by ([A-Za-z]+)/.exec(reason)?.[1];
+
+    return compact<Out>({
+      css,
+      why: "excluded",
+      reason,
+      write: by === undefined ? undefined : `write ${by}`,
+    });
+  }
 
   const part = parts.get(css);
 
@@ -644,7 +711,98 @@ const shorthandOut = (
   });
 };
 
-const sorted = (data: Data, context: Context): Sorted => {
+// The legacy name more engines read than read the property it is a name of: `font-stretch` for
+// `font-width`. A prefixed name is no key: the stylesheet writes it beside the property's own
+// (`twinsOf`).
+const adoptedOf = (data: Data, answers: Answers | undefined): ReadonlyMap<string, string> => {
+  const adopted = new Map<string, string>();
+
+  if (answers === undefined) return adopted;
+
+  for (const alias of data.properties) {
+    const target = alias.legacyAliasOf;
+
+    if (
+      target !== undefined &&
+      !alias.name.startsWith("-") &&
+      !adopted.has(target) &&
+      answers.reads(alias.name).length > answers.reads(target).length
+    ) {
+      adopted.set(target, alias.name);
+    }
+  }
+
+  return adopted;
+};
+
+// The prefixed name an engine reads that does not read the property's own: the stylesheet
+// writes it before the property.
+const twinsOf = (
+  data: Data,
+  answers: Answers | undefined,
+  rows: ReadonlyArray<Row>,
+): Readonly<Record<string, string>> => {
+  const keyed = new Set(rows.map((row) => row.css));
+
+  return Object.fromEntries(
+    data.properties.flatMap((alias) => {
+      const target = alias.legacyAliasOf ?? "";
+      const own = answers?.reads(target) ?? [];
+
+      return answers !== undefined &&
+        keyed.has(target) &&
+        alias.name.startsWith("-") &&
+        answers.reads(alias.name).some((engine) => !own.includes(engine))
+        ? [[target, alias.name]]
+        : [];
+    }),
+  );
+};
+
+// Where one property stands: a key, a shorthand, or left out.
+interface Place {
+  readonly kept?: Feature;
+  readonly out?: Out;
+  readonly shorthand?: Feature;
+}
+
+const placed = (
+  context: Context,
+  answers: Answers | undefined,
+  adopted: ReadonlyMap<string, string>,
+  property: Feature,
+  gone: Out | undefined,
+): Place => {
+  const target = context.properties.get(property.legacyAliasOf ?? "");
+  const alias = adopted.get(property.name);
+
+  if (target !== undefined && adopted.get(target.name) === property.name) {
+    return { kept: { ...target, name: property.name, origin: target.name } };
+  }
+
+  if (gone !== undefined) return { out: gone };
+
+  if (isShorthand(property)) return { shorthand: property };
+
+  if (alias !== undefined) {
+    return {
+      out: {
+        css: property.name,
+        why: "unread",
+        reason: `more engines read ${alias}`,
+        write: `write ${camel(alias)}`,
+      },
+    };
+  }
+
+  if (answers !== undefined && answers.reads(property.name).length === 0) {
+    return { out: { css: property.name, why: "unread", reason: "no engine reads it" } };
+  }
+
+  return { kept: property };
+};
+
+const sorted = (data: Data, context: Context, answers: Answers | undefined): Sorted => {
   for (const name of Object.keys({ ...excluded, ...byHand, ...untyped, ...also })) {
     if (!context.properties.has(name)) {
       throw new Error(`scripts/by-hand.ts names ${name}, which the data lacks`);
@@ -653,15 +811,29 @@ const sorted = (data: Data, context: Context): Sorted => {
 
   const groups = groupsOf(data);
   const parts = partsOf(context);
-  const out: Array<Out> = [];
+  const adopted = adoptedOf(data, answers);
+
+  const places = data.properties.map((property) =>
+    placed(context, answers, adopted, property, leftOut(property, parts, twinOf(groups, property))),
+  );
+
+  const candidates = new Set(places.flatMap((place) => (place.kept ? [place.kept.name] : [])));
+  const out = places.flatMap((place) => (place.out ? [place.out] : []));
   const kept: Array<Feature> = [];
-  const shorthands: Array<Feature> = [];
+  const shorthands = places.flatMap((place) => (place.shorthand ? [place.shorthand] : []));
 
-  for (const property of data.properties) {
-    const gone = leftOut(property, parts, twinOf(groups, property));
+  // A property the engines read as a shorthand of other keys, whatever the data says of it:
+  // `text-box` sets `text-box-trim` and `text-box-edge`, so the order of two rules would decide
+  // between the three. A shorthand a look sets as one key is in `whole`, and its longhands are
+  // no keys.
+  for (const { kept: property } of places) {
+    if (property === undefined) continue;
 
-    if (gone !== undefined) out.push(gone);
-    else if (isShorthand(property)) shorthands.push(property);
+    const sets = (answers?.file.sets[property.name] ?? []).filter(
+      (longhand) => longhand !== property.name && candidates.has(longhand),
+    );
+
+    if (sets.length > 0) shorthands.push({ ...property, longhands: sets });
     else kept.push(property);
   }
 
@@ -734,6 +906,8 @@ interface Taken {
 // What is read of one property's grammar, alternative by alternative.
 interface Reading extends Taken {
   readonly css: string;
+  /** The property whose grammar is read: the same, but for a legacy name the engines read. */
+  readonly source: string;
   readonly hand: ByHand | undefined;
   readonly gap: Readonly<Record<string, string>>;
   readonly ranges: Array<Range | undefined>;
@@ -813,7 +987,7 @@ const takeMany = (context: Context, reading: Reading, node: Multiplier): boolean
     sep: node.comma ? "," : " ",
     min: Math.max(node.min, 1),
     max: node.max === 0 ? undefined : node.max,
-    kinds: [...each.kinds].filter((kind) => kind !== "~frames"),
+    kinds: [...each.kinds].filter((kind) => !isMark(kind)),
     words: [...each.words],
     range: undefined,
     seqs: longer.length === 0 ? undefined : longer,
@@ -870,10 +1044,19 @@ const takeAlternative = (context: Context, reading: Reading, written: Node): voi
   else takeSequences(reading, sequences, reading, reading.seqs);
 };
 
-// One range for a key: the one every number and length of its grammar shares. A length is no
-// percentage where the grammar has `<length>` and no percentage.
-const rangeFor = (reading: Reading): Range | undefined => {
-  const more = also[reading.css];
+// The axis of a key that reads a side of an anchor: an inset's own.
+const axisOf = (css: string): "block" | "inline" | undefined => {
+  if (css.includes("inline")) return "inline";
+
+  return css.includes("block") ? "block" : undefined;
+};
+
+// One range for a key: the one every number and length of its grammar shares, and what is
+// given by hand over it. A length is no percentage where the grammar has `<length>` and no
+// percentage; the engines say the same of every key, and the generator takes their word
+// (`measured`).
+const rangeFor = (reading: Reading, kinds: ReadonlySet<Stands>): Range | undefined => {
+  const more = also[reading.source];
   const [first, ...others] = reading.ranges;
 
   const shared =
@@ -893,26 +1076,30 @@ const rangeFor = (reading: Reading): Range | undefined => {
     nonZero: undefined,
     repeats: undefined,
     percent: lengthOnly && reading.hand === undefined ? false : undefined,
+    anchor: kinds.has("~anchor") ? axisOf(reading.css) : undefined,
+    anchorSize: kinds.has("~anchorSize") ? true : undefined,
   });
 
-  const range = more?.range ?? reading.hand?.range ?? read;
+  const range = { ...read, ...reading.hand?.range, ...more?.range };
 
   return Object.keys(range).length === 0 ? undefined : range;
 };
 
 const readingOf = (context: Context, property: Feature): Reading => {
   const { name: css, syntax } = property;
+  const source = property.origin ?? css;
 
   if (syntax === undefined) {
     throw new Error(`${css} has no grammar: exclude it in scripts/by-hand.ts`);
   }
 
-  const hand = byHand[css];
+  const hand = byHand[source];
 
   const reading: Reading = {
     css,
+    source,
     hand,
-    gap: untyped[css] ?? {},
+    gap: untyped[source] ?? {},
     kinds: new Set(hand?.kinds),
     words: new Set(hand?.words),
     ranges: [],
@@ -933,8 +1120,8 @@ const readingOf = (context: Context, property: Feature): Reading => {
     reading.many = {
       sep: hand.listed,
       min: 1,
-      kinds: hand.kinds.filter((kind) => kind !== "~frames"),
-      words: [],
+      kinds: hand.kinds.filter((kind) => !isMark(kind)),
+      words: [...(hand.words ?? [])],
     };
   }
 
@@ -954,30 +1141,97 @@ const readingOf = (context: Context, property: Feature): Reading => {
 };
 
 const rowOf = (reading: Reading, key: string): Row => {
-  const more = also[reading.css];
+  const more = also[reading.source];
   const kinds = new Set<Stands>([...reading.kinds, ...(more?.kinds ?? [])]);
   const words = [...reading.words, ...(more?.words ?? [])];
+  const seqs = [...reading.seqs, ...(more?.seqs ?? [])];
 
   return compact<Row>({
     name: camel(reading.css),
     css: reading.css,
     key,
-    kinds: [...kinds].filter((kind) => kind !== "~frames"),
+    kinds: [...kinds].filter((kind) => !isMark(kind)),
     words: [...new Set(words)].filter((word) => !wide.includes(word)),
     frames: kinds.has("~frames"),
-    range: rangeFor(reading),
+    range: rangeFor(reading, kinds),
     many: reading.many,
-    seqs: reading.seqs.length === 0 ? undefined : reading.seqs,
+    seqs: seqs.length === 0 ? undefined : seqs,
     byHand: [...reading.covered],
     untyped: [...reading.missed],
     lacks: reading.hand?.lacks,
+    engines: undefined,
+    some: undefined,
+    unread: undefined,
   });
 };
 
-export const generate = (): Generated => {
+// The engines that read something, as a sentence has them, where not every one does.
+const partly = (engines: ReadonlyArray<Engine>): string | undefined =>
+  engines.length === engineNames.length ? undefined : titled(engines);
+
+// A row as the engines read it: less the keywords, the kinds, the sequences and the list none of
+// them keeps.
+const engined = (row: Row, answers: Answers): Row => {
+  const read = (id: string): boolean => answers.yes(id).length > 0;
+  const unread = row.words.filter((word) => !read(`w|${row.name}|${word}`));
+  const gone = row.kinds.filter((kind) => !read(`k|${row.name}|${kind}`));
+  const seqs = (row.seqs ?? []).filter((sequence) => read(sequenceId(row, sequence)));
+
+  const some = Object.fromEntries(
+    row.words.flatMap((word) => {
+      const engines = partly(answers.yes(`w|${row.name}|${word}`));
+
+      return engines === undefined || engines === "" ? [] : [[word, engines]];
+    }),
+  );
+
+  const many =
+    row.many === undefined || !read(`m|${row.name}`)
+      ? undefined
+      : {
+          ...row.many,
+          kinds: row.many.kinds.filter((kind) => !gone.includes(kind)),
+          words: row.many.words.filter((word) => !unread.includes(word)),
+        };
+
+  const measured = (kind: string): boolean =>
+    [...row.kinds, ...(row.many?.kinds ?? [])].includes(kind) && !gone.includes(kind);
+
+  // No engine reads a value below 0 of any kind of number the key takes, where the data gives
+  // the key no least number: 0 is the least. A key the engines read some kinds below 0 of and
+  // not others has no one least number, and is given one by hand or left as the data has it.
+  const kindsBelow = ["length", "number", "percentage", "time"].filter((kind) => measured(kind));
+  const below = kindsBelow.filter((kind) => read(`n|${row.name}|${kind}`));
+
+  const range = compact<Range>({
+    ...row.range,
+    min: row.range?.min ?? (kindsBelow.length > 0 && below.length === 0 ? 0 : undefined),
+    // No engine reads a percentage where the key takes a length.
+    percent:
+      row.range?.percent ??
+      (measured("length") && !measured("percentage") && !read(`c|${row.name}`) ? false : undefined),
+  });
+
+  return compact<Row>({
+    ...row,
+    kinds: row.kinds.filter((kind) => !gone.includes(kind)),
+    words: row.words.filter((word) => !unread.includes(word)),
+    range: Object.keys(range).length === 0 ? undefined : range,
+    seqs: seqs.length === 0 ? undefined : seqs,
+    many,
+    engines: partly(answers.yes(`p|${row.name}`)),
+    some: Object.keys(some).length === 0 ? undefined : some,
+    unread: unread.length === 0 ? undefined : unread,
+  });
+};
+
+/**
+ * The table from the engines' answers, or from none: the table as the data alone gives it.
+ */
+export const generateFrom = (given: Answers | undefined): Generated => {
   const data = load();
   const context = contextOf(data);
-  const { kept, out } = sorted(data, context);
+  const { kept, out } = sorted(data, context, given);
 
   // SAFETY: the committed keys, a record of names and letters.
   const held = JSON.parse(readFileSync(keyFile, "utf8")) as Readonly<Record<string, string>>;
@@ -991,13 +1245,13 @@ export const generate = (): Generated => {
     );
   }
 
-  const rows = [
-    ...readings.map((reading) => rowOf(reading, keyFor(camel(reading.css)))),
+  const draft = [
+    ...readings.map((reading) => rowOf(reading, "")),
     ...Object.entries(added).map(([name, spec]) =>
       compact<Row>({
         name,
         css: "",
-        key: keyFor(name),
+        key: "",
         kinds: spec.kinds,
         words: spec.words,
         frames: false,
@@ -1007,12 +1261,24 @@ export const generate = (): Generated => {
         byHand: [],
         untyped: [],
         lacks: undefined,
+        engines: undefined,
+        some: undefined,
+        unread: undefined,
       }),
     ),
   ];
 
-  return { rows, out, text: print(rows, out, keys), keys };
+  const rows = draft
+    .map((row) => (given === undefined ? row : engined(row, given)))
+    .map((row) => ({ ...row, key: keyFor(row.name) }));
+
+  const twins = twinsOf(data, given, rows);
+
+  return { rows, out, text: print(rows, out, twins, given), keys, draft, twins };
 };
+
+/** The table from the committed answers of the engines. */
+export const generate = (): Generated => generateFrom(answersOf());
 
 // --- The file --------------------------------------------------------------------------------------
 
@@ -1043,25 +1309,107 @@ const specOf = (row: Row): string => {
     ...(row.range === undefined ? [] : [`range: ${JSON.stringify(row.range)}`]),
     ...(row.many === undefined ? [] : [`many: ${JSON.stringify(row.many)}`]),
     ...(row.seqs === undefined ? [] : [`seqs: ${JSON.stringify(row.seqs)}`]),
+    ...(row.unread === undefined ? [] : [`unread: ${JSON.stringify(row.unread)}`]),
   ];
 
   return `  ${row.name}: { ${fields.join(", ")} },`;
 };
 
+// The constructors of the composed values a key takes: of each kind with no text form, of a
+// list and of a sequence.
+const madeBy = (row: Row): ReadonlyArray<string> => {
+  const kinds = [...row.kinds, ...(row.many?.kinds ?? [])];
+
+  return [
+    ...new Set([
+      ...kinds.flatMap((kind) => [makers[kind] ?? ""]),
+      ...(row.frames ? ["Look.keyframes"] : []),
+      ...(row.many === undefined ? [] : ["Css.list"]),
+      ...(row.seqs === undefined && row.many?.seqs === undefined ? [] : ["Css.seq"]),
+    ]),
+  ].filter((maker) => maker !== "");
+};
+
+const and = (names: ReadonlyArray<string>): string =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+
+const written = (row: Row): ReadonlyArray<string> => {
+  const by = madeBy(row);
+
+  return by.length === 0 ? [] : [`Its composed values are made by ${and(by)}.`];
+};
+
+// The end of a type error on a key: the constructors to reach for.
+const hintOf = (row: Row): ReadonlyArray<string> => {
+  const by = madeBy(row);
+
+  if (by.length === 0) return [];
+
+  const text =
+    by.length === 1
+      ? `: ${by.join("")} makes a value it takes`
+      : `: ${and(by)} make the values it takes`;
+
+  return [`  readonly ${row.name}: ${quote(text)};`];
+};
+
+// The keywords some engines read, by the engines that do: "`a`, `b` (Chromium alone)".
+const someOf = (row: Row): ReadonlyArray<string> => {
+  const byEngines = new Map<string, Array<string>>();
+
+  for (const [word, engines] of Object.entries(row.some ?? {})) {
+    // A keyword read by the engines that read the property is said by the sentence before.
+    if (engines === row.engines) continue;
+
+    byEngines.set(engines, [...(byEngines.get(engines) ?? []), `\`${word}\``]);
+  }
+
+  return [...byEngines].map(
+    ([engines, words]) =>
+      `${engines} alone read${engines.includes(" ") ? "" : "s"} ${words.join(", ")}.`,
+  );
+};
+
+// What a key's documentation says: the engines that read it where not every one does, and the
+// constructor of each composed value it takes.
+const commentOf = (row: Row): string => {
+  const lines = [
+    ...(row.engines === undefined
+      ? []
+      : [`${row.engines} alone read${row.engines.includes(" ") ? "" : "s"} the property.`]),
+    ...someOf(row),
+    ...written(row),
+  ];
+
+  return lines.length === 0 ? "" : `  /** ${lines.join(" ")} */\n`;
+};
+
 const valueOf = (row: Row): string => {
   const { many } = row;
 
-  const own = [
+  const singles = [
     ...taking(row),
     ...(row.frames ? ["Frames<string>"] : []),
     ...sequences(row.seqs),
-    ...(many === undefined
+  ];
+
+  // Keyframes are a value of a list as they are of the key: two animations of one element.
+  const items =
+    many === undefined
       ? []
-      : [`List<${union([...taking(many), ...sequences(many.seqs)])}, string>`]),
+      : [...taking(many), ...(row.frames ? ["Frames<string>"] : []), ...sequences(many.seqs)];
+
+  // A list of the values the key takes one of is written once: `Listed<value>`.
+  const listed = many !== undefined && items.every((item) => singles.includes(item));
+
+  const own = [
+    ...(listed ? [`Listed<${union(items)}>`] : []),
+    ...singles.filter((single) => !(listed && items.includes(single))),
+    ...(many === undefined || listed ? [] : [`List<${union(items)}, string>`]),
     "Wide",
   ];
 
-  return `  readonly ${row.name}: ${union(own)};`;
+  return `${commentOf(row)}  readonly ${row.name}: ${union(own)};`;
 };
 
 const kindsOf = (row: Row): string => {
@@ -1087,11 +1435,20 @@ const rangesOf = (row: Row): ReadonlyArray<string> => {
 const print = (
   rows: ReadonlyArray<Row>,
   out: ReadonlyArray<Out>,
-  keys: Readonly<Record<string, string>>,
+  twins: Readonly<Record<string, string>>,
+  answers: Answers | undefined,
 ): string => {
+  const keyed = new Set(rows.map((row) => row.name));
+
+  const unread = out.flatMap((gone) => {
+    const name = camel(gone.css);
+
+    return gone.why === "unread" && gone.write === undefined && !keyed.has(name) ? [name] : [];
+  });
+
   // A name that is a key of a look, a group among them, has no sentence.
   const moved = out.flatMap((gone) =>
-    gone.write === undefined || Object.hasOwn(keys, camel(gone.css))
+    gone.write === undefined || keyed.has(camel(gone.css)) || grouped.includes(camel(gone.css))
       ? []
       : [`  ${quote(camel(gone.css))}: ${quote(gone.write)},`],
   );
@@ -1112,6 +1469,9 @@ import type { Spec } from "./table.ts";
 /** The keywords every property takes. */
 export type Wide = ${union(wide.map(quote))};
 
+// One of a key's values, or a list of them.
+type Listed<I> = I | List<I, string>;
+
 /** The value each longhand takes. */
 export interface Props {
 ${rows.map(valueOf).join("\n")}
@@ -1127,6 +1487,11 @@ export interface Ranges {
 ${rows.flatMap(rangesOf).join("\n")}
 }
 
+/** The constructors of the composed values a longhand takes, as the end of a sentence. */
+export interface Hints {
+${rows.flatMap(hintOf).join("\n")}
+}
+
 export const longhands: Readonly<Record<keyof Props, Spec>> = {
 ${rows.map(specOf).join("\n")}
 };
@@ -1135,6 +1500,25 @@ ${rows.map(specOf).join("\n")}
 export const renamed = {
 ${moved.join("\n")}
 } as const;
+
+/** The engines that were asked what they read: scripts/engines.json. */
+export const engines = ${quote(answers?.versions ?? "")};
+
+/** A prefixed name by the property's own. */
+export interface Twins {
+  readonly [property: string]: string;
+}
+
+/**
+ * The prefixed name an engine reads where it does not read the property's own. The stylesheet
+ * writes it before the property.
+ */
+export const twins: Twins = ${JSON.stringify(twins)};
+
+/** The longhands of the data no engine reads. A look refuses each by name. */
+export const unread = [
+${unread.map((name) => `  ${quote(name)},`).join("\n")}
+] as const;
 `;
 };
 

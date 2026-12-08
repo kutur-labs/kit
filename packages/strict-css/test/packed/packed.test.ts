@@ -274,7 +274,7 @@ describe("the packed package, installed outside the workspace", () => {
 
     expect(checked).toEqual({
       code: 0,
-      output: "strict-css: 8 style modules, nothing refused\n",
+      output: "strict-css: 9 style modules, nothing refused\n",
     });
   });
 });

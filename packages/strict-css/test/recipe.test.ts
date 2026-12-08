@@ -243,7 +243,7 @@ describe("Recipe.make refuses", () => {
     [
       "a look that sets what the part writes inline",
       { base: Look.make({ translate: "1px" }) },
-      "InvalidValue Recipe.make: base: a look that sets translate is not taken. effect/ui/kit writes these inline on this part, so no class can set them.",
+      "InvalidValue Recipe.make: base: a look that sets translate is not taken. The part writes these inline, so no class can set them.",
     ],
     [
       "a look that reads a state the part lacks",

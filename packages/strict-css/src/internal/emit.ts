@@ -15,13 +15,24 @@
 // order between atoms decides nothing. A caller's override is in a layer of its own, declared
 // after the first, so it replaces a key in every branch and no class is taken off an element.
 
-import type { Atom, Listed, Rule, Store } from "./registry.ts";
-import type { Tree } from "./value.ts";
+import type { RuleKind, Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue } from "./errors.ts";
-import { customName, dynamicName, framesName, markClass } from "./names.ts";
+import { customName, dynamicName, framesName, markClass, ruleName } from "./names.ts";
+import { twins } from "./properties.ts";
+import {
+  ruleKey,
+  treesOf,
+  type Atom,
+  type Block,
+  type Declaration,
+  type Listed,
+  type NamedRule,
+  type Rule,
+  type Store,
+} from "./registry.ts";
 import { pseudoLetter } from "./table.ts";
 import { Ref } from "./value.ts";
 
@@ -32,6 +43,7 @@ export interface Naming {
   readonly dynamic: (name: string) => string;
   readonly keyframes: (id: string) => string;
   readonly mark: (name: string) => string;
+  readonly rule: (kind: RuleKind, id: string) => string;
 }
 
 /** Names that are functions of content. */
@@ -41,6 +53,7 @@ export const hashed: Naming = {
   dynamic: dynamicName,
   keyframes: framesName,
   mark: markClass,
+  rule: ruleName,
 };
 
 // Whether a text is one value: nothing outside a string ends the declaration or the rule. A
@@ -76,6 +89,15 @@ const stopText = /^(?:from|to|(?:\d+\.?\d*|\.\d+)%)$/;
 
 const atText = /^@(?:media|supports|container|starting-style)(?![\w-])/;
 
+// A descriptor of a named rule, the prelude of one of its blocks and a rule inside one: a page's
+// `:first` and its margin boxes, the part of a view transition.
+const descriptorText = /^-?[a-z][\da-z-]*$/;
+
+const preludeText = /^(?::(?:first|left|right|blank))?$|^(?:group|image-pair|old|new)$/;
+
+const marginText =
+  /^@(?:top|bottom)-(?:left-corner|left|center|right|right-corner)$|^@(?:left|right)-(?:top|middle|bottom)$/;
+
 const syntaxText = /^[\w<>|+#* -]+$/;
 
 const held = (where: string, pattern: RegExp, text: string): string =>
@@ -106,52 +128,63 @@ const atRule = (text: string): string =>
     ? text
     : refuse("a condition", text, "It is no query of the page.");
 
-const webkitOnly = ["text-size-adjust", "box-decoration-break", "initial-letter"];
+const webkitOnly = ["box-decoration-break", "initial-letter"];
 
-const checked = (property: string, text: string): string => {
-  held("a property", propertyText, property);
+/**
+ * The declarations of one property and its value's text: the property's own, and a prefixed
+ * spelling before it where an engine reads that one alone.
+ */
+export const declaring =
+  (prefixed: Readonly<Record<string, string>>) =>
+  (property: string, text: string): string => {
+    held("a property", propertyText, property);
 
-  if (!isOneValue(text)) {
-    throw new InvalidValue({
-      where: property,
-      value: JSON.stringify(text),
-      takes: "A value is one CSS value: no second declaration, no rule and no comment.",
-    });
-  }
+    if (!isOneValue(text)) {
+      throw new InvalidValue({
+        where: property,
+        value: JSON.stringify(text),
+        takes: "A value is one CSS value: no second declaration, no rule and no comment.",
+      });
+    }
 
-  // Safari reads `user-select` by its prefixed name alone.
-  if (property === "user-select") return `-webkit-user-select:${text};user-select:${text}`;
+    // Safari reads `user-select` by its prefixed name alone.
+    if (property === "user-select") return `-webkit-user-select:${text};user-select:${text}`;
 
-  // No standard property smooths type: WebKit and Blink read one name, Firefox on macOS another.
-  if (property === "font-smoothing") {
-    // Firefox names the one smoothing `grayscale`; `auto` and a keyword of every property are
-    // the same text under both names.
-    return `-webkit-font-smoothing:${text};-moz-osx-font-smoothing:${text === "antialiased" ? "grayscale" : text}`;
-  }
+    // No standard property smooths type: WebKit and Blink read one name, Firefox on macOS another.
+    if (property === "font-smoothing") {
+      // Firefox names the one smoothing `grayscale`; `auto` and a keyword of every property are
+      // the same text under both names.
+      return `-webkit-font-smoothing:${text};-moz-osx-font-smoothing:${text === "antialiased" ? "grayscale" : text}`;
+    }
 
-  // Safari before 18 reads the prefixed name alone.
-  if (property === "backdrop-filter") {
-    return `-webkit-backdrop-filter:${text};backdrop-filter:${text}`;
-  }
+    // Safari before 18 reads the prefixed name alone.
+    if (property === "backdrop-filter") {
+      return `-webkit-backdrop-filter:${text};backdrop-filter:${text}`;
+    }
 
-  // Safari reads these three by their prefixed names alone.
-  if (webkitOnly.includes(property)) return `-webkit-${property}:${text};${property}:${text}`;
+    // Safari reads these two by their prefixed names alone; the data has neither prefixed name.
+    if (webkitOnly.includes(property)) return `-webkit-${property}:${text};${property}:${text}`;
 
-  // `text` is read under the prefixed name by every browser, and under the standard one by some.
-  if (property === "background-clip" && text === "text") {
-    return `-webkit-background-clip:${text};background-clip:${text}`;
-  }
+    // `text` is read under the prefixed name by every browser, and under the standard one by some.
+    if (property === "background-clip" && text === "text") {
+      return `-webkit-background-clip:${text};background-clip:${text}`;
+    }
 
-  // No browser clamps lines by the standard name alone. The prefixed one needs the box's
-  // direction, which no other key sets.
-  if (property === "line-clamp") {
-    return text === "none"
-      ? `-webkit-line-clamp:${text};line-clamp:${text}`
-      : `-webkit-box-orient:vertical;-webkit-line-clamp:${text};line-clamp:${text}`;
-  }
+    // No browser clamps lines by the standard name alone. The prefixed one needs the box's
+    // direction, which no other key sets.
+    if (property === "line-clamp") {
+      return text === "none"
+        ? `-webkit-line-clamp:${text};line-clamp:${text}`
+        : `-webkit-box-orient:vertical;-webkit-line-clamp:${text};line-clamp:${text}`;
+    }
 
-  return `${property}:${text}`;
-};
+    const twin = prefixed[property];
+
+    return twin === undefined ? `${property}:${text}` : `${twin}:${text};${property}:${text}`;
+  };
+
+/** `declaring` with the prefixed names the engines were found to read: scripts/engines.json. */
+export const declared = declaring(twins);
 
 const wrapped = (at: ReadonlyArray<string>, inner: string): string =>
   at.reduceRight((body, rule) => `${atRule(rule)}{${body}}`, inner);
@@ -164,6 +197,7 @@ export const render = (store: Store, naming: Naming = hashed): string => {
   const variables = new Set<string>();
   const dynamics = new Set<string>();
   const keyframes = new Set<string>();
+  const rules = new Set<string>();
 
   // What a value reads is in the stylesheet with it: a token's default, and what that reads.
   const noteAll = (tree: Tree): void => {
@@ -192,19 +226,30 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       }
     },
     Mark: () => undefined,
+    Rule: ({ kind, id }) => {
+      const key = ruleKey(kind, id);
+
+      if (rules.has(key)) return;
+
+      rules.add(key);
+
+      for (const tree of treesOf(store.rules.get(key))) noteAll(tree);
+    },
   });
 
   const text = (tree: Tree): string =>
     tree.map((piece) => (Predicate.isString(piece) ? piece : named(piece))).join("");
 
   const named: (ref: Ref) => string = Ref.$match({
-    Var: ({ id }) => {
+    Var: ({ id, bare }) => {
       const variable = store.variables.get(id);
 
       const fallback =
         variable === undefined || variable.rooted ? undefined : variable.steps[0]?.value;
 
       const custom = held("a token", customText, naming.variable(id));
+
+      if (bare === true) return custom;
 
       return fallback === undefined ? `var(${custom})` : `var(${custom},${text(fallback)})`;
     },
@@ -215,6 +260,12 @@ export const render = (store: Store, naming: Naming = hashed): string => {
     Dynamic: ({ name }) => `var(${held("a dynamic property", customText, naming.dynamic(name))})`,
     Frames: ({ id }) => held("keyframes", nameText, naming.keyframes(id)),
     Mark: ({ name }) => held("a mark", nameText, naming.mark(name)),
+    Rule: ({ kind, id }) =>
+      held(
+        `a ${kind} rule`,
+        kind === "position-try" ? customText : nameText,
+        naming.rule(kind, id),
+      ),
   });
 
   const atoms = [...store.atoms.values()].sort((a, b) =>
@@ -275,7 +326,7 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       let from = 0;
 
       for (const rule of atom.rules) {
-        const declaration = checked(propertyOf(atom), text(rule.value));
+        const declaration = declared(propertyOf(atom), text(rule.value));
         const selector = selectorOf(atom, rule);
 
         if (isRest(rule)) {
@@ -339,7 +390,7 @@ export const render = (store: Store, naming: Naming = hashed): string => {
 
     for (const variable of rooted) {
       variable.steps.forEach((step, index) => {
-        const declaration = checked(naming.variable(variable.id), text(step.value));
+        const declaration = declared(naming.variable(variable.id), text(step.value));
 
         if (index === 0) pieces.push(declaration);
         else inline.push(wrapped(step.at, declaration));
@@ -390,15 +441,91 @@ export const render = (store: Store, naming: Naming = hashed): string => {
         `@keyframes ${held("keyframes", nameText, naming.keyframes(frames.id))}{${frames.stops
           .map(
             (stop) =>
-              `${held("a stop", stopText, stop.stop)}{${stop.declarations.map((declaration) => checked(declaration.property, text(declaration.value))).join(";")}}`,
+              `${held("a stop", stopText, stop.stop)}{${stop.declarations.map((declaration) => declared(declaration.property, text(declaration.value))).join(";")}}`,
           )
           .join("")}}`,
     )
     .sort();
 
+  // A descriptor is no property of an element: it is written as it is, under no prefixed twin.
+  const described = (declarations: ReadonlyArray<Declaration>, properties: boolean): string =>
+    declarations
+      .map((declaration) => {
+        const value = text(declaration.value);
+
+        if (properties) return declared(declaration.property, value);
+
+        return `${held("a descriptor", descriptorText, declaration.property)}:${
+          isOneValue(value) ? value : refuse(declaration.property, value, "It is no one value.")
+        }`;
+      })
+      .join(";");
+
+  const inside = (block: Block, properties: boolean): string =>
+    [
+      described(block.declarations, properties),
+      ...block.nested.map(
+        (inner) =>
+          `${held("a margin box", marginText, inner.at)}{${described(inner.declarations, true)}}`,
+      ),
+    ]
+      .filter((part) => part !== "")
+      // A declaration ends at its semicolon: without one, a rule after it is read as its value.
+      .reduce((all, part) => (all === "" || all.endsWith("}") ? all + part : `${all};${part}`), "");
+
+  // The rules values name, each under the name its values read it by.
+  const ruled = (rule: NamedRule): ReadonlyArray<string> => {
+    const name = named(Ref.Rule({ kind: rule.kind, id: rule.id }));
+
+    const prelude = (block: Block): string => held("a rule", preludeText, block.prelude);
+
+    switch (rule.kind) {
+      case "font-face": {
+        return rule.blocks.map(
+          (block) => `@font-face{font-family:${name};${inside(block, false)}}`,
+        );
+      }
+
+      case "counter-style": {
+        return rule.blocks.map((block) => `@counter-style ${name}{${inside(block, false)}}`);
+      }
+
+      case "position-try": {
+        return rule.blocks.map((block) => `@position-try ${name}{${inside(block, true)}}`);
+      }
+
+      case "page": {
+        return rule.blocks.map((block) => `@page ${name}${prelude(block)}{${inside(block, true)}}`);
+      }
+
+      case "view-transition": {
+        return rule.blocks.map((block) =>
+          // A page takes part in a transition between two documents where its stylesheet says
+          // so: the block with no part is that, written once for the stylesheet.
+          block.prelude === ""
+            ? `@view-transition{${inside(block, false)}}`
+            : `::view-transition-${prelude(block)}(${name}){${inside(block, true)}}`,
+        );
+      }
+    }
+  };
+
+  // By name, and the blocks of one rule in the order it holds them: a page's own rule is
+  // before the one of its first page. A block two rules share is written once
+  // (`@view-transition`).
+  const namedRules = [
+    ...new Set(
+      [...rules]
+        .flatMap((key) => store.rules.get(key) ?? [])
+        .map((rule) => [naming.rule(rule.kind, rule.id), rule] as const)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .flatMap(([, rule]) => ruled(rule)),
+    ),
+  ];
+
   return `${over === "" ? "" : "@layer sc,so;"}${body === "" ? "" : `@layer sc{${body}}`}${
     over === "" ? "" : `@layer so{${over}}`
-  }${owned.join("")}${registered.join("")}${animated.join("")}`;
+  }${owned.join("")}${registered.join("")}${animated.join("")}${namedRules.join("")}`;
 };
 
 /**

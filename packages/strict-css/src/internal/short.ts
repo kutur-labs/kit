@@ -8,13 +8,13 @@
 // key.
 
 import type { Naming } from "./emit.ts";
-import type { Store } from "./registry.ts";
-import type { Tree } from "./value.ts";
+import type { RuleKind, Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import { NamesMissing } from "./errors.ts";
-import { markClass } from "./names.ts";
+import { markClass, ruleLead, ruleLetter } from "./names.ts";
+import { ruleKey, treesOf, type Store } from "./registry.ts";
 import { Ref } from "./value.ts";
 
 /** The names of one build, each from its hashed name. Plain data: it is the names file. */
@@ -28,6 +28,8 @@ export interface Names {
   /** A dynamic property's custom property, by the property's name. */
   readonly dynamics: Readonly<Record<string, string>>;
   readonly keyframes: Readonly<Record<string, string>>;
+  /** A rule a value names, by its kind and its content's id: `font-face:1x2y3z`. */
+  readonly rules: Readonly<Record<string, string>>;
 }
 
 export interface Options {
@@ -36,6 +38,14 @@ export interface Options {
   /** Classes the build may not use: those of another stylesheet on the page. */
   readonly avoid: ReadonlyArray<string>;
 }
+
+const ruleKinds: ReadonlyArray<RuleKind> = [
+  "font-face",
+  "counter-style",
+  "position-try",
+  "page",
+  "view-transition",
+];
 
 const lower = "abcdefghijklmnopqrstuvwxyz";
 
@@ -96,6 +106,7 @@ interface Uses {
   readonly variables: Map<string, number>;
   readonly dynamics: Map<string, number>;
   readonly frames: Map<string, number>;
+  readonly rules: Map<string, number>;
   /** The variables effect/ui/kit writes: names no token may take. */
   readonly kept: Set<string>;
 }
@@ -141,6 +152,11 @@ const read = (store: Store, uses: Uses): void => {
     },
     Mark: ({ name }) => {
       marks.add(name);
+    },
+    Rule: ({ kind, id }) => {
+      const key = ruleKey(kind, id);
+
+      once(uses.rules, key, treesOf(store.rules.get(key)));
     },
   });
 
@@ -195,6 +211,7 @@ export const assign = (store: Store, held: ReadonlyArray<string>, options: Optio
     variables: new Map(),
     dynamics: new Map(),
     frames: new Map(),
+    rules: new Map(),
     kept: new Set(),
   };
 
@@ -261,6 +278,19 @@ export const assign = (store: Store, held: ReadonlyArray<string>, options: Optio
         (index) => `${options.prefix}k${nth(index, digits + lower, digits + lower)}`,
       ),
     ),
+    // Each kind has a sequence of its own, under its letter: a family, a counter style and a
+    // page are names of different things, and a fallback of a position is a dashed name.
+    rules: Object.fromEntries(
+      ruleKinds.flatMap((kind) =>
+        named(
+          new Map([...uses.rules].filter(([key]) => key.startsWith(`${kind}:`))),
+          (index) =>
+            `${ruleLead(kind)}${options.prefix}${ruleLetter(kind)}${nth(index, digits + lower, digits + lower)}`,
+          // A custom property of the build and a dashed name of it are one kind of name.
+          (short) => customs.some(([, taken]) => taken === short),
+        ),
+      ),
+    ),
   };
 };
 
@@ -279,6 +309,7 @@ export const naming = (names: Names, hashed: Naming): Naming => ({
   dynamic: (name) => lookup(names.dynamics, name, "The dynamic property"),
   keyframes: (id) => lookup(names.keyframes, id, "The keyframes"),
   mark: (name) => lookup(names.classes, hashed.mark(name), "The mark"),
+  rule: (kind, id) => lookup(names.rules, ruleKey(kind, id), `The ${kind} rule`),
 });
 
 /** Classes under short names: a look's, an override's, or a recipe's row with its space. */
