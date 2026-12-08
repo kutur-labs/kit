@@ -11,7 +11,7 @@ import {
   DatePickerTrigger,
 } from "@kutur-kit/effect-ui/date-picker";
 import { field } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 export const Due = <Msg>(
   h: Html.H<Msg>,

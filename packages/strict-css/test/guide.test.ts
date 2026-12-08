@@ -4,10 +4,10 @@ import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
+import * as Style from "../src/effect-ui/Style.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Sheet from "../src/Sheet.ts";
-import * as Style from "../src/Style.ts";
 import { dangerRoot, red } from "./guide/danger.css.ts";
 import { DangerButton } from "./guide/danger.ts";
 import { caption, dialog, gallery, raised, tile } from "./guide/gallery.css.ts";

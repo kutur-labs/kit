@@ -3,7 +3,7 @@
 // the line of the text beside it. One module, so they share a box and a stroke.
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { icon } from "./icons.css.ts";
 

@@ -9,7 +9,7 @@ import {
   NavigationMenuList,
   NavigationMenuRoot,
 } from "@kutur-kit/effect-ui/navigation-menu";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 

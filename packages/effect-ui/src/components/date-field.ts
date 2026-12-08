@@ -6,7 +6,8 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiDateField from "effect/ui/kit/DateField";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 
 import { type dateInput, digits } from "./date-field.css.ts";
 import { input } from "./input.css.ts";
@@ -52,7 +53,7 @@ export const PatternInput = <Msg, R = never>(
       invalid,
       disabled,
     },
-    override: Style.compose(digits, inputStyle),
+    override: Override.compose(digits, inputStyle),
     part: (element) =>
       typed.input(
         (part === undefined ? element : part(element)).attr("placeholder", typed.pattern),

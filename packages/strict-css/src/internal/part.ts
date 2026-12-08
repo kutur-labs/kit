@@ -10,7 +10,16 @@ import * as Predicate from "effect/Predicate";
 import { InvalidValue, shown } from "./errors.ts";
 import { groupKey } from "./names.ts";
 import { shared } from "./realm.ts";
-import { group, groupOf, groups, kebab, longhand, longhands, pseudoLetter } from "./table.ts";
+import {
+  group,
+  groupOf,
+  groups,
+  kebab,
+  longhand,
+  longhands,
+  pseudoLetter,
+  pseudoList,
+} from "./table.ts";
 
 /** The key facts hold their data under. */
 export const FactsTypeId = "~strict-css/Part/Facts";
@@ -142,7 +151,7 @@ export const contractFrom = (
         throw new InvalidValue({
           where,
           value: shown(name),
-          takes: "It takes ::before, ::after, ::placeholder or ::backdrop.",
+          takes: `It takes one of ${pseudoList}.`,
         });
       })(),
   );

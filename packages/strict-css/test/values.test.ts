@@ -1,0 +1,176 @@
+// The declarations a look writes for properties with grammars of several values, and what the
+// constructors that write them refuse.
+import { describe, expect, it } from "vitest";
+
+import * as Cond from "../src/Cond.ts";
+import * as Css from "../src/Css.ts";
+import * as Look from "../src/Look.ts";
+import * as Sheet from "../src/Sheet.ts";
+import { thrown } from "./thrown.ts";
+import { untyped } from "./untyped.ts";
+import { cases } from "./values.ts";
+
+// The declarations of a look, by property.
+const declarations = (look: Look.Any): ReadonlyMap<string, string> =>
+  new Map(
+    [...Sheet.css(look).matchAll(/\{([^{}]*)\}/g)].flatMap(([, body = ""]) =>
+      body.split(";").map((declaration): [string, string] => {
+        const colon = declaration.indexOf(":");
+
+        return [declaration.slice(0, colon), declaration.slice(colon + 1)];
+      }),
+    ),
+  );
+
+// The rules of a look, less each class's hashed name and the layer every rule is in: a query,
+// a selector and the declarations.
+const rules = (look: Look.Any): ReadonlyArray<string> =>
+  [
+    ...Sheet.css(look)
+      .replaceAll(/\.[a-zA-Z]+\d\w{5}/g, "")
+      .replace(/^@layer sc\{/, "")
+      .matchAll(/(?:(@media [^{]+)\{)?([^{}@]*)\{([^{}]+)\}/g),
+  ]
+    .map(([, at = "", selector = "", body = ""]) => `${at}|${selector}|${body}`)
+    .sort();
+
+describe("a property with a grammar of several values", () => {
+  it.each(cases.map((one) => [one.property, one] as const))(
+    "%s is written as its constructors say",
+    (property, { look, declared }) => {
+      expect(declarations(look).get(property)).toBe(declared);
+    },
+  );
+
+  it("has twenty properties or more, each once", () => {
+    const properties = cases.map((one) => one.property);
+
+    expect(properties.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(properties).size).toBe(properties.length);
+  });
+});
+
+describe("a counter that counts down", () => {
+  // Chromium and WebKit do not read `reversed()` yet, so no browser test holds it.
+  it("is written as reversed(name), alone and beside its start", () => {
+    const down = Css.reversed(Css.ident("down"));
+
+    expect(declarations(Look.make({ counterReset: down })).get("counter-reset")).toBe(
+      "reversed(down)",
+    );
+    expect(
+      declarations(Look.make({ counterReset: Css.list(Css.seq(down, 10)) })).get("counter-reset"),
+    ).toBe("reversed(down) 10");
+  });
+});
+
+describe("Css.list and Css.seq refuse", () => {
+  const make = untyped(Look.make);
+
+  it("a list where the key takes one value", () => {
+    expect(thrown(() => make({ columnCount: Css.list(2, 3) }))).toBe(
+      'InvalidValue columnCount: a list is not taken. It takes a number, "auto".',
+    );
+  });
+
+  it("a list with a value the key does not take", () => {
+    expect(thrown(() => make({ animationDirection: Css.list("normal", "sideways") }))).toBe(
+      'InvalidValue animationDirection: "sideways" is not taken. It takes "normal", "reverse", "alternate", "alternate-reverse".',
+    );
+  });
+
+  it("a sequence the key does not have", () => {
+    expect(thrown(() => make({ containIntrinsicBlockSize: Css.seq("300px", "auto") }))).toBe(
+      'InvalidValue containIntrinsicBlockSize: a sequence of "300px", "auto" is not taken. It takes one of these sequences: [auto] [<length> | none].',
+    );
+  });
+
+  it("a list of more values than the key takes", () => {
+    expect(thrown(() => make({ scale: Css.seq(1, 2, 3, 4) }))).toBe(
+      'InvalidValue scale: a seq is not taken. It takes a number, a factors, "none".',
+    );
+  });
+
+  it("no value, and what is no value", () => {
+    expect(thrown(() => untyped(Css.list)())).toBe(
+      "InvalidValue Css.list: no value is not taken. It takes one value or more.",
+    );
+    expect(thrown(() => untyped(Css.seq)("auto", { length: 1 }))).toBe(
+      "InvalidValue Css.seq: an object with the keys length is not taken. It takes values: text, numbers and what the constructors of Css make.",
+    );
+  });
+});
+
+describe("the constructors of composed values refuse", () => {
+  it.each([
+    ["a name that is a keyword", () => Css.ident("inherit")],
+    ["a name with a space", () => Css.dashed("my tip")],
+    ["an address that is empty", () => Css.url("")],
+    ["a ratio below 0", () => Css.ratio(-16, 9)],
+    ["a saturation above 100", () => Css.hsl(210, 180, 50)],
+    ["a color space that is none", () => untyped(Css.inSpace)("cmyk", [0, 0, 0])],
+    ["a channel the space lacks", () => untyped(Css.from)("#000000", "oklch", { r: () => 1 })],
+    ["a clamp of two kinds", () => untyped(Css.clamp)("1rem", "1s", "3rem")],
+    ["a side of an anchor that is none", () => untyped(Css.anchor)("middle")],
+    ["a side with its offset beside a length", () => Css.position(["right", "8px"], "4px")],
+    ["an easing of one point", () => untyped(Css.linear)(0)],
+    ["no step", () => Css.steps(0)],
+    ["one step with jump-none", () => Css.steps(1, "jump-none")],
+    [
+      "a transform of two functions in one step",
+      () => untyped(Css.transform)({ scale: 1, rotate: "1deg" }),
+    ],
+    ["a matrix of four numbers", () => untyped(Css.transform)({ matrix: [1, 0, 0, 1] })],
+    ["an axis that is none", () => untyped(Css.turned)("w", "45deg")],
+    ["a track where a line's names go", () => Css.subgrid(Css.tracks(["1fr"]))],
+    ["areas of rows of two lengths", () => Css.areas(["a", "b"], ["c"])],
+    ["a polygon of two corners", () => untyped(Css.polygon)(["0px", "0px"], ["1px", "1px"])],
+    ["a path that starts with no move", () => Css.path("L10 10")],
+    ["a tag of three letters", () => Css.feature("lig", 1)],
+    ["a slant past a right angle", () => Css.oblique("120deg")],
+    ["a pair of quotes of one mark", () => untyped(Css.quotes)(["«"])],
+    [
+      "a cursor with no keyword to fall back on",
+      () => untyped(Css.cursor)(Css.url("/a.png"), "hand"),
+    ],
+    ["an attribute's name in capitals", () => Css.attr("dataLabel")],
+    ["a range that is none", () => untyped(Css.range)("middle")],
+  ] as const)("%s", (_, make) => {
+    expect(thrown(make)).toMatch(/^InvalidValue Css\.\w+: .+ is not taken\. /);
+  });
+});
+
+describe("the conditions of an element and of the page", () => {
+  it("are the selectors and the queries CSS has for them", () => {
+    const look = Look.make({
+      color: {
+        rest: "#000000",
+        [Cond.nth(2, 1)]: "#111111",
+        [Cond.and(Cond.userInvalid, Cond.not(Cond.nth(2, 1)))]: "#222222",
+      },
+      opacity: { rest: 1, [Cond.portrait]: 0.5, [Cond.not(Cond.portrait)]: 0.75 },
+      rowGap: { rest: "1px", [Cond.minHeight("40rem")]: "2px" },
+      "::first-letter": { color: "#333333" },
+      "::file-selector-button": { color: "#444444" },
+    });
+
+    expect(rules(look)).toEqual([
+      "@media (min-height:40rem)||row-gap:2px",
+      "@media (orientation:portrait)||opacity:.5",
+      "@media not (orientation:portrait)||opacity:.75",
+      "|::file-selector-button|color:#444",
+      "|::first-letter|color:#333",
+      "|:where(:not(:nth-child(2n+1)):user-invalid)|color:#222",
+      "|:where(:nth-child(2n+1))|color:#111",
+      "||color:#000",
+      "||opacity:1",
+      "||row-gap:1px",
+    ]);
+  });
+
+  it("refuse a step that is no whole number", () => {
+    expect(thrown(() => untyped(Cond.nth)(1.5, 0))).toBe(
+      "InvalidValue Cond.nth-child: 1.5 is not taken. A step and an offset are whole numbers.",
+    );
+  });
+});

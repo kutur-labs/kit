@@ -2,13 +2,15 @@
 
 Typed styles for [effect/ui](https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui). A look is a record of CSS properties whose type is its fields. A value by condition is written in the property, keyed by condition values. One element is drawn by one recipe: `Style.on(h, "button", recipe, options)` makes the element, and the element it draws takes no other class or inline style.
 
+The package is a core and a binding. The core makes styles, compiles them and says what a recipe draws for some props, and imports nothing of effect/ui. The binding, under `@kutur-kit/strict-css/effect-ui`, puts that on an effect/ui element and seals it.
+
 Nothing is decided by position. Of two branches of a property the one that says more is drawn, and of two rules of a recipe the one that names more variants. A pair where neither does is a type error.
 
 A style module, a file named `*.css.ts`, makes looks and recipes. What it exports is what a view's bundle holds: a look is its classes, and a recipe is tables of classes that the runtime reads with one property read a variant. The Vite plugin runs style modules at build time, puts those values in the bundle as literals and writes the stylesheet as a file. Without the plugin the same modules run where they are imported and draw the same.
 
 ## Requirements
 
-- Effect 4.2.0 or a later 4.x release: Effect UI ships in it as `effect/ui`. This release is tested with effect 4.2.0. Every export of `effect/ui` is marked unstable. The runtime reads four fields of its element builder, typed by effect, so a release that renames one fails this package's typecheck. It also relies on effect/ui keeping the `forward` hooks a builder holds first, in the order they were set: this package's tests fail if a release changes that.
+- Effect 4.2.0 or a later 4.x release: Effect UI ships in it as `effect/ui`. This release is tested with effect 4.2.0. Every export of `effect/ui` is marked unstable. The binding reads four fields of its element builder, typed by effect, so a release that renames one fails this package's typecheck. It also relies on effect/ui keeping the `forward` hooks a builder holds first, in the order they were set: this package's tests fail if a release changes that.
 - A browser with cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`, which browsers released since mid-2024 have. `Cond.minInlineSize` needs container queries and `Cond.starting` needs `@starting-style`.
 - TypeScript 5.4 or later, with `strict`: the types use `const` type parameters and `NoInfer`. This release is checked with tsrs 0.25.0 (TypeScript 7.1 beta) and with TypeScript 5.9.3, which refuse the same statements on the same lines. The examples import their own files with the `.ts` extension, which TypeScript takes under `allowImportingTsExtensions`.
 - For the plugin, Vite 8.3.6 or a later 8.x release. For the `strict-css` command, `@effect/platform-node` and Node 22.15 or later. Both are optional peers: the other modules need neither.
@@ -21,22 +23,25 @@ pnpm add @kutur-kit/strict-css@alpha 'effect@^4.2.0'
 
 Import each module as a namespace from its own path. There is no root export.
 
-| Module                          | Imported by             | Holds                                                                             |
-| ------------------------------- | ----------------------- | --------------------------------------------------------------------------------- |
-| `@kutur-kit/strict-css/Look`    | style modules           | `make`, `empty`, `merge`, `replace`, `keyframes`, `isLook`                        |
-| `@kutur-kit/strict-css/Cond`    | style modules           | the conditions, `and`, `not`, and marks                                           |
-| `@kutur-kit/strict-css/Css`     | style modules           | composed values: `mix`, `lightDark`, `times`, `shadow`, `filter` and others       |
-| `@kutur-kit/strict-css/Token`   | style modules           | `vars`, `local`, `consts`, `theme`, `dynamic`                                     |
-| `@kutur-kit/strict-css/Part`    | style modules           | `facts`, `noFacts`, `make`, `override`, `narrow`, `isPart`                        |
-| `@kutur-kit/strict-css/Recipe`  | style modules           | `make`, `flag`, `optional`, `withDefault`, `literals`, `like`, `part`, `isRecipe` |
-| `@kutur-kit/strict-css/Style`   | views                   | `on`, `compose`, `htmlClass`, `bodyClass`, `StyleError`, `isStyleError`           |
-| `@kutur-kit/strict-css/Render`  | servers, an app's entry | `strict`, `styleErrors`, `log`, `layer`                                           |
-| `@kutur-kit/strict-css/Sheet`   | servers, scripts, tests | `css`, `classes`                                                                  |
-| `@kutur-kit/strict-css/Refusal` | code that catches one   | the errors a style module throws and a build refuses with                         |
-| `@kutur-kit/strict-css/vite`    | the Vite config         | `strictCss`, `refusalOf`                                                          |
-| `@kutur-kit/strict-css/client`  | an app's type roots     | the types of `virtual:strict-css`                                                 |
+| Module                                   | Imported by              | Holds                                                                             |
+| ---------------------------------------- | ------------------------ | --------------------------------------------------------------------------------- |
+| `@kutur-kit/strict-css/Look`             | style modules            | `make`, `empty`, `merge`, `replace`, `omit`, `keyframes`, `isLook`                |
+| `@kutur-kit/strict-css/Cond`             | style modules            | the conditions, `and`, `not`, and marks                                           |
+| `@kutur-kit/strict-css/Css`              | style modules            | composed values: `mix`, `lightDark`, `times`, `shadow`, `filter` and others       |
+| `@kutur-kit/strict-css/Token`            | style modules            | `vars`, `local`, `consts`, `theme`, `dynamic`                                     |
+| `@kutur-kit/strict-css/Part`             | style modules            | `facts`, `noFacts`, `make`, `override`, `narrow`, `isPart`                        |
+| `@kutur-kit/strict-css/Recipe`           | style modules            | `make`, `flag`, `optional`, `withDefault`, `literals`, `like`, `part`, `isRecipe` |
+| `@kutur-kit/strict-css/effect-ui/Style`  | effect/ui views          | `on`, `htmlClass`, `bodyClass`                                                    |
+| `@kutur-kit/strict-css/effect-ui/Render` | servers, an app's entry  | `strict`, `styleErrors`, `log`, `layer`                                           |
+| `@kutur-kit/strict-css/Override`         | views                    | `compose`                                                                         |
+| `@kutur-kit/strict-css/StyleError`       | code that catches one    | `StyleError`, `isStyleError`, `fail`                                              |
+| `@kutur-kit/strict-css/Drawing`          | a binding for a renderer | `make`, `matches`, and the types a binding's signature is made of                 |
+| `@kutur-kit/strict-css/Sheet`            | servers, scripts, tests  | `css`, `classes`                                                                  |
+| `@kutur-kit/strict-css/Refusal`          | code that catches one    | the errors a style module throws and a build refuses with                         |
+| `@kutur-kit/strict-css/vite`             | the Vite config          | `strictCss`, `refusalOf`                                                          |
+| `@kutur-kit/strict-css/client`           | an app's type roots      | the types of `virtual:strict-css`                                                 |
 
-A view imports the recipes and looks a style module exports, and `Style`. `Recipe` also has the types a view reads: `Recipe.Props`, `Recipe.Options`, `Recipe.Override` and `Recipe.Drawn`.
+A view imports the recipes and looks a style module exports, and `Style`. The two modules under `effect-ui` are the only ones that import effect/ui: every other module is the core, and a test of this package reads the import graph to hold that. `Recipe` also has the types a view reads: `Recipe.Props`, `Recipe.Options`, `Recipe.Override` and `Recipe.Drawn`.
 
 ## Usage
 
@@ -105,25 +110,32 @@ A field of a look is a value, or `{ rest, [condition]: value }`. A branch nested
 
 Two branches that can both hold must say which is drawn: one is nested in the other, one excludes the other with `Cond.not`, or a third branch is exactly both. One condition is written once: `[Cond.and(a, b)]` beside `[a]: { [b]: … }` is a type error. So is a branch that is empty, and a nested branch that holds `rest` alone. Widths made by `Cond.minWidth` are ordered, so breakpoints are written flat in any key order and the widest that holds is drawn. `focusVisible` says more than `focus`, and `focus` more than `focusWithin`: the three are branches of one property with no nesting, and the one that says most is drawn. `focusVisibleWithin` is `:has(:focus-visible)`, an element inside with the keyboard's focus ring: it says more than `focusWithin` too, and no mark is read by it, since a browser reads no `:has()` inside another. `odd` and `even` never hold together. No other two states are ordered: `hover` beside `active`, or beside `disabled`, is a pair the property must decide.
 
+The conditions of an element are the pseudo-classes CSS has for one: beside the ones above, `Cond.target`, `Cond.valid`, `Cond.userInvalid`, `Cond.userValid`, `Cond.required`, `Cond.readOnly`, `Cond.enabled`, `Cond.indeterminate`, `Cond.defaultOption`, `Cond.inRange`, `Cond.outOfRange`, `Cond.link`, `Cond.popoverOpen`, `Cond.open`, `Cond.modal`, `Cond.fullscreen`, `Cond.autofill`, `Cond.onlyChild`, `Cond.firstOfType`, `Cond.lastOfType`, `Cond.onlyOfType`, `Cond.defined` and `Cond.playing`. `Cond.nth(3, 1)` is `:nth-child(3n+1)`, a step and an offset that are whole numbers in the types too, and `Cond.nthLast`, `Cond.nthOfType` and `Cond.nthLastOfType` count from the end and by tag. The conditions of the page are media features: `Cond.portrait`, `Cond.fine`, `Cond.anyCoarse`, `Cond.anyHoverable`, `Cond.moreContrast`, `Cond.lessContrast`, `Cond.reducedTransparency`, `Cond.reducedData`, `Cond.invertedColors`, `Cond.standalone`, `Cond.wideGamut`, `Cond.highDynamicRange`, `Cond.scripted`, `Cond.screen` and `Cond.minHeight("40rem")`. The other value of a feature is `Cond.not`: landscape is `Cond.not(Cond.portrait)`.
+
+A table's even rows are `backgroundColor: { rest: "#ffffff", [Cond.nth(2, 0)]: "#f4f4f5" }`, and a field its user left with a wrong value is `outlineStyle: { rest: "none", [Cond.userInvalid]: "solid" }`.
+
 `visited` is a branch of `color`, `backgroundColor`, `borderColor` and its longhands, `outlineColor`, `caretColor`, `textDecorationColor`, `fill` and `stroke`, and of no other key. A browser draws those on a visited link and hides every other property of the rule, so that no page learns where its reader has been. `Cond.not(Cond.visited)` is every other element and takes any key.
 
-A pseudo-element is a key of the look with fields of its own: `"::before"`, `"::after"`, `"::placeholder"`, `"::backdrop"`, `"::selection"` and `"::marker"`. `Look.keyframes` makes a value of `animationName`: a stop is `from`, `to` or a percentage from 0% to 100%, each written once, and a frame holds values and no branches. `Look.empty` is the look that sets nothing. The meter's style module below has a pseudo-element and an animation.
+A pseudo-element is a key of the look with fields of its own: `"::before"`, `"::after"`, `"::placeholder"`, `"::backdrop"`, `"::selection"`, `"::marker"`, `"::first-line"`, `"::first-letter"`, `"::file-selector-button"`, `"::details-content"`, `"::target-text"`, `"::spelling-error"`, `"::grammar-error"`, `"::cue"`, `"::checkmark"` and `"::picker-icon"`. `Look.keyframes` makes a value of `animationName`: a stop is `from`, `to` or a percentage from 0% to 100%, each written once, and a frame holds values and no branches. `Look.empty` is the look that sets nothing. The meter's style module below has a pseudo-element and an animation.
 
 `Part.facts` says what a headless part does to its element: the states it marks with `data-*` attributes, the longhands it writes inline and the custom properties it sets. `Part.make` makes a contract of it: what is set from outside the recipe. `deny` or `allow` name the keys a caller's override sets, and `tokens` the groups a theme reaches the element with, by an override or from an element around it. `Part.make(Part.noFacts, {})` is the contract of an element no part owns, whose caller sets any key. No contract leaves a caller `animationName`: an animation is drawn over every declaration, so it is always the recipe's.
 
 A key the contract refuses a caller is drawn the same whatever is around the element. So a recipe that draws such a key with a token of a `Token.vars` group its contract does not list is a type error on the look that reads it, with the groups. A value's type holds the groups it reads: a token of `Token.vars` reads its own group and what its default reads, a token of `Token.local` or `Token.consts` what its default reads, and a value `Css` composes what its parts read. The style module refuses the same when it runs (`SC007 Exposed`), with the key, the token, the tokens read on the way to it, and every other such group the recipe reads. It reads two things a type does not hold: the declarations of keyframes, and what the recipe's own `Token.theme` sets a token to. List the group, make it with `Token.local`, or make it with `Token.consts` where no theme sets it.
 
-A key is a longhand in camelCase, the logical one where CSS has two: `inlineSize`, `paddingInlineStart`, `insetBlockEnd`. `paddingInline`, `paddingBlock`, `marginInline`, `marginBlock`, `insetInline`, `insetBlock`, `gap`, `overflow`, `overscrollBehavior`, `placeItems`, `borderRadius`, `cornerShape` and `borderColor`, `borderStyle` and `borderWidth` set their longhands to one value. A shorthand of several properties (`padding`, `margin`, `border`, `outline`, `transition`, `transform`, `listStyle`) is no key, and its error names the keys to write.
+A key is a longhand of CSS in camelCase: `inlineSize`, `columnCount`, `writingMode`, `scrollSnapType`. A look has every standard longhand, 521 of them, in one spelling each: the flow-relative one where CSS has a physical one beside it (`paddingInlineStart`, `insetBlockEnd`, `borderStartStartRadius`), and for `overflow` and `overscrollBehavior` the axis (`overflowX`). The other spelling is refused, and its error names the key to write, as does a shorthand of several properties (`padding`, `border`, `transition`, `font`, `grid`) and a legacy name (`wordWrap`). Two spellings would be two keys for one property, and which one a browser draws is their order in the stylesheet.
 
-A look sets the keys of one table, and no other. The longhands:
+The table of the longhands is generated: [`src/internal/properties.ts`](src/internal/properties.ts) has each key with the keywords and the kinds of value it takes, written by `scripts/properties.ts` from the W3C's data of CSS ([`@webref/css`](https://github.com/w3c/webref)). What the data does not say is in [`scripts/by-hand.ts`](scripts/by-hand.ts): the 29 longhands no look sets with the reason for each (obsolete, a placeholder, or set by another key), the parts of a grammar a constructor of `Css` writes, and the parts no look can write yet. `node scripts/properties.ts --report` prints all three.
 
-`color`, `backgroundColor`, `outlineColor`, `accentColor`, `caretColor`, `fill`, `stroke`, `strokeWidth`, `borderBlockStartColor`, `borderBlockEndColor`, `borderInlineStartColor`, `borderInlineEndColor`, `borderBlockStartWidth`, `borderBlockEndWidth`, `borderInlineStartWidth`, `borderInlineEndWidth`, `borderBlockStartStyle`, `borderBlockEndStyle`, `borderInlineStartStyle`, `borderInlineEndStyle`, `borderStartStartRadius`, `borderStartEndRadius`, `borderEndStartRadius`, `borderEndEndRadius`, `cornerStartStartShape`, `cornerStartEndShape`, `cornerEndStartShape`, `cornerEndEndShape`, `outlineWidth`, `outlineStyle`, `outlineOffset`, `boxShadow`, `paddingBlockStart`, `paddingBlockEnd`, `paddingInlineStart`, `paddingInlineEnd`, `marginBlockStart`, `marginBlockEnd`, `marginInlineStart`, `marginInlineEnd`, `insetBlockStart`, `insetBlockEnd`, `insetInlineStart`, `insetInlineEnd`, `inlineSize`, `blockSize`, `minInlineSize`, `minBlockSize`, `maxInlineSize`, `maxBlockSize`, `aspectRatio`, `rowGap`, `columnGap`, `boxSizing`, `position`, `display`, `visibility`, `isolation`, `flexDirection`, `flexWrap`, `flexGrow`, `flexShrink`, `flexBasis`, `order`, `alignItems`, `alignSelf`, `alignContent`, `justifyContent`, `justifyItems`, `justifySelf`, `gridTemplateColumns`, `gridTemplateRows`, `gridAutoFlow`, `gridColumnStart`, `gridColumnEnd`, `gridRowStart`, `gridRowEnd`, `overflowX`, `overflowY`, `overscrollBehaviorX`, `overscrollBehaviorY`, `scrollbarWidth`, `zIndex`, `opacity`, `scale`, `rotate`, `transformOrigin`, `translate`, `clipPath`, `maskImage`, `backgroundImage`, `maskClip`, `maskPosition`, `maskRepeat`, `maskSize`, `objectFit`, `appearance`, `cursor`, `pointerEvents`, `userSelect`, `touchAction`, `resize`, `fontFamily`, `fontSize`, `fontWeight`, `fontStyle`, `fontSmoothing`, `lineHeight`, `letterSpacing`, `fontVariantNumeric`, `textAlign`, `textTransform`, `textDecorationLine`, `textOverflow`, `textWrapMode`, `textWrapStyle`, `overflowWrap`, `wordBreak`, `listStyleType`, `content`, `forcedColorAdjust`, `colorScheme`, `transitionProperty`, `transitionDuration`, `transitionDelay`, `transitionTimingFunction`, `transitionBehavior`, `animationName`, `animationDuration`, `animationDelay`, `animationTimeline`, `animationTimingFunction`, `animationIterationCount`, `animationDirection`, `animationFillMode`, `containerType`, `verticalAlign`, `filter`, `backdropFilter`, `textShadow`, `backgroundSize`, `backgroundPosition`, `backgroundRepeat`, `backgroundClip`, `objectPosition`, `gridAutoRows`, `gridAutoColumns`, `borderCollapse`, `borderSpacing`, `tableLayout`, `captionSide`, `scrollbarGutter`, `lineClamp`, `textUnderlineOffset`, `textDecorationColor`, `overflowClipMargin`.
+The groups set their longhands to one value: `paddingBlock`, `paddingInline`, `marginBlock`, `marginInline`, `insetBlock`, `insetInline`, `gap`, `borderRadius`, `cornerShape`, `borderColor`, `borderWidth`, `borderStyle`, `overflow`, `overscrollBehavior`, `placeItems`.
 
-And the groups: `paddingBlock`, `paddingInline`, `marginBlock`, `marginInline`, `insetBlock`, `insetInline`, `gap`, `borderRadius`, `cornerShape`, `borderColor`, `borderWidth`, `borderStyle`, `overflow`, `overscrollBehavior`, `placeItems`.
+Every key takes `inherit`, `initial`, `unset`, `revert` and `revert-layer`. Two keys have no property of their name: `fontSmoothing` is the two prefixed properties a browser on macOS reads, and `lineClamp` cuts a text after some lines, written as `-webkit-line-clamp` with the direction of the box beside it, on an element with `display: "-webkit-box"` and a hidden overflow. Some keys are written under a prefixed name too, which Safari reads: `backdropFilter`, `backgroundClip: "text"`, `userSelect`, `textSizeAdjust`, `boxDecorationBreak` and `initialLetter`.
 
-A property that is not among them, such as `columnCount`, `writingMode` and `willChange`, is no key yet: no look sets it. Three keys write more than their own name. `backdropFilter` and `backgroundClip: "text"` are written under the prefixed name too, which Safari reads. `lineClamp` cuts a text after some lines: it is written as `-webkit-line-clamp` with the direction of the box beside it, on an element with `display: "-webkit-box"` and a hidden overflow, the one layout every browser clamps lines in.
+A value is a keyword of the key, a number or a length written as text (`"0.5rem"`, `0`), a token, or a value `Css` makes. CSS written as a stylesheet has it is refused with the constructor to reach for: `"calc(…)"` is `Css.plus`, `Css.minus`, `Css.times` and `Css.over`, and a color is hex or made by a constructor: `"red"` and `"rgb(0 0 0 / 50%)"` are not taken. A length that is no percentage where CSS takes none (`borderWidth`, `outlineOffset`) is held to that. Where CSS takes several values, the key takes them by composition:
 
-A value is a keyword of the key, a number or a length written as text (`"0.5rem"`, `0`), a token, or a value `Css` makes. It is one value: where CSS takes several (`"0.5rem 0.5rem 0 0"`), the key's longhands are written. CSS written as a stylesheet has it is refused with the constructor to reach for: `"calc(…)"` is `Css.plus`, `Css.minus`, `Css.times` and `Css.over`, `"clamp(…)"` is `Css.min` and `Css.max`, and a color is hex or made by `Css.rgb`, `Css.oklch`, `Css.mix` and `Css.lightDark`: `"red"` and `"rgb(0 0 0 / 50%)"` are not taken. Where a key takes a value with no text form, `Css` has its constructor:
+- `Css.list(a, b)` is several values of one key, joined as the key joins them: `animationDirection: Css.list("normal", "reverse")`, `willChange`, `counterIncrement`.
+- `Css.seq(a, b)` is values one after another: `containIntrinsicBlockSize: Css.seq("auto", "300px")`, `counterReset: Css.seq(Css.ident("step"), 3)`.
+
+Both are typed by the key: a list of values the key does not take, and a sequence it does not have, are type errors, and are refused when the style module runs. Where a key takes a value with no text form, `Css` has its constructor:
 
 | Key                                                         | Written with                                                                                                                                                                       |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -146,6 +158,25 @@ A value is a keyword of the key, a number or a length written as text (`"0.5rem"
 | `gridColumnEnd`, `gridRowEnd` and their starts              | a line's number, or `Css.span(2)` for a number of tracks                                                                                                                           |
 | `scale`                                                     | a number, or `Css.factors(-1, 1)` for one across and one down                                                                                                                      |
 | `animationName`                                             | `Look.keyframes`                                                                                                                                                                   |
+| a color by its channels                                     | `Css.hsl(210, 80, 50)`, `Css.hwb`, `Css.lab`, `Css.lch`, `Css.oklab`, `Css.inSpace("display-p3", [1, 0.5, 0])`                                                                     |
+| a color made from another                                   | `Css.from(color.accent, "oklch", { l: (l) => Css.times(l, 0.9), alpha: () => 0.5 })`: `oklch(from … calc(l * 0.9) c h / 0.5)`                                                      |
+| a length between two, and by an anchor                      | `Css.clamp("1rem", "4vw", "3rem")`, `Css.abs`, `Css.mod`, `Css.rem`, `Css.fitContent("20rem")`, `Css.anchor("bottom", { of: Css.dashed("tip") })`, `Css.anchorSize("inline")`      |
+| a name                                                      | `Css.ident("card")` for `containerName`, a counter, a grid line or area; `Css.dashed("tip")` for `anchorName`, `positionAnchor`, a timeline                                        |
+| an image, a font or a cursor by its address                 | `Css.url("/img/paper.png")`, and `Css.imageSet([Css.url("/a.png"), "1x"], [Css.url("/a@2x.png"), "2x"])`, `Css.crossFade`                                                          |
+| `backgroundImage`, `maskImage`, `borderImageSource`         | `Css.conicGradient({ from: "90deg" }, "#000000", "#ffffff")`, `Css.radialGradientWith({ figure: "ellipse", at: "center" }, …)`, and each gradient's `repeating…` form              |
+| `objectPosition`, `backgroundPosition`, `offsetPosition`    | `Css.position(["right", "8px"], ["bottom", "8px"])`: a side and how far from it                                                                                                    |
+| `transitionTimingFunction`, `animationTimingFunction`       | `Css.linear(0, [0.25, "75%"], 1)`, `Css.steps(4, "jump-end")`                                                                                                                      |
+| `transform`                                                 | `Css.transform({ perspective: "600px" }, { rotateY: "30deg" }, { skewX: "4deg" })`: its functions in the order written                                                             |
+| `rotate`                                                    | an angle, or `Css.turned("x", "45deg")` for a turn about an axis                                                                                                                   |
+| `aspectRatio`                                               | a number, or `Css.ratio(16, 9)`                                                                                                                                                    |
+| `gridTemplateColumns`, `gridTemplateRows`                   | `Css.tracks([Css.lines("full"), "1fr", Css.lines("end")])` for named lines, `Css.subgrid()` for the tracks of the grid around                                                      |
+| `gridTemplateAreas`                                         | `Css.areas(["head", "head"], ["side", "main"])`, and `gridRowStart: Css.ident("main")`                                                                                             |
+| `clipPath`, `shapeOutside`, `offsetPath`                    | `Css.circle("50%", "center")`, `Css.ellipse`, `Css.polygon(["50%", 0], ["100%", "100%"], [0, "100%"])`, `Css.rect`, `Css.xywh`, `Css.path("M0 0 L10 10 Z")`, `Css.ray("45deg")`    |
+| `animationTimeline`, `animationRangeStart`                  | `Css.view("inline")`, a timeline's name by `Css.dashed`, and `Css.range("entry", "25%")`                                                                                           |
+| `content`, `quotes`                                         | `Css.content([Css.str("("), Css.counter(Css.ident("step")), Css.str(")")], { alt: "" })`, `Css.attr("data-label")`, `Css.quotes(["«", "»"])`                                       |
+| `listStyleType`, `counterReset`                             | a keyword, `Css.ident` for a counter style, `Css.symbols("cyclic", "*", "†")`; `Css.reversed(Css.ident("step"))` for a counter that counts down                                    |
+| `fontStyle`, `fontFeatureSettings`, `fontVariationSettings` | `Css.oblique("14deg")`, `Css.feature("liga", 0)`, `Css.list(Css.feature("wght", 625), Css.feature("slnt", -4))`                                                                    |
+| `cursor`                                                    | a keyword, or `Css.cursor(Css.url("/hand.png"), "pointer", [4, 4])`                                                                                                                |
 
 `Recipe.make` puts an element's looks together. `Recipe.withDefault`, `Recipe.optional` and `Recipe.flag` say what a variant is when its prop is left out. A compound is drawn for more than one variant at once. `Recipe.literals(["horizontal", "vertical"])` makes cases that draw nothing, for a compound to name. `Recipe.like(variant, looks)` is a variant with the cases and the default of another, drawn with looks of its own: one variant of several elements of a component, declared once, with a look for every case in each (`Look.empty` for a case that draws nothing there). A case is not named `undefined`, which is the row of a prop left out.
 
@@ -228,7 +259,7 @@ The types know what the recipe draws:
 - `Recipe.Props<typeof button>` is `{ variant?: "solid" | "ghost"; tone?: "accent"; wide?: boolean }`.
 - `Recipe.Drawn<typeof button, { variant: "ghost" }>["color"]` is the type of `tone.base`: `Token.Var<"color", "tone", "base", …>`, with the groups reading it reads. It reads one case a prop: of `{ wide: boolean }` it is a sentence, since a recipe draws one of two rows for it.
 
-`Look.merge(a, b, c)` puts looks together, two or more, where no two share a key. `Look.replace(a, b)` replaces keys of `a`; a group replaced in part is kept as its other longhands. `Look.omit(a, ["userSelect"])` is `a` less those keys, for a part that writes them in its element's inline style: a key `a` does not set is a type error. Each has a piped form, `pipe(a, Look.merge(b))` and `pipe(a, Look.replace(b))`, with the same type and the same refusals (`Look.merge` given one look is the piped form, as `Cond.and` given one condition is), and so has `Part.override`: `pipe(look, Part.override(contract))`. The data-first form is the cheaper one to check, about a quarter of the piped one.
+`Look.merge(a, b, c)` puts looks together, two or more, where no two share a key. `Look.replace(a, b)` replaces keys of `a`; a group replaced in part is kept as its other longhands. `Look.omit(a, ["userSelect"])` is `a` less those keys, for a part that writes them in its element's inline style: a key `a` does not set is a type error. `Look.merge` has no piped form: given one look it is a type error with a sentence, and it throws. `Look.replace` has one, `pipe(a, Look.replace(b))`, with the same type and the same refusals, and so has `Part.override`: `pipe(look, Part.override(contract))`. The data-first form is the cheaper one to check, about a quarter of the piped one.
 
 Every value the types read is known where it is written. A look, a case, a variant, a default or a target that is one of several (`flag ? a : b`, a spread of one) is refused with a sentence wherever a look is taken: the choice is a variant of a recipe. `Look.merge` takes its looks written out, and refuses a list of a length the types do not know. The lists of `Part.make` and `Part.facts` are written in place or declared `as const`.
 
@@ -274,7 +305,7 @@ An element `h` has no tag for, such as `h.el("my-item")` or a custom element, is
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as UiButton from "effect/ui/kit/Button";
 
 import { button } from "./button.css.ts";
@@ -326,7 +357,7 @@ export const corner = Part.override(
 // A caller's view: it draws buttons, one with an override. It makes no style.
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Button } from "./button.ts";
 import { corner, toolbar } from "./page.css.ts";
@@ -342,7 +373,7 @@ For a server render or a test with no plugin, `Sheet.css()` is the stylesheet of
 
 ### A wrapper
 
-A component that wraps another and sets keys of its own takes `Part.narrow(contract, own)` as its contract and gives `Style.compose(own, style)` to the component it wraps. The caller's override is made for the narrowed contract, which refuses the keys the wrapper set, so the two share none.
+A component that wraps another and sets keys of its own takes `Part.narrow(contract, own)` as its contract and gives `Override.compose(own, style)` to the component it wraps. The caller's override is made for the narrowed contract, which refuses the keys the wrapper set, so the two share none.
 
 <!-- demo: packages/strict-css/test/guide/danger.css.ts -->
 
@@ -368,7 +399,7 @@ export const dangerRoot = Part.narrow(root, red);
 import type * as Part from "@kutur-kit/strict-css/Part";
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 
 import { Button, type ButtonOptions } from "./button.ts";
 import { type dangerRoot, red } from "./danger.css.ts";
@@ -383,7 +414,7 @@ export const DangerButton = <Msg>(
   options: DangerOptions<Msg> = {},
 ) =>
   // The two overrides as one. They share no key: the caller's was made for the narrowed contract.
-  Button(h, { ...options, style: Style.compose(red, options.style) });
+  Button(h, { ...options, style: Override.compose(red, options.style) });
 ```
 
 ### A part, its states and other elements
@@ -512,7 +543,7 @@ The view below has a part written in place of one of effect/ui/kit, to show what
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { indicator, listLook, tab } from "./tabs.css.ts";
 
@@ -627,7 +658,7 @@ export const page = Look.make({ color: palette.text, backgroundColor: palette.su
 // A view: a dynamic prop, a placement and the document's head. It makes no style.
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { meter, page, rowLook, waiting } from "./meter.css.ts";
 
@@ -648,7 +679,7 @@ export const Meter = <Msg>(h: Html.H<Msg>, done: number) =>
 export const head = [Style.htmlClass(page)];
 ```
 
-### Values `Css` makes, and pipes
+### Values `Css` makes, and a pipe
 
 <!-- demo: packages/strict-css/test/guide/gallery.css.ts -->
 
@@ -659,7 +690,7 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 // A style module: values with no text form of their own, each made by its constructor of `Css`,
-// and two looks put together in a pipe.
+// three looks put together, and an override made in a pipe.
 import { pipe } from "effect/Function";
 
 import { palette } from "./tokens.css.ts";
@@ -705,8 +736,8 @@ const shaded = Look.make({
   backgroundImage: Css.linearGradient("bottom", "transparent", Css.rgb(0, 0, 0, 0.6)),
 });
 
-/** `Look.merge(a, b)`, written as a pipe: the look piped is the one merged into. */
-export const caption = pipe(clamped, Look.merge(lettered), Look.merge(shaded));
+/** Three looks as one: no two of them set a key in common. */
+export const caption = Look.merge(clamped, lettered, shaded);
 
 /** A dialog's backdrop: what is behind it is blurred. */
 export const dialog = Look.make({
@@ -775,7 +806,7 @@ The stylesheet's rules are in two cascade layers, `sc` and `so`. The first style
 // A server's entry in an app built with the plugin: the page's HTML in a document that links the
 // stylesheet of the same build. `virtual:strict-css` is the plugin's module, and its types are
 // `@kutur-kit/strict-css/client`.
-import * as Render from "@kutur-kit/strict-css/Render";
+import * as Render from "@kutur-kit/strict-css/effect-ui/Render";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
@@ -793,7 +824,7 @@ const App = Html.component({ name: "App", model: Schema.Struct({}), message: Sch
 const template = `<!doctype html><html><head><link rel="stylesheet" href="${href}" /></head><body><div id="app"><!--app-html--></div></body></html>`;
 
 /**
- * The document, or a `Style.StyleError`: effect/ui leaves a view that threw out of the page and
+ * The document, or a `StyleError.StyleError`: effect/ui leaves a view that threw out of the page and
  * lists the error, and `Render.strict` fails the render with it.
  */
 export const document = HtmlServer.renderToHtml(App, {}).pipe(
@@ -828,7 +859,7 @@ export default defineConfig({
 // the stylesheet of everything they made. An app that mounts in a browser provides
 // `Render.layer`, so a view that threw a `StyleError` is reported and not left out of the page
 // in silence.
-import * as Render from "@kutur-kit/strict-css/Render";
+import * as Render from "@kutur-kit/strict-css/effect-ui/Render";
 import * as Sheet from "@kutur-kit/strict-css/Sheet";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -902,10 +933,10 @@ In the types, with a sentence that names the property, the condition or the vari
 import type * as Html from "effect/ui/html/Html";
 
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
-import * as Style from "@kutur-kit/strict-css/Style";
 
 import { button, root } from "./button.css.ts";
 import { Button } from "./button.ts";
@@ -1014,14 +1045,14 @@ A build refuses these besides, each with the file and, where one line is at faul
 
 `SC103` is what would be `Uncompiled` in a page, met at build time. An index file that hands on contracts and tokens is itself a style module (`index.css.ts`): a style module hands on anything, and an ordinary module hands on what a compiled module keeps. `SC107` is about short names alone: a rule for `.a0` in the app's own CSS would draw on every element the build gave that class. `names.avoid` lists classes the build may not assign. `names.prefix` puts lowercase letters in every short name: at the start of a custom property (`--appa`), of keyframes (`appk0`) and of a class (`appa0`), and after the capital of a class that starts with one, since a contract reads a class by that capital (`Oappa0` for a caller's override, `Bapp0` for a theme or a mark).
 
-When an element is drawn, `Style.on` throws `Style.StyleError` with one of these reasons, in every build:
+When an element is drawn, `Style.on` throws the `StyleError` of `@kutur-kit/strict-css/StyleError` with one of these reasons, in every build. `StyleError.isStyleError` tells one from any other error.
 
 | Reason        | Holds                   | What was wrong                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NotBare`     | `tag`                   | What `h` holds under the tag is no element, or one that was written to; or `part` returned anything but the element it was given, with no class or style written; or `lend` names no element of a part that is running                                                           |
 | `Resealed`    | `tag`, `class`, `style` | The element was built with a class written to it, with an inline declaration its part's contract does not list, with a state written, changed or taken off after `part` returned, or with another tag; or by anything but its own hook. `class` and `style` are what was written |
 | `Unplaced`    | `tag`                   | `wrap` returned an element that does not hold the drawn one as it was built while `wrap` ran                                                                                                                                                                                     |
-| `Uncompiled`  | `given`                 | What was drawn is no look or recipe: a class string, or a look that reads a fact of a part                                                                                                                                                                                       |
+| `Uncompiled`  | `given`                 | What was drawn is no look or recipe: a class string, or a look that reads a fact of a part. Or `htmlClass` or `bodyClass` was given a recipe with a dynamic prop: `given` is then the inline declaration it would need                                                           |
 | `UnknownCase` | `variants`, `props`     | A prop is no case of its variant: the variants of the table that had no row, and the props given                                                                                                                                                                                 |
 | `Denied`      | `override`              | The override sets a key the recipe's contract refuses, or one key twice                                                                                                                                                                                                          |
 | `NotFinite`   | `prop`                  | A dynamic prop is no finite number                                                                                                                                                                                                                                               |
@@ -1030,7 +1061,7 @@ The error's message is the reason's name and what it holds, as `UnknownCase {"va
 
 Each of these is a program the types refuse, so it is met through a cast, from JavaScript or from a builder whose type was widened. What a build can know of them it refuses first: an export a compiled module does not have (`SC103`) and a look's classes as text (`SC110`) never reach a page.
 
-effect/ui keeps a view that threw out of the page and goes on: the render does not fail, and a root view that threw leaves the page empty. The error is logged with its message, and a server render lists it in `failures`. `@kutur-kit/strict-css/Render` is for an app that takes neither as an answer:
+effect/ui keeps a view that threw out of the page and goes on: the render does not fail, and a root view that threw leaves the page empty. The error is logged with its message, and a server render lists it in `failures`. `@kutur-kit/strict-css/effect-ui/Render` is for an app that takes neither as an answer:
 
 - **`Render.strict`** fails a server render with the first `StyleError` it lists: `HtmlServer.renderToHtml(App, props).pipe(Render.strict)`. A render that lists none succeeds with its other failures, which are the app's to read. `Render.styleErrors(rendered)` gives the list.
 - **`Render.layer(onStyleError?)`** is a `MessageLog` layer for a mount or a render. It gives each `StyleError` of a failed view to the handler, with the view's path. With no handler it throws the error from a task of its own, where nothing catches it: a browser reports it as it does any uncaught error, and Node ends the process. effect/ui builds a log entry for every message while a log is provided, and has one log: `Render.log` is the same as a value, for `MessageLog.fanoutAll`.
@@ -1050,9 +1081,93 @@ import { defineConfig } from "oxlint";
 export default defineConfig({ extends: [strictCss] });
 ```
 
+## A binding for another renderer
+
+`Style.on` is a binding: it is made of one function of the core. `Drawing.make(recipe, { props, override })` is pure, reads no element and gives a list of four:
+
+- `classes`: the text of the class attribute. It is empty for a recipe that draws nothing, and begins with a space where the recipe has no base.
+- `style`: the inline declarations of the dynamic props, as `--a:40%;--b:2px`, or an empty text.
+- `states`: an expression that matches the name of an attribute that is a state of the recipe's part, as `data-selected`. The part writes those. `undefined` where the part has none.
+- `writes`: an expression that matches an inline style made only of what the part's contract says the part writes. `undefined` where it writes none.
+
+It throws the `StyleError` for what is drawn: `Uncompiled`, `UnknownCase`, `NotFinite` and `Denied`. A binding writes the first two to the element it makes and holds what else is written there to the other two, with `Drawing.matches`, which matches by `RegExp.prototype.exec` itself whatever a view wrote to the expression. It refuses with `StyleError.fail`. `Drawing.Drawable`, `Drawing.Defaulted`, `Drawing.Options`, `Drawing.Props`, `Drawing.Complete` and `Drawing.States` are the types `Style.on` holds a recipe, its props and its override to, for a binding's own signature.
+
+This binding draws HTML text. This package's tests draw the button above with it and with `Style.on`, and compare the two.
+
+<!-- demo: packages/strict-css/test/guide/text.ts -->
+
+```ts
+// A binding for another renderer: it draws an element as HTML text. It imports `Drawing` and
+// `StyleError` and nothing of effect/ui: what `Drawing.make` gives is all it draws with and all
+// it holds the element to.
+import * as Drawing from "@kutur-kit/strict-css/Drawing";
+import * as StyleError from "@kutur-kit/strict-css/StyleError";
+
+/** Attributes by name. One that holds an empty text is written as its name alone. */
+export interface Attributes {
+  readonly [name: string]: string;
+}
+
+/** What an element has beside its recipe. */
+export interface Element {
+  /** What the caller writes: any attribute but the class, the style and a state of the part. */
+  readonly attributes?: Attributes | undefined;
+  /**
+   * What the element's part writes: its states, and under `style` its share of the inline
+   * style. A headless component of this renderer would be given the element and write these.
+   */
+  readonly part?: Attributes | undefined;
+  readonly children?: string | undefined;
+}
+
+const escaped = (text: string): string => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+
+const written = (attributes: Attributes): string =>
+  Object.entries(attributes)
+    .map(([name, value]) => (value === "" ? ` ${name}` : ` ${name}="${escaped(value)}"`))
+    .join("");
+
+// The class and the style: one that holds nothing is no attribute at all.
+const drawn = (name: string, value: string): string =>
+  value === "" ? "" : ` ${name}="${escaped(value)}"`;
+
+/**
+ * An element as HTML text, drawn with a recipe or a look. Its signature is `Drawing`'s own
+ * types, so it refuses what `Style.on` refuses of a recipe, its props and its override.
+ */
+export const draw = <R, const P extends Drawing.Props<R> = Drawing.Props<R>>(
+  tag: string,
+  target: Drawing.Drawable<R>,
+  options: Drawing.Options<R, P> & Element,
+): string => {
+  const [classes, style, states, writes] = Drawing.make<R, P>(target, options);
+  const { attributes = {}, part: { style: partStyle = "", ...partAttributes } = {} } = options;
+
+  const resealed = (given: Attributes): never =>
+    StyleError.fail("Resealed", { tag, class: given["class"], style: given["style"] });
+
+  // The class and the style are the recipe's, and a state is the part's: no caller writes one.
+  for (const name of Object.keys(attributes)) {
+    if (/^(class|style)$/i.test(name) || Drawing.matches(states, name)) resealed(attributes);
+  }
+
+  // The part writes no class, and of the inline style what its contract lists.
+  if ("class" in partAttributes || (partStyle !== "" && !Drawing.matches(writes, partStyle))) {
+    resealed({ ...partAttributes, style: partStyle });
+  }
+
+  const inline = [style, partStyle].filter((declarations) => declarations !== "").join(";");
+
+  return `<${tag}${drawn("class", classes)}${drawn("style", inline)}${written({
+    ...attributes,
+    ...partAttributes,
+  })}>${options.children ?? ""}</${tag}>`;
+};
+```
+
 ## Size and cost
 
-`Style` is the whole runtime, and all of this package a bundle built with the plugin holds. Built as a library with effect external and minified, it is 2,544 bytes and 1,456 gzipped; this package's tests fail above 2,546 and 1,458.
+What a view imports is all of this package a bundle built with the plugin holds: the binding's `Style`, and of the core `Drawing.make`, `Override.compose` and `StyleError`. Built as a library with effect external and minified, that is 2,545 bytes and 1,451 gzipped; this package's tests fail above 2,546 and 1,453. The core's share, `Drawing` with the error it throws, is 811 bytes and 563 gzipped.
 
 `pnpm bench` times one element as a view draws it, effect/ui's builder included. On one machine with Node 26.13.1:
 
@@ -1086,6 +1201,10 @@ The types are exact, and the compiler pays for it. A slice of seven components a
 - **In `vite dev`, the overlay of a refused style module clears after an edit of another file**, though the module is still refused: Vite clears its overlay on every update. The refusal is in the terminal, and comes back with the next edit of the module.
 - **A dependency added to `package.json` while a dev server runs is not found as a library**: libraries are discovered when the plugin starts.
 - **An ordinary module that a style module and a view both import runs twice**, once in the build and once in the page: what a style module adds to a list of it is not in the page's.
+- **Some values of CSS have no way to be written yet.** `node scripts/properties.ts --report` lists every part of a property's grammar that is untyped, 40 properties among 521: a list inside a list or a sequence, the functions `stripes()`, `element()`, `child()`, `add()`, `running()`, `palette-mix()`, `param()`, `snap-block()` and `shape()`, and the kinds no value is made of (a frequency, a level in decibels, an element's id). Each of those properties takes its other values. A named color (`red`) is written as hex, a list of keyframes is one animation, and `Css.mix` takes no hue interpolation.
+- **Some at-rules have no module yet**: `@font-face`, `@counter-style`, `@page`, `@scope`, `@view-transition` with its pseudo-elements, `@container` queries of a style or of a block size, and `@property` beyond what `Token` registers. A font is loaded by a stylesheet of the app, and its family named by `Css.fontStack`.
+- **A range is held for a number and a length written as text.** One inside `Css.seq`, `Css.list` or a calculation is read when the style module runs and not in the types, and a calculation's result is never known.
+- **`:nth-child()` takes no selector**: `Cond.nth(2, 1)` counts every child, and `of` a marked element is not written. `::part()`, `::slotted()`, `::highlight()` and the pseudo-elements of a view transition are no keys: each names an element or a name outside the look, which no contract holds.
 - **`:visited` is held to the keys a browser draws, not to the values.** A browser also ignores the alpha of a color there, and a color that was `transparent` at rest. Neither is refused.
 - **A style module is imported by name.** `import * as s from "./tabs.css.ts"` is `BuildOnlyImport`, whatever the module exports.
 - **With the plugin in Vitest or in `vite dev`, `Sheet.css(look)` gives the rules of the whole module** that made the look: a compiled module holds its rules as text.
@@ -1104,7 +1223,7 @@ The types are exact, and the compiler pays for it. A slice of seven components a
 - **A stylesheet from elsewhere is not held.** A `<style>` element, markup set as `innerHTML` and a linked file can each hold a rule that matches a sealed element, and a rule outside the layers of this package wins over every rule inside them. CSS gives a class no way to refuse another rule. A stylesheet the build does not see can also name the layers `sc` and `so` before this package's does, and order them.
 - **A record written by hand can give `Style.on` a written-to element.** `Style.on({ div: h.div.class("x") }, "div", look)` type-checks: to the types the record is an `h`, and effect/ui types a written-to element as a bare one. It throws `NotBare` where it is drawn. The record is how an element `h` has no tag for is drawn, and an element in it is as `h` would make it: attributes are written to what `Style.on` returns. `Button(h).pipe(Style.on(recipe))` and `Style.on(h.div.class("x"), …)` are type errors.
 - **The function given as `part` is the part.** `Style.on` cannot tell a part of effect/ui/kit from a function an app wrote: both are functions of the element, and an app's own headless part is as much a part. So what `part` writes of the states its contract lists, where it is applied or in a hook it sets, is drawn, and so is an inline declaration its contract lists, with any value. A function generic in its builder (`<B extends { attr(name: string, value: string): B }>(b: B) => b.attr("data-selected", "")`) given as `part` forges a state that way. What `part` cannot do in any build: write a class or a style to the builder (`NotBare`), or set a hook that appends a class, declares a property the contract does not list, builds another element in the element's place or returns a copy of it with another class (`Resealed`).
-- **Two piped combinators in one `flow` are not composed.** `flow(Look.merge(a), Look.merge(b))` is a type error: the second is held to the look the first gives, and that look is not known before the function is called. One piped combinator in a `flow` is held to its look where the function is called, and so is one after a function whose result is known. A chain is written `pipe(look, Look.merge(a), Look.merge(b))`.
+- **Two piped combinators in one `flow` are not composed.** `flow(Look.replace(a), Part.override(contract))` is a type error: the second is held to the look the first gives, and that look is not known before the function is called. One piped combinator in a `flow` is held to its look where the function is called, and so is one after a function whose result is known. A chain is written `pipe(look, Look.replace(a), Part.override(contract))`.
 - **An element lent to a part is that part's from the start.** It is drawn inside the part that takes it, so what that function writes to it before the kit's part takes it is the part's own, as above: a property the lent element's contract lists, and a state of its contract that the kit's part does not write. A part of effect/ui/kit writes every state it has, on or off, so one of those written before is replaced. A class, and a property the contract does not list, are `Resealed`.
 - **A function generic in its builder writes to a sealed element in the types.** TypeScript compares a method declared in a constraint both ways, so `<B extends { attr(name: string, value: string): B }>(b: B) => b.attr("style", …)` takes a sealed element. What it writes is `Resealed` or `NotBare`, but inside `part`, as above.
 - **A part whose result's requirements hold a type parameter is refused.** `part: (element) => slider.thumb({ element, input })` with `input` of a type parameter `I` returns an element that requires `Requirements<I>`, which the types cannot hold to the element lent before `I` is known. Give the second element a concrete type.
@@ -1119,7 +1238,7 @@ The types are exact, and the compiler pays for it. A slice of seven components a
 - **A theme of a `Token.vars` group reaches every element inside the one it is set on**, whatever their contracts. The types and `SC007 Exposed` hold the keys a contract refuses a caller to the groups it lists. The types read what a value's type holds, so three routes are the build's alone: a token read by keyframes, a token the recipe's own `Token.theme` sets to a value that reads another group, and a value that came through a helper typed `Css.Value<"color">`, which names no group. A helper that is generic in its argument (`<C extends Css.Value<"color">>(color: C)`) keeps the groups. A key the contract leaves a caller reads any group, since a caller sets that key anyway. What CSS itself inherits reaches an element too: a refused key written in `em`, or with `currentColor`, follows the font size and the color around it.
 - **A local token's default is one value.** Its property does not inherit, so a declaration under a media query at the root would stay at the root. A default by condition is given to a `Token.vars` token the local one reads, in a group the contract lists.
 - **A spread and a condition typed as text are a lint rule's to report**, in the `/strict-css` preset of `@kutur-kit/oxc`. `Look.make({ ...base, color })` has the type of the record it makes, and the style module that runs is given that record. The rules read what is written in a constructor's arguments: a record built in a variable and given by name is not read.
-- **The piped form of `Look.merge` takes one look**, since one function is both forms and they are told apart by the number of arguments: `pipe(a, Look.merge(b), Look.merge(c))` chains two. The piped forms of `Look.merge`, `Look.replace` and `Part.override` cost about four times what the data-first ones do to check: `pipe` has a signature for each number of arguments.
+- **The piped forms cost more to check.** `pipe(a, Look.replace(b))` and `pipe(look, Part.override(contract))` cost about four times what the data-first forms do: `pipe` has a signature for each number of arguments.
 - **A value typed `any` is not refused** by the types. The style module refuses it when it runs.
 - **A number is held to its range in the types where it is written in place.** `Css.mix(a, 120, b)`, `Css.cubicBezier(2, 0, 1, 1)`, `zIndex: 1.5`, `opacity: 2` and `gridColumnStart: 0` are type errors; a computed share has the type `number` and is refused when the style module runs. A length is held to its sign in the types (`inlineSize: "-1rem"`) and to its range when the style module runs. A hex color is held to its digits in a look, in keyframes and in a token; given to a constructor of `Css` (`Css.mix("#12", …)`) it is refused when the style module runs. A dynamic prop is any finite number: a negative size is written as given.
 - **A cycle of tokens is found in one `Token.theme`.** `Token.theme(tone, { base: tone.on, on: tone.base })` is a type error for a token that reads itself or one other, and `SelfReference` for a cycle of any length. Two themes that are merged, or set on an element and one inside it, are not followed.

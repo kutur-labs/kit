@@ -297,7 +297,7 @@ describe("what the port of the components asked for", () => {
       'InvalidValue Css.factors: "1px" is not taken. It takes a number.',
     );
     expect(thrown(() => untyped(Look.make)({ opacity: Css.factors(1, 1) }))).toBe(
-      "InvalidValue opacity: a factors is not taken. It takes a number.",
+      "InvalidValue opacity: a factors is not taken. It takes a number, a percentage.",
     );
   });
 
@@ -575,10 +575,10 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
       'InvalidValue textShadow: a shadow is not taken. It takes a textShadow, "none".',
     );
     expect(thrown(() => make({ filter: "blur(4px)" }))).toBe(
-      'InvalidValue filter: "blur(4px)" is not taken. It takes a filter, "none".',
+      'InvalidValue filter: "blur(4px)" is not taken. It takes a filter, a url, "none".',
     );
     expect(thrown(() => make({ gridColumnEnd: "span 2" }))).toBe(
-      'InvalidValue gridColumnEnd: "span 2" is not taken. It takes a number, a span, "auto".',
+      'InvalidValue gridColumnEnd: "span 2" is not taken. It takes a span, an ident, a number, "auto".',
     );
     expect(thrown(() => make({ lineClamp: 0 }))).toBe(
       "InvalidValue lineClamp: 0 is not taken. It takes a whole number, 1 or more.",

@@ -13,7 +13,7 @@ import {
 } from "@kutur-kit/effect-ui/field";
 import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui/form";
 import { field as fieldLook } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

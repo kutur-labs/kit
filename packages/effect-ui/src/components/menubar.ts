@@ -4,7 +4,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiMenubar from "effect/ui/kit/Menubar";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { root } from "./menubar.css.ts";
 

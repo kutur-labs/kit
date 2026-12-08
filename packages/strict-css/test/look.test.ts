@@ -127,12 +127,12 @@ describe("a field", () => {
     [
       "a number not written as JavaScript prints it",
       { inlineSize: "1.rem" },
-      'InvalidValue inlineSize: "1.rem" is not taken. It takes a length, "auto", "min-content", "max-content", "fit-content".',
+      'InvalidValue inlineSize: "1.rem" is not taken. It takes a length, "auto", "stretch", "contain", "min-content", "max-content", "fit-content".',
     ],
     [
       "a number with an exponent",
       { inlineSize: "1e3px" },
-      'InvalidValue inlineSize: "1e3px" is not taken. It takes a length, "auto", "min-content", "max-content", "fit-content".',
+      'InvalidValue inlineSize: "1e3px" is not taken. It takes a length, "auto", "stretch", "contain", "min-content", "max-content", "fit-content".',
     ],
     [
       "a value below 0 for a key that reads none",
@@ -234,16 +234,21 @@ describe("Look.merge and Look.replace", () => {
     expect(classOf(Look.merge(ink, paper, Look.empty))).toBe(classOf(Look.merge(ink, paper)));
   });
 
-  it("gives, piped, the look its data-first form gives, and refuses what that refuses", () => {
+  it("refuses to merge fewer than two looks: Look.merge has no piped form", () => {
+    expect(thrown(() => untyped(Look.merge)(ink))).toBe(
+      "InvalidValue Look.merge: one look is not taken. It takes two or more looks, and has no piped form.",
+    );
+    expect(thrown(() => untyped(Look.merge)())).toBe(
+      "InvalidValue Look.merge: no look is not taken. It takes two or more looks, and has no piped form.",
+    );
+  });
+
+  it("replaces, piped, as its data-first form does, and refuses what that refuses", () => {
     const loud = Look.make({ color: "#222" });
 
-    expect(classOf(pipe(ink, Look.merge(paper)))).toBe(classOf(Look.merge(ink, paper)));
     expect(classOf(pipe(ink, Look.replace(loud)))).toBe(classOf(Look.replace(ink, loud)));
     // The look piped is the one replaced, not the one that replaces.
     expect(classOf(pipe(ink, Look.replace(loud)))).toBe(classOf(loud));
-    expect(thrown(() => pipe(ink, untyped(Look.merge)(loud)))).toBe(
-      "InvalidValue Look.merge: looks that both set color is not taken. It takes looks that share no key: Look.replace says which one is drawn.",
-    );
     expect(thrown(() => pipe(ink, untyped(Look.replace)(paper)))).toBe(
       "InvalidValue Look.replace: a look that sets backgroundColor is not taken. The look replaced does not set these keys: add them with Look.merge.",
     );

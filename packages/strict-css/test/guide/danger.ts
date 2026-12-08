@@ -2,7 +2,7 @@
 import type * as Part from "@kutur-kit/strict-css/Part";
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 
 import { Button, type ButtonOptions } from "./button.ts";
 import { type dangerRoot, red } from "./danger.css.ts";
@@ -17,4 +17,4 @@ export const DangerButton = <Msg>(
   options: DangerOptions<Msg> = {},
 ) =>
   // The two overrides as one. They share no key: the caller's was made for the narrowed contract.
-  Button(h, { ...options, style: Style.compose(red, options.style) });
+  Button(h, { ...options, style: Override.compose(red, options.style) });

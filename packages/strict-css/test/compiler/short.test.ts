@@ -6,11 +6,12 @@ import { Effect } from "effect";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
+import * as Style from "../../src/effect-ui/Style.ts";
 import { assemble, compile, printed, type Compiled } from "../../src/internal/compiler.ts";
 import * as Look from "../../src/Look.ts";
+import * as Override from "../../src/Override.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
-import * as Style from "../../src/Style.ts";
 import * as Token from "../../src/Token.ts";
 import { built, h } from "../h.ts";
 import { thrown } from "../thrown.ts";
@@ -403,7 +404,7 @@ describe("a contract under short names", () => {
         named(),
       );
 
-      const both = Style.compose(
+      const both = Override.compose(
         held.overrides.color,
         // SAFETY: the types refuse two overrides that share a key: this is what a cast meets.
         held.overrides.two as never,

@@ -16,6 +16,8 @@ export default defineConfig({
     "**/tmp/**",
     "**/scratchpad/**",
     "packages/oxc/src/vendor/anti-slop/**",
+    // Written by packages/strict-css/scripts/properties.ts, one line a property.
+    "packages/strict-css/src/internal/properties.ts",
     "pnpm-lock.yaml",
   ],
 });

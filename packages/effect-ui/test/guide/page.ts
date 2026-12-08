@@ -2,7 +2,7 @@
 // paint has them, and what the top layer holds inherits them.
 
 import { page } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 // The two rules a look cannot express: an element with `hidden` and a closed popover stay
 // hidden whatever class sets their `display`. Import it once, here or in the app's own CSS.

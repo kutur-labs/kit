@@ -132,7 +132,7 @@ export const shown = (cause: unknown): string => {
 };
 
 // What a build refuses besides. These are made by the compiler, the plugin and the CLI, never by
-// a style module, so a bundle that holds `Style` alone holds none of them.
+// a style module, so a bundle that holds the runtime alone holds none of them.
 
 /** A style module, or a module it imports, threw when it ran. */
 export class ModuleThrew extends Data.TaggedError("ModuleThrew")<{

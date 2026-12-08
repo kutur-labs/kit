@@ -4,7 +4,7 @@ import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiAlertDialog from "effect/ui/kit/AlertDialog";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import {
   backdrop,

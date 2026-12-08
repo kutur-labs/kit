@@ -6,7 +6,7 @@ import { Icon } from "@kutur-kit/effect-ui/icons";
 import { Input } from "@kutur-kit/effect-ui/input";
 import { text } from "@kutur-kit/effect-ui/looks";
 import { Tabs, TabsElements, type TabsVariant } from "@kutur-kit/effect-ui/tabs";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

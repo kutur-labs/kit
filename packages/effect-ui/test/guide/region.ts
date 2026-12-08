@@ -4,7 +4,7 @@
 import type { Html } from "effect/ui/html";
 import type * as View from "effect/ui/View";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { region } from "./region.css.ts";
 

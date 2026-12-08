@@ -2,7 +2,7 @@
 // behind it: the page, a card, a raised panel, and a band of the app's own that names its fill.
 
 import { Button } from "@kutur-kit/effect-ui/button";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 

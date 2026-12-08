@@ -7,7 +7,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiScrollArea from "effect/ui/kit/ScrollArea";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { content, corner, root, scrollbar, thumb, viewport } from "./scroll-area.css.ts";
 

@@ -1,3 +1,4 @@
+import type * as StyleError from "@kutur-kit/strict-css/StyleError";
 // Every way found to put a class, a style or a state on a drawn element that is not its
 // recipe's, each with how it ends: the reason its view fails with, or what the page holds where
 // it is drawn. test/built/seal.test.ts builds this app minified, draws it in a browser and
@@ -13,7 +14,7 @@
 // recipe's class went with it.
 import type { Html } from "effect/ui/html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as Predicate from "effect/Predicate";
 import * as UiButton from "effect/ui/kit/Button";
 import * as UiScrollArea from "effect/ui/kit/ScrollArea";
@@ -32,7 +33,7 @@ type Bare = ReturnType<H["article"]["attr"]>;
  * throws, or drawn with what the page then holds.
  */
 export type End =
-  | { readonly refused: Style.Reason["_tag"] }
+  | { readonly refused: StyleError.Reason["_tag"] }
   | { readonly thrown: "TypeError" }
   | { readonly drawn: RegExp; readonly limit?: true; readonly bare?: true };
 
@@ -212,7 +213,7 @@ const textOf = (override: typeof blue): string => {
 
 const lentThumb = (h: H, lend: Style.Lending) => Style.on(h, "div", thumb, { lend });
 
-const refused = (reason: Style.Reason["_tag"]): End => ({ refused: reason });
+const refused = (reason: StyleError.Reason["_tag"]): End => ({ refused: reason });
 
 const drawn = (holds: RegExp): End => ({ drawn: holds });
 

@@ -377,7 +377,8 @@ export const noFacts: Facts<never, never> = facts({});
 type Never = "animationName";
 
 type Free<W extends PropName> = {
-  [K in Key]: [Sets<K> & (W | Never)] extends [never] ? K : never;
+  // `Extract`, and no intersection: an intersection of two unions is made member by member.
+  [K in Key]: [Extract<Sets<K>, W | Never>] extends [never] ? K : never;
 }[Key];
 
 type Themes<G> = G extends Group.Any ? `--${Group.Name<G>}` : never;
@@ -437,7 +438,7 @@ export const make: <
   W,
   [A] extends [never]
     ? Grant<W | Extract<D[number], PropName> | Never, Themes<G[number]> | (E[number] & PseudoName)>
-    : Only<Longhands<A[number] & Key> | Themes<G[number]> | (E[number] & PseudoName)>
+    : Only<Longhands<A[number]> | Themes<G[number]> | (E[number] & PseudoName)>
 > =
   // SAFETY: the signature holds each list to more than `Listed` says; `contractFrom` reads every
   // member again when the style module runs.
@@ -644,7 +645,7 @@ type Made<K extends string, A extends string> = [K] extends [never]
 /**
  * The contract of a component that wraps another and restyles it: the wrapped part's, less the
  * keys the wrapper's own override sets. The wrapper takes `Part.OverrideOf<typeof narrowed>` as
- * its `style` and gives `Style.compose(own, style)` to the component it wraps.
+ * its `style` and gives `Override.compose(own, style)` to the component it wraps.
  *
  * @since 0.1.0
  * @category constructors

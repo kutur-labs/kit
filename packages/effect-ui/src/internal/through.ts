@@ -1,5 +1,5 @@
 // The type of a component's `part` option, declared once for the components that take one.
-import type * as Style from "@kutur-kit/strict-css/Style";
+import type * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import type * as Html from "effect/ui/html/Html";
 
 /**

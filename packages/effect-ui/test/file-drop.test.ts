@@ -2,7 +2,7 @@
 import type { Html } from "effect/ui/html";
 
 import { describe, expect, it } from "@effect/vitest";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Effect } from "effect";
 
 import { Button } from "../src/components/button.ts";

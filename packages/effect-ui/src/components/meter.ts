@@ -6,7 +6,7 @@ import type * as Html from "effect/ui/html/Html";
 import type * as UiMeter from "effect/ui/kit/Meter";
 import type * as View from "effect/ui/View";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { indicator, label, root, track, value } from "./meter.css.ts";
 

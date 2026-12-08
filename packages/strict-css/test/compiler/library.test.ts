@@ -13,9 +13,9 @@ import { Context, Effect, Layer, Predicate } from "effect";
 import * as Command from "effect/cli/Command";
 import * as TestConsole from "effect/testing/TestConsole";
 
+import * as Style from "../../src/effect-ui/Style.ts";
 import { command, reported } from "../../src/internal/cli.ts";
 import { layer } from "../../src/internal/evaluator-node.ts";
-import * as Style from "../../src/Style.ts";
 import { built, h } from "../h.ts";
 import { thrown } from "../thrown.ts";
 import { both, cleared, copied, refused, sheet, type App } from "./app.ts";
@@ -567,7 +567,7 @@ describe("strict-css extract and check", () => {
       expect(css).toContain("{padding-inline:32px}");
       expect(code).toBe(1);
       expect(printed).toEqual([
-        `${path.join(root, "bad.css.ts")}:3:25 SC001 InvalidValue: color: "#zz" is not taken. It takes a color, "inherit".`,
+        `${path.join(root, "bad.css.ts")}:3:25 SC001 InvalidValue: color: "#zz" is not taken. It takes a color.`,
       ]);
     }),
   );

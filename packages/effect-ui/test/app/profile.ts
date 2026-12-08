@@ -8,7 +8,7 @@ import {
   PreviewCardContent,
   PreviewCardLink,
 } from "@kutur-kit/effect-ui/preview-card";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

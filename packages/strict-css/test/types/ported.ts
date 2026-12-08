@@ -6,10 +6,10 @@ import type * as UiScrollArea from "effect/ui/kit/ScrollArea";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
+import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
-import * as Style from "../../src/Style.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;

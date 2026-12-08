@@ -5,7 +5,7 @@ import type { Html } from "effect/ui/html";
 
 import { choice, field } from "@kutur-kit/effect-ui/looks";
 import { RadioGroup, RadioGroupRadio, RadioGroupRoot } from "@kutur-kit/effect-ui/radio-group";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 const plans = [
   { value: "hobby", label: "Hobby" },

@@ -8,7 +8,7 @@ import type * as Html from "effect/ui/html/Html";
 import type * as UiCalendar from "effect/ui/kit/Calendar";
 import type * as View from "effect/ui/View";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as DateTime from "effect/DateTime";
 
 import { ChevronLeft, ChevronRight } from "../design/icons.ts";

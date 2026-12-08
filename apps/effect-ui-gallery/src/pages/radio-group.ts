@@ -3,7 +3,7 @@
 import type { RadioGroupItem } from "@kutur-kit/effect-ui/radio-group";
 
 import { RadioGroup, RadioGroupRadio, RadioGroupRoot } from "@kutur-kit/effect-ui/radio-group";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

@@ -5,7 +5,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiOTPField from "effect/ui/kit/OTPField";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { input, root } from "./otp-field.css.ts";
 

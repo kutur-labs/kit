@@ -11,10 +11,11 @@ import { BrowserHost, Html } from "effect/ui/html";
 import * as UiScrollArea from "effect/ui/kit/ScrollArea";
 import { expect } from "vitest";
 
+import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
-import * as Style from "../../src/Style.ts";
+import * as StyleError from "../../src/StyleError.ts";
 import { untyped } from "../untyped.ts";
 
 const thumbFacts = Part.facts({
@@ -65,7 +66,7 @@ const page = (view: (h: H, keep: Keep) => View.Content<never>) =>
       } catch (cause) {
         // The reason and the element's tag: a `Resealed` also says what the element held.
         thrown.push(
-          Style.isStyleError(cause)
+          StyleError.isStyleError(cause)
             ? `${cause._tag} ${cause.reason._tag} ${"tag" in cause.reason ? cause.reason.tag : ""}`
             : String(cause),
         );

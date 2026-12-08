@@ -6,7 +6,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiNavigationMenu from "effect/ui/kit/NavigationMenu";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { item, link, list, root } from "./navigation-menu.css.ts";
 

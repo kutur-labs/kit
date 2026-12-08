@@ -3,7 +3,7 @@
 // vitest.browser.config.ts.
 import type * as Look from "@kutur-kit/strict-css/Look";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Effect } from "effect";
 import { expect } from "vitest";
 import { userEvent } from "vitest/browser";

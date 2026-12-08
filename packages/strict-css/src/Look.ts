@@ -17,7 +17,8 @@
  * `Look.merge` where they share no key, `Look.replace` where the second replaces keys of the
  * first. Neither is decided by position.
  *
- * A style module imports this module. A view imports the looks and gives them to `Style`.
+ * A style module imports this module. A view imports the looks and gives them to its
+ * renderer's binding, which draws them with `Drawing.make`.
  *
  * @since 0.1.0
  */
@@ -51,6 +52,16 @@ import { contentId } from "./internal/names.ts";
 import { putKeyframes, store } from "./internal/registry.ts";
 import { group, kebab, longhand } from "./internal/table.ts";
 import { read, wholeOf, type Single } from "./internal/value.ts";
+
+/**
+ * What each longhand takes, by its key: the generated table's types. `keyof Look.Props` is every
+ * longhand, which is what a contract's type names where it denies them all, so a library's
+ * declarations name it by this module.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type { Props } from "./internal/properties.ts";
 
 declare const TypeId: unique symbol;
 
@@ -302,7 +313,12 @@ type Hex<S extends string, Read extends ReadonlyArray<unknown> = []> = S extends
 // What a number is outside of, for the range of its key: a sentence's end, or never. A text with
 // a unit is held to the sign alone; the build reads the number in it.
 type Outside<Rg, V extends string | number> = Rg extends unknown
-  ? | (Rg extends { readonly min: infer Min extends number }
+  ? | (Rg extends { readonly percent: false }
+        ? V extends `${string}%`
+          ? "takes a length that is no percentage"
+          : never
+        : never)
+    | (Rg extends { readonly min: infer Min extends number }
         ? `${V}` extends `-${string}`
           ? `takes no value below ${Min}`
           : V extends number
@@ -438,19 +454,46 @@ interface Makers {
   readonly filter: "Css.filter";
   readonly textShadow: "Css.textShadow";
   readonly span: "Css.span";
+  readonly url: "Css.url";
+  readonly ident: "Css.ident";
+  readonly dashed: "Css.dashed";
+  readonly ratio: "Css.ratio";
+  readonly transform: "Css.transform";
+  readonly symbols: "Css.symbols";
+  readonly ray: "Css.ray";
+  readonly feature: "Css.feature";
+  readonly range: "Css.range";
+  readonly areas: "Css.areas";
+  readonly turned: "Css.turned";
+  readonly content: "Css.content";
+  readonly quotes: "Css.quotes";
+  readonly slant: "Css.oblique";
+  readonly cursor: "Css.cursor";
+  readonly reversed: "Css.reversed";
+  readonly list: "Css.list";
+  readonly seq: "Css.seq";
 }
+
+// The kinds many keys take beside their own: none of them is the constructor a key is known by.
+type General = "url" | "ident" | "dashed" | "list" | "seq";
 
 // Where a key takes one such kind, the constructor to reach for: nothing else says that
 // `transitionProperty` is written with `Css.props`.
-type Hint<K extends Key, M = KindsOf<K> & keyof Makers> = [M] extends [never]
+type Hint<K extends Key, M = Exclude<Extract<KindsOf<K>, keyof Makers>, General>> = [M] extends [
+  never,
+]
   ? ""
   : IsUnion<M> extends true
     ? ""
-    : `: ${Makers[M & keyof Makers]} makes a value it takes`;
+    : `: ${Makers[Extract<M, keyof Makers>]} makes a value it takes`;
 
 type Colored =
   ': a color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark';
 
+// The conditions on `K` below are written `[K] extends [...]`: a condition on `K` alone is
+// distributive, and where the alias is checked the compiler reads it once for every key of the
+// table.
+//
 // What to write in place of a text the key does not take, where the text says what was meant:
 // CSS written as it is in a stylesheet. Nothing else names the constructor to reach for.
 type Advice<K extends Key, V extends string> = V extends `calc(${string}`
@@ -461,13 +504,13 @@ type Advice<K extends Key, V extends string> = V extends `calc(${string}`
       ? ": a custom property is a token, made by Token.vars and read by its name"
       : V extends `${"rgb" | "rgba" | "hsl" | "hsla" | "oklch" | "color-mix" | "light-dark"}(${string}`
         ? Colored
-        : K extends "animationName"
+        : [K] extends ["animationName"]
           ? ": Look.keyframes makes a value it takes"
           : Hint<K> extends ""
             ? V extends `${number} / ${number}`
-              ? ": a ratio is one number, made by Css.over(16, 9)"
+              ? ": a ratio is made by Css.ratio(16, 9)"
               : V extends `${string} ${string}`
-                ? K extends GroupName
+                ? [K] extends [GroupName]
                   ? ": a key takes one value. Where CSS takes several, write the longhands"
                   : ""
                 : "color" extends KindsOf<K>
@@ -475,19 +518,33 @@ type Advice<K extends Key, V extends string> = V extends `calc(${string}`
                   : ""
             : Hint<K>;
 
+// A list or a sequence its key does not take: one of values that are not the key's, or one
+// where the key takes a single value.
+//
+// `N` is the key's name, given beside the key in this alias and the next. A sentence that held
+// `K` itself beside a kind and a hint is, where the alias is checked, every key of the table
+// with every kind and every hint: half of what the module took to check.
+type Several<N extends string, K extends Key, Kd extends "list" | "seq"> = [Kd] extends [KindsOf<K>]
+  ? [Kd] extends ["list"]
+    ? `"${N}" takes a list of its own values, and one of these is none`
+    : `"${N}" does not take these values one after another: a sequence is the key's own, each value in its place`
+  : `"${N}" takes no ${[Kd] extends ["list"] ? "list" : "sequence"} of values${Hint<K>}`;
+
 // A value its key does not take, as a sentence that names it. Of branches, each value the key
 // does not take is its sentence, so the error is on the branch that is wrong.
-type Mistaken<K extends Key, V> =
+type Mistaken<N extends string, K extends Key, V> =
   V extends Value<infer Kd, string>
-    ? Wrong<`"${K}" takes no value of the kind "${Kd}"${Hint<K>}`>
+    ? Kd extends "list" | "seq"
+      ? Wrong<Several<N, K, Kd>>
+      : Wrong<`"${N}" takes no value of the kind "${Kd}"${Hint<K>}`>
     : V extends `${number}`
-      ? Wrong<`"${K}" does not take "${V}": a number is written as a number (${V}), and a length, a time or an angle with its unit ("${V}px", "${V}ms")`>
+      ? Wrong<`"${N}" does not take "${V}": a number is written as a number (${V}), and a length, a time or an angle with its unit ("${V}px", "${V}ms")`>
       : V extends string
-        ? Wrong<`"${K}" does not take "${V}"${Advice<K, V>}`>
+        ? Wrong<`"${N}" does not take "${V}"${Advice<K, V>}`>
         : V extends number
-          ? Wrong<`"${K}" does not take ${V}${"length" extends KindsOf<K> ? `: a length is written with its unit ("${V}px")` : Hint<K>}`>
+          ? Wrong<`"${N}" does not take ${V}${"length" extends KindsOf<K> ? `: a length is written with its unit ("${V}px")` : Hint<K>}`>
           : V extends object
-            ? { readonly [C in keyof V]: [V[C]] extends [ValueOf<K>] ? V[C] : Mistaken<K, V[C]> }
+            ? { readonly [C in keyof V]: [V[C]] extends [ValueOf<K>] ? V[C] : Mistaken<N, K, V[C]> }
             : Field<K>;
 
 // A field whose values are the key's is checked as branches are; one with a value the key does
@@ -497,11 +554,11 @@ type CheckedField<K extends Key, V> = [V] extends [Field<K>]
   : V extends ReadonlyArray<unknown>
     ? Wrong<`"${K}" takes one value, or its values by condition: { rest, [condition]: value }. A list is neither`>
     : V extends Leaf
-      ? Mistaken<K, V>
+      ? Mistaken<K, K, V>
       : V extends object
         ? [Leaves<V>] extends [ValueOf<K>]
           ? CheckedValue<K, RangeOf<K>, V>
-          : Mistaken<K, V>
+          : Mistaken<K, K, V>
         : Field<K>;
 
 type CheckedProperty<F, K extends keyof F & Key> = [Overlap<F, K>] extends [never]
@@ -548,7 +605,7 @@ export type Checked<F> = string extends keyof F
                     : K extends `--${string}`
                       ? Wrong<"a token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))">
                       : K extends `::${string}`
-                        ? Wrong<`"${K}" is no pseudo-element a look draws: ::before, ::after, ::placeholder, ::backdrop, ::selection, ::marker`>
+                        ? Wrong<`"${K}" is no pseudo-element a look draws: ::before, ::after, ::placeholder, ::backdrop, ::selection, ::marker, ::first-line, ::first-letter, ::file-selector-button, ::details-content, ::target-text, ::spelling-error, ::grammar-error, ::cue, ::checkmark, ::picker-icon`>
                         : K extends Cond.Any
                           ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
                           : Wrong<`"${K & string}" is not a property a look sets`>;
@@ -583,12 +640,16 @@ export type Any = Bounded<string, string>;
 /** The fields of a look. */
 export type FieldsOf<L> = L extends { readonly [TypeId]: { readonly fields: infer F } } ? F : never;
 
+// Below, `Sets<keyof F>` and never `Sets<keyof F & Key>`: `Sets` leaves out what is no key, and
+// a conditional type distributes over an intersection with `Key` once for every key of the
+// table, which was two thirds of what a look cost to check.
+
 /**
  * The keys a contract holds a look to: a group as its longhands, keyframes as what they
  * animate, a token as `--group`, a pseudo-element as its name.
  */
 export type Keys<F> =
-  | Sets<keyof F & Key>
+  | Sets<keyof F>
   | Extract<keyof F, PseudoName | "mark">
   | GroupOf<keyof F>
   | Animated<F>
@@ -613,7 +674,7 @@ export type Facts<F> = {
  * pseudo-element, the mark.
  */
 export type Slots<F> =
-  | Sets<keyof F & Key>
+  | Sets<keyof F>
   | Extract<keyof F, `--${string}` | "mark">
   | Within<F, keyof F>;
 
@@ -621,7 +682,7 @@ export type Slots<F> =
 // of them at once says the same of a look that is known; of one that is not, as the look a
 // piped combinator is given under `flow`, the compiler writes out every name with every
 // property, and stops ("a union type that is too complex to represent").
-type Within<F, E> = E extends keyof F & PseudoName ? `${E}.${Sets<keyof F[E] & Key>}` : never;
+type Within<F, E> = E extends keyof F & PseudoName ? `${E}.${Sets<keyof F[E]>}` : never;
 
 /** A look that sets keys among `A` and reads facts among `S`. */
 export interface Bounded<out A extends string, out S extends string> {
@@ -741,26 +802,6 @@ type Merged<A, B> = Simplify<
     }
 >;
 
-// The second look of a combinator of two: there, or left to the piped form.
-type Other = readonly [] | readonly [that: Like];
-
-/**
- * What `Look.merge(that)` gives: a function of the look `that` is merged into.
- *
- * @since 0.1.0
- * @category models
- */
-export interface MergeWith<B> {
-  <A>(
-    self: A & Piped<A, Disjoint<FieldsOf<A>, FieldsOf<B>>>,
-  ): NoInfer<Look<Merged<FieldsOf<A>, FieldsOf<B>>>>;
-}
-
-// What a piped combinator holds the look it is given to: being a look first, and then what the
-// two looks are held to together. One sentence: of a value that is no look nothing is said of
-// its keys, and two sentences in one intersection are `never`, which names neither.
-type Piped<A, Together> = Alone<A> extends Wrong<infer S> ? Wrong<S> : Together;
-
 // The last look of a list is its own fields: merged with the look that sets nothing, each list
 // cost one more record than it has looks, and most lists are of two.
 type MergedAll<Ls> = Ls extends readonly [infer Head, ...infer Tail]
@@ -790,17 +831,20 @@ type DisjointAt<F, Both> =
           Extract<Slots<F>, Both>
         >;
 
+type Lone =
+  "Look.merge takes two or more looks: one look is that look, and Look.merge has no piped form";
+
 /**
- * Looks as one, where no two share a key. A shared key is a type error on each look that sets
- * it. Given one look, it is the piped form: a function of the look that one is merged into.
+ * Looks as one, two or more, where no two share a key. A shared key is a type error on each
+ * look that sets it.
  *
  * ```ts
  * Look.merge(ring, control.base, tones.neutral)
- * pipe(ring, Look.merge(Token.theme(layers, { edge: shadow.none })))
  * ```
  *
- * One function for any number of looks, as `Cond.and` is for conditions: the forms are told
- * apart by the number of arguments, so the piped form takes one look.
+ * It has no piped form: `Look.merge(that)` is a type error and throws. One function takes any
+ * number of looks, so a call with one look could only be told from a forgotten second look
+ * where its result is used.
  *
  * @since 0.1.0
  * @category combinators
@@ -814,32 +858,36 @@ export const merge: <const Ls extends ReadonlyArray<Like>>(
       ? ReadonlyArray<Wrong<Counted>>
       : Ls["length"] extends 2
         ? readonly [Ls[0] & Alone<Ls[0]>, Ls[1] & Disjoint<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>]
-        : { readonly [I in keyof Ls]: Ls[I] & DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>> }
-) => Ls extends readonly [infer B] ? MergeWith<B> : NoInfer<Look<MergedAll<Ls>>> =
-  // One signature for both forms, and not the two overloads `dual` is typed with: a call of an
-  // overloaded function written as an argument, as in
-  // `Recipe.make(part, { base: Look.merge(a, b) })`, is inferred against the parameter it is
-  // given to and loses its looks' fields.
+        : Ls["length"] extends 0 | 1
+          ? // One member, so that one look is "not assignable" to the sentence: against a list
+            // of two the compiler counts the arguments and says no more.
+            readonly [look: Wrong<Lone>]
+          : { readonly [I in keyof Ls]: Ls[I] & DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>> }
+) => NoInfer<Look<MergedAll<Ls>>> =
+  // One signature, and no overloads: a call of an overloaded function written as an argument,
+  // as in `Recipe.make(part, { base: Look.merge(a, b) })`, is inferred against the parameter it
+  // is given to and loses its looks' fields.
   // SAFETY: the signature's parameter is the looks, or the sentence for a list no type reads,
-  // and `heldBy` refuses what is no look. The forms are told apart as the signature tells them.
-  ((...looks: ReadonlyArray<Any>): Any | ((self: Any) => Any) => {
-    const [that] = looks;
+  // and `heldBy` refuses what is no look.
+  ((...looks: ReadonlyArray<Any>): Any => {
+    if (looks.length < 2) {
+      throw new InvalidValue({
+        where: "Look.merge",
+        value: looks.length === 0 ? "no look" : "one look",
+        takes: "It takes two or more looks, and has no piped form.",
+      });
+    }
 
-    return looks.length === 1 && that !== undefined
-      ? (self: Any): Any => mergedOf([self, that])
-      : mergedOf(looks);
+    return lookOf(
+      merged(
+        "Look.merge",
+        looks.map((look) => heldBy("Look.merge", look)),
+      ),
+    );
   }) as never;
 
-const mergedOf = (looks: ReadonlyArray<Any>): Any =>
-  lookOf(
-    merged(
-      "Look.merge",
-      looks.map((look) => heldBy("Look.merge", look)),
-    ),
-  );
-
 // The keys of `A` that `B` leaves alone: a longhand is replaced by its group and the reverse.
-type Kept<A, B> = KeptOfKeys<A, Slots<B>> & KeptOfGroups<A, Sets<keyof B & Key>>;
+type Kept<A, B> = KeptOfKeys<A, Slots<B>> & KeptOfGroups<A, Sets<keyof B>>;
 
 // `S` is the other look's slots, read once. A key's own slot is read off its name: asked of a
 // record made for the key, it cost three times as much for each key of the look replaced.
@@ -884,6 +932,14 @@ type Replaces<A, B> = [Each<A, B>] extends [never]
         Exclude<Slots<B>, Slots<A>>
       >
   : Wrong<Each<A, B>>;
+
+// The second look of `Look.replace`: there, or left to the piped form.
+type Other = readonly [] | readonly [that: Like];
+
+// What a piped combinator holds the look it is given to: being a look first, and then what the
+// two looks are held to together. One sentence: of a value that is no look nothing is said of
+// its keys, and two sentences in one intersection are `never`, which names neither.
+type Piped<A, Together> = Alone<A> extends Wrong<infer S> ? Wrong<S> : Together;
 
 /**
  * A look with keys of it replaced: each key of `that` takes the place of the same key of `self`,

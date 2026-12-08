@@ -5,7 +5,7 @@
  *
  * A style module throws the first six when it runs, in Node, in Vitest and in a build alike.
  * The others are a build's, kept for the compiler: each has a code in `codes`.
- * `Style.StyleError` is the runtime's, and is in `Style`.
+ * `StyleError` is the runtime's, and is a module of its own.
  *
  * ```ts
  * import * as Refusal from "@kutur-kit/strict-css/Refusal"

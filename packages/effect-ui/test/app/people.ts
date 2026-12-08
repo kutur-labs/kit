@@ -4,7 +4,7 @@
 import type { Size } from "./kinds.ts";
 
 import { Avatar, AvatarContent, AvatarGroup } from "@kutur-kit/effect-ui/avatar";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 

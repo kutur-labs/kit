@@ -12,11 +12,11 @@ import { page } from "vitest/browser";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
+import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Sheet from "../../src/Sheet.ts";
-import * as Style from "../../src/Style.ts";
 import * as Token from "../../src/Token.ts";
 
 const facts = Part.facts({ states: { on: true, busy: true } });

@@ -34,7 +34,7 @@ import { ContextMenu } from "@kutur-kit/effect-ui/menu";
 import { Select } from "@kutur-kit/effect-ui/select";
 import { Tabs, TabsElements } from "@kutur-kit/effect-ui/tabs";
 import { ToastProvider } from "@kutur-kit/effect-ui/toast";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { card } from "./page.css.ts";
 `;
 

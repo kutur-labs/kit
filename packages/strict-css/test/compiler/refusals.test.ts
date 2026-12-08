@@ -20,7 +20,7 @@ describe("a style module", () => {
     });
 
     expect(await refused(() => page(root))).toEqual({
-      message: 'SC001 InvalidValue: color: "#zz" is not taken. It takes a color, "inherit".',
+      message: 'SC001 InvalidValue: color: "#zz" is not taken. It takes a color.',
       file: `${root}/page.css.ts`,
       line: 3,
     });

@@ -1,7 +1,7 @@
 // A view: a dynamic prop, a placement and the document's head. It makes no style.
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { meter, page, rowLook, waiting } from "./meter.css.ts";
 

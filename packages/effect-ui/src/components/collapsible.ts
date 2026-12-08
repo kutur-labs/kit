@@ -6,7 +6,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiCollapsible from "effect/ui/kit/Collapsible";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Chevron } from "../design/icons.ts";
 import { icon, panel, root, trigger } from "./collapsible.css.ts";

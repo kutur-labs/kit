@@ -3,7 +3,7 @@
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { Head, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";

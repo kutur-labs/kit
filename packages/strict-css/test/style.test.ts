@@ -13,10 +13,11 @@ import * as UiSeparator from "effect/ui/kit/Separator";
 import * as UiToggle from "effect/ui/kit/Toggle";
 import { describe, expect, it } from "vitest";
 
+import * as Style from "../src/effect-ui/Style.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
-import * as Style from "../src/Style.ts";
+import * as StyleError from "../src/StyleError.ts";
 import * as Token from "../src/Token.ts";
 import { built, h, rendered } from "./h.ts";
 import { thrown } from "./thrown.ts";
@@ -968,7 +969,9 @@ describe("what a Resealed says", () => {
 
     // The reason's fields, in the order it holds them: its name, the tag, the class, the style.
     expect(
-      caught.flatMap((cause) => (Style.isStyleError(cause) ? [Object.values(cause.reason)] : [])),
+      caught.flatMap((cause) =>
+        StyleError.isStyleError(cause) ? [Object.values(cause.reason)] : [],
+      ),
     ).toEqual([["Resealed", "div", "x", undefined]]);
   });
 });
@@ -1289,9 +1292,9 @@ describe("Style.htmlClass and Style.bodyClass", () => {
   it("refuse a recipe with a dynamic prop: the head has no inline style", () => {
     const body = untyped(Style.bodyClass);
 
-    expect(refusedWith(() => body(tab, { ...all, percent: 40 }))).toBe(
-      'StyleError NotFinite {"prop":"percent"}',
-    );
+    expect(
+      refusedWith(() => body(tab, { ...all, percent: 40 })).replace(/--\w+/, "--percent"),
+    ).toBe('StyleError Uncompiled {"given":"--percent:40%"}');
   });
 });
 

@@ -4,7 +4,7 @@ import type * as Html from "effect/ui/html/Html";
 
 import * as UiButton from "effect/ui/kit/Button";
 
-import * as Style from "../../../src/Style.ts";
+import * as Style from "../../../src/effect-ui/Style.ts";
 import { button } from "./button.css.ts";
 
 /** What effect/ui/kit takes, what a caller chooses, and `style`. `disabled` is the part's own. */

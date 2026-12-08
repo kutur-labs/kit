@@ -5,7 +5,8 @@ import type * as Part from "@kutur-kit/strict-css/Part";
 import type { Html } from "effect/ui/html";
 
 import { Button, type ButtonOptions } from "@kutur-kit/effect-ui/button";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 
 import { link, type linkPart, violet, wide } from "./restyle.css.ts";
 
@@ -22,7 +23,7 @@ export const LinkButton = <Msg, R = never>(
   options: LinkButtonOptions<Msg, R> = {},
 ) =>
   // The two overrides as one. They share no key: the caller's was made for the narrowed contract.
-  Button(h, { ...options, variant: "ghost", style: Style.compose(link, options.style) });
+  Button(h, { ...options, variant: "ghost", style: Override.compose(link, options.style) });
 
 export const Footer = <Msg>(
   h: Html.H<Msg>,

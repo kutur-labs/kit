@@ -8,7 +8,8 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiToolbar from "effect/ui/kit/Toolbar";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 import * as UiButton from "effect/ui/kit/Button";
 
 import { button } from "./button.css.ts";
@@ -90,7 +91,7 @@ export const ToolbarButton = <Msg, R = never>(
       disabled: kit.props?.disabled === true || toolbar.isDisabled(value),
     },
     // A button of a column starts its label where the others do, as wide as the column.
-    override: toolbar.orientation === "vertical" ? Style.compose(start, style) : style,
+    override: toolbar.orientation === "vertical" ? Override.compose(start, style) : style,
     part: (element) => UiButton.Button(h, { ...kit, element: toolbar.button({ element, value }) }),
   }).key(value);
 };
@@ -116,7 +117,7 @@ export const ToolbarLink = <Msg>(
       active: undefined,
       disabled: undefined,
     },
-    override: Style.compose(start, options.style),
+    override: Override.compose(start, options.style),
     part: (element) => toolbar.link({ element, value }),
   }).key(value);
 
@@ -148,7 +149,7 @@ export const ToolbarInput = <Msg, R = never>(
     },
     part: (element) =>
       toolbar.input({ element: part === undefined ? element : part(element), value }),
-    style: Style.compose(grow, options.style),
+    style: Override.compose(grow, options.style),
   }).key(value);
 };
 

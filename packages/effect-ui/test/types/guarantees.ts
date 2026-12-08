@@ -7,10 +7,10 @@ import type { TooltipParts } from "../../src/components/tooltip.ts";
 import type * as Component from "effect/ui/Component";
 import type { Html } from "effect/ui/html";
 
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
-import * as Style from "@kutur-kit/strict-css/Style";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import * as accordion from "../../src/components/accordion.css.ts";

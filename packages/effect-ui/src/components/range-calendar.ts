@@ -6,7 +6,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiRangeCalendar from "effect/ui/kit/RangeCalendar";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { calendarMonths, dayOfMonth, type CalendarContentOptions, type Day } from "./calendar.ts";
 import { day as dayButton } from "./range-calendar.css.ts";

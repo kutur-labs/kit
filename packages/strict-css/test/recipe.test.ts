@@ -3,12 +3,12 @@
 import { describe, expect, it } from "vitest";
 
 import * as Css from "../src/Css.ts";
+import * as Style from "../src/effect-ui/Style.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as Refusal from "../src/Refusal.ts";
 import * as Sheet from "../src/Sheet.ts";
-import * as Style from "../src/Style.ts";
 import * as Token from "../src/Token.ts";
 import { built, h } from "./h.ts";
 import { said, thrown } from "./thrown.ts";

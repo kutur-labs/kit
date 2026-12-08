@@ -6,7 +6,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiDrawer from "effect/ui/kit/Drawer";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Cross } from "../design/icons.ts";
 import { Button } from "./button.ts";

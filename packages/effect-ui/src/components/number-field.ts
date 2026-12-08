@@ -8,7 +8,8 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiNumberField from "effect/ui/kit/NumberField";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 
 import { Icon, Minus, Plus } from "../design/icons.ts";
 import { input } from "./input.css.ts";
@@ -78,7 +79,7 @@ export const NumberFieldInput = <Msg>(
 ) =>
   Style.on(h, "input", input, {
     props: { adorned: "both", invalid: options.invalid, disabled: numberField.disabled },
-    override: Style.compose(centred, options.style),
+    override: Override.compose(centred, options.style),
     part: (element) =>
       numberField.input(options.part === undefined ? element : options.part(element)),
   });

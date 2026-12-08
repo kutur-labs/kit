@@ -5,7 +5,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
 import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { looks as look } from "./kit.css.ts";
 

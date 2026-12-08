@@ -2,7 +2,7 @@
 // test runs it on, so that an empty result there is known to mean something.
 import type * as Look from "@kutur-kit/strict-css/Look";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { afterEach, expect, it } from "vitest";
 
 import { inlineOverrides } from "../../../src/audit.ts";

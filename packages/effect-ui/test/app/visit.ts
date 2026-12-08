@@ -4,7 +4,7 @@
 import type { Size, Tone } from "./kinds.ts";
 
 import { Calendar, CalendarContent } from "@kutur-kit/effect-ui/calendar";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { DateTime, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

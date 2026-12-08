@@ -5,7 +5,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
 import { choice, field } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 /** One mark of a choice page: `id` is the mark's, which its label points at. */
 export type Choice<Msg> = Readonly<{

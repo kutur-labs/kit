@@ -4,7 +4,7 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 // A style module: values with no text form of their own, each made by its constructor of `Css`,
-// and two looks put together in a pipe.
+// three looks put together, and an override made in a pipe.
 import { pipe } from "effect/Function";
 
 import { palette } from "./tokens.css.ts";
@@ -50,8 +50,8 @@ const shaded = Look.make({
   backgroundImage: Css.linearGradient("bottom", "transparent", Css.rgb(0, 0, 0, 0.6)),
 });
 
-/** `Look.merge(a, b)`, written as a pipe: the look piped is the one merged into. */
-export const caption = pipe(clamped, Look.merge(lettered), Look.merge(shaded));
+/** Three looks as one: no two of them set a key in common. */
+export const caption = Look.merge(clamped, lettered, shaded);
 
 /** A dialog's backdrop: what is behind it is blurred. */
 export const dialog = Look.make({

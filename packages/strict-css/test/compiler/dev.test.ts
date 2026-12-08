@@ -168,15 +168,15 @@ describe("a style module in dev", () => {
 
   it("refuses a value while it is wrong, and compiles the module once it is fixed", async () => {
     await edited("page.css.ts", (text) =>
-      text.replace('borderRadius: "6px"', 'borderRadius: "6pt"'),
+      text.replace('borderRadius: "6px"', 'borderRadius: "6fathom"'),
     );
 
     await expect(sent("page.css.ts")).rejects.toThrow(
-      /SC001 InvalidValue: borderRadius: "6pt" is not taken\./,
+      /SC001 InvalidValue: borderRadius: "6fathom" is not taken\./,
     );
 
     await edited("page.css.ts", (text) =>
-      text.replace('borderRadius: "6pt"', 'borderRadius: "8px"'),
+      text.replace('borderRadius: "6fathom"', 'borderRadius: "8px"'),
     );
 
     expect(await sent("page.css.ts")).toContain("{border-radius:8px}");

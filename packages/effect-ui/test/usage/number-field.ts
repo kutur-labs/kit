@@ -13,7 +13,7 @@ import {
   NumberFieldScrubArea,
   NumberFieldScrubAreaCursor,
 } from "@kutur-kit/effect-ui/number-field";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 export const Seats = <Msg>(
   h: Html.H<Msg>,

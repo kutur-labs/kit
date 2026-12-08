@@ -1,7 +1,8 @@
 // The views of the same library: what `Style.on` returns is in their declarations.
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Drawing from "@kutur-kit/strict-css/Drawing";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { over, plain, recipe, two } from "./declared.css.ts";
 
@@ -17,3 +18,6 @@ export const drawing = <Msg>(h: Html.H<Msg>) => Style.on(h, "svg", two, { overri
 export const field = <Msg>(h: Html.H<Msg>) => Style.on(h, "input", plain);
 
 export const head = [Style.htmlClass(plain), Style.bodyClass(two)];
+
+// What a binding for another renderer draws with: the core alone.
+export const drawn = Drawing.make(plain);

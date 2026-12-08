@@ -1,0 +1,396 @@
+/**
+ * A recipe or a look, drawn for some props: the class, the inline declarations, and what the
+ * part's contract lets the part write on the element. What a renderer's binding is made of.
+ *
+ * ```ts
+ * const [classes, style, states, writes] = Drawing.make(button, { props, override })
+ * ```
+ *
+ * `make` is a pure function of what a style module exports and what a view gives: it reads no
+ * element and knows no renderer. A binding writes `classes` and `style` to the element it
+ * makes, and holds what else is written there to `states` and `writes`.
+ * `@kutur-kit/strict-css/effect-ui/Style` is the binding for effect/ui.
+ *
+ * A recipe is `[base, allowed, defaults, tables, dynamic, states, writes]`: the classes every
+ * combination has, the expression a caller's whole override must match, the case of each variant
+ * left out, a table for each set of variants that decide a key together, the dynamic properties,
+ * the expression that names the state attributes its part writes, and the expression the part's
+ * share of the inline style must match. A table is the variants it reads and, under their cases,
+ * the classes. A look is `[base]`. Each is frozen with every list and record in it, and read
+ * through a copy of its lists made where it is first drawn. Drawing is one own-property read a
+ * variant: nothing is merged, split or remembered.
+ *
+ * `Recipe.make` and `Look.make` give exactly these values, so a view draws the same with the
+ * style modules run as they are (Node, Vitest) and with them compiled to literals by a build.
+ * It refuses the same in every build.
+ *
+ * It is a module of its own and no function of `Recipe`: `Recipe` is what a style module
+ * imports, with the property table and the registry behind it, and a build leaves none of that
+ * in a view's bundle. This module, `Override` and `StyleError` are all of the package a
+ * compiled bundle holds, before its binding.
+ *
+ * @since 0.1.0
+ */
+
+import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
+import type * as Look from "./Look.ts";
+import type * as Part from "./Part.ts";
+import type * as Recipe from "./Recipe.ts";
+
+import { none } from "./internal/none.ts";
+import { fail } from "./StyleError.ts";
+
+// --- What a compiled module holds ---------------------------------------------------------------
+
+type Given = Readonly<Record<string, string | number | boolean | undefined>>;
+
+// A table's rows: the classes, under one name for each of its variants' cases.
+interface Nested {
+  readonly [name: string]: Rows;
+}
+
+type Rows = string | Nested;
+
+type Table = readonly [variants: ReadonlyArray<string>, rows: Rows];
+
+type Compiled = readonly [
+  base: string,
+  // A build writes an expression.
+  allowed?: RegExp,
+  defaults?: Given,
+  tables?: ReadonlyArray<Table>,
+  dynamic?: Readonly<Record<string, readonly [property: string, unit: string]>>,
+  states?: RegExp,
+  writes?: RegExp,
+];
+
+// What `make` is given, as its body reads it: its types hold a view to more.
+interface Loose {
+  readonly props?: Given | undefined;
+  readonly override?: string | undefined;
+}
+
+// An override's class is `O`, its longhand's letters and a number. Two of one longhand are a
+// wrapper's and a caller's, and which is drawn would be their order in the sheet.
+const twice = /(?:^| )(O[a-zA-Z]+)\d.* \1\d/;
+
+// The overrides found to set no longhand twice. An override is a text a build wrote, or two of
+// them joined, so an app has a few; the expression above reads a text once and not on every
+// element drawn with it, which was a third of the time of an element with an override. Only a
+// text its contract takes is held, and that starts with `O`: no name of a prototype's member.
+const once: Record<string, true> = {};
+
+// A look or a recipe as `make` reads it: its lists, copied where it is first drawn. What a
+// style module exports is frozen whole, so the copy holds what was compiled, and a browser
+// reads a list that is not frozen several times faster: a recipe of six variants was 100 ns an
+// element slower read as it is exported. A class string, a look that reads a fact of a part,
+// a value a build left out and anything else that is no look or recipe has no list to copy.
+const read = new WeakMap<object, Compiled>();
+
+const copy = <Value>(value: Value): Value =>
+  // SAFETY: a copy of a list is a list of what it held, each list in it copied the same way.
+  Array.isArray(value) ? (value.map(copy) as Value) : value;
+
+// --- What a view gives --------------------------------------------------------------------------
+
+/**
+ * What is drawn: a recipe, or a look that reads no fact.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Target = Recipe.Any | Look.Free;
+
+/**
+ * The props a recipe is drawn with. A look has none.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Props<R> = R extends Recipe.Any ? Recipe.Props<R> : {};
+
+type OverrideFor<R> = R extends Recipe.Any ? Recipe.Override<R> : undefined;
+
+// The props given, held to the recipe's: a prop the recipe does not have is a sentence, also
+// where the props come in a variable and TypeScript's own excess check is off.
+type Exact<P, R> = {
+  readonly [K in keyof P]: K extends keyof Props<R>
+    ? Props<R>[K]
+    : Wrong<`"${K & string}" is not a prop of this recipe`>;
+};
+
+// The props that are written: one given as `undefined` is written, one left out is not.
+type Written<P> = { readonly [K in keyof P]-?: {} extends Pick<P, K> ? never : K }[keyof P];
+
+type Named<P, R> = [Exclude<keyof Props<R>, Written<P>>] extends [never]
+  ? unknown
+  : WrongKeys<
+      "these props of the recipe are not given: name each, `undefined` for its default",
+      Exclude<keyof Props<R>, Written<P>> & string
+    >;
+
+/**
+ * Every prop of a recipe, named: one left to its default is written `undefined`. What a view
+ * that builds its props apart from the call that draws them annotates them with.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Complete<R> = { readonly [K in keyof Props<R>]-?: Props<R>[K] };
+
+/**
+ * The props given for the recipe `R`, as a signature holds them: each a prop of the recipe, and
+ * every prop of the recipe named. `P` is the type of what was given, inferred as `const`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Held<R, P> = P & Exact<P, R> & Named<P, R>;
+
+/**
+ * What a recipe is drawn with.
+ *
+ * - `props`: the recipe's props, every one named: a prop left to its default is written
+ *   `undefined`. A variant added to a recipe is then an error in each view that gives it props.
+ *   A recipe whose every variant may be left out is also drawn with no props, and its defaults.
+ * - `override`: the caller's override, made with `Part.override` for the recipe's contract. A
+ *   component passes its `style` option here.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Options<R, P = Props<R>> = ([keyof Props<R>] extends [never]
+  ? { readonly props?: undefined }
+  : {} extends Props<R>
+    ? { readonly props?: Held<R, P> | undefined }
+    : { readonly props: Held<R, P> }) & {
+  readonly override?: OverrideFor<R>;
+};
+
+/**
+ * `unknown` where `R` is one recipe or one look, and a sentence where it is not. Of
+ * `flag ? a : b` the props of neither are checked, and what is neither is named: `R` has no
+ * bound, since a value that failed one would be reported as "not assignable to Target" and
+ * nothing more.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type One<R> =
+  IsUnion<R> extends true
+    ? Wrong<"what is drawn is one recipe or one look, and this is one of several: make the choice a variant of one recipe">
+    : [R] extends [Recipe.Any]
+      ? unknown
+      : [R] extends [Look.Any]
+        ? [R] extends [Look.Free]
+          ? unknown
+          : [R] extends [Look.Bounded<string, `~dynamic:${string}`>]
+            ? Wrong<"this look reads a dynamic property: a recipe that lists it under `dynamic` draws it, and its view gives the number">
+            : Wrong<"this look reads a state or a custom property of a part, or was widened to Look.Any: a recipe made for that part draws it">
+        : [R] extends [Part.Part<infer _S, infer _W, infer _G>]
+          ? Wrong<"a contract is not drawn: draw the recipe made with it">
+          : [R] extends [Part.Override<string, string>]
+            ? Wrong<"an override is drawn over a recipe: it is the override option, beside the recipe's props">
+            : Wrong<"what is drawn is a recipe or a look made in a style module">;
+
+/**
+ * What is drawn with options, as a parameter: `R`, or the sentence alone. Beside a union of two
+ * recipes the compiler prints the recipes and cuts the sentence off.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Drawable<R> = One<R> extends Wrong<infer Said> ? Wrong<Said> : R;
+
+/**
+ * What is drawn with no options, as a parameter: a look, a recipe with no prop, or one whose
+ * every variant may be left out. The sentence alone where the recipe is refused: beside the
+ * recipe the compiler prints its whole definition first, and the sentence after some hundreds
+ * of characters.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Defaulted<R> =
+  One<R> extends Wrong<infer Said>
+    ? Wrong<Said>
+    : {} extends Props<R>
+      ? R
+      : Wrong<"this recipe has a prop with no default: name each prop in { props }, `undefined` for a default">;
+
+/**
+ * `unknown` for a recipe that needs no element of its own: no dynamic prop, whose number is an
+ * inline declaration, and no part, whose states and inline writes are an element's. What
+ * `<html>` and `<body>` are drawn with.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Static<R> =
+  R extends Recipe.Recipe<infer P, infer D>
+    ? [keyof D["dynamic"]] extends [never]
+      ? [Part.Owned<P>] extends [never]
+        ? unknown
+        : Wrong<"this recipe is for a part of effect/ui/kit, with its states and inline styles: <html> and <body> are no part">
+      : Wrong<`"${keyof D["dynamic"] & string}" is a dynamic prop: <html> and <body> take none`>
+    : unknown;
+
+/**
+ * The names of the states a recipe's part writes, as its element's `data-*` attributes spell
+ * them, less `data-`: a fact is a state, a state's value, or a custom property. What `states`
+ * of the recipe's drawing matches, in the types.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type States<R> =
+  R extends Recipe.Recipe<Part.Part<infer S, infer _W, infer _G>, infer _D>
+    ? S extends `--${string}`
+      ? never
+      : Lowercase<S extends `${infer N}=${string}` ? N : S>
+    : never;
+
+/**
+ * What `make` gives: all of a recipe and its props that reaches an element. A list, as a recipe
+ * is one, read by position where it is made:
+ *
+ * ```ts
+ * const [classes, style, states, writes] = Drawing.make(button, { props, override })
+ * ```
+ *
+ * A record of the four would be its keys where it is made and again where it is read, about 70
+ * bytes of every page.
+ *
+ * - `classes`: the text of the class attribute: the classes the recipe and the override come
+ *   to. Empty for a recipe that draws nothing with these props, where an element takes no class
+ *   attribute at all. It begins with a space where the recipe has no base, which a class
+ *   attribute takes.
+ * - `style`: the inline declarations of the recipe's dynamic props, as `--a:40%;--b:2px`, in
+ *   the order the recipe lists them. Empty for a recipe with none.
+ * - `states`: matches the name of an attribute that is a state of the recipe's part, as
+ *   `data-selected`, in any case. The part writes these, and no one else. `undefined` for a
+ *   look and for a recipe whose part has no state.
+ * - `writes`: matches an inline style made only of the declarations the part's contract says
+ *   the part writes. A binding gives it what the element's inline style holds beside `style`.
+ *   `undefined` for a look and for a recipe whose part writes none: the element then takes no
+ *   other inline declaration.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Drawing = readonly [
+  classes: string,
+  style: string,
+  states: RegExp | undefined,
+  writes: RegExp | undefined,
+];
+
+/**
+ * Whether an expression of a drawing matches a text, by `RegExp.prototype.exec` itself: a view
+ * can write a `test` or an `exec` of its own to an expression, and an expression that is frozen
+ * against that is one a browser matches by its slow path, on every element. An expression that
+ * is `undefined` matches nothing.
+ *
+ * ```ts
+ * if (name !== "class" && !Drawing.matches(states, name)) element.setAttribute(name, value)
+ * ```
+ *
+ * @since 0.1.0
+ * @category guards
+ */
+export const matches = (
+  expression: RegExp | undefined,
+  text: string,
+): RegExpExecArray | null | undefined => expression && twice.exec.call(expression, text);
+
+/**
+ * The signatures of `make`: a recipe or a look with its options, or alone where it has no prop
+ * that must be given.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Make {
+  <R, const P extends Props<R> = Props<R>>(target: Drawable<R>, options: Options<R, P>): Drawing;
+  <R>(target: Defaulted<R>): Drawing;
+}
+
+/**
+ * Draws a recipe or a look: the classes of its props, the inline declarations of its dynamic
+ * props, and the two expressions of its part's contract.
+ *
+ * It throws a `StyleError` for what the types refuse: what is no look or recipe
+ * (`Uncompiled`), a prop that is no case of its variant (`UnknownCase`), a dynamic prop that is
+ * no finite number (`NotFinite`), and an override its contract refuses or that sets one key
+ * twice (`Denied`).
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const make: Make =
+  // SAFETY: a look and a recipe are opaque. Each is the list read here, or is refused, and the
+  // signatures hold the props and the override to the recipe's.
+  ((given: Compiled, { props = none, override }: Loose = none): Drawing => {
+    // First, as it refuses what is no look or recipe: nothing below reads one that is none.
+    if (!Array.isArray(given)) fail("Uncompiled", { given });
+
+    let target = read.get(given);
+
+    if (!target) read.set(given, (target = copy(given)));
+
+    const [base, allowed, defaults = none, tables = [], dynamic, states, writes] = target;
+    let classes = base;
+    let style = "";
+
+    // The classes are the recipe's base and a row of each table. A row holds the space before
+    // its classes, so a row that draws nothing adds nothing.
+    //
+    // The row of a table is read by the case of each of its variants. A variant left out is its
+    // default, and one with none is the row "undefined": only an optional variant has it. The
+    // rows under a case have no prototype, as `Recipe.make` and a build write them, so a prop
+    // that names a member of `Object.prototype` is no case, and a read is the whole lookup.
+    for (const table of tables) {
+      let at: Rows | undefined = table[1];
+
+      for (const name of table[0]) {
+        // SAFETY: a case is read by its text, which a property read makes of a boolean and of
+        // `undefined`; under the last variant `at` is the row, and no variant is left to read
+        // it by.
+        at = (at as Nested | undefined)?.[(props[name] ?? defaults[name]) as string];
+      }
+
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- this module is the bytes an app ships for every page, and this line runs once a table for every element drawn: a guard of effect's own is an import and a call more
+      classes += typeof at === "string" ? at : fail("UnknownCase", { variants: table[0], props });
+    }
+
+    for (const prop in dynamic) {
+      const value = props[prop];
+
+      if (!Number.isFinite(value)) fail("NotFinite", { prop });
+
+      // The property and its unit, with the number between them: `--a:40%`.
+      // SAFETY: `prop` is a key of `dynamic`, read off it by the loop.
+      style += (style && ";") + (dynamic[prop] as readonly [string, string]).join(`:${value}`);
+    }
+
+    if (override) {
+      // Read once: what a cast gives in place of a text may answer each read with another.
+      override = `${override}`;
+
+      // A look has no contract: nothing passes.
+      // The contract is an expression: what a cast gives in its place is met as one that takes
+      // nothing, whatever it holds under `test`.
+      if (
+        allowed?.test !== twice.test ||
+        !matches(allowed, override) ||
+        (!once[override] && matches(twice, override))
+      ) {
+        fail("Denied", { override });
+      }
+
+      once[override] = true;
+      classes += ` ${override}`;
+    }
+
+    return [classes, style, states, writes];
+  }) as never;

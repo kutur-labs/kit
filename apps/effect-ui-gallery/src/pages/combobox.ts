@@ -30,7 +30,7 @@ import {
   type FieldParts,
 } from "@kutur-kit/effect-ui/field";
 import { field as fieldLook } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";

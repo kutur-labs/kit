@@ -15,7 +15,7 @@ Every function that draws an element takes `style`: an override made for that el
 | --------------------------- | ----------------------------------------------------------------------- |
 | A one-off                   | `style: wide` on the function that draws the element                    |
 | A theme for one element     | `Part.override(contract, Token.theme(group, values))`                   |
-| A variant of your own       | A function that calls the library's with `Style.compose(own, style)`    |
+| A variant of your own       | A function that calls the library's with `Override.compose(own, style)` |
 | The look on another element | `Style.on(h, "a", button, { props })`, with every prop of the recipe    |
 | A number the page computes  | A recipe of your own that lists it under `dynamic`, and gives it a prop |
 

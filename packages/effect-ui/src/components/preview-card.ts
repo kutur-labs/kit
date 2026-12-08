@@ -6,7 +6,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiPreviewCard from "effect/ui/kit/PreviewCard";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { arrowBlock, arrowInline, card, link, positioner } from "./preview-card.css.ts";
 

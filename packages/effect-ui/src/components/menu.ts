@@ -6,7 +6,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiMenu from "effect/ui/kit/Menu";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { Check, Chevron, ChevronRight, Cross, Dot } from "../design/icons.ts";
 import {

@@ -1,10 +1,11 @@
+import type * as Drawing from "../../../src/Drawing.ts";
 // Popover. An ordinary module: it makes no style, and chooses none.
 import type * as Recipe from "../../../src/Recipe.ts";
 import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiPopover from "effect/ui/kit/Popover";
 
-import * as Style from "../../../src/Style.ts";
+import * as Style from "../../../src/effect-ui/Style.ts";
 import {
   arrowBlock,
   arrowInline,
@@ -34,7 +35,7 @@ export const PopoverPositioner = <Msg>(
 // What the kit's state is to the panel's recipe, for the popup alone and in its portal.
 const panelProps = (
   popover: Pick<PopoverParts, "transitionStatus" | "instant">,
-): Style.Complete<typeof panel> => ({
+): Drawing.Complete<typeof panel> => ({
   away: popover.transitionStatus !== null,
   instant: popover.instant !== undefined,
 });

@@ -1,7 +1,7 @@
 // The Switch page: settings that turn on and off, their states and their sizes.
 
 import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

@@ -2,7 +2,7 @@
 // the stylesheet of everything they made. An app that mounts in a browser provides
 // `Render.layer`, so a view that threw a `StyleError` is reported and not left out of the page
 // in silence.
-import * as Render from "@kutur-kit/strict-css/Render";
+import * as Render from "@kutur-kit/strict-css/effect-ui/Render";
 import * as Sheet from "@kutur-kit/strict-css/Sheet";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

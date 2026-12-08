@@ -21,15 +21,18 @@
   "exports": {
     "./Cond": "./src/Cond.ts",
     "./Css": "./src/Css.ts",
+    "./Drawing": "./src/Drawing.ts",
     "./Look": "./src/Look.ts",
+    "./Override": "./src/Override.ts",
     "./Part": "./src/Part.ts",
     "./Recipe": "./src/Recipe.ts",
     "./Refusal": "./src/Refusal.ts",
-    "./Render": "./src/Render.ts",
     "./Sheet": "./src/Sheet.ts",
-    "./Style": "./src/Style.ts",
+    "./StyleError": "./src/StyleError.ts",
     "./Token": "./src/Token.ts",
     "./client": "./client.d.ts",
+    "./effect-ui/Render": "./src/effect-ui/Render.ts",
+    "./effect-ui/Style": "./src/effect-ui/Style.ts",
     "./vite": "./src/Vite.ts"
   },
   "publishConfig": {
@@ -42,9 +45,17 @@
         "types": "./dist/Css.d.ts",
         "default": "./dist/Css.js"
       },
+      "./Drawing": {
+        "types": "./dist/Drawing.d.ts",
+        "default": "./dist/Drawing.js"
+      },
       "./Look": {
         "types": "./dist/Look.d.ts",
         "default": "./dist/Look.js"
+      },
+      "./Override": {
+        "types": "./dist/Override.d.ts",
+        "default": "./dist/Override.js"
       },
       "./Part": {
         "types": "./dist/Part.d.ts",
@@ -58,17 +69,13 @@
         "types": "./dist/Refusal.d.ts",
         "default": "./dist/Refusal.js"
       },
-      "./Render": {
-        "types": "./dist/Render.d.ts",
-        "default": "./dist/Render.js"
-      },
       "./Sheet": {
         "types": "./dist/Sheet.d.ts",
         "default": "./dist/Sheet.js"
       },
-      "./Style": {
-        "types": "./dist/Style.d.ts",
-        "default": "./dist/Style.js"
+      "./StyleError": {
+        "types": "./dist/StyleError.d.ts",
+        "default": "./dist/StyleError.js"
       },
       "./Token": {
         "types": "./dist/Token.d.ts",
@@ -76,6 +83,14 @@
       },
       "./client": {
         "types": "./client.d.ts"
+      },
+      "./effect-ui/Render": {
+        "types": "./dist/effect-ui/Render.d.ts",
+        "default": "./dist/effect-ui/Render.js"
+      },
+      "./effect-ui/Style": {
+        "types": "./dist/effect-ui/Style.d.ts",
+        "default": "./dist/effect-ui/Style.js"
       },
       "./vite": {
         "types": "./dist/Vite.d.ts",
@@ -101,6 +116,8 @@
     "@kutur-kit/tsconfig": "workspace:*",
     "@types/node": "catalog:tooling",
     "@vitest/browser-playwright": "catalog:testing",
+    "@webref/css": "catalog:tooling",
+    "css-tree": "catalog:tooling",
     "effect": "catalog:runtime",
     "oxlint": "catalog:tooling",
     "playwright": "catalog:testing",

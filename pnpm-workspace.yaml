@@ -81,6 +81,10 @@ catalogs:
     publint: 0.3.25
     skills: 1.9.0
     "@types/node": 26.6.6
+    # The W3C's data of CSS, which @kutur-kit/strict-css generates its property table from, and
+    # the parser of its value grammars, a peer of the data.
+    "@webref/css": 8.8.2
+    css-tree: 3.2.1
   testing:
     "@effect/platform-node": 4.2.0
     "@effect/sql-pg": 4.2.0

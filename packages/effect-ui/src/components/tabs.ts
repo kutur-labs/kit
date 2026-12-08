@@ -8,7 +8,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiTabs from "effect/ui/kit/Tabs";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { indicator, list, panel, root, tab } from "./tabs.css.ts";
 

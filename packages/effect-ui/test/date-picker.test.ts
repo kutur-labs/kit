@@ -1,7 +1,7 @@
 // DatePicker on the server, with no browser: the input with the trigger in its end cap, and the
 // calendar in the popup, as the HTML an app's first paint has.
 import { describe, expect, it } from "@effect/vitest";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { DateTime, Effect } from "effect";
 
 import {

@@ -1,5 +1,5 @@
 /**
- * A render that a `Style.StyleError` fails.
+ * A render of effect/ui that a `StyleError` fails.
  *
  * effect/ui keeps a view that threw out of the page and goes on: a server render resolves with
  * the view missing and the error in its `failures`, and a mounted page logs it. This module is
@@ -27,7 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as MessageLog from "effect/ui/MessageLog";
 
-import { isStyleError, type StyleError } from "./Style.ts";
+import { isStyleError, type StyleError } from "../StyleError.ts";
 
 // The `StyleError`s a cause holds: effect/ui lists what a view threw as a defect.
 const errorsOf = (cause: Cause.Cause<unknown>): ReadonlyArray<StyleError> =>

@@ -11,7 +11,7 @@ import {
   PopoverTitle,
   type PopoverParts,
 } from "@kutur-kit/effect-ui/popover";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

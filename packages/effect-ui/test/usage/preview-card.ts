@@ -9,7 +9,7 @@ import {
   PreviewCardContent,
   PreviewCardLink,
 } from "@kutur-kit/effect-ui/preview-card";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 export const Author = <Msg>(
   h: Html.H<Msg>,

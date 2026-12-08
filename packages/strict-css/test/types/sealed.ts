@@ -3,10 +3,10 @@
 // sentence of each.
 import type * as Html from "effect/ui/html/Html";
 
+import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
-import * as Style from "../../src/Style.ts";
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 

@@ -21,7 +21,8 @@
  * `by`. Two rules that can both apply, set one key, and of which neither names every variant the
  * other does and one more, are a type error on the recipe.
  *
- * A style module imports this module. A view imports the recipes and gives them to `Style`.
+ * A style module imports this module. A view imports the recipes and gives them to its
+ * renderer's binding, which draws them with `Drawing.make`.
  *
  * @since 0.1.0
  */
@@ -220,10 +221,10 @@ type Exposed<F, D, L> =
         : never;
     }[keyof F & `--${string}`]
   | {
-      readonly [K in keyof F & Key]: [Extract<Sets<K>, D>] extends [never]
+      readonly [K in Extract<keyof F, Key>]: [Extract<Sets<K>, D>] extends [never]
         ? never
         : Reaches<ReadsOf<Look.Leaves<F[K]>>, L>;
-    }[keyof F & Key]
+    }[Extract<keyof F, Key>]
   | {
       readonly [E in keyof F & PseudoName]: E extends L
         ? never

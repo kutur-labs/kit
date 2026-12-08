@@ -2,10 +2,10 @@
  * The type of an element after `Style.on`: the builder it was, with every way to write its
  * class or its style refused by a sentence, through every method that returns the builder.
  *
- * Types only: nothing here reaches a bundle. The runtime's seal is in `Style.ts`.
+ * Types only: nothing here reaches a bundle. The runtime's seal is in `../Style.ts`.
  */
 
-import type { Wrong } from "./wrong.ts";
+import type { Wrong } from "../../internal/wrong.ts";
 import type * as Html from "effect/ui/html/Html";
 import type * as View from "effect/ui/View";
 

@@ -11,7 +11,7 @@ import {
   MenuShortcut,
 } from "@kutur-kit/effect-ui/menu";
 import { Menubar, MenubarRoot } from "@kutur-kit/effect-ui/menubar";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

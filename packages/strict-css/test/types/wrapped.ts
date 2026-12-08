@@ -6,8 +6,8 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
 
+import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
-import * as Style from "../../src/Style.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;

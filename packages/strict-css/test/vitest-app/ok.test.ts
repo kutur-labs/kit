@@ -1,6 +1,6 @@
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Sheet from "@kutur-kit/strict-css/Sheet";
-import * as Style from "@kutur-kit/strict-css/Style";
 // What a test of a component sees with the plugin in the Vitest config: compiled style modules,
 // and looks of its own made where it needs one.
 import { expect, it } from "vitest";

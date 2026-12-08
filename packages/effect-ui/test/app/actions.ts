@@ -5,7 +5,7 @@ import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Check, Chevron, Cross } from "@kutur-kit/effect-ui/icons";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 

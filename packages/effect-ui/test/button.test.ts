@@ -1,7 +1,8 @@
 // Button on the server, with no browser: what it draws, as the HTML an app's first paint has.
 import { describe, expect, it } from "@effect/vitest";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 import * as Sheet from "@kutur-kit/strict-css/Sheet";
-import * as Style from "@kutur-kit/strict-css/Style";
 import { Effect } from "effect";
 
 import { button } from "../src/components/button.css.ts";
@@ -64,7 +65,7 @@ describe("Button", () => {
   it.effect("draws a caller's override over the look's own value of a property", () =>
     Effect.gen(function* () {
       const plain = yield* saved({});
-      const restyled = yield* saved({ style: Style.compose(wide, flush) });
+      const restyled = yield* saved({ style: Override.compose(wide, flush) });
 
       expect(valueOf(plain, "inline-size")).toBeUndefined();
       expect(atRest(restyled)).toContain("inline-size:100%");

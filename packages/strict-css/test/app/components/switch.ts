@@ -4,7 +4,7 @@ import type * as Html from "effect/ui/html/Html";
 
 import * as UiSwitch from "effect/ui/kit/Switch";
 
-import * as Style from "../../../src/Style.ts";
+import * as Style from "../../../src/effect-ui/Style.ts";
 import { root, thumb } from "./switch.css.ts";
 
 export type SwitchOptions<Msg> = Recipe.Options<typeof root, "checked" | "disabled"> & {

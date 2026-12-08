@@ -19,7 +19,8 @@ import {
   SelectLabel,
   SelectTrigger,
 } from "@kutur-kit/effect-ui/select";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 import { Schema } from "effect";
 import { Head, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
@@ -54,7 +55,7 @@ const LinkButton = <Msg, R = never>(
   options: Omit<ButtonOptions<Msg, R>, "style" | "variant"> & {
     readonly style?: Part.OverrideOf<typeof linkPart>;
   } = {},
-) => Button(h, { ...options, variant: "ghost", style: Style.compose(link, options.style) });
+) => Button(h, { ...options, variant: "ghost", style: Override.compose(link, options.style) });
 
 const Message = UiSchema.TaggedEnum({
   OpenedRegions: {},

@@ -5,7 +5,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiFieldset from "effect/ui/kit/Fieldset";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { legend, root } from "./fieldset.css.ts";
 

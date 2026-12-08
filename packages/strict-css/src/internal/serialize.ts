@@ -223,8 +223,8 @@ const isLeaf = (value: Exported): value is string | number | boolean | null =>
   Predicate.isBoolean(value);
 
 // A look or a recipe, as what a compiled module holds of it. A look that reads a fact is drawn
-// by a recipe alone: beside values a compiled module keeps it is `undefined`, which `Style.on`
-// refuses, and by itself it is left out.
+// by a recipe alone: beside values a compiled module keeps it is `undefined`, which
+// `Drawing.make` refuses, and by itself it is left out.
 const made = (value: Holder | ReadonlyArray<Exported>, path: string): Found | undefined => {
   const look = lookIn(value);
 
@@ -505,7 +505,7 @@ const rowsText = (rows: Rows, rename: Rename): string =>
 
 // A look and a recipe are frozen whole, as `Look.make` and `Recipe.make` give them: the list,
 // and each list and record in it. A view that writes to one throws, in a build as where the
-// style modules run as they are: what `Style.on` reads is what was compiled.
+// style modules run as they are: what `Drawing.make` reads is what was compiled.
 // `whole` is the name the module declares `wholly` under. The call is marked as one a bundler
 // may drop with an export no module reads.
 const ice = (text: string, whole: string): string => `/* @__PURE__ */ ${whole}(${text})`;
@@ -513,7 +513,7 @@ const ice = (text: string, whole: string): string => `/* @__PURE__ */ ${whole}($
 // The function a compiled module freezes its looks and recipes with: a value, and every list
 // and record in it. One a module and not one a value: a recipe of the gallery holds some eight
 // of them, and `Object.freeze` written around each was 29 kB of its scripts. An expression is
-// left as it is: `Style.on` matches it by `RegExp.prototype.exec` itself.
+// left as it is: `Drawing.matches` matches it by `RegExp.prototype.exec` itself.
 const wholly = (whole: string): string =>
   `const ${whole} = (value) => { for (const key in Object.freeze(value)) value[key] instanceof RegExp || Object(value[key]) !== value[key] || ${whole}(value[key]); return value; };`;
 

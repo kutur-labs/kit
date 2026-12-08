@@ -11,7 +11,7 @@ import {
 import { ClockIcon } from "@kutur-kit/effect-ui/icons";
 import { text } from "@kutur-kit/effect-ui/looks";
 import { TimeField, TimeFieldInput, TimeOfDay } from "@kutur-kit/effect-ui/time-field";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

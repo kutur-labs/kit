@@ -223,7 +223,7 @@ describe("Cond refuses, when a style module runs", () => {
     [
       "a keyword the property does not take",
       () => supports("display", "griddy"),
-      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid", "contents", "none", "revert", "flow-root", "-webkit-box".',
+      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "flow", "flow-root", "table", "flex", "grid", "ruby", "block", "block flow", "block flow-root", "block table", "block flex", "block grid", 52 more keywords.',
     ],
     [
       "one name for two values of a property",

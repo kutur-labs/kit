@@ -2,7 +2,7 @@
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type * as Html from "effect/ui/html/Html";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as UiButton from "effect/ui/kit/Button";
 
 import { button } from "./button.css.ts";

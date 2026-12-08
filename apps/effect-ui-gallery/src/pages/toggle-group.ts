@@ -5,7 +5,7 @@ import type { ToggleGroupItem as Item } from "@kutur-kit/effect-ui/toggle-group"
 
 import { Icon, type Draws } from "@kutur-kit/effect-ui/icons";
 import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

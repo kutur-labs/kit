@@ -1,4 +1,4 @@
-// The piped forms of `Look.merge`, `Look.replace` and `Part.override`: each has the type of its
+// The piped forms of `Look.replace` and `Part.override`: each has the type of its
 // data-first form, exactly, alone and written as an argument of another constructor. What each
 // refuses is in test/messages/errs.ts, with its sentence.
 import { flow, pipe } from "effect";
@@ -22,18 +22,6 @@ const facts = Part.facts({ states: { open: true } });
 
 const ringed = Part.make(facts, { deny: ["boxShadow"] });
 
-// --- Look.merge -------------------------------------------------------------------------------
-
-export const merged = Look.merge(ink, grid);
-
-export const mergedPiped = pipe(ink, Look.merge(grid));
-
-holds<Equal<typeof merged, typeof mergedPiped>>();
-
-holds<
-  Equal<Look.FieldsOf<typeof mergedPiped>, { readonly color: "#000"; readonly display: "grid" }>
->();
-
 // --- Look.replace -----------------------------------------------------------------------------
 
 export const replaced = Look.replace(ink, paper);
@@ -49,14 +37,15 @@ holds<Equal<Look.FieldsOf<typeof replacedPiped>, { readonly color: "#fff" }>>();
 export const nested = Recipe.make(ringed, { base: Look.merge(Look.replace(ink, paper), grid) });
 
 export const nestedPiped = Recipe.make(ringed, {
-  base: pipe(ink, Look.replace(paper), Look.merge(grid)),
+  base: Look.merge(pipe(ink, Look.replace(paper)), grid),
 });
 
 holds<Equal<typeof nested, typeof nestedPiped>>();
 
 export const all = Look.merge(
-  Look.replace(ink, paper),
-  pipe(grid, Look.merge(Look.make({ opacity: 1 }))),
+  pipe(ink, Look.replace(paper)),
+  grid,
+  pipe(Look.make({ opacity: 0 }), Look.replace(Look.make({ opacity: 1 }))),
 );
 
 holds<
@@ -90,13 +79,9 @@ holds<Equal<typeof shownPiped, Part.Override<"opacity", "open">>>();
 // --- Under `flow`: the function is made before its look is known --------------------------------
 
 // Each alone is the function its piped form is, and gives the type of the data-first form.
-export const mergedFlowed = flow(Look.merge(grid))(ink);
-
 export const replacedFlowed = flow(Look.replace(paper))(ink);
 
 export const cornerFlowed = flow(Part.override(ringed))(grid);
-
-holds<Equal<typeof mergedFlowed, typeof merged>>();
 
 holds<Equal<typeof replacedFlowed, typeof replaced>>();
 
@@ -105,12 +90,12 @@ holds<Equal<typeof cornerFlowed, typeof corner>>();
 // After a function whose result is known, a piped combinator is held to that result.
 const inked = (looks: ReadonlyArray<typeof ink>) => looks[0] ?? ink;
 
-export const afterKnown = flow(inked, Look.merge(grid), Part.override(ringed));
+export const afterKnown = flow(inked, Look.replace(paper), Part.override(ringed));
 
-holds<Equal<ReturnType<typeof afterKnown>, Part.Override<"color" | "display", never>>>();
+holds<Equal<ReturnType<typeof afterKnown>, Part.Override<"color", never>>>();
 
 // Two piped combinators in one `flow` are not composed: the second is held to the look the
 // first gives, which is not known before the function is called, and a check has no answer for
 // a look it cannot read. `pipe(look, …)` is the form for a chain.
 // @ts-expect-error -- the look the first combinator gives is not known where the second is held to it
-export const chained = flow(Look.merge(grid), Part.override(ringed));
+export const chained = flow(Look.replace(paper), Part.override(ringed));

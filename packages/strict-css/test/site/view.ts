@@ -1,6 +1,6 @@
 import type * as Look from "@kutur-kit/strict-css/Look";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 // The fixture's page: one element for each thing page.css.ts exports, named by `data-probe`.
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";

@@ -106,6 +106,8 @@ const atRule = (text: string): string =>
     ? text
     : refuse("a condition", text, "It is no query of the page.");
 
+const webkitOnly = ["text-size-adjust", "box-decoration-break", "initial-letter"];
+
 const checked = (property: string, text: string): string => {
   held("a property", propertyText, property);
 
@@ -122,13 +124,18 @@ const checked = (property: string, text: string): string => {
 
   // No standard property smooths type: WebKit and Blink read one name, Firefox on macOS another.
   if (property === "font-smoothing") {
-    return `-webkit-font-smoothing:${text};-moz-osx-font-smoothing:${text === "antialiased" ? "grayscale" : "auto"}`;
+    // Firefox names the one smoothing `grayscale`; `auto` and a keyword of every property are
+    // the same text under both names.
+    return `-webkit-font-smoothing:${text};-moz-osx-font-smoothing:${text === "antialiased" ? "grayscale" : text}`;
   }
 
   // Safari before 18 reads the prefixed name alone.
   if (property === "backdrop-filter") {
     return `-webkit-backdrop-filter:${text};backdrop-filter:${text}`;
   }
+
+  // Safari reads these three by their prefixed names alone.
+  if (webkitOnly.includes(property)) return `-webkit-${property}:${text};${property}:${text}`;
 
   // `text` is read under the prefixed name by every browser, and under the standard one by some.
   if (property === "background-clip" && text === "text") {

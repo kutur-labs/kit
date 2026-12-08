@@ -3,12 +3,13 @@
 // name in an app's build) and the text around them is fixed when the value is made.
 
 import type { Frames, Kind, Value } from "../Css.ts";
-import type { Range, Spec } from "./table.ts";
+import type { Many, Range, Sequence, Spec } from "./table.ts";
 
 import * as Data from "effect/Data";
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./errors.ts";
+import { wide } from "./table.ts";
 
 /** A name the stylesheet's writer chooses. */
 export type Ref = Data.TaggedEnum<{
@@ -46,18 +47,25 @@ export interface Composed {
   readonly math: boolean;
   /** The facts of a part the value reads. */
   readonly reads: ReadonlyArray<string>;
+  /** The values of a list or a sequence as they were written: the key that takes it reads them. */
+  readonly items?: ReadonlyArray<Written> | undefined;
 }
 
 export const compose = (
   kind: Kind,
   tree: Tree,
-  options: { readonly math?: boolean; readonly reads?: ReadonlyArray<string> } = {},
+  options: {
+    readonly math?: boolean;
+    readonly reads?: ReadonlyArray<string>;
+    readonly items?: ReadonlyArray<Written> | undefined;
+  } = {},
 ): Composed =>
   Object.freeze({
     [brand]: kind,
     tree: Object.freeze([...tree]),
     math: options.math ?? false,
     reads: Object.freeze([...new Set(options.reads)]),
+    items: options.items === undefined ? undefined : Object.freeze([...options.items]),
   });
 
 export const isComposed = <V extends Single | undefined>(value: V): value is V & Composed =>
@@ -71,28 +79,72 @@ export const kindOf = (value: Composed): Kind => value[brand];
 // "Infinity", which this refuses.
 const magnitude = String.raw`(?:0|[1-9]\d*)(?:\.\d*[1-9])?`;
 
-const lengthText = new RegExp(
-  `^-?${magnitude}(?:px|rem|em|ch|lh|rlh|vw|vh|dvw|dvh|svh|lvh|cqi|cqb|%)$`,
-);
+const lengthUnits = [
+  "px",
+  "rem",
+  "em",
+  "ch",
+  "lh",
+  "rlh",
+  "vw",
+  "vh",
+  "dvw",
+  "dvh",
+  "svh",
+  "lvh",
+  "cqi",
+  "cqb",
+  "%",
+  "vmin",
+  "vmax",
+  "vi",
+  "vb",
+  "svw",
+  "lvw",
+  "dvi",
+  "dvb",
+  "svi",
+  "svb",
+  "lvi",
+  "lvb",
+  "cqw",
+  "cqh",
+  "cqmin",
+  "cqmax",
+  "ex",
+  "cap",
+  "ic",
+  "rex",
+  "rcap",
+  "rch",
+  "ric",
+  "cm",
+  "mm",
+  "q",
+  "in",
+  "pt",
+  "pc",
+];
+
+const lengthText = new RegExp(`^-?${magnitude}(?:${lengthUnits.join("|")})$`);
 
 const timeText = new RegExp(`^${magnitude}(?:ms|s)$`);
 
-const angleText = new RegExp(`^-?${magnitude}(?:deg|turn)$`);
+const angleText = new RegExp(`^-?${magnitude}(?:deg|turn|rad|grad)$`);
+
+const percentageText = new RegExp(`^-?${magnitude}%$`);
+
+const resolutionText = new RegExp(`^${magnitude}(?:dppx|dpi|dpcm|x)$`);
 
 const hexText = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i;
 
 const trackText = new RegExp(`^${magnitude}fr$`);
 
-const keywords: Readonly<Record<Kind, ReadonlyArray<string>>> = {
+const keywords: Readonly<Partial<Record<Kind, ReadonlyArray<string>>>> = {
   color: ["transparent", "currentColor"],
-  length: [],
-  number: [],
-  time: [],
-  angle: [],
   easing: ["linear", "ease", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end"],
   shadow: ["none"],
   properties: ["none", "all"],
-  fontFamily: [],
   position: [
     "center",
     "top",
@@ -104,22 +156,10 @@ const keywords: Readonly<Record<Kind, ReadonlyArray<string>>> = {
     "bottom left",
     "bottom right",
   ],
-  string: [],
-  tracks: [],
-  times: [],
-  pair: [],
-  clip: [],
-  image: [],
-  timeline: [],
-  corner: [],
-  filter: [],
-  textShadow: [],
-  span: [],
-  factors: [],
 };
 
 /** The words a kind takes as they are written, beside its text forms. */
-export const keywordsOf = (kind: Kind): ReadonlyArray<string> => keywords[kind];
+export const keywordsOf = (kind: Kind): ReadonlyArray<string> => keywords[kind] ?? [];
 
 // `0.5rem` is `.5rem` and `#ffffff` is `#fff`: the same value in fewer bytes.
 const trimmed = (text: string): string => text.replace(/^(-?)0+(?=\.\d)/, "$1");
@@ -142,6 +182,8 @@ const patterns: Readonly<Partial<Record<Kind, RegExp>>> = {
   time: timeText,
   angle: angleText,
   tracks: trackText,
+  percentage: percentageText,
+  resolution: resolutionText,
 };
 
 /** The text of something written for a kind, or `undefined` if the kind does not take it. */
@@ -154,17 +196,24 @@ const textOf = (kind: Kind, input: Single): string | undefined => {
 
   if (!Predicate.isString(input)) return undefined;
 
-  if (keywords[kind].includes(input)) return input;
+  if (keywords[kind]?.includes(input) === true) return input;
 
   if (kind === "color") return hexText.test(input) ? shortHex(input) : undefined;
 
   return patterns[kind]?.test(input) === true ? trimmed(input) : undefined;
 };
 
+// How many keywords a sentence lists before it counts the rest: `display` has over a hundred.
+const listedWords = 12;
+
 const taken = (kinds: ReadonlyArray<Kind>, words: ReadonlyArray<string>): string => {
+  // The keywords every property takes are in no sentence: each would end with the same five.
+  const own = words.filter((word) => !wide.includes(word));
+
   const forms = [
-    ...kinds.map((kind) => `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}`),
-    ...words.map((word) => JSON.stringify(word)),
+    ...kinds.map((kind) => `${/^[aeio]/.test(kind) ? "an" : "a"} ${kind}`),
+    ...own.slice(0, listedWords).map((word) => JSON.stringify(word)),
+    ...(own.length > listedWords ? [`${own.length - listedWords} more keywords`] : []),
   ];
 
   return `It takes ${forms.join(", ") || "nothing"}.`;
@@ -173,6 +222,7 @@ const taken = (kinds: ReadonlyArray<Kind>, words: ReadonlyArray<string>): string
 // What a range takes, as the end of a sentence.
 const ranged = (range: Range): string =>
   [
+    range.percent === false ? "a length that is no percentage" : "",
     range.whole === true ? "a whole number" : "",
     range.nonZero === true ? "not 0" : "",
     range.min === undefined ? "" : `${range.min} or more`,
@@ -190,6 +240,7 @@ const inRange = (range: Range | undefined, kind: Kind, text: string): boolean =>
   const number = Number.parseFloat(text);
 
   return (
+    (range.percent !== false || !text.endsWith("%")) &&
     (range.min === undefined || number >= range.min) &&
     (range.max === undefined || number <= range.max) &&
     (range.whole !== true || Number.isInteger(number)) &&
@@ -251,6 +302,29 @@ export interface Read {
   readonly reads: ReadonlyArray<string>;
 }
 
+// A composed value as its key reads it, or `undefined` for one the key does not take.
+const readComposed = (
+  where: string,
+  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs">,
+  input: Composed,
+): Read | undefined => {
+  const kind = kindOf(input);
+
+  if (kind === "list") {
+    return spec.many === undefined ? undefined : listed(where, spec, spec.many, input);
+  }
+
+  if (kind === "seq") {
+    return spec.seqs === undefined ? undefined : sequenced(where, spec.seqs, input);
+  }
+
+  if (!spec.kinds.includes(kind)) return undefined;
+
+  composedWithin(where, spec.range, kind, input.tree);
+
+  return { kind, tree: input.tree, math: input.math, reads: input.reads };
+};
+
 /**
  * Reads something written where values of `kinds` and the keywords `words` are taken: a composed
  * value of one of the kinds, a text form of one, or a keyword. Anything else is `InvalidValue`,
@@ -258,17 +332,13 @@ export interface Read {
  */
 export const read = (
   where: string,
-  spec: Pick<Spec, "kinds" | "words" | "range">,
+  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs">,
   input: Single,
 ): Read => {
   if (isComposed(input)) {
-    const kind = kindOf(input);
+    const made = readComposed(where, spec, input);
 
-    if (spec.kinds.includes(kind)) {
-      composedWithin(where, spec.range, kind, input.tree);
-
-      return { kind, tree: input.tree, math: input.math, reads: input.reads };
-    }
+    if (made !== undefined) return made;
   } else {
     for (const kind of spec.kinds) {
       const text = textOf(kind, input);
@@ -288,6 +358,64 @@ export const read = (
   });
 };
 
+// A slot as the end of a sentence: what is written there.
+const slotText = (slot: Pick<Spec, "kinds" | "words">): string =>
+  [...slot.kinds.map((kind) => `<${kind}>`), ...slot.words].join(" | ");
+
+// A list, each value held to what the key takes of one.
+const listed = (where: string, spec: Pick<Spec, "range">, many: Many, input: Composed): Read => {
+  const items = input.items ?? [];
+
+  if (items.length < many.min || (many.max !== undefined && items.length > many.max)) {
+    throw new InvalidValue({
+      where,
+      value: `a list of ${items.length}`,
+      takes: `It takes a list of ${many.min}${many.max === undefined ? " or more" : ` to ${many.max}`}.`,
+    });
+  }
+
+  const each = items.map((item) =>
+    read(where, { kinds: many.kinds, words: many.words, range: spec.range, seqs: many.seqs }, item),
+  );
+
+  return {
+    kind: "list",
+    tree: each.flatMap((item, index) => [...(index === 0 ? [] : [many.sep]), ...wholeOf(item)]),
+    math: false,
+    reads: input.reads,
+  };
+};
+
+// A sequence, held to the first of the key's sequences it is one of.
+const sequenced = (where: string, taken_: ReadonlyArray<Sequence>, input: Composed): Read => {
+  const parts = input.items ?? [];
+
+  for (const sequence of taken_) {
+    if (sequence.length !== parts.length) continue;
+
+    try {
+      const each = parts.map((part, index) =>
+        read(where, sequence[index] ?? { kinds: [], words: [] }, part),
+      );
+
+      return {
+        kind: "seq",
+        tree: each.flatMap((part, index) => [...(index === 0 ? [] : [" "]), ...wholeOf(part)]),
+        math: false,
+        reads: input.reads,
+      };
+    } catch (error) {
+      if (!(error instanceof InvalidValue)) throw error;
+    }
+  }
+
+  throw new InvalidValue({
+    where,
+    value: `a sequence of ${parts.map((part) => (isComposed(part) ? `a ${kindOf(part)}` : shown(part))).join(", ")}`,
+    takes: `It takes one of these sequences: ${taken_.map((sequence) => sequence.map((slot) => `[${slotText(slot)}]`).join(" ")).join("; ")}.`,
+  });
+};
+
 /** A read value as it stands alone. */
 export const wholeOf = (value: Read): Tree =>
   value.math ? ["calc(", ...value.tree, ")"] : value.tree;
@@ -304,7 +432,8 @@ export const kindOfWritten = (where: string, input: Single): Kind => {
     ? kindOf(input)
     : kinds.find((candidate) => textOf(candidate, input) !== undefined);
 
-  if (kind === undefined) {
+  // A list and a sequence are read by the key that takes them: a token is one value.
+  if (kind === undefined || kind === "list" || kind === "seq") {
     throw new InvalidValue({
       where,
       value: shown(input),

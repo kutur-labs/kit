@@ -43,7 +43,7 @@ The page's own looks go on `<html>` and `<body>`, through the root component's `
 // paint has them, and what the top layer holds inherits them.
 
 import { page } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 // The two rules a look cannot express: an element with `hidden` and a closed popover stay
 // hidden whatever class sets their `display`. Import it once, here or in the app's own CSS.
@@ -81,7 +81,7 @@ export const page = Look.make({
 
 import { Button } from "@kutur-kit/effect-ui/button";
 import { Field, FieldInput, FieldLabel, FieldRoot } from "@kutur-kit/effect-ui/field";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { Head, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
@@ -559,7 +559,8 @@ import type * as Part from "@kutur-kit/strict-css/Part";
 import type { Html } from "effect/ui/html";
 
 import { Button, type ButtonOptions } from "@kutur-kit/effect-ui/button";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 
 import { link, type linkPart, violet, wide } from "./restyle.css.ts";
 
@@ -576,7 +577,7 @@ export const LinkButton = <Msg, R = never>(
   options: LinkButtonOptions<Msg, R> = {},
 ) =>
   // The two overrides as one. They share no key: the caller's was made for the narrowed contract.
-  Button(h, { ...options, variant: "ghost", style: Style.compose(link, options.style) });
+  Button(h, { ...options, variant: "ghost", style: Override.compose(link, options.style) });
 
 export const Footer = <Msg>(
   h: Html.H<Msg>,
@@ -638,7 +639,7 @@ import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type { Html } from "effect/ui/html";
 
 import { text } from "@kutur-kit/effect-ui/looks";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { card } from "./card.css.ts";
 
@@ -721,7 +722,7 @@ export const body = page.body;
 // An app's theme in its head: the class of `<html>` and of `<body>`.
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { body, html } from "./theme.css.ts";
 
@@ -761,7 +762,7 @@ export const region = Look.merge(
 import type { Html } from "effect/ui/html";
 import type * as View from "effect/ui/View";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { region } from "./region.css.ts";
 

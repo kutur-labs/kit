@@ -5,7 +5,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiField from "effect/ui/kit/Field";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { description, error, label, root } from "./field.css.ts";
 import { Input, type InputOptions } from "./input.ts";

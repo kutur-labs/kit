@@ -313,6 +313,12 @@ catalogs:
     '@vitejs/plugin-react':
       specifier: 6.3.0
       version: 6.3.0
+    '@webref/css':
+      specifier: 8.8.2
+      version: 8.8.2
+    css-tree:
+      specifier: 3.2.1
+      version: 3.2.1
     drizzle-kit:
       specifier: 1.0.0-rc.5
       version: 1.0.0-rc.5
@@ -863,6 +869,12 @@ importers:
       '@vitest/browser-playwright':
         specifier: catalog:testing
         version: 5.1.0(playwright@1.65.1)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.0)
+      '@webref/css':
+        specifier: catalog:tooling
+        version: 8.8.2(css-tree@3.2.1)
+      css-tree:
+        specifier: catalog:tooling
+        version: 3.2.1
       effect:
         specifier: catalog:runtime
         version: 4.2.0
@@ -3593,6 +3605,11 @@ packages:
   '@vitest/utils@5.1.0':
     resolution: {integrity: sha512-V+qgCwkvVw+s1t1S5TaoBHsLi5Sz/YmohCMoOu0mZ8ZQst2bKhRYARAQucWpVg8D0mv0x5MHcWXY5QdOsoiGBQ==}
 
+  '@webref/css@8.8.2':
+    resolution: {integrity: sha512-z0x3QD2xf3jI2x+K0Kd84jF+a3vDZd8DO5DlJxXBqETrAv7zLDGE+q2GFt7ykw29/Lk+Fo/JrpUZ6kSDyfhsfw==}
+    peerDependencies:
+      css-tree: ^3.2.1
+
   '@yielded/auth-persistence-drizzle@0.1.0-beta.47':
     resolution: {integrity: sha512-N8O6xdpavyWaqxyKQLTGJ9PhQ6CH7cNPZz5lxQvBMGWhzCCSIP/HOSaJkWfyAOPlEzSqt4NwsDrjhkdGeFcmWw==}
     peerDependencies:
@@ -4113,6 +4130,10 @@ packages:
     peerDependenciesMeta:
       srvx:
         optional: true
+
+  css-tree@3.2.1:
+    resolution: {integrity: sha512-X7sjQzceUhu1u7Y/ylrRZFU2FS6LRiFVp6rKLPg23y3x3c3DOKAwuXGDp+PAGjh6CSnCjYeAul8pcT8bAl+lSA==}
+    engines: {node: ^10 || ^12.20.0 || ^14.13.0 || >=15.0.0}
 
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
@@ -5197,6 +5218,9 @@ packages:
 
   mdast-util-to-string@4.0.0:
     resolution: {integrity: sha512-0H44vDimn51F0YwvxSJSm0eCDOJTRlmN0R1yBh4HLj9wiV1Dn0QoXGbvFAWj2hSItVTlCmBF1hqKlIyUBVFLPg==}
+
+  mdn-data@2.27.1:
+    resolution: {integrity: sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ==}
 
   micromark-core-commonmark@2.0.4:
     resolution: {integrity: sha512-wxEeE8v8XVvOrxn1TZj74qYhAtTQsSqufHVS3uNVyT1MupXxhyaHk8/9xDNPh9BmL77QNDgWTkZ3RsYHB2ry7w==}
@@ -8909,6 +8933,10 @@ snapshots:
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
 
+  '@webref/css@8.8.2(css-tree@3.2.1)':
+    dependencies:
+      css-tree: 3.2.1
+
   '@yielded/auth-persistence-drizzle@0.1.0-beta.47(@effect/sql-d1@4.1.4(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261117.1)(@effect/sql-d1@4.1.4(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@effect/sql-pglite@4.0.2(effect@4.2.0))(@effect/sql-sqlite-do@4.0.5(effect@4.2.0))(@effect/sql-sqlite-node@4.0.2(effect@4.2.0))(@electric-sql/pglite@0.3.15)(@libsql/client@0.17.4)(effect@4.2.0)(valibot@1.2.0(typescript@7.0.2))(zod@4.6.7))(effect@4.2.0)':
     dependencies:
       '@yielded/auth': 0.1.0-beta.47(effect@4.2.0)
@@ -9334,6 +9362,11 @@ snapshots:
   crossws@0.4.17(srvx@1.0.8):
     optionalDependencies:
       srvx: 1.0.8
+
+  css-tree@3.2.1:
+    dependencies:
+      mdn-data: 2.27.1
+      source-map-js: 1.2.2
 
   csstype@3.2.3: {}
 
@@ -10395,6 +10428,8 @@ snapshots:
   mdast-util-to-string@4.0.0:
     dependencies:
       '@types/mdast': 4.0.4
+
+  mdn-data@2.27.1: {}
 
   micromark-core-commonmark@2.0.4:
     dependencies:

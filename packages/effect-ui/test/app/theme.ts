@@ -1,7 +1,7 @@
 // An app's theme in its head: the class of `<html>` and of `<body>`.
 import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { body, html } from "./theme.css.ts";
 

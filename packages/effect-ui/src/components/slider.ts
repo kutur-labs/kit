@@ -5,7 +5,7 @@ import type * as Component from "effect/ui/Component";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiSlider from "effect/ui/kit/Slider";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { controlBox, indicator, label, root, thumb, track, value } from "./slider.css.ts";
 

@@ -3,10 +3,10 @@
 import type * as Html from "effect/ui/html/Html";
 
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
-import * as Style from "@kutur-kit/strict-css/Style";
 
 import { button, root } from "./button.css.ts";
 import { Button } from "./button.ts";

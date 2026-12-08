@@ -12,10 +12,10 @@ import { Html, HtmlServer } from "effect/ui/html";
 import * as UiButton from "effect/ui/kit/Button";
 import * as View from "effect/ui/View";
 
+import * as Style from "../src/effect-ui/Style.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
-import * as Style from "../src/Style.ts";
 import { button } from "../test/app/components/button.css.ts";
 import { Button } from "../test/app/components/button.ts";
 import { free, ringed } from "../test/app/looks.css.ts";

@@ -1,0 +1,151 @@
+// The boundary between the core and the binding for effect/ui. Only the modules under
+// src/effect-ui import effect/ui, at run time or in types, and no other module of the package
+// imports one of those: an app of another renderer that imports the core loads nothing of
+// effect/ui, and its checker reads none of its declarations.
+//
+// The imports are read off each file's syntax tree, with the parser the build uses: an
+// `import type`, a re-export, an `import("…")` in a type and a dynamic import are imports
+// here, and the name of the module in a comment or a sentence is not.
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { Predicate, Schema } from "effect";
+import { parseSync, Visitor } from "vite";
+import { describe, expect, it } from "vitest";
+
+const root = path.join(import.meta.dirname, "..");
+
+const binding = "src/effect-ui/";
+
+// What a file imports, as its specifiers are written.
+const importsOf = (file: string): ReadonlyArray<string> => {
+  const parsed = parseSync(file, readFileSync(path.join(root, file), "utf8"));
+
+  if (parsed.errors.length > 0) throw new Error(`${file} does not parse.`);
+
+  const found = [
+    ...parsed.module.staticImports.map((entry) => entry.moduleRequest.value),
+    ...parsed.module.staticExports.flatMap((entry) =>
+      entry.entries.flatMap((member) =>
+        member.moduleRequest === null ? [] : [member.moduleRequest.value],
+      ),
+    ),
+  ];
+
+  // What the module record leaves out: an import in a type, and one made when the code runs.
+  // An import whose specifier is made when it runs names no file here: the evaluators import
+  // the style modules they are given, which are an app's.
+  const named = (source: { readonly type: string; readonly value?: unknown }): void => {
+    if (source.type === "Literal" && Predicate.isString(source.value)) found.push(source.value);
+  };
+
+  new Visitor({
+    ImportExpression: (node) => {
+      named(node.source);
+    },
+    TSImportType: (node) => {
+      named(node.source);
+    },
+  }).visit(parsed.program);
+
+  return found;
+};
+
+const filesOf = (directory: string): ReadonlyArray<string> =>
+  readdirSync(path.join(root, directory), { recursive: true, withFileTypes: true }).flatMap(
+    (entry) =>
+      entry.isFile() && entry.name.endsWith(".ts")
+        ? [path.relative(root, path.join(entry.parentPath, entry.name))]
+        : [],
+  );
+
+const sources = [...filesOf("src"), "client.d.ts"];
+
+const graph = new Map(sources.map((file) => [file, importsOf(file)]));
+
+const isEffectUi = (specifier: string): boolean =>
+  specifier === "effect/ui" || specifier.startsWith("effect/ui/");
+
+// A relative specifier as the file it names. The sources import each other by file name.
+const resolved = (from: string, specifier: string): string | undefined =>
+  specifier.startsWith(".") ? path.join(path.dirname(from), specifier) : undefined;
+
+// The first chain of imports from a file to one that imports effect/ui or is the binding's,
+// as the files it passes through: `undefined` where there is none.
+const reaches = (file: string, seen = new Set<string>()): ReadonlyArray<string> | undefined => {
+  if (seen.has(file)) return undefined;
+
+  seen.add(file);
+
+  if (file.startsWith(binding)) return [file];
+
+  for (const specifier of graph.get(file) ?? []) {
+    if (isEffectUi(specifier)) return [file, specifier];
+
+    const next = resolved(file, specifier);
+    const chain = next === undefined ? undefined : reaches(next, seen);
+
+    if (chain !== undefined) return [file, ...chain];
+  }
+
+  return undefined;
+};
+
+// What the package exports, as its sources: the modules a consumer can import.
+const manifest = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Struct({ exports: Schema.Record(Schema.String, Schema.String) })),
+)(readFileSync(path.join(root, "package.json"), "utf8"));
+
+const entries = Object.entries(manifest.exports).map(
+  ([subpath, source]) => [subpath, path.normalize(source)] as const,
+);
+
+describe("the core and the binding for effect/ui", () => {
+  it("exports the binding under ./effect-ui, and the core beside it", () => {
+    expect(entries.filter(([, source]) => source.startsWith(binding))).toEqual([
+      ["./effect-ui/Render", "src/effect-ui/Render.ts"],
+      ["./effect-ui/Style", "src/effect-ui/Style.ts"],
+    ]);
+    // Every other export is a source this test reads.
+    expect(entries.filter(([, source]) => !graph.has(source))).toEqual([]);
+  });
+
+  it.each(
+    [...entries, ["the command", "src/bin.ts"] as const].filter(
+      ([, source]) => !source.startsWith(binding),
+    ),
+  )("%s reaches nothing of effect/ui, in its imports or its types", (_, source) => {
+    expect(reaches(source)).toBeUndefined();
+  });
+
+  it("holds every source outside the binding to that, exported or not", () => {
+    expect(
+      sources.filter((file) => !file.startsWith(binding)).flatMap((file) => reaches(file) ?? []),
+    ).toEqual([]);
+  });
+
+  // The two above pass for a reader that finds no import at all. This one fails for it: the
+  // binding does import effect/ui, its seal in types alone, and its `Style` reaches the core.
+  it("reads the binding's imports, those of types among them", () => {
+    expect(reaches("src/effect-ui/internal/sealed.ts", new Set())).toBeDefined();
+    expect((graph.get("src/effect-ui/internal/sealed.ts") ?? []).filter(isEffectUi)).toEqual([
+      "effect/ui/html/Html",
+      "effect/ui/View",
+    ]);
+    expect((graph.get("src/effect-ui/Render.ts") ?? []).filter(isEffectUi)).toEqual([
+      "effect/ui/Renderer",
+      "effect/ui/MessageLog",
+    ]);
+    expect(graph.get("src/effect-ui/Style.ts")).toContain("../Drawing.ts");
+    // A file the graph does not hold would be read as one that imports nothing.
+    expect(
+      [...graph].flatMap(([file, specifiers]) =>
+        specifiers.flatMap((specifier) => {
+          const next = resolved(file, specifier);
+
+          return next === undefined || graph.has(next) ? [] : [`${file} -> ${specifier}`];
+        }),
+      ),
+    ).toEqual([]);
+  });
+});

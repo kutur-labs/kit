@@ -113,7 +113,6 @@ export const corner = Part.override(plain, Look.replace(wide, Look.make({ positi
 const drawn = (look: Look.Any): Look.Any => look;
 
 export const piped = [
-  drawn(pipe(control, Look.merge(Look.make({ caretColor: "#101010" })))),
   drawn(pipe(wide, Look.replace(Look.make({ display: "inline-grid" })))),
   pipe(Look.replace(wide, Look.make({ position: "absolute" })), Part.override(plain)),
 ];

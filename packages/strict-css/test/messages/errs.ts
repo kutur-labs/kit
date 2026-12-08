@@ -10,10 +10,11 @@ import * as UiButton from "effect/ui/kit/Button";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
+import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
+import * as Override from "../../src/Override.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
-import * as Style from "../../src/Style.ts";
 import * as Token from "../../src/Token.ts";
 import { button } from "../app/components/button.css.ts";
 import { Button } from "../app/components/button.ts";
@@ -267,7 +268,7 @@ Part.narrow(ringed, Part.override(free, Look.make({ boxShadow: shadow.ring })));
 Button(h, { style: Part.override(free, Look.make({ boxShadow: shadow.ring })) });
 
 // expect: both overrides set these keys: narrow the contract with Part.narrow", "zIndex"
-Style.compose(
+Override.compose(
   Part.override(ringed, Look.make({ zIndex: 1 })),
   Part.override(ringed, Look.make({ zIndex: 2 })),
 );
@@ -428,13 +429,13 @@ Part.facts({ states: { side: sides } });
 // expect: a contract is not drawn: draw the recipe made with it
 Style.on(h, "div", free);
 
-// expect: an override is drawn over a recipe: Style.on(h, tag, recipe, { props, override })
+// expect: an override is drawn over a recipe: it is the override option, beside the recipe's props
 Style.on(h, "div", Part.override(free, card));
 
 // expect: this look reads a state or a custom property of a part
 Style.on(h, "div", Look.make({ opacity: { rest: 1, "[data-open]": 0.5 } }));
 
-// expect: Style.on draws a recipe or a look made in a style module
+// expect: what is drawn is a recipe or a look made in a style module
 Style.on(h, "div", "a0 b1");
 
 // expect: this element's class and style are its recipe's
@@ -720,8 +721,12 @@ Recipe.make(free, { base: anyLook });
 // expect: this look was widened to Look.Any: its fields are not known, so nothing can be said of it
 Part.override(free, anyLook);
 
-// expect: this look is one of several: a look is one record
-Look.merge(flag ? card : Look.make({ color: "#000" }));
+// One look: a forgotten second look is an error at the call, and there is no piped form.
+// expect: Look.merge takes two or more looks: one look is that look, and Look.merge has no piped form
+Look.merge(card);
+
+// expect: Look.merge takes two or more looks: one look is that look, and Look.merge has no piped form
+pipe(card, Look.merge(Look.make({ opacity: 1 })));
 
 // The look itself is inferred, and not its fields: of `flag ? a : b` the fields of one look were
 // inferred, and the other was "not assignable" with no sentence.
@@ -1041,17 +1046,11 @@ Recipe.make(shut, { base: Token.theme(ownGroup, { ink: openGroup.ink }) });
 
 // --- The piped forms refuse what the data-first forms do ---------------------------------------
 
-// expect: both looks set these keys: Look.replace says which one is drawn
-pipe(card, Look.merge(Look.make({ display: "flex" })));
-
 // expect: the look replaced does not set these keys: add them with Look.merge
 pipe(card, Look.replace(Look.make({ color: "#000" })));
 
 // expect: this look is one of several: a look is one record
-pipe(flag ? card : Look.make({ color: "#000" }), Look.merge(Look.make({ opacity: 1 })));
-
-// expect: this look is one of several: a look is one record
-pipe(Look.make({ opacity: 1 }), Look.merge(flag ? card : Look.make({ color: "#000" })));
+pipe(flag ? card : Look.make({ color: "#000" }), Look.replace(Look.make({ color: "#111" })));
 
 // expect: this look was widened to Look.Any: its fields are not known, so nothing can be said of it
 pipe(anyLook, Look.replace(card));
@@ -1070,10 +1069,6 @@ pipe(card, Part.override(anyPart));
 
 // A value that is no look has that one sentence: of its keys nothing is said.
 // expect: this is no look: Look.make({ … }) makes one, and Look.empty is the look that sets nothing
-// never: both looks set these keys
-pipe("a0", Look.merge(card));
-
-// expect: this is no look: Look.make({ … }) makes one, and Look.empty is the look that sets nothing
 // never: reduced to 'never'
 pipe("a0", Look.replace(card));
 
@@ -1083,9 +1078,6 @@ pipe("a0", Part.override(free));
 
 // Under `flow` the function is made before its look is known: one piped combinator is held to
 // its look where the function is called.
-// expect: both looks set these keys: Look.replace says which one is drawn
-flow(Look.merge(Look.make({ display: "flex" })))(card);
-
 // expect: the look replaced does not set these keys: add them with Look.merge
 flow(Look.replace(Look.make({ color: "#000" })))(card);
 
@@ -1292,8 +1284,8 @@ Look.make({ listStyle: "none" });
 // expect: "background-color" is no key of a look: a property is named as a look names it, in camelCase (backgroundColor, inlineSize)
 Css.props("opacity", "background-color");
 
-// expect: "::first-line" is no pseudo-element a look draws: ::before, ::after, ::placeholder, ::backdrop, ::selection, ::marker
-Look.make({ "::first-line": { color: "#000" } });
+// expect: "::scrollbar" is no pseudo-element a look draws: ::before, ::after, ::placeholder, ::backdrop, ::selection, ::marker, ::first-line, ::first-letter, ::file-selector-button, ::details-content, ::target-text, ::spelling-error, ::grammar-error, ::cue, ::checkmark, ::picker-icon
+Look.make({ "::scrollbar": { color: "#000" } });
 
 // --- Sentences that were cut off, or were none ---------------------------------------------------
 
@@ -1311,7 +1303,7 @@ Look.make({ color: "#000", ...card });
 // expect: but required in type 'Wrong<"this recipe has a prop with no default: name each prop in { props }, `undefined` for a default">'
 Style.on(h, "div", root);
 
-// expect: "aspectRatio" does not take "16 / 9": a ratio is one number, made by Css.over(16, 9)
+// expect: "aspectRatio" does not take "16 / 9": Css.ratio makes a value it takes
 Look.make({ aspectRatio: "16 / 9" });
 
 // --- The outside review, round 3 ---------------------------------------------------------------
@@ -1338,3 +1330,41 @@ Part.override(
   Part.make(Part.noFacts, {}),
   Look.make({ backgroundImage: Css.linearGradient(reviewSpun.vars.angle, "#ff0000", "#0000ff") }),
 );
+
+// --- Every longhand, lists and sequences --------------------------------------------------------
+
+// expect: "animationDirection" takes a list of its own values, and one of these is none
+Look.make({ animationDirection: Css.list("normal", "sideways") });
+
+// expect: "columnCount" takes no list of values
+Look.make({ columnCount: Css.list(2, 3) });
+
+// expect: "containIntrinsicBlockSize" does not take these values one after another: a sequence is the key's own, each value in its place
+Look.make({ containIntrinsicBlockSize: Css.seq("300px", "auto") });
+
+// expect: "borderBlockStartWidth" takes a length that is no percentage
+Look.make({ borderBlockStartWidth: "50%" });
+
+// expect: "writingMode" does not take "sideways"
+Look.make({ writingMode: "sideways" });
+
+// expect: "columnCount" does not take "3": a number is written as a number (3), and a length, a time or an angle with its unit ("3px", "3ms")
+Look.make({ columnCount: "3" });
+
+// expect: Wrong<"write borderBlockEndWidth">
+Look.make({ borderBottomWidth: "1px" });
+
+// expect: Wrong<"write columnRuleWidth, columnRuleStyle, columnRuleColor">
+Look.make({ columnRule: "1px" });
+
+// expect: Wrong<"write overflowWrap">
+Look.make({ wordWrap: "anywhere" });
+
+// expect: "backgroundImage" takes no value of the kind "color"
+Look.make({ backgroundImage: Css.rgb(0, 0, 0) });
+
+// expect: a step and an offset are whole numbers
+Cond.nth(1.5, 0);
+
+// expect: "@supports:bogus:grid": "bogus" is no key of a look
+Look.make({ color: { rest: "#000000", "@supports:bogus:grid": "#111111" } });

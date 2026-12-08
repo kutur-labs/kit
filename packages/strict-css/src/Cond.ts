@@ -63,7 +63,31 @@ type PseudoAtom =
   | ":first-child"
   | ":last-child"
   | ":empty"
-  | ":dir(rtl)";
+  | ":dir(rtl)"
+  | ":target"
+  | ":valid"
+  | ":user-invalid"
+  | ":user-valid"
+  | ":required"
+  | ":read-only"
+  | ":enabled"
+  | ":indeterminate"
+  | ":default"
+  | ":in-range"
+  | ":out-of-range"
+  | ":any-link"
+  | ":popover-open"
+  | ":open"
+  | ":modal"
+  | ":fullscreen"
+  | ":autofill"
+  | ":only-child"
+  | ":first-of-type"
+  | ":last-of-type"
+  | ":only-of-type"
+  | ":defined"
+  | ":playing"
+  | `:nth-${"" | "last-"}${"child" | "of-type"}(${number}n+${number})`;
 
 type PageAtom =
   | "@reduced-motion"
@@ -72,10 +96,27 @@ type PageAtom =
   | "@hover"
   | "@dark"
   | "@print"
+  | "@portrait"
+  | "@pointer-fine"
+  | "@any-pointer-coarse"
+  | "@any-hover"
+  | "@contrast-more"
+  | "@contrast-less"
+  | "@reduced-transparency"
+  | "@reduced-data"
+  | "@inverted-colors"
+  | "@standalone"
+  | "@gamut-p3"
+  | "@hdr"
+  | "@scripting"
+  | "@screen"
+  | `@min-height:${number}${"rem" | "px"}`
   | "@starting-style"
   | `@min-width:${number}${"rem" | "px"}`
   | `@min-resolution:${number}dppx`
-  | `@supports:${Key}:${string}`;
+  // The property is held to a key of a look by `Unsound`: written as a key here, the union had
+  // a member for every key, and each literal of every branch was held to each.
+  | `@supports:${string}:${string}`;
 
 type AttrAtom = "[hidden]" | AriaAtom | `[data-${string}]`;
 
@@ -116,8 +157,9 @@ type Measured<L, W extends string> =
   Measure<W> extends Wrong<infer S> ? `"${L & string}": ${S}` : never;
 
 // A literal with a number in it that the pattern of `Atom` takes and a browser does not, or that
-// is one number written a second way: "@min-width:-5rem", "@min-width:48.0rem".
-type Unsound<L> = L extends `${"" | "!"}@min-width:${infer W}`
+// is one number written a second way: "@min-width:-5rem", "@min-width:48.0rem". And a property
+// of `@supports` that is no key of a look.
+type Unsound<L> = L extends `${"" | "!"}@min-${"width" | "height"}:${infer W}`
   ? Measured<L, W>
   : L extends `${"" | "!"}~min-inline-size(${string}):${infer W}`
     ? Measured<L, W>
@@ -127,7 +169,11 @@ type Unsound<L> = L extends `${"" | "!"}@min-width:${infer W}`
           ? `"${L}": a density is above 0`
           : never
         : `"${L}": a density is a plain decimal, written one way: "2dppx", "1.5dppx"`
-      : never;
+      : L extends `${"" | "!"}@supports:${infer K}:${string}`
+        ? K extends Key
+          ? never
+          : `"${L}": "${K}" is no key of a look`
+        : never;
 
 /**
  * The literals of a condition: `Literals<":hover&@hover">` is `":hover" | "@hover"`.
@@ -470,6 +516,371 @@ export const hoverable = "@hover" as const;
 type Width = `${number}rem` | `${number}px`;
 
 /**
+ * The element the page's address names: `:target`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const target = ":target" as const;
+
+/**
+ * A control whose value passes its constraints: `:valid`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const valid = ":valid" as const;
+
+/**
+ * A control its user has left with a value that fails its constraints: `:user-invalid`. `Cond.invalid` holds from the first draw.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const userInvalid = ":user-invalid" as const;
+
+/**
+ * A control its user has left with a value that passes its constraints: `:user-valid`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const userValid = ":user-valid" as const;
+
+/**
+ * A control that must have a value: `:required`. `Cond.not(Cond.required)` is an optional one.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const required = ":required" as const;
+
+/**
+ * An element its user cannot edit: `:read-only`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const readOnly = ":read-only" as const;
+
+/**
+ * A control that is not disabled: `:enabled`. An element that is no control is neither.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const enabled = ":enabled" as const;
+
+/**
+ * A checkbox that is neither checked nor unchecked, and a progress bar with no value: `:indeterminate`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const indeterminate = ":indeterminate" as const;
+
+/**
+ * The control a form submits by default, and the option checked when the page loaded: `:default`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const defaultOption = ":default" as const;
+
+/**
+ * A control whose value is within its `min` and `max`: `:in-range`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const inRange = ":in-range" as const;
+
+/**
+ * A control whose value is outside its `min` and `max`: `:out-of-range`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const outOfRange = ":out-of-range" as const;
+
+/**
+ * A link, visited or not: `:any-link`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const link = ":any-link" as const;
+
+/**
+ * A popover that is shown: `:popover-open`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const popoverOpen = ":popover-open" as const;
+
+/**
+ * A `details`, a `dialog` or a `select` that is open: `:open`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const open = ":open" as const;
+
+/**
+ * A dialog opened as a modal: `:modal`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const modal = ":modal" as const;
+
+/**
+ * An element shown over the whole screen: `:fullscreen`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const fullscreen = ":fullscreen" as const;
+
+/**
+ * A control the browser filled in: `:autofill`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const autofill = ":autofill" as const;
+
+/**
+ * The one child of its parent: `:only-child`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const onlyChild = ":only-child" as const;
+
+/**
+ * The first child of its parent with its tag: `:first-of-type`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const firstOfType = ":first-of-type" as const;
+
+/**
+ * The last child of its parent with its tag: `:last-of-type`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const lastOfType = ":last-of-type" as const;
+
+/**
+ * The one child of its parent with its tag: `:only-of-type`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const onlyOfType = ":only-of-type" as const;
+
+/**
+ * An element the browser knows: a custom element once it is defined. `:defined`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const defined = ":defined" as const;
+
+/**
+ * A video or a sound that is playing: `:playing`. `Cond.not(Cond.playing)` is one that is paused.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const playing = ":playing" as const;
+
+type Whole<N extends number> = number extends N
+  ? unknown
+  : `${N}` extends `${string}.${string}` | `${string}e${string}`
+    ? Wrong<"a step and an offset are whole numbers">
+    : unknown;
+
+type NthName = "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type";
+
+const nthOf =
+  <const Name extends NthName>(name: Name) =>
+  <const A extends number, const B extends number>(
+    step: A & Whole<A>,
+    offset: B & Whole<B>,
+  ): `:${Name}(${A}n+${B})` => {
+    if (!Number.isInteger(step) || !Number.isInteger(offset)) {
+      throw new InvalidValue({
+        where: `Cond.${name}`,
+        value: shown(Number.isInteger(step) ? offset : step),
+        takes: "A step and an offset are whole numbers.",
+      });
+    }
+
+    return `:${name}(${step}n+${offset})`;
+  };
+
+/**
+ * Every child of its parent whose place is `step * n + offset`, for n from 0 and places from 1:
+ * `Cond.nth(3, 1)` is the first, the fourth, the seventh. `Cond.nth(0, 2)` is the second alone,
+ * and `Cond.nth(-1, 3)` the first three.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const nth = nthOf("nth-child");
+
+/**
+ * As `Cond.nth`, counted from the last child: `Cond.nthLast(0, 1)` is the last.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const nthLast = nthOf("nth-last-child");
+
+/**
+ * As `Cond.nth`, counted among the children with the element's tag.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const nthOfType = nthOf("nth-of-type");
+
+/**
+ * As `Cond.nthOfType`, counted from the last.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const nthLastOfType = nthOf("nth-last-of-type");
+
+/**
+ * A viewport taller than it is wide: `@media (orientation: portrait)`. Landscape is `Cond.not(Cond.portrait)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const portrait = "@portrait" as const;
+
+/**
+ * The main pointer is exact, as a mouse is: `@media (pointer: fine)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const fine = "@pointer-fine" as const;
+
+/**
+ * Some pointer of the device is a finger: `@media (any-pointer: coarse)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const anyCoarse = "@any-pointer-coarse" as const;
+
+/**
+ * Some pointer of the device can hover: `@media (any-hover: hover)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const anyHoverable = "@any-hover" as const;
+
+/**
+ * The user asked for more contrast: `@media (prefers-contrast: more)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const moreContrast = "@contrast-more" as const;
+
+/**
+ * The user asked for less contrast: `@media (prefers-contrast: less)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const lessContrast = "@contrast-less" as const;
+
+/**
+ * The user asked for less see-through surfaces: `@media (prefers-reduced-transparency: reduce)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const reducedTransparency = "@reduced-transparency" as const;
+
+/**
+ * The user asked for less data: `@media (prefers-reduced-data: reduce)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const reducedData = "@reduced-data" as const;
+
+/**
+ * The system inverts every color: `@media (inverted-colors: inverted)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const invertedColors = "@inverted-colors" as const;
+
+/**
+ * The page is installed and shown in a window of its own: `@media (display-mode: standalone)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const standalone = "@standalone" as const;
+
+/**
+ * The screen shows the colors of Display P3: `@media (color-gamut: p3)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const wideGamut = "@gamut-p3" as const;
+
+/**
+ * The screen shows a high dynamic range: `@media (dynamic-range: high)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const highDynamicRange = "@hdr" as const;
+
+/**
+ * Scripts run on the page: `@media (scripting: enabled)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const scripted = "@scripting" as const;
+
+/**
+ * The page is on a screen: `@media screen`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const screen = "@screen" as const;
+
+/**
+ * A viewport at least this tall: `@media (min-height: …)`. Shorter is
+ * `Cond.not(Cond.minHeight("40rem"))`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const minHeight = <const W extends Width>(height: W & Measure<W>): `@min-height:${W}` =>
+  `@min-height:${height}`;
+
+/**
  * A viewport at least this wide. Narrower is `Cond.not(Cond.minWidth("48rem"))`. Two widths can
  * both hold and neither says more, so a property that names two nests one in the other.
  *
@@ -539,14 +950,18 @@ export const minResolution = <const D extends `${number}dppx`>(
  * @since 0.1.0
  * @category conditions
  */
-export function supports<const K extends Key, const V extends Extract<ValueOf<K>, string>>(
+export function supports<const K extends Key, const V extends string>(
   property: K,
   // The value is the condition's name. `&` joins literals, so a value that holds one would be
-  // read as two conditions; a hex color is no name.
+  // read as two conditions; a hex color is no name. It is held to the key here and not by a
+  // bound on `V`: the bound of a key that is not yet known is every text of every key, and the
+  // condition's type then had a member for each beside each key.
   value: V &
     (V extends `${string}&${string}` | `#${string}`
       ? Wrong<"a value given as text is a keyword: a value Css makes is named with { as }">
-      : unknown),
+      : [V] extends [ValueOf<K>]
+        ? unknown
+        : Wrong<`"${K}" does not take "${V}"`>),
 ): `@supports:${K}:${V}`;
 export function supports<const K extends Key, const N extends string>(
   property: K,

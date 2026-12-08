@@ -5,9 +5,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { vi } from "vitest";
 
+import * as Render from "../src/effect-ui/Render.ts";
+import * as Style from "../src/effect-ui/Style.ts";
 import * as Look from "../src/Look.ts";
-import * as Render from "../src/Render.ts";
-import * as Style from "../src/Style.ts";
+import * as StyleError from "../src/StyleError.ts";
 import { rendered } from "./h.ts";
 import { classOf } from "./untyped.ts";
 
@@ -27,7 +28,7 @@ describe("Render.strict", () => {
     Effect.gen(function* () {
       const error = yield* Effect.flip(Render.strict(refused));
 
-      expect(Style.isStyleError(error)).toBe(true);
+      expect(StyleError.isStyleError(error)).toBe(true);
       expect(error.message).toBe('NotBare {"tag":"div"}');
     }),
   );

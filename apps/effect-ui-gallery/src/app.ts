@@ -11,7 +11,7 @@ import {
   DialogTitle,
   DialogViewport,
 } from "@kutur-kit/effect-ui/dialog";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Match, Schema } from "effect";
 import { Head, Router, UiSchema, type View } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";

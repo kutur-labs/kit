@@ -19,7 +19,7 @@ import {
 import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";
 import { Toggle } from "@kutur-kit/effect-ui/toggle";
 import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "@kutur-kit/effect-ui/toggle-group";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";

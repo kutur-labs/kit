@@ -4,11 +4,12 @@ import { pipe } from "effect";
 import { describe, expect, it } from "vitest";
 
 import * as Css from "../src/Css.ts";
+import * as Style from "../src/effect-ui/Style.ts";
 import * as Look from "../src/Look.ts";
+import * as Override from "../src/Override.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
-import * as Style from "../src/Style.ts";
 import * as Token from "../src/Token.ts";
 import { built, h } from "./h.ts";
 import { said, thrown } from "./thrown.ts";
@@ -232,7 +233,7 @@ describe("a contract at runtime", () => {
   });
 });
 
-describe("Part.narrow and Style.compose", () => {
+describe("Part.narrow and Override.compose", () => {
   const own = Part.override(ringed, Look.make({ position: "absolute" }));
   const narrowed = Part.narrow(ringed, own);
   const recipe = recipeOf(ringed);
@@ -241,9 +242,9 @@ describe("Part.narrow and Style.compose", () => {
     const given = Part.override(narrowed, Look.make({ color: "#000005" }));
 
     expect(
-      built(Style.on(h, "div", recipe, { override: Style.compose(own, given) })).attrs["class"],
+      built(Style.on(h, "div", recipe, { override: Override.compose(own, given) })).attrs["class"],
     ).toContain(`${classOf(own)} ${classOf(given)}`);
-    expect(Style.compose(own, undefined)).toBe(own);
+    expect(Override.compose(own, undefined)).toBe(own);
   });
 
   it("refuses, for the narrowed contract, the keys the wrapper sets", () => {

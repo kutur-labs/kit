@@ -56,10 +56,14 @@ const uiKitModules = (root: string) => {
 };
 
 // The modules a view module of this package imports beside effect/ui/kit's: the runtime of
-// @kutur-kit/strict-css, which seals every element, and effect's DateTime, which the calendars
-// read. Vite serves an installed copy of this package as it is, so it finds them only as a
+// @kutur-kit/strict-css, which seals every element and joins a wrapper's override with its
+// caller's, and effect's DateTime, which the calendars read. Vite serves an installed copy of this package as it is, so it finds them only as a
 // page loads, and pre-bundles a second time: the page then holds two builds of effect/ui.
-const runtime = ["@kutur-kit/strict-css/Style", "effect/DateTime"];
+const runtime = [
+  "@kutur-kit/strict-css/Override",
+  "@kutur-kit/strict-css/effect-ui/Style",
+  "effect/DateTime",
+];
 
 /**
  * `@kutur-kit/strict-css` for an Effect UI app that draws this package, in dev, build and

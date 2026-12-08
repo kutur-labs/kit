@@ -12,7 +12,7 @@ import {
   ScrollAreaViewport,
 } from "@kutur-kit/effect-ui/scroll-area";
 import { Separator } from "@kutur-kit/effect-ui/separator";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 

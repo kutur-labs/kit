@@ -2,6 +2,9 @@
 // give a stylesheet from an earlier build a rule for another property under a class it already
 // has, so the table is append-only and this file holds every key it has had.
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { expect, it } from "@effect/vitest";
 
 import { keyTable } from "../src/internal/names.ts";
@@ -184,6 +187,17 @@ const pinned = {
 
 it("keeps the key of every property it has had", () => {
   expect(keyTable()).toMatchObject(pinned);
+});
+
+it("has the keys the generator's record holds, which is every key the table has had", () => {
+  // SAFETY: the committed keys, a record of names and letters.
+  const held = JSON.parse(
+    readFileSync(path.join(import.meta.dirname, "../scripts/property-keys.json"), "utf8"),
+  ) as Readonly<Record<string, string>>;
+
+  expect(keyTable()).toEqual(held);
+  // The keys given before the table was generated are pinned here too, by hand.
+  expect(held).toMatchObject(pinned);
 });
 
 it("gives no two properties one key, and every key letters alone", () => {

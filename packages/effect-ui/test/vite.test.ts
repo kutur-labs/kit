@@ -121,7 +121,8 @@ describe("effectUi", () => {
       }),
     }).toEqual({
       installed: [
-        "@kutur-kit/strict-css/Style",
+        "@kutur-kit/strict-css/Override",
+        "@kutur-kit/strict-css/effect-ui/Style",
         "effect/DateTime",
         "effect/ui/kit",
         "effect/ui/kit/Dialog",
@@ -301,7 +302,8 @@ describe("what the preset pre-bundles for an installed package", () => {
     const included = new Set(config.optimizeDeps.include ?? []);
 
     expect([...imported].filter((name) => !name.startsWith("effect/ui/kit/")).sort()).toEqual([
-      "@kutur-kit/strict-css/Style",
+      "@kutur-kit/strict-css/Override",
+      "@kutur-kit/strict-css/effect-ui/Style",
       "effect/DateTime",
     ]);
     expect([...imported].filter((name) => !included.has(name))).toEqual([]);

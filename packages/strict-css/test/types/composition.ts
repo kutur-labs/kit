@@ -1,13 +1,15 @@
+import type * as Drawing from "../../src/Drawing.ts";
 // The additions, used and refused. Every `@ts-expect-error` here is a rejection that holds;
 // tsrs reports an unused one.
 import type * as Html from "effect/ui/html/Html";
 
 import * as UiButton from "effect/ui/kit/Button";
 
+import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
+import * as Override from "../../src/Override.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
-import * as Style from "../../src/Style.ts";
 import * as Token from "../../src/Token.ts";
 import { button } from "../app/components/button.css.ts";
 import { Button, type ButtonOptions } from "../app/components/button.ts";
@@ -75,7 +77,7 @@ declare const loose: Recipe.Props<typeof wide>;
 // @ts-expect-error -- A2 props whose keys may be absent
 Style.on(h, "button", wide, { props: loose });
 
-declare const complete: Style.Complete<typeof wide>;
+declare const complete: Drawing.Complete<typeof wide>;
 
 Style.on(h, "button", wide, { props: complete });
 
@@ -174,7 +176,7 @@ export type CloseOptions<Msg, R = never> = Omit<ButtonOptions<Msg, R>, "style"> 
 export const DialogClose = <Msg, R = never>(
   h: Pick<Html.H<Msg>, "button">,
   options: CloseOptions<Msg, R> = {},
-) => Button(h, { ...options, style: Style.compose(placement, options.style) });
+) => Button(h, { ...options, style: Override.compose(placement, options.style) });
 
 // A caller of the wrapper.
 const themed = Part.override(closePart, Token.theme(tone, { base: palette.accent }));
@@ -195,10 +197,10 @@ DialogClose(h, { style: Part.override(contract, Look.make({ zIndex: 3 })) });
 declare const forButton: Recipe.Override<typeof button>;
 
 // @ts-expect-error -- C4 composing with an override that may set the same keys
-Style.compose(placement, forButton);
+Override.compose(placement, forButton);
 
 // @ts-expect-error -- C5 two overrides of one key
-Style.compose(placement, Part.override(contract, Look.make({ zIndex: 2 })));
+Override.compose(placement, Part.override(contract, Look.make({ zIndex: 2 })));
 
 // @ts-expect-error -- C6 narrowing by an override made for another contract
 Part.narrow(contract, Part.override(Recipe.part(root), Look.make({ boxShadow: shadow.ring })));
@@ -208,8 +210,8 @@ const larger = Part.override(closePart, Look.make({ inlineSize: "3rem" }));
 
 export const largePart = Part.narrow(closePart, larger);
 
-export const both = Style.compose(
-  Style.compose(placement, larger),
+export const both = Override.compose(
+  Override.compose(placement, larger),
   Part.override(largePart, Look.make({ opacity: 0.5 })),
 );
 

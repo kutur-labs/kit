@@ -5,9 +5,9 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Override from "@kutur-kit/strict-css/Override";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
-import * as Style from "@kutur-kit/strict-css/Style";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 export const tone = Token.vars("declaredTone", { base: "#000000", on: "#ffffff" });
@@ -86,7 +86,7 @@ export const narrowedDeny = Part.narrow(
   Part.override(denyTwo, Look.make({ paddingInline: "1rem", gap: "1px" })),
 );
 
-export const composed = Style.compose(over, undefined);
+export const composed = Override.compose(over, undefined);
 
 export const recipe = Recipe.make(denyTwo, {
   base: Look.merge(

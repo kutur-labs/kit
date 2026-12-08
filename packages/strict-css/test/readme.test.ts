@@ -8,7 +8,7 @@ import path from "node:path";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { keyTable } from "../src/internal/names.ts";
+import { groups } from "../src/internal/table.ts";
 
 const root = path.join(import.meta.dirname, "../../..");
 
@@ -43,6 +43,7 @@ describe("README", () => {
       "packages/strict-css/test/guide/static.ts",
       "packages/strict-css/test/guide/rejected.ts",
       "packages/strict-css/test/guide/lint.ts",
+      "packages/strict-css/test/guide/text.ts",
     ]);
   });
 
@@ -64,12 +65,14 @@ describe("README", () => {
     expect(/tested with effect (\d+\.\d+\.\d+)\./.exec(readme)?.[1]).toBe(pinned);
   });
 
-  // The keys are a closed set, and the README is where an author learns it.
-  it("lists every key a look sets, longhands and groups", () => {
-    const keys = Object.keys(keyTable());
+  // The longhands are the generated table's, which the README points to; the groups are
+  // written by hand, and the README is where an author learns them.
+  it("lists every group of longhands, and names the table of the longhands", () => {
+    const names = Object.keys(groups);
 
-    expect(keys.length).toBeGreaterThan(150);
-    expect(keys.filter((name) => !readme.includes(`\`${name}\``))).toEqual([]);
+    expect(names.length).toBeGreaterThan(10);
+    expect(names.filter((name) => !readme.includes(`\`${name}\``))).toEqual([]);
+    expect(readme).toContain("src/internal/properties.ts");
   });
 
   it("lists every module the package exports", () => {

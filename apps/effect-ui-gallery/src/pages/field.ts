@@ -11,7 +11,7 @@ import {
   FieldRoot,
 } from "@kutur-kit/effect-ui/field";
 import { InputClear } from "@kutur-kit/effect-ui/input";
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";

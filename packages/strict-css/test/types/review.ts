@@ -6,10 +6,10 @@ import { pipe } from "effect/Function";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
+import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
-import * as Style from "../../src/Style.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -157,7 +157,7 @@ Css.shadow({ x: "#000000", color: "#000000" });
 // @ts-expect-error -- a shadow has a color
 Css.shadow({ x: 0, y: "4px" });
 
-// One function for any number of looks: two or more are merged, and one is the piped form.
+// One function for any number of looks, two or more.
 const three = Look.merge(red, Look.make({ display: "grid" }), Look.make({ opacity: 1 }));
 
 holds<
@@ -167,9 +167,8 @@ holds<
   >
 >();
 
-const pipedIn = pipe(red, Look.merge(Look.make({ display: "grid" })));
-
-holds<Equal<typeof pipedIn, Look.Look<{ readonly color: "#f00"; readonly display: "grid" }>>>();
+// @ts-expect-error -- one look: Look.merge has no piped form
+Look.merge(red);
 
 // @ts-expect-error -- the third look sets a key the first sets
 Look.merge(red, Look.make({ display: "grid" }), Look.make({ color: "#000" }));

@@ -1,25 +1,53 @@
 // The property table: every key a look sets, the kinds and keywords each takes, the groups over
 // the longhands, and the names left out on purpose. The types of `Look.make` and its checks when
-// a style module runs both come from these three objects.
+// a style module runs both come from it.
+//
+// The longhands are generated: internal/properties.ts is written by scripts/properties.ts from
+// the W3C's data of CSS, every standard longhand in one spelling, the flow-relative one where
+// CSS has a physical one beside it. No longhand sets what another sets, which is what lets a
+// merge replace key by key. The groups and the sentences for the names left out are here.
 //
 // A property's `key` is the letters its class tokens start with. Keys are append-only: a key that
 // changed would give a stylesheet from another build a rule for the wrong property.
-// test/table.test.ts pins every one.
+// scripts/property-keys.json holds every one, and test/table.test.ts pins them.
 
-import type { Frames, In, Kind } from "../Css.ts";
+import type { Kind } from "../Css.ts";
+import type { Kinds, Props, Ranges } from "./properties.ts";
+
+import { longhands, renamed } from "./properties.ts";
+
+export { longhands };
+
+export type { Kinds, Props, Ranges, Wide } from "./properties.ts";
+
+/** One place of a sequence: the kinds and the keywords written there. */
+export interface Slot {
+  readonly kinds: ReadonlyArray<Kind>;
+  readonly words: ReadonlyArray<string>;
+  readonly range?: Range | undefined;
+}
+
+/** A sequence of values a key takes, one slot each: what `Css.seq` writes. */
+export type Sequence = ReadonlyArray<Slot>;
+
+/** A list of values a key takes, what joins them and how many: what `Css.list` writes. */
+export interface Many extends Slot {
+  readonly sep: "," | " ";
+  readonly min: number;
+  readonly max?: number;
+  readonly seqs?: ReadonlyArray<Sequence> | undefined;
+}
 
 /** What one key takes: values of some kinds, some keywords, and for one property keyframes. */
-export interface Spec<
-  out K extends Kind = Kind,
-  out W extends string = string,
-  out F extends boolean = boolean,
-> {
+export interface Spec {
   readonly key: string;
-  readonly kinds: ReadonlyArray<K>;
-  readonly words: ReadonlyArray<W>;
-  readonly frames: F;
+  readonly kinds: ReadonlyArray<Kind>;
+  readonly words: ReadonlyArray<string>;
+  readonly frames: boolean;
   /** What a number or a length written as text must be for a browser to read the declaration. */
-  readonly range?: Range;
+  readonly range?: Range | undefined;
+  readonly many?: Many | undefined;
+  readonly seqs?: ReadonlyArray<Sequence> | undefined;
 }
 
 /** The numbers a property reads. One outside them is a declaration the browser drops. */
@@ -32,336 +60,50 @@ export interface Range {
   readonly nonZero?: boolean;
   /** `false` for tracks written out: a browser drops `repeat()` in `grid-auto-rows`. */
   readonly repeats?: false;
+  /** `false` for a length that is no percentage: a browser drops `border-width: 50%`. */
+  readonly percent?: false;
 }
 
-const p = <const K extends ReadonlyArray<Kind>, const W extends ReadonlyArray<string>>(
-  key: string,
-  kinds: K,
-  ...words: W
-): Spec<K[number], W[number], false> => ({ key, kinds, words, frames: false });
-
-// A property with a range. The type keeps the range, so `Look.make` refuses a negative text
-// for a property that reads none.
-const within = <S extends Spec, const R extends Range>(spec: S, range: R): S & { range: R } => ({
-  ...spec,
-  range,
-});
-
-const from0 = { min: 0 } as const;
-
-const whole = { whole: true } as const;
-
-const listed = { min: 0, repeats: false } as const;
-
-const trackWords = ["auto", "min-content", "max-content"] as const;
-
-const line = { whole: true, nonZero: true } as const;
-
-const colors = ["color"] as const;
-
-const lengths = ["length"] as const;
-
-const numbers = ["number"] as const;
-
-const none = [] as const;
-
-const lines = ["none", "solid", "dashed", "dotted"] as const;
-
-const sizes = ["auto", "min-content", "max-content", "fit-content"] as const;
-
-const maxSizes = ["none", "min-content", "max-content", "fit-content"] as const;
-
-const scrolls = ["visible", "hidden", "clip", "auto", "scroll"] as const;
-
-const corners = ["round", "squircle", "bevel", "notch", "scoop"] as const;
-
-const curves = ["corner"] as const;
-
-// A line of a grid by its number, or a number of tracks from the other line: `Css.span(2)`.
-const placed = ["number", "span"] as const;
-
-const boxes = ["border-box", "padding-box", "content-box"] as const;
-
-const repeats = ["repeat", "repeat-x", "repeat-y", "no-repeat"] as const;
-
-const inLine = [
-  "baseline",
-  "top",
-  "middle",
-  "bottom",
-  "text-top",
-  "text-bottom",
-  "sub",
-  "super",
-] as const;
-
-const times = ["time", "times"] as const;
-
-const behaviors = ["auto", "contain", "none"] as const;
-
-const easings = ["easing"] as const;
-
-const aligns = [
-  "center",
-  "start",
-  "end",
-  "flex-start",
-  "flex-end",
-  "stretch",
-  "baseline",
-  "normal",
-] as const;
-
-const spreads = [
-  "center",
-  "start",
-  "end",
-  "flex-start",
-  "flex-end",
-  "stretch",
-  "space-between",
-  "space-around",
-  "space-evenly",
-  "normal",
-] as const;
-
-/**
- * The longhands: one spelling of each property, the logical one where CSS has two. No longhand
- * sets what another sets, which is what lets a merge replace key by key.
- */
-export const longhands = {
-  color: p("co", colors, "inherit"),
-  backgroundColor: p("bg", colors, "inherit"),
-  outlineColor: p("oc", colors),
-  accentColor: p("acc", colors, "auto"),
-  caretColor: p("cc", colors, "auto"),
-  fill: p("fi", colors, "none"),
-  stroke: p("st", colors, "none"),
-  strokeWidth: within(p("sw", ["length", "number"]), from0),
-  borderBlockStartColor: p("bct", colors),
-  borderBlockEndColor: p("bcb", colors),
-  borderInlineStartColor: p("bcs", colors),
-  borderInlineEndColor: p("bce", colors),
-  borderBlockStartWidth: within(p("bwt", lengths), from0),
-  borderBlockEndWidth: within(p("bwb", lengths), from0),
-  borderInlineStartWidth: within(p("bws", lengths), from0),
-  borderInlineEndWidth: within(p("bwe", lengths), from0),
-  borderBlockStartStyle: p("bst", none, ...lines),
-  borderBlockEndStyle: p("bsb", none, ...lines),
-  borderInlineStartStyle: p("bss", none, ...lines),
-  borderInlineEndStyle: p("bse", none, ...lines),
-  borderStartStartRadius: within(p("rss", lengths, "inherit"), from0),
-  borderStartEndRadius: within(p("rse", lengths, "inherit"), from0),
-  borderEndStartRadius: within(p("res", lengths, "inherit"), from0),
-  borderEndEndRadius: within(p("ree", lengths, "inherit"), from0),
-  cornerStartStartShape: p("css", curves, ...corners),
-  cornerStartEndShape: p("cse", curves, ...corners),
-  cornerEndStartShape: p("ces", curves, ...corners),
-  cornerEndEndShape: p("cee", curves, ...corners),
-  outlineWidth: within(p("ow", lengths), from0),
-  outlineStyle: p("os", none, ...lines),
-  outlineOffset: p("oo", lengths),
-  boxShadow: p("sh", ["shadow"]),
-  paddingBlockStart: within(p("pdt", lengths), from0),
-  paddingBlockEnd: within(p("pdb", lengths), from0),
-  paddingInlineStart: within(p("pds", lengths), from0),
-  paddingInlineEnd: within(p("pde", lengths), from0),
-  marginBlockStart: p("mgt", lengths, "auto"),
-  marginBlockEnd: p("mgb", lengths, "auto"),
-  marginInlineStart: p("mgs", lengths, "auto"),
-  marginInlineEnd: p("mge", lengths, "auto"),
-  insetBlockStart: p("int", lengths, "auto"),
-  insetBlockEnd: p("inb", lengths, "auto"),
-  insetInlineStart: p("ins", lengths, "auto"),
-  insetInlineEnd: p("ine", lengths, "auto"),
-  inlineSize: within(p("wi", lengths, ...sizes), from0),
-  blockSize: within(p("he", lengths, ...sizes), from0),
-  minInlineSize: within(p("wn", lengths, ...sizes), from0),
-  minBlockSize: within(p("hn", lengths, ...sizes), from0),
-  // `inherit` lets a scroller inside an element bounded by its maximum scroll at that bound.
-  maxInlineSize: within(p("wx", lengths, ...maxSizes, "inherit"), from0),
-  maxBlockSize: within(p("hx", lengths, ...maxSizes, "inherit"), from0),
-  aspectRatio: within(p("ar", numbers, "auto"), from0),
-  rowGap: within(p("gr", lengths), from0),
-  columnGap: within(p("gc", lengths), from0),
-  boxSizing: p("bx", none, "border-box", "content-box"),
-  position: p("po", none, "static", "relative", "absolute", "fixed", "sticky"),
-  display: p(
-    "di",
-    none,
-    "block",
-    "inline",
-    "inline-block",
-    "flex",
-    "inline-flex",
-    "grid",
-    "inline-grid",
-    "contents",
-    "none",
-    "revert",
-    // A block that holds its floats and its children's margins: a scroller's content.
-    "flow-root",
-    // What `lineClamp` cuts lines in: the one layout every browser clamps.
-    "-webkit-box",
-  ),
-  visibility: p("vi", none, "visible", "hidden"),
-  isolation: p("iso", none, "auto", "isolate"),
-  flexDirection: p("fxd", none, "row", "row-reverse", "column", "column-reverse"),
-  flexWrap: p("fxw", none, "nowrap", "wrap", "wrap-reverse"),
-  flexGrow: within(p("fxg", numbers), from0),
-  flexShrink: within(p("fxs", numbers), from0),
-  flexBasis: within(p("fxb", lengths, "auto", "content"), from0),
-  order: within(p("or", numbers), whole),
-  alignItems: p("ai", none, ...aligns),
-  alignSelf: p("as", none, ...aligns, "auto"),
-  alignContent: p("ac", none, ...spreads),
-  justifyContent: p("jc", none, ...spreads),
-  justifyItems: p("ji", none, ...aligns),
-  justifySelf: p("js", none, ...aligns, "auto"),
-  gridTemplateColumns: p("gtc", ["tracks"], "none", "subgrid"),
-  gridTemplateRows: p("gtr", ["tracks"], "none", "subgrid"),
-  gridAutoFlow: p("gaf", none, "row", "column", "dense", "row dense", "column dense"),
-  gridColumnStart: within(p("gcs", placed, "auto"), line),
-  gridColumnEnd: within(p("gce", placed, "auto"), line),
-  gridRowStart: within(p("grs", placed, "auto"), line),
-  gridRowEnd: within(p("gre", placed, "auto"), line),
-  overflowX: p("ox", none, ...scrolls),
-  overflowY: p("oy", none, ...scrolls),
-  overscrollBehaviorX: p("obx", none, ...behaviors),
-  overscrollBehaviorY: p("oby", none, ...behaviors),
-  scrollbarWidth: p("sbw", none, "auto", "thin", "none"),
-  zIndex: within(p("zi", numbers, "auto"), whole),
-  opacity: within(p("op", numbers), { min: 0, max: 1 }),
-  scale: p("sc", ["number", "factors"], "none"),
-  rotate: p("ro", ["angle"], "none"),
-  transformOrigin: p("to", ["position", "pair"]),
-  translate: p("tl", ["length", "pair"], "none"),
-  clipPath: p("cp", ["clip"], "none"),
-  maskImage: p("mi", ["image"], "none"),
-  backgroundImage: p("bgi", ["image"], "none"),
-  maskClip: p("mc", none, ...boxes, "no-clip"),
-  maskPosition: p("mp", ["position", "pair"]),
-  maskRepeat: p("mr", none, ...repeats),
-  maskSize: p("ms", ["length", "pair"], "auto", "cover", "contain"),
-  objectFit: p("of", none, "fill", "contain", "cover", "none", "scale-down"),
-  appearance: p("ap", none, "none", "auto"),
-  cursor: p(
-    "cu",
-    none,
-    "default",
-    "pointer",
-    "not-allowed",
-    "text",
-    "grab",
-    "grabbing",
-    "context-menu",
-    // What the browser would show there: a control that takes the pointer's default back.
-    "auto",
-    "ew-resize",
-    "ns-resize",
-  ),
-  pointerEvents: p("pe", none, "auto", "none"),
-  userSelect: p("us", none, "auto", "none", "text", "all"),
-  touchAction: p("tca", none, "auto", "none", "manipulation", "pan-x", "pan-y"),
-  resize: p("rs", none, "none", "both", "horizontal", "vertical"),
-  fontFamily: p("ff", ["fontFamily"], "inherit"),
-  fontSize: within(p("fz", lengths, "inherit"), from0),
-  fontWeight: within(p("fw", numbers, "inherit", "normal", "bold"), { min: 1, max: 1000 }),
-  fontStyle: p("fst", none, "normal", "italic"),
-  // One key for the two prefixed properties a browser on macOS reads, which have no standard one.
-  fontSmoothing: p("fsm", none, "auto", "antialiased"),
-  lineHeight: within(p("lh", ["length", "number"], "normal", "inherit"), from0),
-  letterSpacing: p("ls", lengths, "normal"),
-  fontVariantNumeric: p("fvn", none, "normal", "tabular-nums"),
-  textAlign: p("ta", none, "start", "end", "center", "justify"),
-  textTransform: p("tt", none, "none", "uppercase", "lowercase", "capitalize"),
-  textDecorationLine: p("tdl", none, "none", "underline", "line-through"),
-  textOverflow: p("tov", none, "clip", "ellipsis"),
-  textWrapMode: p("twm", none, "wrap", "nowrap"),
-  textWrapStyle: p("tws", none, "auto", "balance", "pretty"),
-  overflowWrap: p("owr", none, "normal", "break-word", "anywhere"),
-  wordBreak: p("wb", none, "normal", "break-all", "keep-all"),
-  listStyleType: p("lst", none, "none", "disc", "decimal"),
-  content: p("ct", ["string"], "none"),
-  forcedColorAdjust: p("fca", none, "auto", "none"),
-  colorScheme: p("csc", none, "normal", "light", "dark", "light dark"),
-  transitionProperty: p("tp", ["properties"]),
-  transitionDuration: p("td", times),
-  transitionDelay: p("tdy", times),
-  transitionTimingFunction: p("tf", easings),
-  transitionBehavior: p("tb", none, "normal", "allow-discrete"),
-  animationName: {
-    key: "an",
-    kinds: none,
-    words: ["none"],
-    frames: true,
-  } satisfies Spec<never, "none", true>,
-  animationDuration: p("ad", ["time"]),
-  animationDelay: p("ady", ["time"]),
-  animationTimeline: p("atl", ["timeline"], "auto", "none"),
-  animationTimingFunction: p("af", easings),
-  animationIterationCount: within(p("aic", numbers, "infinite"), from0),
-  animationDirection: p("adi", none, "normal", "reverse", "alternate", "alternate-reverse"),
-  animationFillMode: p("afm", none, "none", "forwards", "backwards", "both"),
-  // What makes an element a container `Cond.minInlineSize` can ask the size of.
-  containerType: p("cty", none, "normal", "inline-size", "size"),
-  verticalAlign: p("va", lengths, ...inLine),
-  // Appended since: a key's letters are for good, and the order above is the order they were given.
-  filter: p("fl", ["filter"], "none"),
-  backdropFilter: p("bdf", ["filter"], "none"),
-  textShadow: p("tsh", ["textShadow"], "none"),
-  backgroundSize: p("bgz", ["length", "pair"], "auto", "cover", "contain"),
-  backgroundPosition: p("bgp", ["position", "pair"]),
-  backgroundRepeat: p("bgr", none, ...repeats),
-  // `text` clips the background to the glyphs: a gradient as the text's color.
-  backgroundClip: p("bgk", none, ...boxes, "text"),
-  objectPosition: p("opo", ["position", "pair"]),
-  // The size of the tracks a grid adds, in turn: a list is written out, and none repeats.
-  gridAutoRows: within(p("gar", ["length", "tracks"], ...trackWords), listed),
-  gridAutoColumns: within(p("gac", ["length", "tracks"], ...trackWords), listed),
-  borderCollapse: p("bcl", none, "separate", "collapse"),
-  borderSpacing: within(p("bsp", ["length", "pair"]), from0),
-  tableLayout: p("tly", none, "auto", "fixed"),
-  captionSide: p("cps", none, "top", "bottom"),
-  scrollbarGutter: p("sbg", none, "auto", "stable", "stable both-edges"),
-  // The lines a block of text shows before it is cut with an ellipsis. Every browser reads it
-  // under the prefixed name, on an element with `display: "-webkit-box"` and a hidden overflow.
-  lineClamp: within(p("lcl", numbers, "none"), { min: 1, whole: true }),
-  // How far under its text an underline is drawn.
-  textUnderlineOffset: p("tuo", lengths, "auto"),
-  // The color of an underline, where it is not the text's.
-  textDecorationColor: p("tdc", colors),
-  // How far past its box an element with `overflow: clip` still paints.
-  overflowClipMargin: within(p("ocm", lengths), from0),
-} as const satisfies Readonly<Record<string, Spec>>;
+/** The keywords every property takes. */
+export const wide: ReadonlyArray<string> = [
+  "inherit",
+  "initial",
+  "unset",
+  "revert",
+  "revert-layer",
+];
 
 /** A longhand: what a contract and a part's facts name. */
-export type PropName = keyof typeof longhands;
+export type PropName = keyof Props;
 
-interface Group<
-  out K extends Kind = Kind,
-  out W extends string = string,
-  out L extends PropName = PropName,
-> extends Spec<K, W, false> {
+interface Group<out P extends PropName = PropName, out L extends PropName = PropName> extends Spec {
+  /** The longhand whose values the group takes. */
+  readonly like: P;
   readonly longhands: ReadonlyArray<L>;
 }
 
-const g = <S extends Spec<Kind, string, false>, const L extends ReadonlyArray<PropName>>(
-  key: string,
-  like: S,
-  ...names: L
-): Group<S["kinds"][number], S["words"][number], L[number]> => {
-  const whole = {
-    key,
-    kinds: like.kinds,
-    words: like.words,
-    frames: false,
-    longhands: names,
-  } as const;
+const widened = new Map<string, Spec>();
 
-  // A group reads the numbers its longhands do.
-  return like.range === undefined ? whole : { ...whole, range: like.range };
+// A longhand as a look reads it: with the keywords every property takes, which the generated
+// table leaves out of each row.
+const withWide = (name: PropName): Spec => {
+  const held = widened.get(name);
+
+  if (held !== undefined) return held;
+
+  const spec = longhands[name];
+  const made = { ...spec, words: [...spec.words, ...wide] };
+
+  widened.set(name, made);
+
+  return made;
 };
+
+const g = <const P extends PropName, const L extends ReadonlyArray<PropName>>(
+  key: string,
+  like: P,
+  ...names: L
+): Group<P, L[number]> => ({ ...withWide(like), key, like, longhands: names });
 
 /**
  * The groups: a key that sets several longhands to one value, written as the CSS shorthand of
@@ -369,16 +111,16 @@ const g = <S extends Spec<Kind, string, false>, const L extends ReadonlyArray<Pr
  * a group.
  */
 export const groups = {
-  paddingBlock: g("pbl", longhands.paddingBlockStart, "paddingBlockStart", "paddingBlockEnd"),
-  paddingInline: g("pin", longhands.paddingInlineStart, "paddingInlineStart", "paddingInlineEnd"),
-  marginBlock: g("mbl", longhands.marginBlockStart, "marginBlockStart", "marginBlockEnd"),
-  marginInline: g("min", longhands.marginInlineStart, "marginInlineStart", "marginInlineEnd"),
-  insetBlock: g("ibl", longhands.insetBlockStart, "insetBlockStart", "insetBlockEnd"),
-  insetInline: g("iin", longhands.insetInlineStart, "insetInlineStart", "insetInlineEnd"),
-  gap: g("gp", longhands.rowGap, "rowGap", "columnGap"),
+  paddingBlock: g("pbl", "paddingBlockStart", "paddingBlockStart", "paddingBlockEnd"),
+  paddingInline: g("pin", "paddingInlineStart", "paddingInlineStart", "paddingInlineEnd"),
+  marginBlock: g("mbl", "marginBlockStart", "marginBlockStart", "marginBlockEnd"),
+  marginInline: g("min", "marginInlineStart", "marginInlineStart", "marginInlineEnd"),
+  insetBlock: g("ibl", "insetBlockStart", "insetBlockStart", "insetBlockEnd"),
+  insetInline: g("iin", "insetInlineStart", "insetInlineStart", "insetInlineEnd"),
+  gap: g("gp", "rowGap", "rowGap", "columnGap"),
   borderRadius: g(
     "rd",
-    longhands.borderStartStartRadius,
+    "borderStartStartRadius",
     "borderStartStartRadius",
     "borderStartEndRadius",
     "borderEndStartRadius",
@@ -386,7 +128,7 @@ export const groups = {
   ),
   cornerShape: g(
     "cs",
-    longhands.cornerStartStartShape,
+    "cornerStartStartShape",
     "cornerStartStartShape",
     "cornerStartEndShape",
     "cornerEndStartShape",
@@ -394,7 +136,7 @@ export const groups = {
   ),
   borderColor: g(
     "bc",
-    longhands.borderBlockStartColor,
+    "borderBlockStartColor",
     "borderBlockStartColor",
     "borderBlockEndColor",
     "borderInlineStartColor",
@@ -402,7 +144,7 @@ export const groups = {
   ),
   borderWidth: g(
     "bw",
-    longhands.borderBlockStartWidth,
+    "borderBlockStartWidth",
     "borderBlockStartWidth",
     "borderBlockEndWidth",
     "borderInlineStartWidth",
@@ -410,20 +152,15 @@ export const groups = {
   ),
   borderStyle: g(
     "bs",
-    longhands.borderBlockStartStyle,
+    "borderBlockStartStyle",
     "borderBlockStartStyle",
     "borderBlockEndStyle",
     "borderInlineStartStyle",
     "borderInlineEndStyle",
   ),
-  overflow: g("ov", longhands.overflowX, "overflowX", "overflowY"),
-  overscrollBehavior: g(
-    "ob",
-    longhands.overscrollBehaviorX,
-    "overscrollBehaviorX",
-    "overscrollBehaviorY",
-  ),
-  placeItems: g("pli", longhands.justifyItems, "alignItems", "justifyItems"),
+  overflow: g("ov", "overflowX", "overflowX", "overflowY"),
+  overscrollBehavior: g("ob", "overscrollBehaviorX", "overscrollBehaviorX", "overscrollBehaviorY"),
+  placeItems: g("pli", "justifyItems", "alignItems", "justifyItems"),
 } as const satisfies Readonly<Record<string, Group>>;
 
 export type GroupName = keyof typeof groups;
@@ -431,11 +168,9 @@ export type GroupName = keyof typeof groups;
 /** A key of a look: a longhand or a group. */
 export type Key = PropName | GroupName;
 
-/**
- * Names the table lacks on purpose, each with the sentence that says what to write. A sentence
- * as every other of the types: `Wrong` names the package beside it.
- */
-export const moved = {
+// The sentences written by hand: a shorthand whose keys are worth a word more than their
+// names, and the prefixed names of the keys a look has under their own.
+const reworded = {
   padding: "write paddingBlock and paddingInline",
   margin: "write marginBlock and marginInline",
   inset: "write insetBlock and insetInline",
@@ -458,7 +193,6 @@ export const moved = {
   maxWidth: "write maxInlineSize",
   maxHeight: "write maxBlockSize",
   background: "write backgroundColor and backgroundImage",
-  transform: "write translate, scale and rotate",
   border: "write borderWidth, borderStyle and borderColor, or draw an edge with boxShadow",
   outline: "write outlineWidth, outlineStyle, outlineColor",
   transition: "write transitionProperty, transitionDuration, transitionTimingFunction",
@@ -490,43 +224,41 @@ export const moved = {
   WebkitBackgroundClip: "write backgroundClip",
 } as const satisfies Readonly<Record<string, string>>;
 
+/**
+ * Names the table lacks on purpose, each with the sentence that says what to write: the other
+ * spelling of a property, a legacy name and a shorthand, from the generated table, and the
+ * sentences written by hand over them. A sentence as every other of the types: `Wrong` names
+ * the package beside it.
+ */
+export const moved: Omit<typeof renamed, keyof typeof reworded> & typeof reworded = {
+  ...renamed,
+  ...reworded,
+};
+
 export type Moved = typeof moved;
 
-type Takes<S> =
-  S extends Spec<infer K, infer W, infer F>
-    ? In[K] | W | (F extends true ? Frames<string> : never)
-    : never;
-
-/** The value each longhand takes. */
-export type Props = { readonly [P in PropName]: Takes<(typeof longhands)[P]> };
+type Like = { readonly [G in GroupName]: (typeof groups)[G]["like"] };
 
 /** What a key takes: a group takes what each of its longhands does. */
 export type ValueOf<K extends Key> = K extends GroupName
-  ? Takes<(typeof groups)[K]>
+  ? Props[Like[K]]
   : K extends PropName
     ? Props[K]
     : never;
 
 /** The kinds of value a key takes. */
 export type KindsOf<K extends Key> = K extends GroupName
-  ? (typeof groups)[K] extends Spec<infer Kd, string, boolean>
-    ? Kd
-    : never
+  ? Kinds[Like[K]]
   : K extends PropName
-    ? (typeof longhands)[K] extends Spec<infer Kd, string, boolean>
-      ? Kd
-      : never
+    ? Kinds[K]
     : never;
 
 /**
  * The range of the numbers a key reads, or `never` for a key with none. A group has the range of
  * its longhands.
  */
-export type RangeOf<K> = (typeof longhands)[Sets<K>] extends infer S
-  ? S extends { readonly range: infer R }
-    ? R
-    : never
-  : never;
+export type RangeOf<K> =
+  Sets<K> extends infer P ? (P extends keyof Ranges ? Ranges[P] : never) : never;
 
 /** The longhands a key sets. */
 export type Sets<K> = K extends GroupName
@@ -576,7 +308,20 @@ export const pseudos = {
   "::backdrop": "D",
   "::selection": "S",
   "::marker": "L",
+  "::first-line": "F",
+  "::first-letter": "T",
+  "::file-selector-button": "U",
+  "::details-content": "C",
+  "::target-text": "G",
+  "::spelling-error": "E",
+  "::grammar-error": "R",
+  "::cue": "Q",
+  "::checkmark": "K",
+  "::picker-icon": "I",
 } as const;
+
+/** The pseudo-elements a look draws, as a sentence lists them. */
+export const pseudoList = Object.keys(pseudos).join(", ");
 
 export type PseudoName = keyof typeof pseudos;
 
@@ -598,7 +343,7 @@ const isMoved = (name: string): name is keyof Moved => Object.hasOwn(moved, name
 
 /** A longhand's spec, or `undefined` for a name that is none. */
 export const longhand = (name: string): Spec | undefined =>
-  isLonghand(name) ? longhands[name] : undefined;
+  isLonghand(name) ? withWide(name) : undefined;
 
 /** A group's spec and its longhands, or `undefined` for a name that is none. */
 export const group = (name: string): Group | undefined =>

@@ -27,18 +27,75 @@ const media = {
   "@hover": "(hover:hover)",
   "@dark": "(prefers-color-scheme:dark)",
   "@print": "print",
+  "@portrait": "(orientation:portrait)",
+  "@pointer-fine": "(pointer:fine)",
+  "@any-pointer-coarse": "(any-pointer:coarse)",
+  "@any-hover": "(any-hover:hover)",
+  "@contrast-more": "(prefers-contrast:more)",
+  "@contrast-less": "(prefers-contrast:less)",
+  "@reduced-transparency": "(prefers-reduced-transparency:reduce)",
+  "@reduced-data": "(prefers-reduced-data:reduce)",
+  "@inverted-colors": "(inverted-colors:inverted)",
+  "@standalone": "(display-mode:standalone)",
+  "@gamut-p3": "(color-gamut:p3)",
+  "@hdr": "(dynamic-range:high)",
+  "@scripting": "(scripting:enabled)",
+  "@screen": "screen",
 } as const;
 
 const isMedia = (literal: string): literal is keyof typeof media => Object.hasOwn(media, literal);
 
-const pseudo =
-  /^:(?:hover|active|focus|focus-visible|focus-within|has\(:focus-visible\)|visited|invalid|nth-child\((?:odd|even)\)|disabled|checked|placeholder-shown|first-child|last-child|empty|dir\(rtl\))$/;
+const pseudoNames = [
+  "hover",
+  "active",
+  "focus",
+  "focus-visible",
+  "focus-within",
+  String.raw`has\(:focus-visible\)`,
+  "visited",
+  "invalid",
+  String.raw`nth-child\((?:odd|even)\)`,
+  "disabled",
+  "checked",
+  "placeholder-shown",
+  "first-child",
+  "last-child",
+  "empty",
+  String.raw`dir\(rtl\)`,
+  "target",
+  "valid",
+  "user-invalid",
+  "user-valid",
+  "required",
+  "read-only",
+  "enabled",
+  "indeterminate",
+  "default",
+  "in-range",
+  "out-of-range",
+  "any-link",
+  "popover-open",
+  "open",
+  "modal",
+  "fullscreen",
+  "autofill",
+  "only-child",
+  "first-of-type",
+  "last-of-type",
+  "only-of-type",
+  "defined",
+  "playing",
+  // A step and an offset, each a whole number: what `Cond.nth` and its three fellows write.
+  String.raw`nth-(?:last-)?(?:child|of-type)\(-?\d+n\+-?\d+\)`,
+];
+
+const pseudo = new RegExp(`^:(?:${pseudoNames.join("|")})$`);
 
 const number = String.raw`(?:0|[1-9]\d*)(?:\.\d*[1-9])?`;
 
 const attribute = /^\[(hidden|(?:aria|data)-[a-z][\da-z]*(?:-[\da-z]+)*)(?:=([\w-]+))?\]$/;
 
-const width = new RegExp(`^@min-width:(${number})(rem|px)$`);
+const width = new RegExp(`^@min-(width|height):(${number})(rem|px)$`);
 
 const resolution = new RegExp(`^@min-resolution:(${number})dppx$`);
 
@@ -154,7 +211,7 @@ const queryOf = (literal: string): string | undefined => {
 
   const wide = width.exec(literal);
 
-  if (wide !== null) return `@media (min-width:${wide[1] ?? ""}${wide[2] ?? ""})`;
+  if (wide !== null) return `@media (min-${wide[1] ?? ""}:${wide[2] ?? ""}${wide[3] ?? ""})`;
 
   const dense = resolution.exec(literal);
 

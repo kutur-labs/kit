@@ -5,7 +5,7 @@ import type * as Recipe from "@kutur-kit/strict-css/Recipe";
 import type * as Html from "effect/ui/html/Html";
 import type * as UiSwitch from "effect/ui/kit/Switch";
 
-import * as Style from "@kutur-kit/strict-css/Style";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
 import { root, thumb } from "./switch.css.ts";
 
