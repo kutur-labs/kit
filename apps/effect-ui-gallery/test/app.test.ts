@@ -86,20 +86,24 @@ const pages = [
 
 describe("the gallery", () => {
   it.layer(at("/"), { buildPerTest: true })((it) => {
-    it.effect("shows each page, titled and with its link alone marked current", () =>
-      Effect.gen(function* () {
-        const app = yield* play;
+    // Visits every gallery page sequentially; needs more than Vitest's 5s default on busy runners.
+    it.effect(
+      "shows each page, titled and with its link alone marked current",
+      () =>
+        Effect.gen(function* () {
+          const app = yield* play;
 
-        for (const page of pages) {
-          yield* navigate(page.path);
-          yield* app.expect(heading(page.heading)).toExist();
-          yield* app.expect(current).toHaveCount(1);
-          yield* app.expect(current).toHaveText(page.title);
-          expect(app.root.head().title, page.path).toBe(
-            `${page.title} · @kutur-kit/effect-ui-stylex`,
-          );
-        }
-      }),
+          for (const page of pages) {
+            yield* navigate(page.path);
+            yield* app.expect(heading(page.heading)).toExist();
+            yield* app.expect(current).toHaveCount(1);
+            yield* app.expect(current).toHaveText(page.title);
+            expect(app.root.head().title, page.path).toBe(
+              `${page.title} · @kutur-kit/effect-ui-stylex`,
+            );
+          }
+        }),
+      15_000,
     );
 
     it.effect("shows Not found for a path that names no page, with no link marked current", () =>
