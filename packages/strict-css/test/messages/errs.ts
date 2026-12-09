@@ -1461,11 +1461,11 @@ Look.make({ "::marker": { inlineSize: "1px" } });
 // expect: no browser applies "fontWeight" to ::selection
 Look.make({ "::selection": { fontWeight: 700 } });
 
-// expect: no browser applies "display" to ::first-line
-Look.make({ "::first-line": { display: "none" } });
+// expect: no browser applies "flexShrink" to ::selection
+Look.make({ "::selection": { flexShrink: 2 } });
 
-// expect: no browser applies "display" to ::first-letter
-Look.make({ "::first-letter": { display: "none" } });
+// expect: no browser applies "lineClamp" to ::marker
+Look.make({ "::marker": { lineClamp: 2 } });
 
 // expect: no browser applies "inlineSize" to ::cue
 Look.make({ "::cue": { inlineSize: "1px" } });
@@ -1514,8 +1514,8 @@ Look.make({ inlineSize: "0x10mm" });
 // expect: "inlineSize": ".5svw" is not a number as JavaScript prints it
 Look.make({ inlineSize: ".5svw" });
 
-// expect: "inlineSize": "1 q" is not a number as JavaScript prints it
-Look.make({ inlineSize: "1 q" });
+// expect: "inlineSize": "1 Q" is not a number as JavaScript prints it
+Look.make({ inlineSize: "1 Q" });
 
 // expect: "rotate": "1.rad" is not a number as JavaScript prints it
 Look.make({ rotate: "1.rad" });
@@ -1647,8 +1647,8 @@ ViewTransition.make(text);
 // expect: "match-element" is a keyword of CSS, and no name
 ViewTransition.make("match-element");
 
-// expect: "1a" is no name
-ViewTransition.exposed("1a");
+// expect: a name is one character or more
+ViewTransition.exposed("");
 
 // expect: a class draws a part: give it group, imagePair, old or new
 ViewTransition.makeClass("messagesClass", {});

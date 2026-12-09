@@ -38,7 +38,10 @@ const parts = {
   clear: Part.make(Facts.clear, { deny: ["boxShadow"], tokens: [...themes, layers] }),
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
-  popup: Part.make(Facts.popup, { deny: ["display", "overflowX", "overflowY"], tokens: themes }),
+  popup: Part.make(Facts.popup, {
+    deny: ["display", "overflowInline", "overflowBlock"],
+    tokens: themes,
+  }),
 };
 
 // A chip's height: the field's, less the frame's 4px padding around a line of chips.

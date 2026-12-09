@@ -263,6 +263,35 @@ describe("the baseline of a build", () => {
     );
   });
 
+  it("refuses the least number of a key where fewer engines read it than read the key", () => {
+    expect(longhands.hyphenateLimitChars.range?.leastBy).toBe("Firefox and WebKit");
+    expect(longhands.boxOrdinalGroup.range?.leastBy).toBe("Firefox");
+
+    holdTo(2);
+
+    expect(thrown(() => make({ hyphenateLimitChars: 0 }))).toBe("nothing");
+    expect(thrown(() => make({ boxOrdinalGroup: 0 }))).toBe(
+      "InvalidValue boxOrdinalGroup: 0 is not taken. Firefox alone reads it, and this build takes what 2 of the 3 engines read: the option engines.",
+    );
+    expect(thrown(() => make({ boxOrdinalGroup: 1 }))).toBe("nothing");
+
+    holdTo(3);
+
+    expect(thrown(() => make({ hyphenateLimitChars: 0 }))).toBe(
+      "InvalidValue hyphenateLimitChars: 0 is not taken. Firefox and WebKit alone read it, and this build takes what 3 of the 3 engines read: the option engines.",
+    );
+    // A sequence's slot is held as the key is.
+    expect(thrown(() => make({ hyphenateLimitChars: Css.seq(0, "auto") }))).toMatch(
+      /^InvalidValue hyphenateLimitChars: a sequence of 0, "auto" is not taken\./,
+    );
+    expect(thrown(() => make({ hyphenateLimitChars: 1 }))).toBe("nothing");
+    expect(thrown(() => make({ hyphenateLimitChars: Css.seq(1, "auto") }))).toBe("nothing");
+
+    holdTo(0);
+
+    expect(thrown(() => make({ hyphenateLimitChars: Css.seq(0, "auto") }))).toBe("nothing");
+  });
+
   it("holds a group by its longhands, and a keyword in a list", () => {
     holdTo(3);
 

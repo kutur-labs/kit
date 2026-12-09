@@ -4,6 +4,7 @@
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
 import * as FontFace from "../../src/FontFace.ts";
+import * as FontPalette from "../../src/FontPalette.ts";
 import * as Look from "../../src/Look.ts";
 import * as Page from "../../src/Page.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
@@ -165,6 +166,56 @@ CounterStyle.make({ system: "cyclic", symbols: ["a"], pad: [-1, "0"] });
 // @ts-expect-error -- C9 an option of another system
 CounterStyle.make({ system: "cyclic", symbols: ["a"], additiveSymbols: [[1, "I"]] });
 
+// @ts-expect-error -- C10 and its mirror: an additive system has no symbols
+CounterStyle.make({ system: "additive", additiveSymbols: [[1, "I"]], symbols: ["a"] });
+
+// --- FontPalette ------------------------------------------------------------------------------
+
+const colored = FontFace.family(FontFace.make({ sources: [FontFace.local("Inter")] }));
+
+Look.make({
+  fontFamily: colored,
+  fontPalette: FontPalette.make(colored, {
+    base: "dark",
+    colors: [
+      [0, "#ff0000"],
+      [1, "#00f8"],
+    ],
+  }),
+});
+
+FontPalette.make(colored, { base: 0 });
+
+// @ts-expect-error -- P1 a base palette is 0 or more
+FontPalette.make(colored, { base: -1 });
+
+// @ts-expect-error -- P2 and a whole number
+FontPalette.make(colored, { base: 1.5 });
+
+// @ts-expect-error -- P3 a widened number is read by no check
+FontPalette.make(colored, { base: Number("1") });
+
+// @ts-expect-error -- P4 a color is written in hex
+FontPalette.make(colored, { colors: [[0, "red"]] });
+
+// @ts-expect-error -- P5 of three, four, six or eight digits
+FontPalette.make(colored, { colors: [[0, "#12"]] });
+
+// @ts-expect-error -- P6 an index is 0 or more
+FontPalette.make(colored, { colors: [[-1, "#000000"]] });
+
+// @ts-expect-error -- P7 a color or more
+FontPalette.make(colored, { colors: [] });
+
+// @ts-expect-error -- P8 a family FontFace.family made, no stack with a generic family
+FontPalette.make(Css.fontStack(colored, "sans-serif"), {});
+
+// @ts-expect-error -- P9 an option of no palette
+FontPalette.make(colored, { colours: [[0, "#000000"]] });
+
+// @ts-expect-error -- P10 a palette is made by FontPalette.make
+Look.make({ fontPalette: Css.dashed("muted") });
+
 // --- Page -------------------------------------------------------------------------------------
 
 Look.make({
@@ -238,17 +289,20 @@ ViewTransition.make("none");
 // @ts-expect-error -- V2 nor match-element, where a transition is named
 ViewTransition.exposed("match-element");
 
-// @ts-expect-error -- V3 a name starts with no digit
+// Any other text is a name, written as an identifier: `\31 a`, `two\ words`, `été`, `--x`.
 ViewTransition.make("1a");
 
-// @ts-expect-error -- V4 a name has no space
 ViewTransition.make("two words");
 
-// @ts-expect-error -- V5 a name is written in ASCII
 ViewTransition.make("été");
 
+ViewTransition.make("--x", { types: ["1x"] });
+
+// @ts-expect-error -- V3 a name is one character or more
+ViewTransition.make("");
+
 // @ts-expect-error -- V6 a type is a name
-ViewTransition.make("typesTypes", { types: ["1x"] });
+ViewTransition.make("typesTypes", { types: [""] });
 
 // @ts-expect-error -- V7 a class draws a part
 ViewTransition.makeClass("typesEmpty", {});

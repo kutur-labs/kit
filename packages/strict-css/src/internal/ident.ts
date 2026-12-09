@@ -1,6 +1,8 @@
-// A name an author gives, in the types and when a style module runs: letters, digits, `-` and
-// `_`, with no digit first and no keyword of CSS. `Css.ident`, `Css.dashed`, `Css.anchorName` and the
-// names of `ViewTransition` read it.
+// A name an author gives, in the types and when a style module runs: any text but none, and no
+// keyword of CSS. It is written as CSS writes an identifier of it (`CSS.escape`): `été` as it is,
+// `a.b` as `a\.b` and `1a` as `\31 a`, so that every engine reads the name the author gave.
+// `Css.ident`, `Css.dashed`, `Css.anchorName`, `Css.lines` and the names of `ViewTransition`
+// read it. The cells of `Css.areas` are no identifiers and take no escape: `cellOf` reads them.
 
 import type { Loose } from "./value.ts";
 import type { Wrong } from "./wrong.ts";
@@ -8,8 +10,6 @@ import type { Wrong } from "./wrong.ts";
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./errors.ts";
-
-const identText = /^-?[A-Z_a-z][\w-]*$/;
 
 // The words a name must not be: each means something else where a name is read.
 const reserved = [
@@ -24,18 +24,76 @@ const reserved = [
   "auto",
 ] as const;
 
-/** A name, or `InvalidValue`. `also` are words the name must not be where it is read. */
+const hex = (code: number): string => `\\${code.toString(16)} `;
+
+/** A name as CSS writes an identifier of it: the CSSOM's serialization of an identifier. */
+export const escaped = (name: string): string =>
+  Array.from(name)
+    .map((char, index) => {
+      const code = char.codePointAt(0) ?? 0;
+
+      if (code === 0) return "\uFFFD";
+
+      if (code <= 0x1f || code === 0x7f) return hex(code);
+
+      // A digit first, or after a `-` first, would start a number.
+      if (/\d/.test(char) && (index === 0 || (index === 1 && name.startsWith("-")))) {
+        return hex(code);
+      }
+
+      if (index === 0 && char === "-" && name.length === 1) return "\\-";
+
+      return code >= 0x80 || /[\w-]/.test(char) ? char : `\\${char}`;
+    })
+    .join("");
+
+/**
+ * A name as an identifier, or `InvalidValue`. `also` are words the name must not be where it is
+ * read.
+ */
 export const identOf = (where: string, name: Loose, also: ReadonlyArray<string> = []): string => {
   // A keyword of CSS is one in any case: `NONE` is `none`.
   if (
     !Predicate.isString(name) ||
-    !identText.test(name) ||
+    name === "" ||
     [...reserved, ...also].includes(name.toLowerCase())
   ) {
     throw new InvalidValue({
       where,
       value: shown(name),
-      takes: `It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS${also.length === 0 ? "" : ` nor ${also.join(", ")}`}.`,
+      takes: `It takes a name: a text of one character or more, and no keyword of CSS${also.length === 0 ? "" : ` nor ${also.join(", ")}`}.`,
+    });
+  }
+
+  return escaped(name);
+};
+
+/**
+ * A name as `identOf` reads it: written out, one character or more, and no keyword of CSS nor
+ * one of `Also`.
+ */
+export type Named<N extends string, Also extends string = never> = string extends N
+  ? Wrong<"a name is written out: a text widened to string is read by no check">
+  : N extends ""
+    ? Wrong<"a name is one character or more">
+    : Lowercase<N> extends (typeof reserved)[number] | Also
+      ? Wrong<`"${N}" is a keyword of CSS, and no name`>
+      : unknown;
+
+const cellText = /^-?[A-Z_a-z][\w-]*$/;
+
+/** The name of a cell of `Css.areas`, or `InvalidValue`: a cell is written as it is. */
+export const cellOf = (where: string, name: Loose): string => {
+  if (
+    !Predicate.isString(name) ||
+    !cellText.test(name) ||
+    reserved.some((word) => word === name.toLowerCase())
+  ) {
+    throw new InvalidValue({
+      where,
+      value: shown(name),
+      takes:
+        "It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS.",
     });
   }
 
@@ -55,10 +113,10 @@ type Rest<S extends string> = S extends `${infer C}${infer R}`
   : true;
 
 /**
- * A name as `identOf` reads it: written out, no keyword of CSS nor one of `Also`, in letters,
- * digits, `-` and `_`, and no digit first.
+ * A cell's name as `cellOf` reads it: written out, no keyword of CSS, in letters, digits, `-` and
+ * `_`, and no digit first.
  */
-export type Named<N extends string, Also extends string = never> = string extends N
+export type Cell<N extends string, Also extends string = never> = string extends N
   ? Wrong<"a name is written out: a text widened to string is read by no check">
   : Lowercase<N> extends (typeof reserved)[number] | Also
     ? Wrong<`"${N}" is a keyword of CSS, and no name`>

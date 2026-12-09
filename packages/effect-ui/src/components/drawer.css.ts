@@ -19,7 +19,7 @@ const parts = {
   }),
   // The sheet scrolls and moves by itself.
   popup: Part.make(Facts.drawer.popup, {
-    deny: ["overflowX", "overflowY", "translate", "transitionDuration"],
+    deny: ["overflowInline", "overflowBlock", "translate", "transitionDuration"],
     tokens: themes,
   }),
   // Beside a drawer at the left or the right, its end is kept clear of the corner button.
@@ -120,7 +120,7 @@ export const popup = Recipe.make(parts.popup, {
       alignContent: "start",
       gap: space.x4,
       paddingInline: space.x6,
-      overflowY: "auto",
+      overflowBlock: "auto",
       overscrollBehavior: "contain",
       transitionDuration: settling,
       transitionProperty: Css.props("translate", "opacity"),

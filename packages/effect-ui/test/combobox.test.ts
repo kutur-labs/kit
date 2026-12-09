@@ -158,7 +158,7 @@ describe("Combobox", () => {
         expect(popup?.ancestors[0]?.attributes.get("popover")).toBe("manual");
         expect(popup === undefined ? undefined : valueOf(popup, "opacity")).toBe("0");
         expect(popup === undefined ? [] : properties(popup)).toEqual(
-          expect.arrayContaining(["box-shadow", "max-block-size", "overflow-y"]),
+          expect.arrayContaining(["box-shadow", "max-block-size", "overflow-block"]),
         );
         expect(options.map((option) => within(all, option)[0]?.text)).toEqual([
           "Berlin",

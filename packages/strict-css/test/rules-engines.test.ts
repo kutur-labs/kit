@@ -8,11 +8,12 @@ import type { Loose } from "../src/internal/value.ts";
 import { Predicate } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { forms } from "../scripts/engine-rules.ts";
+import { forms as cssom, sources } from "../scripts/engine-rules.ts";
 import answers from "../scripts/engines.json" with { type: "json" };
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
 import * as FontFace from "../src/FontFace.ts";
+import * as FontPalette from "../src/FontPalette.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import * as Look from "../src/Look.ts";
 import * as Page from "../src/Page.ts";
@@ -53,6 +54,30 @@ const face =
       Look.make({
         fontFamily: FontFace.family(
           untyped(FontFace.make)({ sources: [FontFace.local("Inter")], ...options }),
+        ),
+      }),
+    );
+
+// A face of one source, which says what is given of its file.
+const sourced =
+  (options: Given): Written =>
+  () =>
+    Sheet.css(
+      Look.make({
+        fontFamily: FontFace.family(
+          FontFace.make({ sources: [untyped(FontFace.source)(Css.url("/f.woff2"), options)] }),
+        ),
+      }),
+    );
+
+const palette =
+  (options: Given): Written =>
+  () =>
+    Sheet.css(
+      Look.make({
+        fontPalette: untyped(FontPalette.make)(
+          FontFace.family(FontFace.make({ sources: [FontFace.local("Inter")] })),
+          options,
         ),
       }),
     );
@@ -225,57 +250,47 @@ const fontFace = at("@font-face", {
       ["normal", "from-font", "10%"].map((value) => [`${descriptor}|${value}`, none]),
     ),
   ),
-  // Every engine keeps `src` as text: what a format or a technology is read is not asked here.
-  ...wholes("src", {
-    'url(/f.woff2) format("woff2")': () =>
-      Sheet.css(
-        Look.make({
-          fontFamily: FontFace.family(
-            FontFace.make({
-              sources: [FontFace.source(Css.url("/f.woff2"), { format: "woff2" })],
-            }),
-          ),
-        }),
-      ),
-    "url(/f.woff2) format(woff2)": spelt('format("woff2")'),
-    'url(/f.woff2) format("woff2") tech(variations)': face({
-      sources: [FontFace.source(Css.url("/f.woff2"), { format: "woff2", tech: ["variations"] })],
-    }),
-    ...Object.fromEntries(
-      (
-        [
-          "color-COLRv1",
-          "color-COLRv0",
-          "color-SVG",
-          "color-sbix",
-          "color-CBDT",
-          "features-opentype",
-          "features-aat",
-          "features-graphite",
-          "palettes",
-          "incremental",
-        ] as const
-      ).map((tech) => [
-        `url(/f.woff2) tech(${tech === "color-COLRv1" ? "color-colrv1" : tech})`,
-        face({ sources: [FontFace.source(Css.url("/f.woff2"), { tech: [tech] })] }),
-      ]),
+  // A format or a technology is asked by loading a source that says it: `sources`.
+  'src|local("Inter")': () =>
+    Sheet.css(
+      Look.make({
+        fontFamily: FontFace.family(FontFace.make({ sources: [FontFace.local("Inter")] })),
+      }),
     ),
-    "url(/f.woff2) tech(variations,palettes)": face({
-      sources: [FontFace.source(Css.url("/f.woff2"), { tech: ["variations", "palettes"] })],
-    }),
-    'url(/f.woff2) format("woff2-variations")': {
-      excluded: 'a format of a draft no engine loads a file for; "woff2" with tech variations',
+  ...wholes("src", {
+    ...Object.fromEntries(
+      [
+        "woff2",
+        "woff",
+        "opentype",
+        "truetype",
+        "collection",
+        "embedded-opentype",
+        "svg",
+        "ttf",
+      ].map((format) => [`format("${format}")`, sourced({ format })]),
+    ),
+    ...Object.fromEntries(
+      [
+        "features-opentype",
+        "features-aat",
+        "features-graphite",
+        "color-COLRv0",
+        "color-COLRv1",
+        "color-SVG",
+        "color-sbix",
+        "color-CBDT",
+        "variations",
+        "palettes",
+        "incremental",
+      ].map((tech) => [`tech(${tech})`, sourced({ tech: [tech] })]),
+    ),
+    'format("woff2-variations")': {
+      excluded:
+        'the spelling of a draft that every engine loads: format "woff2" with tech variations',
     },
-    "url(/f.woff2) format(collection)": spelt('format("collection")'),
-    'url(/f.woff2) format("ttf")': {
-      excluded: "kept as text; no format of the specification, and a browser skips the source",
-    },
-    'local("Inter")': () =>
-      Sheet.css(
-        Look.make({
-          fontFamily: FontFace.family(FontFace.make({ sources: [FontFace.local("Inter")] })),
-        }),
-      ),
+    "tech(variations,palettes)": sourced({ tech: ["variations", "palettes"] }),
+    'format("woff2") tech(variations)': sourced({ format: "woff2", tech: ["variations"] }),
   }),
 });
 
@@ -401,6 +416,7 @@ const atPage = at("@page", {
     "50% 50%": page({ size: ["50%", "50%"] }),
     "10em 20em": page({ size: ["10em", "20em"] }),
     "10vw 20vh": page({ size: ["10vw", "20vh"] }),
+    "1Q": page({ size: "1Q" }),
   }),
   ...wholes("margin-top", {
     "1mm": page({ margins: { top: "1mm" } }),
@@ -409,6 +425,8 @@ const atPage = at("@page", {
     "10%": page({ margins: { top: "10%" } }),
     auto: page({ margins: { top: "auto" } }),
     "calc(1mm + 2mm)": page({ margins: { top: Css.plus("1mm", "2mm") } }),
+    "10vw": page({ margins: { top: "10vw" } }),
+    "10dvh": page({ margins: { top: Css.plus("10dvh", "1mm") } }),
   }),
   ...wholes("page-orientation", {
     upright: page({ orientation: "upright" }),
@@ -522,6 +540,37 @@ const positionTry = at("@position-try", {
   "position-try-order|auto": tried({ positionTryOrder: "normal" }),
 });
 
+const fontPalette = at("@font-palette-values", {
+  "font-family|x": palette({}),
+  "font-family|x,y": {
+    excluded: "two families: a palette is of the one family FontFace.family made",
+  },
+  'font-family|"x y"': { excluded: "a family's name in quotes: FontFace.family names its family" },
+  "font-family|sans-serif": none,
+  "base-palette|light": palette({ base: "light" }),
+  "base-palette|dark": palette({ base: "dark" }),
+  "base-palette|0": palette({ base: 0 }),
+  "base-palette|1": palette({ base: 1 }),
+  "base-palette|-1": palette({ base: -1 }),
+  "base-palette|1.5": palette({ base: 1.5 }),
+  "override-colors|0 red": palette({ colors: [[0, "#ff0000"]] }),
+  "override-colors|0 red,1 #00f": palette({
+    colors: [
+      [0, "#f00"],
+      [1, "#00f"],
+    ],
+  }),
+  "override-colors|-1 red": palette({ colors: [[-1, "#ff0000"]] }),
+  "override-colors|1.5 red": palette({ colors: [[1.5, "#ff0000"]] }),
+  "override-colors|0 transparent": spelt('"#0000"'),
+  "override-colors|0 currentcolor": palette({ colors: [[0, "currentColor"]] }),
+  "override-colors|0 light-dark(red,blue)": palette({
+    colors: [[0, Css.lightDark("#ff0000", "#0000ff")]],
+  }),
+  "override-colors|0 rgb(0 0 0/.5)": spelt('"#00000080"'),
+  "override-colors|0 var(--c)": palette({ colors: [[0, "var(--c)"]] }),
+});
+
 const viewTransition = at("@view-transition", {
   "navigation|auto": transition({ navigation: "auto" }),
   "navigation|none": transition({ navigation: "none" }),
@@ -530,11 +579,15 @@ const viewTransition = at("@view-transition", {
   "types|none": transition({ types: "none" }),
 });
 
+// Each form, whether asked of the CSSOM or by loading a source.
+const forms = [...cssom, ...sources];
+
 const entries: Entries = {
   ...fontFace,
   ...counterStyle,
   ...atPage,
   ...positionTry,
+  ...fontPalette,
   ...viewTransition,
 };
 

@@ -58,15 +58,7 @@ import {
 import { longhand } from "./internal/table.ts";
 import { finite, listOf, quoted, read, type Loose, type Tree } from "./internal/value.ts";
 
-const formats = [
-  "woff2",
-  "woff",
-  "opentype",
-  "truetype",
-  "collection",
-  "embedded-opentype",
-  "svg",
-] as const;
+const formats = ["woff2", "woff", "opentype", "truetype", "collection", "svg"] as const;
 
 const displays = ["auto", "block", "swap", "fallback", "optional"] as const;
 
@@ -81,6 +73,8 @@ export type Format = (typeof formats)[number];
 declare const SourceId: unique symbol;
 
 declare const FaceId: unique symbol;
+
+declare const FamilyId: unique symbol;
 
 /**
  * Where a face's font comes from: a file, or a font the device has. Opaque.
@@ -108,7 +102,7 @@ export interface Face {
  * @since 0.1.0
  * @category models
  */
-export type Family = Value<"fontFamily", never>;
+export type Family = Value<"fontFamily", never> & { readonly [FamilyId]: true };
 
 const sourceKey = "~strict-css/FontFace/source";
 
@@ -133,7 +127,6 @@ const techs = [
   "color-CBDT",
   "variations",
   "palettes",
-  "incremental",
 ] as const;
 
 /**
@@ -151,6 +144,13 @@ export type Tech = (typeof techs)[number];
  *   cannot read without asking for the file.
  * - `tech`: the technologies the file needs. A browser skips a source that needs one it lacks.
  *
+ * Every engine asks for a file in `woff2`, `woff`, `opentype` and `truetype`, and for one that
+ * needs `features-opentype`, `features-aat`, `color-COLRv0`, `variations` or `palettes`. Of the
+ * rest, Chromium alone asks for `collection` and `color-CBDT`, WebKit alone for `svg`, Firefox
+ * alone for `features-graphite`; two engines for `color-COLRv1`, `color-SVG` and `color-sbix`.
+ * The build's `engines` holds a source to them. No engine asks for `embedded-opentype` or
+ * `incremental`, and neither is taken.
+ *
  * @since 0.1.0
  * @category models
  */
@@ -158,6 +158,23 @@ export interface SourceOptions {
   readonly format?: Format | undefined;
   readonly tech?: readonly [Tech, ...ReadonlyArray<Tech>] | undefined;
 }
+
+// A format or a technology, held to the engines that ask for a file that says it.
+const saidOf = <const W extends string>(
+  where: string,
+  given: Loose,
+  known: ReadonlyArray<W>,
+  as: "format" | "tech",
+): W => {
+  const one = oneOf(where, given, known);
+
+  heldTo(
+    where,
+    as === "format" ? `@font-face|src|format("${one}")` : `@font-face|src|tech(${one})`,
+  );
+
+  return one;
+};
 
 /**
  * A font's file, and what it needs: `url("/a.woff2") format("woff2") tech(variations)`.
@@ -183,10 +200,10 @@ export const source = (file: In["url"], options: SourceOptions = {}): Source => 
       ...at.tree,
       ...(given["format"] === undefined
         ? []
-        : [` format("${oneOf(`${where}: format`, given["format"], formats)}")`]),
+        : [` format("${saidOf(`${where}: format`, given["format"], formats, "format")}")`]),
       ...(tech.length === 0
         ? []
-        : [` tech(${tech.map((one) => oneOf(`${where}: tech`, one, techs)).join(",")})`]),
+        : [` tech(${tech.map((one) => saidOf(`${where}: tech`, one, techs, "tech")).join(",")})`]),
     ],
   });
 
@@ -630,7 +647,12 @@ const described: ReadonlyArray<
     "variationSettings",
     "font-variation-settings",
     (where, given) => {
-      heldTo(where, '@font-face|font-variation-settings|"wght" 400');
+      heldTo(
+        where,
+        given === "normal"
+          ? "@font-face|font-variation-settings|normal"
+          : '@font-face|font-variation-settings|"wght" 400',
+      );
 
       return keyed("fontVariationSettings")(where, given);
     },
@@ -639,7 +661,12 @@ const described: ReadonlyArray<
     "languageOverride",
     "font-language-override",
     (where, given) => {
-      heldTo(where, '@font-face|font-language-override|"TRK"');
+      heldTo(
+        where,
+        given === "normal"
+          ? "@font-face|font-language-override|normal"
+          : '@font-face|font-language-override|"TRK"',
+      );
 
       return keyed("fontLanguageOverride")(where, given);
     },
@@ -752,5 +779,7 @@ export const family = <const Fs extends readonly [Face, ...ReadonlyArray<Face>]>
     );
   });
 
-  return named("font-face", "fontFamily", blocks);
+  // SAFETY: a family is the value `named` gives, which no other constructor makes: the brand is
+  // the types' alone.
+  return named("font-face", "fontFamily", blocks) as Family;
 };

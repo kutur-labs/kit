@@ -9,7 +9,7 @@ import { bar, free, sizes, themes, tones } from "../design/looks.css.ts";
 
 const parts = {
   // The track clips the indicator to its round ends.
-  track: Part.make(Part.noFacts, { deny: ["overflowX", "overflowY"], tokens: themes }),
+  track: Part.make(Part.noFacts, { deny: ["overflowInline", "overflowBlock"], tokens: themes }),
   indicator: Part.make(Facts.meterIndicator, { deny: ["insetInlineEnd"], tokens: themes }),
 };
 

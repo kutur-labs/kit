@@ -82,7 +82,8 @@ export type Box = (typeof boxes)[number];
  * - `marginSafety`: what is done of a margin narrower than what the printer cannot print on.
  *   Chromium alone reads it.
  * - `margins`: the page's margins, by the side of the sheet: a length, a percentage or
- *   `"auto"`. A sheet has no direction of text, so its sides are the physical ones.
+ *   `"auto"`. A sheet has no direction of text, so its sides are the physical ones. Firefox
+ *   drops a margin in viewport units.
  * - `boxes`: the properties of each margin box, as a look names them. Chromium alone reads
  *   margin boxes.
  *
@@ -172,6 +173,9 @@ export type Checked<S, Nested extends boolean = true> = [keyof S] extends [never
                 : Wrong<`"${K & string}" is no option of a page`>;
     };
 
+// A length in viewport units, alone or in a calculation: Firefox drops it from a page.
+const viewported = (length: string): boolean => /\d(?:[sld]?v[whib]|vmin|vmax)\b/.test(length);
+
 const lengthOf = (where: string, given: Loose): string => {
   // SAFETY: `read` refuses what is no length.
   const value = read(where, { kinds: ["length"], words: [], range: { min: 0 } }, given as never);
@@ -198,7 +202,7 @@ const sideOf = (where: string, given: Loose): string => {
 
   const length = lengthOf(where, given);
 
-  if (/\d(?:[sld]?v[whib]|vmin|vmax)$/.test(length)) heldTo(where, "@page|size|10vw 20vh");
+  if (viewported(length)) heldTo(where, "@page|size|10vw 20vh");
 
   return length;
 };
@@ -243,7 +247,11 @@ const marginOf = (where: string, given: Loose): string => {
     );
   }
 
-  return text.join("");
+  const length = text.join("");
+
+  if (viewported(length)) heldTo(where, "@page|margin-top|10vw");
+
+  return length;
 };
 
 const sheetOf = (

@@ -23,10 +23,10 @@ import { definitionSyntax } from "css-tree";
 import {
   added,
   also,
-  byAxis,
   byHand,
   excluded,
   excludedBeyond,
+  kindsBeyond,
   grouped,
   makers,
   terminals,
@@ -35,7 +35,7 @@ import {
   type ByHand,
   type Stands,
 } from "./by-hand.ts";
-import { sequenceId } from "./engine-values.ts";
+import { leastId, leastOf, sequenceId } from "./engine-values.ts";
 import {
   answersOf,
   engineNames,
@@ -658,18 +658,15 @@ const partsOf = (context: Context): ReadonlyMap<string, Part> => {
 };
 
 // The other spelling of a property that has two, where this one is not the look's: the
-// flow-relative one of a physical property, and the axis of a group a look spells by axis.
+// flow-relative one of a physical property. `overflow-x` is `overflow-inline` in a horizontal
+// writing mode and `overflow-block` in a vertical one, as `width` is `inline-size`.
 const twinOf = (
   groups: ReadonlyMap<string, ReadonlyArray<string>>,
   property: Feature,
 ): string | undefined => {
   const members = groups.get(property.logicalPropertyGroup ?? "") ?? [];
-  const logical = logicalOf(property.name).find((spelling) => members.includes(spelling));
-  const axis = byAxis.includes(property.logicalPropertyGroup ?? "");
 
-  if (logical !== undefined) return axis ? undefined : logical;
-
-  return axis ? members.find((member) => logicalOf(member).includes(property.name)) : undefined;
+  return logicalOf(property.name).find((spelling) => members.includes(spelling));
 };
 
 const isShorthand = (property: Feature): boolean =>
@@ -1277,7 +1274,12 @@ const bareRow = (answers: Answers, css: string): Row | undefined => {
   const base = css.replace(vendor, "");
   const found = answers.found(css);
   const words = (found.words ?? []).filter((word) => !wide.includes(word));
-  const kinds = (found.kinds ?? []).filter((kind) => isTextKind(kind));
+
+  // Discovery tries the kinds written as text; a kind made by a constructor is given by hand.
+  const kinds = [
+    ...(found.kinds ?? []).filter((kind) => isTextKind(kind)),
+    ...(kindsBeyond.get(css) ?? []),
+  ];
 
   if (words.length === 0 && kinds.length === 0) return undefined;
 
@@ -1393,9 +1395,26 @@ const engined = (row: Row, answers: Answers): Row => {
   const kindsBelow = ["length", "number", "percentage", "time"].filter((kind) => measured(kind));
   const below = kindsBelow.filter((kind) => read(`n|${row.name}|${kind}`));
 
+  // The engines that read the least number of the data's range, where fewer read it than read
+  // the key: `hyphenate-limit-chars: 0` is dropped by Chromium, which reads 1.
+  const leastBy = leastOf(row).reduce<ReadonlyArray<Engine>>(
+    (engines, [kind]) =>
+      engines.filter((engine) => answers.yes(leastId(row, kind)).includes(engine)),
+    answers.yes(`p|${row.name}`),
+  );
+
+  const min = row.range?.min ?? (kindsBelow.length > 0 && below.length === 0 ? 0 : undefined);
+
+  // Where no engine reads the least number, the kind is read by none: no key has one yet.
+  const fewer =
+    min !== undefined && leastBy.length > 0 && leastBy.length < answers.yes(`p|${row.name}`).length
+      ? titled(leastBy)
+      : undefined;
+
   const range = compact<Range>({
     ...row.range,
-    min: row.range?.min ?? (kindsBelow.length > 0 && below.length === 0 ? 0 : undefined),
+    leastBy: fewer,
+    min,
     // No engine reads a percentage where the key takes a length.
     percent:
       row.range?.percent ??
@@ -1409,7 +1428,17 @@ const engined = (row: Row, answers: Answers): Row => {
     kinds: row.kinds.filter((kind) => !gone.includes(kind)),
     words: row.words.filter((word) => !unread.includes(word)),
     range: Object.keys(range).length === 0 ? undefined : range,
-    seqs: seqs.length === 0 ? undefined : seqs,
+    // A slot of a sequence with the key's least number is held as the key is.
+    seqs:
+      seqs.length === 0
+        ? undefined
+        : seqs.map((sequence) =>
+            sequence.map((slot) =>
+              fewer !== undefined && slot.range?.min === row.range?.min
+                ? { ...slot, range: { ...slot.range, leastBy: fewer } }
+                : slot,
+            ),
+          ),
     many,
     engines: partly(answers.yes(`p|${row.name}`)),
     some: Object.keys(some).length === 0 ? undefined : some,

@@ -62,7 +62,7 @@ const audited = <E>(name: string, test: () => Effect.Effect<void, E, Scope.Scope
 //
 // effect/ui/kit sizes a list laid over its trigger inline, and leaves both to the look beside it.
 const sometimes = {
-  "[role=listbox]": ["max-block-size", "overflow-y"],
+  "[role=listbox]": ["max-block-size", "overflow-block"],
   // A tooltip's positioner has no padding but on the side that faces its trigger, which
   // effect/ui/kit writes inline from the side it ends up on.
   "[popover]:has(> [role=tooltip])": [

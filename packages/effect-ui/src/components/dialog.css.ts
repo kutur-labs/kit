@@ -13,7 +13,10 @@ const parts = {
     tokens: themes,
   }),
   // The popup scrolls what does not fit.
-  popup: Part.make(Facts.dialog.popup, { deny: ["overflowX", "overflowY"], tokens: themes }),
+  popup: Part.make(Facts.dialog.popup, {
+    deny: ["overflowInline", "overflowBlock"],
+    tokens: themes,
+  }),
   viewport: Part.make(Facts.dialog.viewport, { tokens: themes }),
   // Its end is kept clear of the close button.
   header: Part.make(Part.noFacts, {

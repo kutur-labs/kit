@@ -65,6 +65,7 @@ export const standing: Standing = {
   path: ['path("M0 0L1 1")'],
   order: ["stroke fill"],
   counterStyle: ["thing"],
+  palette: ["--thing"],
   fallback: ["--thing"],
   page: ["thing"],
   transition: ["thing"],
@@ -133,6 +134,32 @@ export const propertyOf = (row: Row): string =>
 // The kinds of a row whose numbers a range holds, a list's among them.
 const measures = (row: Row): ReadonlyArray<string> => [...row.kinds, ...(row.many?.kinds ?? [])];
 
+const units = new Map([
+  ["number", ""],
+  ["length", "px"],
+  ["percentage", "%"],
+  ["time", "s"],
+]);
+
+/**
+ * The least number of a key's range, as each kind of number the key takes writes it: 0 where the
+ * data gives none, which the engines' answers about numbers below 0 may make the least.
+ */
+export const leastOf = (row: Row): ReadonlyArray<readonly [kind: string, text: string]> => {
+  const least = row.range?.min ?? 0;
+
+  if (least === 0 && row.range?.nonZero === true) return [];
+
+  return measures(row).flatMap((kind) => {
+    const unit = units.get(kind);
+
+    return unit === undefined ? [] : [[kind, `${least}${unit}`] as const];
+  });
+};
+
+/** The id of the question about the least number of a key's range, as a kind writes it. */
+export const leastId = (row: Row, kind: string): string => `l|${row.name}|${kind}`;
+
 /** The questions of one row. */
 export const questionsOf = (
   row: Row,
@@ -172,16 +199,55 @@ export const questionsOf = (
     ...(measures(row).includes("number") ? [ask(`n|${row.name}|number`, "-1")] : []),
     ...(measures(row).includes("percentage") ? [ask(`n|${row.name}|percentage`, "-1%")] : []),
     ...(measures(row).includes("time") ? [ask(`n|${row.name}|time`, "-1s")] : []),
+    // The least number of the key's range, which an engine may hold the key above.
+    ...leastOf(row).map(([kind, text]) => ask(leastId(row, kind), text)),
   ];
 };
 
-/** How many values of a key are tried on a pseudo-element. */
-const tries = 4;
+/**
+ * Texts that stand for a kind other than `standing`'s: a key starts at one of those as often as
+ * not (`flex-shrink: 1`, `stroke-width: 1px`), and a value the key starts at changes no style.
+ */
+const otherwise: Standing = {
+  length: ["7px"],
+  number: ["2", "0.5", "0"],
+  time: ["3s"],
+  angle: ["45deg"],
+  percentage: ["37%"],
+};
+
+// The texts of a kind a key is tried with on a pseudo-element: each within the key's range.
+const triedTexts = (kind: string, row: Row): ReadonlyArray<string> => {
+  const range = row.range;
+
+  const within = (text: string): boolean => {
+    if (kind !== "number") return true;
+
+    const number = Number(text);
+
+    return (
+      (range?.min === undefined || number >= range.min) &&
+      (range?.max === undefined || number <= range.max) &&
+      (range?.whole !== true || Number.isInteger(number)) &&
+      (range?.nonZero !== true || number !== 0)
+    );
+  };
+
+  return [...standingFor(kind, row, row).slice(0, 1), ...(otherwise[kind] ?? []).filter(within)];
+};
+
+// The names of a property a stylesheet's declarations set: `-webkit-line-clamp` beside
+// `line-clamp`, and not the `-webkit-box-orient` written with them, which is another key's.
+const namesIn = (declarations: string, property: string): ReadonlyArray<string> =>
+  declarations
+    .split(";")
+    .map((declaration) => declaration.slice(0, declaration.indexOf(":")))
+    .filter((name) => name.endsWith(property.replace(/^-[a-z]+-/, "")));
 
 /**
- * Each key of the table as a pseudo-element is asked about it: declarations of a text for each
- * of its kinds and of its first keywords, read back under the name the stylesheet writes and
- * the names an engine expands the property into.
+ * Each key of the table as a pseudo-element is asked about it: declarations of texts for each of
+ * its kinds and of each of its keywords, read back under every name the stylesheet writes and the
+ * names an engine expands the property into.
  */
 export const triedOf = (
   rows: ReadonlyArray<Row>,
@@ -192,14 +258,21 @@ export const triedOf = (
   rows.map((row) => {
     const property = propertyOf(row);
 
-    const texts = [
-      ...row.kinds.flatMap((kind) => (standing[kind] ?? []).slice(0, 1)),
-      ...row.words,
-    ].slice(0, tries);
+    // Every keyword: one of them alone may change the style (`display: none` on `::first-line`
+    // in WebKit).
+    const declarations = [...row.kinds.flatMap((kind) => triedTexts(kind, row)), ...row.words].map(
+      (text) => declared(property, text),
+    );
 
     return {
       name: row.name,
-      reads: [alone[property] ?? property, ...(sets[property] ?? [])],
-      declarations: texts.map((text) => declared(property, text)),
+      reads: [
+        ...new Set([
+          alone[property] ?? property,
+          ...(sets[property] ?? []),
+          ...declarations.flatMap((text) => namesIn(text, property)),
+        ]),
+      ],
+      declarations,
     };
   });

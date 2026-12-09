@@ -289,13 +289,20 @@ Look.make({ quotes: { rest: "auto", [Cond.lang("en")]: "none" } });
 
 Look.make({ marginInlineStart: { rest: "1px", [Cond.ltr]: "2px", [Cond.rtl]: "3px" } });
 
-// @ts-expect-error -- G1 a language is two letters or more
-Cond.lang("e");
+// A private tag, a grandfathered one and one in an underscore: every engine reads them.
+Look.make({ color: { rest: "#000000", [Cond.lang("x")]: "#111111" } });
+
+Look.make({ color: { rest: "#000000", [Cond.lang("i-klingon")]: "#222222" } });
+
+Look.make({ color: { rest: "#000000", [Cond.lang("en_US")]: "#333333" } });
+
+// @ts-expect-error -- G1 a language is one letter or more
+Cond.lang("");
 
 // @ts-expect-error -- G2 a language tag is ASCII letters and digits
 Cond.lang("fr-çà");
 
-// @ts-expect-error -- G3 a language is letters
+// @ts-expect-error -- G3 a language starts with a letter
 Cond.lang("12");
 
 // @ts-expect-error -- G4 written out

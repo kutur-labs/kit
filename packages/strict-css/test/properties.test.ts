@@ -17,6 +17,8 @@ import { askedOf, hashOf } from "../scripts/engines.ts";
 import { camel, generate, generateFrom } from "../scripts/properties.ts";
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
+import * as FontFace from "../src/FontFace.ts";
+import * as FontPalette from "../src/FontPalette.ts";
 import { group, groups, kebab, longhand, movedTo } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
 import * as Page from "../src/Page.ts";
@@ -138,16 +140,16 @@ describe("every longhand of the data", () => {
       byHand: Object.keys(byHand).length,
       untyped: Object.keys(untyped).length,
     }).toEqual({
-      longhands: 421,
+      longhands: 423,
       aliases: 63,
       shorthands: 161,
       physical: 56,
       parts: 14,
-      excluded: 27,
+      excluded: 25,
       unread: 118,
       sets: 13,
       vendor: 23,
-      prefixed: 11,
+      prefixed: 13,
       beyond: 4,
       foundWords: 159,
       foundKinds: 18,
@@ -208,6 +210,12 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   slant: Css.oblique("14deg"),
   cursor: Css.cursor([Css.url("/a.png")], "pointer"),
   counterStyle: CounterStyle.make({ system: "cyclic", symbols: ["*"] }),
+  palette: FontPalette.make(
+    FontFace.family(FontFace.make({ sources: [FontFace.local("Thing")] })),
+    {
+      base: 1,
+    },
+  ),
   fallback: PositionTry.make({ insetBlockStart: "0px" }),
   page: Page.make({ size: "a4" }),
   transition: ViewTransition.make("propertiesTestSample"),
@@ -429,12 +437,12 @@ describe("what the engines were asked: scripts/engines.json", () => {
       webkit: missing("webkit"),
     }).toEqual({
       draftKeys: 524,
-      keys: 421,
-      draftKeywords: 3282,
-      keywords: 2561,
-      chromium: { keys: 10, keywords: 194 },
-      firefox: { keys: 79, keywords: 462 },
-      webkit: { keys: 59, keywords: 339 },
+      keys: 423,
+      draftKeywords: 3283,
+      keywords: 2564,
+      chromium: { keys: 10, keywords: 195 },
+      firefox: { keys: 81, keywords: 465 },
+      webkit: { keys: 59, keywords: 341 },
     });
   });
 

@@ -524,49 +524,36 @@ export const rtl = ":dir(rtl)" as const;
  */
 export const ltr = ":dir(ltr)" as const;
 
-// A language tag as BCP 47 writes it, as far as a selector reads it: a language of 2 to 8
-// letters, and subtags of 1 to 8 letters and digits.
+// A language as a selector reads it: an identifier of letters, digits, `-` and `_` that starts
+// with a letter. Every engine reads any such tag, a tag of BCP 47 (`en-GB`), a private one (`x`),
+// a grandfathered one (`i-klingon`) and one in an underscore (`en_US`); a tag matches the
+// element's language as the engine compares the two.
 type LangTag<T extends string> = string extends T
   ? Wrong<"a language tag is written out: a text widened to string is read by no check">
-  : (
-        T extends `${infer Primary}-${infer Rest}`
-          ? [Run<Primary, AsciiLetter, 2>, Subtags<Rest>]
-          : [Run<T, AsciiLetter, 2>, true]
-      ) extends [true, true]
-    ? unknown
-    : Wrong<`"${T}" is no language tag: "en", "en-GB", "zh-Hant"`>;
+  : T extends `${infer First}${infer Rest}`
+    ? Lowercase<First> extends AsciiLetter
+      ? TagRest<Rest> extends true
+        ? unknown
+        : Wrong<`"${T}" is no language tag: letters, digits, - and _, a letter first`>
+      : Wrong<`"${T}" is no language tag: letters, digits, - and _, a letter first`>
+    : Wrong<"a language tag is one letter or more">;
 
 type AsciiLetter =
   | ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m")
   | ("n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z");
 
-type Small = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-
 type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 
-// Whether a text is `Least` to 8 characters, each of `Of` in any case.
-type Run<
-  S extends string,
-  Of extends string,
-  Least extends number,
-  N extends ReadonlyArray<0> = [],
-> = S extends `${infer C}${infer R}`
-  ? Lowercase<C> extends Of
-    ? Run<R, Of, Least, [...N, 0]>
+type TagRest<S extends string> = S extends `${infer C}${infer R}`
+  ? Lowercase<C> extends AsciiLetter | Digit | "-" | "_"
+    ? TagRest<R>
     : false
-  : N["length"] extends (Least extends 2 ? Exclude<Small, 1> : Small)
-    ? true
-    : false;
-
-type Subtags<S extends string> = S extends `${infer One}-${infer Rest}`
-  ? Run<One, AsciiLetter | Digit, 1> extends true
-    ? Subtags<Rest>
-    : false
-  : Run<S, AsciiLetter | Digit, 1>;
+  : true;
 
 /**
  * The element's content is in a language, or in a dialect of it: `:lang(en)` holds of `en-GB`
- * too.
+ * too. Every engine reads a tag of letters, digits, `-` and `_`; which elements one matches is the
+ * engine's: `x` matches in Chromium and WebKit, `en_US` in WebKit alone.
  *
  * @since 0.1.0
  * @category conditions

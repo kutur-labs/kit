@@ -70,6 +70,11 @@ export interface Range {
   readonly percent?: false;
   /** The axis of a key that reads a side of an anchor (`Css.anchor`): an inset's own. */
   readonly anchor?: "block" | "inline";
+  /**
+   * The engines that read the least number, where fewer read it than read the key: what the
+   * build's `engines` holds `min` to.
+   */
+  readonly leastBy?: string;
   /** `true` for a key that reads a size of an anchor (`Css.anchorSize`). */
   readonly anchorSize?: true;
   /**
@@ -174,8 +179,13 @@ export const groups = {
     "borderInlineStartStyle",
     "borderInlineEndStyle",
   ),
-  overflow: g("ov", "overflowX", "overflowX", "overflowY"),
-  overscrollBehavior: g("ob", "overscrollBehaviorX", "overscrollBehaviorX", "overscrollBehaviorY"),
+  overflow: g("ov", "overflowInline", "overflowInline", "overflowBlock"),
+  overscrollBehavior: g(
+    "ob",
+    "overscrollBehaviorInline",
+    "overscrollBehaviorInline",
+    "overscrollBehaviorBlock",
+  ),
   placeItems: g("pli", "justifyItems", "alignItems", "justifyItems"),
 } as const satisfies Readonly<Record<string, Group>>;
 

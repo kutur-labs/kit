@@ -9,6 +9,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
 import * as FontFace from "../../src/FontFace.ts";
+import * as FontPalette from "../../src/FontPalette.ts";
 import * as Look from "../../src/Look.ts";
 import * as Page from "../../src/Page.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
@@ -335,6 +336,125 @@ describe("a language and a direction", () => {
       sheet.remove();
       english.remove();
       arabic.remove();
+    }
+  });
+});
+
+describe("a palette of a color font", () => {
+  it("is a rule the engine keeps, and the value of fontPalette", () => {
+    const family = FontFace.family(FontFace.make({ sources: [FontFace.local("Browser Emoji")] }));
+    const palette = FontPalette.make(family, { base: 1, colors: [[0, "#ff0000"]] });
+    const look = Look.make({ fontFamily: family, fontPalette: palette });
+    const sheet = drawnWith(Sheet.css(look));
+    const box = boxOf(classOf(look));
+
+    try {
+      const rules = [...(sheet.sheet?.cssRules ?? [])].map((rule) => rule.cssText);
+      const said = getComputedStyle(box).fontPalette;
+
+      expect(said).toMatch(/^--q[\da-z]{6}$/);
+      expect(rules.filter((rule) => rule.startsWith(`@font-palette-values ${said}`))).toHaveLength(
+        1,
+      );
+      expect(rules.join("")).toMatch(/base-palette: 1;/);
+      expect(rules.join("")).toMatch(/override-colors: 0 (?:#ff0000|rgb\(255, 0, 0\))/);
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("a name beyond letters and digits", () => {
+  it.each([
+    ["été", Look.make({ containerName: Css.ident("été") })],
+    ["1a", Look.make({ containerName: Css.ident("1a") })],
+    ["a.b", Look.make({ containerName: Css.ident("a.b") })],
+    ["--a", Look.make({ containerName: Css.ident("--a") })],
+  ] as const)("names a container %s, which the engine reads", (_, look) => {
+    const sheet = drawnWith(Sheet.css(look));
+    const box = boxOf(classOf(look));
+
+    try {
+      expect(getComputedStyle(box).containerName).not.toBe("none");
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("overflow by the flow", () => {
+  // In a vertical writing mode the inline axis is the vertical one: `overflowInline` hides what
+  // runs over the bottom, where `overflow-x` would hide what runs over the side.
+  it("hides the inline axis, which is the vertical one in vertical-rl", () => {
+    const look = Look.make({ overflowInline: "hidden", overflowBlock: "scroll" });
+    const sheet = drawnWith(Sheet.css(look));
+    const box = boxOf(classOf(look));
+
+    box.style.writingMode = "vertical-rl";
+
+    try {
+      expect(getComputedStyle(box).overflowY).toBe("hidden");
+      expect(getComputedStyle(box).overflowX).toBe("scroll");
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("the language and the order of a text in the prefixed keys", () => {
+  it.runIf(CSS.supports("-webkit-locale", "auto"))(
+    "writes -webkit-locale and -webkit-rtl-ordering",
+    () => {
+      const look = Look.make({ locale: Css.str("tr"), rtlOrdering: "logical" });
+      const sheet = drawnWith(Sheet.css(look));
+      const box = boxOf(classOf(look));
+
+      try {
+        // Chromium computes the string, WebKit the language in it.
+        expect(['"tr"', "tr"]).toContain(getComputedStyle(box).getPropertyValue("-webkit-locale"));
+        expect(getComputedStyle(box).getPropertyValue("-webkit-rtl-ordering")).toBe("logical");
+      } finally {
+        sheet.remove();
+        box.remove();
+      }
+    },
+  );
+});
+
+// Every engine reads each tag in a selector. Which elements it matches is the engine's: a private
+// tag of one letter matches in Chromium and WebKit, and one in an underscore in WebKit alone.
+describe("a language tag beyond BCP 47's", () => {
+  const matching = {
+    x: ["chromium", "webkit"],
+    "i-klingon": ["chromium", "firefox", "webkit"],
+    en_US: ["webkit"],
+  } as const satisfies Readonly<Record<string, ReadonlyArray<typeof engine>>>;
+
+  it.each([
+    ["x", Look.make({ color: { rest: "#000000", [Cond.lang("x")]: "#0000ff" } })],
+    ["i-klingon", Look.make({ color: { rest: "#000000", [Cond.lang("i-klingon")]: "#0000ff" } })],
+    ["en_US", Look.make({ color: { rest: "#000000", [Cond.lang("en_US")]: "#0000ff" } })],
+  ] as const)("reads :lang(%s), and matches it where the engine does", (tag, look) => {
+    const sheet = drawnWith(Sheet.css(look));
+    const box = boxOf(classOf(look));
+    const other = boxOf(classOf(look));
+
+    box.lang = tag;
+    other.lang = "fr";
+
+    try {
+      expect(CSS.supports(`selector(:lang(${tag}))`)).toBe(true);
+      expect(getComputedStyle(box).color).toBe(
+        matching[tag].some((one) => one === engine) ? "rgb(0, 0, 255)" : "rgb(0, 0, 0)",
+      );
+      expect(getComputedStyle(other).color).toBe("rgb(0, 0, 0)");
+    } finally {
+      sheet.remove();
+      box.remove();
+      other.remove();
     }
   });
 });

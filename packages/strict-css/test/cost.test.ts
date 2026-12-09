@@ -115,7 +115,10 @@ describe("what the package declares", () => {
   // among the children compared exactly (6,525), the grammar of a path (3,759), sums of
   // decimals and the ends of `Css.number` (4,762), the areas, shares, tags and slants of `Css`
   // and the lists of a recipe's combinations.
-  it("is within 565,000 bytes of declarations", () => {
+  // Stage 25: 568,797 measured. The module FontPalette and its kind, the keys locale and
+  // rtlOrdering, a font's formats and technologies held to the engines, and the keys each
+  // pseudo-element takes as the engines now give them.
+  it("is within 570,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -135,7 +138,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(565_000);
+      expect(bytes).toBeLessThanOrEqual(570_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

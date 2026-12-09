@@ -487,7 +487,7 @@ export const listBox = Look.make({
   marginInline: outdent,
   paddingBlock: space.x1,
   paddingInline: space.x1,
-  overflowY: "auto",
+  overflowBlock: "auto",
   overscrollBehavior: "contain",
 });
 
@@ -800,7 +800,7 @@ export const modal = {
     maxBlockSize: "100%",
     paddingBlock: space.x6,
     paddingInline: space.x6,
-    overflowY: "auto",
+    overflowBlock: "auto",
     overscrollBehavior: "contain",
   }),
   // The title over the description.
@@ -1220,8 +1220,8 @@ export const disclosure = {
  * again. So the first frame's look reads the attribute, and the exit's is a variant.
  */
 export const disclosurePanel = Look.make({
-  overflowX: "visible",
-  overflowY: "clip",
+  overflowInline: "visible",
+  overflowBlock: "clip",
   paddingInline: size.pad,
   color: color.fgMuted,
   fontSize: box.font,

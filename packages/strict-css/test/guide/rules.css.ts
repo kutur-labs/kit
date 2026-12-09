@@ -3,6 +3,7 @@
 import * as CounterStyle from "@kutur-kit/strict-css/CounterStyle";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as FontFace from "@kutur-kit/strict-css/FontFace";
+import * as FontPalette from "@kutur-kit/strict-css/FontPalette";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Page from "@kutur-kit/strict-css/Page";
 import * as PositionTry from "@kutur-kit/strict-css/PositionTry";
@@ -27,6 +28,12 @@ const inter = FontFace.family(
 );
 
 export const body = Look.make({ fontFamily: Css.fontStack(inter, "system-ui", "sans-serif") });
+
+// `@font-palette-values`: the colors a family's color glyphs are drawn with, a value of
+// `fontPalette`.
+const muted = FontPalette.make(inter, { base: "dark", colors: [[0, "#808080"]] });
+
+export const quiet = Look.make({ fontFamily: inter, fontPalette: muted });
 
 // `@counter-style`: a value of `listStyleType`, and of a counter's `style`.
 const dagger = CounterStyle.make({ system: "cyclic", symbols: ["†", "‡"], suffix: " " });

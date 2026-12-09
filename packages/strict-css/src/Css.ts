@@ -16,14 +16,14 @@ import type {
   Proven,
   Sum,
 } from "./internal/decimal.ts";
-import type { Named } from "./internal/ident.ts";
+import type { Cell, Named } from "./internal/ident.ts";
 import type { Key, Range } from "./internal/table.ts";
 import type { IsUnion, Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./internal/errors.ts";
-import { identOf } from "./internal/ident.ts";
+import { cellOf, identOf } from "./internal/ident.ts";
 import { anchorText } from "./internal/names.ts";
 import { pathProblem, type PathData } from "./internal/path.ts";
 import { alone } from "./internal/properties.ts";
@@ -92,6 +92,7 @@ export type Kind =
   | "reversed"
   | "path"
   | "counterStyle"
+  | "palette"
   | "fallback"
   | "page"
   | "transition"
@@ -184,7 +185,7 @@ type LengthUnit =
   | "%"
   | ("vmin" | "vmax" | "vi" | "vb" | "svw" | "lvw" | "dvi" | "dvb" | "svi" | "svb" | "lvi" | "lvb")
   | ("cqw" | "cqh" | "cqmin" | "cqmax" | "ex" | "cap" | "ic" | "rex" | "rcap" | "rch" | "ric")
-  | ("cm" | "mm" | "q" | "in" | "pt" | "pc");
+  | ("cm" | "mm" | "Q" | "in" | "pt" | "pc");
 
 /** What is written for a value of each kind: its text forms, or a composed value. */
 export interface In {
@@ -245,6 +246,7 @@ export interface In {
   readonly reversed: Value<"reversed", string>;
   readonly path: Value<"path", string>;
   readonly counterStyle: Value<"counterStyle", string>;
+  readonly palette: Value<"palette", string>;
   readonly fallback: Value<"fallback", string>;
   readonly page: Value<"page", string>;
   readonly transition: Value<"transition", string>;
@@ -2096,7 +2098,9 @@ const call = (name: string, args: ReadonlyArray<Tree>, sep = ","): Tree => [
 // --- Names ----------------------------------------------------------------------------------------
 
 /**
- * A name an author gives: a counter, a grid line or area, a container, a view transition.
+ * A name an author gives: a counter, a grid line or area, a container, a view transition. Any
+ * text of one character or more that is no keyword of CSS, written as CSS writes an identifier:
+ * `Css.ident("été")` is `été`, `Css.ident("1a")` is `\31 a`.
  *
  * ```ts
  * Look.make({ containerName: Css.ident("card"), counterIncrement: Css.ident("step") })
@@ -2130,8 +2134,22 @@ export interface Ident<out N extends string = string> extends Value<"ident", nev
  * @since 0.1.0
  * @category constructors
  */
-export const dashed = <const N extends string>(name: N & Named<N>): Value<"dashed", never> =>
-  value("dashed", [`--${identOf("Css.dashed", name)}`]);
+export const dashed = <const N extends string>(
+  name: N &
+    (N extends `--${string}`
+      ? Wrong<"the two dashes are Css.dashed's: give the name after them">
+      : Named<N>),
+): Value<"dashed", never> => {
+  if (Predicate.isString(name) && name.startsWith("--")) {
+    throw new InvalidValue({
+      where: "Css.dashed",
+      value: shown(name),
+      takes: "It takes the name after the two dashes, which it writes.",
+    });
+  }
+
+  return value("dashed", [`--${identOf("Css.dashed", name)}`]);
+};
 
 /**
  * An anchor, for `anchorName` on the element others are placed by, for `positionAnchor` on an
@@ -3363,7 +3381,7 @@ export const areas = <
   return value("areas", [
     rows
       .map((row) =>
-        quoted(row.map((cell) => (cell === "." ? cell : identOf("Css.areas", cell))).join(" ")),
+        quoted(row.map((cell) => (cell === "." ? cell : cellOf("Css.areas", cell))).join(" ")),
       )
       .join(" "),
   ]);
@@ -3383,7 +3401,7 @@ type Areas<Rs extends ReadonlyArray<ReadonlyArray<string>>> = string extends Rs[
           : Wrong<`the cells of the area "${NoRectangle<Rs, Exclude<Rs[number][number], ".">> & string}" are no rectangle`>
         : Wrong<`"${Unnamed<Exclude<Rs[number][number], ".">> & string}" is no name of an area: letters, digits, - and _, no digit first, and no keyword of CSS`>;
 
-type Unnamed<C> = C extends string ? (Named<C> extends Wrong<string> ? C : never) : never;
+type Unnamed<C> = C extends string ? (Cell<C> extends Wrong<string> ? C : never) : never;
 
 // A row as a text: `x` for a cell of `N`, `.` for another.
 type Mask<Row, N> = Row extends readonly [infer H, ...infer T]

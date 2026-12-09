@@ -241,8 +241,8 @@ export interface Props {
   /** Chromium and Firefox alone read the property. Its composed values are made by Css.str. */
   readonly fontLanguageOverride: In["string"] | "normal" | Wide;
   readonly fontOpticalSizing: "auto" | "none" | Wide;
-  /** Its composed values are made by Css.dashed. */
-  readonly fontPalette: In["dashed"] | "normal" | "light" | "dark" | Wide;
+  /** Its composed values are made by FontPalette.make. */
+  readonly fontPalette: In["palette"] | "normal" | "light" | "dark" | Wide;
   readonly fontSize: In["length"] | "xx-small" | "x-small" | "small" | "medium" | "large" | "x-large" | "xx-large" | "xxx-large" | "larger" | "smaller" | "math" | Wide;
   /** Its composed values are made by Css.seq. */
   readonly fontSizeAdjust: In["number"] | "none" | "from-font" | Seq<readonly ["ex-height" | "cap-height" | "ch-width" | "ic-width" | "ic-height", In["number"] | "from-font"], string> | Wide;
@@ -413,17 +413,19 @@ export interface Props {
   readonly outlineWidth: In["length"] | "thin" | "medium" | "thick" | Wide;
   /** Chromium alone reads `visible`. */
   readonly overflowAnchor: "auto" | "none" | "visible" | Wide;
+  /** Chromium and Firefox alone read `overlay`. */
+  readonly overflowBlock: "visible" | "hidden" | "clip" | "scroll" | "auto" | "overlay" | Wide;
   /** Chromium and Firefox alone read the property. */
   readonly overflowClipMargin: In["length"] | "border-box" | "content-box" | Wide;
+  /** Chromium and Firefox alone read `overlay`. */
+  readonly overflowInline: "visible" | "hidden" | "clip" | "scroll" | "auto" | "overlay" | Wide;
   readonly overflowWrap: "normal" | "break-word" | "anywhere" | Wide;
-  readonly overflowX: "visible" | "hidden" | "clip" | "scroll" | "auto" | "overlay" | Wide;
-  readonly overflowY: "visible" | "hidden" | "clip" | "scroll" | "auto" | "overlay" | Wide;
   /** Chromium alone reads the property. */
   readonly overlay: "none" | "auto" | Wide;
   /** Chromium and Firefox alone read `chain`. */
-  readonly overscrollBehaviorX: "contain" | "none" | "auto" | "chain" | Wide;
+  readonly overscrollBehaviorBlock: "contain" | "none" | "auto" | "chain" | Wide;
   /** Chromium and Firefox alone read `chain`. */
-  readonly overscrollBehaviorY: "contain" | "none" | "auto" | "chain" | Wide;
+  readonly overscrollBehaviorInline: "contain" | "none" | "auto" | "chain" | Wide;
   readonly paddingBlockEnd: In["length"] | Wide;
   readonly paddingBlockStart: In["length"] | Wide;
   readonly paddingInlineEnd: In["length"] | Wide;
@@ -638,8 +640,8 @@ export interface Props {
   readonly viewTransitionClass: Listed<In["transitionClass"]> | "none" | Wide;
   /** Chromium alone reads the property. Its composed values are made by Css.ident. */
   readonly viewTransitionGroup: In["ident"] | "normal" | "contain" | "nearest" | Wide;
-  /** Its composed values are made by ViewTransition.make. */
-  readonly viewTransitionName: In["transition"] | "none" | "match-element" | Wide;
+  /** WebKit alone reads `auto`. Its composed values are made by ViewTransition.make. */
+  readonly viewTransitionName: In["transition"] | "none" | "match-element" | "auto" | Wide;
   /** Chromium alone reads the property. */
   readonly viewTransitionScope: "none" | "all" | Wide;
   readonly visibility: "visible" | "hidden" | "collapse" | Wide;
@@ -677,6 +679,10 @@ export interface Props {
   readonly boxDirection: "normal" | "reverse" | Wide;
   /** Written `-webkit-box-reflect`. Chromium and WebKit alone read the property. WebKit alone reads `none`. */
   readonly boxReflect: "none" | Wide;
+  /** Written `-webkit-locale`. Chromium and WebKit alone read the property. Its composed values are made by Css.str. */
+  readonly locale: In["string"] | "auto" | Wide;
+  /** Written `-webkit-rtl-ordering`. Chromium and WebKit alone read the property. */
+  readonly rtlOrdering: "logical" | Wide;
   /** Written `-webkit-tap-highlight-color`. Chromium and WebKit alone read the property. */
   readonly tapHighlightColor: In["color"] | Wide;
   /** Written `-webkit-text-security`. */
@@ -838,7 +844,7 @@ export interface Kinds {
   readonly fontKerning: never;
   readonly fontLanguageOverride: "string";
   readonly fontOpticalSizing: never;
-  readonly fontPalette: "dashed";
+  readonly fontPalette: "palette";
   readonly fontSize: "length";
   readonly fontSizeAdjust: "number" | "seq";
   readonly fontStretch: "percentage";
@@ -943,13 +949,13 @@ export interface Kinds {
   readonly outlineStyle: never;
   readonly outlineWidth: "length";
   readonly overflowAnchor: never;
+  readonly overflowBlock: never;
   readonly overflowClipMargin: "length";
+  readonly overflowInline: never;
   readonly overflowWrap: never;
-  readonly overflowX: never;
-  readonly overflowY: never;
   readonly overlay: never;
-  readonly overscrollBehaviorX: never;
-  readonly overscrollBehaviorY: never;
+  readonly overscrollBehaviorBlock: never;
+  readonly overscrollBehaviorInline: never;
   readonly paddingBlockEnd: "length";
   readonly paddingBlockStart: "length";
   readonly paddingInlineEnd: "length";
@@ -1110,6 +1116,8 @@ export interface Kinds {
   readonly boxPack: never;
   readonly boxDirection: never;
   readonly boxReflect: never;
+  readonly locale: "string";
+  readonly rtlOrdering: never;
   readonly tapHighlightColor: "color";
   readonly textSecurity: never;
   readonly userDrag: never;
@@ -1168,7 +1176,7 @@ export interface Ranges {
   readonly gridRowStart: { readonly whole: true; readonly nonZero: true; readonly reserved: ["span"] };
   readonly gridTemplateColumns: { readonly min: 0 };
   readonly gridTemplateRows: { readonly min: 0 };
-  readonly hyphenateLimitChars: { readonly min: 0; readonly whole: true };
+  readonly hyphenateLimitChars: { readonly min: 0; readonly whole: true; readonly leastBy: "Firefox and WebKit" };
   readonly hyphenateLimitLines: { readonly min: 0; readonly whole: true };
   readonly initialLetter: { readonly min: 1 };
   readonly inlineSize: { readonly min: 0; readonly anchorSize: true };
@@ -1222,12 +1230,12 @@ export interface Ranges {
   readonly strokeMiterlimit: { readonly min: 0 };
   readonly strokeWidth: { readonly min: 0 };
   readonly tabSize: { readonly min: 0; readonly percent: false };
-  readonly textSizeAdjust: { readonly min: 0 };
+  readonly textSizeAdjust: { readonly min: 0; readonly leastBy: "Chromium" };
   readonly transitionDuration: { readonly min: 0 };
   readonly widows: { readonly min: 1; readonly whole: true };
   readonly zIndex: { readonly whole: true };
   readonly zoom: { readonly min: 0 };
-  readonly boxOrdinalGroup: { readonly min: 0 };
+  readonly boxOrdinalGroup: { readonly leastBy: "Firefox"; readonly min: 0 };
   readonly lineClamp: { readonly min: 1; readonly whole: true };
 }
 
@@ -1287,7 +1295,7 @@ export interface Hints {
   readonly fontFamily: ": Css.fontStack makes a value it takes";
   readonly fontFeatureSettings: ": Css.feature and Css.list make the values it takes";
   readonly fontLanguageOverride: ": Css.str makes a value it takes";
-  readonly fontPalette: ": Css.dashed makes a value it takes";
+  readonly fontPalette: ": FontPalette.make makes a value it takes";
   readonly fontSizeAdjust: ": Css.seq makes a value it takes";
   readonly fontStyle: ": Css.oblique makes a value it takes";
   readonly fontVariationSettings: ": Css.axis and Css.list make the values it takes";
@@ -1368,6 +1376,7 @@ export interface Hints {
   readonly viewTransitionGroup: ": Css.ident makes a value it takes";
   readonly viewTransitionName: ": ViewTransition.make makes a value it takes";
   readonly willChange: ": Css.props makes a value it takes";
+  readonly locale: ": Css.str makes a value it takes";
 }
 
 export const longhands: Readonly<Record<keyof Props, Spec>> = {
@@ -1510,7 +1519,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   fontKerning: { key: "fk", kinds: [], words: ["auto","normal","none"], frames: false },
   fontLanguageOverride: { key: "fol", kinds: ["string"], words: ["normal"], frames: false, engines: "Chromium and Firefox", some: {"normal":"Chromium and Firefox"} },
   fontOpticalSizing: { key: "fos", kinds: [], words: ["auto","none"], frames: false },
-  fontPalette: { key: "fpa", kinds: ["dashed"], words: ["normal","light","dark"], frames: false },
+  fontPalette: { key: "fpa", kinds: ["palette"], words: ["normal","light","dark"], frames: false },
   fontSize: { key: "fz", kinds: ["length"], words: ["xx-small","x-small","small","medium","large","x-large","xx-large","xxx-large","larger","smaller","math"], frames: false, range: {"min":0} },
   fontSizeAdjust: { key: "fsa", kinds: ["number"], words: ["none","from-font"], frames: false, range: {"min":0}, seqs: [[{"kinds":[],"words":["ex-height","cap-height","ch-width","ic-width","ic-height"]},{"kinds":["number"],"words":["from-font"],"range":{"min":0}}]] },
   fontStretch: { key: "fon", kinds: ["percentage"], words: ["normal","ultra-condensed","extra-condensed","condensed","semi-condensed","semi-expanded","expanded","extra-expanded","ultra-expanded"], frames: false, range: {"min":0} },
@@ -1542,7 +1551,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   gridTemplateRows: { key: "gtr", kinds: ["tracks","length"], words: ["subgrid","none","auto","max-content","min-content"], frames: false, range: {"min":0} },
   hangingPunctuation: { key: "hp", kinds: [], words: ["none","last","force-end","force-end last","allow-end","allow-end last","first","first last","first force-end","first force-end last","first allow-end","first allow-end last","last force-end","last allow-end","first last force-end","first last allow-end","force-end first","force-end first last","allow-end first","allow-end first last","last first","force-end last first","allow-end last first","last first force-end","last first allow-end","last force-end first","last allow-end first"], frames: false, engines: "WebKit", some: {"none":"WebKit","last":"WebKit","force-end":"WebKit","force-end last":"WebKit","allow-end":"WebKit","allow-end last":"WebKit","first":"WebKit","first last":"WebKit","first force-end":"WebKit","first force-end last":"WebKit","first allow-end":"WebKit","first allow-end last":"WebKit","last force-end":"WebKit","last allow-end":"WebKit","first last force-end":"WebKit","first last allow-end":"WebKit","force-end first":"WebKit","force-end first last":"WebKit","allow-end first":"WebKit","allow-end first last":"WebKit","last first":"WebKit","force-end last first":"WebKit","allow-end last first":"WebKit","last first force-end":"WebKit","last first allow-end":"WebKit","last force-end first":"WebKit","last allow-end first":"WebKit"} },
   hyphenateCharacter: { key: "hc", kinds: ["string"], words: ["auto"], frames: false },
-  hyphenateLimitChars: { key: "hlc", kinds: ["number"], words: ["auto"], frames: false, range: {"min":0,"whole":true}, seqs: [[{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true}},{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true}}],[{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true}},{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true}},{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true}}]] },
+  hyphenateLimitChars: { key: "hlc", kinds: ["number"], words: ["auto"], frames: false, range: {"min":0,"whole":true,"leastBy":"Firefox and WebKit"}, seqs: [[{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true,"leastBy":"Firefox and WebKit"}},{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true,"leastBy":"Firefox and WebKit"}}],[{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true,"leastBy":"Firefox and WebKit"}},{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true,"leastBy":"Firefox and WebKit"}},{"kinds":["number"],"words":["auto"],"range":{"min":0,"whole":true,"leastBy":"Firefox and WebKit"}}]] },
   hyphenateLimitLines: { key: "hyl", kinds: ["number"], words: ["no-limit"], frames: false, range: {"min":0,"whole":true}, engines: "WebKit", some: {"no-limit":"WebKit"} },
   hyphens: { key: "hy", kinds: [], words: ["none","manual","auto"], frames: false },
   imageOrientation: { key: "io", kinds: [], words: ["from-image","none"], frames: false, unread: ["flip"] },
@@ -1615,13 +1624,13 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   outlineStyle: { key: "os", kinds: [], words: ["auto","none","dotted","dashed","solid","double","groove","ridge","inset","outset"], frames: false },
   outlineWidth: { key: "ow", kinds: ["length"], words: ["thin","medium","thick"], frames: false, range: {"min":0,"percent":false}, unread: ["hairline"] },
   overflowAnchor: { key: "ova", kinds: [], words: ["auto","none","visible"], frames: false, some: {"visible":"Chromium"} },
+  overflowBlock: { key: "obl", kinds: [], words: ["visible","hidden","clip","scroll","auto","overlay"], frames: false, some: {"overlay":"Chromium and Firefox"} },
   overflowClipMargin: { key: "ocm", kinds: ["length"], words: ["border-box","content-box"], frames: false, range: {"min":0,"percent":false}, engines: "Chromium and Firefox", some: {"border-box":"Chromium and Firefox","content-box":"Chromium and Firefox"} },
+  overflowInline: { key: "oi", kinds: [], words: ["visible","hidden","clip","scroll","auto","overlay"], frames: false, some: {"overlay":"Chromium and Firefox"} },
   overflowWrap: { key: "owr", kinds: [], words: ["normal","break-word","anywhere"], frames: false },
-  overflowX: { key: "ox", kinds: [], words: ["visible","hidden","clip","scroll","auto","overlay"], frames: false },
-  overflowY: { key: "oy", kinds: [], words: ["visible","hidden","clip","scroll","auto","overlay"], frames: false },
   overlay: { key: "ove", kinds: [], words: ["none","auto"], frames: false, engines: "Chromium", some: {"none":"Chromium","auto":"Chromium"} },
-  overscrollBehaviorX: { key: "obx", kinds: [], words: ["contain","none","auto","chain"], frames: false, some: {"chain":"Chromium and Firefox"} },
-  overscrollBehaviorY: { key: "oby", kinds: [], words: ["contain","none","auto","chain"], frames: false, some: {"chain":"Chromium and Firefox"} },
+  overscrollBehaviorBlock: { key: "obb", kinds: [], words: ["contain","none","auto","chain"], frames: false, some: {"chain":"Chromium and Firefox"} },
+  overscrollBehaviorInline: { key: "obi", kinds: [], words: ["contain","none","auto","chain"], frames: false, some: {"chain":"Chromium and Firefox"} },
   paddingBlockEnd: { key: "pdb", kinds: ["length"], words: [], frames: false, range: {"min":0} },
   paddingBlockStart: { key: "pdt", kinds: ["length"], words: [], frames: false, range: {"min":0} },
   paddingInlineEnd: { key: "pde", kinds: ["length"], words: [], frames: false, range: {"min":0} },
@@ -1724,7 +1733,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   textOverflow: { key: "tov", kinds: ["string"], words: ["clip","ellipsis"], frames: false },
   textRendering: { key: "tr", kinds: [], words: ["auto","optimizeSpeed","optimizeLegibility","geometricPrecision","geometricprecision","optimizelegibility","optimizespeed"], frames: false },
   textShadow: { key: "tsh", kinds: ["textShadow"], words: ["none"], frames: false },
-  textSizeAdjust: { key: "tsa", kinds: ["percentage"], words: ["auto","none"], frames: false, range: {"min":0}, engines: "Chromium and Firefox", some: {"auto":"Chromium and Firefox","none":"Chromium and Firefox"} },
+  textSizeAdjust: { key: "tsa", kinds: ["percentage"], words: ["auto","none"], frames: false, range: {"min":0,"leastBy":"Chromium"}, engines: "Chromium and Firefox", some: {"auto":"Chromium and Firefox","none":"Chromium and Firefox"} },
   textSpacingTrim: { key: "tsp", kinds: [], words: ["trim-start","space-first","space-all","normal"], frames: false, unread: ["trim-end","space-end","allow-end","trim-adjacent","trim-adjacent trim-end","trim-adjacent space-end","trim-adjacent allow-end","space-adjacent","space-adjacent trim-end","space-adjacent space-end","space-adjacent allow-end","trim-start trim-end","trim-start space-end","trim-start allow-end","trim-start trim-adjacent","trim-start trim-adjacent trim-end","trim-start trim-adjacent space-end","trim-start trim-adjacent allow-end","trim-start space-adjacent","trim-start space-adjacent trim-end","trim-start space-adjacent space-end","trim-start space-adjacent allow-end","space-start","space-start trim-end","space-start space-end","space-start allow-end","space-start trim-adjacent","space-start trim-adjacent trim-end","space-start trim-adjacent space-end","space-start trim-adjacent allow-end","space-start space-adjacent","space-start space-adjacent trim-end","space-start space-adjacent space-end","space-start space-adjacent allow-end","space-first trim-end","space-first space-end","space-first allow-end","space-first trim-adjacent","space-first trim-adjacent trim-end","space-first trim-adjacent space-end","space-first trim-adjacent allow-end","space-first space-adjacent","space-first space-adjacent trim-end","space-first space-adjacent space-end","space-first space-adjacent allow-end","trim-both","trim-all","auto"], engines: "Chromium", some: {"trim-start":"Chromium","space-first":"Chromium","space-all":"Chromium","normal":"Chromium"} },
   textTransform: { key: "tt", kinds: [], words: ["none","full-size-kana","full-width","full-width full-size-kana","capitalize","capitalize full-size-kana","capitalize full-width","capitalize full-width full-size-kana","uppercase","uppercase full-size-kana","uppercase full-width","uppercase full-width full-size-kana","lowercase","lowercase full-size-kana","lowercase full-width","lowercase full-width full-size-kana","full-size-kana full-width","capitalize full-size-kana full-width","uppercase full-size-kana full-width","lowercase full-size-kana full-width","full-width capitalize","full-width capitalize full-size-kana","full-width uppercase","full-width uppercase full-size-kana","full-width lowercase","full-width lowercase full-size-kana","full-size-kana capitalize","full-size-kana uppercase","full-size-kana lowercase","full-width full-size-kana capitalize","full-width full-size-kana uppercase","full-width full-size-kana lowercase","full-size-kana capitalize full-width","full-size-kana uppercase full-width","full-size-kana lowercase full-width","full-size-kana full-width capitalize","full-size-kana full-width uppercase","full-size-kana full-width lowercase","math-auto"], frames: false, some: {"full-size-kana":"Firefox and WebKit","full-width":"Firefox and WebKit","full-width full-size-kana":"Firefox and WebKit","capitalize full-size-kana":"Firefox and WebKit","capitalize full-width":"Firefox and WebKit","capitalize full-width full-size-kana":"Firefox and WebKit","uppercase full-size-kana":"Firefox and WebKit","uppercase full-width":"Firefox and WebKit","uppercase full-width full-size-kana":"Firefox and WebKit","lowercase full-size-kana":"Firefox and WebKit","lowercase full-width":"Firefox and WebKit","lowercase full-width full-size-kana":"Firefox and WebKit","full-size-kana full-width":"Firefox and WebKit","capitalize full-size-kana full-width":"Firefox and WebKit","uppercase full-size-kana full-width":"Firefox and WebKit","lowercase full-size-kana full-width":"Firefox and WebKit","full-width capitalize":"Firefox and WebKit","full-width capitalize full-size-kana":"Firefox and WebKit","full-width uppercase":"Firefox and WebKit","full-width uppercase full-size-kana":"Firefox and WebKit","full-width lowercase":"Firefox and WebKit","full-width lowercase full-size-kana":"Firefox and WebKit","full-size-kana capitalize":"Firefox and WebKit","full-size-kana uppercase":"Firefox and WebKit","full-size-kana lowercase":"Firefox and WebKit","full-width full-size-kana capitalize":"Firefox and WebKit","full-width full-size-kana uppercase":"Firefox and WebKit","full-width full-size-kana lowercase":"Firefox and WebKit","full-size-kana capitalize full-width":"Firefox and WebKit","full-size-kana uppercase full-width":"Firefox and WebKit","full-size-kana lowercase full-width":"Firefox and WebKit","full-size-kana full-width capitalize":"Firefox and WebKit","full-size-kana full-width uppercase":"Firefox and WebKit","full-size-kana full-width lowercase":"Firefox and WebKit","math-auto":"Chromium and Firefox"} },
   textUnderlineOffset: { key: "tuo", kinds: ["length"], words: ["auto"], frames: false },
@@ -1759,7 +1768,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   viewTimelineName: { key: "vtn", kinds: ["dashed"], words: ["none"], frames: false, many: {"sep":",","min":1,"kinds":["dashed"],"words":["none"]} },
   viewTransitionClass: { key: "vtc", kinds: ["transitionClass"], words: ["none"], frames: false, many: {"sep":" ","min":1,"kinds":["transitionClass"],"words":[]} },
   viewTransitionGroup: { key: "vtg", kinds: ["ident"], words: ["normal","contain","nearest"], frames: false, engines: "Chromium", some: {"normal":"Chromium","contain":"Chromium","nearest":"Chromium"} },
-  viewTransitionName: { key: "vit", kinds: ["transition"], words: ["none","match-element"], frames: false },
+  viewTransitionName: { key: "vit", kinds: ["transition"], words: ["none","match-element","auto"], frames: false, some: {"auto":"WebKit"} },
   viewTransitionScope: { key: "vts", kinds: [], words: ["none","all"], frames: false, engines: "Chromium", some: {"none":"Chromium","all":"Chromium"} },
   visibility: { key: "vi", kinds: [], words: ["visible","hidden","collapse"], frames: false, unread: ["force-hidden"] },
   whiteSpaceCollapse: { key: "wsc", kinds: [], words: ["collapse","preserve","preserve-breaks","preserve-spaces","break-spaces"], frames: false, unread: ["discard"], some: {"preserve-spaces":"Firefox"} },
@@ -1777,11 +1786,13 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   zoom: { key: "zo", kinds: ["number","percentage"], words: ["normal"], frames: false, range: {"min":0} },
   boxAlign: { key: "boa", kinds: [], words: ["baseline","center","end","start","stretch"], frames: false },
   boxFlex: { key: "bf", kinds: ["number"], words: [], frames: false },
-  boxOrdinalGroup: { key: "bog", kinds: ["number"], words: [], frames: false, range: {"min":0} },
+  boxOrdinalGroup: { key: "bog", kinds: ["number"], words: [], frames: false, range: {"leastBy":"Firefox","min":0} },
   boxOrient: { key: "boo", kinds: [], words: ["horizontal","vertical"], frames: false },
   boxPack: { key: "bp", kinds: [], words: ["center","end","justify","start"], frames: false },
   boxDirection: { key: "bd", kinds: [], words: ["normal","reverse"], frames: false },
   boxReflect: { key: "br", kinds: [], words: ["none"], frames: false, engines: "Chromium and WebKit", some: {"none":"WebKit"} },
+  locale: { key: "lo", kinds: ["string"], words: ["auto"], frames: false, engines: "Chromium and WebKit", some: {"auto":"Chromium and WebKit"} },
+  rtlOrdering: { key: "rto", kinds: [], words: ["logical"], frames: false, engines: "Chromium and WebKit", some: {"logical":"Chromium and WebKit"} },
   tapHighlightColor: { key: "thc", kinds: ["color"], words: [], frames: false, engines: "Chromium and WebKit" },
   textSecurity: { key: "tes", kinds: [], words: ["circle","disc","none","square"], frames: false },
   userDrag: { key: "ud", kinds: [], words: ["auto","element","none"], frames: false, engines: "Chromium and WebKit", some: {"auto":"Chromium and WebKit","element":"Chromium and WebKit","none":"Chromium and WebKit"} },
@@ -1914,7 +1925,6 @@ export const renamed = {
   "maxWidth": "write maxInlineSize",
   "minHeight": "write minBlockSize",
   "minWidth": "write minInlineSize",
-  "overflowBlock": "write overflowY",
   "overflowClipMarginBlockEnd": "write overflowClipMargin",
   "overflowClipMarginBlockStart": "write overflowClipMargin",
   "overflowClipMarginBottom": "write overflowClipMargin",
@@ -1923,9 +1933,10 @@ export const renamed = {
   "overflowClipMarginLeft": "write overflowClipMargin",
   "overflowClipMarginRight": "write overflowClipMargin",
   "overflowClipMarginTop": "write overflowClipMargin",
-  "overflowInline": "write overflowX",
-  "overscrollBehaviorBlock": "write overscrollBehaviorY",
-  "overscrollBehaviorInline": "write overscrollBehaviorX",
+  "overflowX": "write overflowInline",
+  "overflowY": "write overflowBlock",
+  "overscrollBehaviorX": "write overscrollBehaviorInline",
+  "overscrollBehaviorY": "write overscrollBehaviorBlock",
   "paddingBottom": "write paddingBlockEnd",
   "paddingLeft": "write paddingInlineStart",
   "paddingRight": "write paddingInlineEnd",
@@ -2091,7 +2102,7 @@ export const twins: Twins = {"mask-border-outset":"-webkit-mask-box-image-outset
  * The prefixed name a property is written under, where no engine reads it under another: the
  * key is the name less its prefix.
  */
-export const alone: Twins = {"box-align":"-webkit-box-align","box-flex":"-webkit-box-flex","box-ordinal-group":"-webkit-box-ordinal-group","box-orient":"-webkit-box-orient","box-pack":"-webkit-box-pack","box-direction":"-webkit-box-direction","box-reflect":"-webkit-box-reflect","tap-highlight-color":"-webkit-tap-highlight-color","text-security":"-webkit-text-security","user-drag":"-webkit-user-drag","user-modify":"-webkit-user-modify"};
+export const alone: Twins = {"box-align":"-webkit-box-align","box-flex":"-webkit-box-flex","box-ordinal-group":"-webkit-box-ordinal-group","box-orient":"-webkit-box-orient","box-pack":"-webkit-box-pack","box-direction":"-webkit-box-direction","box-reflect":"-webkit-box-reflect","locale":"-webkit-locale","rtl-ordering":"-webkit-rtl-ordering","tap-highlight-color":"-webkit-tap-highlight-color","text-security":"-webkit-text-security","user-drag":"-webkit-user-drag","user-modify":"-webkit-user-modify"};
 
 /**
  * The longhands a pseudo-element takes, where the engines apply some and not others: the ones
@@ -2101,15 +2112,15 @@ export const alone: Twins = {"box-align":"-webkit-box-align","box-flex":"-webkit
 export interface Applied {
   readonly "::placeholder": { readonly except: "direction" | "display" | "lineHeight" | "pointerEvents" | "textOrientation" | "writingMode" | "userModify" | "imeMode" };
   readonly "::backdrop": { readonly except: "float" };
-  readonly "::selection": { readonly only: "animationName" | "animationTrigger" | "backgroundColor" | "color" | "fill" | "flexLineCount" | "flexShrink" | "linkParameters" | "objectViewBox" | "overlay" | "scrollbarColor" | "stroke" | "strokeColor" | "strokeWidth" | "textDecorationColor" | "textDecorationInset" | "textDecorationLine" | "textDecorationSkipInk" | "textDecorationStyle" | "textDecorationThickness" | "textEmphasisColor" | "textEmphasisPosition" | "textEmphasisStyle" | "textShadow" | "textUnderlineOffset" | "textUnderlinePosition" | "boxOrdinalGroup" | "boxReflect" | "fontSmoothing" | "lineClamp" };
-  readonly "::marker": { readonly only: "WebkitTextFillColor" | "animationComposition" | "animationDelay" | "animationDirection" | "animationDuration" | "animationFillMode" | "animationIterationCount" | "animationName" | "animationPlayState" | "animationRangeEnd" | "animationRangeStart" | "animationTimeline" | "animationTimingFunction" | "animationTrigger" | "color" | "content" | "counterIncrement" | "counterReset" | "counterSet" | "cursor" | "direction" | "flexLineCount" | "flexShrink" | "fontFamily" | "fontFeatureSettings" | "fontKerning" | "fontLanguageOverride" | "fontOpticalSizing" | "fontPalette" | "fontSize" | "fontSizeAdjust" | "fontStretch" | "fontStyle" | "fontSynthesisPosition" | "fontSynthesisSmallCaps" | "fontSynthesisStyle" | "fontSynthesisWeight" | "fontVariantAlternates" | "fontVariantCaps" | "fontVariantEastAsian" | "fontVariantEmoji" | "fontVariantLigatures" | "fontVariantNumeric" | "fontVariantPosition" | "fontVariationSettings" | "fontWeight" | "hyphens" | "letterSpacing" | "lineBreak" | "lineHeight" | "linkParameters" | "objectViewBox" | "overflowWrap" | "overlay" | "quotes" | "scrollbarColor" | "strokeWidth" | "tabSize" | "textCombineUpright" | "textDecorationSkipInk" | "textEmphasisColor" | "textEmphasisPosition" | "textEmphasisStyle" | "textOrientation" | "textShadow" | "textTransform" | "textWrapMode" | "textWrapStyle" | "timelineTriggerActivationRangeEnd" | "timelineTriggerActivationRangeStart" | "timelineTriggerActiveRangeEnd" | "timelineTriggerActiveRangeStart" | "timelineTriggerName" | "timelineTriggerSource" | "transitionBehavior" | "transitionDelay" | "transitionDuration" | "transitionProperty" | "transitionTimingFunction" | "unicodeBidi" | "whiteSpaceCollapse" | "wordBreak" | "wordSpacing" | "boxOrdinalGroup" | "boxReflect" | "fontSmoothing" | "lineClamp" };
-  readonly "::first-line": { readonly except: "borderShape" | "boxDecorationBreak" | "caretAnimation" | "caretShape" | "columnHeight" | "columnRuleBreak" | "columnRuleInsetCapEnd" | "columnRuleInsetCapStart" | "columnRuleInsetJunctionEnd" | "columnRuleInsetJunctionStart" | "columnRuleVisibilityItems" | "columnWrap" | "d" | "display" | "forcedColorAdjust" | "frameSizing" | "initialLetter" | "interactivity" | "interestDelayEnd" | "interestDelayStart" | "overflowClipMargin" | "page" | "readingFlow" | "readingOrder" | "rowRuleBreak" | "rowRuleColor" | "rowRuleInsetCapEnd" | "rowRuleInsetCapStart" | "rowRuleInsetJunctionEnd" | "rowRuleInsetJunctionStart" | "rowRuleStyle" | "rowRuleVisibilityItems" | "rowRuleWidth" | "ruleOverlap" | "scrollAxisLock" | "scrollInitialTarget" | "scrollMarkerGroup" | "scrollTargetGroup" | "speak" | "textFit" | "textSizeAdjust" | "textSpacingTrim" | "timelineTriggerActivationRangeEnd" | "timelineTriggerActivationRangeStart" | "timelineTriggerActiveRangeEnd" | "timelineTriggerActiveRangeStart" | "timelineTriggerName" | "timelineTriggerSource" | "transform" | "triggerScope" | "viewTransitionGroup" | "viewTransitionScope" | "windowDrag" | "appRegion" | "colorRendering" | "imeMode" };
-  readonly "::first-letter": { readonly except: "borderShape" | "boxDecorationBreak" | "caretAnimation" | "caretShape" | "columnHeight" | "columnRuleBreak" | "columnRuleInsetCapEnd" | "columnRuleInsetCapStart" | "columnRuleInsetJunctionEnd" | "columnRuleInsetJunctionStart" | "columnRuleVisibilityItems" | "columnWrap" | "d" | "display" | "forcedColorAdjust" | "frameSizing" | "interactivity" | "interestDelayEnd" | "interestDelayStart" | "overflowClipMargin" | "page" | "readingFlow" | "readingOrder" | "rowRuleBreak" | "rowRuleColor" | "rowRuleInsetCapEnd" | "rowRuleInsetCapStart" | "rowRuleInsetJunctionEnd" | "rowRuleInsetJunctionStart" | "rowRuleStyle" | "rowRuleVisibilityItems" | "rowRuleWidth" | "ruleOverlap" | "scrollAxisLock" | "scrollInitialTarget" | "scrollMarkerGroup" | "scrollTargetGroup" | "speak" | "textFit" | "textSizeAdjust" | "textSpacingTrim" | "timelineTriggerActivationRangeEnd" | "timelineTriggerActivationRangeStart" | "timelineTriggerActiveRangeEnd" | "timelineTriggerActiveRangeStart" | "timelineTriggerName" | "timelineTriggerSource" | "transform" | "triggerScope" | "viewTransitionGroup" | "viewTransitionScope" | "windowDrag" | "appRegion" | "colorRendering" | "imeMode" };
+  readonly "::selection": { readonly only: "animationName" | "animationTrigger" | "backgroundColor" | "color" | "fill" | "linkParameters" | "objectViewBox" | "overlay" | "scrollbarColor" | "stroke" | "strokeColor" | "strokeWidth" | "textDecorationColor" | "textDecorationInset" | "textDecorationLine" | "textDecorationSkipInk" | "textDecorationStyle" | "textDecorationThickness" | "textEmphasisColor" | "textEmphasisPosition" | "textEmphasisStyle" | "textShadow" | "textUnderlineOffset" | "textUnderlinePosition" | "boxReflect" | "rtlOrdering" };
+  readonly "::marker": { readonly only: "WebkitTextFillColor" | "animationComposition" | "animationDelay" | "animationDirection" | "animationDuration" | "animationFillMode" | "animationIterationCount" | "animationName" | "animationPlayState" | "animationRangeEnd" | "animationRangeStart" | "animationTimeline" | "animationTimingFunction" | "animationTrigger" | "color" | "content" | "counterIncrement" | "counterReset" | "counterSet" | "cursor" | "direction" | "fontFamily" | "fontFeatureSettings" | "fontKerning" | "fontLanguageOverride" | "fontOpticalSizing" | "fontPalette" | "fontSize" | "fontSizeAdjust" | "fontStretch" | "fontStyle" | "fontSynthesisPosition" | "fontSynthesisSmallCaps" | "fontSynthesisStyle" | "fontSynthesisWeight" | "fontVariantAlternates" | "fontVariantCaps" | "fontVariantEastAsian" | "fontVariantEmoji" | "fontVariantLigatures" | "fontVariantNumeric" | "fontVariantPosition" | "fontVariationSettings" | "fontWeight" | "hyphens" | "letterSpacing" | "lineBreak" | "lineHeight" | "linkParameters" | "objectViewBox" | "overflowWrap" | "overlay" | "quotes" | "scrollbarColor" | "tabSize" | "textCombineUpright" | "textDecorationSkipInk" | "textEmphasisColor" | "textEmphasisPosition" | "textEmphasisStyle" | "textOrientation" | "textShadow" | "textTransform" | "textWrapMode" | "textWrapStyle" | "timelineTriggerActivationRangeEnd" | "timelineTriggerActivationRangeStart" | "timelineTriggerActiveRangeEnd" | "timelineTriggerActiveRangeStart" | "timelineTriggerName" | "timelineTriggerSource" | "transitionBehavior" | "transitionDelay" | "transitionDuration" | "transitionProperty" | "transitionTimingFunction" | "unicodeBidi" | "whiteSpaceCollapse" | "wordBreak" | "wordSpacing" | "boxReflect" | "rtlOrdering" | "fontSmoothing" };
+  readonly "::first-line": { readonly except: "borderShape" | "caretAnimation" | "caretShape" | "columnHeight" | "columnRuleBreak" | "columnRuleInsetCapEnd" | "columnRuleInsetCapStart" | "columnRuleInsetJunctionEnd" | "columnRuleInsetJunctionStart" | "columnRuleVisibilityItems" | "columnWrap" | "d" | "flexLineCount" | "forcedColorAdjust" | "frameSizing" | "interactivity" | "interestDelayEnd" | "interestDelayStart" | "overflowClipMargin" | "page" | "readingFlow" | "readingOrder" | "rowRuleBreak" | "rowRuleColor" | "rowRuleInsetCapEnd" | "rowRuleInsetCapStart" | "rowRuleInsetJunctionEnd" | "rowRuleInsetJunctionStart" | "rowRuleStyle" | "rowRuleVisibilityItems" | "rowRuleWidth" | "ruleOverlap" | "scrollAxisLock" | "scrollInitialTarget" | "scrollMarkerGroup" | "scrollTargetGroup" | "speak" | "textFit" | "textSizeAdjust" | "textSpacingTrim" | "timelineTriggerActivationRangeEnd" | "timelineTriggerActivationRangeStart" | "timelineTriggerActiveRangeEnd" | "timelineTriggerActiveRangeStart" | "timelineTriggerName" | "timelineTriggerSource" | "transform" | "triggerScope" | "viewTransitionGroup" | "viewTransitionScope" | "windowDrag" | "appRegion" | "colorRendering" | "imeMode" };
+  readonly "::first-letter": { readonly except: "borderShape" | "caretAnimation" | "caretShape" | "columnHeight" | "columnRuleBreak" | "columnRuleInsetCapEnd" | "columnRuleInsetCapStart" | "columnRuleInsetJunctionEnd" | "columnRuleInsetJunctionStart" | "columnRuleVisibilityItems" | "columnWrap" | "d" | "flexLineCount" | "forcedColorAdjust" | "frameSizing" | "interactivity" | "interestDelayEnd" | "interestDelayStart" | "overflowClipMargin" | "page" | "readingFlow" | "readingOrder" | "rowRuleBreak" | "rowRuleColor" | "rowRuleInsetCapEnd" | "rowRuleInsetCapStart" | "rowRuleInsetJunctionEnd" | "rowRuleInsetJunctionStart" | "rowRuleStyle" | "rowRuleVisibilityItems" | "rowRuleWidth" | "ruleOverlap" | "scrollAxisLock" | "scrollInitialTarget" | "scrollMarkerGroup" | "scrollTargetGroup" | "speak" | "textFit" | "textSizeAdjust" | "textSpacingTrim" | "timelineTriggerActivationRangeEnd" | "timelineTriggerActivationRangeStart" | "timelineTriggerActiveRangeEnd" | "timelineTriggerActiveRangeStart" | "timelineTriggerName" | "timelineTriggerSource" | "transform" | "triggerScope" | "viewTransitionGroup" | "viewTransitionScope" | "windowDrag" | "appRegion" | "colorRendering" | "imeMode" };
   readonly "::file-selector-button": { readonly except: "userModify" };
-  readonly "::target-text": { readonly only: "animationName" | "animationTrigger" | "backgroundColor" | "color" | "fill" | "flexLineCount" | "flexShrink" | "linkParameters" | "objectViewBox" | "overlay" | "scrollbarColor" | "stroke" | "strokeColor" | "strokeWidth" | "textDecorationColor" | "textDecorationInset" | "textDecorationLine" | "textDecorationSkipInk" | "textDecorationStyle" | "textDecorationThickness" | "textEmphasisColor" | "textEmphasisPosition" | "textEmphasisStyle" | "textShadow" | "textUnderlineOffset" | "textUnderlinePosition" | "boxOrdinalGroup" | "boxReflect" | "fontSmoothing" | "lineClamp" };
-  readonly "::spelling-error": { readonly only: "animationName" | "animationTrigger" | "backgroundColor" | "color" | "fill" | "flexLineCount" | "flexShrink" | "linkParameters" | "objectViewBox" | "overlay" | "scrollbarColor" | "stroke" | "strokeColor" | "strokeWidth" | "textDecorationColor" | "textDecorationInset" | "textDecorationLine" | "textDecorationSkipInk" | "textDecorationStyle" | "textDecorationThickness" | "textEmphasisColor" | "textShadow" | "textUnderlineOffset" | "textUnderlinePosition" | "boxOrdinalGroup" | "boxReflect" | "fontSmoothing" | "lineClamp" };
-  readonly "::grammar-error": { readonly only: "animationName" | "animationTrigger" | "backgroundColor" | "color" | "fill" | "flexLineCount" | "flexShrink" | "linkParameters" | "objectViewBox" | "overlay" | "scrollbarColor" | "stroke" | "strokeColor" | "strokeWidth" | "textDecorationColor" | "textDecorationInset" | "textDecorationLine" | "textDecorationSkipInk" | "textDecorationStyle" | "textDecorationThickness" | "textEmphasisColor" | "textShadow" | "textUnderlineOffset" | "textUnderlinePosition" | "boxOrdinalGroup" | "boxReflect" | "fontSmoothing" | "lineClamp" };
-  readonly "::cue": { readonly only: "animationName" | "animationTrigger" | "backgroundAttachment" | "backgroundBlendMode" | "backgroundClip" | "backgroundColor" | "backgroundImage" | "backgroundOrigin" | "backgroundPosition" | "backgroundRepeat" | "backgroundSize" | "color" | "flexLineCount" | "flexShrink" | "fontFamily" | "fontFeatureSettings" | "fontKerning" | "fontLanguageOverride" | "fontOpticalSizing" | "fontSize" | "fontSizeAdjust" | "fontStretch" | "fontStyle" | "fontSynthesisPosition" | "fontSynthesisSmallCaps" | "fontSynthesisStyle" | "fontSynthesisWeight" | "fontVariantAlternates" | "fontVariantCaps" | "fontVariantEastAsian" | "fontVariantEmoji" | "fontVariantLigatures" | "fontVariantNumeric" | "fontVariantPosition" | "fontVariationSettings" | "fontWeight" | "lineHeight" | "linkParameters" | "objectViewBox" | "opacity" | "outlineColor" | "outlineStyle" | "outlineWidth" | "overlay" | "rubyPosition" | "scrollbarColor" | "strokeWidth" | "textCombineUpright" | "textDecorationColor" | "textDecorationLine" | "textDecorationStyle" | "textDecorationThickness" | "textShadow" | "textWrapMode" | "textWrapStyle" | "visibility" | "whiteSpaceCollapse" | "boxOrdinalGroup" | "boxReflect" | "fontSmoothing" | "lineClamp" };
+  readonly "::target-text": { readonly only: "animationName" | "animationTrigger" | "backgroundColor" | "color" | "fill" | "linkParameters" | "objectViewBox" | "overlay" | "scrollbarColor" | "stroke" | "strokeColor" | "strokeWidth" | "textDecorationColor" | "textDecorationInset" | "textDecorationLine" | "textDecorationSkipInk" | "textDecorationStyle" | "textDecorationThickness" | "textEmphasisColor" | "textEmphasisPosition" | "textEmphasisStyle" | "textShadow" | "textUnderlineOffset" | "textUnderlinePosition" | "boxReflect" | "rtlOrdering" };
+  readonly "::spelling-error": { readonly only: "animationName" | "animationTrigger" | "backgroundColor" | "color" | "fill" | "linkParameters" | "objectViewBox" | "overlay" | "scrollbarColor" | "stroke" | "strokeColor" | "strokeWidth" | "textDecorationColor" | "textDecorationInset" | "textDecorationLine" | "textDecorationSkipInk" | "textDecorationStyle" | "textDecorationThickness" | "textEmphasisColor" | "textShadow" | "textUnderlineOffset" | "textUnderlinePosition" | "boxReflect" | "rtlOrdering" };
+  readonly "::grammar-error": { readonly only: "animationName" | "animationTrigger" | "backgroundColor" | "color" | "fill" | "linkParameters" | "objectViewBox" | "overlay" | "scrollbarColor" | "stroke" | "strokeColor" | "strokeWidth" | "textDecorationColor" | "textDecorationInset" | "textDecorationLine" | "textDecorationSkipInk" | "textDecorationStyle" | "textDecorationThickness" | "textEmphasisColor" | "textShadow" | "textUnderlineOffset" | "textUnderlinePosition" | "boxReflect" | "rtlOrdering" };
+  readonly "::cue": { readonly only: "animationName" | "animationTrigger" | "backgroundAttachment" | "backgroundBlendMode" | "backgroundClip" | "backgroundColor" | "backgroundImage" | "backgroundOrigin" | "backgroundPosition" | "backgroundRepeat" | "backgroundSize" | "color" | "fontFamily" | "fontFeatureSettings" | "fontKerning" | "fontLanguageOverride" | "fontOpticalSizing" | "fontSize" | "fontSizeAdjust" | "fontStretch" | "fontStyle" | "fontSynthesisPosition" | "fontSynthesisSmallCaps" | "fontSynthesisStyle" | "fontSynthesisWeight" | "fontVariantAlternates" | "fontVariantCaps" | "fontVariantEastAsian" | "fontVariantEmoji" | "fontVariantLigatures" | "fontVariantNumeric" | "fontVariantPosition" | "fontVariationSettings" | "fontWeight" | "lineHeight" | "linkParameters" | "objectViewBox" | "opacity" | "outlineColor" | "outlineStyle" | "outlineWidth" | "overlay" | "rubyPosition" | "scrollbarColor" | "textCombineUpright" | "textDecorationColor" | "textDecorationLine" | "textDecorationStyle" | "textDecorationThickness" | "textShadow" | "textWrapMode" | "textWrapStyle" | "visibility" | "whiteSpaceCollapse" | "boxReflect" | "rtlOrdering" | "fontSmoothing" };
   readonly "::checkmark": { readonly except: "fontSynthesisPosition" | "transform" | "imeMode" };
   readonly "::picker-icon": { readonly except: "fontSynthesisPosition" | "imeMode" };
 }
@@ -2125,15 +2136,15 @@ export interface AppliedLists {
 export const applied: AppliedLists = {
   "::placeholder": { except: ["direction","display","lineHeight","pointerEvents","textOrientation","writingMode","userModify","imeMode"] },
   "::backdrop": { except: ["float"] },
-  "::selection": { only: ["animationName","animationTrigger","backgroundColor","color","fill","flexLineCount","flexShrink","linkParameters","objectViewBox","overlay","scrollbarColor","stroke","strokeColor","strokeWidth","textDecorationColor","textDecorationInset","textDecorationLine","textDecorationSkipInk","textDecorationStyle","textDecorationThickness","textEmphasisColor","textEmphasisPosition","textEmphasisStyle","textShadow","textUnderlineOffset","textUnderlinePosition","boxOrdinalGroup","boxReflect","fontSmoothing","lineClamp"] },
-  "::marker": { only: ["WebkitTextFillColor","animationComposition","animationDelay","animationDirection","animationDuration","animationFillMode","animationIterationCount","animationName","animationPlayState","animationRangeEnd","animationRangeStart","animationTimeline","animationTimingFunction","animationTrigger","color","content","counterIncrement","counterReset","counterSet","cursor","direction","flexLineCount","flexShrink","fontFamily","fontFeatureSettings","fontKerning","fontLanguageOverride","fontOpticalSizing","fontPalette","fontSize","fontSizeAdjust","fontStretch","fontStyle","fontSynthesisPosition","fontSynthesisSmallCaps","fontSynthesisStyle","fontSynthesisWeight","fontVariantAlternates","fontVariantCaps","fontVariantEastAsian","fontVariantEmoji","fontVariantLigatures","fontVariantNumeric","fontVariantPosition","fontVariationSettings","fontWeight","hyphens","letterSpacing","lineBreak","lineHeight","linkParameters","objectViewBox","overflowWrap","overlay","quotes","scrollbarColor","strokeWidth","tabSize","textCombineUpright","textDecorationSkipInk","textEmphasisColor","textEmphasisPosition","textEmphasisStyle","textOrientation","textShadow","textTransform","textWrapMode","textWrapStyle","timelineTriggerActivationRangeEnd","timelineTriggerActivationRangeStart","timelineTriggerActiveRangeEnd","timelineTriggerActiveRangeStart","timelineTriggerName","timelineTriggerSource","transitionBehavior","transitionDelay","transitionDuration","transitionProperty","transitionTimingFunction","unicodeBidi","whiteSpaceCollapse","wordBreak","wordSpacing","boxOrdinalGroup","boxReflect","fontSmoothing","lineClamp"] },
-  "::first-line": { except: ["borderShape","boxDecorationBreak","caretAnimation","caretShape","columnHeight","columnRuleBreak","columnRuleInsetCapEnd","columnRuleInsetCapStart","columnRuleInsetJunctionEnd","columnRuleInsetJunctionStart","columnRuleVisibilityItems","columnWrap","d","display","forcedColorAdjust","frameSizing","initialLetter","interactivity","interestDelayEnd","interestDelayStart","overflowClipMargin","page","readingFlow","readingOrder","rowRuleBreak","rowRuleColor","rowRuleInsetCapEnd","rowRuleInsetCapStart","rowRuleInsetJunctionEnd","rowRuleInsetJunctionStart","rowRuleStyle","rowRuleVisibilityItems","rowRuleWidth","ruleOverlap","scrollAxisLock","scrollInitialTarget","scrollMarkerGroup","scrollTargetGroup","speak","textFit","textSizeAdjust","textSpacingTrim","timelineTriggerActivationRangeEnd","timelineTriggerActivationRangeStart","timelineTriggerActiveRangeEnd","timelineTriggerActiveRangeStart","timelineTriggerName","timelineTriggerSource","transform","triggerScope","viewTransitionGroup","viewTransitionScope","windowDrag","appRegion","colorRendering","imeMode"] },
-  "::first-letter": { except: ["borderShape","boxDecorationBreak","caretAnimation","caretShape","columnHeight","columnRuleBreak","columnRuleInsetCapEnd","columnRuleInsetCapStart","columnRuleInsetJunctionEnd","columnRuleInsetJunctionStart","columnRuleVisibilityItems","columnWrap","d","display","forcedColorAdjust","frameSizing","interactivity","interestDelayEnd","interestDelayStart","overflowClipMargin","page","readingFlow","readingOrder","rowRuleBreak","rowRuleColor","rowRuleInsetCapEnd","rowRuleInsetCapStart","rowRuleInsetJunctionEnd","rowRuleInsetJunctionStart","rowRuleStyle","rowRuleVisibilityItems","rowRuleWidth","ruleOverlap","scrollAxisLock","scrollInitialTarget","scrollMarkerGroup","scrollTargetGroup","speak","textFit","textSizeAdjust","textSpacingTrim","timelineTriggerActivationRangeEnd","timelineTriggerActivationRangeStart","timelineTriggerActiveRangeEnd","timelineTriggerActiveRangeStart","timelineTriggerName","timelineTriggerSource","transform","triggerScope","viewTransitionGroup","viewTransitionScope","windowDrag","appRegion","colorRendering","imeMode"] },
+  "::selection": { only: ["animationName","animationTrigger","backgroundColor","color","fill","linkParameters","objectViewBox","overlay","scrollbarColor","stroke","strokeColor","strokeWidth","textDecorationColor","textDecorationInset","textDecorationLine","textDecorationSkipInk","textDecorationStyle","textDecorationThickness","textEmphasisColor","textEmphasisPosition","textEmphasisStyle","textShadow","textUnderlineOffset","textUnderlinePosition","boxReflect","rtlOrdering"] },
+  "::marker": { only: ["WebkitTextFillColor","animationComposition","animationDelay","animationDirection","animationDuration","animationFillMode","animationIterationCount","animationName","animationPlayState","animationRangeEnd","animationRangeStart","animationTimeline","animationTimingFunction","animationTrigger","color","content","counterIncrement","counterReset","counterSet","cursor","direction","fontFamily","fontFeatureSettings","fontKerning","fontLanguageOverride","fontOpticalSizing","fontPalette","fontSize","fontSizeAdjust","fontStretch","fontStyle","fontSynthesisPosition","fontSynthesisSmallCaps","fontSynthesisStyle","fontSynthesisWeight","fontVariantAlternates","fontVariantCaps","fontVariantEastAsian","fontVariantEmoji","fontVariantLigatures","fontVariantNumeric","fontVariantPosition","fontVariationSettings","fontWeight","hyphens","letterSpacing","lineBreak","lineHeight","linkParameters","objectViewBox","overflowWrap","overlay","quotes","scrollbarColor","tabSize","textCombineUpright","textDecorationSkipInk","textEmphasisColor","textEmphasisPosition","textEmphasisStyle","textOrientation","textShadow","textTransform","textWrapMode","textWrapStyle","timelineTriggerActivationRangeEnd","timelineTriggerActivationRangeStart","timelineTriggerActiveRangeEnd","timelineTriggerActiveRangeStart","timelineTriggerName","timelineTriggerSource","transitionBehavior","transitionDelay","transitionDuration","transitionProperty","transitionTimingFunction","unicodeBidi","whiteSpaceCollapse","wordBreak","wordSpacing","boxReflect","rtlOrdering","fontSmoothing"] },
+  "::first-line": { except: ["borderShape","caretAnimation","caretShape","columnHeight","columnRuleBreak","columnRuleInsetCapEnd","columnRuleInsetCapStart","columnRuleInsetJunctionEnd","columnRuleInsetJunctionStart","columnRuleVisibilityItems","columnWrap","d","flexLineCount","forcedColorAdjust","frameSizing","interactivity","interestDelayEnd","interestDelayStart","overflowClipMargin","page","readingFlow","readingOrder","rowRuleBreak","rowRuleColor","rowRuleInsetCapEnd","rowRuleInsetCapStart","rowRuleInsetJunctionEnd","rowRuleInsetJunctionStart","rowRuleStyle","rowRuleVisibilityItems","rowRuleWidth","ruleOverlap","scrollAxisLock","scrollInitialTarget","scrollMarkerGroup","scrollTargetGroup","speak","textFit","textSizeAdjust","textSpacingTrim","timelineTriggerActivationRangeEnd","timelineTriggerActivationRangeStart","timelineTriggerActiveRangeEnd","timelineTriggerActiveRangeStart","timelineTriggerName","timelineTriggerSource","transform","triggerScope","viewTransitionGroup","viewTransitionScope","windowDrag","appRegion","colorRendering","imeMode"] },
+  "::first-letter": { except: ["borderShape","caretAnimation","caretShape","columnHeight","columnRuleBreak","columnRuleInsetCapEnd","columnRuleInsetCapStart","columnRuleInsetJunctionEnd","columnRuleInsetJunctionStart","columnRuleVisibilityItems","columnWrap","d","flexLineCount","forcedColorAdjust","frameSizing","interactivity","interestDelayEnd","interestDelayStart","overflowClipMargin","page","readingFlow","readingOrder","rowRuleBreak","rowRuleColor","rowRuleInsetCapEnd","rowRuleInsetCapStart","rowRuleInsetJunctionEnd","rowRuleInsetJunctionStart","rowRuleStyle","rowRuleVisibilityItems","rowRuleWidth","ruleOverlap","scrollAxisLock","scrollInitialTarget","scrollMarkerGroup","scrollTargetGroup","speak","textFit","textSizeAdjust","textSpacingTrim","timelineTriggerActivationRangeEnd","timelineTriggerActivationRangeStart","timelineTriggerActiveRangeEnd","timelineTriggerActiveRangeStart","timelineTriggerName","timelineTriggerSource","transform","triggerScope","viewTransitionGroup","viewTransitionScope","windowDrag","appRegion","colorRendering","imeMode"] },
   "::file-selector-button": { except: ["userModify"] },
-  "::target-text": { only: ["animationName","animationTrigger","backgroundColor","color","fill","flexLineCount","flexShrink","linkParameters","objectViewBox","overlay","scrollbarColor","stroke","strokeColor","strokeWidth","textDecorationColor","textDecorationInset","textDecorationLine","textDecorationSkipInk","textDecorationStyle","textDecorationThickness","textEmphasisColor","textEmphasisPosition","textEmphasisStyle","textShadow","textUnderlineOffset","textUnderlinePosition","boxOrdinalGroup","boxReflect","fontSmoothing","lineClamp"] },
-  "::spelling-error": { only: ["animationName","animationTrigger","backgroundColor","color","fill","flexLineCount","flexShrink","linkParameters","objectViewBox","overlay","scrollbarColor","stroke","strokeColor","strokeWidth","textDecorationColor","textDecorationInset","textDecorationLine","textDecorationSkipInk","textDecorationStyle","textDecorationThickness","textEmphasisColor","textShadow","textUnderlineOffset","textUnderlinePosition","boxOrdinalGroup","boxReflect","fontSmoothing","lineClamp"] },
-  "::grammar-error": { only: ["animationName","animationTrigger","backgroundColor","color","fill","flexLineCount","flexShrink","linkParameters","objectViewBox","overlay","scrollbarColor","stroke","strokeColor","strokeWidth","textDecorationColor","textDecorationInset","textDecorationLine","textDecorationSkipInk","textDecorationStyle","textDecorationThickness","textEmphasisColor","textShadow","textUnderlineOffset","textUnderlinePosition","boxOrdinalGroup","boxReflect","fontSmoothing","lineClamp"] },
-  "::cue": { only: ["animationName","animationTrigger","backgroundAttachment","backgroundBlendMode","backgroundClip","backgroundColor","backgroundImage","backgroundOrigin","backgroundPosition","backgroundRepeat","backgroundSize","color","flexLineCount","flexShrink","fontFamily","fontFeatureSettings","fontKerning","fontLanguageOverride","fontOpticalSizing","fontSize","fontSizeAdjust","fontStretch","fontStyle","fontSynthesisPosition","fontSynthesisSmallCaps","fontSynthesisStyle","fontSynthesisWeight","fontVariantAlternates","fontVariantCaps","fontVariantEastAsian","fontVariantEmoji","fontVariantLigatures","fontVariantNumeric","fontVariantPosition","fontVariationSettings","fontWeight","lineHeight","linkParameters","objectViewBox","opacity","outlineColor","outlineStyle","outlineWidth","overlay","rubyPosition","scrollbarColor","strokeWidth","textCombineUpright","textDecorationColor","textDecorationLine","textDecorationStyle","textDecorationThickness","textShadow","textWrapMode","textWrapStyle","visibility","whiteSpaceCollapse","boxOrdinalGroup","boxReflect","fontSmoothing","lineClamp"] },
+  "::target-text": { only: ["animationName","animationTrigger","backgroundColor","color","fill","linkParameters","objectViewBox","overlay","scrollbarColor","stroke","strokeColor","strokeWidth","textDecorationColor","textDecorationInset","textDecorationLine","textDecorationSkipInk","textDecorationStyle","textDecorationThickness","textEmphasisColor","textEmphasisPosition","textEmphasisStyle","textShadow","textUnderlineOffset","textUnderlinePosition","boxReflect","rtlOrdering"] },
+  "::spelling-error": { only: ["animationName","animationTrigger","backgroundColor","color","fill","linkParameters","objectViewBox","overlay","scrollbarColor","stroke","strokeColor","strokeWidth","textDecorationColor","textDecorationInset","textDecorationLine","textDecorationSkipInk","textDecorationStyle","textDecorationThickness","textEmphasisColor","textShadow","textUnderlineOffset","textUnderlinePosition","boxReflect","rtlOrdering"] },
+  "::grammar-error": { only: ["animationName","animationTrigger","backgroundColor","color","fill","linkParameters","objectViewBox","overlay","scrollbarColor","stroke","strokeColor","strokeWidth","textDecorationColor","textDecorationInset","textDecorationLine","textDecorationSkipInk","textDecorationStyle","textDecorationThickness","textEmphasisColor","textShadow","textUnderlineOffset","textUnderlinePosition","boxReflect","rtlOrdering"] },
+  "::cue": { only: ["animationName","animationTrigger","backgroundAttachment","backgroundBlendMode","backgroundClip","backgroundColor","backgroundImage","backgroundOrigin","backgroundPosition","backgroundRepeat","backgroundSize","color","fontFamily","fontFeatureSettings","fontKerning","fontLanguageOverride","fontOpticalSizing","fontSize","fontSizeAdjust","fontStretch","fontStyle","fontSynthesisPosition","fontSynthesisSmallCaps","fontSynthesisStyle","fontSynthesisWeight","fontVariantAlternates","fontVariantCaps","fontVariantEastAsian","fontVariantEmoji","fontVariantLigatures","fontVariantNumeric","fontVariantPosition","fontVariationSettings","fontWeight","lineHeight","linkParameters","objectViewBox","opacity","outlineColor","outlineStyle","outlineWidth","overlay","rubyPosition","scrollbarColor","textCombineUpright","textDecorationColor","textDecorationLine","textDecorationStyle","textDecorationThickness","textShadow","textWrapMode","textWrapStyle","visibility","whiteSpaceCollapse","boxReflect","rtlOrdering","fontSmoothing"] },
   "::checkmark": { except: ["fontSynthesisPosition","transform","imeMode"] },
   "::picker-icon": { except: ["fontSynthesisPosition","imeMode"] },
 };

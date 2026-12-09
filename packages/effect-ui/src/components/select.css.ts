@@ -26,7 +26,7 @@ const parts = {
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
   popup: Part.make(Facts.select.popup, {
-    deny: ["display", "overflowX", "overflowY"],
+    deny: ["display", "overflowInline", "overflowBlock"],
     tokens: themes,
   }),
 };

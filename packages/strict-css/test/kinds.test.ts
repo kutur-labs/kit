@@ -26,7 +26,7 @@ describe("a design system's looks", () => {
     const dialog = Look.make({
       position: "fixed",
       maxInlineSize: Css.min("90vw", "32rem"),
-      overflowY: "auto",
+      overflowBlock: "auto",
       scrollbarGutter: "stable",
       "::backdrop": {
         backgroundColor: Css.rgb(0, 0, 0, 0.4),
@@ -39,7 +39,7 @@ describe("a design system's looks", () => {
       "::backdrop-webkit-backdrop-filter:blur(8px) saturate(1.8);backdrop-filter:blur(8px) saturate(1.8)",
       "::backdropbackground-color:rgb(0 0 0/.4)",
       "max-inline-size:min(90vw,32rem)",
-      "overflow-y:auto",
+      "overflow-block:auto",
       "position:fixed",
       "scrollbar-gutter:stable",
     ]);
@@ -583,5 +583,34 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
     expect(thrown(() => make({ lineClamp: 0 }))).toBe(
       "InvalidValue lineClamp: 0 is not taken. It takes a whole number, 1 or more.",
     );
+  });
+});
+
+describe("overflow and overscroll by the flow", () => {
+  it("writes the logical keys and refuses the physical ones", () => {
+    const css = Sheet.css(
+      Look.make({ overflowInline: "hidden", overscrollBehaviorBlock: "contain" }),
+    );
+
+    expect(css).toContain("{overflow-inline:hidden}");
+    expect(css).toContain("{overscroll-behavior-block:contain}");
+
+    expect(
+      [
+        ["overflowX", "overflowInline"],
+        ["overflowY", "overflowBlock"],
+        ["overscrollBehaviorX", "overscrollBehaviorInline"],
+        ["overscrollBehaviorY", "overscrollBehaviorBlock"],
+      ].map(([key]) => thrown(() => untyped(Look.make)({ [key ?? ""]: "auto" }))),
+    ).toEqual([
+      expect.stringContaining('the key "overflowX" is not taken. Write overflowInline.'),
+      expect.stringContaining('the key "overflowY" is not taken. Write overflowBlock.'),
+      expect.stringContaining(
+        'the key "overscrollBehaviorX" is not taken. Write overscrollBehaviorInline.',
+      ),
+      expect.stringContaining(
+        'the key "overscrollBehaviorY" is not taken. Write overscrollBehaviorBlock.',
+      ),
+    ]);
   });
 });

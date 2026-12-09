@@ -10,6 +10,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
 import * as FontFace from "../../src/FontFace.ts";
+import * as FontPalette from "../../src/FontPalette.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
@@ -129,7 +130,61 @@ export const cases = {
   "Css.ident inherit": [true, () => Css.ident("inherit")],
   "Css.ident revert-layer": [true, () => Css.ident("revert-layer")],
   "Css.ident Default": [true, () => Css.ident("Default")],
-  "Css.ident 1a": [true, () => Css.ident("1a")],
+  "FontPalette base 1": [
+    false,
+    () =>
+      FontPalette.make(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), {
+        base: 1,
+      }),
+  ],
+  "FontPalette base -1": [
+    true,
+    () =>
+      FontPalette.make(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), {
+        base: -1,
+      }),
+  ],
+  "FontPalette color red": [
+    true,
+    () =>
+      FontPalette.make(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), {
+        colors: [[0, "red"]],
+      }),
+  ],
+  "FontPalette color #12": [
+    true,
+    () =>
+      FontPalette.make(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), {
+        colors: [[0, "#12"]],
+      }),
+  ],
+  "FontPalette of a stack": [
+    true,
+    () =>
+      FontPalette.make(
+        Css.fontStack(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), "serif"),
+        {},
+      ),
+  ],
+  "Css.ident empty": [true, () => Css.ident("")],
+  "Css.ident 1a": [false, () => Css.ident("1a")],
+  "Css.ident été": [false, () => Css.ident("été")],
+  "Css.ident --a": [false, () => Css.ident("--a")],
+  "Css.ident a.b": [false, () => Css.ident("a.b")],
+  "Css.dashed --a": [true, () => Css.dashed("--a")],
+  "ViewTransition.make --x": [false, () => ViewTransition.make("seamDashes--x")],
+  "Cond.lang x": [
+    false,
+    () => Look.make({ color: { rest: "#000000", [Cond.lang("x")]: "#ffffff" } }),
+  ],
+  "Cond.lang en_US": [
+    false,
+    () => Look.make({ color: { rest: "#000000", [Cond.lang("en_US")]: "#ffffff" } }),
+  ],
+  "Cond.lang empty": [
+    true,
+    () => Look.make({ color: { rest: "#000000", [Cond.lang("")]: "#ffffff" } }),
+  ],
   "Css.ident _a": [false, () => Css.ident("_a")],
   "makeClass match-element": [
     true,

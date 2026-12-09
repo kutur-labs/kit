@@ -85,7 +85,7 @@ describe("Dialog", () => {
       expect(withAttribute(small, "aria-label", "Dismiss").tag).toBe("button");
       expect(bare.some((element) => element.tag === "button")).toBe(false);
       // The popup scrolls what does not fit.
-      expect(properties(popup(medium))).toContain("overflow-y");
+      expect(properties(popup(medium))).toContain("overflow-block");
     }),
   );
 });

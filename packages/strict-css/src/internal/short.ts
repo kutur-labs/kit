@@ -42,6 +42,7 @@ export interface Options {
 const ruleKinds: ReadonlyArray<RuleKind> = [
   "font-face",
   "counter-style",
+  "font-palette-values",
   "position-try",
   "page",
   "view-transition",

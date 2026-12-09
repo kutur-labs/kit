@@ -50,6 +50,8 @@ export const terminals: Terminals = {
   "anchor-name": ["anchor"],
   // A predefined style by its name (`Css.ident("georgian")`), or one `CounterStyle.make` made.
   "counter-style-name": ["ident", "counterStyle"],
+  // A palette `FontPalette.make` made: a dashed name of the author's names a rule nobody wrote.
+  "palette-identifier": ["palette"],
   "counter-name": ["ident"],
   ratio: ["number", "ratio"],
   "basic-shape": ["clip", "path"],
@@ -582,11 +584,18 @@ export const excluded: Reasons = {
 export const excludedBeyond: Reasons = {
   "-webkit-text-combine": "a legacy name of textCombineUpright, which the engines keep beside it",
   "-webkit-text-decorations-in-effect": "what an editing command reads: no stylesheet sets it",
-  "-webkit-locale": "the language of the element, which the lang attribute sets",
-  "-webkit-rtl-ordering": "obsolete: unicodeBidi replaced it",
   "page-orientation": "a descriptor of @page, which Page.make writes",
   "page-margin-safety": "a descriptor of @page, which Page.make writes",
 };
+
+/**
+ * The kinds a property an engine lists that the data lacks takes, beside what discovery finds:
+ * discovery tries the kinds written as text, and these are made by a constructor.
+ */
+export const kindsBeyond: ReadonlyMap<string, ReadonlyArray<Kind>> = new Map([
+  // A language, as a string, or `auto`: the element's own.
+  ["-webkit-locale", ["string"]],
+]);
 
 /**
  * A shorthand of the data a look sets as one key, because the browsers read it as one property.
@@ -618,13 +627,6 @@ export const whole: Whole = {
   // `text-align-last` is a longhand of its own in every browser, and `text-align` leaves it be.
   "text-align": { reason: "a look aligns text with one value", keeps: ["text-align-last"] },
 };
-
-/**
- * The logical property groups a look spells by axis. A look has one spelling of each property:
- * the flow-relative one where CSS has a physical one beside it, and for these the axis, which
- * is what a scroller's part names.
- */
-export const byAxis: ReadonlyArray<string> = ["overflow", "overscroll-behavior"];
 
 /** A key of a look the data has no longhand for. */
 /** The keys the data has no longhand for, each with what it takes. */
@@ -680,8 +682,8 @@ export const also: Also = {
   // The data has the grammar of SVG 2's draft, a string. Every engine that reads the property
   // reads `path()`.
   d: { kinds: ["path"] },
-  // The engines read the keyword of the draft after the one the data has.
-  "view-transition-name": { words: ["match-element"] },
+  // The engines read the keywords of the draft after the one the data has.
+  "view-transition-name": { words: ["match-element", "auto"] },
   // The two features that are no property.
   "will-change": { words: ["scroll-position", "contents"] },
   // The third value: how far the origin is from the plane of the element.
@@ -794,6 +796,7 @@ export const makers: Reasons = {
   position: "Css.position",
   path: "Css.path",
   counterStyle: "CounterStyle.make",
+  palette: "FontPalette.make",
   fallback: "PositionTry.make",
   page: "Page.make",
   transition: "ViewTransition.make",

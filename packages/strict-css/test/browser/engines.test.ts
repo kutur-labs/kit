@@ -10,7 +10,7 @@ import { server } from "vitest/browser";
 import { askedOf, read as readNamed } from "../../scripts/engine-inventory.ts";
 import { probe, type Question } from "../../scripts/engine-probe.ts";
 import { applied, stages } from "../../scripts/engine-pseudo.ts";
-import { forms, kept } from "../../scripts/engine-rules.ts";
+import { forms, kept, loaded, sources } from "../../scripts/engine-rules.ts";
 import { questionsOf, triedOf } from "../../scripts/engine-values.ts";
 import answers from "../../scripts/engines.json" with { type: "json" };
 import { inventory } from "../../scripts/inventory.ts";
@@ -107,6 +107,20 @@ describe(`scripts/engines.json, asked of ${engine} again`, () => {
     expect(dropped.length).toBeGreaterThan(100);
     expect(probe({ names: [], questions: dropped }).ids).toEqual([]);
   });
+
+  // A count of the names a style lists misses this one: the probe asks for the declaration's text.
+  it.runIf(engine === "webkit")(
+    "keeps -webkit-line-clamp: none as text, under no name its style lists",
+    () => {
+      const style = document.createElement("div").style;
+
+      style.cssText = "-webkit-line-clamp:none";
+
+      expect(style.cssText).not.toBe("");
+      expect(style.length).toBe(0);
+      expect(read.has("w|lineClamp|none")).toBe(true);
+    },
+  );
 
   it("was never told otherwise by CSS.supports", () => {
     expect(answered.lies).toEqual([]);
@@ -303,7 +317,7 @@ describe(`what ${engine} keeps of an at-rule`, () => {
   const keeps = new Set(kept(forms));
 
   it("is asked every form the file has an answer for", () => {
-    const ids = new Set(forms.map((form) => form.id));
+    const ids = new Set([...forms, ...sources].map((form) => form.id));
 
     expect(forms.length).toBeGreaterThan(250);
     expect(Object.keys(descriptors).filter((id) => !ids.has(id))).toEqual([]);
@@ -311,6 +325,15 @@ describe(`what ${engine} keeps of an at-rule`, () => {
 
   it("keeps every form the file says this engine keeps, and no other", () => {
     expect(forms.filter((form) => says(descriptors[form.id]) !== keeps.has(form.id))).toEqual([]);
+  });
+
+  // A source is asked by loading it: the engine asks for the file of each it reads.
+  it("asks for the file of every source the file says this engine loads, and no other", async () => {
+    const loads = new Set(await loaded(sources));
+
+    expect(sources.length).toBeGreaterThan(20);
+    expect(loads.size).toBeGreaterThan(10);
+    expect(sources.filter((form) => says(descriptors[form.id]) !== loads.has(form.id))).toEqual([]);
   });
 });
 

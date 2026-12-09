@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
 import * as FontFace from "../src/FontFace.ts";
+import * as FontPalette from "../src/FontPalette.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import { hashed, render } from "../src/internal/emit.ts";
 import { runningBy } from "../src/internal/makers.ts";
@@ -422,6 +423,67 @@ describe("CounterStyle", () => {
   });
 });
 
+describe("FontPalette", () => {
+  const family = () => FontFace.family(FontFace.make({ sources: [FontFace.local("Inter")] }));
+
+  it("writes the palette of a family, its base and the colors it replaces", () => {
+    const css = Sheet.css(
+      Look.make({
+        fontPalette: FontPalette.make(family(), {
+          base: 2,
+          colors: [
+            [0, "#FF0000"],
+            [3, "#00f8"],
+          ],
+        }),
+      }),
+    );
+
+    expect(css).toMatch(
+      /@font-palette-values --q[\da-z]{6}\{font-family:f[\da-z]{6};base-palette:2;override-colors:0 #ff0000,3 #00f8\}/,
+    );
+    expect(css).toMatch(/\{font-palette:--q[\da-z]{6}\}/);
+  });
+
+  it("refuses what no engine reads, and a family no FontFace.family made", () => {
+    const make = untyped(FontPalette.make);
+
+    expect(
+      [
+        () => make(family(), { base: -1 }),
+        () => make(family(), { base: 1.5 }),
+        () => make(family(), { base: "medium" }),
+        () => make(family(), { colors: [] }),
+        () => make(family(), { colors: [[0, "red"]] }),
+        () => make(family(), { colors: [[0, "currentColor"]] }),
+        () => make(family(), { colors: [[0, "#12"]] }),
+        () => make(family(), { colors: [[-1, "#000"]] }),
+        () => make(family(), { colours: [] }),
+        () => make(Css.fontStack(family(), "sans-serif"), {}),
+      ].map((made) => said(made)),
+    ).toEqual([
+      "FontPalette.make: base: -1 is not taken. It takes a whole number, 0 or more.",
+      "FontPalette.make: base: 1.5 is not taken. It takes a whole number, 0 or more.",
+      'FontPalette.make: base: "medium" is not taken. It takes one of light, dark.',
+      "FontPalette.make: colors: no color is not taken. It takes a color or more, or is left out.",
+      expect.stringMatching(
+        /^FontPalette\.make: colors: .* It takes an index and a color written in hex/,
+      ),
+      expect.stringMatching(
+        /^FontPalette\.make: colors: .* It takes an index and a color written in hex/,
+      ),
+      expect.stringMatching(
+        /^FontPalette\.make: colors: .* It takes an index and a color written in hex/,
+      ),
+      "FontPalette.make: colors: -1 is not taken. It takes a whole number, 0 or more.",
+      expect.stringMatching(/^FontPalette\.make: the option "colours" is not taken\./),
+      expect.stringMatching(
+        /^FontPalette\.make: .* A palette is of a family FontFace\.family made\.$/,
+      ),
+    ]);
+  });
+});
+
 describe("PositionTry", () => {
   it("writes the rule under a dashed name, beside a flip, and reads its tokens with it", () => {
     const space = Token.vars("rulesTestSpace", { gap: "4px" });
@@ -601,24 +663,32 @@ describe("ViewTransition", () => {
     expect(thrown(() => ViewTransition.make("rulesTwice", { old: { opacity: 1 } }))).toMatch(
       /^Clash .*the view-transition rulesTwice/,
     );
-    expect(said(() => make("two words"))).toMatch(
-      /It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS nor match-element\.$/,
-    );
-    // A digit first is no identifier, and a keyword of CSS is no name.
+    // A keyword of CSS is no name, in any case; any other text is one, written as an identifier.
     expect(
-      ["1card", "", "none", "auto", "match-element", "Inherit", "été"].map((name) =>
+      ["", "none", "auto", "match-element", "Inherit"].map((name) => said(() => make(name))),
+    ).toEqual(
+      ["", "none", "auto", "match-element", "Inherit"].map(
+        (name) =>
+          `ViewTransition.make: ${JSON.stringify(name)} is not taken. It takes a name: a text of one character or more, and no keyword of CSS nor match-element.`,
+      ),
+    );
+    expect(
+      ["card1-a_b", "-card", "_card", "--x", "1card", "été", "two words"].map((name) =>
         said(() => make(name)),
       ),
-    ).toEqual(
-      ["1card", "", "none", "auto", "match-element", "Inherit", "été"].map(
-        (name) =>
-          `ViewTransition.make: ${JSON.stringify(name)} is not taken. It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS nor match-element.`,
-      ),
-    );
-    expect(["card1-a_b", "-card", "_card"].map((name) => said(() => make(name)))).toEqual([
-      "nothing",
-      "nothing",
-      "nothing",
+    ).toEqual(["nothing", "nothing", "nothing", "nothing", "nothing", "nothing", "nothing"]);
+    expect(
+      [
+        ViewTransition.exposed("rules --x"),
+        ViewTransition.exposed("rules 1card"),
+        ViewTransition.exposed("rules été"),
+        ViewTransition.exposed("rules two words"),
+      ].map((name) => Sheet.css(Look.make({ viewTransitionName: name }))),
+    ).toEqual([
+      expect.stringContaining("view-transition-name:rules\\ --x"),
+      expect.stringContaining("view-transition-name:rules\\ 1card"),
+      expect.stringContaining("view-transition-name:rules\\ été"),
+      expect.stringContaining("view-transition-name:rules\\ two\\ words"),
     ]);
     expect(said(() => make("rulesEmpty", { old: {} }))).toMatch(
       /^ViewTransition\.make: old: no property is not taken\./,
@@ -629,8 +699,8 @@ describe("ViewTransition", () => {
     expect(said(() => make("rulesTypes", { types: [] }))).toMatch(
       /^ViewTransition\.make: types: no type is not taken\. It takes a type or more, or "none"\.$/,
     );
-    expect(said(() => make("rulesTypes", { types: ["1x"] }))).toMatch(
-      /^ViewTransition\.make: types: "1x" is not taken\./,
+    expect(said(() => make("rulesTypes", { types: [""] }))).toMatch(
+      /^ViewTransition\.make: types: "" is not taken\./,
     );
     expect(said(() => make("rulesPart", { root: { opacity: 0 } }))).toMatch(
       /^ViewTransition\.make: the option "root" is not taken\./,
@@ -728,8 +798,14 @@ describe("the short names of a build", () => {
     const below = PositionTry.make({ insetBlockStart: "0px" });
     const sheet = Page.make({ size: "a4" });
     const hero = ViewTransition.make("rulesShort", { old: { opacity: 0 } });
+    const muted = FontPalette.make(inter, { base: "dark" });
 
-    Look.make({ fontFamily: inter, listStyleType: dagger, positionTryFallbacks: below });
+    Look.make({
+      fontFamily: inter,
+      listStyleType: dagger,
+      positionTryFallbacks: below,
+      fontPalette: muted,
+    });
     Look.make({
       fontFamily: Css.fontStack(mono, "monospace"),
       page: sheet,
@@ -742,6 +818,7 @@ describe("the short names of a build", () => {
 
     expect(Object.values(names.rules).sort()).toEqual([
       "--appp0",
+      "--appq0",
       "appc0",
       "appf0",
       "appf1",
@@ -754,6 +831,8 @@ describe("the short names of a build", () => {
     expect(css).toContain("@counter-style appc0{");
     expect(css).toContain("position-try-fallbacks:--appp0");
     expect(css).toContain("@position-try --appp0{");
+    expect(css).toContain("font-palette:--appq0");
+    expect(css).toContain("@font-palette-values --appq0{font-family:appf1;base-palette:dark}");
     expect(css).toContain("@page appg0{size:a4}");
     expect(css).toContain("::view-transition-old(appv0){opacity:0}");
     expect(css).not.toMatch(/\b[fcgv][\da-z]{6}\b(?=[;,{}( ])/);

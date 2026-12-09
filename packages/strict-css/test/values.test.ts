@@ -104,7 +104,7 @@ describe("Css.list and Css.seq refuse", () => {
 describe("the constructors of composed values refuse", () => {
   it.each([
     ["a name that is a keyword", () => untyped(Css.ident)("inherit")],
-    ["a name with a space", () => untyped(Css.dashed)("my tip")],
+    ["a dashed name written with its dashes", () => untyped(Css.dashed)("--tip")],
     ["an address that is empty", () => untyped(Css.url)("")],
     ["a ratio below 0", () => untyped(Css.ratio)(-16, 9)],
     ["a saturation above 100", () => untyped(Css.hsl)(210, 180, 50)],

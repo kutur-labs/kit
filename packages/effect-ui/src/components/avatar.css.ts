@@ -32,7 +32,7 @@ const stacked = Cond.within(stack);
 
 const parts = {
   // The circle clips its picture.
-  root: Part.make(Part.noFacts, { deny: ["overflowX", "overflowY"], tokens: themes }),
+  root: Part.make(Part.noFacts, { deny: ["overflowInline", "overflowBlock"], tokens: themes }),
 };
 
 /**

@@ -124,8 +124,8 @@ export const looks = {
     marginInlineEnd: { rest: outdent(space.x4), [roomy]: outdent(space.x6), [wide]: 0 },
     paddingBlock: { rest: space.x3, [wide]: "3rem" },
     paddingInline: { rest: space.x4, [roomy]: space.x6, [wide]: 0 },
-    overflowX: { rest: "auto", [wide]: "visible" },
-    overflowY: { rest: "visible", [wide]: "auto" },
+    overflowInline: { rest: "auto", [wide]: "visible" },
+    overflowBlock: { rest: "visible", [wide]: "auto" },
     scrollbarWidth: "none",
   }),
   navGroup: Look.make({
@@ -158,7 +158,7 @@ export const looks = {
     boxSizing: "border-box",
     maxBlockSize: Css.minus("100dvh", headerSize),
     paddingBlock: "3rem",
-    overflowY: "auto",
+    overflowBlock: "auto",
   }),
   panel: Look.make({ display: "grid", gap: space.x5 }),
   panelTitle: Look.make({

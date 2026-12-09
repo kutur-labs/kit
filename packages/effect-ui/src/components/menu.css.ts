@@ -34,7 +34,7 @@ const parts = {
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
   // scrolls its items.
   popup: Part.make(Facts.menuPopup, {
-    deny: ["display", "overflowX", "overflowY"],
+    deny: ["display", "overflowInline", "overflowBlock"],
     tokens: themes,
   }),
   // A shortcut stands at its item's end, a gap past the label.
@@ -56,7 +56,7 @@ const parts = {
   // An item's shadow holds its focus ring.
   item: Part.make(Facts.menuItem, { deny: ["boxShadow"], tokens: [...themes, layers] }),
   // The items under a filter scroll.
-  list: Part.make(Part.noFacts, { deny: ["overflowX", "overflowY"], tokens: themes }),
+  list: Part.make(Part.noFacts, { deny: ["overflowInline", "overflowBlock"], tokens: themes }),
 };
 
 /**
@@ -236,7 +236,7 @@ export const items = Recipe.make(parts.list, {
     display: "flex",
     flexDirection: "column",
     minBlockSize: 0,
-    overflowY: "auto",
+    overflowBlock: "auto",
   }),
 });
 

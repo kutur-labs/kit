@@ -39,6 +39,7 @@ export type Ref = Data.TaggedEnum<{
 export type RuleKind =
   | "font-face"
   | "counter-style"
+  | "font-palette-values"
   | "position-try"
   | "page"
   | "view-transition"
@@ -165,7 +166,7 @@ const lengthUnits = [
   "ric",
   "cm",
   "mm",
-  "q",
+  "Q",
   "in",
   "pt",
   "pc",
@@ -395,11 +396,19 @@ const within = (
     throw new InvalidValue({ where, value: written, takes: `It takes ${ranged(range ?? {})}.` });
   }
 
+  // The least number, where fewer engines read it than the key: held to the build's baseline.
+  const few =
+    range?.leastBy !== undefined && measured.includes(kind) && Number.parseFloat(text) === range.min
+      ? below(range.leastBy)
+      : undefined;
+
+  if (few !== undefined) throw new InvalidValue({ where, value: written, takes: few });
+
   return { kind, tree: [text], math: false, reads: [] };
 };
 
 // A length or a number as a tree holds it: `-.5px` for "-0.5px".
-const measureText = /^-?(?:\d+\.?\d*|\.\d+)[a-z%]*$/;
+const measureText = /^-?(?:\d+\.?\d*|\.\d+)[A-Za-z%]*$/;
 
 // A composed value, held to what the property reads of it beyond its kind. The two lengths of a
 // pair are held to the property's range as one length is: `border-spacing:2px -4px` is dropped

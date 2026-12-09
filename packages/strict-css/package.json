@@ -24,6 +24,7 @@
     "./Css": "./src/Css.ts",
     "./Drawing": "./src/Drawing.ts",
     "./FontFace": "./src/FontFace.ts",
+    "./FontPalette": "./src/FontPalette.ts",
     "./Look": "./src/Look.ts",
     "./Override": "./src/Override.ts",
     "./Page": "./src/Page.ts",
@@ -61,6 +62,10 @@
       "./FontFace": {
         "types": "./dist/FontFace.d.ts",
         "default": "./dist/FontFace.js"
+      },
+      "./FontPalette": {
+        "types": "./dist/FontPalette.d.ts",
+        "default": "./dist/FontPalette.js"
       },
       "./Look": {
         "types": "./dist/Look.d.ts",

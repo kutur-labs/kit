@@ -109,7 +109,7 @@ describe("Collapsible", () => {
       const panel = panelOf(yield* details({ open: true }));
 
       expect(valueOf(panel, "block-size")).toBe("var(--collapsible-panel-height)");
-      expect(valueOf(panel, "overflow-y")).toBe("clip");
+      expect(valueOf(panel, "overflow-block")).toBe("clip");
       expect(panel.attributes.get("style")).toContain("--collapsible-panel-height:");
     }),
   );

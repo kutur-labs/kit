@@ -59,8 +59,12 @@ export const hashed: Naming = {
 // Whether a text is one value: nothing outside a string ends the declaration or the rule. A
 // value made by `Css` always is; this is what a tree forged behind a cast meets.
 const isOneValue = (text: string): boolean => {
-  // Strings are read first, with their escapes, so what is left is the value's own syntax.
-  const bare = text.replaceAll(/"(?:[^"\\\n\r\f]|\\[^\n\r\f])*"/g, "");
+  // Strings are read first, with their escapes, then the escapes of an identifier
+  // (`Css.ident("a.b")` is `a\.b`), so what is left is the value's own syntax.
+  const bare = text
+    .replaceAll(/"(?:[^"\\\n\r\f]|\\[^\n\r\f])*"/g, "")
+    .replaceAll(/\\(?:[\dA-Fa-f]{1,6} ?|[^\n\r\f\dA-Fa-f])/g, "_");
+
   let depth = 0;
 
   for (const char of bare) {
@@ -82,6 +86,14 @@ const refuse = (where: string, text: string, takes: string): never => {
 const nameText = /^-?[A-Za-z_][\w-]*$/;
 
 const customText = /^--[\w-]+$/;
+
+// A name an author gave, written as an identifier: escapes and characters beyond ASCII.
+const escape = String.raw`\\(?:[\dA-Fa-f]{1,6} ?|[^\n\r\f\dA-Fa-f])`;
+
+const identText = new RegExp(
+  String.raw`^(?:--|-?(?:[A-Z_a-z]|[^\x00-\x7F]|${escape}))(?:[\w-]|[^\x00-\x7F]|${escape})*$`,
+  "u",
+);
 
 const propertyText = /^(?:--[\w-]+|-?[a-z][\da-z-]*)$/;
 
@@ -268,7 +280,11 @@ export const render = (store: Store, naming: Naming = hashed): string => {
     Rule: ({ kind, id }) =>
       held(
         `a ${kind} rule`,
-        kind === "position-try" ? customText : nameText,
+        kind === "position-try" || kind === "font-palette-values"
+          ? customText
+          : kind === "view-transition"
+            ? identText
+            : nameText,
         naming.rule(kind, id),
       ),
   });
@@ -493,6 +509,10 @@ export const render = (store: Store, naming: Naming = hashed): string => {
 
       case "counter-style": {
         return rule.blocks.map((block) => `@counter-style ${name}{${inside(block, false)}}`);
+      }
+
+      case "font-palette-values": {
+        return rule.blocks.map((block) => `@font-palette-values ${name}{${inside(block, false)}}`);
       }
 
       case "position-try": {

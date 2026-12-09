@@ -24,7 +24,7 @@ const parts = {
   }),
   // It clips and sizes itself while it moves.
   panel: Part.make(Facts.accordionPanel, {
-    deny: ["overflowX", "overflowY", "blockSize"],
+    deny: ["overflowInline", "overflowBlock", "blockSize"],
     tokens: themes,
   }),
 };

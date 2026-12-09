@@ -21,7 +21,7 @@ import {
  * `overflow` and its `blockSize` are not an override's to set.
  */
 export const panelPart = Part.make(Facts.collapsiblePanel, {
-  deny: ["overflowX", "overflowY", "blockSize"],
+  deny: ["overflowInline", "overflowBlock", "blockSize"],
   tokens: themes,
 });
 

@@ -32,7 +32,7 @@ import { untypedSamples } from "./by-hand.ts";
 import { askedOf as inventoryAsked, read, type Asked as Named } from "./engine-inventory.ts";
 import { probe } from "./engine-probe.ts";
 import { applied, stages, type PseudoAnswered, type PseudoAsked } from "./engine-pseudo.ts";
-import { forms, kept, type Form } from "./engine-rules.ts";
+import { forms, kept, loaded, sources, type Form } from "./engine-rules.ts";
 import { questionsOf, standing, triedOf, type Standing } from "./engine-values.ts";
 import {
   answersFrom,
@@ -154,9 +154,14 @@ interface Engines {
   readonly ask: (asked: Asked) => Promise<ByEngine<Answered>>;
   readonly askPseudo: (asked: PseudoAsked) => Promise<ByEngine<PseudoAnswered>>;
   readonly askRules: (asked: ReadonlyArray<Form>) => Promise<ByEngine<ReadonlyArray<string>>>;
+  readonly askSources: (asked: ReadonlyArray<Form>) => Promise<ByEngine<ReadonlyArray<string>>>;
   readonly askNamed: (asked: ReadonlyArray<Named>) => Promise<ByEngine<ReadonlyArray<string>>>;
   readonly close: () => Promise<void>;
 }
+
+// The origin each page is served from: a font's source is asked by whether the engine asks for its
+// file, which a page of no origin cannot.
+const origin = "http://engines.test/";
 
 // The three engines, each with a page in standards mode: a page with no doctype reads a number
 // as a length for some properties.
@@ -173,7 +178,17 @@ const started = async (versions: ByEngine<string>): Promise<Engines> => {
 
       const page = await browser.newPage();
 
-      await page.setContent("<!doctype html><html><head></head><body></body></html>");
+      // The page, and nothing for any file it asks for.
+      await page.route(`${origin}**`, (route) =>
+        route.request().url() === origin
+          ? route.fulfill({
+              contentType: "text/html",
+              body: "<!doctype html><html><head></head><body></body></html>",
+            })
+          : route.fulfill({ status: 404, body: "" }),
+      );
+
+      await page.goto(origin);
 
       return { browser, page };
     }),
@@ -197,6 +212,7 @@ const started = async (versions: ByEngine<string>): Promise<Engines> => {
     ask: (asked) => all((page) => page.evaluate(probe, asked)),
     askPseudo: (asked) => all((page) => page.evaluate(applied, asked)),
     askRules: (asked) => all((page) => page.evaluate(kept, asked)),
+    askSources: (asked) => all((page) => page.evaluate(loaded, asked)),
     askNamed: (asked) => all((page) => page.evaluate(read, asked)),
     close: async () => {
       await Promise.all(pages.map(({ browser }) => browser.close()));
@@ -324,13 +340,14 @@ const appliedOf = async (
   };
 };
 
-// What the engines keep of each form of an at-rule.
+// What the engines keep of each form of an at-rule, and the sources they load.
 const descriptorsOf = async (engines: Engines): Promise<EngineFile["descriptors"]> => {
   const answered = await engines.askRules(forms);
+  const loading = await engines.askSources(sources);
 
   return said(
-    each((engine) => new Set(answered[engine])),
-    forms.map((form) => form.id),
+    each((engine) => new Set([...answered[engine], ...loading[engine]])),
+    [...forms, ...sources].map((form) => form.id),
   );
 };
 

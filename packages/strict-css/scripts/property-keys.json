@@ -76,10 +76,6 @@
   "gridColumnEnd": "gce",
   "gridRowStart": "grs",
   "gridRowEnd": "gre",
-  "overflowX": "ox",
-  "overflowY": "oy",
-  "overscrollBehaviorX": "obx",
-  "overscrollBehaviorY": "oby",
   "scrollbarWidth": "sbw",
   "zIndex": "zi",
   "opacity": "op",
@@ -434,5 +430,11 @@
   "boxOrdinalGroup": "bog",
   "boxOrient": "boo",
   "boxPack": "bp",
-  "boxDirection": "bd"
+  "boxDirection": "bd",
+  "overflowBlock": "obl",
+  "overflowInline": "oi",
+  "overscrollBehaviorBlock": "obb",
+  "overscrollBehaviorInline": "obi",
+  "locale": "lo",
+  "rtlOrdering": "rto"
 }

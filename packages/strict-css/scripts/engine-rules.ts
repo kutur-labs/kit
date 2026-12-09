@@ -63,6 +63,15 @@ const tried = (property: string, value: string): Form => ({
   has: `${property}:`,
 });
 
+const palette = (descriptor: string, value: string): Form => ({
+  id: `@font-palette-values|${descriptor}|${value}`,
+  text:
+    descriptor === "font-family"
+      ? `@font-palette-values --x{font-family:${value}}`
+      : `@font-palette-values --x{font-family:x;${descriptor}:${value}}`,
+  has: `${descriptor}:`,
+});
+
 const transition = (descriptor: string, value: string): Form => ({
   id: `@view-transition|${descriptor}|${value}`,
   text: `@view-transition{${descriptor}:${value}}`,
@@ -209,26 +218,12 @@ export const forms: ReadonlyArray<Form> = [
   ...each(face, "superscript-position-override", ["normal", "from-font", "10%"]),
   ...each(face, "superscript-size-override", ["normal", "from-font", "10%"]),
   ...each(face, "font-language-override", ["normal", '"TRK"']),
-  ...each(face, "src", [
-    'url(/f.woff2) format("woff2")',
-    "url(/f.woff2) format(woff2)",
-    'url(/f.woff2) format("woff2") tech(variations)',
-    "url(/f.woff2) tech(color-colrv1)",
-    "url(/f.woff2) tech(color-COLRv0)",
-    "url(/f.woff2) tech(color-SVG)",
-    "url(/f.woff2) tech(color-sbix)",
-    "url(/f.woff2) tech(color-CBDT)",
-    "url(/f.woff2) tech(features-opentype)",
-    "url(/f.woff2) tech(features-aat)",
-    "url(/f.woff2) tech(features-graphite)",
-    "url(/f.woff2) tech(palettes)",
-    "url(/f.woff2) tech(incremental)",
-    "url(/f.woff2) tech(variations,palettes)",
-    'url(/f.woff2) format("woff2-variations")',
-    "url(/f.woff2) format(collection)",
-    'url(/f.woff2) format("ttf")',
-    'local("Inter")',
-  ]),
+  // A source's format and technologies are asked by loading it: see `sources`.
+  {
+    id: '@font-face|src|local("Inter")',
+    text: '@font-face{font-family:x;src:local("Inter")}',
+    has: "src:",
+  },
   // @counter-style
   system("cyclic", 'symbols:"a"'),
   system("symbolic", 'symbols:"a"'),
@@ -288,8 +283,18 @@ export const forms: ReadonlyArray<Form> = [
     "50% 50%",
     "10em 20em",
     "10vw 20vh",
+    "1Q",
   ]),
-  ...each(page, "margin-top", ["1mm", "0", "-5mm", "10%", "auto", "calc(1mm + 2mm)"]),
+  ...each(page, "margin-top", [
+    "1mm",
+    "0",
+    "-5mm",
+    "10%",
+    "auto",
+    "calc(1mm + 2mm)",
+    "10vw",
+    "10dvh",
+  ]),
   ...each(page, "page-orientation", ["upright", "rotate-left", "rotate-right", "sideways"]),
   ...each(page, "marks", ["none", "crop", "cross"]),
   ...each(page, "bleed", ["auto", "1mm"]),
@@ -320,6 +325,20 @@ export const forms: ReadonlyArray<Form> = [
   ...["margin", "inset", "inset-block", "place-self", "gap", "color", "position-try-order"].map(
     (property) => tried(property, property === "color" ? "red" : "auto"),
   ),
+  // @font-palette-values
+  ...each(palette, "font-family", ["x", "x,y", '"x y"', "sans-serif"]),
+  ...each(palette, "base-palette", ["light", "dark", "0", "1", "-1", "1.5"]),
+  ...each(palette, "override-colors", [
+    "0 red",
+    "0 red,1 #00f",
+    "-1 red",
+    "1.5 red",
+    "0 transparent",
+    "0 currentcolor",
+    "0 light-dark(red,blue)",
+    "0 rgb(0 0 0/.5)",
+    "0 var(--c)",
+  ]),
   // @view-transition
   ...each(transition, "navigation", ["auto", "none"]),
   ...each(transition, "types", ["slide", "slide fade", "none"]),
@@ -351,4 +370,81 @@ export const kept = (asked: ReadonlyArray<Form>): ReadonlyArray<string> => {
   sheet.remove();
 
   return yes;
+};
+
+/**
+ * What the engines are asked of a font's source: what it says of its file beside the address,
+ * `format()` and `tech()`. Every engine keeps any of them as text, so each is asked by loading a
+ * face whose one source says it: an engine that reads it asks for the file, and one that does
+ * not skips the source.
+ */
+export const sources: ReadonlyArray<Form> = [
+  ...[
+    "woff2",
+    "woff",
+    "opentype",
+    "truetype",
+    "collection",
+    "embedded-opentype",
+    "svg",
+    "woff2-variations",
+    "ttf",
+  ].map((format) => `format("${format}")`),
+  ...[
+    "features-opentype",
+    "features-aat",
+    "features-graphite",
+    "color-COLRv0",
+    "color-COLRv1",
+    "color-SVG",
+    "color-sbix",
+    "color-CBDT",
+    "variations",
+    "palettes",
+    "incremental",
+    "variations,palettes",
+  ].map((tech) => `tech(${tech})`),
+  'format("woff2") tech(variations)',
+].map((said): Form => ({
+  id: `@font-face|src|${said}`,
+  text: said,
+  has: said.replaceAll(" ", ""),
+}));
+
+/**
+ * Asks the engine of the page it runs in: the ids of the sources it asks for the file of. The page
+ * is served over HTTP, where a file is asked for: a missing one is asked for too.
+ */
+export const loaded = async (asked: ReadonlyArray<Form>): Promise<ReadonlyArray<string>> => {
+  // Each run asks for files of its own, so that a file an earlier run asked for, which the engine
+  // may hold, is not read from its cache unasked.
+  const run = String(performance.now()).replace(".", "");
+  const fileOf = (index: number): string => `/strict-css-source-${run}-${index}.woff2`;
+  const sheet = document.createElement("style");
+
+  document.head.append(sheet);
+  performance.setResourceTimingBufferSize(asked.length + 1000);
+  performance.clearResourceTimings();
+
+  sheet.textContent = asked
+    .map(
+      (form, index) =>
+        `@font-face{font-family:strict-css-source-${index};src:url(${fileOf(index)}) ${form.text}}`,
+    )
+    .join("");
+
+  await Promise.all(
+    asked.map(async (_, index) => {
+      // A face whose file is missing fails to load: what is asked is whether the file was.
+      await document.fonts.load(`16px strict-css-source-${index}`).catch(() => []);
+    }),
+  );
+
+  const requested = new Set(
+    performance.getEntriesByType("resource").map((entry) => new URL(entry.name).pathname),
+  );
+
+  sheet.remove();
+
+  return asked.flatMap((form, index) => (requested.has(fileOf(index)) ? [form.id] : []));
 };

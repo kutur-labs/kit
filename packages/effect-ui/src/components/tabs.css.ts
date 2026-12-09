@@ -53,8 +53,8 @@ const parts = {
   list: Part.make(Part.noFacts, {
     deny: [
       "boxShadow",
-      "overflowX",
-      "overflowY",
+      "overflowInline",
+      "overflowBlock",
       "borderBlockStartWidth",
       "borderBlockEndWidth",
       "borderInlineStartWidth",
@@ -141,7 +141,7 @@ export const list = Recipe.make(parts.list, {
     justifySelf: "start",
     minInlineSize: 0,
     maxInlineSize: "100%",
-    overflowX: "auto",
+    overflowInline: "auto",
     scrollbarWidth: "none",
     animationDuration: "1ms",
     animationFillMode: "both",

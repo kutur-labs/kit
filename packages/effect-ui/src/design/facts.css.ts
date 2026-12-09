@@ -301,7 +301,7 @@ export const scrollArea = {
   // It holds the scrollbars, which are placed against it.
   root: Part.facts({ writes: ["position"] }),
   // It scrolls both ways, without the browser's scrollbars.
-  viewport: Part.facts({ writes: ["overflowX", "overflowY", "scrollbarWidth"] }),
+  viewport: Part.facts({ writes: ["overflowInline", "overflowBlock", "scrollbarWidth"] }),
   // As wide as its content at least: `min-width`, the physical name.
   content: Part.facts({ writes: ["minInlineSize"] }),
   // Placed along an edge of the root, by other insets across than down.

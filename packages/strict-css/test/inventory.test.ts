@@ -11,6 +11,7 @@ import * as Cond from "../src/Cond.ts";
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
 import * as FontFace from "../src/FontFace.ts";
+import * as FontPalette from "../src/FontPalette.ts";
 import * as Look from "../src/Look.ts";
 import * as Page from "../src/Page.ts";
 import * as PositionTry from "../src/PositionTry.ts";
@@ -53,6 +54,7 @@ const modules = new Map(
     CounterStyle,
     Css,
     FontFace,
+    FontPalette,
     Look,
     Page,
     PositionTry,
@@ -184,12 +186,12 @@ describe("the inventory of CSS beside its properties", () => {
     );
 
     expect(counts).toEqual({
-      atrule: { written: 27, unread: 14, notYet: 11, otherwise: 4 },
+      atrule: { written: 28, unread: 14, notYet: 10, otherwise: 4 },
       selector: { written: 73, unread: 37, notYet: 36, otherwise: 16 },
       media: { written: 18, unread: 10, notYet: 12, otherwise: 5 },
       container: { written: 1, unread: 1, notYet: 9, otherwise: 0 },
       function: { written: 95, unread: 0, notYet: 67, otherwise: 3 },
-      descriptor: { written: 32, unread: 8, notYet: 10, otherwise: 0 },
+      descriptor: { written: 35, unread: 8, notYet: 7, otherwise: 0 },
     });
   });
 });

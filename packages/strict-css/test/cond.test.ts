@@ -28,7 +28,11 @@ const ruleOf = (cond: string): string => {
 
 describe("a language and a direction", () => {
   it("refuses a tag that is none, and an element whose text runs both ways", () => {
-    expect(said(() => ruleOf(":lang(e)"))).toMatch(/^a condition: ":lang\(e\)" is not taken\./);
+    expect(said(() => ruleOf(":lang(1e)"))).toMatch(/^a condition: ":lang\(1e\)" is not taken\./);
+    expect(said(() => ruleOf(":lang()"))).toMatch(/^a condition: ":lang\(\)" is not taken\./);
+    expect(
+      [":lang(x)", ":lang(i-klingon)", ":lang(en_US)"].map((key) => said(() => ruleOf(key))),
+    ).toEqual(["nothing", "nothing", "nothing"]);
     expect(said(() => ruleOf(":lang(fr-çà)"))).toMatch(/is not taken\./);
     expect(said(() => ruleOf(untyped(Cond.and)(Cond.ltr, Cond.rtl)))).toMatch(
       /holds for no element/,

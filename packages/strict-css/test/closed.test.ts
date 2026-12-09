@@ -142,7 +142,7 @@ describe("the constructors refuse what a browser drops", () => {
     expect(said(() => untyped(Css.lines)("span"))).toBe(
       'Css.lines: "span" is not taken. It takes the names of lines, and span is a keyword of a grid\'s lines.',
     );
-    expect(said(() => untyped(Css.lines)("auto"))).toContain("is no keyword of CSS");
+    expect(said(() => untyped(Css.lines)("auto"))).toContain("and no keyword of CSS");
     expect(said(() => untyped(Css.lines)())).toBe(
       "Css.lines: no name is not taken. It takes a name or more.",
     );
@@ -237,10 +237,25 @@ describe("a pseudo-element", () => {
   it.each([
     ["::marker", "inlineSize", "1px"],
     ["::selection", "fontWeight", 700],
-    ["::first-line", "boxDecorationBreak", "clone"],
-    ["::first-letter", "boxDecorationBreak", "clone"],
     ["::cue", "inlineSize", "1px"],
     ["::target-text", "paddingBlock", "1px"],
+    // A key that changes a plain element's style, and no engine applies to the pseudo-element.
+    ...["::selection", "::target-text", "::spelling-error", "::grammar-error"].flatMap((pseudo) => [
+      [pseudo, "flexShrink", 2],
+      [pseudo, "lineClamp", 2],
+      [pseudo, "boxOrdinalGroup", 2],
+      [pseudo, "fontSmoothing", "antialiased"],
+      [pseudo, "flexLineCount", 2],
+    ]),
+    ...["::marker", "::cue"].flatMap((pseudo) => [
+      [pseudo, "flexShrink", 2],
+      [pseudo, "lineClamp", 2],
+      [pseudo, "boxOrdinalGroup", 2],
+      [pseudo, "flexLineCount", 2],
+      [pseudo, "strokeWidth", "2px"],
+    ]),
+    ["::first-line", "flexLineCount", 2],
+    ["::first-letter", "flexLineCount", 2],
   ])("%s refuses %s, which no engine applies to it", (pseudo, key, value) => {
     expect(said(() => make({ [pseudo]: { [key]: value } }))).toMatch(
       new RegExp(
@@ -253,7 +268,14 @@ describe("a pseudo-element", () => {
     const look = Look.make({
       "::marker": { color: "#102030", fontWeight: 700, content: Css.str("-") },
       "::selection": { backgroundColor: "#102030", textDecorationLine: "underline" },
-      "::first-line": { fontVariantCaps: "small-caps", letterSpacing: "1px" },
+      // WebKit alone applies the last three to a first line.
+      "::first-line": {
+        fontVariantCaps: "small-caps",
+        letterSpacing: "1px",
+        boxDecorationBreak: "clone",
+        initialLetter: 2,
+        display: "none",
+      },
       "::first-letter": { paddingInline: "2px", float: "inline-start", fontSize: "32px" },
       "::placeholder": { color: "#808080", opacity: 0.5 },
       "::backdrop": { backgroundColor: "#000000", backdropFilter: Css.filter({ blur: "2px" }) },

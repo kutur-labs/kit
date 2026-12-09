@@ -85,6 +85,8 @@ export const framesName = (id: string): string => `k${base36(`frames:${id}`, 6)}
 const ruleLetters = {
   "font-face": "f",
   "counter-style": "c",
+  // A palette is a dashed name.
+  "font-palette-values": "--q",
   "position-try": "--p",
   page: "g",
   "view-transition": "v",
@@ -101,7 +103,7 @@ export const ruleName = (kind: keyof typeof ruleLetters, id: string): string =>
 
 /** What a short name of a named rule starts with, before the build's prefix. */
 export const ruleLead = (kind: keyof typeof ruleLetters): string =>
-  kind === "position-try" ? "--" : "";
+  ruleLetters[kind].startsWith("--") ? "--" : "";
 
 /** The letter of a kind of named rule in a short name, after the build's prefix. */
 export const ruleLetter = (kind: keyof typeof ruleLetters): string =>

@@ -61,7 +61,7 @@ const pseudoNames = [
   "last-child",
   "empty",
   String.raw`dir\((?:rtl|ltr)\)`,
-  String.raw`lang\([A-Za-z]{2,8}(?:-[\dA-Za-z]{1,8})*\)`,
+  String.raw`lang\([A-Za-z][\w-]*\)`,
   "target",
   "valid",
   "user-invalid",

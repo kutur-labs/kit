@@ -90,7 +90,7 @@ describe("AlertDialog", () => {
       expect(valueOf(medium, "max-inline-size")).toBe("32rem");
       expect(valueOf(large, "max-inline-size")).toBe("44rem");
       // The popup scrolls what does not fit.
-      expect(properties(small)).toContain("overflow-y");
+      expect(properties(small)).toContain("overflow-block");
     }),
   );
 });
