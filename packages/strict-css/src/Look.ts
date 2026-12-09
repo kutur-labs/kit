@@ -763,13 +763,30 @@ type CheckedProperty<F, K extends keyof F & Key> = [Overlap<F, K>] extends [neve
       Overlap<F, K>
     >;
 
+// Whether a field has a branch of a state of a cue: no element outside `::cue` is in one, so the
+// branch would never hold, or always hold where it is negated.
+type Cued<V> = V extends Leaf
+  ? false
+  : [Extract<Cond.Literals<Conds<V>>, CueState | `!${CueState}`>] extends [never]
+    ? false
+    : true;
+
+type CueState = ":past" | ":future" | ":current";
+
+type CueOnly =
+  'Cond.past, Cond.future and Cond.current are states of a caption\'s cue: a branch under "::cue" asks them, and no element outside it is in one';
+
 type CheckedProperties<E extends string, F> = [keyof F] extends [never]
   ? Wrong<`"${E}" has no field: give it one, or leave it out`>
   : {
       readonly [K in keyof F]-?: {} extends Pick<F, K>
         ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
         : K extends AppliesTo<E>
-          ? CheckedProperty<F, K>
+          ? E extends "::cue"
+            ? CheckedProperty<F, K>
+            : Cued<F[K]> extends true
+              ? Wrong<CueOnly>
+              : CheckedProperty<F, K>
           : K extends Key
             ? Wrong<`no browser applies "${K}" to ${E}: scripts/engines.json has what a declaration of it changes there in Chromium, Firefox and WebKit`>
             : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>;
@@ -792,7 +809,9 @@ export type Checked<F> = string extends keyof F
           : {} extends Pick<F, K>
             ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
             : K extends Key
-              ? CheckedProperty<F, K>
+              ? Cued<F[K]> extends true
+                ? Wrong<CueOnly>
+                : CheckedProperty<F, K>
               : K extends keyof PseudoMoved
                 ? Wrong<`"${K}": ${PseudoMoved[K]}`>
                 : K extends PseudoName

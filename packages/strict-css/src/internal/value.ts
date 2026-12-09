@@ -595,7 +595,7 @@ export interface Read {
 const readComposed = (
   where: string,
   spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs"> &
-    Partial<Pick<Spec, "frames" | "some" | "engines">> &
+    Partial<Pick<Spec, "frames" | "some" | "engines" | "kindsBy" | "seqsBy">> &
     KeyOf,
   input: Composed,
 ): Read | undefined => {
@@ -630,7 +630,9 @@ const readComposed = (
     read(where, { ...spec, kinds: [kind], words: [] }, choice);
   }
 
-  heldUnder(where, spec.key, spec.engines, input.held ?? []);
+  enoughOf(where, spec, kind, aKind(kind));
+
+  heldUnder(where, spec.key, spec.kindsBy?.[kind] ?? spec.engines, input.held ?? []);
 
   return {
     kind,
@@ -653,6 +655,19 @@ const enough = (
   if (few !== undefined) throw new InvalidValue({ where, value: shown(word), takes: few });
 };
 
+// A kind held to the baseline of the build where fewer engines read it than read the key:
+// `counterReset` takes `Css.reversed` in Firefox alone.
+const enoughOf = (
+  where: string,
+  spec: Partial<Pick<Spec, "kindsBy">>,
+  kind: Kind,
+  value: string,
+): void => {
+  const few = below(spec.kindsBy?.[kind]);
+
+  if (few !== undefined) throw new InvalidValue({ where, value, takes: few });
+};
+
 // As the types refuse it (`Uncanonical` of Look.ts): they read a text that starts as a number
 // does a character at a time, and no longer one.
 const overlong = (where: string, input: Single): void => {
@@ -673,7 +688,7 @@ const overlong = (where: string, input: Single): void => {
 export const read = (
   where: string,
   spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs" | "unread"> &
-    Partial<Pick<Spec, "frames" | "some" | "engines">> &
+    Partial<Pick<Spec, "frames" | "some" | "engines" | "kindsBy" | "seqsBy">> &
     KeyOf,
   input: Single,
 ): Read => {
@@ -687,7 +702,11 @@ export const read = (
     for (const kind of spec.kinds) {
       const text = textOf(kind, input);
 
-      if (text !== undefined) return within(where, spec.range, kind, text, shown(input));
+      if (text !== undefined) {
+        enoughOf(where, spec, kind, shown(input));
+
+        return within(where, spec.range, kind, text, shown(input));
+      }
     }
 
     if (Predicate.isString(input) && spec.words.includes(input)) {
@@ -715,11 +734,16 @@ const slotText = (slot: Pick<Spec, "kinds" | "words">): string =>
 // that takes them, by the name the stylesheet's writer gives them.
 const listed = (
   where: string,
-  spec: Pick<Spec, "range"> & Partial<Pick<Spec, "frames" | "some" | "engines">> & KeyOf,
+  spec: Pick<Spec, "range"> &
+    Partial<Pick<Spec, "frames" | "some" | "engines" | "kindsBy">> &
+    KeyOf,
   many: Many,
   input: Composed,
 ): Read => {
   const items = input.items ?? [];
+  const few = below(many.engines);
+
+  if (few !== undefined) throw new InvalidValue({ where, value: "a list", takes: few });
 
   if (items.length < many.min || (many.max !== undefined && items.length > many.max)) {
     throw new InvalidValue({
@@ -751,7 +775,8 @@ const listed = (
           range: spec.range,
           seqs: many.seqs,
           some: spec.some,
-          engines: spec.engines,
+          engines: many.engines ?? spec.engines,
+          kindsBy: spec.kindsBy,
           key: spec.key,
         },
         item,
@@ -770,45 +795,79 @@ const listed = (
 // A sequence, held to the first of the key's sequences it is one of.
 const sequenced = (
   where: string,
-  spec: Partial<Pick<Spec, "engines">> & KeyOf,
+  spec: Partial<Pick<Spec, "engines" | "kindsBy" | "seqsBy">> & KeyOf,
   taken_: ReadonlyArray<Sequence>,
   input: Composed,
 ): Read => {
   const parts = input.items ?? [];
 
-  for (const sequence of taken_) {
-    if (sequence.length !== parts.length) continue;
+  // The first sequence the parts are, with each part read.
+  const matched = ((): { readonly at: number; readonly each: ReadonlyArray<Read> } | undefined => {
+    for (const [at, sequence] of taken_.entries()) {
+      if (sequence.length !== parts.length) continue;
 
-    try {
-      const each = parts.map((part, index) =>
-        read(
-          where,
-          {
-            ...(sequence[index] ?? { kinds: [], words: [] }),
-            engines: spec.engines,
-            key: spec.key,
-          },
-          part,
-        ),
-      );
+      try {
+        const each = parts.map((part, index) =>
+          read(
+            where,
+            {
+              ...(sequence[index] ?? { kinds: [], words: [] }),
+              engines: spec.engines,
+              key: spec.key,
+            },
+            part,
+          ),
+        );
 
-      return {
-        kind: "seq",
-        tree: each.flatMap((part, index) => [...(index === 0 ? [] : [" "]), ...wholeOf(part)]),
-        math: false,
-        reads: input.reads,
-      };
-    } catch (error) {
-      if (!(error instanceof InvalidValue)) throw error;
+        return { at, each };
+      } catch (error) {
+        if (!(error instanceof InvalidValue)) throw error;
+      }
     }
+
+    return undefined;
+  })();
+
+  if (matched === undefined) {
+    throw new InvalidValue({
+      where,
+      value: `a sequence of ${parts.map((part) => (isComposed(part) ? `a ${kindOf(part)}` : shown(part))).join(", ")}`,
+      takes: `It takes one of these sequences: ${taken_.map((sequence) => sequence.map((slot) => `[${slotText(slot)}]`).join(" ")).join("; ")}.`,
+    });
   }
 
-  throw new InvalidValue({
-    where,
-    value: `a sequence of ${parts.map((part) => (isComposed(part) ? `a ${kindOf(part)}` : shown(part))).join(", ")}`,
-    takes: `It takes one of these sequences: ${taken_.map((sequence) => sequence.map((slot) => `[${slotText(slot)}]`).join(" ")).join("; ")}.`,
-  });
+  // Held to the baseline once it is known which sequence the parts are: a sequence and a kind
+  // fewer engines read than read the key, as a keyword of `some` is.
+  const by = spec.seqsBy?.[String(matched.at)];
+  const few = below(by);
+
+  if (few !== undefined) throw new InvalidValue({ where, value: "the sequence", takes: few });
+
+  // The functions its parts carry, held to the engines that read the sequence.
+  if (by !== undefined) {
+    heldUnder(
+      where,
+      spec.key,
+      by,
+      matched.each.flatMap((part) => part.held ?? []),
+    );
+  }
+
+  for (const [index, part] of matched.each.entries()) {
+    if (part.kind !== undefined) enoughOf(where, spec, part.kind, shownPart(parts[index]));
+  }
+
+  return {
+    kind: "seq",
+    tree: matched.each.flatMap((part, index) => [...(index === 0 ? [] : [" "]), ...wholeOf(part)]),
+    math: false,
+    reads: input.reads,
+  };
 };
+
+// A part of a sequence as a sentence names it.
+const shownPart = (part: Single | undefined): string =>
+  isComposed(part) ? aKind(kindOf(part)) : shown(part);
 
 /** A read value as it stands alone. */
 export const wholeOf = (value: Read): Tree =>

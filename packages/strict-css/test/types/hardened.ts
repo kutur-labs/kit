@@ -339,9 +339,20 @@ const own = Token.local("own", { edge: "#101010", gap: "1px" });
 
 export const localTypes = [
   // A local token reads what its default reads, and these read nothing else: no element around
-  // sets the token itself, and its own recipe may, which it reads by name.
-  holds<Equal<typeof own.edge, Token.Var<"color", "own", "edge", "~token:own.edge">>>(),
-  holds<Equal<typeof own.gap, Token.Var<"length", "own", "gap", "~token:own.gap">>>(),
+  // sets the token itself, and its own recipe may, which it reads by name. It carries its
+  // default, which a query of the token refuses.
+  holds<
+    Equal<
+      typeof own.edge,
+      Token.Var<"color", "own", "edge", "~token:own.edge"> & Token.LocalDefault<"#101010">
+    >
+  >(),
+  holds<
+    Equal<
+      typeof own.gap,
+      Token.Var<"length", "own", "gap", "~token:own.gap"> & Token.LocalDefault<"1px">
+    >
+  >(),
   // A theme of it is a look of its tokens, and a contract lists it as it lists any group.
   holds<
     Equal<

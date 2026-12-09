@@ -14,7 +14,7 @@
  */
 
 import type * as Cond from "./Cond.ts";
-import type { In, Kind, KindOf, ReadsOf, ThemeRead, Value } from "./Css.ts";
+import type { In, Kind, KindOf, PercentRead, ReadsOf, ThemeRead, TokenRead, Value } from "./Css.ts";
 import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
 import type { Branches, CheckedValue, Leaves, Look } from "./Look.ts";
 
@@ -88,9 +88,22 @@ export type Group<G extends string, D> = {
     KindOf<Leaves<D[N]>>,
     G,
     N,
-    `~token:${G}` | ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>>
+    `~token:${G}` | ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>
   >;
 } & { readonly [TypeId]: G };
+
+/**
+ * `PercentRead` where a token's default is a length that may be a percentage: `"5%"`, or a
+ * calculation of one. A key whose lengths are none refuses the token, as it refuses `"5%"`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type PercentOf<V> = V extends `${string}%`
+  ? PercentRead
+  : V extends Value<Kind, infer R>
+    ? Extract<R, PercentRead>
+    : never;
 
 /**
  * @since 0.1.0
@@ -111,7 +124,12 @@ export declare namespace Group {
  * @category models
  */
 export type Constants<G extends string, D> = {
-  readonly [N in keyof D & string]: Var<KindOf<Leaves<D[N]>>, G, N, ReadsOf<Leaves<D[N]>>>;
+  readonly [N in keyof D & string]: Var<
+    KindOf<Leaves<D[N]>>,
+    G,
+    N,
+    ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>
+  >;
 } & { readonly [TypeId]: G } & { readonly [FixedTypeId]: true };
 
 /**
@@ -127,9 +145,22 @@ export type Local<G extends string, D> = {
     KindOf<Leaves<D[N]>>,
     G,
     N,
-    ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>>
-  >;
+    ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>
+  > &
+    LocalDefault<D[N]>;
 } & { readonly [TypeId]: G };
+
+/**
+ * The default of a token of `Token.local`, which no rule writes: where no element sets the token
+ * it has no value, and a read takes the default as its fallback. `Cond.ownToken` and `Cond.token`
+ * refuse a test of it, which never holds.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface LocalDefault<out D> {
+  readonly "~LocalDefault": D;
+}
 
 /**
  * `unknown` for a group a theme can set, and a sentence for one made by `Token.consts`.
@@ -189,9 +220,10 @@ type Spelt<N extends string, What extends string> =
 type Token_<N extends string, Each> =
   Name<N, "a token's name"> extends Wrong<infer S> ? Wrong<S> : Each;
 
+// A composed default reads tokens, and may be a length that is a percentage.
 type Written =
   | Exclude<In["color" | "length" | "number" | "time" | "angle"], Value<Kind, string>>
-  | Value<Kind>;
+  | Value<Kind, TokenRead | PercentRead>;
 
 type Named<V> = V extends string | number | Value<Kind, string>
   ? never
@@ -201,19 +233,23 @@ type Named<V> = V extends string | number | Value<Kind, string>
 type CheckedDefault<N extends string, V> =
   IsUnion<KindOf<Leaves<V>>> extends true
     ? Wrong<`the values of "${N}" are of more than one kind`>
-    : V extends string | number | Value<Kind, string>
-      ? CheckedValue<N, never, V>
-      : "rest" extends keyof V
-        ? Cond.Page<Named<V>> extends true
-          ? CheckedValue<N, never, V>
-          : Wrong<`"${N}": a default takes conditions of the page (media, @supports), not of an element`>
-        : Wrong<`"${N}": a default has a value where no condition holds: add rest`>;
+    : [Extract<KindOf<Leaves<V>>, "list" | "seq">] extends [never]
+      ? V extends string | number | Value<Kind, string>
+        ? CheckedValue<N, never, V>
+        : "rest" extends keyof V
+          ? Cond.Page<Named<V>> extends true
+            ? CheckedValue<N, never, V>
+            : Wrong<`"${N}": a default takes conditions of the page (media, @supports), not of an element`>
+          : Wrong<`"${N}": a default has a value where no condition holds: add rest`>
+      : Wrong<`"${N}": a token is one value, and a list or a sequence is the key's to read`>;
 
 // A local token's default is one value: where it is read is where its default is written, and
 // a declaration under a query has no such place.
-type CheckedLocal<N extends string, V> = V extends string | number | Value<Kind, string>
-  ? CheckedValue<N, never, V>
-  : Wrong<`"${N}": a local token's default is one value, read where the token is: give its branches to a token it reads`>;
+type CheckedLocal<N extends string, V> = [Extract<KindOf<V>, "list" | "seq">] extends [never]
+  ? V extends string | number | Value<Kind, string>
+    ? CheckedValue<N, never, V>
+    : Wrong<`"${N}": a local token's default is one value, read where the token is: give its branches to a token it reads`>
+  : Wrong<`"${N}": a token is one value, and a list or a sequence is the key's to read`>;
 
 type Defaults = Readonly<Record<string, Written | Branches<Written>>>;
 
@@ -258,6 +294,8 @@ const groupOf = (
       const id = `${groupName}.${named(`${made}(${groupName})`, name)}`;
       const where = `${made}: ${id}`;
       const kinds = new Set<Kind>();
+      // A default that is a length that may be a percentage makes the token one.
+      let percent = false;
 
       const field = fieldOf(
         where,
@@ -267,6 +305,7 @@ const groupOf = (
           const value = read(where, { kinds: [kind], words: [] }, input);
 
           kinds.add(kind);
+          percent ||= value.percent === true;
 
           for (const fact of value.reads) reads.add(fact);
 
@@ -355,7 +394,10 @@ const groupOf = (
       );
       putCustomKey(customKey(groupName, name), id);
 
-      return [name, Object.freeze({ ...compose(kind, [Ref.Var({ id })]), [idKey]: id })];
+      return [
+        name,
+        Object.freeze({ ...compose(kind, [Ref.Var({ id })], { percent }), [idKey]: id }),
+      ];
     }),
   );
 
@@ -526,9 +568,19 @@ type ThemeValues<V> = {
 type Themed<N extends string, Vr, T> =
   Vr extends Var<infer K, string, string, string>
     ? [T] extends [In[K] | Branches<In[K]>]
-      ? CheckedValue<N, never, T>
+      ? [Widened<Vr, T>] extends [never]
+        ? CheckedValue<N, never, T>
+        : Wrong<`"${N}" is a length that is no percentage, as its default is: a key that takes no percentage reads it. A token that may be one has a default that is one`>
       : Wrong<`"${N}" is a token of the kind "${K}": it takes a value of that kind, and this is none${K extends "color" ? '. A color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark' : ""}`>
     : Wrong<`"${N}" is not a token of this group`>;
+
+// A percentage given to a token whose default is a length that is no percentage, or `never`.
+type Widened<Vr, T> =
+  Vr extends Value<"length", infer R>
+    ? PercentRead extends R
+      ? never
+      : PercentOf<Leaves<T>> | Extract<Leaves<T>, Value<"percentage", string>>
+    : never;
 
 type CheckedTheme<V, T> =
   IsUnion<T> extends true
@@ -623,7 +675,11 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
       });
     }
 
-    const spec = { kinds: [kindOf(token)], words: [] };
+    // A length that is no percentage stays one: a key that takes no percentage takes the token.
+    const spec =
+      kindOf(token) === "length" && token.percent !== true
+        ? { kinds: [kindOf(token)], words: [], range: { percent: false } as const }
+        : { kinds: [kindOf(token)], words: [] };
 
     const field = fieldOf(
       where,
@@ -656,7 +712,8 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
 
 const units = {
   "": { kind: "number", syntax: "<number>", suffix: "" },
-  "%": { kind: "length", syntax: "<percentage>", suffix: "%" },
+  // A percentage, which a key whose lengths are none refuses.
+  "%": { kind: "percentage", syntax: "<percentage>", suffix: "%" },
   px: { kind: "length", syntax: "<length>", suffix: "px" },
   // An initial value takes no rem, so the property is a number and the value reads it times 1rem.
   rem: { kind: "length", syntax: "<number>", suffix: "" },

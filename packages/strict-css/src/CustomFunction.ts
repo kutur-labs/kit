@@ -175,13 +175,16 @@ type Defaults<P> = {
 };
 
 // A length that may be a percentage, among what a call reads: an argument of `"5%"` or one a
-// calculation of a percentage made, and a default of `"5%"` the call leaves to the function. A
+// calculation of a percentage made, a default of `"5%"` the call leaves to the function, and a
+// result that is one. A
 // length parameter is a `<length-percentage>`, so a key whose lengths are none refuses the call.
 type PercentOf<V> = V extends `${string}%`
   ? PercentRead
-  : V extends Value<Kind, infer R>
-    ? Extract<R, PercentRead>
-    : never;
+  : V extends Value<"percentage", string>
+    ? PercentRead
+    : V extends Value<Kind, infer R>
+      ? Extract<R, PercentRead>
+      : never;
 
 type DefaultsUsed<P, A> = {
   readonly [N in Exclude<keyof P, keyof A>]: P[N] extends { readonly otherwise: infer O }
@@ -193,6 +196,16 @@ type Unknown<A, P> = {
   readonly [N in keyof A]: N extends keyof P ? unknown : Wrong<`"${N & string}" is no parameter`>;
 };
 
+// A calculation by the kind it makes, as a key holds one (`keyedEngines` of
+// internal/functions.ts): `calc(--f(2))` in `cx` is a calculation of a number.
+const calcOf: Readonly<Record<Exclude<Typed, "color">, string>> = {
+  length: "calc()",
+  percentage: "calc() of percentages",
+  number: "calc() of numbers",
+  angle: "calc() of angles",
+  time: "calc() of times",
+};
+
 // What a function is held as, by the value `make` gave: the tree that names it, its parameters
 // in their order and the kind it returns. Shared by every copy of the package in the realm.
 interface Held {
@@ -200,6 +213,8 @@ interface Held {
   readonly parameters: ReadonlyArray<Parameter>;
   readonly returns: Typed;
   readonly result: Single;
+  /** The result is a length that may be a percentage, which a call of the function is too. */
+  readonly percent: boolean;
 }
 
 // A parameter as a call reads it: its name, its kind and its default, written.
@@ -332,6 +347,7 @@ export const make = <const P extends Parameters, const K extends Typed, V extend
     parameters: typed,
     returns: kind,
     result: given,
+    percent: written.percent === true,
   });
 
   return fn;
@@ -359,7 +375,8 @@ export const call = <
 >(
   fn: CustomFunction<P, K, R, V>,
   args: A & Unknown<A, P> & PrintedIn<"CustomFunction.call", A>,
-): Value<K, R | ReadsOf<A[keyof A]> | PercentOf<A[keyof A] | DefaultsUsed<P, A>>> & Choices<V> => {
+): Value<K, R | ReadsOf<A[keyof A]> | PercentOf<A[keyof A] | DefaultsUsed<P, A> | V>> &
+  Choices<V> => {
   const where = "CustomFunction.call";
   const held = Predicate.isObject(fn) ? functions.get(fn) : undefined;
 
@@ -412,9 +429,9 @@ export const call = <
   });
 
   // A call of a custom function among the arguments is computed by fewer engines than one alone.
-  if (each.some((argument) => argument.tree.some((piece) => isCall(piece)))) {
-    heldTo(where, "@function|argument|a call");
-  }
+  const nested = each.some((argument) => argument.tree.some((piece) => isCall(piece)));
+
+  if (nested) heldTo(where, "@function|argument|a call");
 
   // A browser puts the result in place of the call as the value it computed: `z-index:--f(.4)`
   // is `z-index:.4`, which it drops. In `calc()` the result is rounded and held to the key's
@@ -439,9 +456,16 @@ export const call = <
       reads: each.flatMap((argument) => argument.reads),
       // The result is held to the key the call is set on, as one value of it is.
       choices: [held.result],
-      held: math ? ["calc()"] : [],
+      // And to the engines that read a call, and a call given as an argument, in that key: a
+      // key Chromium alone reads takes no call of a call, which WebKit alone computes.
+      held: [
+        ...(held.returns === "color" ? [] : [calcOf[held.returns]]),
+        "@function|result|1px",
+        ...(nested ? ["@function|argument|a call"] : []),
+      ],
       // A length parameter takes a percentage: a key whose lengths are none refuses the call.
       percent:
+        held.percent ||
         each.some(
           (argument) =>
             argument.percent === true ||

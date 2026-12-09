@@ -38,8 +38,10 @@ const lifted = Css.times(Css.times(peek, stacked.toastIndex), -1);
 
 const spread = Css.times(Css.plus(stacked.toastOffsetY, Css.times(gap, stacked.toastIndex)), -1);
 
-// A transition's time for the opacity alone, where the user asked for less motion.
-const fading = <T extends Css.In["time"]>(duration: T) =>
+// A transition's time for the opacity alone, where the user asked for less motion. The duration
+// is a composed time: a list holds text it is given to how a key spells it, which the types read
+// of a literal and not of a type parameter.
+const fading = <R extends string>(duration: Css.Value<"time", R>) =>
   ({ rest: duration, [reduced]: Css.list(duration, "0s", "0s", "0s") }) as const;
 
 /**

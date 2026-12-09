@@ -58,7 +58,7 @@ describe("a condition", () => {
     [Cond.print, "@media print{&{opacity:0}}"],
     [Cond.not(Cond.print), "@media not print{&{opacity:0}}"],
     [Cond.focus, "&:where(:focus){opacity:0}"],
-    // Round 2: the states of a media element, and of a caption read aloud.
+    // Round 2: the states of a media element. Those of a caption read aloud are a cue's.
     [Cond.paused, "&:where(:paused){opacity:0}"],
     [Cond.seeking, "&:where(:seeking){opacity:0}"],
     [Cond.buffering, "&:where(:buffering){opacity:0}"],
@@ -66,8 +66,6 @@ describe("a condition", () => {
     [Cond.muted, "&:where(:muted){opacity:0}"],
     [Cond.volumeLocked, "&:where(:volume-locked){opacity:0}"],
     [Cond.pictureInPicture, "&:where(:picture-in-picture){opacity:0}"],
-    [Cond.future, "&:where(:future){opacity:0}"],
-    [Cond.not(Cond.past), "&:where(:not(:past)){opacity:0}"],
     // Round 3: a link not visited, which every engine reads.
     [Cond.unvisited, "&:where(:link){opacity:0}"],
     [Cond.invalid, "&:where(:invalid){opacity:0}"],
@@ -746,7 +744,6 @@ describe("a heading, an interest, a navigation, a caption read now and an overla
     [Cond.not(Cond.headingLevel(1)), "&:where(:not(:heading(1))){opacity:0}"],
     [Cond.interestSource, "&:where(:interest-source){opacity:0}"],
     [Cond.interestTarget, "&:where(:interest-target){opacity:0}"],
-    [Cond.current, "&:where(:current){opacity:0}"],
     [Cond.navigationSource, "&:where(:navigation-source){opacity:0}"],
     [Cond.xrOverlay, "&:where(:xr-overlay){opacity:0}"],
   ])("%s is %s", (cond, rule) => {
@@ -829,9 +826,35 @@ describe("a heading, an interest, a navigation, a caption read now and an overla
     expect(
       thrown(() =>
         Look.make({
-          opacity: { rest: 1, [Cond.past]: 0.2, [Cond.current]: 1, [Cond.future]: 0.6 },
+          "::cue": {
+            opacity: { rest: 1, [Cond.past]: 0.2, [Cond.current]: 1, [Cond.future]: 0.6 },
+          },
         }),
       ),
     ).toBe("nothing");
+  });
+
+  it("writes a state of a cue in the argument of ::cue", () => {
+    const css = Sheet.css(
+      Look.make({ "::cue": { opacity: { rest: 1, [Cond.past]: 0.2, [Cond.future]: 0.5 } } }),
+    );
+
+    expect(css).toMatch(/::cue\(:past\)\{opacity:\.2\}/);
+    expect(css).toMatch(/::cue\(:future\)\{opacity:\.5\}/);
+  });
+
+  it("refuses a state of a cue outside ::cue, where no element is in one", () => {
+    const said_ =
+      'InvalidValue a condition: ":past" is not taken. Cond.past, Cond.future and Cond.current are states of a caption\'s cue: a branch under "::cue" asks them, and no element outside it is in one.';
+
+    expect(thrown(() => untyped(Look.make)({ opacity: { rest: 1, [Cond.past]: 0.5 } }))).toBe(
+      said_,
+    );
+    expect(
+      thrown(() => untyped(Look.make)({ "::before": { opacity: { rest: 1, [Cond.past]: 0.5 } } })),
+    ).toBe(said_);
+    expect(
+      thrown(() => untyped(Look.make)({ opacity: { rest: 1, [Cond.not(Cond.future)]: 0.5 } })),
+    ).toMatch(/^InvalidValue a condition: "!:future" is not taken\. Cond\.past, /);
   });
 });

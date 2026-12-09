@@ -472,7 +472,7 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
     [
       "a negative blur",
       () => filter({ blur: "-1px" }),
-      'InvalidValue Css.filter: "-1px" is not taken. It takes 0 or more.',
+      'InvalidValue Css.filter: "-1px" is not taken. It takes a length that is no percentage, 0 or more.',
     ],
     [
       "an amount that is no number",
@@ -493,7 +493,7 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
     [
       "a drop shadow with a negative blur",
       () => filter({ dropShadow: { blur: "-1px", color: "#000" } }),
-      'InvalidValue Css.filter: "-1px" is not taken. It takes 0 or more.',
+      'InvalidValue Css.filter: "-1px" is not taken. It takes a length that is no percentage, 0 or more.',
     ],
     [
       "a drop shadow with a spread",
@@ -518,8 +518,8 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
     ],
     [
       "a text's shadow with a negative blur",
-      () => Css.textShadow({ blur: "-2px", color: "#000" }),
-      'InvalidValue Css.textShadow: "-2px" is not taken. It takes 0 or more.',
+      () => untyped(Css.textShadow)({ blur: "-2px", color: "#000" }),
+      'InvalidValue Css.textShadow: "-2px" is not taken. It takes a length that is no percentage, 0 or more.',
     ],
     [
       "a span of no track",

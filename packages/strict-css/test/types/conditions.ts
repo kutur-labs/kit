@@ -371,6 +371,17 @@ Look.make({ opacity: { rest: 1, ":heading(2,1)": 0 } });
 // @ts-expect-error -- the caption read now is not one read after it
 Look.make({ opacity: { rest: 1, [Cond.and(Cond.current, Cond.future)]: 0 } });
 
-Look.make({ opacity: { rest: 1, [Cond.past]: 0.2, [Cond.current]: 1, [Cond.future]: 0.6 } });
+Look.make({
+  "::cue": { opacity: { rest: 1, [Cond.past]: 0.2, [Cond.current]: 1, [Cond.future]: 0.6 } },
+});
+
+// @ts-expect-error -- no element outside ::cue is in a state of a cue
+Look.make({ opacity: { rest: 1, [Cond.past]: 0.5 } });
+
+// @ts-expect-error -- nor one under another pseudo-element
+Look.make({ "::before": { opacity: { rest: 1, [Cond.current]: 0.5 } } });
+
+// @ts-expect-error -- and a negated one holds for every element
+Look.make({ opacity: { rest: 1, [Cond.not(Cond.future)]: 0.5 } });
 
 Look.make({ opacity: { rest: 1, [Cond.and(Cond.interestSource, Cond.navigationSource)]: 0.5 } });

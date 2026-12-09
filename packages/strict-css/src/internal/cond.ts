@@ -52,6 +52,9 @@ export const ownStates: OwnStates = {
   "::cue": [":past", ":future", ":current"],
 };
 
+// The states of a cue, which `::cue` alone has.
+const cueStates: ReadonlyArray<string> = ownStates["::cue"] ?? [];
+
 const media = {
   "@reduced-motion": "(prefers-reduced-motion:reduce)",
   "@forced-colors": "(forced-colors:active)",
@@ -845,6 +848,17 @@ const one = (literal: string): Where => {
 export const whereOf = (lits: ReadonlyArray<string>, pseudo = ""): Where => {
   const states = ownStates[pseudo] ?? [];
   const isOwn = (literal: string): boolean => states.includes(literal.replace(/^!/, ""));
+
+  // A state of a cue is no element's: outside `::cue` the branch never holds, or holds always.
+  for (const literal of lits) {
+    if (pseudo !== "::cue" && cueStates.includes(literal.replace(/^!/, ""))) {
+      refuse(
+        literal,
+        'Cond.past, Cond.future and Cond.current are states of a caption\'s cue: a branch under "::cue" asks them, and no element outside it is in one.',
+      );
+    }
+  }
+
   const each = lits.flatMap((literal) => (isOwn(literal) ? [] : [one(literal)]));
 
   const self = lits.flatMap((literal) => {

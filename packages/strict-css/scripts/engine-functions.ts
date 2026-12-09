@@ -120,6 +120,8 @@ export const samples: Samples = {
   "calc()": [
     { text: "calc(7px + 1px)", properties: keysOf("length") },
     { text: "calc(2 + 1)", properties: keysOf("number") },
+    // A number that rounds to 0, where a whole number is read: a line of a grid is none.
+    { text: "calc(0.2 + 0)", properties: keysOf("number") },
     { text: "calc(5% + 1%)", properties: keysOf("percentage") },
     { text: "calc(7deg + 1deg)", properties: keysOf("angle") },
     { text: "calc(1s + 1ms)", properties: keysOf("time") },
@@ -128,6 +130,7 @@ export const samples: Samples = {
   "calc-mix()": [
     { text: "calc-mix(7px, 9px)", properties: keysOf("length") },
     { text: "calc-mix(1, 3)", properties: keysOf("number") },
+    { text: "calc-mix(0.2, 0.2)", properties: keysOf("number") },
     { text: "calc-mix(5%, 7%)", properties: keysOf("percentage") },
     { text: "calc-mix(7deg, 9deg)", properties: keysOf("angle") },
     { text: "calc-mix(1s, 2s)", properties: keysOf("time") },
@@ -181,7 +184,13 @@ export const samples: Samples = {
   "fit-content()": [
     {
       text: "fit-content(7px)",
-      properties: ["grid-template-columns", "grid-template-rows", "width"],
+      properties: [
+        "grid-auto-columns",
+        "grid-auto-rows",
+        "grid-template-columns",
+        "grid-template-rows",
+        "width",
+      ],
     },
   ],
   "focusin()": [{ text: "focusin()" }],
@@ -245,15 +254,22 @@ export const samples: Samples = {
   "pointerup()": [{ text: "pointerup()" }],
   "polygon()": [{ text: "polygon(0 0, 7px 0, 0 7px)" }],
   "pow()": [{ text: "pow(0.5, 2)", properties: numbers }],
+  // A progress is a number, and a calculation of another kind with it in is of that kind.
   "progress()": [
     { text: "progress(5, 0, 10)", properties: keysOf("number") },
+    { text: "progress(1, 0, 10)", properties: keysOf("number") },
     { text: "progress(5px, 0px, 20px)", properties: keysOf("number") },
     { text: "progress(5%, 0%, 20%)", properties: keysOf("number") },
+    { text: "calc(progress(5, 0, 10) * 7px)", properties: keysOf("length") },
+    { text: "calc(progress(5, 0, 10) * 5%)", properties: keysOf("percentage") },
+    { text: "calc(progress(5, 0, 10) * 7deg)", properties: keysOf("angle") },
+    { text: "calc(progress(5, 0, 10) * 1s)", properties: keysOf("time") },
   ],
   "radial-gradient()": [{ text: "radial-gradient(red, blue)", of: "image" }],
   "random()": [
     { text: "random(7px, 7px)", properties: keysOf("length") },
     { text: "random(2, 2)", properties: keysOf("number") },
+    { text: "random(0.2, 0.2)", properties: keysOf("number") },
     { text: "random(5%, 5%)", properties: keysOf("percentage") },
     { text: "random(7deg, 7deg)", properties: keysOf("angle") },
     { text: "random(1s, 1s)", properties: keysOf("time") },
@@ -294,15 +310,20 @@ export const samples: Samples = {
   "scaleZ()": [{ text: "scaleZ(2)", of: "transform-function" }],
   "scroll()": [{ text: "scroll()", of: "single-animation-timeline" }],
   "sepia()": [{ text: "sepia(0.5)" }],
-  "shape()": [{ text: "shape(from 0 0, line to 7px 7px, line to 0 7px)" }],
+  "shape()": [
+    { text: "shape(from 0 0, line to 7px 7px, line to 0 7px)" },
+    { text: "shape(evenodd from 0 0, line to 7px 7px, line to 0 7px)" },
+  ],
   "sibling-count()": [
     { text: "calc(sibling-count() * 7px)", properties: keysOf("length") },
+    { text: "calc(sibling-count() * 5%)", properties: keysOf("percentage") },
     { text: "sibling-count()", properties: keysOf("number") },
     { text: "calc(sibling-count() * 1deg)", properties: keysOf("angle") },
     { text: "calc(sibling-count() * 1ms)", properties: keysOf("time") },
   ],
   "sibling-index()": [
     { text: "calc(sibling-index() * 7px)", properties: keysOf("length") },
+    { text: "calc(sibling-index() * 5%)", properties: keysOf("percentage") },
     { text: "sibling-index()", properties: keysOf("number") },
     { text: "calc(sibling-index() * 1deg)", properties: keysOf("angle") },
     { text: "calc(sibling-index() * 1ms)", properties: keysOf("time") },

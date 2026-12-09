@@ -1,9 +1,11 @@
 // What the types cost to check. The checker counts the types it instantiates, and for one file
 // with one checker the count is the same on every run and every machine, where a time is the
 // machine's as much as the code's. Each fixture of test/cost is counted, less what the
-// package's own declarations cost (test/cost/floor.ts), and held to a budget about 15% above
-// what was measured: a check that became quadratic, or a signature whose argument is checked
-// once for each time it is inferred, passes every other test and fails here.
+// package's own declarations cost (test/cost/floor.ts), and held to a budget a little above what
+// was last measured, under 1%: a check that became quadratic, or a signature whose argument is
+// checked once for each time it is inferred, passes every other test and fails here. A budget
+// moves with a check that costs more, and the comment beside it says what was measured and which
+// checks the rise is.
 //
 // Measured, with what the same fixture cost at the stage before and before the types were made
 // cheaper at all:
@@ -107,9 +109,13 @@ describe("what the types cost to check", () => {
     // operands of `Css.times`), and a look's branch holds a value of `Css.when` to its test:
     // looks 67,237, recipe 92,794, app 658,745 measured, of which the checks of the text are about
     // 9,000 of the app's. A hex color's digits are now read with no count, which took 2,100 off.
+    // Round 3: every slot of a constructor holds its text and its range (`Taken`), a token, a
+    // calculation and a call carry a percentage, and each key's branches are asked for a state of
+    // a cue outside `::cue` (`Cued`, about 1,850 of the app's): looks 68,189, recipe 93,936, app
+    // 663,978 measured.
     { name: "looks", budget: 68_500 },
     { name: "recipe", budget: 95_000 },
-    { name: "app", budget: 663_000 },
+    { name: "app", budget: 668_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -146,13 +152,22 @@ describe("what the types cost to check", () => {
   // Round 2 of the functions' verification: 3,052,557 measured. The checks of the constructors'
   // text in lists and records, the kinds of a calculation of percentages, the tests of `Css.when`,
   // and their tests: test/types/functions.ts, test/functions.test.ts and test/seam/cases.ts.
-  it("of the package's sources and tests is within 3,075,000 instantiations", () => {
-    const counted = count("tsconfig.json");
+  // Round 3: 3,173,818 measured. The tests of each slot, test/types/slots.ts and
+  // test/slots.test.ts, are 56,654 of the rise; the checks of the slots, of a token's percentage
+  // and of a cue's states the rest.
+  // One single-threaded check of every source and test: 1.2 s alone, and past vitest's 5 s
+  // under the parallel `pnpm check`, where every package's checks and tests run at once.
+  it(
+    "of the package's sources and tests is within 3,195,000 instantiations",
+    { timeout: 60_000 },
+    () => {
+      const counted = count("tsconfig.json");
 
-    expect(counted.errors).toEqual([]);
-    expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-    expect(counted.instantiations).toBeLessThanOrEqual(3_075_000);
-  });
+      expect(counted.errors).toEqual([]);
+      expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_195_000);
+    },
+  );
 });
 
 // The declarations grew by 36,000 bytes: the table's documentation (the engines that read a key
@@ -202,7 +217,10 @@ describe("what the package declares", () => {
   // Round 2 of the functions' verification: 704,761 measured. `keyedEngines` by the kind a
   // calculation, `random()`, `calc-mix()` and `sibling-index()` make, `Css.Asks`,
   // `Css.Undecided` and `CustomFunction`'s checks of a call, with their documentation.
-  it("is within 708,000 bytes of declarations", () => {
+  // Round 3: 714,000 measured. The checks of each slot (`Taken` and the types it reads), the
+  // kinds, sequences and lists a key holds to fewer engines (`kindsBy`, `seqsBy`), the functions
+  // held in a calculation of each kind, and `Token.LocalDefault`, with their documentation.
+  it("is within 716,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -222,7 +240,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(708_000);
+      expect(bytes).toBeLessThanOrEqual(716_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

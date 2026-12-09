@@ -41,6 +41,7 @@ import { putSupports, supports as supported } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { cellOf } from "./internal/ident.ts";
 import { markFrom, MarkTypeId } from "./internal/mark.ts";
+import { madeVariable } from "./internal/registry.ts";
 import { group, kebab, longhand } from "./internal/table.ts";
 import { asWritten, isComposed, kindOf, read, Ref, refers, wholeOf } from "./internal/value.ts";
 
@@ -922,6 +923,20 @@ export const hoverable = "@hover" as const;
 
 type Width = `${number}rem` | `${number}px`;
 
+// A width as `Measure` holds it, when the module runs: a plain decimal above 0, in rem or px.
+const sized = <W extends string>(where: string, width: W): W => {
+  if (!/^(?:0|[1-9]\d*)(?:\.\d*[1-9])?(?:rem|px)$/.test(width) || /^0(?:rem|px)$/.test(width)) {
+    throw new InvalidValue({
+      where,
+      value: shown(width),
+      takes:
+        'A width is a plain decimal above 0 with its unit, rem or px, written one way: "48rem", "37.5rem".',
+    });
+  }
+
+  return width;
+};
+
 /**
  * The element the page's address names: `:target`.
  *
@@ -1237,7 +1252,9 @@ type JoinedLevels<L extends ReadonlyArray<number>> = L extends readonly [
  * @since 0.1.0
  * @category conditions
  */
-export const headingLevel = <const L extends ReadonlyArray<HeadingLevel>>(
+export const headingLevel = <
+  const L extends readonly [HeadingLevel, ...ReadonlyArray<HeadingLevel>],
+>(
   ...levels: L & LevelsWrong<L>
 ): `:heading(${JoinedLevels<L>})` => {
   const ordered = levels.every(
@@ -1639,7 +1656,7 @@ export const screen = "@screen" as const;
  * @category conditions
  */
 export const minHeight = <const W extends Width>(height: W & Measure<W>): `@min-height:${W}` =>
-  `@min-height:${height}`;
+  `@min-height:${sized("Cond.minHeight", height)}`;
 
 /**
  * A viewport at least this wide. Narrower is `Cond.not(Cond.minWidth("48rem"))`. Two widths can
@@ -1649,7 +1666,7 @@ export const minHeight = <const W extends Width>(height: W & Measure<W>): `@min-
  * @category conditions
  */
 export const minWidth = <const W extends Width>(width: W & Measure<W>): `@min-width:${W}` =>
-  `@min-width:${width}`;
+  `@min-width:${sized("Cond.minWidth", width)}`;
 
 /**
  * The user asked for a dark page: `@media (prefers-color-scheme: dark)`. Light is
@@ -1687,7 +1704,8 @@ export const starting = "@starting-style" as const;
 export const minInlineSize = <N extends string, S extends string, const W extends Width>(
   mark: Mark<N, S>,
   width: W & Measure<W>,
-): `~min-inline-size(${N}):${W}` => `~min-inline-size(${mark[MarkTypeId]}):${width}`;
+): `~min-inline-size(${N}):${W}` =>
+  `~min-inline-size(${mark[MarkTypeId]}):${sized("Cond.minInlineSize", width)}`;
 
 /**
  * The marked element's block size is at least this, for an element inside it: a container
@@ -1700,7 +1718,8 @@ export const minInlineSize = <N extends string, S extends string, const W extend
 export const minBlockSize = <N extends string, S extends string, const W extends Width>(
   mark: Mark<N, S>,
   size: W & Measure<W>,
-): `~min-block-size(${N}):${W}` => `~min-block-size(${mark[MarkTypeId]}):${size}`;
+): `~min-block-size(${N}):${W}` =>
+  `~min-block-size(${mark[MarkTypeId]}):${sized("Cond.minBlockSize", size)}`;
 
 /**
  * The marked element's width to height is at least this ratio of two whole numbers: a
@@ -1817,6 +1836,14 @@ type QueryText<V> = V extends { readonly "~Name": infer N extends string }
   ? N
   : V & (string | number);
 
+// A test of a token of `Token.local` against its default `D`: the token has no value where no
+// element sets it, so its default is no value a query of it compares with.
+type NotDefault<D, V> = [D] extends [never]
+  ? unknown
+  : [QueryText<V>] extends [QueryText<D>]
+    ? Wrong<"a token of Token.local has no value where no element sets it, so a test of its default never holds: test another value, or give the default to Token.vars">
+    : unknown;
+
 /**
  * The marked element's token is this value: `@container mark style(--token: value)`, for an
  * element inside it. A token holds the text its value is written as, so the value is one of the
@@ -1838,10 +1865,11 @@ export const token = <
   K extends Kind,
   const T extends string,
   const V extends string | number | Ident,
+  const D = never,
 >(
   mark: Mark<N, S>,
-  variable: Value<K, string> & { readonly "~token": T },
-  value: V & TokenValue<K, V>,
+  variable: Value<K, string> & { readonly "~token": T } & { readonly "~LocalDefault"?: D },
+  value: V & TokenValue<K, V> & NotDefault<D, V>,
 ): `~style(${N}:${T}=${QueryText<V>})` => {
   const query = tokenQuery("Cond.token", variable, value);
 
@@ -1866,9 +1894,10 @@ export const ownToken = <
   K extends Kind,
   const T extends string,
   const V extends string | number | Ident,
+  const D = never,
 >(
-  variable: Value<K, string> & { readonly "~token": T },
-  value: V & TokenValue<K, V>,
+  variable: Value<K, string> & { readonly "~token": T } & { readonly "~LocalDefault"?: D },
+  value: V & TokenValue<K, V> & NotDefault<D, V>,
 ): OwnToken<`style(${T}=${QueryText<V>})`> => {
   const query = tokenQuery("Cond.ownToken", variable, value);
 
@@ -1948,6 +1977,24 @@ const tokenQuery = (
       value: shown(value),
       takes:
         "A token's value in a query is one of its kind, written as text as a theme writes it: letters, digits, #, %, +, . and -.",
+    });
+  }
+
+  // A token of `Token.local` has no value where no element sets it: no query of it holds there,
+  // so a test of its default never does.
+  const local = madeVariable(ref.id);
+  const [rest] = local?.local === true ? local.steps : [];
+
+  if (
+    rest !== undefined &&
+    !refers(rest.value) &&
+    rest.value.filter(Predicate.isString).join("") === given
+  ) {
+    throw new InvalidValue({
+      where,
+      value: `the default of ${ref.id}, ${given}`,
+      takes:
+        "A token of Token.local has no value where no element sets it, so a test of its default never holds: test another value, or give the default to Token.vars.",
     });
   }
 
@@ -2206,7 +2253,7 @@ export function supports<const K extends Key, const V extends string | Value<Kin
   // the signature with a name, and refused here with the name it lacks.
   value: V &
     (V extends string
-      ? V extends `${string}&${string}` | `#${string}`
+      ? V extends `${string}&${string}` | `#${string}` | `${"" | "-" | "+"}${Digit | "."}${string}`
         ? Wrong<"a value given as text is a keyword: a value Css makes is named with { as }">
         : Word<V> extends false
           ? Wrong<"a value given as text is a keyword: letters, digits, _ and -">

@@ -647,7 +647,6 @@ describe("an interest shown", () => {
 
 describe("a state no page of a test reaches", () => {
   it.each([
-    ["selector|:current", Cond.current, ":current"],
     ["selector|:navigation-source", Cond.navigationSource, ":navigation-source"],
     ["selector|:xr-overlay", Cond.xrOverlay, ":xr-overlay"],
   ] as const)(
@@ -686,6 +685,20 @@ describe("a state no page of a test reaches", () => {
       expect(kept.some((selector) => selector.endsWith("::cue"))).toBe(reads("::cue"));
       expect(kept.filter((selector) => /::cue\(:(?:past|future)\)$/.test(selector))).toHaveLength(
         readsForm("selector|::cue()") ? 2 : 0,
+      );
+    } finally {
+      sheet.remove();
+    }
+  });
+
+  // `:current` is a state of a cue: no element outside `::cue` is in one, so a look asks it there.
+  it("keeps the current part of a cue where the engine reads ::cue() and :current", () => {
+    const look = Look.make({ "::cue": { color: { rest: "#102030", [Cond.current]: "#405060" } } });
+    const sheet = drawnWith(Sheet.css(look));
+
+    try {
+      expect(selectorsIn(sheet).some((selector) => selector.endsWith("::cue(:current)"))).toBe(
+        readsForm("selector|::cue()") && readsForm("selector|:current"),
       );
     } finally {
       sheet.remove();

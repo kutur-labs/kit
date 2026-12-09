@@ -63,6 +63,8 @@ export interface Many extends Slot {
   readonly min: number;
   readonly max?: number;
   readonly seqs?: ReadonlyArray<Sequence> | undefined;
+  /** The engines that read a list in the key, where fewer do than read the key. */
+  readonly engines?: string | undefined;
 }
 
 /** What one key takes: values of some kinds, some keywords, and for one property keyframes. */
@@ -81,6 +83,10 @@ export interface Spec {
   readonly engines?: string | undefined;
   /** The keywords some engines read and some do not, each with the engines that do. */
   readonly some?: Readonly<Record<string, string>> | undefined;
+  /** The kinds fewer engines read than read the key, each with the engines that do. */
+  readonly kindsBy?: Readonly<Partial<Record<Kind, string>>> | undefined;
+  /** The same of the sequences, by each one's place among `seqs`. */
+  readonly seqsBy?: Readonly<Record<string, string>> | undefined;
 }
 
 /** The numbers a property reads. One outside them is a declaration the browser drops. */

@@ -85,11 +85,11 @@ export interface Props {
   readonly backgroundRepeat: Listed<"repeat-x" | "repeat-y" | "repeat" | "space" | "round" | "no-repeat" | "repeat repeat" | "repeat space" | "repeat round" | "repeat no-repeat" | "space repeat" | "space space" | "space round" | "space no-repeat" | "round repeat" | "round space" | "round round" | "round no-repeat" | "no-repeat repeat" | "no-repeat space" | "no-repeat round" | "no-repeat no-repeat"> | Wide;
   /** Its composed values are made by Css.xy and Css.list. */
   readonly backgroundSize: Listed<In["length" | "pair"] | "auto" | "cover" | "contain"> | Wide;
-  /** Firefox alone reads `top`, `center`, `bottom`. Chromium and WebKit alone read `baseline`. */
+  /** Firefox alone reads `top`, `center`, `bottom`. Chromium and WebKit alone read `baseline`. Chromium alone reads the kind `number`. */
   readonly baselineShift: In["length" | "number"] | "sub" | "super" | "top" | "center" | "bottom" | "baseline" | Wide;
   /** Chromium and Firefox alone read the property. */
   readonly baselineSource: "auto" | "first" | "last" | Wide;
-  /** Chromium and WebKit alone read `stretch`. */
+  /** Chromium and WebKit alone read `stretch`, the kind `size`, the kind `autoSize`. */
   readonly blockSize: In["length" | "size" | "autoSize"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   readonly borderBlockEndColor: In["color"] | Wide;
   readonly borderBlockEndStyle: "none" | "hidden" | "dotted" | "dashed" | "solid" | "double" | "groove" | "ridge" | "inset" | "outset" | Wide;
@@ -194,13 +194,15 @@ export interface Props {
   readonly cornerStartStartShape: In["corner"] | "round" | "scoop" | "bevel" | "notch" | "square" | "squircle" | Wide;
   /** Its composed values are made by Css.ident, Css.list and Css.seq. */
   readonly counterIncrement: Listed<In["ident"] | Seq<readonly [In["ident"], In["number"]], string>> | "none" | Wide;
-  /** Its composed values are made by Css.ident, Css.reversed, Css.list and Css.seq. */
+  /** Firefox alone reads the kind `reversed`, the sequence [reversed] [number], a list. Its composed values are made by Css.ident, Css.reversed, Css.list and Css.seq. */
   readonly counterReset: Listed<In["ident" | "reversed"] | Seq<readonly [In["ident"], In["number"]], string> | Seq<readonly [In["reversed"], In["number"]], string>> | "none" | Wide;
   /** Its composed values are made by Css.ident, Css.list and Css.seq. */
   readonly counterSet: Listed<In["ident"] | Seq<readonly [In["ident"], In["number"]], string>> | "none" | Wide;
   /** Chromium and WebKit alone read `-webkit-grab`, `-webkit-grabbing`, `-webkit-zoom-in`, `-webkit-zoom-out`. Its composed values are made by Css.cursor. */
   readonly cursor: In["cursor"] | "auto" | "default" | "none" | "context-menu" | "help" | "pointer" | "progress" | "wait" | "cell" | "crosshair" | "text" | "vertical-text" | "alias" | "copy" | "move" | "no-drop" | "not-allowed" | "grab" | "grabbing" | "e-resize" | "n-resize" | "ne-resize" | "nw-resize" | "s-resize" | "se-resize" | "sw-resize" | "w-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize" | "col-resize" | "row-resize" | "all-scroll" | "zoom-in" | "zoom-out" | "-webkit-grab" | "-webkit-grabbing" | "-webkit-zoom-in" | "-webkit-zoom-out" | Wide;
+  /** Chromium alone reads the kind `number`. */
   readonly cx: In["length" | "number"] | Wide;
+  /** Chromium alone reads the kind `number`. */
   readonly cy: In["length" | "number"] | Wide;
   /** Chromium and Firefox alone read the property. Its composed values are made by Css.path. */
   readonly d: In["path"] | "none" | Wide;
@@ -209,7 +211,7 @@ export interface Props {
   readonly display: "flow" | "flow-root" | "table" | "flex" | "grid" | "ruby" | "block" | "block flow" | "block flow-root" | "block table" | "block flex" | "block grid" | "block ruby" | "inline" | "inline flow" | "inline flow-root" | "inline table" | "inline flex" | "inline grid" | "inline ruby" | "flow block" | "flow inline" | "flow-root block" | "flow-root inline" | "table block" | "table inline" | "flex block" | "flex inline" | "grid block" | "grid inline" | "ruby block" | "ruby inline" | "list-item" | "flow list-item" | "flow-root list-item" | "block list-item" | "block flow list-item" | "block flow-root list-item" | "inline list-item" | "inline flow list-item" | "inline flow-root list-item" | "table-row-group" | "table-header-group" | "table-footer-group" | "table-row" | "table-cell" | "table-column-group" | "table-column" | "table-caption" | "ruby-base" | "ruby-text" | "ruby-base-container" | "ruby-text-container" | "contents" | "none" | "inline-block" | "inline-table" | "inline-flex" | "inline-grid" | "grid-lanes" | "inline-grid-lanes" | "math" | "block math" | "inline math" | "math block" | "math inline" | "-webkit-box" | "-webkit-flex" | "-webkit-inline-box" | Wide;
   /** Firefox alone reads `text-bottom`, `text-top`. */
   readonly dominantBaseline: "auto" | "text-bottom" | "alphabetic" | "ideographic" | "middle" | "central" | "mathematical" | "hanging" | "text-top" | Wide;
-  /** Chromium and WebKit alone read the property. Chromium alone reads `constrained`. */
+  /** Chromium and WebKit alone read the property. Chromium alone reads `constrained`, the kind `rangeLimit`. */
   readonly dynamicRangeLimit: In["rangeLimit"] | "standard" | "no-limit" | "constrained" | Wide;
   readonly emptyCells: "show" | "hide" | Wide;
   readonly fieldSizing: "fixed" | "content" | Wide;
@@ -221,7 +223,7 @@ export interface Props {
   readonly filter: Listed<In["filter" | "url"]> | "none" | Wide;
   /** WebKit alone reads the property. */
   readonly fitTolerance: In["length"] | "normal" | "infinite" | Wide;
-  /** Chromium and WebKit alone read `stretch`. */
+  /** Chromium and WebKit alone read `stretch`, the kind `size`, the kind `autoSize`. */
   readonly flexBasis: In["length" | "size" | "autoSize"] | "content" | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   readonly flexDirection: "row" | "row-reverse" | "column" | "column-reverse" | Wide;
   readonly flexGrow: In["number"] | Wide;
@@ -303,9 +305,9 @@ export interface Props {
   readonly imageOrientation: "from-image" | "none" | Wide;
   /** Firefox alone reads `smooth`. Chromium and WebKit alone read `-webkit-optimize-contrast`. Firefox and WebKit alone read `optimizespeed`. */
   readonly imageRendering: "auto" | "smooth" | "pixelated" | "crisp-edges" | "-webkit-optimize-contrast" | "optimizespeed" | Wide;
-  /** Chromium and WebKit alone read the property. Its composed values are made by Css.seq. */
+  /** Chromium and WebKit alone read the property. Chromium alone reads the sequence [number] [drop | raise]. Its composed values are made by Css.seq. */
   readonly initialLetter: In["number"] | "normal" | Seq<readonly [In["number"], In["number"]], string> | Seq<readonly [In["number"], "drop" | "raise"], string> | Wide;
-  /** Chromium and WebKit alone read `stretch`. */
+  /** Chromium and WebKit alone read `stretch`, the kind `size`, the kind `autoSize`. */
   readonly inlineSize: In["length" | "size" | "autoSize"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   readonly insetBlockEnd: In["length"] | "auto" | Wide;
   readonly insetBlockStart: In["length"] | "auto" | Wide;
@@ -380,13 +382,13 @@ export interface Props {
   readonly mathDepth: In["number"] | "auto-add" | Wide;
   readonly mathShift: "normal" | "compact" | Wide;
   readonly mathStyle: "normal" | "compact" | Wide;
-  /** Chromium and WebKit alone read `stretch`. */
+  /** Chromium and WebKit alone read `stretch`, the kind `size`. */
   readonly maxBlockSize: In["length" | "size"] | "none" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
-  /** Chromium and WebKit alone read `stretch`. */
+  /** Chromium and WebKit alone read `stretch`, the kind `size`. */
   readonly maxInlineSize: In["length" | "size"] | "none" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
-  /** Chromium and WebKit alone read `stretch`. */
+  /** Chromium and WebKit alone read `stretch`, the kind `size`, the kind `autoSize`. */
   readonly minBlockSize: In["length" | "size" | "autoSize"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
-  /** Chromium and WebKit alone read `stretch`. */
+  /** Chromium and WebKit alone read `stretch`, the kind `size`, the kind `autoSize`. */
   readonly minInlineSize: In["length" | "size" | "autoSize"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   /** WebKit alone reads `plus-darker`. */
   readonly mixBlendMode: "normal" | "darken" | "multiply" | "color-burn" | "lighten" | "screen" | "color-dodge" | "overlay" | "soft-light" | "hard-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity" | "plus-lighter" | "plus-darker" | Wide;
@@ -453,6 +455,7 @@ export interface Props {
   readonly printColorAdjust: "economy" | "exact" | Wide;
   /** Its composed values are made by Css.quotes. */
   readonly quotes: In["quotes"] | "auto" | "none" | Wide;
+  /** Chromium alone reads the kind `number`. */
   readonly r: In["length" | "number"] | Wide;
   /** Chromium alone reads the property. */
   readonly readingFlow: "normal" | "source-order" | "flex-visual" | "flex-flow" | "grid-rows" | "grid-columns" | "grid-order" | Wide;
@@ -488,7 +491,9 @@ export interface Props {
   readonly rubyPosition: "over" | "under" | "alternate" | "alternate over" | "alternate under" | "over alternate" | "under alternate" | "inter-character" | Wide;
   /** Chromium alone reads the property. */
   readonly ruleOverlap: "row-over-column" | "column-over-row" | Wide;
+  /** Chromium alone reads the kind `number`. */
   readonly rx: In["length" | "number"] | "auto" | Wide;
+  /** Chromium alone reads the kind `number`. */
   readonly ry: In["length" | "number"] | "auto" | Wide;
   /** Its composed values are made by Css.factors. */
   readonly scale: In["number" | "factors" | "percentage"] | "none" | Wide;
@@ -521,9 +526,10 @@ export interface Props {
   readonly scrollbarColor: "auto" | Seq<readonly [In["color"], In["color"]], string> | Wide;
   readonly scrollbarGutter: "auto" | "stable" | "stable both-edges" | Wide;
   readonly scrollbarWidth: "auto" | "thin" | "none" | Wide;
+  /** Chromium and Firefox alone read the kind `percentage`. */
   readonly shapeImageThreshold: In["number" | "percentage"] | Wide;
   readonly shapeMargin: In["length"] | Wide;
-  /** Its composed values are made by Css.circle, Css.inset, Css.path, Css.linearGradient, Css.url and Css.seq. */
+  /** Chromium and WebKit alone read the kind `path`. Its composed values are made by Css.circle, Css.inset, Css.path, Css.linearGradient, Css.url and Css.seq. */
   readonly shapeOutside: In["clip" | "rect" | "path" | "image" | "url"] | "none" | "content-box" | "padding-box" | "border-box" | "margin-box" | Seq<readonly [In["clip" | "rect" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box"], string> | Seq<readonly ["content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box", In["clip" | "rect" | "path"]], string> | Wide;
   readonly shapeRendering: "auto" | "optimizeSpeed" | "crispEdges" | "geometricPrecision" | "crispedges" | "geometricprecision" | "optimizespeed" | Wide;
   /** Chromium alone reads the property. */
@@ -581,7 +587,7 @@ export interface Props {
   readonly textRendering: "auto" | "optimizeSpeed" | "optimizeLegibility" | "geometricPrecision" | "geometricprecision" | "optimizelegibility" | "optimizespeed" | Wide;
   /** Its composed values are made by Css.textShadow. */
   readonly textShadow: In["textShadow"] | "none" | Wide;
-  /** Chromium and Firefox alone read the property. */
+  /** Chromium and Firefox alone read the property. Chromium alone reads the kind `percentage`. */
   readonly textSizeAdjust: In["percentage"] | "auto" | "none" | Wide;
   /** Chromium alone reads the property. */
   readonly textSpacingTrim: "trim-start" | "space-first" | "space-all" | "normal" | Wide;
@@ -663,7 +669,9 @@ export interface Props {
   /** WebKit alone reads the property. */
   readonly wrapInside: "auto" | "avoid" | Wide;
   readonly writingMode: "horizontal-tb" | "vertical-rl" | "vertical-lr" | "sideways-rl" | "sideways-lr" | Wide;
+  /** Chromium alone reads the kind `number`. */
   readonly x: In["length" | "number"] | Wide;
+  /** Chromium alone reads the kind `number`. */
   readonly y: In["length" | "number"] | Wide;
   readonly zIndex: In["number"] | "auto" | Wide;
   readonly zoom: In["number" | "percentage"] | "normal" | Wide;
@@ -1421,9 +1429,9 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   backgroundPosition: { key: "bgp", kinds: ["position","pair","length"], words: [], frames: false, many: {"sep":",","min":1,"kinds":["position","pair"],"words":[]} },
   backgroundRepeat: { key: "bgr", kinds: [], words: ["repeat-x","repeat-y","repeat","space","round","no-repeat","repeat repeat","repeat space","repeat round","repeat no-repeat","space repeat","space space","space round","space no-repeat","round repeat","round space","round round","round no-repeat","no-repeat repeat","no-repeat space","no-repeat round","no-repeat no-repeat"], frames: false, many: {"sep":",","min":1,"kinds":[],"words":["repeat-x","repeat-y","repeat","space","round","no-repeat","repeat repeat","repeat space","repeat round","repeat no-repeat","space repeat","space space","space round","space no-repeat","round repeat","round space","round round","round no-repeat","no-repeat repeat","no-repeat space","no-repeat round","no-repeat no-repeat"]}, unread: ["repeat-block","repeat-inline"] },
   backgroundSize: { key: "bgz", kinds: ["length","pair"], words: ["auto","cover","contain"], frames: false, range: {"min":0}, many: {"sep":",","min":1,"kinds":["length","pair"],"words":["auto","cover","contain"]} },
-  baselineShift: { key: "bas", kinds: ["length","number"], words: ["sub","super","top","center","bottom","baseline"], frames: false, some: {"top":"Firefox","center":"Firefox","bottom":"Firefox","baseline":"Chromium and WebKit"} },
+  baselineShift: { key: "bas", kinds: ["length","number"], words: ["sub","super","top","center","bottom","baseline"], frames: false, some: {"top":"Firefox","center":"Firefox","bottom":"Firefox","baseline":"Chromium and WebKit"}, kindsBy: {"number":"Chromium"} },
   baselineSource: { key: "bso", kinds: [], words: ["auto","first","last"], frames: false, engines: "Chromium and Firefox", some: {"auto":"Chromium and Firefox","first":"Chromium and Firefox","last":"Chromium and Firefox"} },
-  blockSize: { key: "he", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  blockSize: { key: "he", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"}, kindsBy: {"size":"Chromium and WebKit","autoSize":"Chromium and WebKit"} },
   borderBlockEndColor: { key: "bcb", kinds: ["color"], words: [], frames: false },
   borderBlockEndStyle: { key: "bsb", kinds: [], words: ["none","hidden","dotted","dashed","solid","double","groove","ridge","inset","outset"], frames: false },
   borderBlockEndWidth: { key: "bwb", kinds: ["length"], words: ["thin","medium","thick"], frames: false, range: {"min":0,"percent":false}, unread: ["hairline"] },
@@ -1493,16 +1501,16 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   cornerStartEndShape: { key: "cse", kinds: ["corner"], words: ["round","scoop","bevel","notch","square","squircle"], frames: false, engines: "Chromium and WebKit", some: {"round":"Chromium and WebKit","scoop":"Chromium and WebKit","bevel":"Chromium and WebKit","notch":"Chromium and WebKit","square":"Chromium and WebKit","squircle":"Chromium and WebKit"} },
   cornerStartStartShape: { key: "css", kinds: ["corner"], words: ["round","scoop","bevel","notch","square","squircle"], frames: false, engines: "Chromium and WebKit", some: {"round":"Chromium and WebKit","scoop":"Chromium and WebKit","bevel":"Chromium and WebKit","notch":"Chromium and WebKit","square":"Chromium and WebKit","squircle":"Chromium and WebKit"} },
   counterIncrement: { key: "cin", kinds: ["ident"], words: ["none"], frames: false, many: {"sep":" ","min":1,"kinds":["ident"],"words":[],"seqs":[[{"kinds":["ident"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}]]}, seqs: [[{"kinds":["ident"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}]] },
-  counterReset: { key: "cre", kinds: ["ident","reversed"], words: ["none"], frames: false, many: {"sep":" ","min":1,"kinds":["ident","reversed"],"words":[],"seqs":[[{"kinds":["ident"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}],[{"kinds":["reversed"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}]]}, seqs: [[{"kinds":["ident"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}],[{"kinds":["reversed"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}]] },
+  counterReset: { key: "cre", kinds: ["ident","reversed"], words: ["none"], frames: false, many: {"sep":" ","min":1,"kinds":["ident","reversed"],"words":[],"seqs":[[{"kinds":["ident"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}],[{"kinds":["reversed"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}]],"engines":"Firefox"}, seqs: [[{"kinds":["ident"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}],[{"kinds":["reversed"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}]], kindsBy: {"reversed":"Firefox"}, seqsBy: {"1":"Firefox"} },
   counterSet: { key: "cou", kinds: ["ident"], words: ["none"], frames: false, many: {"sep":" ","min":1,"kinds":["ident"],"words":[],"seqs":[[{"kinds":["ident"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}]]}, seqs: [[{"kinds":["ident"],"words":[]},{"kinds":["number"],"words":[],"range":{"whole":true}}]] },
   cursor: { key: "cu", kinds: ["cursor"], words: ["auto","default","none","context-menu","help","pointer","progress","wait","cell","crosshair","text","vertical-text","alias","copy","move","no-drop","not-allowed","grab","grabbing","e-resize","n-resize","ne-resize","nw-resize","s-resize","se-resize","sw-resize","w-resize","ew-resize","ns-resize","nesw-resize","nwse-resize","col-resize","row-resize","all-scroll","zoom-in","zoom-out","-webkit-grab","-webkit-grabbing","-webkit-zoom-in","-webkit-zoom-out"], frames: false, some: {"-webkit-grab":"Chromium and WebKit","-webkit-grabbing":"Chromium and WebKit","-webkit-zoom-in":"Chromium and WebKit","-webkit-zoom-out":"Chromium and WebKit"} },
-  cx: { key: "cx", kinds: ["length","number"], words: [], frames: false },
-  cy: { key: "cy", kinds: ["length","number"], words: [], frames: false },
+  cx: { key: "cx", kinds: ["length","number"], words: [], frames: false, kindsBy: {"number":"Chromium"} },
+  cy: { key: "cy", kinds: ["length","number"], words: [], frames: false, kindsBy: {"number":"Chromium"} },
   d: { key: "dd", kinds: ["path"], words: ["none"], frames: false, engines: "Chromium and Firefox", some: {"none":"Chromium and Firefox"} },
   direction: { key: "dir", kinds: [], words: ["ltr","rtl"], frames: false },
   display: { key: "di", kinds: [], words: ["flow","flow-root","table","flex","grid","ruby","block","block flow","block flow-root","block table","block flex","block grid","block ruby","inline","inline flow","inline flow-root","inline table","inline flex","inline grid","inline ruby","flow block","flow inline","flow-root block","flow-root inline","table block","table inline","flex block","flex inline","grid block","grid inline","ruby block","ruby inline","list-item","flow list-item","flow-root list-item","block list-item","block flow list-item","block flow-root list-item","inline list-item","inline flow list-item","inline flow-root list-item","table-row-group","table-header-group","table-footer-group","table-row","table-cell","table-column-group","table-column","table-caption","ruby-base","ruby-text","ruby-base-container","ruby-text-container","contents","none","inline-block","inline-table","inline-flex","inline-grid","grid-lanes","inline-grid-lanes","math","block math","inline math","math block","math inline","-webkit-box","-webkit-flex","-webkit-inline-box"], frames: false, unread: ["run-in","run-in flow","run-in flow-root","run-in table","run-in flex","run-in grid","run-in ruby","flow run-in","flow-root run-in","table run-in","flex run-in","grid run-in","ruby run-in","run-in list-item","run-in flow list-item","run-in flow-root list-item","run-in math","math run-in"], some: {"ruby":"Chromium and Firefox","block ruby":"Chromium and Firefox","inline ruby":"Chromium and Firefox","ruby block":"Chromium and Firefox","ruby inline":"Chromium and Firefox","flow list-item":"Chromium and Firefox","flow-root list-item":"Chromium and Firefox","block list-item":"Chromium and Firefox","block flow list-item":"Chromium and Firefox","block flow-root list-item":"Chromium and Firefox","inline list-item":"Chromium and Firefox","inline flow list-item":"Chromium and Firefox","inline flow-root list-item":"Chromium and Firefox","ruby-base":"Firefox","ruby-text":"Chromium and Firefox","ruby-base-container":"Firefox","ruby-text-container":"Firefox","grid-lanes":"WebKit","inline-grid-lanes":"WebKit","math":"Chromium","block math":"Chromium","inline math":"Chromium","math block":"Chromium","math inline":"Chromium"} },
   dominantBaseline: { key: "db", kinds: [], words: ["auto","text-bottom","alphabetic","ideographic","middle","central","mathematical","hanging","text-top"], frames: false, some: {"text-bottom":"Firefox","text-top":"Firefox"} },
-  dynamicRangeLimit: { key: "drl", kinds: ["rangeLimit"], words: ["standard","no-limit","constrained"], frames: false, engines: "Chromium and WebKit", some: {"standard":"Chromium and WebKit","no-limit":"Chromium and WebKit","constrained":"Chromium"} },
+  dynamicRangeLimit: { key: "drl", kinds: ["rangeLimit"], words: ["standard","no-limit","constrained"], frames: false, engines: "Chromium and WebKit", some: {"standard":"Chromium and WebKit","no-limit":"Chromium and WebKit","constrained":"Chromium"}, kindsBy: {"rangeLimit":"Chromium"} },
   emptyCells: { key: "ec", kinds: [], words: ["show","hide"], frames: false },
   fieldSizing: { key: "fs", kinds: [], words: ["fixed","content"], frames: false },
   fill: { key: "fi", kinds: ["url","color"], words: ["none","context-fill","context-stroke"], frames: false, unread: ["child"], some: {"context-fill":"Chromium and Firefox","context-stroke":"Chromium and Firefox"} },
@@ -1510,7 +1518,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   fillRule: { key: "fir", kinds: [], words: ["nonzero","evenodd"], frames: false },
   filter: { key: "fl", kinds: ["filter","url"], words: ["none"], frames: false, many: {"sep":" ","min":1,"kinds":["filter","url"],"words":[]} },
   fitTolerance: { key: "ft", kinds: ["length"], words: ["normal","infinite"], frames: false, range: {"min":0}, engines: "WebKit", some: {"normal":"WebKit","infinite":"WebKit"} },
-  flexBasis: { key: "fxb", kinds: ["length","size","autoSize"], words: ["content","auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  flexBasis: { key: "fxb", kinds: ["length","size","autoSize"], words: ["content","auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"}, kindsBy: {"size":"Chromium and WebKit","autoSize":"Chromium and WebKit"} },
   flexDirection: { key: "fxd", kinds: [], words: ["row","row-reverse","column","column-reverse"], frames: false },
   flexGrow: { key: "fxg", kinds: ["number"], words: [], frames: false, range: {"min":0} },
   flexLineCount: { key: "flc", kinds: ["number"], words: [], frames: false, range: {"min":1,"whole":true}, engines: "Chromium" },
@@ -1561,8 +1569,8 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   hyphens: { key: "hy", kinds: [], words: ["none","manual","auto"], frames: false },
   imageOrientation: { key: "io", kinds: [], words: ["from-image","none"], frames: false, unread: ["flip"] },
   imageRendering: { key: "ir", kinds: [], words: ["auto","smooth","pixelated","crisp-edges","-webkit-optimize-contrast","optimizespeed"], frames: false, unread: ["high-quality"], some: {"smooth":"Firefox","-webkit-optimize-contrast":"Chromium and WebKit","optimizespeed":"Firefox and WebKit"} },
-  initialLetter: { key: "il", kinds: ["number"], words: ["normal"], frames: false, range: {"min":1}, seqs: [[{"kinds":["number"],"words":[],"range":{"min":1}},{"kinds":["number"],"words":[],"range":{"min":1,"whole":true}}],[{"kinds":["number"],"words":[],"range":{"min":1}},{"kinds":[],"words":["drop","raise"]}]], engines: "Chromium and WebKit", some: {"normal":"Chromium and WebKit"} },
-  inlineSize: { key: "wi", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  initialLetter: { key: "il", kinds: ["number"], words: ["normal"], frames: false, range: {"min":1}, seqs: [[{"kinds":["number"],"words":[],"range":{"min":1}},{"kinds":["number"],"words":[],"range":{"min":1,"whole":true}}],[{"kinds":["number"],"words":[],"range":{"min":1}},{"kinds":[],"words":["drop","raise"]}]], engines: "Chromium and WebKit", some: {"normal":"Chromium and WebKit"}, seqsBy: {"1":"Chromium"} },
+  inlineSize: { key: "wi", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"}, kindsBy: {"size":"Chromium and WebKit","autoSize":"Chromium and WebKit"} },
   insetBlockEnd: { key: "inb", kinds: ["length"], words: ["auto"], frames: false, range: {"anchor":"block","anchorSize":true} },
   insetBlockStart: { key: "int", kinds: ["length"], words: ["auto"], frames: false, range: {"anchor":"block","anchorSize":true} },
   insetInlineEnd: { key: "ine", kinds: ["length"], words: ["auto"], frames: false, range: {"anchor":"inline","anchorSize":true} },
@@ -1608,10 +1616,10 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   mathDepth: { key: "md", kinds: ["number"], words: ["auto-add"], frames: false, range: {"whole":true} },
   mathShift: { key: "msh", kinds: [], words: ["normal","compact"], frames: false },
   mathStyle: { key: "mss", kinds: [], words: ["normal","compact"], frames: false },
-  maxBlockSize: { key: "hx", kinds: ["length","size"], words: ["none","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
-  maxInlineSize: { key: "wx", kinds: ["length","size"], words: ["none","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
-  minBlockSize: { key: "hn", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
-  minInlineSize: { key: "wn", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  maxBlockSize: { key: "hx", kinds: ["length","size"], words: ["none","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"}, kindsBy: {"size":"Chromium and WebKit"} },
+  maxInlineSize: { key: "wx", kinds: ["length","size"], words: ["none","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"}, kindsBy: {"size":"Chromium and WebKit"} },
+  minBlockSize: { key: "hn", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"}, kindsBy: {"size":"Chromium and WebKit","autoSize":"Chromium and WebKit"} },
+  minInlineSize: { key: "wn", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"}, kindsBy: {"size":"Chromium and WebKit","autoSize":"Chromium and WebKit"} },
   mixBlendMode: { key: "mib", kinds: [], words: ["normal","darken","multiply","color-burn","lighten","screen","color-dodge","overlay","soft-light","hard-light","difference","exclusion","hue","saturation","color","luminosity","plus-lighter","plus-darker"], frames: false, some: {"plus-darker":"WebKit"} },
   objectFit: { key: "of", kinds: [], words: ["fill","none","scale-down","contain","cover"], frames: false, unread: ["contain scale-down","cover scale-down","scale-down contain","scale-down cover"] },
   objectPosition: { key: "opo", kinds: ["position","pair","length"], words: [], frames: false },
@@ -1653,7 +1661,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   positionVisibility: { key: "pv", kinds: [], words: ["always","no-overflow","anchor-visible","anchor-visible no-overflow","anchor-valid","anchor-valid no-overflow","anchor-valid anchor-visible","anchor-valid anchor-visible no-overflow","no-overflow anchor-visible","anchor-valid no-overflow anchor-visible","anchor-visible anchor-valid","anchor-visible anchor-valid no-overflow","no-overflow anchor-valid","anchor-visible no-overflow anchor-valid","no-overflow anchor-valid anchor-visible","no-overflow anchor-visible anchor-valid","anchors-visible"], frames: false, some: {"anchor-visible":"Chromium and WebKit","anchor-visible no-overflow":"Chromium and WebKit","anchor-valid":"Chromium and WebKit","anchor-valid no-overflow":"Chromium and WebKit","anchor-valid anchor-visible":"Chromium and WebKit","anchor-valid anchor-visible no-overflow":"Chromium and WebKit","no-overflow anchor-visible":"Chromium and WebKit","anchor-valid no-overflow anchor-visible":"Chromium and WebKit","anchor-visible anchor-valid":"Chromium and WebKit","anchor-visible anchor-valid no-overflow":"Chromium and WebKit","no-overflow anchor-valid":"Chromium and WebKit","anchor-visible no-overflow anchor-valid":"Chromium and WebKit","no-overflow anchor-valid anchor-visible":"Chromium and WebKit","no-overflow anchor-visible anchor-valid":"Chromium and WebKit"} },
   printColorAdjust: { key: "pca", kinds: [], words: ["economy","exact"], frames: false },
   quotes: { key: "qu", kinds: ["quotes"], words: ["auto","none"], frames: false },
-  r: { key: "rr", kinds: ["length","number"], words: [], frames: false, range: {"min":0} },
+  r: { key: "rr", kinds: ["length","number"], words: [], frames: false, range: {"min":0}, kindsBy: {"number":"Chromium"} },
   readingFlow: { key: "rf", kinds: [], words: ["normal","source-order","flex-visual","flex-flow","grid-rows","grid-columns","grid-order"], frames: false, engines: "Chromium", some: {"normal":"Chromium","source-order":"Chromium","flex-visual":"Chromium","flex-flow":"Chromium","grid-rows":"Chromium","grid-columns":"Chromium","grid-order":"Chromium"} },
   readingOrder: { key: "reo", kinds: ["number"], words: [], frames: false, range: {"whole":true}, engines: "Chromium" },
   resize: { key: "rs", kinds: [], words: ["none","both","horizontal","vertical","block","inline","auto"], frames: false, some: {"auto":"Chromium"} },
@@ -1672,8 +1680,8 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   rubyOverhang: { key: "ruo", kinds: [], words: ["auto","spaces"], frames: false, engines: "Chromium and WebKit", some: {"auto":"Chromium and WebKit","spaces":"Chromium and WebKit"} },
   rubyPosition: { key: "rp", kinds: [], words: ["over","under","alternate","alternate over","alternate under","over alternate","under alternate","inter-character"], frames: false, some: {"alternate":"Firefox","alternate over":"Firefox","alternate under":"Firefox","over alternate":"Firefox","under alternate":"Firefox","inter-character":"WebKit"} },
   ruleOverlap: { key: "rov", kinds: [], words: ["row-over-column","column-over-row"], frames: false, engines: "Chromium", some: {"row-over-column":"Chromium","column-over-row":"Chromium"} },
-  rx: { key: "rx", kinds: ["length","number"], words: ["auto"], frames: false, range: {"min":0} },
-  ry: { key: "ry", kinds: ["length","number"], words: ["auto"], frames: false, range: {"min":0} },
+  rx: { key: "rx", kinds: ["length","number"], words: ["auto"], frames: false, range: {"min":0}, kindsBy: {"number":"Chromium"} },
+  ry: { key: "ry", kinds: ["length","number"], words: ["auto"], frames: false, range: {"min":0}, kindsBy: {"number":"Chromium"} },
   scale: { key: "sc", kinds: ["number","factors","percentage"], words: ["none"], frames: false },
   scrollAxisLock: { key: "sal", kinds: [], words: ["auto","none"], frames: false, engines: "Chromium", some: {"auto":"Chromium","none":"Chromium"} },
   scrollBehavior: { key: "sb", kinds: [], words: ["auto","smooth"], frames: false },
@@ -1696,9 +1704,9 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   scrollbarColor: { key: "scc", kinds: [], words: ["auto"], frames: false, seqs: [[{"kinds":["color"],"words":[]},{"kinds":["color"],"words":[]}]] },
   scrollbarGutter: { key: "sbg", kinds: [], words: ["auto","stable","stable both-edges"], frames: false },
   scrollbarWidth: { key: "sbw", kinds: [], words: ["auto","thin","none"], frames: false },
-  shapeImageThreshold: { key: "shi", kinds: ["number","percentage"], words: [], frames: false },
+  shapeImageThreshold: { key: "shi", kinds: ["number","percentage"], words: [], frames: false, kindsBy: {"percentage":"Chromium and Firefox"} },
   shapeMargin: { key: "sm", kinds: ["length"], words: [], frames: false, range: {"min":0} },
-  shapeOutside: { key: "so", kinds: ["clip","rect","path","image","url"], words: ["none","content-box","padding-box","border-box","margin-box"], frames: false, seqs: [[{"kinds":["clip","rect","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box"]}],[{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box"]},{"kinds":["clip","rect","path"],"words":[]}]], unread: ["half-border-box"] },
+  shapeOutside: { key: "so", kinds: ["clip","rect","path","image","url"], words: ["none","content-box","padding-box","border-box","margin-box"], frames: false, seqs: [[{"kinds":["clip","rect","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box"]}],[{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box"]},{"kinds":["clip","rect","path"],"words":[]}]], unread: ["half-border-box"], kindsBy: {"path":"Chromium and WebKit"} },
   shapeRendering: { key: "sr", kinds: [], words: ["auto","optimizeSpeed","crispEdges","geometricPrecision","crispedges","geometricprecision","optimizespeed"], frames: false },
   speak: { key: "spe", kinds: [], words: ["digits","literal-punctuation","no-punctuation","none","normal","spell-out"], frames: false, unread: ["auto","never","always"], engines: "Chromium", some: {"digits":"Chromium","literal-punctuation":"Chromium","no-punctuation":"Chromium","none":"Chromium","normal":"Chromium","spell-out":"Chromium"} },
   speakAs: { key: "sa", kinds: [], words: ["normal","literal-punctuation","no-punctuation","digits","digits literal-punctuation","digits no-punctuation","spell-out","spell-out literal-punctuation","spell-out no-punctuation","spell-out digits","spell-out digits literal-punctuation","spell-out digits no-punctuation","literal-punctuation digits","no-punctuation digits","spell-out literal-punctuation digits","spell-out no-punctuation digits","digits spell-out","digits spell-out literal-punctuation","digits spell-out no-punctuation","literal-punctuation spell-out","no-punctuation spell-out","digits literal-punctuation spell-out","digits no-punctuation spell-out","literal-punctuation spell-out digits","no-punctuation spell-out digits","literal-punctuation digits spell-out","no-punctuation digits spell-out","none"], frames: false, engines: "WebKit", some: {"normal":"WebKit","literal-punctuation":"WebKit","no-punctuation":"WebKit","digits":"WebKit","digits literal-punctuation":"WebKit","digits no-punctuation":"WebKit","spell-out":"WebKit","spell-out literal-punctuation":"WebKit","spell-out no-punctuation":"WebKit","spell-out digits":"WebKit","spell-out digits literal-punctuation":"WebKit","spell-out digits no-punctuation":"WebKit","literal-punctuation digits":"WebKit","no-punctuation digits":"WebKit","spell-out literal-punctuation digits":"WebKit","spell-out no-punctuation digits":"WebKit","digits spell-out":"WebKit","digits spell-out literal-punctuation":"WebKit","digits spell-out no-punctuation":"WebKit","literal-punctuation spell-out":"WebKit","no-punctuation spell-out":"WebKit","digits literal-punctuation spell-out":"WebKit","digits no-punctuation spell-out":"WebKit","literal-punctuation spell-out digits":"WebKit","no-punctuation spell-out digits":"WebKit","literal-punctuation digits spell-out":"WebKit","no-punctuation digits spell-out":"WebKit","none":"WebKit"} },
@@ -1738,7 +1746,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   textOverflow: { key: "tov", kinds: ["string"], words: ["clip","ellipsis"], frames: false },
   textRendering: { key: "tr", kinds: [], words: ["auto","optimizeSpeed","optimizeLegibility","geometricPrecision","geometricprecision","optimizelegibility","optimizespeed"], frames: false },
   textShadow: { key: "tsh", kinds: ["textShadow"], words: ["none"], frames: false },
-  textSizeAdjust: { key: "tsa", kinds: ["percentage"], words: ["auto","none"], frames: false, range: {"min":0,"leastBy":"Chromium"}, engines: "Chromium and Firefox", some: {"auto":"Chromium and Firefox","none":"Chromium and Firefox"} },
+  textSizeAdjust: { key: "tsa", kinds: ["percentage"], words: ["auto","none"], frames: false, range: {"min":0,"leastBy":"Chromium"}, engines: "Chromium and Firefox", some: {"auto":"Chromium and Firefox","none":"Chromium and Firefox"}, kindsBy: {"percentage":"Chromium"} },
   textSpacingTrim: { key: "tsp", kinds: [], words: ["trim-start","space-first","space-all","normal"], frames: false, unread: ["trim-end","space-end","allow-end","trim-adjacent","trim-adjacent trim-end","trim-adjacent space-end","trim-adjacent allow-end","space-adjacent","space-adjacent trim-end","space-adjacent space-end","space-adjacent allow-end","trim-start trim-end","trim-start space-end","trim-start allow-end","trim-start trim-adjacent","trim-start trim-adjacent trim-end","trim-start trim-adjacent space-end","trim-start trim-adjacent allow-end","trim-start space-adjacent","trim-start space-adjacent trim-end","trim-start space-adjacent space-end","trim-start space-adjacent allow-end","space-start","space-start trim-end","space-start space-end","space-start allow-end","space-start trim-adjacent","space-start trim-adjacent trim-end","space-start trim-adjacent space-end","space-start trim-adjacent allow-end","space-start space-adjacent","space-start space-adjacent trim-end","space-start space-adjacent space-end","space-start space-adjacent allow-end","space-first trim-end","space-first space-end","space-first allow-end","space-first trim-adjacent","space-first trim-adjacent trim-end","space-first trim-adjacent space-end","space-first trim-adjacent allow-end","space-first space-adjacent","space-first space-adjacent trim-end","space-first space-adjacent space-end","space-first space-adjacent allow-end","trim-both","trim-all","auto"], engines: "Chromium", some: {"trim-start":"Chromium","space-first":"Chromium","space-all":"Chromium","normal":"Chromium"} },
   textTransform: { key: "tt", kinds: [], words: ["none","full-size-kana","full-width","full-width full-size-kana","capitalize","capitalize full-size-kana","capitalize full-width","capitalize full-width full-size-kana","uppercase","uppercase full-size-kana","uppercase full-width","uppercase full-width full-size-kana","lowercase","lowercase full-size-kana","lowercase full-width","lowercase full-width full-size-kana","full-size-kana full-width","capitalize full-size-kana full-width","uppercase full-size-kana full-width","lowercase full-size-kana full-width","full-width capitalize","full-width capitalize full-size-kana","full-width uppercase","full-width uppercase full-size-kana","full-width lowercase","full-width lowercase full-size-kana","full-size-kana capitalize","full-size-kana uppercase","full-size-kana lowercase","full-width full-size-kana capitalize","full-width full-size-kana uppercase","full-width full-size-kana lowercase","full-size-kana capitalize full-width","full-size-kana uppercase full-width","full-size-kana lowercase full-width","full-size-kana full-width capitalize","full-size-kana full-width uppercase","full-size-kana full-width lowercase","math-auto"], frames: false, some: {"full-size-kana":"Firefox and WebKit","full-width":"Firefox and WebKit","full-width full-size-kana":"Firefox and WebKit","capitalize full-size-kana":"Firefox and WebKit","capitalize full-width":"Firefox and WebKit","capitalize full-width full-size-kana":"Firefox and WebKit","uppercase full-size-kana":"Firefox and WebKit","uppercase full-width":"Firefox and WebKit","uppercase full-width full-size-kana":"Firefox and WebKit","lowercase full-size-kana":"Firefox and WebKit","lowercase full-width":"Firefox and WebKit","lowercase full-width full-size-kana":"Firefox and WebKit","full-size-kana full-width":"Firefox and WebKit","capitalize full-size-kana full-width":"Firefox and WebKit","uppercase full-size-kana full-width":"Firefox and WebKit","lowercase full-size-kana full-width":"Firefox and WebKit","full-width capitalize":"Firefox and WebKit","full-width capitalize full-size-kana":"Firefox and WebKit","full-width uppercase":"Firefox and WebKit","full-width uppercase full-size-kana":"Firefox and WebKit","full-width lowercase":"Firefox and WebKit","full-width lowercase full-size-kana":"Firefox and WebKit","full-size-kana capitalize":"Firefox and WebKit","full-size-kana uppercase":"Firefox and WebKit","full-size-kana lowercase":"Firefox and WebKit","full-width full-size-kana capitalize":"Firefox and WebKit","full-width full-size-kana uppercase":"Firefox and WebKit","full-width full-size-kana lowercase":"Firefox and WebKit","full-size-kana capitalize full-width":"Firefox and WebKit","full-size-kana uppercase full-width":"Firefox and WebKit","full-size-kana lowercase full-width":"Firefox and WebKit","full-size-kana full-width capitalize":"Firefox and WebKit","full-size-kana full-width uppercase":"Firefox and WebKit","full-size-kana full-width lowercase":"Firefox and WebKit","math-auto":"Chromium and Firefox"} },
   textUnderlineOffset: { key: "tuo", kinds: ["length"], words: ["auto"], frames: false },
@@ -1785,8 +1793,8 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   wordSpacing: { key: "ws", kinds: ["length"], words: ["normal"], frames: false },
   wrapInside: { key: "wri", kinds: [], words: ["auto","avoid"], frames: false, engines: "WebKit", some: {"auto":"WebKit","avoid":"WebKit"} },
   writingMode: { key: "wm", kinds: [], words: ["horizontal-tb","vertical-rl","vertical-lr","sideways-rl","sideways-lr"], frames: false },
-  x: { key: "xx", kinds: ["length","number"], words: [], frames: false },
-  y: { key: "yy", kinds: ["length","number"], words: [], frames: false },
+  x: { key: "xx", kinds: ["length","number"], words: [], frames: false, kindsBy: {"number":"Chromium"} },
+  y: { key: "yy", kinds: ["length","number"], words: [], frames: false, kindsBy: {"number":"Chromium"} },
   zIndex: { key: "zi", kinds: ["number"], words: ["auto"], frames: false, range: {"whole":true} },
   zoom: { key: "zo", kinds: ["number","percentage"], words: ["normal"], frames: false, range: {"min":0} },
   boxAlign: { key: "boa", kinds: [], words: ["baseline","center","end","start","stretch"], frames: false },

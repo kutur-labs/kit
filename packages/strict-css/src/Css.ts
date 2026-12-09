@@ -180,7 +180,13 @@ export type PercentRead = "~percent";
 
 // What the operands of a calculation read, and whether one is a percentage written as text.
 type MathReads<V> =
-  V extends Value<Kind, infer R> ? R : V extends `${string}%` ? PercentRead : never;
+  V extends Value<"percentage", infer R>
+    ? R | PercentRead
+    : V extends Value<Kind, infer R>
+      ? R
+      : V extends `${string}%`
+        ? PercentRead
+        : never;
 
 /**
  * Keyframes, the properties they animate, and the tokens their declarations read: a key the
@@ -379,6 +385,74 @@ type Measure = "length" | "percentage" | "number" | "time" | "angle";
 // A percentage written as text, or one a constructor made.
 type Pct = `${string}%` | Value<"percentage", string>;
 
+// A length that is a percentage or may be one: "5%", a percentage a constructor made, and a
+// length a calculation of a percentage made. A length typed `Value<"length", string>` says
+// nothing of it, and is held when the module runs.
+type Percentish<V> = V extends `${string}%`
+  ? true
+  : V extends Value<"percentage", string>
+    ? true
+    : V extends Value<"length", infer R>
+      ? string extends R
+        ? never
+        : PercentRead extends R
+          ? true
+          : never
+      : never;
+
+// What a slot of a constructor holds a length to beyond its spelling, as the run holds it
+// (`Range`): no percentage, where the function's grammar has none (`blur(5%)` is dropped), and
+// nothing below 0. A text with a unit is held to its sign.
+interface Bounds {
+  readonly percent?: false;
+  readonly min?: 0;
+}
+
+/** A length that is no percentage. */
+interface Flat {
+  readonly percent: false;
+}
+
+/** A length that is no percentage and not below 0. */
+interface FlatOver {
+  readonly percent: false;
+  readonly min: 0;
+}
+
+/** A length not below 0. */
+interface Over {
+  readonly min: 0;
+}
+
+// The ends of sentences for what `V` is outside of.
+type Off<V, Rg extends Bounds> =
+  | (Rg extends Flat
+      ? true extends Percentish<V>
+        ? "takes a length that is no percentage here: a browser drops the function"
+        : never
+      : never)
+  | (Rg extends Over
+      ? V extends string | number
+        ? `${V}` extends `-${string}`
+          ? "takes no length below 0 here"
+          : never
+        : never
+      : never);
+
+// `unknown` where nothing is outside, and the sentence otherwise.
+type Said<Where extends string, Reason> = [Reason] extends [never]
+  ? unknown
+  : Wrong<`${Where} ${Reason & string}`>;
+
+// The first check that says something: a spelling, then a range.
+type First<A, B> = [A] extends [Wrong<string>] ? A : B;
+
+// A text a slot of `Rg` takes: spelt as a key spells it, and within the slot's bounds.
+type Taken<Where extends string, V, Rg extends Bounds> = First<
+  Printed<Where, V>,
+  Said<Where, Off<V, Rg>>
+>;
+
 // The kind of a calculation, its first operand's: a percentage where each operand is one, and a
 // length where lengths and percentages are mixed. `calc(50% + 10%)` is a percentage, which
 // `fontStretch` takes, and `calc(50% + 1px)` a length that may be a percentage.
@@ -388,6 +462,16 @@ type MathKind<A, All> =
       ? "percentage"
       : "length"
     : KindOf<A> & Measure;
+
+// The kind of a value one of several values is (`Css.when`, `Css.randomItem`): the first's, and
+// a percentage where each is one, as `MathKind` has it. `fontStretch` takes an `if()` of
+// percentages, and `opacity` one of numbers or of percentages.
+type ChoiceKind<A, All> =
+  KindOf<A> extends "length" | "percentage"
+    ? [All] extends [Pct]
+      ? "percentage"
+      : "length"
+    : KindOf<A>;
 
 // What the other operands of a calculation are: of the first's kind, a percentage and a length
 // being one, as a length that may be a percentage is.
@@ -414,6 +498,13 @@ const mathKind = (parts: ReadonlyArray<Read>): Kind => {
   return parts.every((part) => isPercent(part)) ? "percentage" : "length";
 };
 
+// `ChoiceKind` of the values read: the first's kind, and a percentage where each is one.
+const choiceKind = (parts: ReadonlyArray<Read>): Kind => {
+  const kind = parts[0]?.kind ?? "number";
+
+  return kind === "length" && parts.every((part) => isPercent(part)) ? "percentage" : kind;
+};
+
 // `Fellows` of the first operand read.
 const fellowKinds = (first: Read): ReadonlyArray<Kind> =>
   first.kind === undefined ? measures : [first.kind === "percentage" ? "length" : first.kind];
@@ -433,6 +524,32 @@ const plurals = new Map<Kind, "numbers" | "percentages" | "angles" | "times">([
   ["angle", "angles"],
   ["time", "times"],
 ]);
+
+// The functions that make a number, held by the number they make in a key that takes numbers.
+const numbering: ReadonlyArray<string> = ["sibling-index()", "sibling-count()", "progress()"];
+
+const inKinds = new Map<Kind, "lengths" | "percentages" | "angles" | "times">([
+  ["length", "lengths"],
+  ["percentage", "percentages"],
+  ["angle", "angles"],
+  ["time", "times"],
+]);
+
+// A function a part of a calculation carries, as the calculation of `kind` carries it: a key
+// reads the whole value, so `calc(7px * sibling-index())` is held as a length, where
+// `sibling-index()` alone is a number, and `calc(7px * (2 + 1))` as `calc()` of a length. The
+// step tried each in a calculation of each kind (test/engines.test.ts).
+const carried = (fn: string, kind: Kind): string => {
+  const base = fn.replace(/\(\).*$/, "()");
+
+  if (base === "calc()" || base === "random()" || base === "calc-mix()") return heldOf(base, kind);
+
+  const of = inKinds.get(kind);
+
+  if (!numbering.includes(base) || of === undefined) return fn;
+
+  return `${base} in ${of}`;
+};
 
 /** Where `Css.round` rounds to: the nearest step, the one above, the one below, or toward 0. */
 const roundings = ["nearest", "up", "down", "to-zero"] as const;
@@ -460,7 +577,9 @@ const value = <K extends Kind, R extends string = never>(
     choices: options.choices,
     tests: options.tests,
     held: [
-      ...from.flatMap((part) => part.held ?? []),
+      ...from.flatMap((part) =>
+        (part.held ?? []).map((fn) => (options.math === true ? carried(fn, kind) : fn)),
+      ),
       ...(options.held ?? []),
       // A calculation is held as `calc()` is, whatever its operator.
       ...(options.math === true ? [heldOf("calc()", kind)] : []),
@@ -849,10 +968,10 @@ export const shadow = <
   C extends In["color"] = never,
 >(layer: {
   readonly inset?: boolean;
-  readonly x?: X & Printed<"Css.shadow", X>;
-  readonly y?: Y & Printed<"Css.shadow", Y>;
-  readonly blur?: B & Printed<"Css.shadow", B>;
-  readonly spread?: S & Printed<"Css.shadow", S>;
+  readonly x?: X & Taken<"Css.shadow", X, Flat>;
+  readonly y?: Y & Taken<"Css.shadow", Y, Flat>;
+  readonly blur?: B & Taken<"Css.shadow", B, FlatOver>;
+  readonly spread?: S & Taken<"Css.shadow", S, Flat>;
   readonly color: C & Printed<"Css.shadow", C>;
 }): Value<"shadow", ReadsOf<X | Y | B | S | C>> => {
   fieldsOf(
@@ -862,9 +981,14 @@ export const shadow = <
     "A shadow has inset, x, y, blur, spread and color.",
   );
 
-  // A blur below 0 is a shadow the browser drops.
+  // A blur below 0 is a shadow the browser drops, and so is a percentage: box-shadow has none.
   const lengths = [layer.x, layer.y, layer.blur, layer.spread].map((length, index) =>
-    taking("Css.shadow", ["length"], length ?? 0, index === 2 ? { min: 0 } : undefined),
+    taking(
+      "Css.shadow",
+      ["length"],
+      length ?? 0,
+      index === 2 ? { min: 0, percent: false } : { percent: false },
+    ),
   );
 
   const color = taking("Css.shadow", ["color"], layer.color);
@@ -1222,7 +1346,7 @@ const trackWords = ["auto", "min-content", "max-content"];
  * @category constructors
  */
 export const tracks = <const L extends readonly [Track, ...ReadonlyArray<Track>]>(
-  list: L,
+  list: L & PrintedIn<"Css.tracks", L>,
   repeat?: number | "auto-fill" | "auto-fit",
 ): Value<"tracks", ReadsOf<L[number]>> => {
   const all = list.map((track) =>
@@ -1259,8 +1383,8 @@ export const minmax = <
   A extends Exclude<Track, In["tracks"]>,
   B extends Exclude<Track, In["tracks"]>,
 >(
-  least: A,
-  most: B,
+  least: A & Printed<"Css.minmax", A>,
+  most: B & Printed<"Css.minmax", B>,
 ): Value<"tracks", ReadsOf<A | B>> => {
   const bound = (track: A | B) => {
     // A share is text of the kind `tracks`; a composed one is a whole track, which no bound is.
@@ -1707,8 +1831,8 @@ const insets = [
  */
 export const env = <const L extends In["length"] = "0px">(
   name: (typeof insets)[number],
-  otherwise?: L,
-): Value<"length", ReadsOf<L>> => {
+  otherwise?: L & Printed<"Css.env", L>,
+): Value<"length", MathReads<L>> => {
   if (!insets.includes(name)) {
     throw new InvalidValue({
       where: "Css.env",
@@ -1749,8 +1873,8 @@ export const viewportSegment = <
   measure: (typeof segments)[number],
   across: X & Place<X>,
   down: Y & Place<Y>,
-  otherwise?: L,
-): Value<"length", ReadsOf<L>> => {
+  otherwise?: L & Printed<"Css.viewportSegment", L>,
+): Value<"length", MathReads<L>> => {
   if (!segments.includes(measure)) {
     throw new InvalidValue({
       where: "Css.viewportSegment",
@@ -1838,12 +1962,13 @@ export const superellipse = <const N extends number | "infinity" | "-infinity">(
   return value("corner", [`superellipse(${text})`], [], { held: ["superellipse()"] });
 };
 
-// A curve: any number written out, or one `Css.number` checked.
+// A curve: any number written out, or one `Css.number` checked. The sentence is written here and
+// not through `Computed`: a type error names an alias and not the sentence in it.
 type Curve<N> = N extends Checked
   ? unknown
   : N extends number
     ? number extends N
-      ? Computed
+      ? Wrong<"a curve is a number written out, or checked by Css.number: a number widened to number, NaN among them, is read by no check">
       : unknown
     : unknown;
 
@@ -1862,8 +1987,9 @@ export interface FilterSteps<
   N extends In["number"] = In["number"],
   A extends In["angle"] = In["angle"],
   C extends In["color"] = In["color"],
+  B extends In["length"] = In["length"],
 > {
-  readonly blur?: L;
+  readonly blur?: B;
   readonly brightness?: N;
   readonly contrast?: N;
   readonly saturate?: N;
@@ -1875,7 +2001,7 @@ export interface FilterSteps<
   readonly dropShadow?: {
     readonly x?: L;
     readonly y?: L;
-    readonly blur?: L;
+    readonly blur?: B;
     readonly color: C;
   };
 }
@@ -1895,9 +2021,15 @@ export const filter = <
   N extends In["number"] = never,
   A extends In["angle"] = never,
   C extends In["color"] = never,
+  // A blur is inferred apart from the other lengths: it is held to 0 or more.
+  B extends In["length"] = never,
 >(
-  steps: FilterSteps<L, N, A, C> & PrintedIn<"Css.filter", L | N | A | C>,
-): Value<"filter", ReadsOf<L | N | A | C>> => {
+  steps: FilterSteps<L, N, A, C, B> &
+    First<
+      PrintedIn<"Css.filter", L | N | A | C | B>,
+      Said<"Css.filter", Off<L, Flat> | Off<B, FlatOver>>
+    >,
+): Value<"filter", ReadsOf<L | N | A | C | B>> => {
   const read_: Array<Read> = [];
 
   const taken = (kind: Kind, input: Written, range?: Range): Tree => {
@@ -1915,7 +2047,7 @@ export const filter = <
     if (name === "blur") {
       return steps.blur === undefined
         ? []
-        : [["blur(", ...taken("length", steps.blur, { min: 0 }), ")"]];
+        : [["blur(", ...taken("length", steps.blur, { min: 0, percent: false }), ")"]];
     }
 
     if (name === "hueRotate") {
@@ -1939,11 +2071,11 @@ export const filter = <
       return [
         [
           "drop-shadow(",
-          ...taken("length", layer.x ?? 0),
+          ...taken("length", layer.x ?? 0, { percent: false }),
           " ",
-          ...taken("length", layer.y ?? 0),
+          ...taken("length", layer.y ?? 0, { percent: false }),
           " ",
-          ...taken("length", layer.blur ?? 0, { min: 0 }),
+          ...taken("length", layer.blur ?? 0, { min: 0, percent: false }),
           " ",
           ...taken("color", layer.color),
           ")",
@@ -2021,7 +2153,16 @@ export const textShadow = <
   const Ls extends readonly [TextShadowLayer, ...ReadonlyArray<TextShadowLayer>],
 >(
   ...given: Ls &
-    TextShadowLayers<Ls> & { readonly [I in keyof Ls]: PrintedIn<"Css.textShadow", Ls[I]> }
+    TextShadowLayers<Ls> & {
+      readonly [I in keyof Ls]: First<
+        PrintedIn<"Css.textShadow", Ls[I]>,
+        Said<
+          "Css.textShadow",
+          | Off<Ls[I][Extract<keyof Ls[I], "x" | "y">], Flat>
+          | Off<Ls[I][Extract<keyof Ls[I], "blur">], FlatOver>
+        >
+      >;
+    }
 ): Value<"textShadow", ReadsOf<Ls[number][keyof TextShadowLayer]>> => {
   // SAFETY: the parameter's type is the layers, or the sentence for a field that is none; each
   // field is read again below.
@@ -2045,7 +2186,12 @@ export const textShadow = <
     );
 
     const lengths = [layer.x, layer.y, layer.blur].map((length, index) =>
-      taking("Css.textShadow", ["length"], length ?? 0, index === 2 ? { min: 0 } : undefined),
+      taking(
+        "Css.textShadow",
+        ["length"],
+        length ?? 0,
+        index === 2 ? { min: 0, percent: false } : { percent: false },
+      ),
     );
 
     const color = taking("Css.textShadow", ["color"], layer.color);
@@ -2149,7 +2295,7 @@ export const list = <const Is extends readonly [Listed, ...ReadonlyArray<Listed>
   ...items: {
     readonly [I in keyof Is]: IsUnion<Is[I]> extends true
       ? Wrong<"a value of a list is one of several: a value is one literal">
-      : Is[I];
+      : Is[I] & Printed<"Css.list", Is[I]>;
   }
 ): List<Is[number], ReadsOf<Is[number]>, Is["length"]> => {
   // SAFETY: each value is the one written, or a sentence no value has.
@@ -2178,7 +2324,7 @@ export const seq = <const Ps extends readonly [Item, Item, ...ReadonlyArray<Item
   ...parts: {
     readonly [I in keyof Ps]: IsUnion<Ps[I]> extends true
       ? Wrong<"a value of a sequence is one of several: a value is one literal">
-      : Ps[I];
+      : Ps[I] & Printed<"Css.seq", Ps[I]>;
   }
 ): Seq<Ps, ReadsOf<Ps[number]>> => {
   // SAFETY: each value is the one written, or a sentence no value has.
@@ -2596,7 +2742,7 @@ export type Channels<S extends RelativeSpace, R extends string = string> = {
  * @category constructors
  */
 export const from = <C extends In["color"], const S extends RelativeSpace>(
-  color: C,
+  color: C & Printed<"Css.from", C>,
   space: S,
   channels: Channels<S>,
 ): Value<"color", ReadsOf<C>> => {
@@ -2735,18 +2881,22 @@ export const mod = stepped("Css.mod", "mod");
 export const rem = stepped("Css.rem", "rem");
 
 /**
- * A size that fits its content up to a limit, for a size and for a track of a grid:
- * `fit-content(limit)`.
+ * A track of a grid that fits its content up to a limit: `fit-content(limit)`, for
+ * `gridTemplateColumns` and the other keys of tracks, and inside `Css.tracks`. A track and no
+ * length: the engines read it in a grid's tracks alone, and drop `width: fit-content(20rem)`.
  *
  * @since 0.1.0
  * @category constructors
  */
 export const fitContent = <L extends In["length"]>(
-  limit: L & Printed<"Css.fitContent", L>,
-): Value<"length", ReadsOf<L>> => {
+  limit: L & Taken<"Css.fitContent", L, Over>,
+): Value<"tracks", ReadsOf<L>> => {
   const most = taking("Css.fitContent", ["length"], limit, { min: 0 });
 
-  return value("length", call("fit-content", [wholeOf(most)]), [most]);
+  // Held by the keys of tracks the step tried it in (test/engines.test.ts).
+  return value("tracks", call("fit-content", [wholeOf(most)]), [most], {
+    held: ["fit-content()"],
+  });
 };
 
 // The axis a side of an anchor is on, as a look's flow-relative insets have them: `top` and
@@ -2792,8 +2942,8 @@ export const anchor = <
   const S extends (typeof anchorSides)[number] | In["percentage"],
   L extends In["length"] = never,
 >(
-  side: S,
-  options?: AnchorOptions<L>,
+  side: S & Printed<"Css.anchor", S>,
+  options?: AnchorOptions<L> & PrintedIn<"Css.anchor", L>,
 ): Value<"length", ReadsOf<L> | AnchorRead<SideAxis<S>>> => {
   const { of, otherwise, reads } = anchored("Css.anchor", options);
 
@@ -2824,7 +2974,7 @@ const anchorSizes = ["width", "height", "block", "inline", "self-block", "self-i
  */
 export const anchorSize = <L extends In["length"] = never>(
   size: (typeof anchorSizes)[number],
-  options?: AnchorOptions<L>,
+  options?: AnchorOptions<L> & PrintedIn<"Css.anchorSize", L>,
 ): Value<"length", ReadsOf<L> | AnchorRead<"size">> => {
   const { of, otherwise, reads } = anchored("Css.anchorSize", options);
 
@@ -2860,8 +3010,8 @@ type Down = "top" | "center" | "bottom";
  * @category constructors
  */
 export const position = <X extends In["length"] = never, Y extends In["length"] = never>(
-  x: Across | X | readonly [side: "left" | "right", offset: X],
-  y: Down | Y | readonly [side: "top" | "bottom", offset: Y],
+  x: (Across | X | readonly [side: "left" | "right", offset: X]) & PrintedIn<"Css.position", X>,
+  y: (Down | Y | readonly [side: "top" | "bottom", offset: Y]) & PrintedIn<"Css.position", Y>,
 ): Value<"position", ReadsOf<X | Y>> => {
   const reads: Array<Read> = [];
 
@@ -3307,12 +3457,14 @@ export const crossFade = <const Ls extends readonly [Faded, ...ReadonlyArray<Fad
  * @since 0.1.0
  * @category constructors
  */
-export const linear = (
-  ...points: readonly [
+export const linear = <
+  const Ps extends readonly [
     number | readonly [number, In["percentage"]],
     number | readonly [number, In["percentage"]],
     ...ReadonlyArray<number | readonly [number, In["percentage"]]>,
-  ]
+  ],
+>(
+  ...points: Ps & { readonly [I in keyof Ps]: PrintedIn<"Css.linear", Ps[I]> }
 ): Value<"easing", never> => {
   if (points.length < 2) {
     throw new InvalidValue({
@@ -3428,6 +3580,24 @@ const transforms: Readonly<Record<keyof TransformSteps, ReadonlyArray<Kind>>> = 
   perspective: ["length"],
 };
 
+// What a step's lengths are held to beyond their kind: a perspective, `translateZ` and the third
+// length of `translate3d` are no percentage, and a perspective is not below 0.
+type StepOff<S> = S extends { readonly perspective: infer P }
+  ? Off<P, FlatOver>
+  : S extends { readonly translateZ: infer Z }
+    ? Off<Z, Flat>
+    : S extends { readonly translate3d: readonly [unknown, unknown, infer Z] }
+      ? Off<Z, Flat>
+      : never;
+
+// The run's `StepOff`, by the function and the place of a value in it.
+const stepRange = (name: keyof TransformSteps, index: number): Range | undefined =>
+  name === "perspective"
+    ? { min: 0, percent: false }
+    : name === "translateZ" || (name === "translate3d" && index === 2)
+      ? { percent: false }
+      : undefined;
+
 const isSeveral = (given: Written | ReadonlyArray<Written>): given is ReadonlyArray<Written> =>
   Array.isArray(given);
 
@@ -3448,7 +3618,12 @@ const isTransform = (name: string): name is keyof TransformSteps => Object.hasOw
 export const transform = <
   const Ss extends readonly [TransformStep, ...ReadonlyArray<TransformStep>],
 >(
-  ...steps_: Ss
+  ...steps_: Ss & {
+    readonly [I in keyof Ss]: First<
+      PrintedIn<"Css.transform", Ss[I]>,
+      Said<"Css.transform", StepOff<Ss[I]>>
+    >;
+  }
 ): Value<"transform", ReadsOf<Ss[number][keyof Ss[number]]>> => {
   const reads: Array<Read> = [];
 
@@ -3478,12 +3653,7 @@ export const transform = <
     }
 
     const read_ = args.map((arg, index) =>
-      taking(
-        "Css.transform",
-        [kinds[index] ?? "number"],
-        arg,
-        name === "perspective" ? { min: 0 } : undefined,
-      ),
+      taking("Css.transform", [kinds[index] ?? "number"], arg, stepRange(name, index)),
     );
 
     reads.push(...read_);
@@ -3506,7 +3676,7 @@ export const transform = <
  */
 export const turned = <A extends In["angle"]>(
   axis: "x" | "y" | "z" | readonly [number, number, number],
-  angle: A,
+  angle: A & Printed<"Css.turned", A>,
 ): Value<"turned", ReadsOf<A>> => {
   const by = taking("Css.turned", ["angle"], angle);
 
@@ -3697,7 +3867,7 @@ const centered = (where: string, at: In["position"] | In["pair"] | undefined): R
  * @category constructors
  */
 export const circle = <R extends Radius = never, P extends In["position"] | In["pair"] = never>(
-  radius?: R & Printed<"Css.circle", R>,
+  radius?: R & Taken<"Css.circle", R, Over>,
   at?: P,
 ): Value<"clip", ReadsOf<R | P>> => {
   const r =
@@ -3730,8 +3900,8 @@ export const ellipse = <
   Y extends Radius,
   P extends In["position"] | In["pair"] = never,
 >(
-  across: X & Printed<"Css.ellipse", X>,
-  down: Y & Printed<"Css.ellipse", Y>,
+  across: X & Taken<"Css.ellipse", X, Over>,
+  down: Y & Taken<"Css.ellipse", Y, Over>,
   at?: P,
 ): Value<"clip", ReadsOf<X | Y | P>> => {
   const radii = [across, down].map((radius) =>
@@ -3791,12 +3961,14 @@ export const polygon = <
   );
 };
 
-// An edge is a length, or a word of `words`: `rect()` takes `auto` for an edge of the box.
+// An edge is a length, or a word of `words`: `rect()` takes `auto` for an edge of the box. Where
+// the last two are a size (`xywh()`), neither is below 0: a browser drops `xywh(0 0 -1px 1px)`.
 const boxed =
-  <const Where extends string, const E extends string>(
+  <const Where extends string, const E extends string, const Sized extends boolean>(
     where: Where,
     name: string,
     words: ReadonlyArray<E>,
+    sized: Sized,
   ) =>
   <
     const S extends readonly [
@@ -3806,9 +3978,23 @@ const boxed =
       In["length"] | E,
     ],
   >(
-    ...edges: S & { readonly [I in keyof S]: Printed<Where, S[I]> }
+    ...edges: S & {
+      readonly [I in keyof S]: Taken<
+        Where,
+        S[I],
+        Sized extends true ? (I extends "2" | "3" ? Over : Bounds) : Bounds
+      >;
+    }
   ): Value<"rect", ReadsOf<S[number]>> => {
-    const all = edges.map((edge) => read(where, { kinds: ["length"], words }, edge));
+    const all = edges.map((edge, index) =>
+      read(
+        where,
+        sized && index >= 2
+          ? { kinds: ["length"], words, range: { min: 0 } }
+          : { kinds: ["length"], words },
+        edge,
+      ),
+    );
 
     if (all.length !== 4) {
       throw new InvalidValue({ where, value: `${all.length} values`, takes: "It takes four." });
@@ -3824,15 +4010,15 @@ const boxed =
  * @since 0.1.0
  * @category constructors
  */
-export const rect = boxed("Css.rect", "rect", ["auto"]);
+export const rect = boxed("Css.rect", "rect", ["auto"], false);
 
 /**
- * A rectangle by its corner and its size: `xywh(x y width height)`.
+ * A rectangle by its corner and its size: `xywh(x y width height)`. The size is 0 or more.
  *
  * @since 0.1.0
  * @category constructors
  */
-export const xywh = boxed("Css.xywh", "xywh", []);
+export const xywh = boxed("Css.xywh", "xywh", [], true);
 
 /**
  * A shape by an SVG path: `path("M0 0 L10 10 Z")`. The path is quoted and escaped.
@@ -3888,7 +4074,7 @@ const raySizes = [
  * @category constructors
  */
 export const ray = <A extends In["angle"]>(
-  angle: A,
+  angle: A & Printed<"Css.ray", A>,
   size: (typeof raySizes)[number] = "closest-side",
 ): Value<"ray", ReadsOf<A>> => {
   const toward = taking("Css.ray", ["angle"], angle);
@@ -3931,7 +4117,7 @@ const ranges = [
  */
 export const range = <L extends In["length"] = never>(
   name: (typeof ranges)[number],
-  offset?: L,
+  offset?: L & Printed<"Css.range", L>,
 ): Value<"range", ReadsOf<L>> => {
   const far = offset === undefined ? undefined : taking("Css.range", ["length"], offset);
 
@@ -4032,7 +4218,8 @@ export const counter = (
 };
 
 /**
- * A counter that counts down, for `counterReset`: `reversed(step)`.
+ * A counter that counts down, for `counterReset`: `reversed(step)`. Firefox alone reads it, and
+ * the build's `engines` holds it there.
  *
  * @since 0.1.0
  * @category constructors
@@ -4044,11 +4231,13 @@ export const reversed = (name: In["ident"]): Value<"reversed", never> =>
 // A slant: degrees as JavaScript prints a number, from -90 to 90. A turn or a radian is the same
 // angle written a second way, and Chromium alone keeps `oblique 1turn`, which is 360deg: an
 // angle no engine keeps written in degrees.
-type Slanted<A extends string> = A extends `${infer D}deg`
-  ? [OutOfRangeText<D, "-90", "90">] extends [never]
-    ? unknown
-    : Wrong<"a slant is an angle in degrees from -90deg to 90deg, as JavaScript prints its number">
-  : Wrong<"a slant is an angle in degrees from -90deg to 90deg, as JavaScript prints its number">;
+type Slanted<A extends string> = [Printed<"Css.oblique", A>] extends [Wrong<string>]
+  ? Wrong<"a slant is an angle in degrees from -90deg to 90deg, as JavaScript prints its number">
+  : A extends `${infer D}deg`
+    ? [OutOfRangeText<D, "-90", "90">] extends [never]
+      ? unknown
+      : Wrong<"a slant is an angle in degrees from -90deg to 90deg, as JavaScript prints its number">
+    : Wrong<"a slant is an angle in degrees from -90deg to 90deg, as JavaScript prints its number">;
 
 const symbolTypes = ["cyclic", "numeric", "alphabetic", "symbolic", "fixed"] as const;
 
@@ -4543,7 +4732,7 @@ export const randomItem = <
 >(
   first: A & Printed<"Css.randomItem", A>,
   ...rest: Bs & { readonly [I in keyof Bs]: Printed<"Css.randomItem", Bs[I]> }
-): Value<KindOf<A>, MathReads<A | Bs[number]>> & Choices<A | Bs[number]> => {
+): Value<ChoiceKind<A, A | Bs[number]>, MathReads<A | Bs[number]>> & Choices<A | Bs[number]> => {
   heldTo("Css.randomItem", "random-item()");
 
   const head = kindTaken("Css.randomItem", first);
@@ -4561,8 +4750,8 @@ export const randomItem = <
     ...rest.map((one) => taking("Css.randomItem", head.kind === undefined ? [] : [head.kind], one)),
   ];
 
-  const made = value<KindOf<A>, MathReads<A | Bs[number]>>(
-    head.kind ?? "number",
+  const made = value<ChoiceKind<A, A | Bs[number]>, MathReads<A | Bs[number]>>(
+    choiceKind(all),
     call("random-item", [["auto"], ...all.map((part) => wholeOf(part))]),
     all,
     // Each value is held to the key that takes the pick, as one value of it is.
@@ -5294,7 +5483,9 @@ export const shape = <
     [...head, ...commands.flatMap((one) => [",", ...command(one)]), ")"],
     reads,
     {
-      held: ["shape()"],
+      // A fill rule is read in fewer keys: Firefox drops it in `offset-path`, where it says
+      // nothing of a path.
+      held: [fillRule === undefined ? "shape()" : "shape() with a fill rule"],
     },
   );
 };
@@ -5416,7 +5607,7 @@ export const when = <
         ? Wrong<"Css.when chooses among values of one kind, as a length or a color: a keyword is the value of a branch of the look">
         : unknown
       : Wrong<"Css.when chooses among values of one kind, as a length or a color: a keyword is the value of a branch of the look">),
-): Value<KindOf<O>, MathReads<O | Bs[number][1]>> &
+): Value<ChoiceKind<O, O | Bs[number][1]>, MathReads<O | Bs[number][1]>> &
   Choices<O | Bs[number][1]> &
   Asks<AskedBy<Bs, O>> => {
   heldTo("Css.when", "if()");
@@ -5485,8 +5676,8 @@ export const when = <
     ...(isComposed(fallback) ? (fallback.tests ?? []) : []),
   ];
 
-  const made = value<KindOf<O>, MathReads<O | Bs[number][1]>>(
-    last.kind ?? "number",
+  const made = value<ChoiceKind<O, O | Bs[number][1]>, MathReads<O | Bs[number][1]>>(
+    choiceKind([...each.map((one) => one.value), last]),
     [
       "if(",
       ...each.flatMap((one) => [...one.test, ":", ...wholeOf(one.value), ";"]),

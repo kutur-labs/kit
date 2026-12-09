@@ -8,6 +8,7 @@
 
 import { below } from "./baseline.ts";
 import { InvalidValue } from "./errors.ts";
+import { readBy } from "./forms.ts";
 import { longhands } from "./properties.ts";
 
 export const functionEngines = {
@@ -33,10 +34,13 @@ export type Some = keyof typeof functionEngines;
 
 /**
  * By a function a value carries, the keys that read it in fewer engines than read the function
- * and the key: what `takes` of scripts/engines.json says of the text the step tried it with
+ * and the key: what `takes` of scripts/engines.json says of the texts the step tried it with
  * there, among the keys that take the kind of value it makes. `""` is no engine. `calc()` stands
  * for every calculation of a length, and `calc() of numbers` for every one of numbers; `random()`
- * and `calc-mix()` are split by the kind they make, and `progress()` by what it compares.
+ * and `calc-mix()` are split by the kind they make, and `progress()` by what it compares. A
+ * function that makes a number is held as one in a key of numbers, and `in lengths` and the
+ * like where a calculation of another kind has it as an operand: `calc(7px * sibling-index())`
+ * is a length. A number that rounds to 0 is tried beside one that does not: a grid has no line 0.
  */
 export const keyedEngines = {
   "calc()": {
@@ -47,6 +51,10 @@ export const keyedEngines = {
     baselineShift: "Chromium",
     cx: "Chromium",
     cy: "Chromium",
+    gridColumnEnd: "Firefox and WebKit",
+    gridColumnStart: "Firefox and WebKit",
+    gridRowEnd: "Firefox and WebKit",
+    gridRowStart: "Firefox and WebKit",
     r: "Chromium",
     rx: "Chromium",
     ry: "Chromium",
@@ -78,6 +86,7 @@ export const keyedEngines = {
     shapeImageThreshold: "",
   },
   "calc-mix() of times": {},
+  "fit-content()": {},
   "path()": {
     shapeOutside: "Chromium and WebKit",
   },
@@ -85,6 +94,10 @@ export const keyedEngines = {
     baselineShift: "Chromium",
     cx: "Chromium",
     cy: "Chromium",
+    gridColumnEnd: "Firefox and WebKit",
+    gridColumnStart: "Firefox and WebKit",
+    gridRowEnd: "Firefox and WebKit",
+    gridRowStart: "Firefox and WebKit",
     r: "Chromium",
     rx: "Chromium",
     ry: "Chromium",
@@ -94,6 +107,16 @@ export const keyedEngines = {
     x: "Chromium",
     y: "Chromium",
   },
+  "progress() in angles": {},
+  "progress() in lengths": {
+    overflowClipMargin: "Firefox",
+  },
+  "progress() in percentages": {
+    shapeImageThreshold: "Chromium and Firefox",
+    textDecorationInset: "Chromium and WebKit",
+    textSizeAdjust: "Chromium",
+  },
+  "progress() in times": {},
   "progress() of lengths": {
     baselineShift: "Chromium",
     cx: "Chromium",
@@ -168,11 +191,14 @@ export const keyedEngines = {
   "shape()": {
     shapeOutside: "Chromium and WebKit",
   },
+  "shape() with a fill rule": {
+    offsetPath: "Chromium and WebKit",
+    shapeOutside: "Chromium and WebKit",
+  },
   "sibling-count()": {
     baselineShift: "Chromium",
     cx: "Chromium",
     cy: "Chromium",
-    overflowClipMargin: "Firefox",
     r: "Chromium",
     rx: "Chromium",
     ry: "Chromium",
@@ -182,11 +208,20 @@ export const keyedEngines = {
     x: "Chromium",
     y: "Chromium",
   },
+  "sibling-count() in angles": {},
+  "sibling-count() in lengths": {
+    overflowClipMargin: "Firefox",
+  },
+  "sibling-count() in percentages": {
+    shapeImageThreshold: "Chromium and Firefox",
+    textDecorationInset: "Chromium and WebKit",
+    textSizeAdjust: "Chromium",
+  },
+  "sibling-count() in times": {},
   "sibling-index()": {
     baselineShift: "Chromium",
     cx: "Chromium",
     cy: "Chromium",
-    overflowClipMargin: "Firefox",
     r: "Chromium",
     rx: "Chromium",
     ry: "Chromium",
@@ -196,6 +231,16 @@ export const keyedEngines = {
     x: "Chromium",
     y: "Chromium",
   },
+  "sibling-index() in angles": {},
+  "sibling-index() in lengths": {
+    overflowClipMargin: "Firefox",
+  },
+  "sibling-index() in percentages": {
+    shapeImageThreshold: "Chromium and Firefox",
+    textDecorationInset: "Chromium and WebKit",
+    textSizeAdjust: "Chromium",
+  },
+  "sibling-index() in times": {},
 } as const satisfies Readonly<
   Record<string, Readonly<Partial<Record<keyof typeof longhands, string>>>>
 >;
@@ -222,6 +267,14 @@ const said = (engines: ReadonlyArray<string>): string =>
 
 const isSome = (fn: string): fn is Some => Object.hasOwn(functionEngines, fn);
 
+// A form of `@function` a value carries, as a sentence names it: its id is no text of CSS.
+const forms = new Map([
+  ["@function|result|1px", "a call of a custom function"],
+  ["@function|argument|a call", "a call of a custom function given to another's argument"],
+]);
+
+const shownHeld = (fn: string): string => forms.get(fn) ?? fn;
+
 // By a function, the keys it is read in by fewer engines, and the engines that read it there.
 const keyed = new Map(
   Object.entries(keyedEngines).map(([fn, keys]) => [fn, new Map(Object.entries(keys))]),
@@ -236,10 +289,11 @@ const readIn = (fn: string, key: string | undefined): string | undefined => {
   const own = name === undefined ? undefined : keyed.get(fn)?.get(name);
 
   // `random() of numbers` is read by the engines that read `random()`, in a key the step found
-  // no fewer in.
+  // no fewer in. A form of an at-rule a value is made of (a call of a custom function) is read
+  // by the engines that keep it.
   const base = fn.replace(/\(\).*$/, "()");
 
-  return own ?? (isSome(base) ? functionEngines[base] : undefined);
+  return own ?? (isSome(base) ? functionEngines[base] : readBy[fn]);
 };
 
 /** `InvalidValue` where fewer engines read the function than the build's `engines` asks for. */
@@ -270,7 +324,7 @@ export const heldUnder = (
     if (both.length === 0) {
       throw new InvalidValue({
         where,
-        value: fn,
+        value: shownHeld(fn),
         takes:
           own.length === 0
             ? "No engine reads it in this key."
@@ -282,6 +336,6 @@ export const heldUnder = (
   const few = below(namedOf(both));
 
   if (few !== undefined) {
-    throw new InvalidValue({ where, value: held.join(" and "), takes: few });
+    throw new InvalidValue({ where, value: held.map(shownHeld).join(" and "), takes: few });
   }
 };

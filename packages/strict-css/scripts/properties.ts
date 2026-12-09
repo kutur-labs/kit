@@ -85,6 +85,8 @@ export interface Many extends Slot {
   readonly min: number;
   readonly max?: number;
   readonly seqs?: ReadonlyArray<Sequence>;
+  /** The engines that read a list in the property, where fewer do than read the property. */
+  readonly engines?: string;
 }
 
 /** One longhand as the table has it. */
@@ -105,6 +107,10 @@ export interface Row extends Slot {
   readonly engines?: string;
   /** The keywords some engines read and some do not, each with the engines that do. */
   readonly some?: Readonly<Record<string, string>>;
+  /** The kinds fewer engines read than read the property, each with the engines that do. */
+  readonly kindsBy?: Readonly<Record<string, string>>;
+  /** The same of the sequences, by each one's place among `seqs`. */
+  readonly seqsBy?: Readonly<Record<string, string>>;
   /** The keywords of the grammar no engine reads. */
   readonly unread?: ReadonlyArray<string>;
   /** The prefixed name the stylesheet writes, for a property no engine reads by another. */
@@ -1213,6 +1219,8 @@ const rowOf = (reading: Reading, key: string, found: Discovered = {}): Row => {
     lacks: reading.hand?.lacks,
     engines: undefined,
     some: undefined,
+    kindsBy: undefined,
+    seqsBy: undefined,
     unread: undefined,
     prefixed: undefined,
   });
@@ -1303,6 +1311,8 @@ const bareRow = (answers: Answers, css: string): Row | undefined => {
     lacks: undefined,
     engines: undefined,
     some: undefined,
+    kindsBy: undefined,
+    seqsBy: undefined,
     unread: undefined,
     prefixed: base === css ? undefined : css,
   });
@@ -1356,6 +1366,58 @@ const bareOf = (data: Data, context: Context, answers: Answers | undefined): Bar
 const partly = (engines: ReadonlyArray<Engine>): string | undefined =>
   engines.length === engineNames.length ? undefined : titled(engines);
 
+// The engines that read a kind, a sequence and a list of a key, where fewer read it than read
+// the key: what the build's `engines` holds a value to, as it holds a keyword of `some`.
+const fewerOf = (
+  row: Row,
+  answers: Answers,
+  gone: ReadonlyArray<string>,
+  seqs: ReadonlyArray<Sequence>,
+) => {
+  const key = partly(answers.yes(`p|${row.name}`));
+
+  const fewer = (id: string): string | undefined => {
+    const engines = partly(answers.yes(id));
+
+    return engines === undefined || engines === "" || engines === key ? undefined : engines;
+  };
+
+  const kindsBy = Object.fromEntries(
+    row.kinds.flatMap((kind) => {
+      const engines = gone.includes(kind) ? undefined : fewer(`k|${row.name}|${kind}`);
+
+      return engines === undefined ? [] : [[kind, engines]];
+    }),
+  );
+
+  const seqsBy = Object.fromEntries(
+    seqs.flatMap((sequence, index) => {
+      const engines = fewer(sequenceId(row, sequence));
+
+      return engines === undefined ? [] : [[String(index), engines]];
+    }),
+  );
+
+  return { kindsBy, seqsBy, listedBy: fewer(`m|${row.name}`) };
+};
+
+// The list of a key, less the kinds and the keywords no engine reads in it, with the engines
+// that read a list where fewer do than read the key.
+const listOf = (
+  many: Many,
+  gone: ReadonlyArray<string>,
+  unread: ReadonlyArray<string>,
+  engines: string | undefined,
+): Many => {
+  const kept: Many = {
+    ...many,
+    kinds: many.kinds.filter((kind) => !gone.includes(kind)),
+    words: many.words.filter((word) => !unread.includes(word)),
+  };
+
+  return engines === undefined ? kept : { ...kept, engines };
+};
+
 // A row as the engines read it: less the keywords, the kinds, the sequences and the list none of
 // them keeps.
 const engined = (row: Row, answers: Answers): Row => {
@@ -1382,14 +1444,12 @@ const engined = (row: Row, answers: Answers): Row => {
     }),
   );
 
+  const { kindsBy, seqsBy, listedBy } = fewerOf(row, answers, gone, seqs);
+
   const many =
     row.many === undefined || !read(`m|${row.name}`)
       ? undefined
-      : {
-          ...row.many,
-          kinds: row.many.kinds.filter((kind) => !gone.includes(kind)),
-          words: row.many.words.filter((word) => !unread.includes(word)),
-        };
+      : listOf(row.many, gone, unread, listedBy);
 
   const measured = (kind: string): boolean =>
     [...row.kinds, ...(row.many?.kinds ?? [])].includes(kind) && !gone.includes(kind);
@@ -1447,6 +1507,8 @@ const engined = (row: Row, answers: Answers): Row => {
     many,
     engines: partly(answers.yes(`p|${row.name}`)),
     some: Object.keys(some).length === 0 ? undefined : some,
+    kindsBy: Object.keys(kindsBy).length === 0 ? undefined : kindsBy,
+    seqsBy: Object.keys(seqsBy).length === 0 ? undefined : seqsBy,
     // What a strict key leaves to its longhands is read by an engine: it is not called unread.
     unread: unread.length === 0 || strict ? undefined : unread,
   });
@@ -1493,6 +1555,8 @@ export const generateFrom = (given: Answers | undefined): Generated => {
         lacks: undefined,
         engines: undefined,
         some: undefined,
+        kindsBy: undefined,
+        seqsBy: undefined,
         unread: undefined,
         prefixed: undefined,
       }),
@@ -1553,6 +1617,8 @@ const specOf = (row: Row): string => {
     ...(row.unread === undefined ? [] : [`unread: ${JSON.stringify(row.unread)}`]),
     ...(row.engines === undefined ? [] : [`engines: ${JSON.stringify(row.engines)}`]),
     ...(row.some === undefined ? [] : [`some: ${JSON.stringify(row.some)}`]),
+    ...(row.kindsBy === undefined ? [] : [`kindsBy: ${JSON.stringify(row.kindsBy)}`]),
+    ...(row.seqsBy === undefined ? [] : [`seqsBy: ${JSON.stringify(row.seqsBy)}`]),
   ];
 
   return `  ${row.name}: { ${fields.join(", ")} },`;
@@ -1596,7 +1662,8 @@ const hintOf = (row: Row): ReadonlyArray<string> => {
   return [`  readonly ${row.name}: ${quote(text)};`];
 };
 
-// The keywords some engines read, by the engines that do: "`a`, `b` (Chromium alone)".
+// The keywords, kinds, sequences and list some engines read, by the engines that do:
+// "Chromium alone reads `a`, `b`".
 const someOf = (row: Row): ReadonlyArray<string> => {
   const byEngines = new Map<string, Array<string>>();
 
@@ -1605,6 +1672,24 @@ const someOf = (row: Row): ReadonlyArray<string> => {
     if (engines === row.engines) continue;
 
     byEngines.set(engines, [...(byEngines.get(engines) ?? []), `\`${word}\``]);
+  }
+
+  // A kind, a sequence and a list are held as a keyword is.
+  for (const [kind, engines] of Object.entries(row.kindsBy ?? {})) {
+    byEngines.set(engines, [...(byEngines.get(engines) ?? []), `the kind \`${kind}\``]);
+  }
+
+  for (const [index, engines] of Object.entries(row.seqsBy ?? {})) {
+    const sequence = row.seqs?.[Number(index)] ?? [];
+
+    byEngines.set(engines, [
+      ...(byEngines.get(engines) ?? []),
+      `the sequence ${sequence.map((slot) => `[${[...slot.kinds, ...slot.words].join(" | ")}]`).join(" ")}`,
+    ]);
+  }
+
+  if (row.many?.engines !== undefined) {
+    byEngines.set(row.many.engines, [...(byEngines.get(row.many.engines) ?? []), "a list"]);
   }
 
   return [...byEngines].map(

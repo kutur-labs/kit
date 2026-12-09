@@ -419,7 +419,6 @@ describe("the baseline of a build", () => {
     "a pseudo-class WebKit alone reads": [Cond.heading, 1],
     "a heading's levels WebKit alone reads": [Cond.headingLevel(2, 4), 1],
     "an interest Chromium alone reads": [Cond.interestTarget, 1],
-    "the caption Chromium alone reads as current": [Cond.current, 1],
     "a media feature WebKit alone reads": [Cond.invertedColors, 1],
     "a media feature Chromium alone reads": [Cond.reducedTransparency, 1],
     "a media value Firefox alone reads": [Cond.videoDynamicRange("high"), 1],
@@ -455,6 +454,18 @@ describe("the baseline of a build", () => {
       expect(thrown(branch(cond))).toBe("nothing");
     },
   );
+
+  it("holds the cue Chromium alone reads as current to the baseline, under ::cue", () => {
+    const cue = () => make({ "::cue": { color: { rest: "#000000", [Cond.current]: "#ffffff" } } });
+
+    holdTo(2);
+
+    expect(thrown(cue)).toMatch(/^InvalidValue .*Chromium alone reads it, and this build takes /);
+
+    holdTo(0);
+
+    expect(thrown(cue)).toBe("nothing");
+  });
 });
 
 describe("a function some engines read", () => {
@@ -494,41 +505,65 @@ describe("a function held by the key it is set on", () => {
   // The texts the engine step tried each function a value carries with, each in every key of its
   // kind, and the kind of the value it makes: a key of another kind takes no such value, so what
   // the step found of the text there holds nothing. A shape is tried in the keys of its grammar
-  // alone. `sibling-index()` is carried into a calculation of any kind, so a key is held to what
-  // the engines read of each text it was tried with.
+  // alone. Of several texts, a key is held to what the engines read of each.
   type Texts = ReadonlyArray<readonly [text: string, kind: string | undefined]>;
 
-  const sibling = (fn: string): Texts => [
-    [`calc(${fn} * 7px)`, "length"],
-    [fn, "number"],
-    [`calc(${fn} * 1deg)`, "angle"],
-    [`calc(${fn} * 1ms)`, "time"],
-  ];
-
+  // A number below 0.5, which rounds to 0 where a key reads a whole number, is tried beside one
+  // above: a line of a grid is no line 0. A function that makes a number is held as one in a key
+  // of numbers, and by the kind of the calculation it is in elsewhere: `calc(sibling-index() *
+  // 7px)` is a length.
   const triedAs: Readonly<Record<keyof typeof keyedEngines, Texts>> = {
     "calc()": [["calc(7px + 1px)", "length"]],
     "calc() of angles": [["calc(7deg + 1deg)", "angle"]],
-    "calc() of numbers": [["calc(2 + 1)", "number"]],
+    "calc() of numbers": [
+      ["calc(2 + 1)", "number"],
+      ["calc(0.2 + 0)", "number"],
+    ],
     "calc() of percentages": [["calc(5% + 1%)", "percentage"]],
     "calc() of times": [["calc(1s + 1ms)", "time"]],
     "calc-mix()": [["calc-mix(7px, 9px)", "length"]],
     "calc-mix() of angles": [["calc-mix(7deg, 9deg)", "angle"]],
-    "calc-mix() of numbers": [["calc-mix(1, 3)", "number"]],
+    "calc-mix() of numbers": [
+      ["calc-mix(1, 3)", "number"],
+      ["calc-mix(0.2, 0.2)", "number"],
+    ],
     "calc-mix() of percentages": [["calc-mix(5%, 7%)", "percentage"]],
     "calc-mix() of times": [["calc-mix(1s, 2s)", "time"]],
+    "fit-content()": [["fit-content(7px)", "tracks"]],
     "path()": [['path("M0 0 L7 7")', undefined]],
-    "progress()": [["progress(5, 0, 10)", "number"]],
+    "progress()": [
+      ["progress(5, 0, 10)", "number"],
+      ["progress(1, 0, 10)", "number"],
+    ],
+    "progress() in lengths": [["calc(progress(5, 0, 10) * 7px)", "length"]],
+    "progress() in percentages": [["calc(progress(5, 0, 10) * 5%)", "percentage"]],
+    "progress() in angles": [["calc(progress(5, 0, 10) * 7deg)", "angle"]],
+    "progress() in times": [["calc(progress(5, 0, 10) * 1s)", "time"]],
     "progress() of lengths": [["progress(5px, 0px, 20px)", "number"]],
     "progress() of percentages": [["progress(5%, 0%, 20%)", "number"]],
     "random()": [["random(7px, 7px)", "length"]],
     "random() of angles": [["random(7deg, 7deg)", "angle"]],
-    "random() of numbers": [["random(2, 2)", "number"]],
+    "random() of numbers": [
+      ["random(2, 2)", "number"],
+      ["random(0.2, 0.2)", "number"],
+    ],
     "random() of percentages": [["random(5%, 5%)", "percentage"]],
     "random() of times": [["random(1s, 1s)", "time"]],
     "random-item()": [["random-item(--x, 7px, 7px)", "length"]],
     "shape()": [["shape(from 0 0, line to 7px 7px, line to 0 7px)", undefined]],
-    "sibling-count()": sibling("sibling-count()"),
-    "sibling-index()": sibling("sibling-index()"),
+    "shape() with a fill rule": [
+      ["shape(evenodd from 0 0, line to 7px 7px, line to 0 7px)", undefined],
+    ],
+    "sibling-count()": [["sibling-count()", "number"]],
+    "sibling-count() in lengths": [["calc(sibling-count() * 7px)", "length"]],
+    "sibling-count() in percentages": [["calc(sibling-count() * 5%)", "percentage"]],
+    "sibling-count() in angles": [["calc(sibling-count() * 1deg)", "angle"]],
+    "sibling-count() in times": [["calc(sibling-count() * 1ms)", "time"]],
+    "sibling-index()": [["sibling-index()", "number"]],
+    "sibling-index() in lengths": [["calc(sibling-index() * 7px)", "length"]],
+    "sibling-index() in percentages": [["calc(sibling-index() * 5%)", "percentage"]],
+    "sibling-index() in angles": [["calc(sibling-index() * 1deg)", "angle"]],
+    "sibling-index() in times": [["calc(sibling-index() * 1ms)", "time"]],
   };
 
   const every = ["chromium", "firefox", "webkit"];

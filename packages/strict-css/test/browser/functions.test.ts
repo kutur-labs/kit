@@ -7,7 +7,7 @@ import { server } from "vitest/browser";
 
 import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
-import { readBy } from "../../src/internal/rule.ts";
+import { readBy } from "../../src/internal/forms.ts";
 import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import { functionCases, type Engine } from "../functions.ts";
@@ -77,7 +77,7 @@ describe(`what ${engine} reads of a function`, () => {
 });
 
 // A call given to another's argument: `CustomFunction.call` is held to the engines that compute
-// it, `readBy` of src/internal/rule.ts, which this holds to each engine.
+// it, `readBy` of src/internal/forms.ts, which this holds to each engine.
 describe(`what ${engine} computes of a custom function's call given to another's argument`, () => {
   it("computes it where the build's table says, and nowhere else", () => {
     const double = CustomFunction.make({ size: "length" }, "length", (given) =>
