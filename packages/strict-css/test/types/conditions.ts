@@ -327,3 +327,50 @@ Look.make({ color: { rest: "#000000", [Cond.and(Cond.unvisited, Cond.visited)]: 
 Look.make({
   color: { rest: "#000000", [Cond.unvisited]: "#0000ee", [Cond.visited]: "#551a8b" },
 });
+
+// Stage 36: a heading by its levels, and the caption read now.
+holds<Equal<ReturnType<typeof Cond.headingLevel<readonly [1, 3]>>, ":heading(1,3)">>();
+
+// @ts-expect-error -- levels out of order
+Cond.headingLevel(3, 1);
+
+// @ts-expect-error -- a level given twice
+Cond.headingLevel(2, 2);
+
+// @ts-expect-error -- a level beyond 6
+Cond.headingLevel(7);
+
+// @ts-expect-error -- a heading has a level
+Cond.headingLevel();
+
+const h1 = Cond.headingLevel(1);
+
+const h12 = Cond.headingLevel(1, 2);
+
+// @ts-expect-error -- two levels never hold at once
+Look.make({ opacity: { rest: 1, [Cond.and(h1, Cond.headingLevel(2))]: 0 } });
+
+// @ts-expect-error -- outside levels and one of them
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.not(h12), h1)]: 0 } });
+
+// @ts-expect-error -- no heading and a level of one
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.not(Cond.heading), h1)]: 0 } });
+
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.not(h1), h12)]: 0 } });
+
+Look.make({
+  opacity: { rest: 1, [Cond.heading]: 0.1, [h12]: 0.2, [h1]: 0.3, [Cond.headingLevel(3)]: 0.4 },
+});
+
+// @ts-expect-error -- both can hold and neither says more
+Look.make({ opacity: { rest: 1, [h12]: 0, [Cond.headingLevel(2, 3)]: 0.5 } });
+
+// @ts-expect-error -- levels typed by hand out of order
+Look.make({ opacity: { rest: 1, ":heading(2,1)": 0 } });
+
+// @ts-expect-error -- the caption read now is not one read after it
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.current, Cond.future)]: 0 } });
+
+Look.make({ opacity: { rest: 1, [Cond.past]: 0.2, [Cond.current]: 1, [Cond.future]: 0.6 } });
+
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.interestSource, Cond.navigationSource)]: 0.5 } });

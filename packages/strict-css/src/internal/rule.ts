@@ -1,5 +1,5 @@
 // The rules a value names: the faces of a font family, a counter style, a fallback of a position,
-// a page and a view transition. Each is made of blocks of declarations, named by its content and
+// a page, a view transition, named alternates and a custom function. Each is made of blocks of declarations, named by its content and
 // read by a value of one kind, so the stylesheet has the rule where a class reads the value and
 // nowhere else. `FontFace`, `CounterStyle`, `PositionTry`, `Page` and `ViewTransition` make them.
 
@@ -77,6 +77,19 @@ export const readBy: ReadBy = {
   "@view-transition|navigation|auto": "Chromium and WebKit",
   "@view-transition|navigation|none": "Chromium and WebKit",
   "@view-transition|types|slide": "Chromium and WebKit",
+  "@function|result|1px": "Chromium and WebKit",
+  "@function|parameter|<color>": "Chromium and WebKit",
+  "@function|returns|<color>": "Chromium and WebKit",
+  "@function|parameter|<length-percentage>": "Chromium and WebKit",
+  "@function|returns|<length-percentage>": "Chromium and WebKit",
+  "@function|parameter|<percentage>": "Chromium and WebKit",
+  "@function|returns|<percentage>": "Chromium and WebKit",
+  "@function|parameter|<number>": "Chromium and WebKit",
+  "@function|returns|<number>": "Chromium and WebKit",
+  "@function|parameter|<angle>": "Chromium and WebKit",
+  "@function|returns|<angle>": "Chromium and WebKit",
+  "@function|parameter|<time>": "Chromium and WebKit",
+  "@function|returns|<time>": "Chromium and WebKit",
 };
 
 /**

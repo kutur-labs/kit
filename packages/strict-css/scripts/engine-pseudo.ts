@@ -159,6 +159,26 @@ export const stages: ReadonlyArray<Stage> = [
     element: "columns:2;overflow:auto;block-size:2em",
   },
   { pseudo: "::search-text", markup: marked("p") },
+  // The button an engine draws after a link that shows interest in another element.
+  {
+    pseudo: "::interest-button",
+    markup: {
+      tag: "div",
+      children: [
+        marked("a", { href: "#", interestfor: "sc-interest" }),
+        { tag: "div", attributes: { id: "sc-interest", popover: "" } },
+      ],
+    },
+  },
+  // WebKit draws the text a select shows by it, and no field's of an input.
+  {
+    pseudo: "::field-content",
+    markup: {
+      tag: "select",
+      attributes: { "data-x": "" },
+      children: [{ tag: "option", text: "a" }],
+    },
+  },
   { pseudo: "::highlight()", asked: ["::highlight(sc)"], markup: marked("p") },
   { pseudo: "::part()", asked: ["::part(sc)"], shadow: true, markup: marked("div", {}, "") },
   // Asked under each name the stylesheet writes them as.

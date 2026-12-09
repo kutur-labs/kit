@@ -173,6 +173,15 @@ export const byHand: TypedByHand = {
     covers: ["dynamic-range-limit-mix( [ <'dynamic-range-limit'> && <percentage [0,100]> ]# )"],
     kinds: ["rangeLimit"],
   },
+  // The alternates of a family `FontFeatures.make` names, which `FontFeatures.alternates`
+  // writes with `historical-forms` where it is given.
+  "font-variant-alternates": {
+    covers: [
+      "[ stylistic( <font-feature-value-name> ) || historical-forms || styleset( <font-feature-value-name># ) || character-variant( <font-feature-value-name># ) || swash( <font-feature-value-name> ) || ornaments( <font-feature-value-name> ) || annotation( <font-feature-value-name> ) ]",
+    ],
+    kinds: ["alternates"],
+    words: ["historical-forms"],
+  },
   "font-palette": {
     covers: [
       "palette-mix( <color-interpolation-method>? , [ <'font-palette'> && <percentage [0,100]>? ]# )",
@@ -509,10 +518,6 @@ export const untyped: Untyped = {
     "snap-block( <length> , [ start | end | near ]? )": "no constructor writes snap-block()",
     "snap-inline( <length> , [ left | right | near ]? )": "no constructor writes snap-inline()",
   },
-  "font-variant-alternates": {
-    "[ stylistic( <font-feature-value-name> ) || historical-forms || styleset( <font-feature-value-name># ) || character-variant( <font-feature-value-name># ) || swash( <font-feature-value-name> ) || ornaments( <font-feature-value-name> ) || annotation( <font-feature-value-name> ) ]":
-      "its functions name values of @font-feature-values, which no module declares",
-  },
   "link-parameters": {
     "<param()>#":
       "param() names a custom property of the linked image: a name of another document, written as text no build holds to anything",
@@ -590,8 +595,6 @@ export const untypedSamples: Reasons = {
   "child( <integer> )": "child(1)",
   "snap-block( <length> , [ start | end | near ]? )": "snap-block(1px, start)",
   "snap-inline( <length> , [ left | right | near ]? )": "snap-inline(1px, left)",
-  "[ stylistic( <font-feature-value-name> ) || historical-forms || styleset( <font-feature-value-name># ) || character-variant( <font-feature-value-name># ) || swash( <font-feature-value-name> ) || ornaments( <font-feature-value-name> ) || annotation( <font-feature-value-name> ) ]":
-    "stylistic(a)",
   "<param()>#": "param(--a, 1)",
   "add( <integer> )": "add(1)",
   "running( <custom-ident> )": "running(a)",
@@ -851,4 +854,5 @@ export const makers: Reasons = {
   transition: "ViewTransition.make",
   transitionClass: "ViewTransition.makeClass",
   anchor: "Css.anchorName",
+  alternates: "FontFeatures.alternates",
 };

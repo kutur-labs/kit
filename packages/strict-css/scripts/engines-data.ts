@@ -77,8 +77,8 @@ export interface EngineFile {
    */
   readonly functions: Readonly<Record<string, FunctionAnswer>>;
   /**
-   * By `kind|name` of a selector, an at-rule or a descriptor not yet expressible: the engines
-   * whose computed style a rule of it changes. What a page cannot reach is left out
+   * By `kind|name` of a selector, an at-rule or a descriptor `named` of
+   * scripts/engine-functions.ts: the engines whose computed style a rule of it changes. What a page cannot reach is left out
    * (`unreached` of scripts/engine-functions.ts).
    */
   readonly computes: Readonly<Record<string, string>>;

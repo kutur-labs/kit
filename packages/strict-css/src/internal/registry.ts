@@ -184,6 +184,7 @@ export const adopt = (store: Store): void => {
     },
     Fact: () => undefined,
     Mark: () => undefined,
+    Param: () => undefined,
     Rule: ({ kind, id }) => {
       const key = ruleKey(kind, id);
       const held = from.rules.get(key);

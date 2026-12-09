@@ -22,8 +22,10 @@
     "./Cond": "./src/Cond.ts",
     "./CounterStyle": "./src/CounterStyle.ts",
     "./Css": "./src/Css.ts",
+    "./CustomFunction": "./src/CustomFunction.ts",
     "./Drawing": "./src/Drawing.ts",
     "./FontFace": "./src/FontFace.ts",
+    "./FontFeatures": "./src/FontFeatures.ts",
     "./FontPalette": "./src/FontPalette.ts",
     "./Highlight": "./src/Highlight.ts",
     "./Look": "./src/Look.ts",
@@ -57,6 +59,10 @@
         "types": "./dist/Css.d.ts",
         "default": "./dist/Css.js"
       },
+      "./CustomFunction": {
+        "types": "./dist/CustomFunction.d.ts",
+        "default": "./dist/CustomFunction.js"
+      },
       "./Drawing": {
         "types": "./dist/Drawing.d.ts",
         "default": "./dist/Drawing.js"
@@ -64,6 +70,10 @@
       "./FontFace": {
         "types": "./dist/FontFace.d.ts",
         "default": "./dist/FontFace.js"
+      },
+      "./FontFeatures": {
+        "types": "./dist/FontFeatures.d.ts",
+        "default": "./dist/FontFeatures.js"
       },
       "./FontPalette": {
         "types": "./dist/FontPalette.d.ts",

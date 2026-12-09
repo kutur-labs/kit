@@ -74,6 +74,7 @@ export const standing: Standing = {
   size: ["calc-size(max-content,size*2)"],
   autoSize: ["calc-size(auto,size*2)"],
   rangeLimit: ["dynamic-range-limit-mix(standard 50%,constrained 50%)"],
+  alternates: ["swash(thing)", "styleset(thing,other) historical-forms"],
 };
 
 // A number its property reads: 1, or the nearest its range has.

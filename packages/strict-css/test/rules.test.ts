@@ -5,9 +5,12 @@
 // types to their sentences.
 import { beforeEach, describe, expect, it } from "vitest";
 
+import * as Cond from "../src/Cond.ts";
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
+import * as CustomFunction from "../src/CustomFunction.ts";
 import * as FontFace from "../src/FontFace.ts";
+import * as FontFeatures from "../src/FontFeatures.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import { hashed, render } from "../src/internal/emit.ts";
@@ -481,6 +484,226 @@ describe("FontPalette", () => {
         /^FontPalette\.make: .* A palette is of a family FontFace\.family made\.$/,
       ),
     ]);
+  });
+});
+
+describe("FontFeatures", () => {
+  const family = () => FontFace.family(FontFace.make({ sources: [FontFace.local("Inter")] }));
+
+  it("writes the alternates of a family by name, and turns on those a value names", () => {
+    const display = family();
+
+    const features = FontFeatures.make(display, {
+      swash: { flourish: 1, plain: 0 },
+      styleset: { rounded: [3, 5], open: 2 },
+      characterVariant: { zero: [2, 1] },
+      stylistic: { alt: 4 },
+    });
+
+    const css = Sheet.css(
+      Look.make({
+        fontFamily: display,
+        fontVariantAlternates: FontFeatures.alternates(features, {
+          swash: "flourish",
+          styleset: ["rounded", "open"],
+          characterVariant: "zero",
+          stylistic: "alt",
+          historicalForms: true,
+        }),
+      }),
+    );
+
+    expect(css).toMatch(
+      /@font-feature-values f[\da-z]{6}\{@stylistic\{alt:4\}@styleset\{rounded:3 5;open:2\}@character-variant\{zero:2 1\}@swash\{flourish:1;plain:0\}\}/,
+    );
+    expect(css).toContain(
+      "{font-variant-alternates:stylistic(alt) historical-forms styleset(rounded,open) character-variant(zero) swash(flourish)}",
+    );
+  });
+
+  it("is in the stylesheet where a class reads it, once for two values of it", () => {
+    const features = FontFeatures.make(family(), {
+      ornaments: { leaf: 1 },
+      annotation: { ring: 2 },
+    });
+
+    expect(Sheet.css(Look.make({ color: "#000000" }))).not.toContain("@font-feature-values");
+
+    const css = Sheet.css(
+      Look.make({
+        fontVariantAlternates: {
+          rest: FontFeatures.alternates(features, { ornaments: "leaf" }),
+          [Cond.hover]: FontFeatures.alternates(features, { annotation: "ring" }),
+        },
+      }),
+    );
+
+    expect(css.match(/@font-feature-values/g)).toHaveLength(1);
+    expect(css).toContain("font-variant-alternates:ornaments(leaf)}");
+    expect(css).toContain("font-variant-alternates:annotation(ring)}");
+  });
+
+  it("refuses what no engine reads, a name the rule lacks, and a family no FontFace.family made", () => {
+    const make = untyped(FontFeatures.make);
+    const pick = untyped(FontFeatures.alternates);
+    const features = FontFeatures.make(family(), { swash: { a: 1 }, styleset: { b: [1, 2] } });
+
+    expect(
+      [
+        () => make(family(), { swash: { a: -1 } }),
+        () => make(family(), { swash: { a: 1.5 } }),
+        () => make(family(), { swash: { a: [1, 2] } }),
+        () => make(family(), { characterVariant: { a: [1, 2, 3] } }),
+        () => make(family(), { styleset: { a: [] } }),
+        () => make(family(), { swash: {} }),
+        () => make(family(), {}),
+        () => make(family(), { swash: { inherit: 1 } }),
+        () => make(family(), { historicalForms: { a: 1 } }),
+        () => make(Css.fontStack(family(), "serif"), { swash: { a: 1 } }),
+        () => pick(features, { swash: "b" }),
+        () => pick(features, { swash: ["a", "a"] }),
+        () => pick(features, { styleset: ["b", "b"] }),
+        () => pick(features, { stylistic: "a" }),
+        () => pick(features, { historicalForms: true }),
+        () => pick(features, {}),
+        () => pick({}, { swash: "a" }),
+      ].map((made) => said(made)),
+    ).toEqual([
+      "FontFeatures.make: swash: -1 is not taken. An index is a whole number, 0 or more.",
+      "FontFeatures.make: swash: 1.5 is not taken. An index is a whole number, 0 or more.",
+      "FontFeatures.make: swash: [1, 2] is not taken. A name has one index.",
+      "FontFeatures.make: characterVariant: [1, 2, 3] is not taken. A name has one index, or two.",
+      "FontFeatures.make: styleset: [] is not taken. A name has one index or more.",
+      "FontFeatures.make: swash: no name is not taken. It names an alternate, or is left out.",
+      "FontFeatures.make: no alternate is not taken. It names an alternate: give it a kind of alternate.",
+      expect.stringMatching(/^FontFeatures\.make: swash: "inherit" is not taken\./),
+      expect.stringMatching(/^FontFeatures\.make: the option "historicalForms" is not taken\./),
+      expect.stringMatching(
+        /^FontFeatures\.make: .* Alternates are of a family FontFace\.family made\.$/,
+      ),
+      'FontFeatures.alternates: swash: "b" is not taken. It takes a name of the rule\'s @swash: a.',
+      expect.stringMatching(
+        /^FontFeatures\.alternates: swash: .* It takes a name of the rule's @swash: a\.$/,
+      ),
+      expect.stringMatching(
+        /^FontFeatures\.alternates: styleset: .* It takes names, each once, of the rule's @styleset: b\.$/,
+      ),
+      'FontFeatures.alternates: stylistic: "a" is not taken. It takes a name of the rule\'s @stylistic: none.',
+      expect.stringMatching(
+        /^FontFeatures\.alternates: .* historical-forms alone is the keyword\.$/,
+      ),
+      expect.stringMatching(
+        /^FontFeatures\.alternates: .* historical-forms alone is the keyword\.$/,
+      ),
+      expect.stringMatching(
+        /^FontFeatures\.alternates: .* It takes named alternates FontFeatures\.make made\.$/,
+      ),
+    ]);
+  });
+
+  it("refuses a name another rule of the family gives another index", () => {
+    const display = family();
+
+    FontFeatures.make(display, { swash: { a: 1 } });
+
+    expect(thrown(() => FontFeatures.make(display, { swash: { a: 1 }, ornaments: { b: 2 } }))).toBe(
+      "nothing",
+    );
+    expect(thrown(() => FontFeatures.make(display, { swash: { a: 2 } }))).toMatch(/^Clash /);
+  });
+});
+
+describe("CustomFunction", () => {
+  it("writes a function of typed parameters, and a call of it where a class reads it", () => {
+    const gutter = CustomFunction.make({ size: "length", steps: "number" }, "length", (p) =>
+      Css.times(p.size, p.steps),
+    );
+
+    const css = Sheet.css(
+      Look.make({ paddingInline: CustomFunction.call(gutter, { size: "0.5rem", steps: 3 }) }),
+    );
+
+    expect(css).toMatch(
+      /@function --u[\da-z]{6}\(--0 <length-percentage>,--1 <number>\) returns <length-percentage>\{result:calc\(var\(--0\)\*var\(--1\)\)\}/,
+    );
+    expect(css).toMatch(/\{padding-inline:--u[\da-z]{6}\(\.5rem,3\)\}/);
+  });
+
+  it("reads a token in its result, and a call in an argument", () => {
+    const tone = Token.vars("rulesFunctionTone", { ink: "#102030" });
+
+    const tint = CustomFunction.make({ ink: "color" }, "color", (p) =>
+      Css.mix(p.ink, 40, tone.ink),
+    );
+
+    const twice = CustomFunction.make({ angle: "angle" }, "angle", (p) => Css.times(p.angle, 2));
+
+    const css = Sheet.css(
+      Look.make({
+        color: CustomFunction.call(tint, { ink: "#ffffff" }),
+        rotate: CustomFunction.call(twice, {
+          angle: CustomFunction.call(twice, { angle: "5deg" }),
+        }),
+      }),
+    );
+
+    expect(css).toMatch(
+      /\(--0 <color>\) returns <color>\{result:color-mix\(in oklab,var\(--0\) 40%,var\(--x[\da-z]{6}(?:,#102030)?\)\)\}/,
+    );
+    expect(css).toMatch(/\{color:--u[\da-z]{6}\(#fff\)\}/);
+    expect(css).toMatch(/\{rotate:--u[\da-z]{6}\(--u[\da-z]{6}\(5deg\)\)\}/);
+    expect(css.match(/@function /g)).toHaveLength(2);
+  });
+
+  it("refuses a kind no key takes, an argument of another kind and a parameter read outside its function", () => {
+    const make = untyped(CustomFunction.make);
+    const call = untyped(CustomFunction.call);
+    const half = CustomFunction.make({ size: "length" }, "length", (p) => Css.times(p.size, 0.5));
+    let leaked: unknown;
+
+    CustomFunction.make({ size: "length" }, "length", (p) => {
+      leaked = p.size;
+
+      return p.size;
+    });
+
+    expect(
+      [
+        () => make({ size: "resolution" }, "length", () => "1px"),
+        () => make({}, "image", () => "1px"),
+        () => make({}, "length", () => "#ffffff"),
+        () => call(half, { size: "#ffffff" }),
+        () => call(half, {}),
+        () => call(half, { size: "1px", other: "1px" }),
+        () => call({}, { size: "1px" }),
+        () => Sheet.css(untyped(Look.make)({ inlineSize: leaked })),
+      ].map((made) => said(made)),
+    ).toEqual([
+      'CustomFunction.make: size: "resolution" is not taken. It takes one of color, length, percentage, number, angle, time.',
+      'CustomFunction.make: returns: "image" is not taken. It takes one of color, length, percentage, number, angle, time.',
+      expect.stringMatching(/^CustomFunction\.make: result: "#ffffff" is not taken\./),
+      expect.stringMatching(/^CustomFunction\.call: size: "#ffffff" is not taken\./),
+      'CustomFunction.call: no argument "size" is not taken. It takes one of each parameter.',
+      'CustomFunction.call: the argument "other" is not taken. It takes size.',
+      expect.stringMatching(
+        /^CustomFunction\.call: .* It calls a function CustomFunction\.make made\.$/,
+      ),
+      'a parameter of a custom function: "var(--0)" is not taken. It is read in the result of its function alone.',
+    ]);
+  });
+
+  it("is held to the engines that read it", () => {
+    holdTo(3);
+
+    expect(said(() => CustomFunction.make({}, "length", () => "1px"))).toMatch(
+      /Chromium and WebKit alone read it, and this build takes what 3 of the 3 engines read/,
+    );
+
+    holdTo(2);
+
+    expect(said(() => CustomFunction.make({}, "length", () => "1px"))).toBe("nothing");
+
+    holdTo(0);
   });
 });
 

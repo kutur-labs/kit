@@ -1,5 +1,5 @@
 // What a browser engine reads and computes of each function of the W3C's data, and of the
-// selectors, at-rules and descriptors scripts/inventory.ts lists as not yet expressible.
+// selectors, at-rules and descriptors written from what an engine computes of them.
 // scripts/engines.ts sends `answered` to the three engines Playwright pins and writes the
 // `functions` and `computes` of scripts/engines.json; test/inventory.test.ts holds the inventory
 // to them, and test/browser/engines.test.ts asks each engine again.
@@ -364,7 +364,10 @@ export interface Named {
 // differ by.
 const mark = "--m";
 
-/** The selectors, at-rules and descriptors the inventory lists as not yet expressible. */
+/**
+ * The selectors, at-rules and descriptors written from what the engines compute of them, and
+ * `:read-write`, which is left out as a second spelling of what is written.
+ */
 export const named: ReadonlyArray<Named> = [
   {
     id: "selector|:heading",
@@ -455,7 +458,6 @@ export const unreached: Unreached = {
   "atrule|@font-feature-values": "changes a drawing only with a font that has the alternates named",
   "atrule|@annotation": "changes a drawing only with a font that has the alternates named",
   "atrule|@character-variant": "changes a drawing only with a font that has the alternates named",
-  "atrule|@historical-forms": "changes a drawing only with a font that has the alternates named",
   "atrule|@ornaments": "changes a drawing only with a font that has the alternates named",
   "atrule|@styleset": "changes a drawing only with a font that has the alternates named",
   "atrule|@stylistic": "changes a drawing only with a font that has the alternates named",

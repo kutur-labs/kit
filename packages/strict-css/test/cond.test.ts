@@ -735,3 +735,103 @@ describe("a token of a container", () => {
     );
   });
 });
+
+// The selectors an engine reads that a stage wrote from the engine step: each is its own
+// pseudo-class, and a heading is held to its levels.
+describe("a heading, an interest, a navigation, a caption read now and an overlay", () => {
+  it.each([
+    [Cond.heading, "&:where(:heading){opacity:0}"],
+    [Cond.headingLevel(2), "&:where(:heading(2)){opacity:0}"],
+    [Cond.headingLevel(1, 3, 6), "&:where(:heading(1,3,6)){opacity:0}"],
+    [Cond.not(Cond.headingLevel(1)), "&:where(:not(:heading(1))){opacity:0}"],
+    [Cond.interestSource, "&:where(:interest-source){opacity:0}"],
+    [Cond.interestTarget, "&:where(:interest-target){opacity:0}"],
+    [Cond.current, "&:where(:current){opacity:0}"],
+    [Cond.navigationSource, "&:where(:navigation-source){opacity:0}"],
+    [Cond.xrOverlay, "&:where(:xr-overlay){opacity:0}"],
+  ])("%s is %s", (cond, rule) => {
+    expect(ruleOf(cond)).toBe(rule);
+  });
+
+  it.each([
+    ["out of order", [2, 1]],
+    ["given twice", [1, 1]],
+    ["below 1", [0]],
+    ["above 6", [7]],
+    ["with a fraction", [1.5]],
+    ["none", []],
+  ])("refuses levels %s, as the types do", (_, levels) => {
+    expect(thrown(() => untyped(Cond.headingLevel)(...levels))).toMatch(
+      /^InvalidValue Cond\.headingLevel: .* is not taken\. It takes levels of a heading from 1 to 6, each once and in order\.$/,
+    );
+  });
+
+  it.each([":heading(2,1)", ":heading(1,1)", ":heading(7)", ":heading()", ":heading(1, 2)"])(
+    "refuses %s typed by hand",
+    (literal) => {
+      expect(said(() => ruleOf(literal))).toMatch(/is not taken\./);
+    },
+  );
+
+  it.each([
+    ["two levels", Cond.headingLevel(1), Cond.headingLevel(2)],
+    ["levels with none in common", Cond.headingLevel(1, 2), Cond.headingLevel(3, 4)],
+    ["no heading and a level", Cond.not(Cond.heading), Cond.headingLevel(3)],
+    ["outside levels and one of them", Cond.not(Cond.headingLevel(1, 2)), Cond.headingLevel(1)],
+  ])("never holds %s at once", (_, a, b) => {
+    expect(said(() => ruleOf(untyped(Cond.and)(a, b)))).toMatch(
+      /no heading is at every level it names/,
+    );
+  });
+
+  it("holds a level outside others beside them, and orders a level after the levels it is among", () => {
+    expect(ruleOf(Cond.and(Cond.not(Cond.headingLevel(1)), Cond.headingLevel(1, 2)))).toMatch(
+      /^&:where\(.*:heading\(1,2\).*\)\{opacity:0\}$/,
+    );
+
+    const css = Sheet.css(
+      Look.make({
+        opacity: {
+          rest: 1,
+          [Cond.heading]: 0.1,
+          [Cond.headingLevel(1, 2)]: 0.2,
+          [Cond.headingLevel(1)]: 0.3,
+          [Cond.headingLevel(3)]: 0.4,
+        },
+      }),
+    );
+
+    const at = (text: string): number => css.indexOf(text);
+
+    expect(at(":where(:heading){opacity:.1}")).toBeGreaterThan(-1);
+    expect(at(":where(:heading){opacity:.1}")).toBeLessThan(at(":where(:heading(1,2))"));
+    expect(at(":where(:heading(1,2)){opacity:.2}")).toBeLessThan(at(":where(:heading(1))"));
+    expect(at(":where(:heading(3)){opacity:.4}")).toBeGreaterThan(at(":where(:heading)"));
+  });
+
+  it("refuses two levels that can both hold where neither says more", () => {
+    expect(
+      thrown(() =>
+        untyped(Look.make)({
+          opacity: { rest: 1, [Cond.headingLevel(1, 2)]: 0, [Cond.headingLevel(2, 3)]: 0.5 },
+        }),
+      ),
+    ).toMatch(/^Ambiguous /);
+  });
+
+  it("holds the caption read now apart from those before and after it", () => {
+    expect(said(() => ruleOf(untyped(Cond.and)(Cond.current, Cond.future)))).toMatch(
+      /holds for no element/,
+    );
+    expect(said(() => ruleOf(untyped(Cond.and)(Cond.past, Cond.current)))).toMatch(
+      /holds for no element/,
+    );
+    expect(
+      thrown(() =>
+        Look.make({
+          opacity: { rest: 1, [Cond.past]: 0.2, [Cond.current]: 1, [Cond.future]: 0.6 },
+        }),
+      ),
+    ).toBe("nothing");
+  });
+});

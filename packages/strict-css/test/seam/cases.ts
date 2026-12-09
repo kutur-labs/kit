@@ -9,7 +9,9 @@
 import * as Cond from "../../src/Cond.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
+import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as FontFace from "../../src/FontFace.ts";
+import * as FontFeatures from "../../src/FontFeatures.ts";
 import * as FontPalette from "../../src/FontPalette.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
@@ -37,6 +39,13 @@ const spin = Look.keyframes({ from: { rotate: "0deg" }, to: { rotate: "360deg" }
 const plain = Part.make(Part.noFacts, {});
 
 const source = FontFace.source(Css.url("/face.woff2"), { format: "woff2" });
+
+const seamFeatures = FontFeatures.make(
+  FontFace.family(FontFace.make({ sources: [FontFace.local("Seam")] })),
+  { swash: { a: 1 }, styleset: { b: 1, c: [2, 3] } },
+);
+
+const seamHalf = CustomFunction.make({ size: "length" }, "length", (p) => Css.times(p.size, 0.5));
 
 const seamRow = Cond.mark("seamRow");
 
@@ -1378,6 +1387,129 @@ export const cases = {
       Look.make({
         color: { rest: A, [Cond.hover]: B, [Cond.scope(seamRow, seamSlot)]: "#000003" },
       }),
+  ],
+  // Stage 36: a heading by its levels, named alternates and a custom function.
+  "Cond.headingLevel 1, 3": [
+    false,
+    () => Look.make({ opacity: { rest: 1, [Cond.headingLevel(1, 3)]: 0 } }),
+  ],
+  "Cond.headingLevel 3, 1": [true, () => Cond.headingLevel(3, 1)],
+  "Cond.headingLevel 1, 1": [true, () => Cond.headingLevel(1, 1)],
+  "Cond.headingLevel 7": [true, () => Cond.headingLevel(7)],
+  "Cond.headingLevel of none": [true, () => Cond.headingLevel()],
+  "two heading levels at once": [
+    true,
+    () =>
+      Look.make({
+        opacity: { rest: 1, [Cond.and(Cond.headingLevel(1), Cond.headingLevel(2))]: 0 },
+      }),
+  ],
+  "outside heading levels and one of them": [
+    true,
+    () =>
+      Look.make({
+        opacity: {
+          rest: 1,
+          [Cond.and(Cond.not(Cond.headingLevel(1, 2)), Cond.headingLevel(2))]: 0,
+        },
+      }),
+  ],
+  "outside a heading level and among levels": [
+    false,
+    () =>
+      Look.make({
+        opacity: {
+          rest: 1,
+          [Cond.and(Cond.not(Cond.headingLevel(1)), Cond.headingLevel(1, 2))]: 0,
+        },
+      }),
+  ],
+  "heading levels that overlap": [
+    true,
+    () =>
+      Look.make({
+        opacity: { rest: 1, [Cond.headingLevel(1, 2)]: 0, [Cond.headingLevel(2, 3)]: 0.5 },
+      }),
+  ],
+  "a heading level among levels": [
+    false,
+    () =>
+      Look.make({
+        opacity: {
+          rest: 1,
+          [Cond.heading]: 0.5,
+          [Cond.headingLevel(1, 2)]: 0,
+          [Cond.headingLevel(2)]: 0.2,
+        },
+      }),
+  ],
+  "the caption read now and one read after it": [
+    true,
+    () => Look.make({ opacity: { rest: 1, [Cond.and(Cond.current, Cond.future)]: 0 } }),
+  ],
+  "FontFeatures swash 1": [
+    false,
+    () =>
+      FontFeatures.make(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), {
+        swash: { a: 1 },
+      }),
+  ],
+  "FontFeatures swash -1": [
+    true,
+    () =>
+      FontFeatures.make(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), {
+        swash: { a: -1 },
+      }),
+  ],
+  "FontFeatures swash of two": [
+    true,
+    () =>
+      FontFeatures.make(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), {
+        swash: { a: [1, 2] },
+      }),
+  ],
+  "FontFeatures a variant of three": [
+    true,
+    () =>
+      FontFeatures.make(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), {
+        characterVariant: { a: [1, 2, 3] },
+      }),
+  ],
+  "FontFeatures named inherit": [
+    true,
+    () =>
+      FontFeatures.make(FontFace.family(FontFace.make({ sources: [FontFace.local("A")] })), {
+        swash: { inherit: 1 },
+      }),
+  ],
+  "FontFeatures.alternates of a name": [
+    false,
+    () => FontFeatures.alternates(seamFeatures, { swash: "a", styleset: ["b", "c"] }),
+  ],
+  "FontFeatures.alternates of a name the rule lacks": [
+    true,
+    () => FontFeatures.alternates(seamFeatures, { swash: "b" }),
+  ],
+  "FontFeatures.alternates of a name twice": [
+    true,
+    () => FontFeatures.alternates(seamFeatures, { styleset: ["b", "b"] }),
+  ],
+  "FontFeatures.alternates of historical forms alone": [
+    true,
+    () => FontFeatures.alternates(seamFeatures, { historicalForms: true }),
+  ],
+  "CustomFunction.call of a length": [
+    false,
+    () => Look.make({ inlineSize: CustomFunction.call(seamHalf, { size: "2rem" }) }),
+  ],
+  "CustomFunction.call of a color": [
+    true,
+    () => CustomFunction.call(seamHalf, { size: "#000001" }),
+  ],
+  "CustomFunction.call with no argument": [true, () => CustomFunction.call(seamHalf, {})],
+  "CustomFunction.make of another result": [
+    true,
+    () => CustomFunction.make({ size: "length" }, "color", (p) => p.size),
   ],
 } satisfies Readonly<Record<string, Case>>;
 

@@ -1898,15 +1898,19 @@ export interface ConditionEngines {
 }
 
 /**
- * By a pseudo-class, a media feature, a container feature or a form of a query, the engines
- * that read it, where not every one does: what the build's \`engines\` holds a branch to.
+ * By a pseudo-class, the argument of \`::cue()\`, a media feature, a container feature or a form
+ * of a query, the engines that read it, where not every one does: what the build's \`engines\`
+ * holds a branch to.
  */
 export const conditionEngines: ConditionEngines = {
 ${Object.entries(answers?.file.inventory ?? {})
   .flatMap(([id, engines]) => {
     const said = partly(listed(engines));
 
-    return /^(?:selector\|:[^:]|media\||value\||container\||query\|)/.test(id) &&
+    // A pseudo-element whose argument is a state of it is held by the argument's form.
+    return /^(?:selector\|:[^:]|selector\|::cue\(\)|media\||value\||container\||query\|)/.test(
+      id,
+    ) &&
       said !== undefined &&
       engines !== ""
       ? [`  ${quote(id)}: ${quote(said)},`]

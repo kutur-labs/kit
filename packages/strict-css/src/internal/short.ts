@@ -48,6 +48,8 @@ const ruleKinds: ReadonlyArray<RuleKind> = [
   "page",
   "view-transition",
   "view-transition-class",
+  "font-feature-values",
+  "function",
 ];
 
 const lower = "abcdefghijklmnopqrstuvwxyz";
@@ -161,6 +163,7 @@ const read = (store: Store, uses: Uses): void => {
 
       once(uses.rules, key, treesOf(store.rules.get(key)));
     },
+    Param: () => undefined,
   });
 
   for (const atom of store.atoms.values()) {

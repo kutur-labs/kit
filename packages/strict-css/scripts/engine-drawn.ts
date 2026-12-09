@@ -4,8 +4,8 @@
 // A computed style is no proof everywhere. WebKit computes on `::first-line` and
 // `::first-letter` every value it is given, whether it draws it or not, and Chromium computes on
 // `::first-line` an `opacity` it does not draw. Chromium and WebKit compute no style of their own
-// for a slider's thumb and track, and Chromium computes on the parts of a scrollbar what it does
-// not draw. So on these pseudo-elements each key is drawn, by each engine this module names for
+// for a slider's thumb and track, nor WebKit for the text a select shows, and Chromium computes on
+// the parts of a scrollbar what it does not draw. So on these pseudo-elements each key is drawn, by each engine this module names for
 // the pseudo-element, against the same page without the key.
 //
 // Every picture is of a page built again: Chromium draws an `initial-letter` set by an edit of
@@ -137,6 +137,21 @@ export const drawStages: ReadonlyArray<DrawStage> = [
   scrollbarStage("::scrollbar-button", `display:block;inline-size:24px;block-size:24px;${part}`),
   scrollbarStage("::scrollbar-corner", part),
   scrollbarStage("::resizer", part),
+  // WebKit computes no style of its own for the text a select shows, and draws it.
+  {
+    pseudo: "::field-content",
+    engines: ["webkit"],
+    selector: "::field-content",
+    viewport: { width: 320, height: 100 },
+    markup: {
+      tag: "select",
+      attributes: { "data-x": "" },
+      children: [{ tag: "option", text: "Fixed text" }],
+    },
+    around: "[data-x]{inline-size:240px;block-size:40px;margin:20px;font:20px serif}",
+    base: part,
+    plain: false,
+  },
 ];
 
 /** A key to draw on a pseudo-element, with the declarations to try. */

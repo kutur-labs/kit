@@ -2,7 +2,9 @@
 // reads its value.
 import * as CounterStyle from "@kutur-kit/strict-css/CounterStyle";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as CustomFunction from "@kutur-kit/strict-css/CustomFunction";
 import * as FontFace from "@kutur-kit/strict-css/FontFace";
+import * as FontFeatures from "@kutur-kit/strict-css/FontFeatures";
 import * as FontPalette from "@kutur-kit/strict-css/FontPalette";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Page from "@kutur-kit/strict-css/Page";
@@ -34,6 +36,31 @@ export const body = Look.make({ fontFamily: Css.fontStack(inter, "system-ui", "s
 const muted = FontPalette.make(inter, { base: "dark", colors: [[0, "#808080"]] });
 
 export const quiet = Look.make({ fontFamily: inter, fontPalette: muted });
+
+// `@font-feature-values`: the font's alternates by names, which a value of
+// `fontVariantAlternates` turns on. A name the rule lacks is a type error.
+const alternates = FontFeatures.make(inter, {
+  styleset: { rounded: [3, 5] },
+  characterVariant: { slashedZero: 2 },
+});
+
+export const figures = Look.make({
+  fontFamily: inter,
+  fontVariantAlternates: FontFeatures.alternates(alternates, {
+    styleset: "rounded",
+    characterVariant: "slashedZero",
+  }),
+});
+
+// `@function`: a value of one kind computed from typed parameters, and a call of it, a value of
+// that kind (Chromium and WebKit).
+const gutter = CustomFunction.make({ size: "length", steps: "number" }, "length", (p) =>
+  Css.times(p.size, p.steps),
+);
+
+export const spaced = Look.make({
+  paddingInline: CustomFunction.call(gutter, { size: "0.5rem", steps: 3 }),
+});
 
 // `@counter-style`: a value of `listStyleType`, and of a counter's `style`.
 const dagger = CounterStyle.make({ system: "cyclic", symbols: ["†", "‡"], suffix: " " });

@@ -3,7 +3,9 @@
 // test/rules-engines.test.ts holds the same forms to the run and to scripts/engines.json.
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
+import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as FontFace from "../../src/FontFace.ts";
+import * as FontFeatures from "../../src/FontFeatures.ts";
 import * as FontPalette from "../../src/FontPalette.ts";
 import * as Look from "../../src/Look.ts";
 import * as Page from "../../src/Page.ts";
@@ -338,3 +340,93 @@ Look.replace(timed, Look.make({ animationDuration: Css.list("1s", "2s") }));
 
 // @ts-expect-error -- L3 a duration of three replaced over two names
 Look.replace(timed, Look.make({ animationDuration: Css.list("1s", "2s", "3s") }));
+
+// --- FontFeatures -----------------------------------------------------------------------------
+
+const lettered = FontFace.family(FontFace.make({ sources }));
+
+const alternates = FontFeatures.make(lettered, {
+  swash: { flourish: 1, plain: 0 },
+  styleset: { rounded: [3, 5] },
+  characterVariant: { zero: [2, 1], slash: 3 },
+});
+
+Look.make({
+  fontFamily: lettered,
+  fontVariantAlternates: FontFeatures.alternates(alternates, {
+    swash: "flourish",
+    styleset: "rounded",
+    characterVariant: ["zero", "slash"],
+    historicalForms: true,
+  }),
+});
+
+Look.make({ fontVariantAlternates: "historical-forms" });
+
+// @ts-expect-error -- a name the rule's @swash lacks
+FontFeatures.alternates(alternates, { swash: "rounded" });
+
+// @ts-expect-error -- a kind of alternate the rule has no name of
+FontFeatures.alternates(alternates, { ornaments: "flourish" });
+
+// @ts-expect-error -- one swash at a time
+FontFeatures.alternates(alternates, { swash: ["flourish", "plain"] });
+
+// @ts-expect-error -- a name given twice
+FontFeatures.alternates(alternates, { characterVariant: ["zero", "zero"] });
+
+// @ts-expect-error -- historical-forms alone is the keyword
+FontFeatures.alternates(alternates, { historicalForms: true });
+
+// @ts-expect-error -- an index below 0
+FontFeatures.make(lettered, { swash: { a: -1 } });
+
+// @ts-expect-error -- an index with a fraction
+FontFeatures.make(lettered, { swash: { a: 1.5 } });
+
+// @ts-expect-error -- a swash has one index
+FontFeatures.make(lettered, { swash: { a: [1, 2] } });
+
+// @ts-expect-error -- a character variant has two at most
+FontFeatures.make(lettered, { characterVariant: { a: [1, 2, 3] } });
+
+// @ts-expect-error -- a keyword of CSS is no name
+FontFeatures.make(lettered, { swash: { inherit: 1 } });
+
+// @ts-expect-error -- no engine reads @historical-forms
+FontFeatures.make(lettered, { historicalForms: { a: 1 } });
+
+// @ts-expect-error -- a kind with no name
+FontFeatures.make(lettered, { swash: {} });
+
+// @ts-expect-error -- no kind of alternate
+FontFeatures.make(lettered, {});
+
+// @ts-expect-error -- a value of the rule is no value of fontVariantAlternates
+Look.make({ fontVariantAlternates: alternates });
+
+// --- CustomFunction ---------------------------------------------------------------------------
+
+const gutter = CustomFunction.make({ size: "length", steps: "number" }, "length", (p) =>
+  Css.times(p.size, p.steps),
+);
+
+Look.make({ paddingInline: CustomFunction.call(gutter, { size: "1rem", steps: 2 }) });
+
+// @ts-expect-error -- a length is no color
+Look.make({ color: CustomFunction.call(gutter, { size: "1rem", steps: 2 }) });
+
+// @ts-expect-error -- an argument of another kind
+CustomFunction.call(gutter, { size: "#ffffff", steps: 2 });
+
+// @ts-expect-error -- an argument left out
+CustomFunction.call(gutter, { size: "1rem" });
+
+// @ts-expect-error -- a name that is no parameter
+CustomFunction.call(gutter, { size: "1rem", steps: 2, depth: 3 });
+
+// @ts-expect-error -- a result of another kind than returned
+CustomFunction.make({ size: "length" }, "color", (p) => p.size);
+
+// @ts-expect-error -- no key takes a resolution
+CustomFunction.make({}, "resolution", () => "1dppx");

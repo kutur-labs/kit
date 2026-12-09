@@ -8,7 +8,7 @@
 //                                     (scripts/engine-pseudo.ts)
 //   node scripts/engines.ts --functions
 //                                     asks them of the functions alone, and whether the
-//                                     selectors and rules not yet expressible compute
+//                                     selectors and rules written from the step compute
 //                                     (scripts/engine-functions.ts)
 //
 // The W3C's data says what a specification gives a property; an engine says what a page can
@@ -667,8 +667,8 @@ const functionAnswerOf = (
   };
 };
 
-// What the engines read and compute of each function, and which of the selectors and rules not
-// yet expressible compute.
+// What the engines read and compute of each function, and which of the selectors and rules
+// written from the step compute.
 const functionsOf = async (
   engines: Engines,
   file: Pick<EngineFile, "sets">,

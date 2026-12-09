@@ -91,6 +91,10 @@ const ruleLetters = {
   page: "g",
   "view-transition": "v",
   "view-transition-class": "w",
+  // Named alternates are written under their family: the name orders the rules alone.
+  "font-feature-values": "e",
+  // A custom function is a dashed name.
+  function: "--u",
 } as const;
 
 /** The name in the stylesheet of a rule named by its author there, or `undefined`. */

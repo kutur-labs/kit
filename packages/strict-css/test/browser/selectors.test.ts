@@ -13,7 +13,7 @@ import * as Look from "../../src/Look.ts";
 import * as ShadowPart from "../../src/ShadowPart.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
-import { classOf } from "../untyped.ts";
+import { classOf, untyped } from "../untyped.ts";
 
 // The content a scroll marker and a scroll button need to be drawn.
 const marker = Css.str("•");
@@ -566,5 +566,229 @@ describe("two languages", () => {
     expect(matchedBy("de-DE").has("de-Latn-DE") && matchedBy("de-Latn").has("de-Latn-DE")).toBe(
       engine !== "chromium",
     );
+  });
+});
+
+// The selectors a stage wrote from what the engines read: each is drawn where the engine reads
+// it (scripts/engines.json, `inventory`), and dropped alone where it does not.
+const readsForm = (id: string): boolean => {
+  const engines: Readonly<Record<string, string>> = answers.inventory;
+  const held = engines[id];
+
+  return held === undefined || held.split(" ").includes(engine);
+};
+
+const frames = async (count: number): Promise<void> => {
+  for (let left = count; left > 0; left -= 1) await new Promise(requestAnimationFrame);
+};
+
+describe("a heading by its levels", () => {
+  it("is drawn where the engine reads :heading, by the level that says most", () => {
+    const look = Look.make({
+      color: {
+        rest: "#102030",
+        [Cond.heading]: "#405060",
+        [Cond.headingLevel(2, 3)]: "#708090",
+        [Cond.headingLevel(3)]: "#a0b0c0",
+      },
+    });
+
+    const sheet = drawnWith(Sheet.css(look));
+    const boxes = ["h1", "h2", "h3", "p"].map((tag) => boxOf(classOf(look), tag, "text"));
+
+    try {
+      expect(boxes.map((box) => getComputedStyle(box).color)).toEqual(
+        readsForm("selector|:heading()")
+          ? ["rgb(64, 80, 96)", "rgb(112, 128, 144)", "rgb(160, 176, 192)", "rgb(16, 32, 48)"]
+          : ["rgb(16, 32, 48)", "rgb(16, 32, 48)", "rgb(16, 32, 48)", "rgb(16, 32, 48)"],
+      );
+    } finally {
+      sheet.remove();
+
+      for (const box of boxes) box.remove();
+    }
+  });
+});
+
+describe("an interest shown", () => {
+  it("draws the element that shows it and the one it is in, where the engine reads them", async () => {
+    const source = Look.make({
+      interestDelayStart: "0s",
+      color: { rest: "#102030", [Cond.interestSource]: "#405060" },
+    });
+
+    const target = Look.make({ color: { rest: "#102030", [Cond.interestTarget]: "#708090" } });
+
+    const sheet = drawnWith(Sheet.css(source) + Sheet.css(target));
+    const button = boxOf(classOf(source), "button", "b");
+    const shown = boxOf(classOf(target), "div", "t");
+
+    shown.id = "selectorsInterest";
+    shown.setAttribute("popover", "");
+    button.setAttribute("interestfor", "selectorsInterest");
+
+    try {
+      button.focus();
+      await frames(20);
+
+      expect([getComputedStyle(button).color, getComputedStyle(shown).color]).toEqual(
+        readsForm("selector|:interest-source")
+          ? ["rgb(64, 80, 96)", "rgb(112, 128, 144)"]
+          : ["rgb(16, 32, 48)", "rgb(16, 32, 48)"],
+      );
+    } finally {
+      button.blur();
+      sheet.remove();
+      button.remove();
+      shown.remove();
+    }
+  });
+});
+
+describe("a state no page of a test reaches", () => {
+  it.each([
+    ["selector|:current", Cond.current, ":current"],
+    ["selector|:navigation-source", Cond.navigationSource, ":navigation-source"],
+    ["selector|:xr-overlay", Cond.xrOverlay, ":xr-overlay"],
+  ] as const)(
+    "%s is kept where the engine reads it, and draws no element here",
+    (id, cond, text) => {
+      // One branch under each condition, whose literal type the table widens.
+      const look: Look.Any = untyped(Look.make)({ color: { rest: "#102030", [cond]: "#405060" } });
+      const sheet = drawnWith(Sheet.css(look));
+      const box = boxOf(classOf(look), "div", "text");
+
+      try {
+        expect(getComputedStyle(box).color).toBe("rgb(16, 32, 48)");
+
+        // `:where()` forgives a selector an engine does not read: the rule is kept, and matches
+        // no element there.
+        if (readsForm(id)) {
+          expect(selectorsIn(sheet).some((selector) => selector.includes(text))).toBe(true);
+        }
+      } finally {
+        sheet.remove();
+        box.remove();
+      }
+    },
+  );
+
+  it("keeps a part of a cue before or after the current one where the engine reads ::cue()", () => {
+    const look = Look.make({
+      "::cue": { color: { rest: "#102030", [Cond.past]: "#405060", [Cond.future]: "#708090" } },
+    });
+
+    const sheet = drawnWith(Sheet.css(look));
+
+    try {
+      const kept = selectorsIn(sheet);
+
+      expect(kept.some((selector) => selector.endsWith("::cue"))).toBe(reads("::cue"));
+      expect(kept.filter((selector) => /::cue\(:(?:past|future)\)$/.test(selector))).toHaveLength(
+        readsForm("selector|::cue()") ? 2 : 0,
+      );
+    } finally {
+      sheet.remove();
+    }
+  });
+});
+
+describe("a pseudo-element of a link that shows interest and of a field", () => {
+  it.each([
+    ["::interest-button", "a"],
+    ["::field-content", "select"],
+  ] as const)(
+    "%s is drawn where the engine reads it, and dropped alone elsewhere",
+    (pseudo, tag) => {
+      const look: Look.Any = untyped(Look.make)({
+        color: "#102030",
+        [pseudo]: { color: "#405060" },
+      });
+
+      const sheet = drawnWith(Sheet.css(look));
+      const box = boxOf(classOf(look), tag, tag === "a" ? "text" : "");
+      const shown = document.createElement("div");
+
+      shown.id = "selectorsShown";
+      shown.setAttribute("popover", "");
+      document.body.append(shown);
+
+      if (tag === "a") {
+        box.setAttribute("href", "#");
+        box.setAttribute("interestfor", "selectorsShown");
+      } else {
+        const option = document.createElement("option");
+
+        option.textContent = "text";
+        box.replaceChildren(option);
+      }
+
+      try {
+        expect(getComputedStyle(box).color).toBe("rgb(16, 32, 48)");
+        expect(selectorsIn(sheet).some((selector) => selector.endsWith(pseudo))).toBe(
+          reads(pseudo),
+        );
+
+        // WebKit computes no style of its own for `::field-content` and draws it: the engine step
+        // holds that by its pictures (scripts/engine-drawn.ts).
+        if (reads(pseudo) && pseudo === "::interest-button") {
+          expect(getComputedStyle(box, pseudo).color).toBe("rgb(64, 80, 96)");
+        }
+      } finally {
+        sheet.remove();
+        box.remove();
+        shown.remove();
+      }
+    },
+  );
+});
+
+// `:read-write` is left out as a second spelling: each engine matches it exactly where it
+// matches no `:read-only`, which `Cond.not(Cond.readOnly)` writes.
+describe("a control that can be edited", () => {
+  it("is every element that is not read-only, in each engine", () => {
+    const look = Look.make({ color: { rest: "#102030", [Cond.not(Cond.readOnly)]: "#405060" } });
+    const sheet = drawnWith(Sheet.css(look));
+
+    const made = [
+      ["input", {}],
+      ["input", { readonly: "" }],
+      ["input", { disabled: "" }],
+      ["input", { type: "checkbox" }],
+      ["input", { type: "range" }],
+      ["input", { type: "date" }],
+      ["input", { type: "hidden" }],
+      ["textarea", {}],
+      ["textarea", { readonly: "" }],
+      ["textarea", { disabled: "" }],
+      ["select", {}],
+      ["button", {}],
+      ["div", {}],
+      ["div", { contenteditable: "" }],
+      ["div", { contenteditable: "plaintext-only" }],
+      ["p", { contenteditable: "false" }],
+    ] as const;
+
+    const boxes = made.map(([tag, attributes]) => {
+      const box = boxOf(classOf(look), tag);
+
+      for (const [name, value] of Object.entries(attributes)) box.setAttribute(name, value);
+
+      return box;
+    });
+
+    try {
+      expect(boxes.map((box) => box.matches(":read-write"))).toEqual(
+        boxes.map((box) => !box.matches(":read-only")),
+      );
+      expect(boxes.map((box) => getComputedStyle(box).color === "rgb(64, 80, 96)")).toEqual(
+        boxes.map((box) => box.matches(":read-write")),
+      );
+      expect(boxes.filter((box) => box.matches(":read-write")).length).toBeGreaterThan(3);
+    } finally {
+      sheet.remove();
+
+      for (const box of boxes) box.remove();
+    }
   });
 });

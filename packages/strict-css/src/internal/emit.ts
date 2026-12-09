@@ -35,6 +35,7 @@ import {
   type Rule,
   type Store,
 } from "./store.ts";
+import { statesInArgument } from "./table.ts";
 import { Ref } from "./value.ts";
 
 /** What each name is called in a stylesheet. An app's build gives short ones. */
@@ -118,6 +119,14 @@ const marginText =
   /^@(?:top|bottom)-(?:left-corner|left|center|right|right-corner)$|^@(?:left|right)-(?:top|middle|bottom)$/;
 
 const syntaxText = /^[\w<>|+#* -]+$/;
+
+// A block of named alternates in `@font-feature-values`, and the indices of one name.
+const alternatesText = /^@(?:swash|stylistic|ornaments|annotation|styleset|character-variant)$/;
+
+const indicesText = /^(?:0|[1-9]\d*)(?: (?:0|[1-9]\d*))*$/;
+
+// The parameters of a custom function, each a syntax a token registers, and what it returns.
+const signatureText = /^\((?:--\d+ <[a-z-]+>(?:,--\d+ <[a-z-]+>)*)?\) returns <[a-z-]+>$/;
 
 const held = (where: string, pattern: RegExp, text: string): string =>
   pattern.test(text) ? text : refuse(where, text, "It is no name a stylesheet takes.");
@@ -251,6 +260,7 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       }
     },
     Mark: () => undefined,
+    Param: () => undefined,
     Rule: ({ kind, id }) => {
       const key = ruleKey(kind, id);
 
@@ -285,17 +295,37 @@ export const render = (store: Store, naming: Naming = hashed): string => {
     Dynamic: ({ name }) => `var(${held("a dynamic property", customText, naming.dynamic(name))})`,
     Frames: ({ id }) => held("keyframes", nameText, naming.keyframes(id)),
     Mark: ({ name }) => held("a mark", nameText, naming.mark(name)),
+    // Named alternates have no name of their own: a value that reads them names the
+    // alternates, and the rule is written under its family.
     Rule: ({ kind, id }) =>
-      held(
-        `a ${kind} rule`,
-        kind === "position-try" || kind === "font-palette-values"
-          ? customText
-          : kind === "view-transition"
-            ? identText
-            : nameText,
-        naming.rule(kind, id),
+      kind === "font-feature-values"
+        ? ""
+        : held(
+            `a ${kind} rule`,
+            kind === "position-try" || kind === "font-palette-values" || kind === "function"
+              ? customText
+              : kind === "view-transition"
+                ? identText
+                : nameText,
+            naming.rule(kind, id),
+          ),
+    Param: ({ index }) =>
+      refuse(
+        "a parameter of a custom function",
+        `var(--${index})`,
+        "It is read in the result of its function alone.",
       ),
   });
+
+  // The result of a custom function, where its parameters are read.
+  const resultText = (tree: Tree): string =>
+    tree
+      .map((piece) => {
+        if (Predicate.isString(piece)) return piece;
+
+        return Ref.$is("Param")(piece) ? `var(--${piece.index})` : named(piece);
+      })
+      .join("");
 
   const atoms = [...store.atoms.values()].sort((a, b) =>
     naming.atom(a.className) < naming.atom(b.className) ? -1 : 1,
@@ -339,10 +369,14 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       step.own.length === 0 ? "" : `:where(${selectorPart(text(step.own))})`
     }${step.around.map((around) => `:where(${selectorPart(text(around))})`).join("")}`;
 
-    // A pseudo-element's own state stands after it, where no `:where()` may.
+    // A pseudo-element's own state stands after it, where no `:where()` may, or as its
+    // argument: `::cue(:past)`.
     const self = step.self === undefined ? "" : selectorPart(text(step.self));
+    const inside = self !== "" && statesInArgument.includes(atom.pseudo);
 
-    return writtenAs(atom.pseudo).map((pseudo) => `${element}${text(pseudo)}${self}`);
+    return writtenAs(atom.pseudo).map((pseudo) =>
+      inside ? `${element}${text(pseudo)}(${self})` : `${element}${text(pseudo)}${self}`,
+    );
   };
 
   const isRest = (rule: Rule): boolean =>
@@ -575,6 +609,35 @@ export const render = (store: Store, naming: Naming = hashed): string => {
         return rule.blocks.map(
           (block) => `::view-transition-${prelude(block)}(*.${name}){${inside(block, true)}}`,
         );
+      }
+
+      // The family's name, and a block of names for each kind of alternate.
+      case "font-feature-values": {
+        return rule.blocks.map(
+          (block) =>
+            `@font-feature-values ${text(block.declarations.flatMap((declaration) => declaration.value))}{${block.nested
+              .map(
+                (inner) =>
+                  `${held("a block of alternates", alternatesText, inner.at)}{${inner.declarations
+                    .map(
+                      (declaration) =>
+                        `${held("an alternate", nameText, declaration.property)}:${held("an alternate", indicesText, text(declaration.value))}`,
+                    )
+                    .join(";")}}`,
+              )
+              .join("")}}`,
+        );
+      }
+
+      case "function": {
+        return rule.blocks.map((block) => {
+          const [result] = block.declarations;
+          const value = resultText(result?.value ?? []);
+
+          return `@function ${name}${held("a custom function", signatureText, block.prelude)}{result:${
+            isOneValue(value) ? value : refuse("a custom function", value, "It is no one value.")
+          }}`;
+        });
       }
     }
   };

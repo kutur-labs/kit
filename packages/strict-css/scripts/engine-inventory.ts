@@ -4,8 +4,8 @@
 // scripts/engines.json; test/inventory.test.ts holds scripts/inventory.ts to them, and
 // test/browser/engines.test.ts asks each engine again.
 //
-// - An at-rule is read where the engine keeps a rule of it in the CSSOM, written as `samples`
-//   writes it.
+// - An at-rule is read where the engine keeps a rule of it in the CSSOM, written as `atText`
+//   writes it; one written inside another, where the outer rule's text has it.
 // - A selector is read where `CSS.supports(selector(…))` says so.
 // - A media feature is read where a query of it or its negation matches: an engine keeps a
 //   feature it does not know as text, and neither matches.
@@ -273,8 +273,17 @@ export const read = (asked: ReadonlyArray<Asked>): ReadonlyArray<string> => {
 
   const yes = asked.filter((one) => {
     switch (one.kind) {
+      // A rule asked inside another (`@swash` in `@font-feature-values`, a margin box in
+      // `@page`) is read where the outer rule's text has it: an engine keeps the outer rule
+      // and drops a block inside it it does not read.
       case "atrule": {
-        return kept(one.text);
+        return (
+          kept(one.text) &&
+          (one.text.startsWith(one.id) ||
+            [...(sheet.sheet?.cssRules ?? [])].some((rule) =>
+              rule.cssText.replaceAll(/\s/g, "").includes(`${one.id}{`),
+            ))
+        );
       }
 
       case "selector": {

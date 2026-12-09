@@ -415,6 +415,10 @@ describe("the baseline of a build", () => {
   const branches = {
     "a pseudo-class Chromium alone reads": [Cond.targetCurrent, 1],
     "a pseudo-class every engine reads": [Cond.hover, 3],
+    "a pseudo-class WebKit alone reads": [Cond.heading, 1],
+    "a heading's levels WebKit alone reads": [Cond.headingLevel(2, 4), 1],
+    "an interest Chromium alone reads": [Cond.interestTarget, 1],
+    "the caption Chromium alone reads as current": [Cond.current, 1],
     "a media feature WebKit alone reads": [Cond.invertedColors, 1],
     "a media feature Chromium alone reads": [Cond.reducedTransparency, 1],
     "a media value Firefox alone reads": [Cond.videoDynamicRange("high"), 1],

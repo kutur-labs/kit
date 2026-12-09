@@ -1,7 +1,8 @@
 import type { Loose } from "../src/internal/value.ts";
 
-// The options of the at-rule modules against what the engines keep (scripts/engines.json,
-// `descriptors`). Each form the engines were asked about is written with the options here, or is
+// The options of the at-rule modules (FontFace, CounterStyle, Page, PositionTry, FontPalette,
+// FontFeatures, CustomFunction and ViewTransition) against what the engines keep
+// (scripts/engines.json, `descriptors`). Each form the engines were asked about is written with the options here, or is
 // excluded with a reason, or has no option that writes it. A form an engine keeps is taken where
 // the build takes what that many engines read, and refused where it asks for one more; a form
 // no engine keeps is refused, or has no option. test/types/rules.ts holds the same in the types.
@@ -12,7 +13,9 @@ import { forms as cssom, sources } from "../scripts/engine-rules.ts";
 import answers from "../scripts/engines.json" with { type: "json" };
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
+import * as CustomFunction from "../src/CustomFunction.ts";
 import * as FontFace from "../src/FontFace.ts";
+import * as FontFeatures from "../src/FontFeatures.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import * as Look from "../src/Look.ts";
@@ -571,6 +574,88 @@ const fontPalette = at("@font-palette-values", {
   "override-colors|0 var(--c)": palette({ colors: [[0, "var(--c)"]] }),
 });
 
+// Named alternates of a family, and the value that turns on the one named `a`.
+const features =
+  (options: Given): Written =>
+  () => {
+    const family = FontFace.family(FontFace.make({ sources: [FontFace.local("Inter")] }));
+    const [option = ""] = Object.keys(options);
+
+    return Sheet.css(
+      Look.make({
+        fontFamily: family,
+        fontVariantAlternates: untyped(FontFeatures.alternates)(
+          untyped(FontFeatures.make)(family, options),
+          { [option]: "a" },
+        ),
+      }),
+    );
+  };
+
+const alternatesOf = (block: string, values: Entries): Entries =>
+  Object.fromEntries(Object.entries(values).map(([value, entry]) => [`${block}|${value}`, entry]));
+
+const indices = (option: string, values: ReadonlyArray<string>): Entries =>
+  Object.fromEntries(
+    values.map((value) => {
+      const numbers = value.split(" ").map(Number);
+
+      return [value, features({ [option]: { a: numbers.length === 1 ? numbers[0] : numbers } })];
+    }),
+  );
+
+const fontFeatureValues = at("@font-feature-values", {
+  "family|x": features({ swash: { a: 1 } }),
+  'family|"x y"': { excluded: "a family's name in quotes: FontFace.family names its family" },
+  "family|x,y": {
+    excluded: "two families: alternates are of the one family FontFace.family made",
+  },
+  "family|serif": none,
+  ...alternatesOf("swash", indices("swash", ["1", "0", "1 2", "-1", "1.5"])),
+  ...alternatesOf("stylistic", indices("stylistic", ["1", "1 2"])),
+  ...alternatesOf("ornaments", indices("ornaments", ["1", "1 2"])),
+  ...alternatesOf("annotation", indices("annotation", ["1", "1 2"])),
+  "historical-forms|1": none,
+  ...alternatesOf("styleset", indices("styleset", ["1", "1 2 3", "21"])),
+  ...alternatesOf("character-variant", indices("characterVariant", ["1", "1 2", "1 2 3", "100 1"])),
+});
+
+// A custom function of a parameter of a kind, or returning a kind, in a key that takes it.
+const kinds = {
+  "<color>": ["color", "color", "#000001"],
+  "<length-percentage>": ["length", "inlineSize", "1px"],
+  "<percentage>": ["percentage", "fillOpacity", "50%"],
+  "<number>": ["number", "opacity", 0.5],
+  "<angle>": ["angle", "rotate", "5deg"],
+  "<time>": ["time", "transitionDuration", "1s"],
+} as const;
+
+const fn =
+  (parameter: keyof typeof kinds | undefined, returns: keyof typeof kinds): Written =>
+  () => {
+    const [kind, key, sample] = kinds[returns];
+    const given = parameter === undefined ? {} : { a: kinds[parameter][0] };
+    const made = untyped(CustomFunction.make)(given, kind, () => sample);
+    const args = parameter === undefined ? {} : { a: kinds[parameter][2] };
+
+    return Sheet.css(untyped(Look.make)({ [key]: untyped(CustomFunction.call)(made, args) }));
+  };
+
+const customFunction = at("@function", {
+  "result|1px": fn(undefined, "<length-percentage>"),
+  ...Object.fromEntries(
+    Object.keys(kinds).flatMap((syntax) => {
+      // SAFETY: a key of `kinds`, as `Object.keys` gives it.
+      const typed = syntax as keyof typeof kinds;
+
+      return [
+        [`parameter|${syntax}`, fn(typed, "<length-percentage>")],
+        [`returns|${syntax}`, fn(undefined, typed)],
+      ];
+    }),
+  ),
+});
+
 const viewTransition = at("@view-transition", {
   "navigation|auto": transition({ navigation: "auto" }),
   "navigation|none": transition({ navigation: "none" }),
@@ -587,7 +672,6 @@ const unwritten: Entries = {
   "@environment-map|src|url(x.hdr)": none,
   "@environment-map|format|hdr": none,
   "@font-feature-values|font-display|swap": none,
-  "@function|result|1px": { excluded: "not yet expressible: the result of a custom function" },
 };
 
 // Each form, whether asked of the CSSOM or by loading a source.
@@ -599,6 +683,8 @@ const entries: Entries = {
   ...atPage,
   ...positionTry,
   ...fontPalette,
+  ...fontFeatureValues,
+  ...customFunction,
   ...viewTransition,
   ...unwritten,
 };

@@ -18,6 +18,7 @@ import { camel, generate, generateFrom } from "../scripts/properties.ts";
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
 import * as FontFace from "../src/FontFace.ts";
+import * as FontFeatures from "../src/FontFeatures.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import { group, groups, kebab, longhand, movedTo } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
@@ -151,10 +152,10 @@ describe("every longhand of the data", () => {
       vendor: 23,
       prefixed: 13,
       beyond: 4,
-      foundWords: 176,
+      foundWords: 175,
       foundKinds: 18,
-      byHand: 67,
-      untyped: 34,
+      byHand: 68,
+      untyped: 33,
     });
   });
 
@@ -226,6 +227,12 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   size: Css.calcSize("max-content", (size) => Css.times(size, 2)),
   autoSize: Css.calcSize("auto", (size) => Css.times(size, 2)),
   rangeLimit: Css.dynamicRangeLimitMix("standard", 50, "constrained"),
+  alternates: FontFeatures.alternates(
+    FontFeatures.make(FontFace.family(FontFace.make({ sources: [FontFace.local("Thing")] })), {
+      swash: { thing: 1 },
+    }),
+    { swash: "thing" },
+  ),
 };
 
 // A number its key reads: 1, or the nearest the range has.
@@ -441,7 +448,7 @@ describe("what the engines were asked: scripts/engines.json", () => {
     }).toEqual({
       draftKeys: 524,
       keys: 423,
-      draftKeywords: 3286,
+      draftKeywords: 3287,
       keywords: 2588,
       chromium: { keys: 10, keywords: 202 },
       firefox: { keys: 81, keywords: 478 },
@@ -498,7 +505,7 @@ describe("the parts of a grammar that are untyped", () => {
     expect(parts.filter(({ part }) => untypedSamples[part] === undefined)).toEqual([]);
   });
 
-  it("are read by no engine, but for four that are gaps", () => {
+  it("are read by no engine, but for three that are gaps", () => {
     expect(parts.filter(({ engines }) => engines === "").map(({ key }) => key)).toEqual([
       "borderBlockEndColor",
       "borderBlockStartColor",
@@ -517,7 +524,6 @@ describe("the parts of a grammar that are untyped", () => {
       parts.filter(({ engines }) => engines !== "").map(({ key, engines }) => `${key}: ${engines}`),
     ).toEqual([
       "animationTrigger: chromium",
-      "fontVariantAlternates: chromium firefox webkit",
       "linkParameters: webkit",
       "mathDepth: chromium firefox webkit",
     ]);

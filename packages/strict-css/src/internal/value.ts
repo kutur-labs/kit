@@ -33,6 +33,11 @@ export type Ref = Data.TaggedEnum<{
    * position, a page, a view transition. By its content, as keyframes are.
    */
   Rule: { readonly kind: RuleKind; readonly id: string };
+  /**
+   * A parameter of a custom function, by its place: read in the function's result alone, where
+   * it is `var(--0)`.
+   */
+  Param: { readonly index: number };
 }>;
 
 /** The rules a value names, by what each is. */
@@ -43,7 +48,9 @@ export type RuleKind =
   | "position-try"
   | "page"
   | "view-transition"
-  | "view-transition-class";
+  | "view-transition-class"
+  | "font-feature-values"
+  | "function";
 
 export const Ref = Data.taggedEnum<Ref>();
 

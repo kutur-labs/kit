@@ -404,6 +404,8 @@ export const pseudos = {
   "::scroll-button(inline-end)": "Yie",
   "::column": "Zc",
   "::search-text": "Zs",
+  "::interest-button": "Nb",
+  "::field-content": "Nc",
   "::slider-thumb": "Ht",
   "::slider-track": "Hk",
   "::slider-fill": "Hf",
@@ -415,6 +417,13 @@ export const pseudos = {
   "::scrollbar-corner": "Wc",
   "::resizer": "Wr",
 } as const;
+
+/**
+ * The pseudo-elements whose own states are written as their argument: a cue's part read aloud
+ * before or after the current one is `::cue(:past)`, and `::cue:past` is no selector. Chromium
+ * and WebKit read the argument, where Firefox reads `::cue` alone.
+ */
+export const statesInArgument: ReadonlyArray<string> = ["::cue"];
 
 /**
  * The pseudo-elements with an argument, by the name the engines' answers give them, each with

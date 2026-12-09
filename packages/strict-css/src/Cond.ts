@@ -106,6 +106,13 @@ type PseudoAtom =
   | ":picture-in-picture"
   | ":future"
   | ":past"
+  | ":current"
+  | ":heading"
+  | `:heading(${string})`
+  | ":interest-source"
+  | ":interest-target"
+  | ":navigation-source"
+  | ":xr-overlay"
   | `:state(${string})`
   | ":target-current"
   | ":target-before"
@@ -271,7 +278,11 @@ type UnsoundState<L> = L extends `${"" | "!"}:nth-${string}(${infer A}n+${infer 
       ? Cell<N> extends Wrong<infer S>
         ? `"${L}": ${S}`
         : never
-      : never;
+      : L extends `${"" | "!"}:heading(${infer X})`
+        ? LevelText<X> extends true
+          ? never
+          : `"${L}": the levels of a heading are 1 to 6, each once and in order, as Cond.headingLevel writes them: "1,3"`
+        : never;
 
 // The values of each feature of the page of one value of a few.
 interface Discrete {
@@ -461,7 +472,12 @@ export type Excludes<A, B> = [
         : never
     )
     ? true
-    : true extends Apart<A, B> | Apart<B, A> | PlacedApart<A, B> | Tongues<A, B>
+    : true extends
+          | Apart<A, B>
+          | Apart<B, A>
+          | PlacedApart<A, B>
+          | Tongues<A, B>
+          | HeadingsApart<A, B>
       ? true
       : false
   : true;
@@ -488,6 +504,71 @@ type Tongues<A, B> = A extends `:lang(${infer TA})`
       : true
     : never
   : never;
+
+// --- Headings, by their levels -------------------------------------------------------------------
+
+// The levels after each: a list of levels is written in order, each once.
+interface After {
+  readonly "0": "1" | "2" | "3" | "4" | "5" | "6";
+  readonly "1": "2" | "3" | "4" | "5" | "6";
+  readonly "2": "3" | "4" | "5" | "6";
+  readonly "3": "4" | "5" | "6";
+  readonly "4": "5" | "6";
+  readonly "5": "6";
+  readonly "6": never;
+}
+
+// `true` where a text is levels of a heading, as `Cond.headingLevel` writes them: "1,3".
+type LevelText<
+  T extends string,
+  Last extends keyof After = "0",
+> = T extends `${infer H extends After[Last]},${infer R}`
+  ? LevelText<R, H>
+  : T extends After[Last]
+    ? true
+    : false;
+
+type LevelsOf<T extends string> = T extends `${infer H},${infer R}` ? H | LevelsOf<R> : T;
+
+// The levels a literal holds of: every level for `:heading`, the ones it lists for
+// `:heading(1,3)`, and none for any other literal.
+type Levels<L> = L extends ":heading"
+  ? After["0"]
+  : L extends `:heading(${infer X})`
+    ? LevelsOf<X>
+    : never;
+
+// `true` where every level of one heading literal is a level of the other.
+type Within<A, B> = [Levels<A>] extends [never]
+  ? false
+  : [Levels<B>] extends [never]
+    ? false
+    : [Levels<A>] extends [Levels<B>]
+      ? true
+      : false;
+
+// `true` where two literals of a heading never hold at once: no level of one is of the other, or
+// one is outside levels the other holds within.
+type Headings<A, B> = A extends unknown
+  ? B extends unknown
+    ? A extends `!${infer NA}`
+      ? Within<B, NA> extends true
+        ? true
+        : never
+      : [Levels<A>] extends [never]
+        ? never
+        : [Levels<B>] extends [never]
+          ? never
+          : [Extract<Levels<A>, Levels<B>>] extends [never]
+            ? true
+            : never
+    : never
+  : never;
+
+// A heading's literals apart, asked only where one is a heading's: most branches have none.
+type HeadingsApart<A, B> = [Extract<A | B, `${"" | "!"}:heading${string}`>] extends [never]
+  ? never
+  : Headings<A, B> | Headings<B, A>;
 
 // --- Widths, ordered ----------------------------------------------------------------------------
 
@@ -524,9 +605,13 @@ type Implies<A, B> = [A] extends [B]
       ? B extends `!${infer NB}`
         ? [NA] extends [Above<NB>]
           ? true
-          : Sized_<A, B>
+          : NB extends `:heading${string}`
+            ? Within<NB, NA>
+            : Sized_<A, B>
         : false
-      : Sized_<A, B>;
+      : A extends `:heading${string}`
+        ? Within<A, B>
+        : Sized_<A, B>;
 
 // A least size, as what is measured and the size: of the viewport, or of a container. A least
 // count of bits or of colors, and a least density, are ordered by their numbers as a width is:
@@ -620,7 +705,9 @@ type Shown_<L> = [Extract<L, Negate<L>>] extends [never]
         ? "it has two places among the children that no child is at both of"
         : true extends Tongues<L, L>
           ? "it is in two languages, and an element is in one"
-          : "it has two values of one state"
+          : true extends HeadingsApart<L, L>
+            ? "no heading is at every level it names"
+            : "it has two values of one state"
     : "it has two literals of which one never holds where the other does"
   : `it has "${Extract<L, Negate<L>> & string}" and its negation`;
 
@@ -1099,6 +1186,114 @@ export const future = ":future" as const;
  * @category conditions
  */
 export const past = ":past" as const;
+
+/**
+ * The element being read aloud, or the caption being shown: `:current`. It is neither `:future`
+ * nor `:past`. Chromium reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const current = ":current" as const;
+
+/**
+ * A heading, `<h1>` to `<h6>`: `:heading`. `Cond.headingLevel` is a heading of some levels.
+ * WebKit reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const heading = ":heading" as const;
+
+/**
+ * A level of a heading, from 1 to 6.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+type LevelsWrong<L extends ReadonlyArray<number>> = L extends readonly []
+  ? Wrong<"a heading has a level: give one or more">
+  : LevelText<JoinedLevels<L>> extends true
+    ? unknown
+    : Wrong<"the levels of a heading are given each once and in order: Cond.headingLevel(1, 3)">;
+
+type JoinedLevels<L extends ReadonlyArray<number>> = L extends readonly [
+  infer H extends number,
+  ...infer R extends ReadonlyArray<number>,
+]
+  ? R extends readonly []
+    ? `${H}`
+    : `${H},${JoinedLevels<R>}`
+  : string;
+
+/**
+ * A heading of one of these levels: `:heading(1,3)`, an `<h1>` or an `<h3>`. The levels are
+ * from 1 to 6, each given once and in order, so one set of levels is written one way. Two
+ * headings with no level in common never hold at once, and `Cond.headingLevel(1)` says more than
+ * `Cond.headingLevel(1, 2)` and `Cond.heading`. WebKit reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const headingLevel = <const L extends ReadonlyArray<HeadingLevel>>(
+  ...levels: L & LevelsWrong<L>
+): `:heading(${JoinedLevels<L>})` => {
+  const ordered = levels.every(
+    (level, index) =>
+      Number.isInteger(level) &&
+      level >= 1 &&
+      level <= 6 &&
+      (index === 0 || level > (levels[index - 1] ?? 7)),
+  );
+
+  if (levels.length === 0 || !ordered) {
+    throw new InvalidValue({
+      where: "Cond.headingLevel",
+      value: shown(levels),
+      takes: "It takes levels of a heading from 1 to 6, each once and in order.",
+    });
+  }
+
+  // SAFETY: the levels are `L`, joined as `JoinedLevels` joins them.
+  return `:heading(${levels.join(",")})` as `:heading(${JoinedLevels<L>})`;
+};
+
+/**
+ * An element that shows interest in another, and does now: a link or a button with
+ * `interestfor`, hovered or focused for its delay. Chromium reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const interestSource = ":interest-source" as const;
+
+/**
+ * The element a link or a button with `interestfor` shows interest in, while it does. Chromium
+ * reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const interestTarget = ":interest-target" as const;
+
+/**
+ * The element that started the navigation in progress, as a link that was followed:
+ * `:navigation-source`. Chromium reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const navigationSource = ":navigation-source" as const;
+
+/**
+ * The element an immersive session shows over its scene: `:xr-overlay`. Chromium reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const xrOverlay = ":xr-overlay" as const;
 
 type Whole<N extends number> = number extends N
   ? unknown

@@ -2,7 +2,8 @@
 // sends the function to the three engines Playwright pins and writes the answers to the
 // `descriptors` of scripts/engines.json; test/browser/engines.test.ts runs it in each engine to
 // hold the committed answers to the engine, and test/rules-engines.test.ts holds the options of
-// `FontFace`, `CounterStyle`, `Page`, `PositionTry` and `ViewTransition` to the answers.
+// `FontFace`, `CounterStyle`, `Page`, `PositionTry`, `FontPalette`, `FontFeatures`,
+// `CustomFunction` and `ViewTransition` to the answers.
 //
 // A form is kept where the engine parses the rule and its text, read back from the CSSOM, has the
 // descriptor, the selector or the nested rule the form asks about. Each form is asked in a rule
@@ -342,6 +343,49 @@ export const forms: ReadonlyArray<Form> = [
   // @view-transition
   ...each(transition, "navigation", ["auto", "none"]),
   ...each(transition, "types", ["slide", "slide fade", "none"]),
+  // @font-feature-values: its family, and a name in each block of alternates with indices.
+  ...["x", '"x y"', "x,y", "serif"].map((family): Form => ({
+    id: `@font-feature-values|family|${family}`,
+    text: `@font-feature-values ${family}{@swash{a:1}}`,
+    has: "@swash{a:1",
+    exact: true,
+  })),
+  ...(
+    [
+      ["swash", ["1", "0", "1 2", "-1", "1.5"]],
+      ["stylistic", ["1", "1 2"]],
+      ["ornaments", ["1", "1 2"]],
+      ["annotation", ["1", "1 2"]],
+      ["historical-forms", ["1"]],
+      ["styleset", ["1", "1 2 3", "21"]],
+      ["character-variant", ["1", "1 2", "1 2 3", "100 1"]],
+    ] as const
+  ).flatMap(([block, values]) =>
+    values.map((value): Form => ({
+      id: `@font-feature-values|${block}|${value}`,
+      text: `@font-feature-values x{@${block}{a:${value}}}`,
+      has: `@${block}{a:${value.replaceAll(" ", "")}`,
+      exact: true,
+    })),
+  ),
+  // @function: a parameter of each syntax a token registers that a key takes a value of, and a
+  // result of each.
+  ...["<color>", "<length-percentage>", "<percentage>", "<number>", "<angle>", "<time>"].flatMap(
+    (syntax): ReadonlyArray<Form> => [
+      {
+        id: `@function|parameter|${syntax}`,
+        text: `@function --x(--a ${syntax}){result:var(--a)}`,
+        has: `${syntax})`,
+        exact: true,
+      },
+      {
+        id: `@function|returns|${syntax}`,
+        text: `@function --x() returns ${syntax}{result:var(--a)}`,
+        has: `returns${syntax}{`,
+        exact: true,
+      },
+    ],
+  ),
   // The descriptors of the rules no module writes yet, each in a rule an engine that reads the
   // rule keeps.
   ...(

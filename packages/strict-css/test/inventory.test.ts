@@ -13,7 +13,9 @@ import { inventory, type Entry } from "../scripts/inventory.ts";
 import * as Cond from "../src/Cond.ts";
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
+import * as CustomFunction from "../src/CustomFunction.ts";
 import * as FontFace from "../src/FontFace.ts";
+import * as FontFeatures from "../src/FontFeatures.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import * as Highlight from "../src/Highlight.ts";
 import { fontFormats, fontTechs, scrollStates } from "../src/internal/cond.ts";
@@ -64,7 +66,9 @@ const modules = new Map(
     Cond,
     CounterStyle,
     Css,
+    CustomFunction,
     FontFace,
+    FontFeatures,
     FontPalette,
     Highlight,
     Look,
@@ -208,21 +212,44 @@ describe("the inventory of CSS beside its properties", () => {
     ).toEqual([]);
   });
 
-  it("asks whether each selector, at-rule and descriptor not yet expressible computes, or says why not", () => {
-    const notYet = all
-      .filter(
-        ({ kind, entry }) =>
-          ["atrule", "selector", "descriptor"].includes(kind) &&
-          !isBy(entry) &&
-          entry.excluded.startsWith("not yet expressible"),
-      )
-      .map(({ kind, name }) => `${kind}|${name}`)
-      .sort();
-
+  // The selectors and rules written from what the engines compute: each was asked whether it
+  // computes, or the step says why no page it makes reaches it.
+  it("asked whether each selector and rule written from the step computes, or says why not", () => {
+    const entries = new Map(all.map(({ kind, name, entry }) => [`${kind}|${name}`, entry]));
     const asked = computed.map((one) => one.id);
 
-    expect([...asked, ...Object.keys(unreached)].sort()).toEqual(notYet);
     expect(Object.keys(answers.computes).sort()).toEqual([...asked].sort());
+    expect(
+      [...asked, ...Object.keys(unreached)].filter((id) => {
+        const entry = entries.get(id);
+
+        return (
+          entry === undefined || (!isBy(entry) && !entry.excluded.startsWith("a second spelling"))
+        );
+      }),
+    ).toEqual([]);
+    expect(all.filter(({ entry }) => !isBy(entry) && entry.excluded.startsWith("not yet"))).toEqual(
+      [],
+    );
+  });
+
+  it("finds each selector and at-rule an engine computes read by that engine", () => {
+    const computes: Readonly<Record<string, string>> = answers.computes;
+
+    expect(
+      Object.entries(computes)
+        .filter(([id]) => !id.startsWith("descriptor|"))
+        .filter(([id, engines]) => {
+          // A name the file has no entry for is read by every engine.
+          const read = (measured[id] ?? "chromium firefox webkit").split(" ");
+
+          return engines
+            .split(" ")
+            .filter((engine) => engine !== "")
+            .some((engine) => !read.includes(engine));
+        })
+        .map(([id]) => id),
+    ).toEqual([]);
   });
 
   // The forms of a query beyond the data's names: what `Cond` takes of each is what an engine
@@ -269,13 +296,13 @@ describe("the inventory of CSS beside its properties", () => {
     );
 
     expect(counts).toEqual({
-      atrule: { written: 29, unread: 14, notYet: 9, otherwise: 4 },
-      selector: { written: 100, unread: 37, notYet: 11, otherwise: 14 },
+      atrule: { written: 37, unread: 15, notYet: 0, otherwise: 4 },
+      selector: { written: 110, unread: 37, notYet: 0, otherwise: 15 },
       media: { written: 31, unread: 10, notYet: 0, otherwise: 5 },
       value: { written: 52, unread: 0, notYet: 0, otherwise: 1 },
       container: { written: 8, unread: 1, notYet: 0, otherwise: 2 },
       function: { written: 119, unread: 41, notYet: 0, otherwise: 5 },
-      descriptor: { written: 35, unread: 14, notYet: 1, otherwise: 0 },
+      descriptor: { written: 36, unread: 14, notYet: 0, otherwise: 0 },
     });
   });
 });

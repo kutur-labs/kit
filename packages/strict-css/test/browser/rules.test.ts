@@ -5,10 +5,13 @@
 // name below, so a skipped check is one the test knows of.
 import { describe, expect, it } from "vitest";
 
+import answers from "../../scripts/engines.json" with { type: "json" };
 import * as Cond from "../../src/Cond.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
+import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as FontFace from "../../src/FontFace.ts";
+import * as FontFeatures from "../../src/FontFeatures.ts";
 import * as FontPalette from "../../src/FontPalette.ts";
 import * as Look from "../../src/Look.ts";
 import * as Page from "../../src/Page.ts";
@@ -359,6 +362,84 @@ describe("a palette of a color font", () => {
       );
       expect(rules.join("")).toMatch(/base-palette: 1;/);
       expect(rules.join("")).toMatch(/override-colors: 0 (?:#ff0000|rgb\(255, 0, 0\))/);
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("named alternates of a family", () => {
+  it("is a rule the engine keeps under the family, and the value of fontVariantAlternates", () => {
+    const family = FontFace.family(FontFace.make({ sources: [FontFace.local("Browser Swash")] }));
+
+    const features = FontFeatures.make(family, {
+      swash: { flourish: 1 },
+      styleset: { rounded: [3, 5] },
+      characterVariant: { zero: [2, 1] },
+    });
+
+    const look = Look.make({
+      fontFamily: family,
+      fontVariantAlternates: FontFeatures.alternates(features, {
+        swash: "flourish",
+        styleset: "rounded",
+        characterVariant: "zero",
+      }),
+    });
+
+    const sheet = drawnWith(Sheet.css(look));
+    const box = boxOf(classOf(look));
+
+    try {
+      const rules = keptIn(sheet)
+        .map((rule) => rule.cssText.replaceAll(/\s/g, ""))
+        .filter((rule) => rule.startsWith("@font-feature-values"));
+
+      const [name = ""] = getComputedStyle(box).fontFamily.split(",");
+
+      expect(rules).toHaveLength(1);
+      expect(rules[0]).toContain(`@font-feature-values${name.replaceAll('"', "")}{`);
+      expect(rules[0]).toContain("@swash{flourish:1;}");
+      expect(rules[0]).toContain("@styleset{rounded:35;}");
+      expect(rules[0]).toContain("@character-variant{zero:21;}");
+      // The engines write the functions of the computed value in orders of their own.
+      expect(getComputedStyle(box).fontVariantAlternates.split(" ").sort()).toEqual([
+        "character-variant(zero)",
+        "styleset(rounded)",
+        "swash(flourish)",
+      ]);
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("a custom function", () => {
+  const descriptors: Readonly<Record<string, string>> = answers.descriptors;
+  const reads = (descriptors["@function|result|1px"] ?? "").split(" ").includes(engine);
+
+  it("computes its result from the arguments of a call, where the engine reads it", () => {
+    const gutter = CustomFunction.make({ size: "length", steps: "number" }, "length", (p) =>
+      Css.times(p.size, p.steps),
+    );
+
+    const ink = CustomFunction.make({ ink: "color" }, "color", (p) => p.ink);
+
+    const look = Look.make({
+      display: "block",
+      inlineSize: CustomFunction.call(gutter, { size: "10px", steps: 3 }),
+      color: CustomFunction.call(ink, { ink: "#405060" }),
+    });
+
+    const sheet = drawnWith(Sheet.css(look));
+    const box = boxOf(classOf(look), "div", "text");
+
+    try {
+      expect(keptIn(sheet).some((rule) => rule.cssText.startsWith("@function"))).toBe(reads);
+      expect(box.getBoundingClientRect().width === 30).toBe(reads);
+      expect(getComputedStyle(box).color === "rgb(64, 80, 96)").toBe(reads);
     } finally {
       sheet.remove();
       box.remove();

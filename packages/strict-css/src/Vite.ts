@@ -955,9 +955,10 @@ export const strictCss = (given: Options = {}): Plugin => {
     if (frames !== undefined) return { className: frames, what: "keyframes" };
 
     // A rule a value of the build names, declared again: a font family of `@font-face`, a
-    // counter style, a page, a fallback of a position and the name of a view transition.
+    // counter style, a page, a fallback of a position, a custom function and the name of a view
+    // transition.
     const rule = [
-      ...text.matchAll(/@(?:counter-style|position-try|page)\s+(-{0,2}[\w-]+)/gi),
+      ...text.matchAll(/@(?:counter-style|position-try|page|function)\s+(-{0,2}[\w-]+)/gi),
       // A family is named in a string as often as not, and `bare` has no strings.
       ...Array.from(
         css

@@ -94,7 +94,10 @@ describe("what the types cost to check", () => {
     // Stage 35: three kinds more (`size`, `autoSize`, `rangeLimit`), which the sizes, the least
     // and most sizes, the flex basis and `dynamicRangeLimit` take and every key's kinds are
     // compared by: looks 67,483 and app 635,938 measured.
-    { name: "looks", budget: 68_000 },
+    // Stage 36: seven pseudo-classes more in the closed set every literal is held to, the levels
+    // of a heading in the relations of two literals, two pseudo-elements and the kind
+    // `alternates`: looks 68,003 measured.
+    { name: "looks", budget: 68_500 },
     { name: "recipe", budget: 95_000 },
     { name: "app", budget: 640_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
@@ -125,12 +128,14 @@ describe("what the types cost to check", () => {
   // the reads keyframes carry, are most of the rise; the tests of round 3 the rest.
   // Stage 35: 2,792,186 measured. The 24 constructors of the functions an engine reads and their
   // tests: test/functions.ts, test/types/functions.ts and test/browser/functions.test.ts.
-  it("of the package's sources and tests is within 2,800,000 instantiations", () => {
+  // Stage 36: 2,851,785 measured. FontFeatures and CustomFunction, the heading's levels, and their
+  // tests: test/types/rules.ts, test/types/conditions.ts and test/seam/cases.ts.
+  it("of the package's sources and tests is within 2,870,000 instantiations", () => {
     const counted = count("tsconfig.json");
 
     expect(counted.errors).toEqual([]);
     expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-    expect(counted.instantiations).toBeLessThanOrEqual(2_800_000);
+    expect(counted.instantiations).toBeLessThanOrEqual(2_870_000);
   });
 });
 
@@ -173,7 +178,9 @@ describe("what the package declares", () => {
   // Stage 35: 659,868 measured. The 24 constructors of the functions an engine reads, with their
   // documentation and the checks of their arguments (`Css.trace`'s commands, `Css.when`'s
   // tests), `Cond.ownToken` and three kinds.
-  it("is within 665,000 bytes of declarations", () => {
+  // Stage 36: 677,736 measured. FontFeatures and CustomFunction with their documentation, the
+  // conditions of a heading and their relations, and the keys of two pseudo-elements.
+  it("is within 685,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -193,7 +200,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(665_000);
+      expect(bytes).toBeLessThanOrEqual(685_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

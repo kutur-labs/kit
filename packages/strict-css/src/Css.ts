@@ -105,7 +105,8 @@ export type Kind =
   | "seq"
   | "size"
   | "autoSize"
-  | "rangeLimit";
+  | "rangeLimit"
+  | "alternates";
 
 /**
  * A token group a value reads: `~token:palette`, and each of its tokens a value reads by name
@@ -282,6 +283,7 @@ export interface In {
   readonly size: Value<"size", string>;
   readonly autoSize: Value<"autoSize", string>;
   readonly rangeLimit: Value<"rangeLimit", string>;
+  readonly alternates: Value<"alternates", string>;
 }
 
 /**

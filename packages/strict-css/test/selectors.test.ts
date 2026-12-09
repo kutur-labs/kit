@@ -364,6 +364,10 @@ describe("a condition of a selector", () => {
 });
 
 describe("a state of a pseudo-element's own", () => {
+  afterEach(() => {
+    holdTo(0);
+  });
+
   it("is written after the pseudo-element, under it alone", () => {
     const look = Look.make({
       "::scroll-marker": {
@@ -388,6 +392,42 @@ describe("a state of a pseudo-element's own", () => {
     );
     // Of the element itself, a marker that is a link.
     expect(css).toMatch(/\.[\w]+:where\(:target-current\)\{color:#fff\}/);
+  });
+
+  // `::cue:past` is no selector: a part of a caption is read before or after the current one by
+  // the argument of `::cue()`.
+  it("is the argument of a cue: its part read before or after the current one", () => {
+    const look = Look.make({
+      "::cue": {
+        color: { rest: "#ffffff", [Cond.past]: "#808080", [Cond.future]: "#c0c0c0" },
+        opacity: { rest: 1, [Cond.and(Cond.not(Cond.past), Cond.hover)]: 0.5 },
+      },
+    });
+
+    const css = Sheet.css(look);
+
+    expect(css).toMatch(/\.[\w]+::cue\{color:#fff\}/);
+    expect(css).toMatch(/\.[\w]+::cue\(:past\)\{color:#808080\}/);
+    expect(css).toMatch(/\.[\w]+::cue\(:future\)\{color:#c0c0c0\}/);
+    expect(css).toMatch(/\.[\w]+:where\(:hover\)::cue\(:not\(:past\)\)\{opacity:\.5\}/);
+    expect(css).not.toMatch(/::cue:/);
+  });
+
+  it("holds the argument of a cue to the engines that read it", () => {
+    holdTo(3);
+
+    expect(said(() => Look.make({ "::cue": { color: "#ffffff" } }))).toBe("nothing");
+    expect(
+      said(() => Look.make({ "::cue": { color: { rest: "#ffffff", [Cond.past]: "#808080" } } })),
+    ).toMatch(
+      /Chromium and WebKit alone read it, and this build takes what 3 of the 3 engines read/,
+    );
+
+    holdTo(2);
+
+    expect(
+      said(() => Look.make({ "::cue": { color: { rest: "#ffffff", [Cond.past]: "#808080" } } })),
+    ).toBe("nothing");
   });
 });
 

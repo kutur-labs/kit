@@ -13,6 +13,7 @@ import { noted, withdrawn, type Makers } from "./makers.ts";
 import { promisedTo } from "./mark.ts";
 import { conditionEngines } from "./properties.ts";
 import { shared } from "./realm.ts";
+import { statesInArgument } from "./table.ts";
 import { asWritten, Ref } from "./value.ts";
 
 /** Where a rule applies. */
@@ -45,6 +46,7 @@ export const ownStates: OwnStates = {
   "::scroll-button(block-end)": [":disabled", ":enabled"],
   "::scroll-button(inline-start)": [":disabled", ":enabled"],
   "::scroll-button(inline-end)": [":disabled", ":enabled"],
+  "::cue": [":past", ":future"],
 };
 
 const media = {
@@ -168,6 +170,13 @@ const pseudoNames = [
   "picture-in-picture",
   "future",
   "past",
+  "current",
+  // Levels from 1 to 6, each once and in order: what `Cond.headingLevel` writes.
+  String.raw`heading(?:\((?=[1-6][,)])(?:1(?:,(?=[2-6])|(?=\))))?(?:2(?:,(?=[3-6])|(?=\))))?(?:3(?:,(?=[4-6])|(?=\))))?(?:4(?:,(?=[56])|(?=\))))?(?:5(?:,(?=6)|(?=\))))?6?\))?`,
+  "interest-source",
+  "interest-target",
+  "navigation-source",
+  "xr-overlay",
   // A name as `cellOf` reads it; `stated` refuses a keyword of CSS.
   String.raw`state\((?=[\w-]{1,256}\))-?[A-Z_a-z][\w-]*\)`,
   "target-current",
@@ -774,6 +783,15 @@ export const whereOf = (lits: ReadonlyArray<string>, pseudo = ""): Where => {
   const self = lits.flatMap((literal) => {
     if (!isOwn(literal)) return [];
 
+    heldToBaseline(literal, literal.replace(/^!/, ""));
+
+    // A state in the argument of a pseudo-element is read where the argument is.
+    if (statesInArgument.includes(pseudo)) {
+      const few = below(conditionEngines[`selector|${pseudo}()`]);
+
+      if (few !== undefined) refuse(literal, few);
+    }
+
     return literal.startsWith("!") ? [`:not(${literal.slice(1)})`] : [literal];
   });
 
@@ -889,6 +907,8 @@ export const opposed = [
   ["@print", "@screen"],
   [":playing", ":paused"],
   [":future", ":past"],
+  [":current", ":future"],
+  [":current", ":past"],
   [":link", ":visited"],
 ] as const satisfies ReadonlyArray<readonly [string, string]>;
 
@@ -1015,13 +1035,43 @@ const opposes = (a: string, b: string): boolean =>
     ].some(([x = "", y = ""]) => [a, ...above(a)].includes(x) && [b, ...above(b)].includes(y)),
   );
 
+// The levels of a heading a literal holds of: every level for `:heading`, those it lists for
+// `:heading(1,3)`, and `undefined` for any other literal.
+const levelsOf = (literal: string): ReadonlyArray<string> | undefined => {
+  if (literal === ":heading") return ["1", "2", "3", "4", "5", "6"];
+
+  const found = /^:heading\(([\d,]+)\)$/.exec(literal);
+
+  return found === null ? undefined : (found[1] ?? "").split(",");
+};
+
+// Every level of one heading literal is a level of the other.
+const levelsWithin = (a: string, b: string): boolean => {
+  const own = levelsOf(a);
+  const other = levelsOf(b);
+
+  return own !== undefined && other !== undefined && own.every((level) => other.includes(level));
+};
+
+// Two literals of a heading with no level in common.
+const levelsApart = (a: string, b: string): boolean => {
+  const own = levelsOf(a);
+  const other = levelsOf(b);
+
+  return own !== undefined && other !== undefined && !own.some((level) => other.includes(level));
+};
+
 // One literal holds wherever the other does: the same literal, one it implies, a larger least
-// width, or under a narrower one.
+// width, under a narrower one, or a heading of levels the other's are among.
 const implies = (a: string, b: string): boolean => {
-  if (a === b || above(a).includes(b)) return true;
+  if (a === b || above(a).includes(b) || levelsWithin(a, b)) return true;
 
   // What is not within is not on the element.
-  if (a.startsWith("!") && b.startsWith("!") && above(b.slice(1)).includes(a.slice(1))) {
+  if (
+    a.startsWith("!") &&
+    b.startsWith("!") &&
+    (above(b.slice(1)).includes(a.slice(1)) || levelsWithin(b.slice(1), a.slice(1)))
+  ) {
     return true;
   }
 
@@ -1097,7 +1147,8 @@ export const excludes = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): bo
         apart(own, other) ||
         apart(other, own) ||
         placedApart(own, other) ||
-        tongues(own, other)
+        tongues(own, other) ||
+        levelsApart(own, other)
       );
     }),
   );
@@ -1138,6 +1189,12 @@ export const inconsistent = (lits: ReadonlyArray<string>): string | undefined =>
     lits.some((literal, index) => lits.slice(index + 1).some((other) => tongues(literal, other)))
   ) {
     return "it is in two languages, and an element is in one";
+  }
+
+  const levels = lits.filter((literal) => levelsOf(literal.replace(/^!/, "")) !== undefined);
+
+  if (levels.some((literal, index) => excludes([literal], levels.slice(index + 1)))) {
+    return "no heading is at every level it names";
   }
 
   return lits.some((literal, index) => excludes([literal], lits.slice(index + 1)))
