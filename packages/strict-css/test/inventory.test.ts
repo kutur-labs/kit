@@ -274,7 +274,7 @@ describe("the inventory of CSS beside its properties", () => {
       media: { written: 31, unread: 10, notYet: 0, otherwise: 5 },
       value: { written: 52, unread: 0, notYet: 0, otherwise: 1 },
       container: { written: 8, unread: 1, notYet: 0, otherwise: 2 },
-      function: { written: 95, unread: 41, notYet: 26, otherwise: 3 },
+      function: { written: 119, unread: 41, notYet: 0, otherwise: 5 },
       descriptor: { written: 35, unread: 14, notYet: 1, otherwise: 0 },
     });
   });

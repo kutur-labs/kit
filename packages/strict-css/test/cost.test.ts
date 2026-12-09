@@ -91,9 +91,12 @@ describe("what the types cost to check", () => {
     // keyframes, are held to the contract's groups in the types. Every value composed from a
     // token holds one literal more: looks 64,985 to 66,570, recipe 94,748 to 94,632, app 622,066
     // to 632,467.
-    { name: "looks", budget: 67_000 },
+    // Stage 35: three kinds more (`size`, `autoSize`, `rangeLimit`), which the sizes, the least
+    // and most sizes, the flex basis and `dynamicRangeLimit` take and every key's kinds are
+    // compared by: looks 67,483 and app 635,938 measured.
+    { name: "looks", budget: 68_000 },
     { name: "recipe", budget: 95_000 },
-    { name: "app", budget: 635_000 },
+    { name: "app", budget: 640_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -120,12 +123,14 @@ describe("what the types cost to check", () => {
   // media states and the tests of round 2 are the rise.
   // Stage 31: 2,708,785 measured. A token read by its name in every value composed from one, and
   // the reads keyframes carry, are most of the rise; the tests of round 3 the rest.
-  it("of the package's sources and tests is within 2,740,000 instantiations", () => {
+  // Stage 35: 2,792,186 measured. The 24 constructors of the functions an engine reads and their
+  // tests: test/functions.ts, test/types/functions.ts and test/browser/functions.test.ts.
+  it("of the package's sources and tests is within 2,800,000 instantiations", () => {
     const counted = count("tsconfig.json");
 
     expect(counted.errors).toEqual([]);
     expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-    expect(counted.instantiations).toBeLessThanOrEqual(2_740_000);
+    expect(counted.instantiations).toBeLessThanOrEqual(2_800_000);
   });
 });
 
@@ -165,7 +170,10 @@ describe("what the package declares", () => {
   // Stage 31: 643,870 measured. The keys each pseudo-element takes as the engine step now draws
   // them on a line's pseudo-elements and a control's parts, `Css.ThemeRead`, the reads of
   // `Css.Frames`, `Drawing.compiled` and the overloads of `Cond.scope`.
-  it("is within 650,000 bytes of declarations", () => {
+  // Stage 35: 659,868 measured. The 24 constructors of the functions an engine reads, with their
+  // documentation and the checks of their arguments (`Css.trace`'s commands, `Css.when`'s
+  // tests), `Cond.ownToken` and three kinds.
+  it("is within 665,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -185,7 +193,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(650_000);
+      expect(bytes).toBeLessThanOrEqual(665_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

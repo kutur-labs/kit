@@ -341,12 +341,15 @@ const textOf = (kind: Kind, input: Single): string | undefined => {
 // How many keywords a sentence lists before it counts the rest: `display` has over a hundred.
 const listedWords = 12;
 
+// A kind with its article: `an image`, `a length`.
+const aKind = (kind: Kind): string => `${/^[aeio]/.test(kind) ? "an" : "a"} ${kind}`;
+
 const taken = (kinds: ReadonlyArray<Kind>, words: ReadonlyArray<string>): string => {
   // The keywords every property takes are in no sentence: each would end with the same five.
   const own = words.filter((word) => !wide.includes(word));
 
   const forms = [
-    ...kinds.map((kind) => `${/^[aeio]/.test(kind) ? "an" : "a"} ${kind}`),
+    ...kinds.map((kind) => aKind(kind)),
     ...own.slice(0, listedWords).map((word) => JSON.stringify(word)),
     ...(own.length > listedWords ? [`${own.length - listedWords} more keywords`] : []),
   ];
@@ -612,7 +615,7 @@ export const read = (
 
   throw new InvalidValue({
     where,
-    value: isComposed(input) ? `a ${kindOf(input)}` : shown(input),
+    value: isComposed(input) ? aKind(kindOf(input)) : shown(input),
     takes:
       Predicate.isString(input) && spec.unread?.includes(input) === true
         ? `A specification gives the keyword, and ${unreadBy}. ${taken(spec.kinds, spec.words)}`

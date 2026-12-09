@@ -153,8 +153,8 @@ describe("every longhand of the data", () => {
       beyond: 4,
       foundWords: 176,
       foundKinds: 18,
-      byHand: 65,
-      untyped: 36,
+      byHand: 67,
+      untyped: 34,
     });
   });
 
@@ -223,6 +223,9 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   anchor: Css.anchorName("thing"),
   reversed: Css.reversed(Css.ident("thing")),
   path: Css.path("M0 0L1 1"),
+  size: Css.calcSize("max-content", (size) => Css.times(size, 2)),
+  autoSize: Css.calcSize("auto", (size) => Css.times(size, 2)),
+  rangeLimit: Css.dynamicRangeLimitMix("standard", 50, "constrained"),
 };
 
 // A number its key reads: 1, or the nearest the range has.
@@ -495,7 +498,7 @@ describe("the parts of a grammar that are untyped", () => {
     expect(parts.filter(({ part }) => untypedSamples[part] === undefined)).toEqual([]);
   });
 
-  it("are read by no engine, but for six that are gaps", () => {
+  it("are read by no engine, but for four that are gaps", () => {
     expect(parts.filter(({ engines }) => engines === "").map(({ key }) => key)).toEqual([
       "borderBlockEndColor",
       "borderBlockStartColor",
@@ -514,8 +517,6 @@ describe("the parts of a grammar that are untyped", () => {
       parts.filter(({ engines }) => engines !== "").map(({ key, engines }) => `${key}: ${engines}`),
     ).toEqual([
       "animationTrigger: chromium",
-      "dynamicRangeLimit: chromium",
-      "fontPalette: chromium webkit",
       "fontVariantAlternates: chromium firefox webkit",
       "linkParameters: webkit",
       "mathDepth: chromium firefox webkit",

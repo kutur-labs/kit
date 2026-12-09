@@ -64,7 +64,9 @@ export const terminals: Terminals = {
   // A length, and a mark on the key: `Css.anchor` is read where the grammar has `anchor()`.
   "anchor()": ["length", "~anchor"],
   "anchor-size()": ["length", "~anchorSize"],
-  "calc-size()": ["length"],
+  // A size of `auto` is taken where the key takes `auto`, and the other intrinsic sizes by
+  // every size: the engines decide which key reads which.
+  "calc-size()": ["size", "autoSize"],
   "single-transition-property": ["properties"],
   "keyframes-name": ["~frames"],
   "scroll()": ["timeline"],
@@ -167,6 +169,16 @@ const activeRange: ByHand = {
 };
 
 export const byHand: TypedByHand = {
+  "dynamic-range-limit": {
+    covers: ["dynamic-range-limit-mix( [ <'dynamic-range-limit'> && <percentage [0,100]> ]# )"],
+    kinds: ["rangeLimit"],
+  },
+  "font-palette": {
+    covers: [
+      "palette-mix( <color-interpolation-method>? , [ <'font-palette'> && <percentage [0,100]>? ]# )",
+    ],
+    kinds: ["palette"],
+  },
   "timeline-trigger-activation-range-start": range,
   "timeline-trigger-activation-range-end": range,
   "timeline-trigger-active-range-start": activeRange,
@@ -485,10 +497,6 @@ export const untyped: Untyped = {
   },
   "cue-after": decibel,
   "cue-before": decibel,
-  "dynamic-range-limit": {
-    "dynamic-range-limit-mix( [ <'dynamic-range-limit'> && <percentage [0,100]> ]# )":
-      "no constructor writes dynamic-range-limit-mix()",
-  },
   "event-trigger": { "[ <'event-trigger-name'> <'event-trigger-source'> ]#": nested },
   "event-trigger-source": {
     "[ none | <event-function>+ [ / <event-function>+ ]? ]#": "no constructor writes event()",
@@ -501,15 +509,14 @@ export const untyped: Untyped = {
     "snap-block( <length> , [ start | end | near ]? )": "no constructor writes snap-block()",
     "snap-inline( <length> , [ left | right | near ]? )": "no constructor writes snap-inline()",
   },
-  "font-palette": {
-    "palette-mix( <color-interpolation-method>? , [ <'font-palette'> && <percentage [0,100]>? ]# )":
-      "no constructor writes palette-mix()",
-  },
   "font-variant-alternates": {
     "[ stylistic( <font-feature-value-name> ) || historical-forms || styleset( <font-feature-value-name># ) || character-variant( <font-feature-value-name># ) || swash( <font-feature-value-name> ) || ornaments( <font-feature-value-name> ) || annotation( <font-feature-value-name> ) ]":
       "its functions name values of @font-feature-values, which no module declares",
   },
-  "link-parameters": { "<param()>#": "no constructor writes param()" },
+  "link-parameters": {
+    "<param()>#":
+      "param() names a custom property of the linked image: a name of another document, written as text no build holds to anything",
+  },
   "math-depth": { "add( <integer> )": "no constructor writes add()" },
   "nav-down": nav,
   "nav-left": nav,
@@ -580,13 +587,9 @@ export const untypedSamples: Reasons = {
   "[ none | [ <dashed-ident> <animation-action>+ ]+ ]#": "--trigger play-forwards",
   "stripes( <color-stripe># )": "stripes(red, blue)",
   "element( <id-selector> )": "element(#a)",
-  "dynamic-range-limit-mix( [ <'dynamic-range-limit'> && <percentage [0,100]> ]# )":
-    "dynamic-range-limit-mix(standard 50%, no-limit 50%)",
   "child( <integer> )": "child(1)",
   "snap-block( <length> , [ start | end | near ]? )": "snap-block(1px, start)",
   "snap-inline( <length> , [ left | right | near ]? )": "snap-inline(1px, left)",
-  "palette-mix( <color-interpolation-method>? , [ <'font-palette'> && <percentage [0,100]>? ]# )":
-    "palette-mix(in srgb, normal, dark)",
   "[ stylistic( <font-feature-value-name> ) || historical-forms || styleset( <font-feature-value-name># ) || character-variant( <font-feature-value-name># ) || swash( <font-feature-value-name> ) || ornaments( <font-feature-value-name> ) || annotation( <font-feature-value-name> ) ]":
     "stylistic(a)",
   "<param()>#": "param(--a, 1)",

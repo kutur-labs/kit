@@ -127,12 +127,12 @@ describe("a field", () => {
     [
       "a number not written as JavaScript prints it",
       { inlineSize: "1.rem" },
-      'InvalidValue inlineSize: "1.rem" is not taken. It takes a length, "auto", "stretch", "min-content", "max-content", "fit-content".',
+      'InvalidValue inlineSize: "1.rem" is not taken. It takes a length, a size, an autoSize, "auto", "stretch", "min-content", "max-content", "fit-content".',
     ],
     [
       "a number with an exponent",
       { inlineSize: "1e3px" },
-      'InvalidValue inlineSize: "1e3px" is not taken. It takes a length, "auto", "stretch", "min-content", "max-content", "fit-content".',
+      'InvalidValue inlineSize: "1e3px" is not taken. It takes a length, a size, an autoSize, "auto", "stretch", "min-content", "max-content", "fit-content".',
     ],
     [
       "a value below 0 for a key that reads none",

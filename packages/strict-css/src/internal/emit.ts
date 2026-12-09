@@ -72,9 +72,15 @@ const isOneValue = (text: string): boolean => {
     if (char === "(") depth++;
 
     if (char === ")" && --depth < 0) return false;
+
+    // A `;` ends the declaration outside a function, and `<` and `>` are no value's there. A
+    // function is one value to its closing bracket: `if()` parts its branches by `;`, a query
+    // in it compares by `>=`, and `attr()` names a type in `<>`.
+    if (depth === 0 && (char === ";" || char === "<" || char === ">")) return false;
   }
 
-  return text !== "" && depth === 0 && !/["';{}<>!@\\\n\r\f]|\/\*/.test(bare);
+  // `<` with `/` or `!` after it would end a <style> the stylesheet stands in.
+  return text !== "" && depth === 0 && !/["'{}!@\\\n\r\f]|<[/!]|\/\*/.test(bare);
 };
 
 const refuse = (where: string, text: string, takes: string): never => {

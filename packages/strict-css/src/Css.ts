@@ -8,6 +8,7 @@
  * @since 0.1.0
  */
 
+import type { Known, Literals, Page as PageOf } from "./Cond.ts";
 import type {
   Checked,
   CompareNumber,
@@ -22,7 +23,9 @@ import type { IsUnion, Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { ifTestOf } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
+import { heldTo } from "./internal/functions.ts";
 import { cellOf, identOf } from "./internal/ident.ts";
 import { anchorText } from "./internal/names.ts";
 import { pathProblem, type PathData } from "./internal/path.ts";
@@ -99,7 +102,10 @@ export type Kind =
   | "transitionClass"
   | "anchor"
   | "list"
-  | "seq";
+  | "seq"
+  | "size"
+  | "autoSize"
+  | "rangeLimit";
 
 /**
  * A token group a value reads: `~token:palette`, and each of its tokens a value reads by name
@@ -273,6 +279,9 @@ export interface In {
   readonly anchor: Value<"anchor", string>;
   readonly list: Value<"list", string>;
   readonly seq: Value<"seq", string>;
+  readonly size: Value<"size", string>;
+  readonly autoSize: Value<"autoSize", string>;
+  readonly rangeLimit: Value<"rangeLimit", string>;
 }
 
 /**
@@ -1672,6 +1681,8 @@ export const scroll = (
  * @category constructors
  */
 export const superellipse = (curve: number): Value<"corner", never> => {
+  heldTo("Css.superellipse", "superellipse()");
+
   if (!(curve >= 0)) {
     throw new InvalidValue({
       where: "Css.superellipse",
@@ -2975,23 +2986,29 @@ export const repeatingConicGradient = conic(
 
 /**
  * One image of several by the screen's density: `image-set(url("a.png") 1x, url("a@2x.png") 2x)`.
+ * An option may name the type of its file, which a browser that cannot draw the type skips:
+ * `[Css.url("a.avif"), "1x", "image/avif"]` is `url("a.avif") 1x type("image/avif")`.
  *
  * @since 0.1.0
  * @category constructors
  */
-export const imageSet = <
-  const Os extends readonly [
-    readonly [In["image"] | In["url"], In["resolution"]],
-    ...ReadonlyArray<readonly [In["image"] | In["url"], In["resolution"]]>,
-  ],
->(
-  ...options: Os
+export const imageSet = <const Os extends readonly [ImageOption, ...ReadonlyArray<ImageOption>]>(
+  ...options: Os & { readonly [I in keyof Os]: Os[I] & Typed<Os[I]> }
 ): Value<"image", ReadsOf<Os[number][0]>> => {
-  const all = options.map(([image, density]) => {
+  const all = options.map((option: ImageOption) => {
+    const [image, density, type] = option;
     const drawn = taking("Css.imageSet", ["image", "url"], image);
     const at = taking("Css.imageSet", ["resolution"], density);
 
-    return { tree: [...drawn.tree, " ", ...at.tree], reads: drawn.reads };
+    return {
+      tree: [
+        ...drawn.tree,
+        " ",
+        ...at.tree,
+        ...(type === undefined ? [] : [` type(${mime(type)})`]),
+      ],
+      reads: drawn.reads,
+    };
   });
 
   return value(
@@ -3002,6 +3019,44 @@ export const imageSet = <
     ),
     all,
   );
+};
+
+/**
+ * One image of `Css.imageSet`: the image, the density it is for, and the type of its file.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ImageOption =
+  | readonly [image: In["image"] | In["url"], density: In["resolution"]]
+  | readonly [
+      image: In["image"] | In["url"],
+      density: In["resolution"],
+      type: `${string}/${string}`,
+    ];
+
+// The type of a file, written out: a type and a subtype of letters, digits and `.+-`.
+type Typed<O> = O extends readonly [unknown, unknown, infer T extends string]
+  ? string extends T
+    ? Wrong<"the type of a file is written out: a text widened to string is read by no check">
+    : T extends `${Lowercase<T>}`
+      ? T extends `${string}/${string}/${string}` | `${string} ${string}` | `${string}"${string}`
+        ? Wrong<"the type of a file is a type and a subtype: image/avif">
+        : unknown
+      : Wrong<"the type of a file is written in lower case: image/avif">
+  : unknown;
+
+// The type of a file, quoted, or `InvalidValue`.
+const mime = (type: string): string => {
+  if (!Predicate.isString(type) || !/^[a-z][\da-z.+-]*\/[\da-z][\da-z.+-]*$/.test(type)) {
+    throw new InvalidValue({
+      where: "Css.imageSet",
+      value: shown(type),
+      takes: "The type of a file is a type and a subtype, in lower case: image/avif.",
+    });
+  }
+
+  return quoted(type);
 };
 
 // The shares written as text, summed: each from 0% to 100%, as JavaScript prints its number, and
@@ -3035,6 +3090,8 @@ const isShared = (layer: Faded): layer is readonly [In["image"] | In["url"], In[
 export const crossFade = <const Ls extends readonly [Faded, ...ReadonlyArray<Faded>]>(
   ...layers: Ls & Shares<Ls>
 ): Value<"image", string> => {
+  heldTo("Css.crossFade", "cross-fade()");
+
   const all = layers.map((layer) => {
     const drawn = taking("Css.crossFade", ["image", "url"], isShared(layer) ? layer[0] : layer);
     const share = isShared(layer) ? taking("Css.crossFade", ["percentage"], layer[1]) : undefined;
@@ -3465,7 +3522,7 @@ type RowMasks<Rs, N> = Rs extends readonly [infer H, ...infer T]
   ? Mask<H, N> | RowMasks<T, N>
   : never;
 
-// --- Shapes ---------------------------------------------------------------------------------------
+// --- Traced outlines ----------------------------------------------------------------------------------
 
 type Radius = In["length"] | "closest-side" | "farthest-side";
 
@@ -3725,26 +3782,31 @@ export const range = <L extends In["length"] = never>(
  * @category constructors
  */
 export const attr = <const N extends string>(
-  name: N &
-    WrittenOut<N, "the name of an attribute"> &
-    (N extends Lowercase<N>
-      ? N extends "" | `${string} ${string}` | `${Digit}${string}`
-        ? Wrong<"the name of an attribute is lower-case letters, digits and hyphens">
-        : unknown
-      : Wrong<"the name of an attribute is lower-case letters, digits and hyphens">),
+  name: N & AttrName<N>,
   otherwise?: string,
-): Value<"string", never> => {
+): Value<"string", never> =>
+  value("string", [
+    `attr(${attrName("Css.attr", name)}${otherwise === undefined ? "" : `,${quoted(otherwise)}`})`,
+  ]);
+
+// The name of an attribute, as the types and the run take it.
+type AttrName<N extends string> = WrittenOut<N, "the name of an attribute"> &
+  (N extends Lowercase<N>
+    ? N extends "" | `${string} ${string}` | `${Digit}${string}`
+      ? Wrong<"the name of an attribute is lower-case letters, digits and hyphens">
+      : unknown
+    : Wrong<"the name of an attribute is lower-case letters, digits and hyphens">);
+
+const attrName = (where: string, name: string): string => {
   if (!Predicate.isString(name) || !/^[a-z][\da-z-]*$/.test(name)) {
     throw new InvalidValue({
-      where: "Css.attr",
+      where,
       value: shown(name),
       takes: "It takes the name of an attribute, in lower-case letters, digits and hyphens.",
     });
   }
 
-  return value("string", [
-    `attr(${name}${otherwise === undefined ? "" : `,${quoted(otherwise)}`})`,
-  ]);
+  return name;
 };
 
 /**
@@ -4087,4 +4149,883 @@ export const cursor = (
     }),
     among("Css.cursor", otherwise, cursors),
   ]);
+};
+
+// --- Values of a value's surroundings --------------------------------------------------------------
+
+/**
+ * A color with another alpha: `alpha(from <color> / 0.5)`, in the color's own space. The alpha
+ * is a number from 0 to 1, or a function of the color's own alpha, given as a number to compute
+ * with: `Css.alpha(palette.ink, (a) => Css.times(a, 0.5))`.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const alpha = <C extends In["color"], const A extends In["number"]>(
+  color: C,
+  alpha:
+    | (A & UpToOne<A, "an alpha is a number from 0 to 1">)
+    | ((own: Value<"number", never>) => A),
+): Value<"color", ReadsOf<C | A>> => {
+  const origin = taking("Css.alpha", ["color"], color);
+
+  const given = Predicate.isFunction(alpha)
+    ? taking("Css.alpha", ["number"], alpha(value("number", ["alpha"])))
+    : taking("Css.alpha", ["number"], alpha, { min: 0, max: 1 });
+
+  return value(
+    "color",
+    ["alpha(from ", ...origin.tree, "/", ...wholeOf(given), ")"],
+    [origin, given],
+  );
+};
+
+/**
+ * White or black, whichever contrasts more with a color: `contrast-color(<color>)`, for text
+ * over a background of that color.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const contrastColor = <C extends In["color"]>(color: C): Value<"color", ReadsOf<C>> => {
+  const of = taking("Css.contrastColor", ["color"], color);
+
+  return value("color", ["contrast-color(", ...of.tree, ")"], [of]);
+};
+
+/**
+ * An image of one color, for a key that takes an image: `image(<color>)`, a layer of a
+ * background or a mask of no size of its own.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const image = <C extends In["color"]>(color: C): Value<"image", ReadsOf<C>> => {
+  const of = taking("Css.image", ["color"], color);
+
+  return value("image", ["image(", ...of.tree, ")"], [of]);
+};
+
+/**
+ * How far a value is from `start` to `end`, as a number: `progress(value, start, end)`, 0 at the
+ * start and 1 at the end, held between them. The three are of one kind, the first's.
+ *
+ * ```ts
+ * Look.make({ opacity: Css.progress("100vw", "20rem", "60rem") })
+ * ```
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const progress = <
+  const A extends In[Measure],
+  const B extends In[KindOf<A> & Measure],
+  const C extends In[KindOf<A> & Measure],
+>(
+  at: A,
+  start: B,
+  end: C,
+): Value<"number", ReadsOf<A | B | C>> => {
+  const first = taking("Css.progress", measures, at);
+  const kinds = first.kind === undefined ? measures : [first.kind];
+  const all = [first, taking("Css.progress", kinds, start), taking("Css.progress", kinds, end)];
+
+  return value(
+    "number",
+    call(
+      "progress",
+      all.map((part) => part.tree),
+    ),
+    all,
+  );
+};
+
+/**
+ * The element's place among its parent's children, from 1: `sibling-index()`. A whole number,
+ * to compute with: `Css.times("40ms", Css.siblingIndex)` staggers the children's delays.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const siblingIndex: Value<"number", never> = value("number", ["sibling-index()"]);
+
+/**
+ * How many children the element's parent has, the element among them: `sibling-count()`. A
+ * whole number, to compute with.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const siblingCount: Value<"number", never> = value("number", ["sibling-count()"]);
+
+/**
+ * A number the browser picks between two, for each element: `random(least, most)`, and with a
+ * step, `random(least, most, step)`, one of the values a whole number of steps above the least.
+ * The three are of one kind, the first's. Chromium and WebKit read it.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const random = <
+  const A extends In[Measure],
+  const B extends In[KindOf<A> & Measure],
+  const S extends In[KindOf<A> & Measure] = never,
+>(
+  least_: A,
+  most: B,
+  step?: S,
+): Value<KindOf<A> & Measure, ReadsOf<A | B | S>> => {
+  heldTo("Css.random", "random()");
+
+  const first = taking("Css.random", measures, least_);
+  const kinds = first.kind === undefined ? measures : [first.kind];
+
+  const all = [
+    first,
+    taking("Css.random", kinds, most),
+    ...(step === undefined ? [] : [taking("Css.random", kinds, step)]),
+  ];
+
+  return value(
+    first.kind ?? "number",
+    call(
+      "random",
+      all.map((part) => part.tree),
+    ),
+    all,
+  );
+};
+
+// The kinds a value of `Css.randomItem` and `Css.when` is of: one written as text, or the kind
+// of a composed value. A list and a sequence are the key's to read.
+const textKinds: ReadonlyArray<Kind> = ["number", "color", "time", "angle", "length"];
+
+const kindTaken = (where: string, given: Written): Read => {
+  const kind = isComposed(given) ? kindOf(given) : undefined;
+
+  if (kind === "list" || kind === "seq") {
+    throw new InvalidValue({
+      where,
+      value: `a ${kind}`,
+      takes: "It takes one value: a list or a sequence is the key's to read.",
+    });
+  }
+
+  return taking(where, kind === undefined ? textKinds : [kind], given);
+};
+
+/** What `Css.randomItem` and `Css.when` choose among: one value of a kind, as text or composed. */
+type Single_ = In[Exclude<Kind, "list" | "seq">];
+
+/**
+ * One of several values the browser picks for each element: `random-item(auto, a, b)`. Each is
+ * of one kind, the first's. WebKit alone reads it.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const randomItem = <
+  const A extends Single_,
+  const Bs extends readonly [In[KindOf<A>], ...ReadonlyArray<In[KindOf<A>]>],
+>(
+  first: A,
+  ...rest: Bs
+): Value<KindOf<A>, ReadsOf<A | Bs[number]>> => {
+  heldTo("Css.randomItem", "random-item()");
+
+  const head = kindTaken("Css.randomItem", first);
+
+  if (rest.length === 0) {
+    throw new InvalidValue({
+      where: "Css.randomItem",
+      value: "one value",
+      takes: "It takes two values or more to pick from.",
+    });
+  }
+
+  const all = [
+    head,
+    ...rest.map((one) => taking("Css.randomItem", head.kind === undefined ? [] : [head.kind], one)),
+  ];
+
+  return value(
+    head.kind ?? "number",
+    call("random-item", [["auto"], ...all.map((part) => wholeOf(part))]),
+    all,
+  );
+};
+
+/**
+ * A mix of two values of one kind: `share` percent of `a` in `b`, as `Css.mix` mixes two colors:
+ * `calc-mix(a 30%, b)`. WebKit alone reads it.
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const calcMix = <
+  const A extends In[Measure],
+  const N extends number,
+  const B extends In[KindOf<A> & Measure],
+>(
+  a: A,
+  share: N & Share<N>,
+  b: B,
+): Value<KindOf<A> & Measure, ReadsOf<A | B>> => {
+  heldTo("Css.calcMix", "calc-mix()");
+
+  const first = taking("Css.calcMix", measures, a);
+  const second = taking("Css.calcMix", first.kind === undefined ? measures : [first.kind], b);
+
+  return value(
+    first.kind ?? "number",
+    ["calc-mix(", ...first.tree, ` ${shareOf("Css.calcMix", share)}%,`, ...second.tree, ")"],
+    [first, second],
+  );
+};
+
+// A share from 0 to 100 as CSS text, or `InvalidValue`.
+const shareOf = (where: string, share: number): string => {
+  if (!(share >= 0 && share <= 100)) {
+    throw new InvalidValue({
+      where,
+      value: shown(share),
+      takes: "The share is a number from 0 to 100.",
+    });
+  }
+
+  return finite(where, share);
+};
+
+/**
+ * An image a paint worklet draws, by the name it was registered under: `paint(checker)`. The
+ * page registers the worklet with `CSS.paintWorklet.addModule`. Chromium alone reads it.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const paint = <const N extends string>(name: N & Named<N>): Value<"image", never> => {
+  heldTo("Css.paint", "paint()");
+
+  return value("image", [`paint(${identOf("Css.paint", name)})`]);
+};
+
+/**
+ * An image with a filter applied to it, as `filter` applies one to an element:
+ * `filter(url("a.png"), blur(2px))`. WebKit alone reads it.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const filterImage = <I extends In["image"] | In["url"], F extends In["filter"]>(
+  image: I,
+  applied: F,
+): Value<"image", ReadsOf<I | F>> => {
+  heldTo("Css.filterImage", "filter()");
+
+  const drawn = taking("Css.filterImage", ["image", "url"], image);
+  const steps = taking("Css.filterImage", ["filter"], applied);
+
+  return value("image", ["filter(", ...drawn.tree, ",", ...steps.tree, ")"], [drawn, steps]);
+};
+
+const crossOrigins = ["anonymous", "use-credentials"] as const;
+
+const referrerPolicies = [
+  "no-referrer",
+  "no-referrer-when-downgrade",
+  "same-origin",
+  "origin",
+  "strict-origin",
+  "origin-when-cross-origin",
+  "strict-origin-when-cross-origin",
+  "unsafe-url",
+] as const;
+
+/**
+ * How the browser asks for the file of `Css.urlWith`: with credentials or none, with which
+ * referrer, and checked against a hash of its content.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Request {
+  readonly crossOrigin?: (typeof crossOrigins)[number];
+  readonly referrerPolicy?: (typeof referrerPolicies)[number];
+  /** A hash of the file, `sha384-` and its base64: Chromium alone reads it. */
+  readonly integrity?: `sha${"256" | "384" | "512"}-${string}`;
+}
+
+/**
+ * An image by its address, asked for as `request` says: `url("a.png" cross-origin(anonymous))`.
+ * It is an image: an engine reads the request where an image is fetched, and drops it, or the
+ * declaration, under a filter, a clip, a marker or a paint. Chromium and WebKit read it, and
+ * Chromium alone reads `integrity`.
+ *
+ * ```ts
+ * Look.make({ backgroundImage: Css.urlWith("https://cdn.test/a.png", { crossOrigin: "anonymous" }) })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const urlWith = <const H extends string>(
+  href: H &
+    WrittenOut<H, "an address"> &
+    (H extends "" ? Wrong<"an address is not empty"> : unknown),
+  request: Request,
+): Value<"image", never> => {
+  if (!Predicate.isString(href) || href === "") {
+    throw new InvalidValue({
+      where: "Css.urlWith",
+      value: shown(href),
+      takes: "It takes an address.",
+    });
+  }
+
+  fieldsOf(
+    "Css.urlWith",
+    Object.keys(request),
+    ["crossOrigin", "referrerPolicy", "integrity"],
+    "A request has crossOrigin, referrerPolicy and integrity.",
+  );
+
+  const { crossOrigin, referrerPolicy, integrity } = request;
+
+  const modifiers = [
+    ...(crossOrigin === undefined
+      ? []
+      : [
+          heldTo("Css.urlWith", "cross-origin()"),
+          `cross-origin(${among("Css.urlWith", crossOrigin, crossOrigins)})`,
+        ]),
+    ...(integrity === undefined
+      ? []
+      : [heldTo("Css.urlWith", "integrity()"), `integrity(${hashOf(integrity)})`]),
+    ...(referrerPolicy === undefined
+      ? []
+      : [
+          heldTo("Css.urlWith", "referrer-policy()"),
+          `referrer-policy(${among("Css.urlWith", referrerPolicy, referrerPolicies)})`,
+        ]),
+  ].filter(Predicate.isString);
+
+  if (modifiers.length === 0) {
+    throw new InvalidValue({
+      where: "Css.urlWith",
+      value: "a request of nothing",
+      takes: "It takes crossOrigin, referrerPolicy or integrity: an address alone is Css.url.",
+    });
+  }
+
+  return value("image", [`url(${quoted(href)} ${modifiers.join(" ")})`]);
+};
+
+// A hash of a file as `integrity()` reads it, quoted, or `InvalidValue`.
+const hashOf = (hash: string): string => {
+  if (!Predicate.isString(hash) || !/^sha(?:256|384|512)-[\d+/A-Za-z]+={0,2}$/.test(hash)) {
+    throw new InvalidValue({
+      where: "Css.urlWith",
+      value: shown(hash),
+      takes: "The integrity is sha256-, sha384- or sha512- and the hash in base64.",
+    });
+  }
+
+  return quoted(hash);
+};
+
+const attrKinds = ["length", "number", "color", "angle", "time", "percentage"] as const;
+
+const attrTypes = {
+  length: "<length-percentage>",
+  number: "<number>",
+  color: "<color>",
+  angle: "<angle>",
+  time: "<time>",
+  percentage: "<percentage>",
+} as const;
+
+/**
+ * The value of an attribute of the element, read as a value of a kind: `attr(data-size
+ * type(<length-percentage>), 1rem)`. An attribute that is no value of the kind reads as
+ * `otherwise`, or makes the declaration the one the property inherits or starts at.
+ *
+ * ```ts
+ * Look.make({ inlineSize: Css.attrAs("data-size", "length", "10rem") })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const attrAs = <
+  const N extends string,
+  const K extends keyof typeof attrTypes,
+  const O extends In[K] = never,
+>(
+  name: N & AttrName<N>,
+  kind: K,
+  otherwise?: O,
+): Value<K, ReadsOf<O>> => {
+  const named = attrName("Css.attrAs", name);
+  const type = among("Css.attrAs", kind, attrKinds);
+
+  const fallback = otherwise === undefined ? undefined : taking("Css.attrAs", [type], otherwise);
+
+  return value(
+    type,
+    [
+      `attr(${named} type(${attrTypes[type]})`,
+      ...(fallback === undefined ? [] : [",", ...wholeOf(fallback)]),
+      ")",
+    ],
+    fallback === undefined ? [] : [fallback],
+  );
+};
+
+/**
+ * A token's value on the element's parent, and not on the element itself: `inherit(--token,
+ * otherwise)`, where the element sets the token for its children. `otherwise` is read where the
+ * parent has none. WebKit alone reads it.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const inherit = <
+  K extends Exclude<Kind, "list" | "seq">,
+  R extends string,
+  const O extends In[K] = never,
+>(
+  token: Value<K, R> & { readonly "~token": string },
+  otherwise?: O,
+): Value<K, R | ReadsOf<O>> => {
+  heldTo("Css.inherit", "inherit()");
+
+  const composed = isComposed(token) ? token : undefined;
+  const [ref] = composed?.tree ?? [];
+
+  if (
+    composed === undefined ||
+    composed.tree.length !== 1 ||
+    ref === undefined ||
+    Predicate.isString(ref) ||
+    !Ref.$is("Var")(ref)
+  ) {
+    throw new InvalidValue({
+      where: "Css.inherit",
+      value: shown(token),
+      takes: "It takes a token of Token.vars or Token.local.",
+    });
+  }
+
+  const kind = kindOf(composed);
+
+  const fallback = otherwise === undefined ? undefined : taking("Css.inherit", [kind], otherwise);
+
+  return value(
+    kind,
+    [
+      "inherit(",
+      Ref.Var({ id: ref.id, bare: true }),
+      ...(fallback === undefined ? [] : [",", ...wholeOf(fallback)]),
+      ")",
+    ],
+    [composed, ...(fallback === undefined ? [] : [fallback])],
+  );
+};
+
+const sizeBases = ["auto", "min-content", "max-content", "fit-content", "stretch"] as const;
+
+/**
+ * A size computed from an intrinsic one: `calc-size(auto, size * 2)`. `compute` is given the
+ * size of `basis` as a length to compute with, and its length is the size. A size of `auto` is
+ * taken where the key takes `auto` (`inlineSize`, `minBlockSize`, `flexBasis`), and the other
+ * sizes by every size and least and most size. It is how a size transitions to and from `auto`:
+ * `Css.calcSize("auto", (size) => size)`. Chromium and WebKit read it.
+ *
+ * ```ts
+ * Look.make({ blockSize: { rest: 0, [open]: Css.calcSize("auto", (size) => size) } })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const calcSize = <const B extends (typeof sizeBases)[number], const L extends In["length"]>(
+  basis: B,
+  compute: (size: Value<"length", never>) => L,
+): Value<B extends "auto" ? "autoSize" : "size", ReadsOf<L>> => {
+  heldTo("Css.calcSize", "calc-size()");
+
+  const base = among("Css.calcSize", basis, sizeBases);
+  const made = taking("Css.calcSize", ["length"], compute(value("length", ["size"])));
+
+  return value(
+    base === "auto" ? "autoSize" : "size",
+    [`calc-size(${base},`, ...made.tree, ")"],
+    [made],
+  );
+};
+
+const paletteWords = ["normal", "light", "dark"] as const;
+
+/** A palette of `Css.paletteMix`: one `FontPalette.make` made, a keyword, or another mix. */
+export type MixedPalette = In["palette"] | (typeof paletteWords)[number];
+
+/**
+ * `share` percent of palette `a` in palette `b`, each color mixed in `space`, as `Css.mix` mixes
+ * two colors: `palette-mix(in oklab, light 30%, dark)`. Chromium and WebKit read it.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const paletteMix = <A extends MixedPalette, const N extends number, B extends MixedPalette>(
+  a: A,
+  share: N & Share<N>,
+  b: B,
+  space: Interpolation = "oklab",
+): Value<"palette", ReadsOf<A | B>> => {
+  heldTo("Css.paletteMix", "palette-mix()");
+
+  const first = read("Css.paletteMix", { kinds: ["palette"], words: paletteWords }, a);
+  const second = read("Css.paletteMix", { kinds: ["palette"], words: paletteWords }, b);
+  const within = interpolated("Css.paletteMix", space);
+
+  return value(
+    "palette",
+    [
+      `palette-mix(${within},`,
+      ...first.tree,
+      ` ${shareOf("Css.paletteMix", share)}%,`,
+      ...second.tree,
+      ")",
+    ],
+    [first, second],
+  );
+};
+
+const rangeLimits = ["standard", "no-limit", "constrained"] as const;
+
+/** A limit of `Css.dynamicRangeLimitMix`: a keyword of `dynamicRangeLimit`, or another mix. */
+export type RangeLimit = In["rangeLimit"] | (typeof rangeLimits)[number];
+
+/**
+ * A limit of how bright a high dynamic range is drawn between two: `share` percent of `a` and
+ * the rest of `b`, `dynamic-range-limit-mix(standard 30%, no-limit 70%)`. Chromium alone reads
+ * it.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const dynamicRangeLimitMix = <const N extends number>(
+  a: RangeLimit,
+  share: N & Share<N>,
+  b: RangeLimit,
+): Value<"rangeLimit", never> => {
+  heldTo("Css.dynamicRangeLimitMix", "dynamic-range-limit-mix()");
+
+  const where = "Css.dynamicRangeLimitMix";
+  const first = read(where, { kinds: ["rangeLimit"], words: rangeLimits }, a);
+  const second = read(where, { kinds: ["rangeLimit"], words: rangeLimits }, b);
+  const own = shareOf(where, share);
+  // The rest of 100, as a number of at most the share's decimals: `100 - 33.3` is 66.7.
+  const decimals = own.split(".")[1]?.length ?? 0;
+  const rest = finite(where, Number((100 - share).toFixed(decimals)));
+
+  return value("rangeLimit", [
+    "dynamic-range-limit-mix(",
+    ...first.tree,
+    ` ${own}%,`,
+    ...second.tree,
+    ` ${rest}%)`,
+  ]);
+};
+
+// --- Traced outlines ----------------------------------------------------------------------------------
+
+/** A point of `Css.trace`: across and down from the box's corner. */
+export type TracePoint = readonly [x: In["length"], y: In["length"]];
+
+/** Where a command of `Css.trace` ends: at a point, or by an offset from where it starts. */
+export type TraceEnd =
+  | { readonly to: TracePoint; readonly by?: never }
+  | { readonly by: TracePoint; readonly to?: never };
+
+/**
+ * One command of `Css.trace`, as SVG's path has them: a move, a line, a line across or down, a
+ * curve by one control point or two, a smooth curve that mirrors the control point before it, an
+ * arc of an ellipse, and `"close"`, a line back to the start of the outline.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type TraceCommand =
+  | { readonly move: TraceEnd }
+  | { readonly line: TraceEnd }
+  | {
+      readonly hline:
+        | { readonly to: In["length"]; readonly by?: never }
+        | { readonly by: In["length"]; readonly to?: never };
+    }
+  | {
+      readonly vline:
+        | { readonly to: In["length"]; readonly by?: never }
+        | { readonly by: In["length"]; readonly to?: never };
+    }
+  | {
+      readonly curve: TraceEnd & {
+        readonly with: TracePoint | readonly [first: TracePoint, second: TracePoint];
+      };
+    }
+  | { readonly smooth: TraceEnd & { readonly with?: TracePoint } }
+  | {
+      readonly arc: TraceEnd & {
+        /** The ellipse's radius, or its radius across and down. */
+        readonly of: In["length"] | readonly [x: In["length"], y: In["length"]];
+        readonly sweep?: "cw" | "ccw";
+        readonly size?: "large" | "small";
+        readonly rotate?: In["angle"];
+      };
+    }
+  | "close";
+
+// What the values inside a shape's commands read.
+type ReadsIn<T> =
+  T extends Value<Kind, infer R>
+    ? R
+    : T extends string | number
+      ? never
+      : T extends ReadonlyArray<infer I>
+        ? ReadsIn<I>
+        : T extends object
+          ? { readonly [K in keyof T]-?: ReadsIn<T[K]> }[keyof T]
+          : never;
+
+const isPairOf = (
+  given: In["length"] | readonly [In["length"], In["length"]],
+): given is readonly [In["length"], In["length"]] => Array.isArray(given);
+
+const traceKeys = ["move", "line", "hline", "vline", "curve", "smooth", "arc"] as const;
+
+/**
+ * An outline of lines, curves and arcs, for `clipPath`, `offsetPath` and `shapeOutside`:
+ * `shape(from 0 0, line to 100% 0, …, close)`. Its points are lengths, so it scales with the
+ * box where `Css.path` does not.
+ *
+ * ```ts
+ * Css.trace(["0", "0"], [{ line: { to: ["100%", "0"] } }, { line: { to: ["50%", "100%"] } }, "close"])
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const trace = <
+  const P extends TracePoint,
+  const Cs extends readonly [TraceCommand, ...ReadonlyArray<TraceCommand>],
+>(
+  start: P,
+  commands: Cs,
+  fillRule?: "nonzero" | "evenodd",
+): Value<"clip", ReadsIn<P | Cs>> => {
+  const reads: Array<Read> = [];
+  const where = "Css.trace";
+
+  const length = (given: In["length"]): string => {
+    const made = taking(where, ["length"], given);
+
+    reads.push(made);
+
+    return wholeOf(made).filter(Predicate.isString).join("");
+  };
+
+  const point = (given: TracePoint): string => {
+    if (!Array.isArray(given) || given.length !== 2) {
+      throw new InvalidValue({ where, value: shown(given), takes: "A point is [x, y]." });
+    }
+
+    return `${length(given[0])} ${length(given[1])}`;
+  };
+
+  const end = (given: TraceEnd): string => {
+    fieldsOf(
+      where,
+      Object.keys(given),
+      ["to", "by", "with", "of", "sweep", "size", "rotate"],
+      "A command has to or by, and with, of, sweep, size and rotate where it takes them.",
+    );
+
+    if ((given.to === undefined) === (given.by === undefined)) {
+      throw new InvalidValue({
+        where,
+        value: shown(given),
+        takes: "A command ends at a point, { to }, or by an offset, { by }: one of the two.",
+      });
+    }
+
+    return given.to === undefined ? `by ${point(given.by)}` : `to ${point(given.to)}`;
+  };
+
+  const along = (
+    axis: "hline" | "vline",
+    given:
+      | { readonly to: In["length"]; readonly by?: never }
+      | { readonly by: In["length"]; readonly to?: never },
+  ): string => {
+    if ((given.to === undefined) === (given.by === undefined)) {
+      throw new InvalidValue({
+        where,
+        value: shown(given),
+        takes: `A ${axis} ends at a length, { to }, or by one, { by }: one of the two.`,
+      });
+    }
+
+    return given.to === undefined
+      ? `${axis} by ${length(given.by)}`
+      : `${axis} to ${length(given.to)}`;
+  };
+
+  const curve = (given: Extract<TraceCommand, { readonly curve: unknown }>["curve"]): string => {
+    const control = given.with;
+    // SAFETY: two points are a list of two lists, one point a list of two lengths.
+    const points = (Array.isArray(control[0]) ? control : [control]) as ReadonlyArray<TracePoint>;
+
+    return `curve ${end(given)} with ${points.map(point).join(" / ")}`;
+  };
+
+  const arc = (given: Extract<TraceCommand, { readonly arc: unknown }>["arc"]): string => {
+    const { of, sweep, size, rotate } = given;
+    const radii = isPairOf(of) ? `${length(of[0])} ${length(of[1])}` : length(of);
+    const angle = rotate === undefined ? undefined : taking(where, ["angle"], rotate);
+
+    if (angle !== undefined) reads.push(angle);
+
+    return [
+      `arc ${end(given)} of ${radii}`,
+      ...(sweep === undefined ? [] : [among(where, sweep, ["cw", "ccw"])]),
+      ...(size === undefined ? [] : [among(where, size, ["large", "small"])]),
+      ...(angle === undefined
+        ? []
+        : [`rotate ${wholeOf(angle).filter(Predicate.isString).join("")}`]),
+    ].join(" ");
+  };
+
+  const command = (given: TraceCommand): string => {
+    if (given === "close") return "close";
+
+    const keys = Predicate.isObject(given) ? Object.keys(given) : [];
+    const [key] = keys;
+
+    if (keys.length !== 1 || !traceKeys.some((known) => known === key)) {
+      throw new InvalidValue({
+        where,
+        value: shown(given),
+        takes: `A command is "close", or one of ${traceKeys.join(", ")}.`,
+      });
+    }
+
+    if ("move" in given) return `move ${end(given.move)}`;
+
+    if ("line" in given) return `line ${end(given.line)}`;
+
+    if ("hline" in given) return along("hline", given.hline);
+
+    if ("vline" in given) return along("vline", given.vline);
+
+    if ("curve" in given) return curve(given.curve);
+
+    if ("smooth" in given) {
+      const control = given.smooth.with;
+
+      return `smooth ${end(given.smooth)}${control === undefined ? "" : ` with ${point(control)}`}`;
+    }
+
+    return arc(given.arc);
+  };
+
+  if (!Array.isArray(commands) || commands.length === 0) {
+    throw new InvalidValue({
+      where,
+      value: shown(commands),
+      takes: "It takes a list of one command or more after the point it starts at.",
+    });
+  }
+
+  const head = `${fillRule === undefined ? "" : `${among(where, fillRule, ["nonzero", "evenodd"])} `}from ${point(start)}`;
+
+  return value("clip", [`shape(${[head, ...commands.map(command)].join(",")})`], reads);
+};
+
+// --- Conditions inside a value ------------------------------------------------------------------
+
+/** A test of `Css.when`: a condition of `Cond` of the page, or `Cond.ownToken`. */
+export type WhenTest = `@${string}` | `!@${string}` | `style(${string})`;
+
+// A condition `Css.when` tests: of the page, and no type of media, or the element's own token.
+type Tested<C> = C extends `style(${string})`
+  ? unknown
+  : PageOf<C> extends true
+    ? [Extract<Literals<C>, "@print" | "@screen" | "!@print" | "!@screen">] extends [never]
+      ? Known<C>
+      : Wrong<"if() asks of a feature of the page: a type of media is asked by a look's branch">
+    : Wrong<"if() tests a condition of the page, what the browser reads, or the element's own token (Cond.ownToken): a state of the element is a branch of the look">;
+
+/**
+ * A value by a condition, inside the declaration: `if(media(width>=48rem): 2rem; else: 1rem)`.
+ * Each branch is a condition and a value; the first whose condition holds is the value, and
+ * `otherwise` where none does. A condition is one of `Cond` of the page (a query of the media,
+ * `Cond.supports`) or the element's own token, `Cond.ownToken`: what the element computes, and
+ * not a rule around it. The values are of one kind, `otherwise`'s. Chromium and WebKit read it.
+ *
+ * ```ts
+ * Look.make({ paddingInlineStart: Css.when([[Cond.minWidth("48rem"), "2rem"]], "1rem") })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const when = <
+  const O extends Single_,
+  const Bs extends readonly [
+    readonly [WhenTest, In[KindOf<O>]],
+    ...ReadonlyArray<readonly [WhenTest, In[KindOf<O>]]>,
+  ],
+>(
+  branches: Bs & { readonly [I in keyof Bs]: readonly [Bs[I][0] & Tested<Bs[I][0]>, Bs[I][1]] },
+  otherwise: O,
+): Value<KindOf<O>, ReadsOf<O | Bs[number][1]>> => {
+  heldTo("Css.when", "if()");
+
+  const last = kindTaken("Css.when", otherwise);
+  const kinds = last.kind === undefined ? [] : [last.kind];
+
+  if (!Array.isArray(branches) || branches.length === 0) {
+    throw new InvalidValue({
+      where: "Css.when",
+      value: shown(branches),
+      takes: "It takes a list of one branch or more: [condition, value].",
+    });
+  }
+
+  const each = branches.map((branch: readonly [string, Written]) => {
+    const [cond, then] = branch;
+
+    if (!Predicate.isString(cond)) {
+      throw new InvalidValue({
+        where: "Css.when",
+        value: shown(cond),
+        takes: "A branch's condition is one of Cond.",
+      });
+    }
+
+    return { test: ifTestOf(cond), value: taking("Css.when", kinds, then) };
+  });
+
+  return value(
+    last.kind ?? "number",
+    [
+      "if(",
+      ...each.flatMap((one) => [...one.test, ":", ...wholeOf(one.value), ";"]),
+      "else:",
+      ...wholeOf(last),
+      ")",
+    ],
+    [...each.map((one) => one.value), last],
+  );
 };

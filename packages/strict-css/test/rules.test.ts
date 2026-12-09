@@ -708,7 +708,7 @@ describe("ViewTransition", () => {
     );
     // An ident with no transition behind it is no name of one.
     expect(said(() => untyped(Look.make)({ viewTransitionName: Css.ident("card") }))).toMatch(
-      /^viewTransitionName: a ident is not taken\./,
+      /^viewTransitionName: an ident is not taken\./,
     );
   });
 
@@ -768,7 +768,7 @@ describe("ViewTransition", () => {
       /A class draws a part: give it group, imagePair, old or new\.$/,
     );
     expect(said(() => untyped(Look.make)({ viewTransitionClass: Css.ident("card") }))).toMatch(
-      /^viewTransitionClass: a ident is not taken\./,
+      /^viewTransitionClass: an ident is not taken\./,
     );
   });
 

@@ -1648,7 +1648,51 @@ export const token = <
   variable: Value<K, string> & { readonly "~token": T },
   value: V & TokenValue<K, V>,
 ): `~style(${N}:${T}=${QueryText<V>})` => {
-  const where = "Cond.token";
+  const query = tokenQuery("Cond.token", variable, value);
+
+  // SAFETY: the literal of the type, from the mark's name, the token's id and the value.
+  return `~style(${mark[MarkTypeId]}:--${query.id}=${query.given})` as never;
+};
+
+/**
+ * The element's own token is this value: `style(--token: value)` inside `if()`, which
+ * `Css.when` writes. An element is no container of itself, so no rule asks this: a look's branch
+ * refuses it, and `Css.when` takes it beside the conditions of the page. The value is held as
+ * `Cond.token` holds it.
+ *
+ * ```ts
+ * Css.when([[Cond.ownToken(palette.tone, Css.ident("loud")), "700"]], "400")
+ * ```
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const ownToken = <
+  K extends Kind,
+  const T extends string,
+  const V extends string | number | Ident,
+>(
+  variable: Value<K, string> & { readonly "~token": T },
+  value: V & TokenValue<K, V>,
+): `style(${T}=${QueryText<V>})` => {
+  const query = tokenQuery("Cond.ownToken", variable, value);
+
+  // SAFETY: the literal of the type, from the token's id and the value.
+  return `style(--${query.id}=${query.given})` as never;
+};
+
+// What a query compares: a token by its id, and a value as a theme writes it.
+interface TokenQuery {
+  readonly id: string;
+  readonly given: string;
+}
+
+// A token and a value a query compares it with, or `InvalidValue`.
+const tokenQuery = (
+  where: string,
+  variable: Value<Kind, string>,
+  value: string | number | Ident,
+): TokenQuery => {
   const composed = isComposed(variable) ? variable : undefined;
   const tree: Tree = composed?.tree ?? [];
   const [ref] = tree;
@@ -1698,8 +1742,7 @@ export const token = <
     });
   }
 
-  // SAFETY: the literal of the type, from the mark's name, the token's id and the value.
-  return `~style(${mark[MarkTypeId]}:--${ref.id}=${given})` as never;
+  return { id: ref.id, given };
 };
 
 /**

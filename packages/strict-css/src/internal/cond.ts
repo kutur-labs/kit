@@ -671,6 +671,70 @@ const heldToBaseline = (literal: string, positive: string): void => {
   }
 };
 
+// The element's own token at one value, which `Cond.ownToken` makes: a test of `if()` alone.
+const ownStyled = /^style\(--([a-z][\dA-Za-z]*\.[a-z][\dA-Za-z]*)=([\w#%+.-]+)\)$/;
+
+// A literal as `if()` tests it, with no negation: a feature of the page, what the browser
+// reads, or the element's own token.
+const testOf = (literal: string, positive: string): Tree => {
+  const own = ownStyled.exec(positive);
+
+  if (own !== null) {
+    return ["style(", Ref.Var({ id: own[1] ?? "", bare: true }), `:${asWritten(own[2] ?? "")})`];
+  }
+
+  if (!positive.startsWith("@") || positive === "@starting-style") {
+    return refuse(
+      literal,
+      "if() tests a condition of the page, what the browser reads, or the element's own token (Cond.ownToken): a state of the element is a branch of the look.",
+    );
+  }
+
+  heldToBaseline(literal, positive);
+
+  const feature = mediaOf(positive);
+
+  // `media()` takes a feature, and no type of media: `media(print)` asks of a feature no
+  // engine knows, and never holds.
+  if (feature !== undefined) {
+    return feature.startsWith("(")
+      ? [`media(${feature.slice(1, -1)})`]
+      : refuse(literal, "if() asks of a feature of the page: a type of media is asked by @media.");
+  }
+
+  const asked = supportedOf(positive);
+
+  if (asked === undefined) {
+    return refuse(literal, "It is no condition of Cond: a condition is made by that module.");
+  }
+
+  return [`supports(${asked.startsWith("(") ? asked.slice(1, -1) : asked})`];
+};
+
+/**
+ * A condition as a test of `if()`: its literals joined by `and`, each negated by `not`. A
+ * literal of the element (a state, a mark) is refused: it is a branch of the look.
+ */
+export const ifTestOf = (cond: string): Tree => {
+  const all = literals(cond);
+
+  return all.flatMap((literal, index) => {
+    const negated = literal.startsWith("!");
+    const positive = negated ? literal.slice(1) : literal;
+
+    if (positive.startsWith("!")) {
+      refuse(literal, "A literal is negated once: Cond.not(Cond.not(c)) is c.");
+    }
+
+    const test = testOf(literal, positive);
+
+    // `not` stands alone or in brackets: `media(a) and not media(b)` is no condition.
+    const negation: Tree = all.length === 1 ? ["not ", ...test] : ["(not ", ...test, ")"];
+
+    return [...(index === 0 ? [] : [" and "]), ...(negated ? negation : test)];
+  });
+};
+
 const one = (literal: string): Where => {
   const negated = literal.startsWith("!");
   const positive = negated ? literal.slice(1) : literal;

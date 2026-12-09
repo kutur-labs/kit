@@ -2,9 +2,12 @@
 // in the types. Each case here is one r3's verification found the table wrong about, either way.
 import { afterEach, describe, expect, it } from "vitest";
 
+import answers from "../scripts/engines.json" with { type: "json" };
+import { inventory } from "../scripts/inventory.ts";
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import { holdTo } from "../src/internal/baseline.ts";
+import { functionEngines } from "../src/internal/functions.ts";
 import { pathProblem } from "../src/internal/path.ts";
 import { longhands } from "../src/internal/properties.ts";
 import { inapplicable } from "../src/internal/table.ts";
@@ -447,4 +450,37 @@ describe("the baseline of a build", () => {
       expect(thrown(branch(cond))).toBe("nothing");
     },
   );
+});
+
+describe("a function some engines read", () => {
+  // The engines of the file, as a sentence names them: `chromium webkit` is Chromium and WebKit.
+  const titled = (engines: string): string =>
+    engines
+      .split(" ")
+      .map((engine) => ({ chromium: "Chromium", firefox: "Firefox", webkit: "WebKit" })[engine])
+      .join(" and ");
+
+  it("is held to the engines scripts/engines.json says read it, where a constructor writes it", () => {
+    const functions: Readonly<Record<string, { readonly reads: string }>> = answers.functions;
+
+    const written = (inventory["function"] ?? []).flatMap(([name, entry]) =>
+      "by" in entry ? [name] : [],
+    );
+
+    const some = Object.fromEntries(
+      written.flatMap((name) => {
+        const reads = functions[name]?.reads ?? "";
+
+        // `media()` and `supports()` are read inside `if()` alone, which is held.
+        return reads === "" ||
+          reads.split(" ").length === 3 ||
+          name === "media()" ||
+          name === "supports()"
+          ? []
+          : [[name, titled(reads)]];
+      }),
+    );
+
+    expect(functionEngines).toEqual(some);
+  });
 });

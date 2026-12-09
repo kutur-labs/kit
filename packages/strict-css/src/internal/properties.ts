@@ -90,7 +90,7 @@ export interface Props {
   /** Chromium and Firefox alone read the property. */
   readonly baselineSource: "auto" | "first" | "last" | Wide;
   /** Chromium and WebKit alone read `stretch`. */
-  readonly blockSize: In["length"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
+  readonly blockSize: In["length" | "size" | "autoSize"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   readonly borderBlockEndColor: In["color"] | Wide;
   readonly borderBlockEndStyle: "none" | "hidden" | "dotted" | "dashed" | "solid" | "double" | "groove" | "ridge" | "inset" | "outset" | Wide;
   readonly borderBlockEndWidth: In["length"] | "thin" | "medium" | "thick" | Wide;
@@ -210,7 +210,7 @@ export interface Props {
   /** Firefox alone reads `text-bottom`, `text-top`. */
   readonly dominantBaseline: "auto" | "text-bottom" | "alphabetic" | "ideographic" | "middle" | "central" | "mathematical" | "hanging" | "text-top" | Wide;
   /** Chromium and WebKit alone read the property. Chromium alone reads `constrained`. */
-  readonly dynamicRangeLimit: "standard" | "no-limit" | "constrained" | Wide;
+  readonly dynamicRangeLimit: In["rangeLimit"] | "standard" | "no-limit" | "constrained" | Wide;
   readonly emptyCells: "show" | "hide" | Wide;
   readonly fieldSizing: "fixed" | "content" | Wide;
   /** Chromium and Firefox alone read `context-fill`, `context-stroke`. Its composed values are made by Css.url. */
@@ -222,7 +222,7 @@ export interface Props {
   /** WebKit alone reads the property. */
   readonly fitTolerance: In["length"] | "normal" | "infinite" | Wide;
   /** Chromium and WebKit alone read `stretch`. */
-  readonly flexBasis: In["length"] | "content" | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
+  readonly flexBasis: In["length" | "size" | "autoSize"] | "content" | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   readonly flexDirection: "row" | "row-reverse" | "column" | "column-reverse" | Wide;
   readonly flexGrow: In["number"] | Wide;
   /** Chromium alone reads the property. */
@@ -305,7 +305,7 @@ export interface Props {
   /** Chromium and WebKit alone read the property. Its composed values are made by Css.seq. */
   readonly initialLetter: In["number"] | "normal" | Seq<readonly [In["number"], In["number"]], string> | Seq<readonly [In["number"], "drop" | "raise"], string> | Wide;
   /** Chromium and WebKit alone read `stretch`. */
-  readonly inlineSize: In["length"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
+  readonly inlineSize: In["length" | "size" | "autoSize"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   readonly insetBlockEnd: In["length"] | "auto" | Wide;
   readonly insetBlockStart: In["length"] | "auto" | Wide;
   readonly insetInlineEnd: In["length"] | "auto" | Wide;
@@ -380,13 +380,13 @@ export interface Props {
   readonly mathShift: "normal" | "compact" | Wide;
   readonly mathStyle: "normal" | "compact" | Wide;
   /** Chromium and WebKit alone read `stretch`. */
-  readonly maxBlockSize: In["length"] | "none" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
+  readonly maxBlockSize: In["length" | "size"] | "none" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   /** Chromium and WebKit alone read `stretch`. */
-  readonly maxInlineSize: In["length"] | "none" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
+  readonly maxInlineSize: In["length" | "size"] | "none" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   /** Chromium and WebKit alone read `stretch`. */
-  readonly minBlockSize: In["length"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
+  readonly minBlockSize: In["length" | "size" | "autoSize"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   /** Chromium and WebKit alone read `stretch`. */
-  readonly minInlineSize: In["length"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
+  readonly minInlineSize: In["length" | "size" | "autoSize"] | "auto" | "stretch" | "min-content" | "max-content" | "fit-content" | Wide;
   /** WebKit alone reads `plus-darker`. */
   readonly mixBlendMode: "normal" | "darken" | "multiply" | "color-burn" | "lighten" | "screen" | "color-dodge" | "overlay" | "soft-light" | "hard-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity" | "plus-lighter" | "plus-darker" | Wide;
   readonly objectFit: "fill" | "none" | "scale-down" | "contain" | "cover" | Wide;
@@ -745,7 +745,7 @@ export interface Kinds {
   readonly backgroundSize: "length" | "pair" | "list";
   readonly baselineShift: "length" | "number";
   readonly baselineSource: never;
-  readonly blockSize: "length";
+  readonly blockSize: "length" | "size" | "autoSize";
   readonly borderBlockEndColor: "color";
   readonly borderBlockEndStyle: never;
   readonly borderBlockEndWidth: "length";
@@ -824,7 +824,7 @@ export interface Kinds {
   readonly direction: never;
   readonly display: never;
   readonly dominantBaseline: never;
-  readonly dynamicRangeLimit: never;
+  readonly dynamicRangeLimit: "rangeLimit";
   readonly emptyCells: never;
   readonly fieldSizing: never;
   readonly fill: "url" | "color";
@@ -832,7 +832,7 @@ export interface Kinds {
   readonly fillRule: never;
   readonly filter: "filter" | "url" | "list";
   readonly fitTolerance: "length";
-  readonly flexBasis: "length";
+  readonly flexBasis: "length" | "size" | "autoSize";
   readonly flexDirection: never;
   readonly flexGrow: "number";
   readonly flexLineCount: "number";
@@ -884,7 +884,7 @@ export interface Kinds {
   readonly imageOrientation: never;
   readonly imageRendering: never;
   readonly initialLetter: "number" | "seq";
-  readonly inlineSize: "length";
+  readonly inlineSize: "length" | "size" | "autoSize";
   readonly insetBlockEnd: "length";
   readonly insetBlockStart: "length";
   readonly insetInlineEnd: "length";
@@ -930,10 +930,10 @@ export interface Kinds {
   readonly mathDepth: "number";
   readonly mathShift: never;
   readonly mathStyle: never;
-  readonly maxBlockSize: "length";
-  readonly maxInlineSize: "length";
-  readonly minBlockSize: "length";
-  readonly minInlineSize: "length";
+  readonly maxBlockSize: "length" | "size";
+  readonly maxInlineSize: "length" | "size";
+  readonly minBlockSize: "length" | "size" | "autoSize";
+  readonly minInlineSize: "length" | "size" | "autoSize";
   readonly mixBlendMode: never;
   readonly objectFit: never;
   readonly objectPosition: "position" | "pair" | "length";
@@ -1421,7 +1421,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   backgroundSize: { key: "bgz", kinds: ["length","pair"], words: ["auto","cover","contain"], frames: false, range: {"min":0}, many: {"sep":",","min":1,"kinds":["length","pair"],"words":["auto","cover","contain"]} },
   baselineShift: { key: "bas", kinds: ["length","number"], words: ["sub","super","top","center","bottom","baseline"], frames: false, some: {"top":"Firefox","center":"Firefox","bottom":"Firefox","baseline":"Chromium and WebKit"} },
   baselineSource: { key: "bso", kinds: [], words: ["auto","first","last"], frames: false, engines: "Chromium and Firefox", some: {"auto":"Chromium and Firefox","first":"Chromium and Firefox","last":"Chromium and Firefox"} },
-  blockSize: { key: "he", kinds: ["length"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  blockSize: { key: "he", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
   borderBlockEndColor: { key: "bcb", kinds: ["color"], words: [], frames: false },
   borderBlockEndStyle: { key: "bsb", kinds: [], words: ["none","hidden","dotted","dashed","solid","double","groove","ridge","inset","outset"], frames: false },
   borderBlockEndWidth: { key: "bwb", kinds: ["length"], words: ["thin","medium","thick"], frames: false, range: {"min":0,"percent":false}, unread: ["hairline"] },
@@ -1500,7 +1500,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   direction: { key: "dir", kinds: [], words: ["ltr","rtl"], frames: false },
   display: { key: "di", kinds: [], words: ["flow","flow-root","table","flex","grid","ruby","block","block flow","block flow-root","block table","block flex","block grid","block ruby","inline","inline flow","inline flow-root","inline table","inline flex","inline grid","inline ruby","flow block","flow inline","flow-root block","flow-root inline","table block","table inline","flex block","flex inline","grid block","grid inline","ruby block","ruby inline","list-item","flow list-item","flow-root list-item","block list-item","block flow list-item","block flow-root list-item","inline list-item","inline flow list-item","inline flow-root list-item","table-row-group","table-header-group","table-footer-group","table-row","table-cell","table-column-group","table-column","table-caption","ruby-base","ruby-text","ruby-base-container","ruby-text-container","contents","none","inline-block","inline-table","inline-flex","inline-grid","grid-lanes","inline-grid-lanes","math","block math","inline math","math block","math inline","-webkit-box","-webkit-flex","-webkit-inline-box"], frames: false, unread: ["run-in","run-in flow","run-in flow-root","run-in table","run-in flex","run-in grid","run-in ruby","flow run-in","flow-root run-in","table run-in","flex run-in","grid run-in","ruby run-in","run-in list-item","run-in flow list-item","run-in flow-root list-item","run-in math","math run-in"], some: {"ruby":"Chromium and Firefox","block ruby":"Chromium and Firefox","inline ruby":"Chromium and Firefox","ruby block":"Chromium and Firefox","ruby inline":"Chromium and Firefox","flow list-item":"Chromium and Firefox","flow-root list-item":"Chromium and Firefox","block list-item":"Chromium and Firefox","block flow list-item":"Chromium and Firefox","block flow-root list-item":"Chromium and Firefox","inline list-item":"Chromium and Firefox","inline flow list-item":"Chromium and Firefox","inline flow-root list-item":"Chromium and Firefox","ruby-base":"Firefox","ruby-text":"Chromium and Firefox","ruby-base-container":"Firefox","ruby-text-container":"Firefox","grid-lanes":"WebKit","inline-grid-lanes":"WebKit","math":"Chromium","block math":"Chromium","inline math":"Chromium","math block":"Chromium","math inline":"Chromium"} },
   dominantBaseline: { key: "db", kinds: [], words: ["auto","text-bottom","alphabetic","ideographic","middle","central","mathematical","hanging","text-top"], frames: false, some: {"text-bottom":"Firefox","text-top":"Firefox"} },
-  dynamicRangeLimit: { key: "drl", kinds: [], words: ["standard","no-limit","constrained"], frames: false, engines: "Chromium and WebKit", some: {"standard":"Chromium and WebKit","no-limit":"Chromium and WebKit","constrained":"Chromium"} },
+  dynamicRangeLimit: { key: "drl", kinds: ["rangeLimit"], words: ["standard","no-limit","constrained"], frames: false, engines: "Chromium and WebKit", some: {"standard":"Chromium and WebKit","no-limit":"Chromium and WebKit","constrained":"Chromium"} },
   emptyCells: { key: "ec", kinds: [], words: ["show","hide"], frames: false },
   fieldSizing: { key: "fs", kinds: [], words: ["fixed","content"], frames: false },
   fill: { key: "fi", kinds: ["url","color"], words: ["none","context-fill","context-stroke"], frames: false, unread: ["child"], some: {"context-fill":"Chromium and Firefox","context-stroke":"Chromium and Firefox"} },
@@ -1508,7 +1508,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   fillRule: { key: "fir", kinds: [], words: ["nonzero","evenodd"], frames: false },
   filter: { key: "fl", kinds: ["filter","url"], words: ["none"], frames: false, many: {"sep":" ","min":1,"kinds":["filter","url"],"words":[]} },
   fitTolerance: { key: "ft", kinds: ["length"], words: ["normal","infinite"], frames: false, range: {"min":0}, engines: "WebKit", some: {"normal":"WebKit","infinite":"WebKit"} },
-  flexBasis: { key: "fxb", kinds: ["length"], words: ["content","auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  flexBasis: { key: "fxb", kinds: ["length","size","autoSize"], words: ["content","auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
   flexDirection: { key: "fxd", kinds: [], words: ["row","row-reverse","column","column-reverse"], frames: false },
   flexGrow: { key: "fxg", kinds: ["number"], words: [], frames: false, range: {"min":0} },
   flexLineCount: { key: "flc", kinds: ["number"], words: [], frames: false, range: {"min":1,"whole":true}, engines: "Chromium" },
@@ -1560,7 +1560,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   imageOrientation: { key: "io", kinds: [], words: ["from-image","none"], frames: false, unread: ["flip"] },
   imageRendering: { key: "ir", kinds: [], words: ["auto","smooth","pixelated","crisp-edges","-webkit-optimize-contrast","optimizespeed"], frames: false, unread: ["high-quality"], some: {"smooth":"Firefox","-webkit-optimize-contrast":"Chromium and WebKit","optimizespeed":"Firefox and WebKit"} },
   initialLetter: { key: "il", kinds: ["number"], words: ["normal"], frames: false, range: {"min":1}, seqs: [[{"kinds":["number"],"words":[],"range":{"min":1}},{"kinds":["number"],"words":[],"range":{"min":1,"whole":true}}],[{"kinds":["number"],"words":[],"range":{"min":1}},{"kinds":[],"words":["drop","raise"]}]], engines: "Chromium and WebKit", some: {"normal":"Chromium and WebKit"} },
-  inlineSize: { key: "wi", kinds: ["length"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  inlineSize: { key: "wi", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
   insetBlockEnd: { key: "inb", kinds: ["length"], words: ["auto"], frames: false, range: {"anchor":"block","anchorSize":true} },
   insetBlockStart: { key: "int", kinds: ["length"], words: ["auto"], frames: false, range: {"anchor":"block","anchorSize":true} },
   insetInlineEnd: { key: "ine", kinds: ["length"], words: ["auto"], frames: false, range: {"anchor":"inline","anchorSize":true} },
@@ -1606,10 +1606,10 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   mathDepth: { key: "md", kinds: ["number"], words: ["auto-add"], frames: false, range: {"whole":true} },
   mathShift: { key: "msh", kinds: [], words: ["normal","compact"], frames: false },
   mathStyle: { key: "mss", kinds: [], words: ["normal","compact"], frames: false },
-  maxBlockSize: { key: "hx", kinds: ["length"], words: ["none","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
-  maxInlineSize: { key: "wx", kinds: ["length"], words: ["none","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
-  minBlockSize: { key: "hn", kinds: ["length"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
-  minInlineSize: { key: "wn", kinds: ["length"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  maxBlockSize: { key: "hx", kinds: ["length","size"], words: ["none","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  maxInlineSize: { key: "wx", kinds: ["length","size"], words: ["none","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  minBlockSize: { key: "hn", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
+  minInlineSize: { key: "wn", kinds: ["length","size","autoSize"], words: ["auto","stretch","min-content","max-content","fit-content"], frames: false, range: {"min":0,"anchorSize":true}, unread: ["contain"], some: {"stretch":"Chromium and WebKit"} },
   mixBlendMode: { key: "mib", kinds: [], words: ["normal","darken","multiply","color-burn","lighten","screen","color-dodge","overlay","soft-light","hard-light","difference","exclusion","hue","saturation","color","luminosity","plus-lighter","plus-darker"], frames: false, some: {"plus-darker":"WebKit"} },
   objectFit: { key: "of", kinds: [], words: ["fill","none","scale-down","contain","cover"], frames: false, unread: ["contain scale-down","cover scale-down","scale-down contain","scale-down cover"] },
   objectPosition: { key: "opo", kinds: ["position","pair","length"], words: [], frames: false },
