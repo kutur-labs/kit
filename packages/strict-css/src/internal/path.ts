@@ -1,13 +1,12 @@
 // The data of an SVG path, held to its grammar when a style module runs. An engine drops
 // `path()` whose data it cannot parse, which nothing reports. The grammar is SVG's: commands of
 // one letter, each with its arguments once or more, numbers apart by spaces or one comma or
-// nothing where a sign or a point starts the next. What one engine alone lets by is refused: a
-// path is held to what every engine reads (test/browser/engines.test.ts): no engine reads a
-// number that ends in its point, `M1. 2.`.
+// nothing where a sign or a point starts the next. What no engine reads is refused: no engine
+// reads a number that ends in its point, `M1. 2.` (test/browser/engines.test.ts).
 //
-// `PathData` below is the same grammar in the types, read eight characters a step.
+// `PathData` below is the same grammar in the types, read 128 characters a step.
 
-import type { CompareNumber } from "./decimal.ts";
+import { below } from "./baseline.ts";
 
 const numberAt = /[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/y;
 
@@ -42,10 +41,11 @@ const commands: Commands = {
   z: [],
 };
 
-// The data and how far it is read.
+// The data, how far it is read, and the numbers read so far, as written.
 interface Scan {
   readonly data: string;
   at: number;
+  readonly numbers: Array<string>;
 }
 
 const follows = (scan: Scan, pattern: RegExp): boolean => {
@@ -60,6 +60,8 @@ const take = (scan: Scan, pattern: RegExp): boolean => {
   const found = pattern.exec(scan.data);
 
   if (found === null) return false;
+
+  if (pattern === numberAt) scan.numbers.push(found[0]);
 
   scan.at += found[0].length;
 
@@ -98,12 +100,20 @@ const command = (scan: Scan): string | undefined => {
     : `${letter} before ${scan.at} lacks a number: a command of a path takes its numbers in full, once or more.`;
 };
 
+/** The most characters of a path's data: the types read a path of this many and no more. */
+export const longest = 32_768;
+
 /**
- * What is wrong with the data of a path, or `undefined` for data every engine parses: it starts
- * with a move, and every command has the numbers it takes.
+ * What is wrong with the data of a path, or `undefined` for data an engine parses: it starts
+ * with a move, and every command has the numbers it takes. Held to the build's baseline: past
+ * one engine, to what Chromium and WebKit parse.
  */
 export const pathProblem = (data: string): string | undefined => {
-  const scan: Scan = { data, at: 0 };
+  if (data.length > longest) {
+    return `It is at most ${longest} characters: the types read a path of that many.`;
+  }
+
+  const scan: Scan = { data, at: 0, numbers: [] };
 
   take(scan, spaceAt);
 
@@ -117,20 +127,38 @@ export const pathProblem = (data: string): string | undefined => {
     take(scan, spaceAt);
   }
 
-  return numbersOf(data).some(over)
-    ? "A number of a path is at most 3.4028234663852886e38, the largest float: Chromium and WebKit drop a path with a larger one."
-    : undefined;
+  if (numbersOf(data).some(over)) return large;
+
+  const lost = scan.numbers.find((number) => !floats(number, false) || !floats(number, true));
+
+  if (lost === undefined) return undefined;
+
+  const kept = [
+    floats(lost, false) ? "Chromium" : "",
+    "Firefox",
+    floats(lost, true) ? "WebKit" : "",
+  ]
+    .filter((engine) => engine !== "")
+    .join(" and ")
+    .replace(/ and (?=.* and )/, ", ");
+
+  const few = below(kept);
+
+  return few === undefined ? undefined : `${lost}: ${few}`;
 };
+
+const large =
+  "A number of a path is below 1e308, in at most 308 digits before its point and with an exponent of at most 308: Firefox reads a number as a double and drops a path with a larger one.";
 
 // --- The size of a number -----------------------------------------------------------------------
 //
-// Chromium and WebKit read a path's numbers as floats of 32 bits and drop the path where one is
-// larger than the largest: `M0 0 L1e39 0`. The types read the same numbers the same way (`Over`
-// below), from their text: the digits of a number, and an exponent after them, apart from what
-// comes next by any other character or by a sign that follows no exponent.
-
-// The digits of the largest float, 340282346638528859811704183484516925440, with no zero after.
-const largest = "34028234663852885981170418348451692544";
+// Firefox reads a path's numbers as doubles, and drops the path where one is infinite. The rule
+// below takes a number below 1e308 with at most 308 digits before its point and an exponent of
+// at most 308, which Firefox reads in any spelling, and refuses the rest: a double holds up to
+// 1.7976931348623157e308, and between the two what Firefox reads depends on how its arithmetic
+// rounds the spelling. The types read the same numbers the same way (`Over` below), from their
+// text: the digits of a number, its point, and an exponent after them, apart from what comes
+// next by any other character, by a sign that follows no exponent, or by a second point.
 
 /** The numbers of a path's data as text, with no sign: what `Over` reads in the types. */
 const numbersOf = (data: string): ReadonlyArray<string> => {
@@ -138,32 +166,85 @@ const numbersOf = (data: string): ReadonlyArray<string> => {
   let current = "";
 
   for (const char of data) {
-    if (/[\d.]/.test(char)) current += char;
+    if (/\d/.test(char) || (char === "." && !/[.e]/.test(current))) current += char;
     else if ((char === "e" || char === "E") && current !== "") current += "e";
     else if ((char === "+" || char === "-") && current.endsWith("e")) current += char;
     else {
       found.push(current);
-      current = "";
+      current = char === "." ? "." : "";
     }
   }
 
   return [...found, current];
 };
 
-// Whether a number's text is larger than the largest float: by where its first digit is, and
-// then by its digits.
-const over = (text: string): boolean => {
+/**
+ * Whether a number's text, unsigned, is one Firefox may drop: by the digits before its point
+ * and its exponent.
+ */
+export const over = (text: string): boolean => {
   const [mantissa = "", exponent = ""] = text.split("e");
-  const [whole = "", fraction = ""] = mantissa.split(".");
-  const lead = whole.replace(/^0+/, "");
-  const zeros = lead === "" ? (/^0*/.exec(fraction)?.[0].length ?? 0) : 0;
-  const digits = `${lead}${fraction}`.replace(/^0+/, "").replace(/0+$/, "");
-  const power = /^[+-]?\d+$/.test(exponent) ? Number(exponent) : 0;
-  const place = lead === "" ? power - zeros - 1 : lead.length - 1 + power;
+  const lead = (mantissa.split(".")[0] ?? "").replace(/^0+/, "");
+  const power = exponent.startsWith("-") ? "" : exponent.replace(/^\+?0*/, "");
+  const raised = power.length > 3 || (power.length === 3 && power > "308");
 
-  if (digits === "") return false;
+  return lead.length > 308 || raised || (lead !== "" && lead.length + Number(power) > 308);
+};
 
-  return place === 38 ? digits > largest : place > 38;
+// --- What Chromium and WebKit keep --------------------------------------------------------------
+//
+// Chromium and WebKit read a path's number in floats of 32 bits, a digit at a time, and drop the
+// path where the number, or the integer before its point, is past the largest float, or where
+// the exponent is past 38. Each sum and product rounds to a float, so where the limit falls
+// depends on the spelling: `3.4028235e38` is kept and `340282340000000000000000000000000000000`
+// is not. WebKit, as Playwright pins it, fuses a product into the sum of the integer's digits
+// and rounds once. scripts/engine-path.ts held this to both engines with 3,000 numbers.
+
+const largestFloat = 3.4028234663852886e38;
+
+const finite = (value: number): boolean => value >= -largestFloat && value <= largestFloat;
+
+/** Whether an engine that reads numbers in floats keeps this one: WebKit's where `fused`. */
+export const floats = (text: string, fused: boolean): boolean => {
+  const [, sign = "", whole = "", fraction = "", signed = "", exponent] =
+    /^([+-]?)(\d*)(?:\.(\d+))?(?:[eE]([+-]?)(\d+))?$/.exec(text) ?? [];
+
+  const float = Math.fround;
+  let integer = 0;
+  let multiplier = 1;
+
+  for (let index = whole.length - 1; index >= 0; index -= 1) {
+    const digit = Number(whole[index]);
+
+    integer = fused
+      ? float(integer + multiplier * digit)
+      : float(integer + float(multiplier * digit));
+    multiplier = float(multiplier * 10);
+  }
+
+  if (!finite(integer)) return false;
+
+  let decimal = 0;
+  let step = 1;
+
+  for (const digit of fraction) {
+    step = float(step * float(0.1));
+    decimal = float(decimal + float(Number(digit) * step));
+  }
+
+  let number = float(integer + decimal) * (sign === "-" ? -1 : 1);
+
+  if (exponent !== undefined) {
+    let power = 0;
+
+    for (const digit of exponent) power = float(float(power * 10) + Number(digit));
+
+    if (signed !== "-" && power > 38) return false;
+
+    if (power !== 0) number = float(number * float(Number(`1e${signed}${power}`)));
+  }
+
+  return finite(number);
 };
 
 // --- The same grammar in the types --------------------------------------------------------------
@@ -325,163 +406,251 @@ type Ends<S extends string> = S extends "zed" | `done|${string}` | `donesp|${str
       : false
     : false;
 
+// Eight characters through the machine.
+type Step8<
+  S extends string,
+  D extends string,
+> = D extends `${infer A}${infer B}${infer C}${infer E}${infer F}${infer G}${infer H}${infer I}`
+  ? Step<Step<Step<Step<Step<Step<Step<Step<S, A>, B>, C>, E>, F>, G>, H>, I>
+  : S;
+
+// Up to 128 characters of the data through the machine, eight a step, and what is left.
+// A step of `Read` is one call of this: a step of a type that calls itself in its result counts
+// toward a limit of a thousand, and one that is the condition of another counts once.
+type Chunk<
+  D extends string,
+  S extends string,
+  K extends ReadonlyArray<unknown> = [],
+> = K["length"] extends 16
+  ? readonly [S, D]
+  : S extends "!"
+    ? readonly ["!", ""]
+    : D extends `${infer A}${infer B}${infer C}${infer E}${infer F}${infer G}${infer H}${infer I}${infer R}`
+      ? Chunk<R, Step8<S, `${A}${B}${C}${E}${F}${G}${H}${I}`>, readonly [...K, unknown]>
+      : readonly [Each<D, S>, ""];
+
+type Each<D extends string, S extends string> = D extends `${infer A}${infer R}`
+  ? Each<R, Step<S, A>>
+  : S;
+
 type Read<D extends string, S extends string> = S extends "!"
   ? false
-  : D extends `${infer A}${infer B}${infer C}${infer E}${infer F}${infer G}${infer H}${infer I}${infer R}`
-    ? Read<R, Step<Step<Step<Step<Step<Step<Step<Step<S, A>, B>, C>, E>, F>, G>, H>, I>>
-    : D extends `${infer A}${infer R}`
-      ? Read<R, Step<S, A>>
-      : Ends<S>;
+  : D extends ""
+    ? Ends<S>
+    : Chunk<D, S> extends readonly [infer Next extends string, infer Rest extends string]
+      ? Read<Rest, Next>
+      : false;
 
 // The numbers, as `numbersOf` reads them: the state is the text of the number being read, or
-// `"!"` once one is larger than the largest float.
+// `"!"` once one is larger than the rule takes. A second point starts a number.
 type NumberStep<S extends string, Ch extends string> = S extends "!"
   ? "!"
-  : Ch extends Digit | "."
+  : Ch extends Digit
     ? `${S}${Ch}`
-    : Ch extends "e" | "E"
-      ? S extends ""
-        ? Ended_<S>
-        : `${S}e`
-      : Ch extends "+" | "-"
-        ? S extends `${string}e`
-          ? `${S}${Ch}`
-          : Ended_<S>
-        : Ended_<S>;
+    : Ch extends "."
+      ? S extends `${string}${"." | "e"}${string}`
+        ? Over<S> extends true
+          ? "!"
+          : "."
+        : `${S}.`
+      : Ch extends "e" | "E"
+        ? S extends ""
+          ? Ended_<S>
+          : `${S}e`
+        : Ch extends "+" | "-"
+          ? S extends `${string}e`
+            ? `${S}${Ch}`
+            : Ended_<S>
+          : Ended_<S>;
 
 type Ended_<S extends string> = Over<S> extends true ? "!" : "";
 
-type Large<D extends string, S extends string> = S extends "!"
-  ? true
-  : D extends `${infer A}${infer B}${infer C}${infer E}${infer R}`
-    ? NumberStep<S, A> extends infer S1 extends string
-      ? NumberStep<S1, B> extends infer S2 extends string
-        ? NumberStep<S2, C> extends infer S3 extends string
-          ? NumberStep<S3, E> extends infer S4 extends string
-            ? Large<R, S4>
+// Each step is bound before the next: written nested, a step that reads a number's size is
+// instantiated inside seven others, past the compiler's depth.
+type NumberStep8<
+  S extends string,
+  D extends string,
+> = D extends `${infer A}${infer B}${infer C}${infer E}${infer F}${infer G}${infer H}${infer I}`
+  ? NumberStep<S, A> extends infer S1 extends string
+    ? NumberStep<S1, B> extends infer S2 extends string
+      ? NumberStep<S2, C> extends infer S3 extends string
+        ? NumberStep<S3, E> extends infer S4 extends string
+          ? NumberStep<S4, F> extends infer S5 extends string
+            ? NumberStep<S5, G> extends infer S6 extends string
+              ? NumberStep<S6, H> extends infer S7 extends string
+                ? NumberStep<S7, I>
+                : never
+              : never
             : never
           : never
         : never
       : never
-    : D extends `${infer A}${infer R}`
-      ? Large<R, NumberStep<S, A>>
-      : Over<S>;
+    : never
+  : S;
 
-// A count of a text of digits, as a list as long: up to 999. An exponent of four digits or
-// more is taken as larger than any.
-type Tens<T extends ReadonlyArray<unknown>> = [
-  ...T,
-  ...T,
-  ...T,
-  ...T,
-  ...T,
-  ...T,
-  ...T,
-  ...T,
-  ...T,
-  ...T,
-];
-
-type Ones<
-  N extends string,
-  Acc extends ReadonlyArray<unknown> = [],
-> = N extends `${infer D extends Digit}${infer R}` ? Ones<R, [...Tens<Acc>, ...DigitList[D]]> : Acc;
-
-interface DigitList {
-  readonly "0": [];
-  readonly "1": [1];
-  readonly "2": [1, 1];
-  readonly "3": [1, 1, 1];
-  readonly "4": [1, 1, 1, 1];
-  readonly "5": [1, 1, 1, 1, 1];
-  readonly "6": [1, 1, 1, 1, 1, 1];
-  readonly "7": [1, 1, 1, 1, 1, 1, 1];
-  readonly "8": [1, 1, 1, 1, 1, 1, 1, 1];
-  readonly "9": [1, 1, 1, 1, 1, 1, 1, 1, 1];
-}
-
-type Chars<
+type NumberChunk<
+  D extends string,
   S extends string,
-  Acc extends ReadonlyArray<unknown> = [],
-> = S extends `${string}${infer R}` ? Chars<R, [...Acc, 1]> : Acc;
+  K extends ReadonlyArray<unknown> = [],
+> = K["length"] extends 16
+  ? readonly [S, D]
+  : S extends "!"
+    ? readonly ["!", ""]
+    : D extends `${infer A}${infer B}${infer C}${infer E}${infer F}${infer G}${infer H}${infer I}${infer R}`
+      ? NumberChunk<R, NumberStep8<S, `${A}${B}${C}${E}${F}${G}${H}${I}`>, readonly [...K, unknown]>
+      : readonly [NumberEach<D, S>, ""];
+
+type NumberEach<D extends string, S extends string> = D extends `${infer A}${infer R}`
+  ? NumberEach<R, NumberStep<S, A>>
+  : S;
+
+type Large<D extends string, S extends string> = S extends "!"
+  ? true
+  : D extends ""
+    ? Over<S>
+    : NumberChunk<D, S> extends readonly [infer Next extends string, infer Rest extends string]
+      ? Large<Rest, Next>
+      : true;
 
 type NoLead<S extends string> = S extends `0${infer R}` ? NoLead<R> : S;
 
-type NoTrail<S extends string> = S extends `${infer R}0` ? NoTrail<R> : S;
+// Zeros as text, by the digits of a count of at most 308: no list is built, and nothing is
+// computed where the module is checked.
+type Z10 = "0000000000";
 
-type Zeros<S extends string> = S extends `0${infer R}` ? [1, ...Zeros<R>] : [];
+type Z100 = `${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}`;
 
-// A number's text, as `over` reads it: the place of its first digit, then its digits.
-type Over<T extends string> = T extends `${infer M}e${infer X}` ? OverAt<M, X> : OverAt<T, "">;
+interface Hundreds {
+  readonly "0": "";
+  readonly "1": Z100;
+  readonly "2": `${Z100}${Z100}`;
+  readonly "3": `${Z100}${Z100}${Z100}`;
+}
 
-type OverAt<M extends string, X extends string> = (
-  M extends `${infer W}.${infer F}` ? readonly [NoLead<W>, F] : readonly [NoLead<M>, ""]
-) extends readonly [infer Lead extends string, infer F extends string]
-  ? NoTrail<NoLead<`${Lead}${F}`>> extends infer Digits extends string
-    ? Digits extends ""
-      ? false
-      : X extends `${"" | "+"}${Digit}${Digit}${Digit}${Digit}${string}`
+interface Tens {
+  readonly "0": "";
+  readonly "1": Z10;
+  readonly "2": `${Z10}${Z10}`;
+  readonly "3": `${Z10}${Z10}${Z10}`;
+  readonly "4": `${Z10}${Z10}${Z10}${Z10}`;
+  readonly "5": `${Z10}${Z10}${Z10}${Z10}${Z10}`;
+  readonly "6": `${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}`;
+  readonly "7": `${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}`;
+  readonly "8": `${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}`;
+  readonly "9": `${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}${Z10}`;
+}
+
+interface Units {
+  readonly "0": "";
+  readonly "1": "0";
+  readonly "2": "00";
+  readonly "3": "000";
+  readonly "4": "0000";
+  readonly "5": "00000";
+  readonly "6": "000000";
+  readonly "7": "0000000";
+  readonly "8": "00000000";
+  readonly "9": "000000000";
+}
+
+type Zeros<P extends string> =
+  P extends `${infer H extends keyof Hundreds}${infer T extends Digit}${infer U extends Digit}`
+    ? `${Hundreds[H]}${Tens[T]}${Units[U]}`
+    : P extends `${infer T extends Digit}${infer U extends Digit}`
+      ? `${Tens[T]}${Units[U]}`
+      : P extends Digit
+        ? Units[P]
+        : "";
+
+// Whether a text has 309 characters or more: the digits of a number of 1e308 or more.
+type Wide<S extends string> =
+  Eights<S> extends `${string}${string}${string}${string}${string}${infer _More}` ? true : false;
+
+// A number's text, as `over` reads it: the digits before its point, and its exponent.
+type Over<T extends string> = T extends `${infer M}e${infer X}`
+  ? OverAt<M, X extends `-${string}` ? "" : NoLead<X extends `+${infer P}` ? P : X>>
+  : OverAt<T, "">;
+
+// An exponent of four digits or more, or of three above 308, is past any double. Each digit is
+// read on its own: a pattern of digits written as a union is a union of every number it spells.
+// A run of `${string}` takes a character each where an `infer` ends it, and any text where
+// nothing does.
+type OverAt<
+  M extends string,
+  P extends string,
+> = P extends `${string}${string}${string}${string}${infer _More}`
+  ? true
+  : P extends `${infer A}${infer B}${infer C}`
+    ? C extends ""
+      ? Within<M, P>
+      : A extends "4" | "5" | "6" | "7" | "8" | "9"
         ? true
-        : X extends `-${Digit}${Digit}${Digit}${Digit}${string}`
-          ? false
-          : Placed<
-              Lead extends "" ? [] : Chars<Lead> extends [unknown, ...infer P] ? P : [],
-              Lead extends "" ? [1, ...Zeros<F>] : [],
-              X extends `${"" | "+"}${infer P extends string}`
-                ? P extends `-${string}`
-                  ? []
-                  : Ones<P>
-                : [],
-              X extends `-${infer Nx extends string}` ? Ones<Nx> : [],
-              Digits
-            >
-    : false
-  : false;
+        : A extends "3"
+          ? B extends "0"
+            ? C extends "9"
+              ? true
+              : Within<M, P>
+            : true
+          : Within<M, P>
+    : Within<M, P>;
 
-// Above where the place is past 38, and at 38 where the digits are the larger.
-type Placed<
-  Up extends ReadonlyArray<unknown>,
-  Down extends ReadonlyArray<unknown>,
-  XUp extends ReadonlyArray<unknown>,
-  XDown extends ReadonlyArray<unknown>,
-  Digits extends string,
-> = [...Up, ...XUp] extends infer A extends ReadonlyArray<unknown>
-  ? [...Down, ...XDown, ...Ones<"38">] extends infer B extends ReadonlyArray<unknown>
-    ? A extends [...B, unknown, ...Array<unknown>]
-      ? true
-      : B extends [...A, unknown, ...Array<unknown>]
-        ? false
-        : CompareNumber<Decimal<Digits>, "3.4028234663852885981170418348451692544"> extends 1
-          ? true
-          : false
-    : false
-  : false;
+// Whether the digits before the point, and the zeros the exponent adds, are 309 or more.
+type Within<M extends string, P extends string> =
+  LeadOf<M> extends infer Lead extends string
+    ? Lead extends ""
+      ? false
+      : Wide<`${Lead}${Zeros<P>}`>
+    : false;
 
-type Decimal<D extends string> = D extends `${infer First}${infer Rest}`
-  ? Rest extends ""
-    ? First
-    : `${First}.${Rest}`
-  : D;
+// The digits before a number's point, with no zero first.
+type LeadOf<M extends string> = M extends `${infer W}.${string}` ? NoLead<W> : NoLead<M>;
+
+// Whether a text is longer than a path's data may be: past `longest`, 128 characters a step.
+type Longer<S extends string, K extends ReadonlyArray<unknown> = []> = K["length"] extends 256
+  ? S extends ""
+    ? false
+    : true
+  : Skip<S> extends infer R extends string
+    ? R extends S
+      ? false
+      : Longer<R, readonly [...K, unknown]>
+    : false;
+
+// A text less its first 128 characters, or itself where it has fewer.
+type Skip<S extends string, K extends ReadonlyArray<unknown> = []> = K["length"] extends 16
+  ? S
+  : S extends `${string}${string}${string}${string}${string}${string}${string}${string}${infer R}`
+    ? Skip<R, readonly [...K, unknown]>
+    : K extends []
+      ? S
+      : "";
 
 /**
- * `true` where `D` is the data of a path as `pathProblem` reads it, for data written out: the
- * types and the run take the same paths.
+ * `true` where `D` is the data of a path as `pathProblem` reads it at the baseline of one
+ * engine, `"long"` for data longer than `longest`, and `"large"` for a number Firefox may drop:
+ * the types and the run take the same paths.
  */
 export type PathData<D extends string> =
-  Read<D, "start"> extends true ? (Large<Sized<D>, ""> extends true ? false : true) : false;
+  Longer<D> extends true
+    ? "long"
+    : Read<D, "start"> extends true
+      ? Large<Sized<D>, ""> extends true
+        ? "large"
+        : true
+      : false;
 
-// The data where a number in it may be larger than a float, or `""`: one with an exponent, or
-// one of thirty-nine characters or more, which a number of thirty-nine digits needs. Most data
-// has neither, and is not read a second time.
+// The data where a number in it may be one Firefox drops, or `""`: one with an exponent, or one
+// of 304 characters or more, of which a number of 309 digits needs more. Most data has neither,
+// and is not read a second time.
 type Sized<D extends string> = D extends `${string}${"e" | "E"}${string}`
   ? D
-  : Long<D> extends true
+  : Eights<D> extends string
     ? D
     : "";
 
-// Whether a text is thirty-nine characters or more.
-type Long<S extends string, Read extends ReadonlyArray<unknown> = []> = Read["length"] extends 39
-  ? true
-  : S extends `${string}${infer R}`
-    ? Long<R, readonly [...Read, unknown]>
+// A text less 38 times eight characters, or `false` where it has fewer.
+type Eights<S extends string, K extends ReadonlyArray<unknown> = []> = K["length"] extends 38
+  ? S
+  : S extends `${string}${string}${string}${string}${string}${string}${string}${string}${infer R}`
+    ? Eights<R, readonly [...K, unknown]>
     : false;

@@ -1,7 +1,9 @@
 // The runtime's budget. What an effect/ui view imports (test/budget/view.ts) is all of the
 // package a compiled bundle holds: the binding's `Style`, and of the core `Drawing.make`,
-// `Override.compose` and `StyleError`. Its size is what an app pays: 2,463 bytes and 1,391
-// gzipped. The limits are a few bytes above that, so growth is a decision.
+// `Override.compose` and `StyleError`. Its size is what an app pays: 2,481 bytes and 1,403
+// gzipped. The limits are a few bytes above that, so growth is a decision. The last was 18 bytes
+// and 12 gzipped for freezing the seal's list of hooks, which a function generic in its value
+// wrote in place with no type error and no rule of the lint that could see it (Stage 30).
 // scratchpad/design/api2/API.md has what each part of the seal cost (Stage 16), what the
 // split into a core and a binding cost (Stage 18) and what each part costs now (Stage 28).
 // The core alone, as a binding for another renderer holds it, is held too.
@@ -51,8 +53,8 @@ it.effect("ships a runtime within its budget, with nothing of the authoring modu
     expect(code).not.toContain("@layer");
     // Nor the errors a style module throws: `StyleError` is the runtime's one.
     expect(code).not.toContain("InvalidValue");
-    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(2465);
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(1393);
+    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(2483);
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(1405);
   }),
 );
 

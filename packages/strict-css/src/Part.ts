@@ -274,8 +274,8 @@ export const facts = <
   const states = Object.fromEntries(
     Object.entries<true | ReadonlyArray<string>>(of.states ?? {}).map(
       ([name, values]): StateCond => {
-        if (!/^[a-z][\da-z]*(?:-[\da-z]+)*$/.test(name)) {
-          refuse(name, "A state is named as its data-* attribute is.");
+        if (name.length > 256 || !/^[a-z][\da-z]*(?:-[\da-z]+)*$/.test(name)) {
+          refuse(name, "A state is named as its data-* attribute is, in at most 256 characters.");
         }
 
         if (values === true) {
@@ -289,8 +289,11 @@ export const facts = <
           Object.freeze(
             Object.fromEntries(
               values.map((value) => {
-                if (!/^[\w-]+$/.test(value)) {
-                  refuse(value, "A state's value is letters, digits, hyphens and underscores.");
+                if (!/^[\w-]{1,256}$/.test(value)) {
+                  refuse(
+                    value,
+                    "A state's value is at most 256 letters, digits, hyphens and underscores.",
+                  );
                 }
 
                 names.push(`${name}=${value}`);
@@ -318,8 +321,11 @@ export const facts = <
 
   const vars = Object.fromEntries(
     Object.entries<Kind | Sometimes>(of.vars ?? {}).map(([name, written]) => {
-      if (!/^[a-z][\dA-Za-z]*$/.test(name)) {
-        refuse(name, "A variable is named in camel case: anchorWidth is --anchor-width.");
+      if (!/^[a-z][\dA-Za-z]{0,255}$/.test(name)) {
+        refuse(
+          name,
+          "A variable is named in camel case, in at most 256 characters: anchorWidth is --anchor-width.",
+        );
       }
 
       const custom = `--${kebab(name)}`;

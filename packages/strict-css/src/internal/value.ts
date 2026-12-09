@@ -567,6 +567,18 @@ const enough = (
   if (few !== undefined) throw new InvalidValue({ where, value: shown(word), takes: few });
 };
 
+// As the types refuse it (`Uncanonical` of Look.ts): they read a text that starts as a number
+// does a character at a time, and no longer one.
+const overlong = (where: string, input: Single): void => {
+  if (Predicate.isString(input) && input.length > 256 && !/^[A-Za-z#]/.test(input)) {
+    throw new InvalidValue({
+      where,
+      value: `a text of ${input.length} characters`,
+      takes: "A value written as a number with its unit is at most 256 characters.",
+    });
+  }
+};
+
 /**
  * Reads something written where values of `kinds` and the keywords `words` are taken: a composed
  * value of one of the kinds, a text form of one, or a keyword. Anything else is `InvalidValue`,
@@ -583,6 +595,8 @@ export const read = (
 
     if (made !== undefined) return made;
   } else {
+    overlong(where, input);
+
     for (const kind of spec.kinds) {
       const text = textOf(kind, input);
 

@@ -99,15 +99,27 @@ describe("a design system's looks", () => {
   });
 
   it("a text cut after three lines", () => {
-    const clamped = Look.make({ display: "-webkit-box", lineClamp: 3, overflow: "hidden" });
+    const clamped = Look.make({
+      display: "-webkit-box",
+      boxOrient: "vertical",
+      lineClamp: 3,
+      overflow: "hidden",
+    });
 
+    // Every browser reads the prefixed names. The box's direction is a key of its own.
     expect(declared(clamped)).toEqual([
-      // Every browser reads the prefixed name, with the box's direction beside it.
-      "-webkit-box-orient:vertical;-webkit-line-clamp:3",
+      "-webkit-box-orient:vertical",
+      "-webkit-line-clamp:3",
       "display:-webkit-box",
       "overflow:hidden",
     ]);
     expect(declared(Look.make({ lineClamp: "none" }))).toEqual(["-webkit-line-clamp:none"]);
+    // Round 2: `lineClamp` wrote the direction too, so a look of both keys had two rules of
+    // `-webkit-box-orient` and the later one was drawn.
+    expect(declared(Look.make({ lineClamp: 2, boxOrient: "horizontal" }))).toEqual([
+      "-webkit-box-orient:horizontal",
+      "-webkit-line-clamp:2",
+    ]);
   });
 
   it("a gallery on a grid, with an item that spans two tracks", () => {

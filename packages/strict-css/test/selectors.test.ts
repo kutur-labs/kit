@@ -188,11 +188,11 @@ describe("a highlight", () => {
     ).toEqual(
       ["1hit", "none", "a b", "", "a.b"].map(
         (name) =>
-          `Highlight.make: ${JSON.stringify(name)} is not taken. It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS.`,
+          `Highlight.make: ${JSON.stringify(name)} is not taken. It takes a name of at most 256 characters in letters, digits, - and _, that starts with no digit and is no keyword of CSS.`,
       ),
     );
     expect(said(() => make({ "::highlight(a b)": { color: "#000000" } }))).toBe(
-      'Look.make: ::highlight(a b): "a b" is not taken. It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS.',
+      'Look.make: ::highlight(a b): "a b" is not taken. It takes a name of at most 256 characters in letters, digits, - and _, that starts with no digit and is no keyword of CSS.',
     );
   });
 
@@ -288,7 +288,7 @@ describe("a view transition's pseudo-elements", () => {
     const dotted = ViewTransition.make("selectors.dotted");
 
     expect(said(() => untyped(ViewTransition.pseudoElement)(dotted, "old"))).toBe(
-      'ViewTransition.pseudoElement: "selectors.dotted" is not taken. It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS.',
+      'ViewTransition.pseudoElement: "selectors.dotted" is not taken. It takes a name of at most 256 characters in letters, digits, - and _, that starts with no digit and is no keyword of CSS.',
     );
     expect(said(() => untyped(ViewTransition.pseudoElement)({}, "old"))).toMatch(
       /^ViewTransition\.pseudoElement: an object with the keys {2}is not taken\. It takes a transition or a class this module made/,

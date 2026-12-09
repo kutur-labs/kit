@@ -1577,6 +1577,17 @@ Css.url(text);
 // expect: the data of a path is written out: a text widened to string is read by no check
 Css.path(text);
 
+// expect: this is no data of a path: it starts with a move, M or m, and each command has its numbers in full, apart by spaces or one comma
+Css.path("M0 0 L1 1 2");
+
+// expect: a number of a path is below 1e308, in at most 308 digits before its point and with an exponent of at most 308: Firefox reads a number as a double and drops a path with a larger one
+Css.path("M0 0 L1e+309 0");
+
+// expect: a number of a path is below 1e308, in at most 308 digits before its point and with an exponent of at most 308: Firefox reads a number as a double and drops a path with a larger one
+Css.path(
+  "M0 0 L111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111 0",
+);
+
 // expect: the name of an attribute is written out: a text widened to string is read by no check
 Css.attr(text);
 
@@ -1836,3 +1847,36 @@ Look.make({ opacity: Css.number(share, { min: 0, max: 1 }) });
 
 // expect: "opacity" has a value widened to string or number: a value is one literal, and a number the page gives is a dynamic property: Token.dynamic
 Look.make({ opacity: share });
+
+// expect: Look.replace takes one look to replace keys with: write Look.replace(Look.replace(a, b), c)
+Look.replace(
+  Look.make({ animationDuration: "1s" }),
+  Look.make({ animationDuration: "2s" }),
+  Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
+);
+
+// expect: a name in a query is written as it is: a digit, or a dash and a digit, would start it as a number
+Cond.token(
+  Cond.mark("errsMode"),
+  Token.vars("errsModes", { mode: Css.ident("plain") }).mode,
+  Css.ident("1x"),
+);
+
+// expect: a mark's name is at most 256 characters
+Cond.mark(
+  "maaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+);
+
+// expect: "inlineSize" has a value of more than 256 characters: the types read no more
+Look.make({
+  inlineSize:
+    "100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000px",
+});
+
+// expect: a name is at most 256 characters
+Cond.state(
+  "saaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+);
+
+// expect: write clipPath: clip is deprecated, and clipPath with Css.inset or Css.rect cuts the same rectangle
+Look.make({ clip: "auto" });

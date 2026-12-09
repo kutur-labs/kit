@@ -5,7 +5,7 @@
 // read it. The cells of `Css.areas` are no identifiers and take no escape: `cellOf` reads them.
 
 import type { Loose } from "./value.ts";
-import type { Wrong } from "./wrong.ts";
+import type { Overlong, Wrong } from "./wrong.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -80,7 +80,8 @@ export type Named<N extends string, Also extends string = never> = string extend
       ? Wrong<`"${N}" is a keyword of CSS, and no name`>
       : unknown;
 
-const cellText = /^-?[A-Z_a-z][\w-]*$/;
+// At most 256 characters: the types read no longer name (`Overlong`).
+const cellText = /^(?=.{1,256}$)-?[A-Z_a-z][\w-]*$/;
 
 /** The name of a cell of `Css.areas`, or `InvalidValue`: a cell is written as it is. */
 export const cellOf = (where: string, name: Loose): string => {
@@ -93,7 +94,7 @@ export const cellOf = (where: string, name: Loose): string => {
       where,
       value: shown(name),
       takes:
-        "It takes a name in letters, digits, - and _, that starts with no digit and is no keyword of CSS.",
+        "It takes a name of at most 256 characters in letters, digits, - and _, that starts with no digit and is no keyword of CSS.",
     });
   }
 
@@ -118,15 +119,17 @@ type Rest<S extends string> = S extends `${infer C}${infer R}`
  */
 export type Cell<N extends string, Also extends string = never> = string extends N
   ? Wrong<"a name is written out: a text widened to string is read by no check">
-  : Lowercase<N> extends (typeof reserved)[number] | Also
-    ? Wrong<`"${N}" is a keyword of CSS, and no name`>
-    : (N extends `-${infer R}` ? R : N) extends `${infer First}${infer Others}`
-      ? Lowercase<First> extends Letter | "_"
-        ? Rest<Others> extends true
-          ? unknown
+  : Overlong<N> extends true
+    ? Wrong<"a name is at most 256 characters">
+    : Lowercase<N> extends (typeof reserved)[number] | Also
+      ? Wrong<`"${N}" is a keyword of CSS, and no name`>
+      : (N extends `-${infer R}` ? R : N) extends `${infer First}${infer Others}`
+        ? Lowercase<First> extends Letter | "_"
+          ? Rest<Others> extends true
+            ? unknown
+            : Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>
           : Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>
-        : Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>
-      : Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>;
+        : Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>;
 
 type TagCharacter =
   | Letter

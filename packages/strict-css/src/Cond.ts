@@ -25,13 +25,13 @@
  */
 
 import type { Ident, In, Kind, Value } from "./Css.ts";
-import type { fontFormats, fontTechs, implied, opposed } from "./internal/cond.ts";
+import type { ariaValues, fontFormats, fontTechs, implied, opposed } from "./internal/cond.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Cell } from "./internal/ident.ts";
 import type { Far, Placeless, PlacedApart, Whole as WholeText } from "./internal/places.ts";
 import type { Key, PropName, ValueOf } from "./internal/table.ts";
 import type { Tree } from "./internal/value.ts";
-import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
+import type { IsUnion, Name, Overlong, Wrong } from "./internal/wrong.ts";
 import type { CheckedValue } from "./Look.ts";
 import type { Facts as Facts_ } from "./Part.ts";
 
@@ -96,6 +96,15 @@ type PseudoAtom =
   | ":only-of-type"
   | ":defined"
   | ":playing"
+  | ":paused"
+  | ":seeking"
+  | ":buffering"
+  | ":stalled"
+  | ":muted"
+  | ":volume-locked"
+  | ":picture-in-picture"
+  | ":future"
+  | ":past"
   | `:state(${string})`
   | ":target-current"
   | ":target-before"
@@ -754,13 +763,15 @@ export const ltr = ":dir(ltr)" as const;
 // element's language as the engine compares the two.
 type LangTag<T extends string> = string extends T
   ? Wrong<"a language tag is written out: a text widened to string is read by no check">
-  : T extends `${infer First}${infer Rest}`
-    ? Lowercase<First> extends AsciiLetter
-      ? TagRest<Rest> extends true
-        ? unknown
+  : Overlong<T> extends true
+    ? Wrong<"a language tag is at most 256 characters">
+    : T extends `${infer First}${infer Rest}`
+      ? Lowercase<First> extends AsciiLetter
+        ? TagRest<Rest> extends true
+          ? unknown
+          : Wrong<`"${T}" is no language tag: letters, digits, - and _, a letter first`>
         : Wrong<`"${T}" is no language tag: letters, digits, - and _, a letter first`>
-      : Wrong<`"${T}" is no language tag: letters, digits, - and _, a letter first`>
-    : Wrong<"a language tag is one letter or more">;
+      : Wrong<"a language tag is one letter or more">;
 
 type AsciiLetter =
   | ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m")
@@ -1006,6 +1017,78 @@ export const defined = ":defined" as const;
  * @category conditions
  */
 export const playing = ":playing" as const;
+
+/**
+ * A video or a sound that is paused: `:paused`. It and `Cond.playing` never hold at once. Every engine reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const paused = ":paused" as const;
+
+/**
+ * A video or a sound that is seeking a place in its media: `:seeking`. Every engine reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const seeking = ":seeking" as const;
+
+/**
+ * A video or a sound that cannot go on playing while it loads its media: `:buffering`. Every engine reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const buffering = ":buffering" as const;
+
+/**
+ * A video or a sound whose media has stopped coming while it loads: `:stalled`. Every engine reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const stalled = ":stalled" as const;
+
+/**
+ * A video or a sound that is muted: `:muted`. Every engine reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const muted = ":muted" as const;
+
+/**
+ * A video or a sound whose volume the page cannot change: `:volume-locked`. Every engine reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const volumeLocked = ":volume-locked" as const;
+
+/**
+ * A video shown in picture-in-picture: `:picture-in-picture`. Every engine reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const pictureInPicture = ":picture-in-picture" as const;
+
+/**
+ * An element read aloud after the one being read, as a caption of a video: `:future`. Chromium and WebKit read it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const future = ":future" as const;
+
+/**
+ * An element read aloud before the one being read, as a caption of a video: `:past`. Chromium and WebKit read it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const past = ":past" as const;
 
 type Whole<N extends number> = number extends N
   ? unknown
@@ -1509,7 +1592,9 @@ export const scrolled: Scrolling<"scrolled"> = scrolling("scrolled");
 type TokenValue<K extends Kind, V> = V extends { readonly "~Name": infer N extends string }
   ? K extends "ident"
     ? Word<N> extends true
-      ? unknown
+      ? N extends `${Digit}${string}` | `-${Digit}${string}` | "-"
+        ? Wrong<"a name in a query is written as it is: a digit, or a dash and a digit, would start it as a number">
+        : unknown
       : Wrong<"a name in a query is written as text: letters, digits, _ and -">
     : Wrong<`the token is of the kind "${K}": the value is one of that kind`>
   : [V] extends [In[K]]
@@ -1936,16 +2021,10 @@ type MarkName<N extends string> = string extends N
   ? Wrong<"a name is a literal">
   : Name<N, "a mark's name">;
 
-interface AriaValues {
-  readonly busy: "true" | "false";
-  readonly checked: "true" | "false" | "mixed";
-  readonly current: "true" | "false" | "page" | "step" | "location" | "date" | "time";
-  readonly disabled: "true" | "false";
-  readonly expanded: "true" | "false";
-  readonly invalid: "true" | "false";
-  readonly pressed: "true" | "false" | "mixed";
-  readonly selected: "true" | "false";
-}
+// The values of each state, as the run reads them.
+type AriaValues = {
+  readonly [N in keyof typeof ariaValues]: (typeof ariaValues)[N][number];
+};
 
 /**
  * An `aria-*` attribute with a value its name takes.

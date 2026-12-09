@@ -58,6 +58,16 @@ describe("a condition", () => {
     [Cond.print, "@media print{&{opacity:0}}"],
     [Cond.not(Cond.print), "@media not print{&{opacity:0}}"],
     [Cond.focus, "&:where(:focus){opacity:0}"],
+    // Round 2: the states of a media element, and of a caption read aloud.
+    [Cond.paused, "&:where(:paused){opacity:0}"],
+    [Cond.seeking, "&:where(:seeking){opacity:0}"],
+    [Cond.buffering, "&:where(:buffering){opacity:0}"],
+    [Cond.stalled, "&:where(:stalled){opacity:0}"],
+    [Cond.muted, "&:where(:muted){opacity:0}"],
+    [Cond.volumeLocked, "&:where(:volume-locked){opacity:0}"],
+    [Cond.pictureInPicture, "&:where(:picture-in-picture){opacity:0}"],
+    [Cond.future, "&:where(:future){opacity:0}"],
+    [Cond.not(Cond.past), "&:where(:not(:past)){opacity:0}"],
     [Cond.invalid, "&:where(:invalid){opacity:0}"],
     [Cond.odd, "&:where(:nth-child(odd)){opacity:0}"],
     [Cond.ltr, "&:where(:dir(ltr)){opacity:0}"],
@@ -235,7 +245,7 @@ describe("Cond refuses, when a style module runs", () => {
     [
       "a mark's name that is no identifier",
       () => mark("my row"),
-      'InvalidValue Cond.mark: "my row" is not taken. A mark is named in letters and digits, a lowercase letter first.',
+      'InvalidValue Cond.mark: "my row" is not taken. A mark is named in at most 256 letters and digits, a lowercase letter first.',
     ],
     [
       "a property that is none",
@@ -307,10 +317,45 @@ describe("Cond refuses, when a style module runs", () => {
       "@supports:color:anything",
       "A @supports condition is made by Cond.supports.",
     ],
+    // Round 2: each was refused by the types of `Cond.and` and emitted by the run.
+    [
+      "an aria state at a value it does not take",
+      "[aria-selected=bogus]",
+      "An aria state is read by Cond.aria, at a value its name takes.",
+    ],
+    [
+      "an aria attribute that is no state of Cond.aria",
+      "[aria-bogus=true]",
+      "An aria state is read by Cond.aria, at a value its name takes.",
+    ],
+    [
+      "a value another state takes",
+      "![aria-expanded=mixed]",
+      "An aria state is read by Cond.aria, at a value its name takes.",
+    ],
+    [
+      "an aria state with no value",
+      "[aria-busy]",
+      "An aria state is read by Cond.aria, at a value its name takes.",
+    ],
+    [
+      "a literal negated twice",
+      "!!:hover",
+      "A literal is negated once: Cond.not(Cond.not(c)) is c.",
+    ],
   ])("a condition typed by hand: %s", (_, cond, takes) => {
     expect(said(() => make({ opacity: { rest: 1, [cond]: 0 } }))).toBe(
       `a condition: ${JSON.stringify(cond)} is not taken. ${takes}`,
     );
+  });
+
+  it("reads an aria state inside a mark as it reads one of the element", () => {
+    expect(
+      said(() => make({ opacity: { rest: 1, "~within(condTestSlot[aria-selected=no])": 0 } })),
+    ).toBe(
+      'a condition: "~within(condTestSlot[aria-selected=no])" is not taken. An aria state is read by Cond.aria, at a value its name takes.',
+    );
+    expect(Cond.not(Cond.not(Cond.hover))).toBe(":hover");
   });
 
   it("takes a state the marked element has, typed by hand as Cond.within writes it", () => {

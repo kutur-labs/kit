@@ -49,11 +49,11 @@ const madeAt = (stack: string | undefined): string | undefined => {
 
 /** A mark, from a name and the facts of the part its element has. */
 export const markFrom = (name: string, facts?: Stated): Marked => {
-  if (!Predicate.isString(name) || !/^[a-z][\dA-Za-z]*$/.test(name)) {
+  if (!Predicate.isString(name) || !/^[a-z][\dA-Za-z]{0,255}$/.test(name)) {
     throw new InvalidValue({
       where: "Cond.mark",
       value: shown(name),
-      takes: "A mark is named in letters and digits, a lowercase letter first.",
+      takes: "A mark is named in at most 256 letters and digits, a lowercase letter first.",
     });
   }
 

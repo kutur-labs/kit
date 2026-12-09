@@ -155,6 +155,11 @@ describe("a field", () => {
       'InvalidValue Look.make: the key "borderBlockEnd" is not taken. Write borderBlockEndWidth, borderBlockEndStyle, borderBlockEndColor.',
     ],
     [
+      "a deprecated property, which names the one that replaced it",
+      { clip: "auto" },
+      'InvalidValue Look.make: the key "clip" is not taken. Write clipPath: clip is deprecated, and clipPath with Css.inset or Css.rect cuts the same rectangle.',
+    ],
+    [
       "a property under its prefixed name",
       { WebkitLineClamp: 2 },
       'InvalidValue Look.make: the key "WebkitLineClamp" is not taken. Write lineClamp.',

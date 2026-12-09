@@ -275,18 +275,30 @@ describe("a pseudo-element", () => {
     );
   });
 
+  // Round 2: WebKit computes on a line's pseudo-elements every value it is given, and draws few:
+  // the engine step draws a key that some engines compute there and others do not, and takes
+  // it where it changes the picture.
+  it.each([
+    ["::first-line", "paddingInlineStart", "40px"],
+    ["::first-line", "borderBlockEndWidth", "6px"],
+    ["::first-line", "outlineStyle", "solid"],
+    ["::first-line", "inlineSize", "10px"],
+    ["::first-line", "float", "inline-end"],
+    ["::first-line", "position", "absolute"],
+    ["::first-line", "mixBlendMode", "difference"],
+    ["::first-line", "boxDecorationBreak", "clone"],
+    ["::first-letter", "textAlign", "end"],
+  ])("%s refuses %s, which WebKit computes there and no engine draws", (pseudo, key, value) => {
+    expect(said(() => make({ [pseudo]: { [key]: value } }))).toMatch(
+      new RegExp(`^Look\\.make: ${pseudo}: the key "${key}" is not taken\\. No browser applies it`),
+    );
+  });
+
   it("takes the properties CSS applies to it", () => {
     const look = Look.make({
       "::marker": { color: "#102030", fontWeight: 700, content: Css.str("-") },
       "::selection": { backgroundColor: "#102030", textDecorationLine: "underline" },
-      // WebKit alone applies the last three to a first line.
-      "::first-line": {
-        fontVariantCaps: "small-caps",
-        letterSpacing: "1px",
-        boxDecorationBreak: "clone",
-        initialLetter: 2,
-        display: "none",
-      },
+      "::first-line": { fontVariantCaps: "small-caps", letterSpacing: "1px" },
       "::first-letter": { paddingInline: "2px", float: "inline-start", fontSize: "32px" },
       "::placeholder": { color: "#808080", opacity: 0.5 },
       "::backdrop": { backgroundColor: "#000000", backdropFilter: Css.filter({ blur: "2px" }) },

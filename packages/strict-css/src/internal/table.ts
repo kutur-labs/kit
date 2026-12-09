@@ -14,9 +14,36 @@
 import type { Kind } from "../Css.ts";
 import type { Applied, Hints, Kinds, Props, Ranges } from "./properties.ts";
 
-import { applied, engines, longhands, pseudoEngines, renamed, unread } from "./properties.ts";
+import { below } from "./baseline.ts";
+import {
+  applied,
+  engines,
+  longhands,
+  pseudoEngines,
+  pseudoKeyEngines,
+  renamed,
+  unread,
+} from "./properties.ts";
 
 export { engines, longhands, pseudoEngines };
+
+/**
+ * What is said of a key under a pseudo-element that fewer engines apply there than the build
+ * asks for, or `undefined`: a group by each of its longhands.
+ */
+export const fewApply = (pseudo: string, name: string): string | undefined => {
+  const held = pseudoKeyEngines[familyOf(pseudo)];
+  const names = isGroup(name) ? groups[name].longhands : [name];
+
+  const enginesOf = (own: string): string | undefined =>
+    Object.entries(held ?? {}).find(([, keys]) => keys.includes(own))?.[0];
+
+  return names
+    .map((own) => below(enginesOf(own)))
+    .find((said) => said !== undefined)
+    ?.replace(" reads it, ", ` applies it to ${pseudo}, `)
+    .replace(" read it, ", ` apply it to ${pseudo}, `);
+};
 
 export type { Hints, Kinds, Props, Ranges, Wide } from "./properties.ts";
 
@@ -202,6 +229,9 @@ export type Key = PropName | GroupName;
 // The sentences written by hand: a shorthand whose keys are worth a word more than their
 // names, and the prefixed names of the keys a look has under their own.
 const reworded = {
+  // Deprecated, and no legacy name of clipPath: the owner's rule leaves out a property the
+  // specification deprecates for another, as `page-break-after` for breakAfter.
+  clip: "write clipPath: clip is deprecated, and clipPath with Css.inset or Css.rect cuts the same rectangle",
   padding: "write paddingBlock and paddingInline",
   margin: "write marginBlock and marginInline",
   inset: "write insetBlock and insetInline",

@@ -3600,9 +3600,15 @@ export const path = <const D extends string>(
     WrittenOut<D, "the data of a path"> &
     (string extends D
       ? unknown
-      : PathData<D> extends true
-        ? unknown
-        : Wrong<"this is no data of a path: it starts with a move, M or m, and each command has its numbers in full, apart by spaces or one comma">),
+      : PathData<D> extends infer Read
+        ? Read extends true
+          ? unknown
+          : Read extends "long"
+            ? Wrong<"the data of a path is at most 32768 characters: the types read no more">
+            : Read extends "large"
+              ? Wrong<"a number of a path is below 1e308, in at most 308 digits before its point and with an exponent of at most 308: Firefox reads a number as a double and drops a path with a larger one">
+              : Wrong<"this is no data of a path: it starts with a move, M or m, and each command has its numbers in full, apart by spaces or one comma">
+        : never),
 ): Value<"path", never> => {
   if (!Predicate.isString(data)) {
     throw new InvalidValue({

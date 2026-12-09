@@ -220,6 +220,73 @@ describe("the baseline of a build", () => {
     holdTo(0);
   });
 
+  // Round 2: a key on a pseudo-element was held to the engines that read the key, and not to
+  // those that apply it there.
+  it("holds a key under a pseudo-element to the engines that apply it there", () => {
+    const cases = [
+      ["::placeholder", "paddingBlockStart", "Chromium alone applies it to ::placeholder"],
+      ["::selection", "textEmphasisStyle", "Firefox alone applies it to ::selection"],
+      ["::marker", "counterIncrement", "Firefox alone applies it to ::marker"],
+      ["::placeholder", "paddingBlock", "Chromium alone applies it to ::placeholder"],
+    ] as const;
+
+    const value = {
+      paddingBlockStart: "1px",
+      textEmphasisStyle: "dot",
+      counterIncrement: "none",
+      paddingBlock: "1px",
+    };
+
+    for (const least of [0, 2, 3]) {
+      holdTo(least);
+
+      for (const [pseudo, key, said] of cases) {
+        const end = thrown(() => make({ [pseudo]: { [key]: value[key] } }));
+
+        expect(end === "nothing").toBe(least < 2);
+
+        if (least >= 2) expect(end).toContain(said);
+      }
+
+      // A key every engine applies there is taken at every baseline.
+      expect(thrown(() => make({ "::placeholder": { color: "#102030" } }))).toBe("nothing");
+    }
+  });
+
+  // Round 2: Firefox reads a path's numbers as doubles, Chromium and WebKit as floats, and the
+  // limit of a float depends on how the number is written.
+  it("holds a path's numbers to what that many engines keep", () => {
+    const pathOf = untyped(Css.path);
+    const kept = ["M0 0 L3.4028234663852886e38 0", "M0 0 L3.4028235e38 0", "M0 0 L1e-400 0"];
+
+    const floatless = [
+      ["M0 0 L1e39 0", "1e39: Firefox alone reads it"],
+      [
+        "M0 0 L340282340000000000000000000000000000000 0",
+        "340282340000000000000000000000000000000: Firefox alone reads it",
+      ],
+      ["M0 0 L0.001e39 0", "0.001e39: Firefox alone reads it"],
+      [
+        "M0 0 L3402823466385.288598117041834e26 0",
+        "3402823466385.288598117041834e26: Firefox and WebKit alone read it",
+      ],
+    ] as const;
+
+    for (const least of [0, 2, 3]) {
+      holdTo(least);
+
+      expect(kept.map((data) => thrown(() => pathOf(data)))).toEqual(kept.map(() => "nothing"));
+
+      for (const [data, said] of floatless) {
+        const end = thrown(() => pathOf(data));
+
+        expect(end !== "nothing").toBe(least > (said.includes("WebKit") ? 2 : 1));
+
+        if (end !== "nothing") expect(end).toContain(said);
+      }
+    }
+  });
+
   it("is off by default: a key one engine reads is taken", () => {
     expect(longhands.animationTrigger.engines).toBe("Chromium");
     expect(thrown(() => make({ animationTrigger: "none" }))).toBe("nothing");

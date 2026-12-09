@@ -495,11 +495,11 @@ const isToken = (
   !Predicate.isString(token) && isComposed(token) && Predicate.hasProperty(token, idKey);
 
 const named = (where: string, name: string): string => {
-  if (!Predicate.isString(name) || !/^[a-z][\dA-Za-z]*$/.test(name)) {
+  if (!Predicate.isString(name) || !/^[a-z][\dA-Za-z]{0,255}$/.test(name)) {
     throw new InvalidValue({
       where,
       value: shown(name),
-      takes: "A name is letters and digits, a lowercase letter first.",
+      takes: "A name is at most 256 letters and digits, a lowercase letter first.",
     });
   }
 

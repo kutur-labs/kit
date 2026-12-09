@@ -310,3 +310,12 @@ Cond.lang(String("en"));
 
 // @ts-expect-error -- G5 an element's text runs one way
 Look.make({ color: { rest: "#000000", [Cond.and(Cond.ltr, Cond.rtl)]: "#111111" } });
+
+// Round 2: a media element is playing or paused, and a caption read aloud is before or after.
+// @ts-expect-error -- never both
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.playing, Cond.paused)]: 0 } });
+
+// @ts-expect-error -- never both
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.future, Cond.past)]: 0 } });
+
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.paused, Cond.muted)]: 0 } });

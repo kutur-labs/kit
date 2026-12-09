@@ -55,6 +55,22 @@ const keyName = (property: Readonly<{ computed: boolean; key: ESTree.PropertyKey
 
 const isEffectUiView = (source: string) => source === "effect/ui" || source === "effect/ui/View";
 
+// Whether an import is the module `View` of effect/ui itself, whose members build a node.
+const isViewModule = (imported: Readonly<{ source: string; path: string }> | undefined) =>
+  imported !== undefined &&
+  ((imported.source === "effect/ui" && imported.path === "View") ||
+    (imported.source === "effect/ui/View" && imported.path === ""));
+
+// What a write through a computed key may be made to: a record or a list the code made where it
+// declared the name. A write to such a value changes nothing a view was given.
+const isMade = (init: ESTree.Node | null): boolean =>
+  init !== null &&
+  (init.type === "ObjectExpression" ||
+    init.type === "ArrayExpression" ||
+    (init.type === "NewExpression" &&
+      init.callee.type === "Identifier" &&
+      /^(?:Map|Set|WeakMap|WeakSet|Array)$/.test(init.callee.name)));
+
 // Whether a resolved import is one of `builders`: `View.build` from "effect/ui", or `build` from
 // "effect/ui/View".
 const isBuilder = (node: ESTree.MemberExpression, imports: Imports): boolean => {
@@ -138,6 +154,9 @@ export const inPlace = defineRule({
         "Write a data property: an accessor answers each read with what it likes, so props a recipe reads for two variants can give a row no props give.",
       field:
         "Write the element with its methods: {{name}} is a field effect/ui builds an element from, and one written or read by a view can take the seal off a drawn element.",
+      view: "Call View's members by name, as View.text(…): the module under another name, or given to a function, reaches View.build and View.withFields where this rule cannot see them.",
+      computed:
+        "Write to a record or a list this code made, or make a new value: a write through a computed key to a value it was given changes that value in place, and TypeScript does not hold a read-only field to it where the key or the value is generic, as `to[key] = from[key]` takes the hooks off a sealed element.",
       builder:
         "Return the element and let effect/ui build it: a node built or copied by hand with View.{{name}} is drawn as it is, with any class or style.",
       forward:
@@ -148,6 +167,32 @@ export const inPlace = defineRule({
   },
   createOnce(context) {
     let imports: Imports = new Map();
+
+    // A write through a computed key, to anything but a name bound once to a record or a list
+    // the code made where it declared the name.
+    const written = (target: ESTree.MemberExpression) => {
+      const { object } = target;
+
+      const variable =
+        object.type === "Identifier"
+          ? context.sourceCode
+              .getScope(object)
+              .references.find(({ identifier }) => identifier === object)?.resolved
+          : undefined;
+
+      const [definition] = variable?.defs ?? [];
+      const declarator = definition?.node;
+
+      if (
+        variable?.defs.length !== 1 ||
+        declarator?.type !== "VariableDeclarator" ||
+        declarator.id.type !== "Identifier" ||
+        !isMade(declarator.init) ||
+        variable.references.filter((reference) => reference.isWrite()).length > 1
+      ) {
+        report(target, "computed");
+      }
+    };
 
     // `name` fills the message's `{{name}}`, where it has one.
     const report = (node: ESTree.Node, messageId: string, name = "") =>
@@ -252,6 +297,39 @@ export const inPlace = defineRule({
       Program(program) {
         imports = importsOf(program);
       },
+      // A read of the module `View` that is no read of a member by its name.
+      Identifier(node) {
+        if (!isViewModule(imports.get(node.name))) return;
+
+        const parent = node.parent ?? undefined;
+
+        if (
+          parent === undefined ||
+          parent.type.startsWith("TS") ||
+          parent.type.startsWith("Import") ||
+          (parent.type === "MemberExpression" &&
+            (parent.object === node ? memberName(parent) !== undefined : !parent.computed)) ||
+          (parent.type === "Property" &&
+            parent.key === node &&
+            !parent.shorthand &&
+            !parent.computed) ||
+          // `const { text } = View` reads members by name, and `VariableDeclarator` holds the
+          // builders and a rest element.
+          (parent.type === "VariableDeclarator" && parent.id.type === "ObjectPattern")
+        ) {
+          return;
+        }
+
+        report(node, "view");
+      },
+      AssignmentExpression(node) {
+        if (node.left.type === "MemberExpression" && node.left.computed) written(node.left);
+      },
+      UpdateExpression(node) {
+        if (node.argument.type === "MemberExpression" && node.argument.computed) {
+          written(node.argument);
+        }
+      },
       "Program:exit"() {
         const scope = context.sourceCode.scopeManager.globalScope;
 
@@ -270,6 +348,22 @@ export const inPlace = defineRule({
       },
       MemberExpression(node) {
         const name = memberName(node);
+        const parent = node.parent ?? undefined;
+
+        // A computed member a pattern or a loop writes: `[to[k]] = [v]`, `for (to[k] of list)`.
+        if (
+          node.computed &&
+          (parent?.type === "ArrayPattern" ||
+            parent?.type === "RestElement" ||
+            (parent?.type === "AssignmentPattern" && parent.left === node) ||
+            (parent?.type === "Property" &&
+              parent.value === node &&
+              parent.parent.type === "ObjectPattern") ||
+            ((parent?.type === "ForInStatement" || parent?.type === "ForOfStatement") &&
+              parent.left === node))
+        ) {
+          written(node);
+        }
 
         if (name === "__proto__") {
           report(node, "prototype", "Object");
@@ -346,7 +440,17 @@ export const inPlace = defineRule({
 
         if (node.kind === "get" || node.kind === "set") report(node, "accessor");
         else if (key === "__proto__" && !node.shorthand) report(node, "prototype", "Object");
-        else if (key !== undefined && fields.has(key) && node.parent.type === "ObjectPattern") {
+        // A record that names a field, written out or in shorthand, is one a function generic
+        // in its key copies onto a builder: `copyInto(drawn, { hooks: undefined })`.
+        else if (key !== undefined && fields.has(key) && node.key.type === "Identifier") {
+          report(node, "field", key);
+        }
+      },
+      // A class with such a field makes records that name it.
+      PropertyDefinition(node) {
+        const key = keyName(node);
+
+        if (key !== undefined && fields.has(key) && node.key.type === "Identifier") {
           report(node, "field", key);
         }
       },

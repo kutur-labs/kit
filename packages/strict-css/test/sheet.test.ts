@@ -116,7 +116,7 @@ describe("Token.vars", () => {
     [
       "a name that is no identifier",
       { "a-b": "#000" },
-      'InvalidValue Token.vars(sheetTestRefused): "a-b" is not taken. A name is letters and digits, a lowercase letter first.',
+      'InvalidValue Token.vars(sheetTestRefused): "a-b" is not taken. A name is at most 256 letters and digits, a lowercase letter first.',
     ],
   ])("refuses %s", (_, defaults, refusal) => {
     const vars = untyped(Token.vars);

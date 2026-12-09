@@ -598,7 +598,7 @@ export const untypedSamples: Reasons = {
 /** A longhand of the data no look sets, with the reason. */
 export const excluded: Reasons = {
   all: "it resets every property, so it shares a longhand with every key of a look",
-  clip: "obsolete: clipPath replaced it",
+  clip: "deprecated for clipPath, which cuts the same rectangle: a look that names it is told so",
   "glyph-orientation-vertical": "obsolete: textOrientation replaced it",
   "page-break-after": "obsolete: breakAfter replaced it",
   "page-break-before": "obsolete: breakBefore replaced it",

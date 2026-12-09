@@ -34,7 +34,12 @@ export const tile = Recipe.make(tilePart, {
 });
 
 /** A caption cut after two lines: the one layout every browser clamps lines in. */
-const clamped = Look.make({ display: "-webkit-box", lineClamp: 2, overflow: "hidden" });
+const clamped = Look.make({
+  display: "-webkit-box",
+  boxOrient: "vertical",
+  lineClamp: 2,
+  overflow: "hidden",
+});
 
 const lettered = Look.make({
   color: palette.text,

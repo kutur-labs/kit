@@ -107,6 +107,11 @@ describe("what the types cost to check", () => {
   // (test/types/queries.ts 16,000, test/browser/queries.test.ts 29,000), the sources 17,000.
   // Stage 29: 2,662,637 measured. The tests of the media values, the baseline of conditions and
   // the compounds' lists, the size of a path's numbers and the OpenType tag in the types.
+  // Stage 30: 2,669,520 measured, the same in three runs (round 2 counted 2,662,662 for Stage 29,
+  // 25 above what Stage 29 wrote). The fixtures: looks 64,985, recipe 94,748, app 622,066. A
+  // path is read in chunks and its numbers by their digits' count, with no list built, which
+  // took 3,300 off what a path cost; the sizes of names and of values written as text, the
+  // media states and the tests of round 2 are the rise.
   it("of the package's sources and tests is within 2,700,000 instantiations", () => {
     const counted = count("tsconfig.json");
 
@@ -145,7 +150,11 @@ describe("what the package declares", () => {
   // `Cond.optional`, the 24 keywords the engines read that discovery now asks, the size of a
   // path's numbers, the OpenType tag of `Css.str`, the lists of a recipe's compounds and the
   // engines of each form of a condition.
-  it("is within 625,000 bytes of declarations", () => {
+  // Stage 30: 632,728 measured. The keys WebKit computes and no engine draws on ::first-line
+  // and ::first-letter are out of the keys those two take, and each list of the keys a
+  // pseudo-element takes is written out as a type: about 11,000 bytes. The media states, the
+  // path's reading by chunks and the seal's hooks in the sealed element's type are the rest.
+  it("is within 640,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -165,7 +174,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(625_000);
+      expect(bytes).toBeLessThanOrEqual(640_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

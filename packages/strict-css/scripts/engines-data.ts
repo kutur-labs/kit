@@ -44,6 +44,12 @@ export interface EngineFile {
    * declaration of the key changes. See scripts/engine-pseudo.ts.
    */
   readonly applies: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * By `::first-line` and `::first-letter` and the key: the engines whose computed style a
+   * declaration changes there and whose drawing it does not. They are left out of `applies`.
+   * WebKit computes there every value it is given, whether it draws it or not.
+   */
+  readonly undrawn: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** By the key: the engines whose computed style of a plain element its declaration changes. */
   readonly plain: Readonly<Record<string, string>>;
   /** By the pseudo-element: the engines that read it, left out where every one does. */

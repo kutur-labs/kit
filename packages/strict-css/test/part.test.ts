@@ -267,7 +267,7 @@ describe("Part.make and Part.facts refuse", () => {
     const of = untyped(Part.facts);
 
     expect(thrown(() => of({ states: { "Is Open": true } }))).toBe(
-      'InvalidValue Part.facts: "Is Open" is not taken. A state is named as its data-* attribute is.',
+      'InvalidValue Part.facts: "Is Open" is not taken. A state is named as its data-* attribute is, in at most 256 characters.',
     );
     expect(thrown(() => of({ writes: ["paddingInline"] }))).toBe(
       'InvalidValue Part.facts: "paddingInline" is not taken. A part writes longhands: the keys a look sets, groups left out.',

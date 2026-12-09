@@ -78,3 +78,22 @@ viaPart.attr("data-selected", undefined);
 
 // A part is typed by the element `h` makes for the tag.
 Style.on(h, "div", stated, { part: (element) => element.attr("id", "a") });
+
+// Round 2: a writer generic in its key takes a record of the element's fields. The seal's hooks
+// are in the element's type, so a record with none, or with a list of its own, is refused.
+declare const copyInto: <T, K extends keyof T>(to: T, from: Pick<T, K>) => T;
+
+// @ts-expect-error -- no hooks
+copyInto(tab, { hooks: undefined });
+
+const identity = <N>(node: N): N => node;
+
+// @ts-expect-error -- a list of hooks a program made
+copyInto(viaPart, { hooks: [identity] });
+
+// @ts-expect-error -- after a method that returns the builder
+copyInto(tab.attr("id", "a"), { hooks: [] });
+
+// A record of fields the seal does not hold is taken: what is built from it is held when it is
+// built.
+copyInto(tab, { elementKey: "k" });

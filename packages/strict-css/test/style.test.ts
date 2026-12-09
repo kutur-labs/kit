@@ -720,12 +720,21 @@ describe("what the seal reads", () => {
     expect(built(stripped).attrs).toEqual({ lang: "en", style: "top:0" });
   });
 
-  it("builds nothing where a hook was put before its own", () => {
+  // Round 2: a writer generic in its value found the list by its contents and replaced the
+  // seal's hook with one that returns the node as it is.
+  it("holds the list of hooks frozen, in the element and in each copy a chain makes", () => {
     const element = Style.on(h, "div", plain);
+    const chained: Bare = drawn().attr("title", "t");
+    const identity = (node: Bare) => node;
 
-    Array.prototype.unshift.call(element.hooks, (node: Bare) => node.attr("data-selected", ""));
-
-    expect(refusedWith(() => built(element))).toBe('StyleError Resealed {"tag":"div"}');
+    expect([Object.isFrozen(element.hooks), Object.isFrozen(chained.hooks)]).toEqual([true, true]);
+    expect(() => {
+      Array.prototype.unshift.call(element.hooks, identity);
+    }).toThrow(TypeError);
+    expect(() => {
+      Object.assign(chained.hooks ?? [], [identity]);
+    }).toThrow(TypeError);
+    expect(built(chained).attrs).toEqual({ class: classOf(plain), lang: "en", title: "t" });
   });
 
   it("refuses an element built with another tag than it was drawn for", () => {

@@ -155,7 +155,7 @@ const written = (
   return undefined;
 };
 
-const { assign } = Object;
+const { assign, freeze } = Object;
 
 // A copy of a builder with fields written, its hooks among them: `View.withFields` types the
 // fields a chain writes, and a builder's own `forward` may be one a caller put there.
@@ -519,23 +519,29 @@ export function on(
 
   // The drawn element: `from` with `enter` as its hook, and after it the hook that places
   // what `wrap` returns.
+  //
+  // The list is frozen: effect/ui copies a builder with the list it holds, so each copy a
+  // caller chains holds this one, and a function generic in its value that writes a hook of it
+  // in place (`list[0] = same`) throws where it writes.
   const sealing = (from: Builder) =>
     copied(from, {
-      hooks: wrap
-        ? [
-            enter,
-            (node: Builder) => {
-              issued = undefined;
+      hooks: freeze(
+        wrap
+          ? [
+              enter,
+              (node: Builder) => {
+                issued = undefined;
 
-              // What `wrap` returns is built here. It holds the drawn element, which was built
-              // in this call: an element `wrap` built and left out is not held, and one drawn
-              // before was not built here.
-              const outer = View.toNode(wrap(node));
+                // What `wrap` returns is built here. It holds the drawn element, which was built
+                // in this call: an element `wrap` built and left out is not held, and one drawn
+                // before was not built here.
+                const outer = View.toNode(wrap(node));
 
-              return issued && holds(outer) ? outer : fail("Unplaced", { tag });
-            },
-          ]
-        : [enter],
+                return issued && holds(outer) ? outer : fail("Unplaced", { tag });
+              },
+            ]
+          : [enter],
+      ),
     });
 
   if (!part) return sealing(made);
@@ -545,7 +551,7 @@ export function on(
   // part returns is the element it was lent where its first hook is this call's: no other
   // element has it, and one that holds the lent element among its children has hooks of its
   // own.
-  const lent = copied(made, { hooks: [finish] });
+  const lent = copied(made, { hooks: freeze([finish]) });
   const outer = lending;
 
   lending = lent;
@@ -571,7 +577,8 @@ export function on(
 
   if (!hooks || hooks[0] !== finish || written(own, none)) return notBare();
 
-  if (hooks.length > 1) kept = hooks;
+  // Frozen: the part's code still holds the list, and effect/ui copies a list it adds to.
+  if (hooks.length > 1) kept = freeze(hooks);
 
   owned = returned.owned;
 

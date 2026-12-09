@@ -188,6 +188,59 @@ export const at = (when: typeof Cond.hover) => Look.make({ color: { rest: "#000"
     errors: [],
   },
   {
+    // Round 2: a condition typed as text given to a combinator, which returns a key the rule
+    // took. Each text is one the run emitted or refused while the types took it.
+    file: "combinator-bad.css.ts",
+    code: `${preamble}
+import { pipe } from "effect";
+
+const row = Cond.mark("row");
+const raw = "~style(row:--tone.ink=#00000)";
+const same = <const T extends string>(text: T): T => text;
+export const joined = Look.make({ color: { rest: "#000", [Cond.and(raw, Cond.focus)]: "#111" } });
+export const negated = Cond.not("~style(row:--other.ink=#000000)");
+export const placed = Cond.within(row, "[aria-selected=bogus]");
+export const kin = [Cond.beside(row, ":hover"), Cond.has(row, same(":hover"))];
+export const asked = Cond.supportsSelector(":lang(1en)");
+export const curried = Cond.and(Cond.focus)("!!:hover");
+export const piped = pipe("~portrait(nowhere)", Cond.and(Cond.hover));
+export const many = Cond.and(Cond.hover, ...[":focus"]);
+`,
+    errors: [
+      "strict-css-condition-key:15",
+      "strict-css-condition-key:16",
+      "strict-css-condition-key:17",
+      "strict-css-condition-key:18",
+      "strict-css-condition-key:18",
+      "strict-css-condition-key:19",
+      "strict-css-condition-key:20",
+      "strict-css-condition-key:21",
+      "strict-css-condition-key:22",
+    ],
+  },
+  {
+    file: "combinator-good.css.ts",
+    code: `${preamble}
+import { pipe } from "effect";
+import { and, within } from "@kutur-kit/strict-css/Cond";
+
+const row = Cond.mark("row");
+const hover = Cond.hover;
+const states = { open: facts.states.open } as const;
+
+// Conditions the package makes, under their own names, other names and in a record.
+export const joined = and(hover, Cond.hoverable, states.open);
+export const placed = [within(row), within(row, Cond.focus), Cond.has(row, hover)];
+export const piped = pipe(Cond.active, Cond.and(Cond.hoverable));
+export const negated = [Cond.not(hover), Cond.and(Cond.focus)(hover)];
+// A parameter is typed by what it is given.
+export const at = (when: typeof Cond.hover) => Cond.and(when, Cond.hoverable);
+// Text given to a function that is no combinator of Cond is that function's.
+export const other = pipe(":hover", (text) => text.length);
+`,
+    errors: [],
+  },
+  {
     // A pseudo-element with a name typed as text, written out, in brackets and under a name.
     file: "named-bad.css.ts",
     code: `${preamble}
@@ -322,6 +375,60 @@ export const all = [R, O, g, withFields, build, rest, wt, noHooks, globalThis[St
     ],
   },
   {
+    // Round 2: the attacks s01 to s12. A writer generic in its key copies a record that names a
+    // field, written out, in shorthand or as a class's field; a writer replaces a hook of the
+    // list it finds; View is read under another name.
+    file: "in-place-generic.ts",
+    code: `import { View } from "effect/ui";
+import * as ViewModule from "effect/ui/View";
+
+const copyInto = <T, K extends keyof T>(to: T, from: Pick<T, K>): T => {
+  for (const k in from) to[k] = from[k];
+  return to;
+};
+const hooks = undefined;
+class Unhooked {
+  hooks = undefined;
+}
+const same = <N,>(node: N): N => node;
+export const rehook = <T extends object>(to: T): T => {
+  for (const k in to) {
+    const v = to[k];
+    if (Array.isArray(v) && typeof v[0] === "function") v[0] = same;
+  }
+  return to;
+};
+export const swap = <T,>(to: T, from: T) => {
+  for (const k in from) [to[k]] = [from[k]];
+  for (to[0 as keyof T] of [from[0 as keyof T]]);
+};
+export const attacks = <T,>(drawn: T) => [
+  copyInto(drawn, { hooks: undefined }),
+  copyInto(drawn, { hooks }),
+  copyInto(drawn, new Unhooked()),
+  copyInto(drawn, { elementAttrs: {}, owned: [] }),
+];
+const VV = View;
+export const built = (h: { article: View.ElementBuilder<never, never, never, never> }) =>
+  VV.build(h.article, []);
+export const given = [ViewModule, ((module: typeof View) => module)(View)];
+`,
+    errors: [
+      "strict-css-in-place:5",
+      "strict-css-in-place:10",
+      "strict-css-in-place:16",
+      "strict-css-in-place:21",
+      "strict-css-in-place:22",
+      "strict-css-in-place:25",
+      "strict-css-in-place:26",
+      "strict-css-in-place:28",
+      "strict-css-in-place:28",
+      "strict-css-in-place:30",
+      "strict-css-in-place:33",
+      "strict-css-in-place:33",
+    ],
+  },
+  {
     file: "in-place-good.ts",
     code: `import { View } from "effect/ui";
 
@@ -343,6 +450,23 @@ export const read = (value: object, list: Array<number>, run: () => void) => {
   const title = window.document.title;
   return [joined, keys, own, local, value instanceof Object, View.Forward, "hook", there, title];
 };
+
+// A record and a list the code made take writes through a computed key; View read by its
+// members, and named in a type, is View.
+export const count = (words: ReadonlyArray<string>) => {
+  const seen: Record<string, number> = {};
+  const order: Array<string> = [];
+  const by = new Map<string, number>();
+  for (const word of words) {
+    seen[word] = (seen[word] ?? 0) + 1;
+    order[order.length] = word;
+    by.set(word, 1);
+  }
+  return [seen, order, by];
+};
+export const text: typeof View.text = View.text;
+export type Built = ReturnType<typeof View.build>;
+export const field = { title: "hooks are a word" };
 `,
     errors: [],
   },

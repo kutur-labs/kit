@@ -78,6 +78,16 @@ type SealedProps<A> = {
     : A[Name];
 };
 
+/**
+ * The hook that seals an element, as a sealed element's type holds it. No value a program makes
+ * has the type, so a record with no hooks, or with a list of its own, is no part of a sealed
+ * element: `copyInto(drawn, { hooks: undefined })` is a type error where `copyInto` is typed by
+ * the element it writes. The run freezes the list.
+ */
+type Seal = View.Forward & { readonly "~strict-css/seal": true };
+
+type Hooks = readonly [Seal, ...ReadonlyArray<View.Forward>];
+
 /** What marks a builder as sealed. */
 interface Marked {
   readonly "~strict-css/sealed": true;
@@ -176,6 +186,7 @@ export interface SealedElement<
   extends Html.Element<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
   // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
   readonly "~R"?: (_: never) => Exclude<R, Lent | Drawn>;
+  readonly hooks: Hooks;
   readonly "~With"?: SealedElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -216,6 +227,7 @@ export interface SealedVoidElement<
   extends Html.VoidElement<Msg, R, E, Node, Tag>, Marked, Stateful<St> {
   // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
   readonly "~R"?: (_: never) => Exclude<R, Lent | Drawn>;
+  readonly hooks: Hooks;
   readonly "~With"?: SealedVoidElement<Msg, R | this["~Add"], E, Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;
@@ -262,6 +274,7 @@ export interface SealedSvgElement<
   extends Html.SvgElement<Msg, R, Node, Tag>, Marked, Stateful<St> {
   // What a child gives its parent: the element's requirements, less `Lent`. See `Lent`.
   readonly "~R"?: (_: never) => Exclude<R, Lent | Drawn>;
+  readonly hooks: Hooks;
   readonly "~With"?: SealedSvgElement<Msg, R | this["~Add"], Node, Tag, St>;
   class(...tokens: ReadonlyArray<Html.ClassToken> & Wrong<Hint>): this;
   style(style: Html.Style & Wrong<Hint>): this;

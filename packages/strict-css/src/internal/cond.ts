@@ -132,7 +132,8 @@ const pseudoNames = [
   "last-child",
   "empty",
   String.raw`dir\((?:rtl|ltr)\)`,
-  String.raw`lang\([A-Za-z][\w-]*\)`,
+  // At most 256 characters, as `Cond.lang` takes.
+  String.raw`lang\((?=[\w-]{1,256}\))[A-Za-z][\w-]*\)`,
   "target",
   "valid",
   "user-invalid",
@@ -157,8 +158,17 @@ const pseudoNames = [
   "only-of-type",
   "defined",
   "playing",
+  "paused",
+  "seeking",
+  "buffering",
+  "stalled",
+  "muted",
+  "volume-locked",
+  "picture-in-picture",
+  "future",
+  "past",
   // A name as `cellOf` reads it; `stated` refuses a keyword of CSS.
-  String.raw`state\(-?[A-Z_a-z][\w-]*\)`,
+  String.raw`state\((?=[\w-]{1,256}\))-?[A-Z_a-z][\w-]*\)`,
   "target-current",
   "target-before",
   "target-after",
@@ -171,6 +181,28 @@ const pseudo = new RegExp(`^:(?:${pseudoNames.join("|")})$`);
 const number = String.raw`(?:0|[1-9]\d*)(?:\.\d*[1-9])?`;
 
 const attribute = /^\[(hidden|(?:aria|data)-[a-z][\da-z]*(?:-[\da-z]+)*)(?:=([\w-]+))?\]$/;
+
+/**
+ * The `aria-*` states a condition reads, with the values each takes: what `Cond.aria` is typed
+ * by. A name or a value that is not here is no condition, typed by hand or not.
+ */
+export const ariaValues = {
+  busy: ["true", "false"],
+  checked: ["true", "false", "mixed"],
+  current: ["true", "false", "page", "step", "location", "date", "time"],
+  disabled: ["true", "false"],
+  expanded: ["true", "false"],
+  invalid: ["true", "false"],
+  pressed: ["true", "false", "mixed"],
+  selected: ["true", "false"],
+} as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
+
+// An `aria-*` attribute that is no state of `ariaValues` at one of its values.
+const unknownAria = (name: string, value = ""): boolean =>
+  name.startsWith("aria-") &&
+  !Object.entries(ariaValues).some(
+    ([state, values]) => name === `aria-${state}` && values.some((taken) => taken === value),
+  );
 
 const width = new RegExp(`^@min-(width|height):(${number})(rem|px)$`);
 
@@ -200,7 +232,8 @@ const countedAmong = new RegExp(
 );
 
 // The page in a view transition, of a type or of any: a state of the root.
-const transitioning = /^:active-view-transition(?:-type\((-?[A-Z_a-z][\w-]*)\))?$/;
+const transitioning =
+  /^:active-view-transition(?:-type\(((?=[\w-]{1,256}\))-?[A-Z_a-z][\w-]*)\))?$/;
 
 // A name of `:state()` or `:active-view-transition-type()` that is a keyword of CSS.
 const keyworded = (literal: string): boolean => {
@@ -279,8 +312,9 @@ export const literals = (cond: string): ReadonlyArray<string> => cond.split("&")
 export const negate = (literal: string): string =>
   literal.startsWith("!") ? literal.slice(1) : `!${literal}`;
 
-// A selector of the element itself, for a literal that is one.
-const ownOf = (literal: string): Tree | undefined => {
+// A selector of the element itself, for a literal that is one. `whole` is what a refusal names:
+// the literal as written, around a negation or a mark.
+const ownOf = (literal: string, whole = literal): Tree | undefined => {
   if (keyworded(literal)) refuse(literal, "A name is no keyword of CSS.");
 
   // A browser reads `2n-1` and drops `2n+-1`.
@@ -301,6 +335,10 @@ const ownOf = (literal: string): Tree | undefined => {
   const attr = attribute.exec(literal);
 
   if (attr !== null) {
+    if (unknownAria(attr[1] ?? "", attr[2])) {
+      refuse(whole, "An aria state is read by Cond.aria, at a value its name takes.");
+    }
+
     return [attr[2] === undefined ? `[${attr[1] ?? ""}]` : `[${attr[1] ?? ""}="${attr[2]}"]`];
   }
 
@@ -335,7 +373,8 @@ const marked = (literal: string, name: string, when: string): Tree => {
     return refuse(literal, "A mark is not read by it: a browser reads no :has() inside another.");
   }
 
-  const own = pseudo.test(positive) || attribute.test(positive) ? ownOf(positive) : undefined;
+  const own =
+    pseudo.test(positive) || attribute.test(positive) ? ownOf(positive, literal) : undefined;
 
   if (own === undefined) {
     return refuse(literal, "A mark is read in one literal of the marked element: a state of it.");
@@ -635,9 +674,13 @@ const one = (literal: string): Where => {
   const negated = literal.startsWith("!");
   const positive = negated ? literal.slice(1) : literal;
 
+  // `Cond.not` of a negation takes the negation off.
+  if (positive.startsWith("!"))
+    refuse(literal, "A literal is negated once: Cond.not(Cond.not(c)) is c.");
+
   heldToBaseline(literal, positive);
 
-  const own = ownOf(positive);
+  const own = ownOf(positive, literal);
 
   if (own !== undefined) {
     return { at: [], own: negated ? [":not(", ...own, ")"] : own, around: [] };
@@ -778,6 +821,8 @@ export const opposed = [
   ["@contrast-less", "@contrast-custom"],
   ["@scripting", "@scripting-initial-only"],
   ["@print", "@screen"],
+  [":playing", ":paused"],
+  [":future", ":past"],
 ] as const satisfies ReadonlyArray<readonly [string, string]>;
 
 // --- Places among the children -------------------------------------------------------------------

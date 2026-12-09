@@ -15,7 +15,7 @@ import { questionsOf, triedOf } from "../../scripts/engine-values.ts";
 import answers from "../../scripts/engines.json" with { type: "json" };
 import { inventory } from "../../scripts/inventory.ts";
 import { declared } from "../../src/internal/emit.ts";
-import { pathProblem } from "../../src/internal/path.ts";
+import { floats, over, pathProblem } from "../../src/internal/path.ts";
 import { alone, longhands } from "../../src/internal/properties.ts";
 import { kebab, wide } from "../../src/internal/table.ts";
 
@@ -245,15 +245,19 @@ describe(`what ${engine} applies to a pseudo-element`, () => {
     ).toEqual([]);
   });
 
+  // On a line's pseudo-elements the engine step also drew each key some engines compute: one
+  // computed and not drawn is in `undrawn` and out of `applies`.
   it.each(stages.map((stage) => stage.pseudo))("applies to %s the keys the file says", (pseudo) => {
     const all: Readonly<Record<string, Readonly<Record<string, string>>>> = answers.applies;
+    const unseen: Readonly<Record<string, Readonly<Record<string, string>>>> = answers.undrawn;
     const record = all[pseudo] ?? {};
     const now = drawn.applies[pseudo] ?? [];
 
+    const computed = (key: string): boolean =>
+      held(record, key) || (unseen[pseudo]?.[key]?.split(" ").includes(engine) ?? false);
+
     expect(
-      rows
-        .filter((row) => held(record, row.name) !== now.includes(row.name))
-        .map((row) => row.name),
+      rows.filter((row) => computed(row.name) !== now.includes(row.name)).map((row) => row.name),
     ).toEqual([]);
   });
 });
@@ -317,6 +321,63 @@ describe("the data of a path, by the engine", () => {
     ]);
 
     expect(refused.filter((data) => reads(data))).toEqual(lenient.get(engine) ?? []);
+  });
+});
+
+// The numbers of a path at the edges of a float and of a double: the parse src/internal/path.ts
+// follows for Chromium and WebKit, and the rule the types hold for Firefox.
+describe("a number of a path, by the engine", () => {
+  const style = document.createElement("div").style;
+
+  const keeps = (number: string): boolean => {
+    style.cssText = "";
+    style.setProperty("clip-path", `path("M0 0 L${number} 0")`);
+
+    return style.length > 0;
+  };
+
+  const digits = "34028234663852885981170418348451692544";
+
+  const numbers = [
+    "1e38",
+    "3.4028234663852886e38",
+    "3.4028235e38",
+    "3.40282356e38",
+    "3.4028235677973367e38",
+    "-3.4028236e38",
+    "3.4028234663852886e+38",
+    "1e39",
+    "0.001e39",
+    "1e-39",
+    "1e-400",
+    "340282300000000000000000000000000000000",
+    "340282340000000000000000000000000000000",
+    `${digits}0`,
+    "3402823466385.2885981170e26",
+    "3402823466385.288598117041834e26",
+    "0000000000000000000000000000000000000000001",
+    "1e308",
+    "9.99e307",
+    "1.7976931348623157e308",
+    "1e309",
+    ...Array.from({ length: 30 }, (_, index) => `${digits.slice(0, index + 8)}e${38 - index - 7}`),
+    ...Array.from(
+      { length: 30 },
+      (_, index) => `${digits.slice(0, 2 + index)}.${digits.slice(2 + index)}e${36 - index}`,
+    ),
+  ];
+
+  it.runIf(engine !== "firefox")("keeps a number where its parse in floats does", () => {
+    expect(
+      numbers.filter((number) => keeps(number) !== floats(number, engine === "webkit")),
+    ).toEqual([]);
+  });
+
+  it.runIf(engine === "firefox")("keeps every number the types take", () => {
+    expect(numbers.filter((number) => !over(number.replace(/^-/, "")) && !keeps(number))).toEqual(
+      [],
+    );
+    expect(keeps("1e309")).toBe(false);
   });
 });
 

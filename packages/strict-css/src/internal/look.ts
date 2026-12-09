@@ -28,6 +28,7 @@ import {
   leadOf,
   longhand,
   movedTo,
+  fewApply,
   inapplicable,
   pseudoEngines,
   pseudoLetter,
@@ -323,11 +324,13 @@ const slotsOf = (where: string, name: string, written: Entry, pseudo: string): A
     throw new InvalidValue({ where, value: `the key ${JSON.stringify(name)}`, takes: few });
   }
 
-  if (refused !== undefined) {
+  const fewer = pseudo === "" ? undefined : fewApply(pseudo, name);
+
+  if (refused !== undefined || fewer !== undefined) {
     throw new InvalidValue({
       where: `${where}: ${pseudo}`,
       value: `the key ${JSON.stringify(name)}`,
-      takes: refused,
+      takes: refused ?? fewer ?? "",
     });
   }
 

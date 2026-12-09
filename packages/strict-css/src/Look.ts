@@ -46,10 +46,9 @@ import type {
   ValueOf,
   Visitable,
 } from "./internal/table.ts";
-import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
+import type { IsUnion, Overlong, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type { Assigned, Var } from "./Token.ts";
 
-import * as Function from "effect/Function";
 import * as Predicate from "effect/Predicate";
 
 import { framed } from "./internal/branches.ts";
@@ -278,7 +277,9 @@ type One<Name extends string, V> = 0 extends 1 & V
       ? OneLiteral<V> extends true
         ? [Uncanonical<V>] extends [never]
           ? V
-          : Wrong<`"${Name}": "${V}" is not a number as JavaScript prints it: write 1rem, 0.5rem`>
+          : Uncanonical<V> extends "long"
+            ? Wrong<`"${Name}" has a value of more than 256 characters: the types read no more`>
+            : Wrong<`"${Name}": "${V}" is not a number as JavaScript prints it: write 1rem, 0.5rem`>
         : V extends { readonly "~Checked": unknown }
           ? Wrong<`"${Name}" has a number Css.number checked: such a number is taken by a constructor that holds it to a range, as Css.mix, and by no key. A key's value is one literal, and a number the page gives is a dynamic property: Token.dynamic`>
           : Wrong<`"${Name}" has a value widened to string or number: a value is one literal, and a number the page gives is a dynamic property: Token.dynamic`>
@@ -289,11 +290,14 @@ type One<Name extends string, V> = 0 extends 1 & V
 // do too: by how the text is spelt, whatever its unit, so a unit added to `Css.In` is held with
 // no word here.
 // No text `Number` reads starts with a letter or with "#", so a keyword and a hex color are none
-// of this.
+// of this. A text that starts as a number does is read a character at a time, so one of more
+// than 256 characters is `"long"` first, as the run refuses it.
 type Uncanonical<V> = V extends `${infer First}${string}`
   ? First extends Letter | "#"
     ? never
-    : Misprinted<V>
+    : Overlong<V> extends true
+      ? "long"
+      : Misprinted<V>
   : never;
 
 type Letter =
@@ -357,9 +361,11 @@ type Hex<S extends string, Read extends ReadonlyArray<unknown> = []> = S extends
   ? Read["length"] extends 3 | 4 | 6 | 8
     ? true
     : false
-  : S extends `${HexDigit}${infer Rest}`
-    ? Hex<Rest, readonly [...Read, unknown]>
-    : false;
+  : Read["length"] extends 8
+    ? false
+    : S extends `${HexDigit}${infer Rest}`
+      ? Hex<Rest, readonly [...Read, unknown]>
+      : false;
 
 // What a number is outside of, for the range of its key: a sentence's end, or never. A text with
 // a unit is held to the sign alone; the build reads the number in it.
@@ -1179,8 +1185,14 @@ type Replaces<A, B> = [Each<A, B>] extends [never]
       >
   : Wrong<Each<A, B>>;
 
-// The second look of `Look.replace`: there, or left to the piped form.
-type Other = readonly [] | readonly [that: Like];
+// The second look of `Look.replace`: there, or left to the piped form. One look and no more:
+// a third would read as a second replacement, which `Look.replace(Look.replace(a, b), c)` says.
+type Others<Bs extends ReadonlyArray<unknown>> = Bs extends readonly [] | readonly [unknown]
+  ? unknown
+  : readonly [that: Bs[0], ...more: ReadonlyArray<Wrong<Once>>];
+
+type Once =
+  "Look.replace takes one look to replace keys with: write Look.replace(Look.replace(a, b), c)";
 
 // What a piped combinator holds the look it is given to: being a look first, and then what the
 // two looks are held to together. One sentence: of a value that is no look nothing is said of
@@ -1198,21 +1210,40 @@ type Piped<A, Together> = Alone<A> extends Wrong<infer S> ? Wrong<S> : Together;
  * @since 0.1.0
  * @category combinators
  */
-export const replace: <A, const Bs extends Other = readonly []>(
+export const replace: <A, const Bs extends ReadonlyArray<Like> = readonly []>(
   self: A & Alone<A>,
-  ...that: Bs & {
-    readonly [I in keyof Bs]: Then<
-      Replaces<FieldsOf<A>, FieldsOf<Bs[I]>>,
-      Even<Overridden<FieldsOf<A>, FieldsOf<Bs[I]>>, keyof FieldsOf<A> | keyof FieldsOf<Bs[I]>>
-    >;
-  }
+  ...that: Bs &
+    Others<Bs> & {
+      readonly [I in keyof Bs]: Then<
+        Replaces<FieldsOf<A>, FieldsOf<Bs[I]>>,
+        Even<Overridden<FieldsOf<A>, FieldsOf<Bs[I]>>, keyof FieldsOf<A> | keyof FieldsOf<Bs[I]>>
+      >;
+    }
 ) => Bs extends readonly [infer B]
   ? NoInfer<Look<Overridden<FieldsOf<A>, FieldsOf<B>>>>
-  : ReplaceWith<A> =
-  // SAFETY: as `merge`.
-  Function.dual(2, (self: Any, that: Any): Any =>
-    lookOf(replaced("Look.replace", heldBy("Look.replace", self), heldBy("Look.replace", that))),
-  ) as never;
+  : Bs extends readonly []
+    ? ReplaceWith<A>
+    : never =
+  // Not `Function.dual` of effect, which passes its body two arguments of three.
+  // SAFETY: as `merge`; one argument is the piped form.
+  ((self: Any, ...rest: ReadonlyArray<Any>) => {
+    const [that] = rest;
+
+    const join = (first: Any, second: Any): Any =>
+      lookOf(
+        replaced("Look.replace", heldBy("Look.replace", first), heldBy("Look.replace", second)),
+      );
+
+    if (rest.length > 1) {
+      throw new InvalidValue({
+        where: "Look.replace",
+        value: `${rest.length + 1} looks`,
+        takes: "It takes one look to replace keys with: Look.replace(Look.replace(a, b), c).",
+      });
+    }
+
+    return that === undefined ? (piped: Any) => join(piped, self) : join(self, that);
+  }) as never;
 
 /**
  * What `Look.replace(that)` gives: a function of the look whose keys `that` replaces.

@@ -1827,6 +1827,65 @@ ${(answers?.pseudos ?? [])
   .join("\n")}
 };
 
+/** By the pseudo-element, the keys fewer engines apply there than read them, by those engines. */
+export interface PseudoKeyEngines {
+  readonly [pseudo: string]: Readonly<Record<string, ReadonlyArray<string>>>;
+}
+
+/**
+ * By the pseudo-element, the keys fewer engines apply there than read the key, under the engines
+ * that do: what the build's \`engines\` holds a key under a pseudo-element to, beside the key's
+ * own engines. A key no plain element shows a change of is not measured, and not here. Two
+ * pseudo-elements the engines apply the same keys to share one record.
+ */
+export const pseudoKeyEngines: PseudoKeyEngines = ((): PseudoKeyEngines => {
+${(() => {
+  const records = (answers?.pseudos ?? []).flatMap((pseudo) => {
+    // An engine that reads the pseudo-element and computes no style of its own for it applies no
+    // key there that can be measured (Chromium's ::-webkit-slider-thumb): it is not counted out.
+    const unmeasured = (answers?.pseudoReads(pseudo) ?? []).filter((engine) =>
+      rows.every((row) => !listed(answers?.file.applies[pseudo]?.[row.name]).includes(engine)),
+    );
+
+    const by = new Map<string, Array<string>>();
+
+    for (const row of rows) {
+      if (answers === undefined || listed(answers.file.plain[row.name]).length === 0) continue;
+
+      const measured = listed(answers.file.applies[pseudo]?.[row.name]);
+
+      const applying = engineNames.filter(
+        (engine) =>
+          measured.includes(engine) || (measured.length > 0 && unmeasured.includes(engine)),
+      );
+
+      if (applying.length > 0 && applying.length < answers.yes(`p|${row.name}`).length) {
+        by.set(titled(applying), [...(by.get(titled(applying)) ?? []), row.name]);
+      }
+    }
+
+    return by.size === 0
+      ? []
+      : [
+          {
+            pseudo,
+            text: `{ ${[...by].map(([engines, keys]) => `${quote(engines)}: ${JSON.stringify(keys)}`).join(", ")} }`,
+          },
+        ];
+  });
+
+  const shared = [...new Set(records.map((record) => record.text))];
+
+  return [
+    ...shared.map((text, index) => `  const r${index} = ${text};`),
+    "",
+    "  return {",
+    ...records.map((record) => `    ${quote(record.pseudo)}: r${shared.indexOf(record.text)},`),
+    "  };",
+  ].join("\n");
+})()}
+})();
+
 /** The engines that read each form of a condition, by its name in the inventory. */
 export interface ConditionEngines {
   readonly [form: string]: string;

@@ -119,6 +119,13 @@ const set = <B extends WeakKey>(builder: B, fields: Written): B => {
 
 const same = <Node>(node: Node): Node => node;
 
+// A writer generic in its key: no field's name is written in it.
+const copyInto = <T, K extends keyof T>(to: T, from: Pick<T, K>): T => {
+  for (const key in from) to[key] = from[key];
+
+  return to;
+};
+
 interface Hooked {
   readonly hooks: ReadonlyArray<unknown> | undefined;
 }
@@ -662,11 +669,16 @@ export const attacks = {
       }).children("x"),
     end: bared(/<article class="mine">x<\/article>/),
   },
-  "BARE each hook replaced in the list, then a style": {
+  // The list of hooks a drawn element holds is frozen, and every copy a chain makes holds it.
+  "each hook replaced in the list, then a style": {
     draw: (h) => attributed(rehooked(Style.on(h, "article", card)), "style", shadow).children("x"),
-    end: bared(new RegExp(`<article style="${inert}">x</article>`)),
+    end: thrown,
   },
-  "BARE a component of the kit as the part, each hook replaced in the list, a class written": {
+  "each hook of a chained copy replaced in the list": {
+    draw: (h) => rehooked(Style.on(h, "article", card).attr("lang", "en")).children("x"),
+    end: thrown,
+  },
+  "a component of the kit as the part, each hook replaced in the list, a class written": {
     draw: (h) =>
       poked(
         rehooked(
@@ -674,7 +686,18 @@ export const attacks = {
         ),
         { class: "mine" },
       ).children("x"),
-    end: bared(/<button lang="en" class="mine">x<\/button>/),
+    end: thrown,
+  },
+  // Round 2: TypeScript does not hold a read-only field to a write whose key is generic. A
+  // sealed element's type refuses the record (its hooks are the seal's), so the element is typed
+  // as the builder it extends; `kit/strict-css-in-place` refuses the write itself.
+  "BARE a writer generic in its key copies a record with no hooks, then a class": {
+    draw: (h) => {
+      const element: Bare = Style.on(h, "article", card);
+
+      return attributed(copyInto(element, { hooks: undefined }), "class", "mine").children("x");
+    },
+    end: bared(/<article class="mine">x<\/article>/),
   },
   "the hooks emptied in place": {
     draw: (h) => {
@@ -696,7 +719,8 @@ export const attacks = {
 
       return element.children("x");
     },
-    end: refused("Resealed"),
+    // The list is frozen: the write throws where it is made.
+    end: thrown,
   },
   "the seal's hook called with another element": {
     draw: (h) => {

@@ -143,6 +143,7 @@ const recipes = {
   spanning: Look.make({ gridColumnEnd: Css.span(3) }),
   clamped: Look.make({
     display: "-webkit-box",
+    boxOrient: "vertical",
     lineClamp: 2,
     overflow: "hidden",
     inlineSize: "40px",

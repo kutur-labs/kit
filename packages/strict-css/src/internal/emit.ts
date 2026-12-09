@@ -187,13 +187,10 @@ export const declaring =
       return `-webkit-background-clip:${text};background-clip:${text}`;
     }
 
-    // No engine reads the standard name (scripts/engines.json): each clamps by the prefixed one,
-    // which needs the box's direction, and no other key sets that.
-    if (property === "line-clamp") {
-      return text === "none"
-        ? `-webkit-line-clamp:${text}`
-        : `-webkit-box-orient:vertical;-webkit-line-clamp:${text}`;
-    }
+    // No engine reads the standard name (scripts/engines.json): each clamps by the prefixed one.
+    // It clamps a box whose direction `boxOrient` sets, which a look writes beside it: written
+    // here too, it was a second key of `-webkit-box-orient`, and the stylesheet's order chose.
+    if (property === "line-clamp") return `-webkit-line-clamp:${text}`;
 
     const only = renamed[property];
 

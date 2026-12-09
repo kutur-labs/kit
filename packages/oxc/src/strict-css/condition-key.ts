@@ -16,6 +16,33 @@ const named = /^::(?:highlight|part|view-transition-(?:group|group-children|imag
 // Any module of the package: a key one of its functions makes is one it checked.
 const ours = /^@kutur-kit\/strict-css(?:\/|$)/;
 
+// The functions of `Cond` that join, negate or place conditions they are given, with the index
+// of the first argument that is a condition: `within`, `beside` and `has` take a mark first. A
+// condition typed as text and given to one is held to nothing a constructor checks, and the
+// condition they return is then a key like any other.
+const combinators: ReadonlyMap<string, number> = new Map([
+  ["and", 0],
+  ["not", 0],
+  ["supportsSelector", 0],
+  ["within", 1],
+  ["beside", 1],
+  ["has", 1],
+]);
+
+// The name of a combinator of `Cond` a callee resolves to: `Cond.and`, or `and` imported from
+// "@kutur-kit/strict-css/Cond", or `Cond.and` from the package's entry.
+const combinatorOf = (imported: Imported | undefined): string | undefined => {
+  if (imported === undefined) return undefined;
+
+  const name = imported.source.endsWith("/Cond")
+    ? imported.path
+    : imported.source === "@kutur-kit/strict-css"
+      ? imported.path.replace(/^Cond\./, "")
+      : undefined;
+
+  return name !== undefined && combinators.has(name) ? name : undefined;
+};
+
 type Found = "text" | "named" | "foreign" | undefined;
 
 // The name a member expression reads, where it is written out.
@@ -27,6 +54,52 @@ const memberKey = (node: ESTree.MemberExpression): string | undefined => {
 
 const ofText = (text: string): Found =>
   condition.test(text) ? "text" : named.test(text) ? "named" : undefined;
+
+// Effect's `pipe`, under its own name or imported from a module of effect.
+const isPipe = (callee: ESTree.Node, imports: ReadonlyMap<string, Imported>): boolean => {
+  const imported = resolve(callee, imports);
+
+  return imported === undefined
+    ? callee.type === "Identifier" && callee.name === "pipe"
+    : /^effect(?:\/|$)/.test(imported.source) && /(?:^|\.)pipe$/.test(imported.path);
+};
+
+// A combinator's call that `pipe` gives a value: `pipe(self, Cond.and(that))`.
+const pipedTo = (
+  node: ESTree.CallExpression,
+  imports: ReadonlyMap<string, Imported>,
+): ESTree.Node | undefined =>
+  isPipe(node.callee, imports)
+    ? node.arguments.find(
+        (argument) =>
+          argument.type === "CallExpression" &&
+          combinatorOf(resolve(argument.callee, imports)) !== undefined,
+      )
+    : undefined;
+
+// The arguments of a call that are conditions a combinator of `Cond` is given, with its name:
+// its own, those of `Cond.and(that)(self)`, and what `pipe` gives the function it returns.
+const conditionsGiven = (
+  node: ESTree.CallExpression,
+  imports: ReadonlyMap<string, Imported>,
+): ReadonlyArray<readonly [ESTree.Node, string]> => {
+  const combinator = combinatorOf(resolve(node.callee, imports));
+
+  const own =
+    combinator === undefined
+      ? []
+      : node.arguments
+          .slice(combinators.get(combinator))
+          .map((argument) => [argument, combinator] as const);
+
+  const head = node.callee.type === "CallExpression" ? node.callee : pipedTo(node, imports);
+  const [self] = node.arguments;
+
+  const name =
+    head?.type === "CallExpression" ? combinatorOf(resolve(head.callee, imports)) : undefined;
+
+  return name === undefined || self === undefined || self === head ? own : [...own, [self, name]];
+};
 
 export const conditionKey = defineRule({
   meta: {
@@ -40,6 +113,8 @@ export const conditionKey = defineRule({
       text: "Key this branch with the value Cond makes, as `[Cond.hover]` or `[facts.states.open]`. The text typed by hand is the same condition, and what its constructor checks of a mark or of an @supports value is then met when the style module runs, not here.",
       named:
         'Key this pseudo-element with the value its constructor makes from a name: `[Highlight.pseudoElement(hit)]`, `[ShadowPart.pseudoElement(label)]` or `[ViewTransition.pseudoElement(hero, "old")]`. The name a script or an element reads is then the one the look draws, and a transition is one that was made.',
+      argument:
+        "Give Cond.{{name}} a condition Cond makes, as `Cond.hover` or `facts.states.open`, or a name bound to one. A condition typed as text is held to nothing its constructor checks: a mark, a token and its value, an attribute's value.",
       foreign:
         "Key this branch with a value @kutur-kit/strict-css makes, as `[Cond.hover]`, `[facts.states.open]` or `[Highlight.pseudoElement(hit)]`, or with a name bound to one. A key a function of the module's own computes, or one read from a record or a list the module writes, may be any text, and its type is then a condition's text that no constructor checked.",
     },
@@ -50,6 +125,8 @@ export const conditionKey = defineRule({
     // what it was bound to.
     let bound = new Map<string, ESTree.Node>();
     let computed: Array<ESTree.Node> = [];
+    // The conditions given to a combinator, with its name.
+    let given: Array<readonly [ESTree.Node, string]> = [];
 
     // Whether a function is one of the package's, under its own name or another.
     const isOurs = (given: ESTree.Node, seen: ReadonlySet<string>): boolean => {
@@ -126,6 +203,7 @@ export const conditionKey = defineRule({
         imports = new Map(importsOf(program));
         bound = new Map();
         computed = [];
+        given = [];
       },
       // A constructor under another name is the constructor: `const make = Look.make`.
       VariableDeclarator(node) {
@@ -134,6 +212,8 @@ export const conditionKey = defineRule({
         if (node.id.type === "Identifier" && node.init !== null) bound.set(node.id.name, node.init);
       },
       CallExpression(node) {
+        given.push(...conditionsGiven(node, imports));
+
         if (!isAuthoringCall(node, imports)) return;
 
         const properties = objectsIn(node.arguments).flatMap((object) => object.properties);
@@ -155,6 +235,15 @@ export const conditionKey = defineRule({
           const found = trace(key);
 
           if (found !== undefined) context.report({ node: key, messageId: found });
+        }
+
+        for (const [argument, name] of given) {
+          // A spread gives a list the rule cannot read: each of its members is a condition.
+          const found = argument.type === "SpreadElement" ? "foreign" : trace(argument);
+
+          if (found === "text" || found === "foreign") {
+            context.report({ node: argument, messageId: "argument", data: { name } });
+          }
         }
       },
     };
