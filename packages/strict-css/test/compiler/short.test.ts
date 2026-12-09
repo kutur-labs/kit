@@ -9,7 +9,6 @@ import * as Css from "../../src/Css.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
 import { assemble, compile, printed, type Compiled } from "../../src/internal/compiler.ts";
 import * as Look from "../../src/Look.ts";
-import * as Override from "../../src/Override.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Token from "../../src/Token.ts";
@@ -395,26 +394,5 @@ describe("a contract under short names", () => {
         }),
       ),
     ),
-  );
-
-  it.effect("refuses one key set twice, by a wrapper's override and a caller's", () =>
-    Effect.gen(function* () {
-      const { exported: held } = yield* exportsOf<Contracts>(
-        yield* compile(["contracts"]),
-        named(),
-      );
-
-      const both = Override.compose(
-        held.overrides.color,
-        // SAFETY: the types refuse two overrides that share a key: this is what a cast meets.
-        held.overrides.two as never,
-      );
-
-      expect(
-        thrown(() => {
-          built(Style.on(h, "div", held.allow, { override: both }));
-        }),
-      ).toMatch(/^StyleError Denied \{"override":"O[a-z]\d O[a-z]\d O[a-z]\d"\}$/);
-    }).pipe(Effect.provide(table({ contracts }))),
   );
 });

@@ -224,7 +224,7 @@ describe("Drawing.make", () => {
     expect(Drawing.matches(states, "data-selected")).toBeTruthy();
   });
 
-  it("refuses what is no look or recipe, a number that is not finite and a second override of a key", () => {
+  it("refuses what is no look or recipe and a number that is not finite", () => {
     const make = untyped(Drawing.make);
     const all = { large: undefined, share: 0, turn: 0 };
 
@@ -232,11 +232,6 @@ describe("Drawing.make", () => {
     expect(thrown(() => make(thumb, { props: { ...all, turn: Number.NaN } }))).toBe(
       'StyleError NotFinite {"prop":"turn"}',
     );
-    expect(thrown(() => make(button, { override: `${classOf(red)} ${classOf(red)}` }))).toMatch(
-      /^StyleError Denied /,
-    );
-    // The same override once is taken.
-    expect(Drawing.make(button, { override: red })[0]).toContain(classOf(red));
   });
 });
 

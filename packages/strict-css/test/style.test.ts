@@ -442,23 +442,6 @@ describe("Style.on", () => {
       () => loose(h, "div", Look.make({ opacity: { rest: 1, [facts.states.selected]: 0 } }), {}),
       'Uncompiled {"given":{}}',
     ],
-    [
-      // A compiled recipe holds an expression there. A text has no `test` to call.
-      "an override over a recipe whose contract a cast made a text",
-      () => loose(h, "div", ["a0", "^O"], { override: "Oc9" }),
-      'Denied {"override":"Oc9"}',
-    ],
-    [
-      // What a cast made a record with something else under `test` is no expression either.
-      "an override over a recipe whose contract a cast made a record",
-      () => loose(h, "div", ["a0", { test: 1 }], { override: "Oc9" }),
-      'Denied {"override":"Oc9"}',
-    ],
-    [
-      "an override over a recipe whose contract a cast made a function that takes everything",
-      () => loose(h, "div", ["a0", { test: () => true }], { override: "Oc9" }),
-      'Denied {"override":"Oc9"}',
-    ],
     ["what is no element", () => loose({ div: {} }, "div", card, {}), 'NotBare {"tag":"div"}'],
     ["a tag h has no element for", () => loose(h, "blink", card, {}), 'NotBare {"tag":"blink"}'],
     ["an element with a class", () => given(h.div.class("x"), card), 'NotBare {"tag":"div"}'],
@@ -876,21 +859,6 @@ describe("a look and a recipe", () => {
     expect(refusedWith(() => built(stated.attr("data-side", "top")))).toBe(
       'StyleError Resealed {"tag":"div"}',
     );
-  });
-
-  // Behind a cast: an override is a text, read once.
-  it("reads an override once", () => {
-    const tinted = classOf(Part.override(part, Look.make({ color: "#00000a" })));
-    let read = 0;
-
-    const attrs = attrsOf(
-      loose(h, "div", plain, {
-        override: { toString: () => (read++ < 1 ? tinted : `${tinted} x`) },
-      }),
-    );
-
-    expect(attrs["class"]).toBe(`${classOf(plain)} ${tinted}`);
-    expect(read).toBe(1);
   });
 });
 

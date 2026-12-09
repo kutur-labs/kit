@@ -1,9 +1,9 @@
 // The runtime's budget. What an effect/ui view imports (test/budget/view.ts) is all of the
 // package a compiled bundle holds: the binding's `Style`, and of the core `Drawing.make`,
-// `Override.compose` and `StyleError`. Its size is what an app pays: 2,545 bytes and 1,451
+// `Override.compose` and `StyleError`. Its size is what an app pays: 2,463 bytes and 1,391
 // gzipped. The limits are a few bytes above that, so growth is a decision.
-// scratchpad/design/api2/API.md has what each part of the seal cost (Stage 16) and what the
-// split into a core and a binding cost (Stage 18).
+// scratchpad/design/api2/API.md has what each part of the seal cost (Stage 16), what the
+// split into a core and a binding cost (Stage 18) and what each part costs now (Stage 28).
 // The core alone, as a binding for another renderer holds it, is held too.
 // The time of an element is printed by `pnpm bench` (bench/draw.ts), not asserted: a
 // timing is the machine's as much as the code's. The sizes of a built app are held by
@@ -51,8 +51,8 @@ it.effect("ships a runtime within its budget, with nothing of the authoring modu
     expect(code).not.toContain("@layer");
     // Nor the errors a style module throws: `StyleError` is the runtime's one.
     expect(code).not.toContain("InvalidValue");
-    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(2546);
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(1453);
+    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(2465);
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(1393);
   }),
 );
 
@@ -65,8 +65,8 @@ it.effect("ships a core that imports nothing of effect/ui, within its budget", (
       "effect/Data",
     ]);
     expect(code).not.toContain("@layer");
-    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(813);
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(565);
+    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(731);
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(502);
   }),
 );
 
@@ -76,11 +76,11 @@ it.effect("adds the record of the inline declarations only to a bundle that read
     const both = yield* bundled("./budget/record.ts");
 
     // The record is a function of its own: the core above is held to its size without it, and
-    // the function is 213 bytes and 51 gzipped where it is read.
+    // the function is 213 bytes and 52 gzipped where it is read.
     expect(Buffer.byteLength(both)).toBeGreaterThan(Buffer.byteLength(core));
     expect(Buffer.byteLength(both) - Buffer.byteLength(core)).toBeLessThanOrEqual(215);
     expect(
       gzipSync(both, { level: 9 }).length - gzipSync(core, { level: 9 }).length,
-    ).toBeLessThanOrEqual(53);
+    ).toBeLessThanOrEqual(54);
   }),
 );

@@ -36,5 +36,5 @@ export const compose: <
   given: (Part.Override<B, T> | undefined) & Apart<A, B>,
 ) => Part.Override<A | B, S | T> =
   // SAFETY: an override is opaque. It is its classes, so two joined are the classes of both,
-  // and `Drawing.make` refuses two of one longhand.
+  // and `Apart` refuses two that set one longhand.
   joined as never;

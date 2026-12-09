@@ -70,15 +70,9 @@ interface Loose {
   readonly override?: string | undefined;
 }
 
-// An override's class is `O`, its longhand's letters and a number. Two of one longhand are a
-// wrapper's and a caller's, and which is drawn would be their order in the sheet.
-const twice = /(?:^| )(O[a-zA-Z]+)\d.* \1\d/;
-
-// The overrides found to set no longhand twice. An override is a text a build wrote, or two of
-// them joined, so an app has a few; the expression above reads a text once and not on every
-// element drawn with it, which was a third of the time of an element with an override. Only a
-// text its contract takes is held, and that starts with `O`: no name of a prototype's member.
-const once: Record<string, true> = {};
+// The expression `matches` reads `RegExp.prototype.exec` off where the module loads, to call it
+// on another: an `exec` or a `test` written to that expression itself is not what answers.
+const own = /(?:)/;
 
 // A look or a recipe as `make` reads it: its lists, copied where it is first drawn. What a
 // style module exports is frozen whole, so the copy holds what was compiled, and a browser
@@ -351,7 +345,7 @@ export type Drawing = readonly [
 export const matches = (
   expression: RegExp | undefined,
   text: string,
-): RegExpExecArray | null | undefined => expression && twice.exec.call(expression, text);
+): RegExpExecArray | null | undefined => expression && own.exec.call(expression, text);
 
 /**
  * The options of a drawing as the parameters after what is drawn: one that may be left out
@@ -439,8 +433,8 @@ export const declarations: Draw<Inline> =
  *
  * It throws a `StyleError` for what the types refuse: what is no look or recipe
  * (`Uncompiled`), a prop that is no case of its variant (`UnknownCase`), a dynamic prop that is
- * no finite number (`NotFinite`), and an override its contract refuses or that sets one key
- * twice (`Denied`).
+ * no finite number (`NotFinite`), and an override its contract refuses (`Denied`). Two
+ * overrides that set one key are refused by the types of `Override.compose`, and not here.
  *
  * @since 0.1.0
  * @category constructors
@@ -492,21 +486,9 @@ export const make: Make =
     }
 
     if (override) {
-      // Read once: what a cast gives in place of a text may answer each read with another.
-      override = `${override}`;
-
       // A look has no contract: nothing passes.
-      // The contract is an expression: what a cast gives in its place is met as one that takes
-      // nothing, whatever it holds under `test`.
-      if (
-        allowed?.test !== twice.test ||
-        !matches(allowed, override) ||
-        (!once[override] && matches(twice, override))
-      ) {
-        fail("Denied", { override });
-      }
+      if (!matches(allowed, override)) fail("Denied", { override });
 
-      once[override] = true;
       classes += ` ${override}`;
     }
 

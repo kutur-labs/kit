@@ -15,6 +15,7 @@ import { noUnsafeHtml } from "./rules/no-unsafe-html.ts";
 import { noYieldInIf } from "./rules/no-yield-in-if.ts";
 import { selfContainedFunction } from "./rules/self-contained-function.ts";
 import { conditionKey as strictCssConditionKey } from "./strict-css/condition-key.ts";
+import { inPlace as strictCssInPlace } from "./strict-css/in-place.ts";
 import { noSpread as strictCssNoSpread } from "./strict-css/no-spread.ts";
 
 export default definePlugin({
@@ -35,6 +36,7 @@ export default definePlugin({
     "no-yield-in-if": noYieldInIf,
     "self-contained-function": selfContainedFunction,
     "strict-css-condition-key": strictCssConditionKey,
+    "strict-css-in-place": strictCssInPlace,
     "strict-css-no-spread": strictCssNoSpread,
   },
 });

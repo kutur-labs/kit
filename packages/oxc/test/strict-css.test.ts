@@ -185,6 +185,87 @@ export const mine = Look.make({ ...base, ":hover": 1 });
 `,
     errors: [],
   },
+  {
+    // A value written in place by reflection, borrowed methods, a clone, a proxy and an
+    // accessor, the fields an effect/ui builder is built from and the functions that build a
+    // node by hand.
+    file: "in-place-bad.ts",
+    code: `import { View } from "effect/ui";
+import { build as buildNode } from "effect/ui/View";
+
+export const write = (value: object, list: ReadonlyArray<unknown>, at: string) => {
+  Object.assign(value, { title: "t" });
+  Object.defineProperty(value, "title", { value: "t" });
+  Reflect.deleteProperty(value, "title");
+  Reflect.set(value, "title", "t");
+  globalThis.Object.setPrototypeOf(value, null);
+  const { assign } = Object;
+  Reflect[at];
+  Array.prototype.push.call(list, 1);
+  [].splice.call(list, 0);
+  const record: { title?: string } = { title: "t" };
+  delete record.title;
+  structuredClone(value);
+  new Proxy(value, {});
+  return assign;
+};
+
+export const copy = View.withFields;
+export const props = { get size() { return "sm"; } };
+export class Props { get size() { return "sm"; } }
+export const hooksOf = ({ hooks }: { hooks: unknown }) => hooks;
+export const attrsOf = (element: { elementAttrs: object }) => element.elementAttrs;
+export const keyed = <T, K extends keyof T>(value: T, key: K) => value[key];
+export const unhooked = (value: { owned: unknown }) => keyed(value, "owned");
+export const placed = (element: { forward: (place: (node: object) => object) => object }) =>
+  element.forward((node) => node);
+`,
+    errors: [
+      "strict-css-in-place:2",
+      "strict-css-in-place:5",
+      "strict-css-in-place:6",
+      "strict-css-in-place:7",
+      "strict-css-in-place:8",
+      "strict-css-in-place:9",
+      "strict-css-in-place:10",
+      "strict-css-in-place:11",
+      "strict-css-in-place:12",
+      "strict-css-in-place:12",
+      "strict-css-in-place:13",
+      "strict-css-in-place:15",
+      "strict-css-in-place:16",
+      "strict-css-in-place:17",
+      "strict-css-in-place:21",
+      "strict-css-in-place:22",
+      "strict-css-in-place:23",
+      "strict-css-in-place:24",
+      "strict-css-in-place:25",
+      "strict-css-in-place:27",
+      "strict-css-in-place:29",
+    ],
+  },
+  {
+    file: "in-place-good.ts",
+    code: `import { View } from "effect/ui";
+
+class Mine { size = "sm"; }
+
+export const read = (value: object, list: Array<number>, run: () => void) => {
+  // A literal it makes is the target, and the members that read are called by name.
+  const joined = Object.assign({}, value, { title: "t" });
+  const keys = [...Object.keys(value), ...Reflect.ownKeys(value)];
+  list.push(1);
+  run.call(undefined);
+  // A user's own class and a local that is named as a global are not the built-in.
+  const own = Mine.prototype;
+  const local = (Object: { assign: (to: object) => void }) => Object.assign(value);
+  // The browser's own history takes no hook.
+  history.forward();
+  return [joined, keys, own, local, value instanceof Object, View.Forward, "hook"];
+};
+`,
+    errors: [],
+  },
 ];
 
 const source = fileURLToPath(new URL("../src/strict-css.ts", import.meta.url));
@@ -196,7 +277,7 @@ type Diagnostic = Readonly<{
   labels: ReadonlyArray<Readonly<{ span: Readonly<{ line: number }> }>>;
 }>;
 
-await test("the strict-css preset reports a spread and a condition typed as text, by line", (context) => {
+await test("the strict-css preset reports a spread, a condition typed as text and a write in place, by line", (context) => {
   const directory = mkdtempSync(join(tmpdir(), "kit-strict-css-"));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
 

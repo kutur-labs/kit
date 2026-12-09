@@ -178,46 +178,8 @@ describe("a contract at runtime", () => {
   it.each([
     ["a trailing space", (name: string) => `${name} `],
     ["text after the class", (name: string) => `${name} card`],
-    [
-      "one longhand twice",
-      (name: string) => `${name} ${override(loose, Look.make({ color: "#000004" }))}`,
-    ],
   ])("refuses %s", (_, from) => {
     expect(thrown(() => draw(recipeOf(ringed), from(ink)))).toContain("StyleError Denied");
-  });
-
-  // A class is `O`, its key's letters and an id that starts with a digit, and the letters of
-  // one key start those of another: `td` and `tdy`, `ai` and `aic`, and 34 pairs more. The
-  // digit after the letters is what tells two keys from one key twice.
-  it("draws an override of two keys where the letters of one start the other's", () => {
-    const timed = override(loose, Look.make({ transitionDuration: "1s", transitionDelay: "2s" }));
-    const aligned = override(loose, Look.make({ alignItems: "center" }));
-    const counted = override(loose, Look.make({ animationIterationCount: 2 }));
-
-    expect(timed).toMatch(/^Otd\d\w* Otdy\d\w*$/);
-    expect(`${aligned} ${counted}`).toMatch(/^Oai\d\w* Oaic\d\w*$/);
-
-    for (const given of [timed, `${aligned} ${counted}`, `${counted} ${aligned}`]) {
-      expect(draw(recipeOf(ringed), given).attrs["class"]).toContain(given);
-    }
-
-    // The same two keys, one of them twice, are still refused.
-    expect(thrown(() => draw(recipeOf(ringed), `${aligned} ${counted} ${aligned}`))).toBe(
-      `StyleError Denied {"override":"${aligned} ${counted} ${aligned}"}`,
-    );
-  });
-
-  // An override's text is read for a longhand set twice once, and remembered where it had none.
-  it("draws an override again, and refuses one with a longhand twice again", () => {
-    const twice = `${ink} ${override(loose, Look.make({ color: "#000006" }))}`;
-
-    expect(draw(recipeOf(ringed), ink).attrs["class"]).toContain(ink);
-    expect(draw(recipeOf(ringed), ink).attrs["class"]).toContain(ink);
-    expect(thrown(() => draw(recipeOf(ringed), twice))).toContain("StyleError Denied");
-    expect(thrown(() => draw(recipeOf(ringed), twice))).toContain("StyleError Denied");
-    // Remembered for its longhands alone: a contract that refuses its key still does.
-    expect(draw(recipeOf(Part.make(facts, {})), shadow).attrs["class"]).toContain(shadow);
-    expect(thrown(() => draw(recipeOf(ringed), shadow))).toContain("StyleError Denied");
   });
 
   it("refuses an override that reads a dynamic property: no recipe gives its number", () => {
@@ -254,12 +216,6 @@ describe("Part.narrow and Override.compose", () => {
     expect(thrown(() => override(narrowed, Look.make({ boxShadow: "none" })))).toBe(
       "InvalidValue Part.override: a look that sets boxShadow is not taken. This contract refuses these keys.",
     );
-  });
-
-  it("refuses at runtime a caller's override of a key the wrapper set", () => {
-    const clash = override(ringed, Look.make({ position: "relative" }));
-
-    expect(thrown(() => draw(recipe, `${classOf(own)} ${clash}`))).toContain("StyleError Denied");
   });
 
   it("refuses what is no override", () => {

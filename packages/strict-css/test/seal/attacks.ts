@@ -495,9 +495,11 @@ export const attacks = {
   },
 
   // --- A contract a cast forged ----------------------------------------------------------------
+  // What is no expression meets a TypeError in `RegExp.prototype.exec`: the run does not check
+  // again what only a cast reaches.
   "an override over a contract a cast made a function that takes everything": {
     draw: (h) => loose(h, "article", ["a0", { test: () => true }], { override: "Oc9" }),
-    end: refused("Denied"),
+    end: thrown,
   },
 
   // --- The record the element holds: accessors, a proxy, a prototype ---------------------------
@@ -800,7 +802,9 @@ export const attacks = {
     },
     end: thrown,
   },
-  "an override, behind a cast, that answers each read with another text": {
+  // The override is read once by its contract and once where it is drawn: only a cast gives
+  // one that answers the two with two texts.
+  "LIMIT an override, behind a cast, that answers each read with another text": {
     draw: (h) => {
       let read = 0;
 
@@ -808,7 +812,7 @@ export const attacks = {
         override: { toString: () => (read++ < 1 ? textOf(blue) : `${textOf(blue)} mine`) },
       }).children("x");
     },
-    end: drawn(/<article class="[a-z\d ]+ O[A-Za-z\d]+">x<\/article>/),
+    end: limit(/<article class="[a-z\d ]+ O[A-Za-z\d]+ mine">x<\/article>/),
   },
   "a class string drawn by a function generic in its recipe": {
     draw: (h) => loose(h, "article", "mine").children("x"),
