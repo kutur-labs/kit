@@ -76,8 +76,12 @@ describe("what the types cost to check", () => {
     // Raised for the lists a browser reads side by side, held to one length across
     // `Look.merge`, `Look.replace` and a recipe's base and cases: 62,962, 89,302 and 621,577
     // measured, of which the check is about 1,400, 1,200 and 23,700.
-    { name: "looks", budget: 64_000 },
-    { name: "recipe", budget: 91_000 },
+    // Raised at Stage 26 for the pseudo-elements and conditions of selectors: 36 pseudo-elements
+    // and 6 with an argument, which each key of a pseudo-element is held to, and the languages,
+    // the places among marked children and the transition types each two branches are compared
+    // by. Measured 64,782 and 91,336.
+    { name: "looks", budget: 65_500 },
+    { name: "recipe", budget: 92_000 },
     { name: "app", budget: 625_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
@@ -90,12 +94,15 @@ describe("what the types cost to check", () => {
 
   // Every test of the package is in the count, so a test that is dear to check is found here:
   // one line that gave a piped combinator to another function cost more than all the rest.
-  it("of the package's sources and tests is within 2,555,000 instantiations", () => {
+  // Stage 26: the tests of the pseudo-elements and conditions of selectors are most of what was
+  // added (2,568,764 measured); the sources' own share fell, as a look's keys are read as
+  // pseudo-elements by their `::` and not against the table's names.
+  it("of the package's sources and tests is within 2,590,000 instantiations", () => {
     const counted = count("tsconfig.json");
 
     expect(counted.errors).toEqual([]);
     expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-    expect(counted.instantiations).toBeLessThanOrEqual(2_555_000);
+    expect(counted.instantiations).toBeLessThanOrEqual(2_590_000);
   });
 });
 
@@ -118,7 +125,10 @@ describe("what the package declares", () => {
   // Stage 25: 568,797 measured. The module FontPalette and its kind, the keys locale and
   // rtlOrdering, a font's formats and technologies held to the engines, and the keys each
   // pseudo-element takes as the engines now give them.
-  it("is within 570,000 bytes of declarations", () => {
+  // Stage 26: 591,589 measured. The modules Highlight and ShadowPart, the keys of 26 more
+  // pseudo-elements with the keys each takes, the names of the engines' own that are refused
+  // with the key to write, and the conditions of selectors.
+  it("is within 595,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -138,7 +148,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(570_000);
+      expect(bytes).toBeLessThanOrEqual(595_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

@@ -677,14 +677,15 @@ describe("ViewTransition", () => {
         said(() => make(name)),
       ),
     ).toEqual(["nothing", "nothing", "nothing", "nothing", "nothing", "nothing", "nothing"]);
-    expect(
-      [
-        ViewTransition.exposed("rules --x"),
-        ViewTransition.exposed("rules 1card"),
-        ViewTransition.exposed("rules été"),
-        ViewTransition.exposed("rules two words"),
-      ].map((name) => Sheet.css(Look.make({ viewTransitionName: name }))),
-    ).toEqual([
+
+    const exposed: ReadonlyArray<ViewTransition.ViewTransition> = [
+      ViewTransition.exposed("rules --x"),
+      ViewTransition.exposed("rules 1card"),
+      ViewTransition.exposed("rules été"),
+      ViewTransition.exposed("rules two words"),
+    ];
+
+    expect(exposed.map((name) => Sheet.css(Look.make({ viewTransitionName: name })))).toEqual([
       expect.stringContaining("view-transition-name:rules\\ --x"),
       expect.stringContaining("view-transition-name:rules\\ 1card"),
       expect.stringContaining("view-transition-name:rules\\ été"),

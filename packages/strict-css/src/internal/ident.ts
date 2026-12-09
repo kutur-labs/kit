@@ -11,8 +11,8 @@ import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./errors.ts";
 
-// The words a name must not be: each means something else where a name is read.
-const reserved = [
+/** The words a name must not be: each means something else where a name is read. */
+export const reserved = [
   "inherit",
   "initial",
   "unset",

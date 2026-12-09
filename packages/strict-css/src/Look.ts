@@ -26,6 +26,7 @@
 import type * as Cond from "./Cond.ts";
 import type { AnchorRead, Count, Frames, Kind, List, ReadsOf, TokenRead, Value } from "./Css.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
+import type { PseudoProblem } from "./internal/pseudo.ts";
 import type {
   AppliesTo,
   GroupName,
@@ -35,6 +36,7 @@ import type {
   Moved,
   Parallel,
   PropName,
+  PseudoMoved,
   PseudoName,
   RangeOf,
   Sets,
@@ -116,6 +118,10 @@ export type Fields = Properties & { readonly [K in keyof Moved]?: Moved[K] } & {
   readonly [E in PseudoName]?: { readonly [K in AppliesTo<E>]?: Field<K> };
 } & { readonly mark?: Cond.Mark.Any };
 
+// A key of a pseudo-element, as a look's keys are read once `Checked` held each to the table:
+// asked of the table's names, every key of every look was asked against each of them.
+type Pseudo = `::${string}`;
+
 // What `make` infers its fields against: every key a look can have, with any value. Held to
 // `Fields` here, one wrong value would fail the constraint, the fields would be inferred as
 // `Fields` itself, and every field of the look would be reported for one. `Checked` holds each
@@ -132,8 +138,7 @@ type LooseProperties = { readonly [K in Key]?: Loosely<Field<K>> };
 // the inference of the whole look.
 type LooseKeys = { readonly [key: string]: unknown };
 
-type Written = LooseProperties &
-  LooseKeys & { readonly [E in PseudoName]?: LooseProperties & LooseKeys };
+type Written = LooseProperties & LooseKeys & { readonly [E: Pseudo]: LooseProperties & LooseKeys };
 
 /* oxlint-enable anti-slop/no-unsafe-dictionary-type */
 
@@ -685,12 +690,12 @@ type UnevenIn<F, Keys> = [Extract<Keys, InSet>] extends [never]
 
 // The same of each pseudo-element's fields: those of `::before` are read side by side too.
 type UnevenUnder<F, Keys> = {
-  readonly [E in Extract<Keys, PseudoName> & keyof F]: UnevenIn<F[E], keyof F[E]> extends infer S
+  readonly [E in Extract<Keys, Pseudo> & keyof F]: UnevenIn<F[E], keyof F[E]> extends infer S
     ? [S] extends [never]
       ? never
       : `under "${E}", ${S & string}`
     : never;
-}[Extract<Keys, PseudoName> & keyof F];
+}[Extract<Keys, Pseudo> & keyof F];
 
 /**
  * The fields of a look a browser reads side by side, flat: a key of a set at the element's own,
@@ -713,8 +718,8 @@ export type Side<F> = {
 };
 
 type PseudoPairs<F> = {
-  readonly [E in Extract<keyof F, PseudoName>]: `${E}|${Extract<keyof F[E], InSet> & string}`;
-}[Extract<keyof F, PseudoName>];
+  readonly [E in Extract<keyof F, Pseudo>]: `${E}|${Extract<keyof F[E], InSet> & string}`;
+}[Extract<keyof F, Pseudo>];
 
 type SideKey<P extends string, K extends string> = P extends "" ? K : `${P}|${K}`;
 
@@ -797,21 +802,25 @@ export type Checked<F> = string extends keyof F
             ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
             : K extends Key
               ? CheckedProperty<F, K>
-              : K extends PseudoName
-                ? CheckedProperties<K, F[K]>
-                : K extends "mark"
-                  ? F[K]
-                  : K extends keyof Moved
-                    ? Wrong<Moved[K]>
-                    : K extends Unread
-                      ? Wrong<UnreadBy>
-                      : K extends `--${string}`
-                        ? Wrong<"a token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))">
-                        : K extends `::${string}`
-                          ? Wrong<`"${K}" is no pseudo-element a look draws: ::before, ::after, ::placeholder, ::backdrop, ::selection, ::marker, ::first-line, ::first-letter, ::file-selector-button, ::details-content, ::target-text, ::spelling-error, ::grammar-error, ::cue, ::checkmark, ::picker-icon`>
-                          : K extends Cond.Any
-                            ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
-                            : Wrong<`"${K & string}" is not a property a look sets`>;
+              : K extends keyof PseudoMoved
+                ? Wrong<`"${K}": ${PseudoMoved[K]}`>
+                : K extends PseudoName
+                  ? [PseudoProblem<K>] extends [never]
+                    ? CheckedProperties<K, F[K]>
+                    : Wrong<PseudoProblem<K> & string>
+                  : K extends "mark"
+                    ? F[K]
+                    : K extends keyof Moved
+                      ? Wrong<Moved[K]>
+                      : K extends Unread
+                        ? Wrong<UnreadBy>
+                        : K extends `--${string}`
+                          ? Wrong<"a token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))">
+                          : K extends `::${string}`
+                            ? Wrong<`"${K}" is no pseudo-element a look draws: scripts/engines.json has those the engines read, and README.md names each`>
+                            : K extends Cond.Any
+                              ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
+                              : Wrong<`"${K & string}" is not a property a look sets`>;
       };
 
 // --- What a look says of itself -----------------------------------------------------------------
@@ -864,16 +873,16 @@ export type FieldsOf<L> = L extends { readonly [TypeId]: { readonly fields: infe
  */
 export type Keys<F> =
   | Sets<keyof F>
-  | Extract<keyof F, PseudoName | "mark">
+  | Extract<keyof F, Pseudo | "mark">
   | GroupOf<keyof F>
   | Animated<F>
   | {
-      readonly [E in keyof F & PseudoName]: Extract<keyof F[E], "animationName">;
-    }[keyof F & PseudoName];
+      readonly [E in keyof F & Pseudo]: Extract<keyof F[E], "animationName">;
+    }[keyof F & Pseudo];
 
 /** The facts of a part the fields read: its states and the custom properties it writes. */
 export type Facts<F> = {
-  readonly [K in keyof F]: K extends PseudoName
+  readonly [K in keyof F]: K extends Pseudo
     ? OwnFacts<F[K]>
     : K extends "mark"
       ? // The element that takes a mark has the facts the mark promises its readers.
@@ -896,7 +905,7 @@ export type Slots<F> =
 // of them at once says the same of a look that is known; of one that is not, as the look a
 // piped combinator is given under `flow`, the compiler writes out every name with every
 // property, and stops ("a union type that is too complex to represent").
-type Within<F, E> = E extends keyof F & PseudoName ? `${E}.${Sets<keyof F[E]>}` : never;
+type Within<F, E> = E extends keyof F & Pseudo ? `${E}.${Sets<keyof F[E]>}` : never;
 
 /** A look that sets keys among `A` and reads facts among `S`. */
 export interface Bounded<out A extends string, out S extends string> {
@@ -1012,9 +1021,9 @@ type Disjoint<A, B> = [Each<A, B>] extends [never]
 type Then<First, Second> = First extends Wrong<string> ? First : Second;
 
 type Merged<A, B> = Simplify<
-  Omit<A, PseudoName> &
-    Omit<B, PseudoName> & {
-      readonly [E in (keyof A | keyof B) & PseudoName]: Simplify<
+  Omit<A, Pseudo> &
+    Omit<B, Pseudo> & {
+      readonly [E in (keyof A | keyof B) & Pseudo]: Simplify<
         (E extends keyof A ? A[E] : {}) & (E extends keyof B ? B[E] : {})
       >;
     }
@@ -1124,11 +1133,7 @@ type Kept<A, B> = KeptOfKeys<A, Slots<B>> & KeptOfGroups<A, Sets<keyof B>>;
 // record made for the key, it cost three times as much for each key of the look replaced.
 type KeptOfKeys<A, S> = {
   readonly [
-    K in keyof A as K extends PseudoName
-      ? never
-      : [Extract<SlotOf<K>, S>] extends [never]
-        ? K
-        : never
+    K in keyof A as K extends Pseudo ? never : [Extract<SlotOf<K>, S>] extends [never] ? K : never
   ]: A[K];
 };
 
@@ -1148,8 +1153,8 @@ type Untouched<K, S> = K extends GroupName
 
 type Overridden<A, B> = Simplify<
   Kept<A, B> &
-    Omit<B, PseudoName> & {
-      readonly [E in keyof A & PseudoName]: E extends keyof B
+    Omit<B, Pseudo> & {
+      readonly [E in keyof A & Pseudo]: E extends keyof B
         ? Simplify<Kept<A[E], B[E]> & B[E]>
         : A[E];
     }
@@ -1219,7 +1224,7 @@ export interface ReplaceWith<B> {
 }
 
 type Omitted<A, S> = Simplify<
-  KeptOfKeys<A, S> & KeptOfGroups<A, S> & { readonly [E in keyof A & PseudoName]: A[E] }
+  KeptOfKeys<A, S> & KeptOfGroups<A, S> & { readonly [E in keyof A & Pseudo]: A[E] }
 >;
 
 /**

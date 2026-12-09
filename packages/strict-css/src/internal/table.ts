@@ -14,9 +14,9 @@
 import type { Kind } from "../Css.ts";
 import type { Applied, Hints, Kinds, Props, Ranges } from "./properties.ts";
 
-import { applied, engines, longhands, renamed, unread } from "./properties.ts";
+import { applied, engines, longhands, pseudoEngines, renamed, unread } from "./properties.ts";
 
-export { engines, longhands };
+export { engines, longhands, pseudoEngines };
 
 export type { Hints, Kinds, Props, Ranges, Wide } from "./properties.ts";
 
@@ -338,7 +338,10 @@ export const unvisitable =
 export const visits = (lits: ReadonlyArray<string>): boolean =>
   lits.some((lit) => /(?<!!):visited/.test(lit));
 
-/** The pseudo-elements a look can draw, each with the letter that ends its keys. */
+/**
+ * The pseudo-elements a look can draw, each with the letters that end its keys: a capital, and
+ * small letters after it where one letter does not tell it from the others.
+ */
 export const pseudos = {
   "::before": "B",
   "::after": "A",
@@ -356,17 +359,151 @@ export const pseudos = {
   "::cue": "Q",
   "::checkmark": "K",
   "::picker-icon": "I",
+  "::picker(select)": "Jp",
+  "::view-transition": "Vr",
+  "::scroll-marker": "Ym",
+  "::scroll-marker-group": "Yg",
+  "::scroll-button(block-start)": "Ybs",
+  "::scroll-button(block-end)": "Ybe",
+  "::scroll-button(inline-start)": "Yis",
+  "::scroll-button(inline-end)": "Yie",
+  "::column": "Zc",
+  "::search-text": "Zs",
+  "::slider-thumb": "Ht",
+  "::slider-track": "Hk",
+  "::slider-fill": "Hf",
+  "::scrollbar": "Ws",
+  "::scrollbar-thumb": "Wt",
+  "::scrollbar-track": "Wk",
+  "::scrollbar-track-piece": "Wp",
+  "::scrollbar-button": "Wb",
+  "::scrollbar-corner": "Wc",
+  "::resizer": "Wr",
 } as const;
+
+/**
+ * The pseudo-elements with an argument, by the name the engines' answers give them, each with
+ * the letters that end its keys. A key of a look is one with its argument: `::highlight(hit)`.
+ */
+export const families = {
+  "::highlight()": "Nh",
+  "::part()": "Np",
+  "::view-transition-group()": "Vg",
+  "::view-transition-group-children()": "Vc",
+  "::view-transition-image-pair()": "Vi",
+  "::view-transition-old()": "Vo",
+  "::view-transition-new()": "Vn",
+} as const;
+
+/** The names a pseudo-element is written under, by its key. */
+export interface Written {
+  readonly [pseudo: string]: ReadonlyArray<string>;
+}
+
+/**
+ * The pseudo-elements the stylesheet writes under each engine's own name, where no engine reads
+ * one name of them: a key of each is a rule for each name. A rule is never a list of them: an
+ * engine drops a list of selectors with one pseudo-element it does not read, and Chromium and
+ * WebKit read no `::-moz-` one.
+ */
+export const written: Written = {
+  "::slider-thumb": ["::-webkit-slider-thumb", "::-moz-range-thumb"],
+  "::slider-track": ["::-webkit-slider-runnable-track", "::-moz-range-track"],
+  "::slider-fill": ["::-moz-range-progress"],
+  "::scrollbar": ["::-webkit-scrollbar"],
+  "::scrollbar-thumb": ["::-webkit-scrollbar-thumb"],
+  "::scrollbar-track": ["::-webkit-scrollbar-track"],
+  "::scrollbar-track-piece": ["::-webkit-scrollbar-track-piece"],
+  "::scrollbar-button": ["::-webkit-scrollbar-button"],
+  "::scrollbar-corner": ["::-webkit-scrollbar-corner"],
+  "::resizer": ["::-webkit-resizer"],
+};
+
+/**
+ * The names of pseudo-elements an engine reads that are no key, each with the key to write: an
+ * engine's own name of one the stylesheet writes under each engine's, a physical direction, and
+ * a name that is two keys at once.
+ */
+export const pseudoMoved = {
+  "::-webkit-slider-thumb": "write ::slider-thumb: the stylesheet writes each engine's name of it",
+  "::-moz-range-thumb": "write ::slider-thumb: the stylesheet writes each engine's name of it",
+  "::-webkit-slider-runnable-track":
+    "write ::slider-track: the stylesheet writes each engine's name of it",
+  "::-moz-range-track": "write ::slider-track: the stylesheet writes each engine's name of it",
+  "::-moz-range-progress": "write ::slider-fill: the stylesheet writes each engine's name of it",
+  "::-webkit-scrollbar": "write ::scrollbar: the stylesheet writes the engines' name of it",
+  "::-webkit-scrollbar-thumb":
+    "write ::scrollbar-thumb: the stylesheet writes the engines' name of it",
+  "::-webkit-scrollbar-track":
+    "write ::scrollbar-track: the stylesheet writes the engines' name of it",
+  "::-webkit-scrollbar-track-piece":
+    "write ::scrollbar-track-piece: the stylesheet writes the engines' name of it",
+  "::-webkit-scrollbar-button":
+    "write ::scrollbar-button: the stylesheet writes the engines' name of it",
+  "::-webkit-scrollbar-corner":
+    "write ::scrollbar-corner: the stylesheet writes the engines' name of it",
+  "::-webkit-resizer": "write ::resizer: the stylesheet writes the engines' name of it",
+  "::-webkit-input-placeholder": "a legacy name: write ::placeholder",
+  "::scroll-button(up)": "a physical side: write ::scroll-button(block-start)",
+  "::scroll-button(down)": "a physical side: write ::scroll-button(block-end)",
+  "::scroll-button(left)": "a physical side: write ::scroll-button(inline-start)",
+  "::scroll-button(right)": "a physical side: write ::scroll-button(inline-end)",
+  "::scroll-button(*)":
+    "every button at once: write each of the four, so that no button has a key twice",
+  "::view-transition-group(*)":
+    "every transition at once: write a class of ViewTransition.makeClass, or a transition",
+  "::view-transition-group-children(*)":
+    "every transition at once: write a class of ViewTransition.makeClass, or a transition",
+  "::view-transition-image-pair(*)":
+    "every transition at once: write a class of ViewTransition.makeClass, or a transition",
+  "::view-transition-old(*)":
+    "every transition at once: write a class of ViewTransition.makeClass, or a transition",
+  "::view-transition-new(*)":
+    "every transition at once: write a class of ViewTransition.makeClass, or a transition",
+} as const;
+
+/** The names of `pseudoMoved`, with what to write for each. */
+export type PseudoMoved = typeof pseudoMoved;
+
+/** The pseudo-elements of the document's root: a look drawn on `<html>` draws them. */
+export const rooted: ReadonlyArray<string> = [
+  "::view-transition",
+  "::view-transition-group()",
+  "::view-transition-group-children()",
+  "::view-transition-image-pair()",
+  "::view-transition-old()",
+  "::view-transition-new()",
+];
+
+type Fixed = keyof typeof pseudos;
+
+type Family = keyof typeof families;
+
+/** A pseudo-element with an argument, as a key of a look: `::highlight(${string})`. */
+type Argued = {
+  readonly [F in Family]: F extends `${infer H}()` ? `${H}(${string})` : never;
+}[Family];
+
+/** The name the engines' answers give a key of a look: `::highlight()` for `::highlight(hit)`. */
+export type FamilyOf<E> = E extends Fixed
+  ? E
+  : E extends `${infer H}(${string})`
+    ? `${H}()` extends Family
+      ? `${H}()`
+      : never
+    : never;
 
 /**
  * The longhands a pseudo-element takes. The engines decide: a key is taken where a declaration
  * of it changes the style an engine computes for the pseudo-element (scripts/engine-pseudo.ts),
  * and a browser drops the rest, so a look that set one would draw nothing with it.
  */
-type Longhands<E> = E extends keyof Applied
-  ? Applied[E] extends { readonly only: infer Only }
+type Longhands<E> = LonghandsOf<FamilyOf<E>>;
+
+type LonghandsOf<F> = F extends keyof Applied
+  ? Applied[F] extends { readonly only: infer Only }
     ? Only & PropName
-    : Applied[E] extends { readonly except: infer Except }
+    : Applied[F] extends { readonly except: infer Except }
       ? Exclude<PropName, Except>
       : PropName
   : PropName;
@@ -376,8 +513,17 @@ export type AppliesTo<E> =
   | Longhands<E>
   | { readonly [G in GroupName]: [Sets<G>] extends [Longhands<E>] ? G : never }[GroupName];
 
+/** The name of the pseudo-elements of a key with an argument, or the key. */
+export const familyOf = (name: string): string => {
+  if (Object.hasOwn(pseudos, name)) return name;
+
+  const head = /^(::[a-z-]+)\(.*\)$/s.exec(name)?.[1];
+
+  return head !== undefined && Object.hasOwn(families, `${head}()`) ? `${head}()` : name;
+};
+
 const takes = (pseudo: string, name: string): boolean => {
-  const held = applied[pseudo];
+  const held = applied[familyOf(pseudo)];
 
   if (held?.only !== undefined) return held.only.includes(name);
 
@@ -394,15 +540,33 @@ export const inapplicable = (pseudo: string, name: string): string | undefined =
 };
 
 /** The pseudo-elements a look draws, as a sentence lists them. */
-export const pseudoList = Object.keys(pseudos).join(", ");
+export const pseudoList = [...Object.keys(pseudos), ...Object.keys(families)].join(", ");
 
-export type PseudoName = keyof typeof pseudos;
+/** A pseudo-element of a look: one of the table, or one with an argument. */
+export type PseudoName = Fixed | Argued;
 
-const isPseudo = (name: string): name is PseudoName => Object.hasOwn(pseudos, name);
+/** A pseudo-element with no argument: what a contract may leave a caller. */
+export type FixedPseudo = Fixed;
 
-/** The letter that ends the keys of a pseudo-element, or `undefined` for a name that is none. */
-export const pseudoLetter = (name: string): string | undefined =>
-  isPseudo(name) ? pseudos[name] : undefined;
+const isFixed = (name: string): name is Fixed => Object.hasOwn(pseudos, name);
+
+const isFamily = (name: string): name is Family => Object.hasOwn(families, name);
+
+/**
+ * The letters that end the keys of a pseudo-element, or `undefined` for a name that is none. A
+ * pseudo-element with an argument is held to its argument by `internal/pseudo.ts`.
+ */
+export const pseudoLetter = (name: string): string | undefined => {
+  if (isFixed(name)) return pseudos[name];
+
+  const family = familyOf(name);
+
+  return isFamily(family) ? families[family] : undefined;
+};
+
+/** The letters of a pseudo-element without an argument, or `undefined`: what a contract lists. */
+export const fixedLetter = (name: string): string | undefined =>
+  isFixed(name) ? pseudos[name] : undefined;
 
 /** `backgroundColor` as CSS spells it. */
 export const kebab = (name: string): string =>
@@ -424,9 +588,16 @@ export const group = (name: string): Group | undefined =>
 
 const unreadNames: ReadonlyArray<string> = unread;
 
+const isPseudoMoved = (name: string): name is keyof typeof pseudoMoved =>
+  Object.hasOwn(pseudoMoved, name);
+
 /** The sentence for a name left out on purpose, or for one no engine reads. */
 export const movedTo = (name: string): string | undefined => {
   if (isMoved(name)) return moved[name];
+
+  if (isPseudoMoved(name)) return pseudoMoved[name];
+
+  if (name.startsWith("::")) return `it is no pseudo-element a look draws: ${pseudoList}`;
 
   return unreadNames.includes(name) ? unreadBy : undefined;
 };

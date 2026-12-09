@@ -4,6 +4,8 @@
 //   node scripts/engines.ts --rules   asks them of what is no property alone: the at-rules'
 //                                     descriptors, selectors and features (scripts/engine-rules.ts,
 //                                     scripts/engine-inventory.ts)
+//   node scripts/engines.ts --pseudo  asks them of the pseudo-elements alone
+//                                     (scripts/engine-pseudo.ts)
 //
 // The W3C's data says what a specification gives a property; an engine says what a page can
 // draw with. Each engine is asked for every property name of the data, and for every row of the
@@ -317,7 +319,7 @@ const foundOf = (
 const appliedOf = async (
   engines: Engines,
   file: EngineFile,
-): Promise<Pick<EngineFile, "applies" | "plain">> => {
+): Promise<Pick<EngineFile, "applies" | "plain" | "pseudoReads">> => {
   const table = generateFrom(answersFrom(file));
   const keys = triedOf(table.rows, declaring(table.twins, table.alone), table.alone, file.sets);
   const drawn = await engines.askPseudo({ stages, keys });
@@ -327,6 +329,10 @@ const appliedOf = async (
     plain: said(
       each((engine) => new Set(drawn[engine].plain)),
       names,
+    ),
+    pseudoReads: said(
+      each((engine) => new Set(drawn[engine].reads)),
+      stages.map((stage) => stage.pseudo),
     ),
     applies: Object.fromEntries(
       stages.map((stage) => [
@@ -388,8 +394,9 @@ const main = async (): Promise<void> => {
   const versions = pinned();
   const engines = await started(versions);
 
-  // `--rules` asks of the at-rules alone, and keeps the rest of the file.
-  if (process.argv.includes("--rules")) {
+  // `--rules` asks of the at-rules alone, and `--pseudo` of the pseudo-elements alone: each
+  // keeps the rest of the file.
+  if (process.argv.includes("--rules") || process.argv.includes("--pseudo")) {
     // SAFETY: the file this script writes, of this interface.
     const held = JSON.parse(readFileSync(enginesFile, "utf8")) as EngineFile;
 
@@ -397,10 +404,11 @@ const main = async (): Promise<void> => {
       throw new Error("the file was written for other engines: run the whole step");
     }
 
-    const descriptors = await descriptorsOf(engines);
-    const inventory = await inventoryOf(engines);
+    const part = process.argv.includes("--rules")
+      ? { descriptors: await descriptorsOf(engines), inventory: await inventoryOf(engines) }
+      : await appliedOf(engines, held);
 
-    writeFileSync(enginesFile, `${JSON.stringify({ ...held, descriptors, inventory }, null, 1)}\n`);
+    writeFileSync(enginesFile, `${JSON.stringify({ ...held, ...part }, null, 1)}\n`);
     await engines.close();
 
     return;
@@ -438,6 +446,7 @@ const main = async (): Promise<void> => {
     found: {},
     applies: {},
     plain: {},
+    pseudoReads: {},
     descriptors: {},
     inventory: {},
     lies: { chromium: 0, firefox: 0, webkit: 0 },

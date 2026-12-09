@@ -141,6 +141,41 @@ export const mine = own({ ...base });
     errors: [],
   },
   {
+    // A pseudo-element with a name typed as text, written out, in brackets and under a name.
+    file: "named-bad.css.ts",
+    code: `${preamble}
+const hitKey = "::highlight(hit)";
+
+export const highlighted = Look.make({ "::highlight(hit)": { color: "#111" } });
+export const parted = Look.make({ ["::part(label)"]: { color: "#111" } });
+export const named = Look.make({ [hitKey]: { color: "#111" } });
+export const rooted = Look.make({ "::view-transition-old(hero)": { opacity: 0 } });
+`,
+    errors: [
+      "strict-css-condition-key:12",
+      "strict-css-condition-key:13",
+      "strict-css-condition-key:14",
+      "strict-css-condition-key:15",
+    ],
+  },
+  {
+    file: "named-good.css.ts",
+    code: `${preamble}
+import * as Highlight from "@kutur-kit/strict-css/Highlight";
+import * as ViewTransition from "@kutur-kit/strict-css/ViewTransition";
+
+export const hit = Highlight.make("hit");
+const hero = ViewTransition.make("hero");
+const old = ViewTransition.pseudoElement(hero, "old");
+
+// Keys the constructors make, and pseudo-elements with no name in them.
+export const highlighted = Look.make({ [Highlight.pseudoElement(hit)]: { color: "#111" } });
+export const rooted = Look.make({ [old]: { opacity: 0 }, "::view-transition": { zIndex: 1 } });
+export const marked = Look.make({ "::scroll-button(inline-start)": { opacity: 0.5 } });
+`,
+    errors: [],
+  },
+  {
     // A function named as a constructor that is no import of the package is not read.
     file: "other.ts",
     code: `const Look = { make: <T>(fields: T) => fields };

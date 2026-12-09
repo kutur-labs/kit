@@ -17,9 +17,11 @@ import { whereOf } from "./cond.ts";
 import { InvalidValue, SelfReference, shown } from "./errors.ts";
 import { nameOf, promisedBy as promisedByMark } from "./mark.ts";
 import { emitter, markClass, valueId } from "./names.ts";
+import { isPseudo } from "./pseudo.ts";
 import { shared } from "./realm.ts";
 import { putAtom, store } from "./registry.ts";
 import {
+  familyOf,
   group,
   groupOf,
   kebab,
@@ -27,6 +29,7 @@ import {
   longhand,
   movedTo,
   inapplicable,
+  pseudoEngines,
   pseudoLetter,
   unvisitable,
   visitable,
@@ -71,7 +74,7 @@ const heldOf = (slots: ReadonlyMap<string, Slot>, promised: ReadonlyArray<string
 
 const atomOf = (slot: Slot, key: string, property: Tree, layer: "sc" | "so"): string => {
   const rules = slot.field.branches.map((branch): Rule => ({
-    ...whereOf(branch.lits),
+    ...whereOf(branch.lits, slot.pseudo),
     value: branch.value,
   }));
 
@@ -412,6 +415,12 @@ const pseudoSlots = (where: string, pseudo: string, written: Entry | Marked): Ar
     });
   }
 
+  const few = below(pseudoEngines[familyOf(pseudo)]);
+
+  if (few !== undefined) {
+    throw new InvalidValue({ where, value: `the key ${JSON.stringify(pseudo)}`, takes: few });
+  }
+
   return fields.flatMap(([inner, value]) => slotsOf(where, inner, value, pseudo));
 };
 
@@ -438,7 +447,7 @@ export const fromFields = (
 
       promised = promisedByMark(mark);
       put(where, slots, [markSlot(mark)]);
-    } else if (pseudoLetter(name) !== undefined) {
+    } else if (isPseudo(where, name, (key) => store().rules.has(key))) {
       put(where, slots, pseudoSlots(where, name, written));
     } else {
       // SAFETY: a key that is neither holds a field; `fieldOf` refuses what is none.

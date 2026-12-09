@@ -102,7 +102,7 @@ export const inventory: Inventory = {
     ["::checkmark", { by: 'Look.make: "::checkmark"' }],
     ["::clear-icon", { excluded: "no engine reads it" }],
     ["::color-swatch", { excluded: "no engine reads it" }],
-    ["::column", { excluded: "not yet expressible: a column of a multi-column box" }],
+    ["::column", { by: 'Look.make: "::column"' }],
     ["::cue", { by: 'Look.make: "::cue"' }],
     ["::cue()", { excluded: "not yet expressible: a cue's part by selector" }],
     ["::cue-region", { excluded: "no engine reads it" }],
@@ -115,25 +115,22 @@ export const inventory: Inventory = {
     ["::first-letter", { by: 'Look.make: "::first-letter"' }],
     ["::first-line", { by: 'Look.make: "::first-line"' }],
     ["::grammar-error", { by: 'Look.make: "::grammar-error"' }],
-    ["::highlight()", { excluded: "not yet expressible: a highlight with a typed name" }],
+    ["::highlight()", { by: "Highlight.make, Highlight.pseudoElement" }],
     ["::interest-button", { excluded: "not yet expressible: the button of an interest invoker" }],
     ["::marker", { by: 'Look.make: "::marker"' }],
     ["::nth-fragment()", { excluded: "no engine reads it" }],
-    [
-      "::part()",
-      {
-        excluded:
-          "a shadow tree: effect/ui renders no shadow root, and no contract declares a custom element's parts or slots",
-      },
-    ],
-    ["::picker()", { excluded: "not yet expressible: the picker of a select" }],
+    ["::part()", { by: "ShadowPart.make, ShadowPart.pseudoElement" }],
+    ["::picker()", { by: 'Look.make: "::picker(select)"' }],
     ["::picker-icon", { by: 'Look.make: "::picker-icon"' }],
     ["::placeholder", { by: 'Look.make: "::placeholder"' }],
     ["::reveal-icon", { excluded: "no engine reads it" }],
-    ["::scroll-button()", { excluded: "not yet expressible: a scroller's buttons" }],
-    ["::scroll-marker", { excluded: "not yet expressible: a scroller's markers" }],
-    ["::scroll-marker-group", { excluded: "not yet expressible: a scroller's markers" }],
-    ["::search-text", { excluded: "not yet expressible: a match of the browser's find in page" }],
+    [
+      "::scroll-button()",
+      { by: 'Look.make: "::scroll-button(inline-start)" and its three fellows' },
+    ],
+    ["::scroll-marker", { by: 'Look.make: "::scroll-marker"' }],
+    ["::scroll-marker-group", { by: 'Look.make: "::scroll-marker-group"' }],
+    ["::search-text", { by: 'Look.make: "::search-text"' }],
     ["::selection", { by: 'Look.make: "::selection"' }],
     ["::slider-fill", { excluded: "no engine reads it" }],
     ["::slider-thumb", { excluded: "no engine reads it" }],
@@ -142,7 +139,7 @@ export const inventory: Inventory = {
       "::slotted()",
       {
         excluded:
-          "a shadow tree: effect/ui renders no shadow root, and no contract declares a custom element's parts or slots",
+          "a shadow tree's own: it matches from the stylesheet of a shadow tree, and the package writes the document's",
       },
     ],
     ["::spelling-error", { by: 'Look.make: "::spelling-error"' }],
@@ -150,24 +147,27 @@ export const inventory: Inventory = {
     ["::step-down", { excluded: "no engine reads it" }],
     ["::step-up", { excluded: "no engine reads it" }],
     ["::target-text", { by: 'Look.make: "::target-text"' }],
+    ["::view-transition", { by: 'Look.make: "::view-transition"' }],
     [
-      "::view-transition",
-      { excluded: "not yet expressible: the root of the transition's pseudo-elements" },
+      "::view-transition-group()",
+      { by: "ViewTransition.make, ViewTransition.makeClass, ViewTransition.pseudoElement" },
     ],
-    ["::view-transition-group()", { by: "ViewTransition.make, ViewTransition.makeClass" }],
+    ["::view-transition-group-children()", { by: "ViewTransition.pseudoElement" }],
     [
-      "::view-transition-group-children()",
-      { excluded: "not yet expressible: the children of a nested transition group" },
+      "::view-transition-image-pair()",
+      { by: "ViewTransition.make, ViewTransition.makeClass, ViewTransition.pseudoElement" },
     ],
-    ["::view-transition-image-pair()", { by: "ViewTransition.make, ViewTransition.makeClass" }],
-    ["::view-transition-new()", { by: "ViewTransition.make, ViewTransition.makeClass" }],
-    ["::view-transition-old()", { by: "ViewTransition.make, ViewTransition.makeClass" }],
+    [
+      "::view-transition-new()",
+      { by: "ViewTransition.make, ViewTransition.makeClass, ViewTransition.pseudoElement" },
+    ],
+    [
+      "::view-transition-old()",
+      { by: "ViewTransition.make, ViewTransition.makeClass, ViewTransition.pseudoElement" },
+    ],
     [":active", { by: "Cond.active" }],
-    [":active-view-transition", { excluded: "not yet expressible: a page in a view transition" }],
-    [
-      ":active-view-transition-type()",
-      { excluded: "not yet expressible: a type of ViewTransition.make, as a condition" },
-    ],
+    [":active-view-transition", { by: "Cond.activeViewTransition" }],
+    [":active-view-transition-type()", { by: "Cond.activeViewTransitionType" }],
     [":after", { excluded: "a legacy alias of ::after, which is expressible" }],
     [":animated-image", { excluded: "no engine reads it" }],
     [":any-link", { by: "Cond.link" }],
@@ -200,7 +200,7 @@ export const inventory: Inventory = {
       ":has-slotted",
       {
         excluded:
-          "a shadow tree: effect/ui renders no shadow root, and no contract declares a custom element's parts or slots",
+          "a shadow tree's own: it matches from the stylesheet of a shadow tree, and the package writes the document's",
       },
     ],
     [":heading", { excluded: "not yet expressible: a heading by its level" }],
@@ -210,21 +210,21 @@ export const inventory: Inventory = {
       ":host",
       {
         excluded:
-          "a shadow tree: effect/ui renders no shadow root, and no contract declares a custom element's parts or slots",
+          "a shadow tree's own: it matches from the stylesheet of a shadow tree, and the package writes the document's",
       },
     ],
     [
       ":host()",
       {
         excluded:
-          "a shadow tree: effect/ui renders no shadow root, and no contract declares a custom element's parts or slots",
+          "a shadow tree's own: it matches from the stylesheet of a shadow tree, and the package writes the document's",
       },
     ],
     [
       ":host-context()",
       {
         excluded:
-          "a shadow tree: effect/ui renders no shadow root, and no contract declares a custom element's parts or slots",
+          "a shadow tree's own: it matches from the stylesheet of a shadow tree, and the package writes the document's",
       },
     ],
     [":hover", { by: "Cond.hover" }],
@@ -302,17 +302,11 @@ export const inventory: Inventory = {
     [":snapped-y", { excluded: "no engine reads it" }],
     [":stalled", { excluded: "not yet expressible: a media element's state" }],
     [":start-of-page", { excluded: "no engine reads it" }],
-    [
-      ":state()",
-      {
-        excluded:
-          "a custom element's own state: effect/ui defines no custom element, and no contract declares one's states",
-      },
-    ],
+    [":state()", { by: "Cond.state" }],
     [":target", { by: "Cond.target" }],
-    [":target-after", { excluded: "not yet expressible: a scroller's markers" }],
-    [":target-before", { excluded: "not yet expressible: a scroller's markers" }],
-    [":target-current", { excluded: "not yet expressible: a scroller's markers" }],
+    [":target-after", { by: "Cond.targetAfter" }],
+    [":target-before", { by: "Cond.targetBefore" }],
+    [":target-current", { by: "Cond.targetCurrent" }],
     [":unchecked", { excluded: "no engine reads it" }],
     [":user-invalid", { by: "Cond.userInvalid" }],
     [":user-valid", { by: "Cond.userValid" }],

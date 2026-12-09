@@ -1291,8 +1291,29 @@ Look.make({ listStyle: "none" });
 // expect: "background-color" is no key of a look: a property is named as a look names it, in camelCase (backgroundColor, inlineSize)
 Css.props("opacity", "background-color");
 
-// expect: "::scrollbar" is no pseudo-element a look draws: ::before, ::after, ::placeholder, ::backdrop, ::selection, ::marker, ::first-line, ::first-letter, ::file-selector-button, ::details-content, ::target-text, ::spelling-error, ::grammar-error, ::cue, ::checkmark, ::picker-icon
-Look.make({ "::scrollbar": { color: "#000" } });
+// expect: "::scrollbars" is no pseudo-element a look draws: scripts/engines.json has those the engines read, and README.md names each
+Look.make({ "::scrollbars": { color: "#000" } });
+
+// expect: "::-webkit-scrollbar": write ::scrollbar: the stylesheet writes the engines' name of it
+Look.make({ "::-webkit-scrollbar": { color: "#000" } });
+
+// expect: "::scroll-button(left)": a physical side: write ::scroll-button(inline-start)
+Look.make({ "::scroll-button(left)": { color: "#000" } });
+
+// expect: "::highlight(1hit)": "1hit" is no name: a name is letters, digits
+Look.make({ "::highlight(1hit)": { color: "#000" } });
+
+// expect: "::view-transition-old(*)": every transition at once: write a class of ViewTransition.makeClass, or a transition
+Look.make({ "::view-transition-old(*)": { zIndex: 1 } });
+
+// expect: this conjunction never holds: it is in two languages, and an element is in one
+Cond.and(Cond.lang("en"), Cond.lang("fr"));
+
+// expect: ":state(none)": "none" is a keyword of CSS, and no name
+Look.make({ opacity: { rest: 1, ":state(none)": 0 } });
+
+// expect: a view transition is the page's, and no state of the marked element: join it with Cond.and
+Cond.within(Cond.mark("errsRow"), Cond.activeViewTransition);
 
 // --- Sentences that were cut off, or were none ---------------------------------------------------
 

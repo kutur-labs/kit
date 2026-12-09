@@ -46,6 +46,8 @@ export interface EngineFile {
   readonly applies: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** By the key: the engines whose computed style of a plain element its declaration changes. */
   readonly plain: Readonly<Record<string, string>>;
+  /** By the pseudo-element: the engines that read it, left out where every one does. */
+  readonly pseudoReads: Readonly<Record<string, string>>;
   /**
    * By the form's id (`@font-face|font-weight|bold`): the engines that keep the form of an
    * at-rule when they read it back from the CSSOM. See scripts/engine-rules.ts.
@@ -131,6 +133,8 @@ export interface Answers {
   readonly applies: (pseudo: string, key: string) => boolean;
   /** The pseudo-elements the engines were asked about. */
   readonly pseudos: ReadonlyArray<string>;
+  /** The engines that read a pseudo-element. */
+  readonly pseudoReads: (pseudo: string) => ReadonlyArray<Engine>;
 }
 
 export const answersFrom = (file: EngineFile): Answers => ({
@@ -142,6 +146,7 @@ export const answersFrom = (file: EngineFile): Answers => ({
   applies: (pseudo, key) =>
     listed(file.applies[pseudo]?.[key]).length > 0 || listed(file.plain[key]).length === 0,
   pseudos: Object.keys(file.applies),
+  pseudoReads: (pseudo) => listed(file.pseudoReads[pseudo]),
 });
 
 /** The committed answers, or `undefined` before the engines were first asked. */

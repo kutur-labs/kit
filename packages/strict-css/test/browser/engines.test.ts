@@ -235,6 +235,16 @@ describe(`what ${engine} applies to a pseudo-element`, () => {
     ).toEqual([]);
   });
 
+  it("reads the pseudo-elements the file says", () => {
+    const read: Readonly<Record<string, string>> = answers.pseudoReads;
+
+    expect(
+      stages
+        .filter((stage) => says(read[stage.pseudo]) !== drawn.reads.includes(stage.pseudo))
+        .map((stage) => stage.pseudo),
+    ).toEqual([]);
+  });
+
   it.each(stages.map((stage) => stage.pseudo))("applies to %s the keys the file says", (pseudo) => {
     const all: Readonly<Record<string, Readonly<Record<string, string>>>> = answers.applies;
     const record = all[pseudo] ?? {};

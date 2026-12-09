@@ -27,6 +27,7 @@
 import type { Kind, Value } from "./Css.ts";
 import type { implied, opposed } from "./internal/cond.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
+import type { Cell } from "./internal/ident.ts";
 import type { Far, Placeless, PlacedApart, Whole as WholeText } from "./internal/places.ts";
 import type { Key, PropName, ValueOf } from "./internal/table.ts";
 import type { Name, Wrong } from "./internal/wrong.ts";
@@ -36,6 +37,7 @@ import * as Predicate from "effect/Predicate";
 
 import { putSupports, supports as supported } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
+import { cellOf } from "./internal/ident.ts";
 import { markFrom, MarkTypeId } from "./internal/mark.ts";
 import { group, kebab, longhand } from "./internal/table.ts";
 import { read, refers, wholeOf } from "./internal/value.ts";
@@ -91,7 +93,14 @@ type PseudoAtom =
   | ":only-of-type"
   | ":defined"
   | ":playing"
-  | `:nth-${"" | "last-"}${"child" | "of-type"}(${number}n+${number})`;
+  | `:state(${string})`
+  | ":target-current"
+  | ":target-before"
+  | ":target-after"
+  | ":active-view-transition"
+  | `:active-view-transition-type(${string})`
+  | `:nth-${"" | "last-"}${"child" | "of-type"}(${number}n+${number})`
+  | `:nth-${"" | "last-"}child(${number}n+${number} of ~${string})`;
 
 type PageAtom =
   | "@reduced-motion"
@@ -162,27 +171,37 @@ type Measured<L, W extends string> =
 // A literal with a number in it that the pattern of `Atom` takes and a browser does not, or that
 // is one number written a second way: "@min-width:-5rem", "@min-width:48.0rem". And a property
 // of `@supports` that is no key of a look.
-type Unsound<L> = L extends `${"" | "!"}:nth-${string}(${infer A}n+${infer B})`
+type Unsound<L> = L extends `${"" | "!"}:nth-${string}(${infer A}n+${infer B} of ~${infer N})`
   ? [WholeText<A>, WholeText<B>] extends [true, true]
-    ? never
+    ? Name<N, "a mark's name"> extends Wrong<string>
+      ? `"${L}": "${N}" is no name of a mark`
+      : never
     : `"${L}": a step and an offset are whole numbers, written as Cond.nth writes them: "3n+-1"`
-  : L extends `${"" | "!"}@min-${"width" | "height"}:${infer W}`
-    ? Measured<L, W>
-    : L extends `${"" | "!"}~min-inline-size(${string}):${infer W}`
-      ? Measured<L, W>
-      : L extends `${"" | "!"}@min-resolution:${infer D}dppx`
-        ? Plain<D> extends true
-          ? D extends "0"
-            ? `"${L}": a density is above 0`
-            : never
-          : `"${L}": a density is a plain decimal, written one way: "2dppx", "1.5dppx"`
-        : L extends `${"" | "!"}@supports:${infer K}:${infer N}`
-          ? K extends Key
-            ? Word<N> extends true
-              ? never
-              : `"${L}": "${N}" is no name of Cond.supports: letters, digits, _ and -`
-            : `"${L}": "${K}" is no key of a look`
-          : never;
+  : L extends `${"" | "!"}:nth-${string}(${infer A}n+${infer B})`
+    ? [WholeText<A>, WholeText<B>] extends [true, true]
+      ? never
+      : `"${L}": a step and an offset are whole numbers, written as Cond.nth writes them: "3n+-1"`
+    : L extends `${"" | "!"}:${"state" | "active-view-transition-type"}(${infer N})`
+      ? Cell<N> extends Wrong<infer S>
+        ? `"${L}": ${S}`
+        : never
+      : L extends `${"" | "!"}@min-${"width" | "height"}:${infer W}`
+        ? Measured<L, W>
+        : L extends `${"" | "!"}~min-inline-size(${string}):${infer W}`
+          ? Measured<L, W>
+          : L extends `${"" | "!"}@min-resolution:${infer D}dppx`
+            ? Plain<D> extends true
+              ? D extends "0"
+                ? `"${L}": a density is above 0`
+                : never
+              : `"${L}": a density is a plain decimal, written one way: "2dppx", "1.5dppx"`
+            : L extends `${"" | "!"}@supports:${infer K}:${infer N}`
+              ? K extends Key
+                ? Word<N> extends true
+                  ? never
+                  : `"${L}": "${N}" is no name of Cond.supports: letters, digits, _ and -`
+                : `"${L}": "${K}" is no key of a look`
+              : never;
 
 /**
  * The literals of a condition: `Literals<":hover&@hover">` is `":hover" | "@hover"`.
@@ -219,7 +238,12 @@ export type Page<C> = [Literals<C>] extends [`@${string}` | `!@${string}`]
 // one at most: the tables the run reads (internal/cond.ts), as types.
 type Implied = typeof implied;
 
-type Above<L> = L extends keyof Implied ? Implied[L][number] : never;
+// A transition of a type is a transition.
+type Above<L> = L extends keyof Implied
+  ? Implied[L][number]
+  : L extends `:active-view-transition-type(${string})`
+    ? ":active-view-transition"
+    : never;
 
 type Pair = (typeof opposed)[number];
 
@@ -260,10 +284,33 @@ export type Excludes<A, B> = [
         : never
     )
     ? true
-    : true extends Apart<A, B> | Apart<B, A> | PlacedApart<A, B>
+    : true extends Apart<A, B> | Apart<B, A> | PlacedApart<A, B> | Tongues<A, B>
       ? true
       : false
   : true;
+
+// The language a tag is of: its first subtag, in lower case. An element is in one language, and
+// every engine matches a tag of a language only where the element's language is that language:
+// `en` and `en-GB` can both hold, `en` and `fr` cannot. `en_US` is read as a dialect of `en`, as
+// Firefox reads it.
+type Tongue<T extends string> = Lowercase<
+  T extends `${infer P}-${string}`
+    ? P extends `${infer Q}_${string}`
+      ? Q
+      : P
+    : T extends `${infer Q}_${string}`
+      ? Q
+      : T
+>;
+
+// `true` where two literals are in two languages.
+type Tongues<A, B> = A extends `:lang(${infer TA})`
+  ? B extends `:lang(${infer TB})`
+    ? Tongue<TA> extends Tongue<TB>
+      ? never
+      : true
+    : never
+  : never;
 
 // --- Widths, ordered ----------------------------------------------------------------------------
 
@@ -386,7 +433,9 @@ type Shown_<L> = [Extract<L, Negate<L>>] extends [never]
       ? "it is at least one size and under a smaller one"
       : true extends PlacedApart<L, L>
         ? "it has two places among the children that no child is at both of"
-        : "it has two values of one state"
+        : true extends Tongues<L, L>
+          ? "it is in two languages, and an element is in one"
+          : "it has two values of one state"
     : "it has two literals of which one never holds where the other does"
   : `it has "${Extract<L, Negate<L>> & string}" and its negation`;
 
@@ -782,32 +831,69 @@ type Whole<N extends number> = number extends N
 
 type NthName = "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type";
 
+const placed = (name: NthName, step: number, offset: number): void => {
+  if (!Number.isInteger(step) || !Number.isInteger(offset)) {
+    throw new InvalidValue({
+      where: `Cond.${name}`,
+      value: shown(Number.isInteger(step) ? offset : step),
+      takes: "A step and an offset are whole numbers.",
+    });
+  }
+};
+
 const nthOf =
   <const Name extends NthName>(name: Name) =>
   <const A extends number, const B extends number>(
     step: A & Whole<A>,
     offset: B & Whole<B>,
   ): `:${Name}(${A}n+${B})` => {
-    if (!Number.isInteger(step) || !Number.isInteger(offset)) {
-      throw new InvalidValue({
-        where: `Cond.${name}`,
-        value: shown(Number.isInteger(step) ? offset : step),
-        takes: "A step and an offset are whole numbers.",
-      });
-    }
+    placed(name, step, offset);
 
     return `:${name}(${step}n+${offset})`;
   };
 
 /**
+ * A place counted among the children, or among those a mark names.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Counted<Name extends "nth-child" | "nth-last-child"> {
+  <const A extends number, const B extends number>(
+    step: A & Whole<A>,
+    offset: B & Whole<B>,
+  ): `:${Name}(${A}n+${B})`;
+  <const A extends number, const B extends number, N extends string, S extends string>(
+    step: A & Whole<A>,
+    offset: B & Whole<B>,
+    of: Mark<N, S>,
+  ): `:${Name}(${A}n+${B} of ~${N})`;
+}
+
+const countedOf =
+  <const Name extends "nth-child" | "nth-last-child">(name: Name): Counted<Name> =>
+  (step: number, offset: number, of?: Mark<string, string>) => {
+    placed(name, step, offset);
+
+    // SAFETY: the overloads of `Counted` say which literal this is.
+    return (
+      of === undefined
+        ? `:${name}(${step}n+${offset})`
+        : `:${name}(${step}n+${offset} of ~${of[MarkTypeId]})`
+    ) as never;
+  };
+
+/**
  * Every child of its parent whose place is `step * n + offset`, for n from 0 and places from 1:
  * `Cond.nth(3, 1)` is the first, the fourth, the seventh. `Cond.nth(0, 2)` is the second alone,
- * and `Cond.nth(-1, 3)` the first three.
+ * and `Cond.nth(-1, 3)` the first three. Given a mark, the places are counted among the
+ * children that have it, and the element holds where it has the mark too:
+ * `Cond.nth(2, 1, row)` is `:nth-child(2n+1 of .row)`, the odd rows of the marked ones.
  *
  * @since 0.1.0
  * @category conditions
  */
-export const nth = nthOf("nth-child");
+export const nth: Counted<"nth-child"> = countedOf("nth-child");
 
 /**
  * As `Cond.nth`, counted from the last child: `Cond.nthLast(0, 1)` is the last.
@@ -815,7 +901,7 @@ export const nth = nthOf("nth-child");
  * @since 0.1.0
  * @category conditions
  */
-export const nthLast = nthOf("nth-last-child");
+export const nthLast: Counted<"nth-last-child"> = countedOf("nth-last-child");
 
 /**
  * As `Cond.nth`, counted among the children with the element's tag.
@@ -832,6 +918,69 @@ export const nthOfType = nthOf("nth-of-type");
  * @category conditions
  */
 export const nthLastOfType = nthOf("nth-last-of-type");
+
+/**
+ * A custom element in a state it set on its `ElementInternals`: `:state(busy)`, where its script
+ * ran `internals.states.add("busy")`. A name is letters, digits, `-` and `_`, no digit first and
+ * no keyword of CSS, written as given, so the script's text is the stylesheet's. Every engine
+ * reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const state = <const N extends string>(name: N & Cell<N>): `:state(${N})` =>
+  // SAFETY: `name` is `N`; the template of an intersection is not narrowed to the template of `N`.
+  `:state(${cellOf("Cond.state", name)})` as `:state(${N})`;
+
+/**
+ * The scroll marker of the item a scroller is scrolled to: `:target-current`. A marker is a
+ * link of a group of markers (`scrollTargetGroup: "auto"`), or a `::scroll-marker`. Chromium
+ * reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const targetCurrent = ":target-current" as const;
+
+/**
+ * A scroll marker before the current one: `:target-before`. Chromium reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const targetBefore = ":target-before" as const;
+
+/**
+ * A scroll marker after the current one: `:target-after`. Chromium reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const targetAfter = ":target-after" as const;
+
+/**
+ * The page is in a view transition: the root matches `:active-view-transition`, and the condition
+ * holds of the root and of every element in it. Every engine reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const activeViewTransition = ":active-view-transition" as const;
+
+/**
+ * The page is in a view transition of this type: one of the `types` of `ViewTransition.make`, or
+ * of `document.startViewTransition({ types })`. It holds of the root and of every element in it,
+ * so a look drawn on `<html>` reads it under a key of `ViewTransition.pseudoElement`. A name is
+ * letters, digits, `-` and `_`, no digit first and no keyword of CSS. Every engine reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const activeViewTransitionType = <const T extends string>(
+  type: T & Cell<T>,
+): `:active-view-transition-type(${T})` =>
+  // SAFETY: `type` is `T`; the template of an intersection is not narrowed to the template of `T`.
+  `:active-view-transition-type(${cellOf("Cond.activeViewTransitionType", type)})` as `:active-view-transition-type(${T})`;
 
 /**
  * A viewport taller than it is wide: `@media (orientation: portrait)`. Landscape is `Cond.not(Cond.portrait)`.
@@ -1289,7 +1438,11 @@ type Local<L> = L extends `${"" | "!"}${"@" | "~"}${string}`
   ? Wrong<"a mark is read by a state or a pseudo-class of the marked element: join a condition of the page with Cond.and">
   : L extends `${"" | "!"}:has(${string}`
     ? Wrong<"a mark is not read by Cond.focusVisibleWithin: a browser reads no :has() inside another">
-    : unknown;
+    : L extends `${"" | "!"}:active-view-transition${string}`
+      ? Wrong<"a view transition is the page's, and no state of the marked element: join it with Cond.and">
+      : L extends `${string} of ~${string}`
+        ? Wrong<"a mark is read in a state of the marked element: a count among marked elements is no state of it">
+        : unknown;
 
 type Around<R extends string> = {
   <N extends string, S extends string>(mark: Mark<N, S>): `~${R}(${N})`;

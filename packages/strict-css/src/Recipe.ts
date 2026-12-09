@@ -28,7 +28,7 @@
  */
 
 import type { ReadsOf, TokenRead } from "./Css.ts";
-import type { Key, PropName, PseudoName, Sets } from "./internal/table.ts";
+import type { Key, PropName, Sets } from "./internal/table.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type { Known, OverrideOf, Part, Rule as Grant } from "./Part.ts";
@@ -51,6 +51,9 @@ import {
 import * as Looks from "./Look.ts";
 
 declare const TypeId: unique symbol;
+
+// A key of a pseudo-element: `Look.Checked` held each to the table.
+type Pseudo = `::${string}`;
 
 /**
  * A recipe. `P` is the contract of its element, `D` its definition, exactly as written.
@@ -226,10 +229,10 @@ type Exposed<F, D, L> =
         : Reaches<ReadsOf<Look.Leaves<F[K]>>, L>;
     }[Extract<keyof F, Key>]
   | {
-      readonly [E in keyof F & PseudoName]: E extends L
+      readonly [E in keyof F & Pseudo]: E extends L
         ? never
         : { readonly [K in keyof F[E]]: Reaches<ReadsOf<Look.Leaves<F[E][K]>>, L> }[keyof F[E]];
-    }[keyof F & PseudoName];
+    }[keyof F & Pseudo];
 
 // A group of any name is what a helper typed `Css.Value<kind>` reads: no group is known of it.
 type Reaches<R, L> =
@@ -751,11 +754,11 @@ export type Options<R, Own extends keyof Props<R> = never> = Simplify<
 
 // A look's fields with a pseudo-element's own beside them, as `::after.content`.
 type FlatKeys<F> =
-  | Exclude<keyof F, PseudoName>
-  | { readonly [E in keyof F & PseudoName]: `${E}.${keyof F[E] & string}` }[keyof F & PseudoName];
+  | Exclude<keyof F, Pseudo>
+  | { readonly [E in keyof F & Pseudo]: `${E}.${keyof F[E] & string}` }[keyof F & Pseudo];
 
 type Flat<F> = Long<{
-  readonly [K in FlatKeys<F>]: K extends `${infer E extends PseudoName}.${infer Q}`
+  readonly [K in FlatKeys<F>]: K extends `${infer E extends Pseudo}.${infer Q}`
     ? E extends keyof F
       ? Q extends keyof F[E]
         ? F[E][Q]
@@ -769,7 +772,7 @@ type Flat<F> = Long<{
 // A group is its longhands, each with the group's value: what the compiler resolves by.
 type Long<F> = {
   readonly [
-    K in keyof F as K extends `${infer E extends PseudoName}.${infer Q}`
+    K in keyof F as K extends `${infer E extends Pseudo}.${infer Q}`
       ? `${E}.${Sets<Q> & string}`
       : K extends Key
         ? Sets<K>

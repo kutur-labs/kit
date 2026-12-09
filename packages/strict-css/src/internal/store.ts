@@ -10,6 +10,8 @@ export interface Rule {
   readonly at: ReadonlyArray<Tree>;
   readonly own: Tree;
   readonly around: ReadonlyArray<Tree>;
+  /** The states of the pseudo-element itself, written after it: `::scroll-marker:target-current`. */
+  readonly self?: Tree | undefined;
   readonly value: Tree;
 }
 

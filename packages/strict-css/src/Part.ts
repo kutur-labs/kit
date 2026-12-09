@@ -18,7 +18,7 @@
  */
 
 import type { In, Kind, Value } from "./Css.ts";
-import type { GroupName, Key, PropName, PseudoName, Sets } from "./internal/table.ts";
+import type { FixedPseudo, GroupName, Key, PropName, PseudoName, Sets } from "./internal/table.ts";
 import type { Name, StateName, StateValue, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type { Group, Themable } from "./Token.ts";
@@ -437,7 +437,12 @@ export const make: <
     > &
       ([D] extends [never] ? unknown : Wrong<"a contract has deny or allow, not both">);
     readonly tokens?: { readonly [I in keyof G]: Named<G[I]> } & Listed_<G, "tokens">;
-    readonly pseudos?: Names<E, PseudoName, "pseudos", "is no pseudo-element a look draws">;
+    readonly pseudos?: Names<
+      E,
+      FixedPseudo,
+      "pseudos",
+      "is no pseudo-element a contract leaves a caller: one with no argument a look draws"
+    >;
   },
 ) => Part<
   S,

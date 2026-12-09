@@ -86,9 +86,11 @@ type PlacesOf<L> = L extends ":nth-child(odd)"
           ? At<"nth-of-type", [1]>
           : L extends ":last-of-type"
             ? At<"nth-last-of-type", [1]>
-            : L extends `:${infer C extends Counted}(${infer A}n+${infer B})`
-              ? Stepped<C, IntOf<A>, IntOf<B>>
-              : never;
+            : L extends `:${infer C extends Counted}(${infer A}n+${infer B} of ~${infer N})`
+              ? Stepped<`${C} of ${N}`, IntOf<A>, IntOf<B>>
+              : L extends `:${infer C extends Counted}(${infer A}n+${infer B})`
+                ? Stepped<C, IntOf<A>, IntOf<B>>
+                : never;
 
 type Mod<T extends Ones, M extends Ones> = T extends [...Ten<M>, ...infer R extends Ones]
   ? Mod<R, M>
@@ -189,32 +191,38 @@ type Bounded<S extends string> = (
   ? false
   : true;
 
+// The offset of a literal, less the marked elements it counts among.
+type Offset<B> = B extends `${infer O} of ~${string}` ? O : B;
+
 // Whether a literal has a step or an offset past what the types compare.
 type Past<L> = L extends `:${Counted}(${infer A}n+${infer B})`
   ? Bounded<A> extends true
-    ? Bounded<B> extends true
+    ? Bounded<Offset<B>> extends true
       ? false
       : true
     : true
   : false;
 
-// What a literal counts, read from its text: no size is built for it.
-type CountOf<L> = L extends `:${infer C extends Counted}(${string})`
-  ? C
-  : L extends ":first-child" | ":only-child"
-    ? "nth-child"
-    : L extends ":last-child"
-      ? "nth-last-child"
-      : L extends ":first-of-type" | ":only-of-type"
-        ? "nth-of-type"
-        : L extends ":last-of-type"
-          ? "nth-last-of-type"
-          : never;
+// What a literal counts, read from its text: no size is built for it. Of the children that are
+// marked, a count is of those alone.
+type CountOf<L> = L extends `:${infer C extends Counted}(${string} of ~${infer N})`
+  ? `${C} of ${N}`
+  : L extends `:${infer C extends Counted}(${string})`
+    ? C
+    : L extends ":first-child" | ":only-child"
+      ? "nth-child"
+      : L extends ":last-child"
+        ? "nth-last-child"
+        : L extends ":first-of-type" | ":only-of-type"
+          ? "nth-of-type"
+          : L extends ":last-of-type"
+            ? "nth-last-of-type"
+            : never;
 
 /** A literal that names no place: `Cond.nth(0, 0)`, `Cond.nth(-1, 0)`. Read from its signs. */
 export type Placeless<L> = L extends `:${Counted}(${infer A}n+${infer B})`
   ? A extends "0" | `-${string}`
-    ? B extends "0" | `-${string}`
+    ? Offset<B> extends "0" | `-${string}`
       ? L
       : never
     : never

@@ -25,6 +25,7 @@
     "./Drawing": "./src/Drawing.ts",
     "./FontFace": "./src/FontFace.ts",
     "./FontPalette": "./src/FontPalette.ts",
+    "./Highlight": "./src/Highlight.ts",
     "./Look": "./src/Look.ts",
     "./Override": "./src/Override.ts",
     "./Page": "./src/Page.ts",
@@ -32,6 +33,7 @@
     "./PositionTry": "./src/PositionTry.ts",
     "./Recipe": "./src/Recipe.ts",
     "./Refusal": "./src/Refusal.ts",
+    "./ShadowPart": "./src/ShadowPart.ts",
     "./Sheet": "./src/Sheet.ts",
     "./StyleError": "./src/StyleError.ts",
     "./Token": "./src/Token.ts",
@@ -67,6 +69,10 @@
         "types": "./dist/FontPalette.d.ts",
         "default": "./dist/FontPalette.js"
       },
+      "./Highlight": {
+        "types": "./dist/Highlight.d.ts",
+        "default": "./dist/Highlight.js"
+      },
       "./Look": {
         "types": "./dist/Look.d.ts",
         "default": "./dist/Look.js"
@@ -94,6 +100,10 @@
       "./Refusal": {
         "types": "./dist/Refusal.d.ts",
         "default": "./dist/Refusal.js"
+      },
+      "./ShadowPart": {
+        "types": "./dist/ShadowPart.d.ts",
+        "default": "./dist/ShadowPart.js"
       },
       "./Sheet": {
         "types": "./dist/Sheet.d.ts",

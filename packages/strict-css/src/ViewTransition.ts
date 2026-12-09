@@ -40,11 +40,15 @@
  */
 
 import type { Value } from "./Css.ts";
-import type { Named } from "./internal/ident.ts";
+import type { Cell, Named } from "./internal/ident.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 
-import { identOf } from "./internal/ident.ts";
+import * as Predicate from "effect/Predicate";
+
+import { InvalidValue, shown } from "./internal/errors.ts";
+import { cellOf, identOf } from "./internal/ident.ts";
+import { shared } from "./internal/realm.ts";
 import {
   block,
   declarationsOf,
@@ -57,13 +61,18 @@ import {
 } from "./internal/rule.ts";
 import { listOf, type Loose } from "./internal/value.ts";
 
+declare const NameTypeId: unique symbol;
+
 /**
- * A view transition: a value of `viewTransitionName`.
+ * A view transition: a value of `viewTransitionName`. `N` is its author's name, which
+ * `pseudoElement` reads.
  *
  * @since 0.1.0
  * @category models
  */
-export type ViewTransition = Value<"transition", never>;
+export interface ViewTransition<out N extends string = string> extends Value<"transition", never> {
+  readonly [NameTypeId]?: N;
+}
 
 /**
  * A class of view transitions: a value of `viewTransitionClass`.
@@ -71,7 +80,16 @@ export type ViewTransition = Value<"transition", never>;
  * @since 0.1.0
  * @category models
  */
-export type Class = Value<"transitionClass", never>;
+export interface Class<out N extends string = string> extends Value<"transitionClass", never> {
+  readonly [NameTypeId]?: N;
+}
+
+// The name each transition and each class was made with, which a key of its pseudo-elements
+// is written with: in the realm, as a copy of this module that a library loads makes values too.
+const names = shared(
+  "transition-names/1",
+  () => new WeakMap<object, { readonly name: string; readonly isClass: boolean }>(),
+);
 
 const parts = [
   ["group", "group"],
@@ -177,12 +195,12 @@ const documentOf = (where: string, given: Record<string, Loose>) => {
   return [block("", declarations)];
 };
 
-const transition = (
+const transition = <N extends string>(
   where: string,
   name: Loose,
   options: Loose,
   exposed: boolean,
-): ViewTransition => {
+): ViewTransition<N> => {
   const given = optionsOf(where, options);
 
   onlyOptions(where, given, ["navigation", "types", ...parts.map(([option]) => option)]);
@@ -190,10 +208,18 @@ const transition = (
   // Two elements of a page are never snapshotted under one name, so a transition is named by
   // its author as a mark is, and the name is part of what it is: a second transition of the
   // name with other parts is a `Clash`.
-  return named("view-transition", "transition", `${exposed ? "=" : ""}${nameOf(where, name)}`, [
-    ...documentOf(where, given),
-    ...partsOf(where, given),
-  ]);
+  const made = named(
+    "view-transition",
+    "transition",
+    `${exposed ? "=" : ""}${nameOf(where, name)}`,
+    [...documentOf(where, given), ...partsOf(where, given)],
+  );
+
+  // `nameOf` refused a name that is no text.
+  names.set(made, { name: Predicate.isString(name) ? name : "", isClass: false });
+
+  // SAFETY: the name is a type the value does not hold; `names` holds it when the module runs.
+  return made as ViewTransition<N>;
 };
 
 /**
@@ -218,7 +244,7 @@ export const make = <
 >(
   name: Name & Named<Name, "match-element">,
   options: Options<G, I, O, N, T> = {},
-): ViewTransition => transition("ViewTransition.make", name, options, false);
+): ViewTransition<Name> => transition("ViewTransition.make", name, options, false);
 
 /**
  * A view transition named in the stylesheet by `name` itself: one another stylesheet or a
@@ -239,7 +265,7 @@ export const exposed = <
 >(
   name: Name & Named<Name, "match-element">,
   options: Options<G, I, O, N, T> = {},
-): ViewTransition => transition("ViewTransition.exposed", name, options, true);
+): ViewTransition<Name> => transition("ViewTransition.exposed", name, options, true);
 
 /**
  * A class of view transitions: the parts of every snapshot of an element of the class,
@@ -263,7 +289,7 @@ export const makeClass = <
     ([keyof G | keyof I | keyof O | keyof N] extends [never]
       ? Wrong<"a class draws a part: give it group, imagePair, old or new">
       : unknown),
-): Class => {
+): Class<Name> => {
   const where = "ViewTransition.makeClass";
   const given = optionsOf(where, options);
 
@@ -279,5 +305,83 @@ export const makeClass = <
     refuse(where, "no part", "A class draws a part: give it group, imagePair, old or new.");
   }
 
-  return named("view-transition-class", "transitionClass", nameOf(where, name), blocks);
+  const made = named("view-transition-class", "transitionClass", nameOf(where, name), blocks);
+
+  names.set(made, { name, isClass: true });
+
+  // SAFETY: the name is a type the value does not hold; `names` holds it when the module runs.
+  return made as Class<Name>;
+};
+
+const partNames = {
+  group: "group",
+  groupChildren: "group-children",
+  imagePair: "image-pair",
+  old: "old",
+  new: "new",
+} as const;
+
+/**
+ * A part of a transition or of a class: `group`, `groupChildren`, `imagePair`, `old` or `new`.
+ * `groupChildren` is `::view-transition-group-children()`, what holds the groups nested in a
+ * group (`viewTransitionGroup`), which Chromium alone reads.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Part = keyof typeof partNames;
+
+/**
+ * What `pseudoElement` is: the key of a transition's part, or of a class's.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface PseudoElement {
+  <const N extends string, const P extends Part>(
+    of: ViewTransition<N> & Keyed<N>,
+    part: P,
+  ): `::view-transition-${(typeof partNames)[P]}(${N})`;
+  <const N extends string, const P extends Part>(
+    of: Class<N> & Keyed<N>,
+    part: P,
+  ): `::view-transition-${(typeof partNames)[P]}(*.${N})`;
+}
+
+// A key of a look holds the name as it was given: one of letters, digits, `-` and `_`.
+type Keyed<N extends string> =
+  Cell<N> extends Wrong<infer S>
+    ? Wrong<`a key of a look names a transition of letters, digits, - and _: ${S}`>
+    : unknown;
+
+/**
+ * The key of a look that draws a part of a transition, `::view-transition-old(hero)`, or of
+ * every transition of a class, `::view-transition-old(*.slow)`. The pseudo-elements are the
+ * document's: a look with the key is drawn on `<html>`, with `Style.htmlClass`, and a branch
+ * under it reads the root, as `Cond.activeViewTransitionType("slide")` does. The parts
+ * `make` was given are drawn under these rules, and a look's rule after them.
+ *
+ * It throws `InvalidValue` for a transition or a class `make` and `makeClass` did not make, and
+ * for one whose name is no name of letters, digits, `-` and `_`.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const pseudoElement: PseudoElement = (of: ViewTransition | Class, part: Part): never => {
+  const where = "ViewTransition.pseudoElement";
+  const held = names.get(of);
+
+  if (held === undefined || !Object.hasOwn(partNames, part)) {
+    throw new InvalidValue({
+      where,
+      value: shown(held === undefined ? of : part),
+      takes:
+        "It takes a transition or a class this module made, and group, groupChildren, imagePair, old or new.",
+    });
+  }
+
+  const name = cellOf(where, held.name);
+
+  // SAFETY: the overloads say which text this is.
+  return `::view-transition-${partNames[part]}(${held.isClass ? "*." : ""}${name})` as never;
 };

@@ -266,9 +266,10 @@ const put = <K, V extends { readonly encoding: string; readonly shown?: string |
 
 export const putAtom = (atom: Atom): void => {
   // Written once by itself first: an atom whose text no stylesheet can hold, which only a tree
-  // forged behind a cast makes, is refused where it is made and never enters the store.
+  // forged behind a cast makes, is refused where it is made and never enters the store. The
+  // rules made so far are beside it: a view transition's part names one.
   if (!store().atoms.has(atom.className)) {
-    render({ ...empty(), atoms: new Map([[atom.className, atom]]) });
+    render({ ...empty(), rules: store().rules, atoms: new Map([[atom.className, atom]]) });
   }
 
   put(store().atoms, atom.className, `the class ${atom.className}`, atom, true);

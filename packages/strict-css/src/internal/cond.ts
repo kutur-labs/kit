@@ -5,6 +5,7 @@
 import type { Tree } from "./value.ts";
 
 import { InvalidValue } from "./errors.ts";
+import { reserved } from "./ident.ts";
 import { noted, withdrawn, type Makers } from "./makers.ts";
 import { promisedTo } from "./mark.ts";
 import { shared } from "./realm.ts";
@@ -18,7 +19,29 @@ export interface Where {
   readonly own: Tree;
   /** Selectors that end at the element: what a mark's `within` and `beside` make. */
   readonly around: ReadonlyArray<Tree>;
+  /** The states of the pseudo-element the rule draws, written after it. */
+  readonly self?: Tree | undefined;
 }
+
+/** The states of each pseudo-element that has some of its own, by its key. */
+export interface OwnStates {
+  readonly [pseudo: string]: ReadonlyArray<string>;
+}
+
+/**
+ * The states a pseudo-element has of its own, which a branch under it reads of it and not of the
+ * element it is drawn from: a scroll marker is the current one or before or after it, and a
+ * scroll button is disabled where the scroller cannot scroll further its way. No element a
+ * marker is drawn from is a marker, and no scroller a button is drawn from is a form control that
+ * can be disabled, so the condition says one thing either way.
+ */
+export const ownStates: OwnStates = {
+  "::scroll-marker": [":target-current", ":target-before", ":target-after"],
+  "::scroll-button(block-start)": [":disabled", ":enabled"],
+  "::scroll-button(block-end)": [":disabled", ":enabled"],
+  "::scroll-button(inline-start)": [":disabled", ":enabled"],
+  "::scroll-button(inline-end)": [":disabled", ":enabled"],
+};
 
 const media = {
   "@reduced-motion": "(prefers-reduced-motion:reduce)",
@@ -85,6 +108,11 @@ const pseudoNames = [
   "only-of-type",
   "defined",
   "playing",
+  // A name as `cellOf` reads it; `stated` refuses a keyword of CSS.
+  String.raw`state\(-?[A-Z_a-z][\w-]*\)`,
+  "target-current",
+  "target-before",
+  "target-after",
   // A step and an offset, each a whole number: what `Cond.nth` and its three fellows write.
   String.raw`nth-(?:last-)?(?:child|of-type)\((?:0|-?[1-9]\d*)n\+(?:0|-?[1-9]\d*)\)`,
 ];
@@ -102,6 +130,21 @@ const resolution = new RegExp(`^@min-resolution:(${number})dppx$`);
 const supported = /^@supports:[A-Za-z]+:[^&]+$/;
 
 const around = /^~(within|beside|has)\(([a-z][\dA-Za-z]*)([^&]*)\)$/;
+
+// A place among the children that have a mark: `:nth-child(2n+1 of ~row)`.
+const countedAmong = new RegExp(
+  String.raw`^:(nth-(?:last-)?child)\(((?:0|-?[1-9]\d*)n\+(?:0|-?[1-9]\d*)) of ~([a-z][\dA-Za-z]*)\)$`,
+);
+
+// The page in a view transition, of a type or of any: a state of the root.
+const transitioning = /^:active-view-transition(?:-type\((-?[A-Z_a-z][\w-]*)\))?$/;
+
+// A name of `:state()` or `:active-view-transition-type()` that is a keyword of CSS.
+const keyworded = (literal: string): boolean => {
+  const name = /^!?:(?:state|active-view-transition-type)\((.*)\)$/.exec(literal)?.[1];
+
+  return name !== undefined && reserved.some((word) => word === name.toLowerCase());
+};
 
 const container = new RegExp(`^~min-inline-size\\(([a-z][\\dA-Za-z]*)\\):(${number})(rem|px)$`);
 
@@ -149,8 +192,22 @@ export const negate = (literal: string): string =>
 
 // A selector of the element itself, for a literal that is one.
 const ownOf = (literal: string): Tree | undefined => {
+  if (keyworded(literal)) refuse(literal, "A name is no keyword of CSS.");
+
   // A browser reads `2n-1` and drops `2n+-1`.
   if (pseudo.test(literal)) return [literal.replace("n+-", "n-")];
+
+  const among = countedAmong.exec(literal);
+
+  if (among !== null) {
+    promisedBy(literal, among[3] ?? "");
+
+    return [
+      `:${among[1] ?? ""}(${(among[2] ?? "").replace("n+-", "n-")} of .`,
+      Ref.Mark({ name: among[3] ?? "" }),
+      ")",
+    ];
+  }
 
   const attr = attribute.exec(literal);
 
@@ -281,6 +338,19 @@ const near = (literal: string, positive: string, negated: boolean): Where | unde
     : { at: [], own: [], around: [selector] };
 };
 
+// The page in a view transition: the root, or an element inside it.
+const rooted = (literal: string, positive: string, negated: boolean): Where | undefined => {
+  if (!transitioning.test(positive)) return undefined;
+
+  if (keyworded(literal)) refuse(literal, "A name is no keyword of CSS.");
+
+  const selector: Tree = [`${positive},${positive} *`];
+
+  return negated
+    ? { at: [], own: [":not(", ...selector, ")"], around: [] }
+    : { at: [], own: [], around: [selector] };
+};
+
 const one = (literal: string): Where => {
   const negated = literal.startsWith("!");
   const positive = negated ? literal.slice(1) : literal;
@@ -290,6 +360,10 @@ const one = (literal: string): Where => {
     return { at: [], own: negated ? [":not(", ...own, ")"] : own, around: [] };
   }
 
+  const root = rooted(literal, positive, negated);
+
+  if (root !== undefined) return root;
+
   return (
     queried(literal, positive, negated) ??
     near(literal, positive, negated) ??
@@ -297,15 +371,28 @@ const one = (literal: string): Where => {
   );
 };
 
-/** Where the literals of a branch apply, as one rule's selector and the rules around it. */
-export const whereOf = (lits: ReadonlyArray<string>): Where => {
-  const each = lits.map(one);
+/**
+ * Where the literals of a branch apply, as one rule's selector and the rules around it. Under a
+ * pseudo-element, a state it has of its own is written after it.
+ */
+export const whereOf = (lits: ReadonlyArray<string>, pseudo = ""): Where => {
+  const states = ownStates[pseudo] ?? [];
+  const isOwn = (literal: string): boolean => states.includes(literal.replace(/^!/, ""));
+  const each = lits.flatMap((literal) => (isOwn(literal) ? [] : [one(literal)]));
 
-  return {
-    at: each.flatMap((where) => where.at),
-    own: each.flatMap((where) => where.own),
-    around: each.flatMap((where) => where.around),
+  const self = lits.flatMap((literal) => {
+    if (!isOwn(literal)) return [];
+
+    return literal.startsWith("!") ? [`:not(${literal.slice(1)})`] : [literal];
+  });
+
+  const where: Where = {
+    at: each.flatMap((found) => found.at),
+    own: each.flatMap((found) => found.own),
+    around: each.flatMap((found) => found.around),
   };
+
+  return self.length === 0 ? where : { ...where, self };
 };
 
 /** The facts of a part a literal reads: a state as `name` or `name=value`. */
@@ -356,8 +443,13 @@ export const implied = {
 } as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
 
 const above = (literal: string): ReadonlyArray<string> =>
-  // SAFETY: `literal` is a key of `implied`, as `hasOwn` asked.
-  Object.hasOwn(implied, literal) ? implied[literal as keyof typeof implied] : [];
+  // A transition of a type is a transition.
+  literal.startsWith(":active-view-transition-type(")
+    ? [":active-view-transition"]
+    : // SAFETY: `literal` is a key of `implied`, as `hasOwn` asked.
+      Object.hasOwn(implied, literal)
+      ? implied[literal as keyof typeof implied]
+      : [];
 
 /**
  * The states of which an element has one at most: the two halves of a list, a control that is
@@ -371,6 +463,9 @@ export const opposed = [
   [":enabled", ":disabled"],
   [":in-range", ":out-of-range"],
   [":dir(ltr)", ":dir(rtl)"],
+  [":target-before", ":target-current"],
+  [":target-current", ":target-after"],
+  [":target-before", ":target-after"],
   ["@pointer-coarse", "@pointer-fine"],
   ["@contrast-more", "@contrast-less"],
   ["@print", "@screen"],
@@ -423,11 +518,19 @@ const named: NamedPlaces = {
 };
 
 const placesOf = (literal: string): Places | undefined => {
-  const found = /^:(nth-(?:last-)?(?:child|of-type))\((-?\d+)n\+(-?\d+)\)$/.exec(literal);
+  const found =
+    /^:(nth-(?:last-)?(?:child|of-type))\((-?\d+)n\+(-?\d+)(?: of ~([a-z][\dA-Za-z]*))?\)$/.exec(
+      literal,
+    );
 
+  // Places among the marked children are counted apart from places among all of them.
   return found === null
     ? named[literal]
-    : stepped(found[1] ?? "", Number(found[2]), Number(found[3]));
+    : stepped(
+        found[4] === undefined ? (found[1] ?? "") : `${found[1] ?? ""} of ${found[4]}`,
+        Number(found[2]),
+        Number(found[3]),
+      );
 };
 
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
@@ -464,7 +567,7 @@ const placedApart = (a: string, b: string): boolean => {
 const placeBound = 999;
 
 const pastBound = (literal: string): boolean => {
-  const found = /\((-?\d+)n\+(-?\d+)\)$/.exec(literal);
+  const found = /\((-?\d+)n\+(-?\d+)(?: of ~[a-z][\dA-Za-z]*)?\)$/.exec(literal);
 
   return (
     found !== null &&
@@ -535,6 +638,22 @@ const apart = (a: string, b: string): boolean => {
   );
 };
 
+// The language of a tag: its first subtag, in lower case, read up to a `-` or a `_`.
+const tongue = (literal: string): string | undefined =>
+  /^:lang\(([^-_)]*)/.exec(literal)?.[1]?.toLowerCase();
+
+/**
+ * Whether two literals are in two languages. An element is in one, and every engine matches a
+ * tag only where the element's language is the tag's: `en` and `en-GB` can both hold, `en` and
+ * `fr` cannot.
+ */
+const tongues = (a: string, b: string): boolean => {
+  const first = tongue(a);
+  const second = tongue(b);
+
+  return first !== undefined && second !== undefined && first !== second;
+};
+
 /** The two never hold at once: a literal and its negation, two values of one state, two widths. */
 export const excludes = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
   a.some((own) =>
@@ -551,7 +670,8 @@ export const excludes = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): bo
           first[1] !== second[1]) ||
         apart(own, other) ||
         apart(other, own) ||
-        placedApart(own, other)
+        placedApart(own, other) ||
+        tongues(own, other)
       );
     }),
   );
@@ -580,6 +700,12 @@ export const inconsistent = (lits: ReadonlyArray<string>): string | undefined =>
 
   if (apartAt !== undefined) {
     return "it has two places among the children that no child is at both of";
+  }
+
+  if (
+    lits.some((literal, index) => lits.slice(index + 1).some((other) => tongues(literal, other)))
+  ) {
+    return "it is in two languages, and an element is in one";
   }
 
   return lits.some((literal, index) => excludes([literal], lits.slice(index + 1)))

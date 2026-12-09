@@ -17,8 +17,8 @@ import {
   kebab,
   longhand,
   longhands,
-  pseudoLetter,
-  pseudoList,
+  fixedLetter,
+  pseudos as fixedPseudos,
 } from "./table.ts";
 
 /** The key facts hold their data under. */
@@ -144,14 +144,16 @@ export const contractFrom = (
     });
   }
 
+  // A pseudo-element with an argument is the caller's under no name: two highlights share their
+  // letters, so a contract that left one would leave every one.
   const pseudos = (options.pseudos ?? []).map(
     (name) =>
-      pseudoLetter(name) ??
+      fixedLetter(name) ??
       (() => {
         throw new InvalidValue({
           where,
           value: shown(name),
-          takes: `It takes one of ${pseudoList}.`,
+          takes: `It takes one of ${Object.keys(fixedPseudos).join(", ")}.`,
         });
       })(),
   );
@@ -206,12 +208,12 @@ export const classPattern = (contract: Contract): string => {
     ...(mode === "deny" ? keys : []),
     ...narrowed,
     // A listed pseudo-element is the caller's whole, but for its animation.
-    ...(pseudos.length === 0 ? [] : [`${animation}[${pseudos.join("")}]`]),
+    ...(pseudos.length === 0 ? [] : [`${animation}${oneOf(pseudos)}`]),
   ];
 
   const taken = [
     ...(mode === "deny" ? ["[a-z]+"] : keys.length === 0 ? [] : [oneOf(keys)]),
-    ...(pseudos.length === 0 ? [] : [`[a-z]+[${pseudos.join("")}]`]),
+    ...(pseudos.length === 0 ? [] : [`[a-z]+${oneOf(pseudos)}`]),
     ...(groups.length === 0 ? [] : [`X${oneOf(groups)}[a-z]{3}`]),
   ];
 

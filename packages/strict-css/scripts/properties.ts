@@ -1691,6 +1691,15 @@ const print = (
       : [{ pseudo, field: "except", names: except }];
   });
 
+  // Pseudo-elements the engines apply the same keys to share one type: a scrollbar's six parts,
+  // a scroller's four buttons and a view transition's five pseudo-elements.
+  const shared = [
+    ...new Map(applied.map((one) => [`${one.field}:${one.names.join(",")}`, one])).values(),
+  ];
+
+  const sharedOf = (one: (typeof applied)[number]): string =>
+    `Applies${shared.findIndex((each) => each.field === one.field && each.names.join(",") === one.names.join(","))}`;
+
   const unread = out.flatMap((gone) => {
     const name = camel(gone.css);
 
@@ -1778,8 +1787,10 @@ export const alone: Twins = ${JSON.stringify(alone)};
  * pseudo-element left out takes every key. scripts/engine-pseudo.ts says how each was asked.
  */
 export interface Applied {
-${applied.map((one) => `  readonly ${quote(one.pseudo)}: { readonly ${one.field}: ${union(one.names.map(quote))} };`).join("\n")}
+${applied.map((one) => `  readonly ${quote(one.pseudo)}: ${sharedOf(one)};`).join("\n")}
 }
+
+${shared.map((one, index) => `type Applies${index} = { readonly ${one.field}: ${union(one.names.map(quote))} };`).join("\n\n")}
 
 /** The lists of \`Applied\` as the run reads them. */
 export interface AppliedLists {
@@ -1791,6 +1802,25 @@ export interface AppliedLists {
 
 export const applied: AppliedLists = {
 ${applied.map((one) => `  ${quote(one.pseudo)}: { ${one.field}: ${JSON.stringify(one.names)} },`).join("\n")}
+};
+
+/** The engines that read each pseudo-element, by its name. */
+export interface PseudoEngines {
+  readonly [pseudo: string]: string;
+}
+
+/**
+ * By the pseudo-element, the engines that read it, where not every one does: what the build's
+ * \`engines\` holds a look's pseudo-elements to.
+ */
+export const pseudoEngines: PseudoEngines = {
+${(answers?.pseudos ?? [])
+  .flatMap((pseudo) => {
+    const engines = partly(answers?.pseudoReads(pseudo) ?? engineNames);
+
+    return engines === undefined ? [] : [`  ${quote(pseudo)}: ${quote(engines)},`];
+  })
+  .join("\n")}
 };
 
 /** The longhands of the data no engine reads. A look refuses each by name. */

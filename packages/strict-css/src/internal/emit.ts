@@ -22,6 +22,7 @@ import * as Predicate from "effect/Predicate";
 import { InvalidValue } from "./errors.ts";
 import { customName, dynamicName, framesName, markClass, ruleName } from "./names.ts";
 import { alone, twins } from "./properties.ts";
+import { writtenOf } from "./pseudo.ts";
 import {
   ruleKey,
   treesOf,
@@ -33,7 +34,6 @@ import {
   type Rule,
   type Store,
 } from "./store.ts";
-import { pseudoLetter } from "./table.ts";
 import { Ref } from "./value.ts";
 
 /** What each name is called in a stylesheet. An app's build gives short ones. */
@@ -293,8 +293,23 @@ export const render = (store: Store, naming: Naming = hashed): string => {
     naming.atom(a.className) < naming.atom(b.className) ? -1 : 1,
   );
 
+  const has = (key: string): boolean => store.rules.has(key);
+
+  // What each pseudo-element is written as, once: a rule for each.
+  const pseudoTexts = new Map<string, ReadonlyArray<Tree>>();
+
+  const writtenAs = (pseudo: string): ReadonlyArray<Tree> => {
+    const held = pseudoTexts.get(pseudo) ?? writtenOf(pseudo, has);
+
+    pseudoTexts.set(pseudo, held);
+
+    return held;
+  };
+
   for (const atom of atoms) {
     noteAll(atom.property);
+
+    for (const tree of writtenAs(atom.pseudo)) noteAll(tree);
 
     for (const rule of atom.rules) noteAll(rule.value);
   }
@@ -309,20 +324,24 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       })
       .join("");
 
-  const selectorOf = (atom: Atom, step: Rule): string => {
-    if (atom.pseudo !== "" && pseudoLetter(atom.pseudo) === undefined) {
-      refuse("a look", atom.pseudo, "It is no pseudo-element a look draws.");
-    }
-
-    return `.${held("a class", nameText, naming.atom(atom.className))}${
+  // A selector for each name the pseudo-element is written under: a list of them would be
+  // dropped whole by an engine that reads one name and not another.
+  const selectorsOf = (atom: Atom, step: Rule): ReadonlyArray<string> => {
+    const element = `.${held("a class", nameText, naming.atom(atom.className))}${
       step.own.length === 0 ? "" : `:where(${selectorPart(text(step.own))})`
-    }${step.around
-      .map((around) => `:where(${selectorPart(text(around))})`)
-      .join("")}${atom.pseudo}`;
+    }${step.around.map((around) => `:where(${selectorPart(text(around))})`).join("")}`;
+
+    // A pseudo-element's own state stands after it, where no `:where()` may.
+    const self = step.self === undefined ? "" : selectorPart(text(step.self));
+
+    return writtenAs(atom.pseudo).map((pseudo) => `${element}${text(pseudo)}${self}`);
   };
 
   const isRest = (rule: Rule): boolean =>
-    rule.at.length === 0 && rule.own.length === 0 && rule.around.length === 0;
+    rule.at.length === 0 &&
+    rule.own.length === 0 &&
+    rule.around.length === 0 &&
+    (rule.self?.length ?? 0) === 0;
 
   const layer = (name: Atom["layer"]): string => {
     // The values where no branch holds, first: one rule for every class that declares the same.
@@ -348,14 +367,18 @@ export const render = (store: Store, naming: Naming = hashed): string => {
 
       for (const rule of atom.rules) {
         const declaration = declared(propertyOf(atom), text(rule.value));
-        const selector = selectorOf(atom, rule);
+        const selectors = selectorsOf(atom, rule);
 
         if (isRest(rule)) {
-          const key = `${atom.pseudo} ${declaration}`;
-          const held = rest.get(key) ?? { declaration, selectors: [] };
+          // One rule a name the pseudo-element is written under, of every class that declares
+          // the same there.
+          selectors.forEach((selector, index) => {
+            const key = `${atom.pseudo} ${index} ${declaration}`;
+            const held = rest.get(key) ?? { declaration, selectors: [] };
 
-          held.selectors.push(selector);
-          rest.set(key, held);
+            held.selectors.push(selector);
+            rest.set(key, held);
+          });
 
           continue;
         }
@@ -363,9 +386,10 @@ export const render = (store: Store, naming: Naming = hashed): string => {
         const at = rule.at.map(text);
         const key = at.join("\n");
         const found = blocks.findIndex((block, index) => index >= from && block.key === key);
+        const body = selectors.map((selector) => `${selector}{${declaration}}`).join("");
 
-        if (found === -1) blocks.push({ at, key, body: `${selector}{${declaration}}` });
-        else (blocks[found] ?? { body: "" }).body += `${selector}{${declaration}}`;
+        if (found === -1) blocks.push({ at, key, body });
+        else (blocks[found] ?? { body: "" }).body += body;
 
         from = found === -1 ? blocks.length - 1 : found;
       }

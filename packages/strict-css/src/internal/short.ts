@@ -14,6 +14,7 @@ import * as Predicate from "effect/Predicate";
 
 import { NamesMissing } from "./errors.ts";
 import { exposedName, markClass, ruleLead, ruleLetter } from "./names.ts";
+import { writtenOf } from "./pseudo.ts";
 import { ruleKey, treesOf, type Store } from "./store.ts";
 import { Ref } from "./value.ts";
 
@@ -168,6 +169,8 @@ const read = (store: Store, uses: Uses): void => {
 
     noteAll([
       atom.property,
+      // A view transition's part names the transition.
+      ...writtenOf(atom.pseudo, (key) => store.rules.has(key)),
       ...atom.rules.flatMap((rule) => [...rule.at, rule.own, ...rule.around, rule.value]),
     ]);
   }

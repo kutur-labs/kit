@@ -8,16 +8,23 @@ import { aliasesIn, isAuthoringCall, objectsIn, textIn, textOf } from "./calls.t
 // pseudo-element, which is a key of a look and no condition.
 const condition = /^(?:[@[~!]|:(?!:))/;
 
+// A pseudo-element with a name in it: a highlight's, a part's or a view transition's. Its key is
+// made from the name by `Highlight.pseudoElement`, `ShadowPart.pseudoElement` or
+// `ViewTransition.pseudoElement`.
+const named = /^::(?:highlight|part|view-transition-(?:group|group-children|image-pair|old|new))\(/;
+
 export const conditionKey = defineRule({
   meta: {
     type: "problem",
     docs: {
       description:
-        "Require a branch of @kutur-kit/strict-css to be keyed by a value of Cond, not by the condition's text.",
+        "Require a branch of @kutur-kit/strict-css to be keyed by a value of Cond, not by the condition's text, and a pseudo-element with a name by its constructor.",
     },
     schema: [],
     messages: {
       text: "Key this branch with the value Cond makes, as `[Cond.hover]` or `[facts.states.open]`. The text typed by hand is the same condition, and what its constructor checks of a mark or of an @supports value is then met when the style module runs, not here.",
+      named:
+        'Key this pseudo-element with the value its constructor makes from a name: `[Highlight.pseudoElement(hit)]`, `[ShadowPart.pseudoElement(label)]` or `[ViewTransition.pseudoElement(hero, "old")]`. The name a script or an element reads is then the one the look draws, and a transition is one that was made.',
     },
   },
   createOnce(context) {
@@ -53,6 +60,8 @@ export const conditionKey = defineRule({
 
           if (condition.test(written ?? "")) {
             context.report({ node: property.key, messageId: "text" });
+          } else if (named.test(written ?? "")) {
+            context.report({ node: property.key, messageId: "named" });
           } else if (property.computed && property.key.type === "Identifier") {
             computed.push([property.key.name, property.key]);
           }
@@ -63,6 +72,8 @@ export const conditionKey = defineRule({
         for (const [name, key] of computed) {
           if (!imports.has(name) && condition.test(texts.get(name) ?? "")) {
             context.report({ node: key, messageId: "text" });
+          } else if (!imports.has(name) && named.test(texts.get(name) ?? "")) {
+            context.report({ node: key, messageId: "named" });
           }
         }
       },
