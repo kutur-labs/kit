@@ -2,6 +2,7 @@
 // the two relations the branches of a property are held to. The types of `Cond` say the same of
 // a condition's type; this is what a value behind a cast, or from JavaScript, meets.
 
+import type { Kind } from "../Css.ts";
 import type { Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -13,8 +14,9 @@ import { noted, withdrawn, type Makers } from "./makers.ts";
 import { promisedTo } from "./mark.ts";
 import { conditionEngines } from "./properties.ts";
 import { shared } from "./realm.ts";
+import { madeVariable } from "./registry.ts";
 import { statesInArgument } from "./table.ts";
-import { asWritten, Ref } from "./value.ts";
+import { asWritten, read, Ref } from "./value.ts";
 
 /** Where a rule applies. */
 export interface Where {
@@ -46,7 +48,8 @@ export const ownStates: OwnStates = {
   "::scroll-button(block-end)": [":disabled", ":enabled"],
   "::scroll-button(inline-start)": [":disabled", ":enabled"],
   "::scroll-button(inline-end)": [":disabled", ":enabled"],
-  "::cue": [":past", ":future"],
+  // The part of a caption read now, before it and after it: `::cue(:current)`.
+  "::cue": [":past", ":future", ":current"],
 };
 
 const media = {
@@ -689,7 +692,12 @@ const testOf = (literal: string, positive: string): Tree => {
   const own = ownStyled.exec(positive);
 
   if (own !== null) {
-    return ["style(", Ref.Var({ id: own[1] ?? "", bare: true }), `:${asWritten(own[2] ?? "")})`];
+    const id = own[1] ?? "";
+    const given = own[2] ?? "";
+
+    ownValue(literal, id, given);
+
+    return ["style(", Ref.Var({ id, bare: true }), `:${asWritten(given)})`];
   }
 
   if (!positive.startsWith("@") || positive === "@starting-style") {
@@ -720,12 +728,71 @@ const testOf = (literal: string, positive: string): Tree => {
   return [`supports(${asked.startsWith("(") ? asked.slice(1, -1) : asked})`];
 };
 
+// The token `Cond.ownToken` asks of, made by `Token.vars` or `Token.local`, and a value of its
+// kind as the query writes it: what the types hold `Cond.ownToken` to, held again for a text
+// spelt by hand.
+const ownValue = (literal: string, id: string, given: string): void => {
+  const variable = madeVariable(id);
+
+  if (variable === undefined) {
+    refuse(
+      literal,
+      `No token ${id} was made: Cond.ownToken takes a token of Token.vars or Token.local.`,
+    );
+  }
+
+  const kind = variable?.kind;
+
+  if (!ofKind(kind, given)) {
+    refuse(literal, `The token ${id} is of the kind ${kind ?? ""}: the value is one of that kind.`);
+  }
+};
+
+// Whether a value as a query writes it is of a token's kind: a name, a number, or a value as a
+// look reads it, where a length of 0 is written with no unit, as the number 0 a look takes.
+const ofKind = (kind: Kind | undefined, given: string): boolean => {
+  if (kind === undefined) return false;
+
+  if (kind === "ident") return /^(?!-?\d)[\w-]+$/.test(given) && given !== "-";
+
+  if (kind === "number") return String(Number(given)) === given;
+
+  return (kind === "length" && given === "0") || readsAs(kind, given);
+};
+
+// Whether a text is a value of a kind as a look reads it.
+const readsAs = (kind: Kind, given: string): boolean => {
+  try {
+    read("a condition", { kinds: [kind], words: [] }, given);
+
+    return true;
+  } catch (error) {
+    if (error instanceof InvalidValue) return false;
+
+    throw error;
+  }
+};
+
 /**
  * A condition as a test of `if()`: its literals joined by `and`, each negated by `not`. A
- * literal of the element (a state, a mark) is refused: it is a branch of the look.
+ * literal of the element (a state, a mark) is refused: it is a branch of the look. The element's
+ * own token is a test alone: `Css.when` nested in a branch asks it with another, and with the
+ * branches' values swapped asks its negation.
  */
 export const ifTestOf = (cond: string): Tree => {
   const all = literals(cond);
+  const broken = inconsistent(all);
+
+  if (broken !== undefined) refuse(cond, `This conjunction never holds: ${broken}.`);
+
+  const owned = all.find((literal) => ownStyled.test(literal.replace(/^!/, "")));
+
+  if (owned !== undefined && (all.length > 1 || owned.startsWith("!"))) {
+    refuse(
+      cond,
+      "The element's own token is a test alone: Css.when in a branch's value asks it with another condition, and the values swapped ask its negation.",
+    );
+  }
 
   return all.flatMap((literal, index) => {
     const negated = literal.startsWith("!");

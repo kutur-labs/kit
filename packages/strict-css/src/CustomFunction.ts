@@ -11,6 +11,9 @@
  * export const card = Look.make({ paddingInline: CustomFunction.call(gutter, { size: "0.5rem", steps: 3 }) })
  * ```
  *
+ * A parameter may have a default, `{ kind: "number", otherwise: 2 }`, which a call that leaves its
+ * argument out computes with: `--gutter(--0 <length>, --1 <number>: 2)`.
+ *
  * A parameter and the result are each of a kind a token registers (`color`, `length`,
  * `percentage`, `number`, `angle`, `time`), and the function is written with the
  * syntax of each: a browser computes an argument as its parameter's kind, and drops a call whose
@@ -27,7 +30,8 @@
  * @since 0.1.0
  */
 
-import type { In, ReadsOf, Value } from "./Css.ts";
+import type { Choices, In, ReadsOf, Value } from "./Css.ts";
+import type { Printed } from "./internal/printed.ts";
 import type { Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -49,6 +53,10 @@ import {
 
 const TypeId: unique symbol = Symbol.for("@kutur-kit/strict-css/CustomFunction");
 
+// A piece of a value that names a custom function: a call of it.
+const isCall = (piece: string | Ref): boolean =>
+  !Predicate.isString(piece) && Ref.$is("Rule")(piece) && piece.kind === "function";
+
 /**
  * A kind a parameter and a result are of: one a token registers, with the syntax `@property`
  * gives it, and a key takes a value of. No key takes a resolution.
@@ -68,17 +76,46 @@ const typedKinds: ReadonlyArray<Typed> = [
 ];
 
 /**
- * The parameters of a function, by name, each with its kind.
+ * A parameter with a default: its kind, and the value a call that leaves its argument out
+ * computes with, written as a value of the kind is.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Defaulted<K extends Typed = Typed> {
+  readonly kind: K;
+  readonly otherwise: Written<K>;
+}
+
+/**
+ * A value of a kind written as text, as a default is: `"2px"`, `2`, `"#102030"`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Written<K extends Typed> = Exclude<In[K], Value<K, string>>;
+
+/**
+ * The parameters of a function, by name, each with its kind, or its kind and a default.
  *
  * @since 0.1.0
  * @category models
  */
 export interface Parameters {
-  readonly [name: string]: Typed;
+  readonly [name: string]: Typed | Defaulted;
 }
 
 /**
- * A custom function: its parameters, the kind it returns and what its result reads.
+ * The kind of a parameter, given alone or with a default.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ParameterKind<T> = T extends Typed ? T : T extends Defaulted<infer K> ? K : never;
+
+/**
+ * A custom function: its parameters, the kind it returns, what its result reads, and the result
+ * as it was written, which the key a call is set on holds to its range.
  *
  * @since 0.1.0
  * @category models
@@ -87,8 +124,14 @@ export interface CustomFunction<
   in out P extends Parameters,
   out K extends Typed,
   out R extends string = never,
+  out V = unknown,
 > {
-  readonly [TypeId]: { readonly parameters: P; readonly returns: K; readonly reads: R };
+  readonly [TypeId]: {
+    readonly parameters: P;
+    readonly returns: K;
+    readonly reads: R;
+    readonly result: V;
+  };
 }
 
 /**
@@ -97,15 +140,34 @@ export interface CustomFunction<
  * @since 0.1.0
  * @category models
  */
-export type Read<P extends Parameters> = { readonly [N in keyof P]: Value<P[N], never> };
+export type Read<P extends Parameters> = {
+  readonly [N in keyof P]: Value<ParameterKind<P[N]>, never>;
+};
 
 /**
- * The arguments of a call, by the name of each parameter: a value of its kind.
+ * The arguments of a call, by the name of each parameter: a value of its kind, which a parameter
+ * with a default may leave out.
  *
  * @since 0.1.0
  * @category models
  */
-export type Arguments<P extends Parameters> = { readonly [N in keyof P]: In[P[N]] };
+export type Arguments<P extends Parameters> = {
+  readonly [N in keyof P as P[N] extends Typed ? N : never]: In[ParameterKind<P[N]>];
+} & {
+  readonly [N in keyof P as P[N] extends Typed ? never : N]?: In[ParameterKind<P[N]>];
+};
+
+// A default of a value of its parameter's kind, written as a key reads it.
+type Defaults<P> = {
+  readonly [N in keyof P]: P[N] extends {
+    readonly kind: infer K extends Typed;
+    readonly otherwise: infer O;
+  }
+    ? [O] extends [Written<K>]
+      ? Printed<`CustomFunction.make: ${N & string}`, O>
+      : Wrong<`the default of "${N & string}" is a value of the kind ${K} written as text`>
+    : unknown;
+};
 
 type Unknown<A, P> = {
   readonly [N in keyof A]: N extends keyof P ? unknown : Wrong<`"${N & string}" is no parameter`>;
@@ -115,8 +177,16 @@ type Unknown<A, P> = {
 // in their order and the kind it returns. Shared by every copy of the package in the realm.
 interface Held {
   readonly tree: Tree;
-  readonly parameters: ReadonlyArray<readonly [name: string, kind: Typed]>;
+  readonly parameters: ReadonlyArray<Parameter>;
   readonly returns: Typed;
+  readonly result: Single;
+}
+
+// A parameter as a call reads it: its name, its kind and its default, written.
+interface Parameter {
+  readonly name: string;
+  readonly kind: Typed;
+  readonly otherwise: string | undefined;
 }
 
 const functions = shared("custom-functions/1", () => new WeakMap<WeakKey, Held>());
@@ -133,6 +203,43 @@ const typedOf = (where: string, given: Loose): Typed =>
   typedKinds.find((kind) => kind === given) ??
   refuse(where, shown(given), `It takes one of ${typedKinds.join(", ")}.`);
 
+// A parameter as `make` is given it: a kind, or a kind and a default of that kind, which reads
+// nothing: a call leaves it out where the function's own scope computes it.
+const parameterIn = (where: string, name: string, given: Loose): Parameter => {
+  if (!Predicate.isObject(given))
+    return { name, kind: typedOf(where, given), otherwise: undefined };
+
+  const fields = optionsOf(where, given);
+
+  for (const field of Object.keys(fields)) {
+    if (field !== "kind" && field !== "otherwise") {
+      refuse(where, shown(field), "A parameter with a default is { kind, otherwise }.");
+    }
+  }
+
+  const kind = typedOf(where, fields["kind"]);
+
+  if (fields["otherwise"] === undefined) {
+    return refuse(where, "no default", "A parameter with a default is { kind, otherwise }.");
+  }
+
+  const text = fields["otherwise"];
+
+  // A value Css makes may read a token, which the function's scope does not have.
+  if (!Predicate.isString(text) && !Predicate.isNumber(text)) {
+    return refuse(
+      `${where}: otherwise`,
+      shown(text),
+      'A default is a value of the parameter\'s kind written as text: "2px", 2, "#102030".',
+    );
+  }
+
+  const otherwise = read(`${where}: otherwise`, { kinds: [kind], words: [] }, text);
+
+  // A value given as text is written as text: its tree is the one piece.
+  return { name, kind, otherwise: otherwise.tree.filter(Predicate.isString).join("") };
+};
+
 /**
  * A custom function of these parameters, returning a value of `returns` that `result` computes
  * from them.
@@ -145,14 +252,14 @@ const typedOf = (where: string, given: Loose): Typed =>
  * @category constructors
  */
 export const make = <const P extends Parameters, const K extends Typed, V extends In[K]>(
-  parameters: P,
+  parameters: P & Defaults<P>,
   returns: K,
   result: (parameters: Read<P>) => V,
-): CustomFunction<P, K, ReadsOf<V>> => {
+): CustomFunction<P, K, ReadsOf<V>, V> => {
   const where = "CustomFunction.make";
 
-  const typed = Object.entries(optionsOf(where, parameters)).map(
-    ([name, kind]) => [name, typedOf(`${where}: ${name}`, kind)] as const,
+  const typed = Object.entries(optionsOf(where, parameters)).map(([name, given]) =>
+    parameterIn(`${where}: ${name}`, name, given),
   );
 
   const kind = typedOf(`${where}: returns`, returns);
@@ -160,14 +267,19 @@ export const make = <const P extends Parameters, const K extends Typed, V extend
   heldTo(where, "@function|result|1px");
   heldTo(where, `@function|returns|${registrable[kind].syntax}`);
 
-  for (const [, each] of typed) heldTo(where, `@function|parameter|${registrable[each].syntax}`);
+  for (const each of typed) {
+    heldTo(where, `@function|parameter|${registrable[each.kind].syntax}`);
+
+    if (each.otherwise !== undefined) heldTo(where, "@function|default|<length-percentage>: 2px");
+  }
 
   // SAFETY: a value of each parameter's kind, by its name: what `Read<P>` says.
   const values = Object.fromEntries(
-    typed.map(([name, each], index) => [name, parameterOf(each, index)]),
+    typed.map((each, index) => [each.name, parameterOf(each.kind, index)]),
   ) as Read<P>;
 
-  const written = read(`${where}: result`, { kinds: [kind], words: [] }, result(values));
+  const given = result(values);
+  const written = read(`${where}: result`, { kinds: [kind], words: [] }, given);
 
   if (written.reads.length > 0) {
     refuse(
@@ -177,7 +289,12 @@ export const make = <const P extends Parameters, const K extends Typed, V extend
     );
   }
 
-  const signature = `(${typed.map(([, each], index) => `--${index} ${registrable[each].syntax}`).join(",")}) returns ${registrable[kind].syntax}`;
+  const signature = `(${typed
+    .map(
+      (each, index) =>
+        `--${index} ${registrable[each.kind].syntax}${each.otherwise === undefined ? "" : `:${each.otherwise}`}`,
+    )
+    .join(",")}) returns ${registrable[kind].syntax}`;
 
   const made = named("function", kind, [
     {
@@ -188,12 +305,13 @@ export const make = <const P extends Parameters, const K extends Typed, V extend
   ]);
 
   // SAFETY: CustomFunction is opaque: `call` reads what it holds from `functions`.
-  const fn = Object.freeze({}) as CustomFunction<P, K, ReadsOf<V>>;
+  const fn = Object.freeze({}) as CustomFunction<P, K, ReadsOf<V>, V>;
 
   functions.set(fn, {
     tree: isComposed(made) ? made.tree : [],
     parameters: typed,
     returns: kind,
+    result: given,
   });
 
   return fn;
@@ -213,11 +331,12 @@ export const call = <
   P extends Parameters,
   K extends Typed,
   R extends string,
+  V,
   const A extends Arguments<P>,
 >(
-  fn: CustomFunction<P, K, R>,
+  fn: CustomFunction<P, K, R, V>,
   args: A & Unknown<A, P>,
-): Value<K, R | ReadsOf<A[keyof A]>> => {
+): Value<K, R | ReadsOf<A[keyof A]>> & Choices<V> => {
   const where = "CustomFunction.call";
   const held = Predicate.isObject(fn) ? functions.get(fn) : undefined;
 
@@ -228,29 +347,46 @@ export const call = <
   const given = optionsOf(where, args);
 
   for (const name of Object.keys(given)) {
-    if (!held.parameters.some(([parameter]) => parameter === name)) {
+    if (!held.parameters.some((parameter) => parameter.name === name)) {
       refuse(
         where,
         `the argument ${JSON.stringify(name)}`,
-        `It takes ${held.parameters.map(([parameter]) => parameter).join(", ") || "no argument"}.`,
+        `It takes ${held.parameters.map((parameter) => parameter.name).join(", ") || "no argument"}.`,
       );
     }
   }
 
-  const each = held.parameters.map(([name, kind]) => {
+  // The arguments up to the last one given: a default after it is the function's own, and one
+  // before it is written where the argument would be, as the function would compute it.
+  const last = held.parameters.reduce(
+    (found, parameter, index) =>
+      given[parameter.name] !== undefined || parameter.otherwise === undefined ? index : found,
+    -1,
+  );
+
+  const each = held.parameters.slice(0, last + 1).map(({ name, kind, otherwise }) => {
     const argument = given[name];
+
+    if (argument === undefined && otherwise !== undefined) {
+      return { kind, tree: [otherwise], math: false, reads: [] };
+    }
 
     if (argument === undefined) {
       return refuse(
         where,
         `no argument ${JSON.stringify(name)}`,
-        "It takes one of each parameter.",
+        "It takes one of each parameter that has no default.",
       );
     }
 
     // SAFETY: `read` refuses what is no value of the parameter's kind.
     return read(`${where}: ${name}`, { kinds: [kind], words: [] }, argument as Single);
   });
+
+  // A call of a custom function among the arguments is computed by fewer engines than one alone.
+  if (each.some((argument) => argument.tree.some((piece) => isCall(piece)))) {
+    heldTo(where, "@function|argument|a call");
+  }
 
   const made = compose(
     held.returns,
@@ -260,9 +396,10 @@ export const call = <
       ...each.flatMap((argument, index) => [...(index === 0 ? [] : [","]), ...wholeOf(argument)]),
       ")",
     ],
-    { reads: each.flatMap((argument) => argument.reads) },
+    // The result is held to the key the call is set on, as one value of it is.
+    { reads: each.flatMap((argument) => argument.reads), choices: [held.result] },
   );
 
   // SAFETY: Value is opaque: the key that takes it reads it back by the brand `compose` set.
-  return made as typeof made & Value<K, R | ReadsOf<A[keyof A]>>;
+  return made as typeof made & Value<K, R | ReadsOf<A[keyof A]>> & Choices<V>;
 };

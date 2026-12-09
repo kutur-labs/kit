@@ -219,6 +219,41 @@ export const many = Cond.and(Cond.hover, ...[":focus"]);
     ],
   },
   {
+    // A test of `Css.when` typed as text: the run refuses an @supports condition no
+    // `Cond.supports` made, and holds a token's text to nothing the types know.
+    file: "when-bad.css.ts",
+    code: `${preamble}
+import * as Css from "@kutur-kit/strict-css/Css";
+import { when } from "@kutur-kit/strict-css/Css";
+
+const grid = "@supports:display:grid";
+const branches = [[Cond.dark, "1px"]] as const;
+export const asked = Css.when([[grid, "1px"]], "2px");
+export const owned = when([["style(--tone=loud)", "1px"], [Cond.dark, "3px"]], "2px");
+export const spread = Css.when([...branches], "2px");
+export const listed = Css.when([branches[0]], "2px");
+`,
+    errors: [
+      "strict-css-condition-key:15",
+      "strict-css-condition-key:16",
+      "strict-css-condition-key:17",
+      "strict-css-condition-key:18",
+    ],
+  },
+  {
+    file: "when-good.css.ts",
+    code: `${preamble}
+import * as Css from "@kutur-kit/strict-css/Css";
+
+const tone = Token.vars("tone", { n: 1 });
+const wide = Cond.minWidth("48rem");
+export const asked = Css.when([[Cond.supports("display", "grid"), "1px"], [wide, "3px"]], "2px");
+export const owned = Css.when([[Cond.ownToken(tone.n, 2), "1px"]], "2px");
+export const negated = Css.when([[Cond.not(Cond.dark), "1px"]], "2px");
+`,
+    errors: [],
+  },
+  {
     file: "combinator-good.css.ts",
     code: `${preamble}
 import { pipe } from "effect";

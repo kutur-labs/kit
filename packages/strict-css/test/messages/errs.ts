@@ -1931,3 +1931,21 @@ Cond.state(
 
 // expect: write clipPath: clip is deprecated, and clipPath with Css.inset or Css.rect cuts the same rectangle
 Look.make({ clip: "auto" });
+
+// expect: a value Css makes is named with { as }: Cond.supports(key, value, { as: name })
+Cond.supports(
+  "blockSize",
+  Css.calcSize("auto", (size) => size),
+);
+
+// expect: "animationDelay" takes no value of the kind "number": a time is written with its unit ("1s"), and Css.list makes a list of them
+Look.make({ animationDelay: Css.times(2, 3) });
+
+// expect: the levels of a heading are from 1 to 6, each once and in order: Cond.headingLevel(1, 3)
+Cond.headingLevel(7);
+
+// expect: Css.alpha: "#12345" is no hex color: #rgb, #rgba, #rrggbb or #rrggbbaa
+Css.alpha("#12345", 0.5);
+
+// expect: Css.random: "1e3px" is not a number as JavaScript prints it: write 1rem, 0.5rem
+Css.random("1e3px", "1px");

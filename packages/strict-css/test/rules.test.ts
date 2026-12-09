@@ -495,7 +495,7 @@ describe("FontFeatures", () => {
 
     const features = FontFeatures.make(display, {
       swash: { flourish: 1, plain: 0 },
-      styleset: { rounded: [3, 5], open: 2 },
+      styleset: { rounded: [3, 5], open: [2] },
       characterVariant: { zero: [2, 1] },
       stylistic: { alt: 4 },
     });
@@ -506,7 +506,7 @@ describe("FontFeatures", () => {
         fontVariantAlternates: FontFeatures.alternates(features, {
           swash: "flourish",
           styleset: ["rounded", "open"],
-          characterVariant: "zero",
+          characterVariant: ["zero"],
           stylistic: "alt",
           historicalForms: true,
         }),
@@ -555,6 +555,10 @@ describe("FontFeatures", () => {
         () => make(family(), { swash: { a: [1, 2] } }),
         () => make(family(), { characterVariant: { a: [1, 2, 3] } }),
         () => make(family(), { styleset: { a: [] } }),
+        () => make(family(), { styleset: { a: 2 } }),
+        () => make(family(), { swash: { a: [1] } }),
+        () => make(family(), { swash: { a: 2 ** 31 } }),
+        () => make(family(), { stylistic: undefined, swash: { a: 1 } }),
         () => make(family(), { swash: {} }),
         () => make(family(), {}),
         () => make(family(), { swash: { inherit: 1 } }),
@@ -563,17 +567,23 @@ describe("FontFeatures", () => {
         () => pick(features, { swash: "b" }),
         () => pick(features, { swash: ["a", "a"] }),
         () => pick(features, { styleset: ["b", "b"] }),
+        () => pick(features, { styleset: "b" }),
+        () => pick(features, { swash: ["a"] }),
         () => pick(features, { stylistic: "a" }),
         () => pick(features, { historicalForms: true }),
         () => pick(features, {}),
         () => pick({}, { swash: "a" }),
       ].map((made) => said(made)),
     ).toEqual([
-      "FontFeatures.make: swash: -1 is not taken. An index is a whole number, 0 or more.",
-      "FontFeatures.make: swash: 1.5 is not taken. An index is a whole number, 0 or more.",
-      "FontFeatures.make: swash: [1, 2] is not taken. A name has one index.",
-      "FontFeatures.make: characterVariant: [1, 2, 3] is not taken. A name has one index, or two.",
-      "FontFeatures.make: styleset: [] is not taken. A name has one index or more.",
+      "FontFeatures.make: swash: -1 is not taken. An index is a whole number from 0 to 2147483647.",
+      "FontFeatures.make: swash: 1.5 is not taken. An index is a whole number from 0 to 2147483647.",
+      "FontFeatures.make: swash: [1, 2] is not taken. A name has one index, a number.",
+      "FontFeatures.make: characterVariant: [1, 2, 3] is not taken. A name has a list of one index, or two.",
+      "FontFeatures.make: styleset: [] is not taken. A name has a list of one index or more.",
+      "FontFeatures.make: styleset: 2 is not taken. A name has a list of one index or more.",
+      "FontFeatures.make: swash: [1] is not taken. A name has one index, a number.",
+      "FontFeatures.make: swash: 2147483648 is not taken. An index is a whole number from 0 to 2147483647.",
+      "FontFeatures.make: stylistic: undefined is not taken. It names an alternate, or is left out.",
       "FontFeatures.make: swash: no name is not taken. It names an alternate, or is left out.",
       "FontFeatures.make: no alternate is not taken. It names an alternate: give it a kind of alternate.",
       expect.stringMatching(/^FontFeatures\.make: swash: "inherit" is not taken\./),
@@ -586,7 +596,11 @@ describe("FontFeatures", () => {
         /^FontFeatures\.alternates: swash: .* It takes a name of the rule's @swash: a\.$/,
       ),
       expect.stringMatching(
-        /^FontFeatures\.alternates: styleset: .* It takes names, each once, of the rule's @styleset: b\.$/,
+        /^FontFeatures\.alternates: styleset: .* It takes a list of names, each once, of the rule's @styleset: b\.$/,
+      ),
+      'FontFeatures.alternates: styleset: "b" is not taken. It takes a list of names, each once, of the rule\'s @styleset: b.',
+      expect.stringMatching(
+        /^FontFeatures\.alternates: swash: .* It takes a name of the rule's @swash: a\.$/,
       ),
       'FontFeatures.alternates: stylistic: "a" is not taken. It takes a name of the rule\'s @stylistic: none.',
       expect.stringMatching(
@@ -683,12 +697,61 @@ describe("CustomFunction", () => {
       'CustomFunction.make: returns: "image" is not taken. It takes one of color, length, percentage, number, angle, time.',
       expect.stringMatching(/^CustomFunction\.make: result: "#ffffff" is not taken\./),
       expect.stringMatching(/^CustomFunction\.call: size: "#ffffff" is not taken\./),
-      'CustomFunction.call: no argument "size" is not taken. It takes one of each parameter.',
+      'CustomFunction.call: no argument "size" is not taken. It takes one of each parameter that has no default.',
       'CustomFunction.call: the argument "other" is not taken. It takes size.',
       expect.stringMatching(
         /^CustomFunction\.call: .* It calls a function CustomFunction\.make made\.$/,
       ),
       'a parameter of a custom function: "var(--0)" is not taken. It is read in the result of its function alone.',
+    ]);
+  });
+
+  it("writes a parameter's default, and leaves out of a call what it computes with", () => {
+    const inset = CustomFunction.make(
+      {
+        size: "length",
+        steps: { kind: "number", otherwise: 2 },
+        gap: { kind: "length", otherwise: "1px" },
+      },
+      "length",
+      (p) => Css.plus(Css.times(p.size, p.steps), p.gap),
+    );
+
+    const css = Sheet.css(
+      Look.make({
+        paddingInlineStart: CustomFunction.call(inset, { size: "1rem" }),
+        paddingInlineEnd: CustomFunction.call(inset, { size: "1rem", gap: "3px" }),
+        paddingBlockStart: CustomFunction.call(inset, { size: "1rem", steps: 4 }),
+      }),
+    );
+
+    expect(css).toMatch(
+      /@function --u[\da-z]{6}\(--0 <length-percentage>,--1 <number>:2,--2 <length-percentage>:1px\) returns <length-percentage>\{/,
+    );
+    expect(css).toMatch(/\{padding-inline-start:--u[\da-z]{6}\(1rem\)\}/);
+    // An argument given after one left out: the default is written where the argument would be.
+    expect(css).toMatch(/\{padding-inline-end:--u[\da-z]{6}\(1rem,2,3px\)\}/);
+    expect(css).toMatch(/\{padding-block-start:--u[\da-z]{6}\(1rem,4\)\}/);
+  });
+
+  it("refuses a default of another kind, one Css makes, and a field it has not", () => {
+    const make = untyped(CustomFunction.make);
+    const tone = Token.vars("rulesFunctionDefault", { gap: "2px" });
+
+    expect(
+      [
+        () => make({ a: { kind: "length", otherwise: "#ffffff" } }, "length", () => "1px"),
+        () => make({ a: { kind: "length", otherwise: tone.gap } }, "length", () => "1px"),
+        () => make({ a: { kind: "length" } }, "length", () => "1px"),
+        () => make({ a: { kind: "length", otherwise: "1px", other: 1 } }, "length", () => "1px"),
+      ].map((made) => said(made)),
+    ).toEqual([
+      expect.stringMatching(/^CustomFunction\.make: a: otherwise: "#ffffff" is not taken\./),
+      expect.stringMatching(
+        /^CustomFunction\.make: a: otherwise: .* is not taken\. A default is a value of the parameter's kind written as text: "2px", 2, "#102030"\.$/,
+      ),
+      "CustomFunction.make: a: no default is not taken. A parameter with a default is { kind, otherwise }.",
+      'CustomFunction.make: a: "other" is not taken. A parameter with a default is { kind, otherwise }.',
     ]);
   });
 

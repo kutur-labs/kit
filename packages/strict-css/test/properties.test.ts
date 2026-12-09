@@ -187,6 +187,7 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   tracks: Css.tracks([Css.lines("a"), "1fr"]),
   pair: Css.xy("1px", "2px"),
   clip: Css.circle("10px", "center"),
+  rect: Css.inset("10px"),
   image: Css.conicGradient({ from: "90deg" }, "#000000", "#ffffff"),
   timeline: Css.view("inline"),
   corner: Css.superellipse(2),

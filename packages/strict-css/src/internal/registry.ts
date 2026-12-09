@@ -121,6 +121,13 @@ const origin = (): Origin =>
   });
 
 /**
+ * A token by its id: of this pass, or made in the realm before by a module of an earlier one,
+ * which runs once in a process.
+ */
+export const madeVariable = (id: string): Variable | undefined =>
+  store().variables.get(id) ?? origin().variables.get(id)?.variable;
+
+/**
  * An atom made in the realm before, by its class: one of a module that ran in an earlier pass. A
  * class is a hash of its rules, so it names the same atom in every pass.
  */

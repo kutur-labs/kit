@@ -29,6 +29,29 @@ function isCssPropertyName(node: ESTree.Node & { name: string }): boolean {
   );
 }
 
+// CSS functions whose names contain "shape". A module that writes CSS exports a constructor of one
+// under the function's own name, as `Css.shape` writes `shape()`.
+const CSS_FUNCTION = /^shape$/;
+
+/** Return whether an identifier is the exported binding of a constructor named for a CSS function. */
+function isCssFunctionName(node: ESTree.Node & { name: string }): boolean {
+  const parent = node.parent;
+  if (parent === null || !CSS_FUNCTION.test(node.name)) return false;
+  if (parent.type === "VariableDeclarator") {
+    const declaration = parent.parent;
+    return (
+      parent.id === node &&
+      declaration?.type === "VariableDeclaration" &&
+      declaration.parent?.type === "ExportNamedDeclaration"
+    );
+  }
+  return (
+    parent.type === "FunctionDeclaration" &&
+    parent.id === node &&
+    parent.parent?.type === "ExportNamedDeclaration"
+  );
+}
+
 /** Ban the case-insensitive substring "shape" in every JavaScript and TypeScript symbol name. */
 export const noForbiddenTermInSymbolNamesRule = defineRule({
   meta: {
@@ -47,7 +70,8 @@ export const noForbiddenTermInSymbolNamesRule = defineRule({
       if (
         !containsForbiddenSymbolName(node.name) ||
         isBorrowedMemberName(node) ||
-        isCssPropertyName(node)
+        isCssPropertyName(node) ||
+        isCssFunctionName(node)
       ) {
         return;
       }

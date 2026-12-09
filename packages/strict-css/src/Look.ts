@@ -24,9 +24,20 @@
  */
 
 import type * as Cond from "./Cond.ts";
-import type { AnchorRead, Count, Frames, Kind, List, ReadsOf, TokenRead, Value } from "./Css.ts";
+import type {
+  AnchorRead,
+  Count,
+  Frames,
+  Kind,
+  List,
+  PercentRead,
+  ReadsOf,
+  TokenRead,
+  Value,
+} from "./Css.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { OpenTypeTag } from "./internal/ident.ts";
+import type { Hex, Uncanonical } from "./internal/printed.ts";
 import type { PseudoProblem } from "./internal/pseudo.ts";
 import type {
   AppliesTo,
@@ -46,7 +57,7 @@ import type {
   ValueOf,
   Visitable,
 } from "./internal/table.ts";
-import type { IsUnion, Overlong, Wrong, WrongKeys } from "./internal/wrong.ts";
+import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type { Assigned, Var } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -263,6 +274,8 @@ type Twice<P extends string, Seen = never> = P extends `${infer Head}&${infer Ta
     ? `"${P}" names "${P}" twice`
     : never;
 
+type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
+
 // A text or a number that is one literal: not `string`, not `number`, not a pattern such as
 // `${number}px`. A pattern is an index signature as a record's key; a literal is a property.
 type OneLiteral<V extends string | number> = {} extends Record<V, 1> ? false : true;
@@ -284,88 +297,6 @@ type One<Name extends string, V> = 0 extends 1 & V
           ? Wrong<`"${Name}" has a number Css.number checked: such a number is taken by a constructor that holds it to a range, as Css.mix, and by no key. A key's value is one literal, and a number the page gives is a dynamic property: Token.dynamic`>
           : Wrong<`"${Name}" has a value widened to string or number: a value is one literal, and a number the page gives is a dynamic property: Token.dynamic`>
       : V;
-
-// `${number}rem` takes every text `Number` reads: "1.rem", "1e3rem", "+1rem", "0x10rem", "1 q".
-// A build writes a number as JavaScript prints it, and refuses any other spelling, so the types
-// do too: by how the text is spelt, whatever its unit, so a unit added to `Css.In` is held with
-// no word here.
-// No text `Number` reads starts with a letter or with "#", so a keyword and a hex color are none
-// of this. A text that starts as a number does is read a character at a time, so one of more
-// than 256 characters is `"long"` first, as the run refuses it.
-type Uncanonical<V> = V extends `${infer First}${string}`
-  ? First extends Letter | "#"
-    ? never
-    : Overlong<V> extends true
-      ? "long"
-      : Misprinted<V>
-  : never;
-
-type Letter =
-  | ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m")
-  | ("n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z")
-  | ("A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M")
-  | ("N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z");
-
-// A number with a unit that is not the number as JavaScript prints it: a sign that is a plus, a
-// space, no digit before the point or after it, an exponent, another base, a zero before the
-// number or after its last decimal, and a zero below zero. Read step by step and not as one
-// union of patterns: a pattern with two unions in it is their product, and a union of them was
-// a third of what a look cost to check.
-type Misprinted<V> = V extends
-  | `+${string}`
-  | `${string}${" " | "\t" | "\n"}${string}`
-  | `${"" | "-"}.${string}`
-  ? true
-  : V extends `${string}${"e" | "E"}${Digit | "+" | "-"}${string}`
-    ? true
-    : V extends `${infer Sign extends "" | "-"}0${infer After}`
-      ? LedByZero<Sign, After> | Pointed<V>
-      : Pointed<V>;
-
-// What follows a zero the text starts with: nothing or a unit ("0", "0px"), a point ("0.5px"),
-// a digit ("01px") or the letter of another base ("0x10px"; "0x" alone is no dots to a pixel).
-type LedByZero<Sign extends string, After extends string> = After extends `.${string}`
-  ? never
-  : After extends `${Digit}${string}`
-    ? true
-    : After extends `${"x" | "X" | "b" | "B" | "o" | "O"}${infer Rest}`
-      ? Rest extends ""
-        ? BelowZero<Sign>
-        : true
-      : BelowZero<Sign>;
-
-type BelowZero<Sign extends string> = Sign extends "-" ? true : never;
-
-// A point has a digit after it, and the decimals after a point end in no zero.
-type Pointed<V> = V extends `${string}.${infer After}`
-  ? After extends `${Digit}${string}`
-    ? Decimals<After>
-    : true
-  : never;
-
-type Decimals<
-  S extends string,
-  Last extends string = "",
-> = S extends `${infer D extends Digit}${infer Rest}`
-  ? Decimals<Rest, D>
-  : Last extends "0"
-    ? true
-    : never;
-
-type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
-
-type HexDigit = Digit | ("a" | "b" | "c" | "d" | "e" | "f" | "A" | "B" | "C" | "D" | "E" | "F");
-
-// The digits of a hex color: three, four, six or eight.
-type Hex<S extends string, Read extends ReadonlyArray<unknown> = []> = S extends ""
-  ? Read["length"] extends 3 | 4 | 6 | 8
-    ? true
-    : false
-  : Read["length"] extends 8
-    ? false
-    : S extends `${HexDigit}${infer Rest}`
-      ? Hex<Rest, readonly [...Read, unknown]>
-      : false;
 
 // What a number is outside of, for the range of its key: a sentence's end, or never. A text with
 // a unit is held to the sign alone; the build reads the number in it.
@@ -477,9 +408,26 @@ type Ranged<Name extends string, Rg, V> = V extends `#${infer Digits}`
         ? [OutsideEach<Rg, I>] extends [never]
           ? V
           : Wrong<`"${Name}" ${OutsideEach<Rg, I>}`>
-        : [KeptWord<Rg, V>] extends [never]
-          ? V
-          : Wrong<`"${Name}" ${KeptWord<Rg, V>}`>;
+        : // And so is each value `Css.when` and `Css.randomItem` choose among.
+          V extends { readonly "~Choices": infer I }
+          ? [OutsideEach<Rg, I> | Percent<Rg, V>] extends [never]
+            ? V
+            : Wrong<`"${Name}" ${OutsideEach<Rg, I> | Percent<Rg, V>}`>
+          : [KeptWord<Rg, V> | Percent<Rg, V>] extends [never]
+            ? V
+            : Wrong<`"${Name}" ${KeptWord<Rg, V> | Percent<Rg, V>}`>;
+
+// A calculation that may be a percentage, where the key's lengths are none. A value typed
+// `Css.Value<"length", string>` says nothing of it, and is held when the module runs.
+type Percent<Rg, V> = Rg extends { readonly percent: false }
+  ? V extends Value<"length", infer R>
+    ? string extends R
+      ? never
+      : PercentRead extends R
+        ? "takes a length that is no percentage"
+        : never
+    : never
+  : never;
 
 // `Outside` of each value of a list by itself.
 type OutsideEach<Rg, I> = I extends string | number ? Outside<Rg, I> : KeptWord<Rg, I>;
@@ -607,6 +555,17 @@ type Advice<K extends Key, V extends string> = V extends `calc(${string}`
                     : ""
               : Hint<K>;
 
+// What a value of another kind is told: the constructors of the key's values, and where a list
+// is the one constructor, the text a value of it is written as.
+type KindHint<K extends Key> =
+  Hint<K> extends ": Css.list makes a value it takes"
+    ? "time" extends KindsOf<K>
+      ? ': a time is written with its unit ("1s"), and Css.list makes a list of them'
+      : "length" extends KindsOf<K>
+        ? ': a length is written with its unit ("1px"), and Css.list makes a list of them'
+        : Hint<K>
+    : Hint<K>;
+
 // A list or a sequence its key does not take: one of values that are not the key's, or one
 // where the key takes a single value.
 //
@@ -625,7 +584,7 @@ type Mistaken<N extends string, K extends Key, V> =
   V extends Value<infer Kd, string>
     ? Kd extends "list" | "seq"
       ? Wrong<Several<N, K, Kd>>
-      : Wrong<`"${N}" takes no value of the kind "${Kd}"${Hint<K>}`>
+      : Wrong<`"${N}" takes no value of the kind "${Kd}"${KindHint<K>}`>
     : V extends `${number}`
       ? Wrong<`"${N}" does not take "${V}": a number is written as a number (${V}), and a length, a time or an angle with its unit ("${V}px", "${V}ms")`>
       : V extends string
@@ -852,7 +811,7 @@ type Conds<V> = V extends Leaf
 type FieldFacts<V> =
   V extends Assigned<string, infer W>
     ? FieldFacts<W>
-    : Exclude<ReadsOf<Leaves<V>>, TokenRead | AnchorRead> | Cond.Facts<Conds<V>>;
+    : Exclude<ReadsOf<Leaves<V>>, TokenRead | AnchorRead | PercentRead> | Cond.Facts<Conds<V>>;
 
 type OwnFacts<F> = { readonly [K in keyof F]: FieldFacts<F[K]> }[keyof F];
 
@@ -1335,7 +1294,7 @@ export interface Declarations {
 // a part. A side and a size of an anchor are read: a fallback of a position is made of them.
 type Declared<K extends Key> =
   | Exclude<ValueOf<K>, Value<Kind, string>>
-  | (Value<Kind, TokenRead | AnchorRead> & ValueOf<K>);
+  | (Value<Kind, TokenRead | AnchorRead | PercentRead> & ValueOf<K>);
 
 /**
  * What a constructor says of `Declarations`: each a value of its key, and no longhand set

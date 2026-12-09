@@ -117,8 +117,8 @@ export interface Props {
   readonly borderInlineStartColor: In["color"] | Wide;
   readonly borderInlineStartStyle: "none" | "hidden" | "dotted" | "dashed" | "solid" | "double" | "groove" | "ridge" | "inset" | "outset" | Wide;
   readonly borderInlineStartWidth: In["length"] | "thin" | "medium" | "thick" | Wide;
-  /** Chromium alone reads the property. Its composed values are made by Css.inset, Css.path and Css.seq. */
-  readonly borderShape: In["clip" | "path"] | "none" | Seq<readonly [In["clip" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box"], string> | Seq<readonly [In["clip" | "path"], In["clip" | "path"]], string> | Seq<readonly [In["clip" | "path"], In["clip" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box"], string> | Seq<readonly [In["clip" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box", In["clip" | "path"]], string> | Seq<readonly [In["clip" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box", In["clip" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box"], string> | Wide;
+  /** Chromium alone reads the property. Its composed values are made by Css.circle, Css.inset, Css.path and Css.seq. */
+  readonly borderShape: In["clip" | "rect" | "path"] | "none" | Seq<readonly [In["clip" | "rect" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box"], string> | Seq<readonly [In["clip" | "rect" | "path"], In["clip" | "rect" | "path"]], string> | Seq<readonly [In["clip" | "rect" | "path"], In["clip" | "rect" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box"], string> | Seq<readonly [In["clip" | "rect" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box", In["clip" | "rect" | "path"]], string> | Seq<readonly [In["clip" | "rect" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box", In["clip" | "rect" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box"], string> | Wide;
   /** Its composed values are made by Css.xy. */
   readonly borderSpacing: In["length" | "pair"] | Wide;
   /** Its composed values are made by Css.seq. */
@@ -141,8 +141,8 @@ export interface Props {
   /** Chromium alone reads the property. */
   readonly caretShape: "auto" | "bar" | "block" | "underscore" | Wide;
   readonly clear: "inline-start" | "inline-end" | "left" | "right" | "both" | "none" | Wide;
-  /** Its composed values are made by Css.url, Css.inset, Css.path and Css.seq. */
-  readonly clipPath: In["url" | "clip" | "path"] | "content-box" | "padding-box" | "border-box" | "margin-box" | "fill-box" | "stroke-box" | "view-box" | "none" | Seq<readonly [In["clip" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box"], string> | Seq<readonly ["content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box", In["clip" | "path"]], string> | Wide;
+  /** Its composed values are made by Css.url, Css.circle, Css.inset, Css.path and Css.seq. */
+  readonly clipPath: In["url" | "clip" | "rect" | "path"] | "content-box" | "padding-box" | "border-box" | "margin-box" | "fill-box" | "stroke-box" | "view-box" | "none" | Seq<readonly [In["clip" | "rect" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box"], string> | Seq<readonly ["content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box" | "fill-box" | "stroke-box" | "view-box", In["clip" | "rect" | "path"]], string> | Wide;
   readonly clipRule: "nonzero" | "evenodd" | Wide;
   readonly color: In["color"] | Wide;
   readonly colorInterpolation: "auto" | "sRGB" | "linearRGB" | "linearrgb" | "srgb" | Wide;
@@ -394,12 +394,12 @@ export interface Props {
   /** Its composed values are made by Css.position and Css.xy. */
   readonly objectPosition: In["position" | "pair" | "length"] | Wide;
   /** Chromium and WebKit alone read the property. Its composed values are made by Css.inset. */
-  readonly objectViewBox: In["clip"] | "none" | Wide;
+  readonly objectViewBox: In["rect"] | "none" | Wide;
   /** Its composed values are made by Css.position and Css.xy. */
   readonly offsetAnchor: In["position" | "pair" | "length"] | "auto" | Wide;
   readonly offsetDistance: In["length"] | Wide;
-  /** WebKit alone reads `margin-box`. Its composed values are made by Css.inset, Css.path, Css.ray and Css.url. */
-  readonly offsetPath: In["clip" | "path" | "ray" | "url"] | "none" | "border-box" | "content-box" | "fill-box" | "margin-box" | "padding-box" | "stroke-box" | "view-box" | Wide;
+  /** WebKit alone reads `margin-box`. Its composed values are made by Css.circle, Css.inset, Css.path, Css.ray and Css.url. */
+  readonly offsetPath: In["clip" | "rect" | "path" | "ray" | "url"] | "none" | "border-box" | "content-box" | "fill-box" | "margin-box" | "padding-box" | "stroke-box" | "view-box" | Wide;
   /** Its composed values are made by Css.position and Css.xy. */
   readonly offsetPosition: In["position" | "pair" | "length"] | "normal" | "auto" | Wide;
   /** Its composed values are made by Css.seq. */
@@ -523,8 +523,8 @@ export interface Props {
   readonly scrollbarWidth: "auto" | "thin" | "none" | Wide;
   readonly shapeImageThreshold: In["number" | "percentage"] | Wide;
   readonly shapeMargin: In["length"] | Wide;
-  /** Its composed values are made by Css.inset, Css.path, Css.linearGradient, Css.url and Css.seq. */
-  readonly shapeOutside: In["clip" | "path" | "image" | "url"] | "none" | "content-box" | "padding-box" | "border-box" | "margin-box" | Seq<readonly [In["clip" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box"], string> | Seq<readonly ["content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box", In["clip" | "path"]], string> | Wide;
+  /** Its composed values are made by Css.circle, Css.inset, Css.path, Css.linearGradient, Css.url and Css.seq. */
+  readonly shapeOutside: In["clip" | "rect" | "path" | "image" | "url"] | "none" | "content-box" | "padding-box" | "border-box" | "margin-box" | Seq<readonly [In["clip" | "rect" | "path"], "content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box"], string> | Seq<readonly ["content-box" | "padding-box" | "border-box" | "margin-box" | "half-border-box", In["clip" | "rect" | "path"]], string> | Wide;
   readonly shapeRendering: "auto" | "optimizeSpeed" | "crispEdges" | "geometricPrecision" | "crispedges" | "geometricprecision" | "optimizespeed" | Wide;
   /** Chromium alone reads the property. */
   readonly speak: "digits" | "literal-punctuation" | "no-punctuation" | "none" | "normal" | "spell-out" | Wide;
@@ -767,7 +767,7 @@ export interface Kinds {
   readonly borderInlineStartColor: "color";
   readonly borderInlineStartStyle: never;
   readonly borderInlineStartWidth: "length";
-  readonly borderShape: "clip" | "path" | "seq";
+  readonly borderShape: "clip" | "rect" | "path" | "seq";
   readonly borderSpacing: "length" | "pair";
   readonly borderStartEndRadius: "length" | "seq";
   readonly borderStartStartRadius: "length" | "seq";
@@ -782,7 +782,7 @@ export interface Kinds {
   readonly caretColor: "color";
   readonly caretShape: never;
   readonly clear: never;
-  readonly clipPath: "url" | "clip" | "path" | "seq";
+  readonly clipPath: "url" | "clip" | "rect" | "path" | "seq";
   readonly clipRule: never;
   readonly color: "color";
   readonly colorInterpolation: never;
@@ -938,10 +938,10 @@ export interface Kinds {
   readonly mixBlendMode: never;
   readonly objectFit: never;
   readonly objectPosition: "position" | "pair" | "length";
-  readonly objectViewBox: "clip";
+  readonly objectViewBox: "rect";
   readonly offsetAnchor: "position" | "pair" | "length";
   readonly offsetDistance: "length";
-  readonly offsetPath: "clip" | "path" | "ray" | "url";
+  readonly offsetPath: "clip" | "rect" | "path" | "ray" | "url";
   readonly offsetPosition: "position" | "pair" | "length";
   readonly offsetRotate: "angle" | "seq";
   readonly opacity: "number" | "percentage";
@@ -1021,7 +1021,7 @@ export interface Kinds {
   readonly scrollbarWidth: never;
   readonly shapeImageThreshold: "number" | "percentage";
   readonly shapeMargin: "length";
-  readonly shapeOutside: "clip" | "path" | "image" | "url" | "seq";
+  readonly shapeOutside: "clip" | "rect" | "path" | "image" | "url" | "seq";
   readonly shapeRendering: never;
   readonly speak: never;
   readonly speakAs: never;
@@ -1275,12 +1275,12 @@ export interface Hints {
   readonly borderImageSlice: ": Css.seq makes a value it takes";
   readonly borderImageSource: ": Css.linearGradient and Css.url make the values it takes";
   readonly borderImageWidth: ": Css.seq makes a value it takes";
-  readonly borderShape: ": Css.inset, Css.path and Css.seq make the values it takes";
+  readonly borderShape: ": Css.circle, Css.inset, Css.path and Css.seq make the values it takes";
   readonly borderSpacing: ": Css.xy makes a value it takes";
   readonly borderStartEndRadius: ": Css.seq makes a value it takes";
   readonly borderStartStartRadius: ": Css.seq makes a value it takes";
   readonly boxShadow: ": Css.shadow makes a value it takes";
-  readonly clipPath: ": Css.url, Css.inset, Css.path and Css.seq make the values it takes";
+  readonly clipPath: ": Css.url, Css.circle, Css.inset, Css.path and Css.seq make the values it takes";
   readonly containIntrinsicBlockSize: ": Css.seq makes a value it takes";
   readonly containIntrinsicInlineSize: ": Css.seq makes a value it takes";
   readonly containerName: ": Css.ident and Css.list make the values it takes";
@@ -1336,7 +1336,7 @@ export interface Hints {
   readonly objectPosition: ": Css.position and Css.xy make the values it takes";
   readonly objectViewBox: ": Css.inset makes a value it takes";
   readonly offsetAnchor: ": Css.position and Css.xy make the values it takes";
-  readonly offsetPath: ": Css.inset, Css.path, Css.ray and Css.url make the values it takes";
+  readonly offsetPath: ": Css.circle, Css.inset, Css.path, Css.ray and Css.url make the values it takes";
   readonly offsetPosition: ": Css.position and Css.xy make the values it takes";
   readonly offsetRotate: ": Css.seq makes a value it takes";
   readonly page: ": Page.make makes a value it takes";
@@ -1350,7 +1350,7 @@ export interface Hints {
   readonly scrollTimelineAxis: ": Css.list makes a value it takes";
   readonly scrollTimelineName: ": Css.dashed and Css.list make the values it takes";
   readonly scrollbarColor: ": Css.seq makes a value it takes";
-  readonly shapeOutside: ": Css.inset, Css.path, Css.linearGradient, Css.url and Css.seq make the values it takes";
+  readonly shapeOutside: ": Css.circle, Css.inset, Css.path, Css.linearGradient, Css.url and Css.seq make the values it takes";
   readonly stroke: ": Css.url makes a value it takes";
   readonly strokeDasharray: ": Css.list makes a value it takes";
   readonly textDecorationInset: ": Css.seq makes a value it takes";
@@ -1444,7 +1444,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   borderInlineStartColor: { key: "bcs", kinds: ["color"], words: [], frames: false },
   borderInlineStartStyle: { key: "bss", kinds: [], words: ["none","hidden","dotted","dashed","solid","double","groove","ridge","inset","outset"], frames: false },
   borderInlineStartWidth: { key: "bws", kinds: ["length"], words: ["thin","medium","thick"], frames: false, range: {"min":0,"percent":false}, unread: ["hairline"] },
-  borderShape: { key: "bsh", kinds: ["clip","path"], words: ["none"], frames: false, seqs: [[{"kinds":["clip","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]}],[{"kinds":["clip","path"],"words":[]},{"kinds":["clip","path"],"words":[]}],[{"kinds":["clip","path"],"words":[]},{"kinds":["clip","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]}],[{"kinds":["clip","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]},{"kinds":["clip","path"],"words":[]}],[{"kinds":["clip","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]},{"kinds":["clip","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]}]], engines: "Chromium", some: {"none":"Chromium"} },
+  borderShape: { key: "bsh", kinds: ["clip","rect","path"], words: ["none"], frames: false, seqs: [[{"kinds":["clip","rect","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]}],[{"kinds":["clip","rect","path"],"words":[]},{"kinds":["clip","rect","path"],"words":[]}],[{"kinds":["clip","rect","path"],"words":[]},{"kinds":["clip","rect","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]}],[{"kinds":["clip","rect","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]},{"kinds":["clip","rect","path"],"words":[]}],[{"kinds":["clip","rect","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]},{"kinds":["clip","rect","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]}]], engines: "Chromium", some: {"none":"Chromium"} },
   borderSpacing: { key: "bsp", kinds: ["length","pair"], words: [], frames: false, range: {"min":0,"percent":false} },
   borderStartEndRadius: { key: "rse", kinds: ["length"], words: [], frames: false, range: {"min":0}, seqs: [[{"kinds":["length"],"words":[],"range":{"min":0}},{"kinds":["length"],"words":[],"range":{"min":0}}]] },
   borderStartStartRadius: { key: "rss", kinds: ["length"], words: [], frames: false, range: {"min":0}, seqs: [[{"kinds":["length"],"words":[],"range":{"min":0}},{"kinds":["length"],"words":[],"range":{"min":0}}]] },
@@ -1459,7 +1459,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   caretColor: { key: "cc", kinds: ["color"], words: ["auto"], frames: false },
   caretShape: { key: "cas", kinds: [], words: ["auto","bar","block","underscore"], frames: false, engines: "Chromium", some: {"auto":"Chromium","bar":"Chromium","block":"Chromium","underscore":"Chromium"} },
   clear: { key: "cl", kinds: [], words: ["inline-start","inline-end","left","right","both","none"], frames: false, unread: ["block-start","block-end","top","bottom","both-inline","both-block"] },
-  clipPath: { key: "cp", kinds: ["url","clip","path"], words: ["content-box","padding-box","border-box","margin-box","fill-box","stroke-box","view-box","none"], frames: false, seqs: [[{"kinds":["clip","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]}],[{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]},{"kinds":["clip","path"],"words":[]}]], unread: ["half-border-box"] },
+  clipPath: { key: "cp", kinds: ["url","clip","rect","path"], words: ["content-box","padding-box","border-box","margin-box","fill-box","stroke-box","view-box","none"], frames: false, seqs: [[{"kinds":["clip","rect","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]}],[{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box","fill-box","stroke-box","view-box"]},{"kinds":["clip","rect","path"],"words":[]}]], unread: ["half-border-box"] },
   clipRule: { key: "cr", kinds: [], words: ["nonzero","evenodd"], frames: false },
   color: { key: "co", kinds: ["color"], words: [], frames: false },
   colorInterpolation: { key: "ci", kinds: [], words: ["auto","sRGB","linearRGB","linearrgb","srgb"], frames: false },
@@ -1615,10 +1615,10 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   mixBlendMode: { key: "mib", kinds: [], words: ["normal","darken","multiply","color-burn","lighten","screen","color-dodge","overlay","soft-light","hard-light","difference","exclusion","hue","saturation","color","luminosity","plus-lighter","plus-darker"], frames: false, some: {"plus-darker":"WebKit"} },
   objectFit: { key: "of", kinds: [], words: ["fill","none","scale-down","contain","cover"], frames: false, unread: ["contain scale-down","cover scale-down","scale-down contain","scale-down cover"] },
   objectPosition: { key: "opo", kinds: ["position","pair","length"], words: [], frames: false },
-  objectViewBox: { key: "ovb", kinds: ["clip"], words: ["none"], frames: false, engines: "Chromium and WebKit", some: {"none":"Chromium and WebKit"} },
+  objectViewBox: { key: "ovb", kinds: ["rect"], words: ["none"], frames: false, engines: "Chromium and WebKit", some: {"none":"Chromium and WebKit"} },
   offsetAnchor: { key: "oa", kinds: ["position","pair","length"], words: ["auto"], frames: false },
   offsetDistance: { key: "od", kinds: ["length"], words: [], frames: false },
-  offsetPath: { key: "ofp", kinds: ["clip","path","ray","url"], words: ["none","border-box","content-box","fill-box","margin-box","padding-box","stroke-box","view-box"], frames: false, some: {"margin-box":"WebKit"} },
+  offsetPath: { key: "ofp", kinds: ["clip","rect","path","ray","url"], words: ["none","border-box","content-box","fill-box","margin-box","padding-box","stroke-box","view-box"], frames: false, some: {"margin-box":"WebKit"} },
   offsetPosition: { key: "off", kinds: ["position","pair","length"], words: ["normal","auto"], frames: false },
   offsetRotate: { key: "ofr", kinds: ["angle"], words: ["auto","reverse"], frames: false, seqs: [[{"kinds":[],"words":["auto","reverse"]},{"kinds":["angle"],"words":[]}],[{"kinds":["angle"],"words":[]},{"kinds":[],"words":["auto","reverse"]}]] },
   opacity: { key: "op", kinds: ["number","percentage"], words: [], frames: false, range: {"min":0,"max":1} },
@@ -1698,7 +1698,7 @@ export const longhands: Readonly<Record<keyof Props, Spec>> = {
   scrollbarWidth: { key: "sbw", kinds: [], words: ["auto","thin","none"], frames: false },
   shapeImageThreshold: { key: "shi", kinds: ["number","percentage"], words: [], frames: false },
   shapeMargin: { key: "sm", kinds: ["length"], words: [], frames: false, range: {"min":0} },
-  shapeOutside: { key: "so", kinds: ["clip","path","image","url"], words: ["none","content-box","padding-box","border-box","margin-box"], frames: false, seqs: [[{"kinds":["clip","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box"]}],[{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box"]},{"kinds":["clip","path"],"words":[]}]], unread: ["half-border-box"] },
+  shapeOutside: { key: "so", kinds: ["clip","rect","path","image","url"], words: ["none","content-box","padding-box","border-box","margin-box"], frames: false, seqs: [[{"kinds":["clip","rect","path"],"words":[]},{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box"]}],[{"kinds":[],"words":["content-box","padding-box","border-box","margin-box","half-border-box"]},{"kinds":["clip","rect","path"],"words":[]}]], unread: ["half-border-box"] },
   shapeRendering: { key: "sr", kinds: [], words: ["auto","optimizeSpeed","crispEdges","geometricPrecision","crispedges","geometricprecision","optimizespeed"], frames: false },
   speak: { key: "spe", kinds: [], words: ["digits","literal-punctuation","no-punctuation","none","normal","spell-out"], frames: false, unread: ["auto","never","always"], engines: "Chromium", some: {"digits":"Chromium","literal-punctuation":"Chromium","no-punctuation":"Chromium","none":"Chromium","normal":"Chromium","spell-out":"Chromium"} },
   speakAs: { key: "sa", kinds: [], words: ["normal","literal-punctuation","no-punctuation","digits","digits literal-punctuation","digits no-punctuation","spell-out","spell-out literal-punctuation","spell-out no-punctuation","spell-out digits","spell-out digits literal-punctuation","spell-out digits no-punctuation","literal-punctuation digits","no-punctuation digits","spell-out literal-punctuation digits","spell-out no-punctuation digits","digits spell-out","digits spell-out literal-punctuation","digits spell-out no-punctuation","literal-punctuation spell-out","no-punctuation spell-out","digits literal-punctuation spell-out","digits no-punctuation spell-out","literal-punctuation spell-out digits","no-punctuation spell-out digits","literal-punctuation digits spell-out","no-punctuation digits spell-out","none"], frames: false, engines: "WebKit", some: {"normal":"WebKit","literal-punctuation":"WebKit","no-punctuation":"WebKit","digits":"WebKit","digits literal-punctuation":"WebKit","digits no-punctuation":"WebKit","spell-out":"WebKit","spell-out literal-punctuation":"WebKit","spell-out no-punctuation":"WebKit","spell-out digits":"WebKit","spell-out digits literal-punctuation":"WebKit","spell-out digits no-punctuation":"WebKit","literal-punctuation digits":"WebKit","no-punctuation digits":"WebKit","spell-out literal-punctuation digits":"WebKit","spell-out no-punctuation digits":"WebKit","digits spell-out":"WebKit","digits spell-out literal-punctuation":"WebKit","digits spell-out no-punctuation":"WebKit","literal-punctuation spell-out":"WebKit","no-punctuation spell-out":"WebKit","digits literal-punctuation spell-out":"WebKit","digits no-punctuation spell-out":"WebKit","literal-punctuation spell-out digits":"WebKit","no-punctuation spell-out digits":"WebKit","literal-punctuation digits spell-out":"WebKit","no-punctuation digits spell-out":"WebKit","none":"WebKit"} },

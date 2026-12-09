@@ -1217,7 +1217,7 @@ type LevelsWrong<L extends ReadonlyArray<number>> = L extends readonly []
   ? Wrong<"a heading has a level: give one or more">
   : LevelText<JoinedLevels<L>> extends true
     ? unknown
-    : Wrong<"the levels of a heading are given each once and in order: Cond.headingLevel(1, 3)">;
+    : Wrong<"the levels of a heading are from 1 to 6, each once and in order: Cond.headingLevel(1, 3)">;
 
 type JoinedLevels<L extends ReadonlyArray<number>> = L extends readonly [
   infer H extends number,
@@ -1869,11 +1869,25 @@ export const ownToken = <
 >(
   variable: Value<K, string> & { readonly "~token": T },
   value: V & TokenValue<K, V>,
-): `style(${T}=${QueryText<V>})` => {
+): OwnToken<`style(${T}=${QueryText<V>})`> => {
   const query = tokenQuery("Cond.ownToken", variable, value);
 
   // SAFETY: the literal of the type, from the token's id and the value.
   return `style(--${query.id}=${query.given})` as never;
+};
+
+declare const OwnTokenId: unique symbol;
+
+/**
+ * A test of the element's own token, `Cond.ownToken` made: its text, and a mark no text has, so
+ * a test spelt by hand is no test `Css.when` takes. The token and the value are held to each
+ * other where it is made.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type OwnToken<S extends string = `style(${string})`> = S & {
+  readonly [OwnTokenId]: true;
 };
 
 // What a query compares: a token by its id, and a value as a theme writes it.
@@ -2183,21 +2197,24 @@ export const supportsFontFormat = <const F extends FontFormat>(format: F): `@fon
  * @since 0.1.0
  * @category conditions
  */
-export function supports<const K extends Key, const V extends string>(
+export function supports<const K extends Key, const V extends string | Value<Kind>>(
   property: K,
   // The value is the condition's name. `&` joins literals, so a value that holds one would be
   // read as two conditions; a hex color is no name. It is held to the key here and not by a
   // bound on `V`: the bound of a key that is not yet known is every text of every key, and the
-  // condition's type then had a member for each beside each key.
+  // condition's type then had a member for each beside each key. A value Css makes is taken by
+  // the signature with a name, and refused here with the name it lacks.
   value: V &
-    (V extends `${string}&${string}` | `#${string}`
-      ? Wrong<"a value given as text is a keyword: a value Css makes is named with { as }">
-      : Word<V> extends false
-        ? Wrong<"a value given as text is a keyword: letters, digits, _ and -">
-        : [V] extends [ValueOf<K>]
-          ? unknown
-          : Wrong<`"${K}" does not take "${V}"`>),
-): `@supports:${K}:${V}`;
+    (V extends string
+      ? V extends `${string}&${string}` | `#${string}`
+        ? Wrong<"a value given as text is a keyword: a value Css makes is named with { as }">
+        : Word<V> extends false
+          ? Wrong<"a value given as text is a keyword: letters, digits, _ and -">
+          : [V] extends [ValueOf<K>]
+            ? unknown
+            : Wrong<`"${K}" does not take "${V}"`>
+      : Wrong<"a value Css makes is named with { as }: Cond.supports(key, value, { as: name })">),
+): `@supports:${K}:${V & string}`;
 export function supports<const K extends Key, const N extends string>(
   property: K,
   value: Value<Kind> & ValueOf<K>,
@@ -2230,12 +2247,15 @@ export function supports(
     });
   }
 
-  const name = options?.as ?? (Predicate.isString(value) ? value : "");
+  const name = options?.as ?? (Predicate.isString(value) ? value : undefined);
 
-  if (!/^[\w-]+$/.test(name)) {
+  if (name === undefined || !/^[\w-]+$/.test(name)) {
     throw new InvalidValue({
       where,
-      value: shown(name),
+      value:
+        name === undefined && isComposed(value)
+          ? `a ${kindOf(value)} with no name`
+          : shown(name ?? value),
       takes: "A value that is no keyword is named: { as: name }, in letters, digits and hyphens.",
     });
   }

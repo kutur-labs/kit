@@ -41,14 +41,14 @@ export const quiet = Look.make({ fontFamily: inter, fontPalette: muted });
 // `fontVariantAlternates` turns on. A name the rule lacks is a type error.
 const alternates = FontFeatures.make(inter, {
   styleset: { rounded: [3, 5] },
-  characterVariant: { slashedZero: 2 },
+  characterVariant: { slashedZero: [2] },
 });
 
 export const figures = Look.make({
   fontFamily: inter,
   fontVariantAlternates: FontFeatures.alternates(alternates, {
-    styleset: "rounded",
-    characterVariant: "slashedZero",
+    styleset: ["rounded"],
+    characterVariant: ["slashedZero"],
   }),
 });
 

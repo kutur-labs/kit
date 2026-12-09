@@ -386,6 +386,20 @@ export const forms: ReadonlyArray<Form> = [
       },
     ],
   ),
+  // A parameter's default, which a call that leaves the argument out computes with, and a
+  // parameter's syntax written with `type()`.
+  {
+    id: "@function|default|<length-percentage>: 2px",
+    text: "@function --x(--a <length-percentage>: 2px){result:var(--a)}",
+    has: "<length-percentage>:2px)",
+    exact: true,
+  },
+  {
+    id: "@function|parameter|type(<length>)",
+    text: "@function --x(--a type(<length>)){result:var(--a)}",
+    has: "type(<length>))",
+    exact: true,
+  },
   // The descriptors of the rules no module writes yet, each in a rule an engine that reads the
   // rule keeps.
   ...(

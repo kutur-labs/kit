@@ -7,10 +7,10 @@ import { inventory } from "../scripts/inventory.ts";
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import { holdTo } from "../src/internal/baseline.ts";
-import { functionEngines } from "../src/internal/functions.ts";
+import { functionEngines, keyedEngines } from "../src/internal/functions.ts";
 import { pathProblem } from "../src/internal/path.ts";
 import { longhands } from "../src/internal/properties.ts";
-import { inapplicable } from "../src/internal/table.ts";
+import { inapplicable, kebab } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
 import { thrown } from "./thrown.ts";
@@ -486,5 +486,93 @@ describe("a function some engines read", () => {
     );
 
     expect(functionEngines).toEqual(some);
+  });
+});
+
+describe("a function held by the key it is set on", () => {
+  // The text the engine step tried each function a value carries with, in every key of its kind,
+  // and the kind of the value it makes: a key of another kind takes no such value, so what the
+  // step found of the text there holds nothing. A shape is tried in the keys of its grammar alone.
+  const triedAs: Readonly<
+    Record<keyof typeof keyedEngines, readonly [text: string, kind: string | undefined]>
+  > = {
+    "calc()": ["calc(7px + 1px)", "length"],
+    "calc-mix()": ["calc-mix(7px, 9px)", "length"],
+    "path()": ['path("M0 0 L7 7")', undefined],
+    "progress()": ["progress(5, 0, 10)", "number"],
+    "progress() of lengths": ["progress(5px, 0px, 20px)", "number"],
+    "progress() of percentages": ["progress(5%, 0%, 20%)", "number"],
+    "random()": ["random(7px, 7px)", "length"],
+    "random-item()": ["random-item(--x, 7px, 7px)", "length"],
+    "shape()": ["shape(from 0 0, line to 7px 7px, line to 0 7px)", undefined],
+  };
+
+  const every = ["chromium", "firefox", "webkit"];
+
+  const lower = (engines: string | undefined): ReadonlyArray<string> =>
+    engines === undefined
+      ? every
+      : engines
+          .toLowerCase()
+          .split(/, | and /)
+          .filter((engine) => engine !== "");
+
+  const titled = (engines: ReadonlyArray<string>): string => {
+    const names = engines.map(
+      (engine) => ({ chromium: "Chromium", firefox: "Firefox", webkit: "WebKit" })[engine] ?? "",
+    );
+
+    return names.length < 2
+      ? names.join("")
+      : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+  };
+
+  const byProperty = new Map(Object.keys(longhands).map((name) => [kebab(name), name]));
+
+  const functions: Readonly<
+    Record<
+      string,
+      {
+        readonly tried: Readonly<Record<string, ReadonlyArray<string>>>;
+        readonly takes: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      }
+    >
+  > = answers.functions;
+
+  const engines: Readonly<Record<string, string>> = functionEngines;
+
+  const specs: Readonly<
+    Record<string, { readonly engines?: string | undefined; readonly kinds: ReadonlyArray<string> }>
+  > = longhands;
+
+  // Each key the step tried a text in whose engines are not those of the function and the key.
+  const expected = Object.fromEntries(
+    Object.entries(triedAs).map(([held, [text, kind]]) => {
+      const fn = held.replace(/\(\).*$/, "()");
+      const own = lower(engines[fn]);
+      const answer = functions[fn];
+
+      const keyed = (answer?.tried[text] ?? []).flatMap((property) => {
+        const name = byProperty.get(property);
+
+        if (name === undefined || (kind !== undefined && !specs[name]?.kinds.includes(kind))) {
+          return [];
+        }
+
+        const key = lower(specs[name]?.engines);
+        const read = (answer?.takes[text]?.[property] ?? "").split(" ");
+        const both = read.filter((engine) => key.includes(engine));
+
+        return both.join(" ") === own.filter((engine) => key.includes(engine)).join(" ")
+          ? []
+          : [[name, titled(both)] as const];
+      });
+
+      return [held, Object.fromEntries(keyed)];
+    }),
+  );
+
+  it("is tried in every key the step asked of, and held to what each engine read there", () => {
+    expect(keyedEngines).toEqual(expected);
   });
 });

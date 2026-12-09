@@ -413,6 +413,16 @@ describe("a state of a pseudo-element's own", () => {
     expect(css).not.toMatch(/::cue:/);
   });
 
+  it("writes the part of a caption read now as the argument, held to Chromium", () => {
+    const now = { "::cue": { color: { rest: "#ffffff", [Cond.current]: "#ffff00" } } } as const;
+
+    expect(Sheet.css(Look.make(now))).toMatch(/\.[\w]+::cue\(:current\)\{color:#ff0\}/);
+
+    holdTo(2);
+
+    expect(said(() => Look.make(now))).toMatch(/Chromium alone reads it/);
+  });
+
   it("holds the argument of a cue to the engines that read it", () => {
     holdTo(3);
 

@@ -4,9 +4,10 @@ import { type Imported, importsOf, keyOf, resolve } from "../rules/imports.ts";
 import { aliasesIn, bare, isAuthoringCall, objectsIn, textOf } from "./calls.ts";
 
 // A condition's text: a state (`:hover`), a query (`@min-width:48rem`), an attribute
-// (`[data-open]`), a mark (`~within(row)`) or a negation (`!:hover`). `::before` is a
-// pseudo-element, which is a key of a look and no condition.
-const condition = /^(?:[@[~!]|:(?!:))/;
+// (`[data-open]`), a mark (`~within(row)`), a negation (`!:hover`) or the element's own token
+// (`style(--tone=loud)`). `::before` is a pseudo-element, which is a key of a look and no
+// condition.
+const condition = /^(?:[@[~!]|:(?!:)|style\()/;
 
 // A pseudo-element with a name in it: a highlight's, a part's or a view transition's. Its key is
 // made from the name by `Highlight.pseudoElement`, `ShadowPart.pseudoElement` or
@@ -41,6 +42,34 @@ const combinatorOf = (imported: Imported | undefined): string | undefined => {
       : undefined;
 
   return name !== undefined && combinators.has(name) ? name : undefined;
+};
+
+// `Css.when`, under its own name or imported from "@kutur-kit/strict-css/Css" or the entry: the
+// first of each branch it is given is a condition, held as a combinator's argument is.
+const isWhen = (imported: Imported | undefined): boolean =>
+  imported !== undefined &&
+  ((imported.source.endsWith("/Css") && imported.path === "when") ||
+    (imported.source === "@kutur-kit/strict-css" && imported.path === "Css.when"));
+
+// The tests of the branches `Css.when` is given, written out as a list of pairs.
+const testsGiven = (
+  node: ESTree.CallExpression,
+  imports: ReadonlyMap<string, Imported>,
+): ReadonlyArray<readonly [ESTree.Node, string]> => {
+  const [branches] = node.arguments;
+
+  if (!isWhen(resolve(node.callee, imports)) || branches?.type !== "ArrayExpression") return [];
+
+  return branches.elements.flatMap((branch) => {
+    if (branch === null) return [];
+
+    // A spread or a list the rule cannot read: each of its members is a branch.
+    if (branch.type !== "ArrayExpression") return [[branch, "Css.when"] as const];
+
+    const [test] = branch.elements;
+
+    return test === null || test === undefined ? [] : [[test, "Css.when"] as const];
+  });
 };
 
 type Found = "text" | "named" | "foreign" | undefined;
@@ -113,6 +142,7 @@ export const conditionKey = defineRule({
       text: "Key this branch with the value Cond makes, as `[Cond.hover]` or `[facts.states.open]`. The text typed by hand is the same condition, and what its constructor checks of a mark or of an @supports value is then met when the style module runs, not here.",
       named:
         'Key this pseudo-element with the value its constructor makes from a name: `[Highlight.pseudoElement(hit)]`, `[ShadowPart.pseudoElement(label)]` or `[ViewTransition.pseudoElement(hero, "old")]`. The name a script or an element reads is then the one the look draws, and a transition is one that was made.',
+      test: 'Give Css.when a condition Cond makes, as `Cond.minWidth("48rem")` or `Cond.ownToken(token, value)`, or a name bound to one. A condition typed as text is held to nothing its constructor checks: an @supports value, a token and its value.',
       argument:
         "Give Cond.{{name}} a condition Cond makes, as `Cond.hover` or `facts.states.open`, or a name bound to one. A condition typed as text is held to nothing its constructor checks: a mark, a token and its value, an attribute's value.",
       foreign:
@@ -212,7 +242,7 @@ export const conditionKey = defineRule({
         if (node.id.type === "Identifier" && node.init !== null) bound.set(node.id.name, node.init);
       },
       CallExpression(node) {
-        given.push(...conditionsGiven(node, imports));
+        given.push(...conditionsGiven(node, imports), ...testsGiven(node, imports));
 
         if (!isAuthoringCall(node, imports)) return;
 
@@ -242,7 +272,11 @@ export const conditionKey = defineRule({
           const found = argument.type === "SpreadElement" ? "foreign" : trace(argument);
 
           if (found === "text" || found === "foreign") {
-            context.report({ node: argument, messageId: "argument", data: { name } });
+            context.report(
+              name === "Css.when"
+                ? { node: argument, messageId: "test" }
+                : { node: argument, messageId: "argument", data: { name } },
+            );
           }
         }
       },

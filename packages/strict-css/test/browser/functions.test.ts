@@ -5,6 +5,10 @@
 import { describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
+import * as Css from "../../src/Css.ts";
+import * as CustomFunction from "../../src/CustomFunction.ts";
+import { readBy } from "../../src/internal/rule.ts";
+import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import { functionCases, type Engine } from "../functions.ts";
 import { classOf } from "../untyped.ts";
@@ -70,4 +74,36 @@ describe(`what ${engine} reads of a function`, () => {
       }
     },
   );
+});
+
+// A call given to another's argument: `CustomFunction.call` is held to the engines that compute
+// it, `readBy` of src/internal/rule.ts, which this holds to each engine.
+describe(`what ${engine} computes of a custom function's call given to another's argument`, () => {
+  it("computes it where the build's table says, and nowhere else", () => {
+    const double = CustomFunction.make({ size: "length" }, "length", (given) =>
+      Css.times(given.size, 2),
+    );
+
+    const look = Look.make({
+      inlineSize: CustomFunction.call(double, {
+        size: CustomFunction.call(double, { size: "1px" }),
+      }),
+    });
+
+    const sheet = document.createElement("style");
+
+    sheet.textContent = Sheet.css(look);
+    document.head.append(sheet);
+
+    const drawn = boxOf(classOf(look));
+
+    try {
+      const engines = (readBy["@function|argument|a call"] ?? "").toLowerCase().split(/, | and /);
+
+      expect(getComputedStyle(drawn).inlineSize === "4px").toBe(engines.includes(engine));
+    } finally {
+      sheet.remove();
+      drawn.parentElement?.remove();
+    }
+  });
 });

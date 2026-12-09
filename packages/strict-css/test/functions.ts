@@ -125,7 +125,7 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
     name: "shape()",
     property: "clip-path",
     look: Look.make({
-      clipPath: Css.trace(
+      clipPath: Css.shape(
         [0, 0],
         [
           { line: { to: ["70px", 0] } },
@@ -162,7 +162,7 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
     name: "shape() as a path to move along",
     property: "offset-path",
     look: Look.make({
-      offsetPath: Css.trace(
+      offsetPath: Css.shape(
         ["10%", 0],
         [{ move: { by: ["1px", "2px"] } }, { hline: { to: "100%" } }],
       ),

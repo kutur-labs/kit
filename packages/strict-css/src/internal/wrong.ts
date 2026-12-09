@@ -56,8 +56,8 @@ export type Overlong<
     : Overlong<R, readonly [...K, unknown]>
   : false;
 
-// Whether every character of a text is one of `C`.
-type Spelt<S extends string, C extends string> = S extends ""
+/** Whether every character of a text is one of `C`. */
+export type Spelt<S extends string, C extends string> = S extends ""
   ? true
   : S extends `${C}${infer Rest}`
     ? Spelt<Rest, C>

@@ -125,8 +125,10 @@ const alternatesText = /^@(?:swash|stylistic|ornaments|annotation|styleset|chara
 
 const indicesText = /^(?:0|[1-9]\d*)(?: (?:0|[1-9]\d*))*$/;
 
-// The parameters of a custom function, each a syntax a token registers, and what it returns.
-const signatureText = /^\((?:--\d+ <[a-z-]+>(?:,--\d+ <[a-z-]+>)*)?\) returns <[a-z-]+>$/;
+// The parameters of a custom function, each a syntax a token registers and a default written as
+// text, and what it returns.
+const signatureText =
+  /^\((?:--\d+ <[a-z-]+>(?::[\w.%#-]+)?(?:,--\d+ <[a-z-]+>(?::[\w.%#-]+)?)*)?\) returns <[a-z-]+>$/;
 
 const held = (where: string, pattern: RegExp, text: string): string =>
   pattern.test(text) ? text : refuse(where, text, "It is no name a stylesheet takes.");

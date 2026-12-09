@@ -631,9 +631,9 @@ export const functionsTriedOf = (file: Pick<EngineFile, "sets">): Tried => {
         (samples[name] ?? []).map((sample) => [
           sample.text,
           sample.properties ??
-            grammarOf(sample.of ?? name, referrers).filter(
-              (property) => file.sets[property] === undefined,
-            ),
+            [...new Set([sample.of ?? name].flat().flatMap((of) => grammarOf(of, referrers)))]
+              .sort()
+              .filter((property) => file.sets[property] === undefined),
         ]),
       ),
     ]),

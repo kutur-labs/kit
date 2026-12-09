@@ -546,7 +546,7 @@ export const inventory: Inventory = {
       "ident()",
       {
         excluded:
-          "a name made of text: the names it stands for, of keyframes and of a view transition, are the stylesheet's writer's to give",
+          "raw text: a name joined from text, where the names it stands for, of keyframes and of a view transition, are the ones the build writes from typed values",
       },
     ],
     ["if()", { by: "Css.when" }],
@@ -584,7 +584,7 @@ export const inventory: Inventory = {
       "param()",
       {
         excluded:
-          "it names a custom property of the linked image: a name of another document, as text no build holds to anything",
+          "raw text: the name of a custom property of the linked image, a name of another document that no build holds to anything",
       },
     ],
     ["path()", { by: "Css.path" }],
@@ -625,7 +625,7 @@ export const inventory: Inventory = {
     ["scaleZ()", { by: "Css.transform" }],
     ["scroll()", { by: "Css.scroll" }],
     ["sepia()", { by: "Css.filter" }],
-    ["shape()", { by: "Css.trace" }],
+    ["shape()", { by: "Css.shape" }],
     ["sibling-count()", { by: "Css.siblingCount" }],
     ["sibling-index()", { by: "Css.siblingIndex" }],
     ["sign()", { by: "Css.sign" }],

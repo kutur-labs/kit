@@ -54,7 +54,9 @@ export const terminals: Terminals = {
   "palette-identifier": ["palette"],
   "counter-name": ["ident"],
   ratio: ["number", "ratio"],
-  "basic-shape": ["clip", "path"],
+  // A rectangle (`inset()`, `rect()`, `xywh()`) is a shape of its own kind: `object-view-box` takes
+  // it and no other shape.
+  "basic-shape": ["clip", "rect", "path"],
   "filter-value-list": ["filter", "url"],
   "track-list": ["tracks"],
   "auto-track-list": ["tracks"],
@@ -79,9 +81,9 @@ export const terminals: Terminals = {
   counter: ["string"],
   "opentype-tag": ["string"],
   flex: ["tracks"],
-  "inset()": ["clip"],
-  "rect()": ["clip"],
-  "xywh()": ["clip"],
+  "inset()": ["rect"],
+  "rect()": ["rect"],
+  "xywh()": ["rect"],
   "reversed-counter-name": ["reversed"],
 };
 
@@ -381,7 +383,7 @@ export const byHand: TypedByHand = {
   },
   "offset-path": {
     covers: ["<offset-path> || <coord-box>"],
-    kinds: ["clip", "path", "ray", "url"],
+    kinds: ["clip", "rect", "path", "ray", "url"],
   },
   // One function or one reference, or `Css.list` of them: each is drawn over the one before.
   // A name with no rule behind it names nothing: a page is one `Page.make` made, and a view
@@ -819,7 +821,8 @@ export const makers: Reasons = {
   string: "Css.str",
   tracks: "Css.tracks",
   pair: "Css.xy",
-  clip: "Css.inset",
+  clip: "Css.circle",
+  rect: "Css.inset",
   image: "Css.linearGradient",
   timeline: "Css.scroll",
   corner: "Css.superellipse",

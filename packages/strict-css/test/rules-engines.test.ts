@@ -586,7 +586,8 @@ const features =
         fontFamily: family,
         fontVariantAlternates: untyped(FontFeatures.alternates)(
           untyped(FontFeatures.make)(family, options),
-          { [option]: "a" },
+          // The name of a set or a variant is given as a list, of one here.
+          { [option]: option === "styleset" || option === "characterVariant" ? ["a"] : "a" },
         ),
       }),
     );
@@ -600,7 +601,13 @@ const indices = (option: string, values: ReadonlyArray<string>): Entries =>
     values.map((value) => {
       const numbers = value.split(" ").map(Number);
 
-      return [value, features({ [option]: { a: numbers.length === 1 ? numbers[0] : numbers } })];
+      // One index of a set or a variant is a list too: one spelling each.
+      const several = option === "styleset" || option === "characterVariant";
+
+      return [
+        value,
+        features({ [option]: { a: numbers.length === 1 && !several ? numbers[0] : numbers } }),
+      ];
     }),
   );
 
@@ -643,6 +650,17 @@ const fn =
 
 const customFunction = at("@function", {
   "result|1px": fn(undefined, "<length-percentage>"),
+  "default|<length-percentage>: 2px": () => {
+    const made = untyped(CustomFunction.make)(
+      { a: { kind: "length", otherwise: "2px" } },
+      "length",
+      () => "1px",
+    );
+
+    return Sheet.css(untyped(Look.make)({ inlineSize: untyped(CustomFunction.call)(made, {}) }));
+  },
+  // Each engine that reads `@function` writes this back as `<length>`, the spelling a kind writes.
+  "parameter|type(<length>)": none,
   ...Object.fromEntries(
     Object.keys(kinds).flatMap((syntax) => {
       // SAFETY: a key of `kinds`, as `Object.keys` gives it.

@@ -10,6 +10,7 @@ import * as Predicate from "effect/Predicate";
 
 import { below } from "./baseline.ts";
 import { InvalidValue, shown } from "./errors.ts";
+import { heldUnder } from "./functions.ts";
 import { unreadBy, wide } from "./table.ts";
 
 /** A name the stylesheet's writer chooses. */
@@ -102,6 +103,18 @@ export interface Composed {
   readonly reads: ReadonlyArray<string>;
   /** The values of a list or a sequence as they were written: the key that takes it reads them. */
   readonly items?: ReadonlyArray<Single> | undefined;
+  /**
+   * The values one of which is the value, as they were written: what `if()` and `random-item()`
+   * choose among and the fallback of `inherit()`. The key that takes it reads each.
+   */
+  readonly choices?: ReadonlyArray<Single> | undefined;
+  /**
+   * The functions in it that fewer engines read than every one, or that some key reads in fewer:
+   * the key that takes the value holds it to the engines that read each there.
+   */
+  readonly held?: ReadonlyArray<string> | undefined;
+  /** A length that may be a percentage: a key that takes none refuses it. */
+  readonly percent?: true | undefined;
 }
 
 export const compose = (
@@ -111,6 +124,9 @@ export const compose = (
     readonly math?: boolean;
     readonly reads?: ReadonlyArray<string>;
     readonly items?: ReadonlyArray<Single> | undefined;
+    readonly choices?: ReadonlyArray<Single> | undefined;
+    readonly held?: ReadonlyArray<string> | undefined;
+    readonly percent?: boolean | undefined;
   } = {},
 ): Composed =>
   Object.freeze({
@@ -119,6 +135,15 @@ export const compose = (
     math: options.math ?? false,
     reads: Object.freeze([...new Set(options.reads)]),
     items: options.items === undefined ? undefined : Object.freeze([...options.items]),
+    choices:
+      options.choices === undefined || options.choices.length === 0
+        ? undefined
+        : Object.freeze([...options.choices]),
+    held:
+      options.held === undefined || options.held.length === 0
+        ? undefined
+        : Object.freeze([...new Set(options.held)]),
+    percent: kind === "length" && options.percent === true ? true : undefined,
   });
 
 export const isComposed = <V extends Single | undefined>(value: V): value is V & Composed =>
@@ -421,7 +446,9 @@ const within = (
 
   if (few !== undefined) throw new InvalidValue({ where, value: written, takes: few });
 
-  return { kind, tree: [text], math: false, reads: [] };
+  return kind === "length" && text.endsWith("%")
+    ? { kind, tree: [text], math: false, reads: [], percent: true }
+    : { kind, tree: [text], math: false, reads: [] };
 };
 
 // A length or a number as a tree holds it: `-.5px` for "-0.5px".
@@ -534,19 +561,28 @@ export const anchoredWithin = (where: string, range: Range | undefined, tree: Tr
   }
 };
 
+/** The key a value is read for, by its letters: none where a constructor reads it. */
+interface KeyOf {
+  readonly key?: string | undefined;
+}
+
 /** What one written value comes to: its text, and the facts it reads. */
 export interface Read {
   readonly kind: Kind | undefined;
   readonly tree: Tree;
   readonly math: boolean;
   readonly reads: ReadonlyArray<string>;
+  /** As `Composed` has them. */
+  readonly held?: ReadonlyArray<string> | undefined;
+  readonly percent?: true | undefined;
 }
 
 // A composed value as its key reads it, or `undefined` for one the key does not take.
 const readComposed = (
   where: string,
   spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs"> &
-    Partial<Pick<Spec, "frames" | "some" | "engines">>,
+    Partial<Pick<Spec, "frames" | "some" | "engines">> &
+    KeyOf,
   input: Composed,
 ): Read | undefined => {
   const kind = kindOf(input);
@@ -556,14 +592,36 @@ const readComposed = (
   }
 
   if (kind === "seq") {
-    return spec.seqs === undefined ? undefined : sequenced(where, spec.seqs, input);
+    return spec.seqs === undefined ? undefined : sequenced(where, spec, spec.seqs, input);
   }
 
   if (!spec.kinds.includes(kind)) return undefined;
 
   composedWithin(where, spec.range, kind, input.tree);
 
-  return { kind, tree: input.tree, math: input.math, reads: input.reads };
+  if (input.percent === true && spec.range?.percent === false) {
+    throw new InvalidValue({
+      where,
+      value: "a length that may be a percentage",
+      takes: "It takes a length that is no percentage.",
+    });
+  }
+
+  // What `if()` and `random-item()` choose among, each held to the key as one value of it is.
+  for (const choice of input.choices ?? []) {
+    read(where, { ...spec, kinds: [kind], words: [] }, choice);
+  }
+
+  heldUnder(where, spec.key, spec.engines, input.held ?? []);
+
+  return {
+    kind,
+    tree: input.tree,
+    math: input.math,
+    reads: input.reads,
+    held: input.held,
+    percent: input.percent,
+  };
 };
 
 // A keyword held to the baseline of the build: enough engines read it, or `InvalidValue`.
@@ -597,7 +655,8 @@ const overlong = (where: string, input: Single): void => {
 export const read = (
   where: string,
   spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs" | "unread"> &
-    Partial<Pick<Spec, "frames" | "some" | "engines">>,
+    Partial<Pick<Spec, "frames" | "some" | "engines">> &
+    KeyOf,
   input: Single,
 ): Read => {
   if (isComposed(input)) {
@@ -638,7 +697,7 @@ const slotText = (slot: Pick<Spec, "kinds" | "words">): string =>
 // that takes them, by the name the stylesheet's writer gives them.
 const listed = (
   where: string,
-  spec: Pick<Spec, "range"> & Partial<Pick<Spec, "frames" | "some" | "engines">>,
+  spec: Pick<Spec, "range"> & Partial<Pick<Spec, "frames" | "some" | "engines">> & KeyOf,
   many: Many,
   input: Composed,
 ): Read => {
@@ -675,6 +734,7 @@ const listed = (
           seqs: many.seqs,
           some: spec.some,
           engines: spec.engines,
+          key: spec.key,
         },
         item,
       ),
@@ -690,7 +750,12 @@ const listed = (
 };
 
 // A sequence, held to the first of the key's sequences it is one of.
-const sequenced = (where: string, taken_: ReadonlyArray<Sequence>, input: Composed): Read => {
+const sequenced = (
+  where: string,
+  spec: Partial<Pick<Spec, "engines">> & KeyOf,
+  taken_: ReadonlyArray<Sequence>,
+  input: Composed,
+): Read => {
   const parts = input.items ?? [];
 
   for (const sequence of taken_) {
@@ -698,7 +763,15 @@ const sequenced = (where: string, taken_: ReadonlyArray<Sequence>, input: Compos
 
     try {
       const each = parts.map((part, index) =>
-        read(where, sequence[index] ?? { kinds: [], words: [] }, part),
+        read(
+          where,
+          {
+            ...(sequence[index] ?? { kinds: [], words: [] }),
+            engines: spec.engines,
+            key: spec.key,
+          },
+          part,
+        ),
       );
 
       return {

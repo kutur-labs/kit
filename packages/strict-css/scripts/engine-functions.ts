@@ -29,9 +29,10 @@ export interface Sample {
   readonly text: string;
   /**
    * The grammar the properties are found from: a function (`alpha()`), a type (`color`) or a
-   * property (`'width'`). The function's own name where neither this nor `properties` is given.
+   * property (`'width'`), or several. The function's own name where neither this nor
+   * `properties` is given.
    */
-  readonly of?: string;
+  readonly of?: string | ReadonlyArray<string>;
   /** The properties, where the data's grammar gives the function none. */
   readonly properties?: ReadonlyArray<string>;
   /** The elements `#t` (declared) and `#c` (the control) are, with anything they need. */
@@ -43,6 +44,9 @@ export interface Sample {
 const lengths = ["width"];
 
 const numbers = ["opacity"];
+
+// The grammar of a key that takes a number: a whole one too.
+const ofNumbers = ["number", "integer"];
 
 const angles = ["rotate"];
 
@@ -86,9 +90,11 @@ export const samples: Samples = {
   ],
   "blur()": [{ text: "blur(1px)" }],
   "brightness()": [{ text: "brightness(0.5)" }],
-  "calc()": [{ text: "calc(7px + 1px)", properties: lengths }],
+  // A function a constructor writes is tried in every key of the kind its value is: the key holds
+  // the value to the engines that read it there (`keyedEngines` of src/internal/functions.ts).
+  "calc()": [{ text: "calc(7px + 1px)", of: "length" }],
   "calc-interpolate()": [{ text: "calc-interpolate(0.5, 0: 7px, 1: 9px)", properties: lengths }],
-  "calc-mix()": [{ text: "calc-mix(7px, 9px)", properties: lengths }],
+  "calc-mix()": [{ text: "calc-mix(7px, 9px)", of: "length" }],
   "calc-size()": [{ text: "calc-size(auto, size * 2)" }],
   "change()": [{ text: "change()" }],
   "circle()": [{ text: "circle(7px)" }],
@@ -202,10 +208,14 @@ export const samples: Samples = {
   "pointerup()": [{ text: "pointerup()" }],
   "polygon()": [{ text: "polygon(0 0, 7px 0, 0 7px)" }],
   "pow()": [{ text: "pow(0.5, 2)", properties: numbers }],
-  "progress()": [{ text: "progress(5, 0, 10)", properties: numbers }],
+  "progress()": [
+    { text: "progress(5, 0, 10)", of: ofNumbers },
+    { text: "progress(5px, 0px, 20px)", of: ofNumbers },
+    { text: "progress(5%, 0%, 20%)", of: ofNumbers },
+  ],
   "radial-gradient()": [{ text: "radial-gradient(red, blue)", of: "image" }],
-  "random()": [{ text: "random(7px, 7px)", properties: lengths }],
-  "random-item()": [{ text: "random-item(--x, 7px, 7px)", properties: lengths }],
+  "random()": [{ text: "random(7px, 7px)", of: "length" }],
+  "random-item()": [{ text: "random-item(--x, 7px, 7px)", of: "length" }],
   "ray()": [{ text: "ray(45deg)" }],
   "rect()": [
     { text: "rect(1px, 2px, 3px, 4px)", properties: ["clip"] },

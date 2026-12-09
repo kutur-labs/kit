@@ -383,8 +383,8 @@ describe("named alternates of a family", () => {
       fontFamily: family,
       fontVariantAlternates: FontFeatures.alternates(features, {
         swash: "flourish",
-        styleset: "rounded",
-        characterVariant: "zero",
+        styleset: ["rounded"],
+        characterVariant: ["zero"],
       }),
     });
 
@@ -440,6 +440,33 @@ describe("a custom function", () => {
       expect(keptIn(sheet).some((rule) => rule.cssText.startsWith("@function"))).toBe(reads);
       expect(box.getBoundingClientRect().width === 30).toBe(reads);
       expect(getComputedStyle(box).color === "rgb(64, 80, 96)").toBe(reads);
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+
+  it("computes with a parameter's default where a call leaves the argument out", () => {
+    const gutter = CustomFunction.make(
+      { size: "length", steps: { kind: "number", otherwise: 4 } },
+      "length",
+      (p) => Css.times(p.size, p.steps),
+    );
+
+    const look = Look.make({
+      display: "block",
+      inlineSize: CustomFunction.call(gutter, { size: "10px" }),
+    });
+
+    const sheet = drawnWith(Sheet.css(look));
+    const box = boxOf(classOf(look), "div", "text");
+
+    const defaults = (descriptors["@function|default|<length-percentage>: 2px"] ?? "")
+      .split(" ")
+      .includes(engine);
+
+    try {
+      expect(box.getBoundingClientRect().width === 40).toBe(reads && defaults);
     } finally {
       sheet.remove();
       box.remove();

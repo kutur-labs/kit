@@ -82,23 +82,19 @@ type Index = number;
 /**
  * What a rule is made of: by each kind of alternate, its names, each with the index of the
  * font's alternate it stands for. A swash, a stylistic, an ornament and an annotation have one
- * index; a stylistic set one or more, which are turned on together; a character variant one, or
- * the variant and the index of the glyph in it.
+ * index; a stylistic set a list of one or more, which are turned on together; a character
+ * variant a list of the variant, or of the variant and the index of the glyph in it.
  *
  * @since 0.1.0
  * @category models
  */
 export interface Options {
-  readonly swash?: Readonly<Record<string, Index>> | undefined;
-  readonly stylistic?: Readonly<Record<string, Index>> | undefined;
-  readonly ornaments?: Readonly<Record<string, Index>> | undefined;
-  readonly annotation?: Readonly<Record<string, Index>> | undefined;
-  readonly styleset?:
-    | Readonly<Record<string, Index | readonly [Index, ...ReadonlyArray<Index>]>>
-    | undefined;
-  readonly characterVariant?:
-    | Readonly<Record<string, Index | readonly [Index] | readonly [Index, Index]>>
-    | undefined;
+  readonly swash?: Readonly<Record<string, Index>>;
+  readonly stylistic?: Readonly<Record<string, Index>>;
+  readonly ornaments?: Readonly<Record<string, Index>>;
+  readonly annotation?: Readonly<Record<string, Index>>;
+  readonly styleset?: Readonly<Record<string, readonly [Index, ...ReadonlyArray<Index>]>>;
+  readonly characterVariant?: Readonly<Record<string, readonly [Index] | readonly [Index, Index]>>;
 }
 
 /**
@@ -113,9 +109,10 @@ export type NamesOf<O> = {
 
 type Said<S> = [S] extends [never] ? unknown : Wrong<S & string>;
 
-type IndexWrong<N> = [OutOfRange<N, "0", "", true>] extends [never]
+// An index is what an engine reads of one: a whole number from 0 to 2,147,483,647.
+type IndexWrong<N> = [OutOfRange<N, "0", "2147483647", true>] extends [never]
   ? never
-  : `an index ${OutOfRange<N, "0", "", true> & string}, a whole number 0 or more`;
+  : `an index ${OutOfRange<N, "0", "2147483647", true> & string}, a whole number from 0 to 2147483647`;
 
 type IndicesWrong<V> = V extends number
   ? IndexWrong<V>
@@ -154,7 +151,7 @@ const where = "FontFeatures.make";
 // Each kind of alternate: its option, the block it is written in, how many indices a name has
 // and what a refusal of more says, and whether a value turns on one name of it or several. In the
 // order the engines write the functions.
-const one = "A name has one index.";
+const one = "A name has one index, a number.";
 
 const kinds = [
   { option: "stylistic", block: "@stylistic", most: 1, takes: one, several: false },
@@ -162,14 +159,14 @@ const kinds = [
     option: "styleset",
     block: "@styleset",
     most: Number.POSITIVE_INFINITY,
-    takes: "A name has one index or more.",
+    takes: "A name has a list of one index or more.",
     several: true,
   },
   {
     option: "characterVariant",
     block: "@character-variant",
     most: 2,
-    takes: "A name has one index, or two.",
+    takes: "A name has a list of one index, or two.",
     several: true,
   },
   { option: "swash", block: "@swash", most: 1, takes: one, several: false },
@@ -180,7 +177,11 @@ const kinds = [
 const indexOf = (option: string, given: Loose): string =>
   Predicate.isNumber(given) && Number.isInteger(given) && given >= 0 && given <= 2 ** 31 - 1
     ? String(given)
-    : refuse(`${where}: ${option}`, shown(given), "An index is a whole number, 0 or more.");
+    : refuse(
+        `${where}: ${option}`,
+        shown(given),
+        "An index is a whole number from 0 to 2147483647.",
+      );
 
 // The family's name, and the id of its faces' rule.
 const familyOf = (given: Family): { readonly tree: Tree; readonly id: string } => {
@@ -238,6 +239,10 @@ export const make = <const O extends Options>(
   const nested = kinds.flatMap((kind): Block["nested"] => {
     const names = given[kind.option];
 
+    if (names === undefined && Object.hasOwn(given, kind.option)) {
+      refuse(`${where}: ${kind.option}`, "undefined", "It names an alternate, or is left out.");
+    }
+
     if (names === undefined) return [];
 
     const entries = Object.entries(optionsOf(`${where}: ${kind.option}`, names));
@@ -250,7 +255,14 @@ export const make = <const O extends Options>(
       {
         at: kind.block,
         declarations: entries.map(([name, indices]) => {
-          const many = Predicate.isNumber(indices) ? [indices] : listOf(indices);
+          // One index is a number, and the indices of a set or a variant a list: one spelling each.
+          const many = kind.several
+            ? Array.isArray(indices)
+              ? listOf(indices)
+              : []
+            : Predicate.isNumber(indices)
+              ? [indices]
+              : [];
 
           if (many.length === 0 || many.length > kind.most) {
             refuse(`${where}: ${kind.option}`, shown(indices), kind.takes);
@@ -306,10 +318,11 @@ export const make = <const O extends Options>(
  */
 export interface Chosen<N extends Names> {
   readonly stylistic?: N["stylistic"] | undefined;
-  readonly styleset?: N["styleset"] | readonly [N["styleset"], ...ReadonlyArray<N["styleset"]>];
-  readonly characterVariant?:
-    | N["characterVariant"]
-    | readonly [N["characterVariant"], ...ReadonlyArray<N["characterVariant"]>];
+  readonly styleset?: readonly [N["styleset"], ...ReadonlyArray<N["styleset"]>];
+  readonly characterVariant?: readonly [
+    N["characterVariant"],
+    ...ReadonlyArray<N["characterVariant"]>,
+  ];
   readonly swash?: N["swash"] | undefined;
   readonly ornaments?: N["ornaments"] | undefined;
   readonly annotation?: N["annotation"] | undefined;
@@ -367,7 +380,15 @@ export const alternates = <N extends Names, const C extends Chosen<N>>(
 
     if (names === undefined) return [];
 
-    const many = Predicate.isString(names) ? [names] : listOf(names);
+    // A name of a kind that turns on one is text, and the names of a set or a variant a list.
+    const many = kind.several
+      ? Array.isArray(names)
+        ? listOf(names)
+        : []
+      : Predicate.isString(names)
+        ? [names]
+        : [];
+
     const known = held.names[kind.option] ?? [];
 
     const taken = many.filter(
@@ -379,7 +400,7 @@ export const alternates = <N extends Names, const C extends Chosen<N>>(
       return refuse(
         `${at}: ${kind.option}`,
         shown(names),
-        `It takes ${kind.several ? "names, each once," : "a name"} of the rule's ${kind.block}: ${known.join(", ") || "none"}.`,
+        `It takes ${kind.several ? "a list of names, each once," : "a name"} of the rule's ${kind.block}: ${known.join(", ") || "none"}.`,
       );
     }
 

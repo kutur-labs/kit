@@ -348,14 +348,14 @@ const lettered = FontFace.family(FontFace.make({ sources }));
 const alternates = FontFeatures.make(lettered, {
   swash: { flourish: 1, plain: 0 },
   styleset: { rounded: [3, 5] },
-  characterVariant: { zero: [2, 1], slash: 3 },
+  characterVariant: { zero: [2, 1], slash: [3] },
 });
 
 Look.make({
   fontFamily: lettered,
   fontVariantAlternates: FontFeatures.alternates(alternates, {
     swash: "flourish",
-    styleset: "rounded",
+    styleset: ["rounded"],
     characterVariant: ["zero", "slash"],
     historicalForms: true,
   }),
@@ -386,6 +386,24 @@ FontFeatures.make(lettered, { swash: { a: 1.5 } });
 
 // @ts-expect-error -- a swash has one index
 FontFeatures.make(lettered, { swash: { a: [1, 2] } });
+
+// @ts-expect-error -- and it is a number
+FontFeatures.make(lettered, { swash: { a: [1] } });
+
+// @ts-expect-error -- the indices of a set are a list, one of them too
+FontFeatures.make(lettered, { styleset: { a: 1 } });
+
+// @ts-expect-error -- an index is at most 2147483647, as an engine reads it
+FontFeatures.make(lettered, { swash: { a: 2147483648 } });
+
+// @ts-expect-error -- a kind is named or left out
+FontFeatures.make(lettered, { stylistic: undefined, swash: { a: 1 } });
+
+// @ts-expect-error -- the names of a set are a list, one of them too
+FontFeatures.alternates(alternates, { styleset: "rounded" });
+
+// @ts-expect-error -- and a swash's name is text
+FontFeatures.alternates(alternates, { swash: ["flourish"] });
 
 // @ts-expect-error -- a character variant has two at most
 FontFeatures.make(lettered, { characterVariant: { a: [1, 2, 3] } });
@@ -430,3 +448,25 @@ CustomFunction.make({ size: "length" }, "color", (p) => p.size);
 
 // @ts-expect-error -- no key takes a resolution
 CustomFunction.make({}, "resolution", () => "1dppx");
+
+const spaced = CustomFunction.make(
+  { size: "length", steps: { kind: "number", otherwise: 2 } },
+  "length",
+  (p) => Css.times(p.size, p.steps),
+);
+
+Look.make({ paddingInlineStart: CustomFunction.call(spaced, { size: "1rem" }) });
+
+// @ts-expect-error -- a parameter with no default has an argument
+CustomFunction.call(spaced, { steps: 3 });
+
+// @ts-expect-error -- a default is a value of its parameter's kind
+CustomFunction.make({ a: { kind: "length", otherwise: "#ffffff" } }, "length", () => "1px");
+
+// @ts-expect-error -- and is written as a key reads it
+CustomFunction.make({ a: { kind: "length", otherwise: "1e3px" } }, "length", () => "1px");
+
+const doubled = Css.times("1px", 2);
+
+// @ts-expect-error -- a default is written as text: a value Css makes may read a token
+CustomFunction.make({ a: { kind: "length", otherwise: doubled } }, "length", () => "1px");

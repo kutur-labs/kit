@@ -42,7 +42,7 @@ const source = FontFace.source(Css.url("/face.woff2"), { format: "woff2" });
 
 const seamFeatures = FontFeatures.make(
   FontFace.family(FontFace.make({ sources: [FontFace.local("Seam")] })),
-  { swash: { a: 1 }, styleset: { b: 1, c: [2, 3] } },
+  { swash: { a: 1 }, styleset: { b: [1], c: [2, 3] } },
 );
 
 const seamHalf = CustomFunction.make({ size: "length" }, "length", (p) => Css.times(p.size, 0.5));

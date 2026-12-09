@@ -90,6 +90,10 @@ export const readBy: ReadBy = {
   "@function|returns|<angle>": "Chromium and WebKit",
   "@function|parameter|<time>": "Chromium and WebKit",
   "@function|returns|<time>": "Chromium and WebKit",
+  "@function|default|<length-percentage>: 2px": "Chromium and WebKit",
+  // A call given to another's argument: Chromium reads `--f(--f(1px))` and computes nothing of
+  // it. test/browser/functions.test.ts asks each engine.
+  "@function|argument|a call": "WebKit",
 };
 
 /**
