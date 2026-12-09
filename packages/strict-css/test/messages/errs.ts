@@ -1804,3 +1804,35 @@ CounterStyle.make({ system: "cyclic", symbols: ["a"], pad: [-1, "0"] });
 
 // expect: Type 'Value<"url", never>' is not assignable to type 'string'
 CounterStyle.make({ system: "cyclic", symbols: [Css.url("/a.png")] });
+
+// expect: in a case of "slow" beside one of "named", a browser reads the lists beside "animationName" side by side
+Recipe.make(free, {
+  base: Look.empty,
+  variants: {
+    named: Recipe.flag(Look.make({ animationName: Css.list(listFade, listRise) })),
+    slow: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s", "3s") })),
+  },
+});
+
+// expect: in the compound "both", a browser reads the lists beside "animationName" side by side
+Recipe.make(free, {
+  base: Look.make({ animationName: Css.list(listFade, listRise) }),
+  variants: { a: Recipe.flag(), b: Recipe.flag() },
+  compound: {
+    both: {
+      when: { a: true, b: true },
+      look: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
+    },
+  },
+});
+
+// expect: "#00000" is no hex color: #rgb, #rgba, #rrggbb or #rrggbbaa
+Cond.token(Cond.mark("errsCard"), Token.vars("errsTone", { ink: "#000000" }).ink, "#00000");
+
+declare const share: number;
+
+// expect: "opacity" has a number Css.number checked: such a number is taken by a constructor that holds it to a range
+Look.make({ opacity: Css.number(share, { min: 0, max: 1 }) });
+
+// expect: "opacity" has a value widened to string or number: a value is one literal, and a number the page gives is a dynamic property: Token.dynamic
+Look.make({ opacity: share });

@@ -24,7 +24,7 @@
  * @since 0.1.0
  */
 
-import type { In, Kind, Value } from "./Css.ts";
+import type { Ident, In, Kind, Value } from "./Css.ts";
 import type { fontFormats, fontTechs, implied, opposed } from "./internal/cond.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Cell } from "./internal/ident.ts";
@@ -32,6 +32,7 @@ import type { Far, Placeless, PlacedApart, Whole as WholeText } from "./internal
 import type { Key, PropName, ValueOf } from "./internal/table.ts";
 import type { Tree } from "./internal/value.ts";
 import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
+import type { CheckedValue } from "./Look.ts";
 import type { Facts as Facts_ } from "./Part.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -76,6 +77,7 @@ type PseudoAtom =
   | ":user-invalid"
   | ":user-valid"
   | ":required"
+  | ":optional"
   | ":read-only"
   | ":enabled"
   | ":indeterminate"
@@ -113,15 +115,19 @@ type PageAtom =
   | "@portrait"
   | "@pointer-fine"
   | "@any-pointer-coarse"
+  | "@any-pointer-fine"
   | "@any-hover"
   | "@contrast-more"
   | "@contrast-less"
+  | "@contrast-custom"
   | "@reduced-transparency"
   | "@inverted-colors"
-  | "@standalone"
+  | "@gamut-srgb"
   | "@gamut-p3"
+  | "@gamut-rec2020"
   | "@hdr"
   | "@scripting"
+  | "@scripting-initial-only"
   | "@screen"
   | `@min-height:${number}${"rem" | "px"}`
   | "@starting-style"
@@ -264,7 +270,11 @@ interface Discrete {
   readonly scan: "interlace" | "progressive";
   readonly update: "none" | "slow" | "fast";
   readonly "video-dynamic-range": "standard" | "high";
+  readonly "display-mode": DisplayMode;
+  readonly "device-posture": "continuous" | "folded";
 }
+
+type DisplayMode = "fullscreen" | "standalone" | "minimal-ui" | "browser" | "picture-in-picture";
 
 type UnsoundPage<L> = L extends `${"" | "!"}@min-${infer F}:${infer V}`
   ? F extends "width" | "height"
@@ -508,14 +518,20 @@ type Implies<A, B> = [A] extends [B]
         : false
       : Sized_<A, B>;
 
-// A least size, as what is measured and the size: of the viewport, or of a container.
+// A least size, as what is measured and the size: of the viewport, or of a container. A least
+// count of bits or of colors, and a least density, are ordered by their numbers as a width is:
+// each is given here as a width in px, which `CompareWidth` reads.
 type Least<L> = L extends `@min-width:${infer W}`
   ? readonly ["@min-width", W]
   : L extends `@min-height:${infer W}`
     ? readonly ["@min-height", W]
     : L extends `~min-${infer A extends "inline" | "block"}-size(${infer N}):${infer W}`
       ? readonly [`~min-${A}-size(${N})`, W]
-      : never;
+      : L extends `@min-${infer F extends "color" | "color-index" | "monochrome"}:${infer N extends number}`
+        ? readonly [`@min-${F}`, `${N}px`]
+        : L extends `@min-resolution:${infer N}dppx`
+          ? readonly ["@min-resolution", `${N}px`]
+          : never;
 
 // `true` where both are least sizes of one thing measured and the first is the larger.
 type Larger<A, B> = [Least<A>] extends [never]
@@ -831,12 +847,21 @@ export const userInvalid = ":user-invalid" as const;
 export const userValid = ":user-valid" as const;
 
 /**
- * A control that must have a value: `:required`. `Cond.not(Cond.required)` is an optional one.
+ * A control that must have a value: `:required`.
  *
  * @since 0.1.0
  * @category conditions
  */
 export const required = ":required" as const;
+
+/**
+ * A control that may be left empty: `:optional`, an `<input>`, `<select>` or `<textarea>` that
+ * is not required. `Cond.not(Cond.required)` is also every element that is no such control.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const optional = ":optional" as const;
 
 /**
  * An element its user cannot edit: `:read-only`.
@@ -1005,7 +1030,19 @@ const nthOf =
   <const A extends number, const B extends number>(
     step: A & Whole<A>,
     offset: B & Whole<B>,
+    // `:nth-of-type` counts among the children of a tag and takes no selector: a mark given
+    // here would be dropped, so it is refused where the types do not run.
+    ...more: readonly []
   ): `:${Name}(${A}n+${B})` => {
+    if (more.length > 0) {
+      throw new InvalidValue({
+        where: `Cond.${name === "nth-of-type" ? "nthOfType" : "nthLastOfType"}`,
+        value: shown(more),
+        takes:
+          "It takes a step and an offset: a place among the children of a tag is counted among all of them.",
+      });
+    }
+
     placed(name, step, offset);
 
     return `:${name}(${step}n+${offset})`;
@@ -1166,6 +1203,15 @@ export const fine = "@pointer-fine" as const;
 export const anyCoarse = "@any-pointer-coarse" as const;
 
 /**
+ * Some pointer of the device is exact, as a mouse is: `@media (any-pointer: fine)`. A device
+ * with no pointer is `Cond.and(Cond.not(Cond.anyCoarse), Cond.not(Cond.anyFine))`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const anyFine = "@any-pointer-fine" as const;
+
+/**
  * Some pointer of the device can hover: `@media (any-hover: hover)`.
  *
  * @since 0.1.0
@@ -1190,6 +1236,16 @@ export const moreContrast = "@contrast-more" as const;
 export const lessContrast = "@contrast-less" as const;
 
 /**
+ * The user asked for a contrast that is neither more nor less, as forced colors do:
+ * `@media (prefers-contrast: custom)`. No preference is none of the three:
+ * `Cond.and(Cond.not(Cond.moreContrast), Cond.not(Cond.lessContrast), Cond.not(Cond.customContrast))`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const customContrast = "@contrast-custom" as const;
+
+/**
  * The user asked for less see-through surfaces: `@media (prefers-reduced-transparency: reduce)`.
  *
  * @since 0.1.0
@@ -1206,20 +1262,52 @@ export const reducedTransparency = "@reduced-transparency" as const;
 export const invertedColors = "@inverted-colors" as const;
 
 /**
- * The page is installed and shown in a window of its own: `@media (display-mode: standalone)`.
+ * How the page is shown: `"standalone"`, installed in a window of its own; `"fullscreen"`;
+ * `"minimal-ui"`; `"browser"`, in a tab; `"picture-in-picture"` (Chromium and Firefox). Two
+ * values never hold at once: `@media (display-mode: standalone)`.
  *
  * @since 0.1.0
  * @category conditions
  */
-export const standalone = "@standalone" as const;
+export const displayMode = <const V extends DisplayMode>(value: V): `@display-mode=${V}` =>
+  `@display-mode=${value}`;
 
 /**
- * The screen shows the colors of Display P3: `@media (color-gamut: p3)`.
+ * How a foldable device is held: `"folded"`, or `"continuous"`, flat. Chromium and WebKit read
+ * it: `@media (device-posture: folded)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const devicePosture = <const V extends "continuous" | "folded">(
+  value: V,
+): `@device-posture=${V}` => `@device-posture=${value}`;
+
+/**
+ * The screen shows the colors of sRGB: `@media (color-gamut: srgb)`. A screen of a wider gamut
+ * shows them too.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const srgbGamut = "@gamut-srgb" as const;
+
+/**
+ * The screen shows the colors of Display P3: `@media (color-gamut: p3)`. It shows sRGB's too.
  *
  * @since 0.1.0
  * @category conditions
  */
 export const wideGamut = "@gamut-p3" as const;
+
+/**
+ * The screen shows the colors of Rec. 2020: `@media (color-gamut: rec2020)`. It shows Display
+ * P3's and sRGB's too.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const rec2020Gamut = "@gamut-rec2020" as const;
 
 /**
  * The screen shows a high dynamic range: `@media (dynamic-range: high)`.
@@ -1236,6 +1324,16 @@ export const highDynamicRange = "@hdr" as const;
  * @category conditions
  */
 export const scripted = "@scripting" as const;
+
+/**
+ * Scripts run while the page loads and not after it, as on a printer:
+ * `@media (scripting: initial-only)`. A page with no script at all is
+ * `Cond.and(Cond.not(Cond.scripted), Cond.not(Cond.scriptedOnLoad))`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const scriptedOnLoad = "@scripting-initial-only" as const;
 
 /**
  * The page is on a screen: `@media screen`.
@@ -1405,12 +1503,29 @@ export const scrollable: Scrolling<"scrollable"> = scrolling("scrollable");
  */
 export const scrolled: Scrolling<"scrolled"> = scrolling("scrolled");
 
-// A token's value as a query holds it: one of the token's kind, written as text.
-type TokenValue<K extends Kind, V> = [V] extends [In[K]]
-  ? Written<`${V & (string | number)}`> extends true
-    ? unknown
-    : Wrong<"a token's value in a query is written as text: letters, digits, #, %, +, . and -">
-  : Wrong<`the token is of the kind "${K}": the value is one of that kind`>;
+// A token's value as a query holds it: one of the token's kind, written as text and held as a
+// look holds a value of that kind (a hex color has 3, 4, 6 or 8 digits, a number is printed as
+// JavaScript prints it). A name of an ident token is the `Css.ident` a theme gives it.
+type TokenValue<K extends Kind, V> = V extends { readonly "~Name": infer N extends string }
+  ? K extends "ident"
+    ? Word<N> extends true
+      ? unknown
+      : Wrong<"a name in a query is written as text: letters, digits, _ and -">
+    : Wrong<`the token is of the kind "${K}": the value is one of that kind`>
+  : [V] extends [In[K]]
+    ? CheckedValue<"Cond.token", never, V> extends Wrong<infer Said>
+      ? Wrong<Said>
+      : Written<`${V & (string | number)}`> extends true
+        ? unknown
+        : Wrong<"a token's value in a query is written as text: letters, digits, #, %, +, . and -">
+    : K extends "ident"
+      ? Wrong<'the token is of the kind "ident": the value is the name Css.ident makes, Css.ident("loud")'>
+      : Wrong<`the token is of the kind "${K}": the value is one of that kind`>;
+
+// What a query writes of a value: a name is written as it is.
+type QueryText<V> = V extends { readonly "~Name": infer N extends string }
+  ? N
+  : V & (string | number);
 
 /**
  * The marked element's token is this value: `@container mark style(--token: value)`, for an
@@ -1432,12 +1547,12 @@ export const token = <
   S extends string,
   K extends Kind,
   const T extends string,
-  const V extends string | number,
+  const V extends string | number | Ident,
 >(
   mark: Mark<N, S>,
   variable: Value<K, string> & { readonly "~token": T },
   value: V & TokenValue<K, V>,
-): `~style(${N}:${T}=${V})` => {
+): `~style(${N}:${T}=${QueryText<V>})` => {
   const where = "Cond.token";
   const composed = isComposed(variable) ? variable : undefined;
   const tree: Tree = composed?.tree ?? [];
@@ -1458,13 +1573,16 @@ export const token = <
   }
 
   const text = wholeOf(read(where, { kinds: [kindOf(composed)], words: [] }, value));
+  const written = text.filter(Predicate.isString).join("");
+  // A name is written as `Css.ident` wrote it; other text as the value was given.
+  const given = Predicate.isString(value) || Predicate.isNumber(value) ? `${value}` : written;
 
   // The stylesheet writes the value as a theme does; a value it would write another way than
   // that is refused, so what the query compares is what a theme sets.
   if (
     refers(text) ||
-    !/^[\w#%+.-]+$/.test(`${value}`) ||
-    text.filter(Predicate.isString).join("") !== asWritten(`${value}`)
+    !(isComposed(value) ? /^[\w-]+$/ : /^[\w#%+.-]+$/).test(given) ||
+    written !== asWritten(given)
   ) {
     throw new InvalidValue({
       where,
@@ -1475,7 +1593,7 @@ export const token = <
   }
 
   // SAFETY: the literal of the type, from the mark's name, the token's id and the value.
-  return `~style(${mark[MarkTypeId]}:--${ref.id}=${value})` as never;
+  return `~style(${mark[MarkTypeId]}:--${ref.id}=${given})` as never;
 };
 
 /**

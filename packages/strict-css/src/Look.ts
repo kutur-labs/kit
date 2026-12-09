@@ -26,6 +26,7 @@
 import type * as Cond from "./Cond.ts";
 import type { AnchorRead, Count, Frames, Kind, List, ReadsOf, TokenRead, Value } from "./Css.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
+import type { OpenTypeTag } from "./internal/ident.ts";
 import type { PseudoProblem } from "./internal/pseudo.ts";
 import type {
   AppliesTo,
@@ -278,7 +279,9 @@ type One<Name extends string, V> = 0 extends 1 & V
         ? [Uncanonical<V>] extends [never]
           ? V
           : Wrong<`"${Name}": "${V}" is not a number as JavaScript prints it: write 1rem, 0.5rem`>
-        : Wrong<`"${Name}" has a value widened to string or number: a value is one literal`>
+        : V extends { readonly "~Checked": unknown }
+          ? Wrong<`"${Name}" has a number Css.number checked: such a number is taken by a constructor that holds it to a range, as Css.mix, and by no key. A key's value is one literal, and a number the page gives is a dynamic property: Token.dynamic`>
+          : Wrong<`"${Name}" has a value widened to string or number: a value is one literal, and a number the page gives is a dynamic property: Token.dynamic`>
       : V;
 
 // `${number}rem` takes every text `Number` reads: "1.rem", "1e3rem", "+1rem", "0x10rem", "1 q".
@@ -476,13 +479,20 @@ type Ranged<Name extends string, Rg, V> = V extends `#${infer Digits}`
 type OutsideEach<Rg, I> = I extends string | number ? Outside<Rg, I> : KeptWord<Rg, I>;
 
 // A name `Css.ident` made that the key's grammar keeps for itself, in any case: "AND" is "and".
+// And a string `Css.str` made that is no OpenType tag, where the key reads one.
 type KeptWord<Rg, V> = V extends { readonly "~Name": infer N extends string }
   ? Rg extends { readonly reserved: ReadonlyArray<infer W> }
     ? Lowercase<N> extends W
       ? `keeps "${Lowercase<N>}" for itself: a name is another word`
       : never
     : never
-  : never;
+  : V extends { readonly "~Text": infer T extends string }
+    ? Rg extends { readonly tag: true }
+      ? OpenTypeTag<T> extends true
+        ? never
+        : `takes an OpenType tag: Css.str of 1 to 4 characters of printable ASCII, with no quote or backslash, as Css.str("TRK")`
+      : never
+    : never;
 
 type CheckedBranches<Name extends string, Rg, B> = {
   readonly [C in keyof B]: C extends "rest"

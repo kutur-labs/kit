@@ -12,6 +12,8 @@
 // - A container feature, likewise, where a rule of it or of its negation styles an element of a
 //   container. The features of a scroll state are asked in `scroll-state()`, and `fallback` in
 //   `anchored()`.
+// - A value of a media feature of keywords, where the query of it and of its negation answer
+//   apart: each value of `mediaValues`.
 // - A form of a query the package writes, beyond the names of the data: a technology and a format
 //   of a font where `CSS.supports(font-tech(…))` says so, and each value of a scroll state as a
 //   container feature is asked.
@@ -21,9 +23,43 @@
 /** One thing asked: its name in the data, and the text it is asked with. */
 export interface Asked {
   readonly id: string;
-  readonly kind: "atrule" | "selector" | "media" | "container" | "query";
+  readonly kind: "atrule" | "selector" | "media" | "value" | "container" | "query";
   readonly text: string;
 }
+
+/**
+ * The values of each media feature of keywords, as Media Queries 5 gives them: each is asked by
+ * itself, so a value an engine reads is one the inventory writes or says why not.
+ */
+export const mediaValues = {
+  "any-hover": ["none", "hover"],
+  "any-pointer": ["none", "coarse", "fine"],
+  "color-gamut": ["srgb", "p3", "rec2020"],
+  "device-posture": ["continuous", "folded"],
+  "display-mode": ["fullscreen", "standalone", "minimal-ui", "browser", "picture-in-picture"],
+  "dynamic-range": ["standard", "high"],
+  "forced-colors": ["none", "active"],
+  hover: ["none", "hover"],
+  "inverted-colors": ["none", "inverted"],
+  orientation: ["portrait", "landscape"],
+  "overflow-block": ["none", "scroll", "paged"],
+  "overflow-inline": ["none", "scroll"],
+  pointer: ["none", "coarse", "fine"],
+  "prefers-color-scheme": ["light", "dark"],
+  "prefers-contrast": ["no-preference", "more", "less", "custom"],
+  "prefers-reduced-motion": ["no-preference", "reduce"],
+  "prefers-reduced-transparency": ["no-preference", "reduce"],
+  scan: ["interlace", "progressive"],
+  scripting: ["none", "initial-only", "enabled"],
+  update: ["none", "slow", "fast"],
+  "video-dynamic-range": ["standard", "high"],
+} as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
+
+/**
+ * Media features the engines read that the W3C's data lacks: each is asked as the data's are,
+ * and the inventory has an entry for it.
+ */
+export const beyondData = { media: ["device-posture"] } as const;
 
 /** Texts, by the name of what each is asked about. */
 interface Texts {
@@ -180,7 +216,18 @@ export const askedOf = (data: {
     kind: "selector",
     text: selectorArgs[name] ?? (name.endsWith("()") ? `${name.slice(0, -2)}(x)` : name),
   })),
-  ...data.media.map((name): Asked => ({ id: name, kind: "media", text: `(${name})` })),
+  ...[...data.media, ...beyondData.media].map((name): Asked => ({
+    id: name,
+    kind: "media",
+    text: `(${name})`,
+  })),
+  ...Object.entries(mediaValues).flatMap(([feature, values]) =>
+    values.map((value): Asked => ({
+      id: `${feature}:${value}`,
+      kind: "value",
+      text: `(${feature}:${value})`,
+    })),
+  ),
   ...data.container.map((name): Asked => ({
     id: name,
     kind: "container",
@@ -236,6 +283,12 @@ export const read = (asked: ReadonlyArray<Asked>): ReadonlyArray<string> => {
 
       case "media": {
         return matchMedia(one.text).matches || matchMedia(`not ${one.text}`).matches;
+      }
+
+      // A value is read where the query and its negation answer apart: an engine answers both
+      // no for a value it does not know.
+      case "value": {
+        return matchMedia(one.text).matches !== matchMedia(`not ${one.text}`).matches;
       }
 
       case "query":

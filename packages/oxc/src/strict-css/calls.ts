@@ -10,8 +10,8 @@ const authoring = /^@kutur-kit\/strict-css\/(?:Cond|Css|Look|Part|Recipe|Token)$
 export const isAuthoringCall = (node: ESTree.CallExpression, imports: Imports): boolean =>
   authoring.test(resolve(node.callee, imports)?.source ?? "");
 
-// What an initializer is once `as const`, `satisfies T` and parentheses are taken off.
-const bare = (node: ESTree.Expression): ESTree.Expression =>
+/** What an initializer is once `as const`, `satisfies T` and parentheses are taken off. */
+export const bare = (node: ESTree.Node): ESTree.Node =>
   node.type === "TSAsExpression" ||
   node.type === "TSSatisfiesExpression" ||
   node.type === "TSNonNullExpression" ||
@@ -64,15 +64,6 @@ export const textOf = (node: ESTree.Node): string | undefined => {
   return node.type === "TemplateLiteral" && node.expressions.length === 0
     ? node.quasis.map((quasi) => quasi.value.cooked ?? "").join("")
     : undefined;
-};
-
-/** The text a declaration binds a name to, for `const hover = ":hover"`, or `undefined`. */
-export const textIn = (node: ESTree.VariableDeclarator): readonly [string, string] | undefined => {
-  if (node.init === null || node.id.type !== "Identifier") return undefined;
-
-  const text = textOf(bare(node.init));
-
-  return text === undefined ? undefined : [node.id.name, text];
 };
 
 /**

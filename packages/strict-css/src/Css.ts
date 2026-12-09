@@ -1024,18 +1024,30 @@ export const fontStack = (
   );
 
 /**
- * A CSS string, for `content`. Quoted and escaped.
+ * A CSS string, for `content`. Quoted and escaped. The text is in its type, where a key that
+ * reads a tag of it holds it: `fontLanguageOverride` takes 1 to 4 characters of printable ASCII.
  *
  * @since 0.1.0
  * @category constructors
  */
-export const str = (text: string): Value<"string", never> => {
+export const str = <const T extends string>(text: T): Str<T> => {
   if (!Predicate.isString(text)) {
     throw new InvalidValue({ where: "Css.str", value: shown(text), takes: "It takes text." });
   }
 
-  return value("string", [quoted(text)]);
+  // SAFETY: the text is in the value's type alone, where a key that reads a tag holds it.
+  return value("string", [quoted(text)]) as Str<T>;
 };
+
+/**
+ * A string `Css.str` made, with its text in its type.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Str<out T extends string = string> extends Value<"string", never> {
+  readonly "~Text": T;
+}
 
 /** One track of a grid: a length, a share of what is left, a keyword, or `Css.minmax`. */
 export type Track =

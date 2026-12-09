@@ -2,6 +2,7 @@
 // in the types. Each case here is one r3's verification found the table wrong about, either way.
 import { afterEach, describe, expect, it } from "vitest";
 
+import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import { pathProblem } from "../src/internal/path.ts";
@@ -299,4 +300,47 @@ describe("the baseline of a build", () => {
       /^InvalidValue Look\.make: the key "cornerShape" is not taken\. Chromium and WebKit alone read it/,
     );
   });
+
+  // A branch of each family, by the engines that read its form (scripts/engines.json,
+  // `inventory`): a pseudo-class, a media feature, a container's state and a scroll state.
+  const tall = Cond.mark("baselineTall");
+
+  const branches = {
+    "a pseudo-class Chromium alone reads": [Cond.targetCurrent, 1],
+    "a pseudo-class every engine reads": [Cond.hover, 3],
+    "a media feature WebKit alone reads": [Cond.invertedColors, 1],
+    "a media feature Chromium alone reads": [Cond.reducedTransparency, 1],
+    "a media value Firefox alone reads": [Cond.videoDynamicRange("high"), 1],
+    "a count of segments Chromium alone reads": [Cond.viewportSegments("vertical", 2), 1],
+    "a media feature every engine reads": [Cond.minWidth("48rem"), 3],
+    "a media value Chromium and Firefox read": [Cond.displayMode("picture-in-picture"), 2],
+    "a media value every engine reads of the same feature": [Cond.displayMode("fullscreen"), 3],
+    "a scroll state Chromium alone reads": [Cond.stuck(tall), 1],
+    "a scroll state at an edge Chromium alone reads": [Cond.scrolled(tall, "block-end"), 1],
+    "a container size every engine reads": [Cond.minInlineSize(tall, "20rem"), 3],
+  } as const;
+
+  it.each(Object.entries(branches))(
+    "holds %s to the baseline, and its negation",
+    (_, [cond, readers]) => {
+      const branch = (when: string) => () =>
+        make({ mark: tall, color: { rest: "#000000", [when]: "#ffffff" } });
+
+      for (const least of [2, 3]) {
+        holdTo(least);
+
+        for (const when of [cond, `!${cond}`]) {
+          if (readers >= least) expect(thrown(branch(when))).toBe("nothing");
+          else
+            expect(thrown(branch(when))).toMatch(
+              /^InvalidValue .*alone reads? it, and this build takes what [23] of the 3 engines read: the option engines\.$/,
+            );
+        }
+      }
+
+      holdTo(0);
+
+      expect(thrown(branch(cond))).toBe("nothing");
+    },
+  );
 });

@@ -30,7 +30,7 @@ import { createRequire } from "node:module";
 import { chromium, firefox, webkit, type BrowserType, type Page } from "playwright";
 
 import { declaring } from "../src/internal/emit.ts";
-import { untypedSamples } from "./by-hand.ts";
+import { engineWords, untypedSamples } from "./by-hand.ts";
 import { askedOf as inventoryAsked, read, type Asked as Named } from "./engine-inventory.ts";
 import { probe } from "./engine-probe.ts";
 import { applied, stages, type PseudoAnswered, type PseudoAsked } from "./engine-pseudo.ts";
@@ -66,7 +66,8 @@ const dataFile = (): string =>
 
 /**
  * Every identifier of the data: in a grammar, a name or a value of a property, a type, a
- * function, a descriptor or a selector. Each is a keyword an engine may read somewhere.
+ * function, a descriptor or a selector, and the keywords of `engineWords`. Each is a keyword an
+ * engine may read somewhere.
  */
 export const poolOf = (): ReadonlyArray<string> => {
   const pool = new Set<string>();
@@ -79,6 +80,8 @@ export const poolOf = (): ReadonlyArray<string> => {
       pool.add(word.toLowerCase());
     }
   }
+
+  for (const word of engineWords) pool.add(word);
 
   return [...pool].sort();
 };

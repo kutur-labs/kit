@@ -103,7 +103,7 @@ export const pinned = (): Readonly<Record<Engine, string>> => {
 
 const isEngine = (name: string): name is Engine => engineNames.some((engine) => engine === name);
 
-const listed = (engines: string | undefined): ReadonlyArray<Engine> =>
+export const listed = (engines: string | undefined): ReadonlyArray<Engine> =>
   engines === undefined ? engineNames : engines.split(" ").filter((name) => isEngine(name));
 
 /** `Chromium and Firefox`. */

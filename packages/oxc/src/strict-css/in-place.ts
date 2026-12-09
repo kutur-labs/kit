@@ -2,7 +2,8 @@ import type { ESTree } from "@oxlint/plugins";
 
 import { defineRule } from "@oxlint/plugins";
 
-import { type Imports, importsOf, keyOf, resolve } from "../rules/imports.ts";
+import { type Imports, importsOf, resolve } from "../rules/imports.ts";
+import { textOf } from "./calls.ts";
 
 // What a sealed element, a look, a recipe and a built node of effect/ui are typed as is read-only,
 // and TypeScript lets a read-only value be given where a writable one is taken: `Object.assign`
@@ -26,23 +27,44 @@ const fields: ReadonlySet<string> = new Set(["hooks", "elementAttrs", "elementPr
 const builders: ReadonlySet<string> = new Set(["build", "toNode", "withFields"]);
 
 // The names a global object is read under: `globalThis.Reflect` is `Reflect`.
-const globals: ReadonlySet<string> = new Set(["globalThis", "window", "self", "global"]);
+const globals: ReadonlySet<string> = new Set([
+  "globalThis",
+  "window",
+  "self",
+  "global",
+  "frames",
+  "parent",
+  "top",
+]);
 
 type Identifier = Extract<ESTree.Node, Readonly<{ type: "Identifier" }>>;
 
-// The name a member expression reads, where it is written as a name or a literal.
+// The name a member expression reads, where it is written as a name, a literal or a template
+// with nothing computed in it: `globalThis[`Reflect`]` reads `Reflect`.
 const memberName = (node: ESTree.MemberExpression): string | undefined => {
   if (!node.computed) return node.property.type === "Identifier" ? node.property.name : undefined;
 
-  return node.property.type === "Literal" ? String(node.property.value) : undefined;
+  return textOf(node.property);
 };
+
+// A property's key as written: a name, a literal, or a template with nothing computed in it.
+const keyName = (property: Readonly<{ computed: boolean; key: ESTree.PropertyKey }>) =>
+  property.computed || property.key.type !== "Identifier"
+    ? textOf(property.key)
+    : property.key.name;
 
 const isEffectUiView = (source: string) => source === "effect/ui" || source === "effect/ui/View";
 
 // Whether a resolved import is one of `builders`: `View.build` from "effect/ui", or `build` from
 // "effect/ui/View".
-const isBuilder = (node: ESTree.Node, imports: Imports): boolean => {
-  const imported = resolve(node, imports);
+const isBuilder = (node: ESTree.MemberExpression, imports: Imports): boolean => {
+  const owner = resolve(node.object, imports);
+  const name = memberName(node);
+
+  const imported =
+    owner && name !== undefined
+      ? { source: owner.source, path: owner.path === "" ? name : `${owner.path}.${name}` }
+      : undefined;
 
   if (imported === undefined || !isEffectUiView(imported.source)) return false;
 
@@ -52,21 +74,27 @@ const isBuilder = (node: ESTree.Node, imports: Imports): boolean => {
   return builders.has(path);
 };
 
-// A global and the node that reads it: `Object` for `Object` and for `globalThis.Object`.
+// A global and the node that reads it: `Object` for `Object`, for `globalThis.Object` and for
+// `window.self[`Object`]`. A global object read any other way, under a name of its own or by a
+// computed key, is `globalThis` itself: its members are then read where the rule cannot follow.
 const globalRead = (identifier: Identifier): readonly [name: string, node: ESTree.Node] => {
-  const { parent } = identifier;
+  let name = identifier.name;
+  let node: ESTree.Node = identifier;
 
-  if (
-    globals.has(identifier.name) &&
-    parent.type === "MemberExpression" &&
-    parent.object === identifier
-  ) {
-    const name = memberName(parent);
+  while (globals.has(name)) {
+    const parent: ESTree.Node | null = node.parent;
 
-    if (name !== undefined) return [name, parent];
+    if (parent?.type !== "MemberExpression" || parent.object !== node) break;
+
+    const member = memberName(parent);
+
+    if (member === undefined) break;
+
+    name = member;
+    node = parent;
   }
 
-  return [identifier.name, identifier];
+  return [name, node];
 };
 
 // `fn.call(value)`, `fn.apply(value, …)` and `fn.bind(value)` of a method read off another value.
@@ -100,6 +128,8 @@ export const inPlace = defineRule({
         "Make a new value without the key instead of delete: TypeScript lets it remove a read-only key, such as the hooks that seal a drawn element.",
       clone:
         "Draw the value as it is: a clone of a look or a recipe is an unfrozen copy that a program can write and draw.",
+      global:
+        "Read the global you need by name, as globalThis.Reflect or Reflect: the global object under another name, or read by a computed key, reaches Object and Reflect where this rule cannot see it.",
       prototype:
         "Call the method on the value: a method borrowed from {{name}}.prototype runs on a value whose type refuses it, such as a read-only list of an element's hooks.",
       proxy:
@@ -175,6 +205,19 @@ export const inPlace = defineRule({
     // A global the file reads and does not declare.
     const global = (identifier: Identifier) => {
       const [name, node] = globalRead(identifier);
+      const parent = node.parent ?? undefined;
+
+      // `typeof window` and `window === undefined` ask whether there is one, and read nothing.
+      if (globals.has(name)) {
+        if (
+          !(parent?.type === "UnaryExpression" && parent.operator === "typeof") &&
+          parent?.type !== "BinaryExpression"
+        ) {
+          report(node, "global");
+        }
+
+        return;
+      }
 
       if (writers.has(name)) {
         writer(name, node);
@@ -193,8 +236,6 @@ export const inPlace = defineRule({
 
         return;
       }
-
-      const parent = node.parent ?? undefined;
 
       // `Array.prototype.push`: a built-in's prototype, read at all.
       if (
@@ -244,11 +285,34 @@ export const inPlace = defineRule({
 
         if (isBuilder(node, imports)) report(node, "builder", name);
       },
-      // A field's name as a literal: a function generic in its key writes `element[key]` for it.
+      // A field's name as a literal or a template: a function generic in its key writes
+      // `element[key]` for it.
       Literal(node) {
         const text = String(node.value);
 
         if (fields.has(text)) report(node, "field", text);
+      },
+      TemplateLiteral(node) {
+        const text = textOf(node);
+
+        if (text !== undefined && fields.has(text)) report(node, "field", text);
+      },
+      // `const { withFields } = View`: each use is then a plain call of the builder.
+      VariableDeclarator(node) {
+        if (node.id.type !== "ObjectPattern" || node.init === null) return;
+
+        const from = resolve(node.init, imports);
+
+        if (from?.path !== (from?.source === "effect/ui" ? "View" : "")) return;
+
+        if (from === undefined || !isEffectUiView(from.source)) return;
+
+        for (const property of node.id.properties) {
+          const name = property.type === "Property" ? keyName(property) : undefined;
+
+          // A rest element holds every builder, and a computed key may name one.
+          if (name === undefined || builders.has(name)) report(property, "builder", name);
+        }
       },
       CallExpression(node) {
         if (borrows(node)) report(node.callee, "borrow");
@@ -278,7 +342,7 @@ export const inPlace = defineRule({
         }
       },
       Property(node) {
-        const key = keyOf(node);
+        const key = keyName(node);
 
         if (node.kind === "get" || node.kind === "set") report(node, "accessor");
         else if (key === "__proto__" && !node.shorthand) report(node, "prototype", "Object");

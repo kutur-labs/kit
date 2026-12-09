@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 
 import { describe, expect, it } from "vitest";
 
-import { queryForms } from "../scripts/engine-inventory.ts";
+import { beyondData, mediaValues, queryForms } from "../scripts/engine-inventory.ts";
 import answers from "../scripts/engines.json" with { type: "json" };
 import { inventory, type Entry } from "../scripts/inventory.ts";
 import * as Cond from "../src/Cond.ts";
@@ -43,7 +43,12 @@ const featuresOf = (rule: string): ReadonlyArray<string> =>
 const names = {
   atrule: data.atrules.map((one) => one.name),
   selector: data.selectors.map((one) => one.name),
-  media: featuresOf("@media"),
+  // A feature the engines read and the data lacks is asked by its name too.
+  media: [...featuresOf("@media"), ...beyondData.media],
+  // Each value of a feature of keywords, as `feature:value`.
+  value: Object.entries(mediaValues).flatMap(([feature, values]) =>
+    values.map((value) => `${feature}:${value}`),
+  ),
   container: featuresOf("@container"),
   function: data.functions.map((one) => one.name),
   descriptor: data.atrules
@@ -116,7 +121,7 @@ describe("the inventory of CSS beside its properties", () => {
 
   it("says no engine reads a name exactly where none does", () => {
     const asked = all.filter(({ kind }) =>
-      ["atrule", "selector", "media", "container"].includes(kind),
+      ["atrule", "selector", "media", "value", "container"].includes(kind),
     );
 
     const said = (entry: Entry): boolean => !isBy(entry) && entry.excluded === "no engine reads it";
@@ -138,7 +143,8 @@ describe("the inventory of CSS beside its properties", () => {
       }
 
       return (
-        ["atrule", "selector", "media", "container"].includes(kind) && readers(kind, name) === 0
+        ["atrule", "selector", "media", "value", "container"].includes(kind) &&
+        readers(kind, name) === 0
       );
     });
 
@@ -210,8 +216,9 @@ describe("the inventory of CSS beside its properties", () => {
 
     expect(counts).toEqual({
       atrule: { written: 29, unread: 14, notYet: 9, otherwise: 4 },
-      selector: { written: 89, unread: 37, notYet: 22, otherwise: 14 },
-      media: { written: 30, unread: 10, notYet: 0, otherwise: 5 },
+      selector: { written: 90, unread: 37, notYet: 21, otherwise: 14 },
+      media: { written: 31, unread: 10, notYet: 0, otherwise: 5 },
+      value: { written: 52, unread: 0, notYet: 0, otherwise: 1 },
       container: { written: 8, unread: 1, notYet: 0, otherwise: 2 },
       function: { written: 95, unread: 0, notYet: 67, otherwise: 3 },
       descriptor: { written: 35, unread: 8, notYet: 7, otherwise: 0 },

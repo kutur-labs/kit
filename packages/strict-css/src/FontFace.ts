@@ -30,7 +30,7 @@
  * @since 0.1.0
  */
 
-import type { In, List, Value } from "./Css.ts";
+import type { In, List, Str, Value } from "./Css.ts";
 import type {
   Checked as CheckedNumber,
   CompareHex,
@@ -40,6 +40,7 @@ import type {
   OutOfRangeText,
   Plain,
 } from "./internal/decimal.ts";
+import type { OpenTypeTag } from "./internal/ident.ts";
 import type { IsUnion, Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -316,7 +317,7 @@ export interface Options {
     | Value<"axis", never>
     | List<In["axis"], never>
     | undefined;
-  readonly languageOverride?: "normal" | Value<"string", never> | undefined;
+  readonly languageOverride?: "normal" | Str | undefined;
 }
 
 // What is wrong with one number of a face: a sentence's end, or never.
@@ -386,6 +387,12 @@ type CharactersWrong<R> = R extends `${"U" | "u"}+${infer Body}`
 
 type Sentence<S> = [S] extends [never] ? unknown : Wrong<S & string>;
 
+// The OpenType language system of a face, as an engine keeps it.
+type TagWrong<T extends string> =
+  OpenTypeTag<T> extends true
+    ? unknown
+    : Wrong<`"languageOverride" takes an OpenType tag: Css.str of 1 to 4 characters of printable ASCII, with no quote or backslash, as Css.str("TRK")`>;
+
 /**
  * What `make` says of a face's options: a sentence in place of one that is wrong.
  *
@@ -408,11 +415,15 @@ export type Checked<O> = {
           ? O[K] extends ReadonlyArray<infer R>
             ? Sentence<CharactersWrong<R>>
             : unknown
-          : K extends keyof Options
-            ? IsUnion<O[K]> extends true
-              ? Wrong<`"${K}" is one of several values: an option is one literal`>
+          : K extends "languageOverride"
+            ? O[K] extends { readonly "~Text": infer T extends string }
+              ? TagWrong<T>
               : unknown
-            : Wrong<`"${K & string}" is no option of a face`>;
+            : K extends keyof Options
+              ? IsUnion<O[K]> extends true
+                ? Wrong<`"${K}" is one of several values: an option is one literal`>
+                : unknown
+              : Wrong<`"${K & string}" is no option of a face`>;
 };
 
 // What a face says of its family: its weight, style, stretch and characters. Two faces that say

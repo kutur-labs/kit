@@ -127,3 +127,29 @@ export type Cell<N extends string, Also extends string = never> = string extends
           : Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>
         : Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>
       : Wrong<`"${N}" is no name: a name is letters, digits, - and _, and starts with no digit`>;
+
+type TagCharacter =
+  | Letter
+  | Digit
+  | (" " | "!" | "#" | "$" | "%" | "&" | "'" | "(" | ")" | "*" | "+" | "," | "-" | "." | "/")
+  | (":" | ";" | "<" | "=" | ">" | "?" | "@" | "[" | "]" | "^" | "_" | "`" | "{" | "|" | "}" | "~");
+
+/**
+ * Whether a text is what an engine keeps as an OpenType tag: 1 to 4 characters of printable
+ * ASCII, with no quote or backslash (each is written escaped, which an engine reads as more
+ * characters).
+ */
+export type OpenTypeTag<
+  T extends string,
+  Read extends ReadonlyArray<unknown> = [],
+> = string extends T
+  ? false
+  : T extends `${infer C}${infer R}`
+    ? Lowercase<C> extends TagCharacter
+      ? R extends ""
+        ? true
+        : Read["length"] extends 3
+          ? false
+          : OpenTypeTag<R, readonly [...Read, unknown]>
+      : false
+    : false;

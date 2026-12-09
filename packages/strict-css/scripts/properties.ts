@@ -39,6 +39,7 @@ import { leastId, leastOf, sequenceId } from "./engine-values.ts";
 import {
   answersOf,
   engineNames,
+  listed,
   titled,
   type Answers,
   type Discovered,
@@ -380,6 +381,7 @@ const rangeOf = (node: Node): Range | undefined => {
     nonZero: undefined,
     repeats: undefined,
     reserved: undefined,
+    tag: undefined,
     // A browser drops a percentage where the grammar has `<length>`.
     percent: node.name === "length" ? false : undefined,
     anchor: undefined,
@@ -446,6 +448,7 @@ const oneSlot = (flat: ReadonlyArray<Sequence>): ReadonlyArray<Sequence> => {
     nonZero: undefined,
     repeats: undefined,
     reserved: undefined,
+    tag: undefined,
     percent,
     anchor: undefined,
     anchorSize: undefined,
@@ -1111,6 +1114,7 @@ const rangeFor = (reading: Reading, kinds: ReadonlySet<Stands>): Range | undefin
     nonZero: undefined,
     repeats: undefined,
     reserved: undefined,
+    tag: undefined,
     percent: lengthOnly && reading.hand === undefined ? false : undefined,
     anchor: kinds.has("~anchor") ? axisOf(reading.css) : undefined,
     anchorSize: kinds.has("~anchorSize") ? true : undefined,
@@ -1819,6 +1823,29 @@ ${(answers?.pseudos ?? [])
     const engines = partly(answers?.pseudoReads(pseudo) ?? engineNames);
 
     return engines === undefined ? [] : [`  ${quote(pseudo)}: ${quote(engines)},`];
+  })
+  .join("\n")}
+};
+
+/** The engines that read each form of a condition, by its name in the inventory. */
+export interface ConditionEngines {
+  readonly [form: string]: string;
+}
+
+/**
+ * By a pseudo-class, a media feature, a container feature or a form of a query, the engines
+ * that read it, where not every one does: what the build's \`engines\` holds a branch to.
+ */
+export const conditionEngines: ConditionEngines = {
+${Object.entries(answers?.file.inventory ?? {})
+  .flatMap(([id, engines]) => {
+    const said = partly(listed(engines));
+
+    return /^(?:selector\|:[^:]|media\||value\||container\||query\|)/.test(id) &&
+      said !== undefined &&
+      engines !== ""
+      ? [`  ${quote(id)}: ${quote(said)},`]
+      : [];
   })
   .join("\n")}
 };

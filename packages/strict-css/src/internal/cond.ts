@@ -6,10 +6,12 @@ import type { Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { below } from "./baseline.ts";
 import { InvalidValue } from "./errors.ts";
 import { reserved } from "./ident.ts";
 import { noted, withdrawn, type Makers } from "./makers.ts";
 import { promisedTo } from "./mark.ts";
+import { conditionEngines } from "./properties.ts";
 import { shared } from "./realm.ts";
 import { asWritten, Ref } from "./value.ts";
 
@@ -55,15 +57,19 @@ const media = {
   "@portrait": "(orientation:portrait)",
   "@pointer-fine": "(pointer:fine)",
   "@any-pointer-coarse": "(any-pointer:coarse)",
+  "@any-pointer-fine": "(any-pointer:fine)",
   "@any-hover": "(any-hover:hover)",
   "@contrast-more": "(prefers-contrast:more)",
   "@contrast-less": "(prefers-contrast:less)",
+  "@contrast-custom": "(prefers-contrast:custom)",
   "@reduced-transparency": "(prefers-reduced-transparency:reduce)",
   "@inverted-colors": "(inverted-colors:inverted)",
-  "@standalone": "(display-mode:standalone)",
+  "@gamut-srgb": "(color-gamut:srgb)",
   "@gamut-p3": "(color-gamut:p3)",
+  "@gamut-rec2020": "(color-gamut:rec2020)",
   "@hdr": "(dynamic-range:high)",
   "@scripting": "(scripting:enabled)",
+  "@scripting-initial-only": "(scripting:initial-only)",
   "@screen": "screen",
   "@grid": "(grid)",
 } as const;
@@ -75,6 +81,8 @@ const discrete = {
   scan: ["interlace", "progressive"],
   update: ["none", "slow", "fast"],
   "video-dynamic-range": ["standard", "high"],
+  "display-mode": ["fullscreen", "standalone", "minimal-ui", "browser", "picture-in-picture"],
+  "device-posture": ["continuous", "folded"],
 } as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
 
 // The values a feature takes, of `discrete` or of `scrollStates`, or `undefined` for none.
@@ -130,6 +138,7 @@ const pseudoNames = [
   "user-invalid",
   "user-valid",
   "required",
+  "optional",
   "read-only",
   "enabled",
   "indeterminate",
@@ -584,9 +593,50 @@ const rooted = (literal: string, positive: string, negated: boolean): Where | un
     : { at: [], own: [], around: [selector] };
 };
 
+// The forms of a literal the engines were asked of by name (scripts/engine-inventory.ts): a
+// pseudo-class, the features of a media query, a container's feature or a scroll state. A query
+// of `@supports` is read by every engine, whether its answer is yes or no, and is no form here.
+const formsOf = (positive: string): ReadonlyArray<string> => {
+  if (positive.startsWith(":")) {
+    const [, name = "", open = ""] = /^(:[a-z-]+)(\()?/.exec(positive) ?? [];
+
+    return [`selector|${name}${open === "" ? "" : "()"}`];
+  }
+
+  const scroll = scrolling.exec(positive);
+
+  if (scroll !== null) {
+    return [
+      scroll[3] === undefined
+        ? `container|${scroll[1] ?? ""}`
+        : `query|scroll-state(${scroll[1] ?? ""}:${scroll[3]})`,
+    ];
+  }
+
+  // A feature, and the value it is asked of where it has one: `(display-mode:fullscreen)`.
+  return [...(mediaOf(positive) ?? "").matchAll(/\(([a-z-]+)(?::([a-z-]+)\))?/g)].flatMap(
+    ([, feature = "", value]) => [
+      `media|${feature}`,
+      ...(value === undefined ? [] : [`value|${feature}:${value}`]),
+    ],
+  );
+};
+
+// A literal fewer engines read than the build's `engines` asks for is refused, as a key is.
+const heldToBaseline = (literal: string, positive: string): void => {
+  for (const form of formsOf(positive)) {
+    const few = below(conditionEngines[form]);
+
+    if (few !== undefined) refuse(literal, few);
+  }
+};
+
 const one = (literal: string): Where => {
   const negated = literal.startsWith("!");
   const positive = negated ? literal.slice(1) : literal;
+
+  heldToBaseline(literal, positive);
+
   const own = ownOf(positive);
 
   if (own !== undefined) {
@@ -646,8 +696,10 @@ export const isPage = (lits: ReadonlyArray<string>): boolean =>
 const sizeOf = (
   literal: string,
 ): { readonly head: string; readonly size: number; readonly unit: string } | undefined => {
+  // A least width, height or size, and the least count of bits, of colors and of a density: each
+  // is ordered by its number, so a larger least of one says more and a smaller "not" is apart.
   const found =
-    /^(!?(?:@min-width|@min-height|~min-(?:inline|block)-size\([^)]*\))):([\d.]+)(rem|px)$/.exec(
+    /^(!?(?:@min-(?:width|height|color|color-index|monochrome|resolution)|~min-(?:inline|block)-size\([^)]*\))):([\d.]+)(rem|px|dppx|)$/.exec(
       literal,
     );
 
@@ -674,6 +726,9 @@ export const implied = {
   ":first-child": [":nth-child(odd)"],
   ":only-of-type": [":first-of-type", ":last-of-type"],
   ":visited": [":any-link"],
+  // A screen of a wider gamut shows the colors of each narrower one.
+  "@gamut-rec2020": ["@gamut-p3", "@gamut-srgb"],
+  "@gamut-p3": ["@gamut-srgb"],
 } as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
 
 const above = (literal: string): ReadonlyArray<string> => {
@@ -709,6 +764,7 @@ const above = (literal: string): ReadonlyArray<string> => {
 export const opposed = [
   [":nth-child(odd)", ":nth-child(even)"],
   [":valid", ":invalid"],
+  [":required", ":optional"],
   [":user-valid", ":user-invalid"],
   [":enabled", ":disabled"],
   [":in-range", ":out-of-range"],
@@ -718,6 +774,9 @@ export const opposed = [
   [":target-before", ":target-after"],
   ["@pointer-coarse", "@pointer-fine"],
   ["@contrast-more", "@contrast-less"],
+  ["@contrast-more", "@contrast-custom"],
+  ["@contrast-less", "@contrast-custom"],
+  ["@scripting", "@scripting-initial-only"],
   ["@print", "@screen"],
 ] as const satisfies ReadonlyArray<readonly [string, string]>;
 

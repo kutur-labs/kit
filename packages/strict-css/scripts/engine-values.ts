@@ -216,6 +216,22 @@ const otherwise: Standing = {
   percentage: ["37%"],
 };
 
+// Declarations a key is also tried with, where none of the texts of its kinds and keywords is
+// one a plain element computes another style for: the key takes its initial keyword alone, or
+// its kinds have no text form. Each is a value an engine reads that is not the initial one, so a
+// pseudo-element whose style it does not change is one the key does not apply to. `overlay` is
+// computed for an element in the top layer alone, and is not measured so.
+const measuredWith = new Map([
+  ["animation-name", ["animation-name:vx"]],
+  ["animation-trigger", ["animation-trigger:--t play-forwards"]],
+  ["link-parameters", ["link-parameters:param(--a, red)"]],
+  ["object-view-box", ["object-view-box:inset(1px)"]],
+  ["scrollbar-color", ["scrollbar-color:red blue"]],
+  ["box-reflect", ["-webkit-box-reflect:below 2px"]],
+  ["-webkit-box-reflect", ["-webkit-box-reflect:below 2px"]],
+  ["-webkit-rtl-ordering", ["-webkit-rtl-ordering:visual"]],
+]);
+
 // The texts of a kind a key is tried with on a pseudo-element: each within the key's range.
 const triedTexts = (kind: string, row: Row): ReadonlyArray<string> => {
   const range = row.range;
@@ -260,9 +276,12 @@ export const triedOf = (
 
     // Every keyword: one of them alone may change the style (`display: none` on `::first-line`
     // in WebKit).
-    const declarations = [...row.kinds.flatMap((kind) => triedTexts(kind, row)), ...row.words].map(
-      (text) => declared(property, text),
-    );
+    const declarations = [
+      ...[...row.kinds.flatMap((kind) => triedTexts(kind, row)), ...row.words].map((text) =>
+        declared(property, text),
+      ),
+      ...(measuredWith.get(property) ?? []),
+    ];
 
     return {
       name: row.name,

@@ -82,6 +82,11 @@ export interface Range {
    * a container is. An engine drops the declaration that has one as a name.
    */
   readonly reserved?: ReadonlyArray<string>;
+  /**
+   * `true` for a key that takes an OpenType tag as a string: 1 to 4 characters of printable
+   * ASCII, with no quote or backslash. An engine drops `font-language-override: "TOOLONG"`.
+   */
+  readonly tag?: true;
 }
 
 /** The keywords every property takes. */

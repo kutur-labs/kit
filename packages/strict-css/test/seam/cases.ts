@@ -42,7 +42,11 @@ const seamRow = Cond.mark("seamRow");
 
 const seamSlot = Cond.mark("seamSlot");
 
-const seamTone = Token.vars("seamTone", { ink: "#000000", gap: "1rem" });
+const seamTone = Token.vars("seamTone", {
+  ink: "#000000",
+  gap: "1rem",
+  mode: Css.ident("plain"),
+});
 
 // One branch under a condition, beside the value where none holds.
 const under = <const C extends string>(cond: C): object =>
@@ -80,6 +84,30 @@ export const cases = {
   'Css.path "M+1+1"': [false, () => Css.path("M+1+1")],
   'Css.path "M0 0 H1 2 3"': [false, () => Css.path("M0 0 H1 2 3")],
   'Css.path "M1.5.5 2.25e+2 3"': [false, () => Css.path("M1.5.5 2.25e+2 3")],
+  'Css.path "M0 0 L1e38 0"': [false, () => Css.path("M0 0 L1e38 0")],
+  'Css.path "M0 0 L1e39 0"': [true, () => Css.path("M0 0 L1e39 0")],
+  'Css.path "M0 0 L1e999 0"': [true, () => Css.path("M0 0 L1e999 0")],
+  'Css.path "M0 0 L1e9999 0"': [true, () => Css.path("M0 0 L1e9999 0")],
+  'Css.path "M0 0 L-4e38 0"': [true, () => Css.path("M0 0 L-4e38 0")],
+  'Css.path "M0 0 L1e-999 0"': [false, () => Css.path("M0 0 L1e-999 0")],
+  'Css.path "M0 0 L0.001e40 0"': [false, () => Css.path("M0 0 L0.001e40 0")],
+  'Css.path "M0 0 L0.001e42 0"': [true, () => Css.path("M0 0 L0.001e42 0")],
+  'Css.path "M0 0 L3.4028234663852885981170418348451692544e38 0"': [
+    false,
+    () => Css.path("M0 0 L3.4028234663852885981170418348451692544e38 0"),
+  ],
+  'Css.path "M0 0 L3.40282346638528859811704183484516925441e38 0"': [
+    true,
+    () => Css.path("M0 0 L3.40282346638528859811704183484516925441e38 0"),
+  ],
+  "Css.path of 40 digits": [
+    true,
+    () => Css.path("M0 0 L1000000000000000000000000000000000000000 0"),
+  ],
+  "Css.path of 39 digits": [
+    false,
+    () => Css.path("M0 0 L100000000000000000000000000000000000000 0"),
+  ],
   'Css.path "M"': [true, () => Css.path("M")],
   'Css.path "M 0"': [true, () => Css.path("M 0")],
   'Css.path "M 0 0 L"': [true, () => Css.path("M 0 0 L")],
@@ -464,6 +492,8 @@ export const cases = {
     false,
     () => Look.make({ color: { rest: A, [Cond.and(Cond.nth(3, 1), Cond.nthLast(6, 2))]: B } }),
   ],
+  "Cond.nthOfType given a mark": [true, () => Cond.nthOfType(2, 1, seamRow)],
+  "Cond.nthLastOfType given a mark": [true, () => Cond.nthLastOfType(2, 1, seamRow)],
   "Cond.nthOfType(3, 1) & Cond.nthOfType(6, 2)": [
     true,
     () =>
@@ -586,6 +616,54 @@ export const cases = {
           speed: {
             slow: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
             fast: Look.make({ animationDuration: Css.list("1s", "2s") }),
+          },
+        },
+      }),
+  ],
+  "recipe base 2, a compound 3": [
+    true,
+    () =>
+      Recipe.make(plain, {
+        base: Look.make({ animationName: Css.list(fade, rise) }),
+        variants: { a: Recipe.flag(), b: Recipe.flag() },
+        compound: {
+          both: {
+            when: { a: true, b: true },
+            look: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
+          },
+        },
+      }),
+  ],
+  "recipe base 2, a compound 2": [
+    false,
+    () =>
+      Recipe.make(plain, {
+        base: Look.make({ animationName: Css.list(fade, rise) }),
+        variants: { a: Recipe.flag(), b: Recipe.flag() },
+        compound: {
+          both: {
+            when: { a: true, b: true },
+            look: Look.make({ animationDuration: Css.list("1s", "2s") }),
+          },
+        },
+      }),
+  ],
+  "recipe a case 3 names, a compound of it 2 durations": [
+    true,
+    () =>
+      Recipe.make(plain, {
+        base: Look.make({ animationName: fade }),
+        variants: {
+          speed: {
+            slow: Look.make({ animationName: Css.list(fade, rise, spin) }),
+            fast: Look.empty,
+          },
+          b: Recipe.flag(),
+        },
+        compound: {
+          slowB: {
+            when: { speed: "slow", b: true },
+            look: Look.make({ animationDuration: Css.list("1s", "2s") }),
           },
         },
       }),
@@ -834,7 +912,80 @@ export const cases = {
   "Cond.minAspectRatio -1 1": [true, () => Cond.minAspectRatio(-1, 1)],
   "Cond.minAspectRatio computed": ["types", () => Cond.minAspectRatio(computed(2), 1)],
   "Cond.minWidth 0rem": [true, () => under(Cond.minWidth("0rem"))],
+  "Cond.anyFine": [false, () => under(Cond.anyFine)],
+  "Cond.anyFine and Cond.anyCoarse": [false, () => under(Cond.and(Cond.anyFine, Cond.anyCoarse))],
+  "Cond.rec2020Gamut and not Cond.wideGamut": [
+    true,
+    () => under(Cond.and(Cond.rec2020Gamut, Cond.not(Cond.wideGamut))),
+  ],
+  "Cond.wideGamut and not Cond.srgbGamut": [
+    true,
+    () => under(Cond.and(Cond.wideGamut, Cond.not(Cond.srgbGamut))),
+  ],
+  "Cond.wideGamut and not Cond.rec2020Gamut": [
+    false,
+    () => under(Cond.and(Cond.wideGamut, Cond.not(Cond.rec2020Gamut))),
+  ],
+  "Cond.displayMode fullscreen": [false, () => under(Cond.displayMode("fullscreen"))],
+  "Cond.displayMode two at once": [
+    true,
+    () => under(Cond.and(Cond.displayMode("fullscreen"), Cond.displayMode("browser"))),
+  ],
+  "Cond.displayMode window": [true, () => under(Cond.displayMode("window"))],
+  "Cond.devicePosture folded": [false, () => under(Cond.devicePosture("folded"))],
+  "Cond.devicePosture open": [true, () => under(Cond.devicePosture("open"))],
+  "Cond.customContrast and Cond.moreContrast": [
+    true,
+    () => under(Cond.and(Cond.customContrast, Cond.moreContrast)),
+  ],
+  "Cond.no contrast preference": [
+    false,
+    () =>
+      under(
+        Cond.and(
+          Cond.not(Cond.moreContrast),
+          Cond.not(Cond.lessContrast),
+          Cond.not(Cond.customContrast),
+        ),
+      ),
+  ],
+  "Cond.scripted and Cond.scriptedOnLoad": [
+    true,
+    () => under(Cond.and(Cond.scripted, Cond.scriptedOnLoad)),
+  ],
   "Cond.minColor 8": [false, () => under(Cond.minColor(8))],
+  "Cond.minColor 8 and under 4": [
+    true,
+    () => under(Cond.and(Cond.minColor(8), Cond.not(Cond.minColor(4)))),
+  ],
+  "Cond.minColor 4 and under 8": [
+    false,
+    () => under(Cond.and(Cond.minColor(4), Cond.not(Cond.minColor(8)))),
+  ],
+  "Cond.minColor 4 beside 8": [
+    false,
+    () => Look.make({ color: { rest: A, [Cond.minColor(4)]: B, [Cond.minColor(8)]: "#000003" } }),
+  ],
+  "Cond.minColorIndex 256 and under 16": [
+    true,
+    () => under(Cond.and(Cond.minColorIndex(256), Cond.not(Cond.minColorIndex(16)))),
+  ],
+  "Cond.minMonochrome 2 and under 1": [
+    true,
+    () => under(Cond.and(Cond.minMonochrome(2), Cond.not(Cond.minMonochrome(1)))),
+  ],
+  "Cond.minColor 8 and under a color index of 4": [
+    false,
+    () => under(Cond.and(Cond.minColor(8), Cond.not(Cond.minColorIndex(4)))),
+  ],
+  "Cond.minResolution 2dppx and under 1dppx": [
+    true,
+    () => under(Cond.and(Cond.minResolution("2dppx"), Cond.not(Cond.minResolution("1dppx")))),
+  ],
+  "Cond.minResolution 1.5dppx and under 2dppx": [
+    false,
+    () => under(Cond.and(Cond.minResolution("1.5dppx"), Cond.not(Cond.minResolution("2dppx")))),
+  ],
   "Cond.minColor 0": [true, () => Cond.minColor(0)],
   "Cond.minColorIndex 1.5": [true, () => Cond.minColorIndex(1.5)],
   "Cond.minMonochrome computed": ["types", () => Cond.minMonochrome(computed(1))],
@@ -953,9 +1104,68 @@ export const cases = {
         color: { rest: A, [Cond.within(seamRow)]: B, [Cond.scope(seamRow, seamSlot)]: "#000003" },
       }),
   ],
+  "FontFace languageOverride TRK": [
+    false,
+    () => FontFace.make({ sources: [source], languageOverride: Css.str("TRK") }),
+  ],
+  "FontFace languageOverride T1": [
+    false,
+    () => FontFace.make({ sources: [source], languageOverride: Css.str("T1") }),
+  ],
+  "FontFace languageOverride empty": [
+    true,
+    () => FontFace.make({ sources: [source], languageOverride: Css.str("") }),
+  ],
+  "FontFace languageOverride TOOLONG": [
+    true,
+    () => FontFace.make({ sources: [source], languageOverride: Css.str("TOOLONG") }),
+  ],
+  "FontFace languageOverride é": [
+    true,
+    () => FontFace.make({ sources: [source], languageOverride: Css.str("é") }),
+  ],
+  "fontLanguageOverride TRK": [false, () => Look.make({ fontLanguageOverride: Css.str("TRK") })],
+  "fontLanguageOverride TOOLONG": [
+    true,
+    () => Look.make({ fontLanguageOverride: Css.str("TOOLONG") }),
+  ],
+  "fontLanguageOverride with a quote": [
+    true,
+    () => Look.make({ fontLanguageOverride: Css.str('a"b') }),
+  ],
   "Cond.token": [false, () => under(Cond.token(seamRow, seamTone.ink, "#0068d6"))],
   "Cond.token of a length": [false, () => under(Cond.token(seamRow, seamTone.gap, "2rem"))],
   "Cond.token of another kind": [true, () => Cond.token(seamRow, seamTone.ink, "2rem")],
+  "Cond.token of a hex color of five digits": [
+    true,
+    () => Cond.token(seamRow, seamTone.ink, "#00000"),
+  ],
+  "Cond.token of a hex color of seven digits": [
+    true,
+    () => Cond.token(seamRow, seamTone.ink, "#0000000"),
+  ],
+  "Cond.token of no hex digits": [true, () => Cond.token(seamRow, seamTone.ink, "#GGGGGG")],
+  "Cond.token of a length with an exponent": [
+    true,
+    () => Cond.token(seamRow, seamTone.gap, "1e3px"),
+  ],
+  "Cond.token of a length with a zero first": [
+    true,
+    () => Cond.token(seamRow, seamTone.gap, "01px"),
+  ],
+  "Cond.token of a name": [
+    false,
+    () => under(Cond.token(seamRow, seamTone.mode, Css.ident("loud"))),
+  ],
+  "Cond.token of a name as text": [true, () => Cond.token(seamRow, seamTone.mode, "loud")],
+  "Cond.token of a name to a color token": [
+    true,
+    () => Cond.token(seamRow, seamTone.ink, Css.ident("loud")),
+  ],
+  "Cond.token of a name that needs an escape": [
+    true,
+    () => Cond.token(seamRow, seamTone.mode, Css.ident("a.b")),
+  ],
   "Cond.token of a negative length": [
     false,
     () => under(Cond.token(seamRow, seamTone.gap, "-2rem")),

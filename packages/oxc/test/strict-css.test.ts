@@ -141,6 +141,53 @@ export const mine = own({ ...base });
     errors: [],
   },
   {
+    // Keys a function of the module's own computes, or a record or list it writes holds: the
+    // round-1 attack wraps the text in an identity function.
+    file: "computed-bad.css.ts",
+    code: `${preamble}
+const same = <const T extends string>(text: T): T => text;
+const table = { open: "[data-open]", hover: Cond.hover } as const;
+const list = [":hover"] as const;
+const made = same("~within(x)");
+
+export const wrapped = Look.make({ color: { rest: "#000", [same("~within(x)")]: "#111" } });
+export const highlight = Look.make({ [same("::highlight(neverMade)")]: { color: "#111" } });
+export const read = Look.make({ color: { rest: "#000", [table.open]: "#111", [list[0]]: "#222" } });
+export const bound = Look.make({ color: { rest: "#000", [made]: "#111" } });
+export const joined = Look.make({ color: { rest: "#000", [":" + "hover"]: "#111" } });
+`,
+    errors: [
+      "strict-css-condition-key:15",
+      "strict-css-condition-key:16",
+      "strict-css-condition-key:17",
+      "strict-css-condition-key:17",
+      "strict-css-condition-key:18",
+      "strict-css-condition-key:19",
+    ],
+  },
+  {
+    file: "computed-good.css.ts",
+    code: `${preamble}
+import * as Highlight from "@kutur-kit/strict-css/Highlight";
+import { minWidth } from "@kutur-kit/strict-css/Cond";
+
+const hit = Highlight.make("hit");
+const pseudo = Highlight.pseudoElement;
+const table = { hover: Cond.hover } as const;
+const wide = minWidth("48rem");
+
+// Keys the package makes, under their own names, other names, or in a record the module writes.
+export const keyed = Look.make({
+  color: { rest: "#000", [Cond.and(Cond.hover, wide)]: "#111", [table.hover]: "#222" },
+  [pseudo(hit)]: { color: "#111" },
+  opacity: { rest: 1, [facts.states.open]: 0.5, [minWidth("64rem")]: 0.75 },
+});
+// A parameter is typed by what it is given.
+export const at = (when: typeof Cond.hover) => Look.make({ color: { rest: "#000", [when]: "#111" } });
+`,
+    errors: [],
+  },
+  {
     // A pseudo-element with a name typed as text, written out, in brackets and under a name.
     file: "named-bad.css.ts",
     code: `${preamble}
@@ -245,6 +292,36 @@ export const placed = (element: { forward: (place: (node: object) => object) => 
     ],
   },
   {
+    // The round-1 attacks: a global read by a template key or under another name, a field keyed
+    // by a template, and the builders destructured from View.
+    file: "in-place-evaded.ts",
+    code: `import { View } from "effect/ui";
+import * as ViewModule from "effect/ui/View";
+
+const R = globalThis[\`Reflect\`];
+const O = window["Object"];
+const g = globalThis;
+const { withFields } = View;
+const { build, ...rest } = ViewModule;
+const wt = View[\`withFields\`];
+const noHooks = { elementKey: undefined, [\`hooks\`]: undefined };
+export const deep = window.self[\`Reflect\`].set;
+export const all = [R, O, g, withFields, build, rest, wt, noHooks, globalThis[String("Object")]];
+`,
+    errors: [
+      "strict-css-in-place:4",
+      "strict-css-in-place:5",
+      "strict-css-in-place:6",
+      "strict-css-in-place:7",
+      "strict-css-in-place:8",
+      "strict-css-in-place:8",
+      "strict-css-in-place:9",
+      "strict-css-in-place:10",
+      "strict-css-in-place:11",
+      "strict-css-in-place:12",
+    ],
+  },
+  {
     file: "in-place-good.ts",
     code: `import { View } from "effect/ui";
 
@@ -261,7 +338,10 @@ export const read = (value: object, list: Array<number>, run: () => void) => {
   const local = (Object: { assign: (to: object) => void }) => Object.assign(value);
   // The browser's own history takes no hook.
   history.forward();
-  return [joined, keys, own, local, value instanceof Object, View.Forward, "hook"];
+  // Whether a global object is there reads nothing off it, and a member read by name is read.
+  const there = typeof window !== "undefined" && globalThis !== undefined;
+  const title = window.document.title;
+  return [joined, keys, own, local, value instanceof Object, View.Forward, "hook", there, title];
 };
 `,
     errors: [],

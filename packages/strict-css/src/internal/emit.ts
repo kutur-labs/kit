@@ -143,6 +143,14 @@ const atRule = (text: string): string =>
 
 const webkitOnly = ["box-decoration-break", "initial-letter"];
 
+// Type smoothed as a key says: Firefox names the one smoothing `grayscale`, and `auto` and a
+// keyword of every property are the same text under both names. `none` and
+// `subpixel-antialiased` are the WebKit name's alone.
+const smoothing = (text: string): string =>
+  text === "none" || text === "subpixel-antialiased"
+    ? `-webkit-font-smoothing:${text}`
+    : `-webkit-font-smoothing:${text};-moz-osx-font-smoothing:${text === "antialiased" ? "grayscale" : text}`;
+
 /**
  * The declarations of one property and its value's text: the property's own, and a prefixed
  * spelling before it where an engine reads that one alone.
@@ -164,11 +172,7 @@ export const declaring =
     if (property === "user-select") return `-webkit-user-select:${text};user-select:${text}`;
 
     // No standard property smooths type: WebKit and Blink read one name, Firefox on macOS another.
-    if (property === "font-smoothing") {
-      // Firefox names the one smoothing `grayscale`; `auto` and a keyword of every property are
-      // the same text under both names.
-      return `-webkit-font-smoothing:${text};-moz-osx-font-smoothing:${text === "antialiased" ? "grayscale" : text}`;
-    }
+    if (property === "font-smoothing") return smoothing(text);
 
     // Safari before 18 reads the prefixed name alone.
     if (property === "backdrop-filter") {
@@ -183,12 +187,12 @@ export const declaring =
       return `-webkit-background-clip:${text};background-clip:${text}`;
     }
 
-    // No browser clamps lines by the standard name alone. The prefixed one needs the box's
-    // direction, which no other key sets.
+    // No engine reads the standard name (scripts/engines.json): each clamps by the prefixed one,
+    // which needs the box's direction, and no other key sets that.
     if (property === "line-clamp") {
       return text === "none"
-        ? `-webkit-line-clamp:${text};line-clamp:${text}`
-        : `-webkit-box-orient:vertical;-webkit-line-clamp:${text};line-clamp:${text}`;
+        ? `-webkit-line-clamp:${text}`
+        : `-webkit-box-orient:vertical;-webkit-line-clamp:${text}`;
     }
 
     const only = renamed[property];

@@ -113,7 +113,7 @@ describe("a keyword and a kind the engines do not read", () => {
       'd: a string is not taken. It takes a path, "none".',
     );
     expect(drawn("textAlign", Css.str("."))).toBe(
-      'textAlign: a string is not taken. It takes "start", "end", "left", "right", "center", "justify", "match-parent".',
+      'textAlign: a string is not taken. It takes "start", "end", "left", "right", "center", "justify", "match-parent", "-moz-center", "-moz-left", "-moz-right", "-webkit-center", "-webkit-left", 2 more keywords.',
     );
     expect(drawn("d", Css.path("M0 0L10 10Z"))).toBe('d:path("M0 0L10 10Z")');
   });
@@ -256,6 +256,17 @@ describe("a pseudo-element", () => {
     ]),
     ["::first-line", "flexLineCount", 2],
     ["::first-letter", "flexLineCount", 2],
+    // Keys whose kinds or keywords change no plain element, measured with a value an engine
+    // reads that is not the initial one (scripts/engine-values.ts, `measuredWith`).
+    ...["::selection", "::target-text", "::spelling-error", "::grammar-error"].flatMap((pseudo) => [
+      [pseudo, "animationName", "none"],
+      [pseudo, "scrollbarColor", "auto"],
+      [pseudo, "objectViewBox", "none"],
+      [pseudo, "boxReflect", "none"],
+      [pseudo, "rtlOrdering", "logical"],
+    ]),
+    ["::marker", "objectViewBox", "none"],
+    ["::marker", "linkParameters", "none"],
   ])("%s refuses %s, which no engine applies to it", (pseudo, key, value) => {
     expect(said(() => make({ [pseudo]: { [key]: value } }))).toMatch(
       new RegExp(
@@ -335,6 +346,18 @@ describe("forms a look could not write", () => {
 
   it("keywords the engines read and the data lacks", () => {
     expect(drawn("viewTransitionName", "match-element")).toBe("view-transition-name:match-element");
+    // The keywords of an engine's own and the prefixed keywords of a standard property, which
+    // discovery asks by hand (scripts/by-hand.ts, `engineWords`).
+    expect(drawn("textAlign", "-webkit-center")).toBe("text-align:-webkit-center");
+    expect(drawn("display", "-webkit-inline-box")).toBe("display:-webkit-inline-box");
+    expect(drawn("rtlOrdering", "visual")).toBe("-webkit-rtl-ordering:visual");
+    expect(drawn("userModify", "read-write-plaintext-only")).toBe(
+      "-webkit-user-modify:read-write-plaintext-only",
+    );
+    expect(drawn("overflowClipMargin", "padding-box")).toBe("overflow-clip-margin:padding-box");
+    expect(drawn("fontSmoothing", "subpixel-antialiased")).toBe(
+      "-webkit-font-smoothing:subpixel-antialiased",
+    );
     expect(drawn("willChange", "scroll-position")).toBe("will-change:scroll-position");
     expect(drawn("willChange", "contents")).toBe("will-change:contents");
   });

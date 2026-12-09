@@ -137,6 +137,9 @@ const radius: ByHand = {
 const clipMargin: ByHand = {
   covers: ["<visual-box> || <length>"],
   kinds: ["length"],
+  // The initial box: discovery finds a keyword by the style it computes, and this one computes
+  // the style an element has already.
+  words: ["padding-box"],
   range: { min: 0 },
   lacks: "the box the margin is measured from",
 };
@@ -529,6 +532,46 @@ export const untyped: Untyped = {
 };
 
 /**
+ * Keywords of properties an engine alone has, and the prefixed keywords of standard properties,
+ * which the W3C's data has in no grammar: discovery tries each with every property, as it tries
+ * the data's identifiers. Each was found read by two engines or more and refused for not being
+ * asked.
+ */
+export const engineWords: ReadonlyArray<string> = [
+  "visual",
+  "read-write-plaintext-only",
+  "inline-axis",
+  "block-axis",
+  "subpixel-antialiased",
+  "grayscale",
+  "after-white-space",
+  "push-button",
+  "square-button",
+  "slider-horizontal",
+  "-webkit-center",
+  "-webkit-left",
+  "-webkit-right",
+  "-webkit-match-parent",
+  "-moz-center",
+  "-moz-left",
+  "-moz-right",
+  "-webkit-box",
+  "-webkit-inline-box",
+  "-moz-box",
+  "-moz-inline-box",
+  "-webkit-optimize-contrast",
+  "-moz-crisp-edges",
+  "-webkit-grab",
+  "-webkit-grabbing",
+  "-webkit-zoom-in",
+  "-webkit-zoom-out",
+  "-moz-grab",
+  "-moz-grabbing",
+  "-moz-zoom-in",
+  "-moz-zoom-out",
+];
+
+/**
  * CSS text that stands for an untyped part, by the part as the generator prints it: what the
  * engines are asked, so that a part an engine starts to read is a failing test
  * (test/properties.test.ts) and not a gap nobody sees.
@@ -640,7 +683,7 @@ export interface Added {
 
 export const added: Added = {
   // One key for the two prefixed properties a browser on macOS reads, which have no standard one.
-  fontSmoothing: { kinds: [], words: ["auto", "antialiased"] },
+  fontSmoothing: { kinds: [], words: ["auto", "antialiased", "none", "subpixel-antialiased"] },
   // The lines a block of text shows before it is cut with an ellipsis. Every browser reads it
   // under the prefixed name, on an element with `display: "-webkit-box"` and a hidden overflow.
   lineClamp: { kinds: ["number"], words: ["none"], range: { min: 1, whole: true } },
@@ -730,6 +773,9 @@ export const also: Also = {
   "grid-column-end": line,
   // A container query joins conditions with these words, so no container is named one.
   "container-name": { range: { reserved: ["and", "or", "not"] } },
+  // An OpenType language system: every engine that reads the key drops a string of more than
+  // four characters, of none, or of one outside printable ASCII.
+  "font-language-override": { range: { tag: true } },
   // CSS clamps an opacity outside 0 to 1: a look refuses it, since it is drawn as another.
   opacity: { range: { min: 0, max: 1 } },
 };

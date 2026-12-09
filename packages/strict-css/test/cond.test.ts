@@ -245,7 +245,7 @@ describe("Cond refuses, when a style module runs", () => {
     [
       "a keyword the property does not take",
       () => supports("display", "griddy"),
-      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "flow", "flow-root", "table", "flex", "grid", "ruby", "block", "block flow", "block flow-root", "block table", "block flex", "block grid", 56 more keywords.',
+      'InvalidValue Cond.supports(display): "griddy" is not taken. It takes "flow", "flow-root", "table", "flex", "grid", "ruby", "block", "block flow", "block flow-root", "block table", "block flex", "block grid", 57 more keywords.',
     ],
     [
       "one name for two values of a property",
@@ -479,6 +479,20 @@ describe("a query and a scope", () => {
   });
 
   // What says more is written after what it says more than, whatever the order of the keys.
+  it("orders a larger least count, density and gamut after a smaller one", () => {
+    const css = Sheet.css(
+      Look.make({
+        opacity: { [Cond.minColor(8)]: 0.2, rest: 1, [Cond.minColor(4)]: 0.6 },
+        order: { [Cond.minResolution("2dppx")]: 2, rest: 0, [Cond.minResolution("1.5dppx")]: 1 },
+        zIndex: { [Cond.rec2020Gamut]: 2, rest: 0, [Cond.srgbGamut]: 1 },
+      }),
+    );
+
+    expect(css.indexOf("(color>=4)")).toBeLessThan(css.indexOf("(color>=8)"));
+    expect(css.indexOf("(resolution>=1.5dppx)")).toBeLessThan(css.indexOf("(resolution>=2dppx)"));
+    expect(css.indexOf("(color-gamut:srgb)")).toBeLessThan(css.indexOf("(color-gamut:rec2020)"));
+  });
+
   it("orders a state at an edge after the state along its axis, and that after the state", () => {
     const look = Look.make({
       opacity: {
@@ -516,6 +530,13 @@ describe("a query and a scope", () => {
     [Cond.minBlockSize(row, "20rem"), Cond.not(Cond.minBlockSize(row, "10rem"))],
     [Cond.stuck(row, "block-end"), Cond.not(Cond.stuck(row))],
     [Cond.scope(row, slot), Cond.not(Cond.within(row))],
+    [Cond.minColor(8), Cond.not(Cond.minColor(4))],
+    [Cond.minColorIndex(256), Cond.not(Cond.minColorIndex(16))],
+    [Cond.minMonochrome(2), Cond.not(Cond.minMonochrome(1))],
+    [Cond.minResolution("2dppx"), Cond.not(Cond.minResolution("1dppx"))],
+    [Cond.rec2020Gamut, Cond.not(Cond.wideGamut)],
+    [Cond.displayMode("fullscreen"), Cond.displayMode("browser")],
+    [Cond.scripted, Cond.scriptedOnLoad],
   ])("%s and %s never hold at once", (a, b) => {
     expect(thrown(() => make({ opacity: { rest: 1, [`${a}&${b}`]: 0 } }))).toMatch(
       /^Unreachable Look\.make: opacity never draws: /,
@@ -525,7 +546,8 @@ describe("a query and a scope", () => {
 
   it.each([
     [Cond.minAspectRatio(16, 9), Cond.minAspectRatio(4, 3)],
-    [Cond.minColor(8), Cond.minColor(10)],
+    [Cond.minColor(8), Cond.minColorIndex(10)],
+    [Cond.anyFine, Cond.anyCoarse],
     [Cond.stuck(row, "block-start"), Cond.stuck(row, "block-end")],
     [Cond.snapped(row, "block"), Cond.snapped(row, "inline")],
     [Cond.scope(row, slot), Cond.hover],

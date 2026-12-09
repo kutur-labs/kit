@@ -83,8 +83,11 @@ describe("what the types cost to check", () => {
     // Stage 27, the queries of the page, a container and the browser and a scope: 64,647,
     // 91,334 and 616,505. A literal is told apart by its first character before the checks of
     // its kind, so the new kinds cost a state nothing.
+    // Stage 29: the lists of each compound held over the base and each case it names, in the
+    // types: 94,208 measured for the recipe, of which the check is about 3,000 (it asks only a
+    // compound whose look has a list).
     { name: "looks", budget: 65_500 },
-    { name: "recipe", budget: 92_000 },
+    { name: "recipe", budget: 95_000 },
     { name: "app", budget: 625_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
@@ -102,12 +105,14 @@ describe("what the types cost to check", () => {
   // pseudo-elements by their `::` and not against the table's names.
   // Stage 27: 2,631,198 measured. The tests of the queries and the scope are 45,000 of the rise
   // (test/types/queries.ts 16,000, test/browser/queries.test.ts 29,000), the sources 17,000.
-  it("of the package's sources and tests is within 2,650,000 instantiations", () => {
+  // Stage 29: 2,662,637 measured. The tests of the media values, the baseline of conditions and
+  // the compounds' lists, the size of a path's numbers and the OpenType tag in the types.
+  it("of the package's sources and tests is within 2,700,000 instantiations", () => {
     const counted = count("tsconfig.json");
 
     expect(counted.errors).toEqual([]);
     expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-    expect(counted.instantiations).toBeLessThanOrEqual(2_650_000);
+    expect(counted.instantiations).toBeLessThanOrEqual(2_700_000);
   });
 });
 
@@ -136,7 +141,11 @@ describe("what the package declares", () => {
   // Stage 27: 606,780 measured. The 23 constructors of the queries of the page, of a container
   // and of the browser, of a scope and of a token's value, with their documentation, and the
   // checks of their literals.
-  it("is within 610,000 bytes of declarations", () => {
+  // Stage 29: 621,859 measured. Nine constructors of media values with their documentation,
+  // `Cond.optional`, the 24 keywords the engines read that discovery now asks, the size of a
+  // path's numbers, the OpenType tag of `Css.str`, the lists of a recipe's compounds and the
+  // engines of each form of a condition.
+  it("is within 625,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -156,7 +165,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(610_000);
+      expect(bytes).toBeLessThanOrEqual(625_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

@@ -307,7 +307,7 @@ holds<
       readonly paddingInlineStart: "2rem";
       readonly opacity: 1;
       readonly "::before": {
-        readonly content: Css.Value<"string", never>;
+        readonly content: Css.Str<"">;
         readonly position: "absolute";
       };
     }>

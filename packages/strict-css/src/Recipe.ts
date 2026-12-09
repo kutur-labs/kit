@@ -353,25 +353,82 @@ type UnevenTwo<Bs, V, A extends keyof V, B extends keyof V> = UnevenBoth<
 
 type UnevenBoth<Bs, Ch, Dh> = Ch extends readonly [infer F] ? UnevenEach<Over<Bs, F>, Dh> : never;
 
-type UnevenAcross<Bs, V> = {
-  readonly [A in Touching<V>]:
-    | (UnevenOne<Bs, V, A> extends infer S extends string
-        ? `in a case of "${A & string}" over the base, ${S}`
-        : never)
-    | {
-        readonly [B in Exclude<Touching<V>, A>]: UnevenTwo<Bs, V, A, B> extends infer S extends
-          string
-          ? `in a case of "${A & string}" beside one of "${B & string}", ${S}`
-          : never;
-      }[Exclude<Touching<V>, A>];
-}[Touching<V>];
+// What is wrong with the lists of a case of `A`, over the base or beside a case of another.
+type UnevenAt<Bs, V, A extends Touching<V>> =
+  | (UnevenOne<Bs, V, A> extends infer S extends string
+      ? `in a case of "${A & string}" over the base, ${S}`
+      : never)
+  | {
+      readonly [B in Exclude<Touching<V>, A>]: UnevenTwo<Bs, V, A, B> extends infer S extends string
+        ? `in a case of "${A & string}" beside one of "${B & string}", ${S}`
+        : never;
+    }[Exclude<Touching<V>, A>];
 
-// What the variants say of the lists of every combination: `unknown`, or the sentence of one.
+// What the variants say of the lists of every combination: a sentence on each variant whose
+// cases are uneven with the base or with another's. Inferred, so an error prints the sentence
+// and not the name of an alias.
 type EvenAcross<Bf, V> = [Touching<V>] extends [never]
   ? unknown
-  : [UnevenAcross<Look.Side<Bf>, V>] extends [never]
-    ? unknown
-    : Wrong<UnevenAcross<Look.Side<Bf>, V> & string>;
+  : Look.Side<Bf> extends infer Bs
+    ? {
+        readonly [A in keyof V]: (
+          A extends Touching<V> ? UnevenAt<Bs, V, A> : never
+        ) extends infer S
+          ? [S] extends [never]
+            ? unknown
+            : Wrong<S & string>
+          : unknown;
+      }
+    : unknown;
+
+// The looks a compound draws: its one look, or each of its table's.
+type CompoundLooks<R> =
+  | (R extends { readonly look: infer L } ? L : never)
+  | (R extends { readonly looks: infer Ls } ? Ls[keyof Ls] : never);
+
+// The keys of a side that hold a list.
+type Listed<S> = {
+  readonly [K in keyof S]: S[K] extends { readonly "~Items": unknown } ? K : never;
+}[keyof S];
+
+// What is wrong with the lists of a compound's look over the base, and over each choice of a
+// variant it names: the compound is drawn after both. A look with no list in it is one value
+// for each value of any list beside it, and is not asked.
+type UnevenRule<Bs, V, R> =
+  CompoundLooks<R> extends infer L
+    ? L extends unknown
+      ? Look.Side<Look.FieldsOf<L>> extends infer Cs
+        ? [Listed<Cs>] extends [never]
+          ? never
+          : | Look.UnevenSide<Over<Bs, Cs>>
+            | {
+                readonly [A in RuleAxes<R> & keyof V]: UnevenUnder<Bs, Choices<V[A]>, Cs>;
+              }[RuleAxes<R> & keyof V]
+        : never
+      : never
+    : never;
+
+type UnevenUnder<Bs, Ch, Cs> = Ch extends readonly [infer F]
+  ? Look.UnevenSide<Over<Over<Bs, F>, Cs>>
+  : never;
+
+// What the compounds say of their lists: a sentence on the look of each compound that is
+// uneven, or on its table.
+type EvenCompounds<Bf, V, C> = [keyof C] extends [never]
+  ? unknown
+  : Look.Side<Bf> extends infer Bs
+    ? {
+        readonly [N in keyof C]: UnevenRule<Bs, V, C[N]> extends infer S
+          ? [S] extends [never]
+            ? unknown
+            : {
+                readonly [
+                  K in C[N] extends { readonly look: unknown } ? "look" : "looks"
+                ]: Wrong<`in the compound "${N & string}", ${S & string}`>;
+              }
+          : unknown;
+      }
+    : unknown;
 
 type AxisSlots<A> =
   A extends Flag<infer F>
@@ -571,7 +628,9 @@ export const make = <
     // The look and not its fields: `flag ? a : b` is then inferred as the two, and named.
     readonly base: B & FitBase<B, S | Given<Dy>, W, A>;
     readonly variants?: V & CheckedAxes<V, S | Given<Dy>, W, A> & EvenAcross<Look.FieldsOf<B>, V>;
-    readonly compound?: C & CheckedRules<V, C, S | Given<Dy>, W, A>;
+    readonly compound?: C &
+      CheckedRules<V, C, S | Given<Dy>, W, A> &
+      EvenCompounds<Look.FieldsOf<B>, V, C>;
     readonly dynamic?: Dy & CheckedDynamic<V, Dy>;
   },
 ): Recipe<

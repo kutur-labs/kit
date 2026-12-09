@@ -151,7 +151,7 @@ describe("every longhand of the data", () => {
       vendor: 23,
       prefixed: 13,
       beyond: 4,
-      foundWords: 159,
+      foundWords: 176,
       foundKinds: 18,
       byHand: 65,
       untyped: 36,
@@ -438,11 +438,11 @@ describe("what the engines were asked: scripts/engines.json", () => {
     }).toEqual({
       draftKeys: 524,
       keys: 423,
-      draftKeywords: 3283,
-      keywords: 2564,
-      chromium: { keys: 10, keywords: 195 },
-      firefox: { keys: 81, keywords: 465 },
-      webkit: { keys: 59, keywords: 341 },
+      draftKeywords: 3286,
+      keywords: 2588,
+      chromium: { keys: 10, keywords: 202 },
+      firefox: { keys: 81, keywords: 478 },
+      webkit: { keys: 59, keywords: 345 },
     });
   });
 
@@ -460,7 +460,7 @@ describe("what the engines were asked: scripts/engines.json", () => {
 
   it("refuses a keyword of the data that no engine reads, and says so", () => {
     expect(drawn("textAlign", "justify-all")).toBe(
-      `REFUSED textAlign: "justify-all" is not taken. A specification gives the keyword, and no browser reads it: ${answers?.versions ?? ""} were asked. It takes "start", "end", "left", "right", "center", "justify", "match-parent".`,
+      `REFUSED textAlign: "justify-all" is not taken. A specification gives the keyword, and no browser reads it: ${answers?.versions ?? ""} were asked. It takes "start", "end", "left", "right", "center", "justify", "match-parent", "-moz-center", "-moz-left", "-moz-right", "-webkit-center", "-webkit-left", 2 more keywords.`,
     );
     expect(drawn("strokeWidth", "thin")).toContain("no browser reads it");
   });

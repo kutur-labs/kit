@@ -103,13 +103,11 @@ describe("a design system's looks", () => {
 
     expect(declared(clamped)).toEqual([
       // Every browser reads the prefixed name, with the box's direction beside it.
-      "-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3",
+      "-webkit-box-orient:vertical;-webkit-line-clamp:3",
       "display:-webkit-box",
       "overflow:hidden",
     ]);
-    expect(declared(Look.make({ lineClamp: "none" }))).toEqual([
-      "-webkit-line-clamp:none;line-clamp:none",
-    ]);
+    expect(declared(Look.make({ lineClamp: "none" }))).toEqual(["-webkit-line-clamp:none"]);
   });
 
   it("a gallery on a grid, with an item that spans two tracks", () => {

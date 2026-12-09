@@ -445,6 +445,18 @@ const composedWithin = (where: string, range: Range | undefined, kind: Kind, tre
     });
   }
 
+  // A tag is quoted with no escape in it: a quote or a backslash would be written as two.
+  const text = tree.filter(Predicate.isString).join("");
+
+  if (kind === "string" && range?.tag === true && !/^"[ !#-[\]-~]{1,4}"$/.test(text)) {
+    throw new InvalidValue({
+      where,
+      value: text,
+      takes:
+        "It takes an OpenType tag: Css.str of 1 to 4 characters of printable ASCII, with no quote or backslash.",
+    });
+  }
+
   if (kind === "pair") measuresWithin(where, range, tree);
 };
 
