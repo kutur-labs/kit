@@ -55,11 +55,21 @@ const keyName = (property: Readonly<{ computed: boolean; key: ESTree.PropertyKey
 
 const isEffectUiView = (source: string) => source === "effect/ui" || source === "effect/ui/View";
 
-// Whether an import is the module `View` of effect/ui itself, whose members build a node.
+// Whether an import is the module `View` of effect/ui itself, whose members build a node, or the
+// namespace of "effect/ui" that holds it.
 const isViewModule = (imported: Readonly<{ source: string; path: string }> | undefined) =>
   imported !== undefined &&
-  ((imported.source === "effect/ui" && imported.path === "View") ||
+  ((imported.source === "effect/ui" && (imported.path === "View" || imported.path === "")) ||
     (imported.source === "effect/ui/View" && imported.path === ""));
+
+// The name of a constructor's parameter property: `public hooks` defines `hooks` on the value
+// the constructor makes, or on the one a base class's constructor returns.
+const parameterName = (node: ESTree.TSParameterProperty) => {
+  const parameter =
+    node.parameter.type === "AssignmentPattern" ? node.parameter.left : node.parameter;
+
+  return parameter.type === "Identifier" ? parameter.name : undefined;
+};
 
 // What a write through a computed key may be made to: a record or a list the code made where it
 // declared the name. A write to such a value changes nothing a view was given.
@@ -154,6 +164,10 @@ export const inPlace = defineRule({
         "Write a data property: an accessor answers each read with what it likes, so props a recipe reads for two variants can give a row no props give.",
       field:
         "Write the element with its methods: {{name}} is a field effect/ui builds an element from, and one written or read by a view can take the seal off a drawn element.",
+      fieldKey:
+        "Name a class field with a name or a literal: a field under a computed key may be one effect/ui builds an element from, and the rule cannot read which.",
+      reexport:
+        "Import View from effect/ui in the module that calls it: a module that hands View or its builders on, or loads them with import(), reaches View.build and View.withFields where this rule cannot see them.",
       view: "Call View's members by name, as View.text(…): the module under another name, or given to a function, reaches View.build and View.withFields where this rule cannot see them.",
       computed:
         "Write to a record or a list this code made, or make a new value: a write through a computed key to a value it was given changes that value in place, and TypeScript does not hold a read-only field to it where the key or the value is generic, as `to[key] = from[key]` takes the hooks off a sealed element.",
@@ -293,34 +307,91 @@ export const inPlace = defineRule({
       }
     };
 
+    // A read of the module `View` that is no read of a member by its name.
+    const viewRead = (node: ESTree.Node) => {
+      const parent = node.parent ?? undefined;
+
+      if (
+        parent === undefined ||
+        parent.type.startsWith("TS") ||
+        parent.type.startsWith("Import") ||
+        (parent.type === "MemberExpression" &&
+          (parent.object === node ? memberName(parent) !== undefined : !parent.computed)) ||
+        (parent.type === "Property" &&
+          parent.key === node &&
+          !parent.shorthand &&
+          !parent.computed) ||
+        // `const { text } = View` reads members by name, and `VariableDeclarator` holds the
+        // builders and a rest element.
+        (parent.type === "VariableDeclarator" && parent.id.type === "ObjectPattern")
+      ) {
+        return;
+      }
+
+      report(node, "view");
+    };
+
     return {
       Program(program) {
         imports = importsOf(program);
       },
-      // A read of the module `View` that is no read of a member by its name.
+      // A read of the module `View`, or of the namespace of "effect/ui", that is no read of a
+      // member by its name.
       Identifier(node) {
-        if (!isViewModule(imports.get(node.name))) return;
+        const imported = imports.get(node.name);
 
-        const parent = node.parent ?? undefined;
+        if (!isViewModule(imported)) return;
 
+        // `ui["View"]` is a member `resolve` cannot follow to the builders.
         if (
-          parent === undefined ||
-          parent.type.startsWith("TS") ||
-          parent.type.startsWith("Import") ||
-          (parent.type === "MemberExpression" &&
-            (parent.object === node ? memberName(parent) !== undefined : !parent.computed)) ||
-          (parent.type === "Property" &&
-            parent.key === node &&
-            !parent.shorthand &&
-            !parent.computed) ||
-          // `const { text } = View` reads members by name, and `VariableDeclarator` holds the
-          // builders and a rest element.
-          (parent.type === "VariableDeclarator" && parent.id.type === "ObjectPattern")
+          imported?.path === "" &&
+          imported.source === "effect/ui" &&
+          node.parent?.type === "MemberExpression" &&
+          node.parent.object === node &&
+          node.parent.computed
         ) {
+          report(node, "view");
+
           return;
         }
 
-        report(node, "view");
+        viewRead(node);
+      },
+      // `import("effect/ui")`, and an import of a module named by a computed value.
+      ImportExpression(node) {
+        const source = textOf(node.source);
+
+        if (source === undefined || isEffectUiView(source)) report(node, "reexport");
+      },
+      // `export * from "effect/ui"` and `export * as Vm from "effect/ui/View"`.
+      ExportAllDeclaration(node) {
+        if (node.exportKind !== "type" && isEffectUiView(node.source.value)) {
+          report(node, "reexport");
+        }
+      },
+      // `export { View as Vu } from "effect/ui"` and `export { build } from "effect/ui/View"`.
+      ExportNamedDeclaration(node) {
+        const from = node.source?.value;
+
+        if (from === undefined || !isEffectUiView(from) || node.exportKind === "type") return;
+
+        for (const specifier of node.specifiers) {
+          const { local } = specifier;
+          const name = local.type === "Identifier" ? local.name : String(local.value);
+
+          if (
+            specifier.exportKind !== "type" &&
+            (from === "effect/ui" ? name === "View" : builders.has(name))
+          ) {
+            report(specifier, "reexport");
+          }
+        }
+      },
+      // `ui.View` read off the namespace of "effect/ui", and not by a member's name.
+      "MemberExpression:exit"(node) {
+        const imported = resolve(node, imports);
+
+        if (imported?.source === "effect/ui" && imported.path === "View") viewRead(node);
       },
       AssignmentExpression(node) {
         if (node.left.type === "MemberExpression" && node.left.computed) written(node.left);
@@ -446,13 +517,23 @@ export const inPlace = defineRule({
           report(node, "field", key);
         }
       },
-      // A class with such a field makes records that name it.
+      // A class with such a field makes records that name it, and so does one whose base class
+      // returns another value from its constructor: the field is then defined on that value.
       PropertyDefinition(node) {
         const key = keyName(node);
 
-        if (key !== undefined && fields.has(key) && node.key.type === "Identifier") {
+        if (node.computed && key === undefined) report(node.key, "fieldKey");
+        else if (key !== undefined && fields.has(key) && node.key.type === "Identifier") {
           report(node, "field", key);
         }
+      },
+      AccessorProperty(node) {
+        report(node, "accessor");
+      },
+      TSParameterProperty(node) {
+        const name = parameterName(node);
+
+        if (name !== undefined && fields.has(name)) report(node, "field", name);
       },
       MethodDefinition(node) {
         if (node.kind === "get" || node.kind === "set") report(node, "accessor");

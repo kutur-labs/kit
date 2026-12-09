@@ -6,8 +6,10 @@
 // computes for the pseudo-element. The same is asked of a plain element: a key that changes no
 // computed style there cannot be measured this way, and is not held against a pseudo-element.
 // An engine that reads a pseudo-element and computes no style of its own for it (Chromium's and
-// WebKit's `::cue` and `::-webkit-slider-thumb`) answers that no key applies: the keys taken are
-// those the engines that compute one apply.
+// WebKit's `::cue` and `::-webkit-slider-thumb`) answers that no key applies. Where a computed
+// style is no proof, scripts/engine-drawn.ts draws each key: a slider's thumb and track and a
+// scrollbar's parts in Chromium and WebKit, and a line's pseudo-elements in all three. On `::cue`
+// the keys taken are those the engine that computes one applies.
 //
 // A pseudo-element the stylesheet writes under each engine's own name (`::slider-thumb` is
 // `::-webkit-slider-thumb` and `::-moz-range-thumb`) is asked under each, and a key applies where

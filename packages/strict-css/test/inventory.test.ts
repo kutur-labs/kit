@@ -216,7 +216,7 @@ describe("the inventory of CSS beside its properties", () => {
 
     expect(counts).toEqual({
       atrule: { written: 29, unread: 14, notYet: 9, otherwise: 4 },
-      selector: { written: 99, unread: 37, notYet: 12, otherwise: 14 },
+      selector: { written: 100, unread: 37, notYet: 11, otherwise: 14 },
       media: { written: 31, unread: 10, notYet: 0, otherwise: 5 },
       value: { written: 52, unread: 0, notYet: 0, otherwise: 1 },
       container: { written: 8, unread: 1, notYet: 0, otherwise: 2 },

@@ -469,12 +469,15 @@ describe("a contract's pseudo-elements", () => {
 
     expect(
       said(() =>
-        Part.override(contract, Look.make({ "::scrollbar-thumb": { inlineSize: "8px" } })),
+        Part.override(contract, Look.make({ "::scrollbar-thumb": { backgroundColor: "#102030" } })),
       ),
     ).toBe("nothing");
     expect(
       said(() =>
-        untyped(Part.override)(contract, Look.make({ "::scrollbar-track": { inlineSize: "8px" } })),
+        untyped(Part.override)(
+          contract,
+          Look.make({ "::scrollbar-track": { backgroundColor: "#102030" } }),
+        ),
       ),
     ).toMatch(/^Part\.override: /);
   });

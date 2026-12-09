@@ -515,7 +515,7 @@ describe("a key the contract refuses, and the tokens it reads", () => {
     [
       "keyframes, which no contract leaves a caller",
       () =>
-        Recipe.make(part, {
+        make(part, {
           base: Look.make({
             animationName: Look.keyframes({ from: { color: open.ink }, to: { color: "#000" } }),
           }),

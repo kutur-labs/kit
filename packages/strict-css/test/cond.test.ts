@@ -68,6 +68,8 @@ describe("a condition", () => {
     [Cond.pictureInPicture, "&:where(:picture-in-picture){opacity:0}"],
     [Cond.future, "&:where(:future){opacity:0}"],
     [Cond.not(Cond.past), "&:where(:not(:past)){opacity:0}"],
+    // Round 3: a link not visited, which every engine reads.
+    [Cond.unvisited, "&:where(:link){opacity:0}"],
     [Cond.invalid, "&:where(:invalid){opacity:0}"],
     [Cond.odd, "&:where(:nth-child(odd)){opacity:0}"],
     [Cond.ltr, "&:where(:dir(ltr)){opacity:0}"],
@@ -661,6 +663,17 @@ describe("a query and a scope", () => {
     );
   });
 
+  it("refuses a scope with no limit, which the types refuse, with the condition to write", () => {
+    const scope = untyped(Cond.scope);
+
+    expect(thrown(() => scope(row))).toBe(
+      "InvalidValue Cond.scope: undefined is not taken. It takes a mark as the scope's limit: a scope with no limit is Cond.within(root).",
+    );
+    expect(thrown(() => scope(row, "condTestSlot"))).toBe(
+      'InvalidValue Cond.scope: "condTestSlot" is not taken. It takes a mark as the scope\'s limit: a scope with no limit is Cond.within(root).',
+    );
+  });
+
   it("refuses a branch in two scopes", () => {
     const other = Cond.mark("condTestOther");
 
@@ -710,5 +723,15 @@ describe("a token of a container", () => {
     ["a value no token is", () => untyped(Cond.token)(row, "#000000", "#000000")],
   ])("refuses %s", (_, run) => {
     expect(thrown(run)).toMatch(/^InvalidValue Cond\.token: /);
+  });
+
+  it("refuses a name CSS writes escaped with the sentence of the types", () => {
+    const mode = Token.vars("condTestMode", { mode: Css.ident("calm") });
+    const token = untyped(Cond.token);
+
+    expect(thrown(() => token(row, mode.mode, Css.ident("loud")))).toBe("nothing");
+    expect(thrown(() => token(row, mode.mode, Css.ident("1x")))).toBe(
+      'InvalidValue Cond.token: Css.ident("1x") is not taken. A name in a query is written as it is, in letters, digits, _ and -: a digit, or a dash and a digit, first would start it as a number.',
+    );
   });
 });

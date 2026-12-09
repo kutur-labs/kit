@@ -510,12 +510,11 @@ const rowsText = (rows: Rows, rename: Rename): string =>
 // may drop with an export no module reads.
 const ice = (text: string, whole: string): string => `/* @__PURE__ */ ${whole}(${text})`;
 
-// The function a compiled module freezes its looks and recipes with: a value, and every list
-// and record in it. One a module and not one a value: a recipe of the gallery holds some eight
-// of them, and `Object.freeze` written around each was 29 kB of its scripts. An expression is
-// left as it is: `Drawing.matches` matches it by `RegExp.prototype.exec` itself.
+// What a compiled module freezes its looks and recipes with, and marks them as what
+// `Drawing.make` draws: one import a module, and not `Object.freeze` written around each list,
+// which was 29 kB of the gallery's scripts.
 const wholly = (whole: string): string =>
-  `const ${whole} = (value) => { for (const key in Object.freeze(value)) value[key] instanceof RegExp || Object(value[key]) !== value[key] || ${whole}(value[key]); return value; };`;
+  `import { compiled as ${whole} } from "@kutur-kit/strict-css/Drawing";`;
 
 // A recipe: `[base, allowed, defaults, tables, dynamic, states, writes]`, written to the last member it
 // has: the runtime reads one left out as one that holds nothing.
@@ -682,8 +681,8 @@ export interface Printed {
 }
 
 /**
- * The compiled module's text: one line an export, no import and no call. `source` is the style
- * module's own text, for the map.
+ * The compiled module's text: one line an export, and the import of `Drawing.compiled` where it
+ * holds a look or a recipe. `source` is the style module's own text, for the map.
  *
  * An export that exists while styles are built is `undefined`. It is there under its name, so a
  * module that hands it on with `export { name } from` links: a style module that imports it
@@ -715,12 +714,12 @@ export const print = (
       : `const _${index} = ${value};\nexport { _${index} as ${JSON.stringify(name)} };`;
   });
 
-  // Declared first, and only by a module that holds a look or a recipe.
+  // Imported first, and only by a module that holds a look or a recipe.
   const frozen = written.some((line) => line.includes(`${whole}(`));
   const lines = frozen ? [wholly(whole ?? "f"), ...written] : written;
 
   const marks = [
-    // The function's line points at no declaration.
+    // The import's line points at no declaration.
     ...(frozen ? [[]] : []),
     ...exports.flatMap(([name], index) => {
       const position = declared(source ?? "", name);

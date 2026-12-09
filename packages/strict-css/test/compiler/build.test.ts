@@ -84,11 +84,11 @@ describe("an app built as one", () => {
   it("puts in the bundle the recipes as tables and nothing of the authoring modules", () => {
     const [, script] = named(app().client, /^assets\/index-.*\.js$/);
 
-    // Frozen whole, by the one function its module declares.
+    // Frozen whole and marked as drawn, by the one function of `Drawing` every module imports.
     expect(script).toMatch(
-      /var card = (?:\/\* @__PURE__ \*\/ )?f\w*\(\["[a-z]\d( [a-z]+\d\w*)+"\]\);/,
+      /var card = (?:\/\* @__PURE__ \*\/ )?\w+\(\["[a-z]\d( [a-z]+\d\w*)+"\]\);/,
     );
-    expect(script).toMatch(/for \(const \w+ in Object\.freeze\(\w+\)\)/);
+    expect(script.match(/Object\.values\(Object\.freeze\(\w+\)\)/g)).toHaveLength(1);
     // The contract of the toggle, for the two keys an override of this build sets.
     expect(script).toContain(String.raw`/^(?:O(?:A|b)\d[\da-z]*(?: (?!$)|$))+$/`);
     expect(script).toContain("/^data-(?:on)$/i");

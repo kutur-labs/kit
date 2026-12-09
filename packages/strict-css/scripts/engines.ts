@@ -31,6 +31,15 @@ import { chromium, firefox, webkit, type BrowserType, type Page } from "playwrig
 
 import { declaring } from "../src/internal/emit.ts";
 import { engineWords, untypedSamples } from "./by-hand.ts";
+import {
+  drawnOn,
+  drawStages,
+  staged,
+  type Camera,
+  type DrawStage,
+  type Drawing,
+  type Drawn,
+} from "./engine-drawn.ts";
 import { askedOf as inventoryAsked, read, type Asked as Named } from "./engine-inventory.ts";
 import { probe } from "./engine-probe.ts";
 import { applied, stages, type PseudoAnswered, type PseudoAsked } from "./engine-pseudo.ts";
@@ -158,9 +167,7 @@ type ByEngine<T> = Readonly<Record<Engine, T>>;
 interface Engines {
   readonly ask: (asked: Asked) => Promise<ByEngine<Answered>>;
   readonly askPseudo: (asked: PseudoAsked) => Promise<ByEngine<PseudoAnswered>>;
-  readonly askDrawn: (
-    asked: ByEngine<ReadonlyArray<Drawing>>,
-  ) => Promise<ByEngine<ReadonlyArray<string>>>;
+  readonly askDrawn: (asked: ByEngine<ReadonlyArray<Drawing>>) => Promise<ByEngine<Drawn>>;
   readonly askRules: (asked: ReadonlyArray<Form>) => Promise<ByEngine<ReadonlyArray<string>>>;
   readonly askSources: (asked: ReadonlyArray<Form>) => Promise<ByEngine<ReadonlyArray<string>>>;
   readonly askNamed: (asked: ReadonlyArray<Named>) => Promise<ByEngine<ReadonlyArray<string>>>;
@@ -216,11 +223,35 @@ const started = async (versions: ByEngine<string>): Promise<Engines> => {
     return { chromium: chromiumAnswer, firefox: firefoxAnswer, webkit: webkitAnswer };
   };
 
-  const engineOf = (page: Page): Engine =>
-    page === a.page ? "chromium" : page === b.page ? "firefox" : "webkit";
-
   return {
-    askDrawn: (asked) => all((page) => drawnOn(page, asked[engineOf(page)])),
+    askDrawn: async (asked) => {
+      // Chromium hides scrollbars when it runs headless, and draws them with this left out.
+      const shown = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+      const pages = await Promise.all([shown.newPage(), b.browser.newPage(), c.browser.newPage()]);
+
+      const camera = (page: Page): Camera => ({
+        view: (viewport) => page.setViewportSize(viewport),
+        shot: async (rules, markup) => {
+          await page.evaluate(staged, [rules, markup] as const);
+
+          return (await page.screenshot()).toString("base64");
+        },
+      });
+
+      const [onChromium, onFirefox, onWebkit] = pages;
+
+      try {
+        const [chromiumDrawn, firefoxDrawn, webkitDrawn] = await Promise.all([
+          drawnOn(camera(onChromium), asked.chromium),
+          drawnOn(camera(onFirefox), asked.firefox),
+          drawnOn(camera(onWebkit), asked.webkit),
+        ]);
+
+        return { chromium: chromiumDrawn, firefox: firefoxDrawn, webkit: webkitDrawn };
+      } finally {
+        await Promise.all([shown.close(), onFirefox.close(), onWebkit.close()]);
+      }
+    },
     ask: (asked) => all((page) => page.evaluate(probe, asked)),
     askPseudo: (asked) => all((page) => page.evaluate(applied, asked)),
     askRules: (asked) => all((page) => page.evaluate(kept, asked)),
@@ -325,150 +356,99 @@ const foundOf = (
   return found;
 };
 
-/** A key to draw on a pseudo-element of a line of text, with the declarations to try. */
-interface Drawing {
-  readonly pseudo: string;
-  readonly key: string;
-  readonly declarations: ReadonlyArray<string>;
-}
-
-// The pseudo-elements of a line of text whose computed style is no proof: WebKit computes there
-// every value it is given (round 2: `padding-inline-start: 40px` on `::first-line`, drawn by no
-// engine). A key is taken there where a declaration of it changes what the engine draws.
-const drawnPseudos: ReadonlyArray<string> = ["::first-line", "::first-letter"];
-
-// The keys of `asked` a declaration of which changes the picture of a paragraph's first line or
-// letter, against the same paragraph without it.
-const drawnOn = async (
-  page: Page,
-  asked: ReadonlyArray<Drawing>,
-): Promise<ReadonlyArray<string>> => {
-  if (asked.length === 0) return [];
-
-  await page.setViewportSize({ width: 480, height: 200 });
-  await page.evaluate(() => {
-    const sheet = document.createElement("style");
-    const paragraph = document.createElement("p");
-
-    sheet.id = "drawn";
-    paragraph.setAttribute("data-x", "");
-    paragraph.setAttribute(
-      "style",
-      "margin:24px;inline-size:300px;font:20px/1.5 monospace;background-color:#eee",
-    );
-    paragraph.append("first line text", document.createElement("br"), "second");
-    document.body.replaceChildren(sheet, paragraph);
-  });
-
-  // What a key is drawn against: a border, an outline, a stroke, an emphasis and a line under
-  // the text, so that a key that colors, rounds or places one of them changes the picture.
-  const lines = [
-    "border-style:solid",
-    "border-color:#00f",
-    "border-radius:6px",
-    "outline-style:solid",
-    "column-rule-style:solid",
-    "-webkit-text-stroke-width:1px",
-    "text-emphasis-style:dot",
-    "text-decoration-line:underline",
-  ].join(";");
-
-  const shot = async (pseudo: string, declarations: string): Promise<string> => {
-    await page.evaluate((text) => {
-      const sheet = document.getElementById("drawn");
-
-      if (sheet !== null) sheet.textContent = text;
-    }, `[data-x]${pseudo}{${lines};${declarations}}`);
-
-    return (await page.screenshot()).toString("base64");
-  };
-
-  const controls = new Map<string, string>();
-  const drawn: Array<string> = [];
-
-  for (const { pseudo, key, declarations } of asked) {
-    const control = controls.get(pseudo) ?? (await shot(pseudo, ""));
-
-    controls.set(pseudo, control);
-
-    for (const declaration of declarations) {
-      if ((await shot(pseudo, declaration)) !== control) {
-        drawn.push(`${pseudo}|${key}`);
-
-        break;
-      }
-    }
-  }
-
-  return drawn;
-};
-
-// The pseudo-elements: they are asked about the keys of the table the answers give.
+// The pseudo-elements: they are asked about the keys of the table the answers give. Where a
+// computed style is no proof (scripts/engine-drawn.ts), each key is drawn as well.
 const appliedOf = async (
   engines: Engines,
   file: EngineFile,
-): Promise<Pick<EngineFile, "applies" | "undrawn" | "plain" | "pseudoReads">> => {
+): Promise<Pick<EngineFile, "applies" | "undrawn" | "uncomputed" | "plain" | "pseudoReads">> => {
   const table = generateFrom(answersFrom(file));
   const keys = triedOf(table.rows, declaring(table.twins, table.alone), table.alone, file.sets);
   const computed = await engines.askPseudo({ stages, keys });
   const names = keys.map((key) => key.name);
 
-  // On a line's pseudo-elements, a key some engines compute and others do not is drawn by each
-  // engine that computes it: one that does not draw it does not apply it.
-  const disputed = (pseudo: string): ReadonlyArray<string> =>
-    names.filter((name) => {
-      const count = engineNames.filter((engine) =>
-        (computed[engine].applies[pseudo] ?? []).includes(name),
-      ).length;
+  const declarationsOf = (name: string): ReadonlyArray<string> =>
+    keys.find((key) => key.name === name)?.declarations ?? [];
 
-      return count > 0 && count < engineNames.length;
-    });
+  const drawnIn = (engine: Engine): ReadonlyArray<DrawStage> =>
+    drawStages.filter(
+      (stage) => stage.engines.includes(engine) && computed[engine].reads.includes(stage.pseudo),
+    );
 
+  // On a line's pseudo-elements every key the engine computes there; on a control's parts, where
+  // the engine computes no style or not what it draws, every key a plain element shows.
   const drawings = each((engine) =>
-    drawnPseudos.flatMap((pseudo) =>
-      disputed(pseudo)
-        .filter((name) => (computed[engine].applies[pseudo] ?? []).includes(name))
-        .map((name) => ({
-          pseudo,
-          key: name,
-          declarations: keys.find((key) => key.name === name)?.declarations ?? [],
-        })),
+    drawnIn(engine).flatMap((stage) =>
+      (stage.plain
+        ? (computed[engine].applies[stage.pseudo] ?? [])
+        : names.filter((name) => computed[engine].plain.includes(name))
+      ).map((name) => ({ pseudo: stage.pseudo, key: name, declarations: declarationsOf(name) })),
     ),
   );
 
   const pictured = await engines.askDrawn(drawings);
 
-  const undrawn = each((engine) =>
-    drawings[engine].flatMap(({ pseudo, key }) =>
-      pictured[engine].includes(`${pseudo}|${key}`) ? [] : [`${pseudo}|${key}`],
-    ),
-  );
+  // By the engine, `pseudo|key` of what it computes and does not draw, and of what it draws and
+  // computes no style of.
+  const undrawn = each((engine) => {
+    const { drawn, unshown } = pictured[engine];
+
+    return new Set(
+      drawnIn(engine).flatMap((stage) =>
+        (computed[engine].applies[stage.pseudo] ?? [])
+          .map((name) => `${stage.pseudo}|${name}`)
+          .filter((id) => !drawn.includes(id) && !(stage.plain && unshown.includes(id))),
+      ),
+    );
+  });
+
+  const uncomputed = each((engine) => {
+    const { drawn } = pictured[engine];
+
+    return new Set(
+      drawn.filter((id) => {
+        const [pseudo = "", name = ""] = id.split("|");
+
+        return !(computed[engine].applies[pseudo] ?? []).includes(name);
+      }),
+    );
+  });
 
   const drawn = each((engine): PseudoAnswered => ({
     ...computed[engine],
     applies: Object.fromEntries(
-      Object.entries(computed[engine].applies).map(([pseudo, applying]) => [
-        pseudo,
-        applying.filter((name) => !undrawn[engine].includes(`${pseudo}|${name}`)),
+      stages.map((stage) => [
+        stage.pseudo,
+        names.filter(
+          (name) =>
+            uncomputed[engine].has(`${stage.pseudo}|${name}`) ||
+            ((computed[engine].applies[stage.pseudo] ?? []).includes(name) &&
+              !undrawn[engine].has(`${stage.pseudo}|${name}`)),
+        ),
       ]),
     ),
   }));
 
-  return {
-    undrawn: Object.fromEntries(
-      drawnPseudos.map((pseudo) => [
-        pseudo,
+  // By the pseudo-element and the key, the engines of one of the two records above.
+  const byPseudo = (record: ByEngine<ReadonlySet<string>>) =>
+    Object.fromEntries(
+      drawStages.map((stage) => [
+        stage.pseudo,
         Object.fromEntries(
           names.flatMap((name) => {
             const engines = engineNames.filter((engine) =>
-              undrawn[engine].includes(`${pseudo}|${name}`),
+              record[engine].has(`${stage.pseudo}|${name}`),
             );
 
             return engines.length === 0 ? [] : [[name, engines.join(" ")]];
           }),
         ),
       ]),
-    ),
+    );
+
+  return {
+    undrawn: byPseudo(undrawn),
+    uncomputed: byPseudo(uncomputed),
     plain: said(
       each((engine) => new Set(drawn[engine].plain)),
       names,
@@ -589,6 +569,7 @@ const main = async (): Promise<void> => {
     found: {},
     applies: {},
     undrawn: {},
+    uncomputed: {},
     plain: {},
     pseudoReads: {},
     descriptors: {},

@@ -60,6 +60,7 @@ type PseudoAtom =
   | ":focus-within"
   | ":has(:focus-visible)"
   | ":visited"
+  | ":link"
   | ":invalid"
   | ":nth-child(odd)"
   | ":nth-child(even)"
@@ -653,6 +654,15 @@ export const focus = ":focus" as const;
  * @category conditions
  */
 export const visited = ":visited" as const;
+
+/**
+ * A link the user has not been to: `:link`. A link is this or `visited`, and never both;
+ * `Cond.link` is either.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const unvisited = ":link" as const;
 
 /**
  * A form control whose value its constraints refuse.
@@ -1662,13 +1672,24 @@ export const token = <
   // A name is written as `Css.ident` wrote it; other text as the value was given.
   const given = Predicate.isString(value) || Predicate.isNumber(value) ? `${value}` : written;
 
+  // A name `Css.ident` escaped is written another way than it was given, as the types say.
+  if (isComposed(value) && !/^[\w-]+$/.test(given)) {
+    throw new InvalidValue({
+      where,
+      // The name as it was given: CSS writes a digit first as its code point, `\31 x`.
+      value: `Css.ident(${JSON.stringify(
+        written.replaceAll(/\\([\da-f]{1,6}) ?|\\(.)/gi, (_, code?: string, char?: string) =>
+          code === undefined ? (char ?? "") : String.fromCodePoint(Number.parseInt(code, 16)),
+        ),
+      )})`,
+      takes:
+        "A name in a query is written as it is, in letters, digits, _ and -: a digit, or a dash and a digit, first would start it as a number.",
+    });
+  }
+
   // The stylesheet writes the value as a theme does; a value it would write another way than
   // that is refused, so what the query compares is what a theme sets.
-  if (
-    refers(text) ||
-    !(isComposed(value) ? /^[\w-]+$/ : /^[\w#%+.-]+$/).test(given) ||
-    written !== asWritten(given)
-  ) {
+  if (refers(text) || !/^[\w#%+.-]+$/.test(given) || written !== asWritten(given)) {
     throw new InvalidValue({
       where,
       value: shown(value),
@@ -1696,11 +1717,26 @@ export const token = <
  * @since 0.1.0
  * @category marks
  */
-export const scope = <N extends string, S extends string, M extends string, T extends string>(
+export function scope<N extends string, S extends string>(
+  root: Mark<N, S> & Wrong<"a scope with no limit is Cond.within(root)">,
+): never;
+export function scope<N extends string, S extends string, M extends string, T extends string>(
   root: Mark<N, S>,
   limit: Mark<M, T> &
     (M extends N ? Wrong<"a scope's limit is another mark than its root"> : unknown),
-): `~scope(${N} to ${M})` => `~scope(${root[MarkTypeId]} to ${limit[MarkTypeId]})`;
+): `~scope(${N} to ${M})`;
+// A scope with no limit is a type error with the condition to write, as the run refuses it.
+export function scope(root: Mark<string, string>, limit?: Mark<string, string>): string {
+  if (!Predicate.hasProperty(limit, MarkTypeId)) {
+    throw new InvalidValue({
+      where: "Cond.scope",
+      value: shown(limit),
+      takes: "It takes a mark as the scope's limit: a scope with no limit is Cond.within(root).",
+    });
+  }
+
+  return `~scope(${root[MarkTypeId]} to ${limit[MarkTypeId]})`;
+}
 
 /**
  * A screen with at least this many device pixels to a CSS pixel.

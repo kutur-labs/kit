@@ -14,6 +14,7 @@ import * as Predicate from "effect/Predicate";
 import { below } from "./baseline.ts";
 import { fieldOf, framesOf } from "./branches.ts";
 import { whereOf } from "./cond.ts";
+import { mark } from "./drawable.ts";
 import { InvalidValue, SelfReference, shown } from "./errors.ts";
 import { nameOf, promisedBy as promisedByMark } from "./mark.ts";
 import { emitter, markClass, valueId } from "./names.ts";
@@ -178,9 +179,11 @@ export const lookIn = (value: WeakKey): Held | undefined => looks.get(value);
  * part has the fact.
  */
 export const lookOf = <L>(held: Held): L => {
-  const made = Object.freeze(
-    held.reads.length === 0 ? [classesOf([...held.slots.values()]).join(" ")] : {},
-  );
+  // One that reads a fact is no value `Drawing.make` draws.
+  const made =
+    held.reads.length === 0
+      ? mark([classesOf([...held.slots.values()]).join(" ")])
+      : Object.freeze({});
 
   looks.set(made, held);
 

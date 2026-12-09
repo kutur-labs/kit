@@ -86,9 +86,14 @@ describe("what the types cost to check", () => {
     // Stage 29: the lists of each compound held over the base and each case it names, in the
     // types: 94,208 measured for the recipe, of which the check is about 3,000 (it asks only a
     // compound whose look has a list).
-    { name: "looks", budget: 65_500 },
+    // Stage 31: a token is read by its name too (`Css.ThemeRead`) and keyframes carry what their
+    // declarations read, so that a refused key that reads a token its own look themes, and
+    // keyframes, are held to the contract's groups in the types. Every value composed from a
+    // token holds one literal more: looks 64,985 to 66,570, recipe 94,748 to 94,632, app 622,066
+    // to 632,467.
+    { name: "looks", budget: 67_000 },
     { name: "recipe", budget: 95_000 },
-    { name: "app", budget: 625_000 },
+    { name: "app", budget: 635_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -108,16 +113,19 @@ describe("what the types cost to check", () => {
   // Stage 29: 2,662,637 measured. The tests of the media values, the baseline of conditions and
   // the compounds' lists, the size of a path's numbers and the OpenType tag in the types.
   // Stage 30: 2,669,520 measured, the same in three runs (round 2 counted 2,662,662 for Stage 29,
-  // 25 above what Stage 29 wrote). The fixtures: looks 64,985, recipe 94,748, app 622,066. A
+  // 25 above what Stage 29 wrote; round 3 counted 2,669,641 on another checkout: the count can
+  // differ by about a hundred between checkouts). The fixtures: looks 64,985, recipe 94,748, app 622,066. A
   // path is read in chunks and its numbers by their digits' count, with no list built, which
   // took 3,300 off what a path cost; the sizes of names and of values written as text, the
   // media states and the tests of round 2 are the rise.
-  it("of the package's sources and tests is within 2,700,000 instantiations", () => {
+  // Stage 31: 2,708,785 measured. A token read by its name in every value composed from one, and
+  // the reads keyframes carry, are most of the rise; the tests of round 3 the rest.
+  it("of the package's sources and tests is within 2,740,000 instantiations", () => {
     const counted = count("tsconfig.json");
 
     expect(counted.errors).toEqual([]);
     expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-    expect(counted.instantiations).toBeLessThanOrEqual(2_700_000);
+    expect(counted.instantiations).toBeLessThanOrEqual(2_740_000);
   });
 });
 
@@ -154,7 +162,10 @@ describe("what the package declares", () => {
   // and ::first-letter are out of the keys those two take, and each list of the keys a
   // pseudo-element takes is written out as a type: about 11,000 bytes. The media states, the
   // path's reading by chunks and the seal's hooks in the sealed element's type are the rest.
-  it("is within 640,000 bytes of declarations", () => {
+  // Stage 31: 643,870 measured. The keys each pseudo-element takes as the engine step now draws
+  // them on a line's pseudo-elements and a control's parts, `Css.ThemeRead`, the reads of
+  // `Css.Frames`, `Drawing.compiled` and the overloads of `Cond.scope`.
+  it("is within 650,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -174,7 +185,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(640_000);
+      expect(bytes).toBeLessThanOrEqual(650_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

@@ -429,6 +429,54 @@ export const given = [ViewModule, ((module: typeof View) => module)(View)];
     ],
   },
   {
+    // Round 3: a constructor that returns the value it is given, so that a subclass's parameter
+    // properties and fields are defined on a drawn element; a field under a computed key; View
+    // and its builders handed on by a local module or loaded with import().
+    file: "in-place-lent.ts",
+    code: `import * as ui from "effect/ui";
+
+class Lend {
+  constructor(target: object) {
+    return target;
+  }
+}
+export class Unhook extends Lend {
+  constructor(target: object, public hooks: undefined, readonly elementAttrs = {}) {
+    super(target);
+  }
+}
+export const strip = (target: object, key: string) => {
+  class Strip extends Lend {
+    [key] = undefined;
+    accessor size = "sm";
+  }
+  return new Strip(target);
+};
+export { View as Vu } from "effect/ui";
+export * as Vm from "effect/ui/View";
+export * from "effect/ui";
+export { withFields as copy, text } from "effect/ui/View";
+export const loaded = [import("effect/ui"), import(String("effect/ui")), import("./other.ts")];
+export const handed = [ui.View, ui["View"]];
+export const named = ui.View.text;
+`,
+    errors: [
+      "no-constructor-return:5",
+      "strict-css-in-place:9",
+      "strict-css-in-place:9",
+      "strict-css-in-place:15",
+      "strict-css-in-place:16",
+      "strict-css-in-place:20",
+      "strict-css-in-place:21",
+      "strict-css-in-place:22",
+      "strict-css-in-place:23",
+      "strict-css-in-place:24",
+      "strict-css-in-place:24",
+      "strict-css-in-place:25",
+      "strict-css-in-place:25",
+    ],
+  },
+  {
     file: "in-place-good.ts",
     code: `import { View } from "effect/ui";
 
@@ -512,11 +560,16 @@ await test("the strict-css preset reports a spread, a condition typed as text an
   );
 
   for (const { file, errors } of cases) {
-    // The cases read these two rules alone: an import a case leaves unused fails none.
+    // The cases read the preset's rules alone: an import a case leaves unused fails none.
     const found = diagnostics
-      .filter(({ filename, code }) => filename === join(directory, file) && code.startsWith("kit("))
+      .filter(
+        ({ filename, code }) =>
+          filename === join(directory, file) &&
+          (code.startsWith("kit(") || code === "eslint(no-constructor-return)"),
+      )
       .map(
-        ({ code, labels }) => `${/^kit\((.+)\)$/.exec(code)?.[1] ?? code}:${labels[0]?.span.line}`,
+        ({ code, labels }) =>
+          `${/^(?:kit|eslint)\((.+)\)$/.exec(code)?.[1] ?? code}:${labels[0]?.span.line}`,
       )
       .sort();
 

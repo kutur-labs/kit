@@ -45,11 +45,18 @@ export interface EngineFile {
    */
   readonly applies: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /**
-   * By `::first-line` and `::first-letter` and the key: the engines whose computed style a
-   * declaration changes there and whose drawing it does not. They are left out of `applies`.
-   * WebKit computes there every value it is given, whether it draws it or not.
+   * By a pseudo-element the engine step draws (scripts/engine-drawn.ts) and the key: the engines
+   * whose computed style a declaration changes there and whose drawing it does not. They are
+   * left out of `applies`. WebKit computes on a line's pseudo-elements every value it is given,
+   * whether it draws it or not.
    */
   readonly undrawn: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * By a pseudo-element the engine step draws and the key: the engines that draw a declaration
+   * there that changes no style they compute, as Chromium and WebKit compute none of their own
+   * for a slider's thumb. They are in `applies`.
+   */
+  readonly uncomputed: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** By the key: the engines whose computed style of a plain element its declaration changes. */
   readonly plain: Readonly<Record<string, string>>;
   /** By the pseudo-element: the engines that read it, left out where every one does. */

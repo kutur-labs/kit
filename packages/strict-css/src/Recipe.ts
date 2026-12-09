@@ -27,7 +27,7 @@
  * @since 0.1.0
  */
 
-import type { ReadsOf, TokenRead } from "./Css.ts";
+import type { Frames, List, ReadsOf } from "./Css.ts";
 import type { Key, PropName, Sets } from "./internal/table.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
@@ -36,10 +36,10 @@ import type { Assigned, Dynamic } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { mark } from "./internal/drawable.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { contractOf } from "./internal/part.ts";
 import {
-  whole,
   compile,
   likeOf,
   recipeIn,
@@ -196,8 +196,12 @@ type Unlisted<Fact> = Fact extends `~dynamic:${infer N}` ? N : never;
 // `Token.vars` only where the contract lists the group: what an override may theme, a theme set
 // around the element may too. A value's type holds the groups it reads (`Css.TokenRead`).
 //
-// The build holds the same (`SC007 Exposed`), and reads what a type does not hold: the
-// declarations of keyframes, and what the recipe's own themes set a token to.
+// What a key reads is what its value reads, what the declarations of the keyframes it names
+// read, and what the look itself sets a token it reads to: `Token.theme(open, { ink: shut.ink })`
+// beside a refused key that reads `open.ink` reads `shut` on this element.
+//
+// The build holds the same (`SC007 Exposed`), and also follows a token to what another look of
+// the recipe sets it to: a theme in the base and a refused key of a case are two looks here.
 type Shut<F, G extends Grant> = [Exposed<F, Refused<G>, G["allow"]>] extends [never]
   ? unknown
   : WrongKeys<
@@ -219,30 +223,64 @@ type Exposed<F, D, L> =
         ? Group extends L
           ? never
           : F[K] extends Assigned<string, infer V>
-            ? Reaches<ReadsOf<Look.Leaves<V>>, L>
+            ? Reaches<Reads<F, V>, L>
             : never
         : never;
     }[keyof F & `--${string}`]
   | {
       readonly [K in Extract<keyof F, Key>]: [Extract<Sets<K>, D>] extends [never]
         ? never
-        : Reaches<ReadsOf<Look.Leaves<F[K]>>, L>;
+        : Reaches<Reads<F, F[K]>, L>;
     }[Extract<keyof F, Key>]
   | {
       readonly [E in keyof F & Pseudo]: E extends L
         ? never
-        : { readonly [K in keyof F[E]]: Reaches<ReadsOf<Look.Leaves<F[E][K]>>, L> }[keyof F[E]];
+        : { readonly [K in keyof F[E]]: Reaches<Reads<F, F[E][K]>, L> }[keyof F[E]];
     }[keyof F & Pseudo];
 
+// What a field of the look `F` reads, as above.
+type Reads<F, V> = Read<Look.Leaves<V>> extends infer R ? R | Rethemed<F, R> : never;
+
+type Read<V> = ReadsOf<V> | FrameReadsOf<V>;
+
+type FrameReadsOf<V> =
+  V extends Frames<string, infer R>
+    ? R
+    : V extends List<infer I, string>
+      ? I extends Frames<string, infer R>
+        ? R
+        : never
+      : never;
+
+// What the look sets each token `R` names to reads, and what the tokens that reads are set to
+// read in turn. `Seen` stops a circle, which `Token.theme` and the build refuse.
+type Rethemed<
+  F,
+  R,
+  Seen extends string = never,
+> = R extends `~token:${infer T extends `${string}.${string}`}`
+  ? T extends Seen
+    ? never
+    : `--${T}` extends keyof F
+      ? F[`--${T}` & keyof F] extends Assigned<string, infer V>
+        ? Read<Look.Leaves<V>> extends infer Inner
+          ? Inner | Rethemed<F, Inner, Seen | T>
+          : never
+        : never
+      : never
+  : never;
+
 // A group of any name is what a helper typed `Css.Value<kind>` reads: no group is known of it.
-type Reaches<R, L> =
-  R extends TokenRead<infer Group>
-    ? string extends Group
+// A read of a token by its name (`Css.ThemeRead`) is followed by `Rethemed`, and names no group.
+type Reaches<R, L> = R extends `~token:${infer Group}`
+  ? string extends Group
+    ? never
+    : Group extends `${string}.${string}`
       ? never
       : `--${Group}` extends L
         ? never
         : Group
-    : never;
+  : never;
 
 // The base, held to a look first: what is none has no fields to say anything of.
 // A recipe with no `base` infers none, and is told to name one: a base left out and a base that
@@ -644,7 +682,7 @@ export const make = <
 > => {
   // SAFETY: the checks above hold the definition to more than the internals' type says, which
   // reads every part of it again when the style module runs.
-  const made = whole(compile(contractOf("Recipe.make", part), definition as never));
+  const made = mark(compile(contractOf("Recipe.make", part), definition as never));
 
   // SAFETY: a recipe is opaque. It is the tables a view reads, as a compiled one is.
   return recipeOf(made, part) as never;

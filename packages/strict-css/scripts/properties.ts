@@ -35,6 +35,7 @@ import {
   type ByHand,
   type Stands,
 } from "./by-hand.ts";
+import { drawStages } from "./engine-drawn.ts";
 import { leastId, leastOf, sequenceId } from "./engine-values.ts";
 import {
   answersOf,
@@ -1841,10 +1842,15 @@ export interface PseudoKeyEngines {
 export const pseudoKeyEngines: PseudoKeyEngines = ((): PseudoKeyEngines => {
 ${(() => {
   const records = (answers?.pseudos ?? []).flatMap((pseudo) => {
-    // An engine that reads the pseudo-element and computes no style of its own for it applies no
-    // key there that can be measured (Chromium's ::-webkit-slider-thumb): it is not counted out.
-    const unmeasured = (answers?.pseudoReads(pseudo) ?? []).filter((engine) =>
-      rows.every((row) => !listed(answers?.file.applies[pseudo]?.[row.name]).includes(engine)),
+    // An engine that reads the pseudo-element, computes no style of its own for it and is not
+    // asked by drawing (Chromium's and WebKit's ::cue) applies no key there that can be
+    // measured: it is not counted out. One the engine step draws in is measured by the picture.
+    const pictured = drawStages.find((stage) => stage.pseudo === pseudo)?.engines ?? [];
+
+    const unmeasured = (answers?.pseudoReads(pseudo) ?? []).filter(
+      (engine) =>
+        !pictured.includes(engine) &&
+        rows.every((row) => !listed(answers?.file.applies[pseudo]?.[row.name]).includes(engine)),
     );
 
     const by = new Map<string, Array<string>>();

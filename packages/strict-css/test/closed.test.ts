@@ -286,12 +286,18 @@ describe("a pseudo-element", () => {
     ["::first-line", "float", "inline-end"],
     ["::first-line", "position", "absolute"],
     ["::first-line", "mixBlendMode", "difference"],
-    ["::first-line", "boxDecorationBreak", "clone"],
     ["::first-letter", "textAlign", "end"],
   ])("%s refuses %s, which WebKit computes there and no engine draws", (pseudo, key, value) => {
     expect(said(() => make({ [pseudo]: { [key]: value } }))).toMatch(
       new RegExp(`^Look\\.make: ${pseudo}: the key "${key}" is not taken\\. No browser applies it`),
     );
+  });
+
+  // Round 3: a key that changes no picture of the paragraph itself either is one the step's page
+  // cannot show, and keeps what the engines compute: WebKit computes a line's box decoration,
+  // which a block paragraph has no fragments to show.
+  it("takes on ::first-line a key its setup cannot show, by the engines that compute it", () => {
+    expect(said(() => make({ "::first-line": { boxDecorationBreak: "clone" } }))).toBe("nothing");
   });
 
   it("takes the properties CSS applies to it", () => {

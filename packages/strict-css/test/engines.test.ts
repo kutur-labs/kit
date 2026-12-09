@@ -253,6 +253,43 @@ describe("the baseline of a build", () => {
     }
   });
 
+  // Round 3: on a line's pseudo-elements and a control's parts the engine step draws each key
+  // (scripts/engine-drawn.ts), and a key is held to the engines that draw it there.
+  it("holds a key the engine step draws to the engines that draw it", () => {
+    const cases = [
+      // Chromium draws an initial letter an edit of a stylesheet in place hid from the step.
+      ["::first-letter", "initialLetter", 2, 3, "Chromium and WebKit alone"],
+      ["::first-letter", "paddingInlineEnd", "1px", 3, "Firefox and WebKit alone apply it"],
+      // Firefox and WebKit draw a hyphen's character, which the step's paragraph cannot show.
+      ["::first-line", "hyphenateCharacter", "auto", 3, "Firefox and WebKit alone apply it"],
+      // WebKit computes a first line's case and does not draw it.
+      ["::first-line", "textTransform", "uppercase", 3, "Chromium and Firefox alone apply it"],
+      // Chromium and WebKit compute no style for a slider's thumb, and draw these.
+      ["::slider-thumb", "display", "none", 3, "Chromium and WebKit alone apply it"],
+      // Firefox alone draws a thumb's padding.
+      ["::slider-thumb", "paddingInlineStart", "1px", 2, "Firefox alone applies it"],
+      // Chromium computes a scrollbar thumb's opacity and does not draw it; WebKit draws it.
+      ["::scrollbar-thumb", "opacity", 0.5, 2, "WebKit alone applies it"],
+      // Neither draws a scrollbar thumb's rotation, which Chromium computes.
+      ["::scrollbar-thumb", "rotate", "45deg", 0, "No browser applies it to ::scrollbar-thumb"],
+    ] as const;
+
+    for (const least of [0, 2, 3]) {
+      holdTo(least);
+
+      for (const [pseudo, key, value, refusedFrom, said] of cases) {
+        const end = thrown(() => make({ [pseudo]: { [key]: value } }));
+        const refused = refusedFrom === 0 || least >= refusedFrom;
+
+        expect(end === "nothing", `${pseudo} ${key} at ${least}: ${end}`).toBe(!refused);
+
+        // Past the baseline that first refuses it, the key or the pseudo-element itself may be
+        // refused first.
+        if (least === refusedFrom) expect(end).toContain(said);
+      }
+    }
+  });
+
   // Round 2: Firefox reads a path's numbers as doubles, Chromium and WebKit as floats, and the
   // limit of a float depends on how the number is written.
   it("holds a path's numbers to what that many engines keep", () => {

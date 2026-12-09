@@ -211,10 +211,25 @@ Token.vars("x", { a: { [forced]: "#000" } });
 Token.vars("x", { a: { rest: "1rem", [forced]: "#000" } });
 
 // A token's type is its group and its name, and the groups reading it reads: its own, which an
-// element around can set, and its default's.
-holds<Equal<typeof tone.on, Token.Var<"color", "tone", "on", "~token:tone" | "~token:palette">>>();
+// element around can set, and its default's, with each token by name.
+holds<
+  Equal<
+    typeof tone.on,
+    Token.Var<
+      "color",
+      "tone",
+      "on",
+      "~token:tone" | "~token:tone.on" | "~token:palette" | "~token:palette.bg"
+    >
+  >
+>();
 
-holds<Equal<typeof palette.fg, Token.Var<"color", "palette", "fg">>>();
+holds<
+  Equal<
+    typeof palette.fg,
+    Token.Var<"color", "palette", "fg", "~token:palette" | "~token:palette.fg">
+  >
+>();
 
 // @ts-expect-error -- 3.12 a look has no member a view could read
 void control.base.fields;
@@ -350,6 +365,16 @@ type SolidHeld = Recipe.Drawn<typeof button, { variant: "solid"; active: true }>
 
 type Rest = Recipe.Drawn<typeof button, {}>;
 
+// What the hover's mix of `tone.base` and `tone.on` reads: their groups, their defaults', and
+// each token by name.
+type Mixed =
+  | "~token:tone"
+  | "~token:tone.base"
+  | "~token:tone.on"
+  | "~token:palette"
+  | "~token:palette.fg"
+  | "~token:palette.bg";
+
 holds<Equal<Solid["color"], typeof tone.on>>();
 
 holds<
@@ -357,13 +382,13 @@ holds<
     Solid["backgroundColor"],
     {
       readonly rest: typeof tone.base;
-      readonly ":hover&@hover": Css.Value<"color", "~token:tone" | "~token:palette">;
+      readonly ":hover&@hover": Css.Value<"color", Mixed>;
     }
   >
 >();
 
 // Held: the compound names `active` and `variant`, so its fill replaces the variant's.
-holds<Equal<SolidHeld["backgroundColor"], Css.Value<"color", "~token:tone" | "~token:palette">>>();
+holds<Equal<SolidHeld["backgroundColor"], Css.Value<"color", Mixed>>>();
 
 // At rest the default variant is drawn: its outline replaces the base's.
 holds<

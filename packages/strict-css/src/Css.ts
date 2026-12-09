@@ -102,7 +102,9 @@ export type Kind =
   | "seq";
 
 /**
- * A token group a value reads: `~token:palette`. A value holds one for each group made by
+ * A token group a value reads: `~token:palette`, and each of its tokens a value reads by name
+ * (`ThemeRead`), so a helper typed `Css.Value<"color", Css.TokenRead<"palette">>` takes any value
+ * that reads the group. A value holds one for each group made by
  * `Token.vars` it reads, since an element around the one that draws the value can set such a
  * group's tokens, and a recipe holds the keys its contract refuses a caller to the groups the
  * contract lists. It is no fact of a part: `Look.Facts` leaves it out.
@@ -110,7 +112,19 @@ export type Kind =
  * @since 0.1.0
  * @category models
  */
-export type TokenRead<G extends string = string> = `~token:${G}`;
+export type TokenRead<G extends string = string> = `~token:${G}` | `~token:${G}.${string}`;
+
+/**
+ * A token a value reads, by its group and its name: `~token:palette.ink`. A recipe that themes
+ * the token in the look that reads it draws the value it sets the token to, so a key the contract
+ * refuses a caller is held to the groups that value reads too. A value holds one for each token
+ * it reads, whatever made its group. It is a `TokenRead` of a name with a dot, which no group
+ * has: no group's own read, and no fact of a part.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ThemeRead<T extends `${string}.${string}` = `${string}.${string}`> = `~token:${T}`;
 
 /**
  * What of an anchor a value reads: a side on one axis (`block`, `inline`), a side on either
@@ -142,9 +156,14 @@ export interface Value<out K extends Kind, out R extends string = TokenRead> {
 /** What a written value reads. Text reads nothing. */
 export type ReadsOf<V> = V extends Value<Kind, infer R> ? R : never;
 
-/** Keyframes, and the properties they animate. `Look.keyframes` makes them. */
-export interface Frames<out P extends string> {
+/**
+ * Keyframes, the properties they animate, and the tokens their declarations read: a key the
+ * contract refuses a caller is held to the groups the keyframes it names read, as to those its
+ * own value reads. `Look.keyframes` makes them.
+ */
+export interface Frames<out P extends string, out R extends string = string> {
   readonly "~Animates": P;
+  readonly "~FrameReads": R;
 }
 
 type Dim<Unit extends string> = `${number}${Unit}`;

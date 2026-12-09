@@ -154,6 +154,16 @@ Cond.within(Cond.mark("row"), "[data-open]");
 Look.make({ color: { rest: "#000", [focused]: "#111", [hover]: "#222" } });
 
 // expect: can both hold and their values are composed
+Look.make({
+  color: {
+    rest: palette.bg,
+    [hover]: Css.mix(palette.bg, 50, palette.fg),
+    [forced]: Css.mix(palette.bg, 20, palette.fg),
+  },
+});
+
+// Two composed values that read other tokens have types of their own.
+// expect: can both hold and neither says more
 Look.make({ color: { rest: palette.bg, [hover]: color.toneHover, [forced]: color.toneWash } });
 
 // expect: "@min-width:48rem&@min-width:40rem" and "@min-width:48rem" are one condition
@@ -583,6 +593,9 @@ Cond.supports("color", "#nothex");
 // expect: a mark is read by a state or a pseudo-class of the marked element: join a condition of the page with Cond.and
 Cond.within(Cond.mark("lane"), Cond.forcedColors);
 
+// expect: a scope with no limit is Cond.within(root)
+Cond.scope(visitedMark);
+
 // expect: a mark is read by a state or a pseudo-class of the marked element
 Cond.within(Cond.mark("lane"), Cond.minWidth("48rem"));
 
@@ -995,6 +1008,15 @@ const shutFollows = Part.make(Part.noFacts, { deny: ["color"], tokens: [followsG
 
 const allowsOpacity = Part.make(Part.noFacts, { allow: ["opacity"] });
 
+const listedGroup = Token.vars("errsListed", { ink: "#000006" });
+
+const alsoListedGroup = Token.vars("errsAlsoListed", { ink: "#000007" });
+
+const shutListed = Part.make(Part.noFacts, {
+  deny: ["color"],
+  tokens: [listedGroup, alsoListedGroup],
+});
+
 // expect: a key this contract refuses a caller reads these token groups, which an element around can set: list each in the contract's tokens, or make it with Token.local or Token.consts
 Recipe.make(shut, { base: Look.make({ color: openGroup.ink }) });
 
@@ -1050,6 +1072,35 @@ Recipe.make(shut, { base: Look.make({ "::before": { opacity: 1, rowGap: openGrou
 // A token the recipe sets is a key too, and no caller's where its group is not listed.
 // expect: a key this contract refuses a caller reads these token groups, which an element around can set
 Recipe.make(shut, { base: Token.theme(ownGroup, { ink: openGroup.ink }) });
+
+// Keyframes animate what no contract leaves a caller, and are held to what their declarations
+// read.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shut, {
+  base: Look.make({
+    animationName: Look.keyframes({ from: { opacity: 0 }, to: { color: openGroup.ink } }),
+  }),
+});
+
+// A token the look themes reads what it is themed to: the group is listed, and the value it is
+// set to here reads one that is not.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shutListed, {
+  base: Look.merge(
+    Token.theme(listedGroup, { ink: openGroup.ink }),
+    Look.make({ color: listedGroup.ink }),
+  ),
+});
+
+// And through a token the look themes to another listed one it themes in turn.
+// expect: a key this contract refuses a caller reads these token groups, which an element around can set
+Recipe.make(shutListed, {
+  base: Look.merge(
+    Token.theme(listedGroup, { ink: alsoListedGroup.ink }),
+    Token.theme(alsoListedGroup, { ink: openGroup.ink }),
+    Look.make({ color: listedGroup.ink }),
+  ),
+});
 
 // --- The piped forms refuse what the data-first forms do ---------------------------------------
 

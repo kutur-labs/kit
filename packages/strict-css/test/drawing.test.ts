@@ -229,6 +229,22 @@ describe("Drawing.make", () => {
     const all = { large: undefined, share: 0, turn: 0 };
 
     expect(thrown(() => make("a0 b1"))).toBe('StyleError Uncompiled {"given":"a0 b1"}');
+    // A list of a look's and a recipe's shape, with no cast: TypeScript reads an array of looks
+    // as an array of a wider type, and a list pushed into that is read back as a look.
+    const card = Look.make({ display: "grid" });
+    const looks: Array<typeof card> = [card];
+    const wider: Array<typeof card | ReadonlyArray<string>> = looks;
+
+    wider.push(["mine"], Object.freeze(["mine"]));
+
+    expect(looks.map((look) => thrown(() => Drawing.make(look)))).toEqual([
+      "nothing",
+      'StyleError Uncompiled {"given":["mine"]}',
+      'StyleError Uncompiled {"given":["mine"]}',
+    ]);
+    expect(thrown(() => make([classOf(card)]))).toBe(
+      `StyleError Uncompiled {"given":["${classOf(card)}"]}`,
+    );
     expect(thrown(() => make(thumb, { props: { ...all, turn: Number.NaN } }))).toBe(
       'StyleError NotFinite {"prop":"turn"}',
     );

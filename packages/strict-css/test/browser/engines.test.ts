@@ -245,16 +245,24 @@ describe(`what ${engine} applies to a pseudo-element`, () => {
     ).toEqual([]);
   });
 
-  // On a line's pseudo-elements the engine step also drew each key some engines compute: one
-  // computed and not drawn is in `undrawn` and out of `applies`.
+  // On a line's pseudo-elements and a control's parts the engine step also drew each key
+  // (scripts/engine-drawn.ts): one computed and not drawn is in `undrawn` and out of `applies`,
+  // and one drawn and not computed is in `uncomputed` and in `applies`.
   it.each(stages.map((stage) => stage.pseudo))("applies to %s the keys the file says", (pseudo) => {
     const all: Readonly<Record<string, Readonly<Record<string, string>>>> = answers.applies;
     const unseen: Readonly<Record<string, Readonly<Record<string, string>>>> = answers.undrawn;
+
+    const uncomputed: Readonly<Record<string, Readonly<Record<string, string>>>> =
+      answers.uncomputed;
+
     const record = all[pseudo] ?? {};
     const now = drawn.applies[pseudo] ?? [];
 
+    const listed = (by: Readonly<Record<string, Readonly<Record<string, string>>>>, key: string) =>
+      by[pseudo]?.[key]?.split(" ").includes(engine) ?? false;
+
     const computed = (key: string): boolean =>
-      held(record, key) || (unseen[pseudo]?.[key]?.split(" ").includes(engine) ?? false);
+      (held(record, key) && !listed(uncomputed, key)) || listed(unseen, key);
 
     expect(
       rows.filter((row) => computed(row.name) !== now.includes(row.name)).map((row) => row.name),

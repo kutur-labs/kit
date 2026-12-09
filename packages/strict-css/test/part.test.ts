@@ -209,6 +209,23 @@ describe("Part.narrow and Override.compose", () => {
     expect(Override.compose(own, undefined)).toBe(own);
   });
 
+  it("refuses two overrides that set one key, which the types refuse, when the view runs", () => {
+    const faint = Part.override(ringed, Look.make({ opacity: 0.5 }));
+    const fainter = Part.override(ringed, Look.make({ opacity: 0.25 }));
+    const before = Part.override(ringed, Look.make({ "::before": { opacity: 0.25 } }));
+    const compose = untyped(Override.compose);
+
+    expect(thrown(() => compose(faint, fainter))).toBe(
+      `StyleError Denied {"override":"${classOf(faint)} ${classOf(fainter)}"}`,
+    );
+    expect(thrown(() => compose(Override.compose(own, faint), fainter))).toContain(
+      "StyleError Denied",
+    );
+    // Opacity under `::before` is another key, and opacity of the element with position is two.
+    expect(compose(faint, before)).toBe(`${classOf(faint)} ${classOf(before)}`);
+    expect(Override.compose(own, faint)).toBe(`${classOf(own)} ${classOf(faint)}`);
+  });
+
   it("refuses, for the narrowed contract, the keys the wrapper sets", () => {
     expect(thrown(() => override(narrowed, Look.make({ position: "relative" })))).toBe(
       "InvalidValue Part.override: a look that sets position is not taken. This contract refuses these keys.",

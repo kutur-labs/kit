@@ -20,7 +20,8 @@ import * as Data from "effect/Data";
  *   no inline style to hold its number, as the root of a document: `given` is then the
  *   declaration the recipe would need.
  * - `UnknownCase`: a prop is no case of its variant.
- * - `Denied`: the override sets a key its recipe's contract refuses, or one key twice.
+ * - `Denied`: the override sets a key its recipe's contract refuses. Thrown by
+ *   `Override.compose` too, for two overrides that set one key.
  * - `NotFinite`: a dynamic prop is no finite number.
  *
  * Of an element, thrown by a renderer's binding:

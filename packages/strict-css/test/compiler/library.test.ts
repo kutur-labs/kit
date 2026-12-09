@@ -13,10 +13,8 @@ import { Context, Effect, Layer, Predicate } from "effect";
 import * as Command from "effect/cli/Command";
 import * as TestConsole from "effect/testing/TestConsole";
 
-import * as Style from "../../src/effect-ui/Style.ts";
 import { command, reported } from "../../src/internal/cli.ts";
 import { layer } from "../../src/internal/evaluator-node.ts";
-import { built, h } from "../h.ts";
 import { thrown } from "../thrown.ts";
 import { both, cleared, copied, refused, sheet, type App } from "./app.ts";
 import { consumer, library, tinted } from "./library.ts";
@@ -36,6 +34,11 @@ interface Held {
   readonly tinted: readonly [string];
   readonly moved: string;
   readonly hidden: string;
+  /** The bundle's `Drawing.make`, which draws what the bundle's compiled modules marked. */
+  readonly make: (
+    recipe: Held["badge"],
+    options: Readonly<{ override: string }>,
+  ) => readonly [classes: string, ...ReadonlyArray<unknown>];
 }
 
 const isClasses = (value: unknown): value is readonly [string] =>
@@ -50,7 +53,8 @@ const isHeld = (value: unknown): value is Held =>
   isClasses(value["card"]) &&
   isClasses(value["tinted"]) &&
   Predicate.isString(value["moved"]) &&
-  Predicate.isString(value["hidden"]);
+  Predicate.isString(value["hidden"]) &&
+  Predicate.isFunction(value["make"]);
 
 const heldBy = (file: string) =>
   Effect.promise(async () => {
@@ -93,7 +97,7 @@ const fixture = Layer.effect(
 const text = (file: string) => Effect.promise(() => readFile(file, "utf8"));
 
 shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
-  it.effect("leaves in each style module its exports as frozen literals, with no import", () =>
+  it.effect("leaves in each style module its exports as literals, marked by Drawing alone", () =>
     Effect.gen(function* () {
       const { dist } = yield* Fixture;
       const badge = yield* text(path.join(dist, "badge.css.js"));
@@ -103,13 +107,12 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
         readFile(path.join(dist, "badge.css.js.map"), "utf8").catch(() => "removed"),
       );
 
-      // The function that freezes a look or a recipe whole, then the recipe: its base, its
-      // contract's expression and its part's state. The contract itself exists while styles
+      // The function that freezes a look or a recipe whole and marks it as drawn, then the
+      // recipe: its base, its contract's expression and its part's state. The contract itself exists while styles
       // are built: it is `undefined` here, under its name, so the module that hands it on links.
       expect(badge).toMatch(
-        /^const f = \(value\) => \{ for \(const key in Object\.freeze\(value\)\) value\[key\] instanceof RegExp \|\| Object\(value\[key\]\) !== value\[key\] \|\| f\(value\[key\]\); return value; \};\nexport const badge = \/\* @__PURE__ \*\/ f\(\["co\d\w{5} di\d\w{5}", \/\^\(\?:O\(\?!\(\?:an\|di\)\\d\)\[a-z\]\+\\d\[\\da-z\]\*\(\?: \(\?!\$\)\|\$\)\)\+\$\/, undefined, undefined, undefined, \/\^data-\(\?:on\)\$\/i\]\);\nexport const part = undefined;\n$/,
+        /^import \{ compiled as f \} from "@kutur-kit\/strict-css\/Drawing";\nexport const badge = \/\* @__PURE__ \*\/ f\(\["co\d\w{5} di\d\w{5}", \/\^\(\?:O\(\?!\(\?:an\|di\)\\d\)\[a-z\]\+\\d\[\\da-z\]\*\(\?: \(\?!\$\)\|\$\)\)\+\$\/, undefined, undefined, undefined, \/\^data-\(\?:on\)\$\/i\]\);\nexport const part = undefined;\n$/,
       );
-      expect(badge).not.toMatch(/\bimport\b/);
       expect(tokens).toBe("export const hue = undefined;\n");
       // The map described the module before it was compiled.
       expect(map).toBe("removed");
@@ -191,10 +194,7 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
         let classes = "";
 
         const refusal = thrown(() => {
-          // SAFETY: a bundle's exports are literals. `Style` takes them under their opaque types.
-          const styled = Style.on(h, "div", held.badge as never, { override } as never);
-
-          classes = built(styled).attrs["class"] ?? "";
+          [classes] = held.make(held.badge, { override });
         });
 
         return refusal === "nothing" ? classes : refusal;

@@ -8,8 +8,17 @@
 import type { WrongKeys } from "./internal/wrong.ts";
 import type * as Part from "./Part.ts";
 
-const joined = (own: string, given: string | undefined): string =>
-  given ? `${own} ${given}` : own;
+import { fail } from "./StyleError.ts";
+
+// Two overrides that set one key are refused here too: the types refuse them, and a program
+// whose types were widened would leave the key to the order of the stylesheet. A class of an
+// override names its key in the letters between its `O` and its first digit, as a build names
+// it (`Oop3auy38`, `Ob0`, `OcoB4d1hh3` under `::before`), and an override has one class a key.
+const joined = (own: string, given: string | undefined): string => {
+  const both = given ? `${own} ${given}` : own;
+
+  return / (O[A-Za-z]+)\d.* \1\d/.test(` ${both}`) ? fail("Denied", { override: both }) : both;
+};
 
 type Apart<A extends string, B extends string> = [Extract<A, B>] extends [never]
   ? unknown
@@ -17,7 +26,8 @@ type Apart<A extends string, B extends string> = [Extract<A, B>] extends [never]
 
 /**
  * A wrapper's own override and its caller's, as one. The two set no key in common: the caller's
- * is made for the contract `Part.narrow` gives, which refuses the wrapper's keys.
+ * is made for the contract `Part.narrow` gives, which refuses the wrapper's keys. Two that set
+ * one key are a type error, and `Denied` where the types were widened.
  *
  * ```ts
  * Button(h, { ...options, style: Override.compose(corner, options.style) })
@@ -36,5 +46,5 @@ export const compose: <
   given: (Part.Override<B, T> | undefined) & Apart<A, B>,
 ) => Part.Override<A | B, S | T> =
   // SAFETY: an override is opaque. It is its classes, so two joined are the classes of both,
-  // and `Apart` refuses two that set one longhand.
+  // and `Apart` refuses two that set one longhand, as `joined` does.
   joined as never;

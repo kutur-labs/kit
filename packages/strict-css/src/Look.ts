@@ -1408,6 +1408,14 @@ type CheckedKeys<F> = {
     : Wrong<`"${K & string}" is not a property`>;
 };
 
+// The tokens the declarations of keyframes read, which a recipe holds as it holds what the key
+// that names them reads.
+type FrameReads<F> = {
+  readonly [S in keyof F]: {
+    readonly [K in keyof F[S]]: Extract<ReadsOf<F[S][K]>, TokenRead>;
+  }[keyof F[S]];
+}[keyof F];
+
 /**
  * Keyframes, as a value of `animationName`. A frame holds values, never branches.
  *
@@ -1416,7 +1424,10 @@ type CheckedKeys<F> = {
  */
 export const keyframes = <const F extends { readonly [S in Stop]?: Frame }>(
   frames: F & CheckedFrames<F>,
-): Frames<Extract<{ readonly [S in keyof F]: Sets<keyof F[S]> }[keyof F], PropName>> => {
+): Frames<
+  Extract<{ readonly [S in keyof F]: Sets<keyof F[S]> }[keyof F], PropName>,
+  FrameReads<F>
+> => {
   const animates = new Set<string>();
   // SAFETY: `CheckedFrames` holds the frames to more than this says, or is the sentence for
   // none at all; each is read again below.

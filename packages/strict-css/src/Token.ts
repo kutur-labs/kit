@@ -14,7 +14,7 @@
  */
 
 import type * as Cond from "./Cond.ts";
-import type { In, Kind, KindOf, ReadsOf, TokenRead, Value } from "./Css.ts";
+import type { In, Kind, KindOf, ReadsOf, ThemeRead, Value } from "./Css.ts";
 import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
 import type { Branches, CheckedValue, Leaves, Look } from "./Look.ts";
 
@@ -72,7 +72,7 @@ export interface Var<
   out N extends string,
   // What reading the token reads, as a value's `R` says it: the token's group where an element
   // around can set it, which is a group made by `Token.vars`, and what its default reads.
-  out R extends string = TokenRead<G>,
+  out R extends string = `~token:${G}`,
 > extends Value<K, R> {
   readonly "~token": `--${G}.${N}`;
 }
@@ -88,7 +88,7 @@ export type Group<G extends string, D> = {
     KindOf<Leaves<D[N]>>,
     G,
     N,
-    TokenRead<G> | ReadsOf<Leaves<D[N]>>
+    `~token:${G}` | ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>>
   >;
 } & { readonly [TypeId]: G };
 
@@ -110,17 +110,25 @@ export declare namespace Group {
  * @since 0.1.0
  * @category models
  */
-export type Constants<G extends string, D> = Local<G, D> & { readonly [FixedTypeId]: true };
+export type Constants<G extends string, D> = {
+  readonly [N in keyof D & string]: Var<KindOf<Leaves<D[N]>>, G, N, ReadsOf<Leaves<D[N]>>>;
+} & { readonly [TypeId]: G } & { readonly [FixedTypeId]: true };
 
 /**
  * A group of tokens that are an element's own: what `Token.local` makes. No element around sets
- * one, so reading the token reads what its default reads and no more.
+ * one, so reading the token reads what its default reads, and the token by its name, which a
+ * recipe that themes it in the same look follows (`Css.ThemeRead`).
  *
  * @since 0.1.0
  * @category models
  */
 export type Local<G extends string, D> = {
-  readonly [N in keyof D & string]: Var<KindOf<Leaves<D[N]>>, G, N, ReadsOf<Leaves<D[N]>>>;
+  readonly [N in keyof D & string]: Var<
+    KindOf<Leaves<D[N]>>,
+    G,
+    N,
+    ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>>
+  >;
 } & { readonly [TypeId]: G };
 
 /**

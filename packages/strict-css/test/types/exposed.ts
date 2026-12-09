@@ -27,27 +27,57 @@ const pageFollows = Token.consts("exposedPageFollows", { ink: open.ink });
 
 // --- What a token's type says reading it reads ---------------------------------------------------
 
-// A token of `Token.vars`: its own group, which an element around can set.
-holds<Equal<typeof open.ink, Token.Var<"color", "exposedOpen", "ink">>>();
+// A token of `Token.vars`: its own group, which an element around can set, and itself by name,
+// which a recipe that themes it in the same look follows.
+holds<
+  Equal<
+    typeof open.ink,
+    Token.Var<"color", "exposedOpen", "ink", "~token:exposedOpen" | "~token:exposedOpen.ink">
+  >
+>();
 
-holds<Equal<Css.ReadsOf<typeof open.ink>, "~token:exposedOpen">>();
+holds<Equal<Css.ReadsOf<typeof open.ink>, "~token:exposedOpen" | "~token:exposedOpen.ink">>();
 
 // And what its default reads: the default is written where the token is read.
-holds<Equal<Css.ReadsOf<typeof follows.ink>, "~token:exposedFollows" | "~token:exposedOpen">>();
+holds<
+  Equal<
+    Css.ReadsOf<typeof follows.ink>,
+    | "~token:exposedFollows"
+    | "~token:exposedFollows.ink"
+    | "~token:exposedOpen"
+    | "~token:exposedOpen.ink"
+  >
+>();
 
-// A local token and one of `Token.consts`: no element around sets them, so their defaults alone.
-holds<Equal<Css.ReadsOf<typeof own.ink>, never>>();
+// A local token and one of `Token.consts`: no element around sets them, so their defaults, and
+// the local token by name, which its own recipe can theme. No theme sets one of Token.consts.
+holds<Equal<Css.ReadsOf<typeof own.ink>, "~token:exposedOwn.ink">>();
 
-holds<Equal<Css.ReadsOf<typeof through.ink>, "~token:exposedOpen">>();
+holds<
+  Equal<
+    Css.ReadsOf<typeof through.ink>,
+    "~token:exposedThrough.ink" | "~token:exposedOpen" | "~token:exposedOpen.ink"
+  >
+>();
 
 holds<Equal<Css.ReadsOf<typeof page.ink>, never>>();
 
-holds<Equal<Css.ReadsOf<typeof pageFollows.ink>, "~token:exposedOpen">>();
+holds<
+  Equal<Css.ReadsOf<typeof pageFollows.ink>, "~token:exposedOpen" | "~token:exposedOpen.ink">
+>();
 
 // A composed value reads what its parts read.
 const ring = Css.shadow({ spread: "1px", color: Css.mix(open.ink, 50, follows.ink) });
 
-holds<Equal<Css.ReadsOf<typeof ring>, "~token:exposedFollows" | "~token:exposedOpen">>();
+holds<
+  Equal<
+    Css.ReadsOf<typeof ring>,
+    | "~token:exposedFollows"
+    | "~token:exposedFollows.ink"
+    | "~token:exposedOpen"
+    | "~token:exposedOpen.ink"
+  >
+>();
 
 // A token group is no fact of a part: a look that reads tokens alone is drawn with no recipe.
 const inked = Look.make({ color: open.ink, boxShadow: ring });
@@ -78,6 +108,25 @@ export const taken = [
   Recipe.make(shut, { base: Look.make({ color: open.ink, rowGap: open.size }) }),
   // A theme of a listed group, in the recipe's own base.
   Recipe.make(granted, { base: Token.theme(open, { ink: "#000005" }) }),
+  // A refused key that reads a token the look themes, to a value that reads a listed group or
+  // none; and keyframes that read a listed group.
+  Recipe.make(granted, {
+    base: Look.merge(
+      Token.theme(open, { ink: page.ink }),
+      Look.make({ boxShadow: Css.shadow({ color: open.ink }) }),
+    ),
+  }),
+  Recipe.make(shut, {
+    base: Look.merge(
+      Token.theme(own, { ink: "#000006" }),
+      Look.make({ boxShadow: Css.shadow({ color: own.ink }) }),
+    ),
+  }),
+  Recipe.make(granted, {
+    base: Look.make({
+      animationName: Look.keyframes({ from: { color: open.ink }, to: { color: page.ink } }),
+    }),
+  }),
 ];
 
 // A helper typed `Css.Value<kind>` takes any token and names no group, so the types say nothing

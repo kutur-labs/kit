@@ -69,13 +69,18 @@ export const library = (name: string) => {
  * An app's server entry that hands a test the library's recipe, a look of its own and what its
  * style module made of the library's contract, token and helper.
  */
-export const consumer = (name: string): string => `import { badge } from ${JSON.stringify(name)};
+export const consumer = (
+  name: string,
+): string => `import { make } from "@kutur-kit/strict-css/Drawing";
+import { badge } from ${JSON.stringify(name)};
 import { card } from "./page.css.ts";
 import { hidden, moved, tinted } from "./tinted.css.ts";
 
 export { href } from "virtual:strict-css";
 
-export const held = { badge, card, tinted, moved, hidden };
+// \`make\` is the bundle's own: a compiled module marks its looks and recipes in the copy of the
+// package the bundle holds, and that copy draws them.
+export const held = { badge, card, tinted, moved, hidden, make };
 `;
 
 /**

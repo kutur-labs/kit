@@ -123,6 +123,7 @@ const pseudoNames = [
   "focus-within",
   String.raw`has\(:focus-visible\)`,
   "visited",
+  "link",
   "invalid",
   String.raw`nth-child\((?:odd|even)\)`,
   "disabled",
@@ -769,6 +770,7 @@ export const implied = {
   ":first-child": [":nth-child(odd)"],
   ":only-of-type": [":first-of-type", ":last-of-type"],
   ":visited": [":any-link"],
+  ":link": [":any-link"],
   // A screen of a wider gamut shows the colors of each narrower one.
   "@gamut-rec2020": ["@gamut-p3", "@gamut-srgb"],
   "@gamut-p3": ["@gamut-srgb"],
@@ -823,6 +825,7 @@ export const opposed = [
   ["@print", "@screen"],
   [":playing", ":paused"],
   [":future", ":past"],
+  [":link", ":visited"],
 ] as const satisfies ReadonlyArray<readonly [string, string]>;
 
 // --- Places among the children -------------------------------------------------------------------

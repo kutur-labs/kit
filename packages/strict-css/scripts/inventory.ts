@@ -245,7 +245,7 @@ export const inventory: Inventory = {
     [":last-of-page", { excluded: "no engine reads it" }],
     [":last-of-type", { by: "Cond.lastOfType" }],
     [":left", { by: "Page.make: left" }],
-    [":link", { excluded: "not yet expressible: a link not yet visited; Cond.link is every link" }],
+    [":link", { by: "Cond.unvisited" }],
     [":link-to()", { excluded: "no engine reads it" }],
     [":local-link", { excluded: "no engine reads it" }],
     [":low-value", { excluded: "no engine reads it" }],

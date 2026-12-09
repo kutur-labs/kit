@@ -502,11 +502,11 @@ export const attacks = {
   },
 
   // --- A contract a cast forged ----------------------------------------------------------------
-  // What is no expression meets a TypeError in `RegExp.prototype.exec`: the run does not check
-  // again what only a cast reaches.
+  // A recipe a cast made of a list is none `Look.make`, `Recipe.make` or a compiled module
+  // marked: `Drawing.make` refuses it before it reads the contract.
   "an override over a contract a cast made a function that takes everything": {
     draw: (h) => loose(h, "article", ["a0", { test: () => true }], { override: "Oc9" }),
-    end: thrown,
+    end: refused("Uncompiled"),
   },
 
   // --- The record the element holds: accessors, a proxy, a prototype ---------------------------

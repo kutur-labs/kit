@@ -91,7 +91,11 @@ describe("a compiled module", () => {
       const { code } = yield* printed(yield* only(compiled), { rename });
       const module = yield* evaluated(code);
 
-      expect(code).not.toMatch(/\bimport\b/);
+      // One import, of what marks each look and recipe as drawn, and nothing of the authoring
+      // modules.
+      expect([...code.matchAll(/\bimport\b.*$/gm)].map(([line]) => line)).toEqual([
+        'import { compiled as f } from "@kutur-kit/strict-css/Drawing";',
+      ]);
       expect(module["look"]).toEqual([like(/^co\d\w{5} di\d\w{5}$/)]);
       expect(module["over"]).toEqual(like(/^Oco\d\w{5}$/));
       expect(module["hover"]).toBe(":hover");

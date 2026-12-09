@@ -319,3 +319,11 @@ Look.make({ opacity: { rest: 1, [Cond.and(Cond.playing, Cond.paused)]: 0 } });
 Look.make({ opacity: { rest: 1, [Cond.and(Cond.future, Cond.past)]: 0 } });
 
 Look.make({ opacity: { rest: 1, [Cond.and(Cond.paused, Cond.muted)]: 0 } });
+
+// Round 3: a link is visited or not, and either is a link.
+// @ts-expect-error -- never both
+Look.make({ color: { rest: "#000000", [Cond.and(Cond.unvisited, Cond.visited)]: "#111111" } });
+
+Look.make({
+  color: { rest: "#000000", [Cond.unvisited]: "#0000ee", [Cond.visited]: "#551a8b" },
+});

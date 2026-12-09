@@ -22,7 +22,8 @@
  *
  * `Recipe.make` and `Look.make` give exactly these values, so a view draws the same with the
  * style modules run as they are (Node, Vitest) and with them compiled to literals by a build.
- * It refuses the same in every build.
+ * It refuses the same in every build. Each is marked where it is made or declared (`compiled`),
+ * and nothing else is drawn: a list of the same shape written by a program is `Uncompiled`.
  *
  * It is a module of its own and no function of `Recipe`: `Recipe` is what a style module
  * imports, with the property table and the registry behind it, and a build leaves none of that
@@ -37,6 +38,7 @@ import type * as Look from "./Look.ts";
 import type * as Part from "./Part.ts";
 import type * as Recipe from "./Recipe.ts";
 
+import { drawn, isMarked, mark } from "./internal/drawable.ts";
 import { none } from "./internal/none.ts";
 import { fail } from "./StyleError.ts";
 
@@ -74,13 +76,10 @@ interface Loose {
 // on another: an `exec` or a `test` written to that expression itself is not what answers.
 const own = /(?:)/;
 
-// A look or a recipe as `make` reads it: its lists, copied where it is first drawn. What a
-// style module exports is frozen whole, so the copy holds what was compiled, and a browser
-// reads a list that is not frozen several times faster: a recipe of six variants was 100 ns an
-// element slower read as it is exported. A class string, a look that reads a fact of a part,
-// a value a build left out and anything else that is no look or recipe has no list to copy.
-const read = new WeakMap<object, Compiled>();
-
+// A look or a recipe as `make` reads it is a copy of its lists, made where it is first drawn and
+// kept in `drawn`. What a style module exports is frozen whole, so the copy holds what was
+// compiled, and a browser reads a list that is not frozen several times faster: a recipe of six
+// variants was 100 ns an element slower read as it is exported.
 const copy = <Value>(value: Value): Value =>
   // SAFETY: a copy of a list is a list of what it held, each list in it copied the same way.
   Array.isArray(value) ? (value.map(copy) as Value) : value;
@@ -330,6 +329,24 @@ export type Drawing = readonly [
 ];
 
 /**
+ * What a compiled style module declares each look and recipe with: it freezes the value whole,
+ * and marks it as one `make` draws. `make` refuses anything else as `Uncompiled`, so a list a
+ * program wrote is no recipe, though TypeScript reads an `Array<typeof card>` as an array of a
+ * wider type that holds one.
+ *
+ * A build writes the calls. Its parameter is `never`: a program has no value to give it.
+ *
+ * ```ts
+ * import { compiled as f } from "@kutur-kit/strict-css/Drawing";
+ * export const card = f(["Oa1 Ob2"]);
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const compiled: (value: never) => never = mark;
+
+/**
  * Whether an expression of a drawing matches a text, by `RegExp.prototype.exec` itself: a view
  * can write a `test` or an `exec` of its own to an expression, and an expression that is frozen
  * against that is one a browser matches by its slow path, on every element. An expression that
@@ -407,7 +424,7 @@ export const declarations: Draw<Inline> =
   // SAFETY: as `make`: the signature holds what is drawn to a look or a recipe and the props
   // to the recipe's.
   ((given: Compiled, { props = none }: Loose = none): Inline => {
-    if (!Array.isArray(given)) fail("Uncompiled", { given });
+    if (!isMarked(given)) fail("Uncompiled", { given });
 
     const dynamic = given[4];
     const inline: Record<`--${string}`, string> = {};
@@ -444,11 +461,12 @@ export const make: Make =
   // signatures hold the props and the override to the recipe's.
   ((given: Compiled, { props = none, override }: Loose = none): Drawing => {
     // First, as it refuses what is no look or recipe: nothing below reads one that is none.
-    if (!Array.isArray(given)) fail("Uncompiled", { given });
+    if (!isMarked(given)) fail("Uncompiled", { given });
 
-    let target = read.get(given);
+    // SAFETY: what is marked is a look or a recipe, and what is under it is its copy or nothing.
+    let target = drawn.get(given) as Compiled | undefined;
 
-    if (!target) read.set(given, (target = copy(given)));
+    if (!target) drawn.set(given, (target = copy(given)));
 
     const [base, allowed, defaults = none, tables = [], dynamic, states, writes] = target;
     let classes = base;

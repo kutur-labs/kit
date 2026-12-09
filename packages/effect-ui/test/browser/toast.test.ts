@@ -119,11 +119,18 @@ it.live("keeps one toast for a save that fails again, in the danger color, with 
     const title = toast?.querySelector("[id$=title], [id*=title]") ?? document.body;
     const retry = page.getByRole("button", { name: "Retry" });
 
+    // The second failure updates the toast in place, and its size moves to the new content. Under
+    // load WebKit is still running those transitions when the toast first counts as settled, and
+    // the title and the button are read mid-way: they are read once nothing in the toast moves.
+    yield* eventually(() => toast?.getAnimations({ subtree: true }).length, 0);
+
     if (!media.forcedColors) expect(getComputedStyle(title).color).toBe(colorOf("danger"));
 
     // The buttons centre on the one line of text: no description, so no second row.
     const line = title.getBoundingClientRect();
     const button = retry.element().getBoundingClientRect();
+
+    expect(toast?.contains(retry.element())).toBe(true);
 
     expect(
       Math.abs(line.top + line.height / 2 - (button.top + button.height / 2)),

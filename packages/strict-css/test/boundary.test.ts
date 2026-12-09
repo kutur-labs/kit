@@ -185,6 +185,7 @@ describe("what a view loads with the binding", () => {
       "src/StyleError.ts",
       "src/effect-ui/Render.ts",
       "src/effect-ui/Style.ts",
+      "src/internal/drawable.ts",
       "src/internal/none.ts",
     ]);
   });
