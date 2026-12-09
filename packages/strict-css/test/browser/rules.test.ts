@@ -14,6 +14,7 @@ import * as Look from "../../src/Look.ts";
 import * as Page from "../../src/Page.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
 import * as Sheet from "../../src/Sheet.ts";
+import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 import { classOf } from "../untyped.ts";
 
@@ -482,6 +483,50 @@ describe("lists a browser reads side by side", () => {
 
       expect(running).toEqual([5000, 9000]);
       expect(getComputedStyle(box).backgroundSize).toBe("cover, 10px 20px");
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+describe("Token.registered", () => {
+  // A registered token is computed where it is set: `1rem` is a length in pixels, and an angle
+  // in turns is one in degrees. An unregistered one is the text it was given.
+  it("is computed under the syntax of its kind, and inherited as computed", () => {
+    const sized = Token.registered("browserRegistered", { gap: "1rem", turn: "0.25turn" });
+    const plain = Token.vars("browserUnregistered", { gap: "1rem" });
+    const look = Look.make({ rowGap: sized.gap, rotate: sized.turn, columnGap: plain.gap });
+    const css = Sheet.css(look);
+    const sheet = drawnWith(css);
+    const box = boxOf(classOf(look));
+    const nameOf = (read: RegExp): string => read.exec(css)?.[1] ?? "none";
+
+    try {
+      const style = getComputedStyle(box);
+
+      expect([
+        style.getPropertyValue(nameOf(/row-gap:var\((--x\w+)\)/)),
+        style.getPropertyValue(nameOf(/rotate:var\((--x\w+)\)/)),
+        style.getPropertyValue(nameOf(/column-gap:var\((--x\w+)\)/)).trim(),
+      ]).toEqual(["16px", "90deg", "1rem"]);
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+
+  it("drops a value of another syntax, so the element keeps the one it inherits", () => {
+    const sized = Token.registered("browserRegisteredDropped", { gap: "2px" });
+    const look = Look.make({ rowGap: sized.gap });
+    // A value the types refuse, as a stylesheet from elsewhere could set it.
+    const css = Sheet.css(look);
+    const name = /row-gap:var\((--x\w+)\)/.exec(css)?.[1] ?? "none";
+    const sheet = drawnWith(`${css}.browserRegisteredDropped{${name}:red}`);
+    const box = boxOf(`${classOf(look)} browserRegisteredDropped`);
+
+    try {
+      expect(getComputedStyle(box).rowGap).toBe("2px");
     } finally {
       sheet.remove();
       box.remove();

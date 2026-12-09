@@ -4,12 +4,14 @@
 
 import type { Tree } from "./value.ts";
 
+import * as Predicate from "effect/Predicate";
+
 import { InvalidValue } from "./errors.ts";
 import { reserved } from "./ident.ts";
 import { noted, withdrawn, type Makers } from "./makers.ts";
 import { promisedTo } from "./mark.ts";
 import { shared } from "./realm.ts";
-import { Ref } from "./value.ts";
+import { asWritten, Ref } from "./value.ts";
 
 /** Where a rule applies. */
 export interface Where {
@@ -63,7 +65,45 @@ const media = {
   "@hdr": "(dynamic-range:high)",
   "@scripting": "(scripting:enabled)",
   "@screen": "screen",
+  "@grid": "(grid)",
 } as const;
+
+// A feature of the page with one value of a few at a time: `@overflow-block=paged`.
+const discrete = {
+  "overflow-block": ["none", "scroll", "paged"],
+  "overflow-inline": ["none", "scroll"],
+  scan: ["interlace", "progressive"],
+  update: ["none", "slow", "fast"],
+  "video-dynamic-range": ["standard", "high"],
+} as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
+
+// The values a feature takes, of `discrete` or of `scrollStates`, or `undefined` for none.
+const valuesIn = (
+  table: Readonly<Record<string, ReadonlyArray<string>>>,
+  feature: string,
+): ReadonlyArray<string> | undefined =>
+  Object.hasOwn(table, feature) ? table[feature] : undefined;
+
+// A count of a feature of the page, which is one number at a time.
+const counted = /^@((?:horizontal|vertical)-viewport-segments)=([1-9]\d*)$/;
+
+const valuedMedia = /^@([a-z-]+)=([\w-]+)$/;
+
+/** The technologies and formats of a font `Cond.supportsFontTech` and `Cond.supportsFontFormat` ask of. */
+export const fontTechs = [
+  "features-opentype",
+  "features-aat",
+  "features-graphite",
+  "color-COLRv0",
+  "color-COLRv1",
+  "color-SVG",
+  "color-sbix",
+  "color-CBDT",
+  "variations",
+  "palettes",
+] as const;
+
+export const fontFormats = ["collection", "opentype", "truetype", "woff", "woff2", "svg"] as const;
 
 const isMedia = (literal: string): literal is keyof typeof media => Object.hasOwn(media, literal);
 
@@ -127,6 +167,20 @@ const width = new RegExp(`^@min-(width|height):(${number})(rem|px)$`);
 
 const resolution = new RegExp(`^@min-resolution:(${number})dppx$`);
 
+const whole = String.raw`[1-9]\d*`;
+
+// A least ratio of width to height, of the viewport or of a container: two whole numbers.
+const ratio = new RegExp(`^@min-aspect-ratio:(${whole}):(${whole})$`);
+
+// A least number of bits of a color, of entries of a color table or of bits of a monochrome
+// pixel.
+const bits = new RegExp(`^@min-(color|color-index|monochrome):(${whole})$`);
+
+// A pseudo-class an engine is asked whether it reads: `@supports selector(:has(a))`.
+const selecting = /^@selector\((.+)\)$/;
+
+const teched = /^@font-(tech|format):([\w-]+)$/;
+
 const supported = /^@supports:[A-Za-z]+:[^&]+$/;
 
 const around = /^~(within|beside|has)\(([a-z][\dA-Za-z]*)([^&]*)\)$/;
@@ -146,7 +200,33 @@ const keyworded = (literal: string): boolean => {
   return name !== undefined && reserved.some((word) => word === name.toLowerCase());
 };
 
-const container = new RegExp(`^~min-inline-size\\(([a-z][\\dA-Za-z]*)\\):(${number})(rem|px)$`);
+const markName = "[a-z][\\dA-Za-z]*";
+
+const container = new RegExp(`^~min-(inline|block)-size\\((${markName})\\):(${number})(rem|px)$`);
+
+const boxRatio = new RegExp(`^~min-aspect-ratio\\((${markName})\\):(${whole}):(${whole})$`);
+
+const boxPortrait = new RegExp(`^~portrait\\((${markName})\\)$`);
+
+/** The values of each feature of a scroll state, in the flow's terms: the physical ones are refused. */
+export const scrollStates = {
+  stuck: ["block-start", "block-end", "inline-start", "inline-end"],
+  snapped: ["block", "inline"],
+  scrollable: ["block-start", "block-end", "inline-start", "inline-end", "block", "inline"],
+  scrolled: ["block-start", "block-end", "inline-start", "inline-end", "block", "inline"],
+} as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
+
+const scrolling = new RegExp(
+  `^~(stuck|snapped|scrollable|scrolled)\\((${markName})\\)(?::([a-z-]+))?$`,
+);
+
+// A scope: the elements inside a root and not inside a limit inside it.
+const scoped = new RegExp(`^~scope\\((${markName}) to (${markName})\\)$`);
+
+// A token of the marked element at one value: a style query.
+const styled = new RegExp(
+  `^~style\\((${markName}):--([a-z][\\dA-Za-z]*\\.[a-z][\\dA-Za-z]*)=([\\w#%+.-]+)\\)$`,
+);
 
 const supportsSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/supports/1");
 
@@ -264,32 +344,155 @@ const marked = (literal: string, name: string, when: string): Tree => {
   return positive === when ? [mark, ...own] : [mark, ":not(", ...own, ")"];
 };
 
-const queryOf = (literal: string): string | undefined => {
-  if (isMedia(literal)) return `@media ${media[literal]}`;
+// A selector an engine is asked whether it reads: a pseudo-class of the element, with no mark.
+const selectorOf = (literal: string, inner: string): string => {
+  if (transitioning.test(inner) && !keyworded(inner)) return inner;
 
+  const own = pseudo.test(inner) ? ownOf(inner) : undefined;
+
+  return own?.every(Predicate.isString) === true
+    ? own.join("")
+    : refuse(
+        literal,
+        "Cond.supportsSelector takes a pseudo-class of the element Cond makes, with no mark.",
+      );
+};
+
+// A feature of the page, as `@media` asks it.
+const mediaOf = (literal: string): string | undefined => {
+  if (isMedia(literal)) return media[literal];
+
+  // The range syntax every engine reads: one spelling of a least size, and of the ones below.
   const wide = width.exec(literal);
 
-  if (wide !== null) return `@media (min-${wide[1] ?? ""}:${wide[2] ?? ""}${wide[3] ?? ""})`;
+  // A size of 0 is held by every viewport and container, as the types say.
+  if (wide?.[2] === "0") return refuse(literal, "A size is above 0.");
+
+  if (wide !== null) return `(${wide[1] ?? ""}>=${wide[2] ?? ""}${wide[3] ?? ""})`;
 
   const dense = resolution.exec(literal);
 
   // A density of 0 is held by every screen: `Cond.minResolution` takes one above it.
-  if (dense !== null && dense[1] === "0") return refuse(literal, "A density is above 0.");
+  if (dense?.[1] === "0") return refuse(literal, "A density is above 0.");
 
-  if (dense !== null) return `@media (min-resolution:${dense[1] ?? ""}dppx)`;
+  if (dense !== null) return `(resolution>=${dense[1] ?? ""}dppx)`;
 
-  if (supported.test(literal)) {
-    const declaration = supports().get(literal);
+  const proportion = ratio.exec(literal);
 
-    return declaration === undefined
-      ? refuse(literal, "A @supports condition is made by Cond.supports.")
-      : `@supports (${declaration})`;
+  if (proportion !== null) {
+    return `(aspect-ratio>=${proportion[1] ?? ""}/${proportion[2] ?? ""})`;
+  }
+
+  const deep = bits.exec(literal) ?? counted.exec(literal);
+
+  if (deep !== null) {
+    return deep[0].includes("=")
+      ? `(${deep[1] ?? ""}:${deep[2] ?? ""})`
+      : `(${deep[1] ?? ""}>=${deep[2] ?? ""})`;
+  }
+
+  const valued = valuedMedia.exec(literal);
+  const values = valued === null ? undefined : valuesIn(discrete, valued[1] ?? "");
+
+  if (valued === null || values === undefined) return undefined;
+
+  return values.includes(valued[2] ?? "")
+    ? `(${valued[1] ?? ""}:${valued[2] ?? ""})`
+    : refuse(literal, `${valued[1] ?? ""} is one of ${values.join(", ")}.`);
+};
+
+// What the browser is asked to read, as `@supports` asks it.
+const supportedOf = (literal: string): string | undefined => {
+  const selector = selecting.exec(literal);
+
+  if (selector !== null) return `selector(${selectorOf(literal, selector[1] ?? "")})`;
+
+  const font = teched.exec(literal);
+
+  if (font !== null) {
+    const known: ReadonlyArray<string> = font[1] === "tech" ? fontTechs : fontFormats;
+
+    return known.includes(font[2] ?? "")
+      ? `font-${font[1] ?? ""}(${font[2] ?? ""})`
+      : refuse(literal, `A font's ${font[1] ?? ""} is one of ${known.join(", ")}.`);
+  }
+
+  if (!supported.test(literal)) return undefined;
+
+  const declaration = supports().get(literal);
+
+  return declaration === undefined
+    ? refuse(literal, "A @supports condition is made by Cond.supports.")
+    : `(${declaration})`;
+};
+
+const queryOf = (literal: string): string | undefined => {
+  const feature = mediaOf(literal);
+
+  if (feature !== undefined) return `@media ${feature}`;
+
+  const asked = supportedOf(literal);
+
+  return asked === undefined ? undefined : `@supports ${asked}`;
+};
+
+const under = (at: Tree): Where => ({ at: [at], own: [], around: [] });
+
+// A query of a container: the marked element, and its feature.
+const ofContainer = (literal: string, name: string, feature: string, negated: boolean): Where => {
+  promisedBy(literal, name);
+
+  return under(["@container ", Ref.Mark({ name }), negated ? ` not ${feature}` : ` ${feature}`]);
+};
+
+// What a container is asked: its least size along an axis, its least ratio, its orientation, a
+// state of its scrolling, or a token's value.
+const containerFeature = (
+  literal: string,
+  positive: string,
+): { readonly name: string; readonly feature: string } | undefined => {
+  const sized = container.exec(positive);
+
+  if (sized?.[3] === "0") return refuse(literal, "A size is above 0.");
+
+  if (sized !== null) {
+    return {
+      name: sized[2] ?? "",
+      feature: `(${sized[1] ?? ""}-size>=${sized[3] ?? ""}${sized[4] ?? ""})`,
+    };
+  }
+
+  const proportion = boxRatio.exec(positive);
+
+  if (proportion !== null) {
+    return {
+      name: proportion[1] ?? "",
+      feature: `(aspect-ratio>=${proportion[2] ?? ""}/${proportion[3] ?? ""})`,
+    };
+  }
+
+  const tall = boxPortrait.exec(positive);
+
+  if (tall !== null) return { name: tall[1] ?? "", feature: "(orientation:portrait)" };
+
+  const scroll = scrolling.exec(positive);
+
+  if (scroll !== null) {
+    const values = valuesIn(scrollStates, scroll[1] ?? "") ?? [];
+    const value = scroll[3];
+
+    if (value !== undefined && !values.includes(value)) {
+      return refuse(literal, `${scroll[1] ?? ""} is one of ${values.join(", ")}, or none of them.`);
+    }
+
+    return {
+      name: scroll[2] ?? "",
+      feature: `scroll-state(${scroll[1] ?? ""}${value === undefined ? "" : `:${value}`})`,
+    };
   }
 
   return undefined;
 };
-
-const under = (at: Tree): Where => ({ at: [at], own: [], around: [] });
 
 // A literal of the page or of a container: a rule around the rule.
 const queried = (literal: string, positive: string, negated: boolean): Where | undefined => {
@@ -306,18 +509,48 @@ const queried = (literal: string, positive: string, negated: boolean): Where | u
       : under(["@starting-style"]);
   }
 
-  const sized = container.exec(positive);
+  const asked = containerFeature(literal, positive);
 
-  if (sized === null) return undefined;
+  if (asked !== undefined) return ofContainer(literal, asked.name, asked.feature, negated);
 
-  promisedBy(literal, sized[1] ?? "");
+  const token = styled.exec(positive);
 
-  const size = `(min-inline-size:${sized[2] ?? ""}${sized[3] ?? ""})`;
+  if (token !== null) {
+    promisedBy(literal, token[1] ?? "");
+
+    const query: Tree = [
+      " style(",
+      Ref.Var({ id: token[2] ?? "", bare: true }),
+      `:${asWritten(token[3] ?? "")})`,
+    ];
+
+    return under([
+      "@container ",
+      Ref.Mark({ name: token[1] ?? "" }),
+      ...(negated ? [" not", ...query] : query),
+    ]);
+  }
+
+  const scope = scoped.exec(positive);
+
+  if (scope === null) return undefined;
+
+  if (negated) {
+    return refuse(literal, "A scope has no negation: Cond.not(Cond.within(limit)) is outside one.");
+  }
+
+  if (scope[1] === scope[2])
+    return refuse(literal, "A scope's limit is another mark than its root.");
+
+  promisedBy(literal, scope[1] ?? "");
+  promisedBy(literal, scope[2] ?? "");
 
   return under([
-    "@container ",
-    Ref.Mark({ name: sized[1] ?? "" }),
-    negated ? ` not ${size}` : ` ${size}`,
+    "@scope (.",
+    Ref.Mark({ name: scope[1] ?? "" }),
+    ") to (.",
+    Ref.Mark({ name: scope[2] ?? "" }),
+    ")",
   ]);
 };
 
@@ -413,9 +646,10 @@ export const isPage = (lits: ReadonlyArray<string>): boolean =>
 const sizeOf = (
   literal: string,
 ): { readonly head: string; readonly size: number; readonly unit: string } | undefined => {
-  const found = /^(!?(?:@min-width|@min-height|~min-inline-size\([^)]*\))):([\d.]+)(rem|px)$/.exec(
-    literal,
-  );
+  const found =
+    /^(!?(?:@min-width|@min-height|~min-(?:inline|block)-size\([^)]*\))):([\d.]+)(rem|px)$/.exec(
+      literal,
+    );
 
   return found === null
     ? undefined
@@ -442,14 +676,30 @@ export const implied = {
   ":visited": [":any-link"],
 } as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
 
-const above = (literal: string): ReadonlyArray<string> =>
+const above = (literal: string): ReadonlyArray<string> => {
   // A transition of a type is a transition.
-  literal.startsWith(":active-view-transition-type(")
-    ? [":active-view-transition"]
-    : // SAFETY: `literal` is a key of `implied`, as `hasOwn` asked.
-      Object.hasOwn(implied, literal)
-      ? implied[literal as keyof typeof implied]
-      : [];
+  if (literal.startsWith(":active-view-transition-type(")) return [":active-view-transition"];
+
+  // A scroll state at an edge is the state along its axis, and the state at all.
+  const scroll =
+    /^(~(?:stuck|snapped|scrollable|scrolled)\([^)]*\)):((block|inline)(?:-start|-end)?)$/.exec(
+      literal,
+    );
+
+  if (scroll !== null) {
+    const [, state = "", value = "", axis = ""] = scroll;
+
+    return value === axis || state.startsWith("~stuck(") ? [state] : [`${state}:${axis}`, state];
+  }
+
+  // An element in a scope is inside its root.
+  const scope = /^~scope\((\S*) to /.exec(literal);
+
+  if (scope !== null) return [`~within(${scope[1] ?? ""})`];
+
+  // SAFETY: `literal` is a key of `implied`, as `hasOwn` asked.
+  return Object.hasOwn(implied, literal) ? implied[literal as keyof typeof implied] : [];
+};
 
 /**
  * The states of which an element has one at most: the two halves of a list, a control that is
@@ -618,10 +868,15 @@ const implies = (a: string, b: string): boolean => {
 export const says = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
   b.every((literal) => a.some((own) => implies(own, literal)));
 
+// A state, a feature of the page or a token, and its one value: two values of one never hold.
 const valued = (literal: string): readonly [string, string] | undefined => {
   const attr = attribute.exec(literal);
 
-  return attr?.[2] === undefined ? undefined : [attr[1] ?? "", attr[2]];
+  if (attr?.[2] !== undefined) return [attr[1] ?? "", attr[2]];
+
+  const one = /^(@[a-z-]+|~style\([^=]*)=(.*?)\)?$/.exec(literal);
+
+  return one === null ? undefined : [one[1] ?? "", one[2] ?? ""];
 };
 
 const apart = (a: string, b: string): boolean => {
@@ -685,6 +940,12 @@ export const inconsistent = (lits: ReadonlyArray<string>): string | undefined =>
   const negated = lits.find((literal) => lits.includes(negate(literal)));
 
   if (negated !== undefined) return `it has ${JSON.stringify(negated)} and its negation`;
+
+  // Two scopes are nested in an order, the inner root inside the outer scope, and a conjunction
+  // has no order.
+  if (lits.filter((literal) => literal.startsWith("~scope(")).length > 1) {
+    return "it is in two scopes: a branch is in one, and Cond.within reads another mark around it";
+  }
 
   const nowhere = lits.find((literal) => placeless(literal));
 

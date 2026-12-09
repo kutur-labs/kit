@@ -24,13 +24,14 @@
  * @since 0.1.0
  */
 
-import type { Kind, Value } from "./Css.ts";
-import type { implied, opposed } from "./internal/cond.ts";
+import type { In, Kind, Value } from "./Css.ts";
+import type { fontFormats, fontTechs, implied, opposed } from "./internal/cond.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Cell } from "./internal/ident.ts";
 import type { Far, Placeless, PlacedApart, Whole as WholeText } from "./internal/places.ts";
 import type { Key, PropName, ValueOf } from "./internal/table.ts";
-import type { Name, Wrong } from "./internal/wrong.ts";
+import type { Tree } from "./internal/value.ts";
+import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
 import type { Facts as Facts_ } from "./Part.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -40,7 +41,7 @@ import { InvalidValue, shown } from "./internal/errors.ts";
 import { cellOf } from "./internal/ident.ts";
 import { markFrom, MarkTypeId } from "./internal/mark.ts";
 import { group, kebab, longhand } from "./internal/table.ts";
-import { read, refers, wholeOf } from "./internal/value.ts";
+import { asWritten, isComposed, kindOf, read, Ref, refers, wholeOf } from "./internal/value.ts";
 
 /**
  * Any condition: the text of a literal, or of several joined by `&`.
@@ -126,6 +127,16 @@ type PageAtom =
   | "@starting-style"
   | `@min-width:${number}${"rem" | "px"}`
   | `@min-resolution:${number}dppx`
+  | "@grid"
+  | `@min-aspect-ratio:${string}`
+  | `@min-color${"" | "-index"}:${string}`
+  | `@min-monochrome:${string}`
+  // A feature of one value of a few, and a font's technology or format: the value is held by
+  // `Unsound`, so that the union a condition is held to has a member for each feature and not
+  // for each value.
+  | `@${string}=${string}`
+  | `@selector(${string})`
+  | `@font-${"tech" | "format"}:${string}`
   // The property is held to a key of a look by `Unsound`: written as a key here, the union had
   // a member for every key, and each literal of every branch was held to each.
   | `@supports:${string}:${string}`;
@@ -138,7 +149,56 @@ type AriaAtom = {
 
 type MarkAtom =
   | `~${"within" | "beside" | "has"}(${string})`
-  | `~min-inline-size(${string}):${string}`;
+  | `~min-${"inline" | "block"}-size(${string}):${string}`
+  | `~min-aspect-ratio(${string}):${string}`
+  | `~portrait(${string})`
+  | `~${ScrollState}(${string})`
+  | `~${ScrollState}(${string}):${string}`
+  | `~scope(${string} to ${string})`
+  | `~style(${string}:--${string}.${string}=${string})`;
+
+/**
+ * The features of a container's scroll state, and the values of each in the flow's terms.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface ScrollValues {
+  readonly stuck: "block-start" | "block-end" | "inline-start" | "inline-end";
+  readonly snapped: "block" | "inline";
+  readonly scrollable:
+    | "block-start"
+    | "block-end"
+    | "inline-start"
+    | "inline-end"
+    | "block"
+    | "inline";
+  readonly scrolled:
+    | "block-start"
+    | "block-end"
+    | "inline-start"
+    | "inline-end"
+    | "block"
+    | "inline";
+}
+
+type ScrollState = keyof ScrollValues;
+
+/**
+ * A technology of a font an engine may read: what `@supports font-tech()` asks.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type FontTech = (typeof fontTechs)[number];
+
+/**
+ * A format of a font file an engine may read: what `@supports font-format()` asks.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type FontFormat = (typeof fontFormats)[number];
 
 type Positive = PseudoAtom | PageAtom | AttrAtom | MarkAtom;
 
@@ -170,8 +230,18 @@ type Measured<L, W extends string> =
 
 // A literal with a number in it that the pattern of `Atom` takes and a browser does not, or that
 // is one number written a second way: "@min-width:-5rem", "@min-width:48.0rem". And a property
-// of `@supports` that is no key of a look.
-type Unsound<L> = L extends `${"" | "!"}:nth-${string}(${infer A}n+${infer B} of ~${infer N})`
+// of `@supports` that is no key of a look, a value a feature does not have, a scope with no
+// negation. Told apart by the literal's first character first: each literal of every branch of
+// every look is held here, and most are states.
+type Unsound<L> = L extends `${"" | "!"}:${string}`
+  ? UnsoundState<L>
+  : L extends `${"" | "!"}@${string}`
+    ? UnsoundPage<L>
+    : L extends `${"" | "!"}~${string}`
+      ? UnsoundMark<L>
+      : never;
+
+type UnsoundState<L> = L extends `${"" | "!"}:nth-${string}(${infer A}n+${infer B} of ~${infer N})`
   ? [WholeText<A>, WholeText<B>] extends [true, true]
     ? Name<N, "a mark's name"> extends Wrong<string>
       ? `"${L}": "${N}" is no name of a mark`
@@ -185,23 +255,94 @@ type Unsound<L> = L extends `${"" | "!"}:nth-${string}(${infer A}n+${infer B} of
       ? Cell<N> extends Wrong<infer S>
         ? `"${L}": ${S}`
         : never
-      : L extends `${"" | "!"}@min-${"width" | "height"}:${infer W}`
-        ? Measured<L, W>
-        : L extends `${"" | "!"}~min-inline-size(${string}):${infer W}`
-          ? Measured<L, W>
-          : L extends `${"" | "!"}@min-resolution:${infer D}dppx`
-            ? Plain<D> extends true
-              ? D extends "0"
-                ? `"${L}": a density is above 0`
-                : never
-              : `"${L}": a density is a plain decimal, written one way: "2dppx", "1.5dppx"`
-            : L extends `${"" | "!"}@supports:${infer K}:${infer N}`
-              ? K extends Key
-                ? Word<N> extends true
-                  ? never
-                  : `"${L}": "${N}" is no name of Cond.supports: letters, digits, _ and -`
-                : `"${L}": "${K}" is no key of a look`
-              : never;
+      : never;
+
+// The values of each feature of the page of one value of a few.
+interface Discrete {
+  readonly "overflow-block": "none" | "scroll" | "paged";
+  readonly "overflow-inline": "none" | "scroll";
+  readonly scan: "interlace" | "progressive";
+  readonly update: "none" | "slow" | "fast";
+  readonly "video-dynamic-range": "standard" | "high";
+}
+
+type UnsoundPage<L> = L extends `${"" | "!"}@min-${infer F}:${infer V}`
+  ? F extends "width" | "height"
+    ? Measured<L, V>
+    : F extends "resolution"
+      ? V extends `${infer D}dppx`
+        ? Plain<D> extends true
+          ? D extends "0"
+            ? `"${L}": a density is above 0`
+            : never
+          : `"${L}": a density is a plain decimal, written one way: "2dppx", "1.5dppx"`
+        : never
+      : F extends "aspect-ratio"
+        ? Ratio<L, V>
+        : Counts<V> extends true
+          ? never
+          : `"${L}": a number of bits or of colors is a whole number above 0`
+  : L extends `${"" | "!"}@supports:${infer K}:${infer N}`
+    ? K extends Key
+      ? Word<N> extends true
+        ? never
+        : `"${L}": "${N}" is no name of Cond.supports: letters, digits, _ and -`
+      : `"${L}": "${K}" is no key of a look`
+    : L extends `${"" | "!"}@selector(${infer X})`
+      ? X extends `${string} of ~${string}`
+        ? `"${L}": an engine is asked of a pseudo-class with no mark`
+        : X extends PseudoAtom
+          ? UnsoundState<X>
+          : `"${L}": "${X}" is no pseudo-class of Cond`
+      : L extends `${"" | "!"}@font-${infer T}:${infer V}`
+        ? V extends (T extends "tech" ? FontTech : FontFormat)
+          ? never
+          : `"${L}": "${V}" is no ${T extends "tech" ? "technology" : "format"} of a font an engine reads`
+        : L extends `${"" | "!"}@${infer F}=${infer V}`
+          ? F extends keyof Discrete
+            ? V extends Discrete[F]
+              ? never
+              : `"${L}": ${F} is ${Discrete[F]}`
+            : F extends `${"horizontal" | "vertical"}-viewport-segments`
+              ? Counts<V> extends true
+                ? never
+                : `"${L}": a number of segments is a whole number above 0`
+              : `"${L}": "${F}" is no feature of Cond`
+          : never;
+
+type UnsoundMark<L> = L extends `${"" | "!"}~min-${infer F}(${string}):${infer V}`
+  ? F extends "aspect-ratio"
+    ? Ratio<L, V>
+    : Measured<L, V>
+  : L extends `${"" | "!"}~${infer F extends ScrollState}(${string}):${infer V}`
+    ? V extends ScrollValues[F]
+      ? never
+      : `"${L}": ${F} is at ${ScrollValues[F]}`
+    : L extends `!~scope(${string}`
+      ? `"${L}": a scope has no negation: Cond.not(Cond.within(limit)) is outside a mark`
+      : L extends `~scope(${infer R} to ${infer M})`
+        ? R extends M
+          ? `"${L}": a scope's limit is another mark than its root`
+          : Name<R, "a mark's name"> extends Wrong<string>
+            ? `"${L}": "${R}" is no name of a mark`
+            : Name<M, "a mark's name"> extends Wrong<string>
+              ? `"${L}": "${M}" is no name of a mark`
+              : never
+        : L extends `${"" | "!"}~style(${string}:--${string}=${infer V})`
+          ? Written<V> extends true
+            ? never
+            : `"${L}": a token's value in a query is written as text: letters, digits, #, %, +, . and -`
+          : never;
+
+// A count: a whole number above 0, written as JavaScript writes it.
+type Counts<N extends string> = N extends `-${string}` | "0" ? false : WholeText<N>;
+
+// A ratio of two counts, as `Cond.minAspectRatio` writes it: "16:9".
+type Ratio<L extends string, R extends string> = R extends `${infer A}:${infer B}`
+  ? [Counts<A>, Counts<B>] extends [true, true]
+    ? never
+    : `"${L}": a ratio is of two whole numbers above 0: Cond.minAspectRatio(16, 9)`
+  : `"${L}": a ratio is of two whole numbers above 0: Cond.minAspectRatio(16, 9)`;
 
 /**
  * The literals of a condition: `Literals<":hover&@hover">` is `":hover" | "@hover"`.
@@ -238,12 +379,21 @@ export type Page<C> = [Literals<C>] extends [`@${string}` | `!@${string}`]
 // one at most: the tables the run reads (internal/cond.ts), as types.
 type Implied = typeof implied;
 
-// A transition of a type is a transition.
+// A transition of a type is a transition, a scroll state at an edge is the state along its axis
+// and the state at all, and an element in a scope is inside its root.
 type Above<L> = L extends keyof Implied
   ? Implied[L][number]
   : L extends `:active-view-transition-type(${string})`
     ? ":active-view-transition"
-    : never;
+    : L extends `~${infer F extends ScrollState}(${infer N}):${infer V}`
+      ? V extends `${infer A}-${"start" | "end"}`
+        ? F extends "stuck"
+          ? `~${F}(${N})`
+          : `~${F}(${N}):${A}` | `~${F}(${N})`
+        : `~${F}(${N})`
+      : L extends `~scope(${infer R} to ${string})`
+        ? `~within(${R})`
+        : never;
 
 type Pair = (typeof opposed)[number];
 
@@ -258,7 +408,14 @@ type Without<L> = Negate<L | Above<L>> | Opposite<L | Above<L>>;
 /** The negation of one literal. */
 export type Negate<L> = L extends `!${infer X}` ? X : L extends string ? `!${L}` : never;
 
-type Valued<L> = L extends `[${infer N}=${infer V}]` ? readonly [N, V] : never;
+// A state, a feature of the page or a token of a container, and its one value.
+type Valued<L> = L extends `[${infer N}=${infer V}]`
+  ? readonly [N, V]
+  : L extends `@${infer N}=${infer V}`
+    ? readonly [`@${N}`, V]
+    : L extends `~style(${infer N}=${infer V})`
+      ? readonly [`~style(${N}`, V]
+      : never;
 
 /**
  * `true` where the two sets of literals never hold at once: one has a literal the other negates,
@@ -356,8 +513,8 @@ type Least<L> = L extends `@min-width:${infer W}`
   ? readonly ["@min-width", W]
   : L extends `@min-height:${infer W}`
     ? readonly ["@min-height", W]
-    : L extends `~min-inline-size(${infer N}):${infer W}`
-      ? readonly [`~min-inline-size(${N})`, W]
+    : L extends `~min-${infer A extends "inline" | "block"}-size(${infer N}):${infer W}`
+      ? readonly [`~min-${A}-size(${N})`, W]
       : never;
 
 // `true` where both are least sizes of one thing measured and the first is the larger.
@@ -419,9 +576,11 @@ export type Consistent<L> = string extends L
   ? Wrong<"a condition is a literal: this one was widened to string">
   : Excludes<L, L> extends true
     ? Wrong<`this conjunction never holds: ${Shown<L>}`>
-    : [Far<L>] extends [never]
-      ? unknown
-      : Wrong<`"${Far<L> & string}": a branch with two places among the children counted one way takes steps and offsets from -999 to 999, the numbers a type compares`>;
+    : IsUnion<Extract<L, `~scope(${string}`>> extends true
+      ? Wrong<"it is in two scopes: a branch is in one, and Cond.within reads another mark around it">
+      : [Far<L>] extends [never]
+        ? unknown
+        : Wrong<`"${Far<L> & string}": a branch with two places among the children counted one way takes steps and offsets from -999 to 999, the numbers a type compares`>;
 
 type Shown<L> = [Placeless<L>] extends [never]
   ? Shown_<L>
@@ -1087,7 +1246,7 @@ export const scripted = "@scripting" as const;
 export const screen = "@screen" as const;
 
 /**
- * A viewport at least this tall: `@media (min-height: …)`. Shorter is
+ * A viewport at least this tall: `@media (height >= …)`. Shorter is
  * `Cond.not(Cond.minHeight("40rem"))`.
  *
  * @since 0.1.0
@@ -1145,6 +1304,202 @@ export const minInlineSize = <N extends string, S extends string, const W extend
 ): `~min-inline-size(${N}):${W}` => `~min-inline-size(${mark[MarkTypeId]}):${width}`;
 
 /**
+ * The marked element's block size is at least this, for an element inside it: a container
+ * query of a size container (`containerType: "size"` on the marked element). Sizes of one mark
+ * are ordered as viewport heights are.
+ *
+ * @since 0.1.0
+ * @category marks
+ */
+export const minBlockSize = <N extends string, S extends string, const W extends Width>(
+  mark: Mark<N, S>,
+  size: W & Measure<W>,
+): `~min-block-size(${N}):${W}` => `~min-block-size(${mark[MarkTypeId]}):${size}`;
+
+/**
+ * The marked element's width to height is at least this ratio of two whole numbers: a
+ * container query of a size container. `Cond.minContainerAspectRatio(mark, 16, 9)` is
+ * `(aspect-ratio >= 16/9)`.
+ *
+ * @since 0.1.0
+ * @category marks
+ */
+export const minContainerAspectRatio = <
+  N extends string,
+  S extends string,
+  const W extends number,
+  const H extends number,
+>(
+  mark: Mark<N, S>,
+  width: W & Count<W>,
+  height: H & Count<H>,
+): `~min-aspect-ratio(${N}):${W}:${H}` =>
+  // SAFETY: `counts` returns the number it was given, which the type of the parameter holds.
+  `~min-aspect-ratio(${mark[MarkTypeId]}):${ratioOf("Cond.minContainerAspectRatio", width, height)}` as `~min-aspect-ratio(${N}):${W}:${H}`;
+
+/**
+ * The marked element is taller than it is wide: a container query of a size container. Wider is
+ * `Cond.not(Cond.containerPortrait(mark))`.
+ *
+ * @since 0.1.0
+ * @category marks
+ */
+export const containerPortrait = <N extends string, S extends string>(
+  mark: Mark<N, S>,
+): `~portrait(${N})` => `~portrait(${mark[MarkTypeId]})`;
+
+/**
+ * A state of the marked scroller, or of the element it sticks or snaps in: a container query of
+ * `containerType: "scroll-state"`. With no value, at any edge or along any axis; with one, at
+ * that edge or along that axis, which says more. Chromium reads it.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Scrolling<F extends ScrollState> {
+  <N extends string, S extends string>(mark: Mark<N, S>): `~${F}(${N})`;
+  <N extends string, S extends string, const V extends ScrollValues[F]>(
+    mark: Mark<N, S>,
+    value: V,
+  ): `~${F}(${N}):${V}`;
+}
+
+const scrolling =
+  <F extends ScrollState>(feature: F): Scrolling<F> =>
+  (mark: Mark<string, string>, value?: string) =>
+    // SAFETY: the overloads of `Scrolling` say which literal this is.
+    (value === undefined
+      ? `~${feature}(${mark[MarkTypeId]})`
+      : `~${feature}(${mark[MarkTypeId]}):${value}`) as never;
+
+/**
+ * The marked element is stuck by `position: sticky` to an edge of its scroller:
+ * `@container scroll-state(stuck: block-start)`.
+ *
+ * @since 0.1.0
+ * @category marks
+ */
+export const stuck: Scrolling<"stuck"> = scrolling("stuck");
+
+/**
+ * The marked element is the one its scroller is snapped to, along an axis.
+ *
+ * @since 0.1.0
+ * @category marks
+ */
+export const snapped: Scrolling<"snapped"> = scrolling("snapped");
+
+/**
+ * The marked scroller can be scrolled toward an edge, or along an axis.
+ *
+ * @since 0.1.0
+ * @category marks
+ */
+export const scrollable: Scrolling<"scrollable"> = scrolling("scrollable");
+
+/**
+ * The marked scroller was last scrolled toward an edge, or along an axis.
+ *
+ * @since 0.1.0
+ * @category marks
+ */
+export const scrolled: Scrolling<"scrolled"> = scrolling("scrolled");
+
+// A token's value as a query holds it: one of the token's kind, written as text.
+type TokenValue<K extends Kind, V> = [V] extends [In[K]]
+  ? Written<`${V & (string | number)}`> extends true
+    ? unknown
+    : Wrong<"a token's value in a query is written as text: letters, digits, #, %, +, . and -">
+  : Wrong<`the token is of the kind "${K}": the value is one of that kind`>;
+
+/**
+ * The marked element's token is this value: `@container mark style(--token: value)`, for an
+ * element inside it. A token holds the text its value is written as, so the value is one of the
+ * token's kind written as text, as `Token.theme` writes it. Two values of one token never hold at
+ * once. Every engine reads it.
+ *
+ * ```ts
+ * const card = Cond.mark("card")
+ *
+ * Look.make({ color: { rest: "#000", [Cond.token(card, palette.accent, "#0068d6")]: "#fff" } })
+ * ```
+ *
+ * @since 0.1.0
+ * @category marks
+ */
+export const token = <
+  N extends string,
+  S extends string,
+  K extends Kind,
+  const T extends string,
+  const V extends string | number,
+>(
+  mark: Mark<N, S>,
+  variable: Value<K, string> & { readonly "~token": T },
+  value: V & TokenValue<K, V>,
+): `~style(${N}:${T}=${V})` => {
+  const where = "Cond.token";
+  const composed = isComposed(variable) ? variable : undefined;
+  const tree: Tree = composed?.tree ?? [];
+  const [ref] = tree;
+
+  if (
+    composed === undefined ||
+    tree.length !== 1 ||
+    ref === undefined ||
+    Predicate.isString(ref) ||
+    !Ref.$is("Var")(ref)
+  ) {
+    throw new InvalidValue({
+      where,
+      value: shown(variable),
+      takes: "It takes a token of Token.vars or Token.local.",
+    });
+  }
+
+  const text = wholeOf(read(where, { kinds: [kindOf(composed)], words: [] }, value));
+
+  // The stylesheet writes the value as a theme does; a value it would write another way than
+  // that is refused, so what the query compares is what a theme sets.
+  if (
+    refers(text) ||
+    !/^[\w#%+.-]+$/.test(`${value}`) ||
+    text.filter(Predicate.isString).join("") !== asWritten(`${value}`)
+  ) {
+    throw new InvalidValue({
+      where,
+      value: shown(value),
+      takes:
+        "A token's value in a query is one of its kind, written as text as a theme writes it: letters, digits, #, %, +, . and -.",
+    });
+  }
+
+  // SAFETY: the literal of the type, from the mark's name, the token's id and the value.
+  return `~style(${mark[MarkTypeId]}:--${ref.id}=${value})` as never;
+};
+
+/**
+ * The styled element is inside the root and not inside a limit inside the root: `@scope (.root)
+ * to (.limit)`. A root inside a limit starts a scope of its own, and the root and each limit are
+ * outside it. Inside the root with no limit is `Cond.within(root)`.
+ *
+ * ```ts
+ * const card = Cond.mark("card")
+ * const slot = Cond.mark("slot")
+ *
+ * Look.make({ color: { rest: "#000", [Cond.scope(card, slot)]: "#0068d6" } })
+ * ```
+ *
+ * @since 0.1.0
+ * @category marks
+ */
+export const scope = <N extends string, S extends string, M extends string, T extends string>(
+  root: Mark<N, S>,
+  limit: Mark<M, T> &
+    (M extends N ? Wrong<"a scope's limit is another mark than its root"> : unknown),
+): `~scope(${N} to ${M})` => `~scope(${root[MarkTypeId]} to ${limit[MarkTypeId]})`;
+
+/**
  * A screen with at least this many device pixels to a CSS pixel.
  *
  * @since 0.1.0
@@ -1153,6 +1508,191 @@ export const minInlineSize = <N extends string, S extends string, const W extend
 export const minResolution = <const D extends `${number}dppx`>(
   density: D & Known<`@min-resolution:${D}`>,
 ): `@min-resolution:${D}` => `@min-resolution:${density}`;
+
+/**
+ * A device whose screen is a grid of characters, as a terminal's: `@media (grid)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const grid = "@grid" as const;
+
+/**
+ * A viewport whose width to height is at least this ratio of two whole numbers:
+ * `Cond.minAspectRatio(16, 9)` is `@media (aspect-ratio >= 16/9)`. Narrower is
+ * `Cond.not(Cond.minAspectRatio(16, 9))`. Two ratios are not ordered: a property that names two
+ * nests one in the other.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const minAspectRatio = <const W extends number, const H extends number>(
+  width: W & Count<W>,
+  height: H & Count<H>,
+): `@min-aspect-ratio:${W}:${H}` =>
+  // SAFETY: `counts` returns the number it was given, which the type of the parameter holds.
+  `@min-aspect-ratio:${ratioOf("Cond.minAspectRatio", width, height)}` as `@min-aspect-ratio:${W}:${H}`;
+
+const ratioOf = (where: string, width: number, height: number): string =>
+  `${counts(where, width)}:${counts(where, height)}`;
+
+type Count<N extends number> = number extends N
+  ? Wrong<"a number is written out: one widened to number is read by no check">
+  : `${N}` extends `${"-" | "0"}${string}` | `${string}${"." | "e"}${string}`
+    ? Wrong<"a count, of bits, colors or segments or of a ratio's two sides, is a whole number above 0">
+    : unknown;
+
+const counts = (where: string, count: number): number => {
+  if (!Number.isInteger(count) || count < 1) {
+    throw new InvalidValue({
+      where,
+      value: shown(count),
+      takes:
+        "A count, of bits, colors or segments or of a ratio's two sides, is a whole number above 0.",
+    });
+  }
+
+  return count;
+};
+
+/**
+ * A screen with at least this many bits for each component of a color: `@media (color >= 8)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const minColor = <const N extends number>(bits: N & Count<N>): `@min-color:${N}` =>
+  // SAFETY: `counts` returns the number it was given, which the type of the parameter holds.
+  `@min-color:${counts("Cond.minColor", bits)}` as `@min-color:${N}`;
+
+/**
+ * A screen whose colors are looked up in a table of at least this many entries:
+ * `@media (color-index >= 256)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const minColorIndex = <const N extends number>(
+  entries: N & Count<N>,
+): `@min-color-index:${N}` =>
+  // SAFETY: `counts` returns the number it was given, which the type of the parameter holds.
+  `@min-color-index:${counts("Cond.minColorIndex", entries)}` as `@min-color-index:${N}`;
+
+/**
+ * A monochrome screen with at least this many bits a pixel: `@media (monochrome >= 1)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const minMonochrome = <const N extends number>(bits: N & Count<N>): `@min-monochrome:${N}` =>
+  // SAFETY: `counts` returns the number it was given, which the type of the parameter holds.
+  `@min-monochrome:${counts("Cond.minMonochrome", bits)}` as `@min-monochrome:${N}`;
+
+/**
+ * How the page overflows the viewport along the block axis: `"scroll"` on a screen, `"paged"`
+ * in print, `"none"` on a board that shows one view. Two values never hold at once.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const overflowBlock = <const V extends "none" | "scroll" | "paged">(
+  value: V,
+): `@overflow-block=${V}` => `@overflow-block=${value}`;
+
+/**
+ * How the page overflows the viewport along the inline axis: `"scroll"` or `"none"`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const overflowInline = <const V extends "none" | "scroll">(
+  value: V,
+): `@overflow-inline=${V}` => `@overflow-inline=${value}`;
+
+/**
+ * How a television screen draws its lines: `"interlace"` or `"progressive"`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const scan = <const V extends "interlace" | "progressive">(value: V): `@scan=${V}` =>
+  `@scan=${value}`;
+
+/**
+ * How often the device can change what it shows: `"fast"` on a screen, `"slow"` on e-ink,
+ * `"none"` on paper.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const update = <const V extends "none" | "slow" | "fast">(value: V): `@update=${V}` =>
+  `@update=${value}`;
+
+/**
+ * Whether a video plane can show a high dynamic range: `"high"`, or `"standard"`, which every
+ * device has. Firefox reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const videoDynamicRange = <const V extends "standard" | "high">(
+  value: V,
+): `@video-dynamic-range=${V}` => `@video-dynamic-range=${value}`;
+
+/**
+ * A viewport split into this many segments along an axis, by the fold of a device:
+ * `@media (horizontal-viewport-segments: 2)`. Chromium reads it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const viewportSegments = <const A extends "horizontal" | "vertical", const N extends number>(
+  axis: A,
+  count: N & Count<N>,
+): `@${A}-viewport-segments=${N}` =>
+  // SAFETY: `counts` returns the number it was given, which the type of the parameter holds.
+  `@${axis}-viewport-segments=${counts("Cond.viewportSegments", count)}` as `@${A}-viewport-segments=${N}`;
+
+// A pseudo-class an engine is asked of: one of the element, with no mark.
+type Asked<C> = C extends `!${string}`
+  ? Wrong<"an engine is asked of a pseudo-class: negate the condition Cond.supportsSelector gives">
+  : C extends `${string}&${string}`
+    ? Wrong<"an engine is asked of one pseudo-class">
+    : C extends `:${string}`
+      ? unknown
+      : Wrong<"an engine is asked of a pseudo-class: a state, a query or a mark is none">;
+
+/**
+ * The browser reads this pseudo-class: `@supports selector(:target-current)`. A rule of a
+ * pseudo-class an engine does not read is dropped there already, so this is for the other
+ * branch: `Cond.not(Cond.supportsSelector(Cond.targetCurrent))` is a browser without it.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const supportsSelector = <const C extends Any>(
+  condition: C & Known<C> & Asked<C> & Known<`@selector(${C})`>,
+): `@selector(${C})` => `@selector(${condition})`;
+
+/**
+ * The browser reads fonts of this technology: `@supports font-tech(color-COLRv1)`. A face's
+ * sources are chosen by `FontFace.source(url, { tech })`; this is for a look that differs with
+ * the face a browser can draw.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const supportsFontTech = <const T extends FontTech>(tech: T): `@font-tech:${T}` =>
+  `@font-tech:${tech}`;
+
+/**
+ * The browser reads font files of this format: `@supports font-format(woff2)`.
+ *
+ * @since 0.1.0
+ * @category conditions
+ */
+export const supportsFontFormat = <const F extends FontFormat>(format: F): `@font-format:${F}` =>
+  `@font-format:${format}`;
 
 /**
  * The browser draws this value of a property: `@supports (property: value)`. A value that is no
@@ -1252,6 +1792,16 @@ type WordCharacter =
   | "-"
   | ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m")
   | ("n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z");
+
+// Whether a text is a value as a query of a token holds it: what `Word` takes, and `#`, `%`,
+// `+` and `.`.
+type Written<N> = N extends `${infer C}${infer R}`
+  ? Lowercase<C> extends WordCharacter | "#" | "%" | "+" | "."
+    ? R extends ""
+      ? true
+      : Written<R>
+    : false
+  : false;
 
 // Whether a text is one or more letters of ASCII, digits, `_` and `-`: what names a condition
 // of `Cond.supports`.
@@ -1373,7 +1923,9 @@ export const not = <const A extends Any>(
       ? Wrong<"Cond.not takes one literal: negate the member of the conjunction that must not hold">
       : A extends typeof starting
         ? Wrong<"@starting-style has no negation: it is the value a transition starts from">
-        : unknown),
+        : A extends `~scope(${string}`
+          ? Wrong<"a scope has no negation: Cond.not(Cond.within(limit)) is outside a mark">
+          : unknown),
 ): Negate<A> =>
   // SAFETY: `Negate` is this expression in the types.
   (self.startsWith("!") ? self.slice(1) : `!${self}`) as never;

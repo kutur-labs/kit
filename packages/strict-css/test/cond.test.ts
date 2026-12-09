@@ -8,10 +8,15 @@ import { implied } from "../src/internal/cond.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Token from "../src/Token.ts";
 import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
 
 const row = Cond.mark("condTestRow", Part.facts({ states: { open: true } }));
+
+const slot = Cond.mark("condTestSlot");
+
+const tone = Token.vars("condTestTone", { ink: "#000000", gap: "1rem", weight: 400 });
 
 // The rule a branch is written as, with the class left out: `&` stands for it.
 const ruleOf = (cond: string): string => {
@@ -58,9 +63,9 @@ describe("a condition", () => {
     [Cond.ltr, "&:where(:dir(ltr)){opacity:0}"],
     [Cond.lang("zh-Hant"), "&:where(:lang(zh-Hant)){opacity:0}"],
     [Cond.even, "&:where(:nth-child(even)){opacity:0}"],
-    [Cond.minWidth("37.5rem"), "@media (min-width:37.5rem){&{opacity:0}}"],
-    [Cond.not(Cond.minWidth("600px")), "@media not (min-width:600px){&{opacity:0}}"],
-    [Cond.minResolution("2dppx"), "@media (min-resolution:2dppx){&{opacity:0}}"],
+    [Cond.minWidth("37.5rem"), "@media (width>=37.5rem){&{opacity:0}}"],
+    [Cond.not(Cond.minWidth("600px")), "@media not (width>=600px){&{opacity:0}}"],
+    [Cond.minResolution("2dppx"), "@media (resolution>=2dppx){&{opacity:0}}"],
     [Cond.starting, "@starting-style{&{opacity:0}}"],
     [Cond.supports("cornerShape", "squircle"), "@supports (corner-shape:squircle){&{opacity:0}}"],
     [
@@ -69,7 +74,7 @@ describe("a condition", () => {
     ],
     [
       Cond.and(Cond.forcedColors, Cond.minWidth("40rem")),
-      "@media (forced-colors:active){@media (min-width:40rem){&{opacity:0}}}",
+      "@media (forced-colors:active){@media (width>=40rem){&{opacity:0}}}",
     ],
     [
       Cond.and(Cond.hover, Cond.hoverable, Cond.not(Cond.disabled), Cond.not(Cond.checked)),
@@ -83,7 +88,7 @@ describe("a condition", () => {
     [Cond.beside(row, Cond.checked), "&:where(.MARK:checked~*,:has(~.MARK:checked)){opacity:0}"],
     [Cond.has(row, Cond.not(Cond.empty)), "&:where(:has(.MARK:not(:empty))){opacity:0}"],
     [Cond.not(Cond.within(row)), "&:where(:not(.MARK *)){opacity:0}"],
-    [Cond.minInlineSize(row, "30rem"), "@container MARK (min-inline-size:30rem){&{opacity:0}}"],
+    [Cond.minInlineSize(row, "30rem"), "@container MARK (inline-size>=30rem){&{opacity:0}}"],
   ])("%s is %s", (cond, rule) => {
     expect(ruleOf(cond)).toBe(rule);
   });
@@ -408,5 +413,235 @@ describe("two conditions that never hold at once", () => {
     );
 
     expect(open).toEqual([]);
+  });
+});
+
+// The queries of the page, of a container and of the browser, and a scope: what each is in the
+// stylesheet, what each says more than, and what never holds.
+describe("a query and a scope", () => {
+  const make = untyped(Look.make);
+
+  it.each([
+    [Cond.grid, "@media (grid){&{opacity:0}}"],
+    [Cond.minAspectRatio(16, 9), "@media (aspect-ratio>=16/9){&{opacity:0}}"],
+    [Cond.not(Cond.minAspectRatio(4, 3)), "@media not (aspect-ratio>=4/3){&{opacity:0}}"],
+    [Cond.minColor(8), "@media (color>=8){&{opacity:0}}"],
+    [Cond.minColorIndex(256), "@media (color-index>=256){&{opacity:0}}"],
+    [Cond.minMonochrome(1), "@media (monochrome>=1){&{opacity:0}}"],
+    [Cond.overflowBlock("paged"), "@media (overflow-block:paged){&{opacity:0}}"],
+    [Cond.overflowInline("none"), "@media (overflow-inline:none){&{opacity:0}}"],
+    [Cond.scan("interlace"), "@media (scan:interlace){&{opacity:0}}"],
+    [Cond.update("slow"), "@media (update:slow){&{opacity:0}}"],
+    [Cond.videoDynamicRange("high"), "@media (video-dynamic-range:high){&{opacity:0}}"],
+    [
+      Cond.viewportSegments("horizontal", 2),
+      "@media (horizontal-viewport-segments:2){&{opacity:0}}",
+    ],
+    [
+      Cond.supportsSelector(Cond.targetCurrent),
+      "@supports selector(:target-current){&{opacity:0}}",
+    ],
+    [
+      Cond.not(Cond.supportsSelector(Cond.nth(2, -1))),
+      "@supports not selector(:nth-child(2n-1)){&{opacity:0}}",
+    ],
+    [Cond.supportsFontTech("color-COLRv1"), "@supports font-tech(color-COLRv1){&{opacity:0}}"],
+    [Cond.supportsFontFormat("woff2"), "@supports font-format(woff2){&{opacity:0}}"],
+    [Cond.minBlockSize(row, "10rem"), "@container MARK (block-size>=10rem){&{opacity:0}}"],
+    [Cond.minContainerAspectRatio(row, 2, 1), "@container MARK (aspect-ratio>=2/1){&{opacity:0}}"],
+    [Cond.containerPortrait(row), "@container MARK (orientation:portrait){&{opacity:0}}"],
+    [
+      Cond.not(Cond.containerPortrait(row)),
+      "@container MARK not (orientation:portrait){&{opacity:0}}",
+    ],
+    [Cond.stuck(row), "@container MARK scroll-state(stuck){&{opacity:0}}"],
+    [
+      Cond.stuck(row, "block-start"),
+      "@container MARK scroll-state(stuck:block-start){&{opacity:0}}",
+    ],
+    [Cond.snapped(row, "inline"), "@container MARK scroll-state(snapped:inline){&{opacity:0}}"],
+    [
+      Cond.not(Cond.scrollable(row, "block-end")),
+      "@container MARK not scroll-state(scrollable:block-end){&{opacity:0}}",
+    ],
+    [Cond.scrolled(row), "@container MARK scroll-state(scrolled){&{opacity:0}}"],
+    [Cond.scope(row, slot), "@scope (.MARK) to (.MARK){&{opacity:0}}"],
+  ])("%s is %s", (cond, rule) => {
+    expect(ruleOf(cond)).toBe(rule);
+  });
+
+  it("names a container only where a container query reads the mark", () => {
+    const scoped = Look.make({ opacity: { rest: 1, [Cond.scope(row, slot)]: 0 } });
+    const sized = Look.make({ opacity: { rest: 1, [Cond.minBlockSize(row, "10rem")]: 0 } });
+
+    expect(Sheet.css(scoped)).not.toMatch(/container-name/);
+    expect(Sheet.css(sized)).toMatch(/\.(M[a-z]{5}0)\{container-name:\1\}/);
+  });
+
+  // What says more is written after what it says more than, whatever the order of the keys.
+  it("orders a state at an edge after the state along its axis, and that after the state", () => {
+    const look = Look.make({
+      opacity: {
+        [Cond.scrollable(row, "block-start")]: 0.2,
+        rest: 1,
+        [Cond.scrollable(row)]: 0.6,
+        [Cond.scrollable(row, "block")]: 0.4,
+      },
+    });
+
+    const css = Sheet.css(look).replaceAll(/M[a-z]{5}0/g, "MARK");
+
+    expect(css.indexOf("scroll-state(scrollable)")).toBeLessThan(
+      css.indexOf("scroll-state(scrollable:block)"),
+    );
+    expect(css.indexOf("scroll-state(scrollable:block)")).toBeLessThan(
+      css.indexOf("scroll-state(scrollable:block-start)"),
+    );
+  });
+
+  it("orders a scope after the mark it is inside", () => {
+    const look = Look.make({
+      opacity: { [Cond.scope(row, slot)]: 0.5, rest: 1, [Cond.within(row)]: 0 },
+    });
+
+    const css = Sheet.css(look);
+
+    expect(css.indexOf(":where(.M")).toBeLessThan(css.indexOf("@scope"));
+  });
+
+  it.each([
+    [Cond.overflowBlock("paged"), Cond.overflowBlock("scroll")],
+    [Cond.scan("interlace"), Cond.scan("progressive")],
+    [Cond.viewportSegments("vertical", 1), Cond.viewportSegments("vertical", 2)],
+    [Cond.minBlockSize(row, "20rem"), Cond.not(Cond.minBlockSize(row, "10rem"))],
+    [Cond.stuck(row, "block-end"), Cond.not(Cond.stuck(row))],
+    [Cond.scope(row, slot), Cond.not(Cond.within(row))],
+  ])("%s and %s never hold at once", (a, b) => {
+    expect(thrown(() => make({ opacity: { rest: 1, [`${a}&${b}`]: 0 } }))).toMatch(
+      /^Unreachable Look\.make: opacity never draws: /,
+    );
+    expect(thrown(() => make({ opacity: { rest: 1, [a]: 0, [b]: 0.5 } }))).toBe("nothing");
+  });
+
+  it.each([
+    [Cond.minAspectRatio(16, 9), Cond.minAspectRatio(4, 3)],
+    [Cond.minColor(8), Cond.minColor(10)],
+    [Cond.stuck(row, "block-start"), Cond.stuck(row, "block-end")],
+    [Cond.snapped(row, "block"), Cond.snapped(row, "inline")],
+    [Cond.scope(row, slot), Cond.hover],
+  ])("%s and %s can both hold and neither says more", (a, b) => {
+    expect(thrown(() => make({ opacity: { rest: 1, [a]: 0, [b]: 0.5 } }))).toMatch(/^Ambiguous /);
+  });
+
+  it.each([
+    ["a count of no bits", () => untyped(Cond.minColor)(0), "Cond.minColor", "0"],
+    [
+      "a count that is no whole number",
+      () => untyped(Cond.minMonochrome)(1.5),
+      "Cond.minMonochrome",
+      "1.5",
+    ],
+    [
+      "a fold of no segments",
+      () => untyped(Cond.viewportSegments)("vertical", 0),
+      "Cond.viewportSegments",
+      "0",
+    ],
+  ])("refuses %s", (_, run, where, value) => {
+    expect(thrown(run)).toBe(
+      `InvalidValue ${where}: ${value} is not taken. A count, of bits, colors or segments or of a ratio's two sides, is a whole number above 0.`,
+    );
+  });
+
+  it.each([
+    ["@min-aspect-ratio:16:0", "It is no condition of Cond: a condition is made by that module."],
+    ["@min-width:0rem", "A size is above 0."],
+    ["~min-block-size(condTestRow):0px", "A size is above 0."],
+    ["~scope(condTestRow to condTestRow)", "A scope's limit is another mark than its root."],
+    ["@overflow-block=hidden", "overflow-block is one of none, scroll, paged."],
+    [
+      "@font-tech:incremental",
+      "A font's tech is one of features-opentype, features-aat, features-graphite, color-COLRv0, color-COLRv1, color-SVG, color-sbix, color-CBDT, variations, palettes.",
+    ],
+    [
+      "@font-format:embedded-opentype",
+      "A font's format is one of collection, opentype, truetype, woff, woff2, svg.",
+    ],
+    [
+      "@selector(~within(condTestRow))",
+      "Cond.supportsSelector takes a pseudo-class of the element Cond makes, with no mark.",
+    ],
+    [
+      "@selector(:nth-child(2n+1 of ~condTestRow))",
+      "Cond.supportsSelector takes a pseudo-class of the element Cond makes, with no mark.",
+    ],
+    [
+      "~stuck(condTestRow):top",
+      "stuck is one of block-start, block-end, inline-start, inline-end, or none of them.",
+    ],
+    ["~snapped(condTestRow):both", "snapped is one of block, inline, or none of them."],
+    [
+      "!~scope(condTestRow to condTestSlot)",
+      "A scope has no negation: Cond.not(Cond.within(limit)) is outside one.",
+    ],
+    [
+      "~scope(condTestRow to condTestNobody)",
+      'No mark is named "condTestNobody": a condition that reads a mark is made from the mark, by Cond.within, Cond.beside, Cond.has or Cond.minInlineSize.',
+    ],
+  ])("refuses %s typed by hand", (cond, takes) => {
+    expect(said(() => make({ opacity: { rest: 1, [cond]: 0 } }))).toBe(
+      `a condition: ${JSON.stringify(cond)} is not taken. ${takes}`,
+    );
+  });
+
+  it("refuses a branch in two scopes", () => {
+    const other = Cond.mark("condTestOther");
+
+    expect(
+      thrown(() =>
+        make({ opacity: { rest: 1, [`${Cond.scope(row, slot)}&${Cond.scope(other, slot)}`]: 0 } }),
+      ),
+    ).toMatch(
+      /it is in two scopes: a branch is in one, and Cond\.within reads another mark around it\.$/,
+    );
+  });
+});
+
+describe("a token of a container", () => {
+  const make = untyped(Look.make);
+
+  it("is a style query of the marked element, under the token's name", () => {
+    const look = Look.make({
+      opacity: { rest: 1, [Cond.token(row, tone.ink, "#0068d6")]: 0 },
+    });
+
+    expect(Sheet.css(look)).toMatch(
+      /\.(M[a-z]{5}0)\{container-name:\1\}.*@container \1 style\((--x\w+):#0068d6\)\{\.\w+\{opacity:0\}\}/,
+    );
+    expect(ruleOf(Cond.not(Cond.token(row, tone.gap, "2rem")))).toMatch(
+      /^@container MARK not style\(--x\w+:2rem\)\{&\{opacity:0\}\}$/,
+    );
+    expect(ruleOf(Cond.token(row, tone.weight, 700))).toMatch(/style\(--x\w+:700\)/);
+  });
+
+  it("takes two values of one token as two branches that never hold at once", () => {
+    const a = Cond.token(row, tone.ink, "#000000");
+    const b = Cond.token(row, tone.ink, "#ffffff");
+
+    expect(thrown(() => make({ opacity: { rest: 1, [a]: 0, [b]: 0.5 } }))).toBe("nothing");
+    expect(thrown(() => make({ opacity: { rest: 1, [`${a}&${b}`]: 0 } }))).toMatch(/^Unreachable /);
+    expect(
+      thrown(() =>
+        make({ opacity: { rest: 1, [a]: 0, [Cond.token(row, tone.gap, "1rem")]: 0.5 } }),
+      ),
+    ).toMatch(/^Ambiguous /);
+  });
+
+  it.each([
+    ["a value of another kind", () => untyped(Cond.token)(row, tone.ink, "1rem")],
+    ["a value written as no text", () => untyped(Cond.token)(row, tone.ink, Css.rgb(0, 0, 0))],
+    ["a value no token is", () => untyped(Cond.token)(row, "#000000", "#000000")],
+  ])("refuses %s", (_, run) => {
+    expect(thrown(run)).toMatch(/^InvalidValue Cond\.token: /);
   });
 });

@@ -26,6 +26,7 @@ import { given, setKey } from "./internal/dynamic.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { fromSlots, lookOf, uncircular, type Slot } from "./internal/look.ts";
 import { customKey, customName, dynamicName, groupKey } from "./internal/names.ts";
+import { registrable, syntaxOf } from "./internal/registered.ts";
 import { putCustomKey, putDynamic, putGroup, putTokens, putVariable } from "./internal/registry.ts";
 import { unvisitable, visits } from "./internal/table.ts";
 import {
@@ -215,8 +216,26 @@ type CheckedGroup<D, Each> = [keyof D] extends [never]
     ? Wrong<"a group's tokens are literals: these were widened to string">
     : Each;
 
+// What each constructor but `Token.vars` adds to a token's encoding.
+const madeTags = {
+  "Token.local": "local",
+  "Token.consts": "consts",
+  "Token.registered": "registered",
+} as const;
+
+// The syntax of a registered token's kind, or a refusal of a kind `@property` has none for.
+const registeredOf = (where: string, kind: Kind): { syntax: string; initial: string } =>
+  syntaxOf(kind) ??
+  ((): never => {
+    throw new InvalidValue({
+      where,
+      value: `a value of the kind ${kind}`,
+      takes: `A registered token is of a kind @property has a syntax for: ${Object.keys(registrable).join(", ")}.`,
+    });
+  })();
+
 const groupOf = (
-  made: "Token.vars" | "Token.local" | "Token.consts",
+  made: "Token.vars" | keyof typeof madeTags,
   group: string,
   defaults: Readonly<Record<string, Entry>>,
 ): Group.Any => {
@@ -263,6 +282,8 @@ const groupOf = (
         });
       }
 
+      const registered = made === "Token.registered" ? registeredOf(where, kind) : undefined;
+
       if (field.reads.length > 0) {
         throw new InvalidValue({
           where,
@@ -302,6 +323,7 @@ const groupOf = (
           rooted: !follows && !local,
           local,
           fixed,
+          syntax: registered?.syntax,
           shown: `a default of ${steps
             .map(
               (step) =>
@@ -315,10 +337,10 @@ const groupOf = (
                   )
                   .join("")}`,
             )
-            .join("; ")}${local ? ", made by Token.local" : fixed ? ", made by Token.consts" : ""}`,
+            .join("; ")}${made === "Token.vars" ? "" : `, made by ${made}`}`,
           // What a group was made by is part of what it is: one name made by two is a clash.
           encoding: JSON.stringify(
-            local ? [kind, steps, "local"] : fixed ? [kind, steps, "consts"] : [kind, steps],
+            made === "Token.vars" ? [kind, steps] : [kind, steps, madeTags[made]],
           ),
         },
         customName(id),
@@ -373,6 +395,39 @@ export const vars = <const G extends string, const D extends Defaults>(
   // the data back by the keys `groupOf` sets. `CheckedDefault` holds each default to more than
   // `Entry` says, and `fieldOf` reads it again when the style module runs.
   groupOf("Token.vars", group, defaults as never) as never;
+
+// A registered token's default: as a token of `Token.vars`, of a kind `@property` has a syntax
+// for.
+type CheckedRegistered<N extends string, V> =
+  KindOf<Leaves<V>> extends keyof typeof registrable
+    ? CheckedDefault<N, V>
+    : Wrong<`"${N}": a registered token is of a kind @property has a syntax for: ${keyof typeof registrable}`>;
+
+/**
+ * Makes a group of tokens as `Token.vars` does, each registered with `@property` under the
+ * syntax of its kind: `<color>`, `<length-percentage>`, `<percentage>`, `<number>`, `<angle>`,
+ * `<time>` or `<resolution>`, inherited. A registered token is computed where it is set and
+ * inherited as computed (`1rem` set at the root is `16px` in every element), a value of another
+ * syntax that a stylesheet from elsewhere sets is dropped, so the element keeps the value it
+ * inherits, and a transition or an animation of the token interpolates it.
+ *
+ * ```ts
+ * export const sweep = Token.registered("sweep", { angle: "0deg", tint: "#0068d6" })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const registered = <const G extends string, const D extends Defaults>(
+  group: G & Spelt<G, "a group's name">,
+  defaults: D &
+    CheckedGroup<
+      D,
+      { readonly [N in keyof D]: Token_<N & string, CheckedRegistered<N & string, D[N]>> }
+    >,
+): Group<G, D> =>
+  // SAFETY: as `vars`.
+  groupOf("Token.registered", group, defaults as never) as never;
 
 /**
  * Makes a group of tokens that are an element's own: `Token.theme` of it sets a token for the

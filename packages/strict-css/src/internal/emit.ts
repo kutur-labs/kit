@@ -23,6 +23,7 @@ import { InvalidValue } from "./errors.ts";
 import { customName, dynamicName, framesName, markClass, ruleName } from "./names.ts";
 import { alone, twins } from "./properties.ts";
 import { writtenOf } from "./pseudo.ts";
+import { initialOf } from "./registered.ts";
 import {
   ruleKey,
   treesOf,
@@ -99,7 +100,7 @@ const propertyText = /^(?:--[\w-]+|-?[a-z][\da-z-]*)$/;
 
 const stopText = /^(?:from|to|(?:\d+\.?\d*|\.\d+)%)$/;
 
-const atText = /^@(?:media|supports|container|starting-style)(?![\w-])/;
+const atText = /^@(?:media|supports|container|scope|starting-style)(?![\w-])/;
 
 // A descriptor of a named rule, the prelude of one of its blocks and a rule inside one: a page's
 // `:first` and its margin boxes, the part of a view transition.
@@ -402,12 +403,13 @@ export const render = (store: Store, naming: Naming = hashed): string => {
     );
   };
 
-  // A mark a container query names is its element's container name.
+  // A mark a container query names is its element's container name. The root and the limit of
+  // a scope are read by their classes.
   const queried = new Set(
     atoms.flatMap((atom) =>
       atom.rules.flatMap((rule) =>
         rule.at.flatMap((query) =>
-          query.flatMap((piece) =>
+          (query[0] === "@container " ? query : []).flatMap((piece) =>
             !Predicate.isString(piece) && Ref.$is("Mark")(piece) ? [piece.name] : [],
           ),
         ),
@@ -459,15 +461,20 @@ export const render = (store: Store, naming: Naming = hashed): string => {
 
   // A token an element keeps to itself: a property that does not inherit, of any syntax. It has
   // no initial value, so where no rule of the element sets it a read takes its fallback.
+  // A registered token: the syntax of its kind, inherited, and a value where no element sets it.
   const owned = [...variables]
     .flatMap((id) => {
       const variable = store.variables.get(id);
+      const name = (): string => held("a token", customText, naming.variable(id));
+      const initial = variable?.syntax === undefined ? undefined : initialOf(variable.syntax);
 
-      return variable?.local === true
-        ? [
-            `@property ${held("a token", customText, naming.variable(id))}{syntax:"*";inherits:false}`,
-          ]
-        : [];
+      if (variable?.local === true) return [`@property ${name()}{syntax:"*";inherits:false}`];
+
+      return initial === undefined || variable?.syntax === undefined
+        ? []
+        : [
+            `@property ${name()}{syntax:"${held("a token", syntaxText, variable.syntax)}";inherits:true;initial-value:${initial}}`,
+          ];
     })
     .sort();
 

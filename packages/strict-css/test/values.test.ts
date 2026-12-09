@@ -155,7 +155,7 @@ describe("the conditions of an element and of the page", () => {
     });
 
     expect(rules(look)).toEqual([
-      "@media (min-height:40rem)||row-gap:2px",
+      "@media (height>=40rem)||row-gap:2px",
       "@media (orientation:portrait)||opacity:.5",
       "@media not (orientation:portrait)||opacity:.75",
       "|::file-selector-button|color:#444",

@@ -292,6 +292,103 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
     }),
   );
 
+  // Two libraries, each compiled alone, each with rules its values name and a scope and a query
+  // of its marks. The app runs both in one pass: a rule of each is written once under its own
+  // name, and what each look reads is a rule of the stylesheet.
+  it.effect("writes the rules of two compiled libraries, each under a name of its own", () =>
+    Effect.gen(function* () {
+      const ruled = (name: string, seed: string) => ({
+        [`node_modules/${name}/package.json`]: JSON.stringify({
+          name,
+          version: "1.0.0",
+          type: "module",
+          exports: { ".": "./dist/rules.css.js", "./package.json": "./package.json" },
+        }),
+        [`node_modules/${name}/dist/rules.css.js`]: [
+          'import * as Cond from "@kutur-kit/strict-css/Cond";',
+          'import * as CounterStyle from "@kutur-kit/strict-css/CounterStyle";',
+          'import * as Css from "@kutur-kit/strict-css/Css";',
+          'import * as FontFace from "@kutur-kit/strict-css/FontFace";',
+          'import * as Look from "@kutur-kit/strict-css/Look";',
+          'import * as Token from "@kutur-kit/strict-css/Token";',
+          "",
+          `const marker = CounterStyle.make({ system: "cyclic", symbols: ["${seed}"] });`,
+          `const face = FontFace.family(FontFace.make({ sources: [FontFace.local("${seed} Sans")] }));`,
+          `const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 0.${seed.length} } });`,
+          `const turn = Token.registered("turn${seed}", { angle: "${seed.length}deg" });`,
+          `const shell = Cond.mark("shell${seed}");`,
+          `const slot = Cond.mark("slot${seed}");`,
+          "",
+          `export const shellLook = Look.make({ mark: shell, containerType: "size" });`,
+          `export const slotLook = Look.make({ mark: slot });`,
+          "export const rules = Look.make({",
+          "  listStyleType: marker,",
+          '  fontFamily: Css.fontStack(face, "serif"),',
+          "  animationName: fade,",
+          "  rotate: turn.angle,",
+          "  opacity: { rest: 1, [Cond.scope(shell, slot)]: 0.5 },",
+          '  zIndex: { rest: 1, [Cond.minBlockSize(shell, "10rem")]: 2 },',
+          "});",
+          "",
+        ].join("\n"),
+      });
+
+      const css = yield* Effect.gen(function* () {
+        const copy = yield* Effect.promise(() =>
+          copied("two-rules", {
+            ...ruled("rules-one", "Alpha"),
+            ...ruled("rules-two", "Bravo"),
+            "server.ts": [
+              'import { rules as one, shellLook as oneShell, slotLook as oneSlot } from "rules-one";',
+              'import { rules as two, shellLook as twoShell, slotLook as twoSlot } from "rules-two";',
+              "",
+              'export { href } from "virtual:strict-css";',
+              "",
+              "export const held = { one, oneShell, oneSlot, two, twoShell, twoSlot };",
+              "",
+            ].join("\n"),
+          }),
+        );
+
+        yield* cli("build", path.join(copy, "node_modules/rules-one/dist"));
+        yield* cli("build", path.join(copy, "node_modules/rules-two/dist"));
+
+        const app = yield* Effect.promise(() =>
+          both(copy, { libraries: ["rules-one", "rules-two"] }),
+        );
+
+        return sheet(app.client)[1];
+      });
+
+      const namesOf = (rule: RegExp): ReadonlyArray<string> =>
+        [...css.matchAll(rule)].map((found) => found[1] ?? "");
+
+      const counters = namesOf(/@counter-style ([\w-]+)\{/g);
+      const faces = namesOf(/@font-face\{font-family:([\w-]+);/g);
+      const frames = namesOf(/@keyframes ([\w-]+)\{/g);
+      const registered = namesOf(/@property (--[\w-]+)\{syntax:"<angle>"/g);
+
+      expect(css).toContain('symbols:"Alpha"');
+      expect(css).toContain('symbols:"Bravo"');
+
+      // Two rules of each kind under two names, and each name read by a declaration.
+      for (const [names, read] of [
+        [counters, "list-style-type:"],
+        [faces, "font-family:"],
+        [frames, "animation-name:"],
+        [registered, "rotate:var("],
+      ] as const) {
+        expect(new Set(names).size).toBe(2);
+        expect(names.filter((name) => !css.includes(`${read}${name}`))).toEqual([]);
+      }
+
+      // A scope and a container query of each library's marks, and a container name for each.
+      expect(css.match(/@scope \(\.\w+\) to \(\.\w+\)\{/g)).toHaveLength(2);
+      expect(css.match(/@container \w+ \(block-size>=10rem\)/g)).toHaveLength(2);
+      expect(css.match(/\{container-name:\w+\}/g)).toHaveLength(2);
+    }),
+  );
+
   it.effect("is refused by an app that was not told of it, by the first of its modules met", () =>
     Effect.gen(function* () {
       const { library, message } = yield* changed("unlisted", () => Promise.resolve(), {});

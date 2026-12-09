@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 
 import { describe, expect, it } from "vitest";
 
+import { queryForms } from "../scripts/engine-inventory.ts";
 import answers from "../scripts/engines.json" with { type: "json" };
 import { inventory, type Entry } from "../scripts/inventory.ts";
 import * as Cond from "../src/Cond.ts";
@@ -13,6 +14,7 @@ import * as Css from "../src/Css.ts";
 import * as FontFace from "../src/FontFace.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import * as Highlight from "../src/Highlight.ts";
+import { fontFormats, fontTechs, scrollStates } from "../src/internal/cond.ts";
 import * as Look from "../src/Look.ts";
 import * as Page from "../src/Page.ts";
 import * as PositionTry from "../src/PositionTry.ts";
@@ -163,6 +165,23 @@ describe("the inventory of CSS beside its properties", () => {
     }
   });
 
+  // The forms of a query beyond the data's names: what `Cond` takes of each is what an engine
+  // reads, and no more.
+  it("takes the technologies, formats and scroll states an engine reads, and no others", () => {
+    const read = queryForms.filter((form) => readers("query", form) > 0);
+
+    expect(queryForms.length).toBeGreaterThan(30);
+    expect(
+      [
+        ...fontTechs.map((tech) => `font-tech(${tech})`),
+        ...fontFormats.map((format) => `font-format(${format})`),
+        ...Object.entries(scrollStates).flatMap(([feature, values]) =>
+          values.map((value) => `scroll-state(${feature}:${value})`),
+        ),
+      ].sort(),
+    ).toEqual([...read].sort());
+  });
+
   it("is counted: what is written and what is left out, by why", () => {
     const counts = Object.fromEntries(
       Object.entries(inventory).map(([kind, entries]) => {
@@ -190,10 +209,10 @@ describe("the inventory of CSS beside its properties", () => {
     );
 
     expect(counts).toEqual({
-      atrule: { written: 28, unread: 14, notYet: 10, otherwise: 4 },
+      atrule: { written: 29, unread: 14, notYet: 9, otherwise: 4 },
       selector: { written: 89, unread: 37, notYet: 22, otherwise: 14 },
-      media: { written: 18, unread: 10, notYet: 12, otherwise: 5 },
-      container: { written: 1, unread: 1, notYet: 9, otherwise: 0 },
+      media: { written: 30, unread: 10, notYet: 0, otherwise: 5 },
+      container: { written: 8, unread: 1, notYet: 0, otherwise: 2 },
       function: { written: 95, unread: 0, notYet: 67, otherwise: 3 },
       descriptor: { written: 35, unread: 8, notYet: 7, otherwise: 0 },
     });

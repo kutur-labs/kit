@@ -46,6 +46,11 @@ export interface Variable {
   readonly shown?: string | undefined;
   /** Made by `Token.consts`: no theme sets it, so it is what its default says on every element. */
   readonly fixed?: boolean | undefined;
+  /**
+   * Made by `Token.registered`: the syntax of its kind, as `@property` registers it. Its value
+   * is computed where it is set and inherited as computed, and a transition interpolates it.
+   */
+  readonly syntax?: string | undefined;
   readonly encoding: string;
 }
 

@@ -85,7 +85,7 @@ describe("Token.vars", () => {
     const custom = /gap:var\((--x\w+)\)/.exec(css)?.[1] ?? "none";
 
     expect(css).toContain(
-      `:where(:root){${custom}:1rem;@media (min-width:40rem){${custom}:1.5rem}@media (min-width:48rem){${custom}:2rem}}`,
+      `:where(:root){${custom}:1rem;@media (width>=40rem){${custom}:1.5rem}@media (width>=48rem){${custom}:2rem}}`,
     );
   });
 
@@ -207,6 +207,65 @@ describe("Token.local", () => {
 
     expect(said(() => Token.vars("sheetTestDefault", { a: "#111111", b: "1px" }))).toBe(
       "Two contents are named the token sheetTestDefault.a: a default of #000 and a default of #111. Rename one of them.",
+    );
+  });
+});
+
+describe("Token.registered", () => {
+  it("registers each token under the syntax of its kind, inherited, and declares its default", () => {
+    const sweep = Token.registered("sheetTestSweep", {
+      angle: "45deg",
+      tint: { rest: "#0068d6", [Cond.dark]: "#66aaff" },
+      gap: "1rem",
+      share: 0.5,
+      wait: "200ms",
+    });
+
+    const css = Sheet.css(
+      Look.make({
+        rotate: sweep.angle,
+        color: sweep.tint,
+        rowGap: sweep.gap,
+        opacity: sweep.share,
+        transitionDelay: Css.list(sweep.wait),
+      }),
+    );
+
+    const name = (read: RegExp): string => read.exec(css)?.[1] ?? "none";
+    const angle = name(/rotate:var\((--x\w+)\)/);
+    const tint = name(/color:var\((--x\w+)\)/);
+    const gap = name(/row-gap:var\((--x\w+)\)/);
+    const share = name(/opacity:var\((--x\w+)\)/);
+    const wait = name(/transition-delay:var\((--x\w+)\)/);
+
+    expect(css).toContain(`@property ${angle}{syntax:"<angle>";inherits:true;initial-value:0deg}`);
+    expect(css).toContain(
+      `@property ${tint}{syntax:"<color>";inherits:true;initial-value:transparent}`,
+    );
+    expect(css).toContain(
+      `@property ${gap}{syntax:"<length-percentage>";inherits:true;initial-value:0px}`,
+    );
+    expect(css).toContain(`@property ${share}{syntax:"<number>";inherits:true;initial-value:0}`);
+    expect(css).toContain(`@property ${wait}{syntax:"<time>";inherits:true;initial-value:0s}`);
+    expect(css).toContain(`${tint}:#0068d6`);
+    expect(css).toMatch(/@media \(prefers-color-scheme:dark\)\{--x\w+:#6af\}/);
+  });
+
+  it("refuses a kind @property has no syntax for", () => {
+    expect(
+      said(() =>
+        untyped(Token.registered)("sheetTestUnregistrable", { face: Css.fontStack("serif") }),
+      ),
+    ).toBe(
+      "Token.registered: sheetTestUnregistrable.face: a value of the kind fontFamily is not taken. A registered token is of a kind @property has a syntax for: color, length, percentage, number, angle, time, resolution.",
+    );
+  });
+
+  it("refuses a name a group made by Token.vars has: the two are read differently", () => {
+    Token.vars("sheetTestRegisteredTwice", { a: "#000" });
+
+    expect(thrown(() => Token.registered("sheetTestRegisteredTwice", { a: "#000" }))).toBe(
+      "Clash Two contents are named the token sheetTestRegisteredTwice.a: a default of #000 and a default of #000, made by Token.registered. Rename one of them.",
     );
   });
 });

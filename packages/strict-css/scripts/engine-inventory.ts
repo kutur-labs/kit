@@ -12,13 +12,16 @@
 // - A container feature, likewise, where a rule of it or of its negation styles an element of a
 //   container. The features of a scroll state are asked in `scroll-state()`, and `fallback` in
 //   `anchored()`.
+// - A form of a query the package writes, beyond the names of the data: a technology and a format
+//   of a font where `CSS.supports(font-tech(…))` says so, and each value of a scroll state as a
+//   container feature is asked.
 //
 // The function closes over nothing, since Playwright sends its text.
 
 /** One thing asked: its name in the data, and the text it is asked with. */
 export interface Asked {
   readonly id: string;
-  readonly kind: "atrule" | "selector" | "media" | "container";
+  readonly kind: "atrule" | "selector" | "media" | "container" | "query";
   readonly text: string;
 }
 
@@ -118,6 +121,48 @@ const selectorArgs: Texts = {
   "~": "a~b",
 };
 
+// The technologies and formats of a font that CSS Fonts 4 names, and the values of a scroll state
+// in the flow's terms: the physical ones are refused as a look's physical keys are.
+const fontTechs = [
+  "features-opentype",
+  "features-aat",
+  "features-graphite",
+  "color-COLRv0",
+  "color-COLRv1",
+  "color-SVG",
+  "color-sbix",
+  "color-CBDT",
+  "variations",
+  "palettes",
+  "incremental",
+];
+
+const fontFormats = [
+  "collection",
+  "embedded-opentype",
+  "opentype",
+  "truetype",
+  "svg",
+  "woff",
+  "woff2",
+];
+
+const scrollValues = {
+  stuck: ["block-start", "block-end", "inline-start", "inline-end", "block", "inline"],
+  snapped: ["block-start", "block-end", "block", "inline"],
+  scrollable: ["block-start", "block-end", "inline-start", "inline-end", "block", "inline"],
+  scrolled: ["block-start", "block-end", "inline-start", "inline-end", "block", "inline"],
+} as const satisfies Readonly<Record<string, ReadonlyArray<string>>>;
+
+/** The forms of a query the package writes that the data names no feature for. */
+export const queryForms: ReadonlyArray<string> = [
+  ...fontTechs.map((tech) => `font-tech(${tech})`),
+  ...fontFormats.map((format) => `font-format(${format})`),
+  ...Object.entries(scrollValues).flatMap(([feature, values]) =>
+    values.map((value) => `scroll-state(${feature}:${value})`),
+  ),
+];
+
 /** What the engines are asked of what is no property, from the names the data has. */
 export const askedOf = (data: {
   readonly atrules: ReadonlyArray<string>;
@@ -145,6 +190,7 @@ export const askedOf = (data: {
         ? `anchored(${name})`
         : `(${name})`,
   })),
+  ...queryForms.map((form): Asked => ({ id: form, kind: "query", text: form })),
 ];
 
 /** Asks the engine of the page it runs in: the ids of what it reads. */
@@ -192,7 +238,11 @@ export const read = (asked: ReadonlyArray<Asked>): ReadonlyArray<string> => {
         return matchMedia(one.text).matches || matchMedia(`not ${one.text}`).matches;
       }
 
+      case "query":
       case "container": {
+        // A form of `@supports`, asked as its text.
+        if (one.text.startsWith("font-")) return CSS.supports(one.text);
+
         const host = document.createElement("div");
 
         // An engine that reads no scroll state drops a `container-type` that names one.

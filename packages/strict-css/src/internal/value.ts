@@ -301,6 +301,13 @@ const shortHex = (text: string): string => {
     : hex;
 };
 
+/**
+ * A value written as text, as a stylesheet holds it: a hex color shortened and in lower case, a
+ * number with no leading zero. A query of a token compares the token's text with this.
+ */
+export const asWritten = (text: string): string =>
+  hexText.test(text) ? shortHex(text) : trimmed(text);
+
 /** A finite number as CSS text, or `undefined`. JavaScript writes small ones as `1e-7`, which CSS reads. */
 const numberText = (value: Single): string | undefined =>
   Predicate.isNumber(value) && Number.isFinite(value) ? trimmed(String(value)) : undefined;

@@ -43,7 +43,7 @@ it.effect("renders the guide's page with a rule for every class it draws", () =>
     expect(overrides).toMatch(/\.O\w+\{position:absolute\}/);
     expect(css.indexOf("@layer so{")).toBeGreaterThan(css.indexOf("@layer sc{"));
     // The token's default is wider from 48rem.
-    expect(css).toMatch(/(--x\w+):\.75rem;.*@media \(min-width:48rem\)\{\1:1rem\}/);
+    expect(css).toMatch(/(--x\w+):\.75rem;.*@media \(width>=48rem\)\{\1:1rem\}/);
   }),
 );
 
@@ -101,7 +101,7 @@ it.effect("draws the tabs with the states their part writes, on a server with no
     expect(css).toMatch(/\.co\w+:where\(\[data-selected\]\)\{color:/);
     expect(css).toMatch(/:where\(\[aria-selected="true"\]\)\{font-weight:600\}/);
     expect(css).toMatch(/:where\(\[data-edge="start"\]\)\{border-start-start-radius:\.5rem\}/);
-    expect(css).toMatch(/@container \w+ \(min-inline-size:30rem\)/);
+    expect(css).toMatch(/@container \w+ \(inline-size>=30rem\)/);
     expect(css).toMatch(/@supports \(text-wrap-style:balance\)/);
     expect(css).toMatch(/:where\(:has\(\.M\w+\[data-selected\]\)\)\{border-block-end-color:/);
     expect(css).toMatch(

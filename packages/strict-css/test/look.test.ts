@@ -67,7 +67,7 @@ describe("a field", () => {
     const name = classOf(stack);
 
     expect(Sheet.css(stack)).toBe(
-      `@layer sc{.${name}{gap:1rem}@media (min-width:40rem){.${name}{gap:2rem}}@media (min-width:48rem){.${name}{gap:3rem}}@media (min-width:64rem){.${name}{gap:4rem}}}`,
+      `@layer sc{.${name}{gap:1rem}@media (width>=40rem){.${name}{gap:2rem}}@media (width>=48rem){.${name}{gap:3rem}}@media (width>=64rem){.${name}{gap:4rem}}}`,
     );
   });
 
@@ -501,7 +501,7 @@ describe("rules under one query", () => {
     const [a, b, c] = [classOf(wide), classOf(tall), classOf(both)];
 
     expect(Sheet.css(wide, tall, both)).toBe(
-      `@layer sc{.${a}{gap:1px}.${b}{row-gap:3px}.${c}{opacity:1}@media (min-width:48rem){.${a}{gap:2px}.${b}{row-gap:4px}}.${c}:where(:hover){opacity:.8}@media (min-width:48rem){.${c}{opacity:.9}.${c}:where(:hover){opacity:.7}}}`,
+      `@layer sc{.${a}{gap:1px}.${b}{row-gap:3px}.${c}{opacity:1}@media (width>=48rem){.${a}{gap:2px}.${b}{row-gap:4px}}.${c}:where(:hover){opacity:.8}@media (width>=48rem){.${c}{opacity:.9}.${c}:where(:hover){opacity:.7}}}`,
     );
   });
 });

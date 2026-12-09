@@ -80,6 +80,9 @@ describe("what the types cost to check", () => {
     // and 6 with an argument, which each key of a pseudo-element is held to, and the languages,
     // the places among marked children and the transition types each two branches are compared
     // by. Measured 64,782 and 91,336.
+    // Stage 27, the queries of the page, a container and the browser and a scope: 64,647,
+    // 91,334 and 616,505. A literal is told apart by its first character before the checks of
+    // its kind, so the new kinds cost a state nothing.
     { name: "looks", budget: 65_500 },
     { name: "recipe", budget: 92_000 },
     { name: "app", budget: 625_000 },
@@ -97,12 +100,14 @@ describe("what the types cost to check", () => {
   // Stage 26: the tests of the pseudo-elements and conditions of selectors are most of what was
   // added (2,568,764 measured); the sources' own share fell, as a look's keys are read as
   // pseudo-elements by their `::` and not against the table's names.
-  it("of the package's sources and tests is within 2,590,000 instantiations", () => {
+  // Stage 27: 2,631,198 measured. The tests of the queries and the scope are 45,000 of the rise
+  // (test/types/queries.ts 16,000, test/browser/queries.test.ts 29,000), the sources 17,000.
+  it("of the package's sources and tests is within 2,650,000 instantiations", () => {
     const counted = count("tsconfig.json");
 
     expect(counted.errors).toEqual([]);
     expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-    expect(counted.instantiations).toBeLessThanOrEqual(2_590_000);
+    expect(counted.instantiations).toBeLessThanOrEqual(2_650_000);
   });
 });
 
@@ -128,7 +133,10 @@ describe("what the package declares", () => {
   // Stage 26: 591,589 measured. The modules Highlight and ShadowPart, the keys of 26 more
   // pseudo-elements with the keys each takes, the names of the engines' own that are refused
   // with the key to write, and the conditions of selectors.
-  it("is within 595,000 bytes of declarations", () => {
+  // Stage 27: 606,780 measured. The 23 constructors of the queries of the page, of a container
+  // and of the browser, of a scope and of a token's value, with their documentation, and the
+  // checks of their literals.
+  it("is within 610,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -148,7 +156,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(595_000);
+      expect(bytes).toBeLessThanOrEqual(610_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

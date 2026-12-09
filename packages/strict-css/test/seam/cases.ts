@@ -15,6 +15,7 @@ import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 
 // A number the types know as `number`, and a value they know as one of several: computed where
@@ -37,7 +38,18 @@ const plain = Part.make(Part.noFacts, {});
 
 const source = FontFace.source(Css.url("/face.woff2"), { format: "woff2" });
 
-const used = [Cond, CounterStyle, FontFace, Look, Part, PositionTry, Recipe, ViewTransition];
+const seamRow = Cond.mark("seamRow");
+
+const seamSlot = Cond.mark("seamSlot");
+
+const seamTone = Token.vars("seamTone", { ink: "#000000", gap: "1rem" });
+
+// One branch under a condition, beside the value where none holds.
+const under = <const C extends string>(cond: C): object =>
+  // SAFETY: the condition is held by the call of each case; this helper only places it.
+  Look.make({ color: { rest: A, [cond as "@grid"]: B } });
+
+const used = [Cond, CounterStyle, FontFace, Look, Part, PositionTry, Recipe, Token, ViewTransition];
 
 /** Who refuses a case: both, neither, or for a computed number one of the two. */
 export type Refused = boolean | "types" | "run";
@@ -814,6 +826,191 @@ export const cases = {
     () => Look.make({ animationDuration: Css.list(oneOf<"1s" | "2s">("1s"), "3s") }),
   ],
   "Look a union": ["types", () => Look.make({ animationDuration: oneOf<"1s" | "2s">("1s") })],
+
+  // --- Queries of the page, a container and the browser, and a scope -------------------------
+  "Cond.minAspectRatio 16 9": [false, () => under(Cond.minAspectRatio(16, 9))],
+  "Cond.minAspectRatio 16 0": [true, () => Cond.minAspectRatio(16, 0)],
+  "Cond.minAspectRatio 1.5 1": [true, () => Cond.minAspectRatio(1.5, 1)],
+  "Cond.minAspectRatio -1 1": [true, () => Cond.minAspectRatio(-1, 1)],
+  "Cond.minAspectRatio computed": ["types", () => Cond.minAspectRatio(computed(2), 1)],
+  "Cond.minWidth 0rem": [true, () => under(Cond.minWidth("0rem"))],
+  "Cond.minColor 8": [false, () => under(Cond.minColor(8))],
+  "Cond.minColor 0": [true, () => Cond.minColor(0)],
+  "Cond.minColorIndex 1.5": [true, () => Cond.minColorIndex(1.5)],
+  "Cond.minMonochrome computed": ["types", () => Cond.minMonochrome(computed(1))],
+  "Cond.viewportSegments -1": [true, () => Cond.viewportSegments("vertical", -1)],
+  "Cond.viewportSegments 2": [false, () => under(Cond.viewportSegments("vertical", 2))],
+  "Cond.overflowBlock paged & scroll": [
+    true,
+    () =>
+      Look.make({
+        color: {
+          rest: A,
+          [Cond.and(Cond.overflowBlock("paged"), Cond.overflowBlock("scroll"))]: B,
+        },
+      }),
+  ],
+  "Cond.overflowBlock paged beside scroll": [
+    false,
+    () =>
+      Look.make({
+        color: {
+          rest: A,
+          [Cond.overflowBlock("paged")]: B,
+          [Cond.overflowBlock("scroll")]: "#000003",
+        },
+      }),
+  ],
+  "Cond.supportsSelector :target-current": [
+    false,
+    () => under(Cond.not(Cond.supportsSelector(Cond.targetCurrent))),
+  ],
+  "Cond.supportsSelector of a view transition's type": [
+    false,
+    () => under(Cond.supportsSelector(Cond.activeViewTransitionType("slide"))),
+  ],
+  "Cond.supportsSelector of a place among marked children": [
+    true,
+    () => under(Cond.supportsSelector(Cond.nth(2, 1, seamRow))),
+  ],
+  "Cond.supportsSelector of a state named by a keyword": [
+    true,
+    () => under(Cond.supportsSelector(Cond.state("inherit"))),
+  ],
+  "Cond.supportsSelector of a mark": [
+    true,
+    () => under(Cond.supportsSelector(Cond.within(seamRow))),
+  ],
+  "Cond.supportsSelector of a query": [true, () => under(Cond.supportsSelector(Cond.hoverable))],
+  "Cond.supportsSelector of a negation": [
+    true,
+    () => under(Cond.supportsSelector(Cond.not(Cond.hover))),
+  ],
+  "Cond.minBlockSize 0rem": [true, () => under(Cond.minBlockSize(seamRow, "0rem"))],
+  "Cond.minBlockSize 20rem & not 10rem": [
+    true,
+    () =>
+      under(
+        Cond.and(
+          Cond.minBlockSize(seamRow, "20rem"),
+          Cond.not(Cond.minBlockSize(seamRow, "10rem")),
+        ),
+      ),
+  ],
+  "Cond.minBlockSize 20rem beside 10rem": [
+    false,
+    () =>
+      Look.make({
+        color: {
+          rest: A,
+          [Cond.minBlockSize(seamRow, "10rem")]: B,
+          [Cond.minBlockSize(seamRow, "20rem")]: "#000003",
+        },
+      }),
+  ],
+  "Cond.minContainerAspectRatio 2 0": [true, () => Cond.minContainerAspectRatio(seamRow, 2, 0)],
+  "Cond.stuck at an edge & not stuck": [
+    true,
+    () => under(Cond.and(Cond.stuck(seamRow, "block-start"), Cond.not(Cond.stuck(seamRow)))),
+  ],
+  "Cond.scrollable at an edge beside along its axis": [
+    false,
+    () =>
+      Look.make({
+        color: {
+          rest: A,
+          [Cond.scrollable(seamRow, "block")]: B,
+          [Cond.scrollable(seamRow, "block-end")]: "#000003",
+        },
+      }),
+  ],
+  "Cond.stuck at two edges": [
+    true,
+    () =>
+      Look.make({
+        color: {
+          rest: A,
+          [Cond.stuck(seamRow, "block-start")]: B,
+          [Cond.stuck(seamRow, "block-end")]: "#000003",
+        },
+      }),
+  ],
+  "Cond.scope": [false, () => under(Cond.scope(seamRow, seamSlot))],
+  "Cond.scope of one mark": [true, () => under(Cond.scope(seamRow, seamRow))],
+  "Cond.not of a scope": [true, () => under(Cond.not(Cond.scope(seamRow, seamSlot)))],
+  "Cond.scope & not within its root": [
+    true,
+    () => under(Cond.and(Cond.scope(seamRow, seamSlot), Cond.not(Cond.within(seamRow)))),
+  ],
+  "Cond.scope in two scopes": [
+    true,
+    () => under(Cond.and(Cond.scope(seamRow, seamSlot), Cond.scope(seamSlot, seamRow))),
+  ],
+  "Cond.scope beside within its root": [
+    false,
+    () =>
+      Look.make({
+        color: { rest: A, [Cond.within(seamRow)]: B, [Cond.scope(seamRow, seamSlot)]: "#000003" },
+      }),
+  ],
+  "Cond.token": [false, () => under(Cond.token(seamRow, seamTone.ink, "#0068d6"))],
+  "Cond.token of a length": [false, () => under(Cond.token(seamRow, seamTone.gap, "2rem"))],
+  "Cond.token of another kind": [true, () => Cond.token(seamRow, seamTone.ink, "2rem")],
+  "Cond.token of a negative length": [
+    false,
+    () => under(Cond.token(seamRow, seamTone.gap, "-2rem")),
+  ],
+  "Cond.token two values at once": [
+    true,
+    () =>
+      under(
+        Cond.and(
+          Cond.token(seamRow, seamTone.ink, "#000001"),
+          Cond.token(seamRow, seamTone.ink, "#000002"),
+        ),
+      ),
+  ],
+  "Cond.token two values beside": [
+    false,
+    () =>
+      Look.make({
+        color: {
+          rest: A,
+          [Cond.token(seamRow, seamTone.ink, "#000001")]: B,
+          [Cond.token(seamRow, seamTone.ink, "#000002")]: "#000003",
+        },
+      }),
+  ],
+  "Cond.token beside another token": [
+    true,
+    () =>
+      Look.make({
+        color: {
+          rest: A,
+          [Cond.token(seamRow, seamTone.ink, "#000001")]: B,
+          [Cond.token(seamRow, seamTone.gap, "2rem")]: "#000003",
+        },
+      }),
+  ],
+  "Token.registered": [
+    false,
+    () => Token.registered("seamRegistered", { a: "1rem", b: "#000001" }),
+  ],
+  "Token.registered of a font's family": [
+    true,
+    () => Token.registered("seamRegisteredFace", { a: Css.fontStack("serif") }),
+  ],
+  "Token.registered of an easing": [
+    true,
+    () => Token.registered("seamRegisteredEasing", { a: Css.cubicBezier(0, 0, 1, 1) }),
+  ],
+  "Cond.scope beside a hover": [
+    true,
+    () =>
+      Look.make({
+        color: { rest: A, [Cond.hover]: B, [Cond.scope(seamRow, seamSlot)]: "#000003" },
+      }),
+  ],
 } satisfies Readonly<Record<string, Case>>;
 
 export const modules = used.length;
