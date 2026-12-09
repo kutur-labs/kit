@@ -545,7 +545,11 @@ export function on(
 
   seen = own = returned.elementAttrs;
 
-  if (hooks?.[0] !== finish || written(own, none)) return notBare();
+  // The states the part wrote are held as its own from here: one the element came with, from a
+  // record for `h`, was written by no part.
+  if (hooks?.[0] !== finish || written(own, none) || written(made.elementAttrs, none, states)) {
+    return notBare();
+  }
 
   if (hooks.length > 1) kept = hooks;
 

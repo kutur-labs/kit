@@ -477,6 +477,24 @@ describe("Style.on", () => {
       () => given(Style.on(h, "div", card), card),
       'NotBare {"tag":"div"}',
     ],
+    // The part's states are the part's to write: one written before the element was lent to it
+    // is no write of the part's.
+    [
+      "an element that came with a state of the part, given a part",
+      () =>
+        loose({ div: h.div.attr("data-selected", "") }, "div", plain, {
+          part: (element: Bare) => element,
+        }),
+      'NotBare {"tag":"div"}',
+    ],
+    [
+      "an element that came with a state of the part, given a part that writes it too",
+      () =>
+        loose({ div: h.div.attr("data-selected", "x") }, "div", plain, {
+          part: (element: Bare) => element.attr("data-selected", ""),
+        }),
+      'NotBare {"tag":"div"}',
+    ],
   ])("refuses %s", (_, run, refusal) => {
     expect(refusedWith(() => built(run()))).toBe(`StyleError ${refusal}`);
   });

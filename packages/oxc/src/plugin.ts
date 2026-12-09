@@ -17,6 +17,7 @@ import { selfContainedFunction } from "./rules/self-contained-function.ts";
 import { conditionKey as strictCssConditionKey } from "./strict-css/condition-key.ts";
 import { inPlace as strictCssInPlace } from "./strict-css/in-place.ts";
 import { noSpread as strictCssNoSpread } from "./strict-css/no-spread.ts";
+import { realmKey as strictCssRealmKey } from "./strict-css/realm-key.ts";
 
 export default definePlugin({
   meta: { name: "@kutur-kit/oxc" },
@@ -37,6 +38,7 @@ export default definePlugin({
     "self-contained-function": selfContainedFunction,
     "strict-css-condition-key": strictCssConditionKey,
     "strict-css-in-place": strictCssInPlace,
+    "strict-css-realm-key": strictCssRealmKey,
     "strict-css-no-spread": strictCssNoSpread,
   },
 });

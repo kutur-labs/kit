@@ -1,9 +1,11 @@
 // The runtime's budget. What an effect/ui view imports (test/budget/view.ts) is all of the
 // package a compiled bundle holds: the binding's `Style`, and of the core `Drawing.make`,
-// `Override.compose` and `StyleError`. Its size is what an app pays: 2,219 bytes and 1,292
-// gzipped. The limits are a few bytes above that, so growth is a decision. The last change took
-// 404 bytes and 204 gzipped out (Stage 32): the checks only reflection, a write in place or a cast
-// reached, and the copy of a look's lists that freezing made worth its bytes. What is left
+// `Override.compose` and `StyleError`. Its size is what an app pays: 2,242 bytes and 1,300
+// gzipped. The limits are a few bytes above that, so growth is a decision, and the gzipped limit
+// is the package's allowance of 1,300. Stage 32 took 404 bytes and 204 gzipped out: the checks
+// only reflection, a write in place or a cast reached, and the copy of a look's lists that
+// freezing made worth its bytes. Stage 33 put 23 bytes and 8 gzipped back: a state of the part
+// written to an element in a record for `h` before a part was lent it. What is left
 // refuses a program written with no cast; the README's Size and cost says what each part costs
 // and what it refuses. scratchpad/design/api2/API.md has what each part of the seal cost before (Stages 16,
 // 18 and 28). The core alone, as a binding for another renderer holds it, is held too.
@@ -53,8 +55,8 @@ it.effect("ships a runtime within its budget, with nothing of the authoring modu
     expect(code).not.toContain("@layer");
     // Nor the errors a style module throws: `StyleError` is the runtime's one.
     expect(code).not.toContain("InvalidValue");
-    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(2221);
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(1294);
+    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(2244);
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(1300);
   }),
 );
 

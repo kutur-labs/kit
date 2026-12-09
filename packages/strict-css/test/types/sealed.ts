@@ -94,6 +94,14 @@ copyInto(viaPart, { hooks: [identity] });
 // @ts-expect-error -- after a method that returns the builder
 copyInto(tab.attr("id", "a"), { hooks: [] });
 
+// The seal's hooks are a read-only list: a write to it through its own type is refused. Through
+// a type that reads it as writable it is a write in place, which is out of scope.
+// @ts-expect-error -- the seal's hook replaced by index
+tab.hooks[0] = identity;
+
+// @ts-expect-error -- the list emptied by its length
+tab.hooks.length = 0;
+
 // A record of fields the seal does not hold is taken: what is built from it is held when it is
 // built.
 copyInto(tab, { elementKey: "k" });

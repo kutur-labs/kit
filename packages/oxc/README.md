@@ -63,13 +63,14 @@ A library whose generic API needs an assertion keeps `/base`, with `/anti-slop` 
 
 ### @kutur-kit/strict-css
 
-`/strict-css` checks what the types of `@kutur-kit/strict-css` cannot see. Two rules read what a constructor of the package is given, such as `Look.make`, `Look.keyframes`, `Token.vars`, `Recipe.make` and `Part.make`, and the third reads every file for names of effect/ui:
+`/strict-css` checks what the types of `@kutur-kit/strict-css` cannot see. Two rules read what a constructor of the package is given, such as `Look.make`, `Look.keyframes`, `Token.vars`, `Recipe.make` and `Part.make`, the third reads every file for names of effect/ui, and the fourth for the keys the package marks its values under:
 
 | Rule                           | Reports                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `kit/strict-css-no-spread`     | A spread in an object a constructor is given, at any depth. Of a key that is also in the spread the later one is drawn: TypeScript reports the key written before a spread and not the one written after it.                                                                                                                                                           |
 | `kit/strict-css-condition-key` | A branch keyed by a condition's text, as `":hover"` or `"@min-width:48rem"`, in place of the value `Cond` makes. The package takes the text, and checks a mark or an `@supports` value only when the style module runs.                                                                                                                                                |
 | `kit/strict-css-in-place`      | The effect/ui builder fields `elementAttrs` and `elementProps`, read, written or named in a record or a class, and `View.build`, `View.toNode` and `View.withFields`, also destructured from `View`, with `View` read under another name or handed on with `export … from`, and `import()` of effect/ui. Each reaches an element drawn with the package past its seal. |
+| `kit/strict-css-realm-key`     | `Symbol.for` given `"strict-css"`, the key the package marks a look or a recipe under, or a key of its stores (`"@kutur-kit/strict-css/…"`); `Symbol.for` given a key computed where it is written; and `Symbol` or `Symbol.for` read under another name or handed on. A list written with the mark is drawn as a recipe.                                              |
 
 ```ts
 import effect from "@kutur-kit/oxc/effect";
@@ -84,7 +85,7 @@ export default defineConfig({
 
 The rules recognise a constructor by its import from `@kutur-kit/strict-css`, as a namespace or by name, and read each file on its own. They do not read a record built in a variable and given to a constructor by name, or what another function is given.
 
-`kit/strict-css-in-place` reads names, and no types: Oxlint gives a plugin's rule none. It reports the names above on any value, and no general JavaScript: `Object.assign`, `Reflect`, a getter, a proxy or `delete` on a drawn element, and the effect/ui fields `hooks` and `owned`, which are words an app uses for its own data, are outside what `@kutur-kit/strict-css` refuses and are not reported.
+`kit/strict-css-in-place` reads names, and no types: Oxlint gives a plugin's rule none. It reports the names above on any value, and no general JavaScript: `Object.assign`, `Reflect`, a getter, a proxy or `delete` on a drawn element, and the effect/ui fields `hooks` and `owned`, which are words an app uses for its own data, are outside what `@kutur-kit/strict-css` refuses and are not reported. A drawn element's `hooks` is read-only in its type, so a write to it by index or by a method is a type error already; one the types take goes through a type that reads it as writable, which no name shows. `kit/strict-css-realm-key` reads the key `Symbol.for` is given where it is written as text, and reports one computed there.
 
 ### effect/ui
 

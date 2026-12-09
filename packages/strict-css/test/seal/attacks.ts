@@ -471,6 +471,14 @@ export const attacks = {
     draw: (h) => Style.on({ article: h.section }, "article", card).children("x"),
     end: drawn(/<section class="[^"]+">x<\/section>/),
   },
+  // The part's states are the part's to write, and one written before it was lent is not.
+  "a state written before to an element in a record for h, with a part": {
+    draw: (h) =>
+      Style.on({ article: h.article.attr("data-selected", "") }, "article", card, {
+        part: (element) => element,
+      }).children("x"),
+    end: refused("NotBare"),
+  },
 
   // --- The look, the recipe and the override --------------------------------------------------
   "a class string drawn by a function generic in its recipe": {

@@ -367,6 +367,53 @@ export const field = { title: "elementAttrs are a word" };
 `,
     errors: [],
   },
+  {
+    // The keys @kutur-kit/strict-css marks its values under, a key computed where it is
+    // written, and Symbol or Symbol.for under another name.
+    file: "realm-key-bad.ts",
+    code: `const mark: unique symbol = Symbol.for("strict-css");
+export class Forged extends Array<unknown> { [mark] = 1; }
+export const store = Symbol.for(\`@kutur-kit/strict-css/registry/3\`);
+export const joined = Symbol.for("strict" + "-css");
+const named = "strict-css";
+export const held = globalThis.Symbol.for(named);
+export const keyed = Symbol["for"]("@kutur-kit/strict-css");
+export const lookup = Symbol.for;
+const { for: registered } = Symbol;
+const S = Symbol;
+export const given = [registered, S, ((symbols: SymbolConstructor) => symbols)(Symbol)];
+export const spread = Symbol.for(...[named]);
+`,
+    errors: [
+      "strict-css-realm-key:1",
+      "strict-css-realm-key:3",
+      "strict-css-realm-key:4",
+      "strict-css-realm-key:6",
+      "strict-css-realm-key:7",
+      "strict-css-realm-key:8",
+      "strict-css-realm-key:9",
+      "strict-css-realm-key:10",
+      "strict-css-realm-key:11",
+      "strict-css-realm-key:12",
+    ],
+  },
+  {
+    // A symbol of another library's key, a symbol of the program's own, Symbol's well-known
+    // members and a field named Symbol or for are any program's.
+    file: "realm-key-good.ts",
+    code: `export const react = Symbol.for("react.element");
+export const prefixed = Symbol.for("@kutur-kit/strict-css-other");
+export const own = Symbol("strict-css");
+export const empty = Symbol.for();
+export const text = "strict-css";
+export const label = { for: "name", Symbol: 1 };
+export const read = (field: { for: string }) => field.for;
+export const iterable = { [Symbol.iterator]: () => [][Symbol.iterator]() };
+export type Constructor = typeof Symbol;
+export const description = Symbol.keyFor(react);
+`,
+    errors: [],
+  },
 ];
 
 const source = fileURLToPath(new URL("../src/strict-css.ts", import.meta.url));
