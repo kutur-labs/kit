@@ -24874,421 +24874,6 @@
       "lineClamp": "chromium"
     }
   },
-  "plain": {
-    "animationTrigger": "chromium",
-    "baselineSource": "chromium firefox",
-    "borderShape": "chromium",
-    "caretAnimation": "chromium",
-    "caretShape": "chromium",
-    "columnHeight": "chromium",
-    "columnRuleBreak": "chromium",
-    "columnRuleInsetCapEnd": "chromium",
-    "columnRuleInsetCapStart": "chromium",
-    "columnRuleInsetJunctionEnd": "chromium",
-    "columnRuleInsetJunctionStart": "chromium",
-    "columnRuleVisibilityItems": "chromium",
-    "columnWrap": "chromium",
-    "cornerEndEndShape": "chromium webkit",
-    "cornerEndStartShape": "chromium webkit",
-    "cornerStartEndShape": "chromium webkit",
-    "cornerStartStartShape": "chromium webkit",
-    "d": "chromium firefox",
-    "dynamicRangeLimit": "chromium webkit",
-    "fitTolerance": "webkit",
-    "flexLineCount": "chromium",
-    "fontLanguageOverride": "chromium firefox",
-    "fontSynthesisPosition": "firefox",
-    "fontVariantEmoji": "chromium firefox",
-    "forcedColorAdjust": "chromium firefox",
-    "frameSizing": "chromium",
-    "hangingPunctuation": "webkit",
-    "hyphenateLimitLines": "webkit",
-    "initialLetter": "chromium webkit",
-    "interactivity": "chromium",
-    "interestDelayEnd": "chromium",
-    "interestDelayStart": "chromium",
-    "interpolateSize": "chromium webkit",
-    "linkParameters": "webkit",
-    "marginTrim": "chromium webkit",
-    "maskBorderOutset": "webkit",
-    "maskBorderRepeat": "webkit",
-    "maskBorderSlice": "webkit",
-    "maskBorderSource": "webkit",
-    "maskBorderWidth": "webkit",
-    "objectViewBox": "chromium webkit",
-    "orphans": "chromium webkit",
-    "overflowClipMargin": "chromium firefox",
-    "overlay": "",
-    "page": "chromium firefox",
-    "readingFlow": "chromium",
-    "readingOrder": "chromium",
-    "rowRuleBreak": "chromium",
-    "rowRuleColor": "chromium",
-    "rowRuleInsetCapEnd": "chromium",
-    "rowRuleInsetCapStart": "chromium",
-    "rowRuleInsetJunctionEnd": "chromium",
-    "rowRuleInsetJunctionStart": "chromium",
-    "rowRuleStyle": "chromium",
-    "rowRuleVisibilityItems": "chromium",
-    "rowRuleWidth": "chromium",
-    "rubyOverhang": "chromium webkit",
-    "ruleOverlap": "chromium",
-    "scrollAxisLock": "chromium",
-    "scrollInitialTarget": "chromium",
-    "scrollMarkerGroup": "chromium",
-    "scrollTargetGroup": "chromium",
-    "scrollbarWidth": "chromium webkit",
-    "speak": "chromium",
-    "speakAs": "webkit",
-    "strokeColor": "webkit",
-    "textFit": "chromium",
-    "textJustify": "chromium firefox",
-    "textSizeAdjust": "chromium firefox",
-    "textSpacingTrim": "chromium",
-    "timelineTriggerActivationRangeEnd": "chromium",
-    "timelineTriggerActivationRangeStart": "chromium",
-    "timelineTriggerActiveRangeEnd": "chromium",
-    "timelineTriggerActiveRangeStart": "chromium",
-    "timelineTriggerName": "chromium",
-    "timelineTriggerSource": "chromium",
-    "triggerScope": "chromium",
-    "viewTransitionGroup": "chromium",
-    "viewTransitionScope": "chromium",
-    "whiteSpaceTrim": "webkit",
-    "widows": "chromium webkit",
-    "windowDrag": "chromium",
-    "wrapInside": "webkit",
-    "boxReflect": "chromium webkit",
-    "locale": "chromium webkit",
-    "rtlOrdering": "chromium webkit",
-    "tapHighlightColor": "chromium webkit",
-    "userDrag": "chromium webkit",
-    "userModify": "chromium webkit",
-    "appRegion": "chromium",
-    "bufferedRendering": "chromium webkit",
-    "colorRendering": "chromium",
-    "imeMode": "firefox"
-  },
-  "pseudoReads": {
-    "::spelling-error": "chromium webkit",
-    "::grammar-error": "chromium webkit",
-    "::checkmark": "chromium webkit",
-    "::picker-icon": "chromium webkit",
-    "::picker(select)": "chromium webkit",
-    "::view-transition-group-children()": "chromium",
-    "::scroll-marker": "chromium",
-    "::scroll-marker-group": "chromium",
-    "::scroll-button(block-start)": "chromium",
-    "::scroll-button(block-end)": "chromium",
-    "::scroll-button(inline-start)": "chromium",
-    "::scroll-button(inline-end)": "chromium",
-    "::column": "chromium",
-    "::search-text": "chromium",
-    "::slider-fill": "firefox",
-    "::scrollbar": "chromium webkit",
-    "::scrollbar-thumb": "chromium webkit",
-    "::scrollbar-track": "chromium webkit",
-    "::scrollbar-track-piece": "chromium webkit",
-    "::scrollbar-button": "chromium webkit",
-    "::scrollbar-corner": "chromium webkit",
-    "::resizer": "chromium webkit"
-  },
-  "descriptors": {
-    "@font-face|font-weight|auto": "chromium",
-    "@font-face|font-weight|bolder": "",
-    "@font-face|font-weight|0": "",
-    "@font-face|font-weight|1001": "",
-    "@font-face|font-weight|bold 900": "firefox",
-    "@font-face|font-weight|normal bold": "firefox",
-    "@font-face|font-style|auto": "chromium",
-    "@font-face|font-style|oblique 91deg": "",
-    "@font-face|font-style|italic 10deg": "",
-    "@font-face|font-stretch|auto": "chromium",
-    "@font-face|font-stretch|-10%": "",
-    "@font-face|font-stretch|condensed expanded": "firefox",
-    "@font-face|font-width|condensed": "firefox webkit",
-    "@font-face|font-width|50%": "firefox webkit",
-    "@font-face|font-display|none": "",
-    "@font-face|unicode-range|U+110000": "",
-    "@font-face|unicode-range|U+00FF-0000": "",
-    "@font-face|unicode-range|U+??????": "",
-    "@font-face|unicode-range|U+0-FFFFFF": "",
-    "@font-face|unicode-range|U+4?-5F": "",
-    "@font-face|unicode-range|U+1234567": "",
-    "@font-face|size-adjust|-5%": "",
-    "@font-face|size-adjust|normal": "",
-    "@font-face|size-adjust|auto": "",
-    "@font-face|ascent-override|-5%": "",
-    "@font-face|ascent-override|auto": "",
-    "@font-face|ascent-override|90% 80%": "",
-    "@font-face|descent-override|-5%": "",
-    "@font-face|descent-override|auto": "",
-    "@font-face|line-gap-override|-5%": "",
-    "@font-face|line-gap-override|auto": "",
-    "@font-face|font-variation-settings|\"wght\" 400": "chromium firefox",
-    "@font-face|font-variation-settings|normal": "chromium firefox",
-    "@font-face|font-named-instance|auto": "",
-    "@font-face|font-named-instance|\"Bold\"": "",
-    "@font-face|font-size|auto": "",
-    "@font-face|font-size|12": "",
-    "@font-face|font-size|10 20": "",
-    "@font-face|font-style|left": "",
-    "@font-face|font-style|right": "",
-    "@font-face|subscript-position-override|normal": "",
-    "@font-face|subscript-position-override|from-font": "",
-    "@font-face|subscript-position-override|10%": "",
-    "@font-face|subscript-size-override|normal": "",
-    "@font-face|subscript-size-override|from-font": "",
-    "@font-face|subscript-size-override|10%": "",
-    "@font-face|superscript-position-override|normal": "",
-    "@font-face|superscript-position-override|from-font": "",
-    "@font-face|superscript-position-override|10%": "",
-    "@font-face|superscript-size-override|normal": "",
-    "@font-face|superscript-size-override|from-font": "",
-    "@font-face|superscript-size-override|10%": "",
-    "@font-face|font-language-override|normal": "firefox",
-    "@font-face|font-language-override|\"TRK\"": "firefox",
-    "@counter-style|system|fixed 1.5": "",
-    "@counter-style|symbols|url(/a.png)": "",
-    "@counter-style|symbols|\"a\" url(/a.png)": "",
-    "@counter-style|additive-symbols|1 \"I\",5 \"V\"": "",
-    "@counter-style|additive-symbols|5 \"V\",5 \"v\"": "",
-    "@counter-style|additive-symbols|-1 \"I\"": "",
-    "@counter-style|additive-symbols|1.5 \"I\"": "",
-    "@counter-style|additive-symbols|url(/a.png) 1": "",
-    "@counter-style|prefix|url(/a.png)": "",
-    "@counter-style|suffix|url(/a.png)": "",
-    "@counter-style|range|10 1": "",
-    "@counter-style|range|1.5 3": "",
-    "@counter-style|pad|-1 \"0\"": "",
-    "@counter-style|pad|1.5 \"0\"": "",
-    "@counter-style|speak-as|auto": "chromium firefox",
-    "@counter-style|speak-as|bullets": "chromium firefox",
-    "@counter-style|speak-as|numbers": "chromium firefox",
-    "@counter-style|speak-as|words": "chromium firefox",
-    "@counter-style|speak-as|spell-out": "chromium",
-    "@counter-style|speak-as|decimal": "chromium firefox",
-    "@page|size|a2": "",
-    "@page|size|a6": "",
-    "@page|size|b6": "",
-    "@page|size|-1mm 10mm": "",
-    "@page|size|50% 50%": "",
-    "@page|size|10vw 20vh": "chromium webkit",
-    "@page|margin-top|10vw": "chromium webkit",
-    "@page|margin-top|10dvh": "chromium webkit",
-    "@page|page-orientation|upright": "chromium firefox",
-    "@page|page-orientation|rotate-left": "chromium firefox",
-    "@page|page-orientation|rotate-right": "chromium firefox",
-    "@page|page-orientation|sideways": "",
-    "@page|marks|none": "",
-    "@page|marks|crop": "",
-    "@page|marks|cross": "",
-    "@page|bleed|auto": "",
-    "@page|bleed|1mm": "",
-    "@page|page-margin-safety|none": "chromium",
-    "@page|page-margin-safety|clamp": "chromium",
-    "@page|page-margin-safety|add": "chromium",
-    "@page|selector|:blank": "firefox",
-    "@page|selector|:nth(2)": "",
-    "@page|box|top-left-corner": "chromium",
-    "@page|box|top-left": "chromium",
-    "@page|box|top-center": "chromium",
-    "@page|box|top-right": "chromium",
-    "@page|box|top-right-corner": "chromium",
-    "@page|box|bottom-left-corner": "chromium",
-    "@page|box|bottom-left": "chromium",
-    "@page|box|bottom-center": "chromium",
-    "@page|box|bottom-right": "chromium",
-    "@page|box|bottom-right-corner": "chromium",
-    "@page|box|left-top": "chromium",
-    "@page|box|left-middle": "chromium",
-    "@page|box|left-bottom": "chromium",
-    "@page|box|right-top": "chromium",
-    "@page|box|right-middle": "chromium",
-    "@page|box|right-bottom": "chromium",
-    "@position-try|inline-size|-1px": "",
-    "@position-try|gap|auto": "",
-    "@position-try|color|red": "",
-    "@position-try|position-try-order|auto": "",
-    "@font-palette-values|font-family|sans-serif": "",
-    "@font-palette-values|base-palette|-1": "",
-    "@font-palette-values|base-palette|1.5": "",
-    "@font-palette-values|override-colors|-1 red": "",
-    "@font-palette-values|override-colors|1.5 red": "",
-    "@font-palette-values|override-colors|0 currentcolor": "",
-    "@font-palette-values|override-colors|0 light-dark(red,blue)": "",
-    "@font-palette-values|override-colors|0 var(--c)": "",
-    "@view-transition|navigation|auto": "chromium webkit",
-    "@view-transition|navigation|none": "chromium webkit",
-    "@view-transition|types|slide": "chromium webkit",
-    "@view-transition|types|slide fade": "chromium webkit",
-    "@view-transition|types|none": "chromium webkit",
-    "@font-face|src|format(\"collection\")": "chromium",
-    "@font-face|src|format(\"embedded-opentype\")": "",
-    "@font-face|src|format(\"svg\")": "webkit",
-    "@font-face|src|format(\"ttf\")": "",
-    "@font-face|src|tech(features-graphite)": "firefox",
-    "@font-face|src|tech(color-COLRv1)": "chromium firefox",
-    "@font-face|src|tech(color-SVG)": "firefox webkit",
-    "@font-face|src|tech(color-sbix)": "chromium webkit",
-    "@font-face|src|tech(color-CBDT)": "chromium",
-    "@font-face|src|tech(incremental)": ""
-  },
-  "inventory": {
-    "atrule|@apply": "",
-    "atrule|@charset": "",
-    "atrule|@color-profile": "",
-    "atrule|@contents": "",
-    "atrule|@custom-media": "",
-    "atrule|@custom-selector": "",
-    "atrule|@else": "",
-    "atrule|@environment-map": "",
-    "atrule|@function": "chromium webkit",
-    "atrule|@location": "",
-    "atrule|@mixin": "",
-    "atrule|@navigation": "",
-    "atrule|@private": "",
-    "atrule|@supports-condition": "",
-    "atrule|@view-transition": "chromium webkit",
-    "atrule|@when": "",
-    "selector|::-webkit-input-placeholder": "chromium webkit",
-    "selector|::checkmark": "chromium webkit",
-    "selector|::clear-icon": "",
-    "selector|::color-swatch": "",
-    "selector|::column": "chromium",
-    "selector|::cue-region": "",
-    "selector|::cue-region()": "",
-    "selector|::cue()": "chromium webkit",
-    "selector|::field-component": "",
-    "selector|::field-content": "webkit",
-    "selector|::field-separator": "",
-    "selector|::grammar-error": "chromium webkit",
-    "selector|::interest-button": "chromium",
-    "selector|::nth-fragment()": "",
-    "selector|::picker-icon": "chromium webkit",
-    "selector|::picker()": "chromium webkit",
-    "selector|::reveal-icon": "",
-    "selector|::scroll-button()": "chromium",
-    "selector|::scroll-marker": "chromium",
-    "selector|::scroll-marker-group": "chromium",
-    "selector|::search-text": "chromium",
-    "selector|::slider-fill": "",
-    "selector|::slider-thumb": "",
-    "selector|::slider-track": "",
-    "selector|::spelling-error": "chromium webkit",
-    "selector|::step-control": "",
-    "selector|::step-down": "",
-    "selector|::step-up": "",
-    "selector|::view-transition-group-children()": "chromium",
-    "selector|:animated-image": "",
-    "selector|:blank": "",
-    "selector|:current": "chromium",
-    "selector|:current()": "",
-    "selector|:first": "",
-    "selector|:first-of-page": "",
-    "selector|:future": "chromium webkit",
-    "selector|:has-slotted": "firefox",
-    "selector|:heading": "webkit",
-    "selector|:heading()": "webkit",
-    "selector|:high-value": "",
-    "selector|:host-context()": "chromium",
-    "selector|:interest-source": "chromium",
-    "selector|:interest-target": "chromium",
-    "selector|:last-of-page": "",
-    "selector|:left": "",
-    "selector|:link-to()": "",
-    "selector|:local-link": "",
-    "selector|:low-value": "",
-    "selector|:matches()": "webkit",
-    "selector|:navigation-source": "chromium",
-    "selector|:nth-col()": "",
-    "selector|:nth-last-col()": "",
-    "selector|:nth-of-page()": "",
-    "selector|:nth()": "",
-    "selector|:optimal-value": "",
-    "selector|:overscroll-closed": "",
-    "selector|:overscroll-open": "",
-    "selector|:past": "chromium webkit",
-    "selector|:right": "",
-    "selector|:snapped": "",
-    "selector|:snapped-block": "",
-    "selector|:snapped-inline": "",
-    "selector|:snapped-x": "",
-    "selector|:snapped-y": "",
-    "selector|:start-of-page": "",
-    "selector|:target-after": "chromium",
-    "selector|:target-before": "chromium",
-    "selector|:target-current": "chromium",
-    "selector|:unchecked": "",
-    "selector|:xr-overlay": "chromium",
-    "selector|||": "",
-    "media|display-state": "",
-    "media|environment-blending": "",
-    "media|front-limit": "",
-    "media|horizontal-viewport-segments": "chromium",
-    "media|inverted-colors": "webkit",
-    "media|nav-controls": "",
-    "media|prefers-bold-text": "",
-    "media|prefers-reduced-data": "",
-    "media|prefers-reduced-transparency": "chromium",
-    "media|resizable": "",
-    "media|shape": "",
-    "media|ua-color-scheme": "",
-    "media|vertical-viewport-segments": "chromium",
-    "media|video-color-gamut": "",
-    "media|video-dynamic-range": "firefox",
-    "media|device-posture": "chromium webkit",
-    "value|device-posture:continuous": "chromium webkit",
-    "value|device-posture:folded": "chromium webkit",
-    "value|display-mode:picture-in-picture": "chromium firefox",
-    "value|inverted-colors:none": "webkit",
-    "value|inverted-colors:inverted": "webkit",
-    "value|prefers-reduced-transparency:no-preference": "chromium",
-    "value|prefers-reduced-transparency:reduce": "chromium",
-    "value|video-dynamic-range:standard": "firefox",
-    "value|video-dynamic-range:high": "firefox",
-    "container|fallback": "",
-    "container|scrollable": "chromium",
-    "container|scrolled": "chromium",
-    "container|snapped": "chromium",
-    "container|stuck": "chromium",
-    "query|font-tech(features-graphite)": "firefox",
-    "query|font-tech(color-COLRv1)": "chromium firefox",
-    "query|font-tech(color-SVG)": "firefox webkit",
-    "query|font-tech(color-sbix)": "chromium webkit",
-    "query|font-tech(color-CBDT)": "chromium",
-    "query|font-tech(incremental)": "",
-    "query|font-format(collection)": "chromium",
-    "query|font-format(embedded-opentype)": "",
-    "query|font-format(svg)": "webkit",
-    "query|scroll-state(stuck:block-start)": "chromium",
-    "query|scroll-state(stuck:block-end)": "chromium",
-    "query|scroll-state(stuck:inline-start)": "chromium",
-    "query|scroll-state(stuck:inline-end)": "chromium",
-    "query|scroll-state(stuck:block)": "",
-    "query|scroll-state(stuck:inline)": "",
-    "query|scroll-state(snapped:block-start)": "",
-    "query|scroll-state(snapped:block-end)": "",
-    "query|scroll-state(snapped:block)": "chromium",
-    "query|scroll-state(snapped:inline)": "chromium",
-    "query|scroll-state(scrollable:block-start)": "chromium",
-    "query|scroll-state(scrollable:block-end)": "chromium",
-    "query|scroll-state(scrollable:inline-start)": "chromium",
-    "query|scroll-state(scrollable:inline-end)": "chromium",
-    "query|scroll-state(scrollable:block)": "chromium",
-    "query|scroll-state(scrollable:inline)": "chromium",
-    "query|scroll-state(scrolled:block-start)": "chromium",
-    "query|scroll-state(scrolled:block-end)": "chromium",
-    "query|scroll-state(scrolled:inline-start)": "chromium",
-    "query|scroll-state(scrolled:inline-end)": "chromium",
-    "query|scroll-state(scrolled:block)": "chromium",
-    "query|scroll-state(scrolled:inline)": "chromium"
-  },
-  "lies": {
-    "chromium": 0,
-    "firefox": 0,
-    "webkit": 0
-  },
   "uncomputed": {
     "::first-line": {},
     "::first-letter": {},
@@ -25621,5 +25206,3861 @@
       "visibility": "webkit",
       "zoom": "webkit"
     }
+  },
+  "plain": {
+    "animationTrigger": "chromium",
+    "baselineSource": "chromium firefox",
+    "borderShape": "chromium",
+    "caretAnimation": "chromium",
+    "caretShape": "chromium",
+    "columnHeight": "chromium",
+    "columnRuleBreak": "chromium",
+    "columnRuleInsetCapEnd": "chromium",
+    "columnRuleInsetCapStart": "chromium",
+    "columnRuleInsetJunctionEnd": "chromium",
+    "columnRuleInsetJunctionStart": "chromium",
+    "columnRuleVisibilityItems": "chromium",
+    "columnWrap": "chromium",
+    "cornerEndEndShape": "chromium webkit",
+    "cornerEndStartShape": "chromium webkit",
+    "cornerStartEndShape": "chromium webkit",
+    "cornerStartStartShape": "chromium webkit",
+    "d": "chromium firefox",
+    "dynamicRangeLimit": "chromium webkit",
+    "fitTolerance": "webkit",
+    "flexLineCount": "chromium",
+    "fontLanguageOverride": "chromium firefox",
+    "fontSynthesisPosition": "firefox",
+    "fontVariantEmoji": "chromium firefox",
+    "forcedColorAdjust": "chromium firefox",
+    "frameSizing": "chromium",
+    "hangingPunctuation": "webkit",
+    "hyphenateLimitLines": "webkit",
+    "initialLetter": "chromium webkit",
+    "interactivity": "chromium",
+    "interestDelayEnd": "chromium",
+    "interestDelayStart": "chromium",
+    "interpolateSize": "chromium webkit",
+    "linkParameters": "webkit",
+    "marginTrim": "chromium webkit",
+    "maskBorderOutset": "webkit",
+    "maskBorderRepeat": "webkit",
+    "maskBorderSlice": "webkit",
+    "maskBorderSource": "webkit",
+    "maskBorderWidth": "webkit",
+    "objectViewBox": "chromium webkit",
+    "orphans": "chromium webkit",
+    "overflowClipMargin": "chromium firefox",
+    "overlay": "",
+    "page": "chromium firefox",
+    "readingFlow": "chromium",
+    "readingOrder": "chromium",
+    "rowRuleBreak": "chromium",
+    "rowRuleColor": "chromium",
+    "rowRuleInsetCapEnd": "chromium",
+    "rowRuleInsetCapStart": "chromium",
+    "rowRuleInsetJunctionEnd": "chromium",
+    "rowRuleInsetJunctionStart": "chromium",
+    "rowRuleStyle": "chromium",
+    "rowRuleVisibilityItems": "chromium",
+    "rowRuleWidth": "chromium",
+    "rubyOverhang": "chromium webkit",
+    "ruleOverlap": "chromium",
+    "scrollAxisLock": "chromium",
+    "scrollInitialTarget": "chromium",
+    "scrollMarkerGroup": "chromium",
+    "scrollTargetGroup": "chromium",
+    "scrollbarWidth": "chromium webkit",
+    "speak": "chromium",
+    "speakAs": "webkit",
+    "strokeColor": "webkit",
+    "textFit": "chromium",
+    "textJustify": "chromium firefox",
+    "textSizeAdjust": "chromium firefox",
+    "textSpacingTrim": "chromium",
+    "timelineTriggerActivationRangeEnd": "chromium",
+    "timelineTriggerActivationRangeStart": "chromium",
+    "timelineTriggerActiveRangeEnd": "chromium",
+    "timelineTriggerActiveRangeStart": "chromium",
+    "timelineTriggerName": "chromium",
+    "timelineTriggerSource": "chromium",
+    "triggerScope": "chromium",
+    "viewTransitionGroup": "chromium",
+    "viewTransitionScope": "chromium",
+    "whiteSpaceTrim": "webkit",
+    "widows": "chromium webkit",
+    "windowDrag": "chromium",
+    "wrapInside": "webkit",
+    "boxReflect": "chromium webkit",
+    "locale": "chromium webkit",
+    "rtlOrdering": "chromium webkit",
+    "tapHighlightColor": "chromium webkit",
+    "userDrag": "chromium webkit",
+    "userModify": "chromium webkit",
+    "appRegion": "chromium",
+    "bufferedRendering": "chromium webkit",
+    "colorRendering": "chromium",
+    "imeMode": "firefox"
+  },
+  "pseudoReads": {
+    "::spelling-error": "chromium webkit",
+    "::grammar-error": "chromium webkit",
+    "::checkmark": "chromium webkit",
+    "::picker-icon": "chromium webkit",
+    "::picker(select)": "chromium webkit",
+    "::view-transition-group-children()": "chromium",
+    "::scroll-marker": "chromium",
+    "::scroll-marker-group": "chromium",
+    "::scroll-button(block-start)": "chromium",
+    "::scroll-button(block-end)": "chromium",
+    "::scroll-button(inline-start)": "chromium",
+    "::scroll-button(inline-end)": "chromium",
+    "::column": "chromium",
+    "::search-text": "chromium",
+    "::slider-fill": "firefox",
+    "::scrollbar": "chromium webkit",
+    "::scrollbar-thumb": "chromium webkit",
+    "::scrollbar-track": "chromium webkit",
+    "::scrollbar-track-piece": "chromium webkit",
+    "::scrollbar-button": "chromium webkit",
+    "::scrollbar-corner": "chromium webkit",
+    "::resizer": "chromium webkit"
+  },
+  "descriptors": {
+    "@font-face|font-weight|auto": "chromium",
+    "@font-face|font-weight|bolder": "",
+    "@font-face|font-weight|0": "",
+    "@font-face|font-weight|1001": "",
+    "@font-face|font-weight|bold 900": "firefox",
+    "@font-face|font-weight|normal bold": "firefox",
+    "@font-face|font-style|auto": "chromium",
+    "@font-face|font-style|oblique 91deg": "",
+    "@font-face|font-style|italic 10deg": "",
+    "@font-face|font-stretch|auto": "chromium",
+    "@font-face|font-stretch|-10%": "",
+    "@font-face|font-stretch|condensed expanded": "firefox",
+    "@font-face|font-width|condensed": "firefox webkit",
+    "@font-face|font-width|50%": "firefox webkit",
+    "@font-face|font-display|none": "",
+    "@font-face|unicode-range|U+110000": "",
+    "@font-face|unicode-range|U+00FF-0000": "",
+    "@font-face|unicode-range|U+??????": "",
+    "@font-face|unicode-range|U+0-FFFFFF": "",
+    "@font-face|unicode-range|U+4?-5F": "",
+    "@font-face|unicode-range|U+1234567": "",
+    "@font-face|size-adjust|-5%": "",
+    "@font-face|size-adjust|normal": "",
+    "@font-face|size-adjust|auto": "",
+    "@font-face|ascent-override|-5%": "",
+    "@font-face|ascent-override|auto": "",
+    "@font-face|ascent-override|90% 80%": "",
+    "@font-face|descent-override|-5%": "",
+    "@font-face|descent-override|auto": "",
+    "@font-face|line-gap-override|-5%": "",
+    "@font-face|line-gap-override|auto": "",
+    "@font-face|font-variation-settings|\"wght\" 400": "chromium firefox",
+    "@font-face|font-variation-settings|normal": "chromium firefox",
+    "@font-face|font-named-instance|auto": "",
+    "@font-face|font-named-instance|\"Bold\"": "",
+    "@font-face|font-size|auto": "",
+    "@font-face|font-size|12": "",
+    "@font-face|font-size|10 20": "",
+    "@font-face|font-style|left": "",
+    "@font-face|font-style|right": "",
+    "@font-face|subscript-position-override|normal": "",
+    "@font-face|subscript-position-override|from-font": "",
+    "@font-face|subscript-position-override|10%": "",
+    "@font-face|subscript-size-override|normal": "",
+    "@font-face|subscript-size-override|from-font": "",
+    "@font-face|subscript-size-override|10%": "",
+    "@font-face|superscript-position-override|normal": "",
+    "@font-face|superscript-position-override|from-font": "",
+    "@font-face|superscript-position-override|10%": "",
+    "@font-face|superscript-size-override|normal": "",
+    "@font-face|superscript-size-override|from-font": "",
+    "@font-face|superscript-size-override|10%": "",
+    "@font-face|font-language-override|normal": "firefox",
+    "@font-face|font-language-override|\"TRK\"": "firefox",
+    "@counter-style|system|fixed 1.5": "",
+    "@counter-style|symbols|url(/a.png)": "",
+    "@counter-style|symbols|\"a\" url(/a.png)": "",
+    "@counter-style|additive-symbols|1 \"I\",5 \"V\"": "",
+    "@counter-style|additive-symbols|5 \"V\",5 \"v\"": "",
+    "@counter-style|additive-symbols|-1 \"I\"": "",
+    "@counter-style|additive-symbols|1.5 \"I\"": "",
+    "@counter-style|additive-symbols|url(/a.png) 1": "",
+    "@counter-style|prefix|url(/a.png)": "",
+    "@counter-style|suffix|url(/a.png)": "",
+    "@counter-style|range|10 1": "",
+    "@counter-style|range|1.5 3": "",
+    "@counter-style|pad|-1 \"0\"": "",
+    "@counter-style|pad|1.5 \"0\"": "",
+    "@counter-style|speak-as|auto": "chromium firefox",
+    "@counter-style|speak-as|bullets": "chromium firefox",
+    "@counter-style|speak-as|numbers": "chromium firefox",
+    "@counter-style|speak-as|words": "chromium firefox",
+    "@counter-style|speak-as|spell-out": "chromium",
+    "@counter-style|speak-as|decimal": "chromium firefox",
+    "@page|size|a2": "",
+    "@page|size|a6": "",
+    "@page|size|b6": "",
+    "@page|size|-1mm 10mm": "",
+    "@page|size|50% 50%": "",
+    "@page|size|10vw 20vh": "chromium webkit",
+    "@page|margin-top|10vw": "chromium webkit",
+    "@page|margin-top|10dvh": "chromium webkit",
+    "@page|page-orientation|upright": "chromium firefox",
+    "@page|page-orientation|rotate-left": "chromium firefox",
+    "@page|page-orientation|rotate-right": "chromium firefox",
+    "@page|page-orientation|sideways": "",
+    "@page|marks|none": "",
+    "@page|marks|crop": "",
+    "@page|marks|cross": "",
+    "@page|bleed|auto": "",
+    "@page|bleed|1mm": "",
+    "@page|page-margin-safety|none": "chromium",
+    "@page|page-margin-safety|clamp": "chromium",
+    "@page|page-margin-safety|add": "chromium",
+    "@page|selector|:blank": "firefox",
+    "@page|selector|:nth(2)": "",
+    "@page|box|top-left-corner": "chromium",
+    "@page|box|top-left": "chromium",
+    "@page|box|top-center": "chromium",
+    "@page|box|top-right": "chromium",
+    "@page|box|top-right-corner": "chromium",
+    "@page|box|bottom-left-corner": "chromium",
+    "@page|box|bottom-left": "chromium",
+    "@page|box|bottom-center": "chromium",
+    "@page|box|bottom-right": "chromium",
+    "@page|box|bottom-right-corner": "chromium",
+    "@page|box|left-top": "chromium",
+    "@page|box|left-middle": "chromium",
+    "@page|box|left-bottom": "chromium",
+    "@page|box|right-top": "chromium",
+    "@page|box|right-middle": "chromium",
+    "@page|box|right-bottom": "chromium",
+    "@position-try|inline-size|-1px": "",
+    "@position-try|gap|auto": "",
+    "@position-try|color|red": "",
+    "@position-try|position-try-order|auto": "",
+    "@font-palette-values|font-family|sans-serif": "",
+    "@font-palette-values|base-palette|-1": "",
+    "@font-palette-values|base-palette|1.5": "",
+    "@font-palette-values|override-colors|-1 red": "",
+    "@font-palette-values|override-colors|1.5 red": "",
+    "@font-palette-values|override-colors|0 currentcolor": "",
+    "@font-palette-values|override-colors|0 light-dark(red,blue)": "",
+    "@font-palette-values|override-colors|0 var(--c)": "",
+    "@view-transition|navigation|auto": "chromium webkit",
+    "@view-transition|navigation|none": "chromium webkit",
+    "@view-transition|types|slide": "chromium webkit",
+    "@view-transition|types|slide fade": "chromium webkit",
+    "@view-transition|types|none": "chromium webkit",
+    "@color-profile|src|url(x.icc)": "",
+    "@color-profile|rendering-intent|perceptual": "",
+    "@color-profile|components|a b c": "",
+    "@environment-map|src|url(x.hdr)": "",
+    "@environment-map|format|hdr": "",
+    "@font-feature-values|font-display|swap": "",
+    "@function|result|1px": "chromium webkit",
+    "@font-face|src|format(\"collection\")": "chromium",
+    "@font-face|src|format(\"embedded-opentype\")": "",
+    "@font-face|src|format(\"svg\")": "webkit",
+    "@font-face|src|format(\"ttf\")": "",
+    "@font-face|src|tech(features-graphite)": "firefox",
+    "@font-face|src|tech(color-COLRv1)": "chromium firefox",
+    "@font-face|src|tech(color-SVG)": "firefox webkit",
+    "@font-face|src|tech(color-sbix)": "chromium webkit",
+    "@font-face|src|tech(color-CBDT)": "chromium",
+    "@font-face|src|tech(incremental)": ""
+  },
+  "inventory": {
+    "atrule|@apply": "",
+    "atrule|@charset": "",
+    "atrule|@color-profile": "",
+    "atrule|@contents": "",
+    "atrule|@custom-media": "",
+    "atrule|@custom-selector": "",
+    "atrule|@else": "",
+    "atrule|@environment-map": "",
+    "atrule|@function": "chromium webkit",
+    "atrule|@location": "",
+    "atrule|@mixin": "",
+    "atrule|@navigation": "",
+    "atrule|@private": "",
+    "atrule|@supports-condition": "",
+    "atrule|@view-transition": "chromium webkit",
+    "atrule|@when": "",
+    "selector|::-webkit-input-placeholder": "chromium webkit",
+    "selector|::checkmark": "chromium webkit",
+    "selector|::clear-icon": "",
+    "selector|::color-swatch": "",
+    "selector|::column": "chromium",
+    "selector|::cue-region": "",
+    "selector|::cue-region()": "",
+    "selector|::cue()": "chromium webkit",
+    "selector|::field-component": "",
+    "selector|::field-content": "webkit",
+    "selector|::field-separator": "",
+    "selector|::grammar-error": "chromium webkit",
+    "selector|::interest-button": "chromium",
+    "selector|::nth-fragment()": "",
+    "selector|::picker-icon": "chromium webkit",
+    "selector|::picker()": "chromium webkit",
+    "selector|::reveal-icon": "",
+    "selector|::scroll-button()": "chromium",
+    "selector|::scroll-marker": "chromium",
+    "selector|::scroll-marker-group": "chromium",
+    "selector|::search-text": "chromium",
+    "selector|::slider-fill": "",
+    "selector|::slider-thumb": "",
+    "selector|::slider-track": "",
+    "selector|::spelling-error": "chromium webkit",
+    "selector|::step-control": "",
+    "selector|::step-down": "",
+    "selector|::step-up": "",
+    "selector|::view-transition-group-children()": "chromium",
+    "selector|:animated-image": "",
+    "selector|:blank": "",
+    "selector|:current": "chromium",
+    "selector|:current()": "",
+    "selector|:first": "",
+    "selector|:first-of-page": "",
+    "selector|:future": "chromium webkit",
+    "selector|:has-slotted": "firefox",
+    "selector|:heading": "webkit",
+    "selector|:heading()": "webkit",
+    "selector|:high-value": "",
+    "selector|:host-context()": "chromium",
+    "selector|:interest-source": "chromium",
+    "selector|:interest-target": "chromium",
+    "selector|:last-of-page": "",
+    "selector|:left": "",
+    "selector|:link-to()": "",
+    "selector|:local-link": "",
+    "selector|:low-value": "",
+    "selector|:matches()": "webkit",
+    "selector|:navigation-source": "chromium",
+    "selector|:nth-col()": "",
+    "selector|:nth-last-col()": "",
+    "selector|:nth-of-page()": "",
+    "selector|:nth()": "",
+    "selector|:optimal-value": "",
+    "selector|:overscroll-closed": "",
+    "selector|:overscroll-open": "",
+    "selector|:past": "chromium webkit",
+    "selector|:right": "",
+    "selector|:snapped": "",
+    "selector|:snapped-block": "",
+    "selector|:snapped-inline": "",
+    "selector|:snapped-x": "",
+    "selector|:snapped-y": "",
+    "selector|:start-of-page": "",
+    "selector|:target-after": "chromium",
+    "selector|:target-before": "chromium",
+    "selector|:target-current": "chromium",
+    "selector|:unchecked": "",
+    "selector|:xr-overlay": "chromium",
+    "selector|||": "",
+    "media|display-state": "",
+    "media|environment-blending": "",
+    "media|front-limit": "",
+    "media|horizontal-viewport-segments": "chromium",
+    "media|inverted-colors": "webkit",
+    "media|nav-controls": "",
+    "media|prefers-bold-text": "",
+    "media|prefers-reduced-data": "",
+    "media|prefers-reduced-transparency": "chromium",
+    "media|resizable": "",
+    "media|shape": "",
+    "media|ua-color-scheme": "",
+    "media|vertical-viewport-segments": "chromium",
+    "media|video-color-gamut": "",
+    "media|video-dynamic-range": "firefox",
+    "media|device-posture": "chromium webkit",
+    "value|device-posture:continuous": "chromium webkit",
+    "value|device-posture:folded": "chromium webkit",
+    "value|display-mode:picture-in-picture": "chromium firefox",
+    "value|inverted-colors:none": "webkit",
+    "value|inverted-colors:inverted": "webkit",
+    "value|prefers-reduced-transparency:no-preference": "chromium",
+    "value|prefers-reduced-transparency:reduce": "chromium",
+    "value|video-dynamic-range:standard": "firefox",
+    "value|video-dynamic-range:high": "firefox",
+    "container|fallback": "",
+    "container|scrollable": "chromium",
+    "container|scrolled": "chromium",
+    "container|snapped": "chromium",
+    "container|stuck": "chromium",
+    "query|font-tech(features-graphite)": "firefox",
+    "query|font-tech(color-COLRv1)": "chromium firefox",
+    "query|font-tech(color-SVG)": "firefox webkit",
+    "query|font-tech(color-sbix)": "chromium webkit",
+    "query|font-tech(color-CBDT)": "chromium",
+    "query|font-tech(incremental)": "",
+    "query|font-format(collection)": "chromium",
+    "query|font-format(embedded-opentype)": "",
+    "query|font-format(svg)": "webkit",
+    "query|scroll-state(stuck:block-start)": "chromium",
+    "query|scroll-state(stuck:block-end)": "chromium",
+    "query|scroll-state(stuck:inline-start)": "chromium",
+    "query|scroll-state(stuck:inline-end)": "chromium",
+    "query|scroll-state(stuck:block)": "",
+    "query|scroll-state(stuck:inline)": "",
+    "query|scroll-state(snapped:block-start)": "",
+    "query|scroll-state(snapped:block-end)": "",
+    "query|scroll-state(snapped:block)": "chromium",
+    "query|scroll-state(snapped:inline)": "chromium",
+    "query|scroll-state(scrollable:block-start)": "chromium",
+    "query|scroll-state(scrollable:block-end)": "chromium",
+    "query|scroll-state(scrollable:inline-start)": "chromium",
+    "query|scroll-state(scrollable:inline-end)": "chromium",
+    "query|scroll-state(scrollable:block)": "chromium",
+    "query|scroll-state(scrollable:inline)": "chromium",
+    "query|scroll-state(scrolled:block-start)": "chromium",
+    "query|scroll-state(scrolled:block-end)": "chromium",
+    "query|scroll-state(scrolled:inline-start)": "chromium",
+    "query|scroll-state(scrolled:inline-end)": "chromium",
+    "query|scroll-state(scrolled:block)": "chromium",
+    "query|scroll-state(scrolled:inline)": "chromium"
+  },
+  "functions": {
+    "-webkit-image-set()": {
+      "tried": {
+        "-webkit-image-set(url(x.png) 1x)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "-webkit-image-set(url(x.png) 1x)": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "abs()": {
+      "tried": {
+        "abs(-7px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "abs(-7px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "acos()": {
+      "tried": {
+        "acos(0.5)": ["rotate"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "acos(0.5)": {
+          "rotate": "chromium firefox webkit"
+        }
+      }
+    },
+    "alpha()": {
+      "tried": {
+        "alpha(from rgb(10 20 30) / 0.5)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "alpha(from rgb(10 20 30) / 0.5)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "anchor()": {
+      "tried": {
+        "anchor(--a top)": ["top"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "anchor(--a top)": {
+          "top": "chromium firefox webkit"
+        }
+      }
+    },
+    "anchor-size()": {
+      "tried": {
+        "anchor-size(--a width)": [
+          "block-size",
+          "bottom",
+          "flex-basis",
+          "height",
+          "inline-size",
+          "inset-back",
+          "inset-bottom",
+          "inset-front",
+          "inset-left",
+          "inset-right",
+          "inset-top",
+          "left",
+          "margin-block-end",
+          "margin-block-start",
+          "margin-bottom",
+          "margin-inline-end",
+          "margin-inline-start",
+          "margin-left",
+          "margin-right",
+          "margin-top",
+          "max-block-size",
+          "max-height",
+          "max-inline-size",
+          "max-width",
+          "min-block-size",
+          "min-height",
+          "min-inline-size",
+          "min-width",
+          "right",
+          "top",
+          "width"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "anchor-size(--a width)": {
+          "block-size": "chromium firefox webkit",
+          "bottom": "chromium firefox webkit",
+          "height": "chromium firefox webkit",
+          "inline-size": "chromium firefox webkit",
+          "left": "chromium firefox webkit",
+          "margin-block-end": "chromium firefox webkit",
+          "margin-block-start": "chromium firefox webkit",
+          "margin-bottom": "chromium firefox webkit",
+          "margin-inline-end": "chromium firefox webkit",
+          "margin-inline-start": "chromium firefox webkit",
+          "margin-left": "chromium firefox webkit",
+          "margin-right": "chromium firefox webkit",
+          "margin-top": "chromium firefox webkit",
+          "max-block-size": "chromium firefox webkit",
+          "max-height": "chromium firefox webkit",
+          "max-inline-size": "chromium firefox webkit",
+          "max-width": "chromium firefox webkit",
+          "min-block-size": "chromium firefox webkit",
+          "min-height": "chromium firefox webkit",
+          "min-inline-size": "chromium firefox webkit",
+          "min-width": "chromium firefox webkit",
+          "right": "chromium firefox webkit",
+          "top": "chromium firefox webkit",
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "asin()": {
+      "tried": {
+        "asin(0.5)": ["rotate"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "asin(0.5)": {
+          "rotate": "chromium firefox webkit"
+        }
+      }
+    },
+    "atan()": {
+      "tried": {
+        "atan(0.5)": ["rotate"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "atan(0.5)": {
+          "rotate": "chromium firefox webkit"
+        }
+      }
+    },
+    "atan2()": {
+      "tried": {
+        "atan2(1, 2)": ["rotate"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "atan2(1, 2)": {
+          "rotate": "chromium firefox webkit"
+        }
+      }
+    },
+    "attr()": {
+      "tried": {
+        "attr(data-w type(<length>))": ["width"],
+        "attr(data-x)": ["content"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "attr(data-w type(<length>))": {
+          "width": "chromium firefox webkit"
+        },
+        "attr(data-x)": {
+          "content": "chromium firefox webkit"
+        }
+      }
+    },
+    "blur()": {
+      "tried": {
+        "blur(1px)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "blur(1px)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "brightness()": {
+      "tried": {
+        "brightness(0.5)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "brightness(0.5)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "calc()": {
+      "tried": {
+        "calc(7px + 1px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "calc(7px + 1px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "calc-interpolate()": {
+      "tried": {
+        "calc-interpolate(0.5, 0: 7px, 1: 9px)": ["width"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "calc-interpolate(0.5, 0: 7px, 1: 9px)": {}
+      }
+    },
+    "calc-mix()": {
+      "tried": {
+        "calc-mix(7px, 9px)": ["width"]
+      },
+      "reads": "webkit",
+      "computes": "webkit",
+      "takes": {
+        "calc-mix(7px, 9px)": {
+          "width": "webkit"
+        }
+      }
+    },
+    "calc-size()": {
+      "tried": {
+        "calc-size(auto, size * 2)": [
+          "block-size",
+          "column-width",
+          "flex-basis",
+          "height",
+          "inline-size",
+          "max-block-size",
+          "max-height",
+          "max-inline-size",
+          "max-width",
+          "min-block-size",
+          "min-height",
+          "min-inline-size",
+          "min-width",
+          "width"
+        ]
+      },
+      "reads": "chromium webkit",
+      "computes": "chromium webkit",
+      "takes": {
+        "calc-size(auto, size * 2)": {
+          "block-size": "chromium webkit",
+          "flex-basis": "chromium webkit",
+          "height": "chromium webkit",
+          "inline-size": "chromium webkit",
+          "min-block-size": "chromium webkit",
+          "min-height": "chromium webkit",
+          "min-inline-size": "chromium webkit",
+          "min-width": "chromium webkit",
+          "width": "chromium webkit"
+        }
+      }
+    },
+    "change()": {
+      "tried": {
+        "change()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "change()": {}
+      }
+    },
+    "circle()": {
+      "tried": {
+        "circle(7px)": ["border-shape", "clip-path", "offset-path", "shape-inside", "shape-outside"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "circle(7px)": {
+          "border-shape": "chromium",
+          "clip-path": "chromium firefox webkit",
+          "offset-path": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "clamp()": {
+      "tried": {
+        "clamp(7px, 1px, 9px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "clamp(7px, 1px, 9px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "click()": {
+      "tried": {
+        "click()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "click()": {}
+      }
+    },
+    "color()": {
+      "tried": {
+        "color(srgb 0.1 0.2 0.3)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "color(srgb 0.1 0.2 0.3)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "color-interpolate()": {
+      "tried": {
+        "color-interpolate(0.5, 0: red, 1: blue)": ["color", "background-color"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "color-interpolate(0.5, 0: red, 1: blue)": {}
+      }
+    },
+    "color-layers()": {
+      "tried": {
+        "color-layers(red, rgb(0 0 255 / 0.5))": ["color", "background-color"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "color-layers(red, rgb(0 0 255 / 0.5))": {}
+      }
+    },
+    "color-mix()": {
+      "tried": {
+        "color-mix(in srgb, red, blue)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "color-mix(in srgb, red, blue)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "conic-gradient()": {
+      "tried": {
+        "conic-gradient(red, blue)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "conic-gradient(red, blue)": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "content()": {
+      "tried": {
+        "content(text)": ["bookmark-label", "content"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "content(text)": {}
+      }
+    },
+    "contrast()": {
+      "tried": {
+        "contrast(0.5)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "contrast(0.5)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "contrast-color()": {
+      "tried": {
+        "contrast-color(rgb(10 20 30))": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ],
+        "contrast-color(rgb(10 20 30) tbd-fg)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "contrast-color(rgb(10 20 30))": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        },
+        "contrast-color(rgb(10 20 30) tbd-fg)": {}
+      }
+    },
+    "control-value()": {
+      "tried": {
+        "control-value(<length>)": ["width"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "control-value(<length>)": {}
+      }
+    },
+    "cos()": {
+      "tried": {
+        "cos(60deg)": ["opacity"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "cos(60deg)": {
+          "opacity": "chromium firefox webkit"
+        }
+      }
+    },
+    "counter()": {
+      "tried": {
+        "counter(x)": ["content"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "counter(x)": {
+          "content": "chromium firefox webkit"
+        }
+      }
+    },
+    "counters()": {
+      "tried": {
+        "counters(x, \".\")": ["bookmark-label", "content", "copy-into"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "counters(x, \".\")": {
+          "content": "chromium firefox webkit"
+        }
+      }
+    },
+    "cross-fade()": {
+      "tried": {
+        "cross-fade(url(x.png) 50%, url(y.png))": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "webkit",
+      "computes": "webkit",
+      "takes": {
+        "cross-fade(url(x.png) 50%, url(y.png))": {
+          "background-image": "webkit",
+          "border-image-source": "webkit",
+          "content": "webkit",
+          "list-style-image": "webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "webkit",
+          "shape-outside": "webkit"
+        }
+      }
+    },
+    "cross-origin()": {
+      "tried": {
+        "url(\"x.png\" cross-origin(anonymous))": ["background-image"]
+      },
+      "reads": "chromium webkit",
+      "computes": "chromium webkit",
+      "takes": {
+        "url(\"x.png\" cross-origin(anonymous))": {
+          "background-image": "chromium webkit"
+        }
+      }
+    },
+    "cubic-bezier()": {
+      "tried": {
+        "cubic-bezier(0.1, 0.2, 0.3, 0.4)": [
+          "animation-timing-function",
+          "transition-timing-function"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "cubic-bezier(0.1, 0.2, 0.3, 0.4)": {
+          "animation-timing-function": "chromium firefox webkit",
+          "transition-timing-function": "chromium firefox webkit"
+        }
+      }
+    },
+    "cycle()": {
+      "tried": {
+        "cycle(italic, normal)": ["font-style"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "cycle(italic, normal)": {}
+      }
+    },
+    "dblclick()": {
+      "tried": {
+        "dblclick()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "dblclick()": {}
+      }
+    },
+    "device-cmyk()": {
+      "tried": {
+        "device-cmyk(0 0.5 0.5 0)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "device-cmyk(0 0.5 0.5 0)": {}
+      }
+    },
+    "drop-shadow()": {
+      "tried": {
+        "drop-shadow(1px 1px red)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "drop-shadow(1px 1px red)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "dynamic-range-limit-mix()": {
+      "tried": {
+        "dynamic-range-limit-mix(standard 50%, constrained 50%)": ["dynamic-range-limit"]
+      },
+      "reads": "chromium",
+      "computes": "chromium",
+      "takes": {
+        "dynamic-range-limit-mix(standard 50%, constrained 50%)": {
+          "dynamic-range-limit": "chromium"
+        }
+      }
+    },
+    "element()": {
+      "tried": {
+        "element(#c)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "element(#c)": {}
+      }
+    },
+    "ellipse()": {
+      "tried": {
+        "ellipse(7px 9px)": [
+          "border-shape",
+          "clip-path",
+          "offset-path",
+          "shape-inside",
+          "shape-outside"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "ellipse(7px 9px)": {
+          "border-shape": "chromium",
+          "clip-path": "chromium firefox webkit",
+          "offset-path": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "env()": {
+      "tried": {
+        "env(safe-area-inset-top, 7px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "env(safe-area-inset-top, 7px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "exp()": {
+      "tried": {
+        "exp(-1)": ["opacity"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "exp(-1)": {
+          "opacity": "chromium firefox webkit"
+        }
+      }
+    },
+    "fade()": {
+      "tried": {
+        "fade(7px)": ["text-overflow"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "fade(7px)": {}
+      }
+    },
+    "filter()": {
+      "tried": {
+        "filter(url(x.png), blur(1px))": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "webkit",
+      "computes": "webkit",
+      "takes": {
+        "filter(url(x.png), blur(1px))": {
+          "background-image": "webkit",
+          "border-image-source": "webkit",
+          "content": "webkit",
+          "list-style-image": "webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "webkit",
+          "shape-outside": "webkit"
+        }
+      }
+    },
+    "first-valid()": {
+      "tried": {
+        "first-valid(banana, 7px)": ["width"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "first-valid(banana, 7px)": {}
+      }
+    },
+    "fit-content()": {
+      "tried": {
+        "fit-content(7px)": ["grid-template-columns", "grid-template-rows", "width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "fit-content(7px)": {
+          "grid-template-columns": "chromium firefox webkit",
+          "grid-template-rows": "chromium firefox webkit"
+        }
+      }
+    },
+    "focusin()": {
+      "tried": {
+        "focusin()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "focusin()": {}
+      }
+    },
+    "focusout()": {
+      "tried": {
+        "focusout()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "focusout()": {}
+      }
+    },
+    "grayscale()": {
+      "tried": {
+        "grayscale(0.5)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "grayscale(0.5)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "hdr-color()": {
+      "tried": {
+        "hdr-color(rgb(10 20 30), rgb(40 50 60) 2)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ],
+        "color-hdr(rgb(10 20 30), rgb(40 50 60) 2)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "hdr-color(rgb(10 20 30), rgb(40 50 60) 2)": {},
+        "color-hdr(rgb(10 20 30), rgb(40 50 60) 2)": {}
+      }
+    },
+    "hsl()": {
+      "tried": {
+        "hsl(10 20% 30%)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "hsl(10 20% 30%)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "hsla()": {
+      "tried": {
+        "hsla(10, 20%, 30%, 0.5)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "hsla(10, 20%, 30%, 0.5)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "hue-rotate()": {
+      "tried": {
+        "hue-rotate(10deg)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "hue-rotate(10deg)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "hwb()": {
+      "tried": {
+        "hwb(10 20% 30%)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "hwb(10 20% 30%)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "hypot()": {
+      "tried": {
+        "hypot(3px, 4px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "hypot(3px, 4px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "ictcp()": {
+      "tried": {
+        "ictcp(0.5 0.1 0.1)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "ictcp(0.5 0.1 0.1)": {}
+      }
+    },
+    "ident()": {
+      "tried": {
+        "ident(\"a\" 1)": ["animation-name", "view-transition-name"]
+      },
+      "reads": "webkit",
+      "computes": "webkit",
+      "takes": {
+        "ident(\"a\" 1)": {
+          "animation-name": "webkit",
+          "view-transition-name": "webkit"
+        }
+      }
+    },
+    "if()": {
+      "tried": {
+        "if(else: 7px)": ["width"]
+      },
+      "reads": "chromium webkit",
+      "computes": "chromium webkit",
+      "takes": {
+        "if(else: 7px)": {
+          "width": "chromium webkit"
+        }
+      }
+    },
+    "image()": {
+      "tried": {
+        "image(\"x.png\")": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ],
+        "image(rgb(10 20 30))": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "image(\"x.png\")": {},
+        "image(rgb(10 20 30))": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "image-set()": {
+      "tried": {
+        "image-set(url(x.png) 1x)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "image-set(url(x.png) 1x)": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "inherit()": {
+      "tried": {
+        "inherit(--w, 7px)": ["width"]
+      },
+      "reads": "webkit",
+      "computes": "webkit",
+      "takes": {
+        "inherit(--w, 7px)": {
+          "width": "webkit"
+        }
+      }
+    },
+    "input()": {
+      "tried": {
+        "input()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "input()": {}
+      }
+    },
+    "inset()": {
+      "tried": {
+        "inset(1px 2px)": [
+          "border-shape",
+          "clip-path",
+          "object-view-box",
+          "offset-path",
+          "shape-inside",
+          "shape-outside"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "inset(1px 2px)": {
+          "border-shape": "chromium",
+          "clip-path": "chromium firefox webkit",
+          "object-view-box": "chromium webkit",
+          "offset-path": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "integrity()": {
+      "tried": {
+        "url(\"x.png\" integrity(\"sha384-x\"))": ["background-image"]
+      },
+      "reads": "chromium",
+      "computes": "chromium",
+      "takes": {
+        "url(\"x.png\" integrity(\"sha384-x\"))": {
+          "background-image": "chromium"
+        }
+      }
+    },
+    "interpolate()": {
+      "tried": {
+        "interpolate(0.5, 0: 7px, 1: 9px)": ["width"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "interpolate(0.5, 0: 7px, 1: 9px)": {}
+      }
+    },
+    "invert()": {
+      "tried": {
+        "invert(0.5)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "invert(0.5)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "jzazbz()": {
+      "tried": {
+        "jzazbz(0.5 0.1 0.1)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "jzazbz(0.5 0.1 0.1)": {}
+      }
+    },
+    "jzczhz()": {
+      "tried": {
+        "jzczhz(0.5 0.1 10)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "jzczhz(0.5 0.1 10)": {}
+      }
+    },
+    "keypress()": {
+      "tried": {
+        "keypress(\"a\")": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "keypress(\"a\")": {}
+      }
+    },
+    "lab()": {
+      "tried": {
+        "lab(50 10 10)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "lab(50 10 10)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "lch()": {
+      "tried": {
+        "lch(50 10 10)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "lch(50 10 10)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "leader()": {
+      "tried": {
+        "leader(dotted)": ["bookmark-label", "content"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "leader(dotted)": {}
+      }
+    },
+    "light-dark()": {
+      "tried": {
+        "light-dark(rgb(1 2 3), rgb(4 5 6))": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ],
+        "light-dark(url(x.png), url(y.png))": ["background-image"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "light-dark(rgb(1 2 3), rgb(4 5 6))": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        },
+        "light-dark(url(x.png), url(y.png))": {
+          "background-image": "chromium firefox webkit"
+        }
+      }
+    },
+    "linear()": {
+      "tried": {
+        "linear(0, 0.3 20%, 1)": ["animation-timing-function", "transition-timing-function"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "linear(0, 0.3 20%, 1)": {
+          "animation-timing-function": "chromium firefox webkit",
+          "transition-timing-function": "chromium firefox webkit"
+        }
+      }
+    },
+    "linear-gradient()": {
+      "tried": {
+        "linear-gradient(red, blue)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "linear-gradient(red, blue)": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "log()": {
+      "tried": {
+        "log(2)": ["opacity"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "log(2)": {
+          "opacity": "chromium firefox webkit"
+        }
+      }
+    },
+    "matrix()": {
+      "tried": {
+        "matrix(1, 0, 0, 2, 0, 0)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "matrix(1, 0, 0, 2, 0, 0)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "matrix3d()": {
+      "tried": {
+        "matrix3d(1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)": [
+          "portal-transform",
+          "transform"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "matrix3d(1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "max()": {
+      "tried": {
+        "max(7px, 1px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "max(7px, 1px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "media()": {
+      "tried": {
+        "if(media(width > 0px): 7px; else: auto)": ["width"]
+      },
+      "reads": "chromium webkit",
+      "computes": "chromium webkit",
+      "takes": {
+        "if(media(width > 0px): 7px; else: auto)": {
+          "width": "chromium webkit"
+        }
+      }
+    },
+    "min()": {
+      "tried": {
+        "min(7px, 9px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "min(7px, 9px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "minmax()": {
+      "tried": {
+        "minmax(7px, 9px)": ["grid-template-columns", "grid-template-rows"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "minmax(7px, 9px)": {
+          "grid-template-columns": "chromium firefox webkit",
+          "grid-template-rows": "chromium firefox webkit"
+        }
+      }
+    },
+    "mod()": {
+      "tried": {
+        "mod(17px, 10px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "mod(17px, 10px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "oklab()": {
+      "tried": {
+        "oklab(0.5 0.1 0.1)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "oklab(0.5 0.1 0.1)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "oklch()": {
+      "tried": {
+        "oklch(0.5 0.1 10)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "oklch(0.5 0.1 10)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "opacity()": {
+      "tried": {
+        "opacity(0.5)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "opacity(0.5)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "paint()": {
+      "tried": {
+        "paint(x)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium",
+      "computes": "chromium",
+      "takes": {
+        "paint(x)": {
+          "background-image": "chromium",
+          "border-image-source": "chromium",
+          "content": "chromium",
+          "list-style-image": "chromium",
+          "mask-image": "chromium",
+          "shape-outside": "chromium"
+        }
+      }
+    },
+    "palette-mix()": {
+      "tried": {
+        "palette-mix(in lch, light, dark)": ["font-palette"]
+      },
+      "reads": "chromium webkit",
+      "computes": "chromium webkit",
+      "takes": {
+        "palette-mix(in lch, light, dark)": {
+          "font-palette": "chromium webkit"
+        }
+      }
+    },
+    "param()": {
+      "tried": {
+        "param(--x, 1)": ["link-parameters"],
+        "param(--x: 1)": ["link-parameters"]
+      },
+      "reads": "webkit",
+      "computes": "webkit",
+      "takes": {
+        "param(--x, 1)": {
+          "link-parameters": "webkit"
+        },
+        "param(--x: 1)": {}
+      }
+    },
+    "path()": {
+      "tried": {
+        "path(\"M0 0 L7 7\")": [
+          "border-shape",
+          "clip-path",
+          "offset-path",
+          "shape-inside",
+          "shape-outside"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "path(\"M0 0 L7 7\")": {
+          "border-shape": "chromium",
+          "clip-path": "chromium firefox webkit",
+          "offset-path": "chromium firefox webkit",
+          "shape-outside": "chromium webkit"
+        }
+      }
+    },
+    "perspective()": {
+      "tried": {
+        "perspective(7px)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "perspective(7px)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "pointer()": {
+      "tried": {
+        "pointer()": ["animation-timeline"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "pointer()": {}
+      }
+    },
+    "pointerdown()": {
+      "tried": {
+        "pointerdown()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "pointerdown()": {}
+      }
+    },
+    "pointerenter()": {
+      "tried": {
+        "pointerenter()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "pointerenter()": {}
+      }
+    },
+    "pointerleave()": {
+      "tried": {
+        "pointerleave()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "pointerleave()": {}
+      }
+    },
+    "pointerup()": {
+      "tried": {
+        "pointerup()": ["event-trigger", "event-trigger-source"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "pointerup()": {}
+      }
+    },
+    "polygon()": {
+      "tried": {
+        "polygon(0 0, 7px 0, 0 7px)": [
+          "border-shape",
+          "clip-path",
+          "offset-path",
+          "shape-inside",
+          "shape-outside"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "polygon(0 0, 7px 0, 0 7px)": {
+          "border-shape": "chromium",
+          "clip-path": "chromium firefox webkit",
+          "offset-path": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "pow()": {
+      "tried": {
+        "pow(0.5, 2)": ["opacity"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "pow(0.5, 2)": {
+          "opacity": "chromium firefox webkit"
+        }
+      }
+    },
+    "progress()": {
+      "tried": {
+        "progress(5, 0, 10)": ["opacity"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "progress(5, 0, 10)": {
+          "opacity": "chromium firefox webkit"
+        }
+      }
+    },
+    "radial-gradient()": {
+      "tried": {
+        "radial-gradient(red, blue)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "radial-gradient(red, blue)": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "random()": {
+      "tried": {
+        "random(7px, 7px)": ["width"]
+      },
+      "reads": "chromium webkit",
+      "computes": "chromium webkit",
+      "takes": {
+        "random(7px, 7px)": {
+          "width": "chromium webkit"
+        }
+      }
+    },
+    "random-item()": {
+      "tried": {
+        "random-item(--x, 7px, 7px)": ["width"]
+      },
+      "reads": "webkit",
+      "computes": "webkit",
+      "takes": {
+        "random-item(--x, 7px, 7px)": {
+          "width": "webkit"
+        }
+      }
+    },
+    "ray()": {
+      "tried": {
+        "ray(45deg)": ["offset-path"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "ray(45deg)": {
+          "offset-path": "chromium firefox webkit"
+        }
+      }
+    },
+    "rect()": {
+      "tried": {
+        "rect(1px, 2px, 3px, 4px)": ["clip"],
+        "rect(1px 2px 3px 4px)": [
+          "border-shape",
+          "clip-path",
+          "offset-path",
+          "shape-inside",
+          "shape-outside"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "rect(1px, 2px, 3px, 4px)": {
+          "clip": "chromium firefox webkit"
+        },
+        "rect(1px 2px 3px 4px)": {
+          "border-shape": "chromium",
+          "clip-path": "chromium firefox webkit",
+          "offset-path": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "referrer-policy()": {
+      "tried": {
+        "url(\"x.png\" referrer-policy(no-referrer))": ["background-image"]
+      },
+      "reads": "chromium webkit",
+      "computes": "chromium webkit",
+      "takes": {
+        "url(\"x.png\" referrer-policy(no-referrer))": {
+          "background-image": "chromium webkit"
+        }
+      }
+    },
+    "rem()": {
+      "tried": {
+        "rem(17px, 10px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "rem(17px, 10px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "repeat()": {
+      "tried": {
+        "repeat(2, 7px)": ["grid-template-columns"],
+        "repeat(2, red)": ["column-rule-color"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "repeat(2, 7px)": {
+          "grid-template-columns": "chromium firefox webkit"
+        },
+        "repeat(2, red)": {
+          "column-rule-color": "chromium"
+        }
+      }
+    },
+    "repeating-conic-gradient()": {
+      "tried": {
+        "repeating-conic-gradient(red, blue 10%)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "repeating-conic-gradient(red, blue 10%)": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "repeating-linear-gradient()": {
+      "tried": {
+        "repeating-linear-gradient(red, blue 10%)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "repeating-linear-gradient(red, blue 10%)": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "repeating-radial-gradient()": {
+      "tried": {
+        "repeating-radial-gradient(red, blue 10%)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "repeating-radial-gradient(red, blue 10%)": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    },
+    "rgb()": {
+      "tried": {
+        "rgb(10 20 30)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "rgb(10 20 30)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "rgba()": {
+      "tried": {
+        "rgba(10, 20, 30, 0.5)": [
+          "-webkit-text-fill-color",
+          "-webkit-text-stroke-color",
+          "accent-color",
+          "background-color",
+          "border-block-end-color",
+          "border-block-start-color",
+          "border-bottom-color",
+          "border-inline-end-color",
+          "border-inline-start-color",
+          "border-left-color",
+          "border-right-color",
+          "border-top-color",
+          "box-shadow",
+          "box-shadow-color",
+          "caret",
+          "caret-color",
+          "color",
+          "column-rule-color",
+          "fill-color",
+          "flood-color",
+          "lighting-color",
+          "outline-color",
+          "row-rule-color",
+          "scrollbar-color",
+          "stop-color",
+          "stroke-color",
+          "text-decoration-color",
+          "text-emphasis-color",
+          "text-shadow"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "rgba(10, 20, 30, 0.5)": {
+          "-webkit-text-fill-color": "chromium firefox webkit",
+          "-webkit-text-stroke-color": "chromium firefox webkit",
+          "accent-color": "chromium firefox webkit",
+          "background-color": "chromium firefox webkit",
+          "border-block-end-color": "chromium firefox webkit",
+          "border-block-start-color": "chromium firefox webkit",
+          "border-bottom-color": "chromium firefox webkit",
+          "border-inline-end-color": "chromium firefox webkit",
+          "border-inline-start-color": "chromium firefox webkit",
+          "border-left-color": "chromium firefox webkit",
+          "border-right-color": "chromium firefox webkit",
+          "border-top-color": "chromium firefox webkit",
+          "caret-color": "chromium firefox webkit",
+          "color": "chromium firefox webkit",
+          "column-rule-color": "chromium firefox webkit",
+          "flood-color": "chromium firefox webkit",
+          "lighting-color": "chromium firefox webkit",
+          "outline-color": "chromium firefox webkit",
+          "row-rule-color": "chromium",
+          "stop-color": "chromium firefox webkit",
+          "stroke-color": "webkit",
+          "text-decoration-color": "chromium firefox webkit",
+          "text-emphasis-color": "chromium firefox webkit"
+        }
+      }
+    },
+    "rotate()": {
+      "tried": {
+        "rotate(10deg)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "rotate(10deg)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "rotate3d()": {
+      "tried": {
+        "rotate3d(1, 0, 0, 10deg)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "rotate3d(1, 0, 0, 10deg)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "rotateX()": {
+      "tried": {
+        "rotateX(10deg)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "rotateX(10deg)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "rotateY()": {
+      "tried": {
+        "rotateY(10deg)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "rotateY(10deg)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "rotateZ()": {
+      "tried": {
+        "rotateZ(10deg)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "rotateZ(10deg)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "round()": {
+      "tried": {
+        "round(7.4px, 1px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "round(7.4px, 1px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "running()": {
+      "tried": {
+        "running(x)": ["position"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "running(x)": {}
+      }
+    },
+    "saturate()": {
+      "tried": {
+        "saturate(0.5)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "saturate(0.5)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "scale()": {
+      "tried": {
+        "scale(2)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "scale(2)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "scale3d()": {
+      "tried": {
+        "scale3d(2, 2, 2)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "scale3d(2, 2, 2)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "scaleX()": {
+      "tried": {
+        "scaleX(2)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "scaleX(2)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "scaleY()": {
+      "tried": {
+        "scaleY(2)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "scaleY(2)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "scaleZ()": {
+      "tried": {
+        "scaleZ(2)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "scaleZ(2)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "scroll()": {
+      "tried": {
+        "scroll()": ["animation-timeline"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "scroll()": {
+          "animation-timeline": "chromium firefox webkit"
+        }
+      }
+    },
+    "sepia()": {
+      "tried": {
+        "sepia(0.5)": ["backdrop-filter", "filter"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "sepia(0.5)": {
+          "backdrop-filter": "chromium firefox webkit",
+          "filter": "chromium firefox webkit"
+        }
+      }
+    },
+    "shape()": {
+      "tried": {
+        "shape(from 0 0, line to 7px 7px, line to 0 7px)": [
+          "border-shape",
+          "clip-path",
+          "offset-path",
+          "shape-inside",
+          "shape-outside"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "shape(from 0 0, line to 7px 7px, line to 0 7px)": {
+          "border-shape": "chromium",
+          "clip-path": "chromium firefox webkit",
+          "offset-path": "chromium firefox webkit",
+          "shape-outside": "chromium webkit"
+        }
+      }
+    },
+    "sibling-count()": {
+      "tried": {
+        "calc(sibling-count() * 7px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "calc(sibling-count() * 7px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "sibling-index()": {
+      "tried": {
+        "calc(sibling-index() * 7px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "calc(sibling-index() * 7px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "sign()": {
+      "tried": {
+        "sign(-1)": ["opacity"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "sign(-1)": {
+          "opacity": "chromium firefox webkit"
+        }
+      }
+    },
+    "sin()": {
+      "tried": {
+        "sin(30deg)": ["opacity"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "sin(30deg)": {
+          "opacity": "chromium firefox webkit"
+        }
+      }
+    },
+    "skew()": {
+      "tried": {
+        "skew(10deg)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "skew(10deg)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "skewX()": {
+      "tried": {
+        "skewX(10deg)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "skewX(10deg)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "skewY()": {
+      "tried": {
+        "skewY(10deg)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "skewY(10deg)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "snap-block()": {
+      "tried": {
+        "snap-block(7px)": ["float"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "snap-block(7px)": {}
+      }
+    },
+    "snap-inline()": {
+      "tried": {
+        "snap-inline(7px)": ["float"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "snap-inline(7px)": {}
+      }
+    },
+    "sqrt()": {
+      "tried": {
+        "sqrt(0.25)": ["opacity"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "sqrt(0.25)": {
+          "opacity": "chromium firefox webkit"
+        }
+      }
+    },
+    "src()": {
+      "tried": {
+        "src(\"x.png\")": [
+          "backdrop-filter",
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "clip-path",
+          "content",
+          "cue",
+          "cue-after",
+          "cue-before",
+          "cursor",
+          "fill",
+          "fill-image",
+          "filter",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "offset-path",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "src(\"x.png\")": {}
+      }
+    },
+    "steps()": {
+      "tried": {
+        "steps(2, end)": ["animation-timing-function", "transition-timing-function"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "steps(2, end)": {
+          "animation-timing-function": "chromium firefox webkit",
+          "transition-timing-function": "chromium firefox webkit"
+        }
+      }
+    },
+    "string()": {
+      "tried": {
+        "string(x)": ["bookmark-label", "content"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "string(x)": {}
+      }
+    },
+    "stripes()": {
+      "tried": {
+        "stripes(red 1fr, blue 1fr)": ["column-rule-color", "background-image"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "stripes(red 1fr, blue 1fr)": {}
+      }
+    },
+    "superellipse()": {
+      "tried": {
+        "superellipse(2)": [
+          "corner",
+          "corner-block-end",
+          "corner-block-start",
+          "corner-bottom",
+          "corner-bottom-left",
+          "corner-bottom-left-shape",
+          "corner-bottom-right",
+          "corner-bottom-right-shape",
+          "corner-end-end",
+          "corner-end-end-shape",
+          "corner-end-start",
+          "corner-end-start-shape",
+          "corner-inline-end",
+          "corner-inline-start",
+          "corner-left",
+          "corner-right",
+          "corner-start-end",
+          "corner-start-end-shape",
+          "corner-start-start",
+          "corner-start-start-shape",
+          "corner-top",
+          "corner-top-left",
+          "corner-top-left-shape",
+          "corner-top-right",
+          "corner-top-right-shape"
+        ]
+      },
+      "reads": "chromium webkit",
+      "computes": "chromium webkit",
+      "takes": {
+        "superellipse(2)": {
+          "corner-bottom-left-shape": "chromium webkit",
+          "corner-bottom-right-shape": "chromium webkit",
+          "corner-end-end-shape": "chromium webkit",
+          "corner-end-start-shape": "chromium webkit",
+          "corner-start-end-shape": "chromium webkit",
+          "corner-start-start-shape": "chromium webkit",
+          "corner-top-left-shape": "chromium webkit",
+          "corner-top-right-shape": "chromium webkit"
+        }
+      }
+    },
+    "supports()": {
+      "tried": {
+        "if(supports(color: red): 7px; else: auto)": ["width"]
+      },
+      "reads": "chromium webkit",
+      "computes": "chromium webkit",
+      "takes": {
+        "if(supports(color: red): 7px; else: auto)": {
+          "width": "chromium webkit"
+        }
+      }
+    },
+    "symbols()": {
+      "tried": {
+        "symbols(cyclic \"*\")": ["list-style-type"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "symbols(cyclic \"*\")": {
+          "list-style-type": "chromium firefox webkit"
+        }
+      }
+    },
+    "tan()": {
+      "tried": {
+        "tan(30deg)": ["opacity"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "tan(30deg)": {
+          "opacity": "chromium firefox webkit"
+        }
+      }
+    },
+    "target-counter()": {
+      "tried": {
+        "target-counter(\"#t\", x)": ["bookmark-label", "content"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "target-counter(\"#t\", x)": {}
+      }
+    },
+    "target-counters()": {
+      "tried": {
+        "target-counters(\"#t\", x, \".\")": ["bookmark-label", "content"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "target-counters(\"#t\", x, \".\")": {}
+      }
+    },
+    "target-text()": {
+      "tried": {
+        "target-text(\"#t\")": ["bookmark-label", "content"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "target-text(\"#t\")": {}
+      }
+    },
+    "transform-interpolate()": {
+      "tried": {
+        "transform-interpolate(0.5, 0: scale(2), 1: scale(3))": ["transform"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "transform-interpolate(0.5, 0: scale(2), 1: scale(3))": {}
+      }
+    },
+    "transform-mix()": {
+      "tried": {
+        "transform-mix(scale(2) 50%, scale(3) 50%)": ["transform"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "transform-mix(scale(2) 50%, scale(3) 50%)": {}
+      }
+    },
+    "translate()": {
+      "tried": {
+        "translate(7px)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "translate(7px)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "translate3d()": {
+      "tried": {
+        "translate3d(7px, 7px, 7px)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "translate3d(7px, 7px, 7px)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "translateX()": {
+      "tried": {
+        "translateX(7px)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "translateX(7px)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "translateY()": {
+      "tried": {
+        "translateY(7px)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "translateY(7px)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "translateZ()": {
+      "tried": {
+        "translateZ(7px)": ["portal-transform", "transform"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "translateZ(7px)": {
+          "transform": "chromium firefox webkit"
+        }
+      }
+    },
+    "type()": {
+      "tried": {
+        "image-set(\"x.png\" type(\"image/png\"))": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ],
+        "attr(data-w type(<length>))": ["width"],
+        "--f(7px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "image-set(\"x.png\" type(\"image/png\"))": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        },
+        "attr(data-w type(<length>))": {
+          "width": "chromium firefox webkit"
+        },
+        "--f(7px)": {
+          "width": "chromium webkit"
+        }
+      }
+    },
+    "url()": {
+      "tried": {
+        "url(x.png)": [
+          "background-image",
+          "background-tbd",
+          "bookmark-label",
+          "border-image-source",
+          "content",
+          "fill",
+          "fill-image",
+          "list-style-image",
+          "mask-border-source",
+          "mask-image",
+          "shape-inside",
+          "shape-outside",
+          "stroke",
+          "stroke-image"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "url(x.png)": {
+          "background-image": "chromium firefox webkit",
+          "border-image-source": "chromium firefox webkit",
+          "content": "chromium firefox webkit",
+          "fill": "chromium firefox webkit",
+          "list-style-image": "chromium firefox webkit",
+          "mask-border-source": "webkit",
+          "mask-image": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit",
+          "stroke": "chromium firefox webkit"
+        }
+      }
+    },
+    "url-pattern()": {
+      "tried": {
+        ":link-to(url-pattern(\"/x\"))": ["selector"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        ":link-to(url-pattern(\"/x\"))": {}
+      }
+    },
+    "var()": {
+      "tried": {
+        "var(--x, 7px)": ["width"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "var(--x, 7px)": {
+          "width": "chromium firefox webkit"
+        }
+      }
+    },
+    "view()": {
+      "tried": {
+        "view()": ["animation-timeline"]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "view()": {
+          "animation-timeline": "chromium firefox webkit"
+        }
+      }
+    },
+    "wcag2()": {
+      "tried": {
+        "contrast-color(rgb(10 20 30) wcag2)": ["color", "background-color"],
+        "contrast-color(rgb(10 20 30) tbd-fg wcag2(4.5))": ["color", "background-color"]
+      },
+      "reads": "",
+      "computes": "",
+      "takes": {
+        "contrast-color(rgb(10 20 30) wcag2)": {},
+        "contrast-color(rgb(10 20 30) tbd-fg wcag2(4.5))": {}
+      }
+    },
+    "xywh()": {
+      "tried": {
+        "xywh(1px 2px 3px 4px)": [
+          "border-shape",
+          "clip-path",
+          "object-view-box",
+          "offset-path",
+          "shape-inside",
+          "shape-outside"
+        ]
+      },
+      "reads": "chromium firefox webkit",
+      "computes": "chromium firefox webkit",
+      "takes": {
+        "xywh(1px 2px 3px 4px)": {
+          "border-shape": "chromium",
+          "clip-path": "chromium firefox webkit",
+          "object-view-box": "chromium webkit",
+          "offset-path": "chromium firefox webkit",
+          "shape-outside": "chromium firefox webkit"
+        }
+      }
+    }
+  },
+  "computes": {
+    "selector|:heading": "webkit",
+    "selector|:heading()": "webkit",
+    "selector|:interest-source": "chromium",
+    "selector|:interest-target": "chromium",
+    "selector|::interest-button": "chromium",
+    "selector|::field-content": "webkit",
+    "selector|:read-write": "chromium firefox webkit",
+    "atrule|@function": "chromium webkit",
+    "descriptor|@function/result": "chromium webkit"
+  },
+  "lies": {
+    "chromium": 0,
+    "firefox": 0,
+    "webkit": 0
   }
 }

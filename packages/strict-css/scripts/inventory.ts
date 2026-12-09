@@ -500,187 +500,67 @@ export const inventory: Inventory = {
     ["blur()", { by: "Css.filter" }],
     ["brightness()", { by: "Css.filter" }],
     ["calc()", { by: "Css.plus, Css.minus, Css.times, Css.over" }],
-    ["calc-interpolate()", { excluded: "not yet expressible: a value function" }],
+    ["calc-interpolate()", { excluded: "no engine reads it" }],
     ["calc-mix()", { excluded: "not yet expressible: a value function" }],
     ["calc-size()", { excluded: "not yet expressible: a value function" }],
-    [
-      "change()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["change()", { excluded: "no engine reads it" }],
     ["circle()", { by: "Css.circle" }],
     ["clamp()", { by: "Css.clamp" }],
-    [
-      "click()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["click()", { excluded: "no engine reads it" }],
     ["color()", { by: "Css.inSpace" }],
-    ["color-interpolate()", { excluded: "not yet expressible: a value function" }],
-    [
-      "color-layers()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["color-interpolate()", { excluded: "no engine reads it" }],
+    ["color-layers()", { excluded: "no engine reads it" }],
     ["color-mix()", { by: "Css.mix" }],
     ["conic-gradient()", { by: "Css.conicGradient" }],
-    ["content()", { excluded: "not yet expressible: a value function" }],
+    ["content()", { excluded: "no engine reads it" }],
     ["contrast()", { by: "Css.filter" }],
     ["contrast-color()", { excluded: "not yet expressible: a value function" }],
-    [
-      "control-value()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["control-value()", { excluded: "no engine reads it" }],
     ["cos()", { by: "Css.cos" }],
     ["counter()", { by: "Css.counter" }],
     ["counters()", { excluded: "not yet expressible: a value function" }],
     ["cross-fade()", { by: "Css.crossFade" }],
-    [
-      "cross-origin()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["cross-origin()", { excluded: "not yet expressible: a value function" }],
     ["cubic-bezier()", { by: "Css.cubicBezier" }],
-    [
-      "cycle()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "dblclick()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "device-cmyk()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["cycle()", { excluded: "no engine reads it" }],
+    ["dblclick()", { excluded: "no engine reads it" }],
+    ["device-cmyk()", { excluded: "no engine reads it" }],
     ["drop-shadow()", { by: "Css.filter" }],
     ["dynamic-range-limit-mix()", { excluded: "not yet expressible: a value function" }],
-    ["element()", { excluded: "not yet expressible: a value function" }],
+    ["element()", { excluded: "no engine reads it" }],
     ["ellipse()", { by: "Css.ellipse" }],
     ["env()", { by: "Css.env" }],
     ["exp()", { by: "Css.exp" }],
-    [
-      "fade()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "filter()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    ["first-valid()", { excluded: "not yet expressible: a value function" }],
+    ["fade()", { excluded: "no engine reads it" }],
+    ["filter()", { excluded: "not yet expressible: a value function" }],
+    ["first-valid()", { excluded: "no engine reads it" }],
     ["fit-content()", { by: "Css.fitContent" }],
-    [
-      "focusin()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "focusout()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["focusin()", { excluded: "no engine reads it" }],
+    ["focusout()", { excluded: "no engine reads it" }],
     ["grayscale()", { by: "Css.filter" }],
-    [
-      "hdr-color()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["hdr-color()", { excluded: "no engine reads it" }],
     ["hsl()", { by: "Css.hsl" }],
     ["hsla()", { excluded: "a legacy alias of hsl(), which is expressible" }],
     ["hue-rotate()", { by: "Css.filter" }],
     ["hwb()", { by: "Css.hwb" }],
     ["hypot()", { by: "Css.hypot" }],
-    [
-      "ictcp()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "ident()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["ictcp()", { excluded: "no engine reads it" }],
+    ["ident()", { excluded: "not yet expressible: a value function" }],
     ["if()", { excluded: "not yet expressible: a value function" }],
     ["image()", { excluded: "not yet expressible: a value function" }],
     ["image-set()", { by: "Css.imageSet" }],
     ["inherit()", { excluded: "not yet expressible: a value function" }],
-    [
-      "input()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["input()", { excluded: "no engine reads it" }],
     ["inset()", { by: "Css.inset" }],
-    [
-      "integrity()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    ["interpolate()", { excluded: "not yet expressible: a value function" }],
+    ["integrity()", { excluded: "not yet expressible: a value function" }],
+    ["interpolate()", { excluded: "no engine reads it" }],
     ["invert()", { by: "Css.filter" }],
-    [
-      "jzazbz()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "jzczhz()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "keypress()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["jzazbz()", { excluded: "no engine reads it" }],
+    ["jzczhz()", { excluded: "no engine reads it" }],
+    ["keypress()", { excluded: "no engine reads it" }],
     ["lab()", { by: "Css.lab" }],
     ["lch()", { by: "Css.lch" }],
-    ["leader()", { excluded: "not yet expressible: a value function" }],
+    ["leader()", { excluded: "no engine reads it" }],
     ["light-dark()", { by: "Css.lightDark" }],
     ["linear()", { by: "Css.linear" }],
     ["linear-gradient()", { by: "Css.linearGradient" }],
@@ -688,13 +568,7 @@ export const inventory: Inventory = {
     ["matrix()", { by: "Css.transform" }],
     ["matrix3d()", { by: "Css.transform" }],
     ["max()", { by: "Css.max" }],
-    [
-      "media()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["media()", { excluded: "not yet expressible: a value function" }],
     ["min()", { by: "Css.min" }],
     ["minmax()", { by: "Css.minmax" }],
     ["mod()", { by: "Css.mod" }],
@@ -702,57 +576,15 @@ export const inventory: Inventory = {
     ["oklch()", { by: "Css.oklch" }],
     ["opacity()", { by: "Css.filter" }],
     ["paint()", { excluded: "not yet expressible: a value function" }],
-    [
-      "palette-mix()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "param()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["palette-mix()", { excluded: "not yet expressible: a value function" }],
+    ["param()", { excluded: "not yet expressible: a value function" }],
     ["path()", { by: "Css.path" }],
     ["perspective()", { by: "Css.transform" }],
-    [
-      "pointer()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "pointerdown()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "pointerenter()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "pointerleave()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "pointerup()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["pointer()", { excluded: "no engine reads it" }],
+    ["pointerdown()", { excluded: "no engine reads it" }],
+    ["pointerenter()", { excluded: "no engine reads it" }],
+    ["pointerleave()", { excluded: "no engine reads it" }],
+    ["pointerup()", { excluded: "no engine reads it" }],
     ["polygon()", { by: "Css.polygon" }],
     ["pow()", { by: "Css.pow" }],
     ["progress()", { excluded: "not yet expressible: a value function" }],
@@ -761,13 +593,7 @@ export const inventory: Inventory = {
     ["random-item()", { excluded: "not yet expressible: a value function" }],
     ["ray()", { by: "Css.ray" }],
     ["rect()", { by: "Css.rect" }],
-    [
-      "referrer-policy()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["referrer-policy()", { excluded: "not yet expressible: a value function" }],
     ["rem()", { by: "Css.rem" }],
     ["repeat()", { by: "Css.tracks" }],
     ["repeating-conic-gradient()", { by: "Css.repeatingConicGradient" }],
@@ -781,13 +607,7 @@ export const inventory: Inventory = {
     ["rotateY()", { by: "Css.transform" }],
     ["rotateZ()", { by: "Css.transform" }],
     ["round()", { by: "Css.round" }],
-    [
-      "running()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["running()", { excluded: "no engine reads it" }],
     ["saturate()", { by: "Css.filter" }],
     ["scale()", { by: "Css.transform" }],
     ["scale3d()", { by: "Css.transform" }],
@@ -804,52 +624,22 @@ export const inventory: Inventory = {
     ["skew()", { by: "Css.transform" }],
     ["skewX()", { by: "Css.transform" }],
     ["skewY()", { by: "Css.transform" }],
-    [
-      "snap-block()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
-    [
-      "snap-inline()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["snap-block()", { excluded: "no engine reads it" }],
+    ["snap-inline()", { excluded: "no engine reads it" }],
     ["sqrt()", { by: "Css.sqrt" }],
-    [
-      "src()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["src()", { excluded: "no engine reads it" }],
     ["steps()", { by: "Css.steps" }],
-    ["string()", { excluded: "not yet expressible: a value function" }],
-    [
-      "stripes()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["string()", { excluded: "no engine reads it" }],
+    ["stripes()", { excluded: "no engine reads it" }],
     ["superellipse()", { by: "Css.superellipse" }],
-    [
-      "supports()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["supports()", { excluded: "not yet expressible: a value function" }],
     ["symbols()", { by: "Css.symbols" }],
     ["tan()", { by: "Css.tan" }],
-    ["target-counter()", { excluded: "not yet expressible: a value function" }],
-    ["target-counters()", { excluded: "not yet expressible: a value function" }],
-    ["target-text()", { excluded: "not yet expressible: a value function" }],
-    ["transform-interpolate()", { excluded: "not yet expressible: a value function" }],
-    ["transform-mix()", { excluded: "not yet expressible: a value function" }],
+    ["target-counter()", { excluded: "no engine reads it" }],
+    ["target-counters()", { excluded: "no engine reads it" }],
+    ["target-text()", { excluded: "no engine reads it" }],
+    ["transform-interpolate()", { excluded: "no engine reads it" }],
+    ["transform-mix()", { excluded: "no engine reads it" }],
     ["translate()", { by: "Css.transform" }],
     ["translate3d()", { by: "Css.transform" }],
     ["translateX()", { by: "Css.transform" }],
@@ -857,37 +647,16 @@ export const inventory: Inventory = {
     ["translateZ()", { by: "Css.transform" }],
     ["type()", { excluded: "not yet expressible: a value function" }],
     ["url()", { by: "Css.url" }],
-    [
-      "url-pattern()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["url-pattern()", { excluded: "no engine reads it" }],
     ["var()", { by: "Token.vars" }],
     ["view()", { by: "Css.view" }],
-    [
-      "wcag2()",
-      {
-        excluded:
-          "not yet expressible: not asked of the engines; a value function of a draft or of another language",
-      },
-    ],
+    ["wcag2()", { excluded: "no engine reads it" }],
     ["xywh()", { by: "Css.xywh" }],
   ],
   descriptor: [
-    [
-      "@color-profile/components",
-      { excluded: "not yet expressible: a descriptor of a rule not expressible yet" },
-    ],
-    [
-      "@color-profile/rendering-intent",
-      { excluded: "not yet expressible: a descriptor of a rule not expressible yet" },
-    ],
-    [
-      "@color-profile/src",
-      { excluded: "not yet expressible: a descriptor of a rule not expressible yet" },
-    ],
+    ["@color-profile/components", { excluded: "no engine reads it" }],
+    ["@color-profile/rendering-intent", { excluded: "no engine reads it" }],
+    ["@color-profile/src", { excluded: "no engine reads it" }],
     ["@counter-style/additive-symbols", { by: "CounterStyle.make: additiveSymbols" }],
     ["@counter-style/fallback", { by: "CounterStyle.make: fallback" }],
     ["@counter-style/negative", { by: "CounterStyle.make: negative" }],
@@ -898,14 +667,8 @@ export const inventory: Inventory = {
     ["@counter-style/suffix", { by: "CounterStyle.make: suffix" }],
     ["@counter-style/symbols", { by: "CounterStyle.make: symbols" }],
     ["@counter-style/system", { by: "CounterStyle.make: system" }],
-    [
-      "@environment-map/format",
-      { excluded: "not yet expressible: a descriptor of a rule not expressible yet" },
-    ],
-    [
-      "@environment-map/src",
-      { excluded: "not yet expressible: a descriptor of a rule not expressible yet" },
-    ],
+    ["@environment-map/format", { excluded: "no engine reads it" }],
+    ["@environment-map/src", { excluded: "no engine reads it" }],
     ["@font-face/ascent-override", { by: "FontFace.make: ascentOverride" }],
     ["@font-face/descent-override", { by: "FontFace.make: descentOverride" }],
     ["@font-face/font-display", { by: "FontFace.make: display" }],
@@ -926,10 +689,7 @@ export const inventory: Inventory = {
     ["@font-face/superscript-position-override", { excluded: "no engine reads it" }],
     ["@font-face/superscript-size-override", { excluded: "no engine reads it" }],
     ["@font-face/unicode-range", { by: "FontFace.make: unicodeRange" }],
-    [
-      "@font-feature-values/font-display",
-      { excluded: "not yet expressible: a descriptor of a rule not expressible yet" },
-    ],
+    ["@font-feature-values/font-display", { excluded: "no engine reads it" }],
     ["@font-palette-values/base-palette", { by: "FontPalette.make: base" }],
     ["@font-palette-values/font-family", { by: "FontPalette.make" }],
     ["@font-palette-values/override-colors", { by: "FontPalette.make: colors" }],

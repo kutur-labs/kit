@@ -5,8 +5,10 @@ import { createRequire } from "node:module";
 
 import { describe, expect, it } from "vitest";
 
+import { named as computed, unreached } from "../scripts/engine-functions.ts";
 import { beyondData, mediaValues, queryForms } from "../scripts/engine-inventory.ts";
 import answers from "../scripts/engines.json" with { type: "json" };
+import { functionsTriedOf } from "../scripts/engines.ts";
 import { inventory, type Entry } from "../scripts/inventory.ts";
 import * as Cond from "../src/Cond.ts";
 import * as CounterStyle from "../src/CounterStyle.ts";
@@ -84,10 +86,13 @@ const measured: Readonly<Record<string, string>> = answers.inventory;
 
 const forms: Readonly<Record<string, string>> = answers.descriptors;
 
+const functions: Readonly<Record<string, { readonly reads: string; readonly computes: string }>> =
+  answers.functions;
+
 // The engines that read a name, of the kinds the engines were asked about by name: every one
-// where the file has no entry.
+// where the file has no entry. A function's entry lists them all.
 const readers = (kind: string, name: string): number => {
-  const engines = measured[`${kind}|${name}`];
+  const engines = kind === "function" ? functions[name]?.reads : measured[`${kind}|${name}`];
 
   return engines === undefined ? 3 : engines === "" ? 0 : engines.split(" ").length;
 };
@@ -121,7 +126,7 @@ describe("the inventory of CSS beside its properties", () => {
 
   it("says no engine reads a name exactly where none does", () => {
     const asked = all.filter(({ kind }) =>
-      ["atrule", "selector", "media", "value", "container"].includes(kind),
+      ["atrule", "selector", "media", "value", "container", "function"].includes(kind),
     );
 
     const said = (entry: Entry): boolean => !isBy(entry) && entry.excluded === "no engine reads it";
@@ -143,7 +148,7 @@ describe("the inventory of CSS beside its properties", () => {
       }
 
       return (
-        ["atrule", "selector", "media", "value", "container"].includes(kind) &&
+        ["atrule", "selector", "media", "value", "container", "function"].includes(kind) &&
         readers(kind, name) === 0
       );
     });
@@ -169,6 +174,55 @@ describe("the inventory of CSS beside its properties", () => {
         name,
       ).toEqual([]);
     }
+  });
+
+  it("asked the engines of every function, under the properties its grammar or its sample gives", () => {
+    const tried = Object.fromEntries(
+      Object.entries(answers.functions).map(([name, answer]) => [name, answer.tried]),
+    );
+
+    expect(Object.keys(tried)).toEqual([...new Set(names.function)].sort());
+    expect(tried).toEqual(functionsTriedOf(answers));
+    expect(
+      Object.entries(tried)
+        .filter(([, texts]) => Object.values(texts).flat().length === 0)
+        .map(([name]) => name),
+    ).toEqual([]);
+  });
+
+  it("leaves nothing unasked of the engines", () => {
+    expect(all.filter(({ entry }) => !isBy(entry) && entry.excluded.includes("not asked"))).toEqual(
+      [],
+    );
+  });
+
+  // A function is admitted by what an engine reads: one it reads and computes nowhere is one the
+  // next stage looks at before it writes it.
+  it("finds every function an engine computes read by that engine", () => {
+    expect(
+      Object.entries(functions)
+        .filter(([, answer]) =>
+          answer.computes.split(" ").some((engine) => !answer.reads.split(" ").includes(engine)),
+        )
+        .map(([name]) => name),
+    ).toEqual([]);
+  });
+
+  it("asks whether each selector, at-rule and descriptor not yet expressible computes, or says why not", () => {
+    const notYet = all
+      .filter(
+        ({ kind, entry }) =>
+          ["atrule", "selector", "descriptor"].includes(kind) &&
+          !isBy(entry) &&
+          entry.excluded.startsWith("not yet expressible"),
+      )
+      .map(({ kind, name }) => `${kind}|${name}`)
+      .sort();
+
+    const asked = computed.map((one) => one.id);
+
+    expect([...asked, ...Object.keys(unreached)].sort()).toEqual(notYet);
+    expect(Object.keys(answers.computes).sort()).toEqual([...asked].sort());
   });
 
   // The forms of a query beyond the data's names: what `Cond` takes of each is what an engine
@@ -220,8 +274,8 @@ describe("the inventory of CSS beside its properties", () => {
       media: { written: 31, unread: 10, notYet: 0, otherwise: 5 },
       value: { written: 52, unread: 0, notYet: 0, otherwise: 1 },
       container: { written: 8, unread: 1, notYet: 0, otherwise: 2 },
-      function: { written: 95, unread: 0, notYet: 67, otherwise: 3 },
-      descriptor: { written: 35, unread: 8, notYet: 7, otherwise: 0 },
+      function: { written: 95, unread: 41, notYet: 26, otherwise: 3 },
+      descriptor: { written: 35, unread: 14, notYet: 1, otherwise: 0 },
     });
   });
 });

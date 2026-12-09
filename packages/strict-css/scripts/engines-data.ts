@@ -71,8 +71,31 @@ export interface EngineFile {
    * what is no property. See scripts/engine-inventory.ts.
    */
   readonly inventory: Readonly<Record<string, string>>;
+  /**
+   * By the function's name in the data: what the engines read and compute of it, and where it
+   * was tried. See scripts/engine-functions.ts.
+   */
+  readonly functions: Readonly<Record<string, FunctionAnswer>>;
+  /**
+   * By `kind|name` of a selector, an at-rule or a descriptor not yet expressible: the engines
+   * whose computed style a rule of it changes. What a page cannot reach is left out
+   * (`unreached` of scripts/engine-functions.ts).
+   */
+  readonly computes: Readonly<Record<string, string>>;
   /** How many answers of `CSS.supports` the declaration read back contradicted. */
   readonly lies: Readonly<Record<Engine, number>>;
+}
+
+/** What the engines read and compute of one function. Each list of engines is written out. */
+export interface FunctionAnswer {
+  /** By the text of the function, the properties it was tried under. */
+  readonly tried: Readonly<Record<string, ReadonlyArray<string>>>;
+  /** The engines that read it under any property. */
+  readonly reads: string;
+  /** The engines whose computed style, or the size of whose box, it changes under any. */
+  readonly computes: string;
+  /** By the text and a property some engine reads the text under, the engines that do. */
+  readonly takes: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 /** What discovery adds to one property. */

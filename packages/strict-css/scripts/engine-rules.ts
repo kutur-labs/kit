@@ -342,6 +342,38 @@ export const forms: ReadonlyArray<Form> = [
   // @view-transition
   ...each(transition, "navigation", ["auto", "none"]),
   ...each(transition, "types", ["slide", "slide fade", "none"]),
+  // The descriptors of the rules no module writes yet, each in a rule an engine that reads the
+  // rule keeps.
+  ...(
+    [
+      ["@color-profile", "src", "url(x.icc)", "@color-profile --x{src:url(x.icc)}"],
+      [
+        "@color-profile",
+        "rendering-intent",
+        "perceptual",
+        "@color-profile --x{src:url(x.icc);rendering-intent:perceptual}",
+      ],
+      [
+        "@color-profile",
+        "components",
+        "a b c",
+        "@color-profile --x{src:url(x.icc);components:a b c}",
+      ],
+      ["@environment-map", "src", "url(x.hdr)", "@environment-map --x{src:url(x.hdr)}"],
+      ["@environment-map", "format", "hdr", "@environment-map --x{src:url(x.hdr);format:hdr}"],
+      [
+        "@font-feature-values",
+        "font-display",
+        "swap",
+        "@font-feature-values x{font-display:swap;@styleset{a:1}}",
+      ],
+      ["@function", "result", "1px", "@function --x(){result:1px}"],
+    ] as const
+  ).map(([rule, descriptor, value, text]): Form => ({
+    id: `${rule}|${descriptor}|${value}`,
+    text,
+    has: `${descriptor}:`,
+  })),
 ];
 
 /** Asks the engine of the page it runs in: the ids of the forms it keeps. */

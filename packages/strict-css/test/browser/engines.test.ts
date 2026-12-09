@@ -4,9 +4,16 @@
 // that answers otherwise: run `node scripts/engines.ts`, then `node scripts/properties.ts`.
 import type { Row } from "../../scripts/properties.ts";
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
+import {
+  answered as functionsAnswered,
+  named as computedNamed,
+  probeId,
+  probesOf,
+  type Answered as FunctionsAnswered,
+} from "../../scripts/engine-functions.ts";
 import { askedOf, read as readNamed } from "../../scripts/engine-inventory.ts";
 import { probe, type Question } from "../../scripts/engine-probe.ts";
 import { applied, stages } from "../../scripts/engine-pseudo.ts";
@@ -433,6 +440,75 @@ describe(`what ${engine} reads that is no property`, () => {
     expect(asked.length).toBeGreaterThan(250);
     expect(
       asked.map((one) => `${one.kind}|${one.id}`).filter((id) => says(held[id]) !== reads.has(id)),
+    ).toEqual([]);
+  });
+});
+
+// The functions of the data, each text under each property the file says it was tried under,
+// and the selectors and rules not yet expressible: asked of this engine again.
+describe(`what ${engine} reads and computes of a function`, () => {
+  const functions: Readonly<
+    Record<
+      string,
+      {
+        readonly tried: Readonly<Record<string, ReadonlyArray<string>>>;
+        readonly reads: string;
+        readonly computes: string;
+        readonly takes: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      }
+    >
+  > = answers.functions;
+
+  const computes: Readonly<Record<string, string>> = answers.computes;
+
+  const probes = probesOf(
+    Object.fromEntries(Object.entries(functions).map(([name, answer]) => [name, answer.tried])),
+  );
+
+  // Each list of engines is written out: an empty one is none.
+  const lists = (engines: string | undefined): boolean =>
+    engines?.split(" ").includes(engine) ?? false;
+
+  let now: FunctionsAnswered = { reads: [], computes: [], named: [] };
+
+  beforeAll(async () => {
+    now = await functionsAnswered({ probes, named: computedNamed });
+  });
+
+  it("reads each text under each property the file says this engine reads it under, and no other", () => {
+    const reads = new Set(now.reads);
+
+    expect(probes.length).toBeGreaterThan(1000);
+    expect(
+      probes
+        .filter(
+          (probe) =>
+            lists(functions[probe.name]?.takes[probe.text]?.[probe.property]) !==
+            reads.has(probeId(probe)),
+        )
+        .map((probe) => probeId(probe)),
+    ).toEqual([]);
+  });
+
+  it("computes each function the file says this engine computes, and no other", () => {
+    const changed = new Set(now.computes);
+
+    expect(
+      Object.entries(functions)
+        .filter(
+          ([name, answer]) =>
+            lists(answer.computes) !==
+            probes.some((probe) => probe.name === name && changed.has(probeId(probe))),
+        )
+        .map(([name]) => name),
+    ).toEqual([]);
+  });
+
+  it("computes each selector and rule the file says this engine computes, and no other", () => {
+    expect(
+      computedNamed
+        .filter((one) => lists(computes[one.id]) !== now.named.includes(one.id))
+        .map((one) => one.id),
     ).toEqual([]);
   });
 });

@@ -6,6 +6,10 @@
 //                                     scripts/engine-inventory.ts)
 //   node scripts/engines.ts --pseudo  asks them of the pseudo-elements alone
 //                                     (scripts/engine-pseudo.ts)
+//   node scripts/engines.ts --functions
+//                                     asks them of the functions alone, and whether the
+//                                     selectors and rules not yet expressible compute
+//                                     (scripts/engine-functions.ts)
 //
 // The W3C's data says what a specification gives a property; an engine says what a page can
 // draw with. Each engine is asked for every property name of the data, and for every row of the
@@ -40,6 +44,17 @@ import {
   type Drawing,
   type Drawn,
 } from "./engine-drawn.ts";
+import {
+  answered as functionsAnswered,
+  named as namedComputed,
+  probeId,
+  probesOf,
+  samples,
+  type Answered as FunctionsAnswered,
+  type Asked as FunctionsAsked,
+  type Probe,
+  type Tried,
+} from "./engine-functions.ts";
 import { askedOf as inventoryAsked, read, type Asked as Named } from "./engine-inventory.ts";
 import { probe } from "./engine-probe.ts";
 import { applied, stages, type PseudoAnswered, type PseudoAsked } from "./engine-pseudo.ts";
@@ -53,6 +68,7 @@ import {
   type Discovered,
   type Engine,
   type EngineFile,
+  type FunctionAnswer,
 } from "./engines-data.ts";
 import { generateFrom } from "./properties.ts";
 
@@ -171,12 +187,14 @@ interface Engines {
   readonly askRules: (asked: ReadonlyArray<Form>) => Promise<ByEngine<ReadonlyArray<string>>>;
   readonly askSources: (asked: ReadonlyArray<Form>) => Promise<ByEngine<ReadonlyArray<string>>>;
   readonly askNamed: (asked: ReadonlyArray<Named>) => Promise<ByEngine<ReadonlyArray<string>>>;
+  readonly askFunctions: (asked: FunctionsAsked) => Promise<ByEngine<FunctionsAnswered>>;
   readonly close: () => Promise<void>;
 }
 
 // The origin each page is served from: a font's source is asked by whether the engine asks for its
-// file, which a page of no origin cannot.
-const origin = "http://engines.test/";
+// file, which a page of no origin cannot. It is a secure context, as a page served over HTTPS
+// and the tests' localhost are: Chromium reads `paint()` in one alone.
+const origin = "https://engines.test/";
 
 // The three engines, each with a page in standards mode: a page with no doctype reads a number
 // as a length for some properties.
@@ -257,6 +275,7 @@ const started = async (versions: ByEngine<string>): Promise<Engines> => {
     askRules: (asked) => all((page) => page.evaluate(kept, asked)),
     askSources: (asked) => all((page) => page.evaluate(loaded, asked)),
     askNamed: (asked) => all((page) => page.evaluate(read, asked)),
+    askFunctions: (asked) => all((page) => page.evaluate(functionsAnswered, asked)),
     close: async () => {
       await Promise.all(pages.map(({ browser }) => browser.close()));
     },
@@ -513,13 +532,188 @@ const inventoryOf = async (engines: Engines): Promise<EngineFile["inventory"]> =
   );
 };
 
+// A name of the grammar as the data writes it where it refers to it: `<color>`, `<alpha()>`,
+// `<'width'>`, a range or a multiplier after it left out.
+const referenced = /<(?:'([a-z-]+)'|([a-zA-Z0-9-]+\(\))|([a-zA-Z0-9-]+))(?:\s*\[[^\]]*\])?>/g;
+
+/** By a name of the grammar, the types, properties and functions whose grammar refers to it. */
+type Referrers = ReadonlyMap<string, ReadonlySet<string>>;
+
+const referrersOf = (): Referrers => {
+  // SAFETY: the package's own file; names, grammars and what a function is for are all read.
+  const data = JSON.parse(dataFile()) as {
+    readonly properties: ReadonlyArray<{ readonly name: string; readonly syntax?: string }>;
+    readonly types: ReadonlyArray<{ readonly name: string; readonly syntax?: string }>;
+    readonly functions: ReadonlyArray<{
+      readonly name: string;
+      readonly syntax?: string;
+      readonly for?: ReadonlyArray<string>;
+    }>;
+  };
+
+  const properties = new Set(data.properties.map((property) => property.name));
+  const referrers = new Map<string, Set<string>>();
+
+  const refer = (to: string, from: string): void => {
+    referrers.set(to, new Set([...(referrers.get(to) ?? []), from]));
+  };
+
+  const read = (from: string, syntax: string | undefined): void => {
+    for (const [, property, fn, type] of (syntax ?? "").matchAll(referenced)) {
+      refer(property === undefined ? (fn ?? type ?? "") : `'${property}'`, from);
+    }
+  };
+
+  for (const type of data.types) read(type.name, type.syntax);
+
+  for (const property of data.properties) read(`'${property.name}'`, property.syntax);
+
+  for (const fn of data.functions) {
+    read(fn.name, fn.syntax);
+
+    // What a function is for: a type, a property or another function.
+    for (const one of fn.for ?? []) {
+      const name = one.replace(/^<(.*)>$/, "$1");
+
+      refer(fn.name, properties.has(name) ? `'${name}'` : name);
+    }
+  }
+
+  return referrers;
+};
+
+/**
+ * The properties whose grammar in the data takes what `of` names: a function (`alpha()`), a type
+ * (`color`) or a property (`'width'`), through each type and property that refers to it. The
+ * grammar of another function is not gone through: a type it takes is its argument, not a value.
+ */
+export const grammarOf = (
+  of: string,
+  referrers: Referrers = referrersOf(),
+): ReadonlyArray<string> => {
+  const found = new Set<string>();
+  const seen = new Set([of]);
+  const next = [of];
+
+  for (let name = next.pop(); name !== undefined; name = next.pop()) {
+    for (const from of referrers.get(name) ?? []) {
+      if (seen.has(from)) continue;
+
+      seen.add(from);
+
+      if (from.startsWith("'")) found.add(from.slice(1, -1));
+
+      if (!from.endsWith("()")) next.push(from);
+    }
+  }
+
+  return [...found].sort();
+};
+
+/**
+ * Where each function of the data is tried: the properties a sample names, or the ones its
+ * grammar takes less those an engine reads as a shorthand or another name, which set the ones
+ * tried.
+ */
+export const functionsTriedOf = (file: Pick<EngineFile, "sets">): Tried => {
+  // SAFETY: the package's own file; a function's name is all that is read.
+  const data = JSON.parse(dataFile()) as {
+    readonly functions: ReadonlyArray<{ readonly name: string }>;
+  };
+
+  const names = [...new Set(data.functions.map((fn) => fn.name))].sort();
+  const referrers = referrersOf();
+
+  return Object.fromEntries(
+    names.map((name) => [
+      name,
+      Object.fromEntries(
+        (samples[name] ?? []).map((sample) => [
+          sample.text,
+          sample.properties ??
+            grammarOf(sample.of ?? name, referrers).filter(
+              (property) => file.sets[property] === undefined,
+            ),
+        ]),
+      ),
+    ]),
+  );
+};
+
+// What the engines answered of one function: `said` tells whether an engine read or computed a
+// probe of it.
+const functionAnswerOf = (
+  texts: Tried[string],
+  own: ReadonlyArray<Probe>,
+  said: (engine: Engine, of: "reads" | "computes", probe: Probe) => boolean,
+): FunctionAnswer => {
+  const any = (of: "reads" | "computes"): string =>
+    engineNames.filter((engine) => own.some((probe) => said(engine, of, probe))).join(" ");
+
+  const takesOf = (text: string): Readonly<Record<string, string>> =>
+    Object.fromEntries(
+      own.flatMap((probe) => {
+        const engines = engineNames.filter((engine) => said(engine, "reads", probe)).join(" ");
+
+        return probe.text !== text || engines === "" ? [] : [[probe.property, engines]];
+      }),
+    );
+
+  return {
+    tried: texts,
+    reads: any("reads"),
+    computes: any("computes"),
+    takes: Object.fromEntries(Object.keys(texts).map((text) => [text, takesOf(text)])),
+  };
+};
+
+// What the engines read and compute of each function, and which of the selectors and rules not
+// yet expressible compute.
+const functionsOf = async (
+  engines: Engines,
+  file: Pick<EngineFile, "sets">,
+): Promise<Pick<EngineFile, "functions" | "computes">> => {
+  const tried = functionsTriedOf(file);
+  const probes = probesOf(tried);
+  const answers = await engines.askFunctions({ probes, named: namedComputed });
+
+  const sets = each((engine) => ({
+    reads: new Set(answers[engine].reads),
+    computes: new Set(answers[engine].computes),
+    named: new Set(answers[engine].named),
+  }));
+
+  return {
+    functions: Object.fromEntries(
+      Object.entries(tried).map(([name, texts]) => [
+        name,
+        functionAnswerOf(
+          texts,
+          probes.filter((probe) => probe.name === name),
+          (engine, of, probe) => sets[engine][of].has(probeId(probe)),
+        ),
+      ]),
+    ),
+    computes: Object.fromEntries(
+      namedComputed.map((one) => [
+        one.id,
+        engineNames.filter((engine) => sets[engine].named.has(one.id)).join(" "),
+      ]),
+    ),
+  };
+};
+
 const main = async (): Promise<void> => {
   const versions = pinned();
   const engines = await started(versions);
 
-  // `--rules` asks of the at-rules alone, and `--pseudo` of the pseudo-elements alone: each
-  // keeps the rest of the file.
-  if (process.argv.includes("--rules") || process.argv.includes("--pseudo")) {
+  // `--rules` asks of the at-rules alone, `--pseudo` of the pseudo-elements alone and
+  // `--functions` of the functions alone: each keeps the rest of the file.
+  const alone = (["--rules", "--pseudo", "--functions"] as const).find((flag) =>
+    process.argv.includes(flag),
+  );
+
+  if (alone !== undefined) {
     // SAFETY: the file this script writes, of this interface.
     const held = JSON.parse(readFileSync(enginesFile, "utf8")) as EngineFile;
 
@@ -527,9 +721,16 @@ const main = async (): Promise<void> => {
       throw new Error("the file was written for other engines: run the whole step");
     }
 
-    const part = process.argv.includes("--rules")
-      ? { descriptors: await descriptorsOf(engines), inventory: await inventoryOf(engines) }
-      : await appliedOf(engines, held);
+    const asking: Readonly<Record<typeof alone, () => Promise<Partial<EngineFile>>>> = {
+      "--rules": async () => ({
+        descriptors: await descriptorsOf(engines),
+        inventory: await inventoryOf(engines),
+      }),
+      "--pseudo": () => appliedOf(engines, held),
+      "--functions": () => functionsOf(engines, held),
+    };
+
+    const part = await asking[alone]();
 
     writeFileSync(enginesFile, `${JSON.stringify({ ...held, ...part }, null, 1)}\n`);
     await engines.close();
@@ -574,6 +775,8 @@ const main = async (): Promise<void> => {
     pseudoReads: {},
     descriptors: {},
     inventory: {},
+    functions: {},
+    computes: {},
     lies: { chromium: 0, firefox: 0, webkit: 0 },
   };
 
@@ -596,6 +799,7 @@ const main = async (): Promise<void> => {
     ...(await appliedOf(engines, file)),
     descriptors: await descriptorsOf(engines),
     inventory: await inventoryOf(engines),
+    ...(await functionsOf(engines, file)),
   };
 
   writeFileSync(enginesFile, `${JSON.stringify(whole, null, 1)}\n`);

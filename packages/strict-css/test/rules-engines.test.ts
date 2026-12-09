@@ -579,6 +579,17 @@ const viewTransition = at("@view-transition", {
   "types|none": transition({ types: "none" }),
 });
 
+// The rules no module writes: scripts/inventory.ts says why of each.
+const unwritten: Entries = {
+  "@color-profile|src|url(x.icc)": none,
+  "@color-profile|rendering-intent|perceptual": none,
+  "@color-profile|components|a b c": none,
+  "@environment-map|src|url(x.hdr)": none,
+  "@environment-map|format|hdr": none,
+  "@font-feature-values|font-display|swap": none,
+  "@function|result|1px": { excluded: "not yet expressible: the result of a custom function" },
+};
+
 // Each form, whether asked of the CSSOM or by loading a source.
 const forms = [...cssom, ...sources];
 
@@ -589,6 +600,7 @@ const entries: Entries = {
   ...positionTry,
   ...fontPalette,
   ...viewTransition,
+  ...unwritten,
 };
 
 const descriptors: Readonly<Record<string, string>> = answers.descriptors;
