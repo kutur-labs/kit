@@ -30,8 +30,8 @@
  * @since 0.1.0
  */
 
-import type { Choices, In, ReadsOf, Value } from "./Css.ts";
-import type { Printed } from "./internal/printed.ts";
+import type { Choices, In, Kind, PercentRead, ReadsOf, Value } from "./Css.ts";
+import type { Printed, PrintedIn } from "./internal/printed.ts";
 import type { Wrong } from "./internal/wrong.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -93,7 +93,7 @@ export interface Defaulted<K extends Typed = Typed> {
  * @since 0.1.0
  * @category models
  */
-export type Written<K extends Typed> = Exclude<In[K], Value<K, string>>;
+export type Written<K extends Typed> = Exclude<In[K], Value<Kind, string>>;
 
 /**
  * The parameters of a function, by name, each with its kind, or its kind and a default.
@@ -157,17 +157,37 @@ export type Arguments<P extends Parameters> = {
   readonly [N in keyof P as P[N] extends Typed ? never : N]?: In[ParameterKind<P[N]>];
 };
 
-// A default of a value of its parameter's kind, written as a key reads it.
+// A default of a value of its parameter's kind, written as a key reads it, in a record of the
+// two fields a parameter with a default has.
 type Defaults<P> = {
   readonly [N in keyof P]: P[N] extends {
     readonly kind: infer K extends Typed;
     readonly otherwise: infer O;
   }
-    ? [O] extends [Written<K>]
-      ? Printed<`CustomFunction.make: ${N & string}`, O>
-      : Wrong<`the default of "${N & string}" is a value of the kind ${K} written as text`>
+    ? [Exclude<keyof P[N], "kind" | "otherwise">] extends [never]
+      ? [O] extends [Written<K>]
+        ? number extends O
+          ? Wrong<`the default of "${N & string}" is a number written out: one widened to number is read by no check`>
+          : Printed<`CustomFunction.make: ${N & string}`, O>
+        : Wrong<`the default of "${N & string}" is a value of the kind ${K} written as text`>
+      : Wrong<`a parameter with a default is { kind, otherwise }: "${Exclude<keyof P[N], "kind" | "otherwise"> & string}" is no field of it`>
     : unknown;
 };
+
+// A length that may be a percentage, among what a call reads: an argument of `"5%"` or one a
+// calculation of a percentage made, and a default of `"5%"` the call leaves to the function. A
+// length parameter is a `<length-percentage>`, so a key whose lengths are none refuses the call.
+type PercentOf<V> = V extends `${string}%`
+  ? PercentRead
+  : V extends Value<Kind, infer R>
+    ? Extract<R, PercentRead>
+    : never;
+
+type DefaultsUsed<P, A> = {
+  readonly [N in Exclude<keyof P, keyof A>]: P[N] extends { readonly otherwise: infer O }
+    ? O
+    : never;
+}[Exclude<keyof P, keyof A>];
 
 type Unknown<A, P> = {
   readonly [N in keyof A]: N extends keyof P ? unknown : Wrong<`"${N & string}" is no parameter`>;
@@ -254,7 +274,7 @@ const parameterIn = (where: string, name: string, given: Loose): Parameter => {
 export const make = <const P extends Parameters, const K extends Typed, V extends In[K]>(
   parameters: P & Defaults<P>,
   returns: K,
-  result: (parameters: Read<P>) => V,
+  result: ((parameters: Read<P>) => V) & Printed<"CustomFunction.make: result", V>,
 ): CustomFunction<P, K, ReadsOf<V>, V> => {
   const where = "CustomFunction.make";
 
@@ -264,7 +284,7 @@ export const make = <const P extends Parameters, const K extends Typed, V extend
 
   const kind = typedOf(`${where}: returns`, returns);
 
-  heldTo(where, "@function|result|1px");
+  heldTo(where, "@function|result|1px", "@function");
   heldTo(where, `@function|returns|${registrable[kind].syntax}`);
 
   for (const each of typed) {
@@ -319,10 +339,13 @@ export const make = <const P extends Parameters, const K extends Typed, V extend
 
 /**
  * A call of a custom function with an argument for each parameter: a value of the kind it
- * returns, `--gutter(.5rem,3)`.
+ * returns, `--gutter(.5rem,3)`. A call of a measure is written in `calc()`,
+ * `calc(--gutter(.5rem,3))`: a browser puts the result in place of the call as the value it
+ * computed, and `calc()` rounds it where the key takes whole numbers and holds it to the key's
+ * range.
  *
  * It throws `InvalidValue` for what the types refuse: no function `make` made, a parameter with
- * no argument, an argument of another kind, a name that is no parameter.
+ * no argument, an argument of another kind or `undefined`, a name that is no parameter.
  *
  * @since 0.1.0
  * @category constructors
@@ -335,8 +358,8 @@ export const call = <
   const A extends Arguments<P>,
 >(
   fn: CustomFunction<P, K, R, V>,
-  args: A & Unknown<A, P>,
-): Value<K, R | ReadsOf<A[keyof A]>> & Choices<V> => {
+  args: A & Unknown<A, P> & PrintedIn<"CustomFunction.call", A>,
+): Value<K, R | ReadsOf<A[keyof A]> | PercentOf<A[keyof A] | DefaultsUsed<P, A>>> & Choices<V> => {
   const where = "CustomFunction.call";
   const held = Predicate.isObject(fn) ? functions.get(fn) : undefined;
 
@@ -353,6 +376,11 @@ export const call = <
         `the argument ${JSON.stringify(name)}`,
         `It takes ${held.parameters.map((parameter) => parameter.name).join(", ") || "no argument"}.`,
       );
+    }
+
+    // A parameter with a default is left out to take it: `undefined` is a second spelling of that.
+    if (given[name] === undefined) {
+      refuse(where, `${name}: undefined`, "An argument is a value, or is left out.");
     }
   }
 
@@ -388,18 +416,45 @@ export const call = <
     heldTo(where, "@function|argument|a call");
   }
 
+  // A browser puts the result in place of the call as the value it computed: `z-index:--f(.4)`
+  // is `z-index:.4`, which it drops. In `calc()` the result is rounded and held to the key's
+  // range, as any calculation is: `z-index:calc(--f(.4))` is 0 in Chromium and WebKit, and
+  // `font-weight:calc(--f(2000))` is 1000. A color is no calculation.
+  const math = held.returns !== "color";
+
   const made = compose(
     held.returns,
     [
       ...held.tree,
       "(",
-      ...each.flatMap((argument, index) => [...(index === 0 ? [] : [","]), ...wholeOf(argument)]),
+      // A call given as an argument is computed as its parameter's kind: no `calc()` around it.
+      ...each.flatMap((argument, index) => [
+        ...(index === 0 ? [] : [","]),
+        ...(isCall(argument.tree[0] ?? "") ? argument.tree : wholeOf(argument)),
+      ]),
       ")",
     ],
-    // The result is held to the key the call is set on, as one value of it is.
-    { reads: each.flatMap((argument) => argument.reads), choices: [held.result] },
+    {
+      math,
+      reads: each.flatMap((argument) => argument.reads),
+      // The result is held to the key the call is set on, as one value of it is.
+      choices: [held.result],
+      held: math ? ["calc()"] : [],
+      // A length parameter takes a percentage: a key whose lengths are none refuses the call.
+      percent:
+        each.some(
+          (argument) =>
+            argument.percent === true ||
+            argument.tree.some((piece) => Predicate.isString(piece) && piece.endsWith("%")),
+        ) ||
+        held.parameters.some(
+          ({ name, otherwise }) => given[name] === undefined && otherwise?.endsWith("%") === true,
+        ),
+    },
   );
 
   // SAFETY: Value is opaque: the key that takes it reads it back by the brand `compose` set.
-  return made as typeof made & Value<K, R | ReadsOf<A[keyof A]>> & Choices<V>;
+  return made as typeof made &
+    Value<K, R | ReadsOf<A[keyof A]> | PercentOf<A[keyof A] | DefaultsUsed<P, A>>> &
+    Choices<V>;
 };

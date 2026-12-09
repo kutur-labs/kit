@@ -136,15 +136,30 @@ type BlockWrong<B> = {
  */
 export type Checked<O> = [keyof O] extends [never]
   ? Wrong<"a rule names an alternate: give it a kind of alternate">
-  : {
-      readonly [K in keyof O]: K extends keyof Options
-        ? IsUnion<O[K]> extends true
-          ? Wrong<`"${K & string}" is one of several values: an option is one literal`>
-          : [keyof O[K]] extends [never]
-            ? Wrong<`"${K & string}" names no alternate: give it a name, or leave it out`>
-            : BlockWrong<O[K]>
-        : Wrong<`"${K & string}" is no kind of alternate`>;
-    };
+  : [Undefined<O>] extends [never]
+    ? {
+        readonly [K in keyof O]: K extends keyof Options
+          ? IsUnion<O[K]> extends true
+            ? Wrong<`"${K & string}" is one of several values: an option is one literal`>
+            : [keyof O[K]] extends [never]
+              ? Wrong<`"${K & string}" names no alternate: give it a name, or leave it out`>
+              : BlockWrong<O[K]>
+          : Wrong<`"${K & string}" is no kind of alternate`>;
+      }
+    : Wrong<`"${Undefined<O> & string}" is undefined: an option is a value, or is left out`>;
+
+// The options given as undefined. A sentence in place of the field would be undefined and the
+// sentence at once, which no type is: the record is refused instead, by the field's name.
+type Undefined<O> = { readonly [K in keyof O]-?: [O[K]] extends [undefined] ? K : never }[keyof O];
+
+// A choice of any shape: `ChosenChecked` holds each field, so one of another shape is told by its
+// own key and not by the bound, which a value outside it was inferred as.
+type AnyChoice<T> = {
+  readonly [K in keyof T]?: string | ReadonlyArray<string> | boolean | undefined;
+};
+
+// Options that may be undefined, which `Checked` refuses with a sentence of their own.
+type OrUndefined<T> = { readonly [K in keyof T]?: T[K] | undefined };
 
 const where = "FontFeatures.make";
 
@@ -219,7 +234,7 @@ const rules = shared("font-features/1", () => new WeakMap<WeakKey, Held>());
  * @since 0.1.0
  * @category constructors
  */
-export const make = <const O extends Options>(
+export const make = <const O extends OrUndefined<Options>>(
   family: Family,
   options: O & Checked<O>,
 ): Features<NamesOf<O>> => {
@@ -309,6 +324,15 @@ export const make = <const O extends Options>(
   return features;
 };
 
+// An option given as undefined, refused: it is a second spelling of one left out.
+const definedIn = (at: string, given: Readonly<Record<string, Loose>>): void => {
+  for (const option of Object.keys(given)) {
+    if (given[option] === undefined) {
+      refuse(`${at}: ${option}`, "undefined", "It names an alternate, or is left out.");
+    }
+  }
+};
+
 /**
  * The alternates of a rule to turn on, by their names: one name of each kind, or several of a
  * stylistic set and of a character variant, and `historicalForms` beside them.
@@ -317,16 +341,16 @@ export const make = <const O extends Options>(
  * @category models
  */
 export interface Chosen<N extends Names> {
-  readonly stylistic?: N["stylistic"] | undefined;
+  readonly stylistic?: N["stylistic"];
   readonly styleset?: readonly [N["styleset"], ...ReadonlyArray<N["styleset"]>];
   readonly characterVariant?: readonly [
     N["characterVariant"],
     ...ReadonlyArray<N["characterVariant"]>,
   ];
-  readonly swash?: N["swash"] | undefined;
-  readonly ornaments?: N["ornaments"] | undefined;
-  readonly annotation?: N["annotation"] | undefined;
-  readonly historicalForms?: true | undefined;
+  readonly swash?: N["swash"];
+  readonly ornaments?: N["ornaments"];
+  readonly annotation?: N["annotation"];
+  readonly historicalForms?: true;
 }
 
 type Twice<L> = L extends readonly [infer H, ...infer R]
@@ -341,15 +365,42 @@ type Twice<L> = L extends readonly [infer H, ...infer R]
  * @since 0.1.0
  * @category models
  */
-export type ChosenChecked<C> = [Exclude<keyof C, "historicalForms">] extends [never]
+export type ChosenChecked<C, N extends Names = Names> = [
+  Exclude<keyof C, "historicalForms">,
+] extends [never]
   ? Wrong<'an alternate is chosen by name: "historical-forms" alone is the keyword'>
-  : {
-      readonly [K in keyof C]: IsUnion<C[K]> extends true
-        ? Wrong<`"${K & string}" is one of several values: an option is one literal`>
-        : [Twice<C[K]>] extends [never]
-          ? unknown
-          : Wrong<`"${Twice<C[K]> & string}" is named twice`>;
-    };
+  : [Undefined<C>] extends [never]
+    ? { readonly [K in keyof C]: OptionChecked<K & string, C[K], N> }
+    : Wrong<`"${Undefined<C> & string}" is undefined: an option is a value, or is left out`>;
+
+// One option of a choice, held to its own key.
+type OptionChecked<K extends string, V, N extends Names> =
+  IsUnion<V> extends true
+    ? Wrong<`"${K}" is one of several values: an option is one literal`>
+    : K extends "historicalForms"
+      ? [V] extends [true]
+        ? unknown
+        : Wrong<'"historicalForms" is true, or is left out'>
+      : K extends "styleset" | "characterVariant"
+        ? Several<K, V, N[K]>
+        : K extends keyof Names
+          ? V extends string
+            ? [V] extends [N[K]]
+              ? unknown
+              : Wrong<`"${V}" is no name of the rule's ${K}`>
+            : Wrong<`"${K}" turns on one name: write it as text`>
+          : Wrong<`"${K}" is no kind of alternate`>;
+
+// The names of a set or a variant: a list of one or more, each once and each the rule's.
+type Several<K extends string, V, Known> = V extends string
+  ? Wrong<`"${K}" takes a list of names: ["${V}"]`>
+  : V extends readonly [unknown, ...ReadonlyArray<unknown>]
+    ? [Exclude<V[number], Known>] extends [never]
+      ? [Twice<V>] extends [never]
+        ? unknown
+        : Wrong<`"${Twice<V> & string}" is named twice`>
+      : Wrong<`"${Exclude<V[number], Known> & string}" is no name of the rule's ${K}`>
+    : Wrong<`"${K}" takes a list of one name or more`>;
 
 /**
  * The value of `fontVariantAlternates` that turns on alternates of a rule by their names:
@@ -361,9 +412,9 @@ export type ChosenChecked<C> = [Exclude<keyof C, "historicalForms">] extends [ne
  * @since 0.1.0
  * @category constructors
  */
-export const alternates = <N extends Names, const C extends Chosen<N>>(
+export const alternates = <N extends Names, const C extends AnyChoice<Chosen<N>>>(
   features: Features<N>,
-  chosen: C & ChosenChecked<C>,
+  chosen: C & ChosenChecked<C, N>,
 ): Value<"alternates", never> => {
   const at = "FontFeatures.alternates";
   const held = Predicate.isObject(features) ? rules.get(features) : undefined;
@@ -374,6 +425,8 @@ export const alternates = <N extends Names, const C extends Chosen<N>>(
   }
 
   const given = optionsOf(at, chosen);
+
+  definedIn(at, given);
 
   const parts = kinds.flatMap((kind) => {
     const names = given[kind.option];
@@ -420,7 +473,7 @@ export const alternates = <N extends Names, const C extends Chosen<N>>(
   if (parts.length === 0) {
     refuse(
       at,
-      shown(chosen),
+      Object.keys(given).length === 0 ? "no alternate" : shown(chosen),
       "It turns on an alternate by name: historical-forms alone is the keyword.",
     );
   }

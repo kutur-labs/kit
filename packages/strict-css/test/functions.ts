@@ -5,6 +5,7 @@
 // looks are typed as an author's are, so this file compiling is the types taking each value.
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
+import * as CustomFunction from "../src/CustomFunction.ts";
 import * as FontFace from "../src/FontFace.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import * as Look from "../src/Look.ts";
@@ -299,5 +300,54 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
     }),
     declared: "dynamic-range-limit-mix(standard 33.3%,constrained 66.7%)",
     engines: ["chromium"],
+  },
+  // A custom function's result is put in place of the call as the value it computed, and a
+  // weight of 2000 is dropped: in `calc()` it is held to the key's range, 1000.
+  {
+    name: "calc() of a call of a custom function",
+    property: "font-weight",
+    look: Look.make({
+      fontWeight: CustomFunction.call(
+        CustomFunction.make({ weight: "number" }, "number", (p) => p.weight),
+        { weight: 2000 },
+      ),
+    }),
+    declared: "calc(--@(2000))",
+    engines: blink,
+  },
+  {
+    name: "type() of attr(), a percentage where a length is",
+    property: "inline-size",
+    look: Look.make({ inlineSize: Css.attrAs("data-ratio", "percentage", "10%") }),
+    declared: "attr(data-ratio type(<percentage>),10%)",
+    engines: all,
+  },
+  {
+    name: "max() of percentages",
+    property: "font-stretch",
+    look: Look.make({ fontStretch: Css.max("50%", "60%") }),
+    declared: "max(50%,60%)",
+    engines: all,
+  },
+  {
+    name: "superellipse() below 0",
+    property: "corner-start-start-shape",
+    look: Look.make({ cornerStartStartShape: Css.superellipse(-1) }),
+    declared: "superellipse(-1)",
+    engines: blink,
+  },
+  {
+    name: "calc-size() of a length of 0",
+    property: "inline-size",
+    look: Look.make({ inlineSize: Css.calcSize(0, (size) => size) }),
+    declared: "calc-size(0px,size)",
+    engines: blink,
+  },
+  {
+    name: "rect() with an edge of auto",
+    property: "clip-path",
+    look: Look.make({ clipPath: Css.rect("1px", "auto", "9px", "auto") }),
+    declared: "rect(1px auto 9px auto)",
+    engines: all,
   },
 ];

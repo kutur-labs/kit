@@ -188,7 +188,7 @@ type Valued<L> = { readonly [I in keyof L]: L[I] & StateValue<L[I] & string> };
  * @category models
  */
 export type Sometimes = {
-  readonly [K in Kind]: readonly [kind: K, otherwise: Exclude<In[K], Value<K, string>>];
+  readonly [K in Kind]: readonly [kind: K, otherwise: Exclude<In[K], Value<Kind, string>>];
 }[Kind];
 
 type KindIn<V> = V extends readonly [infer K extends Kind, unknown] ? K : V & Kind;

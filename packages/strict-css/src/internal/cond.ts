@@ -1220,6 +1220,34 @@ export const excludes = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): bo
     }),
   );
 
+/**
+ * Why a test of `if()` decides nothing where the literals `around` hold, or `undefined`: it never
+ * holds with them, so its value is never the one, or it holds wherever they do, so the value
+ * where it does not is never the one. `around` is the branch of a look a value is in, or the
+ * test of the branch of `Css.when` a value of another is.
+ */
+export const undecided = (around: ReadonlyArray<string>, test: string): string | undefined => {
+  const own = literals(test);
+
+  if (own.every((literal) => around.includes(literal))) {
+    return `${JSON.stringify(test)} holds wherever ${JSON.stringify(around.join("&"))} does: the value where it does not is never the one`;
+  }
+
+  const all = [...new Set([...around, ...own])];
+
+  // The element's own token has one value: `style(--t=2)` and `style(--t=3)` never hold at once.
+  const tokens = all.flatMap((literal) => /^style\((.+?)=/.exec(literal)?.[1] ?? []);
+  const twice = tokens.find((name, index) => tokens.indexOf(name) !== index);
+
+  const broken =
+    inconsistent(all) ??
+    (twice === undefined ? undefined : `the token ${twice} has two values, and an element one`);
+
+  return broken === undefined
+    ? undefined
+    : `${JSON.stringify(test)} never holds where ${JSON.stringify(around.join("&"))} does: ${broken}`;
+};
+
 /** Why a conjunction of these literals never holds, or `undefined`. */
 export const inconsistent = (lits: ReadonlyArray<string>): string | undefined => {
   const twice = lits.find((literal, index) => lits.indexOf(literal) !== index);

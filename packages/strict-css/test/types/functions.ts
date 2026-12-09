@@ -246,3 +246,154 @@ Css.random("1000px", "1px");
 
 // @ts-expect-error -- F62 a request has the three fields and no other
 Css.urlWith("/a.png", { crossOrigin: "anonymous", extra: 1 });
+
+// --- Round 2 of verification ---------------------------------------------------------------------
+
+// @ts-expect-error -- F63 a point of a shape is spelt as a key spells it
+Css.shape(["1e3px", "0px"], ["close"]);
+
+// @ts-expect-error -- F64 and so is the radius of an arc
+Css.shape(["0px", "0px"], [{ arc: { to: ["1px", "1px"], of: "1.50px" } }]);
+
+// @ts-expect-error -- F65 the basis of a size computed from it
+Css.calcSize("1e3px", (size) => size);
+
+// @ts-expect-error -- F66 and what it computes
+Css.calcSize("auto", () => ".5px");
+
+// @ts-expect-error -- F67 the fallback of attr()
+Css.attrAs("data-size", "color", "#12");
+
+// @ts-expect-error -- F68 and of inherit()
+Css.inherit(probe.width, "01px");
+
+// @ts-expect-error -- F69 the result of a custom function
+CustomFunction.make({}, "length", () => "1e1px");
+
+const spaced = CustomFunction.make({ size: "length" }, "length", (p) => p.size);
+
+// @ts-expect-error -- F70 and an argument of a call
+CustomFunction.call(spaced, { size: "+1px" });
+
+// @ts-expect-error -- F71 a color mixed is a hex color of 3, 4, 6 or 8 digits
+Css.mix("#12", 50, "#000000");
+
+// @ts-expect-error -- F72 and so are a light one and a dark one
+Css.lightDark("#12", "#000000");
+
+// @ts-expect-error -- F73 the color of a shadow
+Css.shadow({ blur: "2px", color: "#12" });
+
+// @ts-expect-error -- F74 and its lengths
+Css.shadow({ blur: "1e1px", color: "#000000" });
+
+// @ts-expect-error -- F75 a stop of a gradient
+Css.linearGradient("right", "#12", "#000000");
+
+// @ts-expect-error -- F76 a layer of a text's shadow
+Css.textShadow({ y: "1px", color: "#12" });
+
+// @ts-expect-error -- F77 the shadow of a filter
+Css.filter({ dropShadow: { color: "#12" } });
+
+// @ts-expect-error -- F78 a value clamp() holds between two
+Css.clamp("1rem", "1e1vw", "3rem");
+
+// @ts-expect-error -- F79 an operand of a product
+Css.times("4e1ms", Css.siblingIndex);
+
+// @ts-expect-error -- F80 two lengths across and down
+Css.xy("1e1px", "0px");
+
+// @ts-expect-error -- F81 an edge of a rectangle
+Css.rect("1px", "auto", "1e1px", "auto");
+
+// @ts-expect-error -- F82 the radius of a circle
+Css.circle("0.0px");
+
+// @ts-expect-error -- F83 a zero has no sign, as JavaScript prints none
+Css.max("-0px", "1px");
+
+// @ts-expect-error -- F84 xywh() takes no auto: its edges are a corner and a size
+Css.xywh("1px", "auto", "9px", "9px");
+
+Look.make({ clipPath: Css.rect("1px", "auto", "9px", "auto") });
+
+// @ts-expect-error -- F85 a parameter with a default is { kind, otherwise } and no other field
+CustomFunction.make({ a: { kind: "length", otherwise: "1px", other: 1 } }, "length", (p) => p.a);
+
+const defaulted = CustomFunction.make(
+  { a: { kind: "length", otherwise: "3px" }, b: "number" },
+  "length",
+  (p) => Css.times(p.a, p.b),
+);
+
+// @ts-expect-error -- F86 an argument left out takes the default: undefined is a second spelling
+CustomFunction.call(defaulted, { a: undefined, b: 2 });
+
+const lengthOf = CustomFunction.make({ size: "length" }, "length", (p) => Css.times(p.size, 2));
+
+// @ts-expect-error -- F87 a percentage given to a length parameter, where the key takes none
+Look.make({ borderBlockStartWidth: CustomFunction.call(lengthOf, { size: "5%" }) });
+
+const percentLeft = CustomFunction.make(
+  { size: { kind: "length", otherwise: "5%" } },
+  "length",
+  (p) => p.size,
+);
+
+// @ts-expect-error -- F88 and a default of one that the call leaves out
+Look.make({ outlineWidth: CustomFunction.call(percentLeft, {}) });
+
+Look.make({
+  borderBlockStartWidth: CustomFunction.call(lengthOf, { size: "5px" }),
+  inlineSize: CustomFunction.call(lengthOf, { size: "5%" }),
+  outlineWidth: CustomFunction.call(percentLeft, { size: "1px" }),
+});
+
+// @ts-expect-error -- F89 a curve is a number written out: one widened to number is read by none
+Css.superellipse(Number("2"));
+
+Look.make({ cornerStartStartShape: Css.superellipse(-1) });
+
+Look.make({ cornerStartStartShape: Css.superellipse("-infinity") });
+
+// @ts-expect-error -- F90 a percentage attr() reads, where the key's lengths are none
+Look.make({ borderBlockStartWidth: Css.attrAs("data-size", "percentage") });
+
+Look.make({
+  inlineSize: Css.attrAs("data-size", "percentage", "10%"),
+  fontStretch: Css.max("50%", "60%"),
+  paddingInlineStart: Css.plus(Css.max("10%", "20%"), "1px"),
+});
+
+// @ts-expect-error -- F91 a calculation of percentages and a length is a length
+Look.make({ fontStretch: Css.plus("50%", "1px") });
+
+// @ts-expect-error -- F92 a branch of if() under a test that never holds with its own
+Css.when([[Cond.dark, Css.when([[Cond.not(Cond.dark), "1px"]], "3px")]], "2px");
+
+// @ts-expect-error -- F93 or under one that holds wherever it does
+Css.when([[Cond.dark, Css.when([[Cond.dark, "1px"]], "3px")]], "2px");
+
+const twice = [
+  [Cond.dark, "1px"],
+  [Cond.dark, "3px"],
+] as const;
+
+// @ts-expect-error -- F94 a test two branches ask: the second is never taken
+Css.when(twice, "2px");
+
+// @ts-expect-error -- F95 the element's own token, asked for another value inside
+Css.when([[Cond.ownToken(own.n, 2), Css.when([[Cond.ownToken(own.n, 3), "1px"]], "3px")]], "2px");
+
+Look.make({
+  // @ts-expect-error -- F96 and a value of if() in a look's branch that decides it already
+  inlineSize: { rest: "1px", [Cond.dark]: Css.when([[Cond.not(Cond.dark), "2px"]], "3px") },
+});
+
+Css.when([[Cond.dark, Css.when([[Cond.minWidth("48rem"), "1px"]], "3px")]], "2px");
+
+Look.make({
+  inlineSize: { rest: "1px", [Cond.dark]: Css.when([[Cond.minWidth("48rem"), "2px"]], "3px") },
+});

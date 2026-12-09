@@ -2,6 +2,7 @@
 // in the types. Each case here is one r3's verification found the table wrong about, either way.
 import { afterEach, describe, expect, it } from "vitest";
 
+import { takesKind } from "../scripts/engine-functions.ts";
 import answers from "../scripts/engines.json" with { type: "json" };
 import { inventory } from "../scripts/inventory.ts";
 import * as Cond from "../src/Cond.ts";
@@ -490,21 +491,44 @@ describe("a function some engines read", () => {
 });
 
 describe("a function held by the key it is set on", () => {
-  // The text the engine step tried each function a value carries with, in every key of its kind,
-  // and the kind of the value it makes: a key of another kind takes no such value, so what the
-  // step found of the text there holds nothing. A shape is tried in the keys of its grammar alone.
-  const triedAs: Readonly<
-    Record<keyof typeof keyedEngines, readonly [text: string, kind: string | undefined]>
-  > = {
-    "calc()": ["calc(7px + 1px)", "length"],
-    "calc-mix()": ["calc-mix(7px, 9px)", "length"],
-    "path()": ['path("M0 0 L7 7")', undefined],
-    "progress()": ["progress(5, 0, 10)", "number"],
-    "progress() of lengths": ["progress(5px, 0px, 20px)", "number"],
-    "progress() of percentages": ["progress(5%, 0%, 20%)", "number"],
-    "random()": ["random(7px, 7px)", "length"],
-    "random-item()": ["random-item(--x, 7px, 7px)", "length"],
-    "shape()": ["shape(from 0 0, line to 7px 7px, line to 0 7px)", undefined],
+  // The texts the engine step tried each function a value carries with, each in every key of its
+  // kind, and the kind of the value it makes: a key of another kind takes no such value, so what
+  // the step found of the text there holds nothing. A shape is tried in the keys of its grammar
+  // alone. `sibling-index()` is carried into a calculation of any kind, so a key is held to what
+  // the engines read of each text it was tried with.
+  type Texts = ReadonlyArray<readonly [text: string, kind: string | undefined]>;
+
+  const sibling = (fn: string): Texts => [
+    [`calc(${fn} * 7px)`, "length"],
+    [fn, "number"],
+    [`calc(${fn} * 1deg)`, "angle"],
+    [`calc(${fn} * 1ms)`, "time"],
+  ];
+
+  const triedAs: Readonly<Record<keyof typeof keyedEngines, Texts>> = {
+    "calc()": [["calc(7px + 1px)", "length"]],
+    "calc() of angles": [["calc(7deg + 1deg)", "angle"]],
+    "calc() of numbers": [["calc(2 + 1)", "number"]],
+    "calc() of percentages": [["calc(5% + 1%)", "percentage"]],
+    "calc() of times": [["calc(1s + 1ms)", "time"]],
+    "calc-mix()": [["calc-mix(7px, 9px)", "length"]],
+    "calc-mix() of angles": [["calc-mix(7deg, 9deg)", "angle"]],
+    "calc-mix() of numbers": [["calc-mix(1, 3)", "number"]],
+    "calc-mix() of percentages": [["calc-mix(5%, 7%)", "percentage"]],
+    "calc-mix() of times": [["calc-mix(1s, 2s)", "time"]],
+    "path()": [['path("M0 0 L7 7")', undefined]],
+    "progress()": [["progress(5, 0, 10)", "number"]],
+    "progress() of lengths": [["progress(5px, 0px, 20px)", "number"]],
+    "progress() of percentages": [["progress(5%, 0%, 20%)", "number"]],
+    "random()": [["random(7px, 7px)", "length"]],
+    "random() of angles": [["random(7deg, 7deg)", "angle"]],
+    "random() of numbers": [["random(2, 2)", "number"]],
+    "random() of percentages": [["random(5%, 5%)", "percentage"]],
+    "random() of times": [["random(1s, 1s)", "time"]],
+    "random-item()": [["random-item(--x, 7px, 7px)", "length"]],
+    "shape()": [["shape(from 0 0, line to 7px 7px, line to 0 7px)", undefined]],
+    "sibling-count()": sibling("sibling-count()"),
+    "sibling-index()": sibling("sibling-index()"),
   };
 
   const every = ["chromium", "firefox", "webkit"];
@@ -542,26 +566,46 @@ describe("a function held by the key it is set on", () => {
   const engines: Readonly<Record<string, string>> = functionEngines;
 
   const specs: Readonly<
-    Record<string, { readonly engines?: string | undefined; readonly kinds: ReadonlyArray<string> }>
+    Record<
+      string,
+      {
+        readonly engines?: string | undefined;
+        readonly kinds: ReadonlyArray<string>;
+        readonly range?: { readonly percent?: boolean | undefined } | undefined;
+      }
+    >
   > = longhands;
 
-  // Each key the step tried a text in whose engines are not those of the function and the key.
+  // Each key the step tried a text in whose engines are not those of the function and the key:
+  // of several texts, the engines that read each tried there.
   const expected = Object.fromEntries(
-    Object.entries(triedAs).map(([held, [text, kind]]) => {
+    Object.entries(triedAs).map(([held, texts]) => {
       const fn = held.replace(/\(\).*$/, "()");
       const own = lower(engines[fn]);
       const answer = functions[fn];
+      const read = new Map<string, ReadonlyArray<string>>();
 
-      const keyed = (answer?.tried[text] ?? []).flatMap((property) => {
-        const name = byProperty.get(property);
+      for (const [text, kind] of texts) {
+        for (const property of answer?.tried[text] ?? []) {
+          const name = byProperty.get(property);
+          const spec = name === undefined ? undefined : specs[name];
 
-        if (name === undefined || (kind !== undefined && !specs[name]?.kinds.includes(kind))) {
-          return [];
+          if (name === undefined || spec === undefined) continue;
+
+          if (kind !== undefined && !takesKind(spec, kind)) continue;
+
+          const engines_ = (answer?.takes[text]?.[property] ?? "").split(" ");
+
+          read.set(
+            name,
+            (read.get(name) ?? every).filter((engine) => engines_.includes(engine)),
+          );
         }
+      }
 
+      const keyed = [...read].flatMap(([name, readers]) => {
         const key = lower(specs[name]?.engines);
-        const read = (answer?.takes[text]?.[property] ?? "").split(" ");
-        const both = read.filter((engine) => key.includes(engine));
+        const both = readers.filter((engine) => key.includes(engine));
 
         return both.join(" ") === own.filter((engine) => key.includes(engine)).join(" ")
           ? []

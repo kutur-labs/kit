@@ -613,3 +613,248 @@ describe("a custom function's call given to another's argument", () => {
     ).toBe("nothing");
   });
 });
+
+describe("what the run refuses of round 2 of verification, as the types do", () => {
+  afterEach(() => {
+    holdTo(0);
+  });
+
+  it("text a constructor is given inside a list or a record, spelt as a key spells it", () => {
+    const spaced = CustomFunction.make({ size: "length" }, "length", (p) => p.size);
+
+    expect(
+      [
+        () => untyped(Css.shape)(["1e3px", "0px"], ["close"]),
+        () => untyped(Css.calcSize)("1e3px", () => "1px"),
+        () => untyped(Css.attrAs)("data-size", "color", "#12"),
+        () => untyped(Css.inherit)(probe.width, "01px"),
+        () => untyped(CustomFunction.make)({}, "length", () => "1e1px"),
+        () => untyped(CustomFunction.call)(spaced, { size: "+1px" }),
+        () => untyped(Css.mix)("#12", 50, "#000000"),
+        () => untyped(Css.lightDark)("#12", "#000000"),
+        () => untyped(Css.shadow)({ blur: "1e1px", color: "#000000" }),
+        () => untyped(Css.linearGradient)("right", "#12", "#000000"),
+        () => untyped(Css.textShadow)({ y: "1px", color: "#12" }),
+        () => untyped(Css.filter)({ dropShadow: { color: "#12" } }),
+        () => untyped(Css.clamp)("1rem", "1e1vw", "3rem"),
+        () => untyped(Css.times)("4e1ms", Css.siblingIndex),
+        () => untyped(Css.xy)("1e1px", "0px"),
+        () => untyped(Css.circle)("0.0px"),
+        () => untyped(Css.max)("-0px", "1px"),
+      ].map((made) => thrown(made)),
+    ).toEqual([
+      'InvalidValue Css.shape: "1e3px" is not taken. It takes a length.',
+      'InvalidValue Css.calcSize: "1e3px" is not taken. It takes a length, a size, an autoSize, "auto", "min-content", "max-content", "fit-content", "stretch", "any".',
+      'InvalidValue Css.attrAs: "#12" is not taken. It takes a color.',
+      'InvalidValue Css.inherit: "01px" is not taken. It takes a length.',
+      'InvalidValue CustomFunction.make: result: "1e1px" is not taken. It takes a length.',
+      'InvalidValue CustomFunction.call: size: "+1px" is not taken. It takes a length.',
+      'InvalidValue Css.mix: "#12" is not taken. It takes a color.',
+      'InvalidValue Css.lightDark: "#12" is not taken. It takes a color.',
+      'InvalidValue Css.shadow: "1e1px" is not taken. It takes a length.',
+      'InvalidValue Css.linearGradient: "#12" is not taken. It takes a color.',
+      'InvalidValue Css.textShadow: "#12" is not taken. It takes a color.',
+      'InvalidValue Css.filter: "#12" is not taken. It takes a color.',
+      'InvalidValue Css.clamp: "1e1vw" is not taken. It takes a length.',
+      'InvalidValue Css.times: "4e1ms" is not taken. It takes a number, a length, a time, an angle.',
+      'InvalidValue Css.xy: "1e1px" is not taken. It takes a length.',
+      'InvalidValue Css.circle: "0.0px" is not taken. It takes a length, "closest-side", "farthest-side".',
+      'InvalidValue Css.max: "-0px" is not taken. It takes a number, a length, a time, an angle.',
+    ]);
+  });
+
+  it("an edge of a rectangle that is auto, and none of xywh()", () => {
+    expect(Sheet.css(Look.make({ clipPath: Css.rect("1px", "auto", "9px", "auto") }))).toMatch(
+      /\{clip-path:rect\(1px auto 9px auto\)\}/,
+    );
+    expect(thrown(() => untyped(Css.xywh)("1px", "auto", "9px", "9px"))).toBe(
+      'InvalidValue Css.xywh: "auto" is not taken. It takes a length.',
+    );
+  });
+
+  it("a default with a field it has not, and an argument or an alternate that is undefined", () => {
+    const defaulted = CustomFunction.make(
+      { a: { kind: "length", otherwise: "3px" }, b: "number" },
+      "length",
+      (p) => Css.times(p.a, p.b),
+    );
+
+    expect(
+      [
+        () =>
+          untyped(CustomFunction.make)(
+            { a: { kind: "length", otherwise: "1px", other: 1 } },
+            "length",
+            () => "1px",
+          ),
+        () => untyped(CustomFunction.call)(defaulted, { a: undefined, b: 2 }),
+        () => untyped(Css.counter)(Css.ident("item"), { between: undefined }),
+      ].map((made) => thrown(made)),
+    ).toEqual([
+      'InvalidValue CustomFunction.make: a: "other" is not taken. A parameter with a default is { kind, otherwise }.',
+      "InvalidValue CustomFunction.call: a: undefined is not taken. An argument is a value, or is left out.",
+      "InvalidValue Css.counter: between: undefined is not taken. An option is a value, or is left out.",
+    ]);
+  });
+
+  it("a percentage given to a length parameter, or left to a default, where the key takes none", () => {
+    const lengthOf = CustomFunction.make({ size: "length" }, "length", (p) => Css.times(p.size, 2));
+
+    const percentLeft = CustomFunction.make(
+      { size: { kind: "length", otherwise: "5%" } },
+      "length",
+      (p) => p.size,
+    );
+
+    expect(
+      [
+        () => make({ borderBlockStartWidth: CustomFunction.call(lengthOf, { size: "5%" }) }),
+        () => make({ outlineWidth: CustomFunction.call(percentLeft, {}) }),
+        () => make({ borderBlockStartWidth: CustomFunction.call(lengthOf, { size: "5px" }) }),
+        () => make({ inlineSize: CustomFunction.call(lengthOf, { size: "5%" }) }),
+        () => make({ outlineWidth: CustomFunction.call(percentLeft, { size: "1px" }) }),
+      ].map((made) => thrown(made)),
+    ).toEqual([
+      "InvalidValue borderBlockStartWidth: a length that may be a percentage is not taken. It takes a length that is no percentage.",
+      "InvalidValue outlineWidth: a length that may be a percentage is not taken. It takes a length that is no percentage.",
+      "nothing",
+      "nothing",
+      "nothing",
+    ]);
+  });
+
+  it("writes a call of a measure in calc(), which rounds it and holds it to the key's range", () => {
+    const number = CustomFunction.make({ n: "number" }, "number", (p) => p.n);
+    const quarter = CustomFunction.make({ n: "number" }, "number", (p) => Css.times(p.n, 0.25));
+
+    // `z-index:--f(.4)` is dropped where `z-index:calc(--f(.4))` is 0: test/browser/functions.test.ts.
+    expect(Sheet.css(Look.make({ zIndex: CustomFunction.call(number, { n: 0.4 }) }))).toMatch(
+      /\{z-index:calc\(--u[\da-z]{6}\(\.4\)\)\}/,
+    );
+    expect(Sheet.css(Look.make({ order: CustomFunction.call(quarter, { n: 2 }) }))).toMatch(
+      /\{order:calc\(--u[\da-z]{6}\(2\)\)\}/,
+    );
+  });
+
+  it("writes a length of 0 in calc-size() with its unit", () => {
+    expect(Sheet.css(Look.make({ inlineSize: Css.calcSize(0, (size) => size) }))).toMatch(
+      /\{inline-size:calc-size\(0px,size\)\}/,
+    );
+    expect(Sheet.css(Look.make({ blockSize: Css.calcSize("auto", () => 0) }))).toMatch(
+      /\{block-size:calc-size\(auto,0px\)\}/,
+    );
+  });
+
+  it("a curve of a corner below 0 or infinite, and one that is no number", () => {
+    holdTo(2);
+
+    expect(Sheet.css(Look.make({ cornerStartStartShape: Css.superellipse(-1) }))).toMatch(
+      /\{corner-start-start-shape:superellipse\(-1\)\}/,
+    );
+    expect(Sheet.css(Look.make({ cornerStartStartShape: Css.superellipse("infinity") }))).toMatch(
+      /\{corner-start-start-shape:superellipse\(infinity\)\}/,
+    );
+    expect(thrown(() => untyped(Css.superellipse)(Number.POSITIVE_INFINITY))).toBe(
+      'InvalidValue Css.superellipse: Infinity is not taken. It takes a finite number, "infinity" or "-infinity".',
+    );
+  });
+
+  it("a percentage where a length that may be one is taken, and a calculation of percentages", () => {
+    expect(
+      [
+        () => make({ inlineSize: Css.attrAs("data-size", "percentage", "10%") }),
+        () => make({ borderBlockStartWidth: Css.attrAs("data-size", "percentage") }),
+        () => make({ fontStretch: Css.max("50%", "60%") }),
+        () => make({ fontStretch: Css.plus("50%", "1px") }),
+        () => make({ paddingInlineStart: Css.plus(Css.max("10%", "20%"), "1px") }),
+      ].map((made) => thrown(made)),
+    ).toEqual([
+      "nothing",
+      "InvalidValue borderBlockStartWidth: a length that may be a percentage is not taken. It takes a length that is no percentage.",
+      "nothing",
+      'InvalidValue fontStretch: a length is not taken. It takes a percentage, "normal", "ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "semi-expanded", "expanded", "extra-expanded", "ultra-expanded".',
+      "nothing",
+    ]);
+  });
+
+  it("a test of if() that never holds where it is asked, or holds wherever it is", () => {
+    const own = Token.vars("functionsRoundTwo", { n: 1 });
+
+    expect(
+      [
+        () =>
+          Css.when([[Cond.dark, untyped(Css.when)([[Cond.not(Cond.dark), "1px"]], "3px")]], "2px"),
+        () => Css.when([[Cond.dark, untyped(Css.when)([[Cond.dark, "1px"]], "3px")]], "2px"),
+        () =>
+          untyped(Css.when)(
+            [
+              [Cond.dark, "1px"],
+              [Cond.dark, "3px"],
+            ],
+            "2px",
+          ),
+        () =>
+          untyped(Css.when)(
+            [[Cond.ownToken(own.n, 2), Css.when([[Cond.ownToken(own.n, 3), "1px"]], "3px")]],
+            "2px",
+          ),
+        () =>
+          make({
+            inlineSize: {
+              rest: "1px",
+              [Cond.dark]: Css.when([[Cond.not(Cond.dark), "2px"]], "3px"),
+            },
+          }),
+        () => Css.when([[Cond.dark, Css.when([[Cond.minWidth("48rem"), "1px"]], "3px")]], "2px"),
+      ].map((made) => thrown(made)),
+    ).toEqual([
+      'InvalidValue Css.when: Css.when in the branch "@dark" is not taken. A test of if() decides something: "!@dark" never holds where "@dark" does: it has "@dark" and its negation.',
+      'InvalidValue Css.when: Css.when in the branch "@dark" is not taken. A test of if() decides something: "@dark" holds wherever "@dark" does: the value where it does not is never the one.',
+      'InvalidValue Css.when: the test "@dark" twice is not taken. A branch\'s test is asked once: the first branch that holds is the value.',
+      'InvalidValue Css.when: Css.when in the branch "style(--functionsRoundTwo.n=2)" is not taken. A test of if() decides something: "style(--functionsRoundTwo.n=3)" never holds where "style(--functionsRoundTwo.n=2)" does: the token --functionsRoundTwo.n has two values, and an element one.',
+      'InvalidValue Look.make: inlineSize: Css.when in the branch "@dark" is not taken. A test of if() decides something: "!@dark" never holds where "@dark" does: it has "@dark" and its negation.',
+      "nothing",
+    ]);
+  });
+});
+
+describe("a function held by the key it is set on, by the name the key is written under", () => {
+  afterEach(() => {
+    holdTo(0);
+  });
+
+  it("reads a function under the prefixed twin or the prefixed name alone a key is written by", () => {
+    holdTo(2);
+
+    expect(thrown(() => make({ maskBorderWidth: Css.plus("1px", "2px") }))).toBe("nothing");
+    expect(thrown(() => make({ maskBorderOutset: Css.random("7px", "8px") }))).toBe("nothing");
+
+    holdTo(3);
+
+    expect(thrown(() => make({ lineClamp: Css.progress(5, 0, 20) }))).toBe("nothing");
+  });
+
+  it("holds a calculation, random(), calc-mix() and sibling-index() by the kind each makes", () => {
+    expect(thrown(() => make({ cx: Css.calcMix(1, 50, 3) }))).toBe(
+      "InvalidValue cx: calc-mix() of numbers is not taken. No engine reads it in this key.",
+    );
+
+    holdTo(2);
+
+    expect(thrown(() => make({ strokeWidth: Css.plus(2, 1) }))).toBe("nothing");
+    expect(thrown(() => make({ fontStretch: Css.random("50%", "150%") }))).toBe("nothing");
+
+    holdTo(3);
+
+    expect(thrown(() => make({ strokeWidth: Css.plus(2, 1) }))).toMatch(
+      /^InvalidValue strokeWidth: calc\(\) of numbers is not taken\. Chromium and WebKit alone read it/,
+    );
+    expect(thrown(() => make({ strokeWidth: Css.siblingIndex }))).toMatch(
+      /^InvalidValue strokeWidth: sibling-index\(\) is not taken\. Chromium and WebKit alone read it/,
+    );
+    expect(thrown(() => make({ boxFlex: Css.progress("5%", "0%", "20%") }))).toMatch(
+      /^InvalidValue boxFlex: progress\(\) of percentages is not taken\. Chromium and WebKit alone read it/,
+    );
+    expect(thrown(() => make({ zIndex: Css.plus(2, 1) }))).toBe("nothing");
+  });
+});

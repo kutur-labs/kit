@@ -18,7 +18,7 @@ const half = Css.times(size.drawn, 0.5);
 
 // A circle cut out of the avatar around a point on its middle line: the avatar that overlaps
 // it, and 2px of room around that one.
-const cutAt = <X extends Css.In["length"]>(x: X) =>
+const cutAt = <R extends string>(x: Css.Value<"length", R>) =>
   Css.radialGradient(
     [x, "50%"],
     ["transparent", Css.plus(half, "2px")],

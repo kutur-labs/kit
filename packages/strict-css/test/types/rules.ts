@@ -470,3 +470,9 @@ const doubled = Css.times("1px", 2);
 
 // @ts-expect-error -- a default is written as text: a value Css makes may read a token
 CustomFunction.make({ a: { kind: "length", otherwise: doubled } }, "length", () => "1px");
+
+// @ts-expect-error -- historical forms are turned on by true, or left out
+FontFeatures.alternates(alternates, { swash: "flourish", historicalForms: false });
+
+// @ts-expect-error -- an alternate is named or left out, as a kind of make is
+FontFeatures.alternates(alternates, { swash: "flourish", ornaments: undefined });

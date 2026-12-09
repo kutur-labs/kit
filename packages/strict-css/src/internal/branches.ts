@@ -5,9 +5,9 @@
 
 import * as Predicate from "effect/Predicate";
 
-import { excludes, factsOf, inconsistent, known, literals, says } from "./cond.ts";
+import { excludes, factsOf, inconsistent, known, literals, says, undecided } from "./cond.ts";
 import { Ambiguous, InvalidValue, shown, Unreachable } from "./errors.ts";
-import { framesOf, type Single, type Tree } from "./value.ts";
+import { framesOf, isComposed, type Single, type Tree } from "./value.ts";
 
 export { framed, framesOf } from "./value.ts";
 
@@ -183,6 +183,19 @@ export const fieldOf = (
   const walk = (value: Entry, path: ReadonlyArray<string>, depth: number): void => {
     if (isLeaf(value)) {
       const lits = branchOf(where, path, allows);
+
+      // A test of `if()` in the value that the branch decides already.
+      for (const test of isComposed(value) ? (value.tests ?? []) : []) {
+        const said = undecided(path, test);
+
+        if (said !== undefined) {
+          throw new InvalidValue({
+            where,
+            value: `Css.when in the branch ${text(path)}`,
+            takes: `A test of if() decides something: ${said}.`,
+          });
+        }
+      }
 
       for (const fact of factsOf(lits)) reads.add(fact);
 

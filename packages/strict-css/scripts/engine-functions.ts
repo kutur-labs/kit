@@ -22,7 +22,12 @@
 //
 // The function closes over nothing, since Playwright sends its text.
 
+import type { Kind } from "../src/Css.ts";
 import type { Built } from "./engine-drawn.ts";
+
+import { declared } from "../src/internal/emit.ts";
+import { longhands } from "../src/internal/properties.ts";
+import { kebab } from "../src/internal/table.ts";
 
 /** A text of a function, and where it is tried. */
 export interface Sample {
@@ -45,8 +50,28 @@ const lengths = ["width"];
 
 const numbers = ["opacity"];
 
-// The grammar of a key that takes a number: a whole one too.
-const ofNumbers = ["number", "integer"];
+/**
+ * Whether a key of the table takes a value of a kind a constructor makes: a length that may be a
+ * percentage takes a percentage (src/internal/value.ts).
+ */
+export const takesKind = (
+  spec: {
+    readonly kinds: ReadonlyArray<string>;
+    readonly range?: { readonly percent?: boolean | undefined } | undefined;
+  },
+  kind: string,
+): boolean =>
+  spec.kinds.includes(kind) ||
+  (kind === "percentage" && spec.kinds.includes("length") && spec.range?.percent !== false);
+
+// The properties of the keys that take a value of a kind: a function a constructor writes is tried
+// in each, by the name the stylesheet writes it under, whether the data's grammar gives it there
+// or an engine alone does.
+const keysOf = (kind: Kind): ReadonlyArray<string> =>
+  Object.entries(longhands)
+    .filter(([, spec]) => takesKind(spec, kind))
+    .map(([name]) => kebab(name))
+    .sort();
 
 const angles = ["rotate"];
 
@@ -92,9 +117,21 @@ export const samples: Samples = {
   "brightness()": [{ text: "brightness(0.5)" }],
   // A function a constructor writes is tried in every key of the kind its value is: the key holds
   // the value to the engines that read it there (`keyedEngines` of src/internal/functions.ts).
-  "calc()": [{ text: "calc(7px + 1px)", of: "length" }],
+  "calc()": [
+    { text: "calc(7px + 1px)", properties: keysOf("length") },
+    { text: "calc(2 + 1)", properties: keysOf("number") },
+    { text: "calc(5% + 1%)", properties: keysOf("percentage") },
+    { text: "calc(7deg + 1deg)", properties: keysOf("angle") },
+    { text: "calc(1s + 1ms)", properties: keysOf("time") },
+  ],
   "calc-interpolate()": [{ text: "calc-interpolate(0.5, 0: 7px, 1: 9px)", properties: lengths }],
-  "calc-mix()": [{ text: "calc-mix(7px, 9px)", of: "length" }],
+  "calc-mix()": [
+    { text: "calc-mix(7px, 9px)", properties: keysOf("length") },
+    { text: "calc-mix(1, 3)", properties: keysOf("number") },
+    { text: "calc-mix(5%, 7%)", properties: keysOf("percentage") },
+    { text: "calc-mix(7deg, 9deg)", properties: keysOf("angle") },
+    { text: "calc-mix(1s, 2s)", properties: keysOf("time") },
+  ],
   "calc-size()": [{ text: "calc-size(auto, size * 2)" }],
   "change()": [{ text: "change()" }],
   "circle()": [{ text: "circle(7px)" }],
@@ -209,13 +246,19 @@ export const samples: Samples = {
   "polygon()": [{ text: "polygon(0 0, 7px 0, 0 7px)" }],
   "pow()": [{ text: "pow(0.5, 2)", properties: numbers }],
   "progress()": [
-    { text: "progress(5, 0, 10)", of: ofNumbers },
-    { text: "progress(5px, 0px, 20px)", of: ofNumbers },
-    { text: "progress(5%, 0%, 20%)", of: ofNumbers },
+    { text: "progress(5, 0, 10)", properties: keysOf("number") },
+    { text: "progress(5px, 0px, 20px)", properties: keysOf("number") },
+    { text: "progress(5%, 0%, 20%)", properties: keysOf("number") },
   ],
   "radial-gradient()": [{ text: "radial-gradient(red, blue)", of: "image" }],
-  "random()": [{ text: "random(7px, 7px)", of: "length" }],
-  "random-item()": [{ text: "random-item(--x, 7px, 7px)", of: "length" }],
+  "random()": [
+    { text: "random(7px, 7px)", properties: keysOf("length") },
+    { text: "random(2, 2)", properties: keysOf("number") },
+    { text: "random(5%, 5%)", properties: keysOf("percentage") },
+    { text: "random(7deg, 7deg)", properties: keysOf("angle") },
+    { text: "random(1s, 1s)", properties: keysOf("time") },
+  ],
+  "random-item()": [{ text: "random-item(--x, 7px, 7px)", properties: keysOf("length") }],
   "ray()": [{ text: "ray(45deg)" }],
   "rect()": [
     { text: "rect(1px, 2px, 3px, 4px)", properties: ["clip"] },
@@ -252,8 +295,18 @@ export const samples: Samples = {
   "scroll()": [{ text: "scroll()", of: "single-animation-timeline" }],
   "sepia()": [{ text: "sepia(0.5)" }],
   "shape()": [{ text: "shape(from 0 0, line to 7px 7px, line to 0 7px)" }],
-  "sibling-count()": [{ text: "calc(sibling-count() * 7px)", properties: lengths }],
-  "sibling-index()": [{ text: "calc(sibling-index() * 7px)", properties: lengths }],
+  "sibling-count()": [
+    { text: "calc(sibling-count() * 7px)", properties: keysOf("length") },
+    { text: "sibling-count()", properties: keysOf("number") },
+    { text: "calc(sibling-count() * 1deg)", properties: keysOf("angle") },
+    { text: "calc(sibling-count() * 1ms)", properties: keysOf("time") },
+  ],
+  "sibling-index()": [
+    { text: "calc(sibling-index() * 7px)", properties: keysOf("length") },
+    { text: "sibling-index()", properties: keysOf("number") },
+    { text: "calc(sibling-index() * 1deg)", properties: keysOf("angle") },
+    { text: "calc(sibling-index() * 1ms)", properties: keysOf("time") },
+  ],
   "sign()": [{ text: "sign(-1)", properties: numbers }],
   "sin()": [{ text: "sin(30deg)", properties: numbers }],
   "skew()": [{ text: "skew(10deg)", of: "transform-function" }],
@@ -328,9 +381,22 @@ export interface Probe {
   readonly name: string;
   readonly property: string;
   readonly text: string;
+  /**
+   * The declaration as the stylesheet writes it: under a prefixed twin beside the property, or
+   * under the prefixed name alone (`-webkit-line-clamp`). An engine reads the text where it
+   * reads it under one of `names`.
+   */
+  readonly declaration: string;
+  readonly names: ReadonlyArray<string>;
   readonly markup: ReadonlyArray<Built>;
   readonly rules: string;
 }
+
+// The names a declaration the stylesheet writes sets, for a text with no `;` in it.
+const namesOf = (property: string): ReadonlyArray<string> =>
+  declared(property, "x")
+    .split(";")
+    .map((one) => one.slice(0, one.indexOf(":")));
 
 /** The id of a probe's answer. */
 export const probeId = (probe: Pick<Probe, "name" | "property" | "text">): string =>
@@ -351,6 +417,8 @@ export const probesOf = (tried: Tried): ReadonlyArray<Probe> =>
         name,
         property,
         text,
+        declaration: property === "selector" ? text : declared(property, text),
+        names: property === "selector" ? [] : namesOf(property),
         markup: sample?.markup ?? plain,
         rules: sample?.rules ?? "",
       }));
@@ -550,12 +618,12 @@ export const answered = async (asked: Asked): Promise<Answered> => {
   const parsed = (probe: Probe): boolean => {
     if (probe.property === "selector") return CSS.supports(`selector(${probe.text})`);
 
-    style.cssText = "";
-    style.setProperty(probe.property, probe.text);
+    return probe.names.some((name) => {
+      style.cssText = "";
+      style.setProperty(name, probe.text);
 
-    return (
-      CSS.supports(probe.property, probe.text) && style.getPropertyValue(probe.property) !== ""
-    );
+      return CSS.supports(name, probe.text) && style.getPropertyValue(name) !== "";
+    });
   };
 
   const computed = (probe: Probe): boolean => {
@@ -567,10 +635,10 @@ export const answered = async (asked: Asked): Promise<Answered> => {
 
     staged(
       probe.markup,
-      `#t::before,#c::before{content:"x"}${probe.rules}#t,#t::before{${probe.property}:${probe.text}}`,
+      `#t::before,#c::before{content:"x"}${probe.rules}#t,#t::before{${probe.declaration}}`,
     );
 
-    return apart(probe.property, [null, "::before"], true);
+    return probe.names.some((name) => apart(name, [null, "::before"], true));
   };
 
   // Interest is shown a task or more after focus: some frames go by before the two are compared.

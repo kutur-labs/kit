@@ -75,16 +75,26 @@ type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 
 type HexDigit = Digit | ("a" | "b" | "c" | "d" | "e" | "f" | "A" | "B" | "C" | "D" | "E" | "F");
 
-// The digits of a hex color: three, four, six or eight.
-export type Hex<S extends string, Read extends ReadonlyArray<unknown> = []> = S extends ""
-  ? Read["length"] extends 3 | 4 | 6 | 8
+// The digits of a hex color: three, four, six or eight, read a character at a time with no
+// count: a count is a list type made at each step.
+export type Hex<S extends string> = [After<After<After<S>>>] extends [infer Three]
+  ? Three extends ""
     ? true
-    : false
-  : Read["length"] extends 8
-    ? false
-    : S extends `${HexDigit}${infer Rest}`
-      ? Hex<Rest, readonly [...Read, unknown]>
-      : false;
+    : [After<Three>] extends [infer Four]
+      ? Four extends ""
+        ? true
+        : [After<After<Four>>] extends [infer Six]
+          ? Six extends ""
+            ? true
+            : After<After<Six>> extends ""
+              ? true
+              : false
+          : false
+      : false
+  : false;
+
+// What follows a first character that is a hex digit, or 0 where none does.
+type After<S> = S extends `${infer C}${infer Rest}` ? (C extends HexDigit ? Rest : 0) : 0;
 
 /**
  * A value a constructor is given as text, held as a key holds it: a hex color of three, four,
@@ -104,3 +114,31 @@ export type Printed<Where extends string, V> = V extends `#${infer Digits}`
           ? Wrong<`${Where} has a value of more than 256 characters: the types read no more`>
           : Wrong<`${Where}: "${V}" is not a number as JavaScript prints it: write 1rem, 0.5rem`>
     : unknown;
+
+// The texts inside a value: each member of a union, each item of a list and each field of a
+// record, down to a composed value, which a constructor made and so held already. Read as one
+// union of fields and not a record of them: a mapped type a field was a third of the check.
+type Texts<V> = V extends string
+  ? V
+  : V extends { readonly "~Reads": unknown }
+    ? never
+    : V extends ReadonlyArray<infer I>
+      ? Texts<I>
+      : V extends object
+        ? Texts<V[keyof V]>
+        : never;
+
+// The sentences `Printed` gives them.
+type Misprints<Where extends string, T> = T extends string
+  ? Printed<Where, T> extends infer P extends Wrong<string>
+    ? P
+    : never
+  : never;
+
+/**
+ * Every text a constructor is given inside a list or a record, held as `Printed` holds one, and
+ * a union member by member: `unknown` where each is printed, and the first sentence otherwise.
+ */
+export type PrintedIn<Where extends string, V> = [Misprints<Where, Texts<V>>] extends [never]
+  ? unknown
+  : Misprints<Where, Texts<V>>;

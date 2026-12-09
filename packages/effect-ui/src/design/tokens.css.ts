@@ -338,8 +338,11 @@ export const time = {
 // its geometry: a hairline around the box, a drop under it and a glow inside its top. A dark page
 // takes a softer drop and glow, since both read stronger there.
 //
-// A helper is generic in its ink, so the shadow's type keeps the token groups the ink reads.
-const line = <C extends Css.In["color"]>(ink: C) => Css.shadow({ spread: device.hair, color: ink });
+// A helper is generic in what its ink reads, so the shadow's type keeps the token groups the ink
+// reads. The ink is a composed color: a constructor holds text it is given to how a key spells it,
+// which the types read of a literal and not of a type parameter.
+const line = <R extends string>(ink: Css.Value<"color", R>) =>
+  Css.shadow({ spread: device.hair, color: ink });
 
 const drop = Css.shadow({
   y: device.hair,
@@ -358,7 +361,7 @@ const far = (given: number) => Css.mix(palette.shadow, share(given), "transparen
 
 // A focus ring: 2px of the fill behind the control, then 2px of the ring's color, so it follows
 // the corner 4px out and stands clear of the control on any surface.
-const ring = <C extends Css.In["color"]>(ink: C) =>
+const ring = <R extends string>(ink: Css.Value<"color", R>) =>
   Css.shadows(
     Css.shadow({ spread: "2px", color: ground.fill }),
     Css.shadow({ spread: "4px", color: ink }),

@@ -102,9 +102,14 @@ describe("what the types cost to check", () => {
     // `Css.when` and `Css.randomItem` choose among and a calculation that may be a percentage.
     // looks 67,963, recipe 94,609, app 647,644 measured; the operands' check is about 7,100 of
     // the app's, which writes many calculations.
+    // Round 2 of the functions' verification: the text a constructor is given inside a list or a
+    // record is held as a key holds it (`Css.shadow`'s fields, `Css.lightDark`, `Css.mix`, the
+    // operands of `Css.times`), and a look's branch holds a value of `Css.when` to its test:
+    // looks 67,237, recipe 92,794, app 658,745 measured, of which the checks of the text are about
+    // 9,000 of the app's. A hex color's digits are now read with no count, which took 2,100 off.
     { name: "looks", budget: 68_500 },
     { name: "recipe", budget: 95_000 },
-    { name: "app", budget: 652_000 },
+    { name: "app", budget: 663_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -138,12 +143,15 @@ describe("what the types cost to check", () => {
   // Stage 37: 2,957,619 measured. The checks of the constructors' text, the values a value
   // chooses among, a custom function's defaults, and their tests: test/types/functions.ts,
   // test/types/rules.ts and test/messages/errs.ts.
-  it("of the package's sources and tests is within 2,980,000 instantiations", () => {
+  // Round 2 of the functions' verification: 3,052,557 measured. The checks of the constructors'
+  // text in lists and records, the kinds of a calculation of percentages, the tests of `Css.when`,
+  // and their tests: test/types/functions.ts, test/functions.test.ts and test/seam/cases.ts.
+  it("of the package's sources and tests is within 3,075,000 instantiations", () => {
     const counted = count("tsconfig.json");
 
     expect(counted.errors).toEqual([]);
     expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-    expect(counted.instantiations).toBeLessThanOrEqual(2_980_000);
+    expect(counted.instantiations).toBeLessThanOrEqual(3_075_000);
   });
 });
 
@@ -191,7 +199,10 @@ describe("what the package declares", () => {
   // Stage 37: 691,401 measured. `Css.Choices`, `Css.PercentRead`, the kind `rect` in the keys of
   // a shape, `Cond.OwnToken`, the checks of a request, an attribute's name and a file's type, and
   // `CustomFunction.Defaulted` with their documentation.
-  it("is within 695,000 bytes of declarations", () => {
+  // Round 2 of the functions' verification: 704,761 measured. `keyedEngines` by the kind a
+  // calculation, `random()`, `calc-mix()` and `sibling-index()` make, `Css.Asks`,
+  // `Css.Undecided` and `CustomFunction`'s checks of a call, with their documentation.
+  it("is within 708,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -211,7 +222,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(695_000);
+      expect(bytes).toBeLessThanOrEqual(708_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

@@ -1511,6 +1511,115 @@ export const cases = {
     true,
     () => CustomFunction.make({ size: "length" }, "color", (p) => p.size),
   ],
+  // --- Round 2 of verification: text in lists and records, kinds and tests ---------------------
+  "Css.shape of a point with an exponent": [true, () => Css.shape(["1e3px", "0px"], ["close"])],
+  "Css.shape of a point": [false, () => Css.shape(["1000px", "0px"], ["close"])],
+  "Css.calcSize of a basis with an exponent": [true, () => Css.calcSize("1e3px", (size) => size)],
+  "Css.calcSize of a bare 0": [false, () => Look.make({ inlineSize: Css.calcSize(0, (s) => s) })],
+  "Css.attrAs of a fallback of two hex digits": [
+    true,
+    () => Css.attrAs("data-size", "color", "#12"),
+  ],
+  "Css.inherit of a fallback led by a zero": [true, () => Css.inherit(seamTone.gap, "01px")],
+  "CustomFunction.make of a result with an exponent": [
+    true,
+    () => CustomFunction.make({}, "length", () => "1e1px"),
+  ],
+  "CustomFunction.call of an argument with a plus": [
+    true,
+    () => CustomFunction.call(seamHalf, { size: "+1px" }),
+  ],
+  "CustomFunction.call of a percentage where the key's lengths are none": [
+    true,
+    () => Look.make({ borderBlockStartWidth: CustomFunction.call(seamHalf, { size: "5%" }) }),
+  ],
+  "CustomFunction.call of a percentage where the key takes one": [
+    false,
+    () => Look.make({ inlineSize: CustomFunction.call(seamHalf, { size: "5%" }) }),
+  ],
+  "CustomFunction.make of a default with another field": [
+    true,
+    () =>
+      CustomFunction.make(
+        { a: { kind: "length", otherwise: "1px", other: 1 } },
+        "length",
+        (p) => p.a,
+      ),
+  ],
+  "Css.mix of two hex digits": [true, () => Css.mix("#12", 50, B)],
+  "Css.lightDark of two hex digits": [true, () => Css.lightDark("#12", B)],
+  "Css.shadow of a blur with an exponent": [true, () => Css.shadow({ blur: "1e1px", color: A })],
+  "Css.linearGradient of two hex digits": [true, () => Css.linearGradient("right", "#12", A)],
+  "Css.textShadow of two hex digits": [true, () => Css.textShadow({ y: "1px", color: "#12" })],
+  "Css.filter of a shadow of two hex digits": [
+    true,
+    () => Css.filter({ dropShadow: { color: "#12" } }),
+  ],
+  "Css.clamp with an exponent": [true, () => Css.clamp("1rem", "1e1vw", "3rem")],
+  "Css.times with an exponent": [true, () => Css.times("4e1ms", Css.siblingIndex)],
+  "Css.xy with an exponent": [true, () => Css.xy("1e1px", "0px")],
+  "Css.circle of a radius with a zero after the point": [true, () => Css.circle("0.0px")],
+  "Css.max of a zero below zero": [true, () => Css.max("-0px", "1px")],
+  "Css.rect of an edge that is auto": [
+    false,
+    () => Look.make({ clipPath: Css.rect("1px", "auto", "9px", "auto") }),
+  ],
+  "Css.xywh of an edge that is auto": [true, () => Css.xywh("1px", "auto", "9px", "9px")],
+  "Css.superellipse below 0": [
+    false,
+    () => Look.make({ cornerStartStartShape: Css.superellipse(-1) }),
+  ],
+  "Css.superellipse of infinity": [false, () => Css.superellipse("infinity")],
+  "Css.counter of a between that is undefined": [
+    true,
+    () => Css.counter(Css.ident("item"), { between: undefined }),
+  ],
+  "FontFeatures.alternates of an alternate that is undefined": [
+    true,
+    () => FontFeatures.alternates(seamFeatures, { styleset: ["b"], swash: undefined }),
+  ],
+  "Css.attrAs of a percentage where the key takes one": [
+    false,
+    () => Look.make({ inlineSize: Css.attrAs("data-size", "percentage") }),
+  ],
+  "Css.attrAs of a percentage where the key's lengths are none": [
+    true,
+    () => Look.make({ borderBlockStartWidth: Css.attrAs("data-size", "percentage") }),
+  ],
+  "Css.max of percentages where the key takes them alone": [
+    false,
+    () => Look.make({ fontStretch: Css.max("50%", "60%") }),
+  ],
+  "Css.plus of a percentage and a length where the key takes percentages alone": [
+    true,
+    () => Look.make({ fontStretch: Css.plus("50%", "1px") }),
+  ],
+  "Css.when nested under a test it never holds with": [
+    true,
+    () => Css.when([[Cond.dark, Css.when([[Cond.not(Cond.dark), "1px"]], "3px")]], "2px"),
+  ],
+  "Css.when of one test twice": [
+    true,
+    () =>
+      Css.when(
+        [
+          [Cond.dark, "1px"],
+          [Cond.dark, "3px"],
+        ],
+        "2px",
+      ),
+  ],
+  "Css.when in a branch of a look that decides it": [
+    true,
+    () =>
+      Look.make({
+        inlineSize: { rest: "1px", [Cond.dark]: Css.when([[Cond.not(Cond.dark), "2px"]], "3px") },
+      }),
+  ],
+  "Css.when nested under another test": [
+    false,
+    () => Css.when([[Cond.dark, Css.when([[Cond.minWidth("48rem"), "1px"]], "3px")]], "2px"),
+  ],
 } satisfies Readonly<Record<string, Case>>;
 
 export const modules = used.length;

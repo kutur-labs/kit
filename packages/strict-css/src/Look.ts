@@ -26,6 +26,7 @@
 import type * as Cond from "./Cond.ts";
 import type {
   AnchorRead,
+  Asks,
   Count,
   Frames,
   Kind,
@@ -33,6 +34,7 @@ import type {
   PercentRead,
   ReadsOf,
   TokenRead,
+  Undecided,
   Value,
 } from "./Css.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
@@ -420,13 +422,15 @@ type Ranged<Name extends string, Rg, V> = V extends `#${infer Digits}`
 // A calculation that may be a percentage, where the key's lengths are none. A value typed
 // `Css.Value<"length", string>` says nothing of it, and is held when the module runs.
 type Percent<Rg, V> = Rg extends { readonly percent: false }
-  ? V extends Value<"length", infer R>
-    ? string extends R
-      ? never
-      : PercentRead extends R
-        ? "takes a length that is no percentage"
-        : never
-    : never
+  ? V extends Value<"percentage", string>
+    ? "takes a length that is no percentage"
+    : V extends Value<"length", infer R>
+      ? string extends R
+        ? never
+        : PercentRead extends R
+          ? "takes a length that is no percentage"
+          : never
+      : never
   : never;
 
 // `Outside` of each value of a list by itself.
@@ -448,25 +452,37 @@ type KeptWord<Rg, V> = V extends { readonly "~Name": infer N extends string }
       : never
     : never;
 
-type CheckedBranches<Name extends string, Rg, B> = {
+// `P` is the literals on the way to `B`: a value of `Css.when` is held to them.
+type CheckedBranches<Name extends string, Rg, B, P extends string = never> = {
   readonly [C in keyof B]: C extends "rest"
     ? B[C] extends Leaf
-      ? Below<Name, Rg, B[C]>
+      ? Decided<Name, P, Below<Name, Rg, B[C]>, B[C]>
       : Wrong<`"${Name}": "rest" is a value; a branch's own rest is written inside the branch`>
     : C extends Cond.Any
       ? Cond.Known<C> extends Wrong<infer S>
         ? Wrong<`"${Name}": ${S}`>
         : [B[C]] extends [Leaf]
-          ? Below<Name, Rg, B[C]>
+          ? Decided<Name, P | (Cond.Literals<C> & string), Below<Name, Rg, B[C]>, B[C]>
           : IsUnion<B[C]> extends true
             ? Wrong<`"${Name}" has a value that is one of several: a value is one literal`>
             : [keyof B[C]] extends [never]
               ? Wrong<`"${Name}": the branch "${C}" is empty: give it a value`>
               : [Exclude<keyof B[C], "rest">] extends [never]
                 ? Wrong<`"${Name}": the branch "${C}" has one value: write it without the braces`>
-                : CheckedBranches<Name, Rg, B[C]>
+                : CheckedBranches<Name, Rg, B[C], P | (Cond.Literals<C> & string)>
       : Wrong<`"${Name}": "${C & string}" is no condition. A branch is keyed by a condition: [Cond.hover]`>;
 };
+
+// A value of `Css.when` in a branch, held to the literals on the way to it: a test it asks that
+// never holds there, or holds wherever they do, decides nothing.
+type Decided<Name extends string, P extends string, Checked, V> =
+  V extends Asks<infer U>
+    ? [Undecided<P, U>] extends [never]
+      ? Checked
+      : Undecided<P, U> extends Wrong<infer S>
+        ? Wrong<`"${Name}": ${S}`>
+        : Checked
+    : Checked;
 
 /**
  * What a constructor says of a value by condition. A refusal is a sentence in place of the field.

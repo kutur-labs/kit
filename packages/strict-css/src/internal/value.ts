@@ -115,6 +115,11 @@ export interface Composed {
   readonly held?: ReadonlyArray<string> | undefined;
   /** A length that may be a percentage: a key that takes none refuses it. */
   readonly percent?: true | undefined;
+  /**
+   * The tests of `if()` the value asks, each as the conjunction it is asked under: a branch of a
+   * look, or of another `if()`, the value is set in holds each to what it holds there.
+   */
+  readonly tests?: ReadonlyArray<string> | undefined;
 }
 
 export const compose = (
@@ -127,6 +132,7 @@ export const compose = (
     readonly choices?: ReadonlyArray<Single> | undefined;
     readonly held?: ReadonlyArray<string> | undefined;
     readonly percent?: boolean | undefined;
+    readonly tests?: ReadonlyArray<string> | undefined;
   } = {},
 ): Composed =>
   Object.freeze({
@@ -144,6 +150,10 @@ export const compose = (
         ? undefined
         : Object.freeze([...new Set(options.held)]),
     percent: kind === "length" && options.percent === true ? true : undefined,
+    tests:
+      options.tests === undefined || options.tests.length === 0
+        ? undefined
+        : Object.freeze([...options.tests]),
   });
 
 export const isComposed = <V extends Single | undefined>(value: V): value is V & Composed =>
@@ -156,6 +166,10 @@ export const kindOf = (value: Composed): Kind => value[brand];
 // A number as CSS reads it, with no exponent: `${number}` in a type also takes "1e3" and
 // "Infinity", which this refuses.
 const magnitude = String.raw`(?:0|[1-9]\d*)(?:\.\d*[1-9])?`;
+
+// The same with a sign: no zero is below 0, as JavaScript prints none (`String(-0)` is "0"), so
+// "-0px" is refused as the types refuse it.
+const signed = String.raw`(?:-(?!0(?!\.)))?${magnitude}`;
 
 const lengthUnits = [
   "px",
@@ -204,14 +218,14 @@ const lengthUnits = [
   "pc",
 ];
 
-const lengthText = new RegExp(`^-?${magnitude}(?:${lengthUnits.join("|")})$`);
+const lengthText = new RegExp(`^${signed}(?:${lengthUnits.join("|")})$`);
 
 // A delay is a time below 0 too; a duration is held to 0 by its key's range.
-const timeText = new RegExp(`^-?${magnitude}(?:ms|s)$`);
+const timeText = new RegExp(`^${signed}(?:ms|s)$`);
 
-const angleText = new RegExp(`^-?${magnitude}(?:deg|turn|rad|grad)$`);
+const angleText = new RegExp(`^${signed}(?:deg|turn|rad|grad)$`);
 
-const percentageText = new RegExp(`^-?${magnitude}%$`);
+const percentageText = new RegExp(`^${signed}%$`);
 
 const resolutionText = new RegExp(`^${magnitude}(?:dppx|dpi|dpcm|x)$`);
 
@@ -595,11 +609,15 @@ const readComposed = (
     return spec.seqs === undefined ? undefined : sequenced(where, spec, spec.seqs, input);
   }
 
-  if (!spec.kinds.includes(kind)) return undefined;
+  // A percentage is a length that is a percentage: `<length-percentage>` takes it, as it takes
+  // "50%" written as text.
+  if (!spec.kinds.includes(kind) && !(kind === "percentage" && spec.kinds.includes("length"))) {
+    return undefined;
+  }
 
   composedWithin(where, spec.range, kind, input.tree);
 
-  if (input.percent === true && spec.range?.percent === false) {
+  if ((input.percent === true || kind === "percentage") && spec.range?.percent === false) {
     throw new InvalidValue({
       where,
       value: "a length that may be a percentage",
@@ -620,7 +638,7 @@ const readComposed = (
     math: input.math,
     reads: input.reads,
     held: input.held,
-    percent: input.percent,
+    percent: kind === "percentage" ? true : input.percent,
   };
 };
 

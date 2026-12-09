@@ -35,48 +35,93 @@ export type Some = keyof typeof functionEngines;
  * By a function a value carries, the keys that read it in fewer engines than read the function
  * and the key: what `takes` of scripts/engines.json says of the text the step tried it with
  * there, among the keys that take the kind of value it makes. `""` is no engine. `calc()` stands
- * for every calculation of a length, and `progress()` is split by what it compares.
+ * for every calculation of a length, and `calc() of numbers` for every one of numbers; `random()`
+ * and `calc-mix()` are split by the kind they make, and `progress()` by what it compares.
  */
 export const keyedEngines = {
   "calc()": {
-    maskBorderOutset: "WebKit",
-    maskBorderWidth: "WebKit",
     overflowClipMargin: "Firefox",
   },
+  "calc() of angles": {},
+  "calc() of numbers": {
+    baselineShift: "Chromium",
+    cx: "Chromium",
+    cy: "Chromium",
+    r: "Chromium",
+    rx: "Chromium",
+    ry: "Chromium",
+    strokeDasharray: "Chromium and WebKit",
+    strokeDashoffset: "Chromium and WebKit",
+    strokeWidth: "Chromium and WebKit",
+    x: "Chromium",
+    y: "Chromium",
+  },
+  "calc() of percentages": {
+    shapeImageThreshold: "Chromium and Firefox",
+    textDecorationInset: "Chromium and WebKit",
+    textSizeAdjust: "Chromium",
+  },
+  "calc() of times": {},
   "calc-mix()": {},
+  "calc-mix() of angles": {},
+  "calc-mix() of numbers": {
+    baselineShift: "",
+    cx: "",
+    cy: "",
+    r: "",
+    rx: "",
+    ry: "",
+    x: "",
+    y: "",
+  },
+  "calc-mix() of percentages": {
+    shapeImageThreshold: "",
+  },
+  "calc-mix() of times": {},
   "path()": {
     shapeOutside: "Chromium and WebKit",
   },
   "progress()": {
-    initialLetter: "Chromium",
-    lineClamp: "",
-    maskBorderOutset: "WebKit",
-    maskBorderSlice: "WebKit",
-    maskBorderWidth: "WebKit",
+    baselineShift: "Chromium",
+    cx: "Chromium",
+    cy: "Chromium",
+    r: "Chromium",
+    rx: "Chromium",
+    ry: "Chromium",
     strokeDasharray: "Chromium and WebKit",
     strokeDashoffset: "Chromium and WebKit",
     strokeWidth: "Chromium and WebKit",
+    x: "Chromium",
+    y: "Chromium",
   },
   "progress() of lengths": {
+    baselineShift: "Chromium",
+    cx: "Chromium",
+    cy: "Chromium",
     gridColumnEnd: "Firefox and WebKit",
     gridColumnStart: "Firefox and WebKit",
     gridRowEnd: "Firefox and WebKit",
     gridRowStart: "Firefox and WebKit",
-    initialLetter: "Chromium",
-    lineClamp: "",
-    maskBorderOutset: "WebKit",
-    maskBorderSlice: "WebKit",
-    maskBorderWidth: "WebKit",
+    r: "Chromium",
+    rx: "Chromium",
+    ry: "Chromium",
     strokeDasharray: "Chromium and WebKit",
     strokeDashoffset: "Chromium and WebKit",
     strokeWidth: "Chromium and WebKit",
+    x: "Chromium",
+    y: "Chromium",
   },
   "progress() of percentages": {
     animationIterationCount: "Chromium and WebKit",
     aspectRatio: "Chromium and WebKit",
+    baselineShift: "Chromium",
     borderImageOutset: "Chromium and WebKit",
     borderImageWidth: "Chromium and WebKit",
+    boxFlex: "Chromium and WebKit",
+    boxOrdinalGroup: "Chromium and WebKit",
     columnCount: "Chromium and WebKit",
+    cx: "Chromium",
+    cy: "Chromium",
     flexGrow: "Chromium and WebKit",
     flexShrink: "Chromium and WebKit",
     fontSizeAdjust: "Chromium and WebKit",
@@ -85,28 +130,71 @@ export const keyedEngines = {
     gridColumnStart: "WebKit",
     gridRowEnd: "WebKit",
     gridRowStart: "WebKit",
-    initialLetter: "Chromium",
-    lineClamp: "",
-    maskBorderOutset: "WebKit",
-    maskBorderSlice: "WebKit",
-    maskBorderWidth: "WebKit",
+    hyphenateLimitChars: "Chromium and WebKit",
+    lineClamp: "Chromium and WebKit",
     mathDepth: "Chromium and WebKit",
     order: "Chromium and WebKit",
+    r: "Chromium",
+    rx: "Chromium",
+    ry: "Chromium",
     strokeDasharray: "Chromium and WebKit",
     strokeDashoffset: "Chromium and WebKit",
     strokeMiterlimit: "Chromium and WebKit",
     strokeWidth: "Chromium and WebKit",
     tabSize: "Chromium and WebKit",
+    x: "Chromium",
+    y: "Chromium",
     zIndex: "WebKit",
   },
   "random()": {
-    maskBorderOutset: "WebKit",
-    maskBorderWidth: "WebKit",
     overflowClipMargin: "",
   },
+  "random() of angles": {},
+  "random() of numbers": {
+    baselineShift: "Chromium",
+    cx: "Chromium",
+    cy: "Chromium",
+    r: "Chromium",
+    rx: "Chromium",
+    ry: "Chromium",
+    x: "Chromium",
+    y: "Chromium",
+  },
+  "random() of percentages": {
+    shapeImageThreshold: "Chromium",
+  },
+  "random() of times": {},
   "random-item()": {},
   "shape()": {
     shapeOutside: "Chromium and WebKit",
+  },
+  "sibling-count()": {
+    baselineShift: "Chromium",
+    cx: "Chromium",
+    cy: "Chromium",
+    overflowClipMargin: "Firefox",
+    r: "Chromium",
+    rx: "Chromium",
+    ry: "Chromium",
+    strokeDasharray: "Chromium and WebKit",
+    strokeDashoffset: "Chromium and WebKit",
+    strokeWidth: "Chromium and WebKit",
+    x: "Chromium",
+    y: "Chromium",
+  },
+  "sibling-index()": {
+    baselineShift: "Chromium",
+    cx: "Chromium",
+    cy: "Chromium",
+    overflowClipMargin: "Firefox",
+    r: "Chromium",
+    rx: "Chromium",
+    ry: "Chromium",
+    strokeDasharray: "Chromium and WebKit",
+    strokeDashoffset: "Chromium and WebKit",
+    strokeWidth: "Chromium and WebKit",
+    x: "Chromium",
+    y: "Chromium",
   },
 } as const satisfies Readonly<
   Record<string, Readonly<Partial<Record<keyof typeof longhands, string>>>>
@@ -147,7 +235,11 @@ const readIn = (fn: string, key: string | undefined): string | undefined => {
   const name = key === undefined ? undefined : byKey.get(key);
   const own = name === undefined ? undefined : keyed.get(fn)?.get(name);
 
-  return own ?? (isSome(fn) ? functionEngines[fn] : undefined);
+  // `random() of numbers` is read by the engines that read `random()`, in a key the step found
+  // no fewer in.
+  const base = fn.replace(/\(\).*$/, "()");
+
+  return own ?? (isSome(base) ? functionEngines[base] : undefined);
 };
 
 /** `InvalidValue` where fewer engines read the function than the build's `engines` asks for. */

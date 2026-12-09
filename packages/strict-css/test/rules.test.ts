@@ -640,7 +640,8 @@ describe("CustomFunction", () => {
     expect(css).toMatch(
       /@function --u[\da-z]{6}\(--0 <length-percentage>,--1 <number>\) returns <length-percentage>\{result:calc\(var\(--0\)\*var\(--1\)\)\}/,
     );
-    expect(css).toMatch(/\{padding-inline:--u[\da-z]{6}\(\.5rem,3\)\}/);
+    // A call of a measure is written in `calc()`, which holds its result to the key's range.
+    expect(css).toMatch(/\{padding-inline:calc\(--u[\da-z]{6}\(\.5rem,3\)\)\}/);
   });
 
   it("reads a token in its result, and a call in an argument", () => {
@@ -665,7 +666,8 @@ describe("CustomFunction", () => {
       /\(--0 <color>\) returns <color>\{result:color-mix\(in oklab,var\(--0\) 40%,var\(--x[\da-z]{6}(?:,#102030)?\)\)\}/,
     );
     expect(css).toMatch(/\{color:--u[\da-z]{6}\(#fff\)\}/);
-    expect(css).toMatch(/\{rotate:--u[\da-z]{6}\(--u[\da-z]{6}\(5deg\)\)\}/);
+    // A color is no calculation, and a call given as an argument needs no `calc()` of its own.
+    expect(css).toMatch(/\{rotate:calc\(--u[\da-z]{6}\(--u[\da-z]{6}\(5deg\)\)\)\}/);
     expect(css.match(/@function /g)).toHaveLength(2);
   });
 
@@ -728,10 +730,10 @@ describe("CustomFunction", () => {
     expect(css).toMatch(
       /@function --u[\da-z]{6}\(--0 <length-percentage>,--1 <number>:2,--2 <length-percentage>:1px\) returns <length-percentage>\{/,
     );
-    expect(css).toMatch(/\{padding-inline-start:--u[\da-z]{6}\(1rem\)\}/);
+    expect(css).toMatch(/\{padding-inline-start:calc\(--u[\da-z]{6}\(1rem\)\)\}/);
     // An argument given after one left out: the default is written where the argument would be.
-    expect(css).toMatch(/\{padding-inline-end:--u[\da-z]{6}\(1rem,2,3px\)\}/);
-    expect(css).toMatch(/\{padding-block-start:--u[\da-z]{6}\(1rem,4\)\}/);
+    expect(css).toMatch(/\{padding-inline-end:calc\(--u[\da-z]{6}\(1rem,2,3px\)\)\}/);
+    expect(css).toMatch(/\{padding-block-start:calc\(--u[\da-z]{6}\(1rem,4\)\)\}/);
   });
 
   it("refuses a default of another kind, one Css makes, and a field it has not", () => {

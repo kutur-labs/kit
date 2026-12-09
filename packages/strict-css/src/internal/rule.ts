@@ -98,13 +98,14 @@ export const readBy: ReadBy = {
 
 /**
  * Refuses a form of an at-rule fewer engines keep than the build asks for: `form` is its id in
- * `readBy`, the form the option is written as.
+ * `readBy`, the form the option is written as. `named` is what the sentence names in its place
+ * where the form's text is no value the author wrote: `@function` for the rule itself.
  */
-export const heldTo = (where: string, form: string): void => {
+export const heldTo = (where: string, form: string, named?: string): void => {
   const engines = readBy[form];
   const said = engines === undefined ? undefined : below(engines);
 
-  if (said !== undefined) refuse(where, form.split("|").slice(1).join(": "), said);
+  if (said !== undefined) refuse(where, named ?? form.split("|").slice(1).join(": "), said);
 };
 
 /** The options a constructor is given, by name: each is read back by what takes it. */
