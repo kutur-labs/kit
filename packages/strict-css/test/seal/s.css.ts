@@ -27,6 +27,9 @@ export const card = Recipe.make(root, { base });
 /** An override the card's contract takes. */
 export const blue = Part.override(root, Look.make({ color: "#0000ff" }));
 
+/** Another of the same key. */
+export const ink = Part.override(root, Look.make({ color: "#ff00ff" }));
+
 /** The same with a dynamic property, which is written to the inline style. */
 export const sized = Recipe.make(Part.make(facts, { deny: ["boxShadow"] }), {
   base: Look.merge(base, Look.make({ inlineSize: percent })),

@@ -1,18 +1,12 @@
 // The runtime's budget. What an effect/ui view imports (test/budget/view.ts) is all of the
 // package a compiled bundle holds: the binding's `Style`, and of the core `Drawing.make`,
-// `Override.compose` and `StyleError`. Its size is what an app pays: 2,623 bytes and 1,496
-// gzipped. The limits are a few bytes above that, so growth is a decision. The last was 142 bytes
-// and 93 gzipped (Stage 31). `Override.compose` refuses two overrides that set one key, which the
-// types refuse and a program with widened types left to the order of the stylesheet: 80 bytes.
-// `Drawing.make` draws only what `Look.make`, `Recipe.make` or a compiled module marked, as
-// TypeScript reads an array of recipes as an array of a wider type and a list a program pushed
-// into that was drawn with its text as the class: 62 bytes, most of them the map's place on
-// `globalThis`, which every copy of the package shares (Vite's dev server bundled the binding and
-// a compiled module's import of `Drawing` into two). The function that freezes and marks is no
-// part of it: each compiled module imports it, where it declared one of its own before.
-// scratchpad/design/api2/API.md has what each part of the seal cost (Stage 16), what the
-// split into a core and a binding cost (Stage 18) and what each part costs now (Stage 28).
-// The core alone, as a binding for another renderer holds it, is held too.
+// `Override.compose` and `StyleError`. Its size is what an app pays: 2,219 bytes and 1,292
+// gzipped. The limits are a few bytes above that, so growth is a decision. The last change took
+// 404 bytes and 204 gzipped out (Stage 32): the checks only reflection, a write in place or a cast
+// reached, and the copy of a look's lists that freezing made worth its bytes. What is left
+// refuses a program written with no cast; the README's Size and cost says what each part costs
+// and what it refuses. scratchpad/design/api2/API.md has what each part of the seal cost before (Stages 16,
+// 18 and 28). The core alone, as a binding for another renderer holds it, is held too.
 // The time of an element is printed by `pnpm bench` (bench/draw.ts), not asserted: a
 // timing is the machine's as much as the code's. The sizes of a built app are held by
 // apps/effect-ui-gallery/test/built/budget.test.ts.
@@ -59,8 +53,8 @@ it.effect("ships a runtime within its budget, with nothing of the authoring modu
     expect(code).not.toContain("@layer");
     // Nor the errors a style module throws: `StyleError` is the runtime's one.
     expect(code).not.toContain("InvalidValue");
-    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(2625);
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(1498);
+    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(2221);
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(1294);
   }),
 );
 
@@ -73,8 +67,8 @@ it.effect("ships a core that imports nothing of effect/ui, within its budget", (
       "effect/Data",
     ]);
     expect(code).not.toContain("@layer");
-    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(793);
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(555);
+    expect(Buffer.byteLength(code)).toBeLessThanOrEqual(674);
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThanOrEqual(481);
   }),
 );
 
@@ -84,13 +78,11 @@ it.effect("adds the record of the inline declarations only to a bundle that read
     const both = yield* bundled("./budget/record.ts");
 
     // The record is a function of its own: the core above is held to its size without it, and
-    // the function is 201 bytes and 60 gzipped where it is read. It asks the map of marks whether
-    // it was given a look or a recipe, which gzip finds less of twice than it found
-    // `Array.isArray` (52 before Stage 31).
+    // the function is 203 bytes and 52 gzipped where it is read.
     expect(Buffer.byteLength(both)).toBeGreaterThan(Buffer.byteLength(core));
-    expect(Buffer.byteLength(both) - Buffer.byteLength(core)).toBeLessThanOrEqual(203);
+    expect(Buffer.byteLength(both) - Buffer.byteLength(core)).toBeLessThanOrEqual(205);
     expect(
       gzipSync(both, { level: 9 }).length - gzipSync(core, { level: 9 }).length,
-    ).toBeLessThanOrEqual(64);
+    ).toBeLessThanOrEqual(54);
   }),
 );

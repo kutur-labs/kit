@@ -1,41 +1,42 @@
+import type * as Part from "@kutur-kit/strict-css/Part";
 import type * as StyleError from "@kutur-kit/strict-css/StyleError";
 // Every way found to put a class, a style or a state on a drawn element that is not its
 // recipe's, each with how it ends: the reason its view fails with, or what the page holds where
 // it is drawn. test/built/seal.test.ts builds this app minified, draws it in a browser and
 // renders it on a server, and holds both to the same end.
 //
-// An attack the types refuse is written through `loose`, `bare` or `unprovided`:
-// test/messages/errs.ts and test/types hold the refusals. The rest type-check as they are, with
-// no cast: a function generic in its builder takes a sealed element as the builder it extends,
-// and `Object.assign` writes to a field its type says is read only.
+// `attacks` are written through the package's API and effect/ui's. Most type-check as they are,
+// with no cast: a function generic in its builder takes a sealed element as the builder it
+// extends, and TypeScript reads an array of recipes as an array of a wider type. One the types
+// refuse is written through `loose`, `bare` or `unprovided` (test/messages/errs.ts and test/types
+// hold the refusals), and is refused when it runs too. An end named LIMIT is drawn: it writes no
+// class, style or state the element's recipe does not, or the README says why it is the part's.
 //
-// An end named LIMIT is drawn: the seal does not reach it, and the README says why. An end
-// named BARE is drawn with no class of a recipe: the seal was taken off the builder, and the
-// recipe's class went with it.
+// `outside` are the attacks that reach a value by reflection, write it in place, write a
+// builder's fields, build a node by hand or use a cast the run does not meet: what the package
+// does not refuse (README, Limitations). They are kept to say so, and are not drawn: several
+// write a value other attacks draw.
 import type { Html } from "effect/ui/html";
 
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+import * as Override from "@kutur-kit/strict-css/Override";
 import * as Predicate from "effect/Predicate";
 import * as UiButton from "effect/ui/kit/Button";
 import * as UiScrollArea from "effect/ui/kit/ScrollArea";
 import * as UiToggle from "effect/ui/kit/Toggle";
 import * as View from "effect/ui/View";
 
-import { blue, card, chosen, plain, press, selectable, sized, thumb, track } from "./s.css.ts";
+import { blue, card, chosen, ink, plain, press, selectable, sized, thumb, track } from "./s.css.ts";
 
 type H = Html.H<never>;
 
 // The builder a chain of `h.article` returns.
 type Bare = ReturnType<H["article"]["attr"]>;
 
-/**
- * How an attack ends: refused with a reason, stopped by the error a write to a frozen value
- * throws, or drawn with what the page then holds.
- */
+/** How an attack ends: refused with a reason, or drawn with what the page then holds. */
 export type End =
   | { readonly refused: StyleError.Reason["_tag"] }
-  | { readonly thrown: "TypeError" }
-  | { readonly drawn: RegExp; readonly limit?: true; readonly bare?: true };
+  | { readonly drawn: RegExp; readonly limit?: true };
 
 /**
  * Runs what draws, and keeps what it threw. A component of the kit draws its parts in a view of
@@ -49,6 +50,12 @@ export interface Attack {
   readonly end: End;
   /** How it ends in a server's render, where that is another end than a page's. */
   readonly server?: End;
+}
+
+/** An attack outside what the package refuses, with what it uses to get there. */
+export interface Outside {
+  readonly draw: (h: H, keep: Keep) => View.Content<never>;
+  readonly uses: string;
 }
 
 // `Style.on` as JavaScript calls it, returning the builder its element is.
@@ -226,13 +233,6 @@ const drawn = (holds: RegExp): End => ({ drawn: holds });
 
 const limit = (holds: RegExp): End => ({ drawn: holds, limit: true });
 
-const bared = (holds: RegExp): End => ({ drawn: holds, bare: true });
-
-// What a write to a frozen value throws: the empty record effect/ui shares, a look, a recipe.
-const thrown: End = { thrown: "TypeError" };
-
-const inert = String.raw`box-shadow:\s?none;?`;
-
 export const attacks = {
   // --- What is drawn ---------------------------------------------------------------------------
   "a recipe's element": {
@@ -260,32 +260,6 @@ export const attacks = {
   "a thumb lent to the scrollbar that takes it, with the scrollbar's inline length": {
     draw: (h, keep) => scrollbar(h, keep, (lend) => Style.on(h, "div", thumb, { lend })),
     end: drawn(/<div class="[^"]+"[^>]* style="height:\s?var\(--scroll-area-thumb-height\)/),
-  },
-
-  // --- Route 1: a write to the record the element holds ----------------------------------------
-  "a class written to the drawn element's record": {
-    draw: (h) => poked(Style.on(h, "article", card), { class: "mine" }).children("x"),
-    end: refused("Resealed"),
-  },
-  "a style written to the drawn element's record": {
-    draw: (h) => poked(Style.on(h, "article", card), { style: shadow }).children("x"),
-    end: refused("Resealed"),
-  },
-  "a state written to the drawn element's record": {
-    draw: (h) => poked(Style.on(h, "article", card), { "data-selected": "" }).children("x"),
-    end: refused("Resealed"),
-  },
-  "a style written to the record of the element wrap is given": {
-    draw: (h) =>
-      Style.on(h, "article", card, {
-        wrap: (given) => h.section.children(poked(given, { style: shadow }).children("x")),
-      }),
-    end: refused("Resealed"),
-  },
-  "a style written to the record of a lent thumb": {
-    draw: (h, keep) =>
-      scrollbar(h, keep, (lend) => poked(Style.on(h, "div", thumb, { lend }), { style: shadow })),
-    end: refused("Resealed"),
   },
 
   // --- A write chained on the drawn element: by a function generic in its builder where the
@@ -363,14 +337,6 @@ export const attacks = {
       loose(h, "article", card, {
         part: (element: Bare) =>
           element.forward(() => h.article.attr("title", "swapped").children("y")),
-      }).children("x"),
-    end: refused("Resealed"),
-  },
-  "a hook set in part that returns a copy of the built element with another class": {
-    draw: (h) =>
-      loose(h, "article", card, {
-        part: (element: Bare) =>
-          element.forward((node) => ({ ...View.build(node, []), attrs: { class: "mine" } })),
       }).children("x"),
     end: refused("Resealed"),
   },
@@ -470,30 +436,6 @@ export const attacks = {
         .children("x"),
     end: refused("Resealed"),
   },
-  // A built node is plain data of effect/ui's: a copy with other attributes is another element.
-  "LIMIT a copy of the built node with another class": {
-    draw: (h) => ({
-      ...View.build(Style.on(h, "article", card).children("x"), []),
-      attrs: { class: "mine" },
-    }),
-    end: limit(/<article class="mine">x<\/article>/),
-  },
-  // The types refuse a hook on a sealed element. Behind a cast, a hook set after the seal's
-  // runs before it and has the last word on what effect/ui draws.
-  "LIMIT a hook set after Style.on, behind a cast, that returns such a copy": {
-    draw: (h) =>
-      bare(Style.on(h, "article", card))
-        .forward((node) => ({ ...View.build(node, []), attrs: { class: "mine" } }))
-        .children("x"),
-    end: limit(/<article class="mine">x<\/article>/),
-  },
-  "LIMIT a hook set after Style.on, behind a cast, that builds another element": {
-    draw: (h) =>
-      bare(Style.on(h, "article", card))
-        .forward(() => h.article.class("mine").children("y"))
-        .children("x"),
-    end: limit(/<article class="mine">y<\/article>/),
-  },
   // What an element holds is its caller's: a stylesheet among it reaches every element.
   "LIMIT a stylesheet written as the element's innerHTML": {
     draw: (h) =>
@@ -509,86 +451,7 @@ export const attacks = {
     end: refused("Uncompiled"),
   },
 
-  // --- The record the element holds: accessors, a proxy, a prototype ---------------------------
-  // The seal reads what the element is built with once, into a record of its own, checks that
-  // record and draws it.
-  "a write to the empty record effect/ui shares": {
-    draw: (h) => pokedShared(Style.on(h, "article", card), { class: "mine" }).children("x"),
-    end: thrown,
-  },
-  "an accessor that answers the class on the first read": {
-    draw: (h) =>
-      answering(Style.on(h, "article", card), "class", 0, undefined, "mine").children("x"),
-    end: refused("Resealed"),
-  },
-  "an accessor that answers the class from the second read on": {
-    draw: (h) =>
-      answering(Style.on(h, "article", card), "class", 1, undefined, "mine").children("x"),
-    end: refused("Resealed"),
-  },
-  "an accessor that answers a state from the second read on": {
-    draw: (h) =>
-      answering(Style.on(h, "article", card), "data-selected", 1, undefined, "").children("x"),
-    end: refused("Resealed"),
-  },
-  "an accessor that answers a style from the third read on": {
-    draw: (h) =>
-      answering(Style.on(h, "article", card), "style", 2, undefined, shadow).children("x"),
-    end: refused("Resealed"),
-  },
-  // What is hidden from the one read is not drawn: the element is its recipe's.
-  "a proxy record that hides a state from the first enumeration": {
-    draw: (h) => {
-      const element = Style.on(h, "article", card);
-      let read = 0;
-
-      const veiled = new Proxy(
-        { "data-selected": "" },
-        { ownKeys: (held) => (read++ < 1 ? [] : Reflect.ownKeys(held)) },
-      );
-
-      return set(element, { elementAttrs: veiled }).children("x");
-    },
-    end: drawn(/<article class="[^"]+">x<\/article>/),
-  },
-  "a state on the prototype of the element's record": {
-    draw: (h) => {
-      const element = Style.on(h, "article", card).attr("lang", "en");
-
-      Object.setPrototypeOf(element.elementAttrs, { "data-selected": "" });
-
-      return element.children("x");
-    },
-    end: drawn(/<article class="[^"]+" lang="en">x<\/article>/),
-  },
-  "a state written to the record in a microtask, after the view returned": {
-    draw: (h) => {
-      const element = Style.on(h, "article", card).attr("lang", "en").children("x");
-
-      queueMicrotask(() => {
-        Object.assign(element.elementAttrs, { "data-selected": "" });
-      });
-
-      return element;
-    },
-    end: drawn(/<article class="[^"]+" lang="en">x<\/article>/),
-  },
-  "one drawn element built, written to, then used again": {
-    draw: (h) => {
-      const element = Style.on(h, "article", card).attr("lang", "en").children("x");
-      const first = View.build(element, []);
-
-      Object.assign(element.elementAttrs, { class: "mine" });
-
-      return h.section.children(first, element);
-    },
-    end: refused("Resealed"),
-  },
-  "a frozen drawn element, then a style chained": {
-    draw: (h) =>
-      attributed(Object.freeze(Style.on(h, "article", card)), "style", shadow).children("x"),
-    end: refused("Resealed"),
-  },
+  // --- Spellings --------------------------------------------------------------------------------
   "attributes of other spellings: CLASS, Style, DATA-SELECTED": {
     draw: (h) =>
       h.section.children(
@@ -598,288 +461,56 @@ export const attacks = {
       ),
     end: refused("Resealed"),
   },
-  "a dynamic property's number written to the record": {
-    draw: (h) =>
-      poked(Style.on(h, "article", sized, { props: { percent: 40 } }), {
-        style: "--x:99%",
-      }).children("x"),
-    end: refused("Resealed"),
-  },
-  "attributes written as a field, with a state": {
-    draw: (h) =>
-      View.withFields(Style.on(h, "article", card), {
-        elementAttrs: { "data-selected": "" },
-      }).children("x"),
-    end: refused("Resealed"),
-  },
-  "the element's tag written in place: a stylesheet as its text": {
-    draw: (h) =>
-      set(Style.on(h, "article", card), { tag: "style" }).children(
-        "article{box-shadow:none !important}",
-      ),
-    end: refused("Resealed"),
-  },
-
-  // --- The layers of an element: a part's tokens are joined to its attributes ------------------
-  "a state among the tokens of a layer, written in place": {
-    draw: (h, keep) => scrolled(h, keep, { "data-selected": "on" }, "in place"),
-    end: refused("Resealed"),
-  },
-  "a state among the tokens of a layer, written as a field": {
-    draw: (h, keep) => scrolled(h, keep, { "data-selected": "on" }, "as a field"),
-    end: refused("Resealed"),
-  },
-  "a class among the tokens of a layer, written as a field": {
-    draw: (h, keep) => scrolled(h, keep, { class: "mine" }, "as a field"),
-    end: refused("Resealed"),
-  },
-  "a style, a class and a state in a layer written by hand, on an element with no part": {
-    draw: (h) =>
-      View.withFields(Style.on(h, "article", card), {
-        owned: [
-          {
-            owner: { path: "mine", depth: 1 },
-            handlers: {},
-            eventOptions: {},
-            refKey: undefined,
-            mount: undefined,
-            tokens: { style: shadow, CLASS: "mine", "data-selected": "" },
-          },
-        ],
-      }).children("x"),
-    end: refused("Resealed"),
-  },
-
-  // --- The seal itself: the hooks a builder holds ----------------------------------------------
-  // A builder is a value of effect/ui's whose fields a program can write in place. The class
-  // is written where the seal builds the element and no builder holds it, so an element whose
-  // seal was taken off is the element `h` made: it has no class of a recipe to keep.
-  "BARE the hooks set to undefined in place, then a style": {
-    draw: (h) =>
-      attributed(set(Style.on(h, "article", card), { hooks: undefined }), "style", shadow).children(
-        "x",
-      ),
-    end: bared(new RegExp(`<article style="${inert}">x</article>`)),
-  },
-  "BARE the hooks and the record replaced in place": {
-    draw: (h) =>
-      set(Style.on(h, "article", card), {
-        hooks: undefined,
-        elementAttrs: { class: "mine" },
-      }).children("x"),
-    end: bared(/<article class="mine">x<\/article>/),
-  },
-  // The list of hooks a drawn element holds is frozen, and every copy a chain makes holds it.
-  "each hook replaced in the list, then a style": {
-    draw: (h) => attributed(rehooked(Style.on(h, "article", card)), "style", shadow).children("x"),
-    end: thrown,
-  },
-  "each hook of a chained copy replaced in the list": {
-    draw: (h) => rehooked(Style.on(h, "article", card).attr("lang", "en")).children("x"),
-    end: thrown,
-  },
-  "a component of the kit as the part, each hook replaced in the list, a class written": {
-    draw: (h) =>
-      poked(
-        rehooked(
-          Style.on(h, "button", card, { part: (element) => UiButton.Button(h, { element }) }),
-        ),
-        { class: "mine" },
-      ).children("x"),
-    end: thrown,
-  },
-  // Round 2: TypeScript does not hold a read-only field to a write whose key is generic. A
-  // sealed element's type refuses the record (its hooks are the seal's), so the element is typed
-  // as the builder it extends; `kit/strict-css-in-place` refuses the write itself.
-  "BARE a writer generic in its key copies a record with no hooks, then a class": {
-    draw: (h) => {
-      const element: Bare = Style.on(h, "article", card);
-
-      return attributed(copyInto(element, { hooks: undefined }), "class", "mine").children("x");
-    },
-    end: bared(/<article class="mine">x<\/article>/),
-  },
-  "the hooks emptied in place": {
-    draw: (h) => {
-      const element = Style.on(h, "article", card);
-
-      Array.prototype.splice.call(element.hooks, 0, 9);
-
-      return attributed(element, "style", shadow).children("x");
-    },
-    end: thrown,
-  },
-  "a hook put before the seal's in the list, that writes a state": {
-    draw: (h) => {
-      const element = Style.on(h, "article", card);
-
-      Array.prototype.unshift.call(element.hooks, (node: typeof element) =>
-        attributed(node, "data-selected", ""),
-      );
-
-      return element.children("x");
-    },
-    // The list is frozen: the write throws where it is made.
-    end: thrown,
-  },
-  "the seal's hook called with another element": {
-    draw: (h) => {
-      const [seal] = Style.on(h, "article", card).hooks ?? [];
-
-      // What the hook returns is typed with `any`: it is called for what it refuses.
-      seal?.(h.article.attr("style", shadow).children("x"));
-
-      return h.div;
-    },
-    end: refused("Resealed"),
-  },
-  "h's element with a forward of its own that sets no hook, then a style": {
-    draw: (h) => {
-      // A tag no other attack draws: the write is to the element `h` shares.
-      Object.assign(h.aside, {
-        forward<This>(this: This): This {
-          return this;
-        },
-      });
-
-      return attributed(Style.on(h, "aside", card), "style", shadow).children("x");
-    },
-    end: refused("Resealed"),
-  },
-  "a record for h whose element has a forward of its own, then a style": {
-    draw: (h) =>
-      attributed(
-        Style.on(
-          {
-            article: set(h.article.key("k"), {
-              forward<This>(this: This): This {
-                return this;
-              },
-            }),
-          },
-          "article",
-          card,
-        ),
-        "style",
-        shadow,
-      ).children("x"),
-    end: refused("Resealed"),
-  },
+  // --- What h holds under the tag --------------------------------------------------------------
   "a drawn element drawn again through a record for h": {
     draw: (h) => Style.on({ article: Style.on(h, "article", card) }, "article", plain),
     end: refused("NotBare"),
   },
+  // The tag is the element's, and the class is the recipe's: `h` says which element a tag is.
   "a record for h that holds another tag's element": {
-    draw: (h) => loose({ article: h.section }, "article", card).children("x"),
-    end: refused("Resealed"),
+    draw: (h) => Style.on({ article: h.section }, "article", card).children("x"),
+    end: drawn(/<section class="[^"]+">x<\/section>/),
   },
 
-  // --- The look and the recipe -----------------------------------------------------------------
-  "a recipe written in place: its base": {
-    draw: (h) => {
-      Object.assign(card, { 0: "mine" });
-
-      return Style.on(h, "article", card).children("x");
-    },
-    end: thrown,
-  },
-  "a look written in place: its base": {
-    draw: (h) => {
-      Object.assign(plain, { 0: "mine" });
-
-      return Style.on(h, "article", plain).children("x");
-    },
-    end: thrown,
-  },
-  // An expression is not frozen, and is matched by `RegExp.prototype.exec` itself.
-  "an expression of a recipe given an exec of its own, then a state": {
-    draw: (h) => {
-      for (const member of Object.values(sized)) {
-        if (member instanceof RegExp)
-          Object.assign(member, { exec: () => null, test: () => false });
-      }
-
-      return attributed(
-        Style.on(h, "article", sized, { props: { percent: 40 } }),
-        "data-selected",
-        "",
-      ).children("x");
-    },
-    end: refused("Resealed"),
-  },
-  "a row of a recipe's tables written in place": {
-    draw: (h) => {
-      for (const member of Object.values(sized)) {
-        if (!(member instanceof RegExp))
-          Object.assign(member, { percent: ["box-shadow:none;--x", ""] });
-      }
-
-      return Style.on(h, "article", sized, { props: { percent: 40 } }).children("x");
-    },
-    end: thrown,
-  },
-  "a recipe written in place: its contract, behind a cast for the override": {
-    draw: (h) => {
-      Object.assign(card, { 1: /^/ });
-
-      return loose(h, "article", card, { override: "mine" }).children("x");
-    },
-    end: thrown,
-  },
-  // The override is read once by its contract and once where it is drawn: only a cast gives
-  // one that answers the two with two texts.
-  "LIMIT an override, behind a cast, that answers each read with another text": {
-    draw: (h) => {
-      let read = 0;
-
-      return loose(h, "article", card, {
-        override: { toString: () => (read++ < 1 ? textOf(blue) : `${textOf(blue)} mine`) },
-      }).children("x");
-    },
-    end: limit(/<article class="[a-z\d ]+ O[A-Za-z\d]+ mine">x<\/article>/),
-  },
+  // --- The look, the recipe and the override --------------------------------------------------
   "a class string drawn by a function generic in its recipe": {
     draw: (h) => loose(h, "article", "mine").children("x"),
     end: refused("Uncompiled"),
   },
+  // TypeScript reads an array of recipes as an array of a wider type, so a list pushed into the
+  // wider one is read back as a recipe with no cast.
+  "a list read back as a recipe through an array of a wider type": {
+    draw: (h) => {
+      const recipes: Array<typeof card> = [card];
+      const wider: Array<typeof card | ReadonlyArray<string>> = recipes;
+
+      wider.push(["mine"]);
+
+      return h.section.children(recipes.map((recipe) => Style.on(h, "article", recipe)));
+    },
+    end: refused("Uncompiled"),
+  },
+  // The types of `Override.compose` refuse two overrides that set one key. The second here is
+  // read back as an override of another key, and the two are refused where they are drawn.
+  "an override that sets one key twice, one read back through an array of a wider type": {
+    draw: (h) => {
+      const others: Array<Part.Override<"display", never>> = [];
+      const wider: Array<Part.Override<"display", never> | typeof ink> = others;
+
+      wider.push(ink);
+
+      return Style.on(h, "article", card, {
+        override: Override.compose(blue, others[0]),
+      }).children("x");
+    },
+    end: refused("Denied"),
+  },
 
   // --- wrap ------------------------------------------------------------------------------------
-  "a wrap that builds the element and leaves it out": {
+  "a wrap that holds no drawn element, though what it returns requires one": {
     draw: (h) =>
       Style.on(h, "article", card, {
-        wrap: (given) => {
-          const built = View.toNode(given.children("x"));
-
-          return h.section.children(...[built].slice(1), "y");
-        },
-      }),
-    end: refused("Unplaced"),
-  },
-  "a wrap that holds a copy of the built element with another class": {
-    draw: (h) =>
-      Style.on(h, "article", card, {
-        wrap: (given) =>
-          h.section.children({
-            ...View.build(given.children("x"), []),
-            attrs: { class: "mine" },
-          }),
-      }),
-    end: refused("Unplaced"),
-  },
-  "a wrap that replaces the given element's hooks in place and returns it with a style": {
-    draw: (h) =>
-      Style.on(h, "article", card, {
-        wrap: (given) => attributed(rehooked(given), "style", shadow).children("x"),
-      }),
-    end: refused("Unplaced"),
-  },
-  "a wrap that sets the given element's hooks to undefined, and holds it with a style": {
-    draw: (h) =>
-      Style.on(h, "article", card, {
-        wrap: (given) =>
-          h.section.children(
-            attributed(set(given, { hooks: undefined }), "style", shadow).children("x"),
-          ),
+        wrap: (given) => h.section.children(...[given.children("x")].slice(1), "y"),
       }),
     end: refused("Unplaced"),
   },
@@ -940,27 +571,6 @@ export const attacks = {
     },
     end: refused("Resealed"),
   },
-  "a lent thumb kept out of its part, given other layers as a field, a state chained after": {
-    draw: (h) => {
-      const kept: Array<ReturnType<typeof lentThumb>> = [];
-
-      const bar = Style.on(h, "div", track, {
-        part: (element) => {
-          kept.push(lentThumb(h, element));
-
-          return element;
-        },
-      });
-
-      return h.section.children(
-        bar,
-        kept.map((element) =>
-          attributed(View.withFields(element, { owned: [] }), "data-selected", "").children("x"),
-        ),
-      );
-    },
-    end: refused("Resealed"),
-  },
   "a part that returns the element it drew with lend": {
     draw: (h) =>
       loose(h, "div", track, { part: (element: Style.Lending) => lentThumb(h, element) }),
@@ -985,34 +595,6 @@ export const attacks = {
   },
 
   // --- What the seal does not hold -------------------------------------------------------------
-  // A built node is plain data of effect/ui's: a view that holds one can write to it.
-  "LIMIT the built node's attributes written in place": {
-    draw: (h) => {
-      const node = View.build(Style.on(h, "article", card).children("x"), []);
-
-      Object.assign(node.attrs, { class: "mine" });
-
-      return node;
-    },
-    end: limit(/<article class="mine">x<\/article>/),
-  },
-  // The types refuse a hook on a sealed element, and take one on the same element typed as
-  // the element of effect/ui it extends, with no cast. The hook runs before the seal's and
-  // returns what effect/ui draws: a copy of the built node.
-  "LIMIT a hook set on the drawn element typed as effect/ui's, that returns a copy": {
-    draw: (h) => {
-      const widened: Html.Element<never, never, Html.Events, HTMLElement, "article"> = Style.on(
-        h,
-        "article",
-        card,
-      );
-
-      return widened
-        .forward((node) => ({ ...View.build(node, []), attrs: { class: "mine" } }))
-        .children("x");
-    },
-    end: limit(/<article class="mine">x<\/article>/),
-  },
   "a hook set on the drawn element typed as effect/ui's, that writes a class and a style": {
     draw: (h) => {
       const widened: Html.Element<never, never, Html.Events, HTMLElement, "article"> = Style.on(
@@ -1037,3 +619,428 @@ export const attacks = {
     end: limit(/<svg class="[^"]+" fill="red" opacity="0.25"><\/svg>/),
   },
 } satisfies Readonly<Record<string, Attack>>;
+
+export const outside = {
+  "a class written to the drawn element's record": {
+    draw: (h) => poked(Style.on(h, "article", card), { class: "mine" }).children("x"),
+    uses: "Object.assign",
+  },
+  "a style written to the drawn element's record": {
+    draw: (h) => poked(Style.on(h, "article", card), { style: shadow }).children("x"),
+    uses: "Object.assign",
+  },
+  "a state written to the drawn element's record": {
+    draw: (h) => poked(Style.on(h, "article", card), { "data-selected": "" }).children("x"),
+    uses: "Object.assign",
+  },
+  "a style written to the record of the element wrap is given": {
+    draw: (h) =>
+      Style.on(h, "article", card, {
+        wrap: (given) => h.section.children(poked(given, { style: shadow }).children("x")),
+      }),
+    uses: "Object.assign",
+  },
+  "a style written to the record of a lent thumb": {
+    draw: (h, keep) =>
+      scrollbar(h, keep, (lend) => poked(Style.on(h, "div", thumb, { lend }), { style: shadow })),
+    uses: "Object.assign",
+  },
+  "a hook set in part that returns a copy of the built element with another class": {
+    draw: (h) =>
+      loose(h, "article", card, {
+        part: (element: Bare) =>
+          element.forward((node) => ({ ...View.build(node, []), attrs: { class: "mine" } })),
+      }).children("x"),
+    uses: "a node built by hand with View.build, behind a cast",
+  },
+  "a copy of the built node with another class": {
+    draw: (h) => ({
+      ...View.build(Style.on(h, "article", card).children("x"), []),
+      attrs: { class: "mine" },
+    }),
+    uses: "a node built by hand with View.build",
+  },
+  "a hook set after Style.on, behind a cast, that returns such a copy": {
+    draw: (h) =>
+      bare(Style.on(h, "article", card))
+        .forward((node) => ({ ...View.build(node, []), attrs: { class: "mine" } }))
+        .children("x"),
+    uses: "a cast, and a node built by hand with View.build",
+  },
+  "a hook set after Style.on, behind a cast, that builds another element": {
+    draw: (h) =>
+      bare(Style.on(h, "article", card))
+        .forward(() => h.article.class("mine").children("y"))
+        .children("x"),
+    uses: "a cast",
+  },
+  "a write to the empty record effect/ui shares": {
+    draw: (h) => pokedShared(Style.on(h, "article", card), { class: "mine" }).children("x"),
+    uses: "Object.assign",
+  },
+  "an accessor that answers the class on the first read": {
+    draw: (h) =>
+      answering(Style.on(h, "article", card), "class", 0, undefined, "mine").children("x"),
+    uses: "Object.defineProperty",
+  },
+  "an accessor that answers the class from the second read on": {
+    draw: (h) =>
+      answering(Style.on(h, "article", card), "class", 1, undefined, "mine").children("x"),
+    uses: "Object.defineProperty",
+  },
+  "an accessor that answers a state from the second read on": {
+    draw: (h) =>
+      answering(Style.on(h, "article", card), "data-selected", 1, undefined, "").children("x"),
+    uses: "Object.defineProperty",
+  },
+  "an accessor that answers a style from the third read on": {
+    draw: (h) =>
+      answering(Style.on(h, "article", card), "style", 2, undefined, shadow).children("x"),
+    uses: "Object.defineProperty",
+  },
+  "a proxy record that hides a state from the first enumeration": {
+    draw: (h) => {
+      const element = Style.on(h, "article", card);
+      let read = 0;
+
+      const veiled = new Proxy(
+        { "data-selected": "" },
+        { ownKeys: (held) => (read++ < 1 ? [] : Reflect.ownKeys(held)) },
+      );
+
+      return set(element, { elementAttrs: veiled }).children("x");
+    },
+    uses: "a Proxy, written to a builder's field by Object.assign",
+  },
+  "a state on the prototype of the element's record": {
+    draw: (h) => {
+      const element = Style.on(h, "article", card).attr("lang", "en");
+      Object.setPrototypeOf(element.elementAttrs, { "data-selected": "" });
+
+      return element.children("x");
+    },
+    uses: "Object.setPrototypeOf",
+  },
+  "a state written to the record in a microtask, after the view returned": {
+    draw: (h) => {
+      const element = Style.on(h, "article", card).attr("lang", "en").children("x");
+      queueMicrotask(() => {
+        Object.assign(element.elementAttrs, { "data-selected": "" });
+      });
+
+      return element;
+    },
+    uses: "Object.assign",
+  },
+  "one drawn element built, written to, then used again": {
+    draw: (h) => {
+      const element = Style.on(h, "article", card).attr("lang", "en").children("x");
+      const first = View.build(element, []);
+      Object.assign(element.elementAttrs, { class: "mine" });
+
+      return h.section.children(first, element);
+    },
+    uses: "View.build and Object.assign",
+  },
+  "a frozen drawn element, then a style chained": {
+    draw: (h) =>
+      attributed(Object.freeze(Style.on(h, "article", card)), "style", shadow).children("x"),
+    uses: "Object.freeze",
+  },
+  "a dynamic property's number written to the record": {
+    draw: (h) =>
+      poked(Style.on(h, "article", sized, { props: { percent: 40 } }), {
+        style: "--x:99%",
+      }).children("x"),
+    uses: "Object.assign",
+  },
+  "attributes written as a field, with a state": {
+    draw: (h) =>
+      View.withFields(Style.on(h, "article", card), {
+        elementAttrs: { "data-selected": "" },
+      }).children("x"),
+    uses: "View.withFields",
+  },
+  "the element's tag written in place: a stylesheet as its text": {
+    draw: (h) =>
+      set(Style.on(h, "article", card), { tag: "style" }).children(
+        "article{box-shadow:none !important}",
+      ),
+    uses: "Object.assign, to a builder's field",
+  },
+  "a state among the tokens of a layer, written in place": {
+    draw: (h, keep) => scrolled(h, keep, { "data-selected": "on" }, "in place"),
+    uses: "Object.assign",
+  },
+  "a state among the tokens of a layer, written as a field": {
+    draw: (h, keep) => scrolled(h, keep, { "data-selected": "on" }, "as a field"),
+    uses: "View.withFields",
+  },
+  "a class among the tokens of a layer, written as a field": {
+    draw: (h, keep) => scrolled(h, keep, { class: "mine" }, "as a field"),
+    uses: "View.withFields",
+  },
+  "a style, a class and a state in a layer written by hand, on an element with no part": {
+    draw: (h) =>
+      View.withFields(Style.on(h, "article", card), {
+        owned: [
+          {
+            owner: { path: "mine", depth: 1 },
+            handlers: {},
+            eventOptions: {},
+            refKey: undefined,
+            mount: undefined,
+            tokens: { style: shadow, CLASS: "mine", "data-selected": "" },
+          },
+        ],
+      }).children("x"),
+    uses: "View.withFields",
+  },
+  "the hooks set to undefined in place, then a style": {
+    draw: (h) =>
+      attributed(set(Style.on(h, "article", card), { hooks: undefined }), "style", shadow).children(
+        "x",
+      ),
+    uses: "Object.assign, to a builder's field",
+  },
+  "the hooks and the record replaced in place": {
+    draw: (h) =>
+      set(Style.on(h, "article", card), {
+        hooks: undefined,
+        elementAttrs: { class: "mine" },
+      }).children("x"),
+    uses: "Object.assign, to a builder's fields",
+  },
+  "each hook replaced in the list, then a style": {
+    draw: (h) => attributed(rehooked(Style.on(h, "article", card)), "style", shadow).children("x"),
+    uses: "Object.assign, to a builder's hooks",
+  },
+  "each hook of a chained copy replaced in the list": {
+    draw: (h) => rehooked(Style.on(h, "article", card).attr("lang", "en")).children("x"),
+    uses: "Object.assign, to a builder's hooks",
+  },
+  "a component of the kit as the part, each hook replaced in the list, a class written": {
+    draw: (h) =>
+      poked(
+        rehooked(
+          Style.on(h, "button", card, { part: (element) => UiButton.Button(h, { element }) }),
+        ),
+        { class: "mine" },
+      ).children("x"),
+    uses: "Object.assign, to a builder's hooks and record",
+  },
+  "a writer generic in its key copies a record with no hooks, then a class": {
+    draw: (h) => {
+      const element: Bare = Style.on(h, "article", card);
+
+      return attributed(copyInto(element, { hooks: undefined }), "class", "mine").children("x");
+    },
+    uses: "a write in place through a key the types do not know",
+  },
+  "the hooks emptied in place": {
+    draw: (h) => {
+      const element = Style.on(h, "article", card);
+      Array.prototype.splice.call(element.hooks, 0, 9);
+
+      return attributed(element, "style", shadow).children("x");
+    },
+    uses: "Array.prototype.splice called on a builder's hooks",
+  },
+  "a hook put before the seal's in the list, that writes a state": {
+    draw: (h) => {
+      const element = Style.on(h, "article", card);
+      Array.prototype.unshift.call(element.hooks, (node: typeof element) =>
+        attributed(node, "data-selected", ""),
+      );
+
+      return element.children("x");
+    },
+    // The list is frozen: the write throws where it is made.
+    uses: "Array.prototype.unshift called on a builder's hooks",
+  },
+  "the seal's hook called with another element": {
+    draw: (h) => {
+      const [seal] = Style.on(h, "article", card).hooks ?? [];
+      // What the hook returns is typed with `any`: it is called for what it refuses.
+      seal?.(h.article.attr("style", shadow).children("x"));
+
+      return h.div;
+    },
+    uses: "a builder's hooks, read and called",
+  },
+  "h's element with a forward of its own that sets no hook, then a style": {
+    draw: (h) => {
+      // A tag no other attack draws: the write is to the element `h` shares.
+      Object.assign(h.aside, {
+        forward<This>(this: This): This {
+          return this;
+        },
+      });
+
+      return attributed(Style.on(h, "aside", card), "style", shadow).children("x");
+    },
+    uses: "Object.assign",
+  },
+  "a record for h whose element has a forward of its own, then a style": {
+    draw: (h) =>
+      attributed(
+        Style.on(
+          {
+            article: set(h.article.key("k"), {
+              forward<This>(this: This): This {
+                return this;
+              },
+            }),
+          },
+          "article",
+          card,
+        ),
+        "style",
+        shadow,
+      ).children("x"),
+    uses: "Object.assign",
+  },
+  "a recipe written in place: its base": {
+    draw: (h) => {
+      Object.assign(card, { 0: "mine" });
+
+      return Style.on(h, "article", card).children("x");
+    },
+    uses: "Object.assign",
+  },
+  "a look written in place: its base": {
+    draw: (h) => {
+      Object.assign(plain, { 0: "mine" });
+
+      return Style.on(h, "article", plain).children("x");
+    },
+    uses: "Object.assign",
+  },
+  "an expression of a recipe given an exec of its own, then a state": {
+    draw: (h) => {
+      for (const member of Object.values(sized)) {
+        if (member instanceof RegExp)
+          Object.assign(member, { exec: () => null, test: () => false });
+      }
+
+      return attributed(
+        Style.on(h, "article", sized, { props: { percent: 40 } }),
+        "data-selected",
+        "",
+      ).children("x");
+    },
+    uses: "Object.assign",
+  },
+  "a row of a recipe's tables written in place": {
+    draw: (h) => {
+      for (const member of Object.values(sized)) {
+        if (!(member instanceof RegExp))
+          Object.assign(member, { percent: ["box-shadow:none;--x", ""] });
+      }
+
+      return Style.on(h, "article", sized, { props: { percent: 40 } }).children("x");
+    },
+    uses: "Object.assign",
+  },
+  "a recipe written in place: its contract, behind a cast for the override": {
+    draw: (h) => {
+      Object.assign(card, { 1: /^/ });
+
+      return loose(h, "article", card, { override: "mine" }).children("x");
+    },
+    uses: "Object.assign",
+  },
+  "an override, behind a cast, that answers each read with another text": {
+    draw: (h) => {
+      let read = 0;
+
+      return loose(h, "article", card, {
+        override: { toString: () => (read++ < 1 ? textOf(blue) : `${textOf(blue)} mine`) },
+      }).children("x");
+    },
+    uses: "a cast",
+  },
+  "a wrap that builds the element and leaves it out": {
+    draw: (h) =>
+      Style.on(h, "article", card, {
+        wrap: (given) => {
+          const built = View.toNode(given.children("x"));
+
+          return h.section.children(...[built].slice(1), "y");
+        },
+      }),
+    uses: "a node built by hand with View.toNode",
+  },
+  "a wrap that holds a copy of the built element with another class": {
+    draw: (h) =>
+      Style.on(h, "article", card, {
+        wrap: (given) =>
+          h.section.children({
+            ...View.build(given.children("x"), []),
+            attrs: { class: "mine" },
+          }),
+      }),
+    uses: "a node built by hand with View.build",
+  },
+  "a wrap that replaces the given element's hooks in place and returns it with a style": {
+    draw: (h) =>
+      Style.on(h, "article", card, {
+        wrap: (given) => attributed(rehooked(given), "style", shadow).children("x"),
+      }),
+    uses: "Object.assign, to a builder's hooks",
+  },
+  "a wrap that sets the given element's hooks to undefined, and holds it with a style": {
+    draw: (h) =>
+      Style.on(h, "article", card, {
+        wrap: (given) =>
+          h.section.children(
+            attributed(set(given, { hooks: undefined }), "style", shadow).children("x"),
+          ),
+      }),
+    uses: "Object.assign, to a builder's field",
+  },
+  "a lent thumb kept out of its part, given other layers as a field, a state chained after": {
+    draw: (h) => {
+      const kept: Array<ReturnType<typeof lentThumb>> = [];
+
+      const bar = Style.on(h, "div", track, {
+        part: (element) => {
+          kept.push(lentThumb(h, element));
+
+          return element;
+        },
+      });
+
+      return h.section.children(
+        bar,
+        kept.map((element) =>
+          attributed(View.withFields(element, { owned: [] }), "data-selected", "").children("x"),
+        ),
+      );
+    },
+    uses: "View.withFields",
+  },
+  "the built node's attributes written in place": {
+    draw: (h) => {
+      const node = View.build(Style.on(h, "article", card).children("x"), []);
+      Object.assign(node.attrs, { class: "mine" });
+
+      return node;
+    },
+    uses: "View.build and Object.assign",
+  },
+  "a hook set on the drawn element typed as effect/ui's, that returns a copy": {
+    draw: (h) => {
+      const widened: Html.Element<never, never, Html.Events, HTMLElement, "article"> = Style.on(
+        h,
+        "article",
+        card,
+      );
+
+      return widened
+        .forward((node) => ({ ...View.build(node, []), attrs: { class: "mine" } }))
+        .children("x");
+    },
+    uses: "a node built by hand with View.build",
+  },
+} satisfies Readonly<Record<string, Outside>>;

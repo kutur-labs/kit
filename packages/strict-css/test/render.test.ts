@@ -16,7 +16,8 @@ const card = Look.make({ display: "grid" });
 
 const clean = rendered((h) => Style.on(h, "div", card));
 
-// A written-to element under a tag: the one program left that type-checks and is refused.
+// A class written to the element a record holds under a tag: a program that type-checks and is
+// refused where the element is built.
 const refused = rendered((h) => Style.on({ div: h.div.class("x") }, "div", card));
 
 const threw = rendered(() => {
@@ -29,7 +30,7 @@ describe("Render.strict", () => {
       const error = yield* Effect.flip(Render.strict(refused));
 
       expect(StyleError.isStyleError(error)).toBe(true);
-      expect(error.message).toBe('NotBare {"tag":"div"}');
+      expect(error.message).toBe('Resealed {"tag":"div","class":"x"}');
     }),
   );
 
@@ -58,7 +59,7 @@ describe("Render.styleErrors", () => {
       const page = yield* refused;
 
       expect(Render.styleErrors(page).map((error) => error.message)).toEqual([
-        'NotBare {"tag":"div"}',
+        'Resealed {"tag":"div","class":"x"}',
       ]);
     }),
   );
@@ -73,7 +74,7 @@ describe("Render.layer", () => {
         Effect.provide(Render.layer((error, path) => seen.push([error.message, path]))),
       );
 
-      expect(seen).toEqual([['NotBare {"tag":"div"}', "/Page"]]);
+      expect(seen).toEqual([['Resealed {"tag":"div","class":"x"}', "/Page"]]);
     }),
   );
 
@@ -106,7 +107,7 @@ describe("Render.layer", () => {
       );
 
       expect(tasks).toHaveLength(1);
-      expect(() => tasks[0]?.()).toThrow('NotBare {"tag":"div"}');
+      expect(() => tasks[0]?.()).toThrow('Resealed {"tag":"div","class":"x"}');
     }),
   );
 });

@@ -503,16 +503,12 @@ const rowsText = (rows: Rows, rename: Rename): string =>
         "__proto__: null",
       );
 
-// A look and a recipe are frozen whole, as `Look.make` and `Recipe.make` give them: the list,
-// and each list and record in it. A view that writes to one throws, in a build as where the
-// style modules run as they are: what `Drawing.make` reads is what was compiled.
-// `whole` is the name the module declares `wholly` under. The call is marked as one a bundler
-// may drop with an export no module reads.
+// A look and a recipe are marked as what `Drawing.make` draws, as `Look.make` and
+// `Recipe.make` give them. `whole` is the name the module declares `wholly` under. The call is
+// marked as one a bundler may drop with an export no module reads.
 const ice = (text: string, whole: string): string => `/* @__PURE__ */ ${whole}(${text})`;
 
-// What a compiled module freezes its looks and recipes with, and marks them as what
-// `Drawing.make` draws: one import a module, and not `Object.freeze` written around each list,
-// which was 29 kB of the gallery's scripts.
+// What a compiled module marks its looks and recipes with: one import a module.
 const wholly = (whole: string): string =>
   `import { compiled as ${whole} } from "@kutur-kit/strict-css/Drawing";`;
 

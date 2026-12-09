@@ -209,21 +209,26 @@ describe("Part.narrow and Override.compose", () => {
     expect(Override.compose(own, undefined)).toBe(own);
   });
 
-  it("refuses two overrides that set one key, which the types refuse, when the view runs", () => {
+  // The types of `Override.compose` refuse two overrides that set one key. Where they were
+  // widened, `Drawing.make` refuses the joined override where it is drawn.
+  it("refuses, where it is drawn, an override that sets one key twice", () => {
     const faint = Part.override(ringed, Look.make({ opacity: 0.5 }));
     const fainter = Part.override(ringed, Look.make({ opacity: 0.25 }));
     const before = Part.override(ringed, Look.make({ "::before": { opacity: 0.25 } }));
     const compose = untyped(Override.compose);
+    const twice = String(compose(faint, fainter));
 
-    expect(thrown(() => compose(faint, fainter))).toBe(
-      `StyleError Denied {"override":"${classOf(faint)} ${classOf(fainter)}"}`,
-    );
-    expect(thrown(() => compose(Override.compose(own, faint), fainter))).toContain(
-      "StyleError Denied",
-    );
+    expect(thrown(() => draw(recipe, twice))).toBe(`StyleError Denied {"override":"${twice}"}`);
+    expect(
+      thrown(() => draw(recipe, String(compose(Override.compose(own, faint), fainter)))),
+    ).toContain("StyleError Denied");
     // Opacity under `::before` is another key, and opacity of the element with position is two.
-    expect(compose(faint, before)).toBe(`${classOf(faint)} ${classOf(before)}`);
-    expect(Override.compose(own, faint)).toBe(`${classOf(own)} ${classOf(faint)}`);
+    expect(draw(recipe, String(compose(faint, before))).attrs["class"]).toContain(
+      `${classOf(faint)} ${classOf(before)}`,
+    );
+    expect(draw(recipe, classOf(Override.compose(own, faint))).attrs["class"]).toContain(
+      `${classOf(own)} ${classOf(faint)}`,
+    );
   });
 
   it("refuses, for the narrowed contract, the keys the wrapper sets", () => {

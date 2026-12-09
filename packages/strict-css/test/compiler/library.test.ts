@@ -107,9 +107,9 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
         readFile(path.join(dist, "badge.css.js.map"), "utf8").catch(() => "removed"),
       );
 
-      // The function that freezes a look or a recipe whole and marks it as drawn, then the
-      // recipe: its base, its contract's expression and its part's state. The contract itself exists while styles
-      // are built: it is `undefined` here, under its name, so the module that hands it on links.
+      // The function that marks a look or a recipe as drawn, then the recipe: its base, its
+      // contract's expression and its part's state. The contract itself exists while styles are
+      // built: it is `undefined` here, under its name, so the module that hands it on links.
       expect(badge).toMatch(
         /^import \{ compiled as f \} from "@kutur-kit\/strict-css\/Drawing";\nexport const badge = \/\* @__PURE__ \*\/ f\(\["co\d\w{5} di\d\w{5}", \/\^\(\?:O\(\?!\(\?:an\|di\)\\d\)\[a-z\]\+\\d\[\\da-z\]\*\(\?: \(\?!\$\)\|\$\)\)\+\$\/, undefined, undefined, undefined, \/\^data-\(\?:on\)\$\/i\]\);\nexport const part = undefined;\n$/,
       );

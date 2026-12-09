@@ -213,17 +213,6 @@ describe("Drawing.make", () => {
     expect(Drawing.make(card)).toEqual([classOf(card), "", undefined, undefined]);
   });
 
-  it("matches by the expression itself, whatever a view wrote to it", () => {
-    const [, , states] = Drawing.make(thumb, { props: { large: undefined, share: 0, turn: 0 } });
-
-    if (states === undefined) throw new Error("The part has a state.");
-
-    states.exec = () => null;
-    states.test = () => false;
-
-    expect(Drawing.matches(states, "data-selected")).toBeTruthy();
-  });
-
   it("refuses what is no look or recipe and a number that is not finite", () => {
     const make = untyped(Drawing.make);
     const all = { large: undefined, share: 0, turn: 0 };

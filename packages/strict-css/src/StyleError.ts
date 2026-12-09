@@ -16,17 +16,15 @@ import * as Data from "effect/Data";
  * Of what is drawn, thrown by `Drawing.make`:
  *
  * - `Uncompiled`: what was drawn is no look or recipe: a class string, a look that reads a fact
- *   of a part, a value a build left out. Or a recipe with a dynamic prop, drawn where there is
- *   no inline style to hold its number, as the root of a document: `given` is then the
- *   declaration the recipe would need.
+ *   of a part, a value a build left out, a list read back through an array of a wider type.
  * - `UnknownCase`: a prop is no case of its variant.
- * - `Denied`: the override sets a key its recipe's contract refuses. Thrown by
- *   `Override.compose` too, for two overrides that set one key.
+ * - `Denied`: the override sets a key its recipe's contract refuses, or one key twice.
  * - `NotFinite`: a dynamic prop is no finite number.
  *
  * Of an element, thrown by a renderer's binding:
  *
- * - `NotBare`: the element to draw on was written to before it was drawn, or is no element.
+ * - `NotBare`: the element to draw on is no element of its own: it has a hook of its own, or
+ *   is another than the one given to a part.
  * - `Resealed`: the element was built with a class, an inline style or a state that is not its
  *   recipe's or its part's. It says the class and the inline style that were written.
  * - `Unplaced`: the element was not placed where it was drawn.
@@ -44,7 +42,7 @@ export type Reason = Data.TaggedEnum<{
     readonly style: string | undefined;
   };
   Unplaced: { readonly tag: string };
-  // What was drawn in place of a look or a recipe: anything a cast or JavaScript gives.
+  // What was drawn in place of a look or a recipe.
   Uncompiled: { readonly given: unknown };
   UnknownCase: {
     readonly variants: ReadonlyArray<string>;

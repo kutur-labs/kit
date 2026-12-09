@@ -16,9 +16,8 @@
  * left out, a table for each set of variants that decide a key together, the dynamic properties,
  * the expression that names the state attributes its part writes, and the expression the part's
  * share of the inline style must match. A table is the variants it reads and, under their cases,
- * the classes. A look is `[base]`. Each is frozen with every list and record in it, and read
- * through a copy of its lists made where it is first drawn. Drawing is one own-property read a
- * variant: nothing is merged, split or remembered.
+ * the classes. A look is `[base]`. Drawing is one own-property read a variant: nothing is merged,
+ * split or remembered.
  *
  * `Recipe.make` and `Look.make` give exactly these values, so a view draws the same with the
  * style modules run as they are (Node, Vitest) and with them compiled to literals by a build.
@@ -38,7 +37,7 @@ import type * as Look from "./Look.ts";
 import type * as Part from "./Part.ts";
 import type * as Recipe from "./Recipe.ts";
 
-import { drawn, isMarked, mark } from "./internal/drawable.ts";
+import { mark, marked, type Marked } from "./internal/drawable.ts";
 import { none } from "./internal/none.ts";
 import { fail } from "./StyleError.ts";
 
@@ -55,34 +54,24 @@ type Rows = string | Nested;
 
 type Table = readonly [variants: ReadonlyArray<string>, rows: Rows];
 
-type Compiled = readonly [
-  base: string,
-  // A build writes an expression.
-  allowed?: RegExp,
-  defaults?: Given,
-  tables?: ReadonlyArray<Table>,
-  dynamic?: Readonly<Record<string, readonly [property: string, unit: string]>>,
-  states?: RegExp,
-  writes?: RegExp,
-];
+// A look or a recipe is marked, or `make` refuses it: see `internal/drawable.ts`.
+type Compiled = Marked &
+  readonly [
+    base: string,
+    // A build writes an expression.
+    allowed?: RegExp,
+    defaults?: Given,
+    tables?: ReadonlyArray<Table>,
+    dynamic?: Readonly<Record<string, readonly [property: string, unit: string]>>,
+    states?: RegExp,
+    writes?: RegExp,
+  ];
 
 // What `make` is given, as its body reads it: its types hold a view to more.
 interface Loose {
   readonly props?: Given | undefined;
   readonly override?: string | undefined;
 }
-
-// The expression `matches` reads `RegExp.prototype.exec` off where the module loads, to call it
-// on another: an `exec` or a `test` written to that expression itself is not what answers.
-const own = /(?:)/;
-
-// A look or a recipe as `make` reads it is a copy of its lists, made where it is first drawn and
-// kept in `drawn`. What a style module exports is frozen whole, so the copy holds what was
-// compiled, and a browser reads a list that is not frozen several times faster: a recipe of six
-// variants was 100 ns an element slower read as it is exported.
-const copy = <Value>(value: Value): Value =>
-  // SAFETY: a copy of a list is a list of what it held, each list in it copied the same way.
-  Array.isArray(value) ? (value.map(copy) as Value) : value;
 
 // --- What a view gives --------------------------------------------------------------------------
 
@@ -329,10 +318,10 @@ export type Drawing = readonly [
 ];
 
 /**
- * What a compiled style module declares each look and recipe with: it freezes the value whole,
- * and marks it as one `make` draws. `make` refuses anything else as `Uncompiled`, so a list a
- * program wrote is no recipe, though TypeScript reads an `Array<typeof card>` as an array of a
- * wider type that holds one.
+ * What a compiled style module declares each look and recipe with: it marks the value as one
+ * `make` draws. `make` refuses anything else as `Uncompiled`, so a list a program wrote is no
+ * recipe, though TypeScript reads an `Array<typeof card>` as an array of a wider type that holds
+ * one.
  *
  * A build writes the calls. Its parameter is `never`: a program has no value to give it.
  *
@@ -347,10 +336,8 @@ export type Drawing = readonly [
 export const compiled: (value: never) => never = mark;
 
 /**
- * Whether an expression of a drawing matches a text, by `RegExp.prototype.exec` itself: a view
- * can write a `test` or an `exec` of its own to an expression, and an expression that is frozen
- * against that is one a browser matches by its slow path, on every element. An expression that
- * is `undefined` matches nothing.
+ * Whether an expression of a drawing matches a text. An expression that is `undefined` matches
+ * nothing.
  *
  * ```ts
  * if (name !== "class" && !Drawing.matches(states, name)) element.setAttribute(name, value)
@@ -359,10 +346,8 @@ export const compiled: (value: never) => never = mark;
  * @since 0.1.0
  * @category guards
  */
-export const matches = (
-  expression: RegExp | undefined,
-  text: string,
-): RegExpExecArray | null | undefined => expression && own.exec.call(expression, text);
+export const matches = (expression: RegExp | undefined, text: string): boolean | undefined =>
+  expression?.test(text);
 
 /**
  * The options of a drawing as the parameters after what is drawn: one that may be left out
@@ -424,7 +409,7 @@ export const declarations: Draw<Inline> =
   // SAFETY: as `make`: the signature holds what is drawn to a look or a recipe and the props
   // to the recipe's.
   ((given: Compiled, { props = none }: Loose = none): Inline => {
-    if (!isMarked(given)) fail("Uncompiled", { given });
+    if (!given?.[marked]) fail("Uncompiled", { given });
 
     const dynamic = given[4];
     const inline: Record<`--${string}`, string> = {};
@@ -450,8 +435,8 @@ export const declarations: Draw<Inline> =
  *
  * It throws a `StyleError` for what the types refuse: what is no look or recipe
  * (`Uncompiled`), a prop that is no case of its variant (`UnknownCase`), a dynamic prop that is
- * no finite number (`NotFinite`), and an override its contract refuses (`Denied`). Two
- * overrides that set one key are refused by the types of `Override.compose`, and not here.
+ * no finite number (`NotFinite`), and an override its contract refuses or that sets one key
+ * twice, as `Override.compose` joins two whose types were widened (`Denied`).
  *
  * @since 0.1.0
  * @category constructors
@@ -461,14 +446,9 @@ export const make: Make =
   // signatures hold the props and the override to the recipe's.
   ((given: Compiled, { props = none, override }: Loose = none): Drawing => {
     // First, as it refuses what is no look or recipe: nothing below reads one that is none.
-    if (!isMarked(given)) fail("Uncompiled", { given });
+    if (!given?.[marked]) fail("Uncompiled", { given });
 
-    // SAFETY: what is marked is a look or a recipe, and what is under it is its copy or nothing.
-    let target = drawn.get(given) as Compiled | undefined;
-
-    if (!target) drawn.set(given, (target = copy(given)));
-
-    const [base, allowed, defaults = none, tables = [], dynamic, states, writes] = target;
+    const [base, allowed, defaults = none, tables = [], dynamic, states, writes] = given;
     let classes = base;
     let style = "";
 
@@ -489,8 +469,9 @@ export const make: Make =
         at = (at as Nested | undefined)?.[(props[name] ?? defaults[name]) as string];
       }
 
-      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- this module is the bytes an app ships for every page, and this line runs once a table for every element drawn: a guard of effect's own is an import and a call more
-      classes += typeof at === "string" ? at : fail("UnknownCase", { variants: table[0], props });
+      // After the last variant a row is the classes, or nothing where a prop is no case.
+      // SAFETY: what is left after every variant of the table was read is a row's text.
+      classes += (at as string | undefined) ?? fail("UnknownCase", { variants: table[0], props });
     }
 
     for (const prop in dynamic) {
@@ -504,8 +485,13 @@ export const make: Make =
     }
 
     if (override) {
-      // A look has no contract: nothing passes.
-      if (!matches(allowed, override)) fail("Denied", { override });
+      // A look has no contract: nothing passes. Nor does an override that sets one key twice,
+      // as `Override.compose` joins two whose types were widened: a class names its key in the
+      // letters between its `O` and its first digit (`Oop3auy38`, `Ob0`, `OcoB4d1hh3` under
+      // `::before`), and an override has one class a key.
+      if (!matches(allowed, override) || / (O[A-Za-z]+)\d.* \1\d/.test(` ${override}`)) {
+        fail("Denied", { override });
+      }
 
       classes += ` ${override}`;
     }

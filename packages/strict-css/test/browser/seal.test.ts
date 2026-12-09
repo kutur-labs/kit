@@ -142,18 +142,6 @@ it.live.each([
     "lent, with a style its contract does not list written before the scrollbar takes it",
     (h: H, lend: Style.Lending): Bare => lent(h, lend).attr("style", "box-shadow:none"),
   ],
-  [
-    "lent, with a style written to its record",
-    (h: H, lend: Style.Lending): Bare => {
-      // An element with no attribute holds effect/ui's own empty record, which is frozen: this
-      // one is given a record of its own first.
-      const drawn = lent(h, lend).attr("lang", "en");
-
-      Object.assign(drawn.elementAttrs, { style: "box-shadow:none" });
-
-      return drawn;
-    },
-  ],
 ] as const)("leaves a scroll area out of the page whose thumb is %s", ([, drawThumb]) =>
   Effect.gen(function* () {
     const { root, thrown } = yield* page(scrollArea(drawThumb));
@@ -167,16 +155,6 @@ it.live.each([
   ["a style", (drawn: Bare) => drawn.attr("style", "box-shadow:none")],
   ["a state of the part", (drawn: Bare) => drawn.attr("data-scrolling", "")],
   ["a class", (drawn: Bare) => drawn.attr("class", "mine")],
-  [
-    "a class, to its record",
-    (drawn: Bare) => {
-      const own = drawn.attr("lang", "en");
-
-      Object.assign(own.elementAttrs, { class: "mine" });
-
-      return own;
-    },
-  ],
 ] as const)(
   "leaves a view out of the page whose wrap writes %s to the element it places",
   ([, write]) =>
