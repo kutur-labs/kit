@@ -20,7 +20,7 @@ import { store } from "./registry.ts";
 export const ContrastTypeId = "~strict-css/Contrast";
 
 /** What the colors of an element draw. */
-export const contrasts = ["text", "mark", "nothing", "inactive"] as const;
+export const contrasts = ["text", "mark", "nothing", "inactive", "large"] as const;
 
 export type ContrastName = (typeof contrasts)[number];
 
@@ -119,8 +119,10 @@ export const putSurface = (made: Made): void => {
     !same(before, made) &&
     authorFrame(before.stack) !== authorFrame(made.stack)
   ) {
+    const by = { ground: "Surface.ground", region: "Surface.make", own: "Surface.own" } as const;
+
     throw new InvalidValue({
-      where: "Surface.make",
+      where: by[made.kind],
       value: shown(made.name),
       takes:
         "A surface of this name is made already, with other colors: give each surface a name of its own.",

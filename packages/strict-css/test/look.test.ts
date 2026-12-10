@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
+import { constructed } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Part from "../src/Part.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Surface from "../src/Surface.ts";
@@ -368,17 +370,41 @@ describe("a look that reads a fact of a part", () => {
 });
 
 describe("a pseudo-element", () => {
-  it("is drawn for the selection and a list's marker, each under its own class", () => {
+  it("is drawn for the first line and a list's marker, each under its own class", () => {
     const look = Look.make({
-      "::selection": { color: "#ffffff" },
+      "::first-line": { color: "#ffffff" },
       "::marker": { color: "#0068d6" },
     });
 
-    const [marker = "", selection = ""] = classOf(look).split(" ");
+    const [first = "", second = ""] = classOf(look).split(" ");
+    const css = Sheet.css(look);
 
-    expect(Sheet.css(look)).toBe(
-      `@layer sc{.${marker}::marker{color:#0068d6}.${selection}::selection{color:#fff}}`,
+    expect(css).toContain(`::marker{color:#0068d6}`);
+    expect(css).toContain(`::first-line{color:#fff}`);
+    expect([first, second].every((name) => css.includes(`.${name}::`))).toBe(true);
+  });
+
+  it("takes a merged look of its own keys, transitions beside its fields (round c1)", () => {
+    const look = Look.make({
+      "::details-content": Look.merge(
+        Motion.transitions(Motion.move("blockSize", Motion.calmed("200ms"))),
+        Look.make({ blockSize: "0px", overflowBlock: "clip" }),
+      ),
+    });
+
+    expect(Sheet.css(look)).toMatch(/::details-content\{block-size:0px\}/);
+    expect(Sheet.css(look)).toMatch(/::details-content\{transition-property:block-size\}/);
+  });
+
+  it("takes a highlight's color from a Surface alone (round c1 C17)", () => {
+    expect(thrown(() => untyped(Look.make)({ "::selection": { color: "#ffffff" } }))).toBe(
+      "InvalidValue Look.make: ::selection: the key \"color\" is not taken. The engine draws highlighted text in its own colors with the author's: give the pseudo-element a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.",
     );
+    expect(() =>
+      Look.make({
+        "::selection": Surface.own({ name: "lookSelection", fill: "#0068d6", ink: "#ffffff" }),
+      }),
+    ).not.toThrow();
   });
 });
 
@@ -551,16 +577,16 @@ describe("rules under one query", () => {
     const wide = Look.make({ gap: { rest: "1px", [md]: "2px" } });
     const tall = Look.make({ rowGap: { rest: "3px", [md]: "4px" } });
 
-    // One class's rules stay in its order: the wide rule after the hover rule, as the class
-    // holds them, so it is in a second block of the query and not moved before the hover rule.
+    // One class's rules stay in its order: the wide rule after the pressed rule, as the class
+    // holds them, so it is in a second block of the query and not moved before the pressed rule.
     const both = Look.make({
-      opacity: { rest: 1, [md]: 0.9, [Cond.hover]: { rest: 0.8, [md]: 0.7 } },
+      opacity: { rest: 1, [md]: 0.9, [Cond.active]: { rest: 0.8, [md]: 0.7 } },
     });
 
     const [a, b, c] = [classOf(wide), classOf(tall), classOf(both)];
 
     expect(Sheet.css(wide, tall, both)).toBe(
-      `@layer sc{.${a}{gap:1px}.${b}{row-gap:3px}.${c}{opacity:1}@media (width>=48rem){.${a}{gap:2px}.${b}{row-gap:4px}}.${c}:where(:hover){opacity:.8}@media (width>=48rem){.${c}{opacity:.9}.${c}:where(:hover){opacity:.7}}}`,
+      `@layer sc{.${a}{gap:1px}.${b}{row-gap:3px}.${c}{opacity:1}@media (width>=48rem){.${a}{gap:2px}.${b}{row-gap:4px}}.${c}:where(:active){opacity:.8}@media (width>=48rem){.${c}{opacity:.9}.${c}:where(:active){opacity:.7}}}`,
     );
   });
 
@@ -622,4 +648,35 @@ describe("a composed value", () => {
       "Css.mix: 120 is not taken. The share is a number from 0 to 100.",
     );
   });
+});
+
+// Round c1: a key removed from `constructed` was caught by type tests alone. Each key a
+// constructor writes is refused by a look when the module runs too, with what writes it, in a
+// look's fields and a pseudo-element's.
+describe("a key a constructor writes", () => {
+  // A value of each key's kind, so the refusal is of the key and not of its value.
+  const valueOf = (key: string): string =>
+    key.startsWith("background")
+      ? "#000000"
+      : key.startsWith("outline")
+        ? "2px"
+        : key.startsWith("transition")
+          ? "150ms"
+          : key === "colorScheme"
+            ? "dark"
+            : "none";
+
+  it.each(Object.entries(constructed))(
+    "%s is refused in a look and in a pseudo-element",
+    (key, by) => {
+      const said = `It ${by}.`;
+
+      expect(thrown(() => untyped(Look.make)({ [key]: valueOf(key) }))).toBe(
+        `InvalidValue Look.make: the key ${JSON.stringify(key)} is not taken. ${said}`,
+      );
+      expect(thrown(() => untyped(Look.make)({ "::before": { [key]: valueOf(key) } }))).toBe(
+        `InvalidValue Look.make: ::before: the key ${JSON.stringify(key)} is not taken. ${said}`,
+      );
+    },
+  );
 });

@@ -178,12 +178,20 @@ type Shadowed<V> =
  */
 export type Px = `${number}px`;
 
-// A width of more than 0, and a gap of 0 or more.
-type Thick<W> = W extends `-${string}` | "0px" | `0.${"0" | "00"}px`
-  ? Wrong<"a ring's width is more than 0px">
-  : unknown;
+// A width of 1px or more, and a gap of 0px or more, each written in decimals, as `pxOf` reads it.
+type Decimal<V> = V extends `${string}${"e" | "E"}${string}px` | `${string}.px` ? false : true;
 
-type Gap<G> = G extends `-${string}` ? Wrong<"a ring's gap is 0px or more"> : unknown;
+type Thick<W> = W extends `-${string}` | `0${string}` | `.${string}`
+  ? Wrong<"a ring's width is 1px or more, written in decimals">
+  : Decimal<W> extends true
+    ? unknown
+    : Wrong<"a ring's width is 1px or more, written in decimals">;
+
+type Gap<G> = G extends `-${string}`
+  ? Wrong<"a ring's gap is 0px or more, written in decimals">
+  : Decimal<G> extends true
+    ? unknown
+    : Wrong<"a ring's gap is 0px or more, written in decimals">;
 
 const focusVisible = ":focus-visible";
 
@@ -210,14 +218,14 @@ const pxOf = (where: string, given: Px, least: number): number => {
   const found = Predicate.isString(given) ? /^(-?\d*\.?\d+)px$/.exec(given) : null;
   const n = found === null ? Number.NaN : Number(found[1]);
 
-  if (!(n >= least) || (least > 0 && n === 0)) {
+  if (!(n >= least)) {
     throw new InvalidValue({
       where,
       value: shown(given),
       takes:
         least > 0
-          ? "It takes a length in pixels, more than 0px."
-          : "It takes a length in pixels, 0px or more.",
+          ? "It takes a length in pixels of 1px or more, written in decimals."
+          : "It takes a length in pixels of 0px or more, written in decimals.",
     });
   }
 

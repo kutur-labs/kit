@@ -223,12 +223,13 @@ export const zoomOf = (value: Pick<Read, "kind" | "tree" | "zoom">): ReadonlyArr
 };
 
 /**
- * Whether what a value is to page zoom is a size zoom leaves as it is or shrinks: fixed, and not
- * scaled or with a term against zoom. A term against zoom is not weighed against one that scales:
- * `4vw + 16px - 1rem` is `4vw` however zoomed, and `4vw - 0.5rem` shrinks to nothing.
+ * Whether a text size of what a value is to page zoom may fail to double under zoom to 500%: a
+ * term of the viewport or a container, which zoom leaves as it is, or a term against zoom (S10).
+ * `calc(1rem + 1vw)` reached 1.95 times its size in a window 5120px wide (round c1 Z1): such a
+ * term is bounded by `Css.fluid`, whose value is scaled alone.
  */
 export const isUnzoomed = (zoom: ReadonlyArray<Zoom>): boolean =>
-  zoom.includes("fixed") && (!zoom.includes("scaled") || zoom.includes("against"));
+  zoom.includes("fixed") || zoom.includes("against");
 
 /**
  * What a token is to page zoom from what each branch of its default is, as `TokenZoom` of Look.ts

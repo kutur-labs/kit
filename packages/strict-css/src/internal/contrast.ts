@@ -192,10 +192,16 @@ export const drawablesOf = (
   const walk = (value: Exported, path: string, depth: number): void => {
     const override = Predicate.isString(value) ? overrideIn(value) : undefined;
 
-    if (override !== undefined) {
+    if (Predicate.isString(value) && override !== undefined) {
       const slots = new Map(override.map((slot) => [slot.id, slot] as const));
 
-      out.push({ module, path, rows: [], rowsOf: () => [], themes: [{ chosen: {}, slots }] });
+      out.push({
+        module,
+        path,
+        rows: [],
+        rowsOf: () => [],
+        themes: [{ chosen: {}, slots }],
+      });
 
       return;
     }
@@ -219,6 +225,43 @@ export const drawablesOf = (
 
   return out;
 };
+
+// The rows of callers' overrides, each read as an element of its own (`withOverrides`).
+const overrideRows = new WeakSet<Row>();
+
+/** Whether a row is a caller's override, read as an element of its own (`withOverrides`). */
+export const joined = (row: Row): boolean => overrideRows.has(row);
+
+const asOverride = (row: Row): Row => {
+  overrideRows.add(row);
+
+  return row;
+};
+
+/**
+ * S12, in part: a caller's override is read as an element of its own, over what an element
+ * lies on by default, as its own fields draw it: a color, an opacity, a fill, a ring. A color an
+ * override sets on a white surface was taken and drawn at 1.16:1 (round c1 C4). It is not joined
+ * to the rows of the recipes of its contract: effect-ui's `free` contract is shared by 98
+ * recipes, and the join refused combinations no app draws. Where it lies over a recipe's own
+ * fill is a stated limit.
+ */
+export const withOverrides = (drawables: ReadonlyArray<Drawable>): ReadonlyArray<Drawable> =>
+  drawables.map((drawable) =>
+    drawable.themes === undefined || drawable.rows.length > 0
+      ? drawable
+      : {
+          ...drawable,
+          rows: drawable.themes.map((row) => asOverride({ ...row })),
+          rowsOf: (keep: (id: string) => boolean) =>
+            (drawable.themes ?? []).map((row) =>
+              asOverride({
+                chosen: {},
+                slots: new Map([...row.slots].filter(([id]) => keep(id))),
+              }),
+            ),
+        },
+  );
 
 // --- Cells -------------------------------------------------------------------------------------
 
@@ -738,6 +781,16 @@ export const groupOf = (id: string): string => id.slice(0, id.indexOf("."));
 /** Whether a row is a `Surface.decor`'s element: it holds no text. */
 export const isDecor = (row: Row): boolean =>
   row.slots.get("surface")?.field.branches[0]?.value[0] === unnamed.decor;
+
+/** Whether a row is taken out of the flow in some cell: `absolute`, `fixed` or `sticky`. */
+export const isPositioned = (row: Row): boolean =>
+  (row.slots.get("position")?.field.branches ?? []).some((branch) =>
+    branch.value.some((piece) => piece === "absolute" || piece === "fixed" || piece === "sticky"),
+  );
+
+// What a row names in `on`, where it names something.
+const onOf = (row: Row): ReadonlyArray<string> | undefined =>
+  row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
 
 /** The region a row is the element of, where it draws one: a ground's or `Surface.make`'s. */
 export const regionOf = (app: App, row: Row): Surface | undefined => {
@@ -1320,6 +1373,127 @@ const readPairs = (app: App, row: Row, verdicts: Verdicts): void => {
   if (refused !== undefined) verdicts.low.push({ row, branch: "under forced colors", ...refused });
 };
 
+// Whether every value of a row's fill is opaque in both schemes, as its tokens' defaults draw it.
+const opaqueFill = (app: App, row: Row): boolean => {
+  const paint = row.slots.get("backgroundColor")?.field;
+
+  if (paint === undefined || paint.branches.length === 0) return false;
+
+  const own = new Map(
+    [...row.slots].flatMap(([id, slot]) =>
+      id.startsWith("--") ? [[id, slot.field] as const] : [],
+    ),
+  );
+
+  return paint.branches.every((branch) => {
+    const scope: Scope = {
+      store: app.store,
+      cell: new Set(branch.lits),
+      own,
+      env: () => undefined,
+    };
+
+    return (["light", "dark"] as const).every(
+      (scheme) =>
+        known(() => painted(colorFrom(resolved(scope, branch.value), scheme)).low[3] >= 1) === true,
+    );
+  });
+};
+
+/**
+ * S1.3 for what lies in a box taken out of the flow: it lies over whatever is under the box where
+ * it is placed, which the build does not know, and what lies in the box is drawn over that too
+ * (round c1 C5: a static child of #171717 over an own #111 banner, 1.05:1). Every row that sets
+ * its own color is read over the regions and the ground; so a positioned box with no opaque fill
+ * names in `on` what it lies on, and names those alone. Over an own surface, a pair or
+ * Surface.unknown it needs a fill of its own. Text the row draws itself is refused where it is
+ * read (`readOver`). A decor holds nothing that is read, and a region's fill is opaque.
+ */
+const readPositioned = (app: App, row: Row, verdicts: Verdicts): void => {
+  if (!isPositioned(row) || isDecor(row) || regionOf(app, row) !== undefined || joined(row)) {
+    return;
+  }
+
+  const ink = row.slots.get("color")?.field ?? row.slots.get("WebkitTextFillColor")?.field;
+  const on = onOf(row);
+
+  if (ink !== undefined && on === undefined) return;
+
+  // A box that names a surface it lies on is in it: an own surface's or a pair's statement holds
+  // what lies in it to name it too. Over Surface.unknown, what lies in it is read over nothing.
+  const outside = on?.filter((name) => name === unknownName) ?? [];
+
+  if (on !== undefined && outside.length === 0) return;
+
+  if (opaqueFill(app, row)) return;
+
+  verdicts.unknown.push({
+    row,
+    branch: "where it is positioned",
+    pair:
+      on === undefined
+        ? "what lies in a positioned box with no opaque fill of its own"
+        : `what lies in a positioned box with no opaque fill of its own, on ${outside.map((name) => name.replace(/^~/, "Surface.")).join(" and ")}`,
+    unknown:
+      on === undefined
+        ? "what lies under the box where it is placed: what lies in it is drawn over that"
+        : "a backdrop no row is read over: what lies in the box is read over the surfaces it lies on",
+    field: row.slots.get("position")?.field,
+    fix:
+      on === undefined
+        ? "Give it an opaque fill (Surface.own or Surface.make), or name the regions it lies on (on: [...])."
+        : "Give it an opaque fill of its own (Surface.own or Surface.make): what lies in it is then drawn over that.",
+  });
+};
+
+// The pseudo-elements of a row that set a color of text, but the placeholder, read on its own.
+const textPseudos = (row: Row): ReadonlyArray<string> => [
+  ...new Set(
+    [...row.slots.keys()].flatMap((id) => {
+      const found = /^(::[^.]+\.)(?:color|WebkitTextFillColor)$/.exec(id);
+
+      return found?.[1] === undefined || found[1] === placeholder ? [] : [found[1]];
+    }),
+  ),
+];
+
+/**
+ * S7's exact timeline: an animation of a row read for contrast starts at a stop. A negative
+ * delay starts it part way through, and a paused one holds the frame between stops there, which
+ * the check of held stops does not read (round c1 C11: #eee text on #171717, 1.16:1). A decor
+ * holds no text.
+ */
+const readTimeline = (row: Row, verdicts: Verdicts): void => {
+  if (isDecor(row) || row.slots.get("animationName") === undefined) return;
+
+  const refused = (id: string, test: (item: string) => boolean): Field | undefined => {
+    const field = row.slots.get(id)?.field;
+
+    return field?.branches.some((branch) =>
+      branch.value
+        .filter(Predicate.isString)
+        .join("")
+        .split(",")
+        .some((item) => test(item.trim())),
+    ) === true
+      ? field
+      : undefined;
+  };
+
+  const field = refused("animationDelay", (item) => item.startsWith("-"));
+
+  if (field === undefined) return;
+
+  verdicts.unknown.push({
+    row,
+    branch: "where it is animated",
+    pair: "an animation started part way through by a negative delay",
+    unknown: "the frame it holds between two stops, paused or not, which the check does not read",
+    field,
+    fix: "Start it at a stop, with a delay of 0s or more, or draw it on a Surface.decor.",
+  });
+};
+
 const readElement = (app: App, element: Drawable): Verdicts => {
   const verdicts: Verdicts = { low: [], unknown: [], unstated: [] };
 
@@ -1331,9 +1505,17 @@ const readElement = (app: App, element: Drawable): Verdicts => {
     if ([...row.slots.keys()].some((id) => id.startsWith(placeholder))) {
       readRow(app, row, placeholder, verdicts);
     }
+
+    // Text a pseudo-element draws in a color of its own: `::before`, `::first-letter`, `::marker`
+    // were drawn at 1.16:1 and taken (round c1 C1, C15, C16).
+    for (const pseudo of textPseudos(row)) readRow(app, row, pseudo, verdicts);
   }
 
   for (const row of element.rows) readRing(app, row, verdicts);
+
+  for (const row of element.rows) readPositioned(app, row, verdicts);
+
+  for (const row of element.rows) readTimeline(row, verdicts);
 
   for (const row of element.rows) readPairs(app, row, verdicts);
 
@@ -1405,6 +1587,7 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
       "WebkitTextFillColor",
       "clipPath",
       "maskImage",
+      "opacity",
     ].map(fieldAt),
   );
 
@@ -1420,6 +1603,8 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
     ),
   ].sort();
 
+  const named = onOf(row);
+
   const ring: RingRead = {
     app,
     row,
@@ -1427,7 +1612,9 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
     fieldAt,
     color,
     own,
-    on: fieldAt("on")?.branches[0]?.value.filter(Predicate.isString),
+    // A ring outside a box taken out of the flow lies over whatever is under it where it is
+    // placed (round c1 F12): over Surface.unknown, unless `on` names what it lies on.
+    on: named === undefined && isPositioned(row) ? [unknownName] : named,
     read: new Set([...tokens, ...app.underneath]),
     facet,
   };
@@ -1614,7 +1801,8 @@ const readRingForced = (ring: RingRead, cell: Cell): void => {
 
 // One cell of focus of a ring: drawn where its style is not none and its width not 0, as the
 // constructor writes it under its condition.
-// F6: a clip or a mask of the element cuts its own ring outside the box.
+// F6: a clip or a mask of the element cuts its own ring, outside the box or inside it: an inset
+// clip of an inside ring hid it in Chromium, Firefox and WebKit (round c1 F2).
 const ringClipped = (
   ring: RingRead,
   cell: Cell,
@@ -1630,11 +1818,38 @@ const ringClipped = (
   ring.verdicts.low.push({
     row: ring.row,
     branch: cellText(cell),
-    pair: `focus outline color ${shownOf(ringTree)} outside a box ${clipped ? "clipped" : "masked"} by ${clipped ? `clipPath ${clip}` : `maskImage ${mask ?? ""}`}`,
+    pair: `focus outline color ${shownOf(ringTree)} ${ring.facet === "inside" ? "inside" : "outside"} a box ${clipped ? "clipped" : "masked"} by ${clipped ? `clipPath ${clip}` : `maskImage ${mask ?? ""}`}`,
     verdict:
       "is not drawn: a clip or a mask of the element cuts its own focus ring (WCAG 2.2 2.4.7).",
     field: ring.color,
-    fix: "clipPath clips this element's own focus ring: draw it with Focus.inside.",
+    fix:
+      ring.facet === "inside"
+        ? "A clip or a mask of this element cuts its own focus ring: put the clip on a child, or state Focus.waived({ because })."
+        : "clipPath clips this element's own focus ring: draw it with Focus.inside, and the clip on a child.",
+  });
+
+  return true;
+};
+
+// An element that takes focus and draws nothing in a cell of it: an opacity of 0. Tab focuses it
+// and its ring is drawn at its opacity (round c1 F3). A hidden element takes no focus.
+const ringUnseen = (
+  ring: RingRead,
+  cell: Cell,
+  ringTree: Tree,
+  say: (id: string) => string | undefined,
+): boolean => {
+  const opacity = say("opacity");
+
+  if (opacity === undefined || Number(opacity) !== 0) return false;
+
+  ring.verdicts.low.push({
+    row: ring.row,
+    branch: cellText(cell),
+    pair: `focus outline color ${shownOf(ringTree)} on an element of opacity ${opacity}`,
+    verdict: "is not seen: the element takes focus and draws nothing (WCAG 2.2 2.4.7).",
+    field: ring.color,
+    fix: "Show the element under its focus, as Reveal.onHover does, or take it out of the focus order.",
   });
 
   return true;
@@ -1654,7 +1869,9 @@ const readRingCell = (ring: RingRead, cell: Cell): void => {
 
   if (drawn === undefined || drawn === "none" || ringTree === undefined) return;
 
-  if (ring.facet !== "inside" && ringClipped(ring, cell, ringTree, say)) return;
+  if (ringClipped(ring, cell, ringTree, say)) return;
+
+  if (ringUnseen(ring, cell, ringTree, say)) return;
 
   const width = lengthOf(say("outlineWidth") ?? "medium");
 
@@ -1957,11 +2174,14 @@ const pageOf = (app: App, row: Row): ReadonlyArray<string> | undefined => {
 const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void => {
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
   const ink = fieldAt(`${pseudo}WebkitTextFillColor`) ?? fieldAt(`${pseudo}color`);
-  const paint = fieldAt("backgroundColor");
+
+  // A pseudo-element draws its text over its own fill, a Surface's, or else over its element's.
+  const paint =
+    (pseudo === "" ? undefined : fieldAt(`${pseudo}backgroundColor`)) ?? fieldAt("backgroundColor");
 
   // An element that is a region is read where the region is made, and its row held to it. An
   // own surface's element is read as any element is: over its fill, on what it lies on.
-  if (regionOf(app, row) !== undefined) return;
+  if (regionOf(app, row) !== undefined && (pseudo === "" || pseudo === placeholder)) return;
 
   // The keys besides a color and a fill that change what text is drawn with: an element that
   // sets one and no color fades, filters or rescopes the text it inherits. A placeholder whose
@@ -1996,6 +2216,7 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
     fieldAt("zoom"),
     fieldAt("scale"),
     fieldAt("transform"),
+    fieldAt("rotate"),
   ]);
 
   const control = fieldsOf([
@@ -2043,11 +2264,7 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
 
   // A box taken out of the flow lies over whatever is under it where it is placed, which the
   // build does not know: text in it needs a fill of its own, or `on` naming what it lies on.
-  const positioned =
-    on === undefined &&
-    (fieldAt("position")?.branches ?? []).some((branch) =>
-      branch.value.some((piece) => piece === "absolute" || piece === "fixed" || piece === "sticky"),
-    );
+  const positioned = on === undefined && isPositioned(row);
 
   const asked: RowRead = {
     app,
@@ -2201,7 +2418,19 @@ const isLarge = (asked: RowRead, cell: Cell, base: Scope): boolean => {
         return tree === undefined ? undefined : (known(() => resolved(at, tree)) ?? "?");
       };
 
-      const factors = [zoomOf(say("zoom")), scaleOf(say("scale")), transformOf(say("transform"))];
+      // A turn of the element in depth draws its text shorter (round c1 C3): any turn but none
+      // is read as a factor the build does not know.
+      const turned = say("rotate");
+
+      const turn =
+        turned === undefined || /^(?:none|0(?:deg|rad|turn|grad)?)$/.test(turned) ? 1 : undefined;
+
+      const factors = [
+        zoomOf(say("zoom")),
+        scaleOf(say("scale")),
+        transformOf(say("transform")),
+        turn,
+      ];
 
       const zoom = factors.some((factor) => factor === undefined)
         ? undefined
@@ -2364,6 +2593,31 @@ const fadedIn = (
   return true;
 };
 
+// Large text is a statement, `Contrast.large`, read again against the size drawn in the cell
+// (S8): where the text is drawn smaller, or by a factor the build cannot read, the statement is
+// refused and the text is held to 4.5:1.
+const largeHere = (asked: RowRead, cell: Cell, base: Scope): boolean => {
+  if (isLarge(asked, cell, base)) return true;
+
+  asked.verdicts.unknown.push({
+    row: asked.row,
+    branch: cellText(cell),
+    pair: "Contrast.large",
+    unknown:
+      "whether the text is large here: it is drawn below 24px (18.67px bold), or by a zoom, a scale, a transform or a turn the build cannot read",
+    field: asked.fieldAt("contrast"),
+    fix: "Keep the size Contrast.large states in every cell, with no zoom, scale or turn below 1, or hold the text to 4.5:1 without it.",
+  });
+
+  return false;
+};
+
+// The ratio a cell's colors are held to, and what they draw, as a sentence names it.
+const neededOf = (stated: string, large: boolean) => ({
+  needed: stated === "mark" || large ? 3 : 4.5,
+  what: stated === "mark" ? "a mark" : large ? "large text" : "text",
+});
+
 /** What a cell draws apart from the theme and the scheme, or `undefined` where it draws nothing to read. */
 const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
   const base: Scope = { store: asked.app.store, cell, own: asked.own, env: () => undefined };
@@ -2391,7 +2645,6 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
   if (inkTree === null) return undefined;
 
   const inkText = inkTree === undefined ? undefined : known(() => resolved(base, inkTree));
-  const large = isLarge(asked, cell, base);
 
   const paintTree =
     asked.pseudo === "" && !boxless && !clipped ? visitedOf(asked.paint, cell, base) : undefined;
@@ -2418,8 +2671,7 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
     inkUnknown: inkTree === undefined || (inkText !== undefined && isWide(inkText)),
     schemes: held.schemes,
     pinned: held.pinned,
-    needed: stated === "mark" || large ? 3 : 4.5,
-    what: stated === "mark" ? "a mark" : large ? "large text" : "text",
+    ...neededOf(stated, stated === "large" && largeHere(asked, cell, base)),
     paintsShown: paintsOf(paintTree, underTree),
   };
 };
@@ -3619,6 +3871,10 @@ const repainted = (
   root: string,
 ): Draft | undefined => {
   for (const row of element.rows) {
+    // A caller's override is read for what it draws (S12), not for where a surface is drawn:
+    // the element it is passed to is not known.
+    if (joined(row)) continue;
+
     const named = row.slots.get("surface")?.field.branches[0]?.value[0];
 
     // The region the row is, or whose fill it themes: a case that draws another surface keeps
@@ -3667,7 +3923,7 @@ const pageSurfaced = (app: App, element: Drawable, root: string): Draft | undefi
     const field = row.slots.get("surface")?.field;
     const surface = regionOf(app, row);
 
-    if (surface === undefined) continue;
+    if (surface === undefined || joined(row)) continue;
 
     const { scheme } = surface;
 

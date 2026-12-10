@@ -210,8 +210,13 @@ const opened: ReadonlyArray<Opened> = [
 
       const label = page.locator("[popover]:popover-open > div");
 
-      await label.waitFor();
+      // Past the first frame effect/ui/kit marks, and done fading in: the fade starts once the mark
+      // goes, and an audit during it reads the text at the opacity it has then.
+      await label.and(page.locator(":not([data-starting-style])")).waitFor();
       await settled(label);
+      await expect
+        .poll(() => label.evaluate((element) => getComputedStyle(element).opacity))
+        .toBe("1");
 
       return label;
     },
@@ -387,12 +392,13 @@ describe.each(schemes)("the gallery in the $colorScheme scheme", (scheme) => {
     expect([height, round]).not.toContain(corner(16));
     expect(await computed(accent, "background-color")).not.toBe(before);
 
-    // The focus ring is the accent's: the second layer of the focused button's shadow.
+    // The focus ring is the accent's: an outline in the accent's color.
     await neutral.evaluate((button) => {
       if (button instanceof HTMLElement) button.focus({ focusVisible: true });
     });
-    expect(await computed(neutral, "box-shadow")).toContain(
-      `${await computed(accent, "background-color")} 0px 0px 0px 4px`,
+    expect(await computed(neutral, "outline-style")).toBe("solid");
+    expect(await computed(neutral, "outline-color")).toBe(
+      await computed(accent, "background-color"),
     );
 
     // Each scheme has a page color of its own, whatever the system's.

@@ -219,31 +219,25 @@ export const smooth = CSS.supports("corner-shape: squircle");
 export const cornerOf = (radius: number) => `${smooth ? radius * 1.5 : radius}px`;
 
 /**
- * The focus ring an element shows, or `undefined`: `outside` is 2px of the fill of the surface
- * the element lies on and 2px of the ring's, as layers of its shadow, and `inside` is 2px of the
- * ring's inside its box.
- * Forced colors drop shadows, so there it is a 2px outline in the ring's color. `ink` is the
- * ring's color: the accent, or the danger color of an invalid field.
+ * The focus ring an element shows, or `undefined`: a solid outline 2px wide in the ring's color,
+ * `outside` the box 2px away (`Focus.ring`, `Focus.within`) or `inside` it (`Focus.inside`). `ink`
+ * is the ring's color: the accent, or the danger color of an invalid field. Under forced colors
+ * the constructors draw it in a system color of the user's palette, CanvasText or the text of the
+ * element's pair, so there its color is not compared.
  */
 export const ringOf = (element: Element, ink: Token = "ring") => {
-  const { boxShadow, outlineColor, outlineOffset, outlineStyle, outlineWidth } =
-    getComputedStyle(element);
+  const { outlineColor, outlineOffset, outlineStyle, outlineWidth } = getComputedStyle(element);
 
-  const drawn = colorOf(ink, element.parentElement ?? document.body);
+  if (outlineStyle !== "solid" || outlineWidth !== "2px") return undefined;
 
-  if (media.forcedColors) {
-    return `${outlineStyle} ${outlineWidth} ${outlineColor}` === `solid 2px ${drawn}`
-      ? outlineOffset.startsWith("-")
-        ? "inside"
-        : "outside"
-      : undefined;
+  if (
+    !media.forcedColors &&
+    outlineColor !== colorOf(ink, element.parentElement ?? document.body)
+  ) {
+    return undefined;
   }
 
-  const gap = colorOf("surface", element.parentElement ?? document.body);
-
-  if (boxShadow.startsWith(`${gap} 0px 0px 0px 2px, ${drawn} 0px 0px 0px 4px`)) return "outside";
-
-  return boxShadow.startsWith(`${drawn} 0px 0px 0px 2px inset`) ? "inside" : undefined;
+  return outlineOffset.startsWith("-") ? "inside" : "outside";
 };
 
 /** Gives an element the keyboard's focus, which matches :focus-visible, where it lies. */
@@ -261,10 +255,11 @@ export const focusByKeyboard = (element: HTMLElement | SVGElement) =>
 
 /**
  * A fill of the looks as the browser computes it, to compare with an element's background.
- * Forced colors replace every fill with the page's, so there it is that.
+ * Forced colors replace every author fill with Canvas, so there it is that; a surface drawn in a
+ * `Forced.pair` is its own system color, `systemColor("Highlight")`.
  */
 export const fillOf = (token: Token, within?: Element): string =>
-  colorOf(media.forcedColors ? "bg" : token, within);
+  media.forcedColors ? systemColor("Canvas") : colorOf(token, within);
 
 const focusable = "a[href], button, input, select, textarea, [tabindex]";
 
@@ -348,6 +343,17 @@ export const systemColor = (name: string): string => {
 
   return computed;
 };
+
+/**
+ * The fill of a surface drawn in `Forced.pair("highlight")`, as the browser computes it: the
+ * token's, and the system's Highlight under forced colors.
+ */
+export const pairFillOf = (token: Token, within?: Element): string =>
+  media.forcedColors ? systemColor("Highlight") : colorOf(token, within);
+
+/** The text of such a surface: the token's, and HighlightText under forced colors. */
+export const pairTextOf = (token: Token, within?: Element): string =>
+  media.forcedColors ? systemColor("HighlightText") : colorOf(token, within);
 
 /** The HTML element a locator finds, for the reads an SVG element has none of. */
 export const htmlElement = (locator: Readonly<{ element: () => Element }>): HTMLElement => {

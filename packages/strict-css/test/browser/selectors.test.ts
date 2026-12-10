@@ -264,7 +264,16 @@ describe("a scroll marker's own state", () => {
 describe("a highlight", () => {
   it("draws the ranges a script registers under its name", () => {
     const hit = Highlight.make("browserHit");
-    const look = Look.make({ [Highlight.pseudoElement(hit)]: { color: "#102030" } });
+
+    // A highlight's text is a Surface's ink, read on the surface's fill.
+    const look = Look.make({
+      [Highlight.pseudoElement(hit)]: Surface.own({
+        name: "browserHit",
+        fill: "#ffffff",
+        ink: "#102030",
+      }),
+    });
+
     const sheet = drawnWith(Sheet.css(look));
     const box = boxOf(classOf(look), "p", "found");
     const range = document.createRange();

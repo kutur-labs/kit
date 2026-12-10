@@ -139,7 +139,7 @@ const dangerRules = {
   dangerHighlighted: {
     when: { danger: true, highlighted: true },
     look: Surface.own({
-      name: "dangerHighlighted",
+      name: "effectUiDangerHighlighted",
       fill: color.toneSoft,
       ink: color.toneInk,
       forced: Forced.pair("highlight"),
@@ -226,7 +226,7 @@ export const input = Recipe.make(parts.input, {
 export const clear = Look.merge(
   focus.ring,
   Surface.own({
-    name: "menuClear",
+    name: "effectUiMenuClear",
     fill: "transparent",
     ink: { rest: color.fgMuted, [hover]: color.fg },
   }),

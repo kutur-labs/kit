@@ -108,7 +108,7 @@ export const adornment = Recipe.make(free, {
 const inCap = Look.merge(focus.inset, Look.make({ pointerEvents: "auto" }));
 
 const quiet = Surface.own({
-  name: "capButton",
+  name: "effectUiCapButton",
   fill: "transparent",
   ink: { rest: color.fgMuted, [hover]: color.fg },
 });
@@ -123,7 +123,10 @@ export const capButton = {
   shown: Part.override(Recipe.part(button), Look.merge(inCap, quiet)),
   active: Part.override(
     Recipe.part(button),
-    Look.merge(inCap, Surface.own({ name: "capButtonActive", fill: "transparent", ink: color.fg })),
+    Look.merge(
+      inCap,
+      Surface.own({ name: "effectUiCapButtonActive", fill: "transparent", ink: color.fg }),
+    ),
   ),
   hidden: Part.override(
     Recipe.part(button),

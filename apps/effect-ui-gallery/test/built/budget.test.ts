@@ -80,8 +80,12 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // with `gzip -9` as below (the comment above had 55,420 / 10,642; HEAD measured 55,371 / 10,627
 // before this round). A segment of Tabs sets its fill and a solid hover its forced answer; the
 // tooltip's keys are no longer faded.
+// Surfaces, focus, forced colors and motion by construction, and round c1 of their verification:
+// 59,060 bytes of CSS, the font faces' 3,447 among them. The two rounds before c1 raised it to
+// 58,750 and left this test unrun, as `test:browser` stopped at the browser project's failures;
+// round c1 adds a tooltip's pair and a range's picked days under forced colors (310).
 const held = {
-  cssBytes: 55_600,
+  cssBytes: 59_200,
   cssGzip: 10_700,
   jsBytes: 941_600,
   jsGzip: 314_600,

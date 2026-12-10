@@ -42,7 +42,7 @@ import { Trip } from "../app/trip.ts";
 import { Upload } from "../app/upload.ts";
 import { Usage } from "../app/usage.ts";
 import { Visit } from "../app/visit.ts";
-import { colorOf, container, eventually, media, unringed } from "./page.ts";
+import { container, eventually, media, pairFillOf, unringed } from "./page.ts";
 
 recordMotion();
 
@@ -103,7 +103,7 @@ audited("every variant, tone and size of Button passes the audit", () =>
     // The looks have loaded, so the audit measures them and not bare markup.
     const solid = root.querySelector('[data-look="solid neutral md"]') ?? root;
 
-    expect(getComputedStyle(solid).backgroundColor).toBe(colorOf("fg"));
+    expect(getComputedStyle(solid).backgroundColor).toBe(pairFillOf("fg"));
     yield* passes();
   }),
 );

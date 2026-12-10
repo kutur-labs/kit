@@ -352,7 +352,7 @@ ViewTransition.make("typesUneven", {
 });
 
 const named = Look.make({
-  animationName: { [Cond.hover]: Css.list(fade, rise) },
+  animationName: { [Cond.active]: Css.list(fade, rise) },
 });
 
 Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s") }));
@@ -361,7 +361,7 @@ Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s") }));
 Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s", "3s") }));
 
 const timed = Look.make({
-  animationName: { [Cond.hover]: Css.list(fade, rise) },
+  animationName: { [Cond.active]: Css.list(fade, rise) },
   animationDuration: "1s",
 });
 

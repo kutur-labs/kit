@@ -62,7 +62,7 @@ const nested = Look.make({
   textDecorationStyle: { rest: "solid", [focused]: "dashed", [Cond.forcedColors]: "dashed" },
   columnRuleWidth: {
     rest: "2px",
-    [Cond.forcedColors]: { rest: "1px", [focused]: { rest: "2px", [hovered]: "3px" } },
+    [Cond.forcedColors]: { rest: "1px", [focused]: { rest: "2px", [Cond.active]: "3px" } },
   },
   scale: { [Cond.active]: { rest: 0.98, [focused]: "none" } },
 });

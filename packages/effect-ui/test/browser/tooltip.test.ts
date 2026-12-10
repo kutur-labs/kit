@@ -12,11 +12,13 @@ import {
   colorOf,
   container,
   cornerOf,
+  drawnOf,
   eventually,
   focusByKeyboard,
-  drawnOf,
   knobsOf,
+  media,
   sized,
+  systemColor,
 } from "./page.ts";
 
 const bold = page.getByRole("button", { name: "Bold" });
@@ -128,10 +130,10 @@ it.live("draws a small control's box, inverted, a gap over its button", () =>
       Math.abs(box.left + box.width / 2 - (anchor.left + anchor.width / 2)),
     ).toBeLessThanOrEqual(1);
 
-    // The text's color as its fill and the page's as its text, the system's pair under forced
-    // colors.
-    expect(backgroundColor).toBe(colorOf("fg"));
-    expect(color).toBe(colorOf("bg"));
+    // The text's color as its fill and the page's as its text. Under forced colors an author's
+    // fill is Canvas and its text CanvasText, and the edge, an outline, is the label's.
+    expect(backgroundColor).toBe(media.forcedColors ? systemColor("Canvas") : colorOf("fg"));
+    expect(color).toBe(media.forcedColors ? systemColor("CanvasText") : colorOf("bg"));
 
     // Closed before the page goes, as a user leaves it.
     yield* Effect.promise(() => userEvent.keyboard("{Escape}"));

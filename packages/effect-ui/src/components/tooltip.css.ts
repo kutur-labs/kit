@@ -2,6 +2,7 @@
 // in the text's color beside what it describes: a small control's box, inverted, so it reads as
 // a label of the page and not as a surface to act on.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -60,7 +61,13 @@ export const label = Recipe.make(parts.popup, {
     sizes.sm,
     edge.forced,
     Look.merge(
-      Surface.own({ name: "tooltip", fill: palette.fg, ink: palette.bg }),
+      // Under forced colors the label is the page's pair, CanvasText on Canvas, written as such.
+      Surface.own({
+        name: "effectUiTooltip",
+        fill: palette.fg,
+        ink: palette.bg,
+        forced: Forced.pair("canvas"),
+      }),
       Look.make({
         position: "relative",
         boxSizing: "border-box",

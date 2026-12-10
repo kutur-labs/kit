@@ -31,18 +31,17 @@ import type {
 import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
 import type {
   Branches,
+  ByPointer,
   CheckedValue,
-  Hides,
   Leaves,
   Look,
-  Showing,
   TokenZoom,
   UnzoomedField,
 } from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { answered, forcedHeld, unzoomed } from "./internal/access.ts";
+import { answered, calmThemed, forcedHeld, pointerThemed, unzoomed } from "./internal/access.ts";
 import { fieldOf, type Entry } from "./internal/branches.ts";
 import { isPage, whereOf } from "./internal/cond.ts";
 import { given, setKey } from "./internal/dynamic.ts";
@@ -113,8 +112,7 @@ export interface Var<
  * What a token's default answers for the user, as `Var`'s last parameter holds it: `"forced"`
  * where its branch `[Cond.forcedColors]` is a system color, `currentColor` or a token that
  * answers forced colors, or where the default is one. A key of a color under forced
- * colors takes such a token, as it takes a system color. And `=0`, of each value of the default
- * that hides an element in a key, as `Look.Hides` reads it.
+ * colors takes such a token, as it takes a system color.
  *
  * @since 0.1.0
  * @category models
@@ -139,31 +137,7 @@ export type Answers<D> =
                   : never
                 : never
               : never)
-      | HideMarks<Leaves<D>>
       | (D extends { readonly "~Calm": true } ? "calm" : never);
-
-// A value of a default that hides an element in a key (`Look.Hides`), as `=0`: a look reads the
-// token as hiding it where one does, in any branch. A composed value that hides is marked by text
-// that hides in the same keys: a faint color as `transparent`, a scale of a factor of 0 as `0`.
-type HideMarks<L> = L extends string | number
-  ? true extends Hides<Showing, L>
-    ? `=${L}`
-    : never
-  : L extends Var<Kind, string, string, string, infer A>
-    ? string extends A
-      ? never
-      : Extract<A, `=${string}`>
-    : L extends { readonly "~Tests": string; readonly "~Choices": infer I }
-      ? HideMarks<I>
-      : L extends { readonly "~Alpha": unknown }
-        ? true extends Hides<"color", L>
-          ? "=transparent"
-          : never
-        : L extends { readonly "~Factors": unknown }
-          ? true extends Hides<"scale", L>
-            ? "=0"
-            : never
-          : never;
 
 /**
  * Whether a value is the user's own under forced colors: a system color, `currentColor`, or a
@@ -746,7 +720,7 @@ type Themed<N extends string, Vr, T> =
               ? CheckedValue<N, never, T>
               : [UnzoomedField<T>] extends [never]
                 ? CheckedValue<N, never, T>
-                : Wrong<`"${N}" scales with page zoom in its default, and this theme gives it a length of the viewport or a container alone: a text size that reads the token would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw")`>
+                : Wrong<`"${N}" scales with page zoom in its default, and this theme gives it a length of the viewport or a container, or a term against zoom: a text size that reads the token may not double when the page is zoomed. Bound it by Css.fluid(min, preferred, max)`>
             : CheckedValue<N, never, T>
         : Wrong<`"${N}" is a length that is no percentage, as its default is: a key that takes no percentage reads it. A token that may be one has a default that is one`>
       : Wrong<`"${N}" is a token of the kind "${K}": it takes a value of that kind, and this is none${K extends "color" ? '. A color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark' : ""}`>
@@ -799,10 +773,30 @@ type CheckedTheme<V, T> =
               ? Wrong<`"${N & string}" is optional: a theme sets a token or does not`>
               : N extends Exclude<keyof V, typeof TypeId | typeof FixedTypeId>
                 ? [Loop<Group.Name<V>, T, N>] extends [never]
-                  ? Themed<N & string, V[N], T[N]>
+                  ? CalmThemed<V[N], T[N]> extends true
+                    ? Wrong<`"${N & string}" is 0s under reduced motion in its default, Motion.calmed: a theme of it is "0s" or Motion.calmed(t), so a transition that reads it stops there too`>
+                    : PointerThemed<V[N], T[N]> extends true
+                      ? Wrong<`"${N & string}" is branched by the pointer: a token so themed is a color or a shadow, as a key that reads a token of another kind can hide the element by it. Hiding by the pointer is written by Reveal.onHover(look, { focus, touch })`>
+                      : Themed<N & string, V[N], T[N]>
                   : Wrong<`"${N & string}" reads ${Loop<Group.Name<V>, T, N> extends N ? "itself" : `"${Loop<Group.Name<V>, T, N> & string}", which reads "${N & string}"`}: a token's value in a subtree does not read the token`>
                 : Wrong<`"${N & string}" is not a token of this group`>;
           };
+
+// Whether a theme of a token that is no color or shadow is branched by the pointer
+// (`pointerThemed` of internal/access.ts).
+type PointerThemed<Vr, T> =
+  Vr extends Var<"color" | "shadow" | "textShadow", string, string, string> ? false : ByPointer<T>;
+
+// Whether a theme of a calm token (`Motion.calmed` in its default) gives it a duration that is not
+// calm (`calmThemed` of internal/access.ts).
+type CalmThemed<Vr, T> =
+  Vr extends Var<"time", string, string, string, infer A>
+    ? "calm" extends A
+      ? T extends "0s" | "0ms" | { readonly "~Calm": true }
+        ? false
+        : true
+      : false
+    : false;
 
 // The tokens of the group `G` a themed value is, by name.
 type Read<G extends string, V> =
@@ -907,8 +901,8 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
         if (zooms && unzoomed(input)) {
           throw new InvalidValue({
             where,
-            value: "a length of the viewport or a container alone",
-            takes: `${id} scales with page zoom in its default: a text size that reads it would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw").`,
+            value: "a length of the viewport or a container, or a term against zoom",
+            takes: `${id} scales with page zoom in its default: a text size that reads it may not double when the page is zoomed. Bound it by Css.fluid(min, preferred, max).`,
           });
         }
 
@@ -922,6 +916,8 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
     );
 
     answered(where, id, field);
+    pointerThemed(where, kindOf(token), field);
+    calmThemed(where, id, written);
 
     return {
       id: `--${id}`,

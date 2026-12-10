@@ -9,6 +9,7 @@ import * as FontPalette from "@kutur-kit/strict-css/FontPalette";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Page from "@kutur-kit/strict-css/Page";
 import * as PositionTry from "@kutur-kit/strict-css/PositionTry";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as ViewTransition from "@kutur-kit/strict-css/ViewTransition";
 
 // `@font-face`: a family is its faces, and a value of `fontFamily`.
@@ -71,12 +72,16 @@ export const notes = Look.make({ listStyleType: dagger });
 // it. A browser tries the fallbacks in the order of the list.
 const above = PositionTry.make({ positionArea: "block-start", marginBlockEnd: "4px" });
 
-export const popup = Look.make({
-  position: "absolute",
-  positionArea: "block-end",
-  marginBlockStart: "4px",
-  positionTryFallbacks: Css.list("flip-inline", above),
-});
+// It lies over whatever is under it where it is placed, so it paints a fill of its own.
+export const popup = Look.merge(
+  Surface.own({ name: "popup", fill: "#ffffff", ink: "#171717" }),
+  Look.make({
+    position: "absolute",
+    positionArea: "block-end",
+    marginBlockStart: "4px",
+    positionTryFallbacks: Css.list("flip-inline", above),
+  }),
+);
 
 // `@page`: the sheet an element is printed on, with its margin boxes and its first page.
 const sheet = Page.make({

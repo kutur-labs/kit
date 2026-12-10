@@ -29,11 +29,14 @@ const root = Part.make(facts, { deny: ["boxShadow"] });
 /** A part's element: a look that reads the part's state. */
 export const card = Recipe.make(root, { base });
 
+/** The page's ground: the build reads an override's own colors over it (S12). */
+export const ground = Surface.ground("sealGround", { fill: "#ffffff", ink: "#171717" });
+
 /** An override the card's contract takes. */
 export const blue = Part.override(root, Look.make({ color: "#0000ff" }));
 
 /** Another of the same key. */
-export const ink = Part.override(root, Look.make({ color: "#ff00ff" }));
+export const ink = Part.override(root, Look.make({ color: "#800080" }));
 
 /** The same with a dynamic property, which is written to the inline style. */
 export const sized = Recipe.make(Part.make(facts, { deny: ["boxShadow"] }), {

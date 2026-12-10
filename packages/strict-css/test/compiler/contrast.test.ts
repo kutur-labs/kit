@@ -120,11 +120,11 @@ describe("text on its own fill (SC112 LowContrast)", () => {
         ),
         large: Look.merge(
           Surface.own({ name: "contrast6", fill: "#ffffff", ink: ink }),
-          Look.make({ fontSize: "1.5rem" }),
+          Contrast.large({ fontSize: "1.5rem" }),
         ),
         bold: Look.merge(
           Surface.own({ name: "contrast7", fill: "#ffffff", ink: ink }),
-          Look.make({ fontSize: "18.67px", fontWeight: 700 }),
+          Contrast.large({ fontSize: "1.2rem", fontWeight: 700 }),
         ),
       });
 
@@ -734,11 +734,6 @@ interface Zoomed {
   readonly transform?: unknown;
 }
 
-interface Sized {
-  readonly fontSize: unknown;
-  readonly fontWeight?: number | string;
-}
-
 // What the first verification of the whole-app check found it passed or refused wrongly. Each
 // pair is what Chromium, Firefox and WebKit draw (scratchpad/verify-b1-contrast/drawn.txt).
 describe("what changes the colors besides a color and a fill", () => {
@@ -833,7 +828,7 @@ describe("what draws the fill elsewhere, or not at all", () => {
         "/app/f.css.ts": () => ({
           contents: Look.merge(
             Surface.own({ name: "contrast20", fill: "#000000", ink: "#ffffff" }),
-            Look.make({ display: { rest: "block", [Cond.hover]: "contents" } }),
+            Look.make({ display: { rest: "block", [Cond.active]: "contents" } }),
           ),
         }),
       });
@@ -978,6 +973,24 @@ describe("the frame keyframes hold an element in", () => {
     }),
   );
 
+  it.effect("refuses a negative delay, which holds a frame between stops (S7, round c1 C11)", () =>
+    Effect.gen(function* () {
+      const found = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": held({
+          animationName: Look.keyframes({ "50%": { color: "#eeeeee" } }),
+          animationDuration: "1s",
+          animationDelay: "-0.5s",
+          animationPlayState: "paused",
+        }),
+      });
+
+      expect(found.join("\n")).toContain(
+        "an animation started part way through by a negative delay reads the frame it holds between two stops, paused or not, which the check does not read",
+      );
+    }),
+  );
+
   it.effect("reads the first frame held through a long delay or while paused", () =>
     Effect.gen(function* () {
       const first = (fields: Omit<Animated, "animationName" | "animationDuration">) =>
@@ -1050,7 +1063,7 @@ describe("an opacity and a size under a theme", () => {
     const fx = Token.vars("fx10", { fade: 1 });
 
     expect(thrown(() => untyped(Look.make)({ color: "#171717", opacity: fx.fade }))).toMatch(
-      /^InvalidValue Look\.make: opacity: .* is not taken\. An opacity is a number, written or made by Css\.number/,
+      /^InvalidValue Look\.make: opacity: .* is not taken\. An opacity is a number literal/,
     );
     expect(() => Surface.decor({ fill: "#000000", opacity: fx.fade })).not.toThrow();
   });
@@ -1059,9 +1072,10 @@ describe("an opacity and a size under a theme", () => {
     Effect.gen(function* () {
       const sized = (fields: Zoomed) => () => ({
         // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
-        small: Look.merge(
+        small: untyped(Look.merge)(
           Surface.own({ name: "contrastZoomed", fill: "#ffffff", ink: "#848484" }),
-          untyped(Look.make)({ fontSize: "24px", ...fields }),
+          Contrast.large({ fontSize: "24px" }),
+          ...(Object.keys(fields).length === 0 ? [] : [untyped(Look.make)(fields)]),
         ),
       });
 
@@ -1078,22 +1092,25 @@ describe("an opacity and a size under a theme", () => {
         { transform: Css.transform({ translateX: "4px" }, { scaleY: 0.5 }) },
         { transform: Css.transform({ matrix: [0.5, 0, 0, 0.5, 0, 0] }) },
         { transform: Css.transform({ skewX: "10deg" }) },
+        // Round c1 C3: a turn in depth drew a 24px heading 10.3px high in all three engines.
+        { rotate: Css.turned("x", "70deg") },
       ]) {
-        const [found] = yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": sized(fields) });
+        const found = yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": sized(fields) });
 
-        expect(found).toMatch(/text needs 4\.5:1/);
+        expect(found.join("\n")).toMatch(
+          /SC114 Unresolved: f\.css\.ts small, .*Contrast\.large reads whether the text is large here/,
+        );
+        expect(found.join("\n")).toMatch(/text needs 4\.5:1/);
       }
 
-      // 24px drawn at 24px, and 12px at a zoom of 2, are large.
-      expect(
-        yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": sized({ zoom: 1 }) }),
-      ).toEqual([]);
-
+      // 24px drawn at 24px, at a zoom of 2, and turned in the plane are large.
       for (const fields of [
-        { fontSize: "12px", zoom: 2 },
+        {},
+        { zoom: 1 },
+        { zoom: 2 },
         { scale: 1 },
         { transform: Css.transform({ translate: ["4px", "2px"] }, { rotate: "45deg" }) },
-        { fontSize: "12px", transform: Css.transform({ scale: 2 }) },
+        { transform: Css.transform({ scale: 2 }) },
       ]) {
         expect(yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": sized(fields) })).toEqual(
           [],
@@ -1357,46 +1374,71 @@ describe("a placeholder, forced colors and a caller's override", () => {
 });
 
 describe("large text", () => {
-  const heading = (fields: Sized) => () => ({
-    // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
-    h: Look.merge(
+  // S8: large text is a statement, Contrast.large, of a size the check reads.
+  const heading = (large: () => Look.Any) => () => ({
+    h: untyped(Look.merge)(
       Surface.own({ name: "contrastRow1", fill: "#ffffff", ink: "#848484" }),
-      untyped(Look.make)({ ...fields }),
+      large(),
     ),
   });
 
-  it.effect("takes 3:1 where the least size is 24px: a clamp's floor, points, a keyword", () =>
+  it.effect("takes 3:1 where Contrast.large states a size of at least 24px, or 18.67px bold", () =>
     Effect.gen(function* () {
-      for (const fontSize of [
-        Css.clamp("1.5rem", Css.plus("1rem", "2vw"), "3rem"),
-        Css.max("1.5rem", Css.plus("2rem", "1vw")),
-        "18pt",
-        "x-large",
+      for (const large of [
+        () => Contrast.large({ fontSize: "1.5rem" }),
+        () => Contrast.large({ fontSize: "18pt" }),
+        () => Contrast.large({ fontSize: "24px" }),
+        () => Contrast.large({ fontSize: "14pt", fontWeight: 700 }),
       ]) {
-        expect(
-          yield* said({ "/app/page.css.ts": page, "/app/i.css.ts": heading({ fontSize }) }),
-        ).toEqual([]);
+        expect(yield* said({ "/app/page.css.ts": page, "/app/i.css.ts": heading(large) })).toEqual(
+          [],
+        );
       }
     }),
   );
 
-  it.effect("holds bold text below 14pt, and bolder, to 4.5:1", () =>
+  it.effect("holds text of no statement to 4.5:1, at any size", () =>
     Effect.gen(function* () {
-      for (const fields of [
-        { fontSize: "18.66px", fontWeight: 700 },
-        { fontSize: "1.2rem", fontWeight: "bolder" },
-      ]) {
-        const [found] = yield* said({ "/app/page.css.ts": page, "/app/i.css.ts": heading(fields) });
+      const [found] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/i.css.ts": heading(() => Look.make({ fontSize: "3rem", fontWeight: 700 })),
+      });
 
-        expect(found).toMatch(/is 3\.74:1 at worst rounding; text needs 4\.5:1/);
-      }
+      expect(found).toMatch(/is 3\.74:1 at worst rounding; text needs 4\.5:1/);
+    }),
+  );
 
-      expect(
-        yield* said({
-          "/app/page.css.ts": page,
-          "/app/i.css.ts": heading({ fontSize: "14pt", fontWeight: 700 }),
+  it("refuses a size below large, or one the check cannot read, when the module runs", () => {
+    const large = untyped(Contrast.large);
+
+    expect(thrown(() => large({ fontSize: "18.66px", fontWeight: 700 }))).toMatch(
+      /^InvalidValue Contrast\.large: fontSize: "18\.66px" is not taken\. Contrast\.large needs a text size of at least 24px/,
+    );
+    expect(thrown(() => large({ fontSize: "1.4rem" }))).toMatch(/^InvalidValue Contrast\.large/);
+    expect(thrown(() => large({ fontSize: "x-large" }))).toMatch(/^InvalidValue Contrast\.large/);
+    expect(thrown(() => large({ fontSize: "2rem", fontWeight: 600 }))).toMatch(
+      /^InvalidValue Contrast\.large: fontWeight: 600 is not taken/,
+    );
+  });
+
+  it.effect("refuses the statement where another look draws the text smaller", () =>
+    Effect.gen(function* () {
+      const part = Part.make(Part.noFacts);
+
+      const found = yield* said({
+        "/app/page.css.ts": page,
+        "/app/i.css.ts": () => ({
+          h: Recipe.make(part, {
+            base: Look.merge(
+              Surface.own({ name: "contrastRow2", fill: "#ffffff", ink: "#848484" }),
+              Contrast.large({ fontSize: "1.5rem" }),
+            ),
+            variants: { small: Recipe.flag(Look.make({ fontSize: "1rem" })) },
+          }),
         }),
-      ).toEqual([]);
+      });
+
+      expect(found.join("\n")).toMatch(/Contrast\.large reads whether the text is large here/);
     }),
   );
 });
@@ -1654,10 +1696,43 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       });
 
       expect(found).toMatch(
-        /^SC112 LowContrast: r\.css\.ts control, under :focus-visible: focus outline color #0068d6 outside a box clipped by clipPath inset\(0px\) is not drawn: a clip or a mask of the element cuts its own focus ring \(WCAG 2\.2 2\.4\.7\)\. clipPath clips this element's own focus ring: draw it with Focus\.inside\.$/,
+        /^SC112 LowContrast: r\.css\.ts control, under :focus-visible: focus outline color #0068d6 outside a box clipped by clipPath inset\(0px\) is not drawn: a clip or a mask of the element cuts its own focus ring \(WCAG 2\.2 2\.4\.7\)\. clipPath clips this element's own focus ring: draw it with Focus\.inside, and the clip on a child\.$/,
       );
+
+      // Round c1 F2: an inset clip hid an inside ring in all three engines.
+      const [inside] = yield* said_({
+        a: clipped(() => Focus.inside({ color: "#0068d6", width: "2px" })),
+      });
+
+      expect(inside).toMatch(
+        /^SC112 LowContrast: r\.css\.ts control, under :focus-visible: focus outline color #0068d6 inside a box clipped by clipPath inset\(0px\) is not drawn: .* put the clip on a child, or state Focus\.waived\(\{ because \}\)\.$/,
+      );
+    }),
+  );
+
+  it.effect("refuses a ringed element drawn at opacity 0 or hidden where it has focus (F3)", () =>
+    Effect.gen(function* () {
+      const faded = (look: () => Look.Any) => () => ({
+        ...pages(),
+        control: untyped(Look.merge)(
+          Surface.own({ name: "ringsFaded", fill: "#ffffff", ink: "#171717" }),
+          Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" }),
+          look(),
+        ),
+      });
+
+      // Round c1 F3: Tab focused it, and the screenshot did not change in any engine.
+      const [found] = yield* said_({ a: faded(() => Look.make({ opacity: 0 })) });
+
+      expect(found).toMatch(
+        /^SC112 LowContrast: r\.css\.ts control, under :focus-visible: focus outline color #0068d6 on an element of opacity 0 is not seen: the element takes focus and draws nothing \(WCAG 2\.2 2\.4\.7\)\./,
+      );
+      // A hidden element takes no focus.
+      expect(yield* said_({ a: faded(() => Look.make({ visibility: "hidden" })) })).toEqual([]);
       expect(
-        yield* said_({ a: clipped(() => Focus.inside({ color: "#0068d6", width: "2px" })) }),
+        yield* said_({
+          a: faded(() => Look.make({ opacity: { rest: 0, [Cond.focusVisible]: 1 } })),
+        }),
       ).toEqual([]);
     }),
   );
@@ -2404,6 +2479,121 @@ describe("surfaces made by construction", () => {
       ]);
       expect(yield* said({ "/app/page.css.ts": app("on") })).toEqual([]);
       expect(yield* said({ "/app/page.css.ts": app("own") })).toEqual([]);
+    }),
+  );
+
+  // S1.3, round c1 C5 and F12: what lies in a positioned box, and its ring, lie over whatever
+  // is under the box where it is placed.
+  it.effect("reads what lies in a positioned box, and its ring, over what the box names", () =>
+    Effect.gen(function* () {
+      const app =
+        (box: "bare" | "on" | "onGround" | "onUnknown" | "own" | "ringed" | "ringedOn") => () => {
+          const { ground } = page();
+          const banner = Surface.own({ name: "posBanner", fill: "#111111", ink: "#ffffff" });
+
+          return {
+            ground,
+            banner,
+            // A static child of the box, drawn #171717 over the white page by default.
+            child: Look.make({ color: "#171717" }),
+            box: {
+              bare: Look.make({ position: "absolute" }),
+              on: Look.make({ position: "absolute", on: [banner] }),
+              onGround: Look.make({ position: "absolute", on: [ground] }),
+              onUnknown: Look.make({ position: "absolute", on: Surface.unknown }),
+              own: Look.merge(
+                Surface.own({ name: "posBox", fill: "#ffffff", ink: "#171717" }),
+                Look.make({ position: "absolute" }),
+              ),
+              ringed: Look.merge(
+                Surface.own({ name: "posButton", fill: "#ffffff", ink: "#171717" }),
+                Focus.ring({ color: "#171717", width: "2px", gap: "2px" }),
+                Look.make({ position: "absolute" }),
+              ),
+              ringedOn: Look.merge(
+                Surface.own({ name: "posButton", fill: "#ffffff", ink: "#171717" }),
+                Focus.ring({ color: "#171717", width: "2px", gap: "2px" }),
+                Look.make({ position: "absolute", on: [ground] }),
+              ),
+            }[box],
+          };
+        };
+
+      expect(yield* said({ "/app/page.css.ts": app("bare") })).toEqual([
+        "SC114 Unresolved: page.css.ts box, where it is positioned: what lies in a positioned box with no opaque fill of its own reads what lies under the box where it is placed: what lies in it is drawn over that, so the build cannot know the ratio. Give it an opaque fill (Surface.own or Surface.make), or name the regions it lies on (on: [...]).",
+      ]);
+
+      // Over Surface.unknown, what lies in it is read over nothing.
+      expect(yield* said({ "/app/page.css.ts": app("onUnknown") })).toEqual([
+        "SC114 Unresolved: page.css.ts box, where it is positioned: what lies in a positioned box with no opaque fill of its own, on Surface.unknown reads a backdrop no row is read over: what lies in the box is read over the surfaces it lies on, so the build cannot know the ratio. Give it an opaque fill of its own (Surface.own or Surface.make): what lies in it is then drawn over that.",
+      ]);
+
+      // A box that names the banner is in it: the banner's statement holds what lies in it.
+      expect(yield* said({ "/app/page.css.ts": app("on") })).toEqual([]);
+      expect(yield* said({ "/app/page.css.ts": app("onGround") })).toEqual([]);
+      expect(yield* said({ "/app/page.css.ts": app("own") })).toEqual([]);
+
+      // A positioned ring of one color lies over Surface.unknown; named, it is read over the page.
+      expect((yield* said({ "/app/page.css.ts": app("ringed") }))[0]).toMatch(
+        /^SC114 Unresolved: page\.css\.ts box, light scheme, under :focus-visible.*focus outline color #171717/,
+      );
+      expect(yield* said({ "/app/page.css.ts": app("ringedOn") })).toEqual([]);
+    }),
+  );
+
+  // Round c1 C1, C15, C16: text a pseudo-element draws in its own color was not read.
+  it.effect("reads the text of ::before, ::first-letter and ::marker in their own colors", () =>
+    Effect.gen(function* () {
+      const app = (pseudo: "::before" | "::first-letter" | "::marker", color: string) => () => {
+        const { ground } = page();
+
+        return {
+          ground,
+          note: untyped(Look.make)(
+            pseudo === "::before"
+              ? {
+                  [pseudo]: {
+                    content: Css.content([Css.str("New")], { alt: "New" }),
+                    color,
+                  },
+                }
+              : { [pseudo]: { color } },
+          ),
+        };
+      };
+
+      for (const pseudo of ["::before", "::first-letter", "::marker"] as const) {
+        expect((yield* said({ "/app/page.css.ts": app(pseudo, "#eeeeee") }))[0]).toMatch(
+          new RegExp(
+            `^SC112 LowContrast: page\\.css\\.ts note, light scheme, at rest, on the surface \\w+, #ffffff: ${pseudo.replaceAll(":", "\\:")} text color #eee`,
+          ),
+        );
+        expect(yield* said({ "/app/page.css.ts": app(pseudo, "#595959") })).toEqual([]);
+      }
+    }),
+  );
+
+  // S12 in part, round c1 C4: a caller's override of a color was not read. It is read as an
+  // element of its own, over what an element lies on by default.
+  it.effect("reads an exported override's own colors as an element's", () =>
+    Effect.gen(function* () {
+      const app = (color: string) => () => {
+        const { ground } = page();
+        const part = Part.make(Part.noFacts, { allow: ["color"] });
+
+        return {
+          ground,
+          chip: Recipe.make(part, {
+            base: Surface.own({ name: "overChip", fill: "#ffffff", ink: "#171717" }),
+          }),
+          pale: Part.override(part, untyped(Look.make)({ color })),
+        };
+      };
+
+      expect((yield* said({ "/app/page.css.ts": app("#eeeeee") }))[0]).toMatch(
+        /^SC112 LowContrast: page\.css\.ts pale, light scheme, at rest, on the surface checkGround, #ffffff: text color #eee/,
+      );
+      expect(yield* said({ "/app/page.css.ts": app("#595959") })).toEqual([]);
     }),
   );
 

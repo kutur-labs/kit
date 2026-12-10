@@ -98,7 +98,9 @@ const stepLook = Look.merge(
   corner.item,
   Look.make({
     gridRowStart: 1,
+    // A month's arrow disabled at the end of the range fades: it takes no input (S4).
     opacity: { [Cond.disabled]: 0.5 },
+    contrast: { [Cond.disabled]: Contrast.inactive },
     pointerEvents: { [Cond.disabled]: "none" },
   }),
 );
@@ -179,7 +181,7 @@ export const dayLook = Look.merge(
   control.target,
   Look.merge(
     Surface.own({
-      name: "day",
+      name: "effectUiDay",
       fill: {
         rest: "transparent",
         [is.selected]: tone.base,

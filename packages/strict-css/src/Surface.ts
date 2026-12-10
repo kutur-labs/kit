@@ -326,6 +326,55 @@ const sideOf = (where: string, given: ForcedPair, side: 0 | 1): Entry => {
   return sides;
 };
 
+// A pair not drawn on Canvas, given at rest, for a fill clear at rest and painted under a
+// condition (`pairedAtRest`).
+type PairedAtRest<F, X> =
+  X extends Forced.Pair<infer R>
+    ? R extends "canvas" | "link" | "inactive"
+      ? unknown
+      : F extends { readonly rest: infer Rv }
+        ? Rv extends "transparent"
+          ? Wrong<PairedAtRestSaid>
+          : Rv extends string
+            ? SeeThroughHex<Rv> extends true
+              ? Wrong<PairedAtRestSaid>
+              : unknown
+            : unknown
+        : unknown
+    : unknown;
+
+type PairedAtRestSaid =
+  'a fill clear at rest and painted under a condition marks a state: a pair at rest draws every state in it under forced colors. Give the pair by the fill\'s conditions, { rest: Forced.pair("canvas"), [condition]: Forced.pair(role) }';
+
+// The roles that draw on the page's Canvas: a surface of one is drawn as the page is.
+const onCanvas: ReadonlyArray<string> = ["canvas", "link", "inactive"];
+
+// A fill clear at rest, by its text: transparent, or a hex with an alpha below 1.
+const clearText = (value: Entry | undefined): boolean =>
+  value === "transparent" ||
+  (Predicate.isString(value) &&
+    /^#(?:[\da-f]{3}[\da-e]|[\da-f]{6}(?:[\da-f][\da-e]|[\da-e][\da-f]))$/i.test(value));
+
+/**
+ * Refuses a pair not drawn on Canvas, given at rest, for a fill that is clear at rest and painted
+ * under a condition: under forced colors it draws every state in the pair's fill, so the state
+ * the fill marks is not seen (round c1: every option of a list drawn in Highlight). The pair is
+ * given by the fill's conditions.
+ */
+const pairedAtRest = (where: string, fill: Entry, forced: ForcedPair | undefined): void => {
+  const role = forced === undefined ? undefined : Forced.roleOf(forced);
+
+  if (role === undefined || onCanvas.includes(role) || !isBranched(fill)) return;
+
+  if (!clearText(fill["rest"])) return;
+
+  throw new InvalidValue({
+    where: `${where}: forced`,
+    value: `Forced.pair(${JSON.stringify(role)}) at rest`,
+    takes: `A fill clear at rest and painted under a condition marks a state: a pair at rest draws every state in it under forced colors. Give the pair by the fill's conditions, { rest: Forced.pair("canvas"), [condition]: Forced.pair(${JSON.stringify(role)}) }.`,
+  });
+};
+
 // A value by condition as its branches: the literals of each, and its value.
 const branchesOf = (
   value: Entry,
@@ -518,6 +567,9 @@ export const make = <
   // Under forced colors the pair's fill and text, where the surface has one.
   const forced = values.forced;
 
+  // SAFETY: the types hold the fill to a value at rest; a cast may hand any, read as one here.
+  pairedAtRest("Surface.make", values.fill as Entry, forced);
+
   // SAFETY: the types hold the fill and ink to their keys' values; `fromFields` reads each again.
   const fill: Entry =
     forced === undefined
@@ -609,13 +661,14 @@ export const own = <
   const I,
   const P = never,
   const C = never,
+  const X extends ForcedPair = never,
 >(values: {
   readonly name: N & Named<N>;
   readonly fill: F & Fill<F> & Rests<F, "fill">;
   readonly ink: I & Ink<I> & Rests<I, "ink">;
   readonly placeholder?: P & Ink<P>;
   readonly contrast?: C & Said<{ readonly contrast: C }, "contrast">;
-  readonly forced?: ForcedPair;
+  readonly forced?: X & PairedAtRest<F, X>;
 }): Surface<
   N,
   {
@@ -628,6 +681,9 @@ export const own = <
   const name = spelt("Surface.own", values.name);
 
   const forced = values.forced;
+
+  // SAFETY: the types hold the fill to a value at rest; a cast may hand any, read as one here.
+  pairedAtRest("Surface.own", values.fill as Entry, forced);
 
   // SAFETY: the types hold each value to its key's; `fromFields` reads each again.
   const paint = painted(

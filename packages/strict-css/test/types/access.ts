@@ -127,7 +127,7 @@ const slid = Motion.keyframes(slide, { reduced: fade });
 Look.make({ animationName: slid });
 
 Look.make({
-  animationName: { rest: "none", [Cond.hover]: Motion.keyframes(slide, { reduced: "none" }) },
+  animationName: { rest: "none", [Cond.active]: Motion.keyframes(slide, { reduced: "none" }) },
 });
 
 Look.make({ "::before": { animationName: slid } });
@@ -187,12 +187,40 @@ Motion.move("scale", moving.fast);
 
 Motion.move("translate", Motion.calmed("300ms"), Css.cubicBezier(0.2, 0, 0, 1));
 
+// Round c1: the types took a move of all and of a key that is none, which the run refuses.
+// @ts-expect-error -- all moves every key
+Motion.move("all", Motion.calmed("150ms"));
+
+// @ts-expect-error -- a key that is none
+Motion.move("bogus", Motion.calmed("150ms"));
+
+// A group of colors moves nothing: a fade takes it, as the run does.
+Motion.fade("borderColor", "150ms");
+
+// A theme of a calm token stays calm (round c1: a plain 900ms moved under reduced motion).
+const calmMoves = Token.vars("accessCalmMoves", { fast: Motion.calmed("150ms") });
+
+Token.theme(calmMoves, { fast: Motion.calmed("900ms") });
+
+Token.theme(calmMoves, { fast: "0s" });
+
+// @ts-expect-error -- a plain duration where the default is calm
+Token.theme(calmMoves, { fast: "900ms" });
+
 Motion.move("translate", "0s");
 
 Look.make({
   "::details-content": Motion.transitions(
     Motion.move("blockSize", Motion.calmed("200ms")),
     Motion.fade("opacity", "200ms"),
+  ),
+});
+
+// Round c1: transitions beside the pseudo-element's own fields, in one look.
+Look.make({
+  "::details-content": Look.merge(
+    Motion.transitions(Motion.move("blockSize", Motion.calmed("200ms"))),
+    Look.make({ blockSize: "0px", overflowBlock: "clip" }),
   ),
 });
 
@@ -310,6 +338,33 @@ declare const reason: string;
 // @ts-expect-error -- and a string literal, which the report lists
 Forced.keep({ because: reason });
 
+// X3: a pair at rest for a fill clear at rest marks no state under forced colors (round c1).
+Surface.own({
+  name: "accessOption",
+  fill: { rest: "transparent", [Cond.aria("selected", "true")]: "#0068d6" },
+  ink: "#171717",
+  // @ts-expect-error -- every option would draw in Highlight
+  forced: Forced.pair("highlight"),
+});
+
+Surface.own({
+  name: "accessOption",
+  fill: { rest: "#0068d600", [Cond.aria("selected", "true")]: "#0068d6" },
+  ink: "#171717",
+  // @ts-expect-error -- and a hex of an alpha below 1
+  forced: Forced.pair("highlight"),
+});
+
+Surface.own({
+  name: "accessOption",
+  fill: { rest: "transparent", [Cond.aria("selected", "true")]: "#0068d6" },
+  ink: "#171717",
+  forced: {
+    rest: Forced.pair("canvas"),
+    [Cond.aria("selected", "true")]: Forced.pair("highlight"),
+  },
+});
+
 // X3: text under forced colors is a surface's pair.
 Surface.own({
   name: "accessPair",
@@ -330,26 +385,12 @@ Forced.pair("mark");
 
 // --- An element shown under the pointer ----------------------------------------------------------
 
+// A key that can hide what the element draws is not branched by the pointer, whatever its values:
+// hiding by the pointer is Reveal.onHover's alone (owner's answer 5).
 const pointed = Cond.and(Cond.within(row, Cond.hover), Cond.hoverable);
 
 // @ts-expect-error -- shown under the pointer alone
 Look.make({ opacity: { rest: 0, [pointed]: 1 } });
-
-// @ts-expect-error -- and under focus, not where a device cannot hover
-Look.make({ opacity: { rest: 0, [pointed]: 1, [Cond.within(row, Cond.focusWithin)]: 1 } });
-
-Look.make({
-  // @ts-expect-error -- under a focus of another element than the one hovered
-  visibility: {
-    rest: "hidden",
-    [pointed]: "visible",
-    [Cond.focusWithin]: "visible",
-    [Cond.not(Cond.hoverable)]: "visible",
-  },
-});
-
-// @ts-expect-error -- the element's own hover
-Look.make({ display: { rest: "none", [Cond.and(Cond.hover, Cond.hoverable)]: "block" } });
 
 Look.make({
   // @ts-expect-error -- answered by hand: hiding by the pointer is Reveal.onHover's
@@ -360,6 +401,77 @@ Look.make({
     [Cond.not(Cond.hoverable)]: 1,
   },
 });
+
+// @ts-expect-error -- the element's own hover
+Look.make({ display: { rest: "none", [Cond.and(Cond.hover, Cond.hoverable)]: "block" } });
+
+// Keys outside the old list of hiding values: each drew a button unseen after Tab (round c1).
+// @ts-expect-error -- clipped to nothing
+Look.make({ clipPath: { rest: Css.inset("50%"), [pointed]: "none" } });
+
+// @ts-expect-error -- moved off the page
+Look.make({ translate: { rest: "-9999px", [pointed]: "0" } });
+
+// @ts-expect-error -- scaled to nothing by a transform
+Look.make({ transform: { rest: Css.transform({ scale: 0 }), [pointed]: "none" } });
+
+// @ts-expect-error -- a text size of 0
+Look.make({ fontSize: { rest: "0px", [pointed]: "1rem" } });
+
+// @ts-expect-error -- text indented out of its box
+Look.make({ textIndent: { rest: "-9999px", [pointed]: "0px" } });
+
+// @ts-expect-error -- a size that hides nothing is refused too: the values are not read
+Look.make({ maxBlockSize: { rest: "none", [pointed]: "20rem" } });
+
+// @ts-expect-error -- dimmed under the pointer
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.hover, Cond.hoverable)]: 0.5 } });
+
+// @ts-expect-error -- a scale below 0.5
+Look.make({ scale: { rest: 0.4, [pointed]: 1 } });
+
+// @ts-expect-error -- a scale of a token
+Look.make({ scale: { rest: Css.factors(0.5, 1), [pointed]: 1 } });
+
+// @ts-expect-error -- a translate, however small
+Look.make({ translate: { rest: "0px", [pointed]: "-2px" } });
+
+Look.make({
+  "::after": {
+    // @ts-expect-error -- generated text shown on hover alone
+    content: { rest: "none", [pointed]: Css.content([Css.str("New")], { alt: "New" }) },
+  },
+});
+
+// What hides nothing under the pointer: a color the contrast pass reads in every cell, a border,
+// a shadow, a decoration, the cursor and a grow from 0.5 to 2.
+Look.make({ color: { rest: "#171717", [pointed]: "#000000" } });
+
+Look.make({ textDecorationLine: { rest: "underline", [pointed]: "none" } });
+
+Look.make({ cursor: { rest: "default", [pointed]: "pointer" } });
+
+Look.make({ scale: { rest: 1, [Cond.hover]: 1.05 } });
+
+Surface.decor({ fill: { rest: "#0000", [pointed]: "#000000" } });
+
+// A theme branched by the pointer is of a color or a shadow.
+const nums = Token.vars("accessNums", { one: 1, wide: "1px" });
+
+const inksOf = Token.vars("accessInksOf", { ink: "#171717" });
+
+// S4: a look's opacity is a number: a token of one is refused, and a decor takes it.
+// @ts-expect-error -- an opacity read through a token
+Look.make({ opacity: nums.one });
+
+Surface.decor({ opacity: nums.one });
+
+Token.theme(nums, {
+  // @ts-expect-error -- a number a key may hide the element by
+  one: { rest: 0, [pointed]: 1 },
+});
+
+Token.theme(inksOf, { ink: { rest: "#171717", [pointed]: "#000000" } });
 
 Reveal.onHover(Look.make({ opacity: 0 }), {
   focus: Cond.within(row, Cond.focusWithin),
@@ -381,238 +493,6 @@ Reveal.onHover(Look.make({ color: "transparent" }), { focus: Cond.focusWithin, t
 
 // @ts-expect-error -- focus is a focus
 Reveal.onHover(Look.make({ opacity: 0 }), { focus: Cond.hover, touch: "shown" });
-
-Look.make({
-  // @ts-expect-error -- hidden from the pointer and shown under its own hover: never shown
-  display: {
-    rest: "none",
-    [Cond.and(Cond.hover, Cond.hoverable)]: "block",
-    [Cond.focusVisible]: "block",
-    [Cond.not(Cond.hoverable)]: "block",
-  },
-});
-
-Look.make({
-  // @ts-expect-error -- answered by hand
-  display: {
-    rest: "none",
-    [pointed]: "block",
-    [Cond.within(row, Cond.focusWithin)]: "block",
-    [Cond.not(Cond.hoverable)]: "block",
-  },
-});
-
-// @ts-expect-error -- a size of 0 in another unit hides it too
-Look.make({ maxBlockSize: { rest: "0rem", [pointed]: "none" } });
-
-// @ts-expect-error -- "none" is no hidden size: a maximum of none shows it
-Look.make({ maxBlockSize: { rest: "0px", [pointed]: "none" } });
-
-// @ts-expect-error -- an opacity below 0.1 is one no reader sees
-Look.make({ opacity: { rest: 0.01, [pointed]: 1 } });
-
-// @ts-expect-error -- 0% is 0
-Look.make({ opacity: { rest: "0%", [pointed]: 1 } });
-
-// @ts-expect-error -- scaled to nothing
-Look.make({ scale: { rest: 0, [pointed]: 1 } });
-
-// @ts-expect-error -- a size of 0 across
-Look.make({ maxInlineSize: { rest: "0px", [pointed]: "none" } });
-
-// @ts-expect-error -- its content skipped
-Look.make({ contentVisibility: { rest: "hidden", [pointed]: "visible" } });
-
-// A token hides it where a value of its default does.
-const nums = Token.consts("accessNums", { zero: 0, one: 1, none: "0px", wide: "1px" });
-
-const numsFollow = Token.consts("accessNumsFollow", { zero: nums.zero });
-
-// @ts-expect-error -- a token whose default is 0
-Look.make({ opacity: { rest: nums.zero, [pointed]: nums.one } });
-
-// @ts-expect-error -- a token whose default is such a token
-Look.make({ opacity: { rest: numsFollow.zero, [pointed]: 1 } });
-
-// @ts-expect-error -- a size from a token whose default is 0px
-Look.make({ blockSize: { rest: nums.none, [pointed]: "auto" } });
-
-// S4: a look's opacity is a number: a token of one is refused, and a decor takes it.
-// @ts-expect-error -- an opacity read through a token
-Look.make({ opacity: { rest: nums.one, [pointed]: 0.5 } });
-
-Surface.decor({ opacity: { rest: nums.one, [pointed]: 0.5 } });
-
-Look.make({ blockSize: { rest: nums.wide, [pointed]: "auto" } });
-
-// @ts-expect-error -- scaled to nothing across
-Look.make({ scale: { rest: Css.factors(0, 1), [pointed]: 1 } });
-
-// @ts-expect-error -- scaled to nothing down
-Look.make({ scale: { rest: Css.factors(1, 0), [pointed]: 1 } });
-
-Look.make({ scale: { rest: Css.factors(0.5, 1), [pointed]: 1 } });
-
-// @ts-expect-error -- text drawn transparent
-Look.make({ color: { rest: "transparent", [pointed]: "#171717" } });
-
-// @ts-expect-error -- the fill of text drawn transparent
-Look.make({ WebkitTextFillColor: { rest: "transparent", [pointed]: "currentColor" } });
-
-Look.make({ color: { rest: "#171717", [pointed]: "#000000" } });
-
-// Text in a color of an alpha below 0.1 is unseen after a keyboard's Tab in every engine.
-const inks = Token.vars("accessInks", {
-  clear: "#00000000",
-  faded: Css.alpha("#000000", 0),
-  solid: "#000000",
-});
-
-// @ts-expect-error -- a hex of an alpha digit of 0
-Look.make({ color: { rest: "#0000", [pointed]: "#000000" } });
-
-// @ts-expect-error -- and of 1, 17 of 255
-Look.make({ color: { rest: "#0001", [pointed]: "#000000" } });
-
-// @ts-expect-error -- an alpha pair of 00
-Look.make({ color: { rest: "#00000000", [pointed]: "#000000" } });
-
-// @ts-expect-error -- and of 19, 25 of 255
-Look.make({ color: { rest: "#00000019", [pointed]: "#000000" } });
-
-// @ts-expect-error -- a channel constructor given an alpha of 0
-Look.make({ color: { rest: Css.rgb(0, 0, 0, 0), [pointed]: "#000000" } });
-
-// @ts-expect-error -- and of 0.05
-Look.make({ color: { rest: Css.hsl(0, 0, 0, 0.05), [pointed]: "#000000" } });
-
-// @ts-expect-error -- Css.alpha of 0
-Look.make({ color: { rest: Css.alpha("#000000", 0), [pointed]: "#000000" } });
-
-// @ts-expect-error -- Css.alpha of 0 of a token
-Look.make({ color: { rest: Css.alpha(inks.solid, 0), [pointed]: "#000000" } });
-
-// @ts-expect-error -- a token whose default is a clear hex
-Look.make({ color: { rest: inks.clear, [pointed]: "#000000" } });
-
-// @ts-expect-error -- a token whose default is Css.alpha of 0
-Look.make({ color: { rest: inks.faded, [pointed]: "#000000" } });
-
-// @ts-expect-error -- the fill of text in a clear hex
-Look.make({ WebkitTextFillColor: { rest: "#ffffff00", [pointed]: "#ffffff" } });
-
-Look.make({ color: { rest: "#0002", [pointed]: "#000000" } });
-
-Look.make({ color: { rest: "#0000001a", [pointed]: "#000000" } });
-
-Look.make({ color: { rest: Css.rgb(0, 0, 0, 0.1), [pointed]: "#000000" } });
-
-Look.make({ color: { rest: Css.alpha("#000000", 0.1), [pointed]: "#000000" } });
-
-Surface.decor({ fill: { rest: "#0000", [pointed]: "#000000" } });
-
-// Each value Css.when chooses among, and a token whose default is such a Css.when.
-const chosen = Token.vars("accessChosen", { o: Css.when([[Cond.hoverable, 0]], 1) });
-
-// @ts-expect-error -- Css.when that chooses 0
-Look.make({ opacity: { rest: Css.when([[Cond.hoverable, 0]], 1), [pointed]: 1 } });
-
-// @ts-expect-error -- a token whose default is that
-Look.make({ opacity: { rest: chosen.o, [pointed]: 1 } });
-
-Look.make({
-  // @ts-expect-error -- Css.when that chooses a clear color
-  color: {
-    rest: Css.when([[Cond.minWidth("40rem"), Css.rgb(0, 0, 0, 0)]], "#000000"),
-    [pointed]: "#000000",
-  },
-});
-
-// @ts-expect-error -- an opacity by Css.when
-Look.make({ opacity: { rest: Css.when([[Cond.hoverable, 0.5]], 1), [pointed]: 1 } });
-
-Surface.decor({ opacity: { rest: Css.when([[Cond.hoverable, 0.5]], 1), [pointed]: 1 } });
-
-// A scale of a factor that is a token of 0.
-const factor = Token.vars("accessFactor", { zero: 0, half: 0.5 });
-
-// @ts-expect-error -- a factor from a token of 0
-Look.make({ scale: { rest: Css.factors(factor.zero, 1), [pointed]: 1 } });
-
-Look.make({ scale: { rest: Css.factors(factor.half, 1), [pointed]: 1 } });
-
-// Every hand-written reveal is refused, an answered one too.
-Look.make({
-  // @ts-expect-error -- a mark's hover answered by the element's own focus, by hand
-  opacity: { rest: 0, [pointed]: 1, [Cond.focusVisible]: 1, [Cond.not(Cond.hoverable)]: 1 },
-});
-
-Look.make({
-  // @ts-expect-error -- hidden from focus by visibility
-  visibility: {
-    rest: "hidden",
-    [pointed]: "visible",
-    [Cond.focusVisible]: "visible",
-    [Cond.not(Cond.hoverable)]: "visible",
-  },
-});
-
-Look.make({
-  // @ts-expect-error -- hidden where the device can hover, answered by hand
-  opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1, [Cond.focusWithin]: 1 } },
-});
-
-// @ts-expect-error -- and with no focus answer
-Look.make({ opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1 } } });
-
-Look.make({
-  // @ts-expect-error -- hidden in a branch that is no rest
-  opacity: { rest: 1, [Cond.minWidth("40rem")]: { rest: 0, [pointed]: 1 } },
-});
-
-Look.make({
-  // @ts-expect-error -- the answers hold in print alone, not where it is hidden
-  opacity: {
-    rest: 0,
-    [Cond.and(Cond.hover, Cond.hoverable)]: 1,
-    [Cond.and(Cond.focusVisible, Cond.print)]: 1,
-    [Cond.and(Cond.not(Cond.hoverable), Cond.print)]: 1,
-  },
-});
-
-Look.make({
-  // @ts-expect-error -- answered by hand under a page's condition
-  opacity: {
-    rest: 1,
-    [Cond.minWidth("40rem")]: {
-      rest: 0,
-      [pointed]: 1,
-      [Cond.within(row, Cond.focusWithin)]: 1,
-      [Cond.not(Cond.hoverable)]: 1,
-    },
-  },
-});
-
-Look.make({
-  // @ts-expect-error -- a focus of any kind, by hand
-  opacity: {
-    rest: 0,
-    [Cond.and(Cond.hover, Cond.hoverable)]: 1,
-    [Cond.focus]: 1,
-    [Cond.not(Cond.hoverable)]: 1,
-  },
-});
-
-// An opacity of 0.1 is one a reader sees, and a maximum of none hides nothing.
-Look.make({ opacity: { rest: 0.1, [pointed]: 1 } });
-
-Look.make({ maxBlockSize: { rest: "none", [pointed]: "20rem" } });
-
-// Shown at rest, dimmed under the pointer: nothing is hidden.
-Look.make({ opacity: { rest: 1, [Cond.and(Cond.hover, Cond.hoverable)]: 0.5 } });
-
-// @ts-expect-error -- hidden under the pointer is hiding by it too
-Look.make({ opacity: { rest: 1, [Cond.and(Cond.hover, Cond.hoverable)]: 0 } });
 
 // --- Text that zoom doubles ----------------------------------------------------------------------
 
@@ -663,8 +543,10 @@ Look.make({ fontSize: sizes.wide });
 
 Look.make({ fontSize: sizes.body });
 
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: Css.plus(sizes.body, "1vw") });
 
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: Css.plus("1rem", "1vw") });
 
 // A value held between ends that scale grows with zoom, but the value can be the one chosen.
@@ -689,6 +571,7 @@ Look.make({ fontSize: Css.random("4vw", "3rem") });
 // @ts-expect-error -- max() of a rem and a length of the viewport
 Look.make({ fontSize: Css.max("1rem", "4vw") });
 
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: Css.max("1rem", Css.plus("1rem", "1vw")) });
 
 // A scaling term subtracted shrinks with zoom: 4.8 device pixels at 100% in a 320px window, 0 at
@@ -714,15 +597,20 @@ Look.make({ fontSize: Css.plus("4vw", Css.times("1rem", Css.siblingIndex)) });
 // @ts-expect-error -- a token whose default subtracts it
 Look.make({ fontSize: Token.consts("accessLess", { less: Css.minus("4vw", "0.5rem") }).less });
 
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: Css.minus("2rem", "1vw") });
 
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: Css.plus("1rem", Css.times("1vw", -1)) });
 
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: Css.min("3rem", Css.plus("1rem", "4vw")) });
 
 // A term below 1 scales, printed with no leading 0 or not.
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: Css.plus("1vw", "0.875rem") });
 
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: Css.plus("0.5em", "2vw") });
 
 // A term that draws 0 whatever zoom is, is no term that scales.
@@ -744,11 +632,22 @@ const passes = CustomFunction.make({ s: "length" }, "length", (p) => p.s);
 // @ts-expect-error -- a call given a length of the viewport alone
 Look.make({ fontSize: CustomFunction.call(passes, { s: "4vw" }) });
 
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: CustomFunction.call(passes, { s: Css.plus("1rem", "4vw") }) });
 
 const grows = CustomFunction.make({ s: "length" }, "length", (p) => Css.plus(p.s, "1rem"));
 
+// @ts-expect-error -- S10: a length of the viewport outside Css.fluid
 Look.make({ fontSize: CustomFunction.call(grows, { s: "4vw" }) });
+
+// S10: a length of the viewport or a container in a text size is Css.fluid's middle term, between
+// bounds of one unit (round c1 Z1: calc(1rem + 1vw) reached 1.95x at 500% in a 5120px window).
+Look.make({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") });
+
+Look.make({ fontSize: Css.fluid("16px", "4cqi", "32px") });
+
+// @ts-expect-error -- two bounds of two units
+Look.make({ fontSize: Css.fluid("1rem", "4vw", "40px") });
 
 Look.make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "1.25rem" } });
 
@@ -757,7 +656,10 @@ const type = Token.vars("accessType", { size: "1rem", fluid: "4vw" });
 // @ts-expect-error -- a theme takes a token that zooms to a size that does not
 Token.theme(type, { size: "4vw" });
 
+// @ts-expect-error -- S10: and to one of the viewport outside Css.fluid
 Token.theme(type, { size: Css.plus("1rem", "1vw") });
+
+Token.theme(type, { size: Css.fluid("1rem", Css.plus("1rem", "1vw"), "2rem") });
 
 Token.theme(type, { fluid: "5vw" });
 
@@ -815,6 +717,7 @@ Look.keyframes({ from: { content: Css.str("") }, to: { content: "none" } });
 // @ts-expect-error -- a text size zoom does not double, in a frame
 Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: "4vw" } });
 
+// @ts-expect-error -- S10: and one of the viewport outside Css.fluid
 Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: Css.plus("1rem", "4vw") } });
 
 const fill = Look.keyframes({

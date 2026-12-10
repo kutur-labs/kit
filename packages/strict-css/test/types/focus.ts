@@ -106,8 +106,33 @@ Look.replace(ring, inside);
 // @ts-expect-error -- an edge's color is a system color of the user's palette
 Forced.edge({ color: "#000000", inside: true });
 
-// @ts-expect-error -- a ring's width is more than 0px
+// @ts-expect-error -- a ring's width is 1px or more
 Focus.ring({ color: focusColor.ring, width: "0px", gap: "2px" });
+
+// Round c1: the types took these and the run refused them; both hold one rule, 1px or more in
+// decimals.
+// @ts-expect-error -- half a pixel
+Focus.ring({ color: focusColor.ring, width: "0.5px", gap: "2px" });
+
+// @ts-expect-error -- and with no leading 0
+Focus.ring({ color: focusColor.ring, width: ".5px", gap: "2px" });
+
+// @ts-expect-error -- an exponent, which the run does not read
+Focus.ring({ color: focusColor.ring, width: "1e1px", gap: "2px" });
+
+// @ts-expect-error -- and in a gap
+Focus.ring({ color: focusColor.ring, width: "2px", gap: "1e1px" });
+
+Focus.ring({ color: focusColor.ring, width: "1.5px", gap: "0px" });
+
+// F2: a ring's color is one the build knows: a part's fact or a view's value is not.
+const tinted = Part.facts({ vars: { tint: "color" } });
+
+// @ts-expect-error -- a color a part writes
+Focus.ring({ color: tinted.vars.tint, width: "2px", gap: "2px" });
+
+// @ts-expect-error -- and inside the box
+Focus.inside({ color: tinted.vars.tint, width: "2px" });
 
 // @ts-expect-error -- a gap is 0px or more
 Focus.ring({ color: focusColor.ring, width: "2px", gap: "-2px" });
@@ -187,6 +212,41 @@ Style.on(h, "a", Look.merge(Look.make({ color: "#171717" }), inside));
 
 // An element that takes no focus may delegate it: nothing is removed from it.
 Style.on(h, "div", removed);
+
+// Round c1 F8: a tabindex written after Style.on makes it take a focus no one sees.
+// @ts-expect-error -- a tabindex on an element that removes its ring
+Style.on(h, "div", removed).attr("tabindex", "0");
+
+// @ts-expect-error -- and contenteditable, in any case of its name
+Style.on(h, "div", removed).attr("contentEditable", "true");
+
+// @ts-expect-error -- and the DOM property
+Style.on(h, "div", removed).prop("tabIndex", 0);
+
+Style.on(h, "div", removed).attr("id", "panel");
+
+Style.on(h, "div", fill).attr("tabindex", "0");
+
+// A clip or a mask cuts the browser's ring of an element that takes focus (round c1 F1).
+const clippedLink = Look.merge(
+  Look.make({ color: "#171717" }),
+  Look.make({ clipPath: Css.inset("0px") }),
+);
+
+// @ts-expect-error -- a clipped link that keeps the browser's ring
+Style.on(h, "a", clippedLink);
+
+Style.on(h, "div", Look.make({ clipPath: Css.inset("0px") }));
+
+Style.on(
+  h,
+  "button",
+  Look.merge(
+    fill,
+    Focus.waived({ because: "the shape is its own indicator" }),
+    Look.make({ clipPath: Css.inset("0px") }),
+  ),
+);
 
 // A part whose element is no control and takes focus says so in its facts.
 const panel = Part.make(Part.facts({ focusable: true }));

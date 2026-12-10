@@ -363,7 +363,7 @@ const narrowings = new Map<string, (value: Single, text: string) => string | und
     opacity: (value) =>
       Predicate.isNumber(value)
         ? undefined
-        : "An opacity is a number, written or made by Css.number: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any.",
+        : "An opacity is a number literal: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any.",
     filter: (_, text) =>
       recolors.test(text) || /\bblur\(/.test(text)
         ? "A filter, blend or mask changes the colors of text after they are checked: a look's filter is Css.filter({ dropShadow }). Draw it on a Surface.decor."
@@ -388,6 +388,13 @@ const narrowed = (where: string, name: string, value: Single): void => {
 
   if (refused !== undefined) throw new InvalidValue({ where, value: shown(value), takes: refused });
 };
+
+// The pseudo-elements of text the engine highlights: selected, found and named ranges.
+const highlighted = (pseudo: string): boolean =>
+  pseudo === "::selection" || pseudo === "::target-text" || pseudo.startsWith("::highlight(");
+
+const highlightTakes =
+  "The engine draws highlighted text in its own colors with the author's: give the pseudo-element a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.";
 
 /** The slots one key of a look or of a pseudo-element sets. */
 const slotsOf = (
@@ -430,6 +437,16 @@ const slotsOf = (
 
   const at = `${where}: ${pseudo}${pseudo === "" ? "" : "."}${name}`;
 
+  // The engine colors selected and found text in its own colors with the author's: a color of
+  // its text is a Surface's ink, read with the surface's fill (round c1 C17, white on white).
+  if (highlighted(pseudo) && (name === "color" || name === "WebkitTextFillColor")) {
+    throw new InvalidValue({
+      where: `${where}: ${pseudo}`,
+      value: `the key ${JSON.stringify(name)}`,
+      takes: highlightTakes,
+    });
+  }
+
   const leaf = leafOf(name, spec);
 
   const field = fieldOf(
@@ -459,7 +476,7 @@ const slotsOf = (
     },
   );
 
-  owed(at, name, field);
+  owed(at, name, field, writes.has(name));
 
   const letter = pseudoLetter(pseudo) ?? "";
   const prefix = pseudo === "" ? "" : `${pseudo}.`;
@@ -553,22 +570,9 @@ const onSlot = (where: string, written: Entry | Marked): Slot => ({
 
 // A Surface's look drawn on a pseudo-element: its slots, each moved under the pseudo-element.
 // Its statements are the element's, and none is read on a pseudo-element.
+// A look given to a pseudo-element, made and checked by its own constructor: a Surface's, the
+// transitions `Motion.transitions` writes, fields, or a merge of them, of keys it applies.
 const surfaceIn = (where: string, pseudo: string, held: Held): Array<Slot> => {
-  // A Surface's look, for the pseudo-element's fill, or `Motion.transitions`, for its transitions.
-  const all = [...held.slots.values()];
-
-  if (
-    !all.some((slot) => slot.statement === "surface") &&
-    !(all.length > 0 && all.every((slot) => slot.id.startsWith("transition")))
-  ) {
-    throw new InvalidValue({
-      where: `${where}: ${pseudo}`,
-      value: "a look",
-      takes:
-        "A pseudo-element takes its fields, a Surface's look for its fill, or Motion.transitions for its transitions.",
-    });
-  }
-
   const letter = pseudoLetter(pseudo) ?? "";
 
   return [...held.slots.values()].flatMap((slot): ReadonlyArray<Slot> => {

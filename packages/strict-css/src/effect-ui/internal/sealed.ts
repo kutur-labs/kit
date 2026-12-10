@@ -26,15 +26,27 @@ type Unread =
 type Dataset =
   "a sealed element takes no dataset: a data-* attribute is written with attr, and a state of the part is the part's to write";
 
+type Unfocusable =
+  "this element removes its ring for its container's (Focus.delegated), and this attribute makes it take a focus of its own that no one sees: draw it with a Focus constructor, or leave its ring to the browser";
+
+// The attributes and DOM properties that make an element take focus.
+type Focusing = "tabindex" | "contenteditable";
+
 // What the seal says of each name of a union, or never. effect/ui folds ASCII case in an
 // attribute's name, so `Style` and `CLASS` are the two sealed attributes too. Distributive: of
 // `flag ? "style" : "id"` one member is sealed, and the two together are no sealed name.
+// A drawing that removes the ring for a container no `focus: { within }` names has the state
+// `~unfocused` (`Drawing.Unfocused`): it takes no attribute that makes it take focus.
 type Refused<Name extends string, St extends string> = Name extends unknown
   ? Lowercase<Name> extends "class" | "style"
     ? Hint
     : Lowercase<Name> extends `data-${St}`
       ? Stated
-      : never
+      : Lowercase<Name> extends Focusing
+        ? "~unfocused" extends St
+          ? Unfocusable
+          : never
+        : never
   : never;
 
 // `unknown` for a name the seal leaves to the element, and the sentence for one it holds. A
@@ -59,21 +71,28 @@ type SealedAttributes<A, St extends string> = {
 };
 
 // The DOM properties that write the same things. `dataset` writes every `data-*` attribute.
-type RefusedProp<Name extends string> = Name extends "className" | "classList" | "style"
+type RefusedProp<Name extends string, St extends string> = Name extends
+  | "className"
+  | "classList"
+  | "style"
   ? Hint
   : Name extends "dataset"
     ? Dataset
-    : never;
+    : Lowercase<Name> extends Focusing
+      ? "~unfocused" extends St
+        ? Unfocusable
+        : never
+      : never;
 
-type HeldProp<Name extends string> =
+type HeldProp<Name extends string, St extends string> =
   {} extends Record<Name, 1>
     ? Wrong<Unread>
-    : [RefusedProp<Name>] extends [never]
+    : [RefusedProp<Name, St>] extends [never]
       ? unknown
-      : Wrong<RefusedProp<Name>>;
+      : Wrong<RefusedProp<Name, St>>;
 
-type SealedProps<A> = {
-  readonly [Name in keyof A]: HeldProp<Name & string> extends Wrong<infer Said>
+type SealedProps<A, St extends string> = {
+  readonly [Name in keyof A]: HeldProp<Name & string, St> extends Wrong<infer Said>
     ? Wrong<Said>
     : A[Name];
 };
@@ -206,8 +225,8 @@ export interface SealedElement<
   ): this;
   attrs<A extends Html.Attributes>(attributes: A & SealedAttributes<A, St>): this;
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
-  prop<Name extends string>(name: Name & HeldProp<Name>, value: unknown): this;
-  props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A>): this;
+  prop<Name extends string>(name: Name & HeldProp<Name, St>, value: unknown): this;
+  props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A, St>): this;
 }
 
 /**
@@ -247,8 +266,8 @@ export interface SealedVoidElement<
   ): this;
   attrs<A extends Html.Attributes>(attributes: A & SealedAttributes<A, St>): this;
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
-  prop<Name extends string>(name: Name & HeldProp<Name>, value: unknown): this;
-  props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A>): this;
+  prop<Name extends string>(name: Name & HeldProp<Name, St>, value: unknown): this;
+  props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A, St>): this;
 }
 
 // effect/ui's own bound of an SVG builder's `attrs`, whose helper types it does not export.
@@ -298,8 +317,8 @@ export interface SealedSvgElement<
         : { readonly [K in Exclude<keyof A, Html.SvgAttribute<Tag>>]: never }),
   ): this;
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the signature is effect/ui's `prop`, which takes any value: the seal narrows its name alone
-  prop<Name extends string>(name: Name & HeldProp<Name>, value: unknown): this;
-  props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A>): this;
+  prop<Name extends string>(name: Name & HeldProp<Name, St>, value: unknown): this;
+  props<A extends Readonly<Record<string, unknown>>>(properties: A & SealedProps<A, St>): this;
 }
 
 /**

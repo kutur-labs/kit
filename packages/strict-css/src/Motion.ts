@@ -25,10 +25,10 @@
  * @since 0.1.0
  */
 
-import type { Frames, PropNames, Value } from "./Css.ts";
+import type { Frames, Hinted, Physical, PropNames, Transitional, Value } from "./Css.ts";
 import type { Because } from "./Forced.ts";
 import type { Entry } from "./internal/branches.ts";
-import type { Still } from "./internal/table.ts";
+import type { Key, Still } from "./internal/table.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type { Var } from "./Token.ts";
@@ -279,6 +279,18 @@ type StillNames<V> = [Exclude<NamesOf<V>, Still | "overlay">] extends [never]
   ? unknown
   : Wrong<`a fade takes keys that move nothing (opacity, colors, visibility, display, overlay): write Motion.move for the others`>;
 
+// A move's keys: a key a look writes, or `Css.props`, which holds its names itself; never `all`,
+// which would run a transition of every key, as `itemOf` refuses when the module runs.
+type MovedNames<V> = [NamesOf<V>] extends [never]
+  ? Wrong<'It takes a key ("scale") or Css.props(...keys)'>
+  : "all" extends NamesOf<V>
+    ? Wrong<"a move takes the keys that change: all would run a transition of every key, moving ones among them">
+    : V extends string
+      ? V extends Key | Physical | Transitional | Hinted
+        ? unknown
+        : Wrong<`"${V}" is no key a look writes: a move takes a key ("scale") or Css.props(...keys)`>
+      : unknown;
+
 const ItemTypeId = "~strict-css/Motion/item";
 
 /**
@@ -449,10 +461,7 @@ export const fade = <const V, const D, const E = never>(
  * @category constructors
  */
 export const move = <const V, const D, const E = never>(
-  props: V &
-    ([NamesOf<V>] extends [never]
-      ? Wrong<'It takes a key ("scale") or Css.props(...keys)'>
-      : unknown),
+  props: V & MovedNames<V>,
   duration: D & Calm<D>,
   easing?: E & Eased<E>,
 ): Item<"move"> => itemOf("Motion.move", "move", props, duration, easing);

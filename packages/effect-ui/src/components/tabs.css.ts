@@ -223,7 +223,7 @@ export const tab = Recipe.make(ringed, {
         segments.item,
         focus.inset,
         Look.make({ flexGrow: 1 }),
-        Surface.own({ name: "tabSegment", fill: "transparent", ink: color.fg }),
+        Surface.own({ name: "effectUiTabSegment", fill: "transparent", ink: color.fg }),
       ),
       // A line tab is a ghost button with its ring around it.
       line: segments.off,
@@ -255,7 +255,7 @@ export const tab = Recipe.make(ringed, {
             edge: Forced.edge({ color: "ButtonBorder", inside: true }),
           }),
           Surface.own({
-            name: "tabSegmentOn",
+            name: "effectUiTabSegmentOn",
             fill: { rest: color.control, [indicated]: "transparent" },
             ink: tone.base,
             forced: Forced.pair("highlight"),
@@ -340,7 +340,7 @@ export const indicator = Recipe.make(parts.indicator, {
         fromLeft,
         // It slides under the active tab, whose label lies on it.
         Surface.own({
-          name: "tabIndicator",
+          name: "effectUiTabIndicator",
           fill: color.control,
           ink: color.fg,
         }),

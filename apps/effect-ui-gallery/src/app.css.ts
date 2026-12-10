@@ -131,7 +131,9 @@ export const looks = {
   }),
   // Beside the page it is a column that stays while the page scrolls. Over the page it is one
   // row that scrolls sideways, out to the screen's edges.
+  // Sticky with no fill, each names what it lies on: the page (S1.3).
   nav: Look.make({
+    on: [ground],
     position: { [wide]: "sticky" },
     insetBlockStart: headerSize,
     display: "flex",
@@ -175,6 +177,7 @@ export const looks = {
   }),
   // Beside the page, below the header, and still while the page scrolls.
   aside: Look.make({
+    on: [ground],
     display: { rest: "none", [wide]: "block" },
     position: "sticky",
     insetBlockStart: headerSize,

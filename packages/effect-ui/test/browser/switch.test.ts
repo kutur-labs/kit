@@ -9,11 +9,11 @@ import { page, userEvent } from "vitest/browser";
 
 import { Preferences } from "../app/preferences.ts";
 import {
-  colorOf,
   container,
   eventually,
   focusByKeyboard,
   media,
+  pairFillOf,
   ringOf,
   settle,
   transitions,
@@ -81,7 +81,7 @@ it.live(
       yield* settle;
       // Away from the pointer, which deepens the fill.
       yield* Effect.promise(() => userEvent.unhover(track()));
-      yield* eventually(() => getComputedStyle(track()).backgroundColor, colorOf("accent"));
+      yield* eventually(() => getComputedStyle(track()).backgroundColor, pairFillOf("accent"));
       expect(motion.drain()(thumb())).toEqual(
         // The logical margin runs as the physical one of the direction.
         media.reducedMotion ? [] : ["margin-left 0.15s"],

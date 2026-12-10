@@ -307,16 +307,14 @@ export type ZoomsOf<V> = Extract<MathReads<V>, ZoomRead>;
 // `random()`. What it is to page zoom is left out.
 type StepReads<V> = Exclude<MathReads<V>, ZoomRead>;
 
-// An operand that is a size zoom leaves as it is or shrinks: fixed, and not scaled or with a
-// term against zoom.
+// An operand a text size may not double by under zoom: a term of the viewport or a container, or
+// one against zoom (S10, `isUnzoomed` of internal/value.ts).
 type FixedOperand<V> = V extends unknown
   ? ZoomRead<"fixed"> extends MathReads<V>
-    ? ZoomRead<"scaled"> extends MathReads<V>
-      ? ZoomRead<"against"> extends MathReads<V>
-        ? V
-        : never
-      : V
-    : never
+    ? V
+    : ZoomRead<"against"> extends MathReads<V>
+      ? V
+      : never
   : never;
 
 // What one of some operands reads, as `min()`, `max()`, `clamp()` and `random()` choose: where
@@ -1918,35 +1916,16 @@ export const xy = <X extends In["length"], Y extends In["length"]>(
 export const factors = <X extends In["number"], Y extends In["number"]>(
   x: X,
   y: Y,
-): Value<"factors", ReadsOf<X | Y>> & Factors<X | Y> => {
+): Value<"factors", ReadsOf<X | Y>> => {
   const across = taking("Css.factors", ["number"], x);
   const down = taking("Css.factors", ["number"], y);
 
-  const made = value<"factors", ReadsOf<X | Y>>(
-    "factors",
-    [...wholeOf(across), " ", ...wholeOf(down)],
-    [across, down],
-  );
-
-  // SAFETY: the factors are a phantom of the type: a check of what hides an element reads the
-  // value's tree when the module runs.
-  return made as typeof made & Factors<X | Y>;
+  return value("factors", [...wholeOf(across), " ", ...wholeOf(down)], [across, down]);
 };
 
 /**
- * The factors `Css.factors` was given, as its type holds them: a scale with a factor of 0 hides
- * an element (`Look.Hides`).
- *
- * @since 0.1.0
- * @category models
- */
-export interface Factors<out F> {
-  readonly "~Factors": F;
-}
-
-/**
- * The alpha a color was given, as its type holds it: text drawn in a color of an alpha below 0.1
- * is hidden (`Look.Hides`).
+ * The alpha a color was given, as its type holds it: a focus ring's color and a surface's are
+ * opaque.
  *
  * @since 0.1.0
  * @category models
@@ -3221,6 +3200,96 @@ export const clamp = <
       terms: all,
       zoom: leastZoom(all),
     },
+  );
+};
+
+// The bounds of `Css.fluid`: a length literal of a unit page zoom scales.
+type FluidUnit = "px" | "rem" | "em" | "pt";
+
+type FluidBound = `${number}${FluidUnit}`;
+
+// The unit of a bound, and the sentence where the two bounds are of different units.
+type UnitOf<B> = B extends `${string}rem`
+  ? "rem"
+  : B extends `${string}em`
+    ? "em"
+    : B extends `${string}px`
+      ? "px"
+      : B extends `${string}pt`
+        ? "pt"
+        : never;
+
+type SameUnit<A, B> = [UnitOf<A>] extends [UnitOf<B>]
+  ? [UnitOf<B>] extends [UnitOf<A>]
+    ? unknown
+    : Wrong<"Css.fluid takes its two bounds in one unit, as 1.5rem and 3.5rem">
+  : Wrong<"Css.fluid takes its two bounds in one unit, as 1.5rem and 3.5rem">;
+
+const fluidBound = /^(\d*\.?\d+)(px|rem|em|pt)$/;
+
+/**
+ * A text size that follows the window or a container between two bounds zoom scales:
+ * `clamp(min, preferred, max)`, with `max` at most 2.5 times `min`. At a zoom of 500% the size is
+ * then at least 5 times `min`, which is twice `max` and so twice the size at any width (WCAG 2.2
+ * 1.4.4). `preferred` may be any length: `Css.plus("1rem", "3vw")`, a container's. It is the one
+ * form a text size takes a length of the viewport or a container in (S10). The two bounds are
+ * literals of one unit; their ratio is held when the module runs.
+ *
+ * ```ts
+ * Look.make({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") })
+ * ```
+ *
+ * @since 0.1.0
+ * @category arithmetic
+ */
+export const fluid = <
+  const Min extends FluidBound,
+  const P extends In["length"],
+  const Max extends FluidBound,
+>(
+  min: Min & SameUnit<Min, Max>,
+  preferred: P & Printed<"Css.fluid", P>,
+  max: Max,
+): Value<"length", Exclude<MathReads<P>, ZoomRead> | ZoomRead<"scaled">> => {
+  const where = "Css.fluid";
+  const least = Predicate.isString(min) ? fluidBound.exec(min) : null;
+  const most = Predicate.isString(max) ? fluidBound.exec(max) : null;
+
+  if (least === null || most === null || least[2] !== most[2]) {
+    throw new InvalidValue({
+      where,
+      value: `${shown(min)} and ${shown(max)}`,
+      takes:
+        "It takes two bounds of one unit that zoom scales, px, rem, em or pt, as 1.5rem and 3.5rem.",
+    });
+  }
+
+  const [low, high] = [Number(least[1]), Number(most[1])];
+
+  if (!(low > 0) || high < low || high > 2.5 * low + 1e-9) {
+    throw new InvalidValue({
+      where,
+      value: `${shown(min)} and ${shown(max)}`,
+      takes:
+        "Its largest bound is at most 2.5 times its least, and no less than it, so zoom to 500% doubles the size at any width (WCAG 2.2 1.4.4). A wider range is two sizes under a width condition.",
+    });
+  }
+
+  const all = [
+    taking(where, ["length"], min),
+    taking(where, ["length"], preferred),
+    taking(where, ["length"], max),
+  ];
+
+  return value(
+    "length",
+    call(
+      "clamp",
+      all.map((part) => part.tree),
+    ),
+    all,
+    // Scaled alone: the bounds scale, and the term between them is held to within 2.5 of each.
+    { held: [heldOf("calc()", "length")], terms: all, zoom: ["scaled"] },
   );
 };
 

@@ -526,7 +526,7 @@ describe("the strict-css command, run by Node", () => {
         const css = yield* text(path.join(root, "out.css"));
 
         expect([built.code, extracted.code]).toEqual([0, 0]);
-        expect(css).toMatch(/@layer so\{\.Odi\w+\{display:none\}\.Oop\w+\{opacity:\.5\}\}$/);
+        expect(css).toMatch(/@layer so\{\.Odi\w+\{display:none\}\.Oop\w+\{opacity:1\}\}$/);
         expect(css).toMatch(/:where\(:root\)\{color-scheme:light dark;--x\w{6}:#456\}/);
       }),
     60_000,

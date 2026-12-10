@@ -8,7 +8,15 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Stay } from "../app/stay.ts";
-import { colorOf, container, eventually, focusByKeyboard, isClear, media } from "./page.ts";
+import {
+  colorOf,
+  container,
+  eventually,
+  focusByKeyboard,
+  isClear,
+  media,
+  pairFillOf,
+} from "./page.ts";
 
 type Props = typeof Stay.props.Type;
 
@@ -37,8 +45,8 @@ it.live("fills the ends in the tone and the band between them, square through th
     const outside = getComputedStyle(day("Thursday, 19 November 2026"));
 
     // Forced colors keep the fills, in the selection's system color.
-    expect(start.backgroundColor).toBe(colorOf("accent"));
-    expect(end.backgroundColor).toBe(colorOf("accent"));
+    expect(start.backgroundColor).toBe(pairFillOf("accent"));
+    expect(end.backgroundColor).toBe(pairFillOf("accent"));
 
     if (!media.forcedColors) expect(start.color).toBe(colorOf("onAccent"));
     expect(isClear(middle.backgroundColor)).toBe(false);
@@ -54,7 +62,8 @@ it.live("fills the ends in the tone and the band between them, square through th
       expect(middle.backgroundColor).not.toBe(start.backgroundColor);
     }
 
-    expect(isClear(outside.backgroundColor)).toBe(true);
+    // Under forced colors a day out of the range is its Forced.pair("canvas"): Canvas.
+    expect(isClear(outside.backgroundColor)).toBe(!media.forcedColors);
     // Round only on the side that faces out of the band.
     expect(start.borderTopRightRadius).toBe("0px");
     expect(start.borderTopLeftRadius).not.toBe("0px");

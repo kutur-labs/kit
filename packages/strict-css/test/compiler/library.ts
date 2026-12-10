@@ -106,8 +106,11 @@ export const tinted = Look.merge(
   Look.merge(Surface.decor({ fill: faded(20) }), Look.make({ columnRuleColor: hue.fg })),
 );
 
-/** The library's contract leaves opacity to a caller. */
-export const moved = Part.override(part, Look.make({ opacity: 0.5 }));
+/**
+ * The library's contract leaves opacity to a caller. The build reads an override as an element of
+ * its own, so an opacity between 0 and 1 is refused there (S4, S12).
+ */
+export const moved = Part.override(part, Look.make({ opacity: 1 }));
 
 /** Made for a contract that allows display, which the library's refuses. */
 export const hidden = Part.override(Part.make(Part.noFacts, {}), Look.make({ display: "none" }));

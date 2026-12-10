@@ -11,12 +11,14 @@ import {
   colorOf,
   container,
   eventually,
+  heightOf,
   isClear,
   media,
+  pairFillOf,
+  pairTextOf,
   rgba,
   settle,
   transitions,
-  heightOf,
 } from "./page.ts";
 
 const mounted = Effect.gen(function* () {
@@ -37,7 +39,7 @@ it.live("fills a solid button with its tone and draws the label in the tone's ot
   Effect.gen(function* () {
     const button = yield* mounted;
 
-    // Forced colors keep the fill: the palette is the system's colors there.
+    // Under forced colors a solid fill is its Forced.pair: Highlight, with HighlightText on it.
     for (const [tone, fill, label] of [
       ["neutral", "fg", "bg"],
       ["accent", "accent", "onAccent"],
@@ -45,8 +47,8 @@ it.live("fills a solid button with its tone and draws the label in the tone's ot
     ] as const) {
       const computed = getComputedStyle(button(`solid ${tone} md`));
 
-      expect(computed.backgroundColor, tone).toBe(colorOf(fill));
-      expect(computed.color, tone).toBe(colorOf(label));
+      expect(computed.backgroundColor, tone).toBe(pairFillOf(fill));
+      expect(computed.color, tone).toBe(pairTextOf(label));
     }
   }),
 );
@@ -75,9 +77,12 @@ it.live("draws the other variants' labels in the tone, on an edge, a tint or not
 
     expect(style("outline").boxShadow === "none").toBe(media.forcedColors);
     expect(style("ghost").boxShadow.includes("inset")).toBe(false);
-    expect(`${style("outline").outlineStyle} ${style("outline").outlineOffset}`).toBe(
-      media.forcedColors ? "solid -1px" : "none 2px",
-    );
+    // `Forced.edge` writes the outline under forced colors alone.
+    expect(
+      media.forcedColors
+        ? `${style("outline").outlineStyle} ${style("outline").outlineOffset}`
+        : style("outline").outlineStyle,
+    ).toBe(media.forcedColors ? "solid -1px" : "none");
     expect(style("ghost").outlineStyle).toBe("none");
 
     // Forced colors drop a translucent fill: the soft button is its label there.

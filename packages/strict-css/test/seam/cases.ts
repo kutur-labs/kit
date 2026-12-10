@@ -1683,8 +1683,13 @@ export const cases = {
         },
       }),
   ],
-  "a text size of a term below 1 printed with no leading 0": [
+  "a text size in Css.fluid": [
     false,
+    () => Look.make({ fontSize: Css.fluid("0.875rem", Css.plus("1vw", "0.875rem"), "2rem") }),
+  ],
+  // S10: a length of the viewport outside Css.fluid is refused, beside a rem too.
+  "a text size of a term below 1 printed with no leading 0": [
+    true,
     () => Look.make({ fontSize: Css.plus("1vw", "0.875rem") }),
   ],
   "a text size of a length of the viewport multiplied": [
@@ -1713,8 +1718,9 @@ export const cases = {
         ),
       }),
   ],
+  // S10: a length of the viewport outside Css.fluid is refused, beside a rem too.
   "a text size of a token whose default has a term below 1": [
-    false,
+    true,
     () =>
       Look.make({
         fontSize: Token.consts("seamFluid", { body: Css.plus("0.5rem", "1vw") }).body,
@@ -1770,8 +1776,9 @@ export const cases = {
         },
       }),
   ],
+  // A color may change under the pointer: the build reads its rest cell for contrast.
   "text drawn transparent and shown under hover": [
-    true,
+    false,
     () =>
       Look.make({
         color: {
@@ -1779,6 +1786,31 @@ export const cases = {
           [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: A,
         },
       }),
+  ],
+  // Round c1: keys outside the old list of hiding values, refused whatever their values.
+  "clipped to nothing and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        clipPath: {
+          rest: Css.inset("50%"),
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: "none",
+        },
+      }),
+  ],
+  "indented out of its box and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        textIndent: {
+          rest: "-9999px",
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: "0px",
+        },
+      }),
+  ],
+  "grown a little under hover": [
+    false,
+    () => Look.make({ scale: { rest: 1, [Cond.and(Cond.hover, Cond.hoverable)]: 1.05 } }),
   ],
   // Answered by hand, as rule 13 took it: hiding by the pointer is Reveal.onHover's alone.
   "hidden where the device can hover and shown under hover and focus": [
@@ -1822,8 +1854,9 @@ export const cases = {
   ],
   "a quotation mark that says something": [true, () => Css.quotes(["Warning: ", "!"])],
   // Round 3 of the verification of what is owed.
+  // A color may change under the pointer: the build reads its rest cell for contrast.
   "text in a hex of alpha 0 and shown under hover": [
-    true,
+    false,
     () =>
       Look.make({
         color: { rest: "#0000", [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: A },
@@ -1839,8 +1872,9 @@ export const cases = {
         },
       }),
   ],
+  // A color may change under the pointer: the build reads its rest cell for contrast.
   "text in Css.alpha of 0 and shown under hover": [
-    true,
+    false,
     () =>
       Look.make({
         color: {
@@ -1849,8 +1883,9 @@ export const cases = {
         },
       }),
   ],
+  // A color may change under the pointer: the build reads its rest cell for contrast.
   "text in Css.rgb of alpha 0.05 and shown under hover": [
-    true,
+    false,
     () =>
       Look.make({
         color: {
@@ -1903,8 +1938,9 @@ export const cases = {
     true,
     () => Look.make({ fontSize: Css.plus("4vw", Css.times("1rem", -0.5)) }),
   ],
+  // S10: a length of the viewport outside Css.fluid is refused, beside a rem too.
   "a text size of the viewport subtracted from rems": [
-    false,
+    true,
     () => Look.make({ fontSize: Css.minus("2rem", "1vw") }),
   ],
   "a wide keyword under forced colors": [

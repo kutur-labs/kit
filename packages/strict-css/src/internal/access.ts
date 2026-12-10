@@ -3,16 +3,16 @@
 // types read it (`Unowed` in Look.ts), so that a value that is not literal is refused when the
 // style module runs, and a literal one is a type error first.
 
-import type { Branch, Field, Placed } from "./branches.ts";
+import type { Branch, Entry, Field, Placed } from "./branches.ts";
 import type { Keyframes } from "./store.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { isColor, isTinted } from "./branches.ts";
+import { expansionOf, isColor, isTinted } from "./branches.ts";
 import { says, whereOf } from "./cond.ts";
 import { InvalidValue, shown } from "./errors.ts";
 import { madeKeyframes, madeVariable } from "./registry.ts";
-import { isStill, tinting } from "./table.ts";
+import { isStill, pointerBounded, pointerKinds, pointerSafe, tinting } from "./table.ts";
 import {
   framesOf,
   isComposed,
@@ -281,161 +281,97 @@ export const motionHeld = (where: string, value: Single, at: Placed): void => {
   });
 };
 
-// The keys that show or hide an element, and the values that hide it. An opacity below 0.1 is
-// one no reader sees; a size of 0, in any unit, draws nothing.
-const zero = (text: string): boolean => text === "0" || /^0[A-Za-z%]+$/.test(text);
-
-// A number below 0.1 written as text: an alpha or an opacity no reader sees.
-const faint = (text: string): boolean =>
-  /^(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?$/.test(text) && Number(text) < 0.1;
-
-// A color no reader sees: `transparent`, and a hex whose alpha is below 0.1, `#rgba` with an alpha
-// digit of 0 or 1 and `#rrggbbaa` with an alpha of 00 to 19, as `FaintHex` of Look.ts reads it.
-const faintColor = (text: string): boolean =>
-  text === "transparent" || /^#[\da-f]{3}[01]$|^#[\da-f]{6}(?:0[\da-f]|1\d)$/i.test(text);
-
-const hidesBy = new Map<string, (text: string) => boolean>([
-  ["color", faintColor],
-  ["WebkitTextFillColor", faintColor],
-  ["opacity", (text) => (text.endsWith("%") ? Number(text.slice(0, -1)) < 10 : faint(text))],
-  ["visibility", (text) => text === "hidden" || text === "collapse"],
-  ["display", (text) => text === "none"],
-  ["contentVisibility", (text) => text === "hidden"],
-  // A factor of 0 across or down hides it, as `Css.factors(0, 1)`.
-  ["scale", (text) => text.split(" ").some((factor) => factor === "0" || factor === "0%")],
-  ["blockSize", zero],
-  ["maxBlockSize", zero],
-  ["inlineSize", zero],
-  ["maxInlineSize", zero],
-]);
-
-// How far a piece of text opens brackets, less what it closes.
-const depthOf = (piece: string | Ref): number =>
-  Predicate.isString(piece) ? piece.split("(").length - piece.split(")").length : 0;
-
-// A color of a constructor given an alpha below 0.1, as `Css.rgb(0, 0, 0, 0)` and
-// `Css.alpha(color, 0.05)` write it: `/`, the alpha and the closing bracket of the outermost
-// function, as `Css.Alpha` reads it.
-const faintAlpha = (value: Tree): boolean => {
-  const [slash, alpha, close] = value.slice(-3);
-
-  return (
-    slash === "/" &&
-    close === ")" &&
-    Predicate.isString(alpha) &&
-    closedAt(value) === value.length - 1 &&
-    faint(alpha)
-  );
-};
-
-// Where the bracket the first piece opens is closed, or -1.
-const closedAt = (value: Tree): number => {
-  let depth = 0;
-
-  for (const [index, piece] of value.entries()) {
-    depth += depthOf(piece);
-
-    if (depth <= 0) return index;
-  }
-
-  return -1;
-};
-
-// The values an `if()` of `Css.when` chooses among: after `:` of each branch, and after `else:`,
-// at the depth of the `if()` itself. `undefined` for a value that is none.
-const choicesOf = (value: Tree): ReadonlyArray<Tree> | undefined => {
-  if (value[0] !== "if(" || value.at(-1) !== ")") return undefined;
-
-  const choices: Array<Array<string | Ref>> = [];
-  let current: Array<string | Ref> | undefined;
-  let depth = 0;
-
-  for (const piece of value.slice(1, -1)) {
-    if (depth === 0 && (piece === ":" || piece === "else:")) {
-      current = [];
-      choices.push(current);
-    } else if (depth === 0 && piece === ";") {
-      current = undefined;
-    } else {
-      depth += depthOf(piece);
-      current?.push(piece);
-    }
-  }
-
-  return choices;
-};
-
-// Whether a value of `name` hides the element, as `Look.Hides` reads it: as its text does,
-// `Css.when` where a value it chooses among does, a color where its alpha does, and a token,
-// alone or among other pieces, where a value of its default does, in any branch.
-const hidesValue = (
-  name: string,
-  test: (text: string) => boolean,
-  value: Tree,
-  seen: ReadonlySet<string>,
-): boolean => {
-  const choices = choicesOf(value);
-
-  if (choices !== undefined) {
-    return choices.some((choice) => hidesValue(name, test, choice, seen));
-  }
-
-  if ((name === "color" || name === "WebkitTextFillColor") && faintAlpha(value)) return true;
-
-  const at = value.findIndex((piece) => !Predicate.isString(piece));
-  const token = value[at];
-
-  if (token === undefined || Predicate.isString(token)) {
-    return test(value.filter(Predicate.isString).join(""));
-  }
-
-  if (!Ref.$is("Var")(token) || seen.has(token.id)) return false;
-
-  return (madeVariable(token.id)?.steps ?? []).some((step) =>
-    hidesValue(
-      name,
-      test,
-      [...value.slice(0, at), ...step.value, ...value.slice(at + 1)],
-      new Set([...seen, token.id]),
-    ),
-  );
-};
-
 // Whether a literal is a branch of the pointer: over the element, over a mark around it, or not.
 const byPointer = (literal: string): boolean => literal.includes(":hover");
 
-/**
- * Refuses a field of a key that shows or hides an element that hides it in a branch and is
- * branched by the pointer: hiding by the pointer is written by `Reveal.onHover`, which shows the
- * element under focus and where the device cannot hover too (WCAG 2.2 1.4.13).
- */
-export const revealHeld = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
-  const test = hidesBy.get(name);
+// Whether every value of a field is the text of one that hides nothing, by `pointerBounded`.
+const bounded = (name: string, branches: ReadonlyArray<Branch>): boolean => {
+  const test = pointerBounded.get(name);
 
-  if (test === undefined) return;
+  return (
+    test !== undefined &&
+    branches.every((branch) => {
+      const [only, ...more] = branch.value;
 
-  if (!branches.some((branch) => branch.lits.some(byPointer))) return;
-
-  // The form `Reveal.onHover` writes: hidden where the device hovers, and neither the pointer nor
-  // the focus is on what it names, and drawn as the rest of the look draws it everywhere else.
-  const revealed = (branch: Branch): boolean =>
-    branch.lits.includes("@hover") &&
-    branch.lits.some((literal) => literal.startsWith("!") && /:hover\)?$/.test(literal)) &&
-    branch.lits.some(
-      (literal) => literal.startsWith("!") && /:focus(?:-visible|-within)?\)?$/.test(literal),
-    );
-
-  const hidden = branches.find(
-    (branch) => hidesValue(name, test, branch.value, new Set()) && !revealed(branch),
+      return more.length === 0 && Predicate.isString(only) && test(only);
+    })
   );
+};
 
-  if (hidden === undefined) return;
+/** The sentence for a key a look branches by the pointer, which the types say too. */
+export const pointerTakes =
+  "A key that can hide what the element draws is not branched by the pointer: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too. Under the pointer a look changes colors, borders, shadows, decoration and the cursor, and a scale of one number from 0.5 to 2.";
+
+/**
+ * Refuses a field branched by the pointer of a key that can hide what the element draws, whatever
+ * its values: the open space of what hides an element (a clip, a transform, a size, a text
+ * indent, generated content) is not read. Hiding by the pointer is written by `Reveal.onHover`,
+ * whose keys a constructor writes (`written`), and which shows the element under focus and where
+ * the device cannot hover too (WCAG 2.2 1.4.13, 2.1.1).
+ */
+export const revealHeld = (
+  where: string,
+  name: string,
+  branches: ReadonlyArray<Branch>,
+  written: boolean,
+): void => {
+  if (written || pointerSafe.some((key) => key === name)) return;
+
+  const pointed = branches.find((branch) => branch.lits.some(byPointer));
+
+  if (pointed === undefined || bounded(name, branches)) return;
 
   throw new InvalidValue({
     where,
-    value: `the key ${JSON.stringify(name)}, hidden in the branch ${text(hidden.lits)} and branched by the pointer`,
+    value: `the key ${JSON.stringify(name)}, branched by the pointer in the branch ${text(pointed.lits)}`,
+    takes: pointerTakes,
+  });
+};
+
+/** Whether a token's default is 0s under reduced motion: `Motion.calmed` in it. */
+export const calmVariable = (id: string): boolean => {
+  const at = JSON.stringify(
+    whereOf([reduced]).at.map((rule) => rule.filter(Predicate.isString).join("")),
+  );
+
+  return (madeVariable(id)?.steps ?? []).some(
+    (step) =>
+      JSON.stringify(step.at) === at && step.value.filter(Predicate.isString).join("") === "0s",
+  );
+};
+
+/**
+ * Refuses a theme of a token whose default is calm (`Motion.calmed`) to a duration that is not:
+ * a transition that reads the token would move under reduced motion where the theme applies.
+ */
+export const calmThemed = (where: string, id: string, written: Entry): void => {
+  if (!calmVariable(id)) return;
+
+  if (written === "0s" || written === "0ms" || expansionOf(written)?.by === "Motion.calmed") return;
+
+  throw new InvalidValue({
+    where,
+    value: shown(written),
+    takes: `${id} is 0s under reduced motion in its default, Motion.calmed: a theme of it is "0s" or Motion.calmed(t), so a transition that reads it stops there too.`,
+  });
+};
+
+/**
+ * Refuses a theme or a default of a token branched by the pointer, unless the token is a color
+ * or a shadow: a key that reads a token of another kind can hide the element by it.
+ */
+export const pointerThemed = (where: string, kind: string, field: Field): void => {
+  if (pointerKinds.includes(kind)) return;
+
+  const pointed = field.branches.find((branch) => branch.lits.some(byPointer));
+
+  if (pointed === undefined) return;
+
+  throw new InvalidValue({
+    where,
+    value: `a value of the kind ${kind}, branched by the pointer in the branch ${text(pointed.lits)}`,
     takes:
-      "Hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too.",
+      "A token branched by the pointer is a color or a shadow: a key that reads a token of another kind can hide the element by it. Hiding by the pointer is written by Reveal.onHover(look, { focus, touch }).",
   });
 };
 
@@ -479,9 +415,10 @@ export const contentHeld = (where: string, value: Single): void => {
   });
 };
 
-// Whether a text size keeps its size when the page is zoomed, as `Unzoomed` of Look.ts reads it:
-// a length of the viewport or a container alone, written as text or as the terms of a
-// calculation, or one of the values `Css.when` chooses among that is one.
+// Whether a text size may not double when the page is zoomed, as `Unzoomed` of Look.ts reads it:
+// a length of the viewport or a container, or a term against zoom, written as text or as the
+// terms of a calculation, or one of the values `Css.when` chooses among that is one. `Css.fluid`
+// bounds such a term, and is scaled alone (S10).
 export const unzoomed = (value: Single): boolean => {
   if (Predicate.isString(value)) return zoomOfText(value) === "fixed";
 
@@ -498,9 +435,9 @@ export const zoomHeld = (where: string, value: Single): void => {
     where,
     value: Predicate.isString(value)
       ? value
-      : "a calculation that can be lengths of the viewport or a container alone",
+      : "a calculation with a length of the viewport or a container, or a term against zoom",
     takes:
-      'It keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw"). In min(), max(), clamp() and random(), add it to each term that can be chosen.',
+      "It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted.",
   });
 };
 
@@ -510,10 +447,10 @@ export const zoomHeld = (where: string, value: Single): void => {
  * are asked of each value as it is written (`contentHeld`, `zoomHeld`), and a value under forced
  * colors or of `animationName` where it stands (`forcedHeld`, `motionHeld`).
  */
-export const owed = (where: string, name: string, field: Field): void => {
+export const owed = (where: string, name: string, field: Field, written: boolean): void => {
   const { branches } = field;
 
   if (name === "animationName") framesSchemed(where, branches);
 
-  revealHeld(where, name, branches);
+  revealHeld(where, name, branches, written);
 };

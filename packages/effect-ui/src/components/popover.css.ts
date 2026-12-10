@@ -17,6 +17,7 @@ import {
   surface,
   themes,
 } from "../design/looks.css.ts";
+import { ground } from "../design/tokens.css.ts";
 
 const parts = {
   backdrop: Part.make(Facts.backdrop, { tokens: themes }),
@@ -28,8 +29,9 @@ const parts = {
  * A modal popover's layer over the page, which takes the presses outside the popup. A popover
  * dims nothing.
  */
+// A box taken out of the flow with no fill names what it lies on: the page (S1.3).
 export const backdrop = Recipe.make(parts.backdrop, {
-  base: Look.make({ position: "fixed", insetBlock: 0, insetInline: 0 }),
+  base: Look.make({ on: [ground], position: "fixed", insetBlock: 0, insetInline: 0 }),
 });
 
 /** The layer effect/ui/kit places beside the trigger. Its place is not an override's to set. */

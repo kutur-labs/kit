@@ -118,7 +118,7 @@ Look.make({
   gap: {
     rest: "0px",
     [w[0]]: {
-      [w[1]]: { [w[2]]: { [w[3]]: { [Cond.rtl]: { [hover]: "2rem", [focused]: "3rem" } } } },
+      [w[1]]: { [w[2]]: { [w[3]]: { [Cond.rtl]: { [Cond.active]: "2rem", [focused]: "3rem" } } } },
     },
   },
 });
@@ -126,7 +126,7 @@ Look.make({
 export const six = Look.make({
   gap: {
     rest: "0px",
-    [w[0]]: { [w[1]]: { [w[2]]: { [w[3]]: { [Cond.rtl]: { [hover]: "2rem" } } } } },
+    [w[0]]: { [w[1]]: { [w[2]]: { [w[3]]: { [Cond.rtl]: { [Cond.active]: "2rem" } } } } },
   },
 });
 
@@ -134,7 +134,9 @@ Look.make({
   // @ts-expect-error -- seven levels
   gap: {
     rest: "0px",
-    [w[0]]: { [w[1]]: { [w[2]]: { [w[3]]: { [Cond.rtl]: { [hover]: { [focused]: "3rem" } } } } } },
+    [w[0]]: {
+      [w[1]]: { [w[2]]: { [w[3]]: { [Cond.rtl]: { [Cond.active]: { [focused]: "3rem" } } } } },
+    },
   },
 });
 

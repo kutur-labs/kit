@@ -45,7 +45,7 @@ const stepped = Css.minus(
 export const indent = Recipe.make(parts.indent, {
   base: Look.merge(
     Surface.make(ground, {
-      name: "indent",
+      name: "effectUiIndent",
       fill: color.bg,
       ink: color.fg,
     }),

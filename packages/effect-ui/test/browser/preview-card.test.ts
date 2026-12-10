@@ -8,7 +8,16 @@ import { expect } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { Profile } from "../app/profile.ts";
-import { colorOf, container, eventually, fillOf, focusByKeyboard, media, ringOf } from "./page.ts";
+import {
+  colorOf,
+  container,
+  eventually,
+  fillOf,
+  focusByKeyboard,
+  media,
+  ringOf,
+  systemColor,
+} from "./page.ts";
 
 const link = page.getByRole("link", { name: "Ada Lovelace" });
 
@@ -36,7 +45,8 @@ it.live("draws the link in the text's color, underlined in a hairline's", () =>
     const { color, textDecorationColor, textDecorationLine } = getComputedStyle(link.element());
 
     expect(textDecorationLine).toBe("underline");
-    expect(color).toBe(colorOf("fg"));
+    // Under forced colors a link is drawn in the system's LinkText.
+    expect(color).toBe(media.forcedColors ? systemColor("LinkText") : colorOf("fg"));
 
     if (!media.forcedColors) expect(textDecorationColor).not.toBe(color);
   }),
@@ -59,8 +69,12 @@ it.live("opens once the pointer has rested on the link, stays on the card, and c
       card.getAttribute("data-side") === "top" ? anchor.top - box.bottom : box.top - anchor.bottom,
     ).toBe(6);
     expect(getComputedStyle(card).backgroundColor).toBe(fillOf("raised"));
-    // The underline takes the text's color while its card shows.
-    expect(getComputedStyle(link.element()).textDecorationColor).toBe(colorOf("fg"));
+
+    // The underline takes the text's color while its card shows. Forced colors draw the link in
+    // LinkText and leave the underline's color to the engine.
+    if (!media.forcedColors) {
+      expect(getComputedStyle(link.element()).textDecorationColor).toBe(colorOf("fg"));
+    }
 
     yield* Effect.promise(() => userEvent.hover(card));
     yield* Effect.sleep("400 millis");

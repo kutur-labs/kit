@@ -165,10 +165,18 @@ describe("what the types cost to check", () => {
     // answer (`Unforced`) and of reduced motion (`Calmed`, `Unstill`) and the analysis of a reveal
     // (`Unrevealed`) are gone; `Style.on` reads a drawing's focus facet, a key of text its
     // `Forced.as` name, and a branch of `Cond.forcedColors` refuses a key that carries a color by
-    // its literal: looks 51,192, recipe 100,143, app 586,560 measured.
+    // its literal: looks 51,192, recipe 100,143, app 586,959 measured (586,560 was written, a
+    // count from before its last edit).
+    // Round c1 of their verification: every key that can hide what an element draws is asked
+    // whether a branch of it is the pointer's (`Unshown` and `ByPointer` over `Heeded`, which was
+    // twelve keys and is every key but `PointerSafe`: about 5,000 of the app's, read off a
+    // condition's text and asked only of a field with branches), `Style.on` asks whether a
+    // drawing delegates its ring before it reads the cases (`Drawing.Unfocused`), and a ring of
+    // the browser's on a clipped element (`BrowserClipped`): looks 51,236, recipe 100,312, app
+    // 595,362 measured. Budgets raised for the app and the recipe.
     { name: "looks", budget: 51_300 },
-    { name: "recipe", budget: 100_300 },
-    { name: "app", budget: 587_000 },
+    { name: "recipe", budget: 100_500 },
+    { name: "app", budget: 596_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -257,16 +265,21 @@ describe("what the types cost to check", () => {
     // Surfaces by construction: 3,989,104 measured. Every fill of the tests is written through a
     // Surface constructor, test/types/surfaces.ts and the S2, S3, S9 and S13 programs of
     // test/types/contrast.ts and composition.ts, and the per-key costs of the app's fixture.
-    // Focus, forced colors and motion by construction: 3,778,323 measured. The walks those
-    // checks were are gone, and test/types/focus.ts and access.ts hold the constructors.
-    "of the package's sources and tests is within 3,780,000 instantiations",
+    // Focus, forced colors and motion by construction: 3,779,039 measured (3,778,323 was
+    // written, a count from before its last edit). The walks those checks were are gone, and
+    // test/types/focus.ts and access.ts hold the constructors.
+    // Round c1 of their verification: 3,833,062 measured. The pointer check of every key with
+    // branches over the tests' looks, the programs of test/types/access.ts, contrast.ts and
+    // focus.ts that hold the narrowed forms (`Css.fluid`, `Contrast.large`, a theme of a calm
+    // token, a ring's width, a move's keys, a pair at rest), and test/compiler's new apps.
+    "of the package's sources and tests is within 3,840,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_780_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_840_000);
     },
   );
 });
@@ -372,10 +385,16 @@ describe("what the package declares", () => {
   // `page` with their types (`Brand`, `Kind`, `DecorFields`), `Css.Steps` of a filter and
   // `Css.MixSpace`, `Look.Checked`'s keys a constructor writes, and the contrast check's own
   // fills, positioned text, opacity of a cell and `Contrast.inactive` at rest.
-  // Focus, forced colors and motion by construction: 867,091 measured. Four modules, Focus,
-  // Forced, Motion and Reveal, with their types and documentation (27,700), less the focus,
-  // forced and motion walks of Look.ts and Drawing.ts they replace.
-  it("is within 867,500 bytes of declarations", () => {
+  // Focus, forced colors and motion by construction: 867,458 measured (867,091 was written, a
+  // count from before its last edit). Four modules, Focus, Forced, Motion and Reveal, with their
+  // types and documentation (27,700), less the focus, forced and motion walks of Look.ts and
+  // Drawing.ts they replace.
+  // Round c1 of their verification: 877,464 measured. `Contrast.large` and `Css.fluid` with their
+  // types and documentation, the pointer's keys (`PointerSafe`, `Look.ByPointer`), a theme of a
+  // calm token, `Drawing.Unfocused` and the sealed element's focusing attributes, the pair at
+  // rest of `Surface.own`, and the contrast check's positioned boxes, pseudo-elements' text,
+  // negative delays and overrides; less `Look.Hides`, `Look.Showing` and `Css.Factors`.
+  it("is within 878,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -395,7 +414,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(867_500);
+      expect(bytes).toBeLessThanOrEqual(878_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

@@ -13,11 +13,12 @@ import {
   container,
   eventually,
   focusByKeyboard,
+  heightOf,
   media,
+  pairFillOf,
   ringOf,
   settle,
   transitions,
-  heightOf,
 } from "./page.ts";
 
 type Props = typeof Preferences.props.Type;
@@ -86,7 +87,7 @@ it.live("fills a ticked box with the accent, and wipes the tick in and takes it 
     yield* eventually(() => getComputedStyle(indicatorOf(box)).clipPath, "inset(0px)");
     // Away from the pointer, which deepens the fill. Forced colors keep it: it is Highlight there.
     yield* Effect.promise(() => userEvent.unhover(box));
-    yield* eventually(() => getComputedStyle(box).backgroundColor, colorOf("accent"));
+    yield* eventually(() => getComputedStyle(box).backgroundColor, pairFillOf("accent"));
 
     yield* Effect.promise(() => page.elementLocator(box).click());
     yield* eventually(() => box.getAttribute("aria-checked"), "false");

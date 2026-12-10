@@ -118,25 +118,6 @@ const themesKey = (row: Row): string => {
   return made;
 };
 
-/** What a check found of some fields of a row, read again where another row has the same. */
-const memo = (
-  seen: Map<string, ReadonlyArray<Failure>>,
-  row: Row,
-  key: string,
-  read: () => ReadonlyArray<Failure>,
-): ReadonlyArray<Failure> => {
-  const full = `${key}|${themesKey(row)}`;
-  const known = seen.get(full);
-
-  if (known !== undefined) return known.map((failure) => ({ ...failure, row }));
-
-  const found = read();
-
-  seen.set(full, found);
-
-  return found;
-};
-
 /**
  * Each cell of the conditions some fields read, with `also`, that `keep` takes, under each choice
  * of themes of the tokens they read and the row does not set. Two cells that pick the same
@@ -275,6 +256,10 @@ const colorNames = new Set(colorKeys.map((key) => key));
 // 2.2's general flash); a saturated red keeps every change. The changes of every animation of a
 // row, its pseudo-elements' among them, are laid on one timeline, and a window of one second
 // that holds 8 is more than 3 flashes.
+//
+// A row's animation changes what its descendants draw too, and the build does not know which rows
+// lie in which: the busiest seconds of every row whose animation repeats are added up over the
+// app, with the busiest of the rows that play once, and 8 or more is refused as one row's is.
 
 const ends = new Map([
   ["from", 0],
@@ -620,6 +605,7 @@ const changesOf = (
       readonly times: ReadonlyArray<number>;
       readonly unknownDuration: string | undefined;
       readonly field: Field | undefined;
+      readonly repeats: boolean;
     }
   | undefined => {
   const names = fieldIn(row, pseudo, "animationName");
@@ -655,6 +641,7 @@ const changesOf = (
   const timings = listed("animationTimingFunction", "ease");
   const times: Array<number> = [];
   let unknownDuration: string | undefined;
+  let repeats = false;
 
   framesOf(app, named).forEach((made, index) => {
     // Keyframes stated with `Motion.noFlash` are not counted: the author says they flash no area.
@@ -672,6 +659,8 @@ const changesOf = (
 
     if (time <= 0 || !(total > 0)) return;
 
+    repeats ||= total > 1;
+
     const alternate = (directions[index % directions.length] ?? "").startsWith("alternate");
     const timing = timings[index % timings.length] ?? "ease";
     const delay = delays[index % delays.length] ?? 0;
@@ -680,7 +669,7 @@ const changesOf = (
     times.push(...timeline(cycle, time, delay, total, Math.max(delay, 0) + 3));
   });
 
-  return { times, unknownDuration, field: names };
+  return { times, unknownDuration, field: names, repeats };
 };
 
 // The changes of one cycle: by luminance where every timing is monotone and the build reads every
@@ -710,13 +699,57 @@ const cycleOf = (
   return lights === undefined ? stopCycle(made, timing, alternate) : evenCycle(lights, alternate);
 };
 
+/** What a row's animations change in their busiest second, where they change something. */
+interface Busiest {
+  readonly most: number;
+  readonly repeats: boolean;
+  readonly said: string;
+  readonly field: Field | undefined;
+}
+
+/** What the flash count reads of a row: its own refusals, and its busiest second. */
+interface Flashed {
+  readonly failures: ReadonlyArray<Failure>;
+  readonly busiest: Busiest | undefined;
+}
+
+// The changes of a row's animations in a place, its pseudo-elements' together: their times, the
+// first field that changes, a duration the build cannot evaluate of one that repeats, and
+// whether one that changes repeats.
+const runsAt = (
+  app: App,
+  row: Row,
+  pseudos: ReadonlyArray<string>,
+  at: { readonly cell: Cell; readonly scope: Scope },
+  schemes: Schemes,
+) => {
+  const times: Array<number> = [];
+  let first: Field | undefined;
+  let unknownDuration: string | undefined;
+  let repeats = false;
+
+  for (const pseudo of pseudos) {
+    const run = changesOf(app, row, pseudo, at, schemes);
+
+    if (run === undefined) continue;
+
+    times.push(...run.times);
+    unknownDuration ??= run.unknownDuration;
+    repeats ||= run.repeats && run.times.length > 0;
+
+    if (run.times.length > 0) first ??= run.field;
+  }
+
+  return { times, first, unknownDuration, repeats };
+};
+
 /** The animations of a row, its pseudo-elements' among them, that flash more than 3 times a second. */
-const flashes = (app: App, row: Row): ReadonlyArray<Failure> => {
+const flashes = (app: App, row: Row): Flashed => {
   const pseudos = pseudosOf(row).filter(
     (pseudo) => fieldIn(row, pseudo, "animationName") !== undefined,
   );
 
-  if (pseudos.length === 0) return [];
+  if (pseudos.length === 0) return { failures: [], busiest: undefined };
 
   const keys = [
     "animationName",
@@ -739,22 +772,11 @@ const flashes = (app: App, row: Row): ReadonlyArray<Failure> => {
   const found: Array<Failure> = [];
   const on = row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
   const schemes = drawnUnder(app, on);
+  let busiestAt: Busiest | undefined;
+  let anyRepeats = false;
 
   for (const at of placesOf(app, row, fields, [], () => true)) {
-    const times: Array<number> = [];
-    let first: Field | undefined;
-    let unknownDuration: string | undefined;
-
-    for (const pseudo of pseudos) {
-      const run = changesOf(app, row, pseudo, at, schemes);
-
-      if (run === undefined) continue;
-
-      times.push(...run.times);
-      unknownDuration ??= run.unknownDuration;
-
-      if (run.times.length > 0) first ??= run.field;
-    }
+    const { times, first, unknownDuration, repeats } = runsAt(app, row, pseudos, at, schemes);
 
     if (unknownDuration !== undefined && found.length === 0) {
       found.push({
@@ -769,6 +791,10 @@ const flashes = (app: App, row: Row): ReadonlyArray<Failure> => {
 
     const most = busiest([...times].sort((a, b) => a - b));
 
+    if (most > (busiestAt?.most ?? 0)) busiestAt = { most, repeats, said: at.said, field: first };
+
+    anyRepeats ||= repeats;
+
     if (most < 8 || found.length > 0) continue;
 
     found.push({
@@ -779,7 +805,33 @@ const flashes = (app: App, row: Row): ReadonlyArray<Failure> => {
     });
   }
 
-  return found;
+  return {
+    failures: found,
+    busiest: busiestAt === undefined ? undefined : { ...busiestAt, repeats: anyRepeats },
+  };
+};
+
+/**
+ * The rows whose animations together can change 8 times in a second, where no row alone does:
+ * an element that animates lies in another that animates, which the build does not see. Each
+ * row whose animation repeats is counted, with the busiest of the rows that play once.
+ */
+const flashesTogether = (
+  counted: ReadonlyArray<{ readonly row: Row; readonly busiest: Busiest }>,
+): ReadonlyArray<Failure> => {
+  const repeating = counted.filter(({ busiest }) => busiest.repeats && busiest.most < 8);
+  const once = counted.filter(({ busiest }) => !busiest.repeats && busiest.most < 8);
+  const onceMost = Math.max(0, ...once.map(({ busiest }) => busiest.most));
+  const total = repeating.reduce((sum, { busiest }) => sum + busiest.most, onceMost);
+
+  if (repeating.length === 0 || total < 8) return [];
+
+  return repeating.map(({ row, busiest }) => ({
+    row,
+    said: busiest.said,
+    field: busiest.field,
+    issue: `this animation repeats, and with the app's others can change ${total} times in a second (more than 3 flashes, WCAG 2.2 2.3.1) where one element lies in another: the build adds up every row that repeats, as it does not know which lie in which. Slow them, or state Motion.noFlash({ because }) on their keyframes.`,
+  }));
 };
 
 // --- Patterned paint ---------------------------------------------------------------------------
@@ -1019,8 +1071,26 @@ const readsWindow = (app: App, tree: Tree, depth = 0): boolean =>
     ));
 
 /** What one text size fails under zoom, or `undefined` where it doubles. */
+// `Css.fluid`'s value: clamp() of two literals of one unit zoom scales, the largest at most 2.5
+// times the least, which zoom to 500% doubles at any width whatever the middle term is (S10).
+const fluidSize = (tree: Tree): boolean => {
+  const [first, ...rest] = tree;
+  const last = rest.at(-1);
+
+  if (first !== "clamp(" || last !== ")") return false;
+
+  const text = tree.filter(Predicate.isString).join("");
+  const found = /^clamp\((\d*\.?\d+)(px|rem|em|pt),.*,(\d*\.?\d+)(px|rem|em|pt)\)$/.exec(text);
+
+  if (found === null || found[2] !== found[4]) return false;
+
+  const [low, high] = [Number(found[1]), Number(found[3])];
+
+  return low > 0 && high >= low && high <= 2.5 * low + 1e-9;
+};
+
 const sizeFails = (app: App, at: At, tree: Tree, what: string): string | undefined => {
-  if (!readsWindow(app, tree)) return undefined;
+  if (!readsWindow(app, tree) || fluidSize(tree)) return undefined;
 
   const text = known(() => numeric(at.scope, tree));
 
@@ -1132,9 +1202,10 @@ export const owed = (
   drawables: ReadonlyArray<Drawable>,
   root = "",
 ): ReadonlyArray<Draft> => {
-  const flashed = new Map<string, ReadonlyArray<Failure>>();
+  const flashed = new Map<string, Flashed>();
+  const counted = new Map<Row, { readonly element: Drawable; readonly busiest: Busiest }>();
 
-  return drawables.flatMap((element) => {
+  const own = drawables.flatMap((element) => {
     const rows = element.rowsOf(() => true);
 
     const each = (read: (row: Row, pseudo: string) => ReadonlyArray<Failure>) =>
@@ -1159,7 +1230,7 @@ export const owed = (
         element,
         root,
         rows.flatMap((row) => [
-          ...memo(
+          ...flashedOf(
             flashed,
             row,
             keyOf(row, [
@@ -1174,6 +1245,9 @@ export const owed = (
               ...colorKeys,
             ]),
             () => flashes(app, row),
+            (busiest) => {
+              if (!counted.has(row)) counted.set(row, { element, busiest });
+            },
           ),
           ...patterned(app, row),
         ]),
@@ -1187,4 +1261,37 @@ export const owed = (
       ),
     ];
   });
+
+  const entries = [...counted].map(([row, { element, busiest }]) => ({ row, element, busiest }));
+  const together = flashesTogether(entries);
+
+  return [
+    ...own,
+    ...together.flatMap((failure) => {
+      const element = counted.get(failure.row)?.element;
+
+      return element === undefined
+        ? []
+        : refused(element, root, [failure], (fields) => (at) => new Flashes({ ...fields, ...at }));
+    }),
+  ];
+};
+
+// The refusals of a row's flashes, read once for rows of the same fields and themes, and its
+// busiest second given to `count`.
+const flashedOf = (
+  seen: Map<string, Flashed>,
+  row: Row,
+  key: string,
+  read: () => Flashed,
+  count: (busiest: Busiest) => void,
+): ReadonlyArray<Failure> => {
+  const full = `${key}|${themesKey(row)}`;
+  const known = seen.get(full) ?? read();
+
+  seen.set(full, known);
+
+  if (known.busiest !== undefined) count(known.busiest);
+
+  return known.failures.map((failure) => ({ ...failure, row }));
 };

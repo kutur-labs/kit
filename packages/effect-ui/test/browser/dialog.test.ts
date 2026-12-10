@@ -17,7 +17,6 @@ import {
   htmlElement,
   isClear,
   media,
-  rgba,
   ringOf,
   transitions,
 } from "./page.ts";
@@ -98,7 +97,10 @@ it.live("raises the popup over a scrim, in the page's colors and no wider than i
     // in the system's color edges the popup.
     expect(boxShadow === "none").toBe(media.forcedColors);
     expect(borderTopWidth).toBe("0px");
-    expect(`${outlineStyle} ${outlineWidth}`).toBe(media.forcedColors ? "solid 1px" : "none 1px");
+    // `Forced.edge` writes the outline under forced colors alone.
+    expect(media.forcedColors ? `${outlineStyle} ${outlineWidth}` : outlineStyle).toBe(
+      media.forcedColors ? "solid 1px" : "none",
+    );
     expect(backgroundColor).toBe(fillOf("raised"));
     expect(color).toBe(colorOf("fg"));
     // 24rem, or what a narrow screen leaves between the viewport's gutters.
@@ -108,7 +110,7 @@ it.live("raises the popup over a scrim, in the page's colors and no wider than i
   }),
 );
 
-it.live("leaves the popup's own fill between a focused button in it and its ring", () =>
+it.live("leaves the popup's own fill between a focused button in it and its ring, 2px wide", () =>
   Effect.gen(function* () {
     const root = yield* container();
 
@@ -120,13 +122,9 @@ it.live("leaves the popup's own fill between a focused button in it and its ring
     yield* focusByKeyboard(cancel);
     expect(ringOf(cancel)).toBe("outside");
 
-    // The ring's first layer, 2px in the color of the gap. Forced colors drop the shadow.
-    if (!media.forcedColors) {
-      const [, gap = ""] =
-        /^(.+?) 0px 0px 0px 2px, /.exec(getComputedStyle(cancel).boxShadow) ?? [];
-
-      expect(rgba(gap)).toEqual(rgba(getComputedStyle(popupOf(root) ?? root).backgroundColor));
-    }
+    // An outline 2px outside the box: the gap is the popup's fill, which the ring paints over
+    // nothing of its own.
+    expect(getComputedStyle(cancel).outlineOffset).toBe("2px");
   }),
 );
 

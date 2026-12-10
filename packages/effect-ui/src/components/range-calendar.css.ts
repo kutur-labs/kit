@@ -39,7 +39,7 @@ const beforeEnd = Cond.and(is["in-range"], Cond.not(is["range-end"]));
 // selection's system colors and the band a faint tint of them.
 const band = Look.merge(
   Surface.own({
-    name: "band",
+    name: "effectUiBand",
     fill: {
       rest: "transparent",
       [is["in-range"]]: {
@@ -64,8 +64,14 @@ const band = Look.merge(
         [Cond.and(is.unavailable, Cond.not(is["outside-month"]))]: muted,
       },
     },
-    // Under forced colors the range is selected items: HighlightText on Highlight.
-    forced: { rest: Forced.pair("canvas"), [is["in-range"]]: Forced.pair("highlight") },
+    // Under forced colors the range is selected items: HighlightText on Highlight. The value's
+    // days while another range is picked, which a faint fill marks otherwise, are LinkText on
+    // Canvas: apart from the days out of both, and from the range being picked.
+    forced: {
+      rest: Forced.pair("canvas"),
+      [is["in-range"]]: Forced.pair("highlight"),
+      [Cond.and(Cond.not(is["in-range"]), is.selected)]: Forced.pair("link"),
+    },
   }),
   Look.make({
     // The band runs square through the range, and round only at its two ends.

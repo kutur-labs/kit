@@ -386,3 +386,55 @@ Part.facts({ writes: ["opacity"], sometimes: ["transform"] });
 const written: ReadonlyArray<string> = ["transform"];
 
 Part.facts({ sometimes: written });
+
+// --- S8: large text is a statement of a size the check reads ------------------------------------
+
+Contrast.large({ fontSize: "1.5rem" });
+
+Contrast.large({ fontSize: "24px" });
+
+Contrast.large({ fontSize: "18pt" });
+
+Contrast.large({ fontSize: "2.25rem" });
+
+Contrast.large({ fontSize: "19px", fontWeight: 700 });
+
+Contrast.large({ fontSize: "1.2rem", fontWeight: 800 });
+
+Contrast.large({ fontSize: "14pt", fontWeight: 900 });
+
+// @ts-expect-error -- below 24px
+Contrast.large({ fontSize: "1.4rem" });
+
+// @ts-expect-error -- and in px
+Contrast.large({ fontSize: "23px" });
+
+// @ts-expect-error -- and in pt
+Contrast.large({ fontSize: "17pt" });
+
+// @ts-expect-error -- a keyword the check does not read as a size
+Contrast.large({ fontSize: "x-large" });
+
+// @ts-expect-error -- bold, below 18.67px
+Contrast.large({ fontSize: "18px", fontWeight: 700 });
+
+// @ts-expect-error -- a weight below bold
+Contrast.large({ fontSize: "1.2rem", fontWeight: 600 });
+
+// Round c1: the types took Surface.unknown in a list, which the run refuses.
+// @ts-expect-error -- Surface.unknown stands alone
+Look.make({ color: "#171717", on: [Surface.unknown] });
+
+Look.make({ color: "#171717", on: Surface.unknown });
+
+// Round c1: the types took a contrast of rest alone on Surface.own, which the run refuses.
+Surface.own({
+  name: "contrastRestAlone",
+  fill: "#ffffff",
+  ink: "#171717",
+  // @ts-expect-error -- one value is written without branches
+  contrast: { rest: Contrast.mark },
+});
+
+// @ts-expect-error -- and on a look
+Look.make({ color: "#171717", contrast: { rest: Contrast.mark } });

@@ -12,7 +12,7 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 import { reduced, rtl, squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { free, modal, motion, surface, text, themes } from "../design/looks.css.ts";
-import { color, moves, pill, radius, size, space, time } from "../design/tokens.css.ts";
+import { color, ground, moves, pill, radius, size, space, time } from "../design/tokens.css.ts";
 
 const parts = {
   // The backdrop covers the page and fades with the swipe: a caller sets what it paints.
@@ -86,8 +86,15 @@ export const backdrop = Recipe.make(parts.backdrop, {
 });
 
 /** The layer the popup stands in, at the edge its swipe direction names. */
+// A box taken out of the flow with no fill names what it lies on: the page (S1.3).
 export const viewport = Recipe.make(parts.viewport, {
-  base: Look.make({ position: "fixed", insetBlock: 0, insetInline: 0, display: "grid" }),
+  base: Look.make({
+    on: [ground],
+    position: "fixed",
+    insetBlock: 0,
+    insetInline: 0,
+    display: "grid",
+  }),
 });
 
 // The modal corner where the sheet faces the page, and none where it meets the screen's edge.
@@ -281,7 +288,7 @@ export const corner = modal.corner;
  * moves away from. effect/ui/kit lets presses through it while it takes no swipe.
  */
 export const area = Recipe.make(parts.area, {
-  base: Look.make({ position: "fixed" }),
+  base: Look.make({ on: [ground], position: "fixed" }),
   variants: {
     /** The way the swipe moves. */
     swipe: Recipe.withDefault(

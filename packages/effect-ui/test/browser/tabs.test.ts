@@ -174,8 +174,8 @@ it.live("draws the active tab's own fill and edge where no indicator is drawn", 
     expect(active.backgroundColor).toBe(
       media.forcedColors ? systemColor("Highlight") : colorOf("control", listOf(root)),
     );
-    // The tab keeps its colors under forced colors, its edge with them.
-    expect(active.boxShadow).not.toBe("none");
+    // Forced colors drop the edge, a shadow, and draw the tab in its pair.
+    expect(active.boxShadow === "none").toBe(media.forcedColors);
     expect(isClear(getComputedStyle(tab("Overview")).backgroundColor)).toBe(true);
   }),
 );
@@ -214,13 +214,14 @@ it.live(
       const bar = getComputedStyle(tab("Activity"), "::after");
 
       expect(getComputedStyle(listOf(root)).borderBottomWidth).toBe("1px");
-      expect(bar.height).toBe("2px");
+      // A bar drawn by its edge: a pseudo-element paints no fill.
+      expect(bar.borderTopWidth).toBe("2px");
       expect(Number.parseFloat(bar.bottom)).toBe(-5);
       expect(getComputedStyle(tab("Overview"), "::after").content).toBe("none");
 
       if (media.forcedColors) {
         // The bar is the tab's only mark there, so it stays, and the indicator hides.
-        expect(bar.backgroundColor).toBe(systemColor("CanvasText"));
+        expect(bar.borderTopColor).toBe(systemColor("CanvasText"));
 
         return;
       }
@@ -231,7 +232,7 @@ it.live(
       const indicator = (indicatorOf(root) ?? root).getBoundingClientRect();
       const active = tab("Activity").getBoundingClientRect();
 
-      expect(isClear(getComputedStyle(tab("Activity"), "::after").backgroundColor)).toBe(true);
+      expect(isClear(getComputedStyle(tab("Activity"), "::after").borderTopColor)).toBe(true);
       expect(indicator.left).toBeCloseTo(active.left, 0);
       expect(indicator.width).toBeCloseTo(active.width, 0);
       expect(indicator.height).toBe(2);

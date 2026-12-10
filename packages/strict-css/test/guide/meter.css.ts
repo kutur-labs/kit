@@ -30,14 +30,10 @@ export const track = Part.make(Part.noFacts, { allow: ["blockSize"] });
 
 export const meter = Recipe.make(track, {
   base: Look.merge(
-    // A bar: no text on it, at any opacity.
-    Surface.decor({ fill: fill.color }),
-    Look.make({
-      inlineSize: share,
-      blockSize: "0.25rem",
-      // Drawn while the row around the meter is hovered.
-      opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 },
-    }),
+    // A bar: no text on it, at any opacity, which may change while the row around it is
+    // hovered.
+    Surface.decor({ fill: fill.color, opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 } }),
+    Look.make({ inlineSize: share, blockSize: "0.25rem" }),
   ),
   // A theme of a local group sets its tokens on the element the recipe draws.
   variants: { full: Recipe.flag(Token.theme(fill, { color: "#1a7f37" })) },

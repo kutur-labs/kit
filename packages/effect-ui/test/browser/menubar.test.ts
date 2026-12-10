@@ -179,6 +179,7 @@ it.live("rings the bar while it is the tab stop, before it has found its trigger
 
     expect(bar.tabIndex).toBe(0);
     yield* focusByKeyboard(bar);
-    expect(ringOf(bar)).toBe(media.forcedColors ? "outside" : "inside");
+    // The bar's edge is the focusable surface's: its ring is outside it, on the page.
+    expect(ringOf(bar)).toBe("outside");
   }),
 );

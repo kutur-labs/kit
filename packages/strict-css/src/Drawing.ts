@@ -440,13 +440,48 @@ type TakesFocus<T, R> = [Extract<T, Native>] extends [never]
  */
 export type Ringed<T, R, F, P = Props<R>> = [F | R] extends [never]
   ? unknown
-  : [F] extends [never]
-    ? [TakesFocus<T, R>] extends [true]
+  : [TakesFocus<T, R>] extends [true]
+    ? [F] extends [never]
       ? [Delegates<R, P>] extends [true]
         ? Wrong<"this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within">
-        : unknown
-      : unknown
+        : BrowserClipped<R>
+      : BrowserClipped<R>
     : unknown;
+
+// A clip or a mask on an element that keeps the browser's ring: Firefox draws the ring inside the
+// clip, so a clip of the box cuts it (round c1 F1). A drawing with a `Focus` facet is read by the
+// build (F6).
+type BrowserClipped<R> = [FacetIn<AllFields<R>>] extends [never]
+  ? true extends Clips<AllFields<R>>
+    ? Wrong<"a clip or a mask of this element cuts the browser's focus ring: put the clip on a child, or state Focus.waived({ because })">
+    : unknown
+  : unknown;
+
+type Clips<F> = F extends unknown
+  ? [Extract<keyof F, "clipPath" | `mask${string}`>] extends [never]
+    ? false
+    : true
+  : never;
+
+/**
+ * `"~unfocused"` where a row the props may choose removes the element's ring for its container's
+ * (`Focus.delegated`) and no `focus: { within }` names the container, and `never` otherwise. A
+ * sealed element of such a drawing takes no `tabindex` or `contenteditable`: either makes it take
+ * a focus no one sees (WCAG 2.2 2.4.7).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Unfocused<R, F, P = Props<R>> = [R] extends [never]
+  ? never
+  : [F] extends [never]
+    ? // Read first whether any look of the drawing delegates, which few do.
+      "delegated" extends FacetIn<AllFields<R>>
+      ? [Delegates<R, P>] extends [true]
+        ? "~unfocused"
+        : never
+      : never
+    : never;
 
 type FontSized<F> = F extends unknown ? ("fontSize" extends keyof F ? true : false) : never;
 

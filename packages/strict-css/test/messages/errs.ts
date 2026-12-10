@@ -989,7 +989,7 @@ Look.make({ filter: Css.filter({ brightness: 0.5 }) });
 // expect: a backdrop filter of a look takes blur and dropShadow alone: the others change the colors text is read over
 Look.make({ backdropFilter: Css.filter({ saturate: 1.8 }) });
 
-// expect: an opacity is a number literal or Css.number: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any
+// expect: an opacity is a number literal: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any
 Look.make({ opacity: Css.minus(1, 0.5) });
 
 // expect: "backgroundColor" is written by a Surface: Surface.make for a region others lie on, Surface.own for a control's fill and label, Surface.decor for a fill that holds no text
@@ -2097,7 +2097,7 @@ Look.make({ outlineColor: "#0068d6" });
 // expect: a focus ring's color must be opaque: Chromium draws no ring in a clear one
 Focus.ring({ color: "#0068d680", width: "2px", gap: "2px" });
 
-// expect: "opacity" hides this element by the pointer: write Reveal.onHover(look, { focus, touch }), which shows it under focus and where the device cannot hover too
+// expect: "opacity" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, borders, shadows, decoration and the cursor, and a scale of one number from 0.5 to 2
 Look.make({
   opacity: { rest: 0, [Cond.and(Cond.within(accessRow, Cond.hover), Cond.hoverable)]: 1 },
 });
@@ -2111,10 +2111,10 @@ Look.make({ "::before": { content: Css.attr("data-label") } });
 // expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
 Css.content([Css.attr("data-label")]);
 
-// expect: "fontSize": a calculation that can be lengths of the viewport or a container alone keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it. In min(), max(), clamp() and random(), add it to each term that can be chosen
+// expect: "fontSize": a calculation with a length of the viewport or a container, or a term against zoom, may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted
 Look.make({ fontSize: Css.times("4vw", 1) });
 
-// expect: "size" scales with page zoom in its default, and this theme gives it a length of the viewport or a container alone: a text size that reads the token would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw")
+// expect: "size" scales with page zoom in its default, and this theme gives it a length of the viewport or a container, or a term against zoom: a text size that reads the token may not double when the page is zoomed. Bound it by Css.fluid(min, preferred, max)
 Token.theme(Token.vars("errsAccessType", { size: "1rem" }), { size: "4vw" });
 
 // expect: "ink": a color under Cond.forcedColors is written by Forced.as(value, name), with one of the 13 system colors the user's palette sets, or left to the browser
@@ -2189,7 +2189,7 @@ Style.on(h, "input", Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#17
 // never: Wrong<...>
 Style.on(h, "input", Look.make({ paddingInline: "1rem" }));
 
-// expect: "fontSize": 4vw keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it
+// expect: "fontSize": 4vw may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max)
 Look.make({ fontSize: "4vw" });
 
 const accessAnswering = Token.vars("errsAccessAnswering", {

@@ -14,10 +14,12 @@ import {
   container,
   eventually,
   focusByKeyboard,
+  heightOf,
   isClear,
   media,
+  pairFillOf,
+  pairTextOf,
   ringOf,
-  heightOf,
 } from "./page.ts";
 
 type Props = typeof Visit.props.Type;
@@ -41,16 +43,19 @@ it.live("picks the day that is pressed, and fills it in the tone with its label 
     const picked = day("Friday, 13 November 2026");
     const other = day("Friday, 20 November 2026");
 
-    // Forced colors keep the fill: the tone is a system color there.
-    expect(getComputedStyle(picked).backgroundColor).toBe(colorOf("accent"));
-    expect(getComputedStyle(picked).color).toBe(colorOf("onAccent"));
-    expect(isClear(getComputedStyle(other).backgroundColor)).toBe(true);
+    // Under forced colors a picked day is its Forced.pair: Highlight, with HighlightText on it.
+    expect(getComputedStyle(picked).backgroundColor).toBe(pairFillOf("accent"));
+    expect(getComputedStyle(picked).color).toBe(pairTextOf("onAccent"));
+    // Under forced colors a day at rest is its Forced.pair("canvas"): Canvas.
+    expect(isClear(getComputedStyle(other).backgroundColor)).toBe(!media.forcedColors);
 
     yield* Effect.promise(() => page.elementLocator(other).click());
     yield* eventually(() => output(root), "2026-11-20");
     yield* eventually(() => day("Friday, 20 November 2026").hasAttribute("data-selected"), true);
-    expect(getComputedStyle(day("Friday, 20 November 2026")).color).toBe(colorOf("onAccent"));
-    expect(isClear(getComputedStyle(day("Friday, 13 November 2026")).backgroundColor)).toBe(true);
+    expect(getComputedStyle(day("Friday, 20 November 2026")).color).toBe(pairTextOf("onAccent"));
+    expect(isClear(getComputedStyle(day("Friday, 13 November 2026")).backgroundColor)).toBe(
+      !media.forcedColors,
+    );
   }),
 );
 
@@ -66,7 +71,8 @@ it.live("sets today by its weight and a dot, and mutes the days of other months"
     expect(getComputedStyle(day("Sunday, 8 November 2026"), "::after").display).toBe("block");
     expect(getComputedStyle(day("Monday, 9 November 2026"), "::after").display).toBe("none");
     expect(today.backgroundImage).toBe("none");
-    expect(isClear(today.backgroundColor)).toBe(true);
+    // Under forced colors a day at rest is its Forced.pair("canvas"): Canvas.
+    expect(isClear(today.backgroundColor)).toBe(!media.forcedColors);
     expect(plain.color).toBe(colorOf("fg"));
 
     if (!media.forcedColors) {
@@ -180,6 +186,8 @@ it.live("fills a picked day in the text color with the neutral tone", () =>
   Effect.gen(function* () {
     yield* mounted({ value: "2026-11-13", tone: "neutral" });
 
-    expect(getComputedStyle(day("Friday, 13 November 2026")).backgroundColor).toBe(colorOf("fg"));
+    expect(getComputedStyle(day("Friday, 13 November 2026")).backgroundColor).toBe(
+      pairFillOf("fg"),
+    );
   }),
 );

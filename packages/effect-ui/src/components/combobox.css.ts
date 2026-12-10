@@ -133,7 +133,7 @@ export const chips = Recipe.make(free, {
  */
 // A chip's own fill: its remove button lies on it.
 const chipFill = Surface.own({
-  name: "chip",
+  name: "effectUiChip",
   fill: color.control,
   ink: color.fg,
 });

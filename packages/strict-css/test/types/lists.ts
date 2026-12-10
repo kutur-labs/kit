@@ -27,7 +27,7 @@ holds<Equal<(typeof named)["~Count"], 3>>();
 
 // Lists of one count, one value for every animation, and a set with no list at all.
 export const animated = Look.make({
-  animationName: { rest: Css.list(fade, tint), [Cond.hover]: Css.list(fade, "none") },
+  animationName: { rest: Css.list(fade, tint), [Cond.active]: Css.list(fade, "none") },
   animationDuration: two,
   animationDelay: Css.list("0s", "-100ms"),
   animationTimingFunction: "ease-out",
@@ -75,5 +75,5 @@ Recipe.make(faded, {
 });
 
 Recipe.make(faded, {
-  base: Look.make({ animationName: { [Cond.hover]: Css.list(tint, tint) } }),
+  base: Look.make({ animationName: { [Cond.active]: Css.list(tint, tint) } }),
 });

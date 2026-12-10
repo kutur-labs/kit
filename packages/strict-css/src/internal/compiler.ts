@@ -14,7 +14,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { appOf, check, drawablesOf, type Drawable } from "./contrast.ts";
+import { appOf, check, drawablesOf, withOverrides, type Drawable } from "./contrast.ts";
 import { hashed, listed, render, type Naming } from "./emit.ts";
 import {
   codes,
@@ -313,7 +313,7 @@ export const appRefused = (
 ): Effect.Effect<ReadonlyArray<Contrasted | Owed>, never, Evaluator> =>
   Effect.gen(function* () {
     const evaluator = yield* Evaluator;
-    const drawables = compiled.modules.flatMap((module) => module.drawables);
+    const drawables = withOverrides(compiled.modules.flatMap((module) => module.drawables));
     const root = commonRoot(compiled.modules.map((module) => module.id));
     const made = appOf(compiled.store, drawables, schemes);
 

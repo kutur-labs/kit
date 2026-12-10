@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as CustomFunction from "../src/CustomFunction.ts";
+import * as Focus from "../src/Focus.ts";
 import * as Forced from "../src/Forced.ts";
 import { framed } from "../src/internal/value.ts";
 import * as Look from "../src/Look.ts";
@@ -23,8 +24,6 @@ const make = untyped(Look.make);
 
 // S4: a look's opacity is a number; a decor's is any, and is held to what hides the same.
 const decor = untyped(Surface.decor);
-
-const inDecor = (said: string): string => said.replace("Look.make", "Surface.decor");
 
 const content = untyped(Css.content);
 
@@ -120,7 +119,40 @@ describe("quotation marks", () => {
   });
 });
 
+describe("a ring's width", () => {
+  // Round c1: the run refused 0.5px with a sentence that said more than 0px; the types and the
+  // run now hold one rule.
+  it("takes 1px or more, written in decimals, and a gap of 0px or more", () => {
+    const ring = untyped(Focus.ring);
+
+    for (const width of ["0.5px", ".5px", "1e1px", "0px"]) {
+      expect(thrown(() => ring({ color: "#0068d6", width, gap: "2px" }))).toBe(
+        `InvalidValue Focus.ring: width: ${JSON.stringify(width)} is not taken. It takes a length in pixels of 1px or more, written in decimals.`,
+      );
+    }
+
+    expect(thrown(() => ring({ color: "#0068d6", width: "2px", gap: "1e1px" }))).toBe(
+      'InvalidValue Focus.ring: gap: "1e1px" is not taken. It takes a length in pixels of 0px or more, written in decimals.',
+    );
+    expect(() => Focus.ring({ color: "#0068d6", width: "1.5px", gap: "0px" })).not.toThrow();
+  });
+});
+
 describe("motion under reduced motion", () => {
+  it("holds a theme of a calm token to a calm duration, and writes its own reduced branch", () => {
+    const calm = Token.vars("accessRunCalm", { fast: Motion.calmed("150ms") });
+
+    expect(thrown(() => untyped(Token.theme)(calm, { fast: "900ms" }))).toBe(
+      'InvalidValue Token.theme: accessRunCalm.fast: "900ms" is not taken. accessRunCalm.fast is 0s under reduced motion in its default, Motion.calmed: a theme of it is "0s" or Motion.calmed(t), so a transition that reads it stops there too.',
+    );
+
+    const themed = Token.theme(calm, { fast: Motion.calmed("900ms") });
+
+    expect(Sheet.css(themed)).toMatch(
+      /\{--\w+:900ms\}@media \(prefers-reduced-motion:reduce\)\{\.\w+\{--\w+:0s\}\}/,
+    );
+  });
+
   const moves = (what: string) =>
     `InvalidValue Look.make: ${what}: keyframes that move translate is not taken. No engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none". A list of keyframes carries no answer: give each its own element, or still keyframes.`;
 
@@ -197,7 +229,7 @@ describe("motion under reduced motion", () => {
       Look.make({
         animationName: {
           rest: "none",
-          [Cond.hover]: Motion.keyframes(moving, { reduced: "none" }),
+          [Cond.active]: Motion.keyframes(moving, { reduced: "none" }),
         },
       }),
       Look.make({ "::after": { animationName: Motion.keyframes(moving, { reduced: "none" }) } }),
@@ -467,6 +499,37 @@ describe("colors under forced colors", () => {
       /^InvalidValue Forced\.pair: "mark" is not taken/,
     );
   });
+
+  // Round c1: an option clear at rest and filled while highlighted drew every option in
+  // Highlight under forced colors, so the highlighted one was not seen.
+  it("refuses a pair at rest for a fill clear at rest, and takes it by the fill's conditions", () => {
+    const highlighted = Cond.aria("selected", "true");
+    const own = untyped(Surface.own);
+
+    for (const rest of ["transparent", "#0068d600", "#0000"]) {
+      expect(
+        thrown(() =>
+          own({
+            name: "accessRunOption",
+            fill: { rest, [highlighted]: "#0068d6" },
+            ink: "#171717",
+            forced: Forced.pair("highlight"),
+          }),
+        ),
+      ).toMatch(
+        /^InvalidValue Surface\.own: forced: Forced\.pair\("highlight"\) at rest is not taken\. A fill clear at rest and painted under a condition marks a state/,
+      );
+    }
+
+    expect(() =>
+      Surface.own({
+        name: "accessRunOption",
+        fill: { rest: "transparent", [highlighted]: "#0068d6" },
+        ink: "#171717",
+        forced: { rest: Forced.pair("canvas"), [highlighted]: Forced.pair("highlight") },
+      }),
+    ).not.toThrow();
+  });
 });
 
 describe("a color by color scheme", () => {
@@ -537,11 +600,14 @@ describe("what keyframes draw", () => {
       'InvalidValue Look.keyframes: to: content: "New" is not taken. Generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none.',
     );
     expect(thrown(() => keyframes({ from: { fontSize: "1rem" }, to: { fontSize: "4vw" } }))).toBe(
-      'InvalidValue Look.keyframes: to: fontSize: 4vw is not taken. It keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw"). In min(), max(), clamp() and random(), add it to each term that can be chosen.',
+      "InvalidValue Look.keyframes: to: fontSize: 4vw is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted.",
     );
     expect(() => [
       Look.keyframes({ from: { content: Css.str("") }, to: { content: "none" } }),
-      Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: Css.plus("1rem", "4vw") } }),
+      Look.keyframes({
+        from: { fontSize: "1rem" },
+        to: { fontSize: Css.fluid("1rem", Css.plus("1rem", "4vw"), "2rem") },
+      }),
     ]).not.toThrow();
   });
 
@@ -591,16 +657,15 @@ describe("an element shown under the pointer", () => {
   const row = Cond.mark("accessRunRow");
   const pointed = Cond.and(Cond.within(row, Cond.hover), Cond.hoverable);
   const own = Cond.and(Cond.hover, Cond.hoverable);
+  // The branch as the field holds it: its literals in order.
+  const held = "@hover&~within(accessRunRow:hover)";
 
-  const revealed = (key: string, branch: string) =>
-    `InvalidValue Look.make: ${key}: the key "${key}", hidden in the branch "${branch}" and branched by the pointer is not taken. Hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too.`;
+  const revealed = (key: string, branch: string, at = key) =>
+    `InvalidValue Look.make: ${at}: the key "${key}", branched by the pointer in the branch "${branch}" is not taken. A key that can hide what the element draws is not branched by the pointer: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too. Under the pointer a look changes colors, borders, shadows, decoration and the cursor, and a scale of one number from 0.5 to 2.`;
 
-  it("refuses an element hidden by a branch of the pointer, answered or not", () => {
+  it("refuses an element hidden by a branch of the pointer, answered by hand or not", () => {
     expect(thrown(() => make({ opacity: { rest: 0, [pointed]: 1 } }))).toBe(
-      revealed("opacity", "rest"),
-    );
-    expect(thrown(() => make({ opacity: { rest: 0, [own]: 1 } }))).toBe(
-      revealed("opacity", "rest"),
+      revealed("opacity", held),
     );
     // Answered by hand, as rule 13 took it: hiding by the pointer is the constructor's alone.
     expect(
@@ -614,56 +679,93 @@ describe("an element shown under the pointer", () => {
           },
         }),
       ),
-    ).toBe(revealed("opacity", "rest"));
+    ).toBe(revealed("opacity", held));
+    // Round c1's hand-written reveals: a focus of another mark, the element's own focus, and a
+    // hide by visibility revealed on the element's own focus, which it cannot take.
+    const other = Cond.mark("accessRunOther");
+
     expect(
       thrown(() =>
-        make({
-          display: {
-            rest: "none",
-            [own]: "block",
-            [Cond.focusVisible]: "block",
-            [Cond.not(Cond.hoverable)]: "block",
+        untyped(Look.make)({
+          opacity: {
+            [Cond.hoverable]: {
+              [Cond.not(Cond.within(row, Cond.hover))]: {
+                [Cond.not(Cond.within(other, Cond.focusWithin))]: 0,
+              },
+            },
           },
         }),
       ),
-    ).toBe(revealed("display", "rest"));
+    ).toMatch(/^InvalidValue Look\.make: opacity: the key "opacity", branched by the pointer/);
+    expect(
+      thrown(() =>
+        untyped(Look.make)({
+          visibility: {
+            [Cond.hoverable]: {
+              [Cond.not(Cond.hover)]: { [Cond.not(Cond.focusWithin)]: "hidden" },
+            },
+          },
+        }),
+      ),
+    ).toMatch(
+      /^InvalidValue Look\.make: visibility: the key "visibility", branched by the pointer/,
+    );
     // Hidden under the pointer is hiding by it too.
     expect(thrown(() => make({ opacity: { rest: 1, [own]: 0 } }))).toBe(revealed("opacity", own));
   });
 
-  it("reads every value that hides, in every key that hides, through a token, Css.when and a faint color", () => {
-    const nums = Token.consts("accessRunNums", { zero: 0, one: 1 });
-    const inks = Token.vars("accessRunFaint", { clear: "#00000000" });
-
-    expect(thrown(() => make({ maxBlockSize: { rest: "0rem", [pointed]: "none" } }))).toBe(
-      revealed("maxBlockSize", "rest"),
+  it("refuses every key that can hide, whatever its values: a clip, a transform, a size, generated text", () => {
+    expect(thrown(() => make({ clipPath: { rest: Css.inset("50%"), [pointed]: "none" } }))).toBe(
+      revealed("clipPath", held),
     );
-    expect(thrown(() => make({ scale: { rest: Css.factors(0, 1), [pointed]: 1 } }))).toBe(
-      revealed("scale", "rest"),
+    expect(thrown(() => make({ translate: { rest: "-9999px", [pointed]: "0px" } }))).toBe(
+      revealed("translate", held),
     );
-    expect(thrown(() => make({ color: { rest: "#0001", [pointed]: "#000000" } }))).toBe(
-      revealed("color", "rest"),
+    expect(thrown(() => make({ textIndent: { rest: "-9999px", [pointed]: "0px" } }))).toBe(
+      revealed("textIndent", held),
     );
-    expect(thrown(() => make({ color: { rest: inks.clear, [pointed]: "#000000" } }))).toBe(
-      revealed("color", "rest"),
+    expect(thrown(() => make({ fontSize: { rest: "0px", [pointed]: "1rem" } }))).toBe(
+      revealed("fontSize", held),
     );
-    expect(thrown(() => make({ visibility: { rest: "hidden", [pointed]: "visible" } }))).toBe(
-      revealed("visibility", "rest"),
+    expect(thrown(() => make({ maxBlockSize: { rest: "none", [pointed]: "20rem" } }))).toBe(
+      revealed("maxBlockSize", held),
     );
-    expect(thrown(() => decor({ opacity: { rest: nums.zero, [pointed]: nums.one } }))).toBe(
-      inDecor(revealed("opacity", "rest")),
+    expect(thrown(() => make({ scale: { rest: 0.4, [pointed]: 1 } }))).toBe(
+      revealed("scale", held),
+    );
+    expect(thrown(() => make({ scale: { rest: Css.factors(1, 1), [pointed]: 1.05 } }))).toBe(
+      revealed("scale", held),
     );
     expect(
-      thrown(() => make({ opacity: { rest: Css.when([[Cond.hoverable, 0]], 1), [pointed]: 1 } })),
-    ).toMatch(/^InvalidValue Look\.make: opacity: /);
+      thrown(() =>
+        make({
+          "::after": {
+            content: { rest: "none", [pointed]: Css.content([Css.str("New")], { alt: "New" }) },
+          },
+        }),
+      ),
+    ).toBe(revealed("content", held, "::after.content"));
   });
 
-  it("takes what hides nothing: a dim under the pointer, an opacity of 0.1, a maximum of none", () => {
+  it("refuses a theme of a token that is no color or shadow branched by the pointer", () => {
+    const nums = Token.vars("accessRunPointed", { one: 1 });
+    const inks = Token.vars("accessRunPointedInk", { ink: "#171717" });
+
+    expect(thrown(() => untyped(Token.theme)(nums, { one: { rest: 0, [pointed]: 1 } }))).toMatch(
+      /^InvalidValue Token\.theme: accessRunPointed\.one: a value of the kind number, branched by the pointer/,
+    );
+    expect(() =>
+      Token.theme(inks, { ink: { rest: "#171717", [pointed]: "#000000" } }),
+    ).not.toThrow();
+  });
+
+  it("takes what hides nothing: a color, a decoration, the cursor, a grow, and a decor's opacity", () => {
     expect(() => [
-      Look.make({ opacity: { rest: 1, [own]: 0.5 } }),
-      Look.make({ opacity: { rest: 0.1, [pointed]: 1 } }),
-      Look.make({ maxBlockSize: { rest: "none", [pointed]: "20rem" } }),
-      Look.make({ color: { rest: Css.rgb(0, 0, 0, 0.1), [pointed]: "#000000" } }),
+      Look.make({ color: { rest: "#171717", [pointed]: "#000000" } }),
+      Look.make({ textDecorationLine: { rest: "underline", [pointed]: "none" } }),
+      Look.make({ cursor: { rest: "default", [pointed]: "pointer" } }),
+      Look.make({ scale: { rest: 1, [own]: 1.05 } }),
+      decor({ opacity: { rest: 0.5, [pointed]: 1 } }),
     ]).not.toThrow();
   });
 
@@ -714,25 +816,44 @@ describe("an element shown under the pointer", () => {
 });
 
 describe("text that zoom doubles", () => {
-  it("refuses a size of the viewport or a container alone, and takes one with a rem term", () => {
+  it("refuses a size of the viewport or a container outside Css.fluid, and takes one in it", () => {
     expect(thrown(() => make({ fontSize: "4vw" }))).toBe(
-      'InvalidValue Look.make: fontSize: 4vw is not taken. It keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw"). In min(), max(), clamp() and random(), add it to each term that can be chosen.',
+      "InvalidValue Look.make: fontSize: 4vw is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted.",
     );
     expect(
       thrown(() => make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "3cqi" } })),
     ).toMatch(/^InvalidValue Look\.make: fontSize: 3cqi is not taken\./);
+    // Round c1 Z1: the README's calc(1rem + 1vw) reached 1.95x at 500% in a 5120px window.
+    expect(thrown(() => make({ fontSize: Css.plus("1rem", "1vw") }))).toMatch(
+      /^InvalidValue Look\.make: fontSize: a calculation with a length of the viewport/,
+    );
     expect(() => [
-      Look.make({ fontSize: Css.plus("1rem", "1vw") }),
+      Look.make({ fontSize: Css.fluid("1rem", Css.plus("1rem", "1vw"), "2.5rem") }),
       Look.make({ fontSize: "1.25rem" }),
     ]).not.toThrow();
   });
 
-  it("refuses a calculation, a choice and a token of such lengths alone", () => {
+  it("holds Css.fluid's bounds to one unit, the largest at most 2.5 times the least", () => {
+    const fluid = untyped(Css.fluid);
+
+    expect(thrown(() => fluid("1rem", "4vw", "2.6rem"))).toBe(
+      'InvalidValue Css.fluid: "1rem" and "2.6rem" is not taken. Its largest bound is at most 2.5 times its least, and no less than it, so zoom to 500% doubles the size at any width (WCAG 2.2 1.4.4). A wider range is two sizes under a width condition.',
+    );
+    expect(thrown(() => fluid("1rem", "4vw", "40px"))).toMatch(
+      /^InvalidValue Css\.fluid: "1rem" and "40px" is not taken\. It takes two bounds of one unit/,
+    );
+    expect(thrown(() => fluid("2rem", "4vw", "1rem"))).toMatch(/^InvalidValue Css\.fluid/);
+    expect(Sheet.css(Look.make({ fontSize: Css.fluid("16px", "4cqi", "40px") }))).toContain(
+      "font-size:clamp(16px,4cqi,40px)",
+    );
+  });
+
+  it("refuses a calculation, a choice and a token of such lengths", () => {
     const passes = CustomFunction.make({ s: "length" }, "length", (p) => p.s);
     const grows = CustomFunction.make({ s: "length" }, "length", (p) => Css.plus(p.s, "1rem"));
 
     const calculated =
-      'is not taken. It keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw"). In min(), max(), clamp() and random(), add it to each term that can be chosen.';
+      "is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted.";
 
     const sizes = Token.consts("accessRunSizes", {
       big: "5vw",
@@ -778,25 +899,34 @@ describe("text that zoom doubles", () => {
       CustomFunction.call(passes, { s: "4vw" }),
     ]) {
       expect(thrown(() => make({ fontSize: size }))).toBe(
-        `InvalidValue Look.make: fontSize: a calculation that can be lengths of the viewport or a container alone ${calculated}`,
+        `InvalidValue Look.make: fontSize: a calculation with a length of the viewport or a container, or a term against zoom ${calculated}`,
       );
     }
 
-    // A term below 1 is printed with no leading 0, `.875rem`, and scales.
+    // S10: a term of the viewport beside a rem, which the old rule took, is refused outside
+    // Css.fluid too.
     const fluid = Token.consts("accessRunFluid", { body: Css.plus("0.5rem", "1vw") });
+
+    for (const size of [
+      Css.plus(sizes.body, "1vw"),
+      Css.max("1rem", Css.plus("1rem", "1vw")),
+      Css.minus("2rem", "1vw"),
+      Css.min("3rem", Css.plus("1rem", "4vw")),
+      Css.plus("1vw", "0.875rem"),
+      fluid.body,
+      CustomFunction.call(passes, { s: Css.plus("1rem", "4vw") }),
+      CustomFunction.call(grows, { s: "4vw" }),
+    ]) {
+      expect(thrown(() => make({ fontSize: size }))).toMatch(
+        /^InvalidValue Look\.make: fontSize: /,
+      );
+    }
 
     expect(() => [
       Look.make({ fontSize: sizes.body }),
-      Look.make({ fontSize: Css.plus(sizes.body, "1vw") }),
-      Look.make({ fontSize: Css.max("1rem", Css.plus("1rem", "1vw")) }),
-      Look.make({ fontSize: Css.minus("2rem", "1vw") }),
-      Look.make({ fontSize: Css.plus("1rem", Css.times("1vw", -1)) }),
-      Look.make({ fontSize: Css.min("3rem", Css.plus("1rem", "4vw")) }),
-      Look.make({ fontSize: Css.plus("1vw", "0.875rem") }),
-      Look.make({ fontSize: Css.plus("0.5em", "2vw") }),
-      Look.make({ fontSize: fluid.body }),
-      Look.make({ fontSize: CustomFunction.call(passes, { s: Css.plus("1rem", "4vw") }) }),
-      Look.make({ fontSize: CustomFunction.call(grows, { s: "4vw" }) }),
+      Look.make({ fontSize: Css.plus("0.5em", "1rem") }),
+      Look.make({ fontSize: Css.fluid("0.875rem", Css.plus("1vw", "0.875rem"), "2rem") }),
+      Look.make({ fontSize: Css.fluid("1rem", CustomFunction.call(grows, { s: "4vw" }), "2rem") }),
     ]).not.toThrow();
   });
 
@@ -804,10 +934,10 @@ describe("text that zoom doubles", () => {
     const type = Token.vars("accessRunType", { size: "1rem", fluid: "4vw" });
 
     expect(thrown(() => untyped(Token.theme)(type, { size: "4vw" }))).toBe(
-      'InvalidValue Token.theme: accessRunType.size: a length of the viewport or a container alone is not taken. accessRunType.size scales with page zoom in its default: a text size that reads it would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw").',
+      "InvalidValue Token.theme: accessRunType.size: a length of the viewport or a container, or a term against zoom is not taken. accessRunType.size scales with page zoom in its default: a text size that reads it may not double when the page is zoomed. Bound it by Css.fluid(min, preferred, max).",
     );
     expect(() => [
-      Token.theme(type, { size: Css.plus("1rem", "1vw") }),
+      Token.theme(type, { size: Css.fluid("1rem", Css.plus("1rem", "1vw"), "2rem") }),
       Token.theme(type, { fluid: "5vw" }),
     ]).not.toThrow();
   });

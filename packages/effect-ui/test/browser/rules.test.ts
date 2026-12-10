@@ -274,9 +274,11 @@ it.live("an edge is a shadow and takes no room, and forced colors draw it as an 
       expect(computed.boxShadow === "none", control).toBe(media.forcedColors);
       // The hairline, which forced colors drop: an outline of one pixel inside the box is the
       // edge there, so the box keeps its size.
-      expect(`${outlineStyle} ${outlineWidth} ${outlineOffset}`, control).toBe(
-        media.forcedColors ? "solid 1px -1px" : "none 2px 2px",
-      );
+      // `Forced.edge` writes the outline under forced colors alone.
+      expect(
+        media.forcedColors ? `${outlineStyle} ${outlineWidth} ${outlineOffset}` : outlineStyle,
+        control,
+      ).toBe(media.forcedColors ? "solid 1px -1px" : "none");
     }
   }),
 );

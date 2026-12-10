@@ -528,14 +528,18 @@ describe("an animation that flashes (SC117)", () => {
 
 describe("a text size zoom does not double (SC118)", () => {
   // Page zoom z is a viewport of 1/z the CSS pixels at z device pixels for each: the device
-  // pixels of the text at 100% and at 500% zoom in a window 1280 pixels wide.
-  const zoomed = async (engine: Engine, look: Sheet.Made): Promise<readonly [number, number]> => {
+  // pixels of the text at 100% and at 500% zoom in a window `width` pixels wide.
+  const zoomed = async (
+    engine: Engine,
+    look: Sheet.Made,
+    width = 1280,
+  ): Promise<readonly [number, number]> => {
     const sizes: Array<number> = [];
 
     for (const zoom of [1, 5]) {
       const page = await opened(
         engine,
-        { viewport: { width: 1280 / zoom, height: 800 / zoom }, deviceScaleFactor: zoom },
+        { viewport: { width: width / zoom, height: 800 / zoom }, deviceScaleFactor: zoom },
         drawn(look, "p"),
       );
 
@@ -553,20 +557,18 @@ describe("a text size zoom does not double (SC118)", () => {
     return [sizes[0] ?? 0, sizes[1] ?? 0];
   };
 
+  // S10: a length of the viewport in a text size is Css.fluid's middle term. calc(1rem + 1vw)
+  // reached 1.95 times its size at 500% in a window 5120px wide (round c1 Z1).
   it.each(["chromium", "firefox", "webkit"] as const)(
-    "falls short of twice at 500%% in %s, and a larger rem term reaches it",
+    "doubles a Css.fluid size at 500%% in %s, in a narrow window and a wide one",
     async (engine) => {
-      const [at, most] = await zoomed(engine, Look.make({ fontSize: Css.plus("1rem", "4vw") }));
+      const fluid = Look.make({ fontSize: Css.fluid("1rem", Css.plus("1rem", "4vw"), "2.5rem") });
 
-      expect(at).toBeCloseTo(67.2, 1);
-      expect(most).toBeLessThan(2 * at);
+      for (const width of [320, 1280, 5120]) {
+        const [at, most] = await zoomed(engine, fluid, width);
 
-      const [answeredAt, answeredMost] = await zoomed(
-        engine,
-        Look.make({ fontSize: Css.plus("2rem", "1vw") }),
-      );
-
-      expect(answeredMost).toBeGreaterThanOrEqual(2 * answeredAt);
+        expect(most).toBeGreaterThanOrEqual(2 * at - 0.5);
+      }
     },
   );
 });

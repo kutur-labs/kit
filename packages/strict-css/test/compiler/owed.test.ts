@@ -74,6 +74,35 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
   );
 
   it.effect(
+    "adds up rows that repeat: an element that animates may lie in another (round c1 M2)",
+    () =>
+      Effect.gen(function* () {
+        // Each blinks 4 times in its busiest second; nested, a parent and a child drew 11 changes.
+        const blink = () => Look.keyframes({ "85%": { opacity: 0 } });
+
+        const blinking = (duration: string, delay: string) =>
+          untyped(Look.make)({
+            animationName: untyped(Motion.keyframes)(blink(), { reduced: "none" }),
+            animationDuration: duration,
+            animationDelay: delay,
+            animationIterationCount: "infinite",
+            animationTimingFunction: "step-end",
+          });
+
+        const together = (element: string, n: number) =>
+          `SC117 Flashes: a.css.ts ${element}, at rest: this animation repeats, and with the app's others can change ${n} times in a second (more than 3 flashes, WCAG 2.2 2.3.1) where one element lies in another: the build adds up every row that repeats, as it does not know which lie in which. Slow them, or state Motion.noFlash({ because }) on their keyframes.`;
+
+        expect(yield* app(() => ({ parent: blinking("450ms", "0s") }))).toEqual([]);
+        expect(
+          yield* app(() => ({
+            parent: blinking("450ms", "0s"),
+            child: blinking("430ms", "100ms"),
+          })),
+        ).toEqual([together("parent", 10), together("child", 10)]);
+      }),
+  );
+
+  it.effect(
     "counts a key it does not read: a shadow, an image of a decor, a scale to 0, a text size to 0",
     () =>
       Effect.gen(function* () {
@@ -367,69 +396,48 @@ describe("a pattern that moves (SC117 Flashes, owner's answer 7)", () => {
 });
 
 describe("a text size zoom does not double (SC118 Unzoomable)", () => {
-  it.effect("refuses a size whose viewport term outweighs what zoom scales", () =>
-    Effect.gen(function* () {
-      expect(
-        yield* app(() => ({ heading: Look.make({ fontSize: Css.plus("1rem", "4vw") }) })),
-      ).toEqual([
-        'SC118 Unzoomable: a.css.ts heading, at rest: "fontSize" calc(1rem + 4vw) is 64.6px in a window 1216px wide and reaches 128.6px at most under zoom up to 500%: text reaches twice its size by zoom (WCAG 2.2 1.4.4). Give it more of a rem term beside the viewport\'s, or a cap that is no less than twice the size.',
-      ]);
-
-      expect(
-        yield* app(() => ({ heading: Look.make({ fontSize: Css.plus("2rem", "1vw") }) })),
-      ).toEqual([]);
-    }),
-  );
-
-  it.effect("reads a token's size, and a size of no viewport term as zoom scales it", () =>
+  // S10: a length of the viewport in a text size is Css.fluid's middle term, which zoom to 500%
+  // doubles at any width; the style module refuses it anywhere else.
+  it.effect("takes a size Css.fluid bounds, through a token too", () =>
     Effect.gen(function* () {
       const refused = yield* app(() => {
-        const sizes = Token.vars("owedSizes", { fluid: Css.plus("1rem", "4vw") });
+        const sizes = Token.vars("owedSizes", {
+          fluid: Css.fluid("1rem", Css.plus("1rem", "4vw"), "2.5rem"),
+        });
 
         return {
           sizes,
           title: Look.make({ fontSize: sizes.fluid }),
+          heading: Look.make({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "4vw"), "3.5rem") }),
           body: Look.make({ fontSize: Css.times("1rem", 1.25) }),
         };
       });
 
-      expect(refused).toEqual([
-        expect.stringMatching(
-          /^SC118 Unzoomable: a\.css\.ts title, at rest: "fontSize" owedSizes\.fluid is 64\.6px/,
-        ),
-      ]);
+      expect(refused).toEqual([]);
     }),
   );
 });
 
 describe("a size zoom does not double (SC118), as verified", () => {
-  it.effect("refuses a size of the viewport through a custom function or set by keyframes", () =>
+  it.effect("takes a custom function's size and a size of keyframes in Css.fluid", () =>
     Effect.gen(function* () {
       const passes = CustomFunction.make({ s: "length" }, "length", (p) => p.s);
 
-      const [called] = yield* app(() => ({
-        a: Look.make({ fontSize: CustomFunction.call(passes, { s: Css.plus("0.5rem", "5vw") }) }),
-      }));
-
-      expect(called).toMatch(
-        /^SC118 Unzoomable: a\.css\.ts a, at rest: "fontSize" .+ reads a length of the viewport through what the build cannot evaluate \(a custom function's result\)/,
-      );
-
-      // Drawn 72, 80 and 104 device pixels at zoom 1, 2 and 5 in a 1280px window.
-      const [framed] = yield* app(() => ({
-        a: Look.make({
-          animationName: Motion.keyframes(
-            Look.keyframes({ to: { fontSize: Css.plus("0.5rem", "5vw") } }),
-            { reduced: "none" },
-          ),
-          animationDuration: "1ms",
-          animationFillMode: "forwards",
-        }),
-      }));
-
-      expect(framed).toMatch(
-        /^SC118 Unzoomable: a\.css\.ts a, at rest: "animationName" runs keyframes whose "fontSize" calc\(\.5rem \+ 5vw\) is /,
-      );
+      expect(
+        yield* app(() => ({
+          a: Look.make({
+            fontSize: Css.fluid("1rem", CustomFunction.call(passes, { s: "5vw" }), "2rem"),
+          }),
+          b: Look.make({
+            animationName: Motion.keyframes(
+              Look.keyframes({ to: { fontSize: Css.fluid("1rem", "5vw", "2rem") } }),
+              { reduced: "none" },
+            ),
+            animationDuration: "1ms",
+            animationFillMode: "forwards",
+          }),
+        })),
+      ).toEqual([]);
     }),
   );
 });

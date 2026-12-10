@@ -4,10 +4,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 import { expect, it } from "vitest";
 
-import { palette } from "../src/design/tokens.css.ts";
+import "../src/components/range-calendar.css.ts";
+import { ground, palette } from "../src/design/tokens.css.ts";
 
 const said = (make: () => object): string => {
   try {
@@ -32,20 +34,25 @@ it("refuses a group of the package's own name with other contents", () => {
   );
 });
 
-// Every group a module of the package makes, read from the sources: a group added later is read
-// as these are.
-const groups = readdirSync(path.join(import.meta.dirname, "../src"), {
+const sources = readdirSync(path.join(import.meta.dirname, "../src"), {
   recursive: true,
   encoding: "utf8",
 })
   .filter((file) => file.endsWith(".ts"))
-  .flatMap((file) =>
-    [
-      ...readFileSync(path.join(import.meta.dirname, "../src", file), "utf8").matchAll(
-        /(?:Token\.(?:vars|consts|local)|Surface\.ground)\(\s*"([^"]*)"/g,
-      ),
-    ].map((match) => match[1] ?? ""),
-  );
+  .map((file) => readFileSync(path.join(import.meta.dirname, "../src", file), "utf8"));
+
+const named = (pattern: RegExp): ReadonlyArray<string> =>
+  sources.flatMap((source) => [...source.matchAll(pattern)].map((match) => match[1] ?? ""));
+
+// Every group a module of the package makes, read from the sources: a group added later is read
+// as these are.
+const groups = named(/(?:Token\.(?:vars|consts|local)|Surface\.ground)\(\s*"([^"]*)"/g);
+
+// Every surface a module of the package names. A surface's name is the build's too: an app's
+// surface of the same name with other colors is refused.
+const surfaces = named(
+  /Surface\.(?:make|own|decor)\((?:[^{()]|\([^()]*\))*?\{\s*name:\s*"([^"]*)"/g,
+);
 
 it("names every group it makes with the prefix effectUi", () => {
   expect(groups).toEqual(
@@ -62,4 +69,18 @@ it("names every group it makes with the prefix effectUi", () => {
     ]),
   );
   expect(groups.filter((name) => !/^effectUi[A-Z]/.test(name))).toEqual([]);
+});
+
+// range-calendar.css.ts makes the library's band: the README's own `band` is the app's.
+it("leaves an app its own surface of the word band", () => {
+  expect(said(() => Surface.make(ground, { name: "band", fill: "#000001", ink: "#ffffff" }))).toBe(
+    "nothing",
+  );
+});
+
+it("names every surface it makes with the prefix effectUi", () => {
+  expect(surfaces).toEqual(
+    expect.arrayContaining(["effectUiBand", "effectUiRaised", "effectUiField", "effectUiSolid"]),
+  );
+  expect(surfaces.filter((name) => !/^effectUi[A-Z]/.test(name))).toEqual([]);
 });

@@ -62,6 +62,7 @@ import type {
   KindsOf,
   Moved,
   Parallel,
+  PointerSafe,
   PropName,
   PseudoMoved,
   PseudoName,
@@ -914,20 +915,29 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
         ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
         : K extends Constructed
           ? Wrong<`"${K & string}" ${ConstructedBy[K]}`>
-          : [Narrowed<K, F[K]>] extends [never]
-            ? K extends AppliesTo<E>
-              ? E extends "::cue"
-                ? CheckedProperty<F, K>
-                : Cued<F[K]> extends true
-                  ? Wrong<CueOnly>
-                  : K extends Heeded
-                    ? Owed<F[K], CheckedProperty<F, K>, Unowed<E, K, F[K]>>
-                    : CheckedProperty<F, K>
-              : K extends Key
-                ? Wrong<`no browser applies "${K}" to ${E}: scripts/engines.json has what a declaration of it changes there in Chromium, Firefox and WebKit`>
-                : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>
-            : Wrong<Narrowed<K, F[K]>>;
+          : K extends "color" | "WebkitTextFillColor"
+            ? E extends "::selection" | "::target-text" | `::highlight(${string})`
+              ? Wrong<`"${K}" of ${E} is a Surface's ink: give ${E} a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill`>
+              : CheckedPropertyKey<E, F, K>
+            : CheckedPropertyKey<E, F, K>;
     };
+
+// What a key of a pseudo-element's look says of its field.
+type CheckedPropertyKey<E extends string, F, K extends keyof F> = [Narrowed<K, F[K]>] extends [
+  never,
+]
+  ? K extends AppliesTo<E>
+    ? E extends "::cue"
+      ? CheckedProperty<F, K>
+      : Cued<F[K]> extends true
+        ? Wrong<CueOnly>
+        : K extends Heeded
+          ? Owed<F[K], CheckedProperty<F, K>, Unowed<E, K, F[K]>>
+          : CheckedProperty<F, K>
+    : K extends Key
+      ? Wrong<`no browser applies "${K}" to ${E}: scripts/engines.json has what a declaration of it changes there in Chromium, Firefox and WebKit`>
+      : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>
+  : Wrong<Narrowed<K, F[K]>>;
 
 /**
  * What `Look.make` says of its fields: an unknown key's type is the sentence the author reads.
@@ -954,7 +964,11 @@ export type Checked<F, W extends string = never> = string extends keyof F
                 ? K extends Exclude<Constructed, W>
                   ? Wrong<`"${K}" ${ConstructedBy[K]}`>
                   : [Narrowed<Exclude<K, W>, F[K]>] extends [never]
-                    ? CheckedKey<F, K>
+                    ? K extends W
+                      ? // What a constructor writes is its own: `Reveal.onHover` hides by the
+                        // pointer, and a decor's fill and opacity may change under it.
+                        CheckedProperty<F, K>
+                      : CheckedKey<F, K>
                     : Wrong<Narrowed<Exclude<K, W>, F[K]>>
                 : CheckedKey<F, K>
               : K extends keyof PseudoMoved
@@ -1018,7 +1032,7 @@ type CheckedKey<F, K extends keyof F & Key> =
 type Narrowed<K, V> = K extends "opacity"
   ? [Exclude<Leaves<V>, number>] extends [never]
     ? never
-    : "an opacity is a number literal or Css.number: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any"
+    : "an opacity is a number literal: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any"
   : K extends "filter"
     ? [Exclude<StepsIn<V>, "dropShadow">] extends [never]
       ? never
@@ -1072,17 +1086,22 @@ type Unwrapped<F> = [Extract<keyof F, Pseudo>] extends [never]
 
 // A Surface's look under a pseudo-element: its fill and ink drawn there, keys the pseudo-element
 // applies, its statements left to the element.
-type PseudoSurface<E extends string, P, V> = "surface" extends keyof P
-  ? [Exclude<keyof P, AppliesTo<E> | "surface" | "contrast">] extends [never]
-    ? V
-    : Wrong<`"${E}" takes a Surface's look of keys it applies: ${Exclude<keyof P, AppliesTo<E> | "surface" | "contrast"> & string} is none`>
-  : [keyof P] extends [`transition${string}`]
-    ? V
-    : Wrong<`"${E}" takes its fields, a Surface's look for its fill, or Motion.transitions for its transitions`>;
+// A look given to a pseudo-element, made and checked by its own constructor: a Surface's, the
+// transitions `Motion.transitions` writes, fields, or a merge of them, of keys the pseudo-element
+// applies.
+type PseudoSurface<E extends string, P, V> = [
+  Exclude<keyof P, AppliesTo<E> | `transition${string}` | "surface" | "contrast">,
+] extends [never]
+  ? V
+  : Wrong<`"${E}" takes a look of keys it applies: ${Exclude<keyof P, AppliesTo<E> | `transition${string}` | "surface" | "contrast"> & string} is none`>;
 
 // What the colors of an element draw: a value of `Contrast`, or such values by condition.
 type CheckedContrast<V> = [StatedLeaves<V>] extends [Contrast.Any]
-  ? V
+  ? V extends Contrast.Any
+    ? V
+    : [Exclude<keyof V, "rest">] extends [never]
+      ? Wrong<'"contrast" has one value: write it without branches'>
+      : V
   : Wrong<'"contrast" takes Contrast.text, Contrast.mark, Contrast.nothing or Contrast.inactive, or those by condition'>;
 
 type StatedLeaves<V> = V extends Contrast.Any
@@ -1093,7 +1112,11 @@ type StatedLeaves<V> = V extends Contrast.Any
 
 // The surfaces an element lies on.
 type CheckedOn<V> = V extends Surface.On
-  ? V
+  ? V extends ReadonlyArray<unknown>
+    ? [Extract<V[number], Surface.Unknown>] extends [never]
+      ? V
+      : Wrong<'"on" takes Surface.unknown alone, not in a list: on: Surface.unknown'>
+    : V
   : Wrong<'"on" takes a list of the surfaces the element lies on, each made by Surface.ground or Surface.make, or Surface.unknown'>;
 
 // --- What a reader is owed ---------------------------------------------------------------------
@@ -1110,7 +1133,7 @@ type Owed<V, Checked, Unowed_> = [V] extends [Checked]
   : Checked;
 
 // The keys whose field a check reads. A field of another key is asked nothing here.
-type Heeded = "fontSize" | "content" | "animationName" | Showing;
+type Heeded = Exclude<Key, PointerSafe>;
 
 // What a value of `content` outside `::marker` says to a screen reader with nothing in its place:
 // `"text"` for text that says something, and `"part"` for an image, a resource, an attribute's
@@ -1225,117 +1248,14 @@ type MovesUnanswered =
 type ReducedByHand =
   '"animationName" is not branched by Cond.reducedMotion: the answer is the value\'s, Motion.keyframes(frames, { reduced })';
 
-/**
- * The keys that show or hide an element.
- *
- * @since 0.1.0
- * @category models
- */
-export type Showing =
-  | "color"
-  | "WebkitTextFillColor"
-  | "opacity"
-  | "visibility"
-  | "display"
-  | "contentVisibility"
-  | "scale"
-  | "blockSize"
-  | "maxBlockSize"
-  | "inlineSize"
-  | "maxInlineSize";
-
-// A size of 0, in any unit: `0px`, `0rem`, `0%`. A canonical number has no leading 0 but this.
-type ZeroSize<T extends string> = T extends `0.${string}`
-  ? false
-  : T extends `0${string}`
-    ? true
-    : false;
-
-/**
- * Whether a value of `K` hides the element: an opacity below 0.1, which no reader sees, a size of
- * 0, a scale with a factor of 0, text drawn in a color of an alpha below 0.1 (`transparent`, a hex
- * of 4 or 8 digits, `Css.rgb` and the other channel constructors, and `Css.alpha`, given such an
- * alpha), and the keywords that hide it. A token hides it where a value of its default does
- * (`Token.Answers`), and `Css.when` where a value it chooses among does. A calculation is not
- * read here.
- *
- * @since 0.1.0
- * @category models
- */
-export type Hides<K, V> = V extends string | number
-  ? OwnHides<K, V>
-  : V extends Var<Kind, string, string, string, infer A>
-    ? true extends (A extends `=${infer W}` ? Hides<K, W> : never)
+// A hover's grow, one number from 0.5 to 2: it hides nothing (`pointerBounded` of
+// internal/table.ts).
+type BoundedLeaf<K, W> = K extends "scale"
+  ? W extends number
+    ? `${W}` extends "1" | "2" | `1.${number}` | `0.${5 | 6 | 7 | 8 | 9}${string}`
       ? true
       : false
-    : V extends { readonly "~Factors": infer F }
-      ? K extends "scale"
-        ? true extends Hides<"scale", F>
-          ? true
-          : false
-        : false
-      : V extends { readonly "~Tests": string; readonly "~Choices": infer I }
-        ? true extends Hides<K, I>
-          ? true
-          : false
-        : V extends { readonly "~Alpha": infer A }
-          ? K extends "color" | "WebkitTextFillColor"
-            ? Hides<"opacity", A>
-            : false
-          : false;
-
-// A hex color whose alpha is below 0.1: a fourth digit of 0 or 1 (0 and 17 of 255), and an alpha
-// pair of 00 to 19 (25 of 255). Each digit is read by itself, so the pair is not a union of
-// every hex color.
-type FaintHex<V> = V extends `#${infer _R}${infer _G}${infer _B}${infer A}`
-  ? A extends "0" | "1"
-    ? true
-    : A extends `${string}${string}${string}${infer H}${infer L}`
-      ? H extends "0"
-        ? L extends HexDigit
-          ? true
-          : false
-        : H extends "1"
-          ? L extends Digit
-            ? true
-            : false
-          : false
-      : false
-  : false;
-
-type HexDigit = Digit | "a" | "b" | "c" | "d" | "e" | "f" | "A" | "B" | "C" | "D" | "E" | "F";
-
-type OwnHides<K, V> = V extends string | number
-  ? K extends "color" | "WebkitTextFillColor"
-    ? V extends "transparent"
-      ? true
-      : FaintHex<V>
-    : K extends "opacity"
-      ? `${V}` extends
-          | "0"
-          | `0.0${string}`
-          | `${number}e-${string}`
-          | `${Digit}%`
-          | `${Digit}.${string}%`
-        ? true
-        : false
-      : K extends "visibility"
-        ? V extends "hidden" | "collapse"
-          ? true
-          : false
-        : K extends "display"
-          ? V extends "none"
-            ? true
-            : false
-          : K extends "contentVisibility"
-            ? V extends "hidden"
-              ? true
-              : false
-            : K extends "scale"
-              ? `${V}` extends "0" | "0%"
-                ? true
-                : false
-              : ZeroSize<`${V}`>
+    : false
   : false;
 
 /**
@@ -1347,7 +1267,7 @@ type OwnHides<K, V> = V extends string | number
  */
 export type UnzoomedField<V> = Unzoomed<V>;
 
-// A text size zoom cannot double (WCAG 2.2 1.4.4): a length of the viewport or a container alone,
+// A text size zoom may not double (WCAG 2.2 1.4.4, S10): a length of the viewport or a container,
 // written as text or as the terms of a calculation, or one of the values `Css.when` chooses
 // among that is one. A value whose terms are not known here (`Css.Value<"length">`) is held when
 // the module runs.
@@ -1370,15 +1290,15 @@ type UnzoomedLeaf<W> = W extends `${number}${Fixed}`
       : OwnUnzoomed<W>
     : OwnUnzoomed<W>;
 
+// A term of the viewport or a container, or one against zoom: a text size of it may not double
+// under zoom (S10). `Css.fluid` bounds such a term, and its value is scaled alone.
 type OwnUnzoomed<W> =
   W extends Value<Kind, infer R>
     ? ZoomRead<"fixed"> extends R
-      ? ZoomRead<"scaled"> extends R
-        ? ZoomRead<"against"> extends R
-          ? true
-          : false
-        : true
-      : false
+      ? true
+      : ZoomRead<"against"> extends R
+        ? true
+        : false
     : false;
 
 /**
@@ -1419,13 +1339,26 @@ type ZoomIn<W> =
 // An unzoomed size as a sentence names it.
 type ShownSize<W> = W extends string
   ? W
-  : "a calculation that can be lengths of the viewport or a container alone";
+  : "a calculation with a length of the viewport or a container, or a term against zoom,";
 
 // What a field of `K` fails, as a sentence, or never. `E` is the pseudo-element it is under.
-type Unowed<E extends string, K, V> = K extends "fontSize"
+type Unowed<E extends string, K, V> = K extends "fontSize" | "content" | "animationName"
+  ? [OwnUnowed<E, K, V>] extends [never]
+    ? Unshown<K, V>
+    : OwnUnowed<E, K, V>
+  : V extends Leaf
+    ? never
+    : ByPointer<V> extends false
+      ? never
+      : // Two branches that clash are said first, as `CheckedValue` says them.
+        [Broken<Flat<V>> | Clashes<Flat<V>>] extends [never]
+        ? Unshown<K, V>
+        : never;
+
+type OwnUnowed<E extends string, K, V> = K extends "fontSize"
   ? [Unzoomed<V>] extends [never]
     ? never
-    : Wrong<`"fontSize": ${ShownSize<Unzoomed<V>>} keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it. In min(), max(), clamp() and random(), add it to each term that can be chosen`>
+    : Wrong<`"fontSize": ${ShownSize<Unzoomed<V>>} may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted`>
   : K extends "content"
     ? E extends "::marker"
       ? never
@@ -1442,23 +1375,35 @@ type Unowed<E extends string, K, V> = K extends "fontSize"
         : [Moving<Leaves<V>>] extends [never]
           ? never
           : WrongKeys<MovesUnanswered, Moving<Leaves<V>>>
-      : V extends Leaf
-        ? never
-        : // Two branches that clash are said first, as `CheckedValue` says them.
-          [Broken<Flat<V>> | Clashes<Flat<V>>] extends [never]
-          ? Unshown<K, V>
-          : never;
+      : never;
 
-// A field of a key that shows or hides an element, that hides it in one branch and is branched by
-// the pointer: a reveal is written by `Reveal.onHover`, which shows it under focus and where the
-// device cannot hover too (WCAG 2.2 1.4.13).
-type Unshown<K, V> = K extends Showing
-  ? [Extract<Cond.Literals<Conds<V>>, `${string}:hover${string}`>] extends [never]
+// A field branched by the pointer of a key that can hide what the element draws, whatever its
+// values: hiding by the pointer is written by `Reveal.onHover`, which shows it under focus and
+// where the device cannot hover too (WCAG 2.2 1.4.13). `revealHeld` of internal/access.ts asks
+// the same when the module runs.
+type Unshown<K, V> = V extends Leaf
+  ? never
+  : K extends PointerSafe
     ? never
-    : true extends Hides<K, Leaves<V>>
-      ? Wrong<`"${K & string}" hides this element by the pointer: write Reveal.onHover(look, { focus, touch }), which shows it under focus and where the device cannot hover too`>
-      : never
-  : never;
+    : ByPointer<V> extends false
+      ? never
+      : false extends BoundedLeaf<K, Leaves<V>>
+        ? Wrong<`"${K & string}" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, borders, shadows, decoration and the cursor, and a scale of one number from 0.5 to 2`>
+        : never;
+
+/**
+ * Whether a value is branched by the pointer: a literal of `:hover`, the element's or a mark's.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ByPointer<V> = V extends Leaf
+  ? false
+  : // A condition's key holds its literals as written, so the key is read as text: the literals
+    // of every key need not be parsed.
+    [Extract<Conds<V>, `${string}:hover${string}`>] extends [never]
+    ? false
+    : true;
 
 // --- What a look says of itself -----------------------------------------------------------------
 

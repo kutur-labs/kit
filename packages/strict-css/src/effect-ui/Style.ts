@@ -290,13 +290,13 @@ type Unheld = Wrong<"a part returns the element it is given, or undefined where 
 // the sentence and not the name of an alias.
 type Returns<Pt, B> = Made<Pt, B> extends Wrong<infer Said> ? Wrong<Said> : unknown;
 
-type Drawn<Pt, B, R, Wr = never> =
+type Drawn<Pt, B, R, Wr = never, Fc = never, P = Drawing.Props<R>> =
   Made<Pt, B> extends infer D
     ? D extends Unheld
       ? never
       : D extends undefined
         ? undefined
-        : Sealed<D, Drawing.States<R>, Brought<Wr>>
+        : Sealed<D, Drawing.States<R> | Drawing.Unfocused<R, Fc, P>, Brought<Wr>>
     : never;
 
 // What the element `wrap` returns requires beside the drawn one: a service of a child `wrap`
@@ -373,7 +373,7 @@ export function on<
   tag: T & Held<H, T> & Owed<Tags<H, T>, NoInfer<R>, NoInfer<Fc>, NoInfer<P>>,
   recipe: Drawing.Drawable<R>,
   options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P, Wr, Fc>,
-): Drawn<Pt, Given_<At<H, T>>, R, Wr>;
+): Drawn<Pt, Given_<At<H, T>>, R, Wr, Fc, P>;
 export function on<H, const T extends Tag<H>, R>(
   h: H & Vocabulary<H>,
   tag: T & Held<H, T> & Owed<Tags<H, T>, NoInfer<R>, never, {}>,

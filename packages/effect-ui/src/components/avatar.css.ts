@@ -45,7 +45,7 @@ export const root = Recipe.make(parts.root, {
   base: Look.merge(
     edge.forced,
     Look.merge(
-      Surface.own({ name: "avatar", fill: color.bgHover, ink: color.fg }),
+      Surface.own({ name: "effectUiAvatar", fill: color.bgHover, ink: color.fg }),
       Look.make({
         // In a stacked group an avatar overlaps the one before it.
         marginInlineStart: { [stacked]: { rest: Css.times(overlap, -1), [Cond.first]: 0 } },

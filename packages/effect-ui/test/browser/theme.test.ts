@@ -10,8 +10,8 @@ import { page } from "vitest/browser";
 
 import { Settings } from "../app/settings.ts";
 import {
-  colorOf,
   container,
+  colorOf,
   cornerOf,
   eventually,
   fillOf,
@@ -19,6 +19,7 @@ import {
   heightOf,
   knobsOf,
   media,
+  pairFillOf,
   radiusOf,
   ringOf,
 } from "./page.ts";
@@ -78,7 +79,7 @@ it.live("the brand on <html> tints the accent of every control, and the focus ri
     const save = page.getByRole("button", { name: "Save changes" }).element();
     const accent = colorOf("accent", root);
 
-    expect(getComputedStyle(save).backgroundColor).toBe(accent);
+    expect(getComputedStyle(save).backgroundColor).toBe(pairFillOf("accent", root));
     // `ringOf` reads the ring's color under the element, so it is the brand's.
     expect(ringOf(save)).toBeUndefined();
     yield* focusByKeyboard(save);

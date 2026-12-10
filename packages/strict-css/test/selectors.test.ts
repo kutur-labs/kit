@@ -43,7 +43,7 @@ describe("a pseudo-element the engines read under names of their own", () => {
     const one = Look.make({ "::slider-track": { blockSize: "4px" } });
 
     const two = Look.make({
-      "::slider-track": { blockSize: { rest: "4px", [Cond.hover]: "6px" } },
+      "::slider-track": { blockSize: { rest: "4px", [Cond.active]: "6px" } },
     });
 
     const css = Sheet.css(one, two);
@@ -386,7 +386,7 @@ describe("a state of a pseudo-element's own", () => {
       },
       "::scroll-button(inline-end)": {
         content: Css.content([Css.str("›")], { alt: "Next" }),
-        opacity: { rest: 1, [Cond.and(Cond.disabled, Cond.hover)]: 0.25 },
+        color: { rest: "#000000", [Cond.and(Cond.disabled, Cond.hover)]: "#404040" },
       },
       color: { rest: "#000000", [Cond.targetCurrent]: "#ffffff" },
     });
@@ -397,7 +397,7 @@ describe("a state of a pseudo-element's own", () => {
     expect(css).toMatch(/\.[\w]+::scroll-marker:target-before\{color:#808080\}/);
     expect(css).toMatch(/\.[\w]+::scroll-marker:not\(:target-current\)\{opacity:\.5\}/);
     expect(css).toMatch(
-      /\.[\w]+:where\(:hover\)::scroll-button\(inline-end\):disabled\{opacity:\.25\}/,
+      /\.[\w]+:where\(:hover\)::scroll-button\(inline-end\):disabled\{color:#404040\}/,
     );
     // Of the element itself, a marker that is a link.
     expect(css).toMatch(/\.[\w]+:where\(:target-current\)\{color:#fff\}/);
@@ -409,7 +409,10 @@ describe("a state of a pseudo-element's own", () => {
     const look = Look.make({
       "::cue": {
         color: { rest: "#ffffff", [Cond.past]: "#808080", [Cond.future]: "#c0c0c0" },
-        opacity: { rest: 1, [Cond.and(Cond.not(Cond.past), Cond.hover)]: 0.5 },
+        textDecorationLine: {
+          rest: "none",
+          [Cond.and(Cond.not(Cond.past), Cond.hover)]: "underline",
+        },
       },
     });
 
@@ -418,7 +421,9 @@ describe("a state of a pseudo-element's own", () => {
     expect(css).toMatch(/\.[\w]+::cue\{color:#fff\}/);
     expect(css).toMatch(/\.[\w]+::cue\(:past\)\{color:#808080\}/);
     expect(css).toMatch(/\.[\w]+::cue\(:future\)\{color:#c0c0c0\}/);
-    expect(css).toMatch(/\.[\w]+:where\(:hover\)::cue\(:not\(:past\)\)\{opacity:\.5\}/);
+    expect(css).toMatch(
+      /\.[\w]+:where\(:hover\)::cue\(:not\(:past\)\)\{text-decoration-line:underline\}/,
+    );
     expect(css).not.toMatch(/::cue:/);
   });
 

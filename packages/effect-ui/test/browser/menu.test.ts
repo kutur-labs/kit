@@ -206,8 +206,9 @@ it.live(
           ? { color: systemColor("HighlightText"), backgroundColor: systemColor("Highlight") }
           : { color: colorOf("toneInk", remove), backgroundColor: colorOf("toneSoft", remove) },
       );
+
       // The tint is the danger tone's, not the highlight every other item takes.
-      expect(colorOf("toneSoft", remove)).not.toBe(colorOf("bgHover"));
+      if (!media.forcedColors) expect(colorOf("toneSoft", remove)).not.toBe(colorOf("bgHover"));
     }),
 );
 

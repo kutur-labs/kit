@@ -43,7 +43,7 @@ describe("Sheet.css", () => {
   });
 
   it("writes one rule for the classes that declare the same where no branch holds", () => {
-    const first = Look.make({ opacity: { rest: 0.25, [Cond.hover]: 1 } });
+    const first = Look.make({ opacity: { rest: 0.25, [Cond.active]: 1 } });
     const second = Look.make({ opacity: { rest: 0.25, [Cond.focusVisible]: 1 } });
 
     expect(Sheet.css(first, second)).toMatch(/\.op\w+,\.op\w+\{opacity:\.25\}/);

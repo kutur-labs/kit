@@ -14,6 +14,7 @@ import {
   eventually,
   focusByKeyboard,
   media,
+  pairFillOf,
   ringOf,
   settle,
   transitions,
@@ -47,7 +48,7 @@ it.live("draws round rings the line square, the picked one filled around a centr
 
     // Under the pointer the fill deepens: the page may lie where the pointer was left.
     if (!radio("Free").matches(":hover")) {
-      expect(getComputedStyle(radio("Free")).backgroundColor).toBe(colorOf("accent"));
+      expect(getComputedStyle(radio("Free")).backgroundColor).toBe(pairFillOf("accent"));
     }
 
     // 2/5 of the ring on a whole pair of pixels: 8px, 5px from each side.

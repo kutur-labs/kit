@@ -563,6 +563,62 @@ export const constructedBy = (name: string): string | undefined =>
 
 const isConstructed = (name: string): name is Constructed => Object.hasOwn(constructed, name);
 
+/**
+ * The keys a look may branch by the pointer (a literal of `:hover`, the element's or a mark's).
+ * None of them hides what the element draws: a color is read in every cell by the contrast pass,
+ * and a border, a corner, a shadow, a filter of shadows (all a look's `filter` takes), a glyph's
+ * form, a decoration or the cursor hides nothing. Any other key can hide the
+ * element at rest and show it under the pointer, which only `Reveal.onHover` writes (owner's
+ * answer 5). `scale` and `translate` are taken too where every value is `pointerBounded`.
+ */
+export const pointerSafe = [
+  "accentColor",
+  "backgroundColor",
+  "borderBlockEndColor",
+  "borderBlockStartColor",
+  "borderColor",
+  "borderInlineEndColor",
+  "borderInlineStartColor",
+  "borderStyle",
+  "borderRadius",
+  "boxShadow",
+  "caretColor",
+  "color",
+  "columnRuleColor",
+  "cursor",
+  "filter",
+  "fontFeatureSettings",
+  "fontStyle",
+  "fontVariantAlternates",
+  "fontVariantCaps",
+  "fontVariantLigatures",
+  "fontVariantNumeric",
+  "fontWeight",
+  "scrollbarColor",
+  "textDecorationColor",
+  "textDecorationLine",
+  "textDecorationStyle",
+  "textDecorationThickness",
+  "textUnderlineOffset",
+] as const satisfies ReadonlyArray<Key>;
+
+/** A key a look may branch by the pointer. */
+export type PointerSafe = (typeof pointerSafe)[number];
+
+// A factor from 0.5 to 2, written as one number: it shrinks no element out of sight.
+const factor = /^(?:0\.[5-9]\d*|1(?:\.\d+)?|2)$/;
+
+/**
+ * The keys a look may branch by the pointer where every value is a literal that hides nothing,
+ * each with its test of the literal: a hover's grow.
+ */
+export const pointerBounded: ReadonlyMap<string, (text: string) => boolean> = new Map([
+  ["scale", (text: string) => factor.test(text)],
+]);
+
+/** The kinds of token a theme may branch by the pointer: a color, and a shadow. */
+export const pointerKinds: ReadonlyArray<string> = ["color", "shadow", "textShadow"];
+
 /** The names of `pseudoMoved`, with what to write for each. */
 export type PseudoMoved = typeof pseudoMoved;
 
@@ -868,5 +924,11 @@ export type ForcedKey =
   | { readonly [G in GroupName]: Like[G] extends ColorKey ? G : never }[GroupName]
   | "scrollbarColor";
 
-/** The longhands whose change moves nothing, in the types: `isStill`. */
-export type Still = (typeof stillOwn)[number] | ColorKey;
+/**
+ * The keys whose change moves nothing, in the types: `isStill`, and a group whose longhands are
+ * colors, `borderColor`, as `isStillName` reads one.
+ */
+export type Still =
+  | (typeof stillOwn)[number]
+  | ColorKey
+  | { readonly [G in GroupName]: Like[G] extends ColorKey ? G : never }[GroupName];
