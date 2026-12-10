@@ -454,6 +454,44 @@ Look.make({ fill: { rest: "transparent", [pointed]: "#171717" } });
 // @ts-expect-error -- an icon's paint of alpha 0 at rest
 Look.make({ stroke: { rest: "#1710", [pointed]: "#171717" } });
 
+// Round c3: an icon's paint clear at rest through Css.alpha or a mix toward transparent, and a
+// move of 0.5em of large text (80px of 10rem), each taken by the types and the run.
+// @ts-expect-error -- an icon's paint of Css.alpha 0 at rest
+Look.make({ fill: { rest: Css.alpha("#000000", 0), [pointed]: "#000000" } });
+
+// @ts-expect-error -- and one mixed toward transparent
+Look.make({ fill: { rest: "#171717", [pointed]: Css.mix("#171717", 0, "transparent") } });
+
+// @ts-expect-error -- a hex that lets what is under it show
+Look.make({ stroke: { rest: "#171717", [pointed]: "#0058c480" } });
+
+// @ts-expect-error -- a move in em, which no bound holds
+Look.make({ translate: { rest: 0, [pointed]: Css.xy("0.5em", "0.5em") } });
+
+// @ts-expect-error -- a turn about an axis, which may draw it edge on
+Look.make({ rotate: { rest: "none", [pointed]: Css.turned("x", "90deg") } });
+
+// @ts-expect-error -- a border's width past 8px
+Look.make({ borderBlockEndWidth: { rest: "1px", [pointed]: "12px" } });
+
+// @ts-expect-error -- letters spaced past 0.1em
+Look.make({ letterSpacing: { rest: "normal", [pointed]: "-0.5em" } });
+
+// Round c3: a stack of avatars raised under the pointer, a gear that turns, a tab whose rule
+// thickens, letters spaced a little, a grow written as a percentage, and an icon whose paint
+// is a theme's token.
+const inkTokens = Token.vars("accessPointerInk", { fg: "#171717", accent: "#0058c4" });
+
+export const pointerTakenC3 = [
+  Look.make({ zIndex: { rest: 0, [pointed]: 1 } }),
+  Look.make({ rotate: { rest: "0deg", [pointed]: "90deg" } }),
+  Look.make({ borderBlockEndWidth: { rest: "1px", [pointed]: "2px" } }),
+  Look.make({ letterSpacing: { rest: "normal", [pointed]: "0.05em" } }),
+  Look.make({ scale: { rest: "100%", [pointed]: "105%" } }),
+  Look.make({ fill: { rest: inkTokens.fg, [pointed]: inkTokens.accent } }),
+  Look.make({ fill: { rest: "#171717", [pointed]: Css.alpha("#0058c4", 1) } }),
+];
+
 // A lift and a nudge, a grow below 1, a press under a hover, and what the README lists: an
 // icon's paint, a shadow of text, a side's border style, a corner and a font's axes (round c2).
 export const pointerTaken = [
@@ -488,7 +526,19 @@ Look.make({ cursor: { rest: "default", [pointed]: "pointer" } });
 
 Look.make({ scale: { rest: 1, [Cond.hover]: 1.05 } });
 
+// A decor faded out at rest and shown on hover (round c3: a mutation that read every decor
+// opacity as drawn was caught by no type test).
+// @ts-expect-error -- a decor's opacity of 0 at rest
+Surface.decor({ fill: "#171717", opacity: { rest: 0, [pointed]: 1 } });
+
+// Round c3: a decor clear at rest and filled on hover is shown by the pointer alone.
+// @ts-expect-error -- a decor's fill clear at rest
 Surface.decor({ fill: { rest: "#0000", [pointed]: "#000000" } });
+
+// @ts-expect-error -- and through Css.alpha
+Surface.decor({ fill: { rest: Css.alpha("#000000", 0), [pointed]: "#000000" } });
+
+Surface.decor({ fill: { rest: "#e5e5e5", [pointed]: "#d4d4d4" } });
 
 // A theme branched by the pointer is of a color or a shadow.
 const nums = Token.vars("accessNums", { one: 1, wide: "1px" });
@@ -533,6 +583,12 @@ Reveal.onHover(Look.make({ opacity: 0 }), { focus: Cond.hover, touch: "shown" })
 
 // @ts-expect-error -- a size of the viewport alone
 Look.make({ fontSize: "4vw" });
+
+// Round c3: both terms scale with zoom, so the size doubles at 200%.
+Look.make({ fontSize: Css.minus("2rem", "1px") });
+
+// @ts-expect-error -- a term subtracted beside one of the viewport
+Look.make({ fontSize: Css.minus("4vw", "1rem") });
 
 // Round c2 N24: an attribute of "1vw" drew 12.8 device px at 100% and at 500%.
 // @ts-expect-error -- a size the page gives
@@ -877,3 +933,17 @@ Look.make({
   },
   animationDuration: "1s",
 });
+
+// Round c3: a hover card waits before it opens, so a pass of the pointer opens nothing.
+Motion.transitions(Motion.fade("opacity", "150ms", "ease-out", { delay: "500ms" }));
+
+// @ts-expect-error -- a negative delay starts it part way
+Motion.fade("opacity", "150ms", "ease-out", { delay: "-100ms" });
+
+// Round c3: Forced.as inside a scheme's pair or a text's shadow; the run refused each, naming a
+// key of its own.
+// @ts-expect-error -- a forced answer inside light-dark()
+Css.lightDark(Forced.as("#171717", "CanvasText"), "#ededed");
+
+// @ts-expect-error -- and inside a text's shadow
+Css.textShadow({ y: "1px", color: Forced.as("#171717", "CanvasText") });

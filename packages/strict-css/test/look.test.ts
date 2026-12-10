@@ -398,11 +398,45 @@ describe("a pseudo-element", () => {
 
   it("takes a highlight's color from a Surface alone (round c1 C17)", () => {
     expect(thrown(() => untyped(Look.make)({ "::selection": { color: "#ffffff" } }))).toBe(
-      "InvalidValue Look.make: ::selection: the key \"color\" is not taken. The engine draws highlighted text in its own colors with the author's: give the pseudo-element a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.",
+      'InvalidValue Look.make: ::selection: the key "color" is not taken. The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface\'s look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.',
     );
     expect(() =>
       Look.make({
         "::selection": Surface.own({ name: "lookSelection", fill: "#0068d6", ink: "#ffffff" }),
+      }),
+    ).not.toThrow();
+  });
+
+  // Round c3 K2b: #767676 is 4.54:1 on the input's white, and was drawn on the file button's
+  // rgb(239, 239, 239) in Chromium at 3.95:1, rgb(233, 233, 237) in Firefox at 3.75:1 and in
+  // WebKit's dark at 2.95:1 (scratchpad/verify-c3-sound measure2.out.txt).
+  it.each(["::file-selector-button", "::picker(select)", "::search-text", "::spelling-error"])(
+    "takes the color of %s from a Surface alone (round c3 K2b)",
+    (pseudo) => {
+      expect(thrown(() => untyped(Look.make)({ [pseudo]: { color: "#767676" } }))).toBe(
+        `InvalidValue Look.make: ${pseudo}: the key "color" is not taken. The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.`,
+      );
+    },
+  );
+
+  it("refuses a look of a color alone given to the file input's button", () => {
+    expect(
+      thrown(() =>
+        Look.make({ "::file-selector-button": untyped(Look.make)({ color: "#767676" }) }),
+      ),
+    ).toBe(
+      'InvalidValue Look.make: ::file-selector-button: the key "color" is not taken. The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface\'s look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.',
+    );
+  });
+
+  it("draws a file input's button with a Surface", () => {
+    expect(() =>
+      Look.make({
+        "::file-selector-button": Surface.own({
+          name: "lookFileButton",
+          fill: "#ffffff",
+          ink: "#171717",
+        }),
       }),
     ).not.toThrow();
   });

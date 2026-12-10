@@ -6,6 +6,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
+import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
 import { appRefused, compile, diagnose } from "../../src/internal/compiler.ts";
@@ -311,6 +312,53 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
         expect(yield* app(() => ({ shimmer: fast(shimmer()) }))).toEqual([]);
         expect(yield* app(() => ({ faint: fast(faint()) }))).toEqual([]);
         expect(yield* app(() => ({ edged: fast(edged()) }))).toEqual([]);
+
+        // Round c3: the element's own border, read where the frames leave both ends out; and a
+        // decor of #f0f0f0 faded to 0 over the white page, 0.871 to 1.000 at 200ms. Each was
+        // counted by its stops, 15 and 10 changes.
+        const kept = () =>
+          Look.merge(
+            Surface.decor({ fill: "#ffffff" }),
+            untyped(Look.make)({
+              borderColor: "#ffffff",
+              animationName: Look.keyframes({ "50%": { borderColor: "#f0f0f0" } }),
+              animationDuration: "200ms",
+              animationIterationCount: "infinite",
+            }),
+          );
+
+        const faded = (fill: string, on: boolean) => () => {
+          const ground = Surface.ground("owedFadeGround", { fill: "#ffffff", ink: "#171717" });
+
+          const fields = {
+            animationName: Look.keyframes({ "50%": { opacity: 0 } }),
+            animationDuration: "200ms",
+            animationIterationCount: "infinite",
+          };
+
+          return Look.merge(
+            untyped(Surface.decor)({ fill }),
+            on ? untyped(Look.make)({ ...fields, on: [ground] }) : untyped(Look.make)(fields),
+          );
+        };
+
+        expect(yield* app(() => ({ kept: kept() }))).toEqual([]);
+        expect(yield* app(() => ({ faded: faded("#f0f0f0", true)() }))).toEqual([]);
+
+        // The same fade of a dark decor over the white page turns from 0.008 to 1 and back; and
+        // one that names nothing may lie on another decor, as a white scrim over a black one
+        // flashed (round c3 L1, L2): its opacity is read by its own number.
+        const [dark] = yield* app(() => ({ faded: faded("#171717", true)() }));
+
+        expect(dark).toMatch(
+          /^SC117 Flashes: a\.css\.ts faded, at rest: this animation can change 10 times/,
+        );
+
+        const [unnamed] = yield* app(() => ({ faded: faded("#f0f0f0", false)() }));
+
+        expect(unnamed).toMatch(
+          /^SC117 Flashes: a\.css\.ts faded, at rest: this animation can change 10 times/,
+        );
       }),
   );
 
@@ -481,6 +529,63 @@ describe("a text size zoom does not double (SC118 Unzoomable)", () => {
       });
 
       expect(refused).toEqual([]);
+    }),
+  );
+
+  // Round c3 Z1 to Z3: in a window 1280px wide, the text was 157 device pixels wide at 100% and
+  // at 200%, in Chromium, Firefox and WebKit (scratchpad/verify-c3-sound measure2.out.txt): zoom
+  // narrows the window under 64rem, or makes it dense, and the smaller branch is chosen.
+  it.effect("refuses a size or a zoom branched by the window's size or density", () =>
+    Effect.gen(function* () {
+      for (const [look, said] of [
+        [
+          () =>
+            Look.make({
+              fontSize: { rest: "1rem", [Cond.not(Cond.minWidth("64rem"))]: "0.25rem" },
+            }),
+          '"fontSize" branched by a width, a height or a density of the window, or a size of a container, draw the text from 4px to 16px',
+        ],
+        [
+          () =>
+            Look.make({ fontSize: { rest: "1rem", [Cond.minResolution("2dppx")]: "0.375rem" } }),
+          "draw the text from 6px to 16px",
+        ],
+        [
+          () => Look.make({ zoom: { rest: 1, [Cond.not(Cond.minWidth("64rem"))]: 0.25 } }),
+          '"zoom" branched by a width',
+        ],
+        [
+          () =>
+            Look.make({
+              fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "1.5rem" },
+              zoom: { rest: 1, [Cond.minWidth("64rem")]: 2 },
+            }),
+          '"fontSize" and "zoom" branched by a width, a height or a density of the window, or a size of a container, draw the text from 16px to 48px',
+        ],
+      ] as const) {
+        const [found] = yield* app(() => ({ a: look() }));
+
+        expect(found).toMatch(/^SC118 Unzoomable: a\.css\.ts a, /);
+        expect(found).toContain(said);
+        expect(found).toContain("zoom moves the window across the condition");
+      }
+
+      // Within 2.5 times, zoom to 500% doubles every branch's least (S10); a branch by the
+      // print is no condition zoom moves.
+      expect(
+        yield* app(() => ({
+          a: Look.make({
+            fontSize: { rest: "1rem", [Cond.not(Cond.minWidth("64rem"))]: "0.5rem" },
+          }),
+          b: Look.make({
+            fontSize: {
+              rest: "1rem",
+              [Cond.minWidth("48rem")]: Css.fluid("1.25rem", "3vw", "2.5rem"),
+            },
+          }),
+          c: Look.make({ fontSize: { rest: "1rem", [Cond.print]: "3rem" } }),
+        })),
+      ).toEqual([]);
     }),
   );
 });

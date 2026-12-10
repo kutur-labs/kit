@@ -13,7 +13,7 @@
  * const box = Look.make({
  *   color: tone.on,
  *   backgroundColor: { rest: color.field, [checked]: tone.base },
- *   contrast: { rest: Contrast.nothing, [checked]: Contrast.mark },
+ *   contrast: { rest: Contrast.nothing({ because: "the box shows its mark alone" }), [checked]: Contrast.mark },
  * })
  * const disabled = Look.make({ opacity: 0.5, contrast: Contrast.inactive })
  * ```
@@ -24,7 +24,9 @@
  */
 
 import type * as Css from "./Css.ts";
+import type { Because } from "./Forced.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
+import type { Uncanonical } from "./internal/printed.ts";
 import type { Single } from "./internal/value.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
@@ -33,7 +35,12 @@ import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { fromFields, lookOf } from "./internal/look.ts";
-import { ContrastTypeId, type ContrastName } from "./internal/statement.ts";
+import {
+  becauseOf,
+  ContrastTypeId,
+  putStatement,
+  type ContrastName,
+} from "./internal/statement.ts";
 import { isComposed } from "./internal/value.ts";
 
 /**
@@ -77,13 +84,27 @@ export const text: Contrast<"text"> = made("text");
 export const mark: Contrast<"mark"> = made("mark");
 
 /**
- * Nothing to read: a fill with no text on it, a separator, a track. Its colors are not
- * compared.
+ * Nothing to read, and why, which the build's report lists: a control's box that shows its mark
+ * alone. Its colors are not compared, so any text it holds is the author's claim (round c3 K3: a
+ * text of #eeeeee on white was taken at 1.16:1). A fill that holds no text is `Surface.decor`,
+ * which states it with no reason.
+ *
+ * ```ts
+ * contrast: { rest: Contrast.nothing({ because: "unchecked, the box draws its edge alone" }), [checked]: Contrast.mark }
+ * ```
  *
  * @since 0.1.0
  * @category statements
  */
-export const nothing: Contrast<"nothing"> = made("nothing");
+export const nothing = <const B extends string>(statement: {
+  readonly because: B & Because<B>;
+}): Contrast<"nothing"> => {
+  const because = becauseOf("Contrast.nothing", statement);
+
+  putStatement({ by: "Contrast.nothing", because, stack: new Error("at").stack });
+
+  return made("nothing");
+};
 
 /**
  * A component that takes no input: WCAG 2.2 asks no ratio of it (1.4.3, inactive components).
@@ -115,8 +136,13 @@ interface Least {
 type LargeSize<S, Bold extends boolean> =
   S extends Css.Least<infer L> ? LargeLiteral<L, Bold> : LargeLiteral<S, Bold>;
 
-type LargeLiteral<S, Bold extends boolean> =
-  Measured<S> extends [infer N extends string, infer U extends keyof Least]
+// The keywords of a size at the user's 16px that are large: x-large is 24px (round c3: the
+// contrast pass read it as 24px, and the statement refused it).
+type LargeKeyword = "x-large" | "xx-large" | "xxx-large";
+
+type LargeLiteral<S, Bold extends boolean> = S extends LargeKeyword
+  ? true
+  : Measured<S> extends [infer N extends string, infer U extends keyof Least]
     ? Plain<N> extends true
       ? CompareNumber<N, Least[U][Bold extends true ? 1 : 0]> extends -1
         ? false
@@ -132,10 +158,20 @@ type LargeLiteral<S, Bold extends boolean> =
  * @since 0.1.0
  * @category models
  */
-export type Sized<S, W> =
-  LargeSize<S, [W] extends [never] ? false : true> extends true
+export type Sized<S, W> = S extends string
+  ? [Uncanonical<S>] extends [never]
+    ? SizedRead<S, W>
+    : // Round c3: "1.50rem" was refused as no large size, which said nothing of its spelling.
+      Wrong<`Contrast.large: "${S}" is not a number as JavaScript prints it: write 1.5rem, 24px`>
+  : SizedRead<S, W>;
+
+type SizedRead<S, W> = [Look.UnzoomedField<S>] extends [never]
+  ? LargeSize<S, [W] extends [never] ? false : true> extends true
     ? unknown
-    : Wrong<"Contrast.large needs a text size of at least 24px, or 18.667px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 18.667px, 1.1667rem or 14pt at a fontWeight of 700 or more, or Css.fluid of such a least bound">;
+    : Wrong<"Contrast.large needs a text size of at least 24px, or 18.667px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 18.667px, 1.1667rem or 14pt at a fontWeight of 700 or more, x-large, or Css.fluid of such a least bound">
+  : // A length of the viewport outside Css.fluid may not double under zoom (S10): the text size
+    // refuses it, so the statement does too (round c3: the types took Css.clamp of 4vw).
+    Wrong<"Contrast.large takes a size that zoom doubles: a length of the viewport or a container is bounded by Css.fluid(min, preferred, max)">;
 
 const units = new Map([
   ["px", 1],
@@ -145,8 +181,8 @@ const units = new Map([
 
 /**
  * Whether a size is large as `Sized` reads it: px of 24 and more (18.667 bold), rem of 1.5 and
- * more (1.1667 bold), pt of 18 and more (14 bold), written as JavaScript prints the number; or
- * `clamp()` of such a least bound.
+ * more (1.1667 bold), pt of 18 and more (14 bold), written as JavaScript prints the number; the
+ * keywords from x-large up; or `clamp()` of such a least bound.
  */
 const largeOf = (size: Single, bold: boolean): boolean => {
   const text = Predicate.isString(size)
@@ -154,6 +190,8 @@ const largeOf = (size: Single, bold: boolean): boolean => {
     : isComposed(size) && size.tree.every(Predicate.isString)
       ? (/^clamp\(([^,()]+),/.exec(size.tree.join(""))?.[1] ?? "")
       : "";
+
+  if (["x-large", "xx-large", "xxx-large"].includes(text.trim())) return true;
 
   const found = /^((?:0|[1-9]\d*)(?:\.\d*[1-9])?)(px|rem|pt)$/.exec(text.trim());
 
@@ -216,7 +254,7 @@ export const large = <
       where: `${where}: fontSize`,
       value: shown(size),
       takes:
-        "Contrast.large needs a text size of at least 24px, or 18.667px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 18.667px, 1.1667rem or 14pt at a fontWeight of 700 or more, or Css.fluid of such a least bound.",
+        "Contrast.large needs a text size of at least 24px, or 18.667px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 18.667px, 1.1667rem or 14pt at a fontWeight of 700 or more, x-large, or Css.fluid of such a least bound.",
     });
   }
 

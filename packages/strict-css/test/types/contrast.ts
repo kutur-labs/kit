@@ -24,7 +24,20 @@ const forced = Cond.forcedColors;
 
 Look.make({ color: "#171717", contrast: Contrast.mark });
 
-Look.make({ contrast: { rest: Contrast.nothing, [Cond.checked]: Contrast.mark } });
+Look.make({
+  contrast: {
+    rest: Contrast.nothing({ because: "unchecked, the box draws its edge alone" }),
+    [Cond.checked]: Contrast.mark,
+  },
+});
+
+// Round c3 K3, K4: text of #eeeeee on white at 1.16:1, and text shown under the pointer alone,
+// were taken by a statement that said no reason and that no report listed.
+// @ts-expect-error -- nothing to read, with no reason
+Look.make({ color: "#eeeeee", contrast: Contrast.nothing });
+
+// @ts-expect-error -- and a blank one
+Look.make({ color: "#eeeeee", contrast: Contrast.nothing({ because: "" }) });
 
 Look.make({ opacity: 0.5, contrast: Contrast.inactive });
 
@@ -413,7 +426,7 @@ Contrast.large({ fontSize: "23px" });
 Contrast.large({ fontSize: "17pt" });
 
 // @ts-expect-error -- a keyword the check does not read as a size
-Contrast.large({ fontSize: "x-large" });
+Contrast.large({ fontSize: "larger" });
 
 // @ts-expect-error -- bold, below 18.67px
 Contrast.large({ fontSize: "18px", fontWeight: 700 });
@@ -421,8 +434,20 @@ Contrast.large({ fontSize: "18px", fontWeight: 700 });
 // @ts-expect-error -- a weight below bold
 Contrast.large({ fontSize: "1.2rem", fontWeight: 600 });
 
-// Round c1: the types took Surface.unknown in a list, which the run refuses.
-// @ts-expect-error -- Surface.unknown stands alone
+// Round c3: every other `on` is a list, so a list of Surface.unknown alone is taken, by the run
+// too; beside a surface it says two things.
+const onRegion = Surface.make(
+  Surface.ground("contrastOnGround", { fill: "#ffffff", ink: "#171717" }),
+  {
+    name: "contrastOnRegion",
+    fill: "#f5f5f5",
+    ink: "#171717",
+  },
+);
+
+// @ts-expect-error -- Surface.unknown beside a surface
+Look.make({ color: "#171717", on: [Surface.unknown, onRegion] });
+
 Look.make({ color: "#171717", on: [Surface.unknown] });
 
 Look.make({ color: "#171717", on: Surface.unknown });
@@ -444,7 +469,7 @@ Look.make({ color: "#171717", contrast: { rest: Contrast.mark } });
 // @ts-expect-error -- a line thicker than 0.15em
 Look.make({ textDecorationLine: "line-through", textDecorationThickness: "1.5em" });
 
-// @ts-expect-error -- a thickness in px, which the check cannot hold to the text's size
+// @ts-expect-error -- a thickness past 2px
 Look.make({ textDecorationThickness: "3px" });
 
 // @ts-expect-error -- in a frame of keyframes too
@@ -458,6 +483,10 @@ export const thinLines = [
   Look.make({ textDecorationThickness: "0.15em" }),
   Look.make({ textDecorationThickness: "0.08em" }),
   Look.make({ WebkitTextStrokeWidth: 0 }),
+  // Round c3: a link's underline of 1px and 2px, and no line or stroke in any unit.
+  Look.make({ textDecorationThickness: { rest: "1px", [Cond.hover]: "2px" } }),
+  Look.make({ textDecorationThickness: "0px" }),
+  Look.make({ WebkitTextStrokeWidth: "0em" }),
 ];
 
 // Round c2: sizes at the statement's own boundary, a fluid size whose least bound is large, and a
@@ -493,3 +522,36 @@ Look.make({ "::selection": { color: "#171717" } });
 
 // @ts-expect-error -- and found text
 Look.make({ "::target-text": { WebkitTextFillColor: "#171717" } });
+
+// Round c3 K2b: a file input's button is filled by the engine (ButtonFace), which the build does
+// not read: #767676 was drawn at 3.95:1 on Chromium's.
+// @ts-expect-error -- the file button's color with no fill of its own
+Look.make({ "::file-selector-button": { color: "#767676" } });
+
+// @ts-expect-error -- and a select's picker
+Look.make({ "::picker(select)": { color: "#767676" } });
+
+Look.make({
+  "::file-selector-button": Surface.own({ name: "contrastFile", fill: "#ffffff", ink: "#767676" }),
+});
+
+// Round c3: what the types took and the run or the build refused.
+// @ts-expect-error -- large text of a clamp of the viewport, which zoom may not double
+Contrast.large({ fontSize: Css.clamp("1.5rem", "4vw", "3rem") });
+
+Look.merge(
+  Contrast.large({ fontSize: "1.5rem" }),
+  // @ts-expect-error -- large text turned about an axis, which the build reads as unknown
+  Look.make({ color: "#767676", rotate: Css.turned("x", "45deg") }),
+);
+
+Contrast.large({ fontSize: Css.fluid("1.5rem", "4vw", "3rem") });
+
+// Round c3: x-large is 24px at the user's size, as the contrast pass reads it.
+Contrast.large({ fontSize: "x-large" });
+
+// @ts-expect-error -- large is 18px
+Contrast.large({ fontSize: "large" });
+
+// @ts-expect-error -- and given as a look of its own (round c3 K2b as written)
+Look.make({ "::file-selector-button": Look.make({ color: "#767676" }) });

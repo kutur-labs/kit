@@ -152,3 +152,13 @@ Css.mix(Forced.as("#171717", "CanvasText"), 50, "#ffffff");
 
 // @ts-expect-error -- and inside a shadow
 Css.shadow({ y: "1px", color: Forced.as("#171717", "CanvasText") });
+
+// Round c3: a fill animated in keyframes, and a Surface's look given as a frame, were sent to a
+// Surface, which a frame takes none of.
+// @ts-expect-error -- a fill in a frame
+Look.keyframes({ from: { backgroundColor: "#fef08a" } });
+
+Look.keyframes({
+  // @ts-expect-error -- a look as a frame
+  from: Surface.own({ name: "surfacesFrame", fill: "#fef08a", ink: "#171717" }),
+});

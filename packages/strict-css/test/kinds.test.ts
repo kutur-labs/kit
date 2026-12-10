@@ -99,6 +99,11 @@ describe("a design system's looks", () => {
     expect(thrown(() => untyped(Look.keyframes)({ from: { backgroundPosition: "0 0" } }))).toMatch(
       /the key "backgroundPosition" is not taken\. It is written by a Surface/,
     );
+    // Round c3: a row that flashes yellow as it updates was sent to a Surface, which a frame
+    // takes none of.
+    expect(thrown(() => untyped(Look.keyframes)({ from: { backgroundColor: "#fef08a" } }))).toBe(
+      'InvalidValue Look.keyframes: the key "backgroundColor" is not taken. Keyframes change no fill: a fill that changes is a Surface\'s state, its fill by condition, with Motion.fade("backgroundColor", t).',
+    );
   });
 
   it("a text cut after three lines", () => {
@@ -214,22 +219,22 @@ describe("what the new values compile to", () => {
   });
 
   // A sum is no value where a function's argument goes: `blur(1px + 2px)` is dropped.
-  it("a sum in a filter and in a text's shadow, in a calc of its own", () => {
-    const look = Look.merge(
-      Surface.decor({
-        filter: Css.filter({
-          blur: Css.plus("1px", "2px"),
-          hueRotate: Css.plus("10deg", "20deg"),
-          dropShadow: { x: Css.plus("1px", "2px"), color: "#000000" },
-        }),
+  it("a sum in a filter in a calc of its own, and none in a text's shadow", () => {
+    const look = Surface.decor({
+      filter: Css.filter({
+        blur: Css.plus("1px", "2px"),
+        hueRotate: Css.plus("10deg", "20deg"),
+        dropShadow: { x: Css.plus("1px", "2px"), color: "#000000" },
       }),
-      Look.make({ textShadow: Css.textShadow({ x: Css.plus("1px", "2px"), color: "#000000" }) }),
-    );
+    });
 
     expect(declared(look)).toEqual([
       "filter:blur(calc(1px + 2px)) hue-rotate(calc(10deg + 20deg)) drop-shadow(calc(1px + 2px) 0 0 #000)",
-      "text-shadow:calc(1px + 2px) 0 0 #000",
     ]);
+    // A text's shadow takes literals alone, which the bound of its reach reads (round c3 P3).
+    expect(() => untyped(Css.textShadow)({ x: Css.plus("1px", "2px"), color: "#000000" })).toThrow(
+      "A text's shadow takes an offset of at most 2px or 0.15em, written as a literal: a shadow farther from its glyphs is painted over the line before, in a color the contrast check does not read there.",
+    );
   });
 
   it("a text's shadows of a hex color, a composed one and a token, the first on top", () => {

@@ -435,11 +435,14 @@ export const surfaces = {
   }),
 };
 
+// A popup and a dialog lie over the page as a layer of their own, which their positioner places:
+// their far shadow covers what is beside them as the page stacks it, which `on` states.
 const raised = Look.merge(
   surfaces.raised,
   cornered(radius.popup, radius.popupSmooth),
   forcedEdge,
   Look.make({
+    on: Surface.unknown,
     boxSizing: "border-box",
     borderStyle: "none",
     boxShadow: shadow.popup,
@@ -634,7 +637,7 @@ const markBody = Look.merge(
     name: "effectUiMark",
     fill: { rest: color.field, [hover]: color.toneSoft },
     ink: tone.on,
-    contrast: Contrast.nothing,
+    contrast: Contrast.nothing({ because: "unchecked, the box draws its edge alone" }),
   }),
   Look.make({
     position: "relative",

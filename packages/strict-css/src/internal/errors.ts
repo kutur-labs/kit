@@ -156,6 +156,13 @@ const madeKinds: ReadonlyArray<readonly [key: string, what: string]> = [
   ["~strict-css/value", "a value Css made"],
   ["~strict-css/frames", "keyframes"],
   ["~strict-css/Cond/Mark", "a mark"],
+  ["~strict-css/Surface", "a surface"],
+  // A value that stands for branches: `Forced.as`, `Motion.calmed`, `Motion.keyframes` (round c3:
+  // light-dark() of Forced.as named this key).
+  [
+    "~strict-css/expands",
+    "a value by condition (Forced.as, Motion.calmed or Motion.keyframes), which a field takes and no other value",
+  ],
 ];
 
 // What a build refuses besides. These are made by the compiler, the plugin and the CLI, never by
@@ -378,7 +385,28 @@ export class LowContrast extends Data.TaggedError("LowContrast")<
   }
 > {
   override get message(): string {
-    return `${this.element}, ${this.branch}: ${this.pair} ${this.verdict}${this.more === undefined ? "" : ` ${this.more}`} ${this.fix ?? "Change a color, or say what the color draws with contrast."}`;
+    return `${this.element}, ${this.branch}: ${this.pair} ${this.verdict}${this.more === undefined ? "" : ` ${this.more}`} ${this.fix ?? "Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast."}`;
+  }
+}
+
+/**
+ * An element that takes focus and draws nothing in a cell of its focus: its ring is drawn where
+ * the element is, scaled to nothing, faded or moved out of the window (WCAG 2.2 2.4.7).
+ */
+export class FocusUnseen extends Data.TaggedError("FocusUnseen")<
+  Placed & {
+    /** The element: its module and export, and a recipe's row. */
+    readonly element: string;
+    /** The cell of focus where it draws nothing. */
+    readonly branch: string;
+    /** What hides it, and what answers it. */
+    readonly issue: string;
+    /** The other cells of the element where it draws nothing, in a sentence. */
+    readonly more?: string | undefined;
+  }
+> {
+  override get message(): string {
+    return `${this.element}, ${this.branch}: ${this.issue}${this.more === undefined ? "" : ` ${this.more}`}`;
   }
 }
 
@@ -394,8 +422,8 @@ export class Unstated extends Data.TaggedError("Unstated")<
 > {
   override get message(): string {
     return this.wide === undefined
-      ? `${this.element} paints ${this.paints} and sets no color, so the build cannot know the text drawn on it. Set color, or say it draws no text with contrast: Contrast.nothing.`
-      : `${this.element} paints ${this.paints} and sets color to ${this.wide}, the color of the element around it, which the build cannot know. Set a color that is no keyword of what is around it, or say it draws no text with contrast: Contrast.nothing.`;
+      ? `${this.element} paints ${this.paints} and sets no color, so the build cannot know the text drawn on it. Set color, or draw it with Surface.decor, which holds no text.`
+      : `${this.element} paints ${this.paints} and sets color to ${this.wide}, the color of the element around it, which the build cannot know. Set a color that is no keyword of what is around it, or draw it with Surface.decor, which holds no text.`;
   }
 }
 
@@ -498,6 +526,7 @@ export const codes = {
   Flashes: "SC117",
   Unzoomable: "SC118",
   SchemeUndrawn: "SC121",
+  FocusUnseen: "SC122",
 } as const;
 
 /** What a style module throws when it runs. */
@@ -528,7 +557,13 @@ export type Refusal =
   | Owed;
 
 /** What the build's check of contrast refuses. */
-export type Contrasted = LowContrast | Unstated | Unresolved | SurfaceNotOpaque | SchemeUndrawn;
+export type Contrasted =
+  | LowContrast
+  | Unstated
+  | Unresolved
+  | SurfaceNotOpaque
+  | SchemeUndrawn
+  | FocusUnseen;
 
 /** What the build's checks of what a reader is owed refuse, beside contrast. */
 export type Owed = Flashes | Unzoomable;

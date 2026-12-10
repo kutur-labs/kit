@@ -387,22 +387,28 @@ const narrowings = new Map<string, (value: Single, text: string) => string | und
     textDecorationThickness: (value) =>
       value === 0 || (Predicate.isString(value) && thinLine(value))
         ? undefined
-        : "A decoration thicker than 0.15em can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or an em length of at most 0.15em.",
+        : "A decoration thicker than 0.15em or 2px can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or a length of at most 0.15em or 2px.",
     WebkitTextStrokeWidth: (value) =>
-      value === 0 || value === "0px" || (Predicate.isString(value) && wide.includes(value))
+      value === 0 ||
+      (Predicate.isString(value) && (noLength.includes(value) || wide.includes(value)))
         ? undefined
         : "A text stroke paints over the glyphs in a color the contrast check does not read: a look writes no stroke of text, WebkitTextStrokeWidth 0 alone.",
   }),
 );
 
-// A thickness of a decoration that covers no glyph: the font's, or at most 0.15em.
+// A thickness of a decoration that covers no glyph: the font's, or at most 0.15em or 2px.
 const thinLine = (text: string): boolean => {
-  if (text === "auto" || text === "from-font" || wide.includes(text)) return true;
+  if (text === "auto" || text === "from-font" || wide.includes(text) || noLength.includes(text)) {
+    return true;
+  }
 
-  const found = /^(\d*\.?\d+)em$/.exec(text);
+  const found = /^(\d*\.?\d+)(em|px)$/.exec(text);
 
-  return found !== null && Number(found[1]) <= 0.15;
+  return found !== null && Number(found[1]) <= (found[2] === "px" ? 2 : 0.15);
 };
+
+// No length, in any unit.
+const noLength: ReadonlyArray<string> = ["0", "0px", "0em", "0rem"];
 
 /** Refuses a value of a key a look takes in a narrow form only, as `Narrowed` of Look.ts does. */
 export const narrowed = (where: string, name: string, value: Single): void => {
@@ -411,12 +417,23 @@ export const narrowed = (where: string, name: string, value: Single): void => {
   if (refused !== undefined) throw new InvalidValue({ where, value: shown(value), takes: refused });
 };
 
-// The pseudo-elements of text the engine highlights: selected, found and named ranges.
+// The pseudo-elements the engine draws in colors of its own where the author sets a color alone:
+// highlighted text (selected, found, misspelt, named ranges), and a button or a picker it fills,
+// as `EngineColored` of Look.ts. A file input's button drew #767676 on Chromium's
+// rgb(239, 239, 239), 3.95:1, read on the input's white (round c3 K2b).
 const highlighted = (pseudo: string): boolean =>
-  pseudo === "::selection" || pseudo === "::target-text" || pseudo.startsWith("::highlight(");
+  [
+    "::selection",
+    "::target-text",
+    "::search-text",
+    "::spelling-error",
+    "::grammar-error",
+    "::file-selector-button",
+    "::picker(select)",
+  ].includes(pseudo) || pseudo.startsWith("::highlight(");
 
 const highlightTakes =
-  "The engine draws highlighted text in its own colors with the author's: give the pseudo-element a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.";
+  "The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.";
 
 /** The slots one key of a look or of a pseudo-element sets. */
 const slotsOf = (
@@ -571,7 +588,7 @@ const contrastSlot = (where: string, written: Entry | Marked): Slot => ({
         where: `${where}: contrast`,
         value: shown(value),
         takes:
-          "It takes Contrast.text, Contrast.mark, Contrast.nothing or Contrast.inactive, or those by condition.",
+          "It takes Contrast.text, Contrast.mark, Contrast.nothing({ because }) or Contrast.inactive, or those by condition.",
       });
     }
 
@@ -596,6 +613,18 @@ const onSlot = (where: string, written: Entry | Marked): Slot => ({
 // transitions `Motion.transitions` writes, fields, or a merge of them, of keys it applies.
 const surfaceIn = (where: string, pseudo: string, held: Held): Array<Slot> => {
   const letter = pseudoLetter(pseudo) ?? "";
+
+  // A look of a color alone, given to a pseudo-element the engine colors, is read on no fill of
+  // its own: a Surface's look draws one (round c3 K2b, a look in place of the fields).
+  const inked = ["color", "WebkitTextFillColor"].find((id) => held.slots.has(id));
+
+  if (highlighted(pseudo) && inked !== undefined && !held.slots.has("surface")) {
+    throw new InvalidValue({
+      where: `${where}: ${pseudo}`,
+      value: `the key ${JSON.stringify(inked)}`,
+      takes: highlightTakes,
+    });
+  }
 
   return [...held.slots.values()].flatMap((slot): ReadonlyArray<Slot> => {
     if (slot.statement !== undefined) return [];

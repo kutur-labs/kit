@@ -311,14 +311,12 @@ type StepReads<V> = Exclude<MathReads<V>, ZoomRead>;
 // zoom: `Css.progress("100vw", "0px", "1280px")`.
 type FixedIn<V> = ZoomRead<"fixed"> extends MathReads<V> ? ZoomRead<"fixed"> : never;
 
-// An operand a text size may not double by under zoom: a term of the viewport or a container, or
-// one against zoom (S10, `isUnzoomed` of internal/value.ts).
+// An operand a text size may not double by under zoom: a term of the viewport or a container
+// (S10, `isUnzoomed` of internal/value.ts).
 type FixedOperand<V> = V extends unknown
   ? ZoomRead<"fixed"> extends MathReads<V>
     ? V
-    : ZoomRead<"against"> extends MathReads<V>
-      ? V
-      : never
+    : never
   : never;
 
 // What one of some operands reads, as `min()`, `max()`, `clamp()` and `random()` choose: where
@@ -799,8 +797,8 @@ const taking = (where: string, kinds: ReadonlyArray<Kind>, input: Written, range
  * @category constructors
  */
 export const lightDark = <A extends In["color"], B extends In["color"]>(
-  light: A & Printed<"Css.lightDark", A>,
-  dark: B & Printed<"Css.lightDark", B>,
+  light: A & Printed<"Css.lightDark", A> & Unforced<A>,
+  dark: B & Printed<"Css.lightDark", B> & Unforced<B>,
 ): Value<"color", ReadsOf<A | B>> => {
   const a = taking("Css.lightDark", ["color"], light);
   const b = taking("Css.lightDark", ["color"], dark);
@@ -878,7 +876,7 @@ export const mix = <A extends In["color"], B extends In["color"], const N extend
   share: N & Share<N>,
   b: B & Printed<"Css.mix", B> & Unforced<B>,
   space: MixSpace = "oklab",
-): Value<"color", ReadsOf<A | B>> => {
+): Value<"color", ReadsOf<A | B>> & Clears<A | B> => {
   const first = taking("Css.mix", ["color"], a);
   const second = taking("Css.mix", ["color"], b);
 
@@ -901,11 +899,12 @@ export const mix = <A extends In["color"], B extends In["color"], const N extend
 
   const within = interpolated("Css.mix", space);
 
+  // SAFETY: `Clears` is a phantom the types read, of no field the run holds.
   return value(
     "color",
     [`color-mix(${within},`, ...first.tree, ` ${finite("Css.mix", share)}%,`, ...second.tree, ")"],
     [first, second],
-  );
+  ) as Value<"color", ReadsOf<A | B>> & Clears<A | B>;
 };
 
 /**
@@ -1106,8 +1105,11 @@ const sum =
   <const A, const B>(
     a: A & Operand<Where, A>,
     b: B & Fellow<Where, A, B>,
-    // A third term is no term of `a + b`: JavaScript passes it and the sum would drop it.
-    ...more: ReadonlyArray<never>
+    // A third term is no term of `a + b`: JavaScript passes it and the sum would drop it. The
+    // sentence says how three are added (round c3: the types said "never").
+    ...more: ReadonlyArray<
+      Wrong<`${Where} takes two terms: ${Where}(a, ${Where}(b, c)) adds three`>
+    >
   ): Value<
     MathKind<A, A | B>,
     Cancels<Sign, A, B> extends true
@@ -1970,6 +1972,11 @@ export interface Alpha<out A> {
   readonly "~Alpha": A;
 }
 
+// A mix toward `transparent` lets what is under it show by a share the types do not read: an
+// alpha of some number (round c3: an icon's fill of `Css.mix(ink, 0, "transparent")` drew nothing
+// at rest).
+type Clears<C> = "transparent" extends C ? Alpha<number> : unknown;
+
 /**
  * A rectangle cut in from the edges of the box, for `clipPath`: `inset(top right bottom left)`.
  * The sides are physical, as CSS has them. `right` left out is `top`, `bottom` left out is `top`
@@ -2509,6 +2516,48 @@ export const filter = <
   ) as never;
 };
 
+// A text shadow's offset or blur beyond the glyphs' own reach: it is painted with its line, over
+// the text of the lines before it, in a color the contrast check does not read there (round c3 P3:
+// a white shadow 1.2em up left one color where the line above was, in Chromium, Firefox and
+// WebKit). An offset is at most 2px or 0.15em, as a decoration's thickness, and a blur 8px or
+// 0.5em. `never` where it is within them.
+type Near<V, Px extends string, Em extends string, What extends string> = V extends unknown
+  ? [V] extends [never]
+    ? never
+    : V extends 0 | "0" | undefined
+      ? never
+      : (V extends `-${infer A}` ? A : V) extends infer W
+        ? W extends `${infer N}px`
+          ? Plain<N> extends true
+            ? CompareNumber<N, Px> extends 1
+              ? `takes ${What} of at most ${Px}px or ${Em}em: a shadow farther from its glyphs covers the line before`
+              : never
+            : `takes ${What} of at most ${Px}px or ${Em}em: a shadow farther from its glyphs covers the line before`
+          : W extends `${infer N}em`
+            ? Plain<N> extends true
+              ? CompareNumber<N, Em> extends 1
+                ? `takes ${What} of at most ${Px}px or ${Em}em: a shadow farther from its glyphs covers the line before`
+                : never
+              : `takes ${What} of at most ${Px}px or ${Em}em: a shadow farther from its glyphs covers the line before`
+            : `takes ${What} of at most ${Px}px or ${Em}em, written as a literal: a shadow farther from its glyphs covers the line before`
+        : never
+  : never;
+
+// A layer whose color is `Forced.as`: forced colors are answered at a field, never inside a
+// shadow (round c3: the types took it, and the run refused it naming an internal key).
+type ForcedLayer<L> = L extends { readonly color: { readonly "~ForcedAs": unknown } }
+  ? Wrong<"Forced.as answers forced colors at a field or a branch, never inside another value: Chromium draws a mix of system colors as Canvas">
+  : unknown;
+
+// The same bound when the module runs: a literal in px or em within it, or 0.
+const nearEnough = (length: In["length"] | undefined, px: number, em: number): boolean => {
+  if (length === undefined || length === 0) return true;
+
+  const found = Predicate.isString(length) ? /^-?(\d*\.?\d+)(px|em)$/.exec(length) : null;
+
+  return found !== null && Number(found[1]) <= (found[2] === "px" ? px : em);
+};
+
 /**
  * One shadow of a text. A length left out is 0.
  *
@@ -2551,10 +2600,15 @@ export const textShadow = <
     TextShadowLayers<Ls> & {
       readonly [I in keyof Ls]: First<
         PrintedIn<"Css.textShadow", Ls[I]>,
-        Said<
-          "Css.textShadow",
-          | Off<Ls[I][Extract<keyof Ls[I], "x" | "y">], Flat>
-          | Off<Ls[I][Extract<keyof Ls[I], "blur">], FlatOver>
+        First<
+          ForcedLayer<Ls[I]>,
+          Said<
+            "Css.textShadow",
+            | Off<Ls[I][Extract<keyof Ls[I], "x" | "y">], Flat>
+            | Off<Ls[I][Extract<keyof Ls[I], "blur">], FlatOver>
+            | Near<Ls[I][Extract<keyof Ls[I], "x" | "y">], "2", "0.15", "an offset">
+            | Near<Ls[I][Extract<keyof Ls[I], "blur">], "8", "0.5", "a blur">
+          >
         >
       >;
     }
@@ -2588,6 +2642,20 @@ export const textShadow = <
         index === 2 ? { min: 0, percent: false } : { percent: false },
       ),
     );
+
+    for (const [what, length, px, em] of [
+      ["an offset", layer.x, 2, 0.15],
+      ["an offset", layer.y, 2, 0.15],
+      ["a blur", layer.blur, 8, 0.5],
+    ] as const) {
+      if (!nearEnough(length, px, em)) {
+        throw new InvalidValue({
+          where: "Css.textShadow",
+          value: shown(length),
+          takes: `A text's shadow takes ${what} of at most ${px}px or ${em}em, written as a literal: a shadow farther from its glyphs is painted over the line before, in a color the contrast check does not read there.`,
+        });
+      }
+    }
 
     const color = taking("Css.textShadow", ["color"], layer.color);
 

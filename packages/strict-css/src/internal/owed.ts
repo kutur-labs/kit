@@ -28,6 +28,7 @@ import {
   draft,
   drawnUnder,
   holds,
+  isDecor,
   isPageLiteral,
   known,
   literalsOf,
@@ -460,6 +461,72 @@ const stopValues = (
   return byKey;
 };
 
+// The value an element keeps of a key where its keyframes leave a stop out: of a group of
+// colors (`borderColor`), the value its longhands share (round c3: a shimmer of a border from
+// #ffffff written as one group was counted by its stops).
+const keptIn = (
+  app: App,
+  row: Row,
+  pseudo: string,
+  key: string,
+  cell: Cell,
+): string | undefined => {
+  const own = textIn(app, row, pseudo, key, cell);
+  const longhands = group(key)?.longhands;
+
+  if (own !== undefined || longhands === undefined) return own;
+
+  const values = new Set(longhands.map((each) => textIn(app, row, pseudo, each, cell)));
+
+  return values.size === 1 ? [...values][0] : undefined;
+};
+
+/** The luminance a decor's fill is drawn at, at an opacity, over one backdrop, in a scheme. */
+type Fade = (opacity: number, scheme: "light" | "dark") => number | undefined;
+
+// What an opacity of a decor draws over each surface it names in `on`: its fill composited over
+// that surface's fill at rest, read by luminance as a color is (round c3: a decor of #f0f0f0 on
+// white faded from 1 to 0 at 200ms drew 0.871 to 1.000, which is no general flash). A decor that
+// names none may lie on anything, another decor or an image among them: a white scrim faded to
+// 0.85 over a black decor flashed (round c3 L1, L2), so its opacity is read by its own number.
+// `undefined` where the row is no decor of one opaque fill the build reads, names no region it
+// lies on, or a backdrop is not read.
+const fadedOver = (app: App, row: Row, cell: Cell): ReadonlyArray<Fade> | undefined => {
+  if (!isDecor(row) || row.slots.has("backgroundImage")) return undefined;
+
+  const fill = textIn(app, row, "", "backgroundColor", cell);
+  const on = row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
+  const under = app.surfaces.filter((surface) => on?.includes(surface.name) === true);
+
+  if (fill === undefined || on === undefined || under.length !== on.length) return undefined;
+
+  const scope: Scope = { store: app.store, cell, own: ownOf(row), env: () => undefined };
+
+  const read = (text: string, scheme: "light" | "dark"): Rgba | undefined => {
+    try {
+      const color = colorOf(text, { scheme, token: () => undefined });
+
+      return color[3] < 1 ? undefined : color;
+    } catch {
+      return undefined;
+    }
+  };
+
+  return under.map((surface) => (opacity, scheme) => {
+    const rest = surface.fill.branches.find((branch) => branch.lits.length === 0)?.value;
+    const backdrop = rest === undefined ? undefined : known(() => resolved(scope, rest));
+    const top = read(fill, scheme);
+    const bottom = backdrop === undefined ? undefined : read(backdrop, scheme);
+
+    if (top === undefined || bottom === undefined || !Number.isFinite(opacity)) return undefined;
+
+    const mix = (index: 0 | 1 | 2): number => top[index] * opacity + bottom[index] * (1 - opacity);
+    const mixed: Rgba = [mix(0), mix(1), mix(2), 1];
+
+    return isRed(mixed) ? undefined : luminance(mixed);
+  });
+};
+
 // The most turns one key's values make in a cycle in any scheme, with the value the element keeps
 // where the keyframes leave 0% or 100% out; `undefined` where one is not read.
 const keyTurns = (
@@ -468,6 +535,7 @@ const keyTurns = (
   kept: string | undefined,
   alternate: boolean,
   schemes: Schemes,
+  fade?: Fade,
 ): number | undefined => {
   const sorted = [...list].sort(([a], [b]) => a - b);
   const opens = sorted[0]?.[0] === 0;
@@ -486,12 +554,18 @@ const keyTurns = (
   let most = 0;
 
   for (const scheme of schemes) {
-    const lights = values.map((value) => lightOf(key, value, scheme));
+    const lights = values.map((value) =>
+      fade === undefined ? lightOf(key, value, scheme) : fade(Number(value), scheme),
+    );
+
     const numbers = lights.flatMap((light) => (light === undefined ? [] : [light]));
 
     if (numbers.length < lights.length) return undefined;
 
-    most = Math.max(most, turnsOf(numbers, alternate, key === "opacity" ? Infinity : bright));
+    most = Math.max(
+      most,
+      turnsOf(numbers, alternate, key === "opacity" && fade === undefined ? Infinity : bright),
+    );
   }
 
   return most;
@@ -517,8 +591,17 @@ const lightCycle = (
 
   for (const [property, list] of byKey) {
     const key = keyOfName(property) ?? "";
-    const kept = textIn(app, row, pseudo, key, at.cell) ?? (key === "opacity" ? "1" : undefined);
-    const turns = keyTurns(key, list, kept, alternate, schemes);
+    const kept = keptIn(app, row, pseudo, key, at.cell) ?? (key === "opacity" ? "1" : undefined);
+    const fades = key === "opacity" ? fadedOver(app, row, at.cell) : undefined;
+
+    const turns =
+      fades === undefined
+        ? keyTurns(key, list, kept, alternate, schemes)
+        : Math.max(
+            ...fades.map((fade) => keyTurns(key, list, kept, alternate, schemes, fade) ?? Infinity),
+          );
+
+    if (turns === Infinity) return undefined;
 
     if (turns === undefined) return undefined;
 
@@ -1210,6 +1293,153 @@ const unzoomable = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> 
   return [];
 };
 
+// A condition zoom moves the window across: a width, a height or a density of the viewport, and a
+// size of a container. Zoom to 200% halves the window's width in CSS pixels and doubles its
+// density, so a size branched by one is chosen again under zoom (round c3 Z1 to Z3).
+const zoomMoved = (literal: string): boolean =>
+  /^(?:@min-(?:width|height|resolution):|~min-(?:inline|block)-size\()/.test(atomOf(literal));
+
+// What a factor of `zoom` or `scale` is, where the build reads it: a number or a percentage, the
+// smaller of two axes.
+const factorIn = (text: string | undefined): number | undefined => {
+  if (text === undefined || /^(?:none|normal|reset)$/.test(text.trim())) return 1;
+
+  const factors = text
+    .trim()
+    .split(/\s+/)
+    .map((each) => {
+      const found = /^(\d*\.?\d+(?:e-?\d+)?)(%?)$/.exec(each);
+
+      return found === null ? undefined : Number(found[1]) / (found[2] === "%" ? 100 : 1);
+    });
+
+  return factors.some((factor) => factor === undefined)
+    ? undefined
+    : Math.min(...factors.flatMap((factor) => (factor === undefined ? [] : [factor])));
+};
+
+// The least and the most CSS pixels a text size is at any width, where the build reads it:
+// `Css.fluid`'s two bounds, or a size of no length of the viewport at both.
+const sizeBounds = (at: At, tree: Tree | undefined): readonly [number, number] | undefined => {
+  if (tree === undefined) return [16, 16];
+
+  const text = known(() => numeric(at.scope, tree));
+
+  if (text === undefined) return undefined;
+
+  const fluid = /^clamp\((\d*\.?\d+)(px|rem|em|pt),.*,(\d*\.?\d+)(px|rem|em|pt)\)$/.exec(text);
+
+  if (fluid !== null) {
+    const unit = worths.get(fluid[2] ?? "") ?? 1;
+
+    return [Number(fluid[1]) * unit, Number(fluid[3]) * unit];
+  }
+
+  const size = evaluate(text, sized(1280, 1));
+
+  return size === undefined ? undefined : [size, size];
+};
+
+// The least and the most size a row draws its text at, in each cell of the conditions zoom does
+// not move and each theme: its size by its zoom and its scale, where the build reads each.
+const drawnApart = (
+  app: App,
+  row: Row,
+  size: Field | undefined,
+  factors: ReadonlyArray<Field | undefined>,
+): ReadonlyMap<string, Drawn> => {
+  const drawn = new Map<string, Drawn>();
+
+  for (const at of placesOf(app, row, fieldsOf([size, ...factors]), [], () => true)) {
+    const bounds = sizeBounds(at, branchIn(size, at.cell)?.value);
+    const times = factorsAt(at, factors);
+
+    if (bounds === undefined || times === undefined) continue;
+
+    const kept = [...at.cell].filter((literal) => !zoomMoved(literal)).sort();
+    const key = `${kept.join("&")}|${at.said.slice(cellText(at.cell).length)}`;
+    const seen = drawn.get(key);
+    const here: Drawn = { least: bounds[0] * times, most: bounds[1] * times, at };
+
+    drawn.set(key, seen === undefined ? here : widest(seen, here));
+  }
+
+  return drawn;
+};
+
+/** The least and the most size of a row's text across some places, and the place of the least. */
+interface Drawn {
+  readonly least: number;
+  readonly most: number;
+  readonly at: At;
+}
+
+const widest = (a: Drawn, b: Drawn): Drawn => ({
+  least: Math.min(a.least, b.least),
+  most: Math.max(a.most, b.most),
+  at: b.least < a.least ? b.at : a.at,
+});
+
+// The product of a row's `zoom` and `scale` in a place, or `undefined` where one is not read.
+const factorsAt = (at: At, factors: ReadonlyArray<Field | undefined>): number | undefined => {
+  let times = 1;
+
+  for (const field of factors) {
+    const tree = branchIn(field, at.cell)?.value;
+    const factor = tree === undefined ? 1 : factorIn(known(() => numeric(at.scope, tree)));
+
+    if (factor === undefined) return undefined;
+
+    times *= factor;
+  }
+
+  return times;
+};
+
+/**
+ * A text size, a zoom or a scale branched by a condition zoom moves the window across, whose
+ * branches draw the text more than 2.5 times apart: at zoom 5 the size is at least 5 times the
+ * least branch, which is twice the most only where the most is within 2.5 times (S10). Each
+ * branch doubles alone, and zoom chooses another: `1rem`, and `0.25rem` in a window under 64rem,
+ * is drawn at 20px in a window 1280px wide at 500% (round c3 Z1 to Z3, drawn in Chromium, Firefox
+ * and WebKit at the same size at 100% and 200%). Branches by any other condition are read apart.
+ */
+const zoomBranched = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => {
+  const size = fieldIn(row, pseudo, "fontSize");
+  const zoom = fieldIn(row, "", "zoom");
+  const scale = fieldIn(row, "", "scale");
+  const fields = fieldsOf([size, zoom, scale]);
+
+  if (!fields.some((field) => field.branches.some((branch) => branch.lits.some(zoomMoved)))) {
+    return [];
+  }
+
+  const drawn = drawnApart(app, row, size, [zoom, scale]);
+
+  for (const { least, most, at } of drawn.values()) {
+    if (most <= 2.5 * least + 1e-9) continue;
+
+    const keys = (
+      [
+        ["fontSize", size],
+        ["zoom", zoom],
+        ["scale", scale],
+      ] as const
+    ).flatMap(([name, field]) => (field === undefined ? [] : [`"${name}"`]));
+
+    return [
+      {
+        row,
+        said: `${pseudo === "" ? "" : `${pseudo}, `}${at.said}`,
+        field: fields.find((field) => field.branches.some((branch) => branch.lits.some(zoomMoved))),
+        issue: `${keys.join(" and ")} branched by a width, a height or a density of the window, or a size of a container, draw the text from ${pixels(least)} to ${pixels(most)}, more than 2.5 times apart: zoom moves the window across the condition, so zoom up to 500% may not bring the text to twice its size (WCAG 2.2 1.4.4). Keep every branch within 2.5 times of the others, or branch by a condition zoom does not move.`,
+      },
+    ];
+  }
+
+  return [];
+};
+
 // --- The check ---------------------------------------------------------------------------------
 
 const refused = (
@@ -1301,7 +1531,11 @@ export const owed = (
       ...refused(
         element,
         root,
-        each((row, pseudo) => unzoomable(app, row, pseudo)),
+        each((row, pseudo) => {
+          const found = unzoomable(app, row, pseudo);
+
+          return found.length > 0 ? found : zoomBranched(app, row, pseudo);
+        }),
         (fields) => (at) => new Unzoomable({ ...fields, ...at }),
       ),
     ];

@@ -521,7 +521,7 @@ export const keepWrites =
 
 /** What is said of a transition's key a look writes. */
 export const motionWrites =
-  "is written by Motion.transitions, with Motion.fade for keys that move nothing and Motion.move for keys that move, with a duration of 0s under reduced motion";
+  "is written by Motion.transitions, with Motion.fade for keys that move nothing and Motion.move for keys that move, with a duration of 0s under reduced motion, and a delay in their options: { delay }";
 
 /**
  * The longhands a look does not write, each with what writes it: the accessibility check reads
@@ -611,6 +611,9 @@ export const pointerSafe = [
   "textDecorationThickness",
   "textShadow",
   "textUnderlineOffset",
+  // A stacking order raises the element over what is beside it, as a positioned box does: that
+  // stacking is the page's (a stated limit).
+  "zIndex",
 ] as const satisfies ReadonlyArray<Key>;
 
 /** A key a look may branch by the pointer. */
@@ -618,41 +621,88 @@ export type PointerSafe = (typeof pointerSafe)[number];
 
 // A factor from 0.5 to 2, written as one number: it shrinks no element out of sight. The sheet
 // prints a number below 1 with no leading zero, `.95`.
-const factor = /^(?:0?\.[5-9]\d*|1(?:\.\d+)?|2)$/;
+const factor = (text: string): boolean => {
+  const found = /^(\d*\.?\d+)(%?)$/.exec(text.trim());
+  const size = Number(found?.[1]) / (found?.[2] === "%" ? 100 : 1);
 
-// A move of at most 8px, or 0.5rem or 0.5em, on each of one or two axes: a lift or a nudge, which
-// moves no element out of sight.
-const nudge = (text: string): boolean => {
-  const axes = text.split(" ");
-
-  return (
-    axes.length <= 2 &&
-    axes.every((axis) => {
-      const found = /^-?(\d*\.?\d+)(px|rem|em)?$/.exec(axis);
-      const size = Number(found?.[1]);
-
-      if (found === null) return false;
-
-      if (found[2] === undefined) return size === 0;
-
-      return found[2] === "px" ? size <= 8 : size <= 0.5;
-    })
-  );
+  return found !== null && size >= 0.5 && size <= 2;
 };
 
-// A paint of an icon that is drawn: no `none`, `transparent` or color of alpha 0 hides it at rest.
-const drawn = (text: string): boolean =>
-  !/^(?:none|transparent|#[\da-f]{3}0|#[\da-f]{6}00)$/i.test(text);
+// A length of at most 8px or 0.5rem, or 0, on each of up to `most` axes: a lift or a nudge, which
+// moves no element out of sight, and a border's width. An em is the element's text size, which no
+// bound holds (round c3: 0.5em of 10rem text moved it 80px).
+const within =
+  (most: number) =>
+  (text: string): boolean => {
+    const axes = text.split(" ");
+
+    return (
+      axes.length <= most &&
+      axes.every((axis) => {
+        const found = /^-?(\d*\.?\d+)(px|rem)?$/.exec(axis);
+        const size = Number(found?.[1]);
+
+        if (found === null) return /^(?:thin|medium|thick)$/.test(axis);
+
+        if (found[2] === undefined) return size === 0;
+
+        return found[2] === "px" ? size <= 8 : size <= 0.5;
+      })
+    );
+  };
+
+const nudge = within(2);
+
+/**
+ * Whether the text of a paint shows it drawn: no `none`, no `transparent` (a mix toward it
+ * among them), no hex of an alpha below 1 and no alpha below 1 written after a slash. A token is
+ * read as drawn: its value is not in the text (a stated limit).
+ */
+export const opaquePaint = (text: string): boolean =>
+  !/(?:^|[^-\w])(?:none|transparent)(?:$|[^-\w])/i.test(text) &&
+  !/#(?:[\da-f]{3}(?![\da-f]{3})[\da-e]|[\da-f]{6}(?:[\da-e][\da-f]|f[\da-e]))(?![\da-f])/i.test(
+    text,
+  ) &&
+  ![...text.matchAll(/\/\s*([\d.]+)(%?)/g)].some(
+    ([, number = "", percent]) => Number(number) / (percent === "%" ? 100 : 1) < 1,
+  );
+
+// A turn in the plane: an angle, with no axis, which turns no element out of sight.
+const planeTurn = (text: string): boolean =>
+  /^(?:none|-?\d*\.?\d+(?:deg|turn|rad|grad)|0)$/.test(text.trim());
+
+// A spacing of letters of at most 0.1em either way, or 2px: wider ones push glyphs over each
+// other or apart from their word.
+const spacing = (text: string): boolean => {
+  const found = /^-?(\d*\.?\d+)(px|em)?$/.exec(text.trim());
+
+  if (text.trim() === "normal") return true;
+
+  if (found === null) return false;
+
+  return found[2] === undefined
+    ? Number(found[1]) === 0
+    : Number(found[1]) <= (found[2] === "px" ? 2 : 0.1);
+};
 
 /**
  * The keys a look may branch by the pointer where every value is a literal that hides nothing,
  * each with its test of the value's text: a hover's grow, a lift or a nudge, and an icon's paint.
  */
 export const pointerBounded: ReadonlyMap<string, (text: string) => boolean> = new Map([
-  ["scale", (text: string) => factor.test(text)],
+  ["scale", factor],
   ["translate", nudge],
-  ["fill", drawn],
-  ["stroke", drawn],
+  ["fill", opaquePaint],
+  ["stroke", opaquePaint],
+  ["rotate", planeTurn],
+  ["letterSpacing", spacing],
+  ...[
+    "borderWidth",
+    "borderBlockStartWidth",
+    "borderBlockEndWidth",
+    "borderInlineStartWidth",
+    "borderInlineEndWidth",
+  ].map((key) => [key, within(4)] as const),
 ]);
 
 /** The kinds of token a theme may branch by the pointer: a color, and a shadow. */

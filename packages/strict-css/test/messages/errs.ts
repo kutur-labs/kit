@@ -9,6 +9,7 @@ import { flow, pipe } from "effect";
 import * as UiButton from "effect/ui/kit/Button";
 
 import * as Cond from "../../src/Cond.ts";
+import * as Contrast from "../../src/Contrast.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
 import * as Drawing from "../../src/Drawing.ts";
@@ -2073,7 +2074,7 @@ Look.make({ animationName: { rest: accessSlide, [Cond.reducedMotion]: "none" } }
 // expect: smooth scrolling is written by Motion.smoothScroll, which stops it under reduced motion
 Look.make({ scrollBehavior: "smooth" });
 
-// expect: "transitionDuration" is written by Motion.transitions, with Motion.fade for keys that move nothing and Motion.move for keys that move, with a duration of 0s under reduced motion
+// expect: "transitionDuration" is written by Motion.transitions, with Motion.fade for keys that move nothing and Motion.move for keys that move, with a duration of 0s under reduced motion, and a delay in their options: { delay }
 Look.make({ transitionDuration: "200ms" });
 
 // expect: a transition of a key that moves needs a duration of 0s under reduced motion: Motion.move(props, Motion.calmed(t))
@@ -2097,13 +2098,16 @@ Look.make({ outlineColor: "#0068d6" });
 // expect: a focus ring's color must be opaque: Chromium draws no ring in a clear one
 Focus.ring({ color: "#0068d680", width: "2px", gap: "2px" });
 
-// expect: a decoration thicker than 0.15em can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or an em length of at most 0.15em
+// expect: a decoration thicker than 0.15em or 2px can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or a length of at most 0.15em or 2px
 Look.make({ textDecorationThickness: "1.5em" });
 
-// expect: a decor branched by the pointer is drawn in every branch: a fill, an image that is not none, an opacity of 0.5 or more and a filter of no opacity or blur. One shown by the pointer alone is written by Reveal.onHover(look, { focus, touch })
+// expect: "textDecorationThickness": "0.150em" is not a number as JavaScript prints it: write 1rem, 0.5rem
+Look.make({ textDecorationThickness: "0.150em" });
+
+// expect: a decor branched by the pointer is drawn in every branch: an opaque fill, an image that is not none, an opacity of 0.5 or more and a filter of no opacity or blur. One shown by the pointer alone is written by Reveal.onHover(look, { focus, touch })
 Surface.decor({ opacity: { rest: 0, [Cond.hover]: 1 } });
 
-// expect: "opacity" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, borders, corners, shadows, glyphs, decoration, the cursor, a scale of 0.5 to 2 and a move of 8px or 0.5rem at most
+// expect: "opacity" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, paint, borders, corners, shadows, glyphs, decoration, the cursor, stacking, a turn, and a scale or a move in bounds
 Look.make({
   opacity: { rest: 0, [Cond.and(Cond.within(accessRow, Cond.hover), Cond.hoverable)]: 1 },
 });
@@ -2117,7 +2121,7 @@ Look.make({ "::before": { content: Css.attr("data-label") } });
 // expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
 Css.content([Css.attr("data-label")]);
 
-// expect: "fontSize": a calculation with a length of the viewport or a container, or a term against zoom, may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted
+// expect: "fontSize": a calculation with a length of the viewport or a container, or a term against zoom, may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min
 Look.make({ fontSize: Css.times("4vw", 1) });
 
 // expect: "size" scales with page zoom in its default, and this theme gives it a length of the viewport or a container, or a term against zoom: a text size that reads the token may not double when the page is zoomed. Bound it by Css.fluid(min, preferred, max)
@@ -2212,3 +2216,11 @@ const propless = Recipe.make(Part.make(Part.noFacts), {
 // A recipe with no variants takes no props (scratchpad/verify-b2-author tc-1).
 // expect: this recipe has no props: leave props out
 Style.on(h, "div", propless, { props: {}, part: (element) => element });
+
+// Round c3: a third term of a sum was refused as "never".
+// expect: Css.plus takes two terms: Css.plus(a, Css.plus(b, c)) adds three
+Css.plus("1rem", "4vw", "1px");
+
+// Round c3: the sentence said 1.5rem was taken, and not that the spelling was the reason.
+// expect: Contrast.large: "1.50rem" is not a number as JavaScript prints it: write 1.5rem, 24px
+Contrast.large({ fontSize: "1.50rem" });

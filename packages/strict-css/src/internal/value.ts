@@ -224,12 +224,12 @@ export const zoomOf = (value: Pick<Read, "kind" | "tree" | "zoom">): ReadonlyArr
 
 /**
  * Whether a text size of what a value is to page zoom may fail to double under zoom to 500%: a
- * term of the viewport or a container, which zoom leaves as it is, or a term against zoom (S10).
+ * term of the viewport or a container, which zoom leaves as it is (S10). A term against zoom
+ * beside scaled ones alone scales with them: `2rem - 1px` doubles at 200% (round c3).
  * `calc(1rem + 1vw)` reached 1.95 times its size in a window 5120px wide (round c1 Z1): such a
  * term is bounded by `Css.fluid`, whose value is scaled alone.
  */
-export const isUnzoomed = (zoom: ReadonlyArray<Zoom>): boolean =>
-  zoom.includes("fixed") || zoom.includes("against");
+export const isUnzoomed = (zoom: ReadonlyArray<Zoom>): boolean => zoom.includes("fixed");
 
 /**
  * What a token is to page zoom from what each branch of its default is, as `TokenZoom` of Look.ts

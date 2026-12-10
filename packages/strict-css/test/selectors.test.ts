@@ -140,7 +140,11 @@ describe("a pseudo-element Chromium reads", () => {
       Look.make({ "::column": { scrollSnapAlign: "center" } }),
       "scroll-snap-align:center",
     ],
-    ["::search-text", Look.make({ "::search-text": { color: "#102030" } }), "color:#102030"],
+    [
+      "::search-text",
+      Look.make({ "::search-text": { textDecorationLine: "underline" } }),
+      "text-decoration-line:underline",
+    ],
     [
       "::picker(select)",
       Look.make({ "::picker(select)": { appearance: "base-select" } }),

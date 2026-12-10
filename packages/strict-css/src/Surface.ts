@@ -43,13 +43,19 @@ import type * as Look from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import * as ContrastModule from "./Contrast.ts";
 import { type Branched, type Entry, isBranched } from "./internal/branches.ts";
 import { inconsistent, literals } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { drawnAs, roleOf, roles } from "./internal/forced.ts";
 import { fromFields, fromSlots, heldBy, lookOf, merged } from "./internal/look.ts";
-import { putSurface, SurfaceTypeId, unknownName, unnamed } from "./internal/statement.ts";
+import {
+  decorUnread,
+  putSurface,
+  SurfaceTypeId,
+  unknownName,
+  unnamed,
+} from "./internal/statement.ts";
+import { opaquePaint } from "./internal/table.ts";
 import { isComposed, Ref } from "./internal/value.ts";
 import * as Token from "./Token.ts";
 
@@ -807,11 +813,13 @@ type DecorChecked<F> =
 // An icon or an image shown under the pointer alone is content shown by hover: `Reveal.onHover`
 // writes that, and shows it under focus and where the device cannot hover too.
 type DecorPointed =
-  "a decor branched by the pointer is drawn in every branch: a fill, an image that is not none, an opacity of 0.5 or more and a filter of no opacity or blur. One shown by the pointer alone is written by Reveal.onHover(look, { focus, touch })";
+  "a decor branched by the pointer is drawn in every branch: an opaque fill, an image that is not none, an opacity of 0.5 or more and a filter of no opacity or blur. One shown by the pointer alone is written by Reveal.onHover(look, { focus, touch })";
 
 // What a decor branched by the pointer draws in every branch: `true` where no value hides it.
 type DecorShown<K, W> = K extends "fill"
-  ? true
+  ? false extends Look.Opaque<W>
+    ? false
+    : true
   : K extends "image"
     ? "none" extends W
       ? false
@@ -845,7 +853,19 @@ const pointed = (value: Entry): boolean =>
 const decorShown = (name: string, value: Entry): boolean => {
   const each = valuesOf(value);
 
-  if (name === "fill") return true;
+  // A fill clear in some branch shows the decor by the pointer alone (round c3: transparent, and
+  // Css.alpha(x, 0), at rest and opaque on hover). A token is read as drawn.
+  if (name === "fill") {
+    return each.every((one) =>
+      opaquePaint(
+        Predicate.isString(one)
+          ? one
+          : Predicate.hasProperty(one, "tree") && Array.isArray(one.tree)
+            ? one.tree.filter(Predicate.isString).join("")
+            : "",
+      ),
+    );
+  }
 
   if (name === "image") return !each.includes("none");
 
@@ -858,7 +878,7 @@ const decorShown = (name: string, value: Entry): boolean => {
 
 /**
  * Makes a fill that holds no text, in it or on it: a scrim, a track, a separator, a thumb, an
- * image. It takes an image, any opacity, filter and blend, and states `Contrast.nothing`: the build reads none
+ * image. It takes an image, any opacity, filter and blend, and states that nothing is read: the build reads none
  * of its colors, and no element lies on it, so none is read over it.
  *
  * @since 0.1.0
@@ -905,7 +925,7 @@ export const decor = <const F extends DecorFields>(
         where: `Surface.decor: ${name}`,
         value: shown(value),
         takes:
-          "A decor branched by the pointer is drawn in every branch: a fill, an image that is not none, an opacity of 0.5 or more and a filter of no opacity or blur. One shown by the pointer alone is written by Reveal.onHover(look, { focus, touch }).",
+          "A decor branched by the pointer is drawn in every branch: an opaque fill, an image that is not none, an opacity of 0.5 or more and a filter of no opacity or blur. One shown by the pointer alone is written by Reveal.onHover(look, { focus, touch }).",
       });
     }
 
@@ -924,7 +944,7 @@ export const decor = <const F extends DecorFields>(
   // SAFETY: the types hold each value to its longhand's; `fromFields` reads each again.
   const paint = painted(
     "Surface.decor",
-    { ...Object.fromEntries(fields), contrast: ContrastModule.nothing } as never,
+    { ...Object.fromEntries(fields), contrast: decorUnread } as never,
     decorWrites,
   );
 

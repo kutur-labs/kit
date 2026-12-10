@@ -255,6 +255,71 @@ Style.on(
   Look.make({ color: "#171717", opacity: 1, scale: { rest: 1, [Cond.active]: 0.98 } }),
 );
 
+// Round c3 F2, F3, F4, F6, F9: a button that keeps the browser's ring, scaled to 0.001, moved
+// off the page by an inset or a translate, or fixed below the window. Tab focused each, and no
+// pixel of a ring was drawn in Chromium, Firefox and WebKit (scratchpad/verify-c3-sound
+// focus-draw.out.txt).
+// @ts-expect-error -- scaled below 0.5
+Style.on(h, "button", Look.merge(fill, Look.make({ scale: 0.001 })));
+
+// @ts-expect-error -- a zoom below 0.5
+Style.on(h, "button", Look.merge(fill, Look.make({ zoom: 0.25 })));
+
+Style.on(
+  h,
+  // @ts-expect-error -- placed off the page
+  "button",
+  Look.merge(
+    fill,
+    Look.make({ position: "absolute", insetInlineStart: "-9999px", on: Surface.unknown }),
+  ),
+);
+
+// @ts-expect-error -- moved by a translate, which the build reads only for a Focus ring
+Style.on(h, "button", Look.merge(fill, Look.make({ translate: "-9999px" })));
+
+// @ts-expect-error -- moved by a transform
+Style.on(h, "button", Look.merge(fill, Look.make({ transform: Css.transform({ scale: 0.001 }) })));
+
+Style.on(
+  h,
+  // @ts-expect-error -- fixed below the window
+  "button",
+  Look.merge(fill, Look.make({ position: "fixed", insetBlockStart: "200vh", on: Surface.unknown })),
+);
+
+// @ts-expect-error -- a margin of 256px or more
+Style.on(h, "button", Look.merge(fill, Look.make({ marginBlockStart: "20rem" })));
+
+// A button in a corner, a press, a zoom of 0 (drawn as 1), and a move drawn by Focus.ring,
+// which the build reads in each cell of focus.
+Style.on(
+  h,
+  "button",
+  Look.merge(
+    fill,
+    Look.make({
+      position: "absolute",
+      insetBlockStart: "0.5rem",
+      insetInlineEnd: "50%",
+      marginInlineStart: 0,
+      scale: { rest: 1, [Cond.active]: 0.5 },
+      zoom: 0,
+      on: Surface.unknown,
+    }),
+  ),
+);
+
+Style.on(
+  h,
+  "button",
+  Look.merge(
+    fill,
+    Focus.ring({ color: "#0068d6", halo: "#ffffff", width: "2px", gap: "2px" }),
+    Look.make({ translate: Css.xy("-50%", 0) }),
+  ),
+);
+
 Style.on(
   h,
   "button",

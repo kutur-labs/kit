@@ -160,6 +160,25 @@ describe("motion under reduced motion", () => {
     ).toBe(twice);
   });
 
+  // Round c3: a hover card's open delay could not be written, and the refusal of
+  // transitionDelay named Motion.transitions, which took none.
+  it("writes a delay of an item, and refuses a negative one", () => {
+    const opens = Motion.transitions(
+      Motion.fade("opacity", "150ms", "ease-out", { delay: "500ms" }),
+      Motion.move("scale", Motion.calmed("150ms")),
+    );
+
+    expect(Sheet.css(opens)).toContain("{transition-delay:500ms,0s}");
+    expect(Sheet.css(Motion.transitions(Motion.fade("opacity", "150ms")))).not.toContain(
+      "transition-delay",
+    );
+    expect(
+      thrown(() => untyped(Motion.fade)("opacity", "150ms", "ease", { delay: "-100ms" })),
+    ).toBe(
+      'InvalidValue Motion.fade: options: the delay "-100ms" is not taken. It takes { delay }: a time of 0s or more, as a key of a time takes it. A negative delay starts it part way, between its ends.',
+    );
+  });
+
   it("holds a theme of a calm token to a calm duration, and writes its own reduced branch", () => {
     const calm = Token.vars("accessRunCalm", { fast: Motion.calmed("150ms") });
 
@@ -315,7 +334,7 @@ describe("motion under reduced motion", () => {
 
   it("refuses a transition written by hand, of a key that moves with no calm duration, and of all", () => {
     const transitioned =
-      "It is written by Motion.transitions, with Motion.fade for keys that move nothing and Motion.move for keys that move, with a duration of 0s under reduced motion.";
+      "It is written by Motion.transitions, with Motion.fade for keys that move nothing and Motion.move for keys that move, with a duration of 0s under reduced motion, and a delay in their options: { delay }.";
 
     // a1 P24: a translate of 300ms; a2: a duration alone, which is every key.
     expect(
@@ -622,7 +641,7 @@ describe("what keyframes draw", () => {
       'InvalidValue Look.keyframes: to: content: "New" is not taken. Generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none.',
     );
     expect(thrown(() => keyframes({ from: { fontSize: "1rem" }, to: { fontSize: "4vw" } }))).toBe(
-      "InvalidValue Look.keyframes: to: fontSize: 4vw is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted. A value the page gives, attr(), is none.",
+      "InvalidValue Look.keyframes: to: fontSize: 4vw is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min. A value the page gives, attr(), is none.",
     );
     expect(() => [
       Look.keyframes({ from: { content: Css.str("") }, to: { content: "none" } }),
@@ -680,13 +699,16 @@ describe("what keyframes draw", () => {
 describe("a line or a stroke over the glyphs", () => {
   it("refuses a decoration thicker than 0.15em and a stroke of text, in a look and a frame", () => {
     const thick =
-      "A decoration thicker than 0.15em can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or an em length of at most 0.15em.";
+      "A decoration thicker than 0.15em or 2px can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or a length of at most 0.15em or 2px.";
 
     expect(thrown(() => make({ textDecorationThickness: "1.5em" }))).toBe(
       `InvalidValue Look.make: textDecorationThickness: "1.5em" is not taken. ${thick}`,
     );
-    expect(thrown(() => make({ textDecorationThickness: "2px" }))).toBe(
-      `InvalidValue Look.make: textDecorationThickness: "2px" is not taken. ${thick}`,
+    expect(thrown(() => make({ textDecorationThickness: "3px" }))).toBe(
+      `InvalidValue Look.make: textDecorationThickness: "3px" is not taken. ${thick}`,
+    );
+    expect(thrown(() => make({ textDecorationThickness: "0.1rem" }))).toBe(
+      `InvalidValue Look.make: textDecorationThickness: "0.1rem" is not taken. ${thick}`,
     );
     expect(
       thrown(() => untyped(Look.keyframes)({ to: { textDecorationThickness: "0.16em" } })),
@@ -698,11 +720,18 @@ describe("a line or a stroke over the glyphs", () => {
     );
   });
 
-  it("takes a line of the font's thickness or of at most 0.15em", () => {
+  // Round c3: a link's underline of 1px, thickened to 2px under the pointer, as Tailwind's
+  // decoration-1 and decoration-2 write it, and no line or stroke in any unit, were refused.
+  it("takes a line of the font's thickness or of at most 0.15em or 2px, and no stroke", () => {
     expect(() => [
       Look.make({ textDecorationLine: "line-through", textDecorationThickness: "from-font" }),
       Look.make({ textDecorationThickness: "0.15em" }),
       Look.make({ textDecorationThickness: "auto" }),
+      Look.make({ textDecorationThickness: { rest: "1px", [Cond.hover]: "2px" } }),
+      Look.make({ textDecorationThickness: "0.5px" }),
+      Look.make({ textDecorationThickness: "0px" }),
+      Look.make({ WebkitTextStrokeWidth: "0em" }),
+      Look.make({ WebkitTextStrokeWidth: "0rem" }),
     ]).not.toThrow();
   });
 });
@@ -715,7 +744,7 @@ describe("an element shown under the pointer", () => {
   const held = "@hover&~within(accessRunRow:hover)";
 
   const revealed = (key: string, branch: string, at = key) =>
-    `InvalidValue Look.make: ${at}: the key "${key}", branched by the pointer in the branch "${branch}" is not taken. A key that can hide what the element draws is not branched by the pointer: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too. Under the pointer a look changes colors, borders, corners, shadows, glyphs, decoration, the cursor, a scale of 0.5 to 2 and a move of 8px or 0.5rem at most.`;
+    `InvalidValue Look.make: ${at}: the key "${key}", branched by the pointer in the branch "${branch}" is not taken. A key that can hide what the element draws is not branched by the pointer: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too. Under the pointer a look changes colors, an icon's opaque paint, border colors and styles, a border's width of 8px or 0.5rem at most, corners, shadows, glyphs, letter spacing of 0.1em or 2px at most, decoration, the cursor, the stacking order, a turn in the plane, a scale of 0.5 to 2 and a move of 8px or 0.5rem at most.`;
 
   it("refuses an element hidden by a branch of the pointer, answered by hand or not", () => {
     expect(thrown(() => make({ opacity: { rest: 0, [pointed]: 1 } }))).toBe(
@@ -802,6 +831,22 @@ describe("an element shown under the pointer", () => {
     expect(thrown(() => make({ scale: { rest: Css.factors(1, 1), [pointed]: 1.05 } }))).toBe(
       revealed("scale", held),
     );
+
+    // Round c3: an icon's paint clear at rest through Css.alpha or a mix toward transparent,
+    // one that lets what is under it show, a move of 0.5em of 10rem text (80px), a turn about
+    // an axis, a border past 8px and letters spaced past 0.1em.
+    for (const [key, look] of [
+      ["fill", { rest: Css.alpha("#000000", 0), [pointed]: "#000000" }],
+      ["fill", { rest: "#171717", [pointed]: Css.mix("#171717", 0, "transparent") }],
+      ["stroke", { rest: "#171717", [pointed]: "#0058c480" }],
+      ["translate", { rest: 0, [pointed]: Css.xy("0.5em", "0.5em") }],
+      ["rotate", { rest: "none", [pointed]: Css.turned("x", "90deg") }],
+      ["borderBlockEndWidth", { rest: "1px", [pointed]: "12px" }],
+      ["letterSpacing", { rest: "normal", [pointed]: "-0.5em" }],
+    ] as const) {
+      expect(thrown(() => untyped(Look.make)({ [key]: look }))).toBe(revealed(key, held));
+    }
+
     expect(
       thrown(() =>
         make({
@@ -854,7 +899,28 @@ describe("an element shown under the pointer", () => {
         },
       }),
       Look.make({ borderBlockEndStyle: { rest: "none", [pointed]: "solid" } }),
+      // Each side's style: a mutation that drops one was caught by no test (round c3).
+      Look.make({ borderBlockStartStyle: { rest: "none", [pointed]: "solid" } }),
+      Look.make({ borderInlineStartStyle: { rest: "none", [pointed]: "solid" } }),
+      Look.make({ borderInlineEndStyle: { rest: "none", [pointed]: "solid" } }),
       Look.make({ borderStartStartRadius: { rest: "0px", [pointed]: "4px" } }),
+    ]).not.toThrow();
+  });
+
+  // Round c3: a stack of avatars raised under the pointer, a gear that turns, a tab whose rule
+  // thickens, letters spaced a little, a grow written as a percentage, and an icon whose paint
+  // is a theme's token, which the README says is taken and the run refused.
+  it("takes a stacking order, a turn, a border's width, a spacing and a token's paint", () => {
+    const ink = Token.vars("accessRunPointerInk", { fg: "#171717", accent: "#0058c4" });
+
+    expect(() => [
+      Look.make({ zIndex: { rest: 0, [pointed]: 1 } }),
+      Look.make({ rotate: { rest: "0deg", [pointed]: "90deg" } }),
+      Look.make({ borderBlockEndWidth: { rest: "1px", [pointed]: "2px" } }),
+      Look.make({ letterSpacing: { rest: "normal", [pointed]: "0.05em" } }),
+      Look.make({ scale: { rest: "100%", [pointed]: "105%" } }),
+      Look.make({ fill: { rest: ink.fg, [pointed]: ink.accent } }),
+      Look.make({ fill: { rest: "#171717", [pointed]: Css.alpha("#0058c4", 1) } }),
     ]).not.toThrow();
   });
 
@@ -872,6 +938,19 @@ describe("an element shown under the pointer", () => {
     expect(() =>
       Surface.decor({ image: Css.url("/edit.svg"), opacity: { rest: 0.5, [pointed]: 1 } }),
     ).not.toThrow();
+
+    // Round c3: a fill clear at rest, as transparent or through Css.alpha, computed as
+    // color(srgb 0 0 0 / 0) in Chromium, Firefox and WebKit (verify-c3-measure engine-alpha.mjs).
+    for (const fill of [
+      { rest: "transparent", [pointed]: "#000000" },
+      { rest: Css.alpha("#000000", 0), [pointed]: "#000000" },
+    ]) {
+      expect(thrown(() => untyped(Surface.decor)({ fill }))).toMatch(
+        /^InvalidValue Surface\.decor: fill: .* is not taken\. A decor branched by the pointer is drawn in every branch: an opaque fill/,
+      );
+    }
+
+    expect(() => Surface.decor({ fill: { rest: "#e5e5e5", [pointed]: "#d4d4d4" } })).not.toThrow();
   });
 
   it("writes a reveal: hidden where the device hovers and neither the pointer nor the focus is in", () => {
@@ -920,7 +999,27 @@ describe("an element shown under the pointer", () => {
   });
 });
 
+// Round c3: the run refused Forced.as inside light-dark() naming a key of its own.
+describe("a value by condition inside another value", () => {
+  it("is named as what it is", () => {
+    expect(
+      thrown(() => untyped(Css.lightDark)(Forced.as("#171717", "CanvasText"), "#ededed")),
+    ).toBe(
+      "InvalidValue Css.lightDark: a value by condition (Forced.as, Motion.calmed or Motion.keyframes), which a field takes and no other value is not taken. It takes a color.",
+    );
+  });
+});
+
 describe("text that zoom doubles", () => {
+  // Round c3: 2rem less a pixel scales with zoom in both its terms, and doubles at 200%; a term
+  // subtracted beside a length of the viewport keeps the size from it.
+  it("takes a subtracted term beside scaled ones alone", () => {
+    expect(() => Look.make({ fontSize: Css.minus("2rem", "1px") })).not.toThrow();
+    expect(thrown(() => make({ fontSize: Css.minus("4vw", "1rem") }))).toMatch(
+      /^InvalidValue Look\.make: fontSize: a calculation with a length of the viewport/,
+    );
+  });
+
   // Round c2 N24, N34, N35: each drew the same device pixels at 100% and at 500% in Chromium,
   // Firefox and WebKit.
   it("refuses a size the page gives, and a zoom or scale of a share of the viewport", () => {
@@ -942,7 +1041,7 @@ describe("text that zoom doubles", () => {
 
   it("refuses a size of the viewport or a container outside Css.fluid, and takes one in it", () => {
     expect(thrown(() => make({ fontSize: "4vw" }))).toBe(
-      "InvalidValue Look.make: fontSize: 4vw is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted. A value the page gives, attr(), is none.",
+      "InvalidValue Look.make: fontSize: 4vw is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min. A value the page gives, attr(), is none.",
     );
     expect(
       thrown(() => make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "3cqi" } })),
@@ -977,7 +1076,7 @@ describe("text that zoom doubles", () => {
     const grows = CustomFunction.make({ s: "length" }, "length", (p) => Css.plus(p.s, "1rem"));
 
     const calculated =
-      "is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted. A value the page gives, attr(), is none.";
+      "is not taken. It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min. A value the page gives, attr(), is none.";
 
     const sizes = Token.consts("accessRunSizes", {
       big: "5vw",

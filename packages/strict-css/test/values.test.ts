@@ -151,15 +151,15 @@ describe("the conditions of an element and of the page", () => {
       opacity: { rest: 1, [Cond.portrait]: 0.5, [Cond.not(Cond.portrait)]: 0.75 },
       rowGap: { rest: "1px", [Cond.minHeight("40rem")]: "2px" },
       "::first-letter": { color: "#333333" },
-      "::file-selector-button": { color: "#444444" },
+      "::marker": { color: "#444444" },
     });
 
     expect(rules(look)).toEqual([
       "@media (height>=40rem)||row-gap:2px",
       "@media (orientation:portrait)||opacity:.5",
       "@media not (orientation:portrait)||opacity:.75",
-      "|::file-selector-button|color:#444",
       "|::first-letter|color:#333",
+      "|::marker|color:#444",
       "|:where(:not(:nth-child(2n+1)):user-invalid)|color:#222",
       "|:where(:nth-child(2n+1))|color:#111",
       "||color:#000",

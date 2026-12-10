@@ -159,12 +159,27 @@ describe("a pseudo-element of Chromium alone, or of Chromium and WebKit", () => 
     ["::column", Look.make({ color: "#102030", "::column": { color: "#405060" } }), false],
     [
       "::search-text",
-      Look.make({ color: "#102030", "::search-text": { color: "#405060" } }),
+      // Found text takes its color from a Surface's look alone (round c3 K2b).
+      Look.make({
+        color: "#102030",
+        "::search-text": Surface.own({
+          name: "selectorsFound",
+          fill: "#ffffff",
+          ink: "#405060",
+        }),
+      }),
       false,
     ],
     [
       "::picker(select)",
-      Look.make({ color: "#102030", "::picker(select)": { color: "#405060" } }),
+      Look.make({
+        color: "#102030",
+        "::picker(select)": Surface.own({
+          name: "selectorsPicker",
+          fill: "#ffffff",
+          ink: "#405060",
+        }),
+      }),
       false,
     ],
   ] as const)(

@@ -7,6 +7,7 @@ import { Effect } from "effect";
 import * as Cond from "../../src/Cond.ts";
 import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
+import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as Focus from "../../src/Focus.ts";
 import * as Forced from "../../src/Forced.ts";
 import { appRefused, compile, diagnose } from "../../src/internal/compiler.ts";
@@ -54,7 +55,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       });
 
       expect(refused).toEqual([
-        "SC112 LowContrast: card.css.ts card, light scheme, at rest: text color #777 (#777777) on backgroundColor #fff (#ffffff) is 4.47:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest. Change a color, or say what the color draws with contrast.",
+        "SC112 LowContrast: card.css.ts card, light scheme, at rest: text color #777 (#777777) on backgroundColor #fff (#ffffff) is 4.47:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
       ]);
 
       expect(
@@ -106,7 +107,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       });
 
       expect(refused).toEqual([
-        'SC112 LowContrast: button.css.ts button { tone: "hot" }, light scheme, under :hover: text color #fff (#ffffff) on backgroundColor #3a80de (#3a80de) is 3.94:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: { tone: "hot" }, dark scheme, under :hover. Change a color, or say what the color draws with contrast.',
+        'SC112 LowContrast: button.css.ts button { tone: "hot" }, light scheme, under :hover: text color #fff (#ffffff) on backgroundColor #3a80de (#3a80de) is 3.94:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: { tone: "hot" }, dark scheme, under :hover. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.',
       ]);
     }),
   );
@@ -159,7 +160,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       });
 
       expect(refused).toEqual([
-        "SC112 LowContrast: s.css.ts both, dark scheme, at rest: text color light-dark(#171717,#555) (#555555) on backgroundColor light-dark(#fff,#0a0a0a) (#0a0a0a) is 2.65:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, or say what the color draws with contrast.",
+        "SC112 LowContrast: s.css.ts both, dark scheme, at rest: text color light-dark(#171717,#555) (#555555) on backgroundColor light-dark(#fff,#0a0a0a) (#0a0a0a) is 2.65:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
       ]);
 
       // S3: a scheme is a region's: its fill is opaque, so what lies on it is read in it.
@@ -277,7 +278,7 @@ describe("text with no fill of its own (SC112 over surfaces)", () => {
   it.effect("is read over every surface the app makes, where on names none", () =>
     Effect.gen(function* () {
       expect(yield* said({ "/app/s.css.ts": app(false) })).toEqual([
-        "SC112 LowContrast: s.css.ts muted, light scheme, at rest, on the surface dim, #e0e0e0: text color #707070 (#707070) on no fill of its own (#e0e0e0) is 3.75:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface dim, #e0e0e0. Change a color, or say what the color draws with contrast.",
+        "SC112 LowContrast: s.css.ts muted, light scheme, at rest, on the surface dim, #e0e0e0: text color #707070 (#707070) on no fill of its own (#e0e0e0) is 3.75:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface dim, #e0e0e0. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
       ]);
     }),
   );
@@ -345,7 +346,7 @@ describe("a row that keeps its own colors under forced colors (X2)", () => {
     Effect.gen(function* () {
       expect(yield* said({ "/app/f.css.ts": kept("transparent", "#171717") })).toEqual([
         expect.stringMatching(
-          /^SC114 Unresolved: f\.css\.ts swatch, light scheme, under @media \(forced-colors: active\), forcedColorAdjust none: text color #171717 on backgroundColor transparent reads what lies under it under forced colors: the elements around draw the user's colors, which the build does not know, so the build cannot know the ratio\. Give this kept row an opaque fill of its own, or state Contrast\.nothing\.$/,
+          /^SC114 Unresolved: f\.css\.ts swatch, light scheme, under @media \(forced-colors: active\), forcedColorAdjust none: text color #171717 on backgroundColor transparent reads what lies under it under forced colors: the elements around draw the user's colors, which the build does not know, so the build cannot know the ratio\. Give this kept row an opaque fill of its own, or say why it holds no text with Contrast\.nothing\(\{ because \}\)\.$/,
         ),
       ]);
     }),
@@ -451,7 +452,7 @@ describe("a fill with no color stated on it (SC113 Unstated)", () => {
           }),
         }),
       ).toEqual([
-        "SC113 Unstated: u.css.ts bar paints backgroundColor #0b1220, light scheme, at rest, and in 1 more cell of this row and sets color to inherit, the color of the element around it, which the build cannot know. Set a color that is no keyword of what is around it, or say it draws no text with contrast: Contrast.nothing.",
+        "SC113 Unstated: u.css.ts bar paints backgroundColor #0b1220, light scheme, at rest, and in 1 more cell of this row and sets color to inherit, the color of the element around it, which the build cannot know. Set a color that is no keyword of what is around it, or draw it with Surface.decor, which holds no text.",
       ]);
     }),
   );
@@ -659,17 +660,22 @@ describe("what a style module refuses of a statement when it runs", () => {
     [
       "a statement of contrast that is no value of Contrast",
       () => untyped(Look.make)({ contrast: "text" }),
-      'InvalidValue Look.make: contrast: "text" is not taken. It takes Contrast.text, Contrast.mark, Contrast.nothing or Contrast.inactive, or those by condition.',
+      'InvalidValue Look.make: contrast: "text" is not taken. It takes Contrast.text, Contrast.mark, Contrast.nothing({ because }) or Contrast.inactive, or those by condition.',
     ],
     [
       "a list of surfaces with a look that is none",
       () => untyped(Look.make)({ on: ["raised"] }),
-      'InvalidValue Look.make: on: ["raised"] is not taken. It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone.',
+      'InvalidValue Look.make: on: ["raised"] is not taken. It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone, in a list or not.',
+    ],
+    [
+      "Surface.unknown beside a surface",
+      () => untyped(Look.make)({ on: [Surface.unknown, Surface.unknown] }),
+      "InvalidValue Look.make: on: [a surface, a surface] is not taken. It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone, in a list or not.",
     ],
     [
       "no surface at all",
       () => untyped(Look.make)({ on: [] }),
-      "InvalidValue Look.make: on: [] is not taken. It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone.",
+      "InvalidValue Look.make: on: [] is not taken. It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone, in a list or not.",
     ],
     [
       "a theme of a ground, which Surface.make makes a surface of",
@@ -708,7 +714,9 @@ describe("what a style module refuses of a statement when it runs", () => {
   });
 
   it("takes a statement in no class: a look's classes are its keys' alone", () => {
-    expect(classOf(Look.make({ display: "grid", contrast: Contrast.nothing }))).toBe(
+    const unread = Contrast.nothing({ because: "a grid of marks" });
+
+    expect(classOf(Look.make({ display: "grid", contrast: unread }))).toBe(
       classOf(Look.make({ display: "grid" })),
     );
   });
@@ -952,6 +960,55 @@ describe("the frames keyframes draw an element in", () => {
     }),
   );
 
+  // Round c3: black to white over #767676, half a run filled forwards, held the text at
+  // rgb(205, 205, 205), 2.86:1, in Chromium, Firefox and WebKit, where both stops pass
+  // (scratchpad/verify-c3-measure engine-held.mjs).
+  it.effect("refuses a run that fills forwards and ends between two stops", () =>
+    Effect.gen(function* () {
+      const ended = (fields: Omit<Animated, "animationName" | "animationDuration">) =>
+        said({
+          "/app/page.css.ts": page,
+          "/app/k.css.ts": () => ({
+            label: Look.merge(
+              Surface.own({ name: "contrastEnded", fill: "#767676", ink: "#000000" }),
+              untyped(Look.make)({
+                animationName: Look.keyframes({
+                  from: { color: "#000000" },
+                  to: { color: "#ffffff" },
+                }),
+                animationDuration: "1s",
+                ...fields,
+              }),
+            ),
+          }),
+        });
+
+      const [half] = yield* ended({ animationIterationCount: 0.5, animationFillMode: "forwards" });
+
+      expect(half).toBe(
+        "SC114 Unresolved: k.css.ts label, at rest: text color #000 on backgroundColor #767676, held by its keyframes reads an end between two frames, at 50% of its keyframes, which it holds by its fill, so the build cannot know the ratio. Start it at a stop, with a delay of 0s or more, and run it for 5 seconds or less, or draw it on a Surface.decor.",
+      );
+
+      // Backwards in its last run, a count of 1.25 ends at 75%; one that fills none, or ends on
+      // a stop, holds no mix.
+      const [reversed] = yield* ended({
+        animationIterationCount: 1.25,
+        animationDirection: "alternate",
+        animationFillMode: "both",
+      });
+
+      expect(reversed).toContain("at 75% of its keyframes");
+      expect(yield* ended({ animationIterationCount: 0.5, animationFillMode: "none" })).toEqual([]);
+      expect(
+        yield* ended({
+          animationIterationCount: 2,
+          animationDirection: "alternate",
+          animationFillMode: "forwards",
+        }),
+      ).toEqual([]);
+    }),
+  );
+
   it.effect("reads an opacity and a fill of text in a stop", () =>
     Effect.gen(function* () {
       const [faded] = yield* said({
@@ -1084,6 +1141,57 @@ describe("the frames keyframes draw an element in", () => {
           "held by its keyframes reads a negative delay, which starts it between two frames",
         );
       }
+    }),
+  );
+
+  // Round c3 (verify-c3-measure mutations): a delay and a duration the build cannot evaluate, a
+  // custom function's result, were held by no test; nor keyframes of a key that moves started
+  // part way by a negative delay, which `readTimeline` reads where no stop sets a key of text.
+  it.effect("refuses a delay or a duration it cannot evaluate, and a move started part way", () =>
+    Effect.gen(function* () {
+      const unread = (key: "animationDelay" | "animationDuration") => () => {
+        const passes = CustomFunction.make({ t: "time" }, "time", (p) => p.t);
+
+        return held({
+          animationName: Look.keyframes({ from: { opacity: 0 } }),
+          animationDuration: "1s",
+          [key]: CustomFunction.call(passes, { t: "500ms" }),
+        })();
+      };
+
+      const delayed = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": unread("animationDelay"),
+      });
+
+      expect(delayed.join("\n")).toContain(
+        "held by its keyframes reads a delay the build cannot evaluate, which may start it between two frames",
+      );
+
+      const lasting = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": unread("animationDuration"),
+      });
+
+      expect(lasting.join("\n")).toContain(
+        "held by its keyframes reads the frames between two stops, drawn for a duration the build cannot evaluate",
+      );
+
+      const moved = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": held({
+          animationName: Motion.keyframes(
+            Look.keyframes({ from: { translate: Css.xy(0, "4px") } }),
+            { reduced: "none" },
+          ),
+          animationDuration: "1s",
+          animationDelay: "-0.5s",
+        }),
+      });
+
+      expect(moved).toEqual([
+        "SC114 Unresolved: k.css.ts label, where it is animated: an animation started part way through by a negative delay reads the frame it holds between two stops, paused or not, which the check does not read, so the build cannot know the ratio. Start it at a stop, with a delay of 0s or more, or draw it on a Surface.decor.",
+      ]);
     }),
   );
 });
@@ -1265,7 +1373,7 @@ describe("the scheme an element holds", () => {
       // The ground is held to its own pair, and `<html>` on it.
       expect(yield* said({ "/app/page.css.ts": faint })).toEqual([
         "SC115 SurfaceNotOpaque: the surface faintGround, light scheme, at rest: its ink faintGround.ink (#aaaaaa) is 2.32:1 over its fill faintGround.fill (#ffffff) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
-        "SC112 LowContrast: page.css.ts html, light scheme, at rest, on the surface faintGround, #ffffff: text color faintGround.ink (#aaaaaa) on backgroundColor faintGround.fill (#ffffff) is 2.32:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface faintGround, #ffffff. Change a color, or say what the color draws with contrast.",
+        "SC112 LowContrast: page.css.ts html, light scheme, at rest, on the surface faintGround, #ffffff: text color faintGround.ink (#aaaaaa) on backgroundColor faintGround.fill (#ffffff) is 2.32:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface faintGround, #ffffff. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
       ]);
 
       // An element that paints the ground's fill under an ink of its own lies on the region,
@@ -1427,6 +1535,8 @@ describe("large text", () => {
         () => Contrast.large({ fontSize: "1.17rem", fontWeight: 700 }),
         () => Contrast.large({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") }),
         () => Look.merge(Contrast.large({ fontSize: "1.5rem" }), Look.make({ rotate: "90deg" })),
+        // Round c3: x-large, 24px at the user's size.
+        () => Contrast.large({ fontSize: "x-large" }),
       ]) {
         expect(yield* said({ "/app/page.css.ts": page, "/app/i.css.ts": heading(large) })).toEqual(
           [],
@@ -1482,7 +1592,7 @@ describe("large text", () => {
     expect(
       thrown(() => large({ fontSize: Css.fluid("1rem", Css.plus("1rem", "3vw"), "2.5rem") })),
     ).toMatch(/^InvalidValue Contrast\.large/);
-    expect(thrown(() => large({ fontSize: "x-large" }))).toMatch(/^InvalidValue Contrast\.large/);
+    expect(thrown(() => large({ fontSize: "larger" }))).toMatch(/^InvalidValue Contrast\.large/);
     expect(thrown(() => large({ fontSize: "2rem", fontWeight: 600 }))).toMatch(
       /^InvalidValue Contrast\.large: fontWeight: 600 is not taken/,
     );
@@ -1602,7 +1712,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
               name: "ringsItem",
               fill: { rest: "#ffffff", [Cond.hover]: hover },
               ink: "#171717",
-              contrast: Contrast.nothing,
+              contrast: Contrast.nothing({ because: "a mark with no text" }),
             }),
             Focus.inside({ color: "#0068d6", width: "2px" }),
           ),
@@ -1807,8 +1917,8 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       // Round c1 F3: Tab focused it, and the screenshot did not change in any engine.
       const [found] = yield* said_({ a: faded(() => Look.make({ opacity: 0 })) });
 
-      expect(found).toMatch(
-        /^SC112 LowContrast: r\.css\.ts control, under :focus-visible: focus outline color #0068d6 on an element of opacity 0 is not seen: the element takes focus and draws nothing \(WCAG 2\.2 2\.4\.7\)\./,
+      expect(found).toBe(
+        "SC122 FocusUnseen: r.css.ts control, under :focus-visible: the element takes focus and draws nothing: it is of opacity 0, so its focus outline in #0068d6 is not seen (WCAG 2.2 2.4.7). Draw it where it is seen in each cell of its focus, as a value under Cond.focusVisible does, or take it out of the focus order. It fails 1 more time besides: the element, under :focus-visible and @media (forced-colors: active).",
       );
       // A hidden element takes no focus.
       expect(yield* said_({ a: faded(() => Look.make({ visibility: "hidden" })) })).toEqual([]);
@@ -1821,8 +1931,11 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       // Round c2 N10, N12, N20, and a decor at 0.05: after Tab, no ring pixel in Chromium,
       // Firefox and WebKit, under forced colors too where the scale is forced's alone.
       for (const [look, said] of [
-        [() => Look.make({ scale: 0 }), "scaled by scale 0"],
-        [() => Look.make({ transform: Css.transform({ skewX: "10deg" }) }), "scaled by transform"],
+        [() => Look.make({ scale: 0 }), "scaled by scale 0, below 0.5"],
+        [
+          () => Look.make({ transform: Css.transform({ skewX: "10deg" }) }),
+          "scaled by transform skewX(10deg), below 0.5 or by a factor the build cannot read",
+        ],
         [() => Look.make({ scale: { rest: 1, [Cond.forcedColors]: 0 } }), "scaled by scale 0"],
         [
           () =>
@@ -1830,10 +1943,33 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
           "moved off the page by insetInlineStart -9999px",
         ],
         [() => Look.make({ translate: "-100vw" }), "moved off the page by translate -100vw"],
+        // Round c3 F4, F9 and the transform's move: focus on the element, and no ring pixel in
+        // Chromium, Firefox and WebKit (scratchpad/verify-c3-sound focus-draw.out.txt,
+        // verify-c3-measure engine-focus.mjs).
+        [() => Look.make({ scale: 0.001 }), "scaled by scale .001, below 0.5"],
+        [() => Look.make({ zoom: 0.25 }), "scaled by zoom .25, below 0.5"],
+        [
+          () => Look.make({ transform: Css.transform({ translateX: "-9999px" }) }),
+          "moved off the page by transform translateX(-9999px)",
+        ],
+        [
+          () => Look.make({ transform: Css.transform({ translateY: "-120px" }) }),
+          "moved off the page by transform translateY(-120px)",
+        ],
+        [() => Look.make({ translate: "-100%" }), "moved off the page by translate -100%"],
+        [
+          () => Look.make({ position: "fixed", insetBlockStart: "200vh", on: Surface.unknown }),
+          "fixed to the window and placed past it by insetBlockStart 200vh",
+        ],
+        [
+          () => Look.make({ position: "fixed", insetInlineEnd: "300px", on: Surface.unknown }),
+          "fixed to the window and placed past it by insetInlineEnd 300px",
+        ],
       ] as const) {
         const refused = yield* said_({ a: faded(look) });
 
-        expect(refused.join("\n")).toContain(`on an element ${said}`);
+        expect(refused.join("\n")).toContain(`it is ${said}`);
+        expect(refused.join("\n")).toContain("SC122 FocusUnseen");
       }
 
       // A slider's thumb is a decor that takes focus: at 0.05 its ring is about 1.05:1.
@@ -1847,7 +1983,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         }),
       });
 
-      expect(thumb).toContain("on an element of opacity .05 is not seen");
+      expect(thumb).toContain("it is of opacity .05, so its focus outline");
 
       // Round c2 N11: a ring inside a box of no size whose overflow is hidden.
       const [empty] = yield* said_({
@@ -1861,19 +1997,49 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         }),
       });
 
-      expect(empty).toContain("on an element of inlineSize 0 whose overflow is hidden is not seen");
+      expect(empty).toContain("it is of inlineSize 0 whose overflow is hidden, so");
 
-      // A press that shrinks it a little, a nudge, and a dimmed state that is disabled.
+      // A press that shrinks it a little, a nudge, and a dimmed state that is disabled. Round
+      // c3: a box centred by a move of half its own size, as a transform too, a corner button
+      // and a box fixed to the window's middle or its edge are drawn where they are seen; a zoom
+      // of 0 is drawn as 1 in the three engines (verify-c3-measure engine-zoom0.mjs).
       for (const look of [
         () => Look.make({ scale: { rest: 1, [Cond.active]: 0.98 } }),
         () => Look.make({ translate: Css.xy(0, "-2px"), marginInlineStart: "-0.5rem" }),
+        () =>
+          Look.make({
+            position: "fixed",
+            insetInlineStart: "50%",
+            translate: Css.xy("-50%", 0),
+            on: Surface.unknown,
+          }),
+        () =>
+          Look.make({
+            position: "absolute",
+            insetInlineEnd: "0px",
+            translate: Css.xy("50%", "-50%"),
+            on: Surface.unknown,
+          }),
+        () => Look.make({ transform: Css.transform({ translateX: "-50%" }) }),
+        () =>
+          Look.make({
+            position: "fixed",
+            insetBlockEnd: "1rem",
+            insetInlineEnd: "1rem",
+            on: Surface.unknown,
+          }),
+        () => Look.make({ scale: 0.5, zoom: 0 }),
         () =>
           Look.make({
             opacity: { [Cond.disabled]: 0.5 },
             contrast: { [Cond.disabled]: Contrast.inactive },
           }),
       ]) {
-        expect(yield* said_({ a: faded(look) })).toEqual([]);
+        // A positioned box with no `on` lies over Surface.unknown, where a ring of one color is
+        // SC114: that refusal is another check's.
+        expect(
+          (yield* said_({ a: faded(look) })).filter((each) => !each.startsWith("SC114")),
+        ).toEqual([]);
       }
     }),
   );
@@ -1907,6 +2073,83 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
 
       expect(found).toMatch(/on the surface ringsBand/);
     }),
+  );
+});
+
+describe("a box's shadow that reaches past it (round c3 P1, P2)", () => {
+  // A paragraph before a span whose shadow is spread 100vmax in white was one color in Chromium,
+  // Firefox and WebKit, and shown under the pointer alone where the shadow is none on hover
+  // (scratchpad/verify-c3-sound draw.out.json P1, P2): an inline box paints its shadow over the
+  // text of the lines before it.
+  it.effect(
+    "refuses a shadow in the flow beyond 0.5rem, and takes an edge, a drop and a popup's",
+    () =>
+      Effect.gen(function* () {
+        const with_ = (look: () => object) =>
+          said({ "/app/page.css.ts": page, "/app/s.css.ts": () => ({ span: look() }) });
+
+        const [spread] = yield* with_(() =>
+          Look.make({ boxShadow: Css.shadow({ spread: "100vmax", color: "#ffffff" }) }),
+        );
+
+        expect(spread).toBe(
+          "SC114 Unresolved: s.css.ts span, at rest: boxShadow 0 0 0 100vmax #fff reads what the shadow covers past the box, by a length the build cannot read, so the build cannot know the ratio. Keep each layer's offset, spread above 0 and blur within 0.5rem together, or draw the shadow on a box placed with position absolute or fixed, or one that states it lies over the page as a layer (on: Surface.unknown).",
+        );
+
+        const [hovered] = yield* with_(() =>
+          Look.make({
+            boxShadow: {
+              rest: Css.shadow({ spread: "2rem", color: "#ffffff" }),
+              [Cond.hover]: "none",
+            },
+          }),
+        );
+
+        expect(hovered).toContain(
+          "reads what the shadow covers 32px past the box, in the flow, where an inline box's shadow, and a positioned one's, is painted over the text of the lines before it, so",
+        );
+
+        const [relative] = yield* with_(() =>
+          Look.make({
+            position: "relative",
+            boxShadow: Css.shadow({ y: "6px", blur: "4px", color: "#00000040" }),
+          }),
+        );
+
+        expect(relative).toContain("covers 10px past the box");
+
+        // effect-ui's edge, a card's drop, an inset glow, a clear layer, and a popup's far drop on a
+        // box placed over what is beside it, which is the page's stacking.
+        expect(
+          yield* with_(() =>
+            Look.make({
+              boxShadow: Css.shadows(
+                Css.shadow({ spread: "1px", color: "#e5e5e5" }),
+                Css.shadow({ y: "1px", blur: "2px", color: "#0000000a" }),
+                Css.shadow({ inset: true, y: "40px", color: "#ffffff33" }),
+                Css.shadow({ y: "40px", spread: "40px", color: "#0000" }),
+              ),
+            }),
+          ),
+        ).toEqual([]);
+        expect(
+          yield* with_(() =>
+            Look.merge(
+              Surface.own({ name: "shadowsPopup", fill: "#ffffff", ink: "#171717" }),
+              Look.make({
+                position: "fixed",
+                on: Surface.unknown,
+                boxShadow: Css.shadow({
+                  y: "24px",
+                  blur: "40px",
+                  spread: "-8px",
+                  color: "#00000040",
+                }),
+              }),
+            ),
+          ),
+        ).toEqual([]);
+      }),
   );
 });
 
@@ -2029,7 +2272,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
       expect(yield* said({ "/app/page.css.ts": labelled }, ["light"])).toEqual([]);
 
       expect(yield* said({ "/app/page.css.ts": labelled }, ["light", "dark"])).toEqual([
-        "SC112 LowContrast: page.css.ts label, dark scheme, at rest, on the surface drawnGround, #000000: text color light-dark(#171717,#333) (#333333) on no fill of its own (#000000) is 1.66:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, or say what the color draws with contrast.",
+        "SC112 LowContrast: page.css.ts label, dark scheme, at rest, on the surface drawnGround, #000000: text color light-dark(#171717,#333) (#333333) on no fill of its own (#000000) is 1.66:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
       ]);
     }),
   );
@@ -2129,7 +2372,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         // In an app of both the dark scheme is the app's own, and the sentence is the usual one.
         expect(yield* said({ "/app/page.css.ts": filled }, ["light", "dark"])).toEqual([
           expect.stringMatching(
-            /^SC112 LowContrast: page\.css\.ts label, dark scheme, at rest: .+ Change a color, or say what the color draws with contrast\.$/,
+            /^SC112 LowContrast: page\.css\.ts label, dark scheme, at rest: .+ Change a color, name what it lies on with on: \[\.\.\.\] where it lies on fewer surfaces, or say what the color draws with contrast\.$/,
           ),
         ]);
       }),

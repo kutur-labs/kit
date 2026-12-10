@@ -30,6 +30,15 @@ export interface Stated {
   readonly tree: Tree;
 }
 
+/**
+ * The statement of nothing to read that `Surface.decor` makes, which holds no text by its own
+ * statement and so gives no reason.
+ */
+export const decorUnread: Stated = Object.freeze({
+  [ContrastTypeId]: "nothing",
+  tree: ["nothing"],
+});
+
 export const isStated = (value: unknown): value is Stated =>
   Predicate.hasProperty(value, ContrastTypeId) &&
   contrasts.some((name) => value[ContrastTypeId] === name);
@@ -138,6 +147,18 @@ export const onOf = (where: string, given: Entry | Marked): ReadonlyArray<string
     return [unknownName];
   }
 
+  // A list of it alone, as every other `on` is a list.
+  const [only] = Array.isArray(given) ? given : [];
+
+  if (
+    Array.isArray(given) &&
+    given.length === 1 &&
+    Predicate.hasProperty(only, SurfaceTypeId) &&
+    only[SurfaceTypeId] === unknownName
+  ) {
+    return [unknownName];
+  }
+
   const names =
     Array.isArray(given) && given.length > 0
       ? given.map((each: Entry | Marked) =>
@@ -152,7 +173,7 @@ export const onOf = (where: string, given: Entry | Marked): ReadonlyArray<string
       where: `${where}: on`,
       value: shown(given),
       takes:
-        "It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone.",
+        "It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone, in a list or not.",
     });
   }
 

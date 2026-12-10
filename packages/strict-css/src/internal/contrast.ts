@@ -32,6 +32,7 @@ import {
 } from "./color.ts";
 import { excludes, inconsistent } from "./cond.ts";
 import {
+  FocusUnseen,
   LowContrast,
   SchemeUndrawn,
   SurfaceNotOpaque,
@@ -1076,6 +1077,13 @@ interface Unknowns {
 /** What the check found of one element. */
 interface Verdicts {
   readonly low: Array<Found>;
+  /** Where an element that takes focus draws nothing (F3). */
+  readonly unseen: Array<{
+    readonly row: Row;
+    readonly branch: string;
+    readonly issue: string;
+    readonly field: Field | undefined;
+  }>;
   readonly unknown: Array<Unknowns>;
   readonly unstated: Array<{
     readonly row: Row;
@@ -1446,6 +1454,126 @@ const readPositioned = (app: App, row: Row, verdicts: Verdicts): void => {
   });
 };
 
+// How far a box's shadow reaches past its border box at most, in CSS pixels, of a value the build
+// resolved: each layer that is not inset and not clear, its larger offset, its spread above 0 and
+// its blur. `undefined` for a length the build cannot read.
+const shadowReach = (text: string): number | undefined => {
+  let most = 0;
+
+  for (const layer of items(text)) {
+    const words = layer.split(/\s+(?![^(]*\))/).filter((word) => word !== "");
+
+    if (words.includes("inset") || words.length === 0 || layer === "none") continue;
+
+    const lengths = words.filter(
+      (word) => /^-?[\d.]/.test(word) || /^(?:calc|min|max|clamp)\(/.test(word),
+    );
+
+    const color = words.filter((word) => !lengths.includes(word)).join(" ");
+
+    // A clear layer draws nothing: effect-ui's `#0000` for no shadow.
+    if (/^(?:transparent|#[\da-f]{3}0|#[\da-f]{6}00)$/i.test(color)) continue;
+
+    const read = lengths.map((length) =>
+      evaluate(length, (unit) =>
+        new Map([
+          ["px", 1],
+          ["rem", 16],
+          ["", 1],
+        ]).get(unit),
+      ),
+    );
+
+    if (read.some((each) => each === undefined)) return undefined;
+
+    const [x = 0, y = 0, blur = 0, spread = 0] = read.map((each) => each ?? 0);
+
+    most = Math.max(most, Math.max(Math.abs(x), Math.abs(y)) + Math.max(spread, 0) + blur);
+  }
+
+  return most;
+};
+
+/**
+ * A box's shadow in the flow that reaches more than 0.5rem past its border box: an inline box's,
+ * and a box's that is positioned or makes a stacking context, is painted after the text of the
+ * lines before it, and covers it (round c3 P1, P2: a paragraph before a span with a spread of
+ * 100vmax was one color in Chromium, Firefox and WebKit). A box fixed or absolute lies over what
+ * is beside it, and its shadow with it, and so does one that states it lies over the page as a
+ * layer (`on: Surface.unknown`, a popup's or a dialog's): that stacking is the page's, a stated
+ * limit. A shadow within 0.5rem is a box's edge and a card's drop.
+ */
+const readShadow = (app: App, row: Row, verdicts: Verdicts): void => {
+  const field = row.slots.get("boxShadow")?.field;
+
+  // A box that names Surface.unknown lies over the page as a layer of its own: a popup, a dialog.
+  if (field === undefined || onOf(row)?.includes(unknownName) === true) return;
+
+  const position = row.slots.get("position")?.field;
+
+  const own = new Map(
+    [...row.slots].flatMap(([id, slot]) =>
+      id.startsWith("--") ? [[id, slot.field] as const] : [],
+    ),
+  );
+
+  const fields = fieldsOf([field, position]);
+  const tokens = tokensIn(app, treesOf(fields), own);
+
+  const atoms = [
+    ...new Set(
+      [
+        ...fields.flatMap((each) => each.branches.flatMap((branch) => branch.lits)),
+        ...literalsOf(app, tokens),
+      ].map(atomOf),
+    ),
+  ].sort();
+
+  for (const cell of cellsOf(atoms)) {
+    const tree = pick(field, cell);
+
+    if (tree === undefined) continue;
+
+    for (const choice of choicesOf(app, openGroups(app, tokens), cell, tokens)) {
+      const scope: Scope = { store: app.store, cell, own, env: (id) => choice.tokens.get(id) };
+      const reach = farShadow(scope, tree, pick(position, cell));
+
+      if (reach === false) continue;
+
+      verdicts.unknown.push({
+        row,
+        branch: `${cellText(cell)}${choice.said}`,
+        pair: `boxShadow ${shownOf(tree)}`,
+        unknown:
+          reach === undefined
+            ? "what the shadow covers past the box, by a length the build cannot read"
+            : `what the shadow covers ${Math.round(reach * 10) / 10}px past the box, in the flow, where an inline box's shadow, and a positioned one's, is painted over the text of the lines before it`,
+        field,
+        fix: "Keep each layer's offset, spread above 0 and blur within 0.5rem together, or draw the shadow on a box placed with position absolute or fixed, or one that states it lies over the page as a layer (on: Surface.unknown).",
+      });
+
+      return;
+    }
+  }
+};
+
+// How far a shadow in the flow reaches past 0.5rem in a place, `undefined` where the build cannot
+// read it, and `false` where it reaches no farther or its box is placed out of the flow.
+const farShadow = (
+  scope: Scope,
+  tree: Tree,
+  placed: Tree | undefined,
+): number | false | undefined => {
+  const where = placed === undefined ? undefined : known(() => resolved(scope, placed));
+
+  if (where === "absolute" || where === "fixed") return false;
+
+  const text = known(() => resolved(scope, tree));
+  const reach = text === undefined ? undefined : shadowReach(text);
+
+  return reach !== undefined && reach <= 8 ? false : reach;
+};
+
 // The pseudo-elements of a row that set a color of text, but the placeholder, read on its own.
 const textPseudos = (row: Row): ReadonlyArray<string> => [
   ...new Set(
@@ -1495,7 +1623,7 @@ const readTimeline = (row: Row, verdicts: Verdicts): void => {
 };
 
 const readElement = (app: App, element: Drawable): Verdicts => {
-  const verdicts: Verdicts = { low: [], unknown: [], unstated: [] };
+  const verdicts: Verdicts = { low: [], unknown: [], unstated: [], unseen: [] };
 
   for (const row of element.rows) readRegistered(app, row, verdicts);
 
@@ -1514,6 +1642,8 @@ const readElement = (app: App, element: Drawable): Verdicts => {
   for (const row of element.rows) readRing(app, row, verdicts);
 
   for (const row of element.rows) readPositioned(app, row, verdicts);
+
+  for (const row of element.rows) readShadow(app, row, verdicts);
 
   for (const row of element.rows) readTimeline(row, verdicts);
 
@@ -1835,6 +1965,7 @@ const ringClipped = (
 
 // The keys a ringed element is hidden by in a cell of its focus, as `ringHidden` reads them.
 const hidingKeys = [
+  "position",
   "opacity",
   "scale",
   "zoom",
@@ -1858,36 +1989,82 @@ const hidingKeys = [
 ];
 
 // What a length is in CSS pixels where the build can read it, with a length of the viewport or
-// a container, or a percentage, read as 20px a unit (a window 2000px wide): how far a ringed
-// element is moved.
-const moved: Units = (unit) =>
-  new Map([
-    ["px", 1],
-    ["rem", 16],
-    ["em", 16],
-    ["pt", 4 / 3],
-    ["", 0],
-  ]).get(unit) ??
-  (/^(?:%|[a-z]*v[whib]|[a-z]*vmin|[a-z]*vmax|cq[a-z]+)$/.test(unit) ? 20 : undefined);
+// a container read as 20px a unit (a window 2000px wide), and a percentage as `share` px a unit:
+// 20 for an inset or a margin, of the box the element is placed in, and 1 for a translate, of the
+// element's own box, which a move of less than 100% leaves partly where it was.
+const moved =
+  (share: number): Units =>
+  (unit) =>
+    unit === "%"
+      ? share
+      : (new Map([
+          ["px", 1],
+          ["rem", 16],
+          ["em", 16],
+          ["pt", 4 / 3],
+          ["", 0],
+        ]).get(unit) ??
+        (/^(?:[a-z]*v[whib]|[a-z]*vmin|[a-z]*vmax|cq[a-z]+)$/.test(unit) ? 20 : undefined));
 
 // Whether a value moves an element 100px or more toward the start of the page (`toward` -1), or
 // toward its end (1), or by an amount the build cannot read: out of sight on a page that does not
 // scroll there.
-const farOff = (text: string | undefined, toward: -1 | 1): boolean =>
+const farOff = (text: string | undefined, toward: -1 | 1, share: number): boolean =>
   (text ?? "")
     .split(/\s+(?![^(]*\))/)
     .filter((each) => each !== "" && each !== "auto")
     .some((each) => {
-      const at = evaluate(each, moved);
+      const at = evaluate(each, moved(share));
 
       return at === undefined ? each.includes("-") : at * toward >= 100;
     });
 
+// What one length places a box fixed to the window at, in CSS pixels, with a percentage and a
+// length of the viewport worth 2.56px a unit: 100vh is the 256px of a window 1024px high zoomed
+// to 400% (WCAG 2.2 1.4.10).
+const windowed: Units = (unit) =>
+  /^(?:%|[a-z]*v[whib]|[a-z]*vmin|[a-z]*vmax)$/.test(unit) ? 2.56 : moved(20)(unit);
+
+// Whether a box fixed to the window is placed 256px or more from an edge by a value, or by one the
+// build cannot read: past the window, where scrolling never brings it (round c3 F9: a ring at
+// 200vh drew no pixel in Chromium, Firefox and WebKit).
+const pastWindow = (text: string | undefined): boolean =>
+  (text ?? "")
+    .split(/\s+(?![^(]*\))/)
+    .filter((each) => each !== "" && each !== "auto")
+    .some((each) => {
+      const at = evaluate(each, windowed);
+
+      return at === undefined || Math.abs(at) >= 256;
+    });
+
+// The moves of a `transform` across and down, as `translate` writes them: each translate function
+// in it, which the factors of `transformOf` read as a scale of 1.
+const translatesOf = (text: string | undefined): ReadonlyArray<string> =>
+  [...(text ?? "").matchAll(/(translate(?:x|y|3d)?)\(([^()]*)\)/gi)].flatMap(
+    ([, name = "", inner = ""]) => {
+      const [x = "0", y = "0"] = argumentsOf(inner).map((each) => each.trim());
+
+      const axes = new Map([
+        ["translatex", x],
+        ["translatey", `0 ${x}`],
+      ]);
+
+      return [axes.get(name.toLowerCase()) ?? `${x} ${y}`];
+    },
+  );
+
+// The least factor a ringed element is drawn at: below it, a ring of 2px is drawn under 1px and the
+// box at under half its size (round c3 F4: a scale of 0.001 drew no pixel).
+const leastFactor = 0.5;
+
 // What hides a ringed element in a cell of its focus, or `undefined`: an opacity other than 1
-// outside a disabled cell, or 0 anywhere; a scale, zoom or transform of 0 or one the build cannot
-// read; a box of no size whose overflow is hidden, for a ring inside it; and a move of 100px or
-// more off the start of the page. Tab focuses the element and its ring is drawn where it is
-// (round c1 F3; round c2 N9 to N11, N20: no ring pixel in Chromium, Firefox and WebKit).
+// outside a disabled cell, or 0 anywhere; a zoom, scale or transform below 0.5 or one the build
+// cannot read; a box of no size whose overflow is hidden, for a ring inside it; a move of 100px or
+// more off the start of the page by an inset, a margin, a translate or a transform; and a box
+// fixed to the window that is placed past it. Tab focuses the element and its ring is drawn where
+// it is (round c1 F3; round c2 N9 to N11, N20; round c3 F4, F9: no ring pixel in Chromium,
+// Firefox and WebKit).
 const ringHidden = (
   ring: RingRead,
   cell: Cell,
@@ -1902,8 +2079,8 @@ const ringHidden = (
 
   const factors = [zoomOf(say("zoom")), scaleOf(say("scale")), transformOf(say("transform"))];
 
-  if (factors.some((factor) => factor === undefined || factor === 0)) {
-    return `scaled by ${["zoom", "scale", "transform"].flatMap((id) => (say(id) === undefined ? [] : [`${id} ${say(id) ?? ""}`])).join(", ")}`;
+  if (factors.some((factor) => factor === undefined || factor < leastFactor)) {
+    return `scaled by ${["zoom", "scale", "transform"].flatMap((id) => (say(id) === undefined ? [] : [`${id} ${say(id) ?? ""}`])).join(", ")}, below ${leastFactor} or by a factor the build cannot read`;
   }
 
   const clipped = ["overflow", "overflowInline", "overflowBlock"].some((id) =>
@@ -1916,15 +2093,48 @@ const ringHidden = (
     return `of ${empty} 0 whose overflow is hidden`;
   }
 
+  return placedAway(say);
+};
+
+// The insets of a box, read for one fixed to the window.
+const insets = [
+  "insetInlineStart",
+  "insetBlockStart",
+  "insetInlineEnd",
+  "insetBlockEnd",
+  "insetInline",
+  "insetBlock",
+];
+
+// How a ringed element is placed where it is not seen, or `undefined`: a box fixed to the window
+// past it, or a move of 100px or more off the start of the page.
+const placedAway = (say: (id: string) => string | undefined): string | undefined => {
+  const fixed = say("position") === "fixed";
+  const placed = fixed ? insets.find((id) => pastWindow(say(id))) : undefined;
+
+  if (placed !== undefined) {
+    return `fixed to the window and placed past it by ${placed} ${say(placed) ?? ""}`;
+  }
+
+  const moved = say("translate") ?? say("transform");
+
+  if (fixed && [say("translate"), ...translatesOf(say("transform"))].some(pastWindow)) {
+    return `fixed to the window and moved past it by ${say("translate") === undefined ? "transform" : "translate"} ${moved ?? ""}`;
+  }
+
   const away =
     ["insetInlineStart", "insetBlockStart", "marginInlineStart", "marginBlockStart"].find((id) =>
-      farOff(say(id), -1),
+      farOff(say(id), -1, 20),
     ) ??
-    ["insetInlineEnd", "insetBlockEnd"].find((id) => farOff(say(id), 1)) ??
+    ["insetInlineEnd", "insetBlockEnd"].find((id) => farOff(say(id), 1, 1)) ??
     ["insetInline", "insetBlock", "marginInline", "marginBlock"].find((id) =>
-      farOff(say(id)?.split(/\s+/)[0], -1),
+      farOff(say(id)?.split(/\s+/)[0], -1, 20),
     ) ??
-    (farOff(say("translate"), -1) ? "translate" : undefined);
+    (farOff(say("translate"), -1, 1)
+      ? "translate"
+      : translatesOf(say("transform")).some((shift) => farOff(shift, -1, 1))
+        ? "transform"
+        : undefined);
 
   return away === undefined ? undefined : `moved off the page by ${away} ${say(away) ?? ""}`;
 };
@@ -1940,13 +2150,11 @@ const ringUnseen = (
 
   if (hidden === undefined) return false;
 
-  ring.verdicts.low.push({
+  ring.verdicts.unseen.push({
     row: ring.row,
     branch: cellText(cell),
-    pair: `focus outline color ${shownOf(ringTree)} on an element ${hidden}`,
-    verdict: "is not seen: the element takes focus and draws nothing (WCAG 2.2 2.4.7).",
+    issue: `the element takes focus and draws nothing: it is ${hidden}, so its focus outline in ${shownOf(ringTree)} is not seen (WCAG 2.2 2.4.7). Draw it where it is seen in each cell of its focus, as a value under Cond.focusVisible does, or take it out of the focus order.`,
     field: ring.color,
-    fix: "Show the element under its focus, as Reveal.onHover does, or take it out of the focus order.",
   });
 
   return true;
@@ -2409,7 +2617,13 @@ const zoomOf = (text: string | undefined): number | undefined => {
 
   const found = /^([\d.]+)(%?)$/.exec(text.trim());
 
-  return found === null ? undefined : Number(found[1]) / (found[2] === "%" ? 100 : 1);
+  // A zoom of 0 is drawn as 1 in Chromium, Firefox and WebKit (scratchpad/verify-c3-measure
+  // engine-zoom0.mjs): the engines keep the legacy reading.
+  return found === null
+    ? undefined
+    : Number(found[1]) === 0
+      ? 1
+      : Number(found[1]) / (found[2] === "%" ? 100 : 1);
 };
 
 // A factor of `scale` or of a scale in `transform`: a number or a percentage.
@@ -2587,7 +2801,7 @@ const isFiltered = (asked: RowRead, cell: Cell, base: Scope): boolean =>
       pair: `${id} ${shownOf(tree)}`,
       unknown: `a ${id === "filter" ? "filter" : "blend mode"}, which changes the colors drawn after they are painted and which the build does not evaluate`,
       field: asked.fieldAt(id),
-      fix: `Give "${id}" the value ${idle[id]} where the element draws text, or say it draws none with contrast: Contrast.nothing.`,
+      fix: `Give "${id}" the value ${idle[id]} where the element draws text, or say why it draws none with contrast: Contrast.nothing({ because }).`,
     });
 
     return true;
@@ -2932,7 +3146,35 @@ const lasting = 5;
 interface Run {
   readonly delayed: number | undefined;
   readonly lasts: number | undefined;
+  /** The iteration count, the direction and the fill mode, as written. */
+  readonly count: string;
+  readonly direction: string;
+  readonly fill: string;
 }
+
+// The progress of its keyframes a run that fills forwards ends on, from 0 to 1, or `undefined`
+// where it ends on no frame (an infinite count, or a fill that keeps no end): a count of 0.5
+// ends half way, played backwards where the direction reverses the last iteration.
+const endOf = (run: Run): number | undefined => {
+  if (!/^(?:forwards|both)$/.test(run.fill) || run.count === "infinite") return undefined;
+
+  const count = Number(run.count);
+
+  if (!Number.isFinite(count) || count < 0) return undefined;
+
+  const whole = Math.floor(count);
+  const part = count - whole;
+  // The iteration the run ends in: the last whole one where the count is whole.
+  const last = part === 0 ? Math.max(whole - 1, 0) : whole;
+  const progress = part === 0 ? 1 : part;
+
+  const reversed =
+    run.direction === "reverse" ||
+    (run.direction === "alternate" && last % 2 === 1) ||
+    (run.direction === "alternate-reverse" && last % 2 === 0);
+
+  return reversed ? 1 - progress : progress;
+};
 
 // The keys of keyframes the check reads, as frames declare them.
 const readsFrames = (made: Keyframes): boolean =>
@@ -2967,6 +3209,22 @@ const framesHeld = (made: Keyframes, run: Run): ReadonlyArray<Held> | Unheld => 
   const offsets = [
     ...new Set(made.stops.flatMap((stop) => stop.stop.split(",").map((each) => offsetOf(each)))),
   ];
+
+  // A run that fills forwards on no stop holds the mix between two (round c3: a count of 0.5
+  // held #000000 to #ffffff at rgb(205, 205, 205) on #767676, 2.86:1, in Chromium, Firefox and
+  // WebKit). An end at 0 or 1 is the implicit first or last frame, the element's own value.
+  const end = endOf(run);
+
+  if (
+    end !== undefined &&
+    end > 0 &&
+    end < 1 &&
+    !offsets.some((offset) => Math.abs(offset - end) < 1e-9)
+  ) {
+    return {
+      unheld: `an end between two frames, at ${Math.round(end * 1000) / 10}% of its keyframes, which it holds by its fill`,
+    };
+  }
 
   const frames: Array<Held> = [];
 
@@ -3015,6 +3273,9 @@ const heldOf = (at: CellRead): ReadonlyArray<Held> | Unheld => {
         : framesHeld(made, {
             delayed: evaluate(listed(say("animationDelay"), index, "0s"), seconds),
             lasts: evaluate(listed(say("animationDuration"), index, "0s"), seconds),
+            count: listed(say("animationIterationCount"), index, "1"),
+            direction: listed(say("animationDirection"), index, "normal"),
+            fill: listed(say("animationFillMode"), index, "none"),
           });
 
     if (isUnheld(frames)) return frames;
@@ -3201,7 +3462,7 @@ const readScheme = (at: ChoiceRead, scheme: "light" | "dark"): void => {
         unknown:
           "what lies under it under forced colors: the elements around draw the user's colors, which the build does not know",
         field: at.ink,
-        fix: "Give this kept row an opaque fill of its own, or state Contrast.nothing.",
+        fix: "Give this kept row an opaque fill of its own, or say why it holds no text with Contrast.nothing({ because }).",
       });
 
       return;
@@ -4347,6 +4608,7 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
   const name = nameOf(element, root);
   const [low] = verdicts.low;
   const [unknown] = verdicts.unknown;
+  const [unseen] = verdicts.unseen;
   const [unstated] = verdicts.unstated;
   const out: Array<Draft> = [];
 
@@ -4381,6 +4643,22 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
             fix:
               unknown.fix ??
               "Write the color as Css.contrastColor of the same opaque fill, or name what it lies on with on: Surface.unknown and a fill that holds over any color.",
+            ...at,
+          }),
+      ),
+    );
+  }
+
+  if (unseen !== undefined) {
+    out.push(
+      draft(
+        placeOfField(unseen.field),
+        (at) =>
+          new FocusUnseen({
+            element: `${name}${rowText(unseen.row)}`,
+            branch: unseen.branch,
+            issue: unseen.issue,
+            more: summary(verdicts.unseen),
             ...at,
           }),
       ),

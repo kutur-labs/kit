@@ -309,7 +309,29 @@ interface Held {
   readonly calm: boolean;
   readonly easing: Single | undefined;
   readonly discrete: boolean;
+  /** How long it waits before it runs, where it waits. */
+  readonly delay: Single | undefined;
 }
+
+/**
+ * What a transition waits before it runs: a hover card's open delay, so that a pass of the
+ * pointer opens nothing. A delay of 0s or more: a negative one starts it part way, at a moment
+ * between its ends.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Options<Dl> {
+  readonly delay: Dl & Delayed<Dl>;
+}
+
+// A delay, read where one is given: an item with none, most of them, costs no check.
+type Delayed<Dl> = [Dl] extends [never] ? unknown : Timed<Dl> & Unhurried<Dl>;
+
+// A delay below 0 starts a transition part way.
+type Unhurried<Dl> = Dl extends `-${string}`
+  ? Wrong<"a transition's delay is 0s or more: a negative one starts it part way, between its ends">
+  : unknown;
 
 const items = new WeakMap<object, Held>();
 
@@ -359,13 +381,35 @@ const stillHeld = (where: string, names: ReadonlyArray<string | Single>): void =
   });
 };
 
-const itemOf = <K extends "fade" | "move" | "discrete", V, D, E>(
+const itemOf = <K extends "fade" | "move" | "discrete", V, D, E, Dl>(
   where: string,
   kind: K,
   props: V,
   duration: D,
   easing: E | undefined,
+  options: { readonly delay: Dl } | undefined,
 ): Item<K> => {
+  // A cast may hand anything: the delay is read again as the run sees it.
+  const delay: unknown = Predicate.isObject(options) ? options.delay : undefined;
+
+  if (
+    options !== undefined &&
+    (!Predicate.isObject(options) ||
+      Object.keys(options).some((key) => key !== "delay") ||
+      (Predicate.isString(delay) && delay.trim().startsWith("-")) ||
+      (!Predicate.isString(delay) && !Predicate.isObject(delay)))
+  ) {
+    throw new InvalidValue({
+      where: `${where}: options`,
+      value:
+        Predicate.isObject(options) && "delay" in options
+          ? `the delay ${shown(delay)}`
+          : shown(options),
+      takes:
+        "It takes { delay }: a time of 0s or more, as a key of a time takes it. A negative delay starts it part way, between its ends.",
+    });
+  }
+
   const names = namesIn(`${where}: props`, props);
 
   if (names.some((name) => name === "all")) {
@@ -401,6 +445,9 @@ const itemOf = <K extends "fade" | "move" | "discrete", V, D, E>(
     calm: calmedBy?.by === "Motion.calmed",
     easing: easing as Single | undefined,
     discrete: kind === "discrete",
+    // SAFETY: a time, as the types hold it; `transitionDelay` reads it again when the look is
+    // made.
+    delay: delay as Single | undefined,
   });
 
   return made;
@@ -442,16 +489,18 @@ const madeVariableOf = (
 
 /**
  * A transition of keys that move nothing: opacity, a color, visibility. It runs under reduced
- * motion too, as fades are kept on purpose.
+ * motion too, as fades are kept on purpose. `{ delay }` waits before it runs: a hover card's
+ * open delay, `Motion.fade("opacity", "150ms", "ease-out", { delay: "500ms" })`.
  *
  * @since 0.1.0
  * @category constructors
  */
-export const fade = <const V, const D, const E = never>(
+export const fade = <const V, const D, const E = never, const Dl = never>(
   props: V & StillNames<V>,
   duration: D & Timed<D>,
   easing?: E & Eased<E>,
-): Item<"fade"> => itemOf("Motion.fade", "fade", props, duration, easing);
+  options?: Options<Dl>,
+): Item<"fade"> => itemOf("Motion.fade", "fade", props, duration, easing, options);
 
 /**
  * A transition of keys that move (`scale`, `translate`, a size), whose duration is 0s under
@@ -460,11 +509,12 @@ export const fade = <const V, const D, const E = never>(
  * @since 0.1.0
  * @category constructors
  */
-export const move = <const V, const D, const E = never>(
+export const move = <const V, const D, const E = never, const Dl = never>(
   props: V & MovedNames<V>,
   duration: D & Calm<D>,
   easing?: E & Eased<E>,
-): Item<"move"> => itemOf("Motion.move", "move", props, duration, easing);
+  options?: Options<Dl>,
+): Item<"move"> => itemOf("Motion.move", "move", props, duration, easing, options);
 
 /**
  * A transition of `display` or `overlay` (`transition-behavior: allow-discrete`), which a popup
@@ -473,11 +523,12 @@ export const move = <const V, const D, const E = never>(
  * @since 0.1.0
  * @category constructors
  */
-export const discrete = <const V, const D, const E = never>(
+export const discrete = <const V, const D, const E = never, const Dl = never>(
   props: V & StillNames<V>,
   duration: D & Timed<D>,
   easing?: E & Eased<E>,
-): Item<"discrete"> => itemOf("Motion.discrete", "discrete", props, duration, easing);
+  options?: Options<Dl>,
+): Item<"discrete"> => itemOf("Motion.discrete", "discrete", props, duration, easing, options);
 
 /**
  * What `Motion.transitions` writes.
@@ -627,6 +678,10 @@ const listFields = (
       "transitionBehavior",
       one(each.map(({ item }) => (item.discrete ? "allow-discrete" : "normal"))),
     );
+  }
+
+  if (held.some((item) => item.delay !== undefined)) {
+    fields.set("transitionDelay", one(each.map(({ item }) => item.delay ?? "0s")));
   }
 
   return fields;

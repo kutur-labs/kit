@@ -182,6 +182,11 @@ describe("what the types cost to check", () => {
     // app's), a `zoom` and a `scale` held as a text size is (185), the frames held to the narrow
     // forms (60), and the pointer's bounded keys, a decoration's thickness and a stroke in
     // `Narrowed` the rest. Budgets raised for each, by what the checks cost.
+    // Round c3: looks 51,795, recipe 100,247, app 599,362 measured, over a floor of 412,364
+    // (408,901 before: the new checks' declarations). Round c3 of verification measured the app
+    // at 599,434 at 287a749, not the 599,474 written above. A frame that is a look is told by its
+    // brand's key (`CheckedFrame`): asked as `Look<infer F>` it cost the app 160,000, and a
+    // transition's delay is read where one is given (`Delayed`): both kept the budgets.
     { name: "looks", budget: 51_800 },
     { name: "recipe", budget: 100_600 },
     { name: "app", budget: 599_500 },
@@ -286,14 +291,21 @@ describe("what the types cost to check", () => {
     // focus.ts, surfaces.ts and review.ts add (the pointer's bounded keys, the fluid bounds, large
     // text at its boundary, a hidden element with the browser's ring, a checked number in a
     // key), test/compiler's new apps, and the checks of the fixtures above.
-    "of the package's sources and tests is within 3,945,000 instantiations",
+    // Round c3: 4,046,764 measured (3,940,176 at 287a749, which round c3 of verification
+    // measured; 3,940,182 was written). The programs test/types/focus.ts adds for an element
+    // that keeps the browser's ring (`Drawing.Displaces` and `Hides` at each `Style.on`, 17,000),
+    // test/types/access.ts's pointer bounds and decor fills (16,000), test/types/contrast.ts's
+    // pseudo-elements, statements and large text (6,000), the apps of test/compiler and the run
+    // tests (24,000), and the checks every look of the tests meets: an opaque paint, a frame's
+    // fill, a text shadow's reach, `Contrast.nothing`'s reason. Budget raised by what they cost.
+    "of the package's sources and tests is within 4,050,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_945_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_050_000);
     },
   );
 });
@@ -413,7 +425,12 @@ describe("what the package declares", () => {
   // pointer's bounded values (`Nudge`, `ClearHex`), a decor drawn in every branch, the
   // narrowed thickness and stroke, `LargeScaled`, `Hides` of `Drawing.Ringed`, and the
   // contrast check's hidden rings and stops; less the helpers `Forced` and `Focus` exported.
-  it("is within 886,000 bytes of declarations", () => {
+  // Round c3: 895,470 measured (885,483 at 287a749; 885,484 was written). `Drawing.Displaces`
+  // and its bounds, the pointer's `Opaque`, `Grow` and the bounded keys, `Css.Clears` and a text
+  // shadow's `Near`, `Motion.Options`, `Contrast.nothing`'s reason, the engine's colored
+  // pseudo-elements, and the build's `FocusUnseen` (SC122), shadow reach, zoom by a condition,
+  // the end of a run that fills forwards and the fade over a named surface.
+  it("is within 896,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -433,7 +450,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(886_000);
+      expect(bytes).toBeLessThanOrEqual(896_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

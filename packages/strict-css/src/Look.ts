@@ -934,6 +934,19 @@ type CueState = ":past" | ":future" | ":current";
 type CueOnly =
   'Cond.past, Cond.future and Cond.current are states of a caption\'s cue: a branch under "::cue" asks them, and no element outside it is in one';
 
+// The pseudo-elements the engine draws in colors of its own where the author sets a color alone:
+// highlighted text, and a button or a picker it fills. A file input's button drew #767676 on
+// Chromium's rgb(239, 239, 239), 3.95:1, read on the input's white (round c3 K2b).
+type EngineColored =
+  | "::selection"
+  | "::target-text"
+  | "::search-text"
+  | "::spelling-error"
+  | "::grammar-error"
+  | `::highlight(${string})`
+  | "::file-selector-button"
+  | "::picker(select)";
+
 type CheckedProperties<E extends string, F> = [keyof F] extends [never]
   ? Wrong<`"${E}" has no field: give it one, or leave it out`>
   : {
@@ -942,8 +955,8 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
         : K extends Constructed
           ? Wrong<`"${K & string}" ${ConstructedBy[K]}`>
           : K extends "color" | "WebkitTextFillColor"
-            ? E extends "::selection" | "::target-text" | `::highlight(${string})`
-              ? Wrong<`"${K}" of ${E} is a Surface's ink: give ${E} a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill`>
+            ? E extends EngineColored
+              ? Wrong<`"${K}" of ${E} is a Surface's ink: the engine draws ${E} in colors of its own the build does not read, so give it a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill`>
               : CheckedPropertyKey<E, F, K>
             : CheckedPropertyKey<E, F, K>;
     };
@@ -1082,27 +1095,36 @@ type Narrowed<K, V> = K extends "opacity"
               ? never
               : "text under forced colors is a surface's Forced.pair: on a key of text, Forced.as takes currentColor alone"
             : K extends "textDecorationThickness"
-              ? [Exclude<Leaves<V>, ThinLine>] extends [never]
+              ? [Exclude<Canonical<Leaves<V>>, ThinLine>] extends [never]
                 ? never
-                : "a decoration thicker than 0.15em can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or an em length of at most 0.15em"
+                : "a decoration thicker than 0.15em or 2px can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or a length of at most 0.15em or 2px"
               : K extends "WebkitTextStrokeWidth"
-                ? [Exclude<Leaves<V>, 0 | "0px" | Wide>] extends [never]
+                ? [Exclude<Canonical<Leaves<V>>, NoLength | Wide>] extends [never]
                   ? never
                   : "a text stroke paints over the glyphs in a color the contrast check does not read: a look writes no stroke of text, WebkitTextStrokeWidth 0 alone"
                 : never;
 
-// A thickness of a decoration that covers no glyph: the font's, or at most 0.15em (round c2 N1:
-// 1.5em of a line-through in the ground's color left no glyph pixel in three engines).
+// A leaf written as JavaScript prints it: one that is not is refused by the spelling's sentence,
+// which `One` says after this (round c3: "0.150em" was refused for its thickness).
+type Canonical<L> = L extends string | number ? ([Uncanonical<L>] extends [never] ? L : never) : L;
+
+// No length, in any unit.
+type NoLength = 0 | "0" | "0px" | "0em" | "0rem";
+
+// A thickness of a decoration that covers no glyph: the font's, or at most 0.15em or 2px (round
+// c2 N1: 1.5em of a line-through in the ground's color left no glyph pixel in three engines;
+// round c3: 1px and 2px are a link's underline, as Tailwind's decoration-1 and decoration-2).
 type ThinLine =
   | "auto"
   | "from-font"
   | Wide
-  | 0
+  | NoLength
   | `0.0${string}em`
-  | "0em"
   | "0.1em"
   | `0.1${0 | 1 | 2 | 3 | 4}${string}em`
-  | "0.15em";
+  | "0.15em"
+  | `${0 | 1}${"" | `.${string}`}px`
+  | "2px";
 
 // The names forced colors draw the values `Forced.as` made of.
 type ForcedNames<L> = L extends { readonly "~ForcedAs": infer N } ? N : never;
@@ -1150,7 +1172,13 @@ type Unwrapped<F> = [Extract<keyof F, Pseudo>] extends [never]
 type PseudoSurface<E extends string, P, V> = [
   Exclude<keyof P, AppliesTo<E> | `transition${string}` | "surface" | "contrast">,
 ] extends [never]
-  ? V
+  ? E extends EngineColored
+    ? "surface" extends keyof P
+      ? V
+      : [Extract<keyof P, "color" | "WebkitTextFillColor">] extends [never]
+        ? V
+        : Wrong<`the color of ${E} is a Surface's ink: the engine draws ${E} in colors of its own the build does not read, so give it a Surface's look, Surface.own({ name, fill, ink })`>
+    : V
   : Wrong<`"${E}" takes a look of keys it applies: ${Exclude<keyof P, AppliesTo<E> | `transition${string}` | "surface" | "contrast"> & string} is none`>;
 
 // What the colors of an element draw: a value of `Contrast`, or such values by condition.
@@ -1162,7 +1190,7 @@ type CheckedContrast<V> = V extends typeof Contrast.large
       : [Exclude<keyof V, "rest">] extends [never]
         ? Wrong<'"contrast" has one value: write it without branches'>
         : V
-    : Wrong<'"contrast" takes Contrast.text, Contrast.mark, Contrast.nothing or Contrast.inactive, or those by condition'>;
+    : Wrong<'"contrast" takes Contrast.text, Contrast.mark, Contrast.nothing({ because }) or Contrast.inactive, or those by condition'>;
 
 type StatedLeaves<V> = V extends Contrast.Any
   ? V
@@ -1171,12 +1199,16 @@ type StatedLeaves<V> = V extends Contrast.Any
     : V;
 
 // The surfaces an element lies on.
+// `Surface.unknown` is a list's one member, or the value itself (round c3: every other `on` is
+// a list, and a list of it was refused); beside a surface it says two things.
 type CheckedOn<V> = V extends Surface.On
-  ? V extends ReadonlyArray<unknown>
-    ? [Extract<V[number], Surface.Unknown>] extends [never]
-      ? V
-      : Wrong<'"on" takes Surface.unknown alone, not in a list: on: Surface.unknown'>
-    : V
+  ? V extends readonly [Surface.Unknown]
+    ? V
+    : V extends ReadonlyArray<unknown>
+      ? [Extract<V[number], Surface.Unknown>] extends [never]
+        ? V
+        : Wrong<'"on" takes Surface.unknown alone, not beside a surface: on: [Surface.unknown]'>
+      : V
   : Wrong<'"on" takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown'>;
 
 // --- What a reader is owed ---------------------------------------------------------------------
@@ -1309,16 +1341,13 @@ type ReducedByHand =
   '"animationName" is not branched by Cond.reducedMotion: the answer is the value\'s, Motion.keyframes(frames, { reduced })';
 
 // What hides nothing under the pointer (`pointerBounded` of internal/table.ts): a hover's grow,
-// one number from 0.5 to 2; a lift or a nudge of at most 8px or 0.5rem on each axis; and an
-// icon's paint that is drawn.
+// one number or percentage from 0.5 to 2; a lift or a nudge of at most 8px or 0.5rem on
+// each axis; an icon's paint that is opaque; a turn in the plane; a border's width of 8px or
+// 0.5rem at most; and a spacing of letters of 0.1em or 2px at most either way.
 type BoundedLeaf<K, W> = K extends "scale"
   ? W extends CheckedNumber
     ? Proven<W, "0.5", "2", false>
-    : W extends number
-      ? `${W}` extends "1" | "2" | `1.${number}` | `0.${5 | 6 | 7 | 8 | 9}${string}`
-        ? true
-        : false
-      : false
+    : Grow<W>
   : K extends "translate"
     ? W extends { readonly "~Axes": readonly [infer X, infer Y] }
       ? Nudge<X> extends true
@@ -1326,13 +1355,47 @@ type BoundedLeaf<K, W> = K extends "scale"
         : false
       : Nudge<W>
     : K extends "fill" | "stroke"
-      ? W extends "none" | "transparent"
-        ? false
-        : W extends `#${infer H}`
-          ? ClearHex<H>
-          : true
-      : false;
+      ? Opaque<W>
+      : K extends "rotate"
+        ? W extends "none" | 0 | "0" | `${number}${"deg" | "turn" | "rad" | "grad"}`
+          ? true
+          : false
+        : K extends `border${string}Width`
+          ? W extends "thin" | "medium" | "thick"
+            ? true
+            : Nudge<W>
+          : K extends "letterSpacing"
+            ? W extends "normal" | 0 | "0"
+              ? true
+              : (W extends `-${infer A}` ? A : W) extends `${infer N}em`
+                ? N extends `0.0${string}` | "0.1"
+                  ? true
+                  : false
+                : (W extends `-${infer A}` ? A : W) extends `${infer N}px`
+                  ? N extends `${0 | 1}` | `${0 | 1}.${string}` | "2"
+                    ? true
+                    : false
+                  : false
+            : false;
 
+// A factor from 0.5 to 2, a number or a percentage.
+type Grow<W> = W extends number
+  ? `${W}` extends "1" | "2" | `1.${number}` | `0.${5 | 6 | 7 | 8 | 9}${string}`
+    ? true
+    : false
+  : W extends `${infer N}%`
+    ? N extends
+        | `${5 | 6 | 7 | 8 | 9}${Digit}`
+        | `${5 | 6 | 7 | 8 | 9}${Digit}.${string}`
+        | `1${Digit}${Digit}`
+        | `1${Digit}${Digit}.${string}`
+        | "200"
+      ? true
+      : false
+    : false;
+
+// A move of at most 8px or 0.5rem. An em is the element's text size, which no bound holds (round
+// c3: 0.5em of 10rem text moved it 80px).
 type Nudge<W> = W extends 0 | "0"
   ? true
   : W extends `-${infer A}`
@@ -1346,22 +1409,39 @@ type Nudge<W> = W extends 0 | "0"
         : false
       : W extends `${infer N}rem`
         ? HalfOrLess<N>
-        : W extends `${infer N}em`
-          ? HalfOrLess<N>
-          : false;
+        : false;
 
 type HalfOrLess<N> = N extends `0.${0 | 1 | 2 | 3 | 4}${string}` | "0.5" ? true : false;
 
-// A hex color of alpha 0 is drawn as nothing: `false` for one, `true` for any other.
-type ClearHex<H extends string> =
+/**
+ * `true` for a paint that is opaque as written, and `false` for one that may let what is under
+ * it show or draw nothing: `none`, `transparent`, a hex of an alpha below 1, `Css.alpha` below
+ * 1, and a mix toward `transparent` (`Css.Alpha<number>`). A token is read as drawn (a stated limit).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Opaque<W> = W extends "none" | "transparent"
+  ? false
+  : W extends { readonly "~Alpha": infer A }
+    ? A extends 1
+      ? true
+      : false
+    : W extends `#${infer H}`
+      ? OpaqueHex<H>
+      : true;
+
+// A hex color of an alpha below 1 lets what is under it show: `false` for one, `true` for any
+// other.
+type OpaqueHex<H extends string> =
   Chars<H> extends 4
-    ? H extends `${string}0`
-      ? false
-      : true
+    ? Lowercase<H> extends `${string}f`
+      ? true
+      : false
     : Chars<H> extends 8
-      ? H extends `${string}00`
-        ? false
-        : true
+      ? Lowercase<H> extends `${string}ff`
+        ? true
+        : false
       : true;
 
 type Chars<
@@ -1401,16 +1481,11 @@ type UnzoomedLeaf<W> = W extends `${number}${Fixed}`
       : OwnUnzoomed<W>
     : OwnUnzoomed<W>;
 
-// A term of the viewport or a container, or one against zoom: a text size of it may not double
-// under zoom (S10). `Css.fluid` bounds such a term, and its value is scaled alone.
+// A term of the viewport or a container: a text size of it may not double under zoom (S10).
+// `Css.fluid` bounds such a term, and its value is scaled alone. A term against zoom beside
+// scaled ones alone scales with them: `2rem - 1px` doubles at 200% (round c3).
 type OwnUnzoomed<W> =
-  W extends Value<Kind, infer R>
-    ? ZoomRead<"fixed"> extends R
-      ? true
-      : ZoomRead<"against"> extends R
-        ? true
-        : false
-    : false;
+  W extends Value<Kind, infer R> ? (ZoomRead<"fixed"> extends R ? true : false) : false;
 
 /**
  * What a token whose default's values are `L` is to page zoom, as `Css.ZoomRead` says: `fixed`
@@ -1474,7 +1549,7 @@ type Unowed<E extends string, K, V> = K extends
 type OwnUnowed<E extends string, K, V> = K extends "fontSize"
   ? [Unzoomed<V>] extends [never]
     ? never
-    : Wrong<`"fontSize": ${ShownSize<Unzoomed<V>>} may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted`>
+    : Wrong<`"fontSize": ${ShownSize<Unzoomed<V>>} may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min`>
   : K extends "zoom" | "scale"
     ? [Unzoomed<V>] extends [never]
       ? never
@@ -1508,7 +1583,7 @@ type Unshown<K, V> = V extends Leaf
     : ByPointer<V> extends false
       ? never
       : false extends BoundedLeaf<K, Leaves<V>>
-        ? Wrong<`"${K & string}" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, borders, corners, shadows, glyphs, decoration, the cursor, a scale of 0.5 to 2 and a move of 8px or 0.5rem at most`>
+        ? Wrong<`"${K & string}" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, paint, borders, corners, shadows, glyphs, decoration, the cursor, stacking, a turn, and a scale or a move in bounds`>
         : never;
 
 /**
@@ -1734,13 +1809,23 @@ type Then<First, Second> = First extends Wrong<string> ? First : Second;
 // zoom, a scale, a transform or an adjusted size draws it smaller (S8; round c2: the build alone
 // refused a merge of Contrast.large and a scale of 0.5).
 type LargeScaled<M> = M extends { readonly contrast: Contrast.Contrast<"large"> }
-  ? [Extract<keyof M, "zoom" | "scale" | "transform" | "fontSizeAdjust">] extends [never]
+  ? [Extract<keyof M, "zoom" | "scale" | "transform" | "fontSizeAdjust"> | TurnedDeep<M>] extends [
+      never,
+    ]
     ? unknown
     : WrongKeys<
         "Contrast.large states the size drawn, and these keys may draw it smaller: hold the text to 4.5:1 without the statement, or leave them out",
-        Extract<keyof M, "zoom" | "scale" | "transform" | "fontSizeAdjust">
+        Extract<keyof M, "zoom" | "scale" | "transform" | "fontSizeAdjust"> | TurnedDeep<M>
       >
   : unknown;
+
+// A turn the build reads as unknown beside large text: one about an axis (`Css.turned`), which may
+// draw the text shorter, as a turn in depth does (round c3: the types took it, the build refused).
+type TurnedDeep<M> = M extends { readonly rotate: infer R }
+  ? [Exclude<Leaves<R>, string | number>] extends [never]
+    ? never
+    : "rotate"
+  : never;
 
 type Merged<A, B> = Simplify<
   Omit<A, Pseudo> &
@@ -2098,10 +2183,19 @@ type Twin<F, S> = S extends "0%"
       : never
     : never;
 
-// A frame is held to what a look is: a value of its key each, and no longhand set twice.
-type CheckedFrame<F> = [keyof F] extends [never]
-  ? Wrong<"a stop sets a property: this one sets none">
-  : CheckedKeys<F>;
+// A frame is held to what a look is: a value of its key each, and no longhand set twice. A look
+// given as a frame is its fields' alone (round c3: a Surface's look as a frame was said to set
+// nothing).
+type CheckedFrame<F> = typeof TypeId extends keyof F
+  ? Wrong<`a stop takes keys and values, not a look: ${FrameFill}`>
+  : [keyof F] extends [never]
+    ? Wrong<"a stop sets a property: this one sets none">
+    : CheckedKeys<F>;
+
+// What answers a fill that changes in keyframes (round c3: a row that flashes yellow when it
+// updates followed the key's message to a Surface, which a frame takes none of).
+type FrameFill =
+  'keyframes change no fill: a fill that changes is a Surface\'s state, its fill by condition, with Motion.fade("backgroundColor", t)';
 
 type CheckedFrames<F> = [keyof F] extends [never]
   ? Wrong<"keyframes have a stop: from, to, or 0% to 100%">
@@ -2115,7 +2209,9 @@ type CheckedFrames<F> = [keyof F] extends [never]
 
 type CheckedKeys<F> = {
   readonly [K in keyof F]: K extends Constructed
-    ? Wrong<`"${K}" ${ConstructedBy[K]}`>
+    ? K extends "backgroundColor" | "backgroundImage"
+      ? Wrong<`"${K}" in a frame: ${FrameFill}`>
+      : Wrong<`"${K}" ${ConstructedBy[K]}`>
     : K extends Key
       ? [Narrowed<K, F[K]>] extends [never]
         ? CheckedFrameKey<F, K>
@@ -2217,7 +2313,9 @@ export const keyframes = <const F extends { readonly [S in Stop]?: Frame }>(
           throw new InvalidValue({
             where: "Look.keyframes",
             value: `the key ${JSON.stringify(name)}`,
-            takes: `${by.replace(/^"[^"]*" /, "It ")}, never by keyframes.`,
+            takes: /^background(?:Color|Image)$/.test(name)
+              ? 'Keyframes change no fill: a fill that changes is a Surface\'s state, its fill by condition, with Motion.fade("backgroundColor", t).'
+              : `${by.replace(/^"[^"]*" /, "It ")}, never by keyframes.`,
           });
         }
 

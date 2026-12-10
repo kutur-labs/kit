@@ -288,17 +288,23 @@ const byPointer = (literal: string): boolean => literal.includes(":hover");
 const bounded = (name: string, branches: ReadonlyArray<Branch>): boolean => {
   const test = pointerBounded.get(name);
 
+  // A token's paint is read as drawn, as the types read it (a stated limit): the paint around it,
+  // a mix toward transparent or an alpha after a slash, is read.
+  const tokened = name === "fill" || name === "stroke";
+
   return (
     test !== undefined &&
     branches.every(
-      (branch) => branch.value.every(Predicate.isString) && test(branch.value.join("")),
+      (branch) =>
+        (tokened || branch.value.every(Predicate.isString)) &&
+        test(branch.value.filter(Predicate.isString).join("")),
     )
   );
 };
 
 /** The sentence for a key a look branches by the pointer, which the types say too. */
 export const pointerTakes =
-  "A key that can hide what the element draws is not branched by the pointer: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too. Under the pointer a look changes colors, borders, corners, shadows, glyphs, decoration, the cursor, a scale of 0.5 to 2 and a move of 8px or 0.5rem at most.";
+  "A key that can hide what the element draws is not branched by the pointer: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too. Under the pointer a look changes colors, an icon's opaque paint, border colors and styles, a border's width of 8px or 0.5rem at most, corners, shadows, glyphs, letter spacing of 0.1em or 2px at most, decoration, the cursor, the stacking order, a turn in the plane, a scale of 0.5 to 2 and a move of 8px or 0.5rem at most.";
 
 /**
  * Refuses a field branched by the pointer of a key that can hide what the element draws, whatever
@@ -441,7 +447,7 @@ export const zoomHeld = (where: string, value: Single, name = "fontSize"): void 
       : "a calculation with a length of the viewport or a container, a term against zoom, or a value the page gives,",
     takes:
       name === "fontSize"
-        ? "It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted. A value the page gives, attr(), is none."
+        ? "It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min. A value the page gives, attr(), is none."
         : "The text it scales may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a factor of zoom or scale is a number.",
   });
 };
