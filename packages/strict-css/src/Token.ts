@@ -63,6 +63,7 @@ import {
   read,
   Ref,
   refers,
+  tokenZoom,
   wholeOf,
   zoomOf,
   type Composed,
@@ -141,7 +142,8 @@ export type Answers<D> =
       | HideMarks<Leaves<D>>;
 
 // A value of a default that hides an element in a key (`Look.Hides`), as `=0`: a look reads the
-// token as hiding it where one does, in any branch.
+// token as hiding it where one does, in any branch. A composed value that hides is marked by text
+// that hides in the same keys: a faint color as `transparent`, a scale of a factor of 0 as `0`.
 type HideMarks<L> = L extends string | number
   ? true extends Hides<Showing, L>
     ? `=${L}`
@@ -150,7 +152,17 @@ type HideMarks<L> = L extends string | number
     ? string extends A
       ? never
       : Extract<A, `=${string}`>
-    : never;
+    : L extends { readonly "~Tests": string; readonly "~Choices": infer I }
+      ? HideMarks<I>
+      : L extends { readonly "~Alpha": unknown }
+        ? true extends Hides<"color", L>
+          ? "=transparent"
+          : never
+        : L extends { readonly "~Factors": unknown }
+          ? true extends Hides<"scale", L>
+            ? "=0"
+            : never
+          : never;
 
 /**
  * Whether a value is the user's own under forced colors: a system color, `currentColor`, or a
@@ -514,13 +526,7 @@ const groupOf = (
       );
       putCustomKey(customKey(groupName, name), id);
 
-      // A token is a size zoom leaves as it is where a branch of its default is one, as
-      // `TokenZoom` has it.
-      const zoom: ReadonlyArray<Zoom> = zooms.some((one) => isUnzoomed(one))
-        ? ["fixed"]
-        : zooms.some((one) => one.includes("scaled"))
-          ? ["scaled"]
-          : [];
+      const zoom = tokenZoom(zooms);
 
       return [
         name,

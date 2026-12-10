@@ -1018,32 +1018,6 @@ type Unstill<U, All = U> =
         : Moving<V>
     : never;
 
-// Whether keyframes of a value set the fill of text, which Chromium draws under forced colors.
-type Fills<V> = "WebkitTextFillColor" extends FramesIn<V> ? true : false;
-
-// A branch of `animationName` whose keyframes set the fill of text, that can hold under forced
-// colors, with no branch of its conditions and `@forced-colors` whose keyframes do not.
-type UnkeptFill<U, All = U> =
-  U extends Branch<infer P, infer V>
-    ? "!@forced-colors" extends Lits<P>
-      ? never
-      : "@forced-colors" extends Lits<P>
-        ? never
-        : Fills<V> extends true
-          ? true extends (
-              All extends Branch<infer PC, infer VC>
-                ? Both<Lits<PC>, Lits<P> | "@forced-colors"> extends true
-                  ? Fills<VC> extends true
-                    ? never
-                    : true
-                  : never
-                : never
-            )
-            ? never
-            : P
-          : never
-    : never;
-
 // A branch of `scrollBehavior` that scrolls smoothly with no answer under reduced motion.
 type Smooth<U, All = U> =
   U extends Branch<infer P, "smooth">
@@ -1080,14 +1054,18 @@ type ZeroSize<T extends string> = T extends `0.${string}`
 
 /**
  * Whether a value of `K` hides the element: an opacity below 0.1, which no reader sees, a size of
- * 0, a scale with a factor of 0, text drawn transparent, and the keywords that hide it. A token
- * hides it where a value of its default does (`Token.Answers`). A calculation is not read here.
+ * 0, a scale with a factor of 0, text drawn in a color of an alpha below 0.1 (`transparent`, a hex
+ * of 4 or 8 digits, `Css.rgb` and the other channel constructors, and `Css.alpha`, given such an
+ * alpha), and the keywords that hide it. A token hides it where a value of its default does
+ * (`Token.Answers`), and `Css.when` where a value it chooses among does. A calculation is not
+ * read here.
  *
  * @since 0.1.0
  * @category models
  */
-export type Hides<K, V> =
-  V extends Var<Kind, string, string, string, infer A>
+export type Hides<K, V> = V extends string | number
+  ? OwnHides<K, V>
+  : V extends Var<Kind, string, string, string, infer A>
     ? true extends (A extends `=${infer W}` ? Hides<K, W> : never)
       ? true
       : false
@@ -1097,13 +1075,42 @@ export type Hides<K, V> =
           ? true
           : false
         : false
-      : OwnHides<K, V>;
+      : V extends { readonly "~Tests": string; readonly "~Choices": infer I }
+        ? true extends Hides<K, I>
+          ? true
+          : false
+        : V extends { readonly "~Alpha": infer A }
+          ? K extends "color" | "WebkitTextFillColor"
+            ? Hides<"opacity", A>
+            : false
+          : false;
+
+// A hex color whose alpha is below 0.1: a fourth digit of 0 or 1 (0 and 17 of 255), and an alpha
+// pair of 00 to 19 (25 of 255). Each digit is read by itself, so the pair is not a union of
+// every hex color.
+type FaintHex<V> = V extends `#${infer _R}${infer _G}${infer _B}${infer A}`
+  ? A extends "0" | "1"
+    ? true
+    : A extends `${string}${string}${string}${infer H}${infer L}`
+      ? H extends "0"
+        ? L extends HexDigit
+          ? true
+          : false
+        : H extends "1"
+          ? L extends Digit
+            ? true
+            : false
+          : false
+      : false
+  : false;
+
+type HexDigit = Digit | "a" | "b" | "c" | "d" | "e" | "f" | "A" | "B" | "C" | "D" | "E" | "F";
 
 type OwnHides<K, V> = V extends string | number
   ? K extends "color" | "WebkitTextFillColor"
     ? V extends "transparent"
       ? true
-      : false
+      : FaintHex<V>
     : K extends "opacity"
       ? `${V}` extends
           | "0"
@@ -1140,11 +1147,18 @@ type HoverOf<L> = L extends ":hover"
     ? `~${R}(${M}`
     : never;
 
-// The literals that show the element under a focus of the element itself, or of the mark.
-type FocusOf<S> = S extends ""
-  ? ":focus" | ":focus-visible" | ":focus-within" | ":has(:focus-visible)"
+// The literals that show the element under a focus of the element itself, or of the mark. A
+// reveal on a mark's hover is answered by the element's own focus too, but where `display` or
+// `visibility` hides the element: hidden so, it takes no focus.
+type OwnFocus = ":focus" | ":focus-visible" | ":focus-within" | ":has(:focus-visible)";
+
+type FocusOf<K, S> = S extends ""
+  ? OwnFocus
   : S extends string
-    ? `${S}:focus)` | `${S}:focus-visible)` | `${S}:focus-within)`
+    ? | `${S}:focus)`
+      | `${S}:focus-visible)`
+      | `${S}:focus-within)`
+      | (K extends "display" | "visibility" ? never : OwnFocus)
     : never;
 
 // The elements and marks a branch that says more than the hidden branch's literals `LH` shows the
@@ -1172,9 +1186,10 @@ type ShownAt<K, U, LH, L> = true extends (
   : false;
 
 // What is wrong with a field that hides an element and shows it under the pointer: `"own"` where
-// it is hidden from the pointer and shown under its own, `"self"` or `"mark"` where a focus of the
-// element or the mark, or a device that cannot hover, does not show it. Each hidden branch is
-// asked, and answered by a branch of exactly its literals and one more.
+// it is hidden from the pointer and shown under its own, and `"self:…"` or `"mark:…"` where a
+// focus of the element or the mark (`focus`), a device that cannot hover (`unhover`), or both
+// (`both`) do not show it. Each hidden branch is asked, and answered by a branch of exactly its
+// literals and one more.
 type Unrevealed<K, U, All = U> =
   U extends Branch<infer PH, infer VH>
     ? Hides<K, VH> extends true
@@ -1192,23 +1207,29 @@ type Unrevealed<K, U, All = U> =
 
 // A branch hidden where the device can hover needs no answer where it cannot: it holds nowhere
 // there.
-type Unanswered<K, U, LH, S, Say> = true extends (
-  FocusOf<S> extends infer F ? (F extends string ? ShownAt<K, U, LH, F> : never) : never
+type Unanswered<K, U, LH, S, Say extends string> = true extends (
+  FocusOf<K, S> extends infer F ? (F extends string ? ShownAt<K, U, LH, F> : never) : never
 )
   ? "@hover" extends LH
     ? never
     : ShownAt<K, U, LH, "!@hover"> extends true
       ? never
-      : Say
-  : Say;
+      : `${Say}:unhover`
+  : "@hover" extends LH
+    ? `${Say}:focus`
+    : ShownAt<K, U, LH, "!@hover"> extends true
+      ? `${Say}:focus`
+      : `${Say}:both`;
 
 // A value the user's colors draw: a system color, `currentColor`, such a token, the browser's own
-// `auto`, a wide keyword, which draws the parent's field or the initial value, and a sequence of
-// them (`scrollbarColor`). `transparent` draws nothing, which a background alone may.
+// `auto`, and a sequence of them (`scrollbarColor`). `transparent` draws nothing, which a
+// background alone may. A wide keyword is none: with forced-color-adjust none, which an ancestor
+// or another field can set, Chromium draws the parent's author colors through `inherit`, `unset`
+// and `revert`, and black on the black Canvas of a dark palette through `initial`.
 type OwnColors<K, V> =
   Forced<V> extends true
     ? true
-    : V extends "auto" | Wide
+    : V extends "auto"
       ? true
       : V extends "transparent"
         ? K extends "backgroundColor"
@@ -1257,27 +1278,6 @@ export type UnforcedField<Name extends string, K, V> = [Unforced<K, Ways<V>>] ex
  */
 export type UnzoomedField<V> = Unzoomed<V>;
 
-// A branch of a key Chromium does not replace under forced colors that can hold there, with no
-// branch of its conditions and `@forced-colors` of the user's own colors.
-type Unkept<K, U, All = U> =
-  U extends Branch<infer P, infer V>
-    ? "!@forced-colors" extends Lits<P>
-      ? never
-      : "@forced-colors" extends Lits<P>
-        ? never
-        : OwnColors<K, V> extends true
-          ? never
-          : true extends (
-                All extends Branch<infer PC, infer VC>
-                  ? Both<Lits<PC>, Lits<P> | "@forced-colors"> extends true
-                    ? OwnColors<K, VC>
-                    : never
-                  : never
-              )
-            ? never
-            : V
-    : never;
-
 // A value as a sentence names it: a token by its name, text as it is written.
 type Shown<V> =
   V extends Var<Kind, infer G, infer N, string>
@@ -1315,14 +1315,17 @@ type OwnUnzoomed<W> =
   W extends Value<Kind, infer R>
     ? ZoomRead<"fixed"> extends R
       ? ZoomRead<"scaled"> extends R
-        ? false
+        ? ZoomRead<"against"> extends R
+          ? true
+          : false
         : true
       : false
     : false;
 
 /**
  * What a token whose default's values are `L` is to page zoom, as `Css.ZoomRead` says: `fixed`
- * where one of them is a size zoom leaves as it is, and `scaled` where none is and one scales.
+ * where one of them is a size zoom leaves as it is, and `scaled` where none is and one scales,
+ * with `against` where one has a term zoom shrinks.
  *
  * @since 0.1.0
  * @category models
@@ -1332,7 +1335,12 @@ export type TokenZoom<L> = [
 ] extends [never]
   ? [L extends unknown ? (ZoomRead<"scaled"> extends ZoomIn<L> ? L : never) : never] extends [never]
     ? never
-    : ZoomRead<"scaled">
+    : | ZoomRead<"scaled">
+      | (L extends unknown
+          ? ZoomRead<"against"> extends ZoomIn<L>
+            ? ZoomRead<"against">
+            : never
+          : never)
   : ZoomRead<"fixed">;
 
 // What a value is to page zoom: its text, or what its terms are.
@@ -1341,11 +1349,13 @@ type ZoomIn<W> =
     ? Extract<R, ZoomRead>
     : W extends `${number}${Fixed}`
       ? never
-      : W extends `0${string}`
+      : W extends `0${string}` | `-0${string}`
         ? never
-        : W extends `${number}${string}`
-          ? ZoomRead<"scaled">
-          : never;
+        : W extends `-${number}${string}`
+          ? ZoomRead<"against">
+          : W extends `${number}${string}`
+            ? ZoomRead<"scaled">
+            : never;
 
 // An unzoomed size as a sentence names it.
 type ShownSize<W> = W extends string
@@ -1356,7 +1366,7 @@ type ShownSize<W> = W extends string
 type Unowed<E extends string, K, V> = K extends "fontSize"
   ? [Unzoomed<V>] extends [never]
     ? never
-    : Wrong<`"fontSize": ${ShownSize<Unzoomed<V>>} keeps its size when the page is zoomed: add a rem or em term so zoom doubles it. In min(), clamp() and random(), add it to each term that can be chosen`>
+    : Wrong<`"fontSize": ${ShownSize<Unzoomed<V>>} keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it. In min(), max(), clamp() and random(), add it to each term that can be chosen`>
   : K extends "content"
     ? E extends "::marker"
       ? never
@@ -1369,9 +1379,7 @@ type Unowed<E extends string, K, V> = K extends "fontSize"
         : never
     : K extends "animationName"
       ? [Unstill<Ways<V>>] extends [never]
-        ? [UnkeptFill<Ways<V>>] extends [never]
-          ? never
-          : Wrong<`"animationName": keyframes of WebkitTextFillColor where forced colors can hold: Chromium draws them there too, over the user's background. Give a branch of its conditions and [Cond.forcedColors] with "none", or keyframes that do not set it`>
+        ? never
         : WrongKeys<
             `"animationName": these keyframes move these keys, and nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch of its conditions and [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion)`,
             Unstill<Ways<V>>
@@ -1381,9 +1389,7 @@ type Unowed<E extends string, K, V> = K extends "fontSize"
           ? never
           : Wrong<`"scrollBehavior" is "smooth" under prefers-reduced-motion too: no engine scrolls at once there. Key it with Cond.not(Cond.reducedMotion), or give [Cond.reducedMotion]: "auto"`>
         : V extends Leaf
-          ? K extends "WebkitTextFillColor"
-            ? UnkeptText<V>
-            : never
+          ? never
           : // Two branches that clash are said first, as `CheckedValue` says them.
             [Broken<Flat<V>> | Clashes<Flat<V>>] extends [never]
             ? // The literals of every branch, as `Cued` reads them: a check of a branch under
@@ -1394,21 +1400,12 @@ type Unowed<E extends string, K, V> = K extends "fontSize"
                     "@forced-colors" extends L ? UnforcedField<K & string, K, V> : never
                   ) extends infer F
                   ? [F] extends [never]
-                    ? K extends "WebkitTextFillColor"
-                      ? [UnkeptText<V>] extends [never]
-                        ? Unshown<K, V, L>
-                        : UnkeptText<V>
-                      : Unshown<K, V, L>
+                    ? Unshown<K, V, L>
                     : F
                   : never
                 : Unshown<K, V, L>
               : never
             : never;
-
-// What the fill of text says where forced colors can hold with no answer, or `never`.
-type UnkeptText<V> = [Unkept<"WebkitTextFillColor", Ways<V>>] extends [never]
-  ? never
-  : Wrong<`"WebkitTextFillColor" is ${Shown<Unkept<"WebkitTextFillColor", Ways<V>>>} where forced colors can hold: Chromium draws it there too, over the user's background. Give it a branch of its conditions and [Cond.forcedColors] with Css.system("…") or currentColor`>;
 
 // What a field of branches that hides an element and shows it under the pointer says, or `never`.
 // `L` is the literals of its branches.
@@ -1419,8 +1416,14 @@ type Unshown<K, V, L> = K extends Showing
       ? never
       : "own" extends Unrevealed<K, Ways<V>>
         ? Wrong<`"${K & string}" hides this element from the pointer and shows it under its own :hover: hidden so, it takes no pointer and no focus, and is never shown. Show it under the pointer on a mark around it, Cond.within(mark, Cond.hover), and under Cond.within(mark, Cond.focusWithin)`>
-        : Wrong<`"${K & string}" shows this element under :hover alone, which a keyboard and a device that cannot hover never give: show it too in a branch of the hidden one's conditions and ${"mark" extends Unrevealed<K, Ways<V>> ? "Cond.within(mark, Cond.focusWithin)" : "[Cond.focusWithin]"}, and in one of them and [Cond.not(Cond.hoverable)]`>
+        : Wrong<`"${K & string}" shows this element under :hover alone, which a keyboard and a device that cannot hover never give: show it too in a branch of the hidden one's conditions and ${Answer<Unrevealed<K, Ways<V>>>}`>
   : never;
+
+// What a field that shows an element under :hover alone is to be answered with: a focus of the
+// mark or the element, a device that cannot hover, or both.
+type Answer<R> = [Extract<R, `${string}:${"focus" | "both"}`>] extends [never]
+  ? "[Cond.not(Cond.hoverable)]"
+  : `${[Extract<R, `mark:${string}`>] extends [never] ? "[Cond.focusWithin]" : "Cond.within(mark, Cond.focusWithin)"}${[Extract<R, `${string}:${"unhover" | "both"}`>] extends [never] ? "" : ", and in one of them and [Cond.not(Cond.hoverable)]"}`;
 
 // --- What a look says of itself -----------------------------------------------------------------
 

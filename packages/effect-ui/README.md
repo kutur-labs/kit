@@ -300,7 +300,7 @@ A Form is effect/ui/kit's `Form` around `FormRoot`, which takes the form's parts
 
 ```ts
 // Form: a column of fields over a row of actions. A submit reports the values of its named
-// controls.
+// controls. Two components of one kind side by side each take a `key` in their options.
 
 import type { Html } from "effect/ui/html";
 
@@ -310,22 +310,35 @@ import { Form, FormActions, FormRoot } from "@kutur-kit/effect-ui/form";
 
 export const Invite = <Msg>(
   h: Html.H<Msg>,
-  email: string,
-  on: Readonly<{ typed: (email: string) => Msg; submitted: Msg }>,
+  model: Readonly<{ name: string; email: string }>,
+  on: Readonly<{ typed: (name: "name" | "email", value: string) => Msg; submitted: Msg }>,
 ) =>
   Form(h, {
     onEmit: () => on.submitted,
     view: (form) =>
       FormRoot(h, form).children(
         Field(h, {
+          key: "name",
+          props: {},
+          view: (field) =>
+            FieldRoot(h, field).children(
+              FieldLabel(h, field).children("Name"),
+              FieldInput(h, field, {
+                props: { value: model.name },
+                onUpdate: (event) => on.typed("name", event.value),
+              }).attrs({ name: "name", autocomplete: "name" }),
+            ),
+        }),
+        Field(h, {
+          key: "email",
           props: {},
           view: (field) =>
             FieldRoot(h, field).children(
               FieldLabel(h, field).children("Email"),
               FieldInput(h, field, {
-                props: { value: email },
-                onUpdate: (event) => on.typed(event.value),
-              }).attrs({ type: "email", name: "email" }),
+                props: { value: model.email },
+                onUpdate: (event) => on.typed("email", event.value),
+              }).attrs({ type: "email", name: "email", autocomplete: "email" }),
             ),
         }),
         FormActions(h).children(
@@ -334,6 +347,8 @@ export const Invite = <Msg>(
       ),
   });
 ```
+
+Components of one kind side by side, as two `Field`s in one form, each take a `key` in their options. Without one, effect/ui logs `renders two children at Field[]` and leaves the whole form out of the page; the types do not say so. A `key` chained on what a draw function returns keys that element, not a component.
 
 ### A select and a menu
 
@@ -837,16 +852,16 @@ export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) 
 
 `/testing` is a browser audit for an app's Playwright or Vitest browser tests. happy-dom computes no styles or layout, so the checks run in a browser. `audit` checks the page as it is, and `recordMotion` logs what moves for it. axe-core checks the rest: text contrast, names, roles and ARIA.
 
-| Rule         | Checks                                                                                                                                                                            |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `edge`       | A control's most contrasting border, resting outline, ring of its shadow, fill or shown mark, and an icon button's mark, reach 3:1 (WCAG 1.4.11); a `hairline` field shows a fill |
-| `focus`      | Keyboard focus shows, uncovered, as an outline or box-shadow ring of 3:1, at `kit` a 2px outline (2.4.7, 1.4.11, 2.4.11)                                                          |
-| `target`     | 24px targets, or at `AA` smaller ones whose 24px circles meet no other target; at `kit` 44px under a coarse pointer (2.5.8, 2.5.5); links in a line of text are exempt            |
-| `reflow`     | No sideways scrolling, and no fixed box or its content past the viewport's edge (1.4.10)                                                                                          |
-| `clipped`    | No cut-off text, with or without 1.4.12's spacing                                                                                                                                 |
-| `motion`     | No CSS transition or animation longer than a frame moves anything under reduced motion (2.3.3)                                                                                    |
-| `state`      | States stay visible under forced colors (1.4.1)                                                                                                                                   |
-| `unmeasured` | An edge, mark or focus ring over an image or gradient backdrop, which `audit` cannot measure: check its 3:1 by eye                                                                |
+| Rule         | Checks                                                                                                                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `edge`       | A control's most contrasting border, resting outline, ring of its shadow, fill or shown mark, and an icon button's mark, reach 3:1 (WCAG 1.4.11); a `hairline` field shows a fill                   |
+| `focus`      | Keyboard focus shows, uncovered, as an outline or box-shadow ring of 3:1, at `kit` a 2px outline (2.4.7, 1.4.11, 2.4.11)                                                                            |
+| `target`     | 24px targets, or at `AA` smaller ones whose 24px circles meet no other target; at `kit` 44px under a coarse pointer (2.5.8, 2.5.5); links in a line of text are exempt                              |
+| `reflow`     | No sideways scrolling, and no fixed box or its content past the viewport's edge (1.4.10)                                                                                                            |
+| `clipped`    | No cut-off text, with or without 1.4.12's spacing                                                                                                                                                   |
+| `motion`     | No CSS transition or animation longer than a frame moves anything under reduced motion, and no `::details-content` of a `<details>` declares such a transition, which Chromium logs as none (2.3.3) |
+| `state`      | States stay visible under forced colors (1.4.1)                                                                                                                                                     |
+| `unmeasured` | An edge, mark or focus ring over an image or gradient backdrop, which `audit` cannot measure: check its 3:1 by eye                                                                                  |
 
 `inlineOverrides` returns the class declarations that can never apply because the element's `style` attribute declares the same property: effect/ui/kit places and sizes some parts inline, and an inline declaration beats every class. Call it with every state of the page drawn. `sometimes` names the properties an element's attribute declares in some states only, as a look names them: `{ "[role=listbox]": ["max-block-size"] }`.
 

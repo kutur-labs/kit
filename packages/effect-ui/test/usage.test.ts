@@ -150,7 +150,7 @@ const cases: ReadonlyArray<Case> = [
   { name: "file-drop", draw: (h) => Scans(h, done), shows: "Choose files" },
   {
     name: "form",
-    draw: (h) => Invite(h, "", { typed: done, submitted: did }),
+    draw: (h) => Invite(h, { name: "", email: "" }, { typed: () => did, submitted: did }),
     shows: "Send invite",
   },
   {

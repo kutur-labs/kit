@@ -167,8 +167,21 @@ export const compose = (
         : Object.freeze([...options.tests]),
   });
 
-/** What a term is to page zoom: a length of the viewport or a container, or one zoom scales. */
-export type Zoom = "fixed" | "scaled";
+/**
+ * What a term is to page zoom: a length of the viewport or a container, one zoom scales, or one
+ * zoom scales that is subtracted or negative, which zoom shrinks.
+ */
+export type Zoom = "fixed" | "scaled" | "against";
+
+const turned: Readonly<Record<Zoom, Zoom>> = {
+  fixed: "fixed",
+  scaled: "against",
+  against: "scaled",
+};
+
+/** What terms are to page zoom with their sign turned, as `Negated` of Css.ts reads them. */
+export const negated = (zoom: ReadonlyArray<Zoom>): ReadonlyArray<Zoom> =>
+  zoom.map((one) => turned[one]);
 
 // A length of the viewport or a container, which page zoom leaves as it is.
 const fixedUnit = /^(?:[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max))$/;
@@ -178,11 +191,13 @@ const fixedUnit = /^(?:[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max))$/;
  * as it is written and as it is printed, where a number below 1 has no leading 0: `.5rem`.
  */
 export const zoomOfText = (text: string): Zoom | undefined => {
-  const match = /^-?(\d*\.?\d+)([A-Za-z]+|%)$/.exec(text);
+  const match = /^(-?)(\d*\.?\d+)([A-Za-z]+|%)$/.exec(text);
 
-  if (match === null || Number(match[1]) === 0) return undefined;
+  if (match === null || Number(match[2]) === 0) return undefined;
 
-  return fixedUnit.test(match[2] ?? "") ? "fixed" : "scaled";
+  if (fixedUnit.test(match[3] ?? "")) return "fixed";
+
+  return match[1] === "-" ? "against" : "scaled";
 };
 
 /** What a value read is to page zoom: what a composed one carries, and a length written as text. */
@@ -200,9 +215,26 @@ export const zoomOf = (value: Pick<Read, "kind" | "tree" | "zoom">): ReadonlyArr
   return zoom === undefined ? [] : [zoom];
 };
 
-/** Whether what a value is to page zoom is a size zoom leaves as it is: fixed, and not scaled. */
+/**
+ * Whether what a value is to page zoom is a size zoom leaves as it is or shrinks: fixed, and not
+ * scaled or with a term against zoom. A term against zoom is not weighed against one that scales:
+ * `4vw + 16px - 1rem` is `4vw` however zoomed, and `4vw - 0.5rem` shrinks to nothing.
+ */
 export const isUnzoomed = (zoom: ReadonlyArray<Zoom>): boolean =>
-  zoom.includes("fixed") && !zoom.includes("scaled");
+  zoom.includes("fixed") && (!zoom.includes("scaled") || zoom.includes("against"));
+
+/**
+ * What a token is to page zoom from what each branch of its default is, as `TokenZoom` of Look.ts
+ * has it: fixed where one is a size zoom leaves as it is, and else scaled where one scales, with
+ * `against` where one has a term zoom shrinks.
+ */
+export const tokenZoom = (zooms: ReadonlyArray<ReadonlyArray<Zoom>>): ReadonlyArray<Zoom> => {
+  if (zooms.some((one) => isUnzoomed(one))) return ["fixed"];
+
+  if (!zooms.some((one) => one.includes("scaled"))) return [];
+
+  return zooms.some((one) => one.includes("against")) ? ["scaled", "against"] : ["scaled"];
+};
 
 /**
  * What the least of some values is to page zoom, as `min()` and `random()` choose: where one is a

@@ -2040,7 +2040,7 @@ Look.make({ "::before": { content: Css.attr("data-label") } });
 // expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
 Css.content([Css.attr("data-label")]);
 
-// expect: "fontSize": a calculation that can be lengths of the viewport or a container alone keeps its size when the page is zoomed: add a rem or em term so zoom doubles it. In min(), clamp() and random(), add it to each term that can be chosen
+// expect: "fontSize": a calculation that can be lengths of the viewport or a container alone keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it. In min(), max(), clamp() and random(), add it to each term that can be chosen
 Look.make({ fontSize: Css.times("4vw", 1) });
 
 // expect: "size" scales with page zoom in its default, and this theme gives it a length of the viewport or a container alone: a text size that reads the token would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw")
@@ -2051,9 +2051,6 @@ Token.vars("errsAccessDefault", { ink: { rest: "#000000", [forced]: "#123456" } 
 
 // expect: a color under forced colors is the user's own: Css.system("…"), currentColor, or a token that answers forced colors
 Look.make({ color: Css.when([[forced, "#000000"]], "#ffffff") });
-
-// expect: "WebkitTextFillColor" is "#ffffff" where forced colors can hold: Chromium draws it there too, over the user's background. Give it a branch of its conditions and [Cond.forcedColors] with Css.system("…") or currentColor
-Look.make({ WebkitTextFillColor: "#ffffff" });
 
 // expect: "boxShadow": a color by color scheme is Css.lightDark(light, dark) inside it, which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone
 Look.make({ boxShadow: { rest: "none", [Cond.dark]: Css.shadow({ y: "1px", color: "#ffffff" }) } });
@@ -2066,7 +2063,7 @@ Look.make({
 // expect: "animationName": these keyframes move these keys, and a part of a view transition takes no branch, so nothing can say what is drawn under prefers-reduced-motion: give it keyframes that move nothing, as a fade
 ViewTransition.make("errsAccessHero", { old: { animationName: accessSlide } });
 
-// expect: "fontSize": 4vw keeps its size when the page is zoomed: add a rem or em term so zoom doubles it
+// expect: "fontSize": 4vw keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it
 Look.make({ fontSize: "4vw" });
 
 const accessAnswering = Token.vars("errsAccessAnswering", {

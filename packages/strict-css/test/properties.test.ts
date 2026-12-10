@@ -112,6 +112,19 @@ describe("every longhand of the data", () => {
     ).toEqual([]);
   });
 
+  // A refusal that names a shorthand a look refuses too sends the author from one refusal to
+  // another: `maskPositionY` once named `mask`.
+  it("that is left out as set by another names a key a look takes", () => {
+    const named = made.out
+      .filter((gone) => gone.why === "sets")
+      .flatMap((gone) => (gone.write ?? "").replace(/^write /, "").split(", "));
+
+    expect(named).toContain("maskPosition");
+    expect(named.filter((key) => longhand(key) === undefined && group(key) === undefined)).toEqual(
+      [],
+    );
+  });
+
   it("is counted: a change of the data changes these numbers", () => {
     const count = (why: string): number => made.out.filter((gone) => gone.why === why).length;
 

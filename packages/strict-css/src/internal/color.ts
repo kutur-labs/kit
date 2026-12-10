@@ -727,36 +727,89 @@ const inSpace = (nodes: ReadonlyArray<Node>, env: Env): Rgba => {
   return [...toSrgb(space, v), unit(a)];
 };
 
+interface Written {
+  readonly v: V3;
+  readonly missing: ReadonlySet<number>;
+}
+
 // A color of a mix written in the mix's own space: its channels as written, and those written
 // `none`. Read through sRGB, a grey's hue would be the noise of the round trip, where the
 // engines keep the hue written beside a chroma of `none`. A hue written so is kept though it is
 // powerless: `hwb(200 70% 50%)` mixes in hwb with its hue 200 and its whiteness and blackness as
 // written, in Chromium, Firefox and WebKit. A hue is missing in a mix only where it is written
-// `none` or the color is converted into the space (CSS Color 4, "powerless components").
-const writtenIn = (
-  nodes: ReadonlyArray<Node>,
-  space: string,
-  env: Env,
-): { readonly v: V3; readonly missing: ReadonlySet<number> } | undefined => {
+// `none` or the color is converted into the space (CSS Color 4, "powerless components"). The
+// engines keep a color written so where it comes through `var()`, `light-dark()`, a relative
+// color of the space whose origin is written in it, and a mix in the same space.
+const writtenIn = (nodes: ReadonlyArray<Node>, space: string, env: Env): Written | undefined => {
   const color = nodes.find((node) => node.k !== "num");
-  const own = color?.k === "fn" ? functions.get(color.name) : undefined;
 
-  if (color?.k !== "fn" || own === undefined || own.space !== space || color.args.length > 1) {
-    return undefined;
+  if (color?.k !== "fn") return undefined;
+
+  if (color.name === "var") return writtenIn([parse(tokenText(color, env))], space, env);
+
+  if (color.name === "light-dark") {
+    return writtenIn((env.scheme === "light" ? color.args[0] : color.args[1]) ?? [], space, env);
   }
 
-  const { channels } = split(color.args[0] ?? []);
+  if (color.name === "color-mix") {
+    const mix = mixOf(color.args, env);
 
-  if (channels[0]?.k === "id" && channels[0].v === "from") return undefined;
+    if (mix.name !== space) return undefined;
+
+    // Firefox takes a mix in hsl or hwb to sRGB, as such a color is serialized, and reads its
+    // hue as a grey's: `color-mix(in hsl,color-mix(in hsl,hsl(200 0% 50%),hsl(200 0% 80%)),
+    // #0068d6)` is #4d87c4 there and #4d91c4 in Chromium and WebKit.
+    if (space === "hsl" || space === "hwb") {
+      return unknown(`a mix in ${space} of a mix in it, which the engines paint apart`);
+    }
+
+    return { v: mix.v, missing: new Set() };
+  }
+
+  const own = functions.get(color.name);
+
+  if (own === undefined || own.space !== space || color.args.length > 1) return undefined;
+
+  return channelsIn(color.args[0] ?? [], own, space, env);
+};
+
+// The channels of a color function of the space as they are written, and of a relative one of
+// it whose origin is written in the space.
+const channelsIn = (
+  nodes: ReadonlyArray<Node>,
+  own: Channelled,
+  space: string,
+  env: Env,
+): Written | undefined => {
+  const { channels } = split(nodes);
+  const relative = channels[0]?.k === "id" && channels[0].v === "from";
+  const read = relative ? channels.slice(2) : channels;
+
+  // A relative color reads its origin's channels as the origin is written in the space, and
+  // one whose origin is converted into it is read through sRGB.
+  const origin = relative ? writtenIn(channels.slice(1, 2), space, env) : undefined;
+
+  if (relative && origin === undefined) return undefined;
+
+  const scope: Scope =
+    origin === undefined
+      ? none
+      : new Map([
+          ...own.names.map((name, index): readonly [string, number] => [
+            name,
+            (origin.v[index] ?? 0) * own.scale,
+          ]),
+          ["alpha", evaluate(channels[1] ?? nothing, env)[3]],
+        ]);
 
   const missing = new Set(
-    channels
+    read
       .slice(0, 3)
       .flatMap((node, index) => (node.k === "id" && node.v === "none" ? [index] : [])),
   );
 
   const at = (index: 0 | 1 | 2): number =>
-    number(channels[index], env, none, own.percent[index]) / own.scale;
+    number(read[index], env, scope, own.percent[index]) / own.scale;
 
   return { v: [at(0), at(1), at(2)], missing };
 };
@@ -814,8 +867,16 @@ const withHues = (
   return [put(x, a), put(y, b)];
 };
 
+/** A mix in its own space: the space and its name, the channels there and the alpha. */
+interface Mixed {
+  readonly space: Space;
+  readonly name: string;
+  readonly v: V3;
+  readonly alpha: number;
+}
+
 // `color-mix(in space [hue], a p, b q)`: premultiplied, the hue interpolated as its method says.
-const mixed = (args: ReadonlyArray<ReadonlyArray<Node>>, env: Env): Rgba => {
+function mixOf(args: ReadonlyArray<ReadonlyArray<Node>>, env: Env): Mixed {
   const [head = [], first = [], second = []] = args;
   const words = head.flatMap((node) => (node.k === "id" ? [node.v] : []));
   const space = spaceOf(words[1] ?? "oklab");
@@ -863,7 +924,18 @@ const mixed = (args: ReadonlyArray<ReadonlyArray<Node>>, env: Env): Rgba => {
     return alpha === 0 ? 0 : (cx[index] * x.color[3] * w1 + cy[index] * y.color[3] * w2) / alpha;
   };
 
-  return [...toSrgb(space, [channel(0), channel(1), channel(2)]), alpha * Math.min(1, sum / 100)];
+  return {
+    space,
+    name: words[1] ?? "oklab",
+    v: [channel(0), channel(1), channel(2)],
+    alpha: alpha * Math.min(1, sum / 100),
+  };
+}
+
+const mixed = (args: ReadonlyArray<ReadonlyArray<Node>>, env: Env): Rgba => {
+  const mix = mixOf(args, env);
+
+  return [...toSrgb(mix.space, mix.v), mix.alpha];
 };
 
 /** WCAG 2.2's relative luminance of an opaque sRGB color. */

@@ -1699,8 +1699,8 @@ export const cases = {
     true,
     () => Look.make({ animationName: { rest: "none", [Cond.forcedColors]: tint } }),
   ],
-  "keyframes of the fill of text with no answer": [
-    true,
+  "keyframes of the fill of text, which forced colors replace": [
+    false,
     () =>
       Look.make({
         animationName: Look.keyframes({
@@ -1759,10 +1759,100 @@ export const cases = {
     () => Look.make({ backgroundColor: { rest: A, [Cond.forcedColors]: Css.system("Mark") } }),
   ],
   "inherit under forced colors": [
-    false,
+    true,
     () => Look.make({ color: { rest: A, [Cond.forcedColors]: "inherit" } }),
   ],
   "a quotation mark that says something": [true, () => Css.quotes(["Warning: ", "!"])],
+  // Round 3 of the verification of what is owed.
+  "text in a hex of alpha 0 and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        color: { rest: "#0000", [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: A },
+      }),
+  ],
+  "text in a hex of alpha 0.1 and shown under hover": [
+    false,
+    () =>
+      Look.make({
+        color: {
+          rest: "#0000001a",
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: A,
+        },
+      }),
+  ],
+  "text in Css.alpha of 0 and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        color: {
+          rest: Css.alpha(A, 0),
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: A,
+        },
+      }),
+  ],
+  "text in Css.rgb of alpha 0.05 and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        color: {
+          rest: Css.rgb(0, 0, 0, 0.05),
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: A,
+        },
+      }),
+  ],
+  "a scale of a token of 0 and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        scale: {
+          rest: Css.factors(Token.vars("seamFactor", { zero: 0 }).zero, 1),
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: 1,
+        },
+      }),
+  ],
+  "Css.when that chooses an opacity of 0 and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        opacity: {
+          rest: Css.when([[Cond.hoverable, 0]], 1),
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: 1,
+        },
+      }),
+  ],
+  "a mark's hover answered by the element's own focus": [
+    false,
+    () =>
+      Look.make({
+        opacity: {
+          rest: 0,
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: 1,
+          [Cond.focusVisible]: 1,
+          [Cond.not(Cond.hoverable)]: 1,
+        },
+      }),
+  ],
+  "a text size max() can choose of the viewport alone": [
+    true,
+    () => Look.make({ fontSize: Css.max("1rem", "4vw") }),
+  ],
+  "a text size of a rem subtracted from the viewport": [
+    true,
+    () => Look.make({ fontSize: Css.minus("4vw", "0.5rem") }),
+  ],
+  "a text size of a rem multiplied by a negative number beside the viewport": [
+    true,
+    () => Look.make({ fontSize: Css.plus("4vw", Css.times("1rem", -0.5)) }),
+  ],
+  "a text size of the viewport subtracted from rems": [
+    false,
+    () => Look.make({ fontSize: Css.minus("2rem", "1vw") }),
+  ],
+  "a wide keyword under forced colors": [
+    true,
+    () => Look.make({ backgroundColor: { rest: A, [Cond.forcedColors]: "initial" } }),
+  ],
 } satisfies Readonly<Record<string, Case>>;
 
 export const modules = used.length;

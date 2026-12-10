@@ -56,6 +56,7 @@ import {
   type Written,
   type Zoom,
   leastZoom,
+  negated,
   zoomOf,
 } from "./internal/value.ts";
 
@@ -190,15 +191,46 @@ export type PercentRead = "~percent";
 /**
  * What a calculation's terms are, among what a value reads, as page zoom reads them: `fixed` where
  * a term is a length of the viewport or a container that is not 0, which zoom leaves as it is,
- * and `scaled` where a term is another length or a percentage that is not 0, which zoom scales.
- * A text size with `fixed` and no `scaled` keeps its size when the page is zoomed (WCAG 2.2
- * 1.4.4). A token is `fixed` where a branch of its default is such a size, and `scaled` where
- * none is and one scales. It is no fact of a part: `Look.Facts` leaves it out.
+ * `scaled` where a term is another length or a percentage that is not 0, which zoom scales, and
+ * `against` where such a term is subtracted, negative or multiplied by a number not known to be
+ * 0 or more, which zoom shrinks. A text size with `fixed`, and no `scaled` or a term `against`,
+ * keeps its size when the page is zoomed or shrinks with it (WCAG 2.2 1.4.4). A token is `fixed`
+ * where a branch of its default is such a size, and `scaled` where none is and one scales,
+ * `against` too where one shrinks. It is no fact of a part: `Look.Facts` leaves it out.
  *
  * @since 0.1.0
  * @category models
  */
-export type ZoomRead<Z extends "fixed" | "scaled" = "fixed" | "scaled"> = `~zoom:${Z}`;
+export type ZoomRead<Z extends "fixed" | "scaled" | "against" = "fixed" | "scaled" | "against"> =
+  `~zoom:${Z}`;
+
+// What a term is to page zoom with its sign turned: a scaling term subtracted shrinks with zoom.
+type Negated<R> =
+  R extends ZoomRead<"scaled">
+    ? ZoomRead<"against">
+    : R extends ZoomRead<"against">
+      ? ZoomRead<"scaled">
+      : R;
+
+// The sign of a factor: a number literal is known, and a number `Css.number` checked, a value of
+// the number kind and a widened number are not, so a term multiplied by one is read both ways.
+type FactorSign<B> = B extends number
+  ? number extends B
+    ? "unknown"
+    : B extends Checked
+      ? "unknown"
+      : `${B}` extends `-${string}`
+        ? "negative"
+        : "positive"
+  : "unknown";
+
+// What a calculation multiplied or divided by `B` reads.
+type Signed<B, R> =
+  FactorSign<B> extends "positive"
+    ? R
+    : FactorSign<B> extends "negative"
+      ? Negated<R>
+      : R | Negated<R>;
 
 /**
  * A value that carries a color in a value of another kind: a gradient, an image of one color, a
@@ -235,14 +267,17 @@ export type Fixed =
 
 // What a term written as text is to page zoom: 0 is neither. A unit of the viewport or a
 // container is the one of a length with a `v` or `cq` in it, and a time or an angle is neither.
-// Read so and not against the units by name: each operand of every calculation is asked.
-type ZoomOf<V> = V extends `0${string}`
-  ? V extends `0.${string}`
-    ? NonzeroZoom<V>
-    : never
-  : V extends string
-    ? NonzeroZoom<V>
-    : never;
+// Read so and not against the units by name: each operand of every calculation is asked. A
+// negative length is turned as a subtracted one is.
+type ZoomOf<V> = V extends `-${infer U}`
+  ? Negated<ZoomOf<U>>
+  : V extends `0${string}`
+    ? V extends `0.${string}`
+      ? NonzeroZoom<V>
+      : never
+    : V extends string
+      ? NonzeroZoom<V>
+      : never;
 
 type NonzeroZoom<V> = V extends `${string}v${string}` | `${string}cq${string}`
   ? ZoomRead<"fixed">
@@ -274,21 +309,24 @@ export type ZoomsOf<V> = Extract<MathReads<V>, ZoomRead>;
 // `random()`. What it is to page zoom is left out.
 type StepReads<V> = Exclude<MathReads<V>, ZoomRead>;
 
-// An operand that is a size zoom leaves as it is: fixed, and not scaled.
+// An operand that is a size zoom leaves as it is or shrinks: fixed, and not scaled or with a
+// term against zoom.
 type FixedOperand<V> = V extends unknown
   ? ZoomRead<"fixed"> extends MathReads<V>
     ? ZoomRead<"scaled"> extends MathReads<V>
-      ? never
+      ? ZoomRead<"against"> extends MathReads<V>
+        ? V
+        : never
       : V
     : never
   : never;
 
-// What the least of some operands reads, as `min()` and `random()` choose: where one is a size
-// zoom leaves as it is, it can be the one chosen, and the size then stays as it is whatever the
-// others are. `leastZoom` of internal/value.ts reads it so when the module runs.
+// What one of some operands reads, as `min()`, `max()`, `clamp()` and `random()` choose: where
+// one is a size zoom leaves as it is, it can be the one chosen, and the size then stays as it is
+// whatever the others are. `leastZoom` of internal/value.ts reads it so when the module runs.
 type LeastReads<V> = [FixedOperand<V>] extends [never]
   ? MathReads<V>
-  : Exclude<MathReads<V>, ZoomRead<"scaled">>;
+  : Exclude<MathReads<V>, ZoomRead<"scaled" | "against">>;
 
 // A term that is no term: multiplied by 0, or a difference of two equal ones, or a sum of one
 // and its negation, which draws 0 whatever zoom is. What it is to page zoom is left out.
@@ -930,6 +968,11 @@ const factorOf = (where: string, by: Written): Read => {
   });
 };
 
+// What a term multiplied or divided by a factor is to page zoom: turned by a negative number, and
+// both ways by a factor whose sign is not known here, as `Signed` reads it.
+const signed = (by: Written, zoom: ReadonlyArray<Zoom>): ReadonlyArray<Zoom> =>
+  Predicate.isNumber(by) ? (by < 0 ? negated(zoom) : zoom) : [...zoom, ...negated(zoom)];
+
 const inRange = (where: string, value: number, range: Range): string => {
   taking(where, ["number"], value, range);
 
@@ -947,18 +990,19 @@ export const times = <const A extends In[Measure], const B>(
   by: B & Factor<"Css.times", B>,
 ): Value<
   MathKind<A, A>,
-  [B] extends [0] ? Exclude<MathReads<A | B>, ZoomRead> : MathReads<A | B>
+  [B] extends [0] ? Exclude<MathReads<A | B>, ZoomRead> : Signed<B, MathReads<A | B>>
 > => {
   const first = taking("Css.times", measures, a);
   // SAFETY: as in `sum`.
-  const second = factorOf("Css.times", by as Written);
+  const factor = by as Written;
+  const second = factorOf("Css.times", factor);
 
   return value(
     mathKind([first]),
     [...operandOf(first), "*", ...operandOf(second)],
     [first, second],
     // A term multiplied by 0 is 0 whatever zoom is.
-    { math: true, terms: [first, second], zoom: by === 0 ? [] : undefined },
+    { math: true, terms: [first, second], zoom: by === 0 ? [] : signed(factor, zoomOf(first)) },
   );
 };
 
@@ -973,10 +1017,11 @@ export const times = <const A extends In[Measure], const B>(
 export const over = <const A extends In[Measure], const B>(
   a: A & Printed<"Css.over", A>,
   by: B & Factor<"Css.over", B>,
-): Value<MathKind<A, A>, MathReads<A | B>> => {
+): Value<MathKind<A, A>, Signed<B, MathReads<A | B>>> => {
   const first = taking("Css.over", measures, a);
   // SAFETY: as in `sum`.
-  const second = factorOf("Css.over", by as Written);
+  const factor = by as Written;
+  const second = factorOf("Css.over", factor);
 
   if (by === 0) {
     throw new InvalidValue({
@@ -990,7 +1035,7 @@ export const over = <const A extends In[Measure], const B>(
     mathKind([first]),
     [...operandOf(first), "/", ...operandOf(second)],
     [first, second],
-    { math: true, terms: [first, second] },
+    { math: true, terms: [first, second], zoom: signed(factor, zoomOf(first)) },
   );
 };
 
@@ -1036,7 +1081,11 @@ const sum =
     b: B & Fellow<Where, A, B>,
   ): Value<
     MathKind<A, A | B>,
-    Cancels<Sign, A, B> extends true ? Exclude<MathReads<A | B>, ZoomRead> : MathReads<A | B>
+    Cancels<Sign, A, B> extends true
+      ? Exclude<MathReads<A | B>, ZoomRead>
+      : Sign extends "-"
+        ? MathReads<A> | Negated<MathReads<B>>
+        : MathReads<A | B>
   > => {
     // SAFETY: each parameter's type is the value, or the sentence for one that is none; both
     // are read again here.
@@ -1060,7 +1109,16 @@ const sum =
       mathKind([first, second]),
       [...operandOf(first), ` ${sign} `, ...operandOf(second)],
       [first, second],
-      { math: true, terms: [first, second], zoom: cancels ? [] : undefined },
+      {
+        math: true,
+        terms: [first, second],
+        // A term subtracted is against zoom where it scales.
+        zoom: cancels
+          ? []
+          : sign === "-"
+            ? [...zoomOf(first), ...negated(zoomOf(second))]
+            : undefined,
+      },
     );
   };
 
@@ -1085,10 +1143,7 @@ const least =
   <const A, const Bs extends ReadonlyArray<unknown> = readonly []>(
     a: A & Operand<Where, A>,
     ...rest: Bs & { readonly [I in keyof Bs]: Fellow<Where, A, Bs[I]> }
-  ): Value<
-    MathKind<A, A | Bs[number]>,
-    Name extends "min" ? LeastReads<A | Bs[number]> : MathReads<A | Bs[number]>
-  > => {
+  ): Value<MathKind<A, A | Bs[number]>, LeastReads<A | Bs[number]>> => {
     // SAFETY: as in `sum`.
     const first = taking(where, measures, a as Written);
 
@@ -1109,7 +1164,9 @@ const least =
       {
         held: [heldOf("calc()", mathKind(all))],
         terms: all,
-        zoom: name === "min" ? leastZoom(all) : undefined,
+        // `max()` chooses a length of the viewport where it is the larger, as in a wide
+        // window, as `min()` does where it is the smaller.
+        zoom: leastZoom(all),
       },
     );
   };
@@ -1855,6 +1912,17 @@ export const factors = <X extends In["number"], Y extends In["number"]>(
  */
 export interface Factors<out F> {
   readonly "~Factors": F;
+}
+
+/**
+ * The alpha a color was given, as its type holds it: text drawn in a color of an alpha below 0.1
+ * is hidden (`Look.Hides`).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Alpha<out A> {
+  readonly "~Alpha": A;
 }
 
 /**
@@ -2845,7 +2913,7 @@ const colored =
     second: S & Held<Cs[1], S>,
     third: T & Held<Cs[2], T>,
     alpha?: A,
-  ): Value<"color", ReadsOf<A>> => {
+  ): Value<"color", ReadsOf<A>> & Alpha<A> => {
     const given: ReadonlyArray<number | Hue> = [first, second, third];
 
     const channels = given.map((channel, index) => {
@@ -2864,11 +2932,21 @@ const colored =
       return [`${inRange(where, channel, channelRanges[tag])}${unit[index] ?? ""}`];
     });
 
-    if (alpha === undefined) return value("color", call(name, channels, " "));
+    const a =
+      alpha === undefined ? undefined : taking(where, ["number"], alpha, { min: 0, max: 1 });
 
-    const a = taking(where, ["number"], alpha, { min: 0, max: 1 });
+    const made =
+      a === undefined
+        ? value<"color", ReadsOf<A>>("color", call(name, channels, " "))
+        : value<"color", ReadsOf<A>>(
+            "color",
+            [`${name}(`, ...joined(channels, " "), "/", ...a.tree, ")"],
+            [a],
+          );
 
-    return value("color", [`${name}(`, ...joined(channels, " "), "/", ...a.tree, ")"], [a]);
+    // SAFETY: the alpha is a phantom of the type: a check of what hides an element reads the
+    // value's tree when the module runs.
+    return made as typeof made & Alpha<A>;
   };
 
 /**
@@ -3072,7 +3150,7 @@ export const clamp = <
   least_: A & Printed<"Css.clamp", A>,
   preferred: B & Printed<"Css.clamp", B> & Zero<"Css.clamp", A, B>,
   most: C & Printed<"Css.clamp", C> & Zero<"Css.clamp", A, C>,
-): Value<MathKind<A, A | B | C>, MathReads<A> | LeastReads<B | C>> => {
+): Value<MathKind<A, A | B | C>, LeastReads<A | B | C>> => {
   const first = taking("Css.clamp", measures, least_);
   const all = [first, fellow("Css.clamp", first, preferred), fellow("Css.clamp", first, most)];
 
@@ -3083,11 +3161,11 @@ export const clamp = <
       all.map((part) => part.tree),
     ),
     all,
-    // `max(least, min(value, most))`: the least end grows with zoom where it scales.
+    // `max(least, min(value, most))`: each of the three can be the one chosen.
     {
       held: [heldOf("calc()", mathKind(all))],
       terms: all,
-      zoom: [...zoomOf(first), ...leastZoom(all.slice(1))],
+      zoom: leastZoom(all),
     },
   );
 };
@@ -5043,18 +5121,21 @@ export const alpha = <C extends In["color"], const A extends In["number"]>(
   alpha:
     | (A & UpToOne<A, "an alpha is a number from 0 to 1">)
     | ((own: Value<"number", never>) => A),
-): Value<"color", ReadsOf<C | A>> => {
+): Value<"color", ReadsOf<C | A>> & Alpha<A> => {
   const origin = taking("Css.alpha", ["color"], color);
 
   const given = Predicate.isFunction(alpha)
     ? taking("Css.alpha", ["number"], alpha(value("number", ["alpha"])))
     : taking("Css.alpha", ["number"], alpha, { min: 0, max: 1 });
 
-  return value(
+  const made = value<"color", ReadsOf<C | A>>(
     "color",
     ["alpha(from ", ...origin.tree, "/", ...wholeOf(given), ")"],
     [origin, given],
   );
+
+  // SAFETY: as in `factors`: the alpha is a phantom of the type.
+  return made as typeof made & Alpha<A>;
 };
 
 /**

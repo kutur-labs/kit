@@ -1071,6 +1071,36 @@ describe("motion", () => {
     },
   );
 
+  // Chromium starts no transitionrun for it and lists it in no getAnimations(): the box grows
+  // over the transition all the same.
+  const details = (duration: string) =>
+    render(`<style>
+      details::details-content { block-size: 0; overflow: clip; transition: block-size ${duration}, content-visibility ${duration} allow-discrete; }
+      details[open]::details-content { block-size: auto; }
+    </style><details id="more"><summary style="min-block-size: 44px">More</summary>Body</details>`);
+
+  it.runIf(reducedMotion && CSS.supports("selector(::details-content)"))(
+    "reports a transition of ::details-content that moves under reduced motion",
+    async () => {
+      details("250ms");
+
+      expect(await audit()).toEqual([
+        {
+          rule: "motion",
+          at: 'details#more "More"::details-content',
+          message:
+            'details#more "More"::details-content moves (block-size, 250ms) when it opens under prefers-reduced-motion: reduce, which can make people sick (WCAG 2.3.3). Hold the value or use 0s under that query; opacity fades may stay.',
+        },
+      ]);
+    },
+  );
+
+  it.runIf(reducedMotion)("passes a transition of ::details-content of 0s", async () => {
+    details("0s");
+
+    expect(await audit()).toEqual([]);
+  });
+
   it.runIf(reducedMotion)(
     "passes the common reset to 0.01ms under reduced motion, which shows no movement",
     async () => {

@@ -1235,12 +1235,16 @@ interface Bare {
   readonly out: ReadonlyArray<Out>;
 }
 
-// The property that sets another in some engine: a shorthand of it, whatever its name.
+// The property that sets another in some engine: the shorthand of it that sets the fewest, so
+// that the key a refusal names is `maskPosition` for `mask-position-x` and not `mask`, which a
+// look refuses as a shorthand of many properties.
 const setterOf = (answers: Answers, name: string): string | undefined =>
-  Object.entries(answers.file.sets).find(
-    ([setter, longhands]) =>
-      setter !== "all" && setter !== name && !vendor.test(setter) && longhands.includes(name),
-  )?.[0];
+  Object.entries(answers.file.sets)
+    .filter(
+      ([setter, longhands]) =>
+        setter !== "all" && setter !== name && !vendor.test(setter) && longhands.includes(name),
+    )
+    .sort(([, a], [, b]) => a.length - b.length)[0]?.[0];
 
 // Why a property the engines alone give is no key: an `Out` with the reason, `"another name"`
 // for one that needs none (the prefixed spelling of a property, an alias or a shorthand, whose

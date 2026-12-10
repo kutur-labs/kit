@@ -2,11 +2,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { did, done, drawn } from "./draw.ts";
+import { did, drawn } from "./draw.ts";
 import { valueOf, withText } from "./html.ts";
 import { Invite } from "./usage/form.ts";
 
-const invite = drawn((h) => Invite(h, "ada@example.com", { typed: done, submitted: did }));
+const invite = drawn((h) =>
+  Invite(h, { name: "Ada", email: "ada@example.com" }, { typed: () => did, submitted: did }),
+);
 
 describe("Form", () => {
   it.effect("draws a <form> the browser does not validate, around its fields and its actions", () =>
@@ -19,6 +21,8 @@ describe("Form", () => {
       expect(form?.attributes.has("novalidate")).toBe(true);
       expect(submit.attributes.get("type")).toBe("submit");
       expect(actions?.ancestors[0]).toBe(form);
+      // Two fields side by side, each with its key: one without a key leaves the form out.
+      expect(withText(all, "Name").ancestors[1]).toBe(form);
       expect(withText(all, "Email").ancestors[1]).toBe(form);
     }),
   );

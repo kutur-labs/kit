@@ -531,11 +531,54 @@ export const audit = async ({
 
   // motion, WCAG 2.3.3 at kit: what moved since the last audit, under reduced motion.
   const isMovement = (property: string) =>
-    !["opacity", "visibility", "display", "overlay", "fill", "stroke"].includes(property) &&
-    !/(^|-)color$/.test(property);
+    ![
+      "opacity",
+      "visibility",
+      "display",
+      "overlay",
+      "content-visibility",
+      "interactivity",
+      "fill",
+      "stroke",
+    ].includes(property) && !/(^|-)color$/.test(property);
+
+  // A transition of `::details-content` starts no transitionrun in Chromium and is in no
+  // getAnimations(), so recordMotion never logs it: its declared transition is read instead, a
+  // movement of more than a frame that opening the element would start.
+  const secondsOf = (time: string) =>
+    time.endsWith("ms") ? Number.parseFloat(time) : Number.parseFloat(time) * 1000;
+
+  const detailsMotion = () =>
+    CSS.supports("selector(::details-content)")
+      ? Array.from(document.querySelectorAll("details"))
+          .filter(isInScope)
+          .flatMap((details) => {
+            const { transitionProperty, transitionDuration } = style(details, "::details-content");
+            const durations = transitionDuration.split(",").map((time) => secondsOf(time.trim()));
+
+            return transitionProperty.split(",").flatMap((name, index) => {
+              const property = name.trim();
+              const duration = durations[index % durations.length] ?? 0;
+
+              return duration > 16 && isMovement(property) ? [{ details, property, duration }] : [];
+            });
+          })
+      : [];
 
   const checkMotion = () => {
     const reported = new Set<string>();
+
+    for (const { details, property, duration } of detailsMotion()) {
+      const at = `${describe(details)}::details-content`;
+
+      if (reported.has(`${at} ${property}`)) continue;
+      reported.add(`${at} ${property}`);
+      findings.push({
+        rule: "motion",
+        at,
+        message: `${at} moves (${property}, ${duration}ms) when it opens under prefers-reduced-motion: reduce, which can make people sick (WCAG 2.3.3). Hold the value or use 0s under that query; opacity fades may stay.`,
+      });
+    }
 
     for (const { path, pseudo, property, from, to, duration } of moved) {
       const [target] = path;

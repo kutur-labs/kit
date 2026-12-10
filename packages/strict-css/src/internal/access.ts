@@ -116,35 +116,6 @@ export const framesSchemed = (where: string, branches: ReadonlyArray<Branch>): v
   }
 };
 
-// Whether keyframes of a value set the fill of text, which Chromium draws under forced colors.
-const fills = (value: Tree): boolean =>
-  framesIn(value).some((frames) => frames?.animates.includes("WebkitTextFillColor") ?? true);
-
-const fillKept = (where: string, branches: ReadonlyArray<Branch>): void => {
-  for (const branch of branches) {
-    if (branch.lits.includes("!@forced-colors") || branch.lits.includes("@forced-colors")) {
-      continue;
-    }
-
-    if (!fills(branch.value)) continue;
-
-    if (
-      branches.some(
-        (other) => both(other.lits, [...branch.lits, "@forced-colors"]) && !fills(other.value),
-      )
-    ) {
-      continue;
-    }
-
-    throw new InvalidValue({
-      where,
-      value: `keyframes of WebkitTextFillColor in the branch ${text(branch.lits)}`,
-      takes:
-        'Chromium draws them under forced colors too, over the user\'s background. Give a branch of its conditions and [Cond.forcedColors] with "none", or keyframes that do not set it.',
-    });
-  }
-};
-
 const one = (value: Tree): string | undefined => {
   const [only] = value;
 
@@ -208,7 +179,7 @@ export const isForced = (value: Tree, seen: ReadonlySet<string> = new Set()): bo
   return Ref.$is("Var")(only) && answersForced(only.id, seen);
 };
 
-// The keywords every key takes, which draw what the parent's field does or the initial value.
+// The keywords every key takes.
 const wideWords: ReadonlyArray<string> = [
   "inherit",
   "initial",
@@ -218,13 +189,13 @@ const wideWords: ReadonlyArray<string> = [
   "revert-rule",
 ];
 
-// A value the user's colors draw: a system color, `currentColor`, such a token, the browser's own
-// `auto`, a wide keyword, which draws the parent's field or the initial value, and a sequence of
-// them (`scrollbarColor`). `transparent` draws nothing, which a background alone may.
+// A value the user's colors draw, as `OwnColors` of Look.ts reads it: a system color,
+// `currentColor`, such a token, the browser's own `auto`, and a sequence of them
+// (`scrollbarColor`). `transparent` draws nothing, which a background alone may. A wide keyword
+// is none: under forced-color-adjust none Chromium draws the parent's author colors through it.
 const ownColors = (name: string, value: Tree): boolean =>
   isForced(value) ||
   one(value) === "auto" ||
-  wideWords.includes(one(value) ?? "") ||
   (name === "backgroundColor" && one(value) === "transparent") ||
   (name === "scrollbarColor" &&
     value.length === 3 &&
@@ -289,10 +260,19 @@ export const answered = (where: string, id: string, field: Field): void => {
 // one no reader sees; a size of 0, in any unit, draws nothing.
 const zero = (text: string): boolean => text === "0" || /^0[A-Za-z%]+$/.test(text);
 
+// A number below 0.1 written as text: an alpha or an opacity no reader sees.
+const faint = (text: string): boolean =>
+  /^(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?$/.test(text) && Number(text) < 0.1;
+
+// A color no reader sees: `transparent`, and a hex whose alpha is below 0.1, `#rgba` with an alpha
+// digit of 0 or 1 and `#rrggbbaa` with an alpha of 00 to 19, as `FaintHex` of Look.ts reads it.
+const faintColor = (text: string): boolean =>
+  text === "transparent" || /^#[\da-f]{3}[01]$|^#[\da-f]{6}(?:0[\da-f]|1\d)$/i.test(text);
+
 const hidesBy = new Map<string, (text: string) => boolean>([
-  ["color", (text) => text === "transparent"],
-  ["WebkitTextFillColor", (text) => text === "transparent"],
-  ["opacity", (text) => (text.endsWith("%") ? Number(text.slice(0, -1)) < 10 : Number(text) < 0.1)],
+  ["color", faintColor],
+  ["WebkitTextFillColor", faintColor],
+  ["opacity", (text) => (text.endsWith("%") ? Number(text.slice(0, -1)) < 10 : faint(text))],
   ["visibility", (text) => text === "hidden" || text === "collapse"],
   ["display", (text) => text === "none"],
   ["contentVisibility", (text) => text === "hidden"],
@@ -303,6 +283,62 @@ const hidesBy = new Map<string, (text: string) => boolean>([
   ["inlineSize", zero],
   ["maxInlineSize", zero],
 ]);
+
+// How far a piece of text opens brackets, less what it closes.
+const depthOf = (piece: string | Ref): number =>
+  Predicate.isString(piece) ? piece.split("(").length - piece.split(")").length : 0;
+
+// A color of a constructor given an alpha below 0.1, as `Css.rgb(0, 0, 0, 0)` and
+// `Css.alpha(color, 0.05)` write it: `/`, the alpha and the closing bracket of the outermost
+// function, as `Css.Alpha` reads it.
+const faintAlpha = (value: Tree): boolean => {
+  const [slash, alpha, close] = value.slice(-3);
+
+  return (
+    slash === "/" &&
+    close === ")" &&
+    Predicate.isString(alpha) &&
+    closedAt(value) === value.length - 1 &&
+    faint(alpha)
+  );
+};
+
+// Where the bracket the first piece opens is closed, or -1.
+const closedAt = (value: Tree): number => {
+  let depth = 0;
+
+  for (const [index, piece] of value.entries()) {
+    depth += depthOf(piece);
+
+    if (depth <= 0) return index;
+  }
+
+  return -1;
+};
+
+// The values an `if()` of `Css.when` chooses among: after `:` of each branch, and after `else:`,
+// at the depth of the `if()` itself. `undefined` for a value that is none.
+const choicesOf = (value: Tree): ReadonlyArray<Tree> | undefined => {
+  if (value[0] !== "if(" || value.at(-1) !== ")") return undefined;
+
+  const choices: Array<Array<string | Ref>> = [];
+  let current: Array<string | Ref> | undefined;
+  let depth = 0;
+
+  for (const piece of value.slice(1, -1)) {
+    if (depth === 0 && (piece === ":" || piece === "else:")) {
+      current = [];
+      choices.push(current);
+    } else if (depth === 0 && piece === ";") {
+      current = undefined;
+    } else {
+      depth += depthOf(piece);
+      current?.push(piece);
+    }
+  }
+
+  return choices;
+};
 
 // A key that hides an element so that the pointer cannot reach it: it is shown under the pointer
 // on a mark around it, and focused through one.
@@ -316,34 +352,78 @@ const hoverOf = (literal: string): string | undefined => {
   return /^(~[a-z]+\(.*):hover\)$/.exec(literal)?.[1];
 };
 
-// The literals that show the element under a focus of the element itself, or of the mark.
-const focusOf = (subject: string): ReadonlyArray<string> =>
+const ownFocus: ReadonlyArray<string> = [
+  ":focus",
+  ":focus-visible",
+  ":focus-within",
+  ":has(:focus-visible)",
+];
+
+// The literals that show the element under a focus of the element itself, or of the mark. A
+// reveal on a mark's hover is answered by the element's own focus too, but where `display` or
+// `visibility` hides the element: hidden so, it takes no focus.
+const focusOf = (name: string, subject: string): ReadonlyArray<string> =>
   subject === ""
-    ? [":focus", ":focus-visible", ":focus-within", ":has(:focus-visible)"]
-    : [`${subject}:focus)`, `${subject}:focus-visible)`, `${subject}:focus-within)`];
+    ? ownFocus
+    : [
+        `${subject}:focus)`,
+        `${subject}:focus-visible)`,
+        `${subject}:focus-within)`,
+        ...(unreached.includes(name) ? [] : ownFocus),
+      ];
+
+// Whether a value of `name` hides the element, as `Look.Hides` reads it: as its text does,
+// `Css.when` where a value it chooses among does, a color where its alpha does, and a token,
+// alone or among other pieces, where a value of its default does, in any branch.
+const hidesValue = (
+  name: string,
+  test: (text: string) => boolean,
+  value: Tree,
+  seen: ReadonlySet<string>,
+): boolean => {
+  const choices = choicesOf(value);
+
+  if (choices !== undefined) {
+    return choices.some((choice) => hidesValue(name, test, choice, seen));
+  }
+
+  if ((name === "color" || name === "WebkitTextFillColor") && faintAlpha(value)) return true;
+
+  const at = value.findIndex((piece) => !Predicate.isString(piece));
+  const token = value[at];
+
+  if (token === undefined || Predicate.isString(token)) {
+    return test(value.filter(Predicate.isString).join(""));
+  }
+
+  if (!Ref.$is("Var")(token) || seen.has(token.id)) return false;
+
+  return (madeVariable(token.id)?.steps ?? []).some((step) =>
+    hidesValue(
+      name,
+      test,
+      [...value.slice(0, at), ...step.value, ...value.slice(at + 1)],
+      new Set([...seen, token.id]),
+    ),
+  );
+};
+
+// What a reveal that is not answered is to be answered with: a device that cannot hover, a focus,
+// or both.
+const answerOf = (focus: boolean, unhover: boolean, subject: string): string => {
+  const within = subject === "" ? "[Cond.focusWithin]" : "Cond.within(mark, Cond.focusWithin)";
+
+  if (focus) return "[Cond.not(Cond.hoverable)]";
+
+  return unhover ? `${within}, and in one of them and [Cond.not(Cond.hoverable)]` : within;
+};
 
 const revealed = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
   const test = hidesBy.get(name);
 
   if (test === undefined) return;
 
-  // A value hides it as its text does, and a token where a value of its default does, in any
-  // branch, as `Look.Hides` reads it.
-  const hidesValue = (value: Tree, seen: ReadonlySet<string>): boolean => {
-    const [only] = value;
-
-    if (value.length === 1 && only !== undefined && !Predicate.isString(only)) {
-      if (!Ref.$is("Var")(only) || seen.has(only.id)) return false;
-
-      return (madeVariable(only.id)?.steps ?? []).some((step) =>
-        hidesValue(step.value, new Set([...seen, only.id])),
-      );
-    }
-
-    return value.every(Predicate.isString) && test(value.join(""));
-  };
-
-  const hides = (branch: Branch): boolean => hidesValue(branch.value, new Set());
+  const hides = (branch: Branch): boolean => hidesValue(name, test, branch.value, new Set());
 
   // A branch of exactly `lits` and `literal` that shows the element.
   const answers = (lits: ReadonlyArray<string>, literal: string): boolean =>
@@ -374,17 +454,17 @@ const revealed = (where: string, name: string, branches: ReadonlyArray<Branch>):
         });
       }
 
-      const focus = focusOf(subject).some((literal) => answers(hidden.lits, literal));
+      const focus = focusOf(name, subject).some((literal) => answers(hidden.lits, literal));
 
       // A branch hidden where the device can hover needs no answer where it cannot.
-      if (focus && (hidden.lits.includes("@hover") || answers(hidden.lits, "!@hover"))) continue;
+      const unhover = !hidden.lits.includes("@hover") && !answers(hidden.lits, "!@hover");
+
+      if (focus && !unhover) continue;
 
       throw new InvalidValue({
         where,
         value: `${at} and shown under :hover alone`,
-        takes: `A keyboard and a device that cannot hover never give it: show it too in a branch of the hidden one's conditions and ${
-          subject === "" ? "[Cond.focusWithin]" : "Cond.within(mark, Cond.focusWithin)"
-        }, and in one of them and [Cond.not(Cond.hoverable)].`,
+        takes: `A keyboard and a device that cannot hover never give it: show it too in a branch of the hidden one's conditions and ${answerOf(focus, unhover, subject)}.`,
       });
     }
   }
@@ -392,34 +472,6 @@ const revealed = (where: string, name: string, branches: ReadonlyArray<Branch>):
 
 // The words `content` takes that need no alternative: none, and a wide keyword.
 const contentWords: ReadonlyArray<string> = ["none", "normal", ...wideWords];
-
-// The keys of a color that Chromium does not replace under forced colors where
-// `forced-color-adjust` is `auto`: a branch of each that can hold there is answered by one of its
-// conditions and `Cond.forcedColors`, with a value of the user's own.
-const unreplaced: ReadonlyArray<string> = ["WebkitTextFillColor"];
-
-const kept = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
-  for (const branch of branches) {
-    if (branch.lits.includes("!@forced-colors") || ownColors(name, branch.value)) continue;
-
-    if (
-      branch.lits.includes("@forced-colors") ||
-      branches.some(
-        (other) =>
-          both(other.lits, [...branch.lits, "@forced-colors"]) && ownColors(name, other.value),
-      )
-    ) {
-      continue;
-    }
-
-    throw new InvalidValue({
-      where,
-      value: `${one(branch.value) ?? "a composed color"} in the branch ${text(branch.lits)}`,
-      takes:
-        'Chromium draws it under forced colors too, over the user\'s background. Give it a branch of its conditions and [Cond.forcedColors] with Css.system("…") or currentColor.',
-    });
-  }
-};
 
 /**
  * Refuses a value of `content` outside `::marker` that a screen reader reads with nothing said in
@@ -479,7 +531,7 @@ export const zoomHeld = (where: string, value: Single): void => {
       ? value
       : "a calculation that can be lengths of the viewport or a container alone",
     takes:
-      'It keeps its size when the page is zoomed: add a rem or em term so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw"). In min(), clamp() and random(), add it to each term that can be chosen.',
+      'It keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw"). In min(), max(), clamp() and random(), add it to each term that can be chosen.',
   });
 };
 
@@ -496,14 +548,11 @@ export const owed = (where: string, name: string, field: Field): void => {
     // A value is held to its branch first, as the types hold it.
     framesSchemed(where, branches);
     motion(where, branches);
-    fillKept(where, branches);
   }
 
   if (name === "scrollBehavior") smooth(where, branches);
 
   if (forcedKeys.includes(name)) forced(where, name, branches);
-
-  if (unreplaced.includes(name)) kept(where, name, branches);
 
   revealed(where, name, branches);
 };

@@ -201,8 +201,12 @@ Look.make({ backgroundColor: { rest: "#ffffff", [forced]: "transparent" } });
 
 Look.make({ color: { rest: "#000000", [Cond.not(forced)]: "#111111" } });
 
-// A wide keyword draws the parent's field or the initial value.
+// A wide keyword under forced-color-adjust none draws the parent's author colors in Chromium.
+// @ts-expect-error -- inherit under forced colors
 Look.make({ color: { rest: "#333333", [forced]: "inherit" } });
+
+// @ts-expect-error -- initial there
+Look.make({ backgroundColor: { rest: "#ffffff", [forced]: "initial" } });
 
 // A default whose every branch but rest excludes forced colors is its rest there.
 const unforced = Token.vars("accessUnforced", {
@@ -239,9 +243,8 @@ Look.make({ scrollbarColor: { rest: Css.seq("#000000", "#ffffff"), [forced]: "au
 // @ts-expect-error -- a hex under forced colors and more contrast
 Look.make({ color: { rest: "#000000", [Cond.and(forced, Cond.moreContrast)]: "#ff00aa" } });
 
-// Chromium draws the fill of text under forced colors where forced-color-adjust is auto: it is
-// answered there.
-// @ts-expect-error -- the fill of text with no answer
+// Forced colors paint the fill of text in the user's colors (test/built/forced.test.ts), so a
+// fill outside a branch under them needs no answer.
 Look.make({ WebkitTextFillColor: "#ffffff" });
 
 Look.make({ WebkitTextFillColor: { rest: "#ffffff", [forced]: "currentColor" } });
@@ -429,6 +432,98 @@ Look.make({
 
 Look.make({ color: { rest: "#171717", [pointed]: "#000000" } });
 
+// Text in a color of an alpha below 0.1 is unseen after a keyboard's Tab in every engine.
+const inks = Token.vars("accessInks", {
+  clear: "#00000000",
+  faded: Css.alpha("#000000", 0),
+  solid: "#000000",
+});
+
+// @ts-expect-error -- a hex of an alpha digit of 0
+Look.make({ color: { rest: "#0000", [pointed]: "#000000" } });
+
+// @ts-expect-error -- and of 1, 17 of 255
+Look.make({ color: { rest: "#0001", [pointed]: "#000000" } });
+
+// @ts-expect-error -- an alpha pair of 00
+Look.make({ color: { rest: "#00000000", [pointed]: "#000000" } });
+
+// @ts-expect-error -- and of 19, 25 of 255
+Look.make({ color: { rest: "#00000019", [pointed]: "#000000" } });
+
+// @ts-expect-error -- a channel constructor given an alpha of 0
+Look.make({ color: { rest: Css.rgb(0, 0, 0, 0), [pointed]: "#000000" } });
+
+// @ts-expect-error -- and of 0.05
+Look.make({ color: { rest: Css.hsl(0, 0, 0, 0.05), [pointed]: "#000000" } });
+
+// @ts-expect-error -- Css.alpha of 0
+Look.make({ color: { rest: Css.alpha("#000000", 0), [pointed]: "#000000" } });
+
+// @ts-expect-error -- Css.alpha of 0 of a token
+Look.make({ color: { rest: Css.alpha(inks.solid, 0), [pointed]: "#000000" } });
+
+// @ts-expect-error -- a token whose default is a clear hex
+Look.make({ color: { rest: inks.clear, [pointed]: "#000000" } });
+
+// @ts-expect-error -- a token whose default is Css.alpha of 0
+Look.make({ color: { rest: inks.faded, [pointed]: "#000000" } });
+
+// @ts-expect-error -- the fill of text in a clear hex
+Look.make({ WebkitTextFillColor: { rest: "#ffffff00", [pointed]: "#ffffff" } });
+
+Look.make({ color: { rest: "#0002", [pointed]: "#000000" } });
+
+Look.make({ color: { rest: "#0000001a", [pointed]: "#000000" } });
+
+Look.make({ color: { rest: Css.rgb(0, 0, 0, 0.1), [pointed]: "#000000" } });
+
+Look.make({ color: { rest: Css.alpha("#000000", 0.1), [pointed]: "#000000" } });
+
+Look.make({ backgroundColor: { rest: "#0000", [pointed]: "#000000" } });
+
+// Each value Css.when chooses among, and a token whose default is such a Css.when.
+const chosen = Token.vars("accessChosen", { o: Css.when([[Cond.hoverable, 0]], 1) });
+
+// @ts-expect-error -- Css.when that chooses 0
+Look.make({ opacity: { rest: Css.when([[Cond.hoverable, 0]], 1), [pointed]: 1 } });
+
+// @ts-expect-error -- a token whose default is that
+Look.make({ opacity: { rest: chosen.o, [pointed]: 1 } });
+
+Look.make({
+  // @ts-expect-error -- Css.when that chooses a clear color
+  color: {
+    rest: Css.when([[Cond.minWidth("40rem"), Css.rgb(0, 0, 0, 0)]], "#000000"),
+    [pointed]: "#000000",
+  },
+});
+
+Look.make({ opacity: { rest: Css.when([[Cond.hoverable, 0.5]], 1), [pointed]: 1 } });
+
+// A scale of a factor that is a token of 0.
+const factor = Token.vars("accessFactor", { zero: 0, half: 0.5 });
+
+// @ts-expect-error -- a factor from a token of 0
+Look.make({ scale: { rest: Css.factors(factor.zero, 1), [pointed]: 1 } });
+
+Look.make({ scale: { rest: Css.factors(factor.half, 1), [pointed]: 1 } });
+
+// A mark's hover is answered by the element's own focus, but where it takes no focus.
+Look.make({
+  opacity: { rest: 0, [pointed]: 1, [Cond.focusVisible]: 1, [Cond.not(Cond.hoverable)]: 1 },
+});
+
+Look.make({
+  // @ts-expect-error -- hidden from focus by visibility
+  visibility: {
+    rest: "hidden",
+    [pointed]: "visible",
+    [Cond.focusVisible]: "visible",
+    [Cond.not(Cond.hoverable)]: "visible",
+  },
+});
+
 // Hidden where the device can hover: the focus answer alone is asked.
 Look.make({
   opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1, [Cond.focusWithin]: 1 } },
@@ -535,6 +630,8 @@ Look.make({ fontSize: Css.plus(sizes.body, "1vw") });
 
 Look.make({ fontSize: Css.plus("1rem", "1vw") });
 
+// A value held between ends that scale grows with zoom, but the value can be the one chosen.
+// @ts-expect-error -- clamp() of a value of the viewport between rems
 Look.make({ fontSize: Css.clamp("1rem", "4vw", "1.1rem") });
 
 // A text size min() can choose of the viewport alone stays as it is once it is the least.
@@ -544,13 +641,45 @@ Look.make({ fontSize: Css.min("1rem", "4vw") });
 // @ts-expect-error -- clamp() whose least end does not scale, and whose value can be chosen
 Look.make({ fontSize: Css.clamp("0px", "4vw", "3rem") });
 
-// clamp() of a least end of the viewport is max() of it and a rem: it grows with zoom.
+// clamp() of a least end of the viewport is max() of it and a rem, which a wide window chooses.
+// @ts-expect-error -- clamp() of a least end of the viewport
 Look.make({ fontSize: Css.clamp("4vw", "1rem", "3rem") });
 
 // @ts-expect-error -- random() can draw its least end
 Look.make({ fontSize: Css.random("4vw", "3rem") });
 
+// Every engine draws it at 102.4 device pixels at 100%, 200% and 500% zoom in a 2560px window.
+// @ts-expect-error -- max() of a rem and a length of the viewport
 Look.make({ fontSize: Css.max("1rem", "4vw") });
+
+Look.make({ fontSize: Css.max("1rem", Css.plus("1rem", "1vw")) });
+
+// A scaling term subtracted shrinks with zoom: 4.8 device pixels at 100% in a 320px window, 0 at
+// 200%.
+// @ts-expect-error -- a rem subtracted from a length of the viewport
+Look.make({ fontSize: Css.minus("4vw", "0.5rem") });
+
+// @ts-expect-error -- a negative rem
+Look.make({ fontSize: Css.plus("4vw", "-0.5rem") });
+
+// @ts-expect-error -- a rem multiplied by a negative number
+Look.make({ fontSize: Css.plus("4vw", Css.times("1rem", -0.5)) });
+
+// @ts-expect-error -- divided by one
+Look.make({ fontSize: Css.plus("4vw", Css.over("1rem", -2)) });
+
+// @ts-expect-error -- 16px less 1rem, which is no term
+Look.make({ fontSize: Css.minus(Css.plus("4vw", "16px"), "1rem") });
+
+// @ts-expect-error -- multiplied by a number whose sign is not known
+Look.make({ fontSize: Css.plus("4vw", Css.times("1rem", Css.siblingIndex)) });
+
+// @ts-expect-error -- a token whose default subtracts it
+Look.make({ fontSize: Token.consts("accessLess", { less: Css.minus("4vw", "0.5rem") }).less });
+
+Look.make({ fontSize: Css.minus("2rem", "1vw") });
+
+Look.make({ fontSize: Css.plus("1rem", Css.times("1vw", -1)) });
 
 Look.make({ fontSize: Css.min("3rem", Css.plus("1rem", "4vw")) });
 
@@ -676,7 +805,7 @@ Look.make({ animationName: { rest: tint, [forced]: "none" } });
 
 Look.make({ animationName: { rest: "none", [Cond.dark]: fade } });
 
-// @ts-expect-error -- keyframes of the fill of text where forced colors can hold
+// Keyframes of the fill of text, which forced colors paint in the user's colors.
 Look.make({ animationName: fill });
 
 Look.make({ animationName: { rest: fill, [forced]: "none" } });

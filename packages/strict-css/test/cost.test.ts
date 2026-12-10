@@ -8,9 +8,9 @@
 // checks the rise is.
 //
 // Measured, with what the same fixture cost before the types were made cheaper at all:
-// - looks.ts: 50,788 (10,179,529), two piped calls among them
-// - recipe.ts: 98,723 (2,858,958)
-// - test/app: 563,181 (9,535,163)
+// - looks.ts: 50,899 (10,179,529), two piped calls among them
+// - recipe.ts: 98,701 (2,858,958)
+// - test/app: 564,761 (9,535,163)
 //
 // The table has 423 longhands, and a check that reads a look's keys reads `keyof F`, not every
 // key of the table.
@@ -19,7 +19,7 @@
 // `Msg` through `Html.H<Msg>`, once a program.
 //
 // The package itself is held too: its sources and tests as `typecheck` compiles them
-// (3,304,527), and the bytes of the declarations a build emits (765,931), which a consumer's
+// (3,365,815), and the bytes of the declarations a build emits (767,912), which a consumer's
 // checker reads whole. The comments beside each budget say what each stage measured.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -129,9 +129,14 @@ describe("what the types cost to check", () => {
     // and forced colors (`ColoredFrames`) and as the fill of text (`UnkeptFill`), every key of a
     // color asked for a reveal (`Unshown`) and a token's values that hide (`Token.Answers`):
     // looks 50,788, recipe 98,723, app 563,181 measured.
+    // Round 3: the sign of each calculation's terms (`Negated` and `Signed` of every `Css.minus`,
+    // `Css.times` and `Css.over`, of which the app has 53), the alpha of a color in its type
+    // (`Css.Alpha`), and `Css.when` and a faint color read for a reveal. The fill of text under
+    // forced colors left the types, which took 2,451 off the floor and less off the fixtures:
+    // looks 50,899, recipe 98,701, app 564,761 measured.
     { name: "looks", budget: 51_000 },
     { name: "recipe", budget: 99_000 },
-    { name: "app", budget: 564_000 },
+    { name: "app", budget: 565_500 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -183,14 +188,17 @@ describe("what the types cost to check", () => {
     // Round 2: 3,304,527 measured. The programs of test/types/access.ts doubled again (keyframes,
     // the palette, every value that hides, the terms of a text size) and test/seam/cases.ts and
     // test/access.test.ts hold each of them at run: most of the 100,000.
-    "of the package's sources and tests is within 3,320,000 instantiations",
+    // Round 3: 3,365,815 measured. The programs test/types/access.ts adds (faint colors, the
+    // values of Css.when, the signs of a text size's terms, max() and clamp()) are 35,180 of the
+    // 61,288, test/access.test.ts 7,181, and the checks above most of the rest.
+    "of the package's sources and tests is within 3,380,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_320_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_380_000);
     },
   );
 });
@@ -256,10 +264,14 @@ describe("what the package declares", () => {
   // Round 1 of its verification: 757,497 measured. `Css.ZoomRead`, `Css.TintRead`, `Css.Attr`,
   // `Css.Unspoken`, the eight system colors more, the keys of a color generated from the table,
   // and the checks of a hidden element, a theme and `Css.when`, with their sentences.
-  // Round 2 of its verification: 765,931 measured. `Css.ForcedSystemColor`, `Css.QuoteMark`,
+  // Round 2 of its verification: 765,936 measured in three emits of its sources (765,931 was
+  // written, a count from before its last edit). `Css.ForcedSystemColor`, `Css.QuoteMark`,
   // `Css.Factors`, `Css.ZoomsOf`, `Look.Hides` and `Look.Showing` with their documentation, and
   // the types of a calculation's zoom printed in the signatures of `Css.plus`, `Css.min`,
   // `Css.clamp`, `Css.times` and `Css.random`.
+  // Round 3: 767,912 measured. `Css.Alpha` in the type of each color constructor, the third
+  // `Css.ZoomRead`, and the signs printed in the signatures of `Css.minus`, `Css.times` and
+  // `Css.over`; the fill of text's checks under forced colors left.
   it("is within 770,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 

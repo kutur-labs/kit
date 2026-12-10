@@ -27,6 +27,8 @@ const tokens = new Map([
   ["palette-onAccent", "light-dark(#ffffff,#0a0a0a)"],
   ["palette-danger", "light-dark(#cb2a2f,#ff6166)"],
   ["palette-onDanger", "light-dark(#ffffff,#0a0a0a)"],
+  // A grey of hsl a token holds, mixed below in its own space.
+  ["probe-grey", "hsl(200 0% 50%)"],
 ]);
 
 const grey = (light: number, dark: number) =>
@@ -204,6 +206,12 @@ const forms: ReadonlyArray<string> = [
   "color-mix(in hwb,hwb(200 70% 50%) 50%,#0068d6)",
   "color-mix(in hsl,hsl(200 0% 50%) 50%,#0068d6)",
   "color-mix(in oklab,oklab(.6 none none),#0068d6)",
+  // And where it comes through a token, light-dark(), a relative color of a color written in
+  // the space, or a mix in the space: the engines keep its hue there too.
+  "color-mix(in hsl,var(--probe-grey),#0068d6)",
+  "color-mix(in hsl,light-dark(hsl(200 0% 50%),hsl(40 0% 60%)),#0068d6)",
+  "color-mix(in hsl,hsl(from hsl(200 0% 50%) h s l),#0068d6)",
+  "color-mix(in oklch,color-mix(in oklch,oklch(.6 0 200),white),#cb2a2f)",
   "color-mix(in oklab,#0068d6 30%,transparent)",
   "color-mix(in srgb,#0068d6 30%,rgb(203 42 47/.5))",
   "color-mix(in oklab,#0068d6 20%,#cb2a2f 30%)",
@@ -374,6 +382,11 @@ let picture: Picture;
 
 let drawn: ReadonlyArray<Drawn> = [];
 
+// A mix in hsl of a mix in hsl, which the engines paint apart, and the box it is drawn in.
+const apart = "color-mix(in hsl,color-mix(in hsl,hsl(200 0% 50%),hsl(200 0% 80%)),#0068d6)";
+
+const apartBox = document.createElement("div");
+
 const backOf = (scheme: "light" | "dark"): string => (scheme === "light" ? "#ffffff" : "#0a0a0a");
 
 const boxOf = (css: string): HTMLElement => {
@@ -426,6 +439,9 @@ beforeAll(async () => {
         : [],
     ),
   );
+
+  apartBox.style.cssText = `inline-size:${size}px;block-size:${size}px;background:${apart}`;
+  root.append(apartBox);
 
   picture = await decode(await page.screenshot({ element: root, save: false }));
 });
@@ -505,6 +521,16 @@ describe(`the colors ${engine} paints`, () => {
     });
 
     expect(lower).toEqual([]);
+  });
+
+  it("are not known for a mix in hsl of a mix in it, which Firefox paints apart", () => {
+    const [r, g, b] = middle(apartBox).map((channel) => Math.round(channel * 255));
+
+    expect(Math.abs((g ?? 0) - (engine === "firefox" ? 0x87 : 0x91))).toBeLessThanOrEqual(1);
+    expect([r, b]).toEqual([0x4d, 0xc4]);
+    expect(() => colorOf(apart, envOf("light"))).toThrow(
+      "a mix in hsl of a mix in it, which the engines paint apart",
+    );
   });
 
   it("put effect-ui's toned hover below 4.5:1 and the hand-made pairs on their side of it", () => {

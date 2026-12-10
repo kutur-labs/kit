@@ -1,10 +1,12 @@
 // Runs in Node and opens Chromium with forced colors emulated, under a light palette and a dark
-// one. The claim: the system colors a branch under `Cond.forcedColors` takes are those forced
+// one. The claims: the system colors a branch under `Cond.forcedColors` takes are those forced
 // colors set to the user's palette, which Chromium draws otherwise under each palette, and no
-// other. Firefox draws one palette under both, so it tells them apart from none.
+// other. Firefox draws one palette under both, so it tells them apart from none. And the fill of
+// text is painted in the user's colors there, in Chromium and Firefox, so a look needs no answer
+// for it: what is read is the pixels, since Chromium's getComputedStyle keeps the author's fill.
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
-import { chromium, type Browser } from "playwright";
+import { chromium, firefox, type Browser, type BrowserType } from "playwright";
 
 import { forcedSystemColors, systemColors } from "../../src/internal/value.ts";
 
@@ -58,4 +60,55 @@ describe("the system colors of the user's palette", () => {
       ...forcedSystemColors,
     ]);
   });
+});
+
+// Bold text in a fill, as a key and in paused keyframes, and the same text with no fill.
+const filled = (fill: string): string =>
+  `<style>@keyframes k{from,to{-webkit-text-fill-color:${fill}}}</style>` +
+  `<p style="font:bold 40px/1 sans-serif;margin:8px;-webkit-text-fill-color:${fill}">XXXX</p>` +
+  `<p style="font:bold 40px/1 sans-serif;margin:8px;animation:k 100s paused">XXXX</p>`;
+
+// Whether each fill is painted as no fill is, with forced colors active or not.
+const painted = async (
+  engine: BrowserType,
+  forcedColors: "active" | "none",
+): Promise<ReadonlyArray<boolean>> => {
+  const launched = await engine.launch();
+
+  try {
+    const page = await launched.newPage({
+      forcedColors,
+      colorScheme: "light",
+      viewport: { width: 240, height: 120 },
+    });
+
+    const shot = async (html: string): Promise<string> => {
+      await page.setContent(html);
+
+      return (await page.screenshot()).toString("base64");
+    };
+
+    const plain = await shot(filled("currentColor"));
+    const fills = ["rgb(255, 0, 0)", "transparent", "#ffffff"];
+    const shots: Array<string> = [];
+
+    for (const fill of fills) shots.push(await shot(filled(fill)));
+
+    return shots.map((each) => each === plain);
+  } finally {
+    await launched.close();
+  }
+};
+
+describe("the fill of text under forced colors", () => {
+  it.each([
+    ["Chromium", chromium],
+    ["Firefox", firefox],
+  ] as const)(
+    "is painted in the user's colors in %s, and in the author's without",
+    async (_, engine) => {
+      expect(await painted(engine, "active")).toEqual([true, true, true]);
+      expect(await painted(engine, "none")).toEqual([false, false, false]);
+    },
+  );
 });
