@@ -197,14 +197,67 @@ describe("a field", () => {
 
   it("refuses a seventh level of branches and takes six", () => {
     const nest = (conds: ReadonlyArray<string>): object | string =>
-      conds.reduceRight<object | string>((inside, cond) => ({ [cond]: inside }), "#000");
+      conds.reduceRight<object | string>((inside, cond) => ({ [cond]: inside }), "1px");
 
     const six = [Cond.rtl, Cond.dark, Cond.coarse, forced, focused, Cond.checked];
 
-    expect(thrown(() => make({ color: nest(six) }))).toBe("nothing");
-    expect(thrown(() => make({ color: nest([...six, Cond.first]) }))).toBe(
-      "InvalidValue Look.make: color: branches nested seven levels is not taken. Branches nest six levels at most: join conditions with Cond.and.",
+    expect(thrown(() => make({ inlineSize: nest(six) }))).toBe("nothing");
+    expect(thrown(() => make({ inlineSize: nest([...six, Cond.first]) }))).toBe(
+      "InvalidValue Look.make: inlineSize: branches nested seven levels is not taken. Branches nest six levels at most: join conditions with Cond.and.",
     );
+  });
+});
+
+// `Css.lightDark` follows `colorScheme`, which a region of the page sets, and `Cond.dark` the
+// system's setting alone: a color under `Cond.dark` would draw the light scheme's in a dark
+// region of a light page (test/browser/queries.test.ts draws both).
+describe("a color by color scheme", () => {
+  const schemed =
+    "A color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.";
+
+  it.each([
+    [
+      "a look",
+      () => make({ color: { rest: "#000000", [Cond.dark]: "#ffffff" } }),
+      "Look.make: color",
+      '"@dark"',
+    ],
+    [
+      "a look, under the light scheme and a state",
+      () =>
+        make({
+          color: {
+            rest: "#000000",
+            [Cond.hover]: { [Cond.not(Cond.dark)]: "#ffffff", rest: "#000001" },
+          },
+        }),
+      "Look.make: color",
+      '":hover&!@dark"',
+    ],
+    [
+      "a token's default",
+      () =>
+        untyped(Token.vars)("lookTestSchemed", {
+          ink: { rest: "#000000", [Cond.dark]: Css.rgb(1, 2, 3) },
+        }),
+      "Token.vars: lookTestSchemed.ink",
+      '"@dark"',
+    ],
+  ])("is refused under Cond.dark in %s", (_, made, where, branch) => {
+    expect(thrown(made)).toBe(
+      `InvalidValue ${where}: a color in the branch ${branch} is not taken. ${schemed}`,
+    );
+  });
+
+  it("is refused in a branch of Css.when", () => {
+    expect(thrown(() => untyped(Css.when)([[Cond.dark, "#ffffff"]], "#000000"))).toBe(
+      `InvalidValue Css.when: a color in the branch "@dark" is not taken. ${schemed}`,
+    );
+  });
+
+  it("takes a value of another kind under Cond.dark, and Css.lightDark for a color", () => {
+    expect(thrown(() => make({ opacity: { rest: 1, [Cond.dark]: 0.8 } }))).toBe("nothing");
+    expect(thrown(() => make({ color: Css.lightDark("#000000", "#ffffff") }))).toBe("nothing");
   });
 });
 
@@ -507,6 +560,38 @@ describe("rules under one query", () => {
 
     expect(Sheet.css(wide, tall, both)).toBe(
       `@layer sc{.${a}{gap:1px}.${b}{row-gap:3px}.${c}{opacity:1}@media (width>=48rem){.${a}{gap:2px}.${b}{row-gap:4px}}.${c}:where(:hover){opacity:.8}@media (width>=48rem){.${c}{opacity:.9}.${c}:where(:hover){opacity:.7}}}`,
+    );
+  });
+
+  // A rule under two queries holds them as one sorted list, the color scheme's first; it is
+  // written inside the block of the query the rules before it are under, which is the width.
+  it("write a rule under two queries inside the block of the query beside it", () => {
+    const price = Look.make({
+      fontSize: { rest: "1rem", [md]: { rest: "2rem", [Cond.dark]: "3rem" } },
+    });
+
+    const gap = Look.make({ gap: { rest: "1px", [md]: { rest: "2px", [Cond.dark]: "3px" } } });
+
+    const [p, g] = [classOf(price), classOf(gap)];
+
+    expect(Sheet.css(price, gap)).toBe(
+      `@layer sc{.${p}{font-size:1rem}.${g}{gap:1px}@media (width>=48rem){.${p}{font-size:2rem}.${g}{gap:2px}@media (prefers-color-scheme:dark){.${p}{font-size:3rem}.${g}{gap:3px}}}}`,
+    );
+  });
+
+  // A class's rule under the color scheme alone stands among the blocks of another class, whose
+  // rules under the width and under both are the longer run: the scheme's block is written twice.
+  it("write a block of a query again where the rules beside it share another", () => {
+    const ink = Look.make({ opacity: { rest: 1, [Cond.dark]: 0.5 } });
+
+    const price = Look.make({
+      fontSize: { rest: "1rem", [md]: { rest: "2rem", [Cond.dark]: "3rem" } },
+    });
+
+    const [i, p] = [classOf(ink), classOf(price)];
+
+    expect(Sheet.css(ink, price)).toBe(
+      `@layer sc{.${p}{font-size:1rem}.${i}{opacity:1}@media (width>=48rem){.${p}{font-size:2rem}@media (prefers-color-scheme:dark){.${p}{font-size:3rem}}}@media (prefers-color-scheme:dark){.${i}{opacity:.5}}}`,
     );
   });
 });

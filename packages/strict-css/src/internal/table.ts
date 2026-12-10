@@ -79,6 +79,8 @@ export interface Spec {
   readonly seqs?: ReadonlyArray<Sequence> | undefined;
   /** The keywords a specification gives the property that no engine reads. */
   readonly unread?: ReadonlyArray<string> | undefined;
+  /** The physical keywords the key refuses, each with the flow-relative one to write. */
+  readonly physical?: Readonly<Record<string, string>> | undefined;
   /** The engines that read the property, where not every one does: `Chromium and WebKit`. */
   readonly engines?: string | undefined;
   /** The keywords some engines read and some do not, each with the engines that do. */
@@ -101,8 +103,8 @@ export interface Range {
   readonly repeats?: false;
   /** `false` for a length that is no percentage: a browser drops `border-width: 50%`. */
   readonly percent?: false;
-  /** The axis of a key that reads a side of an anchor (`Css.anchor`): an inset's own. */
-  readonly anchor?: "block" | "inline";
+  /** `true` for a key that reads a side of an anchor (`Css.anchor`): an inset. */
+  readonly anchor?: true;
   /**
    * The engines that read the least number, where fewer read it than read the key: what the
    * build's `engines` holds `min` to.

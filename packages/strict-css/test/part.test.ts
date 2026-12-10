@@ -144,6 +144,17 @@ describe("Part.override", () => {
   });
 });
 
+describe("Part.make with no options", () => {
+  // Neither `deny` nor `allow` is every key, and no group: the options object adds nothing.
+  it("is the contract of an empty options object", () => {
+    const bare = Part.make(facts);
+    const empty = Part.make(facts, {});
+    const ink = Look.make({ color: "#000004", boxShadow: "none" });
+
+    expect(String(override(bare, ink))).toBe(String(override(empty, ink)));
+  });
+});
+
 describe("a contract at runtime", () => {
   // An override made for a looser contract, given to a stricter one: what a cast lets through
   // the types, and what a library compiled by another build could hold.

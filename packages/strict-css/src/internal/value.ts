@@ -527,42 +527,26 @@ const measuresWithin = (where: string, range: Range | undefined, tree: Tree): vo
   }
 };
 
-// The axis of each physical side, as a look's flow-relative insets have them.
-const physicalSides = { top: "block", bottom: "block", left: "inline", right: "inline" } as const;
-
-const isPhysicalSide = (piece: string | Ref): piece is keyof typeof physicalSides =>
-  Predicate.isString(piece) && Object.hasOwn(physicalSides, piece);
-
-// A side of an anchor, held to the axis of the inset that reads it. The side is the first or the
-// third piece after `anchor(`: an anchor's name and a space may stand before it.
-const sideWithin = (where: string, axis: "block" | "inline" | undefined, after: Tree): void => {
-  if (axis === undefined) {
+// A side of an anchor, read by the insets alone. Each side `Css.anchor` writes is flow-relative,
+// and one of either axis.
+const sideWithin = (where: string, sided: true | undefined): void => {
+  if (sided === undefined) {
     throw new InvalidValue({
       where,
       value: "a side of an anchor",
       takes: "Css.anchor is read by the insets: insetBlockStart, insetInlineEnd.",
     });
   }
-
-  const side = after.find((piece) => isPhysicalSide(piece));
-
-  if (side !== undefined && physicalSides[side] !== axis) {
-    throw new InvalidValue({
-      where,
-      value: `the ${side} of an anchor`,
-      takes: `It is an inset of the ${axis} axis: ${axis === "block" ? "top and bottom" : "left and right"} are its sides, and start, end, self-start, self-end and center are sides of either axis.`,
-    });
-  }
 };
 
 /**
  * Holds a value written for a key to what the key reads of an anchor. A browser reads
- * `anchor()` in the insets alone, each side on its own axis, and `anchor-size()` in the insets,
+ * `anchor()` in the insets alone, and `anchor-size()` in the insets,
  * the sizes and the margins; anywhere else the declaration is dropped when it is computed, which
  * no parser reports. A token whose default reads an anchor is known to no build.
  */
 export const anchoredWithin = (where: string, range: Range | undefined, tree: Tree): void => {
-  for (const [index, piece] of tree.entries()) {
+  for (const piece of tree) {
     if (piece === "anchor-size(" && range?.anchorSize !== true) {
       throw new InvalidValue({
         where,
@@ -571,7 +555,7 @@ export const anchoredWithin = (where: string, range: Range | undefined, tree: Tr
       });
     }
 
-    if (piece === "anchor(") sideWithin(where, range?.anchor, tree.slice(index + 1, index + 4));
+    if (piece === "anchor(") sideWithin(where, range?.anchor);
   }
 };
 
@@ -687,7 +671,7 @@ const overlong = (where: string, input: Single): void => {
  */
 export const read = (
   where: string,
-  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs" | "unread"> &
+  spec: Pick<Spec, "kinds" | "words" | "range" | "many" | "seqs" | "unread" | "physical"> &
     Partial<Pick<Spec, "frames" | "some" | "engines" | "kindsBy" | "seqsBy">> &
     KeyOf,
   input: Single,
@@ -719,11 +703,28 @@ export const read = (
   throw new InvalidValue({
     where,
     value: isComposed(input) ? aKind(kindOf(input)) : shown(input),
-    takes:
-      Predicate.isString(input) && spec.unread?.includes(input) === true
-        ? `A specification gives the keyword, and ${unreadBy}. ${taken(spec.kinds, spec.words)}`
-        : taken(spec.kinds, spec.words),
+    takes: refusedWord(spec, input),
   });
+};
+
+// What is said of a value a key does not take: of a keyword no engine reads, and of a physical
+// one, why, and then what the key takes.
+const refusedWord = (
+  spec: Pick<Spec, "kinds" | "words" | "unread" | "physical">,
+  input: Single,
+) => {
+  const flow =
+    Predicate.isString(input) && spec.physical !== undefined && Object.hasOwn(spec.physical, input)
+      ? spec.physical[input]
+      : undefined;
+
+  if (flow !== undefined) {
+    return `It is a physical keyword: write "${flow}", which means the same in a horizontal writing mode from left to right and follows the flow in every other.`;
+  }
+
+  return Predicate.isString(input) && spec.unread?.includes(input) === true
+    ? `A specification gives the keyword, and ${unreadBy}. ${taken(spec.kinds, spec.words)}`
+    : taken(spec.kinds, spec.words);
 };
 
 // A slot as the end of a sentence: what is written there.

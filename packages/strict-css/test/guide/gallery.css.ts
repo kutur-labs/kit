@@ -36,7 +36,7 @@ export const tile = Recipe.make(tilePart, {
 /** A caption cut after two lines: the one layout every browser clamps lines in. */
 const clamped = Look.make({
   display: "-webkit-box",
-  boxOrient: "vertical",
+  boxOrient: "block-axis",
   lineClamp: 2,
   overflow: "hidden",
 });

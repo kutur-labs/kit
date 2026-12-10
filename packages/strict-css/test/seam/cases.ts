@@ -901,12 +901,12 @@ export const cases = {
     () => PositionTry.make({ insetInlineStart: Css.anchor("bottom") }),
   ],
   "PositionTry insetInlineStart anchor left": [
-    false,
+    true,
     () => PositionTry.make({ insetInlineStart: Css.anchor("left") }),
   ],
-  "PositionTry insetBlockStart anchor bottom": [
+  "PositionTry insetBlockStart anchor end": [
     false,
-    () => PositionTry.make({ insetBlockStart: Css.anchor("bottom") }),
+    () => PositionTry.make({ insetBlockStart: Css.anchor("end") }),
   ],
   "PositionTry insetInlineStart anchor start": [
     false,
@@ -914,12 +914,19 @@ export const cases = {
   ],
   "PositionTry marginBlockStart anchor": [
     true,
-    () => PositionTry.make({ marginBlockStart: Css.anchor("top") }),
+    () => PositionTry.make({ marginBlockStart: Css.anchor("start") }),
   ],
   "Look insetInlineStart anchor bottom": [
     true,
     () => Look.make({ insetInlineStart: Css.anchor("bottom") }),
   ],
+  "Look inlineSize anchorSize width": [
+    true,
+    () => Look.make({ inlineSize: Css.anchorSize("width") }),
+  ],
+  "Look scrollSnapType x": [true, () => Look.make({ scrollSnapType: "x mandatory" })],
+  "Look textAlign left": [true, () => Look.make({ textAlign: "left" })],
+  "Look justifyItems legacy left": [false, () => Look.make({ justifyItems: "legacy left" })],
 
   // --- Areas and cross-fades, and values one of several ---------------------------------------------
   "Css.areas a rectangle": [false, () => Css.areas(["head", "head"], ["side", "main"])],

@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as Cond from "../../src/Cond.ts";
+import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Token from "../../src/Token.ts";
@@ -82,6 +83,56 @@ describe("a query of the page", () => {
     } finally {
       sheet.remove();
       box.remove();
+    }
+  });
+});
+
+// Rules under two queries are written inside the block of the query the rules beside them share
+// (test/look.test.ts): each branch is still drawn where its queries hold, and the one that says
+// more after the one it says more than.
+describe("rules under queries written inside one block", () => {
+  it("draws each branch where its queries hold, the deeper one over the other", () => {
+    const wide = Cond.minWidth("1px");
+    const narrow = Cond.not(Cond.minWidth("100000px"));
+    const never = Cond.minAspectRatio(1000, 1);
+
+    const deep = Look.make({ zIndex: { rest: 1, [wide]: { rest: 2, [narrow]: 3 } } });
+    const shallow = Look.make({ order: { rest: 1, [wide]: { rest: 2, [never]: 3 } } });
+    const sheet = drawnWith(Sheet.css(deep, shallow));
+    const box = element(`${classOf(deep)} ${classOf(shallow)}`);
+
+    try {
+      expect([zOf(box), getComputedStyle(box).order]).toEqual(["3", "2"]);
+    } finally {
+      sheet.remove();
+      box.remove();
+    }
+  });
+});
+
+// A dark region of a light page: `Css.lightDark` follows the region's `colorScheme`, and
+// `Cond.dark` the system's setting, light where the test runs. So a color by scheme is
+// `Css.lightDark` alone, and a color under `Cond.dark` is refused (test/look.test.ts).
+describe("a dark region of a light page", () => {
+  it("draws the dark color of Css.lightDark, where Cond.dark does not hold", () => {
+    const ink = Look.make({ color: Css.lightDark("#000000", "#ffffff") });
+    const dimmed = Look.make({ opacity: { rest: 1, [Cond.dark]: 0.5 } });
+    const sheet = drawnWith(Sheet.css(ink, dimmed));
+    const region = element("");
+
+    region.style.colorScheme = "dark";
+
+    const box = element(`${classOf(ink)} ${classOf(dimmed)}`, region);
+
+    try {
+      expect(matchMedia("(prefers-color-scheme: dark)").matches).toBe(false);
+      expect([getComputedStyle(box).color, getComputedStyle(box).opacity]).toEqual([
+        "rgb(255, 255, 255)",
+        "1",
+      ]);
+    } finally {
+      sheet.remove();
+      region.remove();
     }
   });
 });

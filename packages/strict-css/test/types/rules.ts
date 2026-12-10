@@ -260,7 +260,7 @@ Look.make({ anchorName: Css.list(tip, Css.anchorName("typesOther")) });
 
 Look.make({ positionTryFallbacks: PositionTry.make({ positionAnchor: tip }) });
 
-Look.make({ position: "absolute", insetBlockStart: Css.anchor("bottom", { of: tip }) });
+Look.make({ position: "absolute", insetBlockStart: Css.anchor("end", { of: tip }) });
 
 // @ts-expect-error -- A1 an anchor is made by Css.anchorName, not by Css.dashed
 Look.make({ positionAnchor: Css.dashed("tip") });

@@ -7,7 +7,7 @@ import * as Predicate from "effect/Predicate";
 
 import { excludes, factsOf, inconsistent, known, literals, says, undecided } from "./cond.ts";
 import { Ambiguous, InvalidValue, shown, Unreachable } from "./errors.ts";
-import { framesOf, isComposed, type Single, type Tree } from "./value.ts";
+import { framesOf, isComposed, kindOf, type Single, type Tree } from "./value.ts";
 
 export { framed, framesOf } from "./value.ts";
 
@@ -73,6 +73,16 @@ const ordered = (branches: ReadonlyArray<Branch>): ReadonlyArray<Branch> => {
 
   return out;
 };
+
+const schemed =
+  "A color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.";
+
+// A color written as text, or a value of the kind made by a constructor or a token.
+const isColor = (value: Single): boolean =>
+  isComposed(value)
+    ? kindOf(value) === "color"
+    : Predicate.isString(value) &&
+      (value.startsWith("#") || value === "transparent" || value === "currentColor");
 
 // The branch a value stands in, held to what a conjunction and its reader take.
 const branchOf = (
@@ -167,6 +177,32 @@ const held = (where: string, branches: ReadonlyArray<Branch>): void => {
   });
 };
 
+// A value held to the branch it stands in: a test of `if()` in it that the branch decides
+// already, and a color under the system's color scheme, where `Css.lightDark` is the color by
+// scheme and follows `colorScheme` where a region of the page sets it, which `Cond.dark` does not.
+const leafHeld = (
+  where: string,
+  path: ReadonlyArray<string>,
+  lits: ReadonlyArray<string>,
+  value: Single,
+): void => {
+  for (const test of isComposed(value) ? (value.tests ?? []) : []) {
+    const said = undecided(path, test);
+
+    if (said !== undefined) {
+      throw new InvalidValue({
+        where,
+        value: `Css.when in the branch ${text(path)}`,
+        takes: `A test of if() decides something: ${said}.`,
+      });
+    }
+  }
+
+  if (lits.some((literal) => literal === "@dark" || literal === "!@dark") && isColor(value)) {
+    throw new InvalidValue({ where, value: `a color in the branch ${text(path)}`, takes: schemed });
+  }
+};
+
 /**
  * Reads what is written for a key: a value, or its value by condition. `leaf` reads one value
  * and adds the facts it reads to `reads`.
@@ -184,18 +220,7 @@ export const fieldOf = (
     if (isLeaf(value)) {
       const lits = branchOf(where, path, allows);
 
-      // A test of `if()` in the value that the branch decides already.
-      for (const test of isComposed(value) ? (value.tests ?? []) : []) {
-        const said = undecided(path, test);
-
-        if (said !== undefined) {
-          throw new InvalidValue({
-            where,
-            value: `Css.when in the branch ${text(path)}`,
-            takes: `A test of if() decides something: ${said}.`,
-          });
-        }
-      }
+      leafHeld(where, path, lits, value);
 
       for (const fact of factsOf(lits)) reads.add(fact);
 

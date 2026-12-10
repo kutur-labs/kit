@@ -29,6 +29,7 @@ import {
   kindsBeyond,
   grouped,
   makers,
+  physicalWords,
   terminals,
   untyped,
   whole,
@@ -113,6 +114,8 @@ export interface Row extends Slot {
   readonly seqsBy?: Readonly<Record<string, string>>;
   /** The keywords of the grammar no engine reads. */
   readonly unread?: ReadonlyArray<string>;
+  /** The physical keywords dropped, each with the flow-relative one a look writes. */
+  readonly physical?: Readonly<Record<string, string>>;
   /** The prefixed name the stylesheet writes, for a property no engine reads by another. */
   readonly prefixed?: string;
 }
@@ -1089,12 +1092,9 @@ const takeAlternative = (context: Context, reading: Reading, written: Node): voi
   else takeSequences(reading, sequences, reading, reading.seqs);
 };
 
-// The axis of a key that reads a side of an anchor: an inset's own.
-const axisOf = (css: string): "block" | "inline" | undefined => {
-  if (css.includes("inline")) return "inline";
-
-  return css.includes("block") ? "block" : undefined;
-};
+// A key that reads a side of an anchor: an inset of either axis. A side is flow-relative, and
+// one side is read on either axis.
+const isInset = (css: string): boolean => css.includes("inline") || css.includes("block");
 
 // One range for a key: the one every number and length of its grammar shares, and what is
 // given by hand over it. A length is no percentage where the grammar has `<length>` and no
@@ -1123,7 +1123,7 @@ const rangeFor = (reading: Reading, kinds: ReadonlySet<Stands>): Range | undefin
     reserved: undefined,
     tag: undefined,
     percent: lengthOnly && reading.hand === undefined ? false : undefined,
-    anchor: kinds.has("~anchor") ? axisOf(reading.css) : undefined,
+    anchor: kinds.has("~anchor") && isInset(reading.css) ? true : undefined,
     anchorSize: kinds.has("~anchorSize") ? true : undefined,
   });
 
@@ -1418,8 +1418,66 @@ const listOf = (
   return engines === undefined ? kept : { ...kept, engines };
 };
 
+const physicalByKey: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map(
+  Object.entries(physicalWords),
+);
+
+// The physical keywords a row drops, and its `physical`: none where it drops none.
+const physicalOf = (
+  row: Row,
+  words: ReadonlyArray<string>,
+  answers: Answers,
+): {
+  readonly flat: ReadonlyArray<string>;
+  readonly physical?: Readonly<Record<string, string>>;
+} => {
+  const found = flowsOf(row, words, answers);
+  const flat = Object.keys(found);
+
+  return flat.length === 0 ? { flat } : { flat, physical: found };
+};
+
+// A keyword spelt with a word of `physicalWords`, with the keyword of the key spelt with the
+// flow-relative words, where the key takes it and every engine that reads the first reads it.
+const flowsOf = (
+  row: Row,
+  words: ReadonlyArray<string>,
+  answers: Answers,
+): Readonly<Record<string, string>> => {
+  const sides = physicalByKey.get(row.name) ?? {};
+
+  return Object.fromEntries(
+    words.flatMap((word) => {
+      const parts = word.split(" ");
+
+      if (!parts.some((part) => Object.hasOwn(sides, part))) return [];
+
+      const flow = parts.map((part) => sides[part] ?? part).join(" ");
+      const by = answers.yes(`w|${row.name}|${flow}`);
+
+      return words.includes(flow) &&
+        answers.yes(`w|${row.name}|${word}`).every((engine) => by.includes(engine))
+        ? [[word, flow]]
+        : [];
+    }),
+  );
+};
+
+// A sequence with a physical word, of a key whose physical keywords `flat` are dropped: a
+// physical spelling of a keyword the key takes whole.
+const isPhysical = (row: Row, flat: ReadonlyArray<string>, sequence: Sequence): boolean => {
+  const sides = physicalByKey.get(row.name) ?? {};
+
+  return (
+    flat.length > 0 &&
+    sequence.some((slot) =>
+      slot.words.some((word) => word.split(" ").some((part) => Object.hasOwn(sides, part))),
+    )
+  );
+};
+
 // A row as the engines read it: less the keywords, the kinds, the sequences and the list none of
-// them keeps.
+// them keeps, and less the physical keywords where the flow-relative one is read.
 const engined = (row: Row, answers: Answers): Row => {
   const reading = answers.yes(`p|${row.name}`).length;
 
@@ -1432,11 +1490,20 @@ const engined = (row: Row, answers: Answers): Row => {
 
   const unread = row.words.filter((word) => !read(`w|${row.name}|${word}`));
   const gone = row.kinds.filter((kind) => !read(`k|${row.name}|${kind}`));
-  const seqs = (row.seqs ?? []).filter((sequence) => read(sequenceId(row, sequence)));
+
+  const { flat, physical } = physicalOf(
+    row,
+    row.words.filter((word) => !unread.includes(word)),
+    answers,
+  );
+
+  const seqs = (row.seqs ?? []).filter(
+    (sequence) => read(sequenceId(row, sequence)) && !isPhysical(row, flat, sequence),
+  );
 
   const some = Object.fromEntries(
     row.words.flatMap((word) => {
-      if (unread.includes(word)) return [];
+      if ([...unread, ...flat].includes(word)) return [];
 
       const engines = partly(answers.yes(`w|${row.name}|${word}`));
 
@@ -1449,7 +1516,7 @@ const engined = (row: Row, answers: Answers): Row => {
   const many =
     row.many === undefined || !read(`m|${row.name}`)
       ? undefined
-      : listOf(row.many, gone, unread, listedBy);
+      : listOf(row.many, gone, [...unread, ...flat], listedBy);
 
   const measured = (kind: string): boolean =>
     [...row.kinds, ...(row.many?.kinds ?? [])].includes(kind) && !gone.includes(kind);
@@ -1491,7 +1558,7 @@ const engined = (row: Row, answers: Answers): Row => {
   return compact<Row>({
     ...row,
     kinds: row.kinds.filter((kind) => !gone.includes(kind)),
-    words: row.words.filter((word) => !unread.includes(word)),
+    words: row.words.filter((word) => !unread.includes(word) && !flat.includes(word)),
     range: Object.keys(range).length === 0 ? undefined : range,
     // A slot of a sequence with the key's least number is held as the key is.
     seqs:
@@ -1511,6 +1578,7 @@ const engined = (row: Row, answers: Answers): Row => {
     seqsBy: Object.keys(seqsBy).length === 0 ? undefined : seqsBy,
     // What a strict key leaves to its longhands is read by an engine: it is not called unread.
     unread: unread.length === 0 || strict ? undefined : unread,
+    physical,
   });
 };
 
@@ -1615,6 +1683,7 @@ const specOf = (row: Row): string => {
     ...(row.many === undefined ? [] : [`many: ${JSON.stringify(row.many)}`]),
     ...(row.seqs === undefined ? [] : [`seqs: ${JSON.stringify(row.seqs)}`]),
     ...(row.unread === undefined ? [] : [`unread: ${JSON.stringify(row.unread)}`]),
+    ...(row.physical === undefined ? [] : [`physical: ${JSON.stringify(row.physical)}`]),
     ...(row.engines === undefined ? [] : [`engines: ${JSON.stringify(row.engines)}`]),
     ...(row.some === undefined ? [] : [`some: ${JSON.stringify(row.some)}`]),
     ...(row.kindsBy === undefined ? [] : [`kindsBy: ${JSON.stringify(row.kindsBy)}`]),
@@ -1649,6 +1718,15 @@ const written = (row: Row): ReadonlyArray<string> => {
 };
 
 // The end of a type error on a key: the constructors to reach for.
+const physicalTypeOf = (row: Row): ReadonlyArray<string> =>
+  row.physical === undefined
+    ? []
+    : [
+        `  readonly ${row.name}: { ${Object.entries(row.physical)
+          .map(([word, flow]) => `readonly ${quote(word)}: ${quote(flow)}`)
+          .join("; ")} };`,
+      ];
+
 const hintOf = (row: Row): ReadonlyArray<string> => {
   const by = madeBy(row);
 
@@ -1840,6 +1918,16 @@ ${rows.flatMap(rangesOf).join("\n")}
 /** The constructors of the composed values a longhand takes, as the end of a sentence. */
 export interface Hints {
 ${rows.flatMap(hintOf).join("\n")}
+}
+
+/** The physical keywords a longhand refuses, each with the flow-relative one to write. */
+export interface Physical {
+${rows.flatMap(physicalTypeOf).join("\n")}
+}
+
+/** The keywords a specification gives a longhand that no engine reads. */
+export interface UnreadWords {
+${rows.flatMap((row) => (row.unread === undefined ? [] : [`  readonly ${row.name}: ${union(row.unread.map(quote))};`])).join("\n")}
 }
 
 export const longhands: Readonly<Record<keyof Props, Spec>> = {

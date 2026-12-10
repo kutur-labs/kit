@@ -285,11 +285,10 @@ const sheetOf = (
   }
 
   if (sheet["marginSafety"] !== undefined) {
-    heldTo(`${where}: marginSafety`, "@page|page-margin-safety|clamp");
-    declarations.push({
-      property: "page-margin-safety",
-      value: [oneOf(`${where}: marginSafety`, sheet["marginSafety"], ["none", "clamp", "add"])],
-    });
+    const safety = oneOf(`${where}: marginSafety`, sheet["marginSafety"], ["none", "clamp", "add"]);
+
+    heldTo(`${where}: marginSafety`, `@page|page-margin-safety|${safety}`);
+    declarations.push({ property: "page-margin-safety", value: [safety] });
   }
 
   if (sheet["margins"] !== undefined) {
@@ -311,7 +310,8 @@ const sheetOf = (
 
   onlyOptions(`${where}: boxes`, inner, boxes);
 
-  if (Object.keys(inner).length > 0) heldTo(`${where}: boxes`, "@page|box|top-center");
+  // Each box is held by the engines that keep it, as the step asked each (scripts/engines.json).
+  for (const name of Object.keys(inner)) heldTo(`${where}: boxes`, `@page|box|${name}`);
 
   const nested = Object.entries(inner).map(([name, fields]) => ({
     at: `@${name}`,

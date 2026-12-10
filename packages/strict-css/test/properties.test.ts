@@ -140,6 +140,11 @@ describe("every longhand of the data", () => {
       ),
       byHand: Object.keys(byHand).length,
       untyped: Object.keys(untyped).length,
+      // The physical keywords dropped where the flow-relative one is read (`physicalWords`).
+      physicalWords: made.rows.reduce(
+        (sum, row) => sum + Object.keys(row.physical ?? {}).length,
+        0,
+      ),
     }).toEqual({
       longhands: 423,
       aliases: 63,
@@ -152,10 +157,11 @@ describe("every longhand of the data", () => {
       vendor: 23,
       prefixed: 13,
       beyond: 4,
-      foundWords: 175,
+      foundWords: 149,
       foundKinds: 18,
       byHand: 68,
       untyped: 33,
+      physicalWords: 90,
     });
   });
 
@@ -450,7 +456,7 @@ describe("what the engines were asked: scripts/engines.json", () => {
       draftKeys: 524,
       keys: 423,
       draftKeywords: 3287,
-      keywords: 2588,
+      keywords: 2498,
       chromium: { keys: 10, keywords: 202 },
       firefox: { keys: 81, keywords: 478 },
       webkit: { keys: 59, keywords: 345 },
@@ -471,7 +477,7 @@ describe("what the engines were asked: scripts/engines.json", () => {
 
   it("refuses a keyword of the data that no engine reads, and says so", () => {
     expect(drawn("textAlign", "justify-all")).toBe(
-      `REFUSED textAlign: "justify-all" is not taken. A specification gives the keyword, and no browser reads it: ${answers?.versions ?? ""} were asked. It takes "start", "end", "left", "right", "center", "justify", "match-parent", "-moz-center", "-moz-left", "-moz-right", "-webkit-center", "-webkit-left", 2 more keywords.`,
+      `REFUSED textAlign: "justify-all" is not taken. A specification gives the keyword, and no browser reads it: ${answers?.versions ?? ""} were asked. It takes "start", "end", "center", "justify", "match-parent", "-moz-center", "-moz-left", "-moz-right", "-webkit-center", "-webkit-left", "-webkit-match-parent", "-webkit-right".`,
     );
     expect(drawn("strokeWidth", "thin")).toContain("no browser reads it");
   });

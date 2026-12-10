@@ -215,7 +215,7 @@ const start = Look.make({ justifyContent: "flex-start", paddingInline: space.x2 
 
 // Forced colors keep neither a fill nor a text color, so there what is chosen takes the
 // system's selection colors.
-const selected = (fill: Css.Value<"color", Css.TokenRead<"palette">>) =>
+const selected = (fill: Css.Value<"color", Css.TokenRead<"effectUiPalette">>) =>
   Look.make({
     backgroundColor: { rest: fill, [forced]: Css.system("Highlight") },
     color: { rest: color.fg, [forced]: Css.system("HighlightText") },

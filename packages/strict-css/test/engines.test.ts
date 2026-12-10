@@ -30,12 +30,12 @@ describe("a key the engines read and the data lacks", () => {
     const css = cssOf({
       tapHighlightColor: "#102030",
       textSecurity: "disc",
-      boxOrient: "vertical",
+      boxOrient: "block-axis",
     });
 
     expect(css).toContain("{-webkit-tap-highlight-color:#102030}");
     expect(css).toContain("{-webkit-text-security:disc}");
-    expect(css).toContain("{-webkit-box-orient:vertical}");
+    expect(css).toContain("{-webkit-box-orient:block-axis}");
     expect(css).not.toMatch(/[{;]tap-highlight-color:/);
   });
 
@@ -49,14 +49,14 @@ describe("a key the engines read and the data lacks", () => {
     const css = cssOf({
       positionVisibility: "anchors-visible",
       animationTrigger: "none",
-      positionTryFallbacks: "top",
+      positionTryFallbacks: "block-start",
       scale: "50%",
       gridAutoColumns: "1fr",
     });
 
     expect(css).toContain("{position-visibility:anchors-visible}");
     expect(css).toContain("{animation-trigger:none}");
-    expect(css).toContain("{position-try-fallbacks:top}");
+    expect(css).toContain("{position-try-fallbacks:block-start}");
     expect(css).toContain("{scale:50%}");
     expect(css).toContain("{grid-auto-columns:1fr}");
   });
@@ -113,10 +113,10 @@ describe("a number an engine drops", () => {
         fontVariationSettings: Css.axis("wght", 1.5),
       }),
     ).toContain('{font-variation-settings:"wght" 1.5}');
-    expect(thrown(() => make({ flexBasis: Css.anchorSize("width") }))).toBe(
+    expect(thrown(() => make({ flexBasis: Css.anchorSize("inline") }))).toBe(
       "InvalidValue flexBasis: a size of an anchor is not taken. Css.anchorSize is read by the insets, the sizes and the margins.",
     );
-    expect(cssOf({ inlineSize: Css.anchorSize("width") })).toContain("anchor-size(width)");
+    expect(cssOf({ inlineSize: Css.anchorSize("inline") })).toContain("anchor-size(inline)");
   });
 
   it("a channel of a color outside its range, as the types refuse it", () => {
@@ -513,6 +513,12 @@ describe("a function held by the key it is set on", () => {
   // of numbers, and by the kind of the calculation it is in elsewhere: `calc(sibling-index() *
   // 7px)` is a length.
   const triedAs: Readonly<Record<keyof typeof keyedEngines, Texts>> = {
+    "attr()": [["attr(data-w type(<length-percentage>))", "length"]],
+    "attr() of angles": [["attr(data-a type(<angle>))", "angle"]],
+    "attr() of colors": [["attr(data-c type(<color>))", "color"]],
+    "attr() of numbers": [["attr(data-n type(<number>))", "number"]],
+    "attr() of percentages": [["attr(data-p type(<percentage>))", "percentage"]],
+    "attr() of times": [["attr(data-t type(<time>))", "time"]],
     "calc()": [["calc(7px + 1px)", "length"]],
     "calc() of angles": [["calc(7deg + 1deg)", "angle"]],
     "calc() of numbers": [

@@ -22,13 +22,13 @@ Css.tracks(["+1px", "1fr"]);
 Css.minmax("01px", "1fr");
 
 // @ts-expect-error -- S5 a zero after the last decimal in an anchor's fallback
-Css.anchor("top", { otherwise: "1.50px" });
+Css.anchor("start", { otherwise: "1.50px" });
 
 // @ts-expect-error -- S6 and in a side of an anchor as a percentage
 Css.anchor("1e1%");
 
 // @ts-expect-error -- S7 a zero below zero in an anchor size's fallback
-Css.anchorSize("width", { otherwise: "-0px" });
+Css.anchorSize("inline", { otherwise: "-0px" });
 
 // @ts-expect-error -- S8 an offset from a side of a position
 Css.position(["left", "1e3px"], "top");

@@ -140,7 +140,7 @@ describe("PositionTry", () => {
   });
 
   it("moves an anchored element that overflows to where the fallback places it", () => {
-    const above = PositionTry.make({ positionArea: "top", marginBlockEnd: "3px" });
+    const above = PositionTry.make({ positionArea: "block-start", marginBlockEnd: "3px" });
 
     const anchor = Look.make({
       anchorName: Css.anchorName("browserAnchor"),
@@ -154,7 +154,7 @@ describe("PositionTry", () => {
     const popup = Look.make({
       position: "fixed",
       positionAnchor: Css.anchorName("browserAnchor"),
-      positionArea: "bottom",
+      positionArea: "block-end",
       positionTryFallbacks: above,
       inlineSize: "30px",
       blockSize: "30px",

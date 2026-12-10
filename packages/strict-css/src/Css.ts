@@ -145,9 +145,7 @@ export type ThemeRead<T extends `${string}.${string}` = `${string}.${string}`> =
  * @since 0.1.0
  * @category models
  */
-export type AnchorRead<
-  A extends "block" | "inline" | "any" | "size" = "block" | "inline" | "any" | "size",
-> = `~anchor:${A}`;
+export type AnchorRead<A extends "side" | "size" = "side" | "size"> = `~anchor:${A}`;
 
 /**
  * A composed CSS value of one kind. Opaque: `Css`, `Token` and a part's facts make them.
@@ -474,7 +472,8 @@ type ChoiceKind<A, All> =
     : KindOf<A>;
 
 // What the other operands of a calculation are: of the first's kind, a percentage and a length
-// being one, as a length that may be a percentage is.
+// being one, as a length that may be a percentage is. A bare 0 is among them, and `Zero` refuses
+// it after a first that is no number.
 type Fellows<A> = In[(KindOf<A> extends "percentage" ? "length" : KindOf<A>) & Measure];
 
 // A bare 0 is a number first, as `KindOf` reads it: a length after it is of another kind. A
@@ -509,10 +508,25 @@ const choiceKind = (parts: ReadonlyArray<Read>): Kind => {
 const fellowKinds = (first: Read): ReadonlyArray<Kind> =>
   first.kind === undefined ? measures : [first.kind === "percentage" ? "length" : first.kind];
 
+// Another operand of a calculation, read as `Fellows` has it: a bare 0 after a first that is no
+// number is refused, since it is a number there and no engine reads the calculation.
+const fellow = (where: string, first: Read, input: Written): Read => {
+  const kinds = fellowKinds(first);
+
+  if (input === 0 && !kinds.includes("number")) {
+    throw new InvalidValue({ where, value: "0", takes: bareZero });
+  }
+
+  return taking(where, kinds, input);
+};
+
+const bareZero =
+  'A bare 0 in a calculation is a number, and its first value is not: write "0px" for a length of 0.';
+
 // What a calculation, `random()` and `calc-mix()` are held as where the engines read them in
 // fewer keys, by the kind each makes: the step tried each of every kind in every key of that kind
 // (test/engines.test.ts). A length's is the function's own name.
-const heldOf = (fn: "calc()" | "random()" | "calc-mix()", kind: Kind): HeldFunction => {
+const heldOf = (fn: "calc()" | "random()" | "calc-mix()" | "attr()", kind: Kind): HeldFunction => {
   const of = plurals.get(kind);
 
   return of === undefined ? fn : `${fn} of ${of}`;
@@ -524,6 +538,11 @@ const plurals = new Map<Kind, "numbers" | "percentages" | "angles" | "times">([
   ["angle", "angles"],
   ["time", "times"],
 ]);
+
+// What `attr()` with a type is held as, by the kind it makes, as `heldOf` has a calculation: a
+// color is a kind of its own there.
+const attrHeld = (kind: Kind): HeldFunction =>
+  kind === "color" ? "attr() of colors" : heldOf("attr()", kind);
 
 // The functions that make a number, held by the number they make in a key that takes numbers.
 const numbering: ReadonlyArray<string> = ["sibling-index()", "sibling-count()", "progress()"];
@@ -542,7 +561,9 @@ const inKinds = new Map<Kind, "lengths" | "percentages" | "angles" | "times">([
 const carried = (fn: string, kind: Kind): string => {
   const base = fn.replace(/\(\).*$/, "()");
 
-  if (base === "calc()" || base === "random()" || base === "calc-mix()") return heldOf(base, kind);
+  if (base === "calc()" || base === "random()" || base === "calc-mix()" || base === "attr()") {
+    return heldOf(base, kind);
+  }
 
   const of = inKinds.get(kind);
 
@@ -827,17 +848,27 @@ type Shown<V> = V extends string ? `"${V}"` : V extends number ? `${V}` : "this 
 // name, and the error would not hold the sentence.
 type Unfit<Where extends string, V, Takes extends string> = V extends `calc(${string}`
   ? `${Where} does not take ${Shown<V>}: a calculation is not written as text. Css.plus, Css.minus, Css.times and Css.over make one`
-  : `${Where} does not take ${Shown<V>}: it takes ${Takes}`;
+  : V extends 0
+    ? `${Where} does not take 0 here: a bare 0 in a calculation is a number, and its first value is not. Write "0px" for a length of 0`
+    : `${Where} does not take ${Shown<V>}: it takes ${Takes}`;
 
 // The first operand: a value of one of the four kinds a calculation has.
 type Operand<Where extends string, A> = [A] extends [In[Measure]]
   ? Printed<Where, A>
   : Wrong<Unfit<Where, A, "a length, a number, a time or an angle, each written with its unit">>;
 
+// A bare 0 after a first operand that is no number: a number there, which no engine reads beside
+// a length. The bound of the operand takes 0 as a length, and this refuses it with a sentence.
+type Zero<Where extends string, A, B> = [B] extends [0]
+  ? KindOf<A> extends "number"
+    ? unknown
+    : Wrong<Unfit<Where, B, "">>
+  : unknown;
+
 // Another operand: of the kind of the first. Of a first that is none, nothing more is said.
 type Fellow<Where extends string, A, B> = [A] extends [In[Measure]]
   ? [B] extends [Fellows<A>]
-    ? Printed<Where, B>
+    ? Printed<Where, B> & Zero<Where, A, B>
     : Wrong<Unfit<Where, B, `values of one kind, and its first is of the kind ${KindOf<A>}`>>
   : unknown;
 
@@ -852,7 +883,7 @@ const sum =
     const first = taking(where, measures, a as Written);
     // A sum is of one kind: a length and a time have none.
     // SAFETY: as the first.
-    const second = taking(where, fellowKinds(first), b as Written);
+    const second = fellow(where, first, b as Written);
 
     return value(
       mathKind([first, second]),
@@ -888,9 +919,7 @@ const least =
     const first = taking(where, measures, a as Written);
 
     // SAFETY: as the first.
-    const others = (rest as ReadonlyArray<Written>).map((other) =>
-      taking(where, fellowKinds(first), other),
-    );
+    const others = (rest as ReadonlyArray<Written>).map((other) => fellow(where, first, other));
 
     const all = [first, ...others];
 
@@ -1161,9 +1190,11 @@ type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 // refuses is a type error where its values are written out, and a style module runs when the
 // build does, so each of its numbers can be.
 
-// A number widened to `number`, as the sentence of the constructor that refuses it.
+// A number widened to `number`, as the sentence of the constructor that refuses it. The sentence
+// is a literal and each check writes `Wrong<Computed>`: an error names an alias of an object type
+// by its name, and `Computed` for the whole `Wrong` printed `number & Computed`.
 type Computed =
-  Wrong<"a number is written out, or checked by Css.number: a number widened to number is read by no check">;
+  "a number is written out, or checked by Css.number: a number widened to number is read by no check";
 
 // A number `Css.number` checked to ends within `Lo` to `Hi`: what the check proves, or `Says`.
 type Gate<N, Lo extends string, Hi extends string, Whole extends boolean, Says extends string> =
@@ -1174,7 +1205,7 @@ type UpToOne<N, Says extends string> = N extends Checked
   ? Gate<N, "0", "1", false, Says>
   : N extends number
     ? number extends N
-      ? Computed
+      ? Wrong<Computed>
       : `${N}` extends "0" | "1" | `0.${string}` | `${string}e-${string}`
         ? unknown
         : Wrong<Says>
@@ -1185,7 +1216,7 @@ type UpToHundred<N, Says extends string> = N extends Checked
   ? Gate<N, "0", "100", false, Says>
   : N extends number
     ? number extends N
-      ? Computed
+      ? Wrong<Computed>
       : `${N}` extends `-${string}` | `${string}e+${string}` | `100.${string}`
         ? Wrong<Says>
         : (`${N}` extends `${infer Whole}.${string}` ? Whole : `${N}`) extends
@@ -1202,7 +1233,7 @@ type NotBelowZero<N, Says extends string> = N extends Checked
   ? Gate<N, "0", "", false, Says>
   : N extends number
     ? number extends N
-      ? Computed
+      ? Wrong<Computed>
       : `${N}` extends `-${string}`
         ? Wrong<Says>
         : unknown
@@ -1215,7 +1246,7 @@ type UpToByte<N, Says extends string> = N extends Checked
   ? Gate<N, "0", "255", false, Says>
   : N extends number
     ? number extends N
-      ? Computed
+      ? Wrong<Computed>
       : `${N}` extends `-${string}` | `${string}e+${string}`
         ? Wrong<Says>
         : `${N}` extends "255" | `${string}e-${string}`
@@ -1235,7 +1266,7 @@ type Counted<N, Says extends string> = N extends Checked
   ? Gate<N, "1", "", true, Says>
   : N extends number
     ? number extends N
-      ? Computed
+      ? Wrong<Computed>
       : `${N}` extends "0" | `-${string}` | `${string}.${string}` | `${string}e-${string}`
         ? Wrong<Says>
         : unknown
@@ -1413,11 +1444,11 @@ export const minmax = <
  */
 export const round = <const A extends In[Measure], const B extends Fellows<A>>(
   a: A & Printed<"Css.round", A>,
-  step: B & Printed<"Css.round", B>,
+  step: B & Printed<"Css.round", B> & Zero<"Css.round", A, B>,
   toward: (typeof roundings)[number] = "nearest",
 ): Value<MathKind<A, A | B>, MathReads<A | B>> => {
   const first = taking("Css.round", measures, a);
-  const second = taking("Css.round", fellowKinds(first), step);
+  const second = fellow("Css.round", first, step);
   const strategy = among("Css.round", toward, roundings);
 
   return value(
@@ -1506,10 +1537,10 @@ export const atan = turnedInto("Css.atan", "atan", ["number"], "angle");
  */
 export const atan2 = <const Y extends In[Measure], const X extends Fellows<Y>>(
   y: Y & Printed<"Css.atan2", Y>,
-  x: X & Printed<"Css.atan2", X>,
+  x: X & Printed<"Css.atan2", X> & Zero<"Css.atan2", Y, X>,
 ): Value<"angle", ReadsOf<Y | X>> => {
   const first = taking("Css.atan2", measures, y);
-  const second = taking("Css.atan2", fellowKinds(first), x);
+  const second = fellow("Css.atan2", first, x);
 
   return value("angle", call("atan2", [first.tree, second.tree]), [first, second]);
 };
@@ -1582,10 +1613,10 @@ export const log = <const A extends In["number"], const B extends In["number"] =
  */
 export const hypot = <const A extends In[Measure], const B extends Fellows<A>>(
   a: A & Printed<"Css.hypot", A>,
-  b: B & Printed<"Css.hypot", B>,
+  b: B & Printed<"Css.hypot", B> & Zero<"Css.hypot", A, B>,
 ): Value<MathKind<A, A | B>, MathReads<A | B>> => {
   const first = taking("Css.hypot", measures, a);
-  const second = taking("Css.hypot", fellowKinds(first), b);
+  const second = fellow("Css.hypot", first, b);
 
   const kind = mathKind([first, second]);
 
@@ -1852,7 +1883,7 @@ const segments = ["width", "height", "top", "right", "bottom", "left"] as const;
 type Place<N extends number> = N extends Checked
   ? Gate<N, "0", "", true, "a segment is counted in whole numbers from 0">
   : number extends N
-    ? Computed
+    ? Wrong<Computed>
     : `${N}` extends `-${string}` | `${string}.${string}` | `${string}e${string}`
       ? Wrong<"a segment is counted in whole numbers from 0">
       : unknown;
@@ -1962,8 +1993,8 @@ export const superellipse = <const N extends number | "infinity" | "-infinity">(
   return value("corner", [`superellipse(${text})`], [], { held: ["superellipse()"] });
 };
 
-// A curve: any number written out, or one `Css.number` checked. The sentence is written here and
-// not through `Computed`: a type error names an alias and not the sentence in it.
+// A curve: any number written out, or one `Css.number` checked. Its sentence names NaN, which
+// is a number no other check takes.
 type Curve<N> = N extends Checked
   ? unknown
   : N extends number
@@ -2493,7 +2524,7 @@ export const dashed = <const N extends string>(
  * const tip = Css.anchorName("tip")
  *
  * export const button = Look.make({ anchorName: tip })
- * export const bubble = Look.make({ position: "absolute", positionAnchor: tip, positionArea: "top" })
+ * export const bubble = Look.make({ position: "absolute", positionAnchor: tip, positionArea: "block-start" })
  * ```
  *
  * The name in the stylesheet is a hash of the one given, `--a` and six characters: no other
@@ -2812,12 +2843,11 @@ export const clamp = <
   const C extends Fellows<A>,
 >(
   least_: A & Printed<"Css.clamp", A>,
-  preferred: B & Printed<"Css.clamp", B>,
-  most: C & Printed<"Css.clamp", C>,
+  preferred: B & Printed<"Css.clamp", B> & Zero<"Css.clamp", A, B>,
+  most: C & Printed<"Css.clamp", C> & Zero<"Css.clamp", A, C>,
 ): Value<MathKind<A, A | B | C>, MathReads<A | B | C>> => {
   const first = taking("Css.clamp", measures, least_);
-  const kinds = fellowKinds(first);
-  const all = [first, taking("Css.clamp", kinds, preferred), taking("Css.clamp", kinds, most)];
+  const all = [first, fellow("Css.clamp", first, preferred), fellow("Css.clamp", first, most)];
 
   return value(
     mathKind(all),
@@ -2852,10 +2882,10 @@ const stepped =
   <const Where extends string>(where: Where, name: string) =>
   <const A extends In[Measure], const B extends Fellows<A>>(
     a: A & Printed<Where, A>,
-    by: B & Printed<Where, B>,
+    by: B & Printed<Where, B> & Zero<Where, A, B>,
   ): Value<MathKind<A, A | B>, MathReads<A | B>> => {
     const first = taking(where, measures, a);
-    const second = taking(where, fellowKinds(first), by);
+    const second = fellow(where, first, by);
 
     const kind = mathKind([first, second]);
 
@@ -2899,18 +2929,43 @@ export const fitContent = <L extends In["length"]>(
   });
 };
 
-// The axis a side of an anchor is on, as a look's flow-relative insets have them: `top` and
-// `bottom` are sides of the block axis. A flow-relative side is one of either axis.
-type SideAxis<S> = S extends "top" | "bottom"
-  ? "block"
-  : S extends "left" | "right"
-    ? "inline"
-    : "any";
-
+// The sides of an anchor, each read on the axis of the inset that reads it.
 const anchorSides = [
-  ...(["inside", "outside", "top", "left", "right", "bottom", "start", "end"] as const),
+  ...(["inside", "outside", "start", "end"] as const),
   ...(["self-start", "self-end", "center"] as const),
 ];
+
+// The physical sides and sizes of an anchor, with the flow-relative ones a look writes, as it
+// writes `insetBlockStart` and not `top`: `anchor(start)` in `insetBlockStart` is the anchor's
+// top in a horizontal writing mode.
+const physicalSides = { top: "start", left: "start", bottom: "end", right: "end" } as const;
+
+const physicalSizes = { width: "inline", height: "block" } as const;
+
+type PhysicalSide = keyof typeof physicalSides;
+
+type PhysicalSize = keyof typeof physicalSizes;
+
+// The sentence for a physical side or size, or what is printed of any other.
+type Flowing<Where extends string, S, Physical extends string, Flow extends string> = [S] extends [
+  Physical,
+]
+  ? Wrong<`${Where}: "${S & string}" is physical. Write ${Flow}, which follows the flow, as an inset does`>
+  : Printed<Where, S>;
+
+const flowing = (
+  where: string,
+  given: string | Value<"percentage", string>,
+  flows: Readonly<Record<string, string>>,
+): void => {
+  if (Predicate.isString(given) && Object.hasOwn(flows, given)) {
+    throw new InvalidValue({
+      where,
+      value: shown(given),
+      takes: `It is physical: write "${flows[given] ?? ""}", which follows the flow, as an inset does.`,
+    });
+  }
+};
 
 /** What `Css.anchor` and `Css.anchorSize` read besides: the anchor, and a length where there is none. */
 export interface AnchorOptions<L extends In["length"] = In["length"]> {
@@ -2929,22 +2984,32 @@ const anchored = (where: string, options: AnchorOptions | undefined) => {
 };
 
 /**
- * Where a side of an anchor is, for an inset of a positioned element: `anchor(--tip bottom, 0px)`.
+ * Where a side of an anchor is, for an inset of a positioned element: `anchor(--tip end, 0px)`.
+ * A side is flow-relative: `"start"` in `insetBlockStart` is the anchor's top in a horizontal
+ * writing mode, and `"top"` is refused, as the key `top` is.
  *
  * ```ts
- * Look.make({ insetBlockStart: Css.anchor("bottom", { of: Css.anchorName("tip") }) })
+ * Look.make({ insetBlockStart: Css.anchor("end", { of: Css.anchorName("tip") }) })
  * ```
  *
  * @since 0.1.0
  * @category constructors
  */
 export const anchor = <
-  const S extends (typeof anchorSides)[number] | In["percentage"],
+  const S extends (typeof anchorSides)[number] | PhysicalSide | In["percentage"],
   L extends In["length"] = never,
 >(
-  side: S & Printed<"Css.anchor", S>,
+  side: S &
+    Flowing<
+      "Css.anchor",
+      S,
+      PhysicalSide,
+      '"start" for the side the inset is on and "end" for the other'
+    >,
   options?: AnchorOptions<L> & PrintedIn<"Css.anchor", L>,
-): Value<"length", ReadsOf<L> | AnchorRead<SideAxis<S>>> => {
+): Value<"length", ReadsOf<L> | AnchorRead<"side">> => {
+  flowing("Css.anchor", side, physicalSides);
+
   const { of, otherwise, reads } = anchored("Css.anchor", options);
 
   const word = anchorSides.find((known) => known === side);
@@ -2963,7 +3028,7 @@ export const anchor = <
   );
 };
 
-const anchorSizes = ["width", "height", "block", "inline", "self-block", "self-inline"] as const;
+const anchorSizes = ["block", "inline", "self-block", "self-inline"] as const;
 
 /**
  * A size of an anchor, for a size, an inset or a margin of a positioned element:
@@ -2972,10 +3037,15 @@ const anchorSizes = ["width", "height", "block", "inline", "self-block", "self-i
  * @since 0.1.0
  * @category constructors
  */
-export const anchorSize = <L extends In["length"] = never>(
-  size: (typeof anchorSizes)[number],
+export const anchorSize = <
+  const S extends (typeof anchorSizes)[number] | PhysicalSize,
+  L extends In["length"] = never,
+>(
+  size: S & Flowing<"Css.anchorSize", S, PhysicalSize, '"inline" or "block"'>,
   options?: AnchorOptions<L> & PrintedIn<"Css.anchorSize", L>,
 ): Value<"length", ReadsOf<L> | AnchorRead<"size">> => {
+  flowing("Css.anchorSize", size, physicalSizes);
+
   const { of, otherwise, reads } = anchored("Css.anchorSize", options);
 
   return value(
@@ -2983,7 +3053,7 @@ export const anchorSize = <L extends In["length"] = never>(
     [
       "anchor-size(",
       ...(of === undefined ? [] : [...of.tree, " "]),
-      among("Css.anchorSize", size, anchorSizes),
+      among<string>("Css.anchorSize", size, anchorSizes),
       ...(otherwise === undefined ? [] : [",", ...wholeOf(otherwise)]),
       ")",
     ],
@@ -3122,12 +3192,14 @@ export interface RadialOptions<
 const radial =
   <const Where extends string>(where: Where, name: string) =>
   <
-    P extends In["position"] | In["pair"] = never,
+    const O extends RadialOptions | Stop,
     const S extends readonly [Stop, ...ReadonlyArray<Stop>] = readonly [Stop],
   >(
-    options: RadialOptions<P>,
+    given: O & OptionsFirst<Where, O, "figure" | "extent" | "at" | "in">,
     ...along: S & { readonly [I in keyof S]: PrintedIn<Where, S[I]> }
-  ): Value<"image", ReadsOf<P> | StopReads<S[number]>> => {
+  ): Value<"image", ReadsOf<FieldOf<O, "at">> | StopReads<S[number]>> => {
+    const options = gradientOptions<RadialOptions>(where, given);
+
     fieldsOf(
       where,
       Object.keys(options),
@@ -3207,19 +3279,51 @@ export interface ConicOptions<
   readonly in?: Interpolation;
 }
 
+// The options of a gradient, first: a stop given in their place is told so. The options are
+// inferred whole, so that a stop is no options object whose `at` is a list's method.
+type OptionsFirst<Where extends string, O, Fields extends string> = O extends
+  | string
+  | ReadonlyArray<unknown>
+  | Value<Kind, string>
+  ? Wrong<`${Where} takes its options first and the stops after them: {} where it has none`>
+  : [Exclude<keyof O, Fields>] extends [never]
+    ? unknown
+    : Wrong<`${Where}: "${Exclude<keyof O, Fields> & string}" is no option of it`>;
+
+type FieldOf<O, F extends string> = O extends { readonly [K in F]: infer V } ? V : never;
+
+// The options object, or `InvalidValue` for a stop given in its place.
+const gradientOptions = <O extends object>(where: string, options: O | Stop | AngleStop): O => {
+  if (
+    Predicate.isString(options) ||
+    Array.isArray(options) ||
+    Predicate.hasProperty(options, "tree")
+  ) {
+    throw new InvalidValue({
+      where,
+      value: "a stop",
+      takes: "It takes its options first and the stops after them: {} where it has none.",
+    });
+  }
+
+  // SAFETY: what is no text and no list is the options object the types give.
+  return options as O;
+};
+
 const conic =
   <const Where extends string>(where: Where, name: string) =>
   <
-    A extends In["angle"] = never,
-    P extends In["position"] | In["pair"] = never,
+    const O extends ConicOptions | AngleStop,
     const S extends readonly [AngleStop, AngleStop, ...ReadonlyArray<AngleStop>] = readonly [
       AngleStop,
       AngleStop,
     ],
   >(
-    options: ConicOptions<A, P> & PrintedIn<Where, A>,
+    given: O & OptionsFirst<Where, O, "from" | "at" | "in"> & PrintedIn<Where, FieldOf<O, "from">>,
     ...along: S & { readonly [I in keyof S]: PrintedIn<Where, S[I]> }
-  ): Value<"image", ReadsOf<A | P> | StopReads<S[number]>> => {
+  ): Value<"image", ReadsOf<FieldOf<O, "from"> | FieldOf<O, "at">> | StopReads<S[number]>> => {
+    const options = gradientOptions<ConicOptions>(where, given);
+
     fieldsOf(
       where,
       Object.keys(options),
@@ -4391,7 +4495,7 @@ type FourLetters<T extends string> = T extends `${infer A}${infer B}${infer C}${
 type Setting<N extends number> = N extends Checked
   ? Gate<N, "0", "", true, "a feature is set to a whole number, 0 or more">
   : number extends N
-    ? Computed
+    ? Wrong<Computed>
     : `${N}` extends `-${string}` | `${string}.${string}` | `${string}e${string}`
       ? Wrong<"a feature is set to a whole number, 0 or more">
       : unknown;
@@ -4400,7 +4504,7 @@ type Setting<N extends number> = N extends Checked
 type Finite<N extends number> = N extends Checked
   ? unknown
   : number extends N
-    ? Computed
+    ? Wrong<Computed>
     : `${N}` extends "Infinity" | "-Infinity" | "NaN"
       ? Wrong<"a place on an axis is a finite number">
       : unknown;
@@ -4608,12 +4712,11 @@ export const progress = <
   const C extends Fellows<A>,
 >(
   at: A & Printed<"Css.progress", A>,
-  start: B & Printed<"Css.progress", B>,
-  end: C & Printed<"Css.progress", C>,
+  start: B & Printed<"Css.progress", B> & Zero<"Css.progress", A, B>,
+  end: C & Printed<"Css.progress", C> & Zero<"Css.progress", A, C>,
 ): Value<"number", ReadsOf<A | B | C>> => {
   const first = taking("Css.progress", measures, at);
-  const kinds = fellowKinds(first);
-  const all = [first, taking("Css.progress", kinds, start), taking("Css.progress", kinds, end)];
+  const all = [first, fellow("Css.progress", first, start), fellow("Css.progress", first, end)];
 
   return value(
     "number",
@@ -4671,18 +4774,17 @@ export const random = <
   const S extends Fellows<A> = never,
 >(
   least_: A & Printed<"Css.random", A>,
-  most: B & Printed<"Css.random", B>,
-  step?: S & Printed<"Css.random", S>,
+  most: B & Printed<"Css.random", B> & Zero<"Css.random", A, B>,
+  step?: S & Printed<"Css.random", S> & Zero<"Css.random", A, S>,
 ): Value<MathKind<A, A | B | S>, MathReads<A | B | S>> => {
   heldTo("Css.random", "random()");
 
   const first = taking("Css.random", measures, least_);
-  const kinds = fellowKinds(first);
 
   const all = [
     first,
-    taking("Css.random", kinds, most),
-    ...(step === undefined ? [] : [taking("Css.random", kinds, step)]),
+    fellow("Css.random", first, most),
+    ...(step === undefined ? [] : [fellow("Css.random", first, step)]),
   ];
 
   const kind = mathKind(all);
@@ -4776,12 +4878,12 @@ export const calcMix = <
 >(
   a: A & Printed<"Css.calcMix", A>,
   share: N & Share<N>,
-  b: B & Printed<"Css.calcMix", B>,
+  b: B & Printed<"Css.calcMix", B> & Zero<"Css.calcMix", A, B>,
 ): Value<MathKind<A, A | B>, MathReads<A | B>> => {
   heldTo("Css.calcMix", "calc-mix()");
 
   const first = taking("Css.calcMix", measures, a);
-  const second = taking("Css.calcMix", fellowKinds(first), b);
+  const second = fellow("Css.calcMix", first, b);
 
   const kind = mathKind([first, second]);
 
@@ -5023,8 +5125,12 @@ export const attrAs = <
       ")",
     ],
     fallback === undefined ? [] : [fallback],
-    // The fallback is held to the key that takes the value, as one value of it is.
-    { choices: otherwise === undefined ? [] : [otherwise] },
+    // The fallback is held to the key that takes the value, as one value of it is, and the value
+    // to the engines that read the type in the key (`keyedEngines` of internal/functions.ts).
+    {
+      choices: otherwise === undefined ? [] : [otherwise],
+      held: [attrHeld(type)],
+    },
   );
 
   // SAFETY: as `randomItem`.
@@ -5585,6 +5691,14 @@ type AskedTwice<Bs> = Bs extends readonly [readonly [infer C, unknown], ...infer
  * @since 0.1.0
  * @category constructors
  */
+// A color chosen by the system's color scheme: `Css.lightDark` is the color by scheme, as in a
+// branch of a look.
+type WhenSchemed<C, V> = [Extract<Literals<C>, "@dark" | "!@dark">] extends [never]
+  ? unknown
+  : V extends In["color"]
+    ? Wrong<"a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone">
+    : unknown;
+
 export const when = <
   const O,
   const Bs extends readonly [
@@ -5595,7 +5709,10 @@ export const when = <
   branches: Bs & {
     readonly [I in keyof Bs]: readonly [
       Bs[I][0] & Tested<Bs[I][0]>,
-      Bs[I][1] & Printed<"Css.when", Bs[I][1]> & Decides<Bs[I][0], Bs[I][1]>,
+      Bs[I][1] &
+        Printed<"Css.when", Bs[I][1]> &
+        Decides<Bs[I][0], Bs[I][1]> &
+        WhenSchemed<Bs[I][0], Bs[I][1]>,
     ];
   } & ([AskedTwice<Bs>] extends [never]
       ? unknown
@@ -5634,6 +5751,18 @@ export const when = <
         where: "Css.when",
         value: shown(cond),
         takes: "A branch's condition is one of Cond.",
+      });
+    }
+
+    if (
+      last.kind === "color" &&
+      literals(cond).some((one) => one === "@dark" || one === "!@dark")
+    ) {
+      throw new InvalidValue({
+        where: "Css.when",
+        value: `a color in the branch ${JSON.stringify(cond)}`,
+        takes:
+          "A color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.",
       });
     }
 

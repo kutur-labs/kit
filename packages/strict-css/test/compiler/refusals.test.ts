@@ -731,7 +731,7 @@ describe("a build", () => {
     "",
     'const inter = FontFace.family(FontFace.make({ sources: [FontFace.source(Css.url("/inter.woff2"), { format: "woff2" })] }));',
     'const dagger = CounterStyle.make({ system: "cyclic", symbols: ["†", "‡"] });',
-    'const above = PositionTry.make({ positionArea: "top" });',
+    'const above = PositionTry.make({ positionArea: "block-start" });',
     'const sheet = Page.make({ size: "a4" });',
     'const hero = ViewTransition.make("hero", { navigation: "auto" });',
     "",

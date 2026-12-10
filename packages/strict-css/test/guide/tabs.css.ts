@@ -89,7 +89,7 @@ export const tab = Recipe.make(tabPart, {
   },
 });
 
-export const indicator = Recipe.make(Part.make(indicatorFacts, {}), {
+export const indicator = Recipe.make(Part.make(indicatorFacts), {
   base: Look.make({
     position: "absolute",
     insetBlockEnd: 0,

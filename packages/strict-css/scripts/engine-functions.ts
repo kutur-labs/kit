@@ -109,8 +109,14 @@ export const samples: Samples = {
   "asin()": [{ text: "asin(0.5)", properties: angles }],
   "atan()": [{ text: "atan(0.5)", properties: angles }],
   "atan2()": [{ text: "atan2(1, 2)", properties: angles }],
+  // `Css.attrAs` writes a type for each kind, and is tried in every key of the kind.
   "attr()": [
-    { text: "attr(data-w type(<length>))", properties: lengths },
+    { text: "attr(data-w type(<length-percentage>))", properties: keysOf("length") },
+    { text: "attr(data-n type(<number>))", properties: keysOf("number") },
+    { text: "attr(data-p type(<percentage>))", properties: keysOf("percentage") },
+    { text: "attr(data-a type(<angle>))", properties: keysOf("angle") },
+    { text: "attr(data-t type(<time>))", properties: keysOf("time") },
+    { text: "attr(data-c type(<color>))", properties: keysOf("color") },
     { text: "attr(data-x)", properties: contents },
   ],
   "blur()": [{ text: "blur(1px)" }],
@@ -392,10 +398,17 @@ export const samples: Samples = {
 
 // Where a sample names no elements: the two the declaration is compared on, each with the
 // attributes `attr()` reads.
-const plain = [
-  made("div", { id: "t", "data-w": "7px", "data-x": "x" }),
-  made("div", { id: "c", "data-w": "7px", "data-x": "x" }),
-];
+const attributes = {
+  "data-w": "7px",
+  "data-x": "x",
+  "data-n": "2",
+  "data-p": "5%",
+  "data-a": "7deg",
+  "data-t": "1s",
+  "data-c": "#102030",
+};
+
+const plain = [made("div", { id: "t", ...attributes }), made("div", { id: "c", ...attributes })];
 
 /** One declaration asked: `property` is `selector` where the text is a selector. */
 export interface Probe {

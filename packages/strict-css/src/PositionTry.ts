@@ -4,14 +4,14 @@
  * ```ts
  * // popover.css.ts
  * const below = PositionTry.make({
- *   insetBlockStart: Css.anchor("bottom"),
+ *   insetBlockStart: Css.anchor("end"),
  *   insetBlockEnd: "auto",
  *   marginBlockStart: "4px",
  * })
  *
  * export const popup = Look.make({
  *   position: "absolute",
- *   insetBlockEnd: Css.anchor("top"),
+ *   insetBlockEnd: Css.anchor("start"),
  *   positionTryFallbacks: Css.list("flip-inline", below),
  * })
  * ```

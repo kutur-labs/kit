@@ -117,16 +117,16 @@ export const cases: ReadonlyArray<Case> = [
   },
   {
     property: "scroll-snap-type",
-    look: Look.make({ scrollSnapType: "x mandatory" }),
-    declared: "x mandatory",
+    look: Look.make({ scrollSnapType: "inline mandatory" }),
+    declared: "inline mandatory",
   },
   {
     property: "inset-block-start",
     look: Look.make({
       position: "absolute",
-      insetBlockStart: Css.anchor("bottom", { of: tip, otherwise: "4px" }),
+      insetBlockStart: Css.anchor("end", { of: tip, otherwise: "4px" }),
     }),
-    declared: "anchor(--auf6lmd bottom,4px)",
+    declared: "anchor(--auf6lmd end,4px)",
   },
   {
     property: "aspect-ratio",

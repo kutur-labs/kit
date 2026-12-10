@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
+import { kebab } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
@@ -113,7 +114,7 @@ describe("a keyword and a kind the engines do not read", () => {
       'd: a string is not taken. It takes a path, "none".',
     );
     expect(drawn("textAlign", Css.str("."))).toBe(
-      'textAlign: a string is not taken. It takes "start", "end", "left", "right", "center", "justify", "match-parent", "-moz-center", "-moz-left", "-moz-right", "-webkit-center", "-webkit-left", 2 more keywords.',
+      'textAlign: a string is not taken. It takes "start", "end", "center", "justify", "match-parent", "-moz-center", "-moz-left", "-moz-right", "-webkit-center", "-webkit-left", "-webkit-match-parent", "-webkit-right".',
     );
     expect(drawn("d", Css.path("M0 0L10 10Z"))).toBe('d:path("M0 0L10 10Z")');
   });
@@ -200,26 +201,35 @@ describe("the constructors refuse what a browser drops", () => {
 
 describe("an anchor", () => {
   it("has its sides read by the insets alone", () => {
-    expect(drawn("inlineSize", Css.anchor("bottom"))).toBe(
+    expect(drawn("inlineSize", Css.anchor("end"))).toBe(
       "inlineSize: a side of an anchor is not taken. Css.anchor is read by the insets: insetBlockStart, insetInlineEnd.",
     );
     expect(drawn("marginBlockStart", Css.plus(Css.anchor("end"), "4px"))).toContain(
       "a side of an anchor is not taken",
     );
-    expect(drawn("insetBlockStart", Css.anchor("bottom"))).toBe("inset-block-start:anchor(bottom)");
+    expect(drawn("insetBlockStart", Css.anchor("end"))).toBe("inset-block-start:anchor(end)");
   });
 
-  it("has a physical side read on its own axis, inside a calculation too", () => {
-    expect(drawn("insetInlineStart", Css.anchor("bottom"))).toBe(
-      "insetInlineStart: the bottom of an anchor is not taken. It is an inset of the inline axis: left and right are its sides, and start, end, self-start, self-end and center are sides of either axis.",
-    );
-    expect(
-      drawn("insetBlockEnd", Css.plus(Css.anchor("left", { of: Css.anchorName("tip") }), "4px")),
-    ).toContain("the left of an anchor is not taken");
-    expect(drawn("insetInlineStart", Css.plus(Css.anchor("right"), "4px"))).toBe(
-      "inset-inline-start:calc(anchor(right) + 4px)",
+  it("has a flow-relative side read on either axis, inside a calculation too", () => {
+    expect(drawn("insetInlineStart", Css.plus(Css.anchor("end"), "4px"))).toBe(
+      "inset-inline-start:calc(anchor(end) + 4px)",
     );
     expect(drawn("insetBlock", Css.anchor("start"))).toBe("inset-block:anchor(start)");
+  });
+
+  // A side of the anchor's own box is the inset's own axis: `anchor(start)` in
+  // `insetBlockStart` is the anchor's top in a horizontal writing mode, as the key is `top`.
+  it.each([
+    [() => untyped(Css.anchor)("top"), "Css.anchor", "top", "start"],
+    [() => untyped(Css.anchor)("left"), "Css.anchor", "left", "start"],
+    [() => untyped(Css.anchor)("bottom"), "Css.anchor", "bottom", "end"],
+    [() => untyped(Css.anchor)("right"), "Css.anchor", "right", "end"],
+    [() => untyped(Css.anchorSize)("width"), "Css.anchorSize", "width", "inline"],
+    [() => untyped(Css.anchorSize)("height"), "Css.anchorSize", "height", "block"],
+  ])("refuses a physical side or size, %#", (made, where, given, flow) => {
+    expect(said(made)).toBe(
+      `${where}: "${given}" is not taken. It is physical: write "${flow}", which follows the flow, as an inset does.`,
+    );
   });
 
   it("has its sizes read by the insets, the sizes and the margins", () => {
@@ -227,8 +237,8 @@ describe("an anchor", () => {
       "fontSize: a size of an anchor is not taken. Css.anchorSize is read by the insets, the sizes and the margins.",
     );
     expect(drawn("inlineSize", Css.anchorSize("inline"))).toBe("inline-size:anchor-size(inline)");
-    expect(drawn("marginInlineStart", Css.anchorSize("width"))).toBe(
-      "margin-inline-start:anchor-size(width)",
+    expect(drawn("marginInlineStart", Css.anchorSize("self-block"))).toBe(
+      "margin-inline-start:anchor-size(self-block)",
     );
   });
 });
@@ -585,5 +595,44 @@ describe("a color by its name", () => {
     );
     expect(said(() => untyped(Css.named)("Red"))).toContain('"Red" is not taken');
     expect(drawn("color", "red")).toContain('"red" is not taken');
+  });
+});
+
+// A keyword spelt with a physical side or axis is refused where the key takes the flow-relative
+// one and every engine that reads the first reads it (scripts/by-hand.ts `physicalWords`), as
+// `overflowX` is refused for `overflowInline`.
+describe("a physical keyword", () => {
+  it.each([
+    ["scrollSnapType", "x mandatory", "inline mandatory"],
+    ["scrollTimelineAxis", "y", "block"],
+    ["resize", "horizontal", "inline"],
+    ["boxOrient", "vertical", "block-axis"],
+    ["float", "left", "inline-start"],
+    ["clear", "right", "inline-end"],
+    ["textAlign", "left", "start"],
+    ["textAlignLast", "right", "end"],
+    ["justifyContent", "safe left", "safe start"],
+    ["positionArea", "span-x-start", "span-inline-start"],
+    ["positionTryFallbacks", "flip-x", "flip-inline"],
+  ])("refuses %s: %s, and names %s", (key, physical, flow) => {
+    expect(drawn(key, physical)).toBe(
+      `${key}: "${physical}" is not taken. It is a physical keyword: write "${flow}", which means the same in a horizontal writing mode from left to right and follows the flow in every other.`,
+    );
+    expect(drawn(key, flow)).toBe(
+      `${key === "boxOrient" ? "-webkit-box-orient" : kebab(key)}:${flow}`,
+    );
+  });
+
+  // Firefox reads no `verso`, and `legacy` has no flow-relative side: each stays as it is.
+  it("takes one whose flow-relative keyword an engine does not read, or the key does not take", () => {
+    expect(drawn("breakAfter", "left")).toBe("break-after:left");
+    expect(drawn("justifyItems", "legacy left")).toBe("justify-items:legacy left");
+  });
+
+  it("takes a sequence of flow-relative sides alone", () => {
+    expect(drawn("positionArea", Css.seq("start", "end"))).toBe("position-area:start end");
+    expect(
+      said(() => Sheet.css(make({ positionArea: untyped(Css.seq)("left", "top") }))),
+    ).toContain("positionArea:");
   });
 });

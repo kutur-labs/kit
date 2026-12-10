@@ -5,6 +5,7 @@
 // types to their sentences.
 import { beforeEach, describe, expect, it } from "vitest";
 
+import answers from "../scripts/engines.json" with { type: "json" };
 import * as Cond from "../src/Cond.ts";
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
@@ -14,6 +15,7 @@ import * as FontFeatures from "../src/FontFeatures.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import { hashed, render } from "../src/internal/emit.ts";
+import { readBy } from "../src/internal/forms.ts";
 import { runningBy } from "../src/internal/makers.ts";
 import { store, withdraw } from "../src/internal/registry.ts";
 import * as Short from "../src/internal/short.ts";
@@ -202,6 +204,63 @@ describe("FontFace", () => {
     } finally {
       holdTo(0);
     }
+  });
+
+  // Each margin box, each keyword of `speak-as` and each margin safety is a form the step asked
+  // of its own (scripts/engines.json, `descriptors`), and the refusal names the one written.
+  it("holds each margin box and each keyword to the form of its own", () => {
+    holdTo(2);
+
+    try {
+      expect(
+        said(() => untyped(Page.make)({ boxes: { "bottom-right": { color: "#000000" } } })),
+      ).toBe(
+        "Page.make: boxes: box: bottom-right is not taken. Chromium alone reads it, and this build takes what 2 of the 3 engines read: the option engines.",
+      );
+      expect(said(() => untyped(Page.make)({ marginSafety: "add" }))).toMatch(
+        /^Page\.make: marginSafety: page-margin-safety: add is not taken\. Chromium alone/,
+      );
+      expect(
+        said(() =>
+          untyped(CounterStyle.make)({ system: "cyclic", symbols: ["a"], speakAs: "numbers" }),
+        ),
+      ).toBe("nothing");
+    } finally {
+      holdTo(0);
+    }
+
+    holdTo(3);
+
+    try {
+      expect(
+        said(() =>
+          untyped(CounterStyle.make)({ system: "cyclic", symbols: ["a"], speakAs: "numbers" }),
+        ),
+      ).toMatch(
+        /^CounterStyle\.make: speakAs: speak-as: numbers is not taken\. Chromium and Firefox/,
+      );
+    } finally {
+      holdTo(0);
+    }
+  });
+
+  // readBy of src/internal/forms.ts, which the build holds a rule to, against the file.
+  it("holds each form some engines keep and others drop as the file says", () => {
+    const titled = (engines: string): string =>
+      engines
+        .split(" ")
+        .map((engine) => ({ chromium: "Chromium", firefox: "Firefox", webkit: "WebKit" })[engine])
+        .join(" and ");
+
+    const descriptors: Readonly<Record<string, string>> = answers.descriptors;
+
+    expect(
+      Object.keys(readBy).filter(
+        (id) =>
+          id !== "@function|argument|a call" &&
+          titled(descriptors[id] ?? "") !== readBy[id]?.replace(", ", " and "),
+      ),
+    ).toEqual([]);
   });
 
   it("refuses what is no face of a family", () => {
@@ -777,10 +836,10 @@ describe("PositionTry", () => {
     const space = Token.vars("rulesTestSpace", { gap: "4px" });
 
     const below = PositionTry.make({
-      insetBlockStart: Css.anchor("bottom"),
+      insetBlockStart: Css.anchor("end"),
       insetBlockEnd: "auto",
       marginBlock: space.gap,
-      positionArea: "bottom",
+      positionArea: "block-end",
     });
 
     const css = Sheet.css(Look.make({ positionTryFallbacks: Css.list("flip-inline", below) }));
@@ -789,7 +848,7 @@ describe("PositionTry", () => {
     expect(name).toMatch(/^--p[\da-z]{6}$/);
     expect(rulesOf(css).at(-1)).toMatch(
       new RegExp(
-        `^@position-try ${name}\\{inset-block-start:anchor\\(bottom\\);inset-block-end:auto;margin-block:var\\((--x\\w+)\\);position-area:bottom\\}$`,
+        `^@position-try ${name}\\{inset-block-start:anchor\\(end\\);inset-block-end:auto;margin-block:var\\((--x\\w+)\\);position-area:block-end\\}$`,
       ),
     );
     // The token the fallback reads has its default in the stylesheet.

@@ -36,6 +36,8 @@ declare const h: Html.H<never>;
 
 declare const text: string;
 
+declare const widenedShare: number;
+
 declare const either: "#000" | "#fff";
 
 declare const flag: boolean;
@@ -1516,13 +1518,13 @@ Css.lines("edge", "auto");
 Css.symbols("numeric", "*");
 
 // expect: "inlineSize" reads no side of an anchor: Css.anchor is read by the insets
-Look.make({ inlineSize: Css.anchor("bottom") });
+Look.make({ inlineSize: Css.anchor("end") });
 
-// expect: "insetInlineStart" is an inset of the inline axis, and this side of an anchor is of the other: start, end, self-start, self-end and center are sides of either
+// expect: Css.anchor: "bottom" is physical. Write "start" for the side the inset is on and "end" for the other, which follows the flow, as an inset does
 Look.make({ insetInlineStart: Css.anchor("bottom") });
 
-// expect: "insetBlockEnd" is an inset of the block axis, and this side of an anchor is of the other
-Look.make({ insetBlockEnd: Css.plus(Css.anchor("left"), "4px") });
+// expect: Css.anchorSize: "width" is physical. Write "inline" or "block", which follows the flow, as an inset does
+Look.make({ inlineSize: Css.anchorSize("width") });
 
 // expect: "fontSize" reads no size of an anchor: Css.anchorSize is read by the insets, the sizes and the margins
 Look.make({ fontSize: Css.anchorSize("inline") });
@@ -1949,3 +1951,40 @@ Css.alpha("#12345", 0.5);
 
 // expect: Css.random: "1e3px" is not a number as JavaScript prints it: write 1rem, 0.5rem
 Css.random("1e3px", "1px");
+
+// expect: Css.plus does not take 0 here: a bare 0 in a calculation is a number, and its first value is not. Write "0px" for a length of 0
+Css.calcSize("auto", (size) => Css.plus(size, 0));
+
+// expect: Css.clamp does not take 0 here: a bare 0 in a calculation is a number, and its first value is not. Write "0px" for a length of 0
+Css.clamp("0px", "1px", 0);
+
+// expect: "scrollSnapType" does not take "x mandatory": it is a physical keyword. Write "inline mandatory", which means the same in a horizontal writing mode from left to right and follows the flow in every other
+Look.make({ scrollSnapType: "x mandatory" });
+
+// expect: "textAlign" does not take "left": it is a physical keyword. Write "start"
+Look.make({ textAlign: "left" });
+
+// expect: "positionArea" does not take "top": it is a physical keyword. Write "block-start"
+Look.make({ positionArea: "top" });
+
+// expect: a number is written out, or checked by Css.number: a number widened to number is read by no check
+// never: & Computed
+Css.mix(palette.accent, widenedShare, "transparent");
+
+// expect: "textAlign" does not take "justify-all": a specification gives the keyword, and no browser engine reads it
+Look.make({ textAlign: "justify-all" });
+
+// expect: Css.conicGradient takes its options first and the stops after them: {} where it has none
+Look.make({ backgroundImage: Css.conicGradient(["#000000", "10%"], ["#ffffff", "20%"]) });
+
+// expect: Css.radialGradientWith: "bogus" is no option of it
+Css.radialGradientWith({ figure: "circle", bogus: 1 }, "#000000", "#ffffff");
+
+// expect: "color": a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone
+Look.make({ color: { rest: "#000000", [Cond.dark]: "#ffffff" } });
+
+// expect: "ink": a color by color scheme is Css.lightDark(light, dark)
+Token.vars("errsSchemed", { ink: { rest: "#000000", [Cond.not(Cond.dark)]: "#ffffff" } });
+
+// expect: a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it
+Look.make({ color: Css.when([[Cond.dark, "#ffffff"]], "#000000") });

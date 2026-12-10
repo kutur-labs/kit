@@ -378,11 +378,12 @@ const negativeOf = (given: Loose): Descriptor => [
 const speakAsOf = (given: Loose): Descriptor => {
   const option = `${where}: speakAs`;
 
-  const said: Tree = Predicate.isString(given)
-    ? [oneOf(option, given, speaks)]
-    : styleOf("speakAs", given);
+  const word = Predicate.isString(given) ? oneOf(option, given, speaks) : undefined;
+  const said: Tree = word === undefined ? styleOf("speakAs", given) : [word];
 
-  heldTo(option, `@counter-style|speak-as|${given === "spell-out" ? given : "auto"}`);
+  // Each keyword is held by the engines that keep it, and a counter style by those that keep
+  // `speak-as: decimal`, the one the step asked (scripts/engines.json).
+  heldTo(option, `@counter-style|speak-as|${word ?? "decimal"}`);
 
   return ["speak-as", said];
 };

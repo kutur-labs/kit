@@ -126,9 +126,10 @@ const alternatesText = /^@(?:swash|stylistic|ornaments|annotation|styleset|chara
 const indicesText = /^(?:0|[1-9]\d*)(?: (?:0|[1-9]\d*))*$/;
 
 // The parameters of a custom function, each a syntax a token registers and a default written as
-// text, and what it returns.
+// text, and what it returns. A number JavaScript prints with an exponent has a sign in it
+// (`1e+21`), which the engines that read `@function` read (test/browser/functions.test.ts).
 const signatureText =
-  /^\((?:--\d+ <[a-z-]+>(?::[\w.%#-]+)?(?:,--\d+ <[a-z-]+>(?::[\w.%#-]+)?)*)?\) returns <[a-z-]+>$/;
+  /^\((?:--\d+ <[a-z-]+>(?::[\w.%#+-]+)?(?:,--\d+ <[a-z-]+>(?::[\w.%#+-]+)?)*)?\) returns <[a-z-]+>$/;
 
 const held = (where: string, pattern: RegExp, text: string): string =>
   pattern.test(text) ? text : refuse(where, text, "It is no name a stylesheet takes.");
@@ -224,6 +225,84 @@ export const declared = declaring(twins, alone);
 
 const wrapped = (at: ReadonlyArray<string>, inner: string): string =>
   at.reduceRight((body, rule) => `${atRule(rule)}{${body}}`, inner);
+
+// A query of `at` that may be written outside the others: the rule is under each of them
+// whatever their order, except that a scope inside another is looked for within it.
+const outerOf = (at: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const scope = at.findIndex((query) => query.startsWith("@scope"));
+
+  return at.filter((query, index) => !query.startsWith("@scope") || index === scope);
+};
+
+// Where a new block of the queries `at` goes among `blocks`: after the last block from `from` on
+// that shares the most queries with it, and last where none shares one, so that `nested` writes
+// the two in one block. The blocks of other classes may move down: the order between two classes
+// decides nothing.
+const beside = (
+  blocks: ReadonlyArray<{ readonly at: ReadonlyArray<string> }>,
+  from: number,
+  at: ReadonlyArray<string>,
+): number => {
+  let best = 0;
+  let place = blocks.length;
+
+  for (let index = from; index < blocks.length; index += 1) {
+    const other = blocks[index]?.at ?? [];
+    const shared = at.filter((query) => other.includes(query)).length;
+
+    if (shared > 0 && shared >= best) {
+      best = shared;
+      place = index + 1;
+    }
+  }
+
+  return place;
+};
+
+// Blocks in the order given, each run of them under one query written as one block of it, and
+// so on inside: `@media A{x}@media B{@media A{y}}` is `@media A{x@media B{y}}`. The query is the
+// one the longest run shares. The rules stand in the order they had, so the cascade is the same.
+const nested = (
+  blocks: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly body: string }>,
+): string => {
+  let out = "";
+  let index = 0;
+
+  while (index < blocks.length) {
+    const block = blocks[index] ?? { at: [], body: "" };
+
+    if (block.at.length === 0) {
+      out += block.body;
+      index += 1;
+      continue;
+    }
+
+    let outer = "";
+    let end = index + 1;
+
+    for (const query of outerOf(block.at)) {
+      let reach = index + 1;
+
+      while (reach < blocks.length && outerOf(blocks[reach]?.at ?? []).includes(query)) {
+        reach += 1;
+      }
+
+      if (outer === "" || reach > end) {
+        outer = query;
+        end = reach;
+      }
+    }
+
+    out += `${atRule(outer)}{${nested(
+      blocks
+        .slice(index, end)
+        .map((inner) => ({ at: inner.at.filter((query) => query !== outer), body: inner.body })),
+    )}}`;
+    index = end;
+  }
+
+  return out;
+};
 
 /**
  * The stylesheet of a store. It holds the rules of every atom, and of the tokens, dynamic
@@ -395,9 +474,10 @@ export const render = (store: Store, naming: Naming = hashed): string => {
     // Rules under the same queries share the queries' block, across classes. The order between
     // two classes decides nothing, and the order of one class's rules decides which branch is
     // drawn: so each rule of a class goes into the first block of its queries that stands after
-    // the block its class's rule before it went into, and into a new last block where there is
-    // none. Every class's rules are then in the order the class holds them, and a query that
-    // many classes branch on is written once.
+    // the block its class's rule before it went into, and into a new block after that where
+    // there is none (`beside`). Every class's rules are then in the order the class holds them,
+    // a query that many classes branch on is written once, and `nested` writes the blocks that
+    // share a query inside one block of it.
     const blocks: Array<{
       readonly at: ReadonlyArray<string>;
       readonly key: string;
@@ -432,17 +512,22 @@ export const render = (store: Store, naming: Naming = hashed): string => {
         const found = blocks.findIndex((block, index) => index >= from && block.key === key);
         const body = selectors.map((selector) => `${selector}{${declaration}}`).join("");
 
-        if (found === -1) blocks.push({ at, key, body });
-        else (blocks[found] ?? { body: "" }).body += body;
+        if (found === -1) {
+          const place = beside(blocks, from, at);
 
-        from = found === -1 ? blocks.length - 1 : found;
+          blocks.splice(place, 0, { at, key, body });
+          from = place;
+        } else {
+          (blocks[found] ?? { body: "" }).body += body;
+          from = found;
+        }
       }
     }
 
     return (
       [...rest.values()]
         .map(({ declaration, selectors }) => `${selectors.join(",")}{${declaration}}`)
-        .join("") + blocks.map((block) => wrapped(block.at, block.body)).join("")
+        .join("") + nested(blocks)
     );
   };
 

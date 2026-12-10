@@ -58,7 +58,7 @@ Look.make({
   scale: "50%",
   positionVisibility: "anchors-visible",
   animationTrigger: "none",
-  positionTryFallbacks: "top",
+  positionTryFallbacks: "block-start",
   willChange: Css.props("scroll-position", "opacity"),
   inlineSize: Css.viewportSegment("width", 0, 0, "100vw"),
   alignmentBaseline: "central",
@@ -72,7 +72,7 @@ Look.make({
 Look.make({ verticalAlign: "first" });
 
 // @ts-expect-error -- E13 no engine reads a size of an anchor as a flex basis
-Look.make({ flexBasis: Css.anchorSize("width") });
+Look.make({ flexBasis: Css.anchorSize("inline") });
 
 // @ts-expect-error -- E14 every engine expands background-position into the two
 Look.make({ backgroundPositionX: "1px" });

@@ -29,6 +29,7 @@ import type {
   Asks,
   Count,
   Frames,
+  In,
   Kind,
   List,
   PercentRead,
@@ -40,6 +41,7 @@ import type {
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { OpenTypeTag } from "./internal/ident.ts";
 import type { Hex, Uncanonical } from "./internal/printed.ts";
+import type { Physical, UnreadWords } from "./internal/properties.ts";
 import type { PseudoProblem } from "./internal/pseudo.ts";
 import type {
   AppliesTo,
@@ -354,13 +356,13 @@ type Under<V extends string, Min extends string> = Min extends "0"
         : `takes no number below ${Min}`
       : never;
 
-// What of an anchor a key reads, from its range: the axis of an inset, and whether it reads a
-// size. A key with no range reads neither.
-type AxisOf<Rg> = [Rg] extends [never]
-  ? never
-  : Rg extends { readonly anchor: infer Axis extends string }
-    ? Axis
-    : never;
+// What of an anchor a key reads, from its range: a side, in an inset, and a size. A key with no
+// range reads neither.
+type SidedBy<Rg> = [Rg] extends [never]
+  ? false
+  : Rg extends { readonly anchor: true }
+    ? true
+    : false;
 
 type SizedBy<Rg> = [Rg] extends [never]
   ? false
@@ -378,11 +380,9 @@ type Misanchored<Rg, V> =
           ? never
           : "reads no size of an anchor: Css.anchorSize is read by the insets, the sizes and the margins"
         : A extends AnchorRead
-          ? [AxisOf<Rg>] extends [never]
-            ? "reads no side of an anchor: Css.anchor is read by the insets"
-            : A extends AnchorRead<"any" | (AxisOf<Rg> & ("block" | "inline"))>
-              ? never
-              : `is an inset of the ${AxisOf<Rg>} axis, and this side of an anchor is of the other: start, end, self-start, self-end and center are sides of either`
+          ? SidedBy<Rg> extends true
+            ? never
+            : "reads no side of an anchor: Css.anchor is read by the insets"
           : never
       : never
     : never;
@@ -456,13 +456,18 @@ type KeptWord<Rg, V> = V extends { readonly "~Name": infer N extends string }
 type CheckedBranches<Name extends string, Rg, B, P extends string = never> = {
   readonly [C in keyof B]: C extends "rest"
     ? B[C] extends Leaf
-      ? Decided<Name, P, Below<Name, Rg, B[C]>, B[C]>
+      ? Schemed<Name, P, Decided<Name, P, Below<Name, Rg, B[C]>, B[C]>, B[C]>
       : Wrong<`"${Name}": "rest" is a value; a branch's own rest is written inside the branch`>
     : C extends Cond.Any
       ? Cond.Known<C> extends Wrong<infer S>
         ? Wrong<`"${Name}": ${S}`>
         : [B[C]] extends [Leaf]
-          ? Decided<Name, P | (Cond.Literals<C> & string), Below<Name, Rg, B[C]>, B[C]>
+          ? Schemed<
+              Name,
+              P | (Cond.Literals<C> & string),
+              Decided<Name, P | (Cond.Literals<C> & string), Below<Name, Rg, B[C]>, B[C]>,
+              B[C]
+            >
           : IsUnion<B[C]> extends true
             ? Wrong<`"${Name}" has a value that is one of several: a value is one literal`>
             : [keyof B[C]] extends [never]
@@ -472,6 +477,17 @@ type CheckedBranches<Name extends string, Rg, B, P extends string = never> = {
                 : CheckedBranches<Name, Rg, B[C], P | (Cond.Literals<C> & string)>
       : Wrong<`"${Name}": "${C & string}" is no condition. A branch is keyed by a condition: [Cond.hover]`>;
 };
+
+// A color in a branch of the system's color scheme. `Css.lightDark` follows `colorScheme`, which
+// a region of the page sets, and `Cond.dark` the system's setting alone: a color by scheme is
+// the one value, so that a dark region of a light page draws one scheme.
+type Schemed<Name extends string, P extends string, Checked, V> = [
+  Extract<P, "@dark" | "!@dark">,
+] extends [never]
+  ? Checked
+  : V extends In["color"]
+    ? Wrong<`"${Name}": a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone`>
+    : Checked;
 
 // A value of `Css.when` in a branch, held to the literals on the way to it: a test it asks that
 // never holds there, or holds wherever they do, decides nothing.
@@ -547,7 +563,20 @@ type Colored =
 //
 // What to write in place of a text the key does not take, where the text says what was meant:
 // CSS written as it is in a stylesheet. Nothing else names the constructor to reach for.
-type Advice<K extends Key, V extends string> = V extends `calc(${string}`
+type Advice<K extends Key, V extends string> = [K] extends [keyof Physical]
+  ? V extends keyof Physical[K]
+    ? `: it is a physical keyword. Write "${Physical[K][V] & string}", which means the same in a horizontal writing mode from left to right and follows the flow in every other`
+    : Unheard<K, V>
+  : Unheard<K, V>;
+
+// A keyword a specification gives the key and no engine reads, which is no typo.
+type Unheard<K extends Key, V extends string> = [K] extends [keyof UnreadWords]
+  ? V extends UnreadWords[K]
+    ? `: a specification gives the keyword, and ${UnreadBy}`
+    : AdviceOf<K, V>
+  : AdviceOf<K, V>;
+
+type AdviceOf<K extends Key, V extends string> = V extends `calc(${string}`
   ? ": a computed value is made by Css.plus, Css.minus, Css.times and Css.over"
   : V extends `${"min" | "max" | "clamp"}(${string}`
     ? ": values are compared by Css.min and Css.max"

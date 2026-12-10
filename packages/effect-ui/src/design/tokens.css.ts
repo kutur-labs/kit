@@ -12,6 +12,9 @@
 //
 // A theme sets the tokens it names and leaves the others of its group, so a region that rounds
 // its corners keeps the brand around it.
+//
+// A group's name is the page's, shared by every style module of a build: each name here starts
+// with `effectUi`, so that an app's own `palette` is a group of its own and no clash.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Token from "@kutur-kit/strict-css/Token";
 
@@ -21,7 +24,7 @@ import { coarse, dense, forced } from "./conds.css.ts";
  * The colors an app themes. Each is a `light-dark()` pair, so `color-scheme` picks the scheme.
  * Under forced colors each becomes the system color of its role, and every formula follows.
  */
-export const palette = Token.vars("palette", {
+export const palette = Token.vars("effectUiPalette", {
   // The page, and the text on it.
   bg: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [forced]: Css.system("Canvas") },
   fg: { rest: Css.lightDark("#171717", "#ededed"), [forced]: Css.system("CanvasText") },
@@ -40,19 +43,19 @@ export const palette = Token.vars("palette", {
  * its radius, which turns into the straight edge more slowly. `0.75rem` is half the height of a
  * control drawn that way, and `9999px` a pill.
  */
-export const corners = Token.vars("corners", { radius: "0.375rem" });
+export const corners = Token.vars("effectUiCorners", { radius: "0.375rem" });
 
 /**
  * Multipliers: `density` for control heights, `motion` for durations. A size's height is written
  * at a density of 1 (28, 36 and 44px); the default draws them at 24, 32 and 38px.
  */
-export const scale = Token.vars("scale", { density: 0.875, motion: 1 });
+export const scale = Token.vars("effectUiScale", { density: 0.875, motion: 1 });
 
 /**
  * The typefaces, and the two weights below 400 that quiet text takes. A variable font draws both.
  * A static one draws its nearest lighter face, which may be its Light: set both to `400` with it.
  */
-export const type = Token.vars("type", {
+export const type = Token.vars("effectUiType", {
   sans: Css.fontStack("system-ui", "-apple-system", "Segoe UI", "sans-serif"),
   mono: Css.fontStack("ui-monospace", "SF Mono", "Menlo", "monospace"),
   // A label, a field's value.
@@ -66,7 +69,7 @@ export const type = Token.vars("type", {
  * fill. A control sets both on itself (`tones` in looks.css.ts), so a variant is written once
  * for every tone, and an app adds a tone with one theme.
  */
-export const tone = Token.vars("tone", { base: palette.fg, on: palette.bg });
+export const tone = Token.vars("effectUiTone", { base: palette.fg, on: palette.bg });
 
 /**
  * The measures of one size of control, which `sizes` in looks.css.ts sets on a control or on
@@ -74,7 +77,7 @@ export const tone = Token.vars("tone", { base: palette.fg, on: palette.bg });
  * icon beside it share, and its share of `corners.radius`. A control with no size takes the one
  * around it, so a field's label, control and caption agree, and `md` on a bare page.
  */
-export const box = Token.vars("box", {
+export const box = Token.vars("effectUiBox", {
   height: "2.25rem",
   font: "0.875rem",
   line: "1.125rem",
@@ -82,7 +85,7 @@ export const box = Token.vars("box", {
 });
 
 /** What the device asks of every control. No theme sets these. */
-export const device = Token.consts("device", {
+export const device = Token.consts("effectUiDevice", {
   // The least height of a control: none under a mouse, WCAG 2.5.5's 44px under a finger.
   target: { rest: "0px", [coarse]: "2.75rem" },
   // One device pixel where a CSS pixel holds two, and one CSS pixel where half of one would blur.
@@ -103,7 +106,7 @@ const noShadow = Css.shadow({ color: "#0000" });
  * changes the edge leaves the ring. They are the element's own: a recipe sets them by variant
  * and reads them in the same element, and what the element holds does not inherit them.
  */
-export const layers = Token.local("layers", { edge: noShadow, ring: noShadow });
+export const layers = Token.local("effectUiLayers", { edge: noShadow, ring: noShadow });
 
 /**
  * The fill of the surface an element lies on, which a focus ring leaves between itself and the
@@ -111,7 +114,7 @@ export const layers = Token.local("layers", { edge: noShadow, ring: noShadow });
  * looks.css.ts does), and what it holds inherits it. On the page it is `palette.bg` as the
  * focused element sees it, so a region that themes the palette needs to set nothing.
  */
-export const ground = Token.vars("ground", { fill: palette.bg });
+export const ground = Token.vars("effectUiGround", { fill: palette.bg });
 
 // The share of a mix each helper below is given, checked to the range of a share when the module
 // runs: the types read no computed number.

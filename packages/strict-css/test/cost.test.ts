@@ -158,14 +158,16 @@ describe("what the types cost to check", () => {
   // One single-threaded check of every source and test: 1.2 s alone, and past vitest's 5 s
   // under the parallel `pnpm check`, where every package's checks and tests run at once.
   it(
-    "of the package's sources and tests is within 3,195,000 instantiations",
+    // The fixes of the examples' findings: 3,196,766 measured, of which the tests they add (a
+    // bare 0 in each calculation, the physical keywords, the color schemes) are most.
+    "of the package's sources and tests is within 3,200,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_195_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_200_000);
     },
   );
 });
@@ -220,7 +222,12 @@ describe("what the package declares", () => {
   // Round 3: 714,000 measured. The checks of each slot (`Taken` and the types it reads), the
   // kinds, sequences and lists a key holds to fewer engines (`kindsBy`, `seqsBy`), the functions
   // held in a calculation of each kind, and `Token.LocalDefault`, with their documentation.
-  it("is within 716,000 bytes of declarations", () => {
+  // The fixes of the examples' findings: 728,603 measured. The table's `Physical` (the physical
+  // keywords each key refuses and the flow-relative one its sentence names, about 5,000) and
+  // `UnreadWords` (the keywords no engine reads, about 7,000, so that a type error says why and
+  // not "does not take" alone), `attr()` held by the kind it makes, and the checks of a
+  // gradient's options and of a color under `Cond.dark`.
+  it("is within 730,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -240,7 +247,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(716_000);
+      expect(bytes).toBeLessThanOrEqual(730_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

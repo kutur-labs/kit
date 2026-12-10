@@ -69,11 +69,11 @@ export const notes = Look.make({ listStyleType: dagger });
 
 // `@position-try`: where an anchored element is placed when it overflows where its look places
 // it. A browser tries the fallbacks in the order of the list.
-const above = PositionTry.make({ positionArea: "top", marginBlockEnd: "4px" });
+const above = PositionTry.make({ positionArea: "block-start", marginBlockEnd: "4px" });
 
 export const popup = Look.make({
   position: "absolute",
-  positionArea: "bottom",
+  positionArea: "block-end",
   marginBlockStart: "4px",
   positionTryFallbacks: Css.list("flip-inline", above),
 });

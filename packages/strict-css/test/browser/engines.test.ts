@@ -163,7 +163,8 @@ describe("two keys a specification calls a shorthand and its longhand", () => {
 });
 
 // Discovery, again: what this engine keeps of the pool under each key's property is in the
-// table. A keyword the table lacks here is one an engine reads and a look refuses.
+// table. A keyword the table lacks here is one an engine reads and a look refuses, other than a
+// physical one the table refuses for the flow-relative keyword it names (`physical`).
 describe(`what ${engine} reads that nobody told the table`, () => {
   // By hand, in scripts/by-hand.ts: `vertical-align` takes what every engine reads under it.
   const strict = ["verticalAlign"];
@@ -184,11 +185,30 @@ describe(`what ${engine} reads that nobody told the table`, () => {
       strict.includes(name)
         ? []
         : (foundOf(name)?.words ?? [])
-            .filter((word) => !wide.includes(word) && !spec.words.includes(word))
+            .filter(
+              (word) =>
+                !wide.includes(word) &&
+                !spec.words.includes(word) &&
+                !Object.hasOwn(spec.physical ?? {}, word),
+            )
             .map((word) => `${name}: ${word}`),
     );
 
     expect(lacking).toEqual([]);
+  });
+
+  it("reads the flow-relative keyword of each physical one the table refuses", () => {
+    const unread = Object.entries(longhands).flatMap(([name, spec]) =>
+      Object.entries(spec.physical ?? {}).flatMap(([word, flow]) => {
+        const property = alone[kebab(name)] ?? kebab(name);
+
+        return CSS.supports(property, word) && !CSS.supports(property, flow)
+          ? [`${name}: ${flow}`]
+          : [];
+      }),
+    );
+
+    expect(unread).toEqual([]);
   });
 
   it("is in the table: every kind written as text this engine keeps under a key", () => {

@@ -36,13 +36,19 @@ export type Some = keyof typeof functionEngines;
  * By a function a value carries, the keys that read it in fewer engines than read the function
  * and the key: what `takes` of scripts/engines.json says of the texts the step tried it with
  * there, among the keys that take the kind of value it makes. `""` is no engine. `calc()` stands
- * for every calculation of a length, and `calc() of numbers` for every one of numbers; `random()`
- * and `calc-mix()` are split by the kind they make, and `progress()` by what it compares. A
+ * for every calculation of a length, and `calc() of numbers` for every one of numbers; `random()`,
+ * `calc-mix()` and `attr()` with a type are split by the kind they make, and `progress()` by what it compares. A
  * function that makes a number is held as one in a key of numbers, and `in lengths` and the
  * like where a calculation of another kind has it as an operand: `calc(7px * sibling-index())`
  * is a length. A number that rounds to 0 is tried beside one that does not: a grid has no line 0.
  */
 export const keyedEngines = {
+  "attr()": {},
+  "attr() of angles": {},
+  "attr() of colors": {},
+  "attr() of numbers": {},
+  "attr() of percentages": {},
+  "attr() of times": {},
   "calc()": {
     overflowClipMargin: "Firefox",
   },

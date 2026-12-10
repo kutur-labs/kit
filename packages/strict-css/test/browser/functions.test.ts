@@ -107,3 +107,51 @@ describe(`what ${engine} computes of a custom function's call given to another's
     }
   });
 });
+
+// A bare 0 after a length is a number in a calculation, and `Css` refuses it there
+// (test/functions.test.ts): the declaration it would write is read by no engine, and the one
+// with its unit is.
+describe(`what ${engine} reads of a calculation with a bare 0 after a length`, () => {
+  it.each([
+    ["max(1px,0)", "max(1px,0px)"],
+    ["calc(1px + 0)", "calc(1px + 0px)"],
+    ["clamp(0px,1px,0)", "clamp(0px,1px,0px)"],
+  ])("reads no %s, and reads %s", (bare, unit) => {
+    expect([CSS.supports("width", bare), CSS.supports("width", unit)]).toEqual([false, true]);
+  });
+
+  it("reads no calc-size(auto,size + 0)", () => {
+    expect(CSS.supports("block-size", "calc-size(auto,size + 0)")).toBe(false);
+  });
+});
+
+// A default of a custom function JavaScript prints with an exponent is read where `@function` is
+// (test/functions.test.ts writes it).
+describe(`what ${engine} keeps of a custom function with a default of 1e+21`, () => {
+  it("keeps the rule where it reads @function, and the declaration computes the default", () => {
+    const layer = CustomFunction.make(
+      { above: { kind: "number", otherwise: 1e21 } },
+      "number",
+      (given) => given.above,
+    );
+
+    const look = Look.make({ opacity: Css.min(CustomFunction.call(layer, {}), 0.5) });
+    const sheet = document.createElement("style");
+
+    sheet.textContent = Sheet.css(look);
+    document.head.append(sheet);
+
+    const drawn = boxOf(classOf(look));
+
+    try {
+      const engines = (readBy["@function|parameter|<number>"] ?? "")
+        .toLowerCase()
+        .split(/, | and /);
+
+      expect(getComputedStyle(drawn).opacity === "0.5").toBe(engines.includes(engine));
+    } finally {
+      sheet.remove();
+      drawn.parentElement?.remove();
+    }
+  });
+});

@@ -603,6 +603,66 @@ export const untypedSamples: Reasons = {
   "[ none | auto | [ <dashed-ident> | <scroll()> | <view()> ]+ ]#": "--a view()",
 };
 
+// A side or an axis of position-area, by the flow-relative one: `top` is `block-start`, and
+// `x-start`, the start of the horizontal axis, is `inline-start`. A side of an axis is also
+// written with `span-`, and one of the element's own axis with `self-` and `span-self-`.
+const areaSide = (side: string, flow: string): ReadonlyArray<readonly [string, string]> => [
+  [side, flow],
+  [`span-${side}`, `span-${flow}`],
+];
+
+const axisSide = (side: string, flow: string): ReadonlyArray<readonly [string, string]> => [
+  ...areaSide(side, flow),
+  [`self-${side}`, `self-${flow}`],
+  [`span-self-${side}`, `span-self-${flow}`],
+];
+
+const areaSides: Readonly<Record<string, string>> = Object.fromEntries([
+  ...areaSide("top", "block-start"),
+  ...areaSide("bottom", "block-end"),
+  ...areaSide("left", "inline-start"),
+  ...areaSide("right", "inline-end"),
+  ...axisSide("x-start", "inline-start"),
+  ...axisSide("x-end", "inline-end"),
+  ...axisSide("y-start", "block-start"),
+  ...axisSide("y-end", "block-end"),
+]);
+
+const startEnd = { left: "start", right: "end" };
+
+const inlineSides = { left: "inline-start", right: "inline-end" };
+
+const axes = { x: "inline", y: "block" };
+
+/**
+ * The keywords of a key that name a physical side or axis, each word of a keyword by the
+ * flow-relative word of the key that means the same in a horizontal writing mode: a look writes
+ * `scrollSnapType: "inline mandatory"` and not `"x mandatory"`, as it writes `overflowInline` and
+ * not `overflowX`. scripts/properties.ts drops a keyword spelt with one where the key takes the
+ * flow-relative keyword and every engine that reads the first reads it too, and says which to
+ * write; a sequence with one is dropped. A keyword with no flow-relative one stays: a
+ * background's `left`, `touchAction: "pan-x"`, a page's `left` where Firefox reads no `verso`.
+ * `captionSide: "top"` is flow-relative already: the side of the table's block start.
+ */
+export const physicalWords = {
+  scrollSnapType: axes,
+  scrollTimelineAxis: axes,
+  viewTimelineAxis: axes,
+  resize: { horizontal: "inline", vertical: "block" },
+  boxOrient: { horizontal: "inline-axis", vertical: "block-axis" },
+  float: inlineSides,
+  clear: inlineSides,
+  textAlign: startEnd,
+  textAlignLast: startEnd,
+  justifyContent: startEnd,
+  justifyItems: startEnd,
+  justifySelf: startEnd,
+  breakAfter: { left: "verso", right: "recto" },
+  breakBefore: { left: "verso", right: "recto" },
+  positionArea: areaSides,
+  positionTryFallbacks: { ...areaSides, "flip-x": "flip-inline", "flip-y": "flip-block" },
+} satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 /** A longhand of the data no look sets, with the reason. */
 export const excluded: Reasons = {
   all: "it resets every property, so it shares a longhand with every key of a look",
@@ -703,9 +763,7 @@ const line = { range: { whole: true, nonZero: true, reserved: ["span"] } } as co
 
 // The data gives `anchor()` and `anchor-size()` to the physical insets, and a look has the
 // flow-relative ones.
-const blockInset = { range: { anchor: "block", anchorSize: true } } as const;
-
-const inlineInset = { range: { anchor: "inline", anchorSize: true } } as const;
+const inset = { range: { anchor: true, anchorSize: true } } as const;
 
 /** What a key takes beside what the data says, and the range it reads where the data has none. */
 /** What a key takes besides, by the property's name in CSS. */
@@ -726,10 +784,10 @@ export interface Also {
 }
 
 export const also: Also = {
-  "inset-block-start": blockInset,
-  "inset-block-end": blockInset,
-  "inset-inline-start": inlineInset,
-  "inset-inline-end": inlineInset,
+  "inset-block-start": inset,
+  "inset-block-end": inset,
+  "inset-inline-start": inset,
+  "inset-inline-end": inset,
   // The data has the grammar of SVG 2's draft, a string. Every engine that reads the property
   // reads `path()`.
   d: { kinds: ["path"] },

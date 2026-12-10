@@ -105,7 +105,7 @@ describe("Token.vars", () => {
     ],
     [
       "a default with no rest",
-      { a: { [Cond.dark]: "#111" } },
+      { a: { [Cond.dark]: "1rem" } },
       "InvalidValue Token.vars: sheetTestRefused.a: branches with no rest is not taken. A default has a value where no condition holds: add rest.",
     ],
     [
@@ -154,7 +154,7 @@ describe("Token.local", () => {
     const local = untyped(Token.local);
 
     expect(
-      said(() => local("sheetTestBranched", { a: { rest: "#000", [Cond.dark]: "#111" } })),
+      said(() => local("sheetTestBranched", { a: { rest: "1rem", [Cond.dark]: "2rem" } })),
     ).toBe(
       "Token.local: sheetTestBranched.a: branches is not taken. A local token's default is a fallback where the token is read, so it takes no branches. Give them to a token it reads.",
     );
@@ -215,8 +215,8 @@ describe("Token.registered", () => {
   it("registers each token under the syntax of its kind, inherited, and declares its default", () => {
     const sweep = Token.registered("sheetTestSweep", {
       angle: "45deg",
-      tint: { rest: "#0068d6", [Cond.dark]: "#66aaff" },
-      gap: "1rem",
+      tint: "#0068d6",
+      gap: { rest: "1rem", [Cond.dark]: "2rem" },
       share: 0.5,
       wait: "200ms",
     });
@@ -248,7 +248,7 @@ describe("Token.registered", () => {
     expect(css).toContain(`@property ${share}{syntax:"<number>";inherits:true;initial-value:0}`);
     expect(css).toContain(`@property ${wait}{syntax:"<time>";inherits:true;initial-value:0s}`);
     expect(css).toContain(`${tint}:#0068d6`);
-    expect(css).toMatch(/@media \(prefers-color-scheme:dark\)\{--x\w+:#6af\}/);
+    expect(css).toMatch(/@media \(prefers-color-scheme:dark\)\{--x\w+:2rem\}/);
   });
 
   it("refuses a kind @property has no syntax for", () => {

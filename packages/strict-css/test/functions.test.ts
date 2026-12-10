@@ -348,7 +348,9 @@ describe("what the run refuses of the values a value chooses among, as the types
       "InvalidValue fontWeight: 2000 is not taken. It takes 1 or more, 1000 or less.",
     );
     expect(
-      thrown(() => make({ color: untyped(Css.when)([[Cond.dark, "#12345"]], "#000000") })),
+      thrown(() =>
+        make({ color: untyped(Css.when)([[Cond.minWidth("48rem"), "#12345"]], "#000000") }),
+      ),
     ).toMatch(/^InvalidValue Css\.when: "#12345" is not taken\./);
     expect(thrown(() => make({ zIndex: Css.when([[Cond.dark, 1]], 2) }))).toBe("nothing");
   });
@@ -379,8 +381,33 @@ describe("what the run refuses of the values a value chooses among, as the types
     expect(declarations(Look.make({ opacity: Css.random(0, 1) })).get("opacity")).toBe(
       "random(0,1)",
     );
-    expect(declarations(Look.make({ inlineSize: Css.max("1px", 0) })).get("inline-size")).toBe(
-      "max(1px,0)",
+    expect(declarations(Look.make({ inlineSize: Css.max("1px", "0px") })).get("inline-size")).toBe(
+      "max(1px,0px)",
+    );
+  });
+
+  // No engine reads `max(1px,0)`, `calc(1px + 0)` or `calc-size(auto,size + 0)`
+  // (test/browser/functions.test.ts): a bare 0 after a length is a number there.
+  it.each([
+    ["Css.plus", () => untyped(Css.plus)("1px", 0)],
+    ["Css.minus", () => untyped(Css.minus)("1px", 0)],
+    ["Css.max", () => untyped(Css.max)("1px", 0)],
+    ["Css.min", () => untyped(Css.min)("5%", "1px", 0)],
+    ["Css.clamp", () => untyped(Css.clamp)("0px", "1px", 0)],
+    ["Css.round", () => untyped(Css.round)("1px", 0)],
+    ["Css.hypot", () => untyped(Css.hypot)("1px", 0)],
+    ["Css.mod", () => untyped(Css.mod)("1px", 0)],
+    ["Css.random", () => untyped(Css.random)("1px", 0)],
+    ["Css.calcMix", () => untyped(Css.calcMix)("1px", 50, 0)],
+    ["Css.progress", () => untyped(Css.progress)("1px", 0, "2px")],
+    [
+      "Css.plus",
+      () =>
+        untyped(Css.calcSize)("auto", (size: Css.Value<"length">) => untyped(Css.plus)(size, 0)),
+    ],
+  ])("refuses a bare 0 after a length in %s", (where, made) => {
+    expect(thrown(made)).toBe(
+      `InvalidValue ${where}: 0 is not taken. A bare 0 in a calculation is a number, and its first value is not: write "0px" for a length of 0.`,
     );
   });
 });
@@ -569,6 +596,36 @@ describe("a function held by the key it is set on", () => {
       /^InvalidValue objectViewBox: a path is not taken\./,
     );
     expect(thrown(() => make({ objectViewBox: Css.inset("1px") }))).toBe("nothing");
+  });
+});
+
+describe("a gradient's options, first", () => {
+  it.each([
+    ["Css.conicGradient", () => untyped(Css.conicGradient)(["#000000", "10%"], "#ffffff")],
+    ["Css.conicGradient", () => untyped(Css.conicGradient)(Css.rgb(0, 0, 0), "#ffffff")],
+    ["Css.radialGradientWith", () => untyped(Css.radialGradientWith)("#000000", "#ffffff")],
+  ])("is no stop in %s", (where, made) => {
+    expect(thrown(made)).toBe(
+      `InvalidValue ${where}: a stop is not taken. It takes its options first and the stops after them: {} where it has none.`,
+    );
+  });
+});
+
+// JavaScript prints 1e21 as `1e+21`, a number CSS reads: the engines that read `@function` keep
+// the rule with it (test/browser/functions.test.ts).
+describe("a custom function's default JavaScript prints with an exponent", () => {
+  it("is written as JavaScript prints it", () => {
+    const layer = CustomFunction.make(
+      { above: { kind: "number", otherwise: 1e21 } },
+      "number",
+      (given) => given.above,
+    );
+
+    const css = Sheet.css(Look.make({ zIndex: CustomFunction.call(layer, {}) }));
+
+    expect(css).toMatch(
+      /@function --\w+\(--0 <number>:1e\+21\) returns <number>\{result:var\(--0\)\}/,
+    );
   });
 });
 

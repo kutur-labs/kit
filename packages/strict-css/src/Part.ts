@@ -412,7 +412,8 @@ type Named<G> =
 /**
  * Makes a contract from a part's facts: what a caller's override may set on the element.
  *
- * - `deny`: every property but these. Or `allow`: these keys and no other. One of the two.
+ * - `deny`: every property but these. Or `allow`: these keys and no other. Neither is every
+ *   key: `Part.make(facts)` is `Part.make(facts, {})`.
  * - `tokens`: the token groups a caller may theme, as the groups themselves.
  * - `pseudos`: the pseudo-elements a caller may draw.
  *
@@ -433,7 +434,7 @@ export const make: <
   const E extends ReadonlyArray<string> = readonly [],
 >(
   facts: Facts<S, W, unknown, unknown>,
-  options: {
+  options?: {
     readonly deny?: Names<D, PropName, "deny", "is no longhand: a contract denies longhands">;
     readonly allow?: Names<
       A,
@@ -459,7 +460,7 @@ export const make: <
 > =
   // SAFETY: the signature holds each list to more than `Listed` says; `contractFrom` reads every
   // member again when the style module runs.
-  ((facts: Stated, options: Listed): Any =>
+  ((facts: Stated, options: Listed = {}): Any =>
     partOf(
       contractFrom(factsIn("Part.make", facts), {
         ...options,

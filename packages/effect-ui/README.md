@@ -658,6 +658,8 @@ export const Plan = <Msg>(h: Html.H<Msg>) =>
 
 `/tokens`, `/looks` and `/conds` are for an app's style modules: the token groups, the shared looks and cases, and the conditions the package's own looks are written with. `hover` of `/conds` holds only where the device hovers, so a look keyed with it does not stick after a tap.
 
+A group's name is the page's, shared by every style module of a build, so each is named with the prefix `effectUi`: `palette` is the group `effectUiPalette`, and an app's own `palette` is another group.
+
 | Group     | Made by        | Holds                                                                          |
 | --------- | -------------- | ------------------------------------------------------------------------------ |
 | `palette` | `Token.vars`   | the page's colors, each a `light-dark()` pair and a system color when forced   |

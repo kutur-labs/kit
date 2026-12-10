@@ -139,7 +139,7 @@ Look.make({ paddingInlineStart: Css.inherit(probe.width, "-1px") });
 Look.make({ paddingInlineStart: Css.inherit(probe.width, "1px") });
 
 // @ts-expect-error -- F34 and a hex color among them
-Look.make({ color: Css.when([[Cond.dark, "#12345"]], "#000000") });
+Look.make({ color: Css.when([[Cond.minWidth("48rem"), "#12345"]], "#000000") });
 
 // @ts-expect-error -- F35 a calculation of percentages where the key's lengths are none
 Look.make({ borderBlockStartWidth: Css.random("1%", "9%") });
@@ -158,7 +158,16 @@ Css.random(0, "9px");
 // @ts-expect-error -- F39 so in a least of them too
 Css.max(0, "1px");
 
+// @ts-expect-error -- F39b a bare 0 after a length is a number, which no engine reads there
 Css.max("1px", 0);
+
+// @ts-expect-error -- F39c so in a sum, and in the size calc-size() computes
+Css.calcSize("auto", (size) => Css.plus(size, 0));
+
+// @ts-expect-error -- F39d and in a clamp
+Css.clamp("0px", "1px", 0);
+
+Css.max("1px", "0px");
 
 // @ts-expect-error -- F40 a test of the element's own token is the one Cond.ownToken makes
 Css.when([["style(--functionsTypes.n=2)", "1px"]], "2px");

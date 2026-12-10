@@ -522,14 +522,17 @@ const positionTry = at("@position-try", {
   "justify-self|anchor-center": tried({ justifySelf: "anchor-center" }),
   "justify-self|center": tried({ justifySelf: "center" }),
   "position-anchor|--a": tried({ positionAnchor: tip }),
-  "position-area|top": tried({ positionArea: "top" }),
+  "position-area|top": {
+    excluded: "a physical keyword: a fallback writes block-start, which the test of Look holds",
+  },
   "position-area|span-all": tried({ positionArea: "span-all" }),
   "inset-inline-start|anchor(bottom)": {
-    excluded:
-      "kept, and computed as no anchor: an inset of the inline axis reads a side of that axis",
+    excluded: "a physical side of an anchor: Css.anchor writes start and end",
   },
   "inset-inline-start|anchor(start)": tried({ insetInlineStart: Css.anchor("start") }),
-  "inline-size|anchor-size(width)": tried({ inlineSize: Css.anchorSize("width") }),
+  "inline-size|anchor-size(width)": {
+    excluded: "a physical size of an anchor: Css.anchorSize writes inline and block",
+  },
   "inline-size|-1px": tried({ inlineSize: "-1px" }),
   "margin-block-start|-4px": tried({ marginBlockStart: "-4px" }),
   "margin|auto": { excluded: "a shorthand of several properties: a fallback writes the longhands" },

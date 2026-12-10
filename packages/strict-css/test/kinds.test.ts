@@ -101,14 +101,14 @@ describe("a design system's looks", () => {
   it("a text cut after three lines", () => {
     const clamped = Look.make({
       display: "-webkit-box",
-      boxOrient: "vertical",
+      boxOrient: "block-axis",
       lineClamp: 3,
       overflow: "hidden",
     });
 
     // Every browser reads the prefixed names. The box's direction is a key of its own.
     expect(declared(clamped)).toEqual([
-      "-webkit-box-orient:vertical",
+      "-webkit-box-orient:block-axis",
       "-webkit-line-clamp:3",
       "display:-webkit-box",
       "overflow:hidden",
@@ -116,8 +116,8 @@ describe("a design system's looks", () => {
     expect(declared(Look.make({ lineClamp: "none" }))).toEqual(["-webkit-line-clamp:none"]);
     // Round 2: `lineClamp` wrote the direction too, so a look of both keys had two rules of
     // `-webkit-box-orient` and the later one was drawn.
-    expect(declared(Look.make({ lineClamp: 2, boxOrient: "horizontal" }))).toEqual([
-      "-webkit-box-orient:horizontal",
+    expect(declared(Look.make({ lineClamp: 2, boxOrient: "inline-axis" }))).toEqual([
+      "-webkit-box-orient:inline-axis",
       "-webkit-line-clamp:2",
     ]);
   });
@@ -573,9 +573,11 @@ describe("Css.filter, Css.textShadow and Css.span refuse", () => {
 
   // A calculation's number is no build's to know: the two of a pair are held where they are text.
   it("takes a pair whose lengths are calculated, for a key that reads none below 0", () => {
-    const look = Look.make({ borderSpacing: Css.xy(Css.minus("2px", "4px"), Css.max("-1px", 0)) });
+    const look = Look.make({
+      borderSpacing: Css.xy(Css.minus("2px", "4px"), Css.max("-1px", "0px")),
+    });
 
-    expect(declared(look)).toEqual(["border-spacing:calc(2px - 4px) max(-1px,0)"]);
+    expect(declared(look)).toEqual(["border-spacing:calc(2px - 4px) max(-1px,0px)"]);
   });
 
   it("a key takes the kind made for it and no other", () => {

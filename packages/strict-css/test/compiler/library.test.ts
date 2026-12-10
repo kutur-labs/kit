@@ -640,6 +640,37 @@ describe("the strict-css command, run by Node", () => {
     }),
   );
 
+  // A refusal of extract and of build ends the process with 1 and writes no stylesheet, so a
+  // script or a step of CI stops there. A status of 0 read after `| sed` is the status of sed.
+  it.effect("ends extract and build with 1 on a refusal, and writes no stylesheet", () =>
+    Effect.gen(function* () {
+      const bad = `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const bad = Look.make({\n  inlineSize: "1.rem",\n});\n`;
+
+      const root = yield* Effect.promise(() =>
+        copied("cli-refused", { "bad.css.js": bad, "dist/bad.css.js": bad }),
+      );
+
+      const extracted = yield* run(root, "extract", "bad.css.js", "--out", "out.css");
+      const built = yield* run(root, "build", "dist");
+
+      const written = yield* Effect.promise(() =>
+        Promise.all(
+          ["out.css", "dist/strict.css", "dist/strict-css.json"].map((file) =>
+            readFile(path.join(root, file)).then(
+              () => file,
+              () => "",
+            ),
+          ),
+        ),
+      );
+
+      expect([extracted.code, built.code]).toEqual([1, 1]);
+      expect(extracted.printed).toContain("SC001 InvalidValue: inlineSize");
+      expect(built.printed).toContain("SC001 InvalidValue: inlineSize");
+      expect(written.filter((file) => file !== "")).toEqual([]);
+    }),
+  );
+
   it.effect("prints a refusal as one line with its place and ends with 1", () =>
     Effect.gen(function* () {
       const root = yield* Effect.promise(() =>
