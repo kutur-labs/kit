@@ -1915,6 +1915,30 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
       }),
     );
 
+    // A light app's author reads "dark scheme" and must learn where it comes from: the sentence
+    // names the region and the surface's theme (scratchpad/verify-s2-author marketing-build-m2).
+    it.effect("names the region a pair on its own fill is read for, and its answers", () =>
+      Effect.gen(function* () {
+        const filled = region(() =>
+          Look.make({
+            backgroundColor: Css.lightDark("#ffffff", "#000000"),
+            color: Css.lightDark("#171717", "#333333"),
+          }),
+        );
+
+        expect(yield* said({ "/app/page.css.ts": filled }, ["light"])).toEqual([
+          "SC112 LowContrast: page.css.ts label, dark scheme, at rest, where it lies on the surface night: text color light-dark(#171717,#333) (#333333) on backgroundColor light-dark(#fff,#000) (#000000) is 1.66:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, give its dark half with Css.lightDark, theme it on the surface with Surface.make's theme, or say what the color draws with contrast.",
+        ]);
+
+        // In an app of both the dark scheme is the app's own, and the sentence is the usual one.
+        expect(yield* said({ "/app/page.css.ts": filled }, ["light", "dark"])).toEqual([
+          expect.stringMatching(
+            /^SC112 LowContrast: page\.css\.ts label, dark scheme, at rest: .+ Change a color, or say what the color draws with contrast\.$/,
+          ),
+        ]);
+      }),
+    );
+
     it.effect("reads an element that lies elsewhere, or holds a scheme, as it says", () =>
       Effect.gen(function* () {
         // It lies on the page alone: never in the region, never dark.
@@ -1982,6 +2006,119 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
       }),
     );
 
+    // A registered token is computed where it is set: its `light-dark()` at the root is the
+    // root's half inside the region. A label of light-dark(#171717, #ededed) was drawn #171717
+    // on the region's black, 1.17:1, in Chromium, Firefox and WebKit (scratchpad/verify-s2-schemes
+    // region-engines).
+    it.effect("refuses a registered token whose light-dark() is resolved at the root", () =>
+      Effect.gen(function* () {
+        const reading = (made: "registered" | "vars") =>
+          region(() => {
+            if (made === "vars") {
+              const tokens = Token.vars("regionVars", { fg: Css.lightDark("#171717", "#ededed") });
+
+              return Look.make({ color: tokens.fg });
+            }
+
+            const tokens = Token.registered("regionRegistered", {
+              fg: Css.lightDark("#171717", "#ededed"),
+            });
+
+            return Look.make({ color: tokens.fg });
+          });
+
+        expect(yield* said({ "/app/page.css.ts": reading("registered") }, ["light"])).toEqual([
+          "SC114 Unresolved: page.css.ts label, dark scheme, on the surface night: color regionRegistered.fg reads the registered token regionRegistered.fg, which is computed where it is set and inherited as computed: its Css.lightDark is resolved in the scheme of the root, or of the element a theme of it is on, which need not be this one, so the build cannot know the ratio. Make its group with Token.vars, whose Css.lightDark follows the element that draws it, or give it one color.",
+        ]);
+
+        // The same in an app of both: the root may be light while the region is dark.
+        expect(
+          yield* said({ "/app/page.css.ts": reading("registered") }, ["light", "dark"]),
+        ).toEqual([
+          expect.stringMatching(
+            /^SC114 Unresolved: page\.css\.ts label, dark scheme, on the surface night: /,
+          ),
+        ]);
+
+        // A token of Token.vars is resolved where it is drawn.
+        expect(yield* said({ "/app/page.css.ts": reading("vars") }, ["light"])).toEqual([]);
+      }),
+    );
+
+    // An element that holds a scheme of its own in an app of both draws the root's half as well.
+    it.effect("refuses a registered token of light-dark() under a scheme an element holds", () =>
+      Effect.gen(function* () {
+        const held = () => {
+          const brand = Token.registered("heldBrand", { fg: Css.lightDark("#171717", "#ededed") });
+
+          return {
+            ...labelled(),
+            label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
+            card: Look.make({ colorScheme: "dark", backgroundColor: "#000000", color: brand.fg }),
+          };
+        };
+
+        expect(yield* said({ "/app/page.css.ts": held }, ["light", "dark"])).toEqual([
+          expect.stringMatching(
+            /^SC114 Unresolved: page\.css\.ts card, dark scheme, under its colorScheme dark: color heldBrand\.fg reads the registered token heldBrand\.fg, /,
+          ),
+        ]);
+
+        // In an app of the dark scheme alone the root is dark too.
+        expect(yield* said({ "/app/page.css.ts": held }, ["dark"])).toEqual([]);
+      }),
+    );
+
+    it.effect("reads a registered token through what sets it, and where the row lies", () =>
+      Effect.gen(function* () {
+        const night = region(() => Look.empty);
+
+        // Its default reads a token of light-dark(), which the root resolves as well.
+        const through = () => {
+          const base = Token.vars("throughBase", { fg: Css.lightDark("#171717", "#ededed") });
+          const brand = Token.registered("throughBrand", { fg: base.fg });
+
+          return { ...night(), label: Look.make({ color: brand.fg }) };
+        };
+
+        expect(yield* said({ "/app/page.css.ts": through }, ["light"])).toEqual([
+          expect.stringMatching(
+            /^SC114 Unresolved: page\.css\.ts label, dark scheme, on the surface night: color throughBrand\.fg reads the registered token throughBrand\.fg, /,
+          ),
+        ]);
+
+        // A theme of it sets light-dark() on another element, as on <html>; the row that sets it
+        // itself computes it in its own scheme; a row on the ground alone is never in the region.
+        const themed = (way: "elsewhere" | "own" | "ground") => () => {
+          const made = night();
+          const brand = Token.registered(`${way}Brand`, { fg: "#171717" });
+          const lit = Token.theme(brand, { fg: Css.lightDark("#171717", "#ededed") });
+
+          return {
+            ...made,
+            lit,
+            label: {
+              elsewhere: () => Look.make({ color: brand.fg }),
+              own: () => Look.merge(lit, Look.make({ color: brand.fg })),
+              ground: () => Look.make({ color: brand.fg, on: [made.ground] }),
+            }[way](),
+          };
+        };
+
+        // Its default of #171717 is read on the region too, 1.04:1.
+        expect(yield* said({ "/app/page.css.ts": themed("elsewhere") }, ["light"])).toEqual([
+          expect.stringMatching(
+            /^SC114 Unresolved: page\.css\.ts label, dark scheme, on the surface night: color elsewhereBrand\.fg reads the registered token elsewhereBrand\.fg, /,
+          ),
+          expect.stringMatching(
+            /^SC112 LowContrast: page\.css\.ts label, dark scheme, at rest, on the surface night, #0b1220: text color elsewhereBrand\.fg \(#171717\)/,
+          ),
+        ]);
+        expect(yield* said({ "/app/page.css.ts": themed("own") }, ["light"])).toEqual([]);
+        expect(yield* said({ "/app/page.css.ts": themed("ground") }, ["light"])).toEqual([]);
+      }),
+    );
+
     it.effect("is taken in a dark app the other way", () =>
       Effect.gen(function* () {
         const day = (ink: "#171717" | "#cccccc") => () => {
@@ -2044,9 +2181,61 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
       expect(yield* said({ "/app/page.css.ts": switcher }, ["light", "dark"])).toEqual([]);
 
-      // The region of the dark scheme is taken; the case of <html> that pins the page dark is not.
+      // The region of the dark scheme is taken; the case of <html> that pins the page dark is not,
+      // and its sentence offers no surface, which `<html>` does not draw.
       expect(yield* said({ "/app/page.css.ts": switcher }, ["light"])).toEqual([
-        'SC121 SchemeUndrawn: page.css.ts html { scheme: "dark" }: colorScheme at rest is "dark": the app draws the light scheme alone (the option schemes is ["light"]), so the page would draw the dark scheme there, which no check of the build read. Remove it, make the region a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "dark" }), or add "dark" to the option schemes.',
+        'SC121 SchemeUndrawn: page.css.ts html { scheme: "dark" }: colorScheme at rest is "dark": the app draws the light scheme alone (the option schemes is ["light"]), so the page would draw the dark scheme there, which no check of the build read. Remove it, or add "dark" to the option schemes.',
+      ]);
+    }),
+  );
+
+  // `<html>` draws the ground. A case of it that is a surface drew its fill and scheme there:
+  // in a light app a label `on: [ground]` was drawn #333333 on black, 1.66:1, in Chromium,
+  // Firefox and WebKit (scratchpad/verify-s2-schemes html-night).
+  it.effect("refuses a surface as a case of <html>, of any scheme", () =>
+    Effect.gen(function* () {
+      const surfaced = (scheme: "dark" | undefined) => () => {
+        const made = labelled();
+
+        const night =
+          scheme === undefined
+            ? Surface.make(made.ground, { name: "htmlNight", fill: "#000000", ink: "#ededed" })
+            : Surface.make(made.ground, {
+                name: "htmlNight",
+                fill: "#000000",
+                ink: "#ededed",
+                scheme,
+              });
+
+        return {
+          ...made,
+          label: Look.make({ color: Css.lightDark("#171717", "#333333"), on: [made.ground] }),
+          night,
+          html: untyped(Recipe.make)(Part.make(Part.noFacts, {}), {
+            base: Surface.page(made.ground),
+            variants: {
+              scheme: untyped(Recipe.withDefault)({ system: Look.empty, dark: night }, "system"),
+            },
+          }),
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": surfaced("dark") }, ["light"])).toEqual([
+        `SC115 SurfaceNotOpaque: the surface htmlNight, drawn on <html> by page.css.ts html { scheme: "dark" }: <html> draws the page's ground, and what lies on the ground is read over the ground's fill in the app's schemes, while the surface there draws its own fill in the dark scheme, which no check read. Draw the surface on a region inside the page; the page itself draws the dark scheme once the option schemes holds "dark" (the option schemes is ["light"]).`,
+      ]);
+
+      // Of both schemes, the label's dark half is read over the ground and refused on its own.
+      expect(yield* said({ "/app/page.css.ts": surfaced("dark") }, ["light", "dark"])).toEqual([
+        expect.stringMatching(
+          /^SC115 SurfaceNotOpaque: the surface htmlNight, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ Draw the surface on a region inside the page, and hold the page's dark scheme with a case of colorScheme: "dark"\.$/,
+        ),
+        expect.stringMatching(/^SC112 LowContrast: page\.css\.ts label, dark scheme, /),
+      ]);
+
+      expect(yield* said({ "/app/page.css.ts": surfaced(undefined) }, ["light"])).toEqual([
+        expect.stringMatching(
+          /^SC115 SurfaceNotOpaque: the surface htmlNight, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ its own fill, which no check read\. Draw the surface on a region inside the page\.$/,
+        ),
       ]);
     }),
   );
@@ -2074,11 +2263,18 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         "SC121 SchemeUndrawn: page.css.ts image: opacity under @dark branches on the system's scheme (Cond.dark), and the app draws the light scheme alone (the option schemes is [\"light\"]): the system's setting does not say which scheme the page is drawn in. Write the value with no branch on Cond.dark.",
       ]);
 
+      // The sentence names the token whose default branches, where the value does not.
+      const through = {
+        when: ["", "Write the value with no branch on Cond.dark."],
+        token: [
+          ", through drawnDim.level, whose default branches on it",
+          "Write the default of drawnDim.level with no branch on Cond.dark, or read another token.",
+        ],
+      } as const;
+
       for (const way of ["when", "token"] as const) {
         expect(yield* said({ "/app/page.css.ts": branched(way) }, ["dark"])).toEqual([
-          expect.stringMatching(
-            /^SC121 SchemeUndrawn: page\.css\.ts image: opacity at rest branches on the system's scheme \(Cond\.dark\), and the app draws the dark scheme alone/,
-          ),
+          `SC121 SchemeUndrawn: page.css.ts image: opacity at rest branches on the system's scheme (Cond.dark)${through[way][0]}, and the app draws the dark scheme alone (the option schemes is ["dark"]): the system's setting does not say which scheme the page is drawn in. ${through[way][1]}`,
         ]);
         expect(yield* said({ "/app/page.css.ts": branched(way) }, ["light", "dark"])).toEqual([]);
       }
@@ -2114,11 +2310,19 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         };
       };
 
+      // The sentence names the frame, and the token whose default branches, since the value of
+      // animationName has no branch on Cond.dark (scratchpad/verify-s2-author kf-token, kf-when).
+      const through = {
+        when: ["", "Write the frame with no branch on Cond.dark."],
+        token: [
+          ", through framedDim.level, whose default branches on it",
+          "Write the default of framedDim.level with no branch on Cond.dark, or read another token.",
+        ],
+      } as const;
+
       for (const way of ["when", "token"] as const) {
         expect(yield* said({ "/app/page.css.ts": framed(way) }, ["light"])).toEqual([
-          expect.stringMatching(
-            /^SC121 SchemeUndrawn: page\.css\.ts label: animationName at rest branches on the system's scheme \(Cond\.dark\), and the app draws the light scheme alone/,
-          ),
+          `SC121 SchemeUndrawn: page.css.ts label: animationName at rest branches on the system's scheme (Cond.dark), in the frame from of its keyframes, at opacity${through[way][0]}, and the app draws the light scheme alone (the option schemes is ["light"]): the system's setting does not say which scheme the page is drawn in. ${through[way][1]}`,
         ]);
         expect(yield* said({ "/app/page.css.ts": framed(way) }, ["light", "dark"])).toEqual([]);
       }
@@ -2137,5 +2341,10 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
     expect(thrown(() => untyped(Part.facts)({ sometimes: ["color-scheme"] }))).toBe(
       `InvalidValue Part.facts: "color-scheme" is not taken. ${takes}`,
     );
+    // An inline `all: initial` computes color-scheme normal, the light scheme, under a dark root.
+    expect(thrown(() => untyped(Part.facts)({ sometimes: ["all"] }))).toBe(
+      `InvalidValue Part.facts: "all" is not taken. ${takes} all resets color-scheme with every property.`,
+    );
+    expect(thrown(() => untyped(Part.facts)({ sometimes: ["transform"] }))).toBe("nothing");
   });
 });

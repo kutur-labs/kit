@@ -581,7 +581,8 @@ export function on(
 }
 
 // What the two below are given, as their bodies read it.
-// `<html>`'s drawing sets the size of `rem`, which it holds (`Drawing.RootSized`).
+// `<html>`'s drawing sets the size of `rem`, which it holds (`Drawing.RootSized`), and draws the
+// ground, no surface (`Drawing.Grounded`).
 type Head<Entry, Root extends boolean = false> = <
   R,
   const P extends Drawing.Complete<R> = Drawing.Complete<R>,
@@ -589,7 +590,7 @@ type Head<Entry, Root extends boolean = false> = <
   recipe: R &
     Drawing.One<R> &
     Drawing.Static<R> &
-    (Root extends true ? Drawing.RootSized<R> : unknown),
+    (Root extends true ? Drawing.RootSized<R> & Drawing.Grounded<R> : unknown),
   // Held to the recipe's props as `on` holds them: also where they come in a variable.
   ...props: [keyof Drawing.Props<R>] extends [never]
     ? []

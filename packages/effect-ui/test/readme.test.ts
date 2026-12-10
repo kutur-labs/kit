@@ -50,6 +50,7 @@ describe("README", () => {
       "packages/effect-ui/test/guide/restyle.ts",
       "packages/effect-ui/test/guide/card.css.ts",
       "packages/effect-ui/test/guide/card.ts",
+      "packages/effect-ui/test/guide/band.css.ts",
       "packages/effect-ui/test/app/theme.css.ts",
       "packages/effect-ui/test/app/theme.ts",
       "packages/effect-ui/test/guide/region.css.ts",

@@ -168,12 +168,14 @@ type Listed_<L, What extends string> = number extends (
 
 // A part writes no scheme inline: the build reads every pair in the schemes the app draws and
 // the surfaces hold, and a `color-scheme` a part writes would draw its element's text in one no
-// check read (#ededed of the dark scheme on a light page's white, 1.17:1).
+// check read (#ededed of the dark scheme on a light page's white, 1.17:1). `all` resets it too:
+// an inline `all: initial` under a dark root computes `normal`, the light scheme, in Chromium,
+// Firefox and WebKit (scratchpad/verify-s2-schemes all-initial).
 type Unschemed_<Name> = string extends Name
   ? unknown
-  : [Extract<Name, "colorScheme" | "color-scheme">] extends [never]
+  : [Extract<Name, "colorScheme" | "color-scheme" | "all">] extends [never]
     ? unknown
-    : Wrong<"a part writes no scheme inline, which no check reads: a surface or a look holds one">;
+    : Wrong<"a part writes no scheme inline, which no check reads, and all resets it: a surface or a look holds one">;
 
 type CheckedStates<St> = [keyof St] extends [never]
   ? unknown
@@ -244,8 +246,8 @@ type StateConds<St> = {
  *   attribute spells it: `transform`, `transition-duration`. A look may set what one sets, and
  *   the part's value replaces it while it is written.
  *
- * Neither holds `colorScheme`: the build reads every pair in a scheme it sees, and a scheme
- * written inline is one it does not.
+ * Neither holds `colorScheme`, nor `all`, which resets it: the build reads every pair in a
+ * scheme it sees, and a scheme written inline is one it does not.
  *
  * @since 0.1.0
  * @category models
@@ -377,6 +379,8 @@ export const facts = <
     }
 
     if (name === "color-scheme") refuse(name, unschemed);
+
+    if (name === "all") refuse(name, `${unschemed} all resets color-scheme with every property.`);
   }
 
   const vars = Object.fromEntries(

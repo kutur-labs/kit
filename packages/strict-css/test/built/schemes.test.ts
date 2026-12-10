@@ -28,6 +28,7 @@ const styles = (label: string, chosen: boolean, region: boolean): string =>
   `import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Surface from "@kutur-kit/strict-css/Surface";
+import * as Token from "@kutur-kit/strict-css/Token";
 
 export const ground = Surface.ground("builtGround", {
   fill: Css.lightDark("#ffffff", "#000000"),
@@ -105,6 +106,25 @@ afterAll(async () => {
 });
 
 describe("a build of the schemes stated", () => {
+  // A registered token is computed where it is set: its light-dark() at the root is the root's
+  // light half inside the dark region. Chromium, Firefox and WebKit drew such a label #171717 on
+  // the region's black, 1.17:1, on either system (scratchpad/verify-s2-schemes region-engines).
+  it("refuses a registered token of light-dark() read in a region of the other scheme", async () => {
+    const registered =
+      'Token.registered("builtBrand", { fg: Css.lightDark("#171717", "#ededed") }).fg';
+
+    const vars = 'Token.vars("builtVars", { fg: Css.lightDark("#171717", "#ededed") }).fg';
+
+    const { message } = await refused(() =>
+      built("registered-refused", ["light"], registered, false, true),
+    );
+
+    expect(message).toMatch(
+      /^SC114 Unresolved: schemes\.css\.ts label, dark scheme, on the surface builtNight: color builtBrand\.fg reads the registered token builtBrand\.fg, which is computed where it is set/,
+    );
+    await expect(built("vars-taken", ["light"], vars, false, true)).resolves.toMatch(/dist$/);
+  });
+
   it("takes a light app whose dark half fails, and refuses it where both schemes are stated", async () => {
     const { message } = await refused(() => built("refused", ["light", "dark"], failsDark));
 

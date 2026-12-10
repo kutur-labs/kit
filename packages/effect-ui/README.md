@@ -748,7 +748,28 @@ A group's name is the page's, shared by every style module of a build, so each i
 | `layers`  | `Token.local`    | the two layers of a control's shadow: its edge and its focus ring                                   |
 | `device`  | `Token.consts`   | what the pointer and the screen ask of every control                                                |
 
-`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface.make` of `@kutur-kit/strict-css`: `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer). A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`. A region of one scheme is written as a surface that holds it, `Surface.make(ground, { name, fill, ink, scheme: "dark" })`, in an app of both schemes or of the other alone: the build reads it and what lies on it in that scheme alone. `colorScheme` with an opaque fill of an element's own is no region: text inside it is read over the app's surfaces, not over that fill. `colorScheme` of one scheme on an element that is no surface and paints no opaque fill is refused where the element may be drawn in both: what lies inside it would be read over the page's fill in the page's scheme. A build checks the contrast of every look and recipe, the package's and the app's, over the fill each lies on, in the schemes the app draws (the plugin's option `schemes`) and under every theme the app makes: a brand whose colors fall below WCAG 2.2's ratio is refused at its line. The package states what its fills draw with `contrast` (`Contrast.nothing` on a separator or a track, `Contrast.inactive` on `control.disabled`), and a checkbox's, a radio's and a switch's box draws a mark while it is on.
+`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface.make` of `@kutur-kit/strict-css`: `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer). A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`. A region of one scheme is written as a surface that holds it, in an app of both schemes or of the other alone: the build reads it and what lies on it in that scheme alone. `ground`'s fill and ink answer forced colors, so a surface of it answers them too:
+
+<!-- demo: packages/effect-ui/test/guide/band.css.ts -->
+
+```ts
+// A style module of the app: a region of the dark scheme, as a surface of the package's ground.
+// The ground's fill and ink answer forced colors, so the surface's do too.
+
+import { forced } from "@kutur-kit/effect-ui/conds";
+import { ground } from "@kutur-kit/effect-ui/tokens";
+import * as Css from "@kutur-kit/strict-css/Css";
+import * as Surface from "@kutur-kit/strict-css/Surface";
+
+export const band = Surface.make(ground, {
+  name: "band",
+  fill: { rest: "#14101f", [forced]: Css.system("Canvas") },
+  ink: { rest: "#f4f2ff", [forced]: Css.system("CanvasText") },
+  scheme: "dark",
+});
+```
+
+Every element that may lie on the region, the package's controls among them, is then read in that scheme's half of each token and of the app's themes. In an app of the light scheme alone a brand of single colors is refused on a dark band (the solid button's `onAccent` on `accent`, a held toggle, a highlighted item): give each color its dark half with `Css.lightDark`, or theme the brand on the surface with `Surface.make`'s `theme`. A refusal read there names the band. `<html>` draws the ground and holds the page's scheme with `colorScheme`, never a surface. `colorScheme` with an opaque fill of an element's own is no region: text inside it is read over the app's surfaces, not over that fill. `colorScheme` of one scheme on an element that is no surface and paints no opaque fill is refused where the element may be drawn in both: what lies inside it would be read over the page's fill in the page's scheme. A build checks the contrast of every look and recipe, the package's and the app's, over the fill each lies on, in the schemes the app draws (the plugin's option `schemes`) and under every theme the app makes: a brand whose colors fall below WCAG 2.2's ratio is refused at its line. The package states what its fills draw with `contrast` (`Contrast.nothing` on a separator or a track, `Contrast.inactive` on `control.disabled`), and a checkbox's, a radio's and a switch's box draws a mark while it is on.
 
 A theme is a look that sets tokens of a group, for the element it is drawn on and what that holds. An app draws it on `<html>`, on a region, or gives it as an override.
 

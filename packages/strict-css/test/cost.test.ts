@@ -236,14 +236,18 @@ describe("what the types cost to check", () => {
     // test/compiler/contrast.test.ts that draw a region of the other scheme, keyframes that
     // branch on Cond.dark and a ring on a region (5,800), test/compiler/owed.test.ts's flash in a
     // region (2,000), and `Part.facts` holding its lists to no scheme (650).
-    "of the package's sources and tests is within 3,760,000 instantiations",
+    // Round s2: 3,769,675 measured. The surfaces test/types/composition.ts gives `<html>` (3,830),
+    // `Drawing.Grounded` read by every `Style.htmlClass` (460), and the programs of
+    // test/compiler/contrast.test.ts that read registered tokens on a region and a surface as a
+    // case of `<html>` (5,600).
+    "of the package's sources and tests is within 3,770,500 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_760_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_770_500);
     },
   );
 });
@@ -343,7 +347,9 @@ describe("what the package declares", () => {
   // Round s1 of its verification: 822,963 measured. `Part.facts`'s check that its lists write no
   // scheme, with its sentence and documentation, and the contrast check's `drawnUnder`, which
   // the count of flashes reads; `Schemes` lost its fourth tuple.
-  it("is within 823,000 bytes of declarations", () => {
+  // Round s2: 823,737 measured. `Drawing.Grounded`, which `Style.htmlClass` reads, with its
+  // sentence and documentation, and `Part.facts` refusing `all`.
+  it("is within 824,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -363,7 +369,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(823_000);
+      expect(bytes).toBeLessThanOrEqual(824_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

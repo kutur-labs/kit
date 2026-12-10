@@ -975,7 +975,7 @@ interface Found {
   readonly verdict: string;
   readonly field: Field | undefined;
   /** What answers it, where a statement of what the color draws does not. */
-  readonly fix?: string;
+  readonly fix?: string | undefined;
 }
 
 /** One pair whose ratio reads a value the build cannot know. */
@@ -1052,9 +1052,108 @@ const fieldsOf = (fields: ReadonlyArray<Field | undefined>): ReadonlyArray<Field
 
 const treesOf = (fields: ReadonlyArray<Field>): ReadonlyArray<Tree> => fields.flatMap(valuesOf);
 
+// --- A registered token under a scheme apart from the root's ----------------------------------
+
+// Whether a registered token may hold `light-dark()` where it is set: in its default, a theme of
+// it, or a token either reads. A registered token is computed where it is set and inherited as
+// computed, so its `light-dark()` is resolved in the scheme of the root, or of the element its
+// theme is on, and not of the element that draws it.
+const frozenIn = (app: App, id: string): boolean => {
+  const variable = app.store.variables.get(id);
+
+  if (variable?.syntax === undefined || variable.local) return false;
+
+  const trees = takenBy(app, new Map(), id);
+
+  return [
+    ...trees,
+    ...[...tokensIn(app, trees, new Map())].flatMap((each) => takenBy(app, new Map(), each)),
+  ].some((tree) =>
+    tree.some((piece) => Predicate.isString(piece) && piece.includes("light-dark(")),
+  );
+};
+
+// Where a row may be drawn in a scheme the root is not in at once: on a surface of one scheme,
+// or under a `colorScheme` of its own in an app of both. `<html>` is the root.
+const apartOf = (app: App, row: Row): string | undefined => {
+  const apart = (scheme: Scheme): boolean => app.schemes.some((each) => each !== scheme);
+  const named = row.slots.get("surface")?.field.branches[0]?.value[0];
+
+  if (named !== undefined) {
+    const surface = app.surfaces.find((each) => each.name === named);
+
+    return surface?.scheme !== undefined && apart(surface.scheme)
+      ? `${surface.scheme} scheme, the surface ${surface.name}`
+      : undefined;
+  }
+
+  if (pageOf(app, row) !== undefined) return undefined;
+
+  const held = (row.slots.get("colorScheme")?.field.branches ?? []).flatMap(
+    (branch) => namedSchemes(wordsOf(app.store, branch.value)) ?? [],
+  );
+
+  const pinned = held.find((scheme) => held.every((each) => each === scheme) && apart(scheme));
+
+  if (pinned !== undefined) return `${pinned} scheme, under its colorScheme ${pinned}`;
+
+  const on = row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
+
+  const region = app.surfaces.find(
+    (surface) =>
+      surface.scheme !== undefined &&
+      apart(surface.scheme) &&
+      (on === undefined || on.includes(unknownName) || on.includes(surface.name)),
+  );
+
+  return region?.scheme === undefined
+    ? undefined
+    : `${region.scheme} scheme, on the surface ${region.name}`;
+};
+
+// A row drawn apart from the root's scheme that reads a registered token whose `light-dark()` is
+// resolved where it is set: the engines draw the root's half there. A label of
+// `light-dark(#171717, #ededed)` was #171717 on a dark region's black, 1.17:1, in Chromium,
+// Firefox and WebKit on either system (scratchpad/verify-s2-schemes region-engines). A token the
+// row sets itself is computed on it, in its own scheme.
+const readRegistered = (app: App, row: Row, verdicts: Verdicts): void => {
+  const where = apartOf(app, row);
+
+  if (where === undefined) return;
+
+  const own = new Map(
+    [...row.slots].flatMap(([id, slot]) =>
+      id.startsWith("--") ? [[id, slot.field] as const] : [],
+    ),
+  );
+
+  for (const [key, { field }] of row.slots) {
+    if (key === "on" || key === "surface") continue;
+
+    const id = [...tokensIn(app, valuesOf(field), own)].find(
+      (each) => !own.has(`--${each}`) && frozenIn(app, each),
+    );
+
+    if (id === undefined) continue;
+
+    verdicts.unknown.push({
+      row,
+      branch: where,
+      pair: `${key} ${shownOf(field.branches[0]?.value ?? [])}`,
+      unknown: `the registered token ${id}, which is computed where it is set and inherited as computed: its Css.lightDark is resolved in the scheme of the root, or of the element a theme of it is on, which need not be this one`,
+      field,
+      fix: "Make its group with Token.vars, whose Css.lightDark follows the element that draws it, or give it one color.",
+    });
+
+    return;
+  }
+};
+
 /** Reads one element, every row of it, into what fails. */
 const readElement = (app: App, element: Drawable): Verdicts => {
   const verdicts: Verdicts = { low: [], unknown: [], unstated: [] };
+
+  for (const row of element.rows) readRegistered(app, row, verdicts);
 
   for (const row of element.rows) readRow(app, row, "", verdicts);
 
@@ -2485,12 +2584,29 @@ const readScheme = (at: ChoiceRead, scheme: "light" | "dark"): void => {
   if (at.inkUnknown) return readUnstated(at, scheme);
 
   if ((ownOpaque && !at.readsGround) || isUserFilled(at, scheme)) {
-    return compare(at, scheme, at.scope, undefined, "");
+    return compare(at, scheme, at.scope, undefined, regionSaid(at, scheme));
   }
 
   if (!ownOpaque && isBackdropFiltered(at, scheme)) return;
 
   readOver(at, scheme, ownOpaque);
+};
+
+// A row read on its own fill in a scheme the app does not draw is read so for a region of it,
+// a surface of that scheme it may lie on, which the sentence names: an app of the light scheme
+// alone with a dark band was refused "dark scheme" with no band named (scratchpad/verify-s2-author
+// marketing-build-m2).
+const regionSaid = (at: ChoiceRead, scheme: "light" | "dark"): string => {
+  if (at.app.schemes.includes(scheme)) return "";
+
+  const names = at.app.surfaces.flatMap((surface) =>
+    surface.scheme === scheme &&
+    (at.on === undefined || at.on.includes(unknownName) || at.on.includes(surface.name))
+      ? [surface.name]
+      : [],
+  );
+
+  return names.length === 0 ? "" : `, where it lies on the surface ${names.join(" or ")}`;
 };
 
 // Under forced colors with `none`, a fill of the user's under an ink of the author's: the build
@@ -2895,6 +3011,11 @@ const compare = (
     pair: `${at.pseudo === "" ? "" : `${at.pseudo.slice(0, -1)} `}text color ${shownOf(at.inkTree ?? [])} (${hex(ink.low)}) on ${at.paintsShown} (${hex(fill.low)})`,
     verdict: `is ${ratioText(ratio)} at worst rounding; ${at.what} needs ${at.needed}:1 (WCAG 2.2 ${at.stated === "mark" ? "1.4.11" : "1.4.3"}).`,
     field: at.paintTree !== undefined && under === undefined ? at.paint : at.ink,
+    // In a scheme the app does not draw, the pair is read for a region of it: each token and
+    // theme is read in that scheme's half there, which the surface's own theme may set.
+    fix: at.app.schemes.includes(scheme)
+      ? undefined
+      : `Change a color, give its ${scheme} half with Css.lightDark, theme it on the surface with Surface.make's theme, or say what the color draws with contrast.`,
   });
 };
 
@@ -3160,15 +3281,56 @@ const repainted = (
   return undefined;
 };
 
+// `<html>` draws the ground: what lies on the ground (`on: [ground]`) is read over the ground's
+// fill in the app's schemes. A recipe of the page's look with a case that is a surface draws the
+// surface's fill and scheme there: a light app's label on the ground was drawn #333333 on black,
+// 1.66:1 (scratchpad/verify-s2-schemes html-night). `Style.htmlClass` refuses it in the types
+// (`Drawing.Grounded`); a look given `<html>` by other means is not known to be the page's.
+const pageSurfaced = (app: App, element: Drawable, root: string): Draft | undefined => {
+  if (!element.rows.some((row) => !row.slots.has("surface") && pageOf(app, row) !== undefined)) {
+    return undefined;
+  }
+
+  for (const row of element.rows) {
+    const field = row.slots.get("surface")?.field;
+    const named = field?.branches[0]?.value[0];
+    const surface = app.surfaces.find((each) => each.name === named);
+
+    if (surface === undefined) continue;
+
+    const { scheme } = surface;
+
+    const answer =
+      scheme === undefined
+        ? "Draw the surface on a region inside the page."
+        : app.schemes.includes(scheme)
+          ? `Draw the surface on a region inside the page, and hold the page's ${scheme} scheme with a case of colorScheme: "${scheme}".`
+          : `Draw the surface on a region inside the page; the page itself draws the ${scheme} scheme once the option schemes holds "${scheme}" (${optionText(app.schemes)}).`;
+
+    return draft(
+      placeOfField(field),
+      (at) =>
+        new SurfaceNotOpaque({
+          surface: surface.name,
+          branch: `drawn on <html> by ${nameOf(element, root)}${rowText(row)}`,
+          issue: `<html> draws the page's ground, and what lies on the ground is read over the ground's fill in the app's schemes, while the surface there draws its own fill${scheme === undefined ? "" : ` in the ${scheme} scheme`}, which no check read. ${answer}`,
+          ...at,
+        }),
+    );
+  }
+
+  return undefined;
+};
+
 // --- The app's schemes -------------------------------------------------------------------------
 
 const drawnText = (app: App): string =>
   `the app draws ${app.schemes.length === 1 ? `the ${app.schemes[0] ?? ""} scheme alone` : "both schemes"} (${optionText(app.schemes)})`;
 
 // Why a scheme outside the app's is refused, and what answers it. A surface of the scheme is
-// read in it, with what lies on it.
-const outside = (app: App, scheme: Scheme): string =>
-  `${drawnText(app)}, so the page would draw the ${scheme} scheme there, which no check of the build read. Remove it, make the region a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "${scheme}" }), or add "${scheme}" to the option schemes.`;
+// read in it, with what lies on it; `<html>` draws the ground, never a surface (`pageSurfaced`).
+const outside = (app: App, scheme: Scheme, page: boolean): string =>
+  `${drawnText(app)}, so the page would draw the ${scheme} scheme there, which no check of the build read. ${page ? `Remove it, or add "${scheme}" to the option schemes.` : `Remove it, make the region a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "${scheme}" }), or add "${scheme}" to the option schemes.`}`;
 
 // A value and what it draws through: the frames of the keyframes it names, which the element
 // is drawn in while they run.
@@ -3208,12 +3370,75 @@ const asksSystem = (store: Store, tree: Tree): boolean =>
     ),
   );
 
+// Whether a token's default branches on the system's scheme.
+const defaultAsks = (store: Store, id: string): boolean => {
+  const variable = store.variables.get(id);
+
+  return (
+    (variable?.lits ?? []).some((lits) => lits.some((one) => atomOf(one) === "@dark")) ||
+    (variable?.steps ?? []).some((step) =>
+      step.value.some(
+        (piece) => Predicate.isString(piece) && piece.includes("prefers-color-scheme"),
+      ),
+    )
+  );
+};
+
+// Where a value asks the system's scheme, and what answers it: the value itself (`Css.when`), or
+// a token's default it reads.
+const askedWithin = (store: Store, value: Tree): readonly [string, string] | undefined => {
+  if (value.some((piece) => Predicate.isString(piece) && piece.includes("prefers-color-scheme"))) {
+    return ["", "Write the value with no branch on Cond.dark."];
+  }
+
+  const id = [...readBy(store, [value])].find((each) => defaultAsks(store, each));
+
+  return id === undefined
+    ? undefined
+    : [
+        `, through ${id}, whose default branches on it`,
+        `Write the default of ${id} with no branch on Cond.dark, or read another token.`,
+      ];
+};
+
+// Where a value that does not branch itself asks the system's scheme, and what answers it: a
+// token's default it reads, or a frame of keyframes it names. "Write the value with no branch"
+// was said of { rest: glow, [Cond.reducedMotion]: "none" }, which has none
+// (scratchpad/verify-s2-author kf-token, kf-when).
+const systemAsked = (store: Store, tree: Tree): readonly [where: string, fix: string] => {
+  const own = askedWithin(store, tree);
+
+  if (own !== undefined) return own;
+
+  const frames = tree.flatMap((piece) =>
+    !Predicate.isString(piece) && Ref.$is("Frames")(piece)
+      ? ((store.keyframes.get(piece.id) ?? madeKeyframes(piece.id))?.stops ?? []).flatMap((stop) =>
+          stop.declarations.map((declaration) => ({ stop: stop.stop, declaration })),
+        )
+      : [],
+  );
+
+  for (const { stop, declaration } of frames) {
+    const found = askedWithin(store, declaration.value);
+
+    if (found === undefined) continue;
+
+    return [
+      `, in the frame ${stop} of its keyframes, at ${declaration.property}${found[0]}`,
+      found[0] === "" ? "Write the frame with no branch on Cond.dark." : found[1],
+    ];
+  }
+
+  return ["", "Write the value with no branch on Cond.dark."];
+};
+
 // What one branch of a field says against the app's schemes, if anything.
 const branchRefused = (
   app: App,
   id: string,
   branch: Field["branches"][number],
   surface: boolean,
+  page: boolean,
 ): string | undefined => {
   const where = `${id} ${branch.lits.length === 0 ? "at rest" : `under ${branch.lits.join(" & ")}`}`;
 
@@ -3223,16 +3448,21 @@ const branchRefused = (
     const undrawn = named.find((scheme) => !app.schemes.includes(scheme));
 
     if (undrawn !== undefined) {
-      return `${where} is ${JSON.stringify(shownOf(branch.value))}: ${outside(app, undrawn)}`;
+      return `${where} is ${JSON.stringify(shownOf(branch.value))}: ${outside(app, undrawn, page)}`;
     }
   }
 
-  const system =
-    branch.lits.some((one) => atomOf(one) === "@dark") || asksSystem(app.store, branch.value);
+  if (app.schemes.length > 1) return undefined;
 
-  return app.schemes.length === 1 && system
-    ? `${where} branches on the system's scheme (Cond.dark), and ${drawnText(app)}: the system's setting does not say which scheme the page is drawn in. Write the value with no branch on Cond.dark.`
-    : undefined;
+  if (branch.lits.some((one) => atomOf(one) === "@dark")) {
+    return `${where} branches on the system's scheme (Cond.dark), and ${drawnText(app)}: the system's setting does not say which scheme the page is drawn in. Write the value with no branch on Cond.dark.`;
+  }
+
+  if (!asksSystem(app.store, branch.value)) return undefined;
+
+  const [through, fix] = systemAsked(app.store, branch.value);
+
+  return `${where} branches on the system's scheme (Cond.dark)${through}, and ${drawnText(app)}: the system's setting does not say which scheme the page is drawn in. ${fix}`;
 };
 
 // The first field of an element's rows that says something against the app's schemes, and what.
@@ -3244,12 +3474,13 @@ const firstUndrawn = (
 
   for (const row of [...element.rowsOf(() => true), ...(element.themes ?? [])]) {
     const surface = row.slots.has("surface");
+    const page = !surface && pageOf(app, row) !== undefined;
 
     for (const [id, { field }] of row.slots) {
       const issue = seen.has(field)
         ? undefined
         : field.branches
-            .map((branch) => branchRefused(app, id, branch, surface))
+            .map((branch) => branchRefused(app, id, branch, surface, page))
             .find((each) => each !== undefined);
 
       seen.add(field);
@@ -3471,6 +3702,7 @@ export const check = (
   // Each surface's fill is opaque and its ink reads on it.
   ...app.surfaces.flatMap((surface) => readSurface(app, surface) ?? []),
   ...drawables.flatMap((element) => repainted(element, app.surfaces, root) ?? []),
+  ...drawables.flatMap((element) => pageSurfaced(app, element, root) ?? []),
   ...schemeRefusals(app, drawables, root),
   ...drawables.flatMap((element) => refusedOf(app, element, root)),
 ];

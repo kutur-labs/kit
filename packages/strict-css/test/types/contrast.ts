@@ -350,6 +350,11 @@ Part.facts({ writes: ["colorScheme"] });
 // @ts-expect-error -- a part's facts that write color-scheme in some states
 Part.facts({ sometimes: ["color-scheme"] });
 
+// `all` resets color-scheme with every property: an inline `all: initial` draws the light scheme
+// under a dark root (scratchpad/verify-s2-schemes all-initial).
+// @ts-expect-error -- a part's facts that write all in some states
+Part.facts({ sometimes: ["all"] });
+
 Part.facts({ writes: ["opacity"], sometimes: ["transform"] });
 
 // A list of names built elsewhere is text the types do not hold: the facts refuse it when made.

@@ -11,6 +11,7 @@ import * as Look from "../../src/Look.ts";
 import * as Override from "../../src/Override.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import { button } from "../app/components/button.css.ts";
 import { Button, type ButtonOptions } from "../app/components/button.ts";
@@ -305,3 +306,43 @@ Style.htmlClass(Look.make({ fontSize: { rest: "100%", [Cond.print]: "10pt" } }))
 Style.htmlClass(Look.make({ fontSize: "112.5%" }));
 
 Style.htmlClass(Look.make({ fontSize: { rest: "16px", [Cond.minWidth("80rem")]: "18px" } }));
+
+// `<html>` draws the ground: what lies on the ground is read over its fill in the app's schemes,
+// and a surface there draws its own fill and scheme (scratchpad/verify-s2-schemes html-night).
+const htmlGround = Surface.ground("compositionGround", { fill: "#ffffff", ink: "#171717" });
+
+const htmlNight = Surface.make(htmlGround, {
+  name: "compositionNight",
+  fill: "#000000",
+  ink: "#ededed",
+  scheme: "dark",
+});
+
+const htmlRecipe = Recipe.make(Part.make(Part.noFacts), {
+  base: Surface.page(htmlGround),
+  variants: {
+    scheme: Recipe.withDefault(
+      { system: Look.empty, dark: Look.make({ colorScheme: "dark" }) },
+      "system",
+    ),
+  },
+});
+
+const htmlSurfaced = Recipe.make(Part.make(Part.noFacts), {
+  base: Surface.page(htmlGround),
+  variants: { scheme: Recipe.withDefault({ system: Look.empty, dark: htmlNight }, "system") },
+});
+
+// @ts-expect-error -- a surface on <html>
+Style.htmlClass(htmlNight);
+
+// @ts-expect-error -- the page's look merged with a surface
+Style.htmlClass(Look.merge(Surface.page(htmlGround), htmlNight));
+
+// @ts-expect-error -- a case of <html> that is a surface
+Style.htmlClass(htmlSurfaced);
+
+Style.htmlClass(htmlRecipe, { scheme: "dark" });
+
+// A surface on another element is a region.
+Style.bodyClass(htmlNight);

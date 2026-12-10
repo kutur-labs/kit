@@ -20,6 +20,7 @@ import * as Page from "../../src/Page.ts";
 import * as Part from "../../src/Part.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 import { button } from "../app/components/button.css.ts";
@@ -885,6 +886,16 @@ Style.bodyClass(button, { ...headProps, bogus: 1 });
 
 // expect: <html> sets the size of rem: give fontSize a percentage of 100 or more, 16px, 1rem, or a keyword from medium up, written out
 Style.htmlClass(Look.make({ fontSize: "62.5%" }));
+
+// expect: <html> draws the page's ground, not a surface: draw a region inside the page, and hold the page's scheme with colorScheme
+Style.htmlClass(
+  Surface.make(Surface.ground("errsGround", { fill: "#ffffff", ink: "#171717" }), {
+    name: "errsNight",
+    fill: "#000000",
+    ink: "#ededed",
+    scheme: "dark",
+  }),
+);
 
 // expect: "bogus" is not a prop of this recipe
 Style.bodyClass(button, looseHead);

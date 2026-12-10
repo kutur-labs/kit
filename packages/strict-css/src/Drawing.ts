@@ -479,6 +479,27 @@ export type RootSized<R> = false extends (
   ? Wrong<"<html> sets the size of rem: give fontSize a percentage of 100 or more, 16px, 1rem, or a keyword from medium up, written out">
   : unknown;
 
+/**
+ * `unknown` for what may be drawn on `<html>`, and a sentence where a look of it, or a case of a
+ * recipe, is a surface. `<html>` draws the ground: what lies on the ground is read over its fill
+ * in the app's schemes, where a surface there draws its own fill and scheme (a light label on a
+ * dark root, 1.66:1, scratchpad/verify-s2-schemes html-night).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Grounded<R> = true extends (
+  AllFields<R> extends infer V
+    ? V extends unknown
+      ? "surface" extends keyof V
+        ? true
+        : false
+      : never
+    : never
+)
+  ? Wrong<"<html> draws the page's ground, not a surface: draw a region inside the page, and hold the page's scheme with colorScheme">
+  : unknown;
+
 // A drawing's fields, with each look of a recipe.
 type AllFields<R> =
   R extends Recipe.Recipe<infer _P, infer D>
