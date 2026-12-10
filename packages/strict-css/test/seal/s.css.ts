@@ -1,6 +1,7 @@
 // A style module: what the attacks in attacks.ts are drawn with. A card whose part has one
 // state and writes one inset inline, and the two elements of a scrollbar of effect/ui/kit.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -13,6 +14,8 @@ const percent = Token.dynamic("sealPercent", { unit: "%", initial: 0 });
 
 const base = Look.make({
   display: "block",
+  // It draws no text a reader reads: the engine colors a button's, which no check reads here.
+  contrast: Contrast.nothing,
   backgroundColor: "transparent",
   boxShadow: {
     rest: Css.shadow({ spread: "1px", color: "#ff0000" }),
@@ -38,7 +41,12 @@ export const sized = Recipe.make(Part.make(facts, { deny: ["boxShadow"] }), {
 });
 
 /** An element no part owns. */
-export const plain = Look.make({ display: "block", backgroundColor: "transparent" });
+export const plain = Look.make({
+  display: "block",
+  // It draws no text a reader reads: the engine colors a button's, which no check reads here.
+  contrast: Contrast.nothing,
+  backgroundColor: "transparent",
+});
 
 const thumbFacts = Part.facts({
   states: { selected: true },
@@ -73,6 +81,8 @@ const pressFacts = Part.facts({ states: { pressed: true } });
 export const press = Recipe.make(Part.make(pressFacts, {}), {
   base: Look.make({
     display: "block",
+    // It draws no text a reader reads: the engine colors a button's, which no check reads here.
+    contrast: Contrast.nothing,
     backgroundColor: "transparent",
     boxShadow: {
       rest: Css.shadow({ spread: "1px", color: "#ff0000" }),

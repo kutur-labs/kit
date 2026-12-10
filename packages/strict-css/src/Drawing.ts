@@ -32,6 +32,7 @@
  * @since 0.1.0
  */
 
+import type * as Contrast from "./Contrast.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type * as Part from "./Part.ts";
@@ -142,7 +143,7 @@ export type Held<R, P> = P & Exact<P, R> & Named<P, R>;
  * @category models
  */
 export type Options<R, P = Props<R>> = ([keyof Props<R>] extends [never]
-  ? { readonly props?: undefined }
+  ? { readonly props?: Wrong<"this recipe has no props: leave props out"> | undefined }
   : {} extends Props<R>
     ? { readonly props?: Held<R, P> | undefined }
     : { readonly props: Held<R, P> }) & {
@@ -203,17 +204,32 @@ export type Defaulted<R> =
 // Whether a field's value holds in every cell: a value, or branches with one at rest.
 type Whole<V> = undefined extends Look.AtRest<V> ? false : true;
 
-// A look's fields that set the color of its placeholder in every cell, or its own fill.
+// Whether a look's fields set what `W` names in every cell: its fill, the color of its text, or
+// the color of its placeholder.
 type Sets<F, W> = W extends "fill"
   ? "backgroundColor" extends keyof F
+    ? Whole<F["backgroundColor"]>
+    : false
+  : W extends "ink"
+    ? Inked<F> extends true
+      ? true
+      : Unread<F>
+    : F extends { readonly "::placeholder": infer P }
+      ? Inked<P>
+      : false;
+
+// A look that says its text is read by no one, or is a control that takes no input, which WCAG
+// 2.2 asks no ratio of: the build reads none of its colors, and the engine's draw nothing wrong.
+type Unread<F> = "contrast" extends keyof F
+  ? F["contrast"] extends Contrast.Contrast<"nothing" | "inactive">
     ? true
     : false
-  : F extends { readonly "::placeholder": infer P }
-    ? "color" extends keyof P
-      ? Whole<P["color"]>
-      : "WebkitTextFillColor" extends keyof P
-        ? Whole<P["WebkitTextFillColor"]>
-        : false
+  : false;
+
+type Inked<F> = "color" extends keyof F
+  ? Whole<F["color"]>
+  : "WebkitTextFillColor" extends keyof F
+    ? Whole<F["WebkitTextFillColor"]>
     : false;
 
 // A variant of looks every case of which sets what `W` names. One a caller may leave out draws
@@ -241,36 +257,53 @@ type Drawn<R, W> =
       : EveryCase<D["variants"], W>
     : Sets<Look.FieldsOf<R>, W>;
 
+// The tags whose element the engine fills where no look does: ButtonFace, Field, Mark, Canvas.
+type EngineFilled = "button" | "select" | "input" | "textarea" | "mark" | "dialog";
+
+// The tags whose text the engine colors where no look does: ButtonText, FieldText, LinkText,
+// MarkText, CanvasText. What the element inherits is not what it draws.
+type EngineInked = EngineFilled | "a";
+
+// What a drawing of a tag leaves to the engine and must set, as the parts of one sentence.
+type Owes<T, R> = [
+  ...([Extract<T, EngineFilled>] extends [never]
+    ? []
+    : Drawn<R, "fill"> extends true
+      ? []
+      : ['backgroundColor ("transparent" to draw on what is under it)']),
+  ...([Extract<T, EngineInked>] extends [never]
+    ? []
+    : Drawn<R, "ink"> extends true
+      ? []
+      : ["color"]),
+  ...([Extract<T, "input" | "textarea">] extends [never]
+    ? []
+    : Drawn<R, "placeholder"> extends true
+      ? []
+      : ['color under "::placeholder"']),
+];
+
+type Listed<L> = L extends readonly [infer A extends string]
+  ? A
+  : L extends readonly [infer A extends string, ...infer B]
+    ? `${A}, ${Listed<B>}`
+    : "";
+
 /**
- * `unknown` for what draws an `<input>` or a `<textarea>` and sets the color of its placeholder
- * in every cell: a look, a recipe's base, or every case of one of its variants, with a value at
- * rest. A placeholder no look colors is the engine's own grey, which WebKit draws at 2.35:1 on
- * white.
+ * `unknown` for what draws an element the engine colors where no look does, and sets each color
+ * the engine would draw, with a value at rest: a look, a recipe's base, or every case of one of
+ * its variants. The engine fills `button`, `select`, `input`, `textarea`, `mark` and `dialog`,
+ * colors their text and a link's, and draws an input's placeholder in its own grey. These are
+ * system colors the build does not read: a ghost `<button>` on a #0050a8 surface draws its
+ * ButtonText at 2.71:1, a `<dialog>` with white text on its Canvas at 1:1.
  *
  * @since 0.1.0
  * @category models
  */
-export type Placeholder<R> =
-  Drawn<R, "placeholder"> extends true
+export type Filled<T, R> =
+  Owes<T, R> extends readonly []
     ? unknown
-    : Wrong<"an input's placeholder is drawn in the engine's own grey where no look sets it (WebKit #a9a9a9, 2.35:1 on white): set color under \"::placeholder\", with a value at rest">;
-
-// The tags whose element the engine fills where no look does: ButtonFace, Field, Mark.
-type EngineFilled = "button" | "select" | "input" | "textarea" | "mark";
-
-/**
- * `unknown` for what draws an element the engine fills (`button`, `select`, `input`, `textarea`,
- * `mark`) and sets `backgroundColor`, `"transparent"` among its values. The engine's own fill is
- * a system color the build does not read: `#ededed` on a `<button>`'s ButtonFace is 1.02:1.
- *
- * @since 0.1.0
- * @category models
- */
-export type Filled<T, R> = [Extract<T, EngineFilled>] extends [never]
-  ? unknown
-  : Drawn<R, "fill"> extends true
-    ? unknown
-    : Wrong<"the engine fills this element where no look does (a button's ButtonFace, a mark's yellow), and the build does not read that fill: set backgroundColor, \"transparent\" to draw on what is under it">;
+    : Wrong<`the engine draws this element's colors where no look sets them, and the build does not read those: set ${Listed<Owes<T, R>>}, with a value at rest${Owes<T, R> extends readonly ["color"] ? ", or say the element draws no text a reader reads with contrast: Contrast.nothing" : ""}`>;
 
 // The tags whose element takes focus by itself. An `<a>` with no `href` takes none, and is held
 // to show a focus it never has: one focus branch.

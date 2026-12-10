@@ -69,6 +69,7 @@ export const plain = Look.make({
 /** An input's look: it colors the placeholder, as the types ask. */
 export const field = Look.make({
   paddingInline: space.sm,
+  color: Css.lightDark("#171717", "#ededed"),
   backgroundColor: "transparent",
   "::placeholder": { color: Css.lightDark("#555555", "#aaaaaa") },
 });

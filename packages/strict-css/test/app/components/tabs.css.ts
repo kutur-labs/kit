@@ -198,11 +198,12 @@ export const tab = Recipe.make(ringed, {
   variants: {
     variant: Recipe.like(variant, {
       // A segment is drawn as a ToggleGroup's: its ring inside it, where the next one would
-      // cover one outside. Its fill is the compounds' below, by whether it is active.
+      // cover one outside. Its fill and color are the compounds' below, by whether it is
+      // active, and set here too: the types ask them of a case and read no compound.
       segment: Look.merge(
         segments.item,
         focus.inside,
-        Look.make({ flexGrow: 1, backgroundColor: "transparent" }),
+        Look.make({ flexGrow: 1, color: color.fg, backgroundColor: "transparent" }),
       ),
       // A line tab is a ghost button with its ring around it.
       line: Look.replace(

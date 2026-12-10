@@ -1226,9 +1226,14 @@ Style.on(h, "div", card, { part: (element) => h.div.attr("id", "outer").children
 
 // or given to a component of effect/ui/kit, which returns the holder's requirements.
 // expect: a part returns the element it is given, or undefined where it draws none
-Style.on(h, "button", Look.merge(card, Look.make({ backgroundColor: "transparent" })), {
-  part: (element) => UiButton.Button(h, { element: h.button.children(element) }),
-});
+Style.on(
+  h,
+  "button",
+  Look.merge(card, Look.make({ color: "#171717", backgroundColor: "transparent" })),
+  {
+    part: (element) => UiButton.Button(h, { element: h.button.children(element) }),
+  },
+);
 
 // expect: a part returns the element it is given, or undefined where it draws none
 Style.on(h, "div", card, { part: (element) => drawn.children(element) });
@@ -2078,20 +2083,47 @@ ViewTransition.make("errsAccessHero", {
 ViewTransition.make("errsAccessBare");
 
 // expect: this element takes focus and its look removes the browser's focus ring: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
-Style.on(h, "button", Look.make({ outlineStyle: "none", backgroundColor: "transparent" }));
+Style.on(
+  h,
+  "button",
+  Look.make({ outlineStyle: "none", color: "#171717", backgroundColor: "transparent" }),
+);
 
-// expect: the engine fills this element where no look does (a button's ButtonFace, a mark's yellow), and the build does not read that fill: set backgroundColor, "transparent" to draw on what is under it
+// A focus shown under forced colors alone shows none where they are off.
+// expect: this element takes focus and its look removes the browser's focus ring: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
+Style.on(
+  h,
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, Cond.focusVisible)]: "solid" },
+    outlineWidth: "2px",
+  }),
+);
+
+// expect: the engine draws this element's colors where no look sets them, and the build does not read those: set backgroundColor ("transparent" to draw on what is under it), with a value at rest
+// never: or say the element
 Style.on(h, "mark", Look.make({ color: "#ededed" }));
 
-// expect: an input's placeholder is drawn in the engine's own grey where no look sets it (WebKit #a9a9a9, 2.35:1 on white): set color under "::placeholder", with a value at rest
+// expect: set color, with a value at rest, or say the element draws no text a reader reads with contrast: Contrast.nothing
+Style.on(h, "a", Look.make({ textDecorationLine: "underline" }));
+
+// expect: set color under "::placeholder", with a value at rest
 Style.on(
   h,
   "input",
   Look.make({
+    color: "#171717",
     backgroundColor: "#ffffff",
     "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } },
   }),
 );
+
+// Each color left to the engine is named in one sentence (scratchpad/verify-b2-author tc-1).
+// expect: set backgroundColor ("transparent" to draw on what is under it), color, color under "::placeholder", with a value at rest
+// never: Wrong<...>
+Style.on(h, "input", Look.make({ paddingInline: "1rem" }));
 
 // expect: "fontSize": 4vw keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it
 Look.make({ fontSize: "4vw" });
@@ -2102,3 +2134,11 @@ const accessAnswering = Token.vars("errsAccessAnswering", {
 
 // expect: "accent" answers forced colors in its default, and this theme gives it "#ff00aa" with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Give it a branch [Cond.forcedColors] with a system color, or a token that answers forced colors
 Token.theme(accessAnswering, { accent: "#ff00aa" });
+
+const propless = Recipe.make(Part.make(Part.noFacts), {
+  base: Look.make({ display: "grid" }),
+});
+
+// A recipe with no variants takes no props (scratchpad/verify-b2-author tc-1).
+// expect: this recipe has no props: leave props out
+Style.on(h, "div", propless, { props: {}, part: (element) => element });

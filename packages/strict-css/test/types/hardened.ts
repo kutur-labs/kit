@@ -31,7 +31,7 @@ declare const menu: Component.Headless.Parts<typeof UiMenu.Menu>;
 
 declare const popover: Component.Headless.Parts<typeof UiPopover.Popover>;
 
-const card = Look.make({ display: "grid", backgroundColor: "transparent" });
+const card = Look.make({ display: "grid", color: "#171717", backgroundColor: "transparent" });
 
 // --- Cond.and, nested where it is written ---------------------------------------------------------
 

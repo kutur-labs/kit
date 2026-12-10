@@ -41,6 +41,7 @@ import {
 } from "./errors.ts";
 import { lookIn, overrideIn, stackOf } from "./look.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
+import { madeKeyframes } from "./registry.ts";
 import { authorFrame, surfacesOf, unknownName, type Made as Surface } from "./statement.ts";
 import { Ref } from "./value.ts";
 
@@ -75,6 +76,12 @@ const keysRead = new Set([
   "colorScheme",
   "fontSize",
   "fontWeight",
+  "fontSizeAdjust",
+  "zoom",
+  "backgroundClip",
+  "display",
+  "animationName",
+  "animationFillMode",
   "contrast",
   "on",
   "surface",
@@ -434,6 +441,14 @@ const colorFrom = (text: string, scheme: "light" | "dark", current?: Rgba): Rgba
     throw refused;
   }
 };
+
+/**
+ * Whether a color draws nothing: `transparent`, and any color of alpha 0 (`#0000`,
+ * `alpha(from #0068d6 / 0)`). Chromium draws the browser's ring in the outline's color, so each
+ * takes it away as `transparent` does.
+ */
+export const isClear = (text: string): boolean =>
+  /^transparent$/i.test(text.trim()) || known(() => colorFrom(text, "light")[3]) === 0;
 
 const isWide = (text: string): boolean =>
   /^(?:inherit|unset|revert|revert-layer|initial|currentcolor)$/i.test(text.trim());
@@ -818,6 +833,8 @@ interface Found {
   readonly pair: string;
   readonly verdict: string;
   readonly field: Field | undefined;
+  /** What answers it, where a statement of what the color draws does not. */
+  readonly fix?: string;
 }
 
 /** One pair whose ratio reads a value the build cannot know. */
@@ -870,7 +887,8 @@ interface CellRead extends RowRead {
   readonly inkTree: Tree | undefined;
   readonly paintTree: Tree | undefined;
   readonly underTree: Tree | undefined;
-  readonly opacityOf: number;
+  /** No fill or image of its own is under its text: `display: contents`, or one clipped to it. */
+  readonly boxless: boolean;
   readonly inkUnknown: boolean;
   readonly schemes: ReadonlyArray<"light" | "dark">;
   /** The row holds one scheme for itself and what is inside it. */
@@ -926,7 +944,9 @@ interface RingRead {
  * A ring of focus an outline draws, held as a mark to 3:1 (WCAG 2.2 1.4.11) over what it lies
  * on: each surface the element may lie on, or its own fill where the outline is drawn inside the
  * box. Forced colors draw the user's ring, and an outline of no color the row sets is the
- * browser's.
+ * browser's. An outline of a color the row sets and of no style is the browser's ring under
+ * `:focus-visible`, which Chromium draws in that color: #ffffff on a white page shows no focus
+ * (scratchpad/verify-b2-rules f-white-rest).
  */
 const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
@@ -934,10 +954,10 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
   const color = fieldAt("outlineColor");
 
   if (
-    style === undefined ||
     color === undefined ||
     row.slots.has("surface") ||
-    !style.branches.some((branch) => branch.lits.some((literal) => focusLiterals.has(literal)))
+    (style !== undefined &&
+      !style.branches.some((branch) => branch.lits.some((literal) => focusLiterals.has(literal))))
   ) {
     return;
   }
@@ -966,6 +986,7 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
       [
         ...fields.flatMap((field) => field.branches.flatMap((branch) => branch.lits)),
         ...literalsOf(app, tokens),
+        ":focus-visible",
       ].map(atomOf),
     ),
   ].sort();
@@ -984,9 +1005,73 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
   };
 
   for (const cell of cellsOf(atoms)) {
-    if (!cell.has("@forced-colors") && [...cell].some((literal) => focusLiterals.has(literal))) {
-      readRingCell(ring, cell);
-    }
+    if (![...cell].some((literal) => focusLiterals.has(literal))) continue;
+
+    if (cell.has("@forced-colors")) readRingForced(ring, cell);
+    else readRingCell(ring, cell);
+  }
+};
+
+// The fills of the user's palette that forced colors draw alike: Windows' themes give Canvas,
+// Field and ButtonFace one color.
+const forcedGrounds = new Set(["canvas", "field", "buttonface"]);
+
+// A ring of a system color under forced colors, over what it lies on there: a surface's system
+// color, or Canvas where an author's color is forced to it. One of the color of what is under
+// it shows no focus: a Canvas ring on the Canvas page changes no pixel in Chromium, Firefox and
+// WebKit (scratchpad/verify-b2-rules f-forced-canvas-ring).
+const readRingForced = (ring: RingRead, cell: Cell): void => {
+  const base: Scope = { store: ring.app.store, cell, own: ring.own, env: () => undefined };
+
+  const say = (id: string): string | undefined => {
+    const tree = pick(ring.fieldAt(id), cell);
+
+    return tree === undefined ? undefined : known(() => resolved(base, tree));
+  };
+
+  const drawn = say("outlineStyle") ?? (cell.has(":focus-visible") ? "auto" : undefined);
+  const ringTree = pick(ring.color, cell);
+
+  if (drawn === undefined || drawn === "none" || ringTree === undefined) return;
+
+  if (/^0(?:\.0*)?[a-z]*$/i.test(say("outlineWidth") ?? "")) return;
+
+  const color = systemOf(say("outlineColor") ?? "");
+
+  if (color === undefined) return;
+
+  const own = systemOf(say("backgroundColor") ?? "");
+  const inside = (say("outlineOffset") ?? "").startsWith("-");
+
+  const unders: ReadonlyArray<readonly [string, string]> =
+    inside && own !== undefined
+      ? [[own, `inside its own backgroundColor ${own}`]]
+      : ring.named.map((surface) => {
+          const fill = pick(surface.fill, cell);
+
+          const name =
+            systemOf((fill === undefined ? undefined : known(() => resolved(base, fill))) ?? "") ??
+            "Canvas";
+
+          return [name, `on the surface ${surface.name}, ${name}`] as const;
+        });
+
+  const alike = (a: string, b: string): boolean =>
+    a.toLowerCase() === b.toLowerCase() ||
+    (forcedGrounds.has(a.toLowerCase()) && forcedGrounds.has(b.toLowerCase()));
+
+  for (const [under, said] of unders) {
+    if (!alike(color, under)) continue;
+
+    ring.verdicts.low.push({
+      row: ring.row,
+      branch: `${cellText(cell)}, ${said}`,
+      pair: `focus outline color ${shownOf(ringTree)} over ${under}`,
+      verdict:
+        "is the color of what it lies on, or one forced colors draw alike: no ring is seen (WCAG 2.2 2.4.7).",
+      field: ring.color,
+      fix: 'Under forced colors, give the outline a color apart from what it lies on: Css.system("Highlight") or Css.system("CanvasText").',
+    });
   }
 };
 
@@ -1000,7 +1085,8 @@ const readRingCell = (ring: RingRead, cell: Cell): void => {
     return tree === undefined ? undefined : known(() => resolved(base, tree));
   };
 
-  const drawn = say("outlineStyle");
+  // No branch of the style: the browser's, `auto` under `:focus-visible` and none elsewhere.
+  const drawn = say("outlineStyle") ?? (cell.has(":focus-visible") ? "auto" : undefined);
   const ringTree = pick(ring.color, cell);
 
   if (drawn === undefined || drawn === "none" || ringTree === undefined) return;
@@ -1076,9 +1162,42 @@ const readRingIn = (ring: RingRead, at: RingAt): void => {
         pair: `focus outline color ${shownOf(at.ringTree)} (${hex(shownRing.low)}) over ${hex(under.low)}`,
         verdict: `is ${ratioText(ratio)} at worst rounding; a focus indicator needs 3:1 against what is next to it (WCAG 2.2 1.4.11).`,
         field: ring.color,
+        fix: "Change the outline's color.",
       });
     }
   }
+};
+
+// The one token a field holds in every cell, as `Surface.page` writes it: its id, or none.
+const onlyToken = (field: Field | undefined): string | undefined => {
+  const [branch] = field?.branches ?? [];
+
+  const piece =
+    field?.branches.length === 1 && branch?.lits.length === 0 && branch.value.length === 1
+      ? branch.value[0]
+      : undefined;
+
+  return piece !== undefined && !Predicate.isString(piece) && Ref.$is("Var")(piece)
+    ? piece.id
+    : undefined;
+};
+
+// The surfaces of the ground whose own look a row is, `Surface.page(ground)` as `<html>` draws
+// it: its fill and its ink are the ground's two tokens. `<html>` lies on no other surface. Read
+// on one, the ground's fill there is that surface's and the ink the ground's, which no element
+// draws: a light page read on a dark region was 1.04:1 (scratchpad/verify-b2-author p1).
+const pageOf = (app: App, row: Row): ReadonlyArray<string> | undefined => {
+  const fill = onlyToken(row.slots.get("backgroundColor")?.field);
+  const ink = onlyToken(row.slots.get("color")?.field);
+  const group = fill === undefined ? undefined : groupOf(fill);
+
+  if (group === undefined || fill !== `${group}.fill` || ink !== `${group}.ink`) return undefined;
+
+  const names = app.surfaces.flatMap((surface) =>
+    surface.ground && surface.group === group ? [surface.name] : [],
+  );
+
+  return names.length === 0 ? undefined : names;
 };
 
 const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void => {
@@ -1092,7 +1211,7 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
   // The keys besides a color and a fill that change what text is drawn with: an element that
   // sets one and no color fades, filters or rescopes the text it inherits. A placeholder whose
   // color no look sets is the engine's, which is read too.
-  const changes = ["backgroundImage", ...effects, "opacity", "colorScheme"].some(
+  const changes = ["backgroundImage", ...effects, "opacity", "colorScheme", "backgroundClip"].some(
     (id) => fieldAt(id) !== undefined,
   );
 
@@ -1104,24 +1223,31 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
     ),
   );
 
+  // What the colors read: a theme of an opacity or a filter is a choice of the colors' as a
+  // theme of a color is.
   const colorFields = fieldsOf([
     ink,
     paint,
     fieldAt("backgroundImage"),
     fieldAt("opacity"),
     pseudo === "" ? undefined : fieldAt(`${pseudo}opacity`),
+    ...effects.map(fieldAt),
   ]);
 
   const sizeFields = fieldsOf([
     fieldAt(`${pseudo}fontSize`) ?? fieldAt("fontSize"),
     fieldAt(`${pseudo}fontWeight`) ?? fieldAt("fontWeight"),
+    fieldAt("fontSizeAdjust"),
+    fieldAt("zoom"),
   ]);
 
   const control = fieldsOf([
     fieldAt("forcedColorAdjust"),
     fieldAt("colorScheme"),
     fieldAt("contrast"),
-    ...effects.map(fieldAt),
+    fieldAt("backgroundClip"),
+    fieldAt("display"),
+    ...(pseudo === "" ? [fieldAt("animationName"), fieldAt("animationFillMode")] : []),
   ]);
 
   // The tokens the colors read, and those of the size: a theme of a size is read for the size
@@ -1155,7 +1281,9 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
     opacity: fieldAt("opacity"),
     ownOpacity: pseudo === "" ? undefined : fieldAt(`${pseudo}opacity`),
     own,
-    on: fieldAt("on")?.branches[0]?.value.filter(Predicate.isString),
+    on:
+      (pseudo === "" ? pageOf(app, row) : undefined) ??
+      fieldAt("on")?.branches[0]?.value.filter(Predicate.isString),
     groups: open(new Set([...tokens, ...app.underneath])),
     sizeGroups: open(sized),
     read: new Set([...tokens, ...sized, ...app.underneath]),
@@ -1180,8 +1308,20 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
   }
 };
 
+// The factor `zoom` scales an element's text by, where the build can read it: a number or a
+// percentage. The engines give `font-size` as written and draw it scaled: 24px at a zoom of 0.5
+// is drawn 12px high (scratchpad/verify-b2-contrast F5).
+const zoomOf = (text: string | undefined): number | undefined => {
+  if (text === undefined || text === "normal" || text === "reset") return 1;
+
+  const found = /^([\d.]+)(%?)$/.exec(text.trim());
+
+  return found === null ? undefined : Number(found[1]) / (found[2] === "%" ? 100 : 1);
+};
+
 // Whether text in a cell is large: under every theme of what its size reads. A size the build
-// cannot read is not large.
+// cannot read is not large, nor one `zoom` makes smaller by a factor it cannot read, nor one
+// `fontSizeAdjust` draws at the height of another font's letters.
 const isLarge = (asked: RowRead, cell: Cell, base: Scope): boolean => {
   const size = pick(asked.fieldAt(`${asked.pseudo}fontSize`) ?? asked.fieldAt("fontSize"), cell);
 
@@ -1200,8 +1340,18 @@ const isLarge = (asked: RowRead, cell: Cell, base: Scope): boolean => {
         known(() => (weight === undefined ? undefined : resolved(at, weight))),
       );
 
+      const zoomTree = pick(asked.fieldAt("zoom"), cell);
+      const zoom = zoomOf(zoomTree === undefined ? undefined : known(() => resolved(at, zoomTree)));
+      const adjust = pick(asked.fieldAt("fontSizeAdjust"), cell);
+
+      const adjusted = adjust !== undefined && (known(() => resolved(at, adjust)) ?? "") !== "none";
+
+      if (pixels === undefined || zoom === undefined || adjusted) return false;
+
+      const drawn = pixels * zoom;
+
       // WCAG's 18pt and 14pt: 24px and 18.667px.
-      return pixels !== undefined && (pixels >= 24 || (pixels >= 56 / 3 - 1e-9 && heavy >= 700));
+      return drawn >= 24 || (drawn >= 56 / 3 - 1e-9 && heavy >= 700);
     })
   );
 };
@@ -1254,6 +1404,69 @@ const paintsOf = (paintTree: Tree | undefined, underTree: Tree | undefined): str
     : `its element's backgroundColor ${shownOf(underTree)}`;
 };
 
+// The alpha of a color in a cell, where the build can read it.
+const alphaOf = (tree: Tree, base: Scope): number | undefined =>
+  known(() => colorFrom(resolved(base, tree), "light")[3]);
+
+// A field's value in a cell, as a visited link draws it: the engines take a visited color's
+// alpha from the value of the link that is not, so a fill transparent there is never drawn
+// (Firefox draws #fff on a visited fill of #000 over white at 1:1; F8).
+const visitedOf = (field: Field | undefined, cell: Cell, base: Scope): Tree | undefined => {
+  const tree = pick(field, cell);
+
+  if (tree === undefined || !cell.has(":visited")) return tree;
+
+  const unvisited = pick(field, new Set([...cell].filter((literal) => literal !== ":visited")));
+
+  return unvisited !== undefined && alphaOf(unvisited, base) === 0 ? unvisited : tree;
+};
+
+// The color text clipped to its fill is drawn in: its own, where it is opaque, or the fill
+// where it is transparent. A translucent one mixes the two, which is refused; `null` then.
+const clippedInk = (asked: RowRead, cell: Cell, base: Scope): Tree | undefined | null => {
+  const ink = pick(asked.ink, cell);
+  const fill = pick(asked.paint, cell);
+  const alpha = ink === undefined ? 1 : alphaOf(ink, base);
+
+  if (alpha === 0) return fill;
+
+  if (alpha === 1) return ink;
+
+  asked.verdicts.unknown.push({
+    row: asked.row,
+    branch: cellText(cell),
+    pair: `text color ${shownOf(ink ?? [])} over backgroundClip text`,
+    unknown:
+      "a translucent color over the fill clipped to the text, whose mix the build does not read",
+    field: asked.fieldAt("backgroundClip"),
+    fix: "Make the color opaque, or transparent to draw the text in the fill.",
+  });
+
+  return null;
+};
+
+// Where an element paints its fill in a cell. `display: contents` draws no box: the fill and the
+// image are never painted, and the text lies on what is under the element (F4).
+// `backgroundClip: text` paints the fill inside the glyphs alone: the text lies on what is under
+// the element, drawn in its color, or in the fill where the color is transparent (F3, R2).
+interface Box {
+  /** No box is drawn: `display: contents`. */
+  readonly boxless: boolean;
+  /** The fill is painted inside the glyphs alone: `backgroundClip: text`. */
+  readonly clipped: boolean;
+}
+
+const boxOf = (asked: RowRead, say: (field: Field | undefined) => string | undefined): Box => {
+  if (asked.pseudo !== "") return { boxless: false, clipped: false };
+
+  const clip = say(asked.fieldAt("backgroundClip"));
+
+  return {
+    boxless: say(asked.fieldAt("display")) === "contents",
+    clipped: clip !== undefined && /(?:^|[\s,])text(?:$|[\s,])/.test(clip),
+  };
+};
+
 /** What a cell draws apart from the theme and the scheme, or `undefined` where it draws nothing to read. */
 const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
   const base: Scope = { store: asked.app.store, cell, own: asked.own, env: () => undefined };
@@ -1272,28 +1485,18 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
 
   if (stated === "nothing" || stated === "inactive") return undefined;
 
-  if (isFiltered(asked, cell, base)) return undefined;
+  const { boxless, clipped } = boxOf(asked, say);
 
-  const opacity = opacityIn(asked, cell, base);
+  const inkTree = clipped ? clippedInk(asked, cell, base) : visitedOf(asked.ink, cell, base);
 
-  if (opacity instanceof Unresolvable) {
-    asked.verdicts.unknown.push({
-      row: asked.row,
-      branch: cellText(cell),
-      pair: "its opacity",
-      unknown: opacity.reason,
-      field: asked.opacity,
-    });
+  if (inkTree === null) return undefined;
 
-    return undefined;
-  }
-
-  if (opacity === 0) return undefined;
-
-  const inkTree = pick(asked.ink, cell);
   const inkText = inkTree === undefined ? undefined : known(() => resolved(base, inkTree));
   const large = isLarge(asked, cell, base);
-  const paintTree = asked.pseudo === "" ? pick(asked.paint, cell) : undefined;
+
+  const paintTree =
+    asked.pseudo === "" && !boxless && !clipped ? visitedOf(asked.paint, cell, base) : undefined;
+
   const underTree = asked.pseudo === "" ? undefined : pick(asked.paint, cell);
   const schemes = schemesOf(say(asked.fieldAt("colorScheme")));
 
@@ -1306,7 +1509,7 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
     inkTree,
     paintTree,
     underTree,
-    opacityOf: opacity,
+    boxless: boxless || clipped,
     inkUnknown: inkTree === undefined || (inkText !== undefined && isWide(inkText)),
     schemes,
     pinned: schemes.length === 1,
@@ -1321,7 +1524,7 @@ const readCell = (asked: RowRead, cell: Cell): void => {
 
   if (at === undefined) return;
 
-  const image = pick(asked.image, cell);
+  const image = at.boxless ? undefined : pick(asked.image, cell);
 
   // A background image under text: the build reads no image.
   if (image !== undefined && known(() => resolved(at.base, image)) !== "none" && !at.inkUnknown) {
@@ -1336,14 +1539,90 @@ const readCell = (asked: RowRead, cell: Cell): void => {
     return;
   }
 
+  const end = endOf(at);
+
+  // A filter is refused once a cell, under the first theme that has one.
+  let filtered = false;
+
   for (const choice of choicesOf(asked.app, asked.groups, cell, asked.read)) {
-    readChoice(at, choice);
+    const scope: Scope = { ...at.base, env: (id) => choice.tokens.get(id) };
+
+    if (!filtered && isFiltered(asked, cell, scope)) filtered = true;
+
+    if (filtered) continue;
+
+    readChoice(at, choice, scope);
+
+    if (end !== undefined) {
+      readChoice(
+        end,
+        { ...choice, said: `${choice.said}, once its keyframes end and fill forwards` },
+        scope,
+      );
+    }
   }
+};
+
+const ending = new Set(["to", "100%"]);
+
+// What keyframes that fill forwards leave an element drawn in once they end: the last frame's
+// color and fill, where it sets one. They are no moment: the element stays so. Keyframes to a
+// transparent color left the label gone in Chromium, Firefox and WebKit (scratchpad/verify-b2-rules
+// framesTextTransparent). Read as the keyframes run forwards: the last frame of each of a list,
+// a later one over an earlier.
+const endOf = (at: CellRead): CellRead | undefined => {
+  if (at.pseudo !== "") return undefined;
+
+  const named = pick(at.fieldAt("animationName"), at.cell);
+  const filled = pick(at.fieldAt("animationFillMode"), at.cell);
+
+  if (named === undefined || filled === undefined) return undefined;
+
+  const modes = (known(() => resolved(at.base, filled)) ?? "")
+    .split(",")
+    .map((mode) => mode.trim());
+
+  let ink: Tree | undefined;
+  let paint: Tree | undefined;
+
+  named
+    .flatMap((piece) => (!Predicate.isString(piece) && Ref.$is("Frames")(piece) ? [piece.id] : []))
+    .forEach((id, index) => {
+      const mode = modes[index % modes.length] ?? "none";
+
+      if (mode !== "forwards" && mode !== "both") return;
+
+      const made = at.app.store.keyframes.get(id) ?? madeKeyframes(id);
+
+      for (const stop of made?.stops ?? []) {
+        if (!stop.stop.split(",").some((each) => ending.has(each.trim()))) continue;
+
+        for (const { property, value } of stop.declarations) {
+          if (property === "color" || property === "-webkit-text-fill-color") ink = value;
+          else if (property === "background-color") paint = value;
+        }
+      }
+    });
+
+  if (ink === undefined && paint === undefined) return undefined;
+
+  const inkTree = ink ?? at.inkTree;
+  const inkText = inkTree === undefined ? undefined : known(() => resolved(at.base, inkTree));
+
+  return {
+    ...at,
+    inkTree,
+    paintTree: at.boxless ? undefined : (paint ?? at.paintTree),
+    inkUnknown: inkTree === undefined || (inkText !== undefined && isWide(inkText)),
+    paintsShown: paintsOf(at.boxless ? undefined : (paint ?? at.paintTree), at.underTree),
+  };
 };
 
 /** What a choice of themes reads, in each scheme and on each surface. */
 interface ChoiceRead extends CellRead {
   readonly scope: Scope;
+  /** The opacity of the element and a placeholder's own together, under the choice's themes. */
+  readonly opacityOf: number;
   readonly said: string;
   readonly surfaceScope: (surface: Surface) => Scope;
 }
@@ -1379,12 +1658,28 @@ const surfaceScopes = (at: CellRead, scope: Scope): ((surface: Surface) => Scope
   };
 };
 
-const readChoice = (at: CellRead, choice: Choice): void => {
-  const env: Tokens = (id) => choice.tokens.get(id);
-  const scope: Scope = { ...at.base, env };
+// A choice of themes: the opacity is read in it, as a color is, so a theme that fades the
+// element is read faded (F10, R9).
+const readChoice = (at: CellRead, choice: Choice, scope: Scope): void => {
+  const opacity = opacityIn(at, at.cell, scope);
+
+  if (opacity instanceof Unresolvable) {
+    at.verdicts.unknown.push({
+      row: at.row,
+      branch: `${cellText(at.cell)}${choice.said}`,
+      pair: "its opacity",
+      unknown: opacity.reason,
+      field: at.opacity,
+    });
+
+    return;
+  }
+
+  if (opacity === 0) return;
 
   const read: ChoiceRead = {
     ...at,
+    opacityOf: opacity,
     scope,
     said: choice.said,
     surfaceScope: surfaceScopes(at, scope),
@@ -1516,7 +1811,7 @@ const readUnstated = (at: ChoiceRead, scheme: "light" | "dark"): void => {
     return;
   }
 
-  const image = pick(at.image, at.cell);
+  const image = at.boxless ? undefined : pick(at.image, at.cell);
 
   if (image !== undefined && known(() => resolved(at.scope, image)) !== "none") {
     at.verdicts.unstated.push({
@@ -2226,6 +2521,7 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
             pair: low.pair,
             verdict: low.verdict,
             more: summary(verdicts.low),
+            fix: low.fix,
             ...at,
           }),
       ),

@@ -31,12 +31,14 @@ const percent = Token.dynamic("styleTestPercent", { unit: "%", initial: 0 });
 
 const card = Look.make({ display: "grid" });
 
-// A button's look sets its fill, which the engine draws where none does.
-const pressCard = Look.make({ display: "grid", backgroundColor: "transparent" });
+// A button's look sets its fill and its text's color, which the engine draws where none does.
+const pressCard = Look.make({ display: "grid", color: "#171717", backgroundColor: "transparent" });
 
-// An input's look colors its placeholder, which the types ask of what draws an input.
+// An input's look sets its colors and its placeholder's, which the types ask of what draws an
+// input.
 const fieldCard = Look.make({
   display: "grid",
+  color: "#171717",
   backgroundColor: "transparent",
   "::placeholder": { color: "#5c5c5c" },
 });

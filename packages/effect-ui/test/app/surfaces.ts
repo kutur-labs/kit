@@ -6,7 +6,7 @@ import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 
-import { band, card, page, raised } from "./surfaces.css.ts";
+import { band, card, night, page, raised } from "./surfaces.css.ts";
 
 export const Surfaces = Html.component({
   name: "Surfaces",
@@ -29,5 +29,6 @@ export const Surfaces = Html.component({
       Style.on(h, "div", raised)
         .attr("data-surface", "raised")
         .children(Button(h).children("On a raised panel")),
+      Style.on(h, "div", night).attr("data-surface", "night").children("In the dark scheme"),
     ),
 });

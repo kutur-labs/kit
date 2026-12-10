@@ -851,3 +851,27 @@ Token.theme(tokens, {
 
 // @ts-expect-error -- a theme of a token with no answer gives none under forced colors either
 Token.theme(tokens, { muted: { rest: "#ff00aa", [forced]: "#ffeeff" } });
+
+// Keyframes of a shadow carry its color, as the run reads them: under a scheme and under forced
+// colors they are refused as keyframes of a color are (scratchpad/verify-b2-rules check.out.txt).
+const shadowFrames = Look.keyframes({
+  to: { boxShadow: Css.shadow({ spread: "2px", color: "#0068d6" }) },
+});
+
+Look.make({
+  animationName: {
+    rest: "none",
+    // @ts-expect-error -- keyframes of a shadow under the dark scheme
+    [Cond.dark]: { rest: shadowFrames, [Cond.reducedMotion]: "none" },
+  },
+  animationDuration: "1s",
+});
+
+Look.make({
+  animationName: {
+    rest: "none",
+    // @ts-expect-error -- keyframes of a shadow under forced colors
+    [Cond.forcedColors]: { rest: shadowFrames, [Cond.reducedMotion]: "none" },
+  },
+  animationDuration: "1s",
+});

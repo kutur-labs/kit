@@ -1,4 +1,5 @@
 // A style module: a Switch's two elements, a recipe each.
+import * as Contrast from "../../../src/Contrast.ts";
 import * as Css from "../../../src/Css.ts";
 import * as Look from "../../../src/Look.ts";
 import * as Recipe from "../../../src/Recipe.ts";
@@ -41,6 +42,8 @@ export const root = Recipe.make(ringed, {
       // Off: a quiet well. Under forced colors the system draws the control's own colors.
       backgroundColor: { rest: color.field, [forced]: Css.system("ButtonFace") },
       cursor: "pointer",
+      // The track draws no text: its knob is an element of its own.
+      contrast: Contrast.nothing,
       transitionProperty: Css.props("backgroundColor"),
       forcedColorAdjust: "none",
     }),

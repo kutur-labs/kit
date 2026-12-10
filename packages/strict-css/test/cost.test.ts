@@ -144,9 +144,13 @@ describe("what the types cost to check", () => {
     // (`TagOf`) and asks a drawing of an element the engine fills for its `backgroundColor`
     // (`Drawing.Filled`), and a focus branch is read by its literals (`Look.FocusIn`): the app's
     // 3,304. Looks 50,737, recipe 98,781, app 572,298 measured.
+    // Round b2: each `Style.on` of a tag the engine colors asks its drawing for a color at rest
+    // as well as a fill (`Drawing.Filled`, one sentence for all it owes), and a focus is read by
+    // each branch's way and value (`Look.FocusIn` over `Ways`), where it was read by its
+    // conditions alone: the app's 3,344. Looks 50,737, recipe 98,781, app 575,642 measured.
     { name: "looks", budget: 51_000 },
     { name: "recipe", budget: 99_000 },
-    { name: "app", budget: 572_500 },
+    { name: "app", budget: 576_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -212,14 +216,18 @@ describe("what the types cost to check", () => {
     // test/types/contrast.ts add (focus by another condition, a placeholder by a condition, a
     // record of elements, the elements the engine fills), test/compiler's new cases, and
     // `Drawing.Filled`, `TagOf` and `Look.FocusIn` read at every `Style.on` of the tests.
-    "of the package's sources and tests is within 3,610,000 instantiations",
+    // Round b2: 3,677,890 measured. The programs test/types/focus.ts and test/types/contrast.ts
+    // add (17 focuses that show nothing, the colors of 7 tags the engine draws), the compiler's
+    // new cases in test/compiler/contrast.test.ts and owed.test.ts, a color at rest asked of every
+    // fixture that draws a button or an input, and `Look.FocusIn` read by each branch's way.
+    "of the package's sources and tests is within 3,685,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_610_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_685_000);
     },
   );
 });
@@ -304,7 +312,11 @@ describe("what the package declares", () => {
   // Round b1 of their verification: 810,067 measured. `Drawing.Filled` and the placeholder's
   // value at rest, `Look.AtRest` exported, `Surface.make`'s scheme, and the contrast check's
   // new helpers in internal/contrast.ts.
-  it("is within 811,000 bytes of declarations", () => {
+  // Round b2: 812,672 measured. `Drawing.Filled`'s colors of text and its one sentence, the
+  // focus a branch shows by its way and value (`Look.FocusIn`, `IsClear`, `Undrawn`), the
+  // statement's fix of `LowContrast`, and the contrast check's reads of a clip, a box of
+  // contents, zoom, a visited fill and keyframes that fill forwards.
+  it("is within 813,500 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -324,7 +336,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(811_000);
+      expect(bytes).toBeLessThanOrEqual(813_500);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

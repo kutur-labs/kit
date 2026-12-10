@@ -26,6 +26,7 @@
 import type * as Cond from "./Cond.ts";
 import type * as Contrast from "./Contrast.ts";
 import type {
+  Alpha,
   AnchorRead,
   Asks,
   Count,
@@ -1030,31 +1031,127 @@ export type AtRest<V> = V extends Leaf
     ? AtRest<R>
     : undefined;
 
-// The keys and values that take the browser's focus ring away at rest. A width of 0 alone takes
-// none: the browser's `:focus-visible` sets `outline-style: auto`, which Chromium, Firefox and
-// WebKit draw at any width.
+// Whether an outline's color draws nothing: `transparent`, a hex color of alpha 0 (`#0000`,
+// `#00000000`) and a color of alpha 0 (`Css.alpha(color, 0)`). Chromium draws the browser's ring
+// in the outline's color, so each takes the ring away as `transparent` does.
+type IsClear<V> = V extends "transparent" | Alpha<0>
+  ? true
+  : V extends `#${infer _1}${infer _2}${infer _3}${infer R}`
+    ? R extends "0"
+      ? true
+      : R extends `${infer _4}${infer _5}${infer _6}${infer T}`
+        ? T extends "00"
+          ? true
+          : false
+        : false
+    : false;
+
+// A branch that cannot hold while the element shows its keyboard's focus on a screen: under
+// print, under forced colors (whose own check is the build's, SC116), or where the element is
+// not focused.
+type Unfocused<L> = [Extract<L, "@print" | "@forced-colors" | `!${ShownFocus}`>] extends [never]
+  ? false
+  : true;
+
+// Whether a branch of a field of the outline takes the ring away where the element may be in
+// focus on a screen: `rest` among them.
+type Removes<V, Gone> = true extends (
+  Ways<V> extends infer U
+    ? U extends Branch<infer P, infer W>
+      ? Unfocused<Lits<P>> extends true
+        ? never
+        : Gone extends "none"
+          ? W extends "none"
+            ? true
+            : never
+          : IsClear<W> extends true
+            ? true
+            : never
+      : never
+    : never
+)
+  ? true
+  : false;
+
+// The keys and values that take the browser's focus ring away: any branch that holds on a
+// screen where the element may be focused, `rest` among them. A width of 0 alone takes none: the
+// browser's `:focus-visible` sets `outline-style: auto`, which Chromium, Firefox and WebKit draw
+// at any width.
 type RingGone<F> =
   | ("outlineStyle" extends keyof F
-      ? AtRest<F["outlineStyle"]> extends "none"
+      ? Removes<F["outlineStyle"], "none"> extends true
         ? true
         : never
       : never)
   | ("outlineColor" extends keyof F
-      ? AtRest<F["outlineColor"]> extends "transparent"
+      ? Removes<F["outlineColor"], "clear"> extends true
         ? true
         : never
       : never);
 
 /**
- * The conditions of the element's own focus a look's fields branch on, in any key, a token's
- * theme and a pseudo-element's among them: `":focus-visible"`, `"@forced-colors&:focus-within"`.
+ * The branches of the element's own focus that a look's fields draw something by, in a key
+ * that is drawn, a token's theme and a pseudo-element's among them, as the way to each:
+ * `":focus-visible"`, `"!@forced-colors/:focus-within"`. A branch whose value is the field's
+ * value at rest, an outline's style of none or color that draws nothing, and one in a key that
+ * draws nothing (`cursor`, `zIndex`) show no focus, and are not among them.
  *
  * @since 0.1.0
  * @category models
  */
 export type FocusIn<F> = F extends unknown
-  ? FocusKey<{ readonly [K in keyof F]: Conds<F[K]> }[keyof F]>
+  ? {
+      readonly [K in keyof F]: K extends Pseudo
+        ? FocusIn<F[K]>
+        : K extends Undrawn
+          ? never
+          : F[K] extends Assigned<string, infer W>
+            ? ShownBy<K, W>
+            : ShownBy<K, F[K]>;
+    }[keyof F]
   : never;
+
+// The keys whose value draws nothing on the element by itself: a branch of focus in one shows
+// no focus.
+type Undrawn =
+  | "cursor"
+  | "zIndex"
+  | "pointerEvents"
+  | "userSelect"
+  | "touchAction"
+  | "willChange"
+  | "isolation"
+  | "contain"
+  | `transition${string}`
+  | `scroll${string}`;
+
+// The ways of a field's branches of focus that draw something other than its value at rest.
+type ShownBy<K, V> = V extends Leaf
+  ? never
+  : Ways<V> extends infer U
+    ? U extends Branch<infer P, infer W>
+      ? FocusLits<Lits<P>> extends true
+        ? Blank<K, W> extends true
+          ? never
+          : Same<W, AtRest<V>> extends true
+            ? never
+            : P
+        : never
+      : never
+    : never;
+
+// A value of the outline that draws no ring.
+type Blank<K, W> = K extends "outlineStyle"
+  ? W extends "none"
+    ? true
+    : false
+  : K extends "outlineColor"
+    ? IsClear<W>
+    : K extends "outlineWidth"
+      ? W extends 0 | "0" | "0px"
+        ? true
+        : false
+      : false;
 
 // A literal of the element's own focus: its focus, a focus inside it, and a marked element
 // inside it in focus. `Cond.not` of one, another element's (`Cond.within`), and another state of
@@ -1066,23 +1163,21 @@ type ShownFocus =
   | ":has(:focus-visible)"
   | `~has(${string}:focus${string})`;
 
-// What a branch of focus may hold beside it: whether forced colors are on. Another condition of
-// the page (`@print`, `Cond.not(Cond.dark)`) leaves a state of the page with no focus shown.
-type Beside = "@forced-colors" | "!@forced-colors";
-
-// A condition that shows the element's focus: a literal of its own focus, and none but `Beside`.
-type FocusKey<K> = K extends string
-  ? [Extract<Cond.Literals<K>, ShownFocus>] extends [never]
-    ? never
-    : [Exclude<Cond.Literals<K>, ShownFocus | Beside>] extends [never]
-      ? K
-      : never
-  : never;
+// The literals of a branch that shows the element's focus on a screen: one of its own focus,
+// and beside it no condition but that forced colors are off. A branch under forced colors alone
+// shows nothing where they are off, and one under another condition of the page (`@print`,
+// `Cond.not(Cond.dark)`) or of the element leaves a state with no focus shown.
+type FocusLits<L> = [Extract<L, ShownFocus>] extends [never]
+  ? false
+  : [Exclude<L, ShownFocus | "!@forced-colors">] extends [never]
+    ? true
+    : false;
 
 /**
- * `true` where a look's fields take the browser's focus ring away at rest (`outlineStyle` none,
- * or `outlineColor` transparent) and show no focus of the element: a branch of its own focus,
- * alone or beside whether forced colors are on.
+ * `true` where a look's fields take the browser's focus ring away in a branch that holds where
+ * the element may be focused on a screen (`outlineStyle` none, or an `outlineColor` that draws
+ * nothing) and show no focus of the element: a branch of its own focus, alone or beside
+ * `Cond.not(Cond.forcedColors)`, that draws something.
  *
  * @since 0.1.0
  * @category models
@@ -1104,9 +1199,11 @@ type KeptKey = "outlineStyle" | "outlineWidth" | `border${string}Style` | `borde
  * @category models
  */
 export type RingsFocus<F> = F extends unknown
-  ? [FocusKey<{ readonly [K in keyof F & KeptKey]: Conds<F[K]> }[keyof F & KeptKey]>] extends [
-      never,
-    ]
+  ? [
+      {
+        readonly [K in keyof F & KeptKey]: ShownBy<K, F[K]>;
+      }[keyof F & KeptKey],
+    ] extends [never]
     ? false
     : true
   : never;
@@ -2200,10 +2297,13 @@ type CheckedKeys<F> = {
 };
 
 // The tokens the declarations of keyframes read, which a recipe holds as it holds what the key
-// that names them reads, and whether one carries a color (`Css.TintRead`).
+// that names them reads, and whether one carries a color (`Css.TintRead`): a shadow carries one
+// by its kind, as the run reads it (`isTinted`).
 type FrameReads<F> = {
   readonly [S in keyof F]: {
-    readonly [K in keyof F[S]]: Extract<ReadsOf<F[S][K]>, TokenRead | TintRead>;
+    readonly [K in keyof F[S]]:
+      | Extract<ReadsOf<F[S][K]>, TokenRead | TintRead>
+      | (Tinted<F[S][K]> extends true ? TintRead : never);
   }[keyof F[S]];
 }[keyof F];
 

@@ -589,6 +589,41 @@ describe("a focus forced colors lose (SC116), as verified", () => {
     }),
   );
 
+  // Round b2: a focus under forced colors alone changes no pixel where they are off, and a ring
+  // of a color of alpha 0 is no ring in Chromium (scratchpad/verify-b2-rules draw2).
+  it.effect("refuses a focus shown under forced colors alone", () =>
+    Effect.gen(function* () {
+      const [found] = yield* app(() => ({
+        a: Look.make({
+          color: "#171717",
+          backgroundColor: "#ffffff",
+          outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, fv)]: "solid" },
+          outlineWidth: "2px",
+        }),
+      }));
+
+      expect(found).toBe(
+        "SC116 FocusUnkept: a.css.ts a, where forced colors are off: it removes the browser's focus ring and shows the keyboard's focus in \"outlineStyle\" only under forced colors: where they are off the focus is not seen (WCAG 2.2 2.4.7). Show it under [Cond.focusVisible] alone.",
+      );
+    }),
+  );
+
+  it.effect("reads a color of alpha 0 as one that takes the ring away", () =>
+    Effect.gen(function* () {
+      for (const clear of ["#0000", "#0068d600", "transparent"]) {
+        const [found] = yield* app(() => ({
+          // SAFETY: a hex color of the outline, which `Look.make` reads again.
+          a: untyped(Look.make)({
+            outlineColor: clear,
+            boxShadow: { rest: "none", [fv]: ring },
+          }),
+        }));
+
+        expect(found).toMatch(/^SC116 FocusUnkept: a\.css\.ts a, under forced colors: /);
+      }
+    }),
+  );
+
   it.effect("takes an outline drawn by focus beside the ring", () =>
     Effect.gen(function* () {
       expect(
@@ -638,6 +673,84 @@ describe("a flash (SC117), as verified", () => {
 
       expect(found).toMatch(
         /^SC117 Flashes: a\.css\.ts a, at rest: "animationName" changes "[a-z-]+" 2 times a cycle of 200ms, which is 5 flashes in one second/,
+      );
+    }),
+  );
+
+  // Round b2 (scratchpad/verify-b2-rules draw2): text whose size reaches 0 vanishes 5 times a
+  // second, and two animations of a list together vanish 4 times a second.
+  it.effect("counts a text size that reaches 0", () =>
+    Effect.gen(function* () {
+      const [found] = yield* app(blinking({ "50%": { fontSize: "0px" } }));
+
+      expect(found).toMatch(
+        /^SC117 Flashes: a\.css\.ts a, at rest: "animationName" changes "font-size" 2 times a cycle of 200ms, which is 5 flashes in one second/,
+      );
+    }),
+  );
+
+  it.effect("counts the animations of a list together", () =>
+    Effect.gen(function* () {
+      const listed = (delay: string) => () => ({
+        // SAFETY: a list of keyframes and of times, which `Look.make` reads again.
+        a: untyped(Look.make)({
+          backgroundColor: "#000000",
+          contrast: Contrast.nothing,
+          animationName: {
+            rest: Css.list(
+              Look.keyframes({ "50%": { opacity: 0 } }),
+              Look.keyframes({ "50%": { scale: 0 } }),
+            ),
+            [Cond.reducedMotion]: Css.list("none", "none"),
+          },
+          animationDuration: "500ms",
+          animationDelay: Css.list("0ms", delay),
+          animationIterationCount: "infinite",
+        }),
+      });
+
+      const [found] = yield* app(listed("250ms"));
+
+      expect(found).toMatch(
+        /^SC117 Flashes: a\.css\.ts a, at rest: "animationName" runs 2 animations that together change what is drawn 8 times in one second, which is 4 flashes/,
+      );
+
+      // Each alone flashes twice a second, and played in step they flash twice together.
+      expect(yield* app(listed("0ms"))).toEqual([]);
+    }),
+  );
+
+  it.effect("takes a light shimmer, a faint fade and visibility hidden for an instant", () =>
+    Effect.gen(function* () {
+      // WCAG 2.2: a flash is a change where the darker state is below 0.80 relative luminance;
+      // drawn between 0.871 and 1.000. An opacity of 0.97 to 1 changes no pair of states by 10%.
+      for (const frames of [
+        { "50%": { backgroundColor: "#f0f0f0" } },
+        { "50%": { opacity: 0.97 } },
+        { "50%": { visibility: "hidden" } },
+      ]) {
+        const shimmer = () => ({
+          a: Look.make({
+            backgroundColor: "#ffffff",
+            contrast: Contrast.nothing,
+            // SAFETY: one stop of a key, which `Look.keyframes` reads again.
+            animationName: { rest: untyped(Look.keyframes)(frames), [Cond.reducedMotion]: "none" },
+            animationDuration: "200ms",
+            animationIterationCount: "infinite",
+          }),
+        });
+
+        expect(yield* app(shimmer)).toEqual([]);
+      }
+
+      // Visibility held hidden between two stops hides the element: WebKit, Chromium and Firefox.
+      const [held] = yield* app(
+        // SAFETY: two stops of a key, which `Look.keyframes` reads again.
+        untyped(blinking)({ "25%": { visibility: "hidden" }, "50%": { visibility: "hidden" } }),
+      );
+
+      expect(held).toMatch(
+        /^SC117 Flashes: a\.css\.ts a, at rest: "animationName" changes "visibility"/,
       );
     }),
   );
@@ -743,6 +856,21 @@ describe("a size zoom does not double, and colors under forced colors (SC118, SC
 
       expect(found).toMatch(
         /^SC119 ForcedUnanswered: a\.css\.ts a, under @media \(forced-colors: active\), with forcedColorAdjust none: "animationName" runs keyframes that set "background-image" to linear-gradient/,
+      );
+
+      // Text keyframes leave transparent: the label is gone in every engine, in every scheme.
+      const gone = yield* app(() => ({
+        a: Look.make({
+          ...kept,
+          animationName: Look.keyframes({ to: { color: "transparent" } }),
+          animationDuration: "1ms",
+          animationFillMode: "forwards",
+        }),
+      }));
+
+      // The check of contrast refuses it too, once the keyframes end (SC114).
+      expect(gone.find((line) => line.startsWith("SC119"))).toMatch(
+        /^SC119 ForcedUnanswered: a\.css\.ts a, under @media \(forced-colors: active\), with forcedColorAdjust none: "animationName" runs keyframes that set "color" to transparent/,
       );
 
       // Drawn under forced colors with none: rgba(0, 0, 0, 0), nothing over the user's colors.

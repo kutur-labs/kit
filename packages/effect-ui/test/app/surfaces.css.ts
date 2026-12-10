@@ -34,3 +34,17 @@ export const band = Look.merge(
   }),
   Look.make({ paddingBlock: space.x3, paddingInline: space.x3 }),
 );
+
+/**
+ * A region of the dark scheme. `<html>` holds the scheme the app stores (theme.css.ts), the
+ * light one among them, and lies on no region: the build reads it on its ground alone.
+ */
+export const night = Look.merge(
+  Surface.make(ground, {
+    name: "night",
+    fill: { rest: "#0b1220", [forced]: Css.system("Canvas") },
+    ink: { rest: "#e5e7eb", [forced]: Css.system("CanvasText") },
+    scheme: "dark",
+  }),
+  Look.make({ paddingBlock: space.x3, paddingInline: space.x3 }),
+);

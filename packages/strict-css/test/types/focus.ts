@@ -5,6 +5,7 @@
 import type * as Html from "effect/ui/html/Html";
 
 import * as Cond from "../../src/Cond.ts";
+import * as Css from "../../src/Css.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
@@ -15,6 +16,7 @@ declare const h: Html.H<never>;
 const bare = Look.make({ outlineStyle: "none", color: "#171717", backgroundColor: "transparent" });
 
 const ringed = Look.make({
+  color: "#171717",
   backgroundColor: "transparent",
   outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
   outlineWidth: "2px",
@@ -26,7 +28,7 @@ const ringed = Look.make({
 Style.on(h, "button", bare);
 
 // @ts-expect-error -- the same by an outline of no width, and of a transparent color
-Style.on(h, "a", Look.make({ outlineWidth: 0, outlineColor: "transparent" }));
+Style.on(h, "a", Look.make({ color: "#171717", outlineWidth: 0, outlineColor: "transparent" }));
 
 Style.on(h, "button", ringed);
 
@@ -88,24 +90,28 @@ Part.facts({ focusable: false });
 const fv = Cond.focusVisible;
 
 const printed = Look.make({
+  color: "#171717",
   backgroundColor: "transparent",
   outlineWidth: "2px",
   outlineStyle: { rest: "none", [Cond.and(Cond.print, fv)]: "solid" },
 });
 
 const light = Look.make({
+  color: "#171717",
   backgroundColor: "transparent",
   outlineWidth: "2px",
   outlineStyle: { rest: "none", [Cond.and(Cond.not(Cond.dark), fv)]: "solid" },
 });
 
 const pointed = Look.make({
+  color: "#171717",
   backgroundColor: "transparent",
   outlineWidth: "2px",
   outlineStyle: { rest: "none", [Cond.and(fv, Cond.hover)]: "solid" },
 });
 
 const unfocused = Look.make({
+  color: "#171717",
   backgroundColor: "transparent",
   outlineStyle: { rest: "none", [Cond.not(fv)]: "none" },
 });
@@ -113,6 +119,7 @@ const unfocused = Look.make({
 const row = Cond.mark("focusTypesRow");
 
 const around = Look.make({
+  color: "#171717",
   backgroundColor: { rest: "#ffffff", [Cond.within(row, fv)]: "#e6f0fb" },
   outlineStyle: "none",
 });
@@ -137,6 +144,7 @@ Style.on(
   h,
   "button",
   Look.make({
+    color: "#171717",
     backgroundColor: "transparent",
     outlineWidth: "2px",
     outlineStyle: { rest: "none", [fv]: "solid", [Cond.and(Cond.forcedColors, fv)]: "double" },
@@ -144,4 +152,199 @@ Style.on(
 );
 
 // A width of 0 alone takes no ring away: the browser's draws at any width.
-Style.on(h, "button", Look.make({ backgroundColor: "transparent", outlineWidth: "0px" }));
+Style.on(
+  h,
+  "button",
+  Look.make({ color: "#171717", backgroundColor: "transparent", outlineWidth: "0px" }),
+);
+
+// Round b2 of the verification (scratchpad/verify-b2-rules, draw2): each of these removes the ring
+// and shows no focus where forced colors are off, and focusing changes no pixel in Chromium,
+// Firefox and WebKit in the light, dark and reduced pages.
+Style.on(
+  h,
+  // @ts-expect-error -- a focus shown under forced colors alone
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, fv)]: "solid" },
+    outlineWidth: "2px",
+  }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- the ring taken away outside print, with no rest
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: { [Cond.not(Cond.print)]: "none" },
+  }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- the ring taken away where forced colors are off
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: { rest: "solid", [Cond.not(Cond.forcedColors)]: "none" },
+  }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a branch of focus that is none
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: { rest: "none", [fv]: "none" },
+  }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a branch of focus that is transparent
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineColor: { rest: "transparent", [fv]: "transparent" },
+  }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a focus in the cursor, which draws nothing on the element
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: "none",
+    cursor: { rest: "default", [fv]: "pointer" },
+  }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a focus in the order of the layers
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: "none",
+    zIndex: { rest: 0, [fv]: 1 },
+  }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a focus that draws the fill at rest
+  "button",
+  Look.make({
+    color: "#171717",
+    outlineStyle: "none",
+    backgroundColor: { rest: "#ffffff", [fv]: "#ffffff" },
+  }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a focus of a pseudo-element that draws what it draws at rest
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: "none",
+    "::after": { content: Css.str(""), opacity: { rest: 1, [fv]: 1 } },
+  }),
+);
+
+// Chromium draws its own ring in the outline's color: one of alpha 0 takes it away.
+Style.on(
+  h,
+  // @ts-expect-error -- a hex color of four digits and alpha 0
+  "button",
+  Look.make({ color: "#171717", backgroundColor: "#ffffff", outlineColor: "#0000" }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a hex color of eight digits and alpha 0
+  "button",
+  Look.make({ color: "#171717", backgroundColor: "#ffffff", outlineColor: "#0068d600" }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a color made with alpha 0
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineColor: Css.alpha("#0068d6", 0),
+  }),
+);
+
+// An opaque color keeps the ring: a hex of six digits that ends in 0 among them.
+Style.on(
+  h,
+  "button",
+  Look.make({ color: "#171717", backgroundColor: "#ffffff", outlineColor: "#0068d0" }),
+);
+
+Style.on(
+  h,
+  "button",
+  Look.make({ color: "#171717", backgroundColor: "#ffffff", outlineColor: "#00000080" }),
+);
+
+// The ring taken away where the element is not focused, and drawn where it is.
+Style.on(
+  h,
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: { rest: "solid", [Cond.not(fv)]: "none" },
+    outlineWidth: "2px",
+  }),
+);
+
+// A focus in the fill, beside forced colors off, shows where they are off.
+Style.on(
+  h,
+  "button",
+  Look.make({
+    color: "#171717",
+    outlineStyle: "none",
+    backgroundColor: { rest: "#ffffff", [Cond.and(Cond.not(Cond.forcedColors), fv)]: "#e6f0fb" },
+  }),
+);
+
+// A focus in a pseudo-element that draws something.
+Style.on(
+  h,
+  "button",
+  Look.make({
+    color: "#171717",
+    backgroundColor: "#ffffff",
+    outlineStyle: "none",
+    "::after": { content: Css.str(""), opacity: { rest: 0, [fv]: 1 } },
+  }),
+);
+
+// A drawing named to show the focus around the element shows it where forced colors are off too.
+Style.on(h, "button", bare, {
+  focus: {
+    // @ts-expect-error -- a ring around it under forced colors alone
+    within: Look.make({
+      outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, Cond.focusWithin)]: "solid" },
+      outlineWidth: "2px",
+    }),
+  },
+});

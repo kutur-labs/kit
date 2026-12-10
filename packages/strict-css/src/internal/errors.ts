@@ -346,10 +346,12 @@ export class LowContrast extends Data.TaggedError("LowContrast")<
     readonly verdict: string;
     /** The other rows and cells of the element that fail, in a sentence. */
     readonly more?: string | undefined;
+    /** What answers it, where a statement of what the color draws does not: a ring's color. */
+    readonly fix?: string | undefined;
   }
 > {
   override get message(): string {
-    return `${this.element}, ${this.branch}: ${this.pair} ${this.verdict}${this.more === undefined ? "" : ` ${this.more}`} Change a color, or say what the color draws with contrast.`;
+    return `${this.element}, ${this.branch}: ${this.pair} ${this.verdict}${this.more === undefined ? "" : ` ${this.more}`} ${this.fix ?? "Change a color, or say what the color draws with contrast."}`;
   }
 }
 

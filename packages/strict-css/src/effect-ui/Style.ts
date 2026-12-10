@@ -102,7 +102,9 @@ type Returned = Drawable | Absent | string | number | boolean | null | undefined
 
 // The options as the implementation's signature reads them: `part` and `wrap` are typed by the
 // element `h` makes, so this names no element.
-interface Typed extends Omit<Loose, "part" | "wrap" | "lend"> {
+interface Typed extends Omit<Loose, "props" | "part" | "wrap" | "lend"> {
+  // A recipe with no props is given a sentence in their place, which no value is.
+  readonly props?: unknown;
   readonly part?: ((element: never) => Returned) | undefined;
   readonly wrap?: ((drawn: never) => Builder) | undefined;
   readonly lend?: Lending | undefined;
@@ -319,10 +321,11 @@ type Tag<H> = (keyof H & string) | (string & {});
 // so that a record of elements keyed by other names is held as `h` is.
 type Tags<H, T> = T | TagOf<At<H, T>>;
 
-// A field's control draws a placeholder, whose color the drawing sets (`Drawing.Placeholder`).
-type Placeheld<T, R> = [Extract<T, "input" | "textarea">] extends [never]
-  ? unknown
-  : Drawing.Placeholder<R>;
+// What a drawing of a tag owes a reader: the colors the engine draws where no look does, and
+// then a focus shown where the look removes the ring. One sentence at a time: two sentences
+// intersected are cut to `Wrong<...>` where the compiler prints them.
+type Owed<T, R, Fc> =
+  Drawing.Filled<T, R> extends Wrong<infer Said> ? Wrong<Said> : Drawing.Ringed<T, R, Fc>;
 
 // `h` has members that are no element (`el`, `text`, `lazy`): they are functions.
 type Held<H, T> = T extends keyof H
@@ -367,21 +370,13 @@ export function on<
   Fc = never,
 >(
   h: H & Vocabulary<H>,
-  tag: T &
-    Held<H, T> &
-    Placeheld<Tags<H, T>, NoInfer<R>> &
-    Drawing.Filled<Tags<H, T>, NoInfer<R>> &
-    Drawing.Ringed<Tags<H, T>, NoInfer<R>, NoInfer<Fc>>,
+  tag: T & Held<H, T> & Owed<Tags<H, T>, NoInfer<R>, NoInfer<Fc>>,
   recipe: Drawing.Drawable<R>,
   options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P, Wr, Fc>,
 ): Drawn<Pt, Given_<At<H, T>>, R, Wr>;
 export function on<H, const T extends Tag<H>, R>(
   h: H & Vocabulary<H>,
-  tag: T &
-    Held<H, T> &
-    Placeheld<Tags<H, T>, NoInfer<R>> &
-    Drawing.Filled<Tags<H, T>, NoInfer<R>> &
-    Drawing.Ringed<Tags<H, T>, NoInfer<R>, never>,
+  tag: T & Held<H, T> & Owed<Tags<H, T>, NoInfer<R>, never>,
   recipe: Drawing.Defaulted<R>,
 ): Drawn<NoPart<At<H, T>>, At<H, T>, R>;
 export function on(

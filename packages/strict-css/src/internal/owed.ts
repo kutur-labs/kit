@@ -31,6 +31,7 @@ import {
   choicesOf,
   draft,
   holds,
+  isClear,
   isPageLiteral,
   isUsers,
   known,
@@ -447,8 +448,10 @@ const forcedCell = (branch: Branch): Cell =>
   new Set([...branch.lits.filter((literal) => !literal.startsWith("!")), forced]);
 
 // Whether a color answers forced colors: a system color, `currentColor`, `auto`, and
-// `transparent`. Under `auto` the browser keeps a fill of `transparent` alone; with `none`
-// (`kept`) every key keeps it, and it draws nothing over the user's colors.
+// `transparent` of a fill or a line. Under `auto` the browser keeps a fill of `transparent`
+// alone; with `none` (`kept`) every key keeps it, and it draws nothing over the user's colors.
+// Text in `transparent` is text gone: keyframes that end there and fill forwards left the
+// label unseen in every engine (scratchpad/verify-b2-rules r5-frames-text-transparent).
 const isForcedAnswer = (key: string, text: string, kept = false): boolean =>
   text
     .trim()
@@ -458,7 +461,10 @@ const isForcedAnswer = (key: string, text: string, kept = false): boolean =>
         forcedSystemColors.some((name) => name.toLowerCase() === word.toLowerCase()) ||
         /^currentcolor$/i.test(word) ||
         word === "auto" ||
-        (word === "transparent" && (kept || key === "backgroundColor")),
+        (word === "transparent" &&
+          key !== "color" &&
+          key !== "WebkitTextFillColor" &&
+          (kept || key === "backgroundColor")),
     );
 
 // Whether a branch of focus of a key of a color or of a shadow is drawn under forced colors: a
@@ -491,13 +497,15 @@ const keptBy = (app: App, row: Row, slot: Slot, branch: Branch): boolean => {
   );
 };
 
-// Whether the browser's own ring shows the focus under forced colors: no branch of the row's
-// outline removes it there.
+// Whether the browser's own ring shows the focus in a cell: no branch of the row's outline
+// removes it there, by a style of none or a color of alpha 0.
+const ringIn = (app: App, row: Row, cell: Cell): boolean =>
+  lineDrawn(app, row, "", "outlineStyle", cell) &&
+  !isClear(textIn(app, row, "", "outlineColor", cell) ?? "currentColor");
+
+// Whether the browser's own ring shows the focus under forced colors.
 const ringKept = (app: App, row: Row): boolean =>
-  lineDrawn(app, row, "", "outlineStyle", new Set([forced, ":focus-visible"])) &&
-  !/^transparent$/i.test(
-    textIn(app, row, "", "outlineColor", new Set([forced, ":focus-visible"])) ?? "",
-  );
+  ringIn(app, row, new Set([forced, ":focus-visible"]));
 
 // The slots of a row that show focus: a theme where a key of the row reads its token.
 const showing = (app: App, row: Row): ReadonlyArray<Slot> =>
@@ -550,7 +558,7 @@ const partial = (app: App, row: Row): ReadonlyArray<Failure> => {
 
     return (
       textIn(app, row, "", "outlineStyle", focused) === "none" ||
-      /^transparent$/i.test(textIn(app, row, "", "outlineColor", focused) ?? "")
+      isClear(textIn(app, row, "", "outlineColor", focused) ?? "currentColor")
     );
   });
 
@@ -572,6 +580,26 @@ const focusUnkept = (app: App, row: Row): ReadonlyArray<Failure> => {
   const [first] = shown;
 
   if (first === undefined) return partial(app, row);
+
+  // A focus shown under forced colors alone, beside a ring removed where they are off: there
+  // focusing changes no pixel in Chromium, Firefox and WebKit (scratchpad/verify-b2-rules
+  // f-forced-only). The types refuse it at `Style.on` of an element that takes focus.
+  const onScreen = shown.some((slot) =>
+    slot.field.branches.some(
+      (branch) => isFocusBranch(branch.lits) && !branch.lits.includes(forced),
+    ),
+  );
+
+  if (!onScreen && !ringIn(app, row, new Set([":focus-visible"]))) {
+    return [
+      {
+        row,
+        said: "where forced colors are off",
+        field: first.field,
+        issue: `it removes the browser's focus ring and shows the keyboard's focus in ${shown.map(({ id }) => `"${id}"`).join(", ")} only under forced colors: where they are off the focus is not seen (WCAG 2.2 2.4.7). Show it under [Cond.focusVisible] alone.`,
+      },
+    ];
+  }
 
   const kept =
     ringKept(app, row) ||
@@ -769,6 +797,8 @@ type Flashing = "light" | "carried" | "vanish";
 
 const carriers = new Set(["backgroundImage", "boxShadow", "textShadow", "maskImage"]);
 
+// A text size of 0 takes the text away: it vanished 5 times a second at 200ms in Chromium,
+// Firefox and WebKit (scratchpad/verify-b2-rules font0).
 const vanishing = new Set([
   "scale",
   "transform",
@@ -777,6 +807,11 @@ const vanishing = new Set([
   "height",
   "inlineSize",
   "blockSize",
+  "maxWidth",
+  "maxHeight",
+  "maxInlineSize",
+  "maxBlockSize",
+  "fontSize",
 ]);
 
 const flashing = (property: string): Flashing | undefined => {
@@ -835,34 +870,52 @@ const changesOf = (values: ReadonlyArray<string>, alternate: boolean): number =>
   return count + (!alternate && values[0] !== values[values.length - 1] ? 1 : 0);
 };
 
-// WCAG 2.2's general flash: a change of relative luminance of 10% of the most.
+// WCAG 2.2's general flash: a change of relative luminance of 10% of the most, where the darker
+// state is below 0.80. A shimmer of #ffffff and #f0f0f0 (0.871 to 1.000) is none.
 const step = 0.1;
 
-// How many times the luminance of a key's colors turns in a cycle: a run of one direction is one
-// change, and a turn of less than WCAG's step is none. A slow ramp of greys turns once a cycle;
-// hues of one lightness never.
-const turnsOf = (lights: ReadonlyArray<number>, alternate: boolean): number => {
+const bright = 0.8;
+
+// How many times a series turns in a cycle: a run of one direction is one change, and a turn of
+// less than `step` is none, nor one whose lower end is at `floor` or above. A slow ramp of greys
+// turns once a cycle; hues of one lightness never.
+const turnsOf = (
+  lights: ReadonlyArray<number>,
+  alternate: boolean,
+  floor = Number.POSITIVE_INFINITY,
+): number => {
   const series = alternate ? lights : [...lights, ...lights.slice(0, 1)];
   let count = 0;
   let direction = 0;
   let extreme = series[0] ?? 0;
 
   for (const light of series.slice(1)) {
+    const turned = turnOf(light, extreme, direction);
+
+    // A turn is counted where the lower of its two ends is below `floor`.
+    if (turned !== direction && Math.min(light, extreme) < floor) count += 1;
+
     // The furthest point of the current run, which a turn is measured back from.
-    if ((direction > 0 && light > extreme) || (direction < 0 && light < extreme)) {
-      extreme = light;
-    } else if (direction <= 0 && light - extreme >= step) {
-      count += 1;
-      direction = 1;
-      extreme = light;
-    } else if (direction >= 0 && extreme - light >= step) {
-      count += 1;
-      direction = -1;
+    if (turned !== 0 && (turned !== direction || (light - extreme) * turned > 0)) {
       extreme = light;
     }
+
+    direction = turned;
   }
 
   return count;
+};
+
+// The direction of a run after one more value: on, where it goes further; the other way, where
+// it comes back by `step` or more; as it was otherwise.
+const turnOf = (light: number, extreme: number, direction: number): number => {
+  if ((direction > 0 && light > extreme) || (direction < 0 && light < extreme)) return direction;
+
+  if (direction <= 0 && light - extreme >= step) return 1;
+
+  if (direction >= 0 && extreme - light >= step) return -1;
+
+  return direction;
 };
 
 // A color of WCAG's red flash: red at least 80% of the sum of its channels.
@@ -939,22 +992,58 @@ const flashesOf = (
 };
 
 // How many times a key changes in a cycle: colors by their luminance in each scheme, the most
-// of the two, and other values by their text.
-const countOf = (property: string, values: ReadonlyArray<string>, alternate: boolean): number => {
+// of the two, and other values by their text. `stepped` keyframes hold each stop.
+const countOf = (
+  property: string,
+  values: ReadonlyArray<string>,
+  alternate: boolean,
+  stepped: boolean,
+): number => {
   const key = keyOfName(property);
 
   if (key !== undefined && colorNames.has(key)) {
     const turns = (["light", "dark"] as const).map((scheme) => {
       const lights = lightsOf(values, scheme);
 
-      return lights === undefined ? undefined : turnsOf(lights, alternate);
+      return lights === undefined ? undefined : turnsOf(lights, alternate, bright);
     });
 
     if (turns.every((each) => each !== undefined)) return Math.max(...turns);
   }
 
+  // An opacity turns by a tenth or more to count: 1 to 0.97 changes no pair of states by 10%.
+  if (key === "opacity") {
+    const numbers = values.map(Number);
+
+    if (numbers.every(Number.isFinite)) return turnsOf(numbers, alternate);
+  }
+
+  // Visibility interpolates to `visible` wherever one end is: a stop hidden alone is hidden for
+  // an instant (Chromium and Firefox drew no frame of it at 200ms). It hides between two stops
+  // that are both hidden.
+  if (key === "visibility") return changesOf(stepped ? values : heldHidden(values), alternate);
+
   return changesOf(values, alternate);
 };
+
+// The values of visibility as drawn: a hidden stop with no hidden stop beside it is visible.
+const heldHidden = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
+  values.map((value, index) =>
+    value === "hidden" && values[index - 1] !== "hidden" && values[index + 1] !== "hidden"
+      ? "visible"
+      : value,
+  );
+
+// What a key is where keyframes leave a stop out: the element's own value, or for these keys
+// their initial one. Of another key the build knows neither.
+const initials = new Map([
+  ["opacity", "1"],
+  ["visibility", "visible"],
+]);
+
+// Whether keyframes hold each stop until the next: a timing function of steps, on the element
+// or in a frame.
+const isStepped = (text: string | undefined): boolean => /\bstep/i.test(text ?? "");
 
 /** An animation of the element or of a pseudo-element that flashes more than 3 times a second. */
 const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => {
@@ -966,8 +1055,10 @@ const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => 
   const count = fieldIn(row, pseudo, "animationIterationCount");
   const direction = fieldIn(row, pseudo, "animationDirection");
   const timeline = fieldIn(row, pseudo, "animationTimeline");
+  const delay = fieldIn(row, pseudo, "animationDelay");
+  const timing = fieldIn(row, pseudo, "animationTimingFunction");
 
-  const fields = [names, duration, count, direction, timeline].flatMap((field) =>
+  const fields = [names, duration, count, direction, timeline, delay, timing].flatMap((field) =>
     field === undefined ? [] : [field],
   );
 
@@ -984,21 +1075,27 @@ const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => 
 
     if (driven !== undefined && known(() => resolved(at.scope, driven)) !== "auto") continue;
 
+    const listed = (field: Field | undefined, otherwise: string): ReadonlyArray<string> => {
+      const tree = branchIn(field, at.cell)?.value;
+
+      return items(
+        tree === undefined ? otherwise : (known(() => resolved(at.scope, tree)) ?? otherwise),
+      );
+    };
+
     const durations = items(known(() => numeric(at.scope, timed)) ?? "").map((each) =>
       evaluate(each, seconds),
     );
 
-    const counted = branchIn(count, at.cell)?.value;
+    const counts = listed(count, "1");
+    const directions = listed(direction, "normal");
+    const delays = listed(delay, "0s");
+    const timings = listed(timing, "ease");
+    const said = `${pseudo === "" ? "" : `${pseudo}, `}${at.said}`;
 
-    const counts = items(
-      counted === undefined ? "1" : (known(() => resolved(at.scope, counted)) ?? "1"),
-    );
-
-    const turned = branchIn(direction, at.cell)?.value;
-
-    const directions = items(
-      turned === undefined ? "normal" : (known(() => resolved(at.scope, turned)) ?? "normal"),
-    );
+    // The changes each animation of the list makes in one second, with when it plays: two that
+    // play in step change what is drawn at the same moments.
+    const rates: Array<readonly [when: string, changes: number]> = [];
 
     framesOf(app, named).forEach((made, index) => {
       const time = durations[index % durations.length];
@@ -1009,8 +1106,24 @@ const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => 
       const total = cycles === "infinite" ? Number.POSITIVE_INFINITY : Number(cycles);
       const alternate = (directions[index % directions.length] ?? "").startsWith("alternate");
 
-      for (const [property, values] of flashesOf(at.scope, made)) {
-        const changes = countOf(property, values, alternate);
+      const stepped =
+        isStepped(timings[index % timings.length]) ||
+        made.stops.some((stop) =>
+          stop.declarations.some(
+            (declaration) =>
+              declaration.property === "animation-timing-function" &&
+              isStepped(shownOf(declaration.value)),
+          ),
+        );
+
+      let most = 0;
+
+      for (const [property, given] of flashesOf(at.scope, made)) {
+        const key = keyOfName(property) ?? "";
+        const kept = textIn(app, row, pseudo, key, at.cell) ?? initials.get(key) ?? own;
+        const values = given.map((value) => (value === own ? kept : value));
+
+        const changes = countOf(property, values, alternate, stepped);
 
         // The most changes in any one second: a second's worth of cycles, or all of them.
         const inSecond = Math.min(
@@ -1018,17 +1131,45 @@ const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => 
           Math.ceil(changes / time - 1e-9),
         );
 
+        most = Math.max(most, inSecond);
+
         const flashed = changes === 0 ? 0 : Math.floor(inSecond / 2);
 
         if (flashed <= 3 || found.length > 0) continue;
 
         found.push({
           row,
-          said: `${pseudo === "" ? "" : `${pseudo}, `}${at.said}`,
+          said,
           field: names,
           issue: `"animationName" changes "${property}" ${changes} time${changes === 1 ? "" : "s"} a cycle of ${shownOf(timed)}${alternate ? ", played back and forth" : ""}, which is ${flashed} flashes in one second: a page flashes 3 times a second at most (WCAG 2.2 2.3.1). Make the cycle slower, or give the keyframes fewer stops.`,
         });
       }
+
+      const when = [time, delays[index % delays.length], cycles, alternate].join("|");
+
+      if (most > 0) rates.push([when, most]);
+    });
+
+    if (found.length > 0 || rates.length < 2) continue;
+
+    // The animations of a list together: those that play in step change at one moment and are
+    // counted once, the most of them, and others add theirs. Two of 500ms each vanishing twice a
+    // second, a quarter cycle apart, vanished 4 times a second in every engine (r12-list-two).
+    const together = new Map<string, number>();
+
+    for (const [when, changes] of rates)
+      together.set(when, Math.max(together.get(when) ?? 0, changes));
+
+    const sum = [...together.values()].reduce((all, each) => all + each, 0);
+    const flashed = Math.floor(sum / 2);
+
+    if (flashed <= 3) continue;
+
+    found.push({
+      row,
+      said,
+      field: names,
+      issue: `"animationName" runs ${rates.length} animations that together change what is drawn ${sum} times in one second, which is ${flashed} flashes: a page flashes 3 times a second at most (WCAG 2.2 2.3.1). Make the cycles slower, or play them in step.`,
     });
   }
 
@@ -1354,6 +1495,11 @@ export const owed = (
               "animationIterationCount",
               "animationDirection",
               "animationTimeline",
+              "animationDelay",
+              "animationTimingFunction",
+              "opacity",
+              "visibility",
+              ...colorKeys,
             ]),
             () => flashes(app, row, pseudo),
           ),

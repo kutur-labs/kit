@@ -180,6 +180,7 @@ Style.on(h, "input", Recipe.make(part, { base: bare }));
 
 // A placeholder colored in some cells alone is the engine's grey in the others.
 const wide = Look.make({
+  color: "#171717",
   backgroundColor: "#ffffff",
   "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } },
 });
@@ -191,6 +192,7 @@ Style.on(
   h,
   "input",
   Look.make({
+    color: "#171717",
     backgroundColor: "#ffffff",
     "::placeholder": { color: { rest: "#5c5c5c", [Cond.minWidth("48rem")]: "#4c4c4c" } },
   }),
@@ -216,3 +218,102 @@ Style.on(h, "mark", label);
 Style.on(h, "select", label);
 
 Style.on(h, "mark", Look.make({ color: "#ededed", backgroundColor: "transparent" }));
+
+// A fill set under a condition alone is the engine's at rest: #ffffff on Chromium's ButtonFace
+// #efefef is 1.15:1, on WebKit's #c0c0c0 1.82:1 (scratchpad/verify-b2-contrast F2).
+Style.on(
+  h,
+  // @ts-expect-error -- a button filled only while the pointer is on it
+  "button",
+  Look.make({ color: "#ffffff", backgroundColor: { [Cond.hover]: "#003d82" } }),
+);
+
+Style.on(
+  h,
+  "button",
+  Look.make({ color: "#ffffff", backgroundColor: { rest: "#0050a8", [Cond.hover]: "#003d82" } }),
+);
+
+// The engine colors the text of these where no look does: ButtonText on a #0050a8 surface is
+// 2.71:1, a link's #0000ee 1.21:1, MarkText #000000 on #003d82 1.99:1, and a dialog's white text
+// on its own Canvas 1:1 (scratchpad/verify-b2-contrast F1, F13). The build reads the surface's
+// ink in their place, which they do not inherit.
+const ghost = Look.make({ backgroundColor: "transparent" });
+
+// @ts-expect-error -- a button whose text is ButtonText
+Style.on(h, "button", ghost);
+
+// @ts-expect-error -- an input whose text is FieldText
+Style.on(h, "input", Look.merge(ghost, Look.make({ "::placeholder": { color: "#5c5c5c" } })));
+
+// @ts-expect-error -- a select whose text is FieldText
+Style.on(h, "select", ghost);
+
+// @ts-expect-error -- a textarea whose text is FieldText
+Style.on(h, "textarea", Look.merge(ghost, Look.make({ "::placeholder": { color: "#5c5c5c" } })));
+
+// @ts-expect-error -- a mark whose text is MarkText
+Style.on(h, "mark", Look.make({ backgroundColor: "#003d82" }));
+
+// @ts-expect-error -- a link whose text is LinkText
+Style.on(h, "a", Look.make({ textDecorationLine: "underline" }));
+
+// @ts-expect-error -- a dialog whose fill is Canvas
+Style.on(h, "dialog", Look.make({ color: "#ffffff" }));
+
+// @ts-expect-error -- a dialog whose text is CanvasText
+Style.on(h, "dialog", Look.make({ backgroundColor: "#0050a8" }));
+
+// @ts-expect-error -- a color set only while hovered is the engine's at rest
+Style.on(h, "a", Look.make({ color: { [Cond.hover]: "#003d82" } }));
+
+const inked = Look.make({ color: "#171717", backgroundColor: "transparent" });
+
+Style.on(h, "button", inked);
+
+Style.on(h, "select", inked);
+
+Style.on(h, "mark", inked);
+
+Style.on(h, "a", Look.make({ color: "#0050a8" }));
+
+Style.on(h, "a", Look.make({ WebkitTextFillColor: "#0050a8" }));
+
+Style.on(h, "dialog", Look.make({ color: "#171717", backgroundColor: "#ffffff" }));
+
+Style.on(h, "input", Look.merge(inked, Look.make({ "::placeholder": { color: "#5c5c5c" } })));
+
+// An element that says it draws no text a reader reads leaves its text's color to the engine.
+Style.on(h, "button", Look.make({ backgroundColor: "#0050a8", contrast: Contrast.nothing }));
+
+// A recipe sets it in its base or in every case of a variant.
+Style.on(
+  h,
+  "a",
+  Recipe.make(part, {
+    base: Look.empty,
+    variants: {
+      tone: Recipe.withDefault(
+        { quiet: Look.make({ color: "#404040" }), loud: Look.make({ color: "#0050a8" }) },
+        "quiet",
+      ),
+    },
+  }),
+  { props: { tone: undefined } },
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a case that leaves the link's text to the engine
+  "a",
+  Recipe.make(part, {
+    base: Look.empty,
+    variants: {
+      tone: Recipe.withDefault(
+        { quiet: Look.make({ color: "#404040" }), loud: Look.empty },
+        "quiet",
+      ),
+    },
+  }),
+  { props: { tone: undefined } },
+);
