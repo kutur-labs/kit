@@ -186,6 +186,45 @@ describe("a style module in dev", () => {
 // What a module made stays in the server's store until a file the module reads changes. The
 // store was emptied on every edit: a name two modules gave two contents was refused once, and
 // not again after an edit of a third file.
+describe("the schemes the app draws, in dev", () => {
+  it("are stated on the root before any module's rules, to the page and to the server", async () => {
+    const client = await dev().environments.client.pluginContainer.load("\0virtual:strict-css/dev");
+    const module: unknown = await dev().ssrLoadModule("/server.ts");
+
+    if (!isServed(module)) expect.fail("The module is not the fixture's server entry.");
+
+    expect(Predicate.isString(client) ? client : client?.code).toContain(
+      'adopt("strict-css:schemes", "@layer sc{:where(:root){color-scheme:light dark}}");',
+    );
+    expect(await fetched(module.href)).toMatch(
+      /^@layer sc\{:where\(:root\)\{color-scheme:light dark\}\}\n@layer sc/,
+    );
+  });
+
+  it("are the option's where it is given", async () => {
+    const dark = await createServer({
+      configFile: false,
+      root,
+      logLevel: "silent",
+      plugins: [strictCss({ schemes: ["dark"] })],
+      server: { middlewareMode: true, ws: false },
+      optimizeDeps: { noDiscovery: true },
+    });
+
+    try {
+      const client = await dark.environments.client.pluginContainer.load(
+        "\0virtual:strict-css/dev",
+      );
+
+      expect(Predicate.isString(client) ? client : client?.code).toContain(
+        'adopt("strict-css:schemes", "@layer sc{:where(:root){color-scheme:dark}}");',
+      );
+    } finally {
+      await dark.close();
+    }
+  });
+});
+
 describe("what the modules of a dev server made, after an edit", () => {
   it("still refuses a module whose token group's key meets that of a module not edited", async () => {
     const clash =

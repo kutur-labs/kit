@@ -34,7 +34,7 @@ export default defineConfig({ plugins: [effectUi()] });
 
 ### The page
 
-The page's own looks go on `<html>` and `<body>`, through the root component's `head`. The same module imports the reset stylesheet, once. TypeScript takes the import of a stylesheet with Vite's types: `"types": ["vite/client"]` in the app's tsconfig.
+The page's own looks go on `<html>` and `<body>`, through the root component's `head`. The same module imports the reset stylesheet, once. The schemes the page draws are the plugin's option `schemes`: both by default, which the page follows as the system does, or `["light"]` or `["dark"]` alone. The build states them on the root and checks contrast in them alone. TypeScript takes the import of a stylesheet with Vite's types: `"types": ["vite/client"]` in the app's tsconfig.
 
 <!-- demo: packages/effect-ui/test/guide/page.ts -->
 
@@ -49,7 +49,7 @@ import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 // hidden whatever class sets their `display`. Import it once, here or in the app's own CSS.
 import "@kutur-kit/effect-ui/reset.css";
 
-/** `<html>` takes the page's colors and typeface in the system's scheme, `<body>` its text size. */
+/** `<html>` takes the page's colors and typeface, `<body>` its text size. */
 export const head = [Style.htmlClass(page.root), Style.bodyClass(page.body)];
 ```
 
@@ -748,7 +748,7 @@ A group's name is the page's, shared by every style module of a build, so each i
 | `layers`  | `Token.local`    | the two layers of a control's shadow: its edge and its focus ring                                   |
 | `device`  | `Token.consts`   | what the pointer and the screen ask of every control                                                |
 
-`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface.make` of `@kutur-kit/strict-css`: `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer). A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`. A region of one scheme is a surface that holds it, `Surface.make(ground, { name, fill, ink, scheme: "dark" })`: the build reads it and what lies on it in that scheme alone. `schemes` of `/looks` are the page in each scheme, for `<html>`; `colorScheme` of one scheme on an element that is no surface and paints no opaque fill is refused: what lies inside it would be read over the page's fill in the page's scheme. A build checks the contrast of every look and recipe, the package's and the app's, over the fill each lies on, in both schemes and under every theme the app makes: a brand whose colors fall below WCAG 2.2's ratio is refused at its line. The package states what its fills draw with `contrast` (`Contrast.nothing` on a separator or a track, `Contrast.inactive` on `control.disabled`), and a checkbox's, a radio's and a switch's box draws a mark while it is on.
+`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface.make` of `@kutur-kit/strict-css`: `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer). A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`. A region of one scheme is a surface that holds it, `Surface.make(ground, { name, fill, ink, scheme: "dark" })`: the build reads it and what lies on it in that scheme alone. `colorScheme` of one scheme on an element that is no surface and paints no opaque fill is refused in an app of both: what lies inside it would be read over the page's fill in the page's scheme. A build checks the contrast of every look and recipe, the package's and the app's, over the fill each lies on, in the schemes the app draws (the plugin's option `schemes`) and under every theme the app makes: a brand whose colors fall below WCAG 2.2's ratio is refused at its line. The package states what its fills draw with `contrast` (`Contrast.nothing` on a separator or a track, `Contrast.inactive` on `control.disabled`), and a checkbox's, a radio's and a switch's box draws a mark while it is on.
 
 A theme is a look that sets tokens of a group, for the element it is drawn on and what that holds. An app draws it on `<html>`, on a region, or gives it as an override.
 
@@ -756,7 +756,7 @@ A theme is a look that sets tokens of a group, for the element it is drawn on an
 
 ```ts
 import { forced } from "@kutur-kit/effect-ui/conds";
-import { free, page, schemes } from "@kutur-kit/effect-ui/looks";
+import { free, page } from "@kutur-kit/effect-ui/looks";
 import { corners, palette, scale } from "@kutur-kit/effect-ui/tokens";
 // A style module: an app's whole theme. A brand, two themes for regions, and the recipe of
 // `<html>`.
@@ -783,13 +783,23 @@ export const soft = Token.theme(corners, { radius: "1rem" });
 export const roomy = Token.theme(scale, { density: 1.125 });
 
 /**
- * `<html>`: the page's colors and the brand, in the scheme an app stores, the system's unless
- * the user chose one. The server renders its class, so the first paint has it, and the top
- * layer inherits it.
+ * `<html>`: the page's colors and the brand, in the scheme an app stores. The build states both
+ * schemes on the root, which the page follows where the app stores the system's; one the user
+ * chose sets `colorScheme` over it. The server renders its class, so the first paint has it, and
+ * the top layer inherits it.
  */
 export const html = Recipe.make(free, {
-  base: Look.merge(page.base, brand),
-  variants: { scheme: Recipe.withDefault(schemes, "system") },
+  base: Look.merge(page.root, brand),
+  variants: {
+    scheme: Recipe.withDefault(
+      {
+        system: Look.empty,
+        light: Look.make({ colorScheme: "light" }),
+        dark: Look.make({ colorScheme: "dark" }),
+      },
+      "system",
+    ),
+  },
 });
 
 /** `<body>`: the size of the page's text. */

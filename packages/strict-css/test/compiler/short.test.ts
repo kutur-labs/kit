@@ -8,6 +8,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
 import { assemble, compile, printed, type Compiled } from "../../src/internal/compiler.ts";
+import { both } from "../../src/internal/schemes.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
@@ -34,7 +35,7 @@ const exportsOf = <A = Readonly<Record<string, Literal>>>(
   naming: Parameters<typeof assemble>[1],
 ) =>
   Effect.gen(function* () {
-    const assembled = yield* assemble(compiled, naming);
+    const assembled = yield* assemble(compiled, naming, both);
     const [module] = compiled.modules;
 
     const text = yield* module === undefined
@@ -67,7 +68,7 @@ describe("short names", () => {
 
         expect(exported).toMatchObject({ a: ["a0"], b: ["a0"], c: ["b0 a0"], d: ["a1"] });
         expect(assembled.css).toBe(
-          "@layer sc{.a0{display:grid}.a1{display:block}.b0{cursor:grab}}",
+          "@layer sc{:where(:root){color-scheme:light dark}.a0{display:grid}.a1{display:block}.b0{cursor:grab}}",
         );
       }).pipe(Effect.provide(counted)),
   );
@@ -214,7 +215,7 @@ describe("a token under short names", () => {
 
       // The part writes `--a` and `--b` inline. The token would be `--a`, the first short name.
       expect(assembled.css).toBe(
-        "@layer sc{:where(:root){--c:4px}.a0{row-gap:var(--c)}.b0{inset-inline-start:var(--b)}.c0{inset-block-start:var(--a)}}",
+        "@layer sc{:where(:root){color-scheme:light dark;--c:4px}.a0{row-gap:var(--c)}.b0{inset-inline-start:var(--b)}.c0{inset-block-start:var(--a)}}",
       );
     }).pipe(
       Effect.provide(

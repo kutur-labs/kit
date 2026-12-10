@@ -20,6 +20,7 @@ import {
 } from "../../src/internal/compiler.ts";
 import { printed as line } from "../../src/internal/errors.ts";
 import { store } from "../../src/internal/registry.ts";
+import { both, schemesOf, type Schemes } from "../../src/internal/schemes.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
@@ -87,7 +88,7 @@ describe("a compiled module", () => {
   it.effect("holds looks, recipes, overrides, conditions and data as literals", () =>
     Effect.gen(function* () {
       const compiled = yield* compile(["card"]);
-      const { rename } = yield* assemble(compiled, hashed);
+      const { rename } = yield* assemble(compiled, hashed, both);
       const { code } = yield* printed(yield* only(compiled), { rename });
       const module = yield* evaluated(code);
 
@@ -122,7 +123,7 @@ describe("a compiled module", () => {
     Effect.gen(function* () {
       const compiled = yield* compile(["card"]);
       const module = yield* only(compiled);
-      const { code } = yield* printed(module, yield* assemble(compiled, hashed));
+      const { code } = yield* printed(module, yield* assemble(compiled, hashed, both));
       const exported = yield* evaluated(code);
 
       expect(Object.fromEntries(module.left)).toEqual({
@@ -145,7 +146,12 @@ describe("a compiled module", () => {
   it.effect("keeps one object exported under two names as one object", () =>
     Effect.gen(function* () {
       const compiled = yield* compile(["twins"]);
-      const { code } = yield* printed(yield* only(compiled), yield* assemble(compiled, hashed));
+
+      const { code } = yield* printed(
+        yield* only(compiled),
+        yield* assemble(compiled, hashed, both),
+      );
+
       const exported = yield* evaluated(code);
 
       expect(exported["second"]).toBe(exported["first"]);
@@ -173,7 +179,12 @@ describe("a compiled module", () => {
   it.effect("writes an export under a name that is no identifier, and a default", () =>
     Effect.gen(function* () {
       const compiled = yield* compile(["odd"]);
-      const { code } = yield* printed(yield* only(compiled), yield* assemble(compiled, hashed));
+
+      const { code } = yield* printed(
+        yield* only(compiled),
+        yield* assemble(compiled, hashed, both),
+      );
+
       const exported = yield* evaluated(code);
 
       expect(exported["a-b"]).toBe(1);
@@ -185,7 +196,11 @@ describe("a compiled module", () => {
   it.effect("keeps data exactly: a hole, `undefined`, negative zero and a key `__proto__`", () =>
     Effect.gen(function* () {
       const compiled = yield* compile(["data"]);
-      const { code } = yield* printed(yield* only(compiled), yield* assemble(compiled, hashed));
+
+      const { code } = yield* printed(
+        yield* only(compiled),
+        yield* assemble(compiled, hashed, both),
+      );
 
       const exported = yield* evaluated<{
         readonly sparse: ReadonlyArray<number | undefined>;
@@ -222,7 +237,11 @@ describe("a compiled module", () => {
   it.effect("keeps what was frozen frozen, and an object with no prototype without one", () =>
     Effect.gen(function* () {
       const compiled = yield* compile(["data"]);
-      const { code } = yield* printed(yield* only(compiled), yield* assemble(compiled, hashed));
+
+      const { code } = yield* printed(
+        yield* only(compiled),
+        yield* assemble(compiled, hashed, both),
+      );
 
       const exported = yield* evaluated<{
         readonly frozen: { readonly list: ReadonlyArray<number>; readonly loose: object };
@@ -257,13 +276,13 @@ describe("a pass's stylesheet", () => {
     () =>
       Effect.gen(function* () {
         const compiled = yield* compile(["kept"]);
-        const { css } = yield* assemble(compiled, hashed);
+        const { css } = yield* assemble(compiled, hashed, both);
 
         // The look a recipe's row was made of has no class of its own in the build, and the look
         // nothing exports has none at all.
         expect(compiled.store.atoms.size).toBeGreaterThan(3);
         expect(css).toMatch(
-          /^@layer sc,so;@layer sc\{\.di\w+\{display:grid\}\.op\w+\{opacity:\.5\}\}@layer so\{\.Oco\w+\{color:#000021\}\}$/,
+          /^@layer sc,so;@layer sc\{:where\(:root\)\{color-scheme:light dark\}\.di\w+\{display:grid\}\.op\w+\{opacity:\.5\}\}@layer so\{\.Oco\w+\{color:#000021\}\}$/,
         );
       }).pipe(
         Effect.provide(
@@ -291,12 +310,12 @@ describe("a pass's stylesheet", () => {
     () =>
       Effect.gen(function* () {
         const compiled = yield* compile(["listed"]);
-        const assembled = yield* assemble(compiled, short);
+        const assembled = yield* assemble(compiled, short, both);
         const { code } = yield* printed(yield* only(compiled), assembled);
         const exported = yield* evaluated(code);
 
         expect(assembled.css).toBe(
-          '@layer sc{.a0{display:grid}}@property --a{syntax:"<length>";inherits:true;initial-value:0px}',
+          '@layer sc{:where(:root){color-scheme:light dark}.a0{display:grid}}@property --a{syntax:"<length>";inherits:true;initial-value:0px}',
         );
         expect(exported["bar"]).toEqual([
           "a0",
@@ -325,7 +344,7 @@ describe("a pass's stylesheet", () => {
       const built = (named: typeof hashed | typeof short) =>
         Effect.gen(function* () {
           const compiled = yield* compile(["card"]);
-          const assembled = yield* assemble(compiled, named);
+          const assembled = yield* assemble(compiled, named, both);
 
           return [assembled.css, (yield* printed(yield* only(compiled), assembled)).code];
         });
@@ -360,7 +379,7 @@ describe("a pass's stylesheet", () => {
   it.effect("maps each rule to the export that holds its class", () =>
     Effect.gen(function* () {
       const compiled = yield* compile(["mapped"]);
-      const assembled = yield* assemble(compiled, short);
+      const assembled = yield* assemble(compiled, short, both);
       const map = sheetMap("strict.css", assembled.css, compiled, assembled);
 
       const at = (rule: string) =>
@@ -572,6 +591,26 @@ describe("a pass that is refused", () => {
   );
 });
 
+describe("the schemes the app draws", () => {
+  it.effect("are stated on the stylesheet's root, in the order color-scheme writes them", () =>
+    Effect.gen(function* () {
+      const compiled = yield* compile(["page"]).pipe(
+        Effect.provide(table({ page: () => ({ box: Look.make({ zIndex: 32 }) }) })),
+      );
+
+      const root = (schemes: Schemes) =>
+        Effect.map(
+          assemble(compiled, hashed, schemes),
+          ({ css }) => /^@layer sc\{:where\(:root\)\{([^}]*)\}/.exec(css)?.[1],
+        );
+
+      expect(yield* root(["light"])).toBe("color-scheme:light");
+      expect(yield* root(["dark"])).toBe("color-scheme:dark");
+      expect(yield* root(schemesOf(["dark", "light"]))).toBe("color-scheme:light dark");
+    }),
+  );
+});
+
 describe("a class of a module that ran in an earlier pass", () => {
   it.effect("is drawn by a later pass that exports it, though its module does not run again", () =>
     Effect.gen(function* () {
@@ -579,10 +618,22 @@ describe("a class of a module that ran in an earlier pass", () => {
       let made: Look.Free | undefined;
 
       const modules = table({ lib: () => ({ lifted: (made ??= Look.make({ zIndex: 31 })) }) });
-      const first = yield* assemble(yield* compile(["lib"]).pipe(Effect.provide(modules)), hashed);
-      const second = yield* assemble(yield* compile(["lib"]).pipe(Effect.provide(modules)), hashed);
 
-      expect(first.css).toMatch(/^@layer sc\{\.zi\w+\{z-index:31\}\}$/);
+      const first = yield* assemble(
+        yield* compile(["lib"]).pipe(Effect.provide(modules)),
+        hashed,
+        both,
+      );
+
+      const second = yield* assemble(
+        yield* compile(["lib"]).pipe(Effect.provide(modules)),
+        hashed,
+        both,
+      );
+
+      expect(first.css).toMatch(
+        /^@layer sc\{:where\(:root\)\{color-scheme:light dark\}\.zi\w+\{z-index:31\}\}$/,
+      );
       expect(second.css).toBe(first.css);
     }),
   );

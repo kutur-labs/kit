@@ -1,8 +1,8 @@
 // @vitest-environment node
 // The build's checks of @kutur-kit/strict-css over the app the browser tests draw: every style
-// module of test/app as one app. Among them `<html>` holds the scheme an app stores, `schemes`,
-// beside a region of the dark scheme, as the READMEs write both: `<html>` lies on no region, and
-// was read on it at 1.04:1 (strict-css scratchpad/verify-b2-author p1).
+// module of test/app as one app, which draws both schemes. Among them `<html>` holds the scheme
+// the user chose beside a region of the dark scheme, as the READMEs write both: `<html>` lies on
+// no region, and was read on it at 1.04:1 (strict-css scratchpad/verify-b2-author p1).
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 

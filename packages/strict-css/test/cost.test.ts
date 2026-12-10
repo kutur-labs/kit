@@ -228,14 +228,17 @@ describe("what the types cost to check", () => {
     // draw nothing, a clear token and `Css.when`, a case of a variant the props choose: 25,000),
     // the sizes of `<html>` in test/types/composition.ts and test/messages/errs.ts, and
     // `Look.FocusIn` reading the line of each branch of an outline in every `Style.on`.
-    "of the package's sources and tests is within 3,748,000 instantiations",
+    // The app's schemes: 3,750,626 measured. The programs of test/compiler/contrast.test.ts that
+    // draw one app in each statement of its schemes (a switcher's recipe of `<html>`, surfaces of
+    // one scheme, branches on Cond.dark: 9,500), and the option's tuples in test/types/contrast.ts.
+    "of the package's sources and tests is within 3,752,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_748_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_752_000);
     },
   );
 });
@@ -329,7 +332,10 @@ describe("what the package declares", () => {
   // sentence (`Look.FocusWritten`), the size of `<html>` (`Drawing.RootSized`,
   // `Look.BranchValues`), `Unstated`'s keyword, and the contrast check's palettes of forced
   // colors, a surface's own cells and the frames keyframes hold.
-  it("is within 820,000 bytes of declarations", () => {
+  // The app's schemes: 822,119 measured. The option's type `Schemes` and its sentence on
+  // `Options`, the refusal `SchemeUndrawn` (SC121), internal/schemes.ts, and the schemes a pass
+  // reads in the compiler's, the stylesheet writer's and the contrast check's signatures.
+  it("is within 822,500 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -349,7 +355,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(820_000);
+      expect(bytes).toBeLessThanOrEqual(822_500);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

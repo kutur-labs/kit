@@ -1671,7 +1671,8 @@ export const minWidth = <const W extends Width>(width: W & Measure<W>): `@min-wi
 /**
  * The user asked for a dark page: `@media (prefers-color-scheme: dark)`. Light is
  * `Cond.not(Cond.dark)`. It follows the user's setting, not an element's `colorScheme`; a colour
- * takes `Css.lightDark`, which follows both.
+ * takes `Css.lightDark`, which follows both. In an app of one scheme (the plugin's option
+ * `schemes`) the build refuses a branch on it.
  *
  * @since 0.1.0
  * @category conditions

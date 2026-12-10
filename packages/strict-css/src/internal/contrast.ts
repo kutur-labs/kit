@@ -1,7 +1,7 @@
 // The build's check of contrast. After every style module of an app has run, it reads what each
 // element the build can draw puts its text on: every exported look, and every row of every
 // recipe, compounds among them. For each it takes every cell of the conditions its colors read
-// that `cond.ts` does not prove never holds, both schemes unless the row pins `colorScheme`,
+// that `cond.ts` does not prove never holds, the app's schemes unless the row pins `colorScheme`,
 // every theme of a token it reads and does not set (jointly, a theme look at a time), and, where
 // its own fill lets what is under it show, every surface it may lie on. Each pair of ink and
 // fill is held to WCAG 2.2's ratio at the worst 8-bit rounding (`color.ts`).
@@ -33,6 +33,7 @@ import {
 import { excludes, inconsistent } from "./cond.ts";
 import {
   LowContrast,
+  SchemeUndrawn,
   SurfaceNotOpaque,
   Unresolved,
   Unstated,
@@ -43,6 +44,7 @@ import {
 import { lookIn, overrideIn, stackOf } from "./look.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
 import { madeKeyframes } from "./registry.ts";
+import { both, type Scheme, type Schemes } from "./schemes.ts";
 import { authorFrame, surfacesOf, unknownName, type Made as Surface } from "./statement.ts";
 import { Ref } from "./value.ts";
 
@@ -695,6 +697,8 @@ export interface Theme {
 /** What an app makes, which every element is read against. */
 export interface App {
   readonly store: Store;
+  /** The schemes the app draws: what every pair is read in. */
+  readonly schemes: Schemes;
   readonly surfaces: ReadonlyArray<Surface>;
   /** Each group's themes, by the group's name. */
   readonly themes: ReadonlyMap<string, ReadonlyArray<Theme>>;
@@ -862,14 +866,30 @@ export const choicesOf = (
     [{ tokens: new Map(), said: "" }],
   );
 
-const schemesOf = (scheme: string | undefined): ReadonlyArray<"light" | "dark"> => {
-  const words = (scheme ?? "normal").split(/\s+/);
+// The option as a refusal names it.
+const optionText = (schemes: Schemes): string => `the option schemes is ${JSON.stringify(schemes)}`;
 
-  if (words.includes("light") && !words.includes("dark")) return ["light"];
+// The schemes a value of `color-scheme` draws an element in, or `undefined` for a keyword that
+// takes the parent's. `normal` and `only light` are the light scheme: with no
+// `<meta name="color-scheme">` the engines draw `normal` light.
+const namedSchemes = (value: string): Schemes | undefined => {
+  const words = value.trim().split(/\s+/);
 
-  if (words.includes("dark") && !words.includes("light")) return ["dark"];
+  if (["inherit", "unset", "revert", "revert-layer"].some((word) => words.includes(word))) {
+    return undefined;
+  }
 
-  return ["light", "dark"];
+  const named = both.filter((scheme) => words.includes(scheme));
+
+  return named.length === 0 ? ["light"] : named;
+};
+
+// The schemes an element is drawn in: those of its `colorScheme` the app draws. A scheme it
+// names outside them is refused by itself (`schemeRefusals`), and read in none here.
+const schemesOf = (app: App, scheme: string | undefined): ReadonlyArray<Scheme> => {
+  const named = (scheme === undefined ? undefined : namedSchemes(scheme)) ?? app.schemes;
+
+  return app.schemes.filter((each) => named.includes(each));
 };
 
 const cellTexts = new WeakMap<Cell, string>();
@@ -982,8 +1002,8 @@ interface CellRead extends RowRead {
   /** No fill or image of its own is under its text: `display: contents`, or one clipped to it. */
   readonly boxless: boolean;
   readonly inkUnknown: boolean;
-  readonly schemes: ReadonlyArray<"light" | "dark">;
-  /** The row holds one scheme for itself and what is inside it. */
+  readonly schemes: ReadonlyArray<Scheme>;
+  /** The row holds one scheme for itself and what is inside it, of the two the app draws. */
   readonly pinned: boolean;
   readonly needed: number;
   readonly what: string;
@@ -1302,7 +1322,7 @@ const readRingCell = (ring: RingRead, cell: Cell): void => {
   for (const choice of choicesOf(ring.app, openGroups(ring.app, ring.read), cell, ring.read)) {
     const scope: Scope = { ...base, env: (id) => choice.tokens.get(id) };
 
-    for (const scheme of schemesOf(say("colorScheme"))) {
+    for (const scheme of schemesOf(ring.app, say("colorScheme"))) {
       readRingIn(ring, {
         cell,
         scope,
@@ -1994,7 +2014,7 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
     asked.pseudo === "" && !boxless && !clipped ? visitedOf(asked.paint, cell, base) : undefined;
 
   const underTree = asked.pseudo === "" ? undefined : pick(asked.paint, cell);
-  const schemes = schemesOf(say(asked.fieldAt("colorScheme")));
+  const schemes = schemesOf(asked.app, say(asked.fieldAt("colorScheme")));
 
   return {
     ...asked,
@@ -2008,7 +2028,7 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
     boxless: boxless || clipped,
     inkUnknown: inkTree === undefined || (inkText !== undefined && isWide(inkText)),
     schemes,
-    pinned: schemes.length === 1,
+    pinned: schemes.length < asked.app.schemes.length,
     needed: stated === "mark" || large ? 3 : 4.5,
     what: stated === "mark" ? "a mark" : large ? "large text" : "text",
     paintsShown: paintsOf(paintTree, underTree),
@@ -2664,7 +2684,7 @@ const backdropsOf = (
     const drawn: ReadonlyArray<"light" | "dark"> =
       surface.scheme === undefined
         ? at.pinned
-          ? ["light", "dark"]
+          ? at.app.schemes
           : [scheme]
         : at.pinned || surface.scheme === scheme
           ? [surface.scheme]
@@ -2990,9 +3010,9 @@ const surfaceEnv =
       ? pick(surface.fill, cell)
       : choice.tokens.get(id));
 
-// The schemes a surface is drawn in: its own alone, where it holds one.
-const surfaceSchemes = (surface: Surface): ReadonlyArray<"light" | "dark"> =>
-  surface.scheme === undefined ? ["light", "dark"] : [surface.scheme];
+// The schemes a surface is drawn in: its own alone, where it holds one, of those the app draws.
+const surfaceSchemes = (app: App, surface: Surface): ReadonlyArray<Scheme> =>
+  app.schemes.filter((scheme) => surface.scheme === undefined || surface.scheme === scheme);
 
 /** A surface's fill is opaque, and its ink reads on it, in every cell, scheme and theme. */
 const readSurface = (app: App, surface: Surface): Draft | undefined => {
@@ -3023,7 +3043,7 @@ const readSurface = (app: App, surface: Surface): Draft | undefined => {
         env: surfaceEnv(surface, cell, choice),
       };
 
-      const refused = surfaceSchemes(surface).reduce<Draft | undefined>(
+      const refused = surfaceSchemes(app, surface).reduce<Draft | undefined>(
         (found, scheme) =>
           found ??
           surfaceRefused(
@@ -3090,6 +3110,136 @@ const repainted = (
   }
 
   return undefined;
+};
+
+// --- The app's schemes -------------------------------------------------------------------------
+
+const drawnText = (app: App): string =>
+  `the app draws ${app.schemes.length === 1 ? `the ${app.schemes[0] ?? ""} scheme alone` : "both schemes"} (${optionText(app.schemes)})`;
+
+// Why a scheme outside the app's is refused, and what answers it.
+const outside = (app: App, scheme: Scheme): string =>
+  `${drawnText(app)}, so the page would draw the ${scheme} scheme there, which no check of the build read. Remove it, or add "${scheme}" to the option schemes.`;
+
+// The text of a value and of the defaults of the tokens it reads.
+const wordsOf = (store: Store, tree: Tree): string =>
+  [
+    tree,
+    ...[...readBy(store, [tree])].flatMap((id) =>
+      (store.variables.get(id)?.steps ?? []).map((step) => step.value),
+    ),
+  ]
+    .flatMap((each) => each.filter((piece) => Predicate.isString(piece)))
+    .join(" ");
+
+// Whether a value, or a default of a token it reads, branches on the system's scheme:
+// `Css.when` of `Cond.dark` writes `media(prefers-color-scheme:dark)`.
+const asksSystem = (store: Store, tree: Tree): boolean =>
+  wordsOf(store, tree).includes("prefers-color-scheme") ||
+  [...readBy(store, [tree])].some((id) =>
+    (store.variables.get(id)?.lits ?? []).some((lits) =>
+      lits.some((one) => atomOf(one) === "@dark"),
+    ),
+  );
+
+// What one branch of a field says against the app's schemes, if anything.
+const branchRefused = (
+  app: App,
+  id: string,
+  branch: Field["branches"][number],
+  surface: boolean,
+): string | undefined => {
+  const where = `${id} ${branch.lits.length === 0 ? "at rest" : `under ${branch.lits.join(" & ")}`}`;
+
+  // A surface's own scheme is refused as the surface's.
+  if (id === "colorScheme" && !surface) {
+    const named = namedSchemes(wordsOf(app.store, branch.value)) ?? app.schemes;
+    const undrawn = named.find((scheme) => !app.schemes.includes(scheme));
+
+    if (undrawn !== undefined) {
+      return `${where} is ${JSON.stringify(shownOf(branch.value))}: ${outside(app, undrawn)}`;
+    }
+  }
+
+  const system =
+    branch.lits.some((one) => atomOf(one) === "@dark") || asksSystem(app.store, branch.value);
+
+  return app.schemes.length === 1 && system
+    ? `${where} branches on the system's scheme (Cond.dark), and ${drawnText(app)}: the system's setting does not say which scheme the page is drawn in. Write the value with no branch on Cond.dark.`
+    : undefined;
+};
+
+// The first field of an element's rows that says something against the app's schemes, and what.
+const firstUndrawn = (
+  app: App,
+  element: Drawable,
+): { readonly row: Row; readonly field: Field; readonly issue: string } | undefined => {
+  const seen = new Set<Field>();
+
+  for (const row of [...element.rowsOf(() => true), ...(element.themes ?? [])]) {
+    const surface = row.slots.has("surface");
+
+    for (const [id, { field }] of row.slots) {
+      const issue = seen.has(field)
+        ? undefined
+        : field.branches
+            .map((branch) => branchRefused(app, id, branch, surface))
+            .find((each) => each !== undefined);
+
+      seen.add(field);
+
+      if (issue !== undefined) return { row, field, issue };
+    }
+  }
+
+  return undefined;
+};
+
+/**
+ * What names a scheme the app does not draw: a `colorScheme` of an element, a surface's scheme;
+ * and in an app of one scheme a branch on the system's, which no longer says the scheme drawn.
+ * Each element and surface is refused once.
+ */
+const schemeRefusals = (
+  app: App,
+  drawables: ReadonlyArray<Drawable>,
+  root: string,
+): ReadonlyArray<Draft> => {
+  const surfaces = app.surfaces.flatMap((surface) =>
+    surface.scheme === undefined || app.schemes.includes(surface.scheme)
+      ? []
+      : [
+          draft(
+            placeAt(authorFrame(surface.stack)),
+            (at) =>
+              new SchemeUndrawn({
+                element: `the surface ${surface.name}`,
+                issue: `it holds the ${surface.scheme} scheme for itself and what lies on it, and ${outside(app, surface.scheme ?? "light")}`,
+                ...at,
+              }),
+          ),
+        ],
+  );
+
+  const elements = drawables.flatMap((element) => {
+    const found = firstUndrawn(app, element);
+
+    return found === undefined
+      ? []
+      : [
+          draft(
+            placeOfField(found.field),
+            (at) =>
+              new SchemeUndrawn({
+                element: `${nameOf(element, root)}${rowText(found.row)}`,
+                issue: found.issue,
+                ...at,
+              }),
+          ),
+        ];
+  });
+
+  return [...surfaces, ...elements];
 };
 
 const summary = (
@@ -3238,7 +3388,7 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
 };
 
 /** What an app makes, read once for every check of the build. */
-export const appOf = (store: Store, drawables: ReadonlyArray<Drawable>): App => {
+export const appOf = (store: Store, drawables: ReadonlyArray<Drawable>, schemes: Schemes): App => {
   colors.clear();
   cellsCache.clear();
   apartCache.clear();
@@ -3247,6 +3397,7 @@ export const appOf = (store: Store, drawables: ReadonlyArray<Drawable>): App => 
 
   return {
     store,
+    schemes,
     surfaces,
     themes: themesOf(drawables),
     closed: new Set(
@@ -3272,5 +3423,6 @@ export const check = (
   // Each surface's fill is opaque and its ink reads on it.
   ...app.surfaces.flatMap((surface) => readSurface(app, surface) ?? []),
   ...drawables.flatMap((element) => repainted(element, app.surfaces, root) ?? []),
+  ...schemeRefusals(app, drawables, root),
   ...drawables.flatMap((element) => refusedOf(app, element, root)),
 ];

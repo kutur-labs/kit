@@ -809,8 +809,10 @@ export const segmentCaps = {
 
 // --- The page ----------------------------------------------------------------------------------
 
-// No font size: one on <html> would change what a rem is, and every token with it.
-const pageBase = Look.merge(
+// No font size: one on <html> would change what a rem is, and every token with it. No scheme:
+// the build states the schemes the app draws on the root (the option `schemes` of the plugin),
+// and an app's own choice of one sets `colorScheme` over it with a look of its own on `<html>`.
+const pageRoot = Look.merge(
   Surface.page(ground),
   Look.make({
     fontFamily: type.sans,
@@ -820,25 +822,13 @@ const pageBase = Look.merge(
 );
 
 /**
- * The page in a scheme, for `<html>`: every `light-dark()` follows it. Each paints the page's
- * fill, so the build reads what lies on it in that scheme. A region of one scheme is a surface:
- * `Surface.make(ground, { name, fill, ink, scheme: "dark" })`.
- */
-export const schemes = {
-  system: Look.merge(pageBase, Look.make({ colorScheme: "light dark" })),
-  light: Look.merge(pageBase, Look.make({ colorScheme: "light" })),
-  dark: Look.merge(pageBase, Look.make({ colorScheme: "dark" })),
-};
-
-/**
- * For the page itself. `root` is for `<html>`, through `Style.htmlClass`: the scheme, the page's
- * colors and its typeface, which the top layer inherits. `body` is for `<body>`, through
- * `Style.bodyClass`, or for the element an app renders into: the size of its text. `base` is
- * `root` with no scheme, for a recipe of an app's own that picks one of `schemes`.
+ * For the page itself. `root` is for `<html>`, through `Style.htmlClass`, alone or as the base
+ * of an app's recipe that chooses a scheme: the page's colors and its typeface, which the top
+ * layer inherits. `body` is for `<body>`, through `Style.bodyClass`, or for the element an app
+ * renders into: the size of its text.
  */
 export const page = {
-  base: pageBase,
-  root: schemes.system,
+  root: pageRoot,
   body: Look.make({
     marginBlock: 0,
     marginInline: 0,

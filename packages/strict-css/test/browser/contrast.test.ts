@@ -21,6 +21,7 @@ import {
 } from "../../src/internal/color.ts";
 import { appOf, check, drawablesOf } from "../../src/internal/contrast.ts";
 import { store } from "../../src/internal/registry.ts";
+import { both } from "../../src/internal/schemes.ts";
 import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Surface from "../../src/Surface.ts";
@@ -629,7 +630,7 @@ describe(`the build's check of contrast, against what ${engine} paints`, () => {
     // The looks as a module's exports, which the build reads as JavaScript holds them.
     const drawables = untyped(drawablesOf)("near.css.ts", near, new WeakSet());
 
-    const refused = check(appOf(store(), drawables), drawables).map(
+    const refused = check(appOf(store(), drawables, both), drawables).map(
       (draft) => draft.make(draft.place).message,
     );
 

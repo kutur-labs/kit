@@ -638,7 +638,9 @@ describe("a build", () => {
     expect(message).toBe(
       `SC105 NotScanned: ${root}/loud.css.ts was not reached from an entry before classes were named: the module that imports it is one the scan could not read, or is written by another plugin. The scan could not read virtual:late: Failed to load url virtual:late (resolved id: virtual:late) in ${root}/main.ts. Does the file exist? Add it to the plugin's always option.`,
     );
-    expect(sheet(listed)[1]).toBe("@layer sc{.a0{opacity:1}}");
+    expect(sheet(listed)[1]).toBe(
+      "@layer sc{:where(:root){color-scheme:light dark}.a0{opacity:1}}",
+    );
   });
 
   // Vite's own scan of imports does not read a default beside a name that is a string: the

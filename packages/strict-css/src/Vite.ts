@@ -57,6 +57,7 @@ import {
   type Named,
 } from "./internal/compiler.ts";
 import { withdrawSupports } from "./internal/cond.ts";
+import { hashed, render } from "./internal/emit.ts";
 import {
   AuthoringInBundle,
   BuildOnlyImport,
@@ -71,6 +72,7 @@ import {
 import { Host, innerName, layer } from "./internal/evaluator-vite.ts";
 import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
 import { empty, withdraw } from "./internal/registry.ts";
+import { rootScheme, schemesOf } from "./internal/schemes.ts";
 import { asIs } from "./internal/serialize.ts";
 import { walk } from "./internal/walk.ts";
 
@@ -96,6 +98,18 @@ export interface Names {
    */
   readonly from?: string;
 }
+
+/**
+ * The schemes an app draws: light alone, dark alone, or both. Each scheme once, and one at least.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Schemes =
+  | readonly ["light"]
+  | readonly ["dark"]
+  | readonly ["light", "dark"]
+  | readonly ["dark", "light"];
 
 /**
  * @since 0.1.0
@@ -129,9 +143,24 @@ export interface Options {
    * engines that read it. The default, 1, takes what any engine reads.
    */
   readonly engines?: 1 | 2 | 3;
+  /**
+   * The schemes the app draws. The default is both: the page follows the system's setting, or a
+   * `colorScheme` the app sets on `<html>`. The stylesheet's root states them
+   * (`color-scheme: light`), every check reads these alone, and a scheme an element or a surface
+   * holds outside them is refused, as is a branch on the system's scheme in an app of one.
+   */
+  readonly schemes?: Schemes;
 }
 
 const Texts = Schema.Array(Schema.String);
+
+// A tuple of distinct schemes, not empty.
+const Given = Schema.Union([
+  Schema.Tuple([Schema.Literal("light")]),
+  Schema.Tuple([Schema.Literal("dark")]),
+  Schema.Tuple([Schema.Literal("light"), Schema.Literal("dark")]),
+  Schema.Tuple([Schema.Literal("dark"), Schema.Literal("light")]),
+]);
 
 // What each option is: its schema, and the sentence an error says it with.
 const optionTypes = {
@@ -154,6 +183,7 @@ const optionTypes = {
     "one RegExp, tested against a file's path: several are joined with | in one expression",
   ],
   engines: [Schema.Literals([1, 2, 3]), "1, 2 or 3: how many engines must read a key"],
+  schemes: [Given, '["light"], ["dark"] or ["light", "dark"]: the schemes the app draws'],
 } as const satisfies Readonly<Record<keyof Options, readonly [Schema.Top, string]>>;
 
 const isOption = (name: string): name is keyof Options => Object.hasOwn(optionTypes, name);
@@ -307,8 +337,9 @@ const cleaned = (id: string): string => id.replace(/[?#].*$/, "");
 // A query that asks Vite for something other than the module: its text, its address, a worker.
 const asset = /[?&](?:raw|url|inline|no-inline|worker|sharedworker)(?:[&=]|$)/;
 
-// The dev client: one <style> a compiled module, replaced when the module runs again.
-const devClientCode = `const sheets = new Map();
+// The dev client: one <style> a compiled module, replaced when the module runs again, and one of
+// the root's schemes, which a build's stylesheet holds.
+const devClientCode = (root: string): string => `const sheets = new Map();
 const slot = Symbol.for("@kutur-kit/strict-css/compiled/1");
 const listed = Symbol.for("@kutur-kit/strict-css/compiled-classes/1");
 export const adopt = (id, css, classes) => {
@@ -333,6 +364,7 @@ export const drop = (id) => {
   sheets.get(id)?.remove();
   sheets.delete(id);
 };
+adopt("strict-css:schemes", ${JSON.stringify(root)});
 `;
 
 // A module's text that may import a style module or an authoring module: all others are left
@@ -468,6 +500,10 @@ export const strictCss = (given: Options = {}): Plugin => {
   const authoring = options.authoring ?? /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
   holdTo(options.engines ?? 0);
+
+  const schemes = schemesOf(options.schemes);
+  // The root's schemes alone, as dev serves them before any module.
+  const rootSheet = render(empty(), hashed, rootScheme(schemes));
 
   let libraryNames: ReadonlyArray<string> = options.libraries ?? [];
   let known: ReadonlyArray<Library> = [];
@@ -748,7 +784,7 @@ export const strictCss = (given: Options = {}): Plugin => {
             const compiled = yield* compile(ids);
 
             // Contrast is a property of the whole app: every theme and every surface it makes.
-            const [first, ...rest] = yield* appRefused(compiled);
+            const [first, ...rest] = yield* appRefused(compiled, schemes);
 
             besides = rest;
 
@@ -757,6 +793,7 @@ export const strictCss = (given: Options = {}): Plugin => {
             const assembled = yield* assemble(
               compiled,
               hashedNames ? { names: "hash" } : short(from?.names),
+              schemes,
             );
 
             // A names file names the stylesheet another build wrote: a token whose default
@@ -1120,7 +1157,7 @@ export const strictCss = (given: Options = {}): Plugin => {
 
         response.setHeader("Content-Type", "text/css");
         response.setHeader("Cache-Control", "no-store");
-        response.end([...settled.values()].map((module) => module.css).join("\n"));
+        response.end([rootSheet, ...[...settled.values()].map((module) => module.css)].join("\n"));
       });
     },
 
@@ -1200,7 +1237,7 @@ export const strictCss = (given: Options = {}): Plugin => {
     async load(id) {
       if (inner) return undefined;
 
-      if (id === `\0${devClient}`) return devClientCode;
+      if (id === `\0${devClient}`) return devClientCode(rootSheet);
 
       if (id === `\0${virtual}`) {
         const href =

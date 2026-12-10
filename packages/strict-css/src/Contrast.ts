@@ -3,8 +3,8 @@
  * of a look. It is a statement, and emits no CSS.
  *
  * The build compares the color of an element (its `color`, or `WebkitTextFillColor` where set)
- * with the fill it is drawn over, in every branch of the page and both schemes, against WCAG
- * 2.2: 4.5:1 for text, 3:1 for large text and for a mark. Where `color` is set the element draws
+ * with the fill it is drawn over, in every branch of the page and each scheme the app draws,
+ * against WCAG 2.2: 4.5:1 for text, 3:1 for large text and for a mark. Where `color` is set the element draws
  * text, and says nothing; another statement is written:
  *
  * ```ts

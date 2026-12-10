@@ -16,6 +16,7 @@
 import type { Branch, Field } from "./branches.ts";
 import type { Slot } from "./look.ts";
 import type { Row } from "./recipe.ts";
+import type { Schemes } from "./schemes.ts";
 import type { Keyframes } from "./store.ts";
 import type { Tree } from "./value.ts";
 
@@ -1124,18 +1125,19 @@ const flashesOf = (
   });
 };
 
-// How many times a key changes in a cycle: colors by their luminance in each scheme, the most
-// of the two, and other values by their text. `stepped` keyframes hold each stop.
+// How many times a key changes in a cycle: colors by their luminance in each scheme the app
+// draws, the most of them, and other values by their text. `stepped` keyframes hold each stop.
 const countOf = (
   property: string,
   values: ReadonlyArray<string>,
   alternate: boolean,
   stepped: boolean,
+  schemes: Schemes,
 ): number => {
   const key = keyOfName(property);
 
   if (key !== undefined && colorNames.has(key)) {
-    const turns = (["light", "dark"] as const).map((scheme) => {
+    const turns = schemes.map((scheme) => {
       const lights = lightsOf(values, scheme);
 
       return lights === undefined ? undefined : turnsOf(lights, alternate, bright);
@@ -1256,7 +1258,7 @@ const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => 
         const kept = textIn(app, row, pseudo, key, at.cell) ?? initials.get(key) ?? own;
         const values = given.map((value) => (value === own ? kept : value));
 
-        const changes = countOf(property, values, alternate, stepped);
+        const changes = countOf(property, values, alternate, stepped, app.schemes);
 
         // The most changes in any one second: a second's worth of cycles, or all of them.
         const inSecond = Math.min(

@@ -30,6 +30,7 @@ import {
 import { ManifestInvalid, PathRefused, printed as line, type Refusal } from "./errors.ts";
 import { encodeManifest, manifestName, sheetName, sourceOf } from "./manifest.ts";
 import { empty } from "./registry.ts";
+import { both, type Schemes } from "./schemes.ts";
 
 /** A style module by its file name. */
 export const styleModule = /\.css\.[cm]?[jt]s$/;
@@ -140,6 +141,18 @@ const engines = Flag.ChoiceWithValue("engines", [
   Flag.withDefault(0),
 );
 
+// The schemes the app draws: see the plugin's option of the same name.
+const schemes = Flag.ChoiceWithValue("schemes", [
+  ["light", ["light"]],
+  ["dark", ["dark"]],
+  ["light,dark", both],
+] as const satisfies ReadonlyArray<readonly [string, Schemes]>).pipe(
+  Flag.withDescription(
+    "The schemes the app draws: light, dark, or light,dark (the default). The stylesheet's root states them, and the checks read them alone",
+  ),
+  Flag.withDefault<Schemes>(both),
+);
+
 const build = Command.make(
   "build",
   {
@@ -147,8 +160,9 @@ const build = Command.make(
       Argument.withDescription("A library's build output, such as dist"),
     ),
     engines,
+    schemes,
   },
-  ({ directory, engines: least }) =>
+  ({ directory, engines: least, schemes: drawn }) =>
     Effect.gen(function* () {
       holdTo(least);
 
@@ -172,9 +186,9 @@ const build = Command.make(
 
       const compiled = yield* compiledFrom([root], /\.css\.m?js$/);
 
-      yield* appHeld(compiled);
+      yield* appHeld(compiled, drawn);
 
-      const assembled = yield* assemble(compiled, { names: "hash" });
+      const assembled = yield* assemble(compiled, { names: "hash" }, drawn);
 
       for (const module of compiled.modules) {
         const { code } = yield* printed(module, assembled);
@@ -215,6 +229,7 @@ const extract = Command.make(
     paths,
     out: Flag.String("out").pipe(Flag.withDescription("The stylesheet's file")),
     engines,
+    schemes,
   },
   (given) =>
     Effect.gen(function* () {
@@ -224,9 +239,9 @@ const extract = Command.make(
       const path = yield* Path.Path;
       const compiled = yield* compiledFrom(given.paths, styleModule);
 
-      yield* appHeld(compiled);
+      yield* appHeld(compiled, given.schemes);
 
-      const { css } = yield* assemble(compiled, { names: "hash" });
+      const { css } = yield* assemble(compiled, { names: "hash" }, given.schemes);
 
       // The directory of the file is made where it is not there: `--out static/app.css` in a
       // project with no `static` was a `PlatformError` and its stack.
@@ -238,7 +253,7 @@ const extract = Command.make(
     }),
 ).pipe(Command.withDescription("Write the stylesheet of some style modules, with hashed names"));
 
-const check = Command.make("check", { paths, engines }, (given) =>
+const check = Command.make("check", { paths, engines, schemes }, (given) =>
   Effect.gen(function* () {
     holdTo(given.engines);
 
@@ -258,7 +273,7 @@ const check = Command.make("check", { paths, engines }, (given) =>
     }
 
     // Contrast is read of the whole app, once every module of it ran.
-    const unread = refused.size === 0 ? yield* appRefused({ store, modules }) : [];
+    const unread = refused.size === 0 ? yield* appRefused({ store, modules }, given.schemes) : [];
 
     for (const refusal of unread) refused.add(line(diagnose(refusal)));
 
@@ -268,7 +283,7 @@ const check = Command.make("check", { paths, engines }, (given) =>
           failed,
         )
       : Effect.andThen(
-          assemble({ store, modules }, { names: "hash" }),
+          assemble({ store, modules }, { names: "hash" }, given.schemes),
           Console.log(`strict-css: ${ids.length} style modules, nothing refused`),
         );
   }),

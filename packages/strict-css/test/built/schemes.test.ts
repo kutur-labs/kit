@@ -1,0 +1,180 @@
+// Runs in Node. It builds one app with each statement of the schemes it draws (the plugin's
+// option `schemes`), and opens each build in Chromium, Firefox and WebKit under a light and a
+// dark system setting. The claims: a build reads the schemes stated alone, so a light app whose
+// dark half fails builds and the same app of both schemes is refused; and the page draws what
+// the build read, the schemes stated on the root, which an app's own choice on `<html>` sets
+// over, whatever the system says.
+
+import type { Server } from "node:http";
+
+import path from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
+import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
+import { build } from "vite";
+
+import { strictCss, type Schemes } from "../../src/Vite.ts";
+import { cleared, copied, refused } from "../compiler/app.ts";
+import { serving } from "./pages.ts";
+
+const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
+
+type Engine = keyof typeof engines;
+
+// A page of white or black, by scheme, and a label on it. The label's colors are given: one pair
+// fails in a scheme (#333333 on black is 1.66:1, #cccccc on white 1.61:1).
+const styles = (label: string, chosen: boolean): string =>
+  `import * as Css from "@kutur-kit/strict-css/Css";
+import * as Look from "@kutur-kit/strict-css/Look";
+import * as Surface from "@kutur-kit/strict-css/Surface";
+
+export const ground = Surface.ground("builtGround", {
+  fill: Css.lightDark("#ffffff", "#000000"),
+  ink: Css.lightDark("#171717", "#ededed"),
+});
+export const html = Surface.page(ground);
+export const label = Look.make({ color: ${label} });
+${chosen ? `// The app's own choice of the dark scheme, on <html>.\nexport const dark = Look.merge(Surface.page(ground), Look.make({ colorScheme: "dark" }));\n` : ""}`;
+
+const main = (chosen: boolean): string =>
+  `import { html, label${chosen ? ", dark" : ""} } from "./schemes.css.ts";
+
+document.documentElement.className = String(${chosen ? 'location.hash === "#dark" ? dark : html' : "html"});
+document.querySelector("#label").className = String(label);
+`;
+
+const index = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>schemes</title></head><body><p id="label">Label</p><script type="module" src="/main.ts"></script></body></html>`;
+
+// An app built to `dist/<name>`, under the schemes given.
+const built = async (
+  name: string,
+  schemes: Schemes,
+  label: string,
+  chosen = false,
+): Promise<string> => {
+  const root = await copied(`schemes-${name}`, {
+    "index.html": index,
+    "main.ts": main(chosen),
+    "schemes.css.ts": styles(label, chosen),
+  });
+
+  await build({
+    configFile: false,
+    root,
+    base: "./",
+    logLevel: "silent",
+    plugins: [strictCss({ schemes })],
+    build: { outDir: path.join(root, "dist") },
+  });
+
+  return path.join(root, "dist");
+};
+
+const failsDark = 'Css.lightDark("#171717", "#333333")';
+
+const failsLight = 'Css.lightDark("#cccccc", "#ededed")';
+
+const holds = 'Css.lightDark("#171717", "#ededed")';
+
+const builds = new Map<string, { readonly origin: string; readonly server: Server }>();
+
+const browsers = new Map<Engine, Browser>();
+
+beforeAll(async () => {
+  for (const [name, schemes, label, chosen] of [
+    ["light", ["light"], failsDark, false],
+    ["dark", ["dark"], failsLight, false],
+    ["both", ["light", "dark"], holds, true],
+  ] as const) {
+    builds.set(name, await serving(await built(name, schemes, label, chosen)));
+  }
+
+  for (const name of ["chromium", "firefox", "webkit"] as const) {
+    browsers.set(name, await engines[name].launch());
+  }
+}, 120_000);
+
+afterAll(async () => {
+  for (const browser of browsers.values()) await browser.close();
+
+  for (const { server } of builds.values()) server.close();
+  await cleared();
+});
+
+describe("a build of the schemes stated", () => {
+  it("takes a light app whose dark half fails, and refuses it where both schemes are stated", async () => {
+    const { message } = await refused(() => built("refused", ["light", "dark"], failsDark));
+
+    expect(builds.has("light")).toBe(true);
+    expect(message).toMatch(
+      /^SC112 LowContrast: schemes\.css\.ts label, dark scheme, at rest, on the surface builtGround, #000000: text color light-dark\(#171717,#333\) \(#333333\) on no fill of its own \(#000000\) is 1\.66:1/,
+    );
+  });
+});
+
+// What a page draws: the root's computed scheme, the label's color, and whether the page's fill
+// is painted white or black, by a screenshot of a corner beside one of a page of each.
+const drawn = async (
+  engine: Engine,
+  system: "light" | "dark",
+  name: string,
+  hash = "",
+): Promise<readonly [scheme: string, label: string, painted: string]> => {
+  const page: Page = await (browsers.get(engine) ?? expect.fail("No browser.")).newPage({
+    colorScheme: system,
+    viewport: { width: 200, height: 100 },
+  });
+
+  try {
+    const clip = { x: 0, y: 0, width: 4, height: 4 };
+
+    const shot = async (html: string): Promise<Buffer> => {
+      await page.setContent(html);
+
+      return page.screenshot({ clip });
+    };
+
+    const white = await shot('<html style="background:#ffffff"></html>');
+    const black = await shot('<html style="background:#000000"></html>');
+
+    await page.goto(`${builds.get(name)?.origin ?? ""}/index.html${hash}`);
+    await page.locator("#label[class]").waitFor({ state: "attached" });
+
+    const [scheme, label] = await page.evaluate(() => [
+      getComputedStyle(document.documentElement).colorScheme,
+      getComputedStyle(document.querySelector("#label") ?? document.body).color,
+    ]);
+
+    const corner = await page.screenshot({ clip });
+
+    return [
+      scheme ?? "",
+      label ?? "",
+      corner.equals(white) ? "white" : corner.equals(black) ? "black" : "neither",
+    ];
+  } finally {
+    await page.close();
+  }
+};
+
+const ink = "rgb(23, 23, 23)";
+
+const lightInk = "rgb(237, 237, 237)";
+
+describe.each(["chromium", "firefox", "webkit"] as const)("a build drawn in %s", (engine) => {
+  it("of the light scheme alone draws it, and the label's light half, on a dark system too", async () => {
+    expect(await drawn(engine, "light", "light")).toEqual(["light", ink, "white"]);
+    expect(await drawn(engine, "dark", "light")).toEqual(["light", ink, "white"]);
+  });
+
+  it("of the dark scheme alone draws it on a light system too", async () => {
+    expect(await drawn(engine, "light", "dark")).toEqual(["dark", lightInk, "black"]);
+    expect(await drawn(engine, "dark", "dark")).toEqual(["dark", lightInk, "black"]);
+  });
+
+  it("of both follows the system, and the app's own choice on <html> over it", async () => {
+    expect(await drawn(engine, "light", "both")).toEqual(["light dark", ink, "white"]);
+    expect(await drawn(engine, "dark", "both")).toEqual(["light dark", lightInk, "black"]);
+    expect(await drawn(engine, "light", "both", "#dark")).toEqual(["dark", lightInk, "black"]);
+  });
+});

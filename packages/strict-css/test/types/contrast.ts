@@ -13,6 +13,7 @@ import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import { strictCss } from "../../src/Vite.ts";
 
 declare const h: Html.H<never>;
 
@@ -317,3 +318,25 @@ Style.on(
   }),
   { props: { tone: undefined } },
 );
+
+// The schemes an app draws: each once, and one at least (test/compiler/options.test.ts holds the
+// same to the run, for a config of JavaScript).
+strictCss({ schemes: ["light"] });
+
+strictCss({ schemes: ["dark"] });
+
+strictCss({ schemes: ["light", "dark"] });
+
+strictCss({ schemes: ["dark", "light"] });
+
+// @ts-expect-error -- one scheme twice
+strictCss({ schemes: ["light", "light"] });
+
+// @ts-expect-error -- no scheme
+strictCss({ schemes: [] });
+
+// @ts-expect-error -- a scheme as text
+strictCss({ schemes: "dark" });
+
+// @ts-expect-error -- a scheme that is no scheme
+strictCss({ schemes: ["normal"] });

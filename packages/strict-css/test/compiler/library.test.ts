@@ -527,7 +527,7 @@ describe("the strict-css command, run by Node", () => {
 
         expect([built.code, extracted.code]).toEqual([0, 0]);
         expect(css).toMatch(/@layer so\{\.Odi\w+\{display:none\}\.Oop\w+\{opacity:\.5\}\}$/);
-        expect(css).toMatch(/:where\(:root\)\{--x\w{6}:#456\}/);
+        expect(css).toMatch(/:where\(:root\)\{color-scheme:light dark;--x\w{6}:#456\}/);
       }),
     60_000,
   );
@@ -578,6 +578,38 @@ describe("the strict-css command, run by Node", () => {
         'SC001 InvalidValue: Look.make: the key "baselineSource" is not taken. Chromium and Firefox alone read it, and this build takes what 3 of the 3 engines read: the option engines.',
       );
       expect(four.code).not.toBe(0);
+    }),
+  );
+
+  it.effect("check and extract --schemes read the schemes given alone, and state them", () =>
+    Effect.gen(function* () {
+      // A label whose dark half is 1.66:1 on the dark page.
+      const root = yield* Effect.promise(() =>
+        copied("cli-schemes", {
+          "styles/a.css.js": `import * as Css from "@kutur-kit/strict-css/Css";\nimport * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const ground = Surface.ground("cliGround", { fill: Css.lightDark("#ffffff", "#000000"), ink: Css.lightDark("#171717", "#ededed") });\nexport const html = Surface.page(ground);\nexport const label = Look.make({ color: Css.lightDark("#171717", "#333333") });\n`,
+        }),
+      );
+
+      const light = yield* run(root, "check", "styles", "--schemes", "light");
+      const both = yield* run(root, "check", "styles", "--schemes", "light,dark");
+      const fallback = yield* run(root, "check", "styles");
+
+      const extracted = yield* run(
+        root,
+        "extract",
+        "styles",
+        "--out",
+        "out.css",
+        "--schemes",
+        "light",
+      );
+
+      const css = yield* text(path.join(root, "out.css"));
+
+      expect([light.code, both.code, fallback.code, extracted.code]).toEqual([0, 1, 1, 0]);
+      expect(both.printed).toContain("SC112 LowContrast: a.css.js label, dark scheme, at rest");
+      expect(fallback.printed).toBe(both.printed);
+      expect(css).toMatch(/^@layer sc\{:where\(:root\)\{color-scheme:light;/);
     }),
   );
 

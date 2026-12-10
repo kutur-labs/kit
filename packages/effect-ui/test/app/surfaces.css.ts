@@ -36,7 +36,7 @@ export const band = Look.merge(
 );
 
 /**
- * A region of the dark scheme. `<html>` holds the scheme the app stores (theme.css.ts), the
+ * A region of the dark scheme. `<html>` holds the scheme the user chose (theme.css.ts), the
  * light one among them, and lies on no region: the build reads it on its ground alone.
  */
 export const night = Look.merge(

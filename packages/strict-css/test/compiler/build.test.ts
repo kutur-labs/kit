@@ -339,6 +339,7 @@ describe("a build with hashed names", () => {
 
     const made = await import("../site/page.css.ts");
 
+    // The build states the app's schemes on the root, which no build told `Sheet.css` of.
     expect(css).toBe(
       Sheet.css(
         made.card,
@@ -349,7 +350,7 @@ describe("a build with hashed names", () => {
         made.dimmed,
         made.rowLook,
         made.cell,
-      ),
+      ).replace(":where(:root){", ":where(:root){color-scheme:light dark;"),
     );
     expect(css).toContain("{padding-inline:32px}");
     expect([...output.keys()].filter((name) => name.endsWith(".json"))).toEqual([]);
@@ -465,7 +466,7 @@ describe("two builds in one process", () => {
     const first = sheet(await page(root, { names: "hash" }))[1];
     const second = sheet(await page(root, { names: "hash" }))[1];
 
-    expect(first).toMatch(/:where\(:root\)\{--x\w{6}:#0a0b0c\}/);
+    expect(first).toMatch(/:where\(:root\)\{color-scheme:light dark;--x\w{6}:#0a0b0c\}/);
     expect(first).toContain("{z-index:7}");
     expect(second).toBe(first);
   });

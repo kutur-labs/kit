@@ -29,6 +29,7 @@ import {
 import { contentId } from "./names.ts";
 import { owed } from "./owed.ts";
 import { adopt, empty, made, swap } from "./registry.ts";
+import { rootScheme, type Schemes } from "./schemes.ts";
 import {
   asIs,
   classesOf,
@@ -302,18 +303,19 @@ export const compile = (
   });
 
 /**
- * What the build's checks of the whole app refuse of a pass's modules, taken together as one app:
- * contrast, and what else a reader is owed of an element (`owed.ts`). Each refusal is placed in
- * its source by the host.
+ * What the build's checks of the whole app refuse of a pass's modules, taken together as one app
+ * that draws `schemes`: contrast, the schemes, and what else a reader is owed of an element
+ * (`owed.ts`). Each refusal is placed in its source by the host.
  */
 export const appRefused = (
   compiled: Compiled,
+  schemes: Schemes,
 ): Effect.Effect<ReadonlyArray<Contrasted | Owed>, never, Evaluator> =>
   Effect.gen(function* () {
     const evaluator = yield* Evaluator;
     const drawables = compiled.modules.flatMap((module) => module.drawables);
     const root = commonRoot(compiled.modules.map((module) => module.id));
-    const made = appOf(compiled.store, drawables);
+    const made = appOf(compiled.store, drawables, schemes);
 
     // Where each theme was made, as a sentence names it: in its source, as a refusal's place is.
     const themes = new Map(
@@ -356,8 +358,11 @@ const placedFrame = (
 };
 
 /** Fails with the first refusal of the build's checks of the whole app. */
-export const appHeld = (compiled: Compiled): Effect.Effect<void, Refusal, Evaluator> =>
-  Effect.flatMap(appRefused(compiled), ([first]) =>
+export const appHeld = (
+  compiled: Compiled,
+  schemes: Schemes,
+): Effect.Effect<void, Refusal, Evaluator> =>
+  Effect.flatMap(appRefused(compiled, schemes), ([first]) =>
     first === undefined ? Effect.void : Effect.fail(first),
   );
 
@@ -437,21 +442,35 @@ export interface Assembled {
   readonly store: Store;
 }
 
-/** Names what a pass made and writes its stylesheet. */
-export const assemble = (compiled: Compiled, named: Named): Effect.Effect<Assembled, Refusal> =>
+/**
+ * Names what a pass made and writes its stylesheet, whose root draws `schemes`: what the build's
+ * checks read is what the page draws.
+ */
+export const assemble = (
+  compiled: Compiled,
+  named: Named,
+  schemes: Schemes,
+): Effect.Effect<Assembled, Refusal> =>
   refusing(() => {
     const exports = compiled.modules.flatMap((module) => module.exports);
     const store = drawn(compiled.store, exports);
+    const scheme = rootScheme(schemes);
 
     if (named.names === "hash") {
-      return { css: render(store), names: undefined, naming: hashed, rename: asIs, store };
+      return {
+        css: render(store, hashed, scheme),
+        names: undefined,
+        naming: hashed,
+        rename: asIs,
+        store,
+      };
     }
 
     const names = named.from ?? Short.assign(store, held(exports), named);
     const naming = Short.naming(names, hashed);
 
     return {
-      css: render(store, naming),
+      css: render(store, naming, scheme),
       names,
       naming,
       rename: {

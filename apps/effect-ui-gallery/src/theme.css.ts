@@ -1,5 +1,5 @@
 import { forced } from "@kutur-kit/effect-ui/conds";
-import { free, page, schemes } from "@kutur-kit/effect-ui/looks";
+import { free, page } from "@kutur-kit/effect-ui/looks";
 import { corners, palette, scale, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: the gallery's theme, as one recipe for `<html>`. Each variant sets one group
 // of @kutur-kit/effect-ui's knobs, so the four choices combine.
@@ -44,7 +44,7 @@ const roomy = Token.theme(scale, { density: 1.125 });
  */
 export const html = Recipe.make(free, {
   base: Look.merge(
-    page.base,
+    page.root,
     // The gallery's own typefaces, which src/styles.css loads.
     Token.theme(type, {
       sans: Css.fontStack("Geist Variable", "system-ui", "sans-serif"),
@@ -52,7 +52,12 @@ export const html = Recipe.make(free, {
     }),
   ),
   variants: {
-    scheme: schemes,
+    // The system's scheme is the build's, which states both on the root.
+    scheme: {
+      system: Look.empty,
+      light: Look.make({ colorScheme: "light" }),
+      dark: Look.make({ colorScheme: "dark" }),
+    },
     accent: {
       blue: Look.empty,
       mono: accent(colors.mono),

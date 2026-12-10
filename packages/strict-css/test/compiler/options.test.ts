@@ -72,12 +72,27 @@ describe("strictCss", () => {
     [
       "an option it does not have",
       { authorings: /x/ },
-      'strict-css: the plugin has no option "authorings". Its options are include, always, names, libraries, authoring, engines.',
+      'strict-css: the plugin has no option "authorings". Its options are include, always, names, libraries, authoring, engines, schemes.',
     ],
     [
       "a baseline of more engines than were asked",
       { engines: 4 },
       "strict-css: the option engines is 1, 2 or 3: how many engines must read a key, and was given 4.",
+    ],
+    [
+      "one scheme twice",
+      { schemes: ["light", "light"] },
+      'strict-css: the option schemes is ["light"], ["dark"] or ["light", "dark"]: the schemes the app draws, and was given ["light","light"].',
+    ],
+    [
+      "no scheme",
+      { schemes: [] },
+      'strict-css: the option schemes is ["light"], ["dark"] or ["light", "dark"]: the schemes the app draws, and was given [].',
+    ],
+    [
+      "a scheme as text",
+      { schemes: "dark" },
+      'strict-css: the option schemes is ["light"], ["dark"] or ["light", "dark"]: the schemes the app draws, and was given "dark".',
     ],
   ])("refuses %s, by the option's name", (_, options, sentence) => {
     expect(said(() => plugin(options))).toBe(sentence);
@@ -91,6 +106,7 @@ describe("strictCss", () => {
         names: { prefix: "app", avoid: ["a0"], from: "dist/client/.vite/strict-css.json" },
         libraries: ["@acme/kit"],
         authoring: /\.(?:test|helper)\.ts$/,
+        schemes: ["dark", "light"],
       }).name,
     ).toBe("strict-css");
     expect(said(() => plugin({ names: "hash", authoring: undefined }))).toBe("nothing");

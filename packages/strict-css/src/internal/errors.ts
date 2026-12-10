@@ -403,6 +403,23 @@ export class SurfaceNotOpaque extends Data.TaggedError("SurfaceNotOpaque")<
   }
 }
 
+/**
+ * A scheme the app does not draw, read where the page would draw it: a `colorScheme`, a
+ * surface's scheme, or a branch on the system's scheme in an app of one scheme.
+ */
+export class SchemeUndrawn extends Data.TaggedError("SchemeUndrawn")<
+  Placed & {
+    /** The element, or the surface. */
+    readonly element: string;
+    /** What names the scheme, why the build refuses it, and what answers it. */
+    readonly issue: string;
+  }
+> {
+  override get message(): string {
+    return `${this.element}: ${this.issue}`;
+  }
+}
+
 /** What the build's checks of what a reader is owed say of one element: where, and what fails. */
 interface OwedFields extends Placed {
   /** The element: its module and export, and a recipe's row. */
@@ -480,6 +497,7 @@ export const codes = {
   Unzoomable: "SC118",
   ForcedUnanswered: "SC119",
   Unstilled: "SC120",
+  SchemeUndrawn: "SC121",
 } as const;
 
 /** What a style module throws when it runs. */
@@ -510,7 +528,7 @@ export type Refusal =
   | Owed;
 
 /** What the build's check of contrast refuses. */
-export type Contrasted = LowContrast | Unstated | Unresolved | SurfaceNotOpaque;
+export type Contrasted = LowContrast | Unstated | Unresolved | SurfaceNotOpaque | SchemeUndrawn;
 
 /** What the build's checks of what a reader is owed refuse, beside contrast. */
 export type Owed = FocusUnkept | Flashes | Unzoomable | ForcedUnanswered | Unstilled;

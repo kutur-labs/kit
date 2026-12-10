@@ -128,9 +128,10 @@ describe("the gallery", () => {
 
         const dark = written();
 
-        // A choice is classes of its own: the scheme's replace the system's, and no other.
-        expect(dark).not.toEqual(initial);
-        expect(dark).toHaveLength(initial.length);
+        // The system's scheme is the build's on the root and draws no class: the dark one adds
+        // its own, and keeps every other.
+        expect(dark).toHaveLength(initial.length + 1);
+        expect(dark).toEqual(expect.arrayContaining(initial));
 
         yield* app.click(choice("Accent", "Violet"));
         yield* app.click(choice("Radius", "Full"));

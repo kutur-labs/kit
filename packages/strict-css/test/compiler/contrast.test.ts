@@ -8,6 +8,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
 import { appRefused, compile, diagnose } from "../../src/internal/compiler.ts";
+import { both, type Schemes } from "../../src/internal/schemes.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
@@ -19,17 +20,18 @@ import { table } from "./table.ts";
 
 const here = new URL(import.meta.url).pathname;
 
-// What the check refuses of some modules, each as a tool prints it with no place.
-const refusedOf = (modules: Readonly<Record<string, () => object>>) =>
+// What the check refuses of some modules, as one app that draws `schemes`, each as a tool prints
+// it with no place.
+const refusedOf = (modules: Readonly<Record<string, () => object>>, schemes: Schemes = both) =>
   Effect.gen(function* () {
     const compiled = yield* compile(Object.keys(modules));
-    const found = yield* appRefused(compiled);
+    const found = yield* appRefused(compiled, schemes);
 
     return found.map((refusal) => diagnose(refusal));
   }).pipe(Effect.provide(table(modules)));
 
-const said = (modules: Readonly<Record<string, () => object>>) =>
-  Effect.map(refusedOf(modules), (found) =>
+const said = (modules: Readonly<Record<string, () => object>>, schemes: Schemes = both) =>
+  Effect.map(refusedOf(modules, schemes), (found) =>
     found.map((each) => `${each.code} ${each.tag}: ${each.message}`),
   );
 
@@ -1783,5 +1785,202 @@ describe("round b3's minor readings", () => {
         expect(none[0]).toMatch(/text color Canvas on backgroundColor Canvas is no pair/);
         expect(preserved).toEqual(none);
       }),
+  );
+});
+
+describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
+  // A page of both schemes, and a label whose dark half is 1.66:1 on the dark page.
+  const labelled = () => {
+    const ground = Surface.ground("drawnGround", {
+      fill: Css.lightDark("#ffffff", "#000000"),
+      ink: Css.lightDark("#171717", "#ededed"),
+    });
+
+    return {
+      ground,
+      html: Surface.page(ground),
+      label: Look.make({ color: Css.lightDark("#171717", "#333333") }),
+    };
+  };
+
+  it.effect("reads the stated schemes alone: a half no scheme draws is not refused", () =>
+    Effect.gen(function* () {
+      expect(yield* said({ "/app/page.css.ts": labelled }, ["light"])).toEqual([]);
+
+      expect(yield* said({ "/app/page.css.ts": labelled }, ["light", "dark"])).toEqual([
+        "SC112 LowContrast: page.css.ts label, dark scheme, at rest, on the surface drawnGround, #000000: text color light-dark(#171717,#333) (#333333) on no fill of its own (#000000) is 1.66:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, or say what the color draws with contrast.",
+      ]);
+    }),
+  );
+
+  it.effect("reads a dark app in dark alone, and its light half where light is stated", () =>
+    Effect.gen(function* () {
+      const darkOnly = () => ({
+        ...labelled(),
+        label: Look.make({ color: Css.lightDark("#cccccc", "#ededed") }),
+      });
+
+      expect(yield* said({ "/app/page.css.ts": darkOnly }, ["dark"])).toEqual([]);
+
+      expect(yield* said({ "/app/page.css.ts": darkOnly }, ["light", "dark"])).toEqual([
+        expect.stringMatching(
+          /^SC112 LowContrast: page\.css\.ts label, light scheme, at rest, on the surface drawnGround, #ffffff: text color light-dark\(#ccc,#ededed\) \(#cccccc\) on no fill of its own \(#ffffff\) is 1\.6\d:1/,
+        ),
+      ]);
+    }),
+  );
+
+  it.effect("refuses a colorScheme outside them, and takes one within", () =>
+    Effect.gen(function* () {
+      const region = (scheme: "light" | "dark" | "light dark") => () => ({
+        ...labelled(),
+        label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
+        // SAFETY: a value of colorScheme, which `Look.make` reads again.
+        region: untyped(Look.make)({
+          colorScheme: scheme,
+          color: "#171717",
+          backgroundColor: "#ffffff",
+        }),
+      });
+
+      expect(yield* said({ "/app/page.css.ts": region("dark") }, ["light"])).toEqual([
+        'SC121 SchemeUndrawn: page.css.ts region: colorScheme at rest is "dark": the app draws the light scheme alone (the option schemes is ["light"]), so the page would draw the dark scheme there, which no check of the build read. Remove it, or add "dark" to the option schemes.',
+      ]);
+
+      // `light dark` follows the system, which may ask for the dark scheme.
+      expect(yield* said({ "/app/page.css.ts": region("light dark") }, ["light"])).toEqual([
+        expect.stringMatching(
+          /^SC121 SchemeUndrawn: page\.css\.ts region: colorScheme at rest is "light dark": /,
+        ),
+      ]);
+
+      expect(yield* said({ "/app/page.css.ts": region("light") }, ["light"])).toEqual([]);
+      expect(yield* said({ "/app/page.css.ts": region("dark") }, ["light", "dark"])).toEqual([]);
+    }),
+  );
+
+  // A scheme held with no fill of its own was refused as held apart from the page's surface: in
+  // an app of that scheme alone it is the page's.
+  it.effect("takes the app's own scheme held with no fill, which is the page's", () =>
+    Effect.gen(function* () {
+      const held = () => ({
+        ...labelled(),
+        label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
+        note: Look.make({ colorScheme: "light", color: "#171717" }),
+      });
+
+      expect(yield* said({ "/app/page.css.ts": held }, ["light"])).toEqual([]);
+
+      expect(yield* said({ "/app/page.css.ts": held }, ["light", "dark"])).toEqual([
+        expect.stringMatching(
+          /^SC114 Unresolved: page\.css\.ts note, light scheme, at rest: colorScheme light over no fill of its own/,
+        ),
+      ]);
+    }),
+  );
+
+  it.effect("refuses a surface of a scheme outside them, once, at the surface", () =>
+    Effect.gen(function* () {
+      const night = () => {
+        const made = labelled();
+
+        return {
+          ...made,
+          label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
+          night: Surface.make(made.ground, {
+            name: "night",
+            fill: "#0b1220",
+            ink: "#e5e7eb",
+            scheme: "dark",
+          }),
+        };
+      };
+
+      const refused = yield* refusedOf({ "/app/page.css.ts": night }, ["light"]);
+
+      expect(refused.map((each) => `${each.code} ${each.tag}: ${each.message}`)).toEqual([
+        'SC121 SchemeUndrawn: the surface night: it holds the dark scheme for itself and what lies on it, and the app draws the light scheme alone (the option schemes is ["light"]), so the page would draw the dark scheme there, which no check of the build read. Remove it, or add "dark" to the option schemes.',
+      ]);
+      expect(refused[0]?.file).toBe(here);
+
+      expect(yield* said({ "/app/page.css.ts": night }, ["light", "dark"])).toEqual([]);
+    }),
+  );
+
+  // The app's own switcher: `<html>` holds the scheme the user chose, over the system's, beside
+  // a region of the dark scheme.
+  it.effect("takes a switcher of both schemes, and refuses its dark case in a light app", () =>
+    Effect.gen(function* () {
+      const switcher = () => {
+        const made = labelled();
+
+        return {
+          ...made,
+          label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
+          html: Recipe.make(Part.make(Part.noFacts, {}), {
+            base: Surface.page(made.ground),
+            variants: {
+              scheme: Recipe.withDefault(
+                {
+                  system: Look.empty,
+                  light: Look.make({ colorScheme: "light" }),
+                  dark: Look.make({ colorScheme: "dark" }),
+                },
+                "system",
+              ),
+            },
+          }),
+          night: Surface.make(made.ground, {
+            name: "night",
+            fill: "#0b1220",
+            ink: "#e5e7eb",
+            scheme: "dark",
+          }),
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": switcher }, ["light", "dark"])).toEqual([]);
+
+      expect(yield* said({ "/app/page.css.ts": switcher }, ["light"])).toEqual([
+        expect.stringMatching(/^SC121 SchemeUndrawn: the surface night: /),
+        'SC121 SchemeUndrawn: page.css.ts html { scheme: "dark" }: colorScheme at rest is "dark": the app draws the light scheme alone (the option schemes is ["light"]), so the page would draw the dark scheme there, which no check of the build read. Remove it, or add "dark" to the option schemes.',
+      ]);
+    }),
+  );
+
+  it.effect("refuses a branch on the system's scheme in an app of one, and takes it in both", () =>
+    Effect.gen(function* () {
+      const branched = (way: "key" | "when" | "token") => () => {
+        const made = labelled();
+        const dim = Token.vars("drawnDim", { level: { rest: 1, [Cond.dark]: 0.9 } });
+
+        return {
+          ...made,
+          label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
+          image: {
+            key: () =>
+              Look.make({ opacity: { rest: 1, [Cond.dark]: 0.9 }, contrast: Contrast.nothing }),
+            when: () =>
+              Look.make({ opacity: Css.when([[Cond.dark, 0.9]], 1), contrast: Contrast.nothing }),
+            token: () => Look.make({ opacity: dim.level, contrast: Contrast.nothing }),
+          }[way](),
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": branched("key") }, ["light"])).toEqual([
+        "SC121 SchemeUndrawn: page.css.ts image: opacity under @dark branches on the system's scheme (Cond.dark), and the app draws the light scheme alone (the option schemes is [\"light\"]): the system's setting does not say which scheme the page is drawn in. Write the value with no branch on Cond.dark.",
+      ]);
+
+      for (const way of ["when", "token"] as const) {
+        expect(yield* said({ "/app/page.css.ts": branched(way) }, ["dark"])).toEqual([
+          expect.stringMatching(
+            /^SC121 SchemeUndrawn: page\.css\.ts image: opacity at rest branches on the system's scheme \(Cond\.dark\), and the app draws the dark scheme alone/,
+          ),
+        ]);
+        expect(yield* said({ "/app/page.css.ts": branched(way) }, ["light", "dark"])).toEqual([]);
+      }
+
+      expect(yield* said({ "/app/page.css.ts": branched("key") }, ["light", "dark"])).toEqual([]);
+    }),
   );
 });

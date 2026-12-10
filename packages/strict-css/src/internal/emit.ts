@@ -2,7 +2,8 @@
 //
 //   @layer sc,so;
 //   @layer sc{
-//     :where(:root){ defaults that read no other token, once; their values under queries }
+//     :where(:root){ the app's color-scheme; defaults that read no other token, once;
+//                    their values under queries }
 //     .co1x8f3a{color:...}                      an atom: its value where no branch holds
 //     .co1x8f3a:where(:hover){color:...}        and its branches, at one specificity
 //   }
@@ -311,9 +312,10 @@ const nested = (
 
 /**
  * The stylesheet of a store. It holds the rules of every atom, and of the tokens, dynamic
- * properties and keyframes the atoms read.
+ * properties and keyframes the atoms read. `scheme` is the root's `color-scheme`, the schemes a
+ * build was told the app draws.
  */
-export const render = (store: Store, naming: Naming = hashed): string => {
+export const render = (store: Store, naming: Naming = hashed, scheme?: string): string => {
   const variables = new Set<string>();
   const dynamics = new Set<string>();
   const keyframes = new Set<string>();
@@ -565,7 +567,7 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       .filter((variable) => variable.rooted)
       .sort((a, b) => (naming.variable(a.id) < naming.variable(b.id) ? -1 : 1));
 
-    const pieces: Array<string> = [];
+    const pieces: Array<string> = scheme === undefined ? [] : [`color-scheme:${scheme}`];
     // The values under queries, each query's in one block of it, as a class's rules are. A
     // token's own steps keep their order.
     const blocks: Array<{ at: ReadonlyArray<string>; key: string; body: string }> = [];
@@ -601,7 +603,8 @@ export const render = (store: Store, naming: Naming = hashed): string => {
 
     return pieces.length === 0
       ? ""
-      : // At no specificity: a theme drawn on `<html>` is a class of the same element, and in
+      : // At no specificity: a theme drawn on `<html>` is a class of the same element, as is a
+        // `colorScheme` an app's own choice of scheme sets over the build's, and in
         // `vite dev` each style module brings the defaults it reads in a `<style>` of its own,
         // after the theme's where that module loads later.
         `:where(:root){${pieces.join(";")}${nested_ === "" ? "" : `;${nested_}`}}`;

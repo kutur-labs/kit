@@ -9,6 +9,7 @@ import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
 import { appRefused, compile, diagnose } from "../../src/internal/compiler.ts";
+import { both, type Schemes } from "../../src/internal/schemes.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
@@ -17,11 +18,12 @@ import * as Token from "../../src/Token.ts";
 import { untyped } from "../untyped.ts";
 import { table } from "./table.ts";
 
-// What the checks refuse of some modules, each as a tool prints it with no place.
-const said = (modules: Readonly<Record<string, () => object>>) =>
+// What the checks refuse of some modules, as one app that draws `schemes`, each as a tool prints
+// it with no place.
+const said = (modules: Readonly<Record<string, () => object>>, schemes: Schemes = both) =>
   Effect.gen(function* () {
     const compiled = yield* compile(Object.keys(modules));
-    const found = yield* appRefused(compiled);
+    const found = yield* appRefused(compiled, schemes);
 
     return found.map((refusal) => {
       const each = diagnose(refusal);
@@ -431,6 +433,37 @@ describe("an animation that flashes (SC117 Flashes)", () => {
       ]);
 
       expect(yield* app(blink(false))).toEqual([]);
+    }),
+  );
+
+  // White to black and back in the dark scheme, and white throughout in the light one.
+  it.effect("counts the changes of a color in the schemes the app draws alone", () =>
+    Effect.gen(function* () {
+      const night = () => {
+        const dark = Look.keyframes({
+          "50%": { backgroundColor: Css.lightDark("#ffffff", "#000000") },
+        });
+
+        return {
+          tile: Look.make({
+            backgroundColor: "#ffffff",
+            color: "#171717",
+            animationName: dark,
+            animationDuration: "200ms",
+            animationIterationCount: "infinite",
+          }),
+        };
+      };
+
+      const modules = { "/app/page.css.ts": page, "/app/a.css.ts": night };
+
+      expect(yield* said(modules, ["light"])).toEqual([]);
+
+      expect(yield* said(modules, ["light", "dark"])).toEqual([
+        expect.stringMatching(
+          /^SC117 Flashes: a\.css\.ts tile, at rest: "animationName" changes "background-color" 2 times a cycle of 200ms, which is 5 flashes in one second/,
+        ),
+      ]);
     }),
   );
 
