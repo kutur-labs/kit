@@ -454,8 +454,23 @@ export type Ringed<T, R, F, P = Props<R>> = [F | R] extends [never]
 type BrowserClipped<R> = [FacetIn<AllFields<R>>] extends [never]
   ? true extends Clips<AllFields<R>>
     ? Wrong<"a clip or a mask of this element cuts the browser's focus ring: put the clip on a child, or state Focus.waived({ because })">
-    : unknown
+    : true extends Hides<AllFields<R>>
+      ? Wrong<"an opacity, scale or zoom of 0 hides this element and the browser's focus ring around it: draw the ring with Focus.ring, which the build reads in each cell of focus, or state Focus.waived({ because })">
+      : unknown
   : unknown;
+
+// An opacity, a scale or a zoom of 0 in any branch of an element that keeps the browser's ring:
+// Tab focuses it and draws nothing (round c2 N9). The build reads a `Focus` ring in each cell of
+// focus, where a value shown only under focus is taken.
+type Hides<F> = F extends unknown
+  ? HidesBy<F, "opacity"> | HidesBy<F, "scale"> | HidesBy<F, "zoom">
+  : never;
+
+type HidesBy<F, K extends string> = K extends keyof F
+  ? 0 extends Look.Leaves<F[K]>
+    ? true
+    : false
+  : false;
 
 type Clips<F> = F extends unknown
   ? [Extract<keyof F, "clipPath" | `mask${string}`>] extends [never]

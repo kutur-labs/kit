@@ -62,6 +62,8 @@ export const label = Recipe.make(parts.popup, {
     edge.forced,
     Look.merge(
       // Under forced colors the label is the page's pair, CanvasText on Canvas, written as such.
+      // The engines force it there without the pair too (computed colors, round c2), but axe-core
+      // reads the author's text over the forced fill and fails the gallery's audit without it.
       Surface.own({
         name: "effectUiTooltip",
         fill: palette.fg,

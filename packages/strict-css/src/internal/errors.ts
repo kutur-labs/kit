@@ -124,12 +124,39 @@ export const shown = (cause: unknown): string => {
 
   // A list printed as text is its members joined: the list of one empty text was no text at all,
   // and a compiled look, the list of its classes, read as a bare word.
-  if (Array.isArray(cause)) return `[${cause.map(shown).join(", ")}]`;
+  if (Array.isArray(cause)) {
+    // A look is the list of its classes: a list of them named as one (round c2: `on` printed
+    // the classes of a merged look).
+    return cause.length > 0 &&
+      cause.every(Predicate.isString) &&
+      cause.some((each) => each.includes(" "))
+      ? "a look"
+      : `[${cause.map(shown).join(", ")}]`;
+  }
 
-  return Predicate.isObject(cause)
-    ? `an object with the keys ${Object.keys(cause).join(", ")}`
-    : String(cause);
+  if (!Predicate.isObject(cause)) return String(cause);
+
+  // What the authoring modules make, by the key each holds its data under: the keys of its
+  // internals say nothing to an author (round c2).
+  const made = madeKinds.find(([key]) => Object.hasOwn(cause, key))?.[1];
+
+  if (made !== undefined) return made;
+
+  const keys = Object.keys(cause);
+
+  return keys.length === 0 ? "an object of no key" : `an object with the keys ${keys.join(", ")}`;
 };
+
+// What an object of the authoring modules is, by the key it holds its data under, the first
+// found first.
+const madeKinds: ReadonlyArray<readonly [key: string, what: string]> = [
+  ["~strict-css/Token/set", "a dynamic property"],
+  ["~strict-css/var", "a token"],
+  ["~strict-css/Token", "a token group"],
+  ["~strict-css/value", "a value Css made"],
+  ["~strict-css/frames", "keyframes"],
+  ["~strict-css/Cond/Mark", "a mark"],
+];
 
 // What a build refuses besides. These are made by the compiler, the plugin and the CLI, never by
 // a style module, so a bundle that holds the runtime alone holds none of them.

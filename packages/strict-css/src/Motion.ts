@@ -573,6 +573,32 @@ const listFields = (
   );
 
   const each = held.flatMap((item) => item.names.map((name) => ({ name, item })));
+
+  // A key named twice in one list is drawn by the later item, by its place in the list (round
+  // c2): a list names each key once.
+  const named = each.flatMap(({ name }) =>
+    (Predicate.isString(name)
+      ? name
+      : isComposed(name)
+        ? name.tree.filter(Predicate.isString).join("")
+        : ""
+    )
+      .split(",")
+      .map((single) => single.trim())
+      .filter((single) => single !== ""),
+  );
+
+  const twice = named.find((name, index) => named.indexOf(name) !== index);
+
+  if (twice !== undefined) {
+    throw new InvalidValue({
+      where,
+      value: `the key ${JSON.stringify(twice)} named twice`,
+      takes:
+        "A list names each key once: of two items of one key, the later would be drawn by its place in the list.",
+    });
+  }
+
   const durations = each.map(({ item }) => restOf(item));
   const calmDurations = each.map(({ item }) => (item.calm ? "0s" : restOf(item)));
   const anyCalm = each.some(({ item }) => item.calm);

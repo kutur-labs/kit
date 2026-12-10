@@ -31,6 +31,7 @@
 
 import type { Value } from "./Css.ts";
 import type { Entry } from "./internal/branches.ts";
+import type { Uncanonical } from "./internal/printed.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 
@@ -39,7 +40,8 @@ import * as Predicate from "effect/Predicate";
 import * as Css from "./Css.ts";
 import * as Forced from "./Forced.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
-import { fromFields, fromSlots, heldBy, lookOf, merged } from "./internal/look.ts";
+import { edgeFields, edgeOf } from "./internal/forced.ts";
+import { fromFields, fromSlots, lookOf, merged } from "./internal/look.ts";
 import {
   becauseOf,
   focusSlot,
@@ -178,20 +180,26 @@ type Shadowed<V> =
  */
 export type Px = `${number}px`;
 
-// A width of 1px or more, and a gap of 0px or more, each written in decimals, as `pxOf` reads it.
-type Decimal<V> = V extends `${string}${"e" | "E"}${string}px` | `${string}.px` ? false : true;
+// A width of 1px or more, and a gap of 0px or more, each written in decimals as JavaScript prints
+// the number, as `pxOf` reads it and as every other key takes a length (round c2: "1.0px" was
+// taken here alone, and "01px" by the run alone).
+type Decimal<V> = V extends `${string}${"e" | "E"}${string}px` | `${string}.px`
+  ? false
+  : [Uncanonical<V>] extends [never]
+    ? true
+    : false;
 
 type Thick<W> = W extends `-${string}` | `0${string}` | `.${string}`
-  ? Wrong<"a ring's width is 1px or more, written in decimals">
+  ? Wrong<"a ring's width is 1px or more, written in decimals as JavaScript prints the number">
   : Decimal<W> extends true
     ? unknown
-    : Wrong<"a ring's width is 1px or more, written in decimals">;
+    : Wrong<"a ring's width is 1px or more, written in decimals as JavaScript prints the number">;
 
 type Gap<G> = G extends `-${string}`
-  ? Wrong<"a ring's gap is 0px or more, written in decimals">
+  ? Wrong<"a ring's gap is 0px or more, written in decimals as JavaScript prints the number">
   : Decimal<G> extends true
     ? unknown
-    : Wrong<"a ring's gap is 0px or more, written in decimals">;
+    : Wrong<"a ring's gap is 0px or more, written in decimals as JavaScript prints the number">;
 
 const focusVisible = ":focus-visible";
 
@@ -215,7 +223,10 @@ const unmarked = (): never => {
 
 // A cast may hand any value: the run reads the length again.
 const pxOf = (where: string, given: Px, least: number): number => {
-  const found = Predicate.isString(given) ? /^(-?\d*\.?\d+)px$/.exec(given) : null;
+  const found = Predicate.isString(given)
+    ? /^(-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?)px$/.exec(given)
+    : null;
+
   const n = found === null ? Number.NaN : Number(found[1]);
 
   if (!(n >= least)) {
@@ -224,8 +235,8 @@ const pxOf = (where: string, given: Px, least: number): number => {
       value: shown(given),
       takes:
         least > 0
-          ? "It takes a length in pixels of 1px or more, written in decimals."
-          : "It takes a length in pixels of 0px or more, written in decimals.",
+          ? "It takes a length in pixels of 1px or more, written in decimals as JavaScript prints the number: 1px, 1.5px."
+          : "It takes a length in pixels of 0px or more, written in decimals as JavaScript prints the number: 0px, 1.5px.",
     });
   }
 
@@ -261,7 +272,7 @@ const colorOf = <C>(where: string, given: C): Entry => {
 const edgeGiven = (where: string, given: Forced.Edge | undefined) => {
   if (given === undefined) return undefined;
 
-  const found = Forced.edgeOf(given);
+  const found = edgeOf(given);
 
   if (found === undefined) {
     throw new InvalidValue({
@@ -286,7 +297,7 @@ interface Drawing {
   readonly halo: Entry | undefined;
   readonly gap: string;
   readonly under: Entry | undefined;
-  readonly edge: ReturnType<typeof Forced.edgeOf>;
+  readonly edge: ReturnType<typeof edgeOf>;
 }
 
 // The outline of a ring under its condition, and the edge at rest under forced colors where it
@@ -306,7 +317,7 @@ const drawn = (made: Drawing): Look.Any => {
   const edge =
     made.edge === undefined
       ? undefined
-      : new Map<string, Entry>(Object.entries(Forced.edgeFields(made.edge)));
+      : new Map<string, Entry>(Object.entries(edgeFields(made.edge)));
 
   const fields: Record<string, Entry> = {};
 
@@ -575,11 +586,3 @@ export const waived = <const B extends string>(statement: {
  * @category models
  */
 export type FacetOf<F> = F extends { readonly focus: Facet<infer N> } ? N : "browser";
-
-/** Whether a value is a look a focus constructor made, for a test. */
-export const facetIn = (look: Look.Any): FacetName | undefined => {
-  const found = heldBy("Focus", look).slots.get("focus")?.field.branches[0]?.value[0];
-
-  // SAFETY: the slot `focus` holds a facet's name, which `focusSlot` alone writes.
-  return Predicate.isString(found) ? (found as FacetName) : undefined;
-};

@@ -41,9 +41,11 @@ import {
   compile,
   appRefused,
   diagnose,
+  Evaluator,
   isRefusal,
   listedOf,
   namesFile,
+  placeOf,
   printed,
   readNames,
   sheetMap,
@@ -51,10 +53,10 @@ import {
   stale,
   type Assembled,
   type Compiled,
-  type Evaluator,
   type Library,
   type Module,
   type Named,
+  type Place,
 } from "./internal/compiler.ts";
 import { withdrawSupports } from "./internal/cond.ts";
 import { hashed, render } from "./internal/emit.ts";
@@ -74,7 +76,7 @@ import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
 import { empty, withdraw } from "./internal/registry.ts";
 import { rootScheme, schemesOf } from "./internal/schemes.ts";
 import { asIs } from "./internal/serialize.ts";
-import { authorFrame, statementsOf } from "./internal/statement.ts";
+import { statementsOf } from "./internal/statement.ts";
 import { walk } from "./internal/walk.ts";
 
 /**
@@ -404,6 +406,16 @@ interface Built {
   /** The stylesheet's file in the output, or `undefined` when another build wrote it. */
   readonly fileName: string | undefined;
   readonly href: string;
+  /**
+   * The statements the style modules made, each where it was made in its source: the runner runs
+   * transformed code, so a place in the stack is read through the module's map (round c2: the
+   * report named a line of the transformed module).
+   */
+  readonly statements: ReadonlyArray<{
+    readonly by: string;
+    readonly because: string;
+    readonly at: Place | undefined;
+  }>;
 }
 
 /** The short names of a build, by what each names: what another stylesheet may not declare. */
@@ -814,12 +826,23 @@ export const strictCss = (given: Options = {}): Plugin => {
 
             const hash = createHash("sha256").update(assembled.css).digest("hex").slice(0, 8);
             const fileName = path.posix.join(output.assetsDir, `strict-${hash}.css`);
+            const evaluator = yield* Evaluator;
+
+            const statements = yield* Effect.forEach(statementsOf(compiled.store), (statement) => {
+              const running = placeOf(statement.stack);
+
+              return Effect.map(
+                running === undefined ? Effect.undefined : evaluator.placed(running),
+                (at) => ({ by: statement.by, because: statement.because, at }),
+              );
+            });
 
             return {
               compiled,
               assembled,
               modules,
               unread,
+              statements,
               fileName: from === undefined ? fileName : undefined,
               href: from?.href ?? `${base}${fileName}`,
             };
@@ -1374,7 +1397,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
       async handler(_, bundle) {
         if (inner || built === undefined) return;
 
-        const { assembled, compiled, fileName } = await built;
+        const { assembled, compiled, fileName, statements } = await built;
 
         if (fileName === undefined) return;
 
@@ -1398,23 +1421,19 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
 
         // The statements an author made in place of a check the build could not make: the
         // build's report lists each, with its reason and where it was made.
-        const statements = statementsOf(compiled.store);
-
         if (statements.length > 0)
           this.emitFile({
             type: "asset",
             fileName: ".vite/strict-css-statements.json",
             source: `${JSON.stringify(
-              statements.map((statement) => ({
-                by: statement.by,
-                because: statement.because,
+              statements.map(({ by, because, at }) => ({
+                by,
+                because,
                 // From the root, so the report names no directory of the machine that built it.
-                at: ((at) =>
+                at:
                   at === undefined
                     ? null
-                    : path.relative(resolved().root, at.replace(/^file:\/\//, "")))(
-                  authorFrame(statement.stack),
-                ),
+                    : `${path.relative(resolved().root, at.file)}:${at.line}:${at.column}`,
               })),
               null,
               2,

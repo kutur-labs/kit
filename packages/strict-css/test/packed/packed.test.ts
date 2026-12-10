@@ -272,9 +272,10 @@ describe("the packed package, installed outside the workspace", () => {
   it("runs the strict-css command on the app's style modules", async () => {
     const checked = await run("pnpm", ["exec", "strict-css", "check", "."], app);
 
-    expect(checked).toEqual({
-      code: 0,
-      output: "strict-css: 9 style modules, nothing refused\n",
-    });
+    // The guide's spinner states `Motion.noFlash`, which the command lists with its place.
+    expect(checked.code).toBe(0);
+    expect(checked.output).toMatch(
+      /^strict-css: 9 style modules, nothing refused\nstrict-css: Motion\.noFlash at file:\/\/\S+\/meter\.css\.ts:\d+:\d+: twelve spokes turn in place; no area changes luminance\n$/,
+    );
   });
 });

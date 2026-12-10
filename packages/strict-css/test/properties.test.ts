@@ -302,8 +302,9 @@ const owed = (name: string, value: Written): Written | Readonly<Record<string, W
         : value;
 
 // The keys a constructor writes past what a look takes, and those a look takes in a narrow form
-// alone (a Surface's fill and scheme, an opacity, a filter, a blend): each is held to the table
-// as the constructor writes it, which is what the run reads of it.
+// alone (a Surface's fill and scheme, an opacity, a filter, a blend, a decoration's thickness, a
+// stroke of text): each is held to the table as the constructor writes it, which is what the run
+// reads of it.
 const written: ReadonlySet<string> = new Set([
   ...Object.keys(constructed),
   "opacity",
@@ -311,6 +312,8 @@ const written: ReadonlySet<string> = new Set([
   "backdropFilter",
   "mixBlendMode",
   "scrollBehavior",
+  "textDecorationThickness",
+  "WebkitTextStrokeWidth",
 ]);
 
 // What a look draws for one key, or the sentence it was refused with.

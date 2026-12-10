@@ -130,7 +130,7 @@ describe("a field", () => {
     [
       "a number not written as JavaScript prints it",
       { inlineSize: "1.rem" },
-      'InvalidValue inlineSize: "1.rem" is not taken. It takes a length, a size, an autoSize, "auto", "stretch", "min-content", "max-content", "fit-content".',
+      'InvalidValue inlineSize: "1.rem" is not taken. 1.rem is not a number as JavaScript prints it: write 1rem. It takes a length, a size, an autoSize, "auto", "stretch", "min-content", "max-content", "fit-content".',
     ],
     [
       "a number with an exponent",
@@ -456,7 +456,7 @@ describe("Token.theme", () => {
 
   it("refuses a theme that sets no token, and a pseudo-element with no field", () => {
     expect(said(() => untyped(Token.theme)(tone, {}))).toBe(
-      "Token.theme(lookTestTone): an object with the keys  is not taken. A theme sets a token: it takes an object of at least one token and its value.",
+      "Token.theme(lookTestTone): an object of no key is not taken. A theme sets a token: it takes an object of at least one token and its value.",
     );
     expect(said(() => untyped(Look.make)({ "::before": {} }))).toBe(
       "Look.make: ::before: no field is not taken. A pseudo-element has a field: give it one, or leave it out.",
@@ -666,7 +666,39 @@ describe("a key a constructor writes", () => {
             ? "dark"
             : "none";
 
-  it.each(Object.entries(constructed))(
+  // The keys of the spec's table, written out: a key removed from `constructed` removed its own
+  // case when the cases were read from it (round c2: transitionDelay survived the suite).
+  const listed = [
+    "backgroundAttachment",
+    "backgroundBlendMode",
+    "backgroundClip",
+    "backgroundColor",
+    "backgroundImage",
+    "backgroundOrigin",
+    "backgroundPosition",
+    "backgroundRepeat",
+    "backgroundSize",
+    "colorScheme",
+    "forcedColorAdjust",
+    "outlineColor",
+    "outlineOffset",
+    "outlineStyle",
+    "outlineWidth",
+    "transitionBehavior",
+    "transitionDelay",
+    "transitionDuration",
+    "transitionProperty",
+    "transitionTimingFunction",
+  ];
+
+  it("holds the keys of the spec's table, no more and no fewer", () => {
+    expect(Object.keys(constructed).sort()).toEqual(listed);
+  });
+
+  // SAFETY: a record of the keys above and their sentences, read by its keys as text.
+  const sentences = constructed as Readonly<Record<string, string>>;
+
+  it.each(listed.map((key) => [key, sentences[key]]))(
     "%s is refused in a look and in a pseudo-element",
     (key, by) => {
       const said = `It ${by}.`;
@@ -679,4 +711,22 @@ describe("a key a constructor writes", () => {
       );
     },
   );
+});
+
+// Round c2: run messages printed the keys of a value's internals and the classes of a look.
+describe("what a message names a value by", () => {
+  it("names a token, a value Css made and a look by what they are", () => {
+    const fx = Token.vars("lookTestNamed", { fade: 1 });
+    const merged = Look.merge(Look.make({ color: "#171717" }), Look.make({ display: "block" }));
+
+    expect(thrown(() => untyped(Look.make)({ opacity: fx.fade }))).toMatch(
+      /^InvalidValue Look\.make: opacity: a token is not taken\./,
+    );
+    expect(thrown(() => untyped(Look.make)({ opacity: Css.minus(1, 0.5) }))).toMatch(
+      /^InvalidValue Look\.make: opacity: a value Css made is not taken\./,
+    );
+    expect(thrown(() => untyped(Look.make)({ color: "#171717", on: [merged] }))).toMatch(
+      /^InvalidValue Look\.make: on: \[a look\] is not taken\./,
+    );
+  });
 });

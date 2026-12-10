@@ -174,3 +174,15 @@ describe("the conditions of an element and of the page", () => {
     );
   });
 });
+
+// Round c2: the types took two terms and the run a third, which the sum dropped.
+describe("a sum of two terms", () => {
+  it("refuses a third term, which the types refuse too", () => {
+    expect(thrown(() => untyped(Css.plus)("1rem", "4vw", "1px"))).toBe(
+      "InvalidValue Css.plus: 3 terms is not taken. It takes two terms: Css.plus(a, Css.plus(b, c)) adds three.",
+    );
+    expect(
+      Sheet.css(Look.make({ paddingInline: Css.plus("1rem", Css.plus("4vw", "1px")) })),
+    ).toContain("calc(1rem + (4vw + 1px))");
+  });
+});

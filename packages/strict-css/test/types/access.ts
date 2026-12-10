@@ -355,6 +355,15 @@ Surface.own({
   forced: Forced.pair("highlight"),
 });
 
+// Round c2: and Css.alpha of 0, which the types and the run took.
+Surface.own({
+  name: "accessOption",
+  fill: { rest: Css.alpha("#000000", 0), [Cond.aria("selected", "true")]: "#eeeeee" },
+  ink: "#171717",
+  // @ts-expect-error -- Css.alpha of 0 at rest
+  forced: Forced.pair("highlight"),
+});
+
 Surface.own({
   name: "accessOption",
   fill: { rest: "transparent", [Cond.aria("selected", "true")]: "#0068d6" },
@@ -433,8 +442,34 @@ Look.make({ scale: { rest: 0.4, [pointed]: 1 } });
 // @ts-expect-error -- a scale of a token
 Look.make({ scale: { rest: Css.factors(0.5, 1), [pointed]: 1 } });
 
-// @ts-expect-error -- a translate, however small
-Look.make({ translate: { rest: "0px", [pointed]: "-2px" } });
+// @ts-expect-error -- a translate further than 8px or 0.5rem
+Look.make({ translate: { rest: "0px", [pointed]: "-9px" } });
+
+// @ts-expect-error -- a move that takes the element out of sight
+Look.make({ translate: { rest: Css.xy("-9999px", 0), [pointed]: "0px" } });
+
+// @ts-expect-error -- an icon's paint clear at rest
+Look.make({ fill: { rest: "transparent", [pointed]: "#171717" } });
+
+// @ts-expect-error -- an icon's paint of alpha 0 at rest
+Look.make({ stroke: { rest: "#1710", [pointed]: "#171717" } });
+
+// A lift and a nudge, a grow below 1, a press under a hover, and what the README lists: an
+// icon's paint, a shadow of text, a side's border style, a corner and a font's axes (round c2).
+export const pointerTaken = [
+  Look.make({ translate: { rest: "0px", [pointed]: "-2px" } }),
+  Look.make({ translate: { rest: Css.xy(0, "0px"), [pointed]: Css.xy(0, "-0.25rem") } }),
+  Look.make({ scale: { rest: 1, [pointed]: 0.95 } }),
+  Look.make({ scale: { rest: 0.5, [pointed]: 1 } }),
+  Look.make({ scale: { rest: 1, [Cond.hover]: { rest: 1.02, [Cond.active]: 0.98 } } }),
+  Look.make({ fill: { rest: "#171717", [pointed]: "#0058c4" } }),
+  Look.make({ stroke: { rest: "#171717", [pointed]: "#0058c4" } }),
+  Look.make({
+    textShadow: { rest: "none", [pointed]: Css.textShadow({ x: 0, y: "1px", color: "#d4d4d4" }) },
+  }),
+  Look.make({ borderBlockEndStyle: { rest: "none", [pointed]: "solid" } }),
+  Look.make({ borderStartStartRadius: { rest: "0px", [pointed]: "4px" } }),
+];
 
 Look.make({
   "::after": {
@@ -498,6 +533,22 @@ Reveal.onHover(Look.make({ opacity: 0 }), { focus: Cond.hover, touch: "shown" })
 
 // @ts-expect-error -- a size of the viewport alone
 Look.make({ fontSize: "4vw" });
+
+// Round c2 N24: an attribute of "1vw" drew 12.8 device px at 100% and at 500%.
+// @ts-expect-error -- a size the page gives
+Look.make({ fontSize: Css.attrAs("data-size", "length", "1rem") });
+
+// Round c2 N34, N35: a zoom or a scale of a share of the viewport does not double the text.
+// @ts-expect-error -- zoomed by a share of the viewport
+Look.make({ fontSize: "1rem", zoom: Css.progress("100vw", "0px", "1280px") });
+
+// @ts-expect-error -- scaled by a share of the viewport
+Look.make({ fontSize: "1rem", scale: Css.progress("100vw", "0px", "1280px") });
+
+export const factors = [
+  Look.make({ zoom: 2, scale: 0.5 }),
+  Look.make({ scale: Css.progress("50%", "0%", "100%") }),
+];
 
 // @ts-expect-error -- a size of a container alone, in a branch
 Look.make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "3cqi" } });
@@ -643,6 +694,34 @@ Look.make({ fontSize: CustomFunction.call(grows, { s: "4vw" }) });
 // S10: a length of the viewport or a container in a text size is Css.fluid's middle term, between
 // bounds of one unit (round c1 Z1: calc(1rem + 1vw) reached 1.95x at 500% in a 5120px window).
 Look.make({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") });
+
+// Round c2: the run refused these bounds, which the types took.
+// @ts-expect-error -- a largest bound over 2.5 times the least
+Css.fluid("1rem", Css.plus("1rem", "1vw"), "2.6rem");
+
+// @ts-expect-error -- by a ten-thousandth
+Css.fluid("1rem", Css.plus("1rem", "1vw"), "2.5001rem");
+
+// @ts-expect-error -- in px
+Css.fluid("16px", "4cqi", "41px");
+
+// @ts-expect-error -- a largest bound below the least
+Css.fluid("4rem", "4cqi", "2rem");
+
+// @ts-expect-error -- a least of 0
+Css.fluid("0rem", "4cqi", "2rem");
+
+// @ts-expect-error -- below 0
+Css.fluid("-1rem", "4cqi", "2rem");
+
+// @ts-expect-error -- a bound JavaScript prints no number as
+Css.fluid("1rem", "4cqi", "2.50rem");
+
+export const fluidAtBounds = [
+  Css.fluid("1.5rem", "3vw", "3.75rem"),
+  Css.fluid("16px", "4cqi", "40px"),
+  Css.fluid("1rem", "4cqi", "1rem"),
+];
 
 Look.make({ fontSize: Css.fluid("16px", "4cqi", "32px") });
 

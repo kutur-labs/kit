@@ -876,10 +876,20 @@ const refusedWord = (
     return `It is a physical keyword: write "${flow}", which means the same in a horizontal writing mode from left to right and follows the flow in every other.`;
   }
 
-  return Predicate.isString(input) && spec.unread?.includes(input) === true
-    ? `A specification gives the keyword, and ${unreadBy}. ${taken(spec.kinds, spec.words)}`
+  if (Predicate.isString(input) && spec.unread?.includes(input) === true) {
+    return `A specification gives the keyword, and ${unreadBy}. ${taken(spec.kinds, spec.words)}`;
+  }
+
+  // A number with a unit written another way than JavaScript prints it, as the types say why
+  // (round c2: "1.50rem" was refused as no length, in a sentence that said a length is taken).
+  return Predicate.isString(input) && misprinted.test(input)
+    ? `${input} is not a number as JavaScript prints it: write ${String(Number.parseFloat(input))}${/[a-z%]+$/i.exec(input)?.[0] ?? ""}. ${taken(spec.kinds, spec.words)}`
     : taken(spec.kinds, spec.words);
 };
+
+// A number with a unit that JavaScript prints another way: a zero before it or after its last
+// decimal, a plus, or a point with no digit before it or after it.
+const misprinted = /^(?:\+|-?0\d|-?\.\d|-?\d+\.(?!\d)|-?\d*\.\d*0(?![\d.]))[\d.]*[a-z%]*$/i;
 
 // A slot as the end of a sentence: what is written there.
 const slotText = (slot: Pick<Spec, "kinds" | "words">): string =>

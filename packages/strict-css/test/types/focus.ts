@@ -106,6 +106,10 @@ Look.replace(ring, inside);
 // @ts-expect-error -- an edge's color is a system color of the user's palette
 Forced.edge({ color: "#000000", inside: true });
 
+// Round c2: the run refused "01px", and every other key "1.0px".
+// @ts-expect-error -- a width as JavaScript prints no number
+Focus.ring({ color: "#0068d6", width: "1.0px", gap: "2px" });
+
 // @ts-expect-error -- a ring's width is 1px or more
 Focus.ring({ color: focusColor.ring, width: "0px", gap: "2px" });
 
@@ -237,6 +241,19 @@ const clippedLink = Look.merge(
 Style.on(h, "a", clippedLink);
 
 Style.on(h, "div", Look.make({ clipPath: Css.inset("0px") }));
+
+// Round c2 N9: a button of opacity 0 keeps the browser's ring, which Tab draws around nothing.
+// @ts-expect-error -- a link of opacity 0 that keeps the browser's ring
+Style.on(h, "a", Look.make({ color: "#171717", opacity: 0 }));
+
+// @ts-expect-error -- scaled to nothing
+Style.on(h, "a", Look.make({ color: "#171717", scale: { rest: 1, [Cond.forcedColors]: 0 } }));
+
+Style.on(
+  h,
+  "a",
+  Look.make({ color: "#171717", opacity: 1, scale: { rest: 1, [Cond.active]: 0.98 } }),
+);
 
 Style.on(
   h,

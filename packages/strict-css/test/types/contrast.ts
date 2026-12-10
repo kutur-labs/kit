@@ -438,3 +438,58 @@ Surface.own({
 
 // @ts-expect-error -- and on a look
 Look.make({ color: "#171717", contrast: { rest: Contrast.mark } });
+
+// Round c2 N1, N2: a line through the glyphs, or a stroke over them, in the ground's color left
+// no glyph pixel in Chromium, Firefox and WebKit.
+// @ts-expect-error -- a line thicker than 0.15em
+Look.make({ textDecorationLine: "line-through", textDecorationThickness: "1.5em" });
+
+// @ts-expect-error -- a thickness in px, which the check cannot hold to the text's size
+Look.make({ textDecorationThickness: "3px" });
+
+// @ts-expect-error -- in a frame of keyframes too
+Look.keyframes({ to: { textDecorationThickness: "0.2em" } });
+
+// @ts-expect-error -- a stroke of text
+Look.make({ WebkitTextStrokeWidth: "0.3em" });
+
+export const thinLines = [
+  Look.make({ textDecorationThickness: "from-font" }),
+  Look.make({ textDecorationThickness: "0.15em" }),
+  Look.make({ textDecorationThickness: "0.08em" }),
+  Look.make({ WebkitTextStrokeWidth: 0 }),
+];
+
+// Round c2: sizes at the statement's own boundary, a fluid size whose least bound is large, and a
+// size written as JavaScript prints no number.
+export const largeAtBounds = [
+  Contrast.large({ fontSize: "18.67px", fontWeight: 700 }),
+  Contrast.large({ fontSize: "1.17rem", fontWeight: 700 }),
+  Contrast.large({ fontSize: "1.1875rem", fontWeight: 700 }),
+  Contrast.large({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") }),
+];
+
+// @ts-expect-error -- 1.50rem is 1.5rem as JavaScript prints it
+Contrast.large({ fontSize: "1.50rem" });
+
+// @ts-expect-error -- a fluid size whose least bound is not large
+Contrast.large({ fontSize: Css.fluid("1rem", Css.plus("1rem", "3vw"), "2.5rem") });
+
+// @ts-expect-error -- just under 18.667px
+Contrast.large({ fontSize: "18.66px", fontWeight: 700 });
+
+// The types took a scale merged with the statement, which the build refused.
+// @ts-expect-error -- large text drawn at half its size
+Look.merge(Contrast.large({ fontSize: "24px" }), Look.make({ color: "#848484", scale: 0.5 }));
+
+Look.merge(Contrast.large({ fontSize: "24px" }), Look.make({ color: "#848484", rotate: "90deg" }));
+
+// @ts-expect-error -- the statement is a look of its own, with its size
+Look.make({ color: "#848484", contrast: Contrast.large });
+
+// Round c2: the types' refusal of a color of highlighted text was held by no type test.
+// @ts-expect-error -- selected text takes its color from a Surface's ink
+Look.make({ "::selection": { color: "#171717" } });
+
+// @ts-expect-error -- and found text
+Look.make({ "::target-text": { WebkitTextFillColor: "#171717" } });

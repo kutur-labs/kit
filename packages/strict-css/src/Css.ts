@@ -307,6 +307,10 @@ export type ZoomsOf<V> = Extract<MathReads<V>, ZoomRead>;
 // `random()`. What it is to page zoom is left out.
 type StepReads<V> = Exclude<MathReads<V>, ZoomRead>;
 
+// A length of the viewport or a container among some operands, as what a share of them is to page
+// zoom: `Css.progress("100vw", "0px", "1280px")`.
+type FixedIn<V> = ZoomRead<"fixed"> extends MathReads<V> ? ZoomRead<"fixed"> : never;
+
 // An operand a text size may not double by under zoom: a term of the viewport or a container, or
 // one against zoom (S10, `isUnzoomed` of internal/value.ts).
 type FixedOperand<V> = V extends unknown
@@ -863,10 +867,16 @@ export type MixSpace = (typeof mixSpaces)[number];
  * @since 0.1.0
  * @category constructors
  */
+// A value of `Forced.as` inside another: it answers forced colors at a field or a branch alone,
+// as the run holds it (round c2: the types took one in a mix and a shadow).
+type Unforced<V> = V extends { readonly "~ForcedAs": unknown }
+  ? Wrong<"Forced.as answers forced colors at a field or a branch, never inside another value: Chromium draws a mix of system colors as Canvas">
+  : unknown;
+
 export const mix = <A extends In["color"], B extends In["color"], const N extends number>(
-  a: A & Printed<"Css.mix", A>,
+  a: A & Printed<"Css.mix", A> & Unforced<A>,
   share: N & Share<N>,
-  b: B & Printed<"Css.mix", B>,
+  b: B & Printed<"Css.mix", B> & Unforced<B>,
   space: MixSpace = "oklab",
 ): Value<"color", ReadsOf<A | B>> => {
   const first = taking("Css.mix", ["color"], a);
@@ -1096,6 +1106,8 @@ const sum =
   <const A, const B>(
     a: A & Operand<Where, A>,
     b: B & Fellow<Where, A, B>,
+    // A third term is no term of `a + b`: JavaScript passes it and the sum would drop it.
+    ...more: ReadonlyArray<never>
   ): Value<
     MathKind<A, A | B>,
     Cancels<Sign, A, B> extends true
@@ -1104,6 +1116,14 @@ const sum =
         ? MathReads<A> | Negated<MathReads<B>>
         : MathReads<A | B>
   > => {
+    if (more.length > 0) {
+      throw new InvalidValue({
+        where,
+        value: `${2 + more.length} terms`,
+        takes: `It takes two terms: ${where}(a, ${where}(b, c)) adds three.`,
+      });
+    }
+
     // SAFETY: each parameter's type is the value, or the sentence for one that is none; both
     // are read again here.
     const first = taking(where, measures, a as Written);
@@ -1253,7 +1273,7 @@ export const shadow = <
   readonly y?: Y & Taken<"Css.shadow", Y, Flat>;
   readonly blur?: B & Taken<"Css.shadow", B, FlatOver>;
   readonly spread?: S & Taken<"Css.shadow", S, Flat>;
-  readonly color: C & Printed<"Css.shadow", C>;
+  readonly color: C & Printed<"Css.shadow", C> & Unforced<C>;
 }): Value<"shadow", ReadsOf<X | Y | B | S | C>> => {
   fieldsOf(
     "Css.shadow",
@@ -1899,12 +1919,28 @@ export const hypot = <const A extends In[Measure], const B extends Fellows<A>>(
 export const xy = <X extends In["length"], Y extends In["length"]>(
   x: X & Printed<"Css.xy", X>,
   y: Y & Printed<"Css.xy", Y>,
-): Value<"pair", ReadsOf<X | Y>> => {
+): Value<"pair", ReadsOf<X | Y>> & Axes<X, Y> => {
   const across = taking("Css.xy", ["length"], x);
   const down = taking("Css.xy", ["length"], y);
 
-  return value("pair", [...wholeOf(across), " ", ...wholeOf(down)], [across, down]);
+  // SAFETY: the axes are in the type alone, where a check under the pointer reads a nudge.
+  return value("pair", [...wholeOf(across), " ", ...wholeOf(down)], [across, down]) as Value<
+    "pair",
+    ReadsOf<X | Y>
+  > &
+    Axes<X, Y>;
 };
+
+/**
+ * The two lengths `Css.xy` was given, as its type holds them: a move under the pointer is read by
+ * them (a lift of at most 8px or 0.5rem).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Axes<out X, out Y> {
+  readonly "~Axes": readonly [X, Y];
+}
 
 /**
  * Two factors for `scale`, across and then down: `Css.factors(-1, 1)` mirrors an element, as an
@@ -3183,10 +3219,11 @@ export const clamp = <
   least_: A & Printed<"Css.clamp", A>,
   preferred: B & Printed<"Css.clamp", B> & Zero<"Css.clamp", A, B>,
   most: C & Printed<"Css.clamp", C> & Zero<"Css.clamp", A, C>,
-): Value<MathKind<A, A | B | C>, LeastReads<A | B | C>> => {
+): Value<MathKind<A, A | B | C>, LeastReads<A | B | C>> & Least<A> => {
   const first = taking("Css.clamp", measures, least_);
   const all = [first, fellow("Css.clamp", first, preferred), fellow("Css.clamp", first, most)];
 
+  // SAFETY: the least bound is in the type alone, where `Contrast.large` reads it.
   return value(
     mathKind(all),
     call(
@@ -3200,8 +3237,19 @@ export const clamp = <
       terms: all,
       zoom: leastZoom(all),
     },
-  );
+  ) as Value<MathKind<A, A | B | C>, LeastReads<A | B | C>> & Least<A>;
 };
+
+/**
+ * The least bound `Css.clamp` and `Css.fluid` were given, as their type holds it: a text size of
+ * one is large where its least is (`Contrast.large`).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Least<out L> {
+  readonly "~Least": L;
+}
 
 // The bounds of `Css.fluid`: a length literal of a unit page zoom scales.
 type FluidUnit = "px" | "rem" | "em" | "pt";
@@ -3224,6 +3272,39 @@ type SameUnit<A, B> = [UnitOf<A>] extends [UnitOf<B>]
     ? unknown
     : Wrong<"Css.fluid takes its two bounds in one unit, as 1.5rem and 3.5rem">
   : Wrong<"Css.fluid takes its two bounds in one unit, as 1.5rem and 3.5rem">;
+
+// The number of a bound, without its unit.
+type Amount<B> = B extends `${infer N}rem`
+  ? N
+  : B extends `${infer N}em`
+    ? N
+    : B extends `${infer N}px`
+      ? N
+      : B extends `${infer N}pt`
+        ? N
+        : never;
+
+type FluidHeld =
+  "Css.fluid takes a largest bound of at most 2.5 times its least, and no less than it, and a least above 0, so zoom to 500% doubles the size at any width (WCAG 2.2 1.4.4). A wider range is two sizes under a width condition";
+
+// What the run holds the bounds to, read from their literals (round c2: a ratio over 2.5, a max
+// below the min and a min of 0 were taken by the types and refused when the module ran).
+type FluidRatio<Min, Max> = [Amount<Min>, Amount<Max>] extends [
+  infer M extends string,
+  infer X extends string,
+]
+  ? Plain<M> extends true
+    ? Plain<X> extends true
+      ? CompareNumber<M, "0"> extends 1
+        ? CompareNumber<X, M> extends -1
+          ? Wrong<FluidHeld>
+          : CompareNumber<Sum<X, X>, Sum<Sum<Sum<M, M>, Sum<M, M>>, M>> extends 1
+            ? Wrong<FluidHeld>
+            : unknown
+        : Wrong<FluidHeld>
+      : Wrong<FluidHeld>
+    : Wrong<FluidHeld>
+  : Wrong<FluidHeld>;
 
 const fluidBound = /^(\d*\.?\d+)(px|rem|em|pt)$/;
 
@@ -3249,8 +3330,8 @@ export const fluid = <
 >(
   min: Min & SameUnit<Min, Max>,
   preferred: P & Printed<"Css.fluid", P>,
-  max: Max,
-): Value<"length", Exclude<MathReads<P>, ZoomRead> | ZoomRead<"scaled">> => {
+  max: Max & FluidRatio<Min, Max>,
+): Value<"length", Exclude<MathReads<P>, ZoomRead> | ZoomRead<"scaled">> & Least<Min> => {
   const where = "Css.fluid";
   const least = Predicate.isString(min) ? fluidBound.exec(min) : null;
   const most = Predicate.isString(max) ? fluidBound.exec(max) : null;
@@ -3281,6 +3362,7 @@ export const fluid = <
     taking(where, ["length"], max),
   ];
 
+  // SAFETY: the least bound is in the type alone, where `Contrast.large` reads it.
   return value(
     "length",
     call(
@@ -3290,7 +3372,7 @@ export const fluid = <
     all,
     // Scaled alone: the bounds scale, and the term between them is held to within 2.5 of each.
     { held: [heldOf("calc()", "length")], terms: all, zoom: ["scaled"] },
-  );
+  ) as Value<"length", Exclude<MathReads<P>, ZoomRead> | ZoomRead<"scaled">> & Least<Min>;
 };
 
 const single =
@@ -5310,7 +5392,7 @@ export const progress = <
   at: A & Printed<"Css.progress", A>,
   start: B & Printed<"Css.progress", B> & Zero<"Css.progress", A, B>,
   end: C & Printed<"Css.progress", C> & Zero<"Css.progress", A, C>,
-): Value<"number", ReadsOf<A | B | C>> => {
+): Value<"number", ReadsOf<A | B | C> | FixedIn<A | B | C>> => {
   const first = taking("Css.progress", measures, at);
   const all = [first, fellow("Css.progress", first, start), fellow("Css.progress", first, end)];
 
@@ -5321,8 +5403,11 @@ export const progress = <
       all.map((part) => part.tree),
     ),
     all,
-    // The engines read it in fewer keys of lengths and of percentages than of numbers.
+    // The engines read it in fewer keys of lengths and of percentages than of numbers. A share of
+    // a length of the viewport or a container is a factor zoom does not double where it scales a
+    // text (round c2 N34, N35).
     {
+      zoom: all.some((part) => zoomOf(part).includes("fixed")) ? ["fixed"] : [],
       held: [
         all.some((part) => part.percent === true)
           ? "progress() of percentages"
@@ -5708,13 +5793,13 @@ export const attrAs = <
   name: N & AttrName<N>,
   kind: K,
   otherwise?: O & Printed<"Css.attrAs", O>,
-): Value<K, MathReads<O>> & Choices<O> => {
+): Value<K, MathReads<O> | ZoomRead<"fixed">> & Choices<O> => {
   const named = attrName("Css.attrAs", name);
   const type = among("Css.attrAs", kind, attrKinds);
 
   const fallback = otherwise === undefined ? undefined : taking("Css.attrAs", [type], otherwise);
 
-  const made = value<K, MathReads<O>>(
+  const made = value<K, MathReads<O> | ZoomRead<"fixed">>(
     type,
     [
       `attr(${named} type(${attrTypes[type]})`,
@@ -5728,6 +5813,9 @@ export const attrAs = <
       choices: otherwise === undefined ? [] : [otherwise],
       held: [attrHeld(type)],
       terms: fallback === undefined ? [] : [fallback],
+      // The attribute is the page's, and may be a length of the viewport: read as one zoom leaves
+      // as it is (round c2 N24: data-size="1vw" drew 12.8 device px at 100% and at 500%).
+      zoom: ["fixed"],
     },
   );
 

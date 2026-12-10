@@ -290,7 +290,7 @@ describe("Part.make and Part.facts refuse", () => {
     [
       "what is no facts",
       () => make({}, {}),
-      "InvalidValue Part.make: an object with the keys  is not taken. It takes the facts of a part: Part.facts({...}) or Part.noFacts.",
+      "InvalidValue Part.make: an object of no key is not taken. It takes the facts of a part: Part.facts({...}) or Part.noFacts.",
     ],
   ])("%s", (_, run, refusal) => {
     expect(thrown(run)).toBe(refusal);

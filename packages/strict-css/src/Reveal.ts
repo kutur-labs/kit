@@ -72,11 +72,13 @@ export type Focus<F, L> = F extends MarkFocus
     : Wrong<"focus is the element's (Cond.focusWithin) or a mark's around it (Cond.within(mark, Cond.focusWithin))">;
 
 // The fields of the hidden look: keys a reveal hides by, each one value.
-type Hidden<L> = [Exclude<keyof L, Key>] extends [never]
-  ? [Exclude<L[keyof L], string | number>] extends [never]
-    ? unknown
-    : Wrong<"a reveal hides by one value a key, with no branches">
-  : Wrong<"a reveal hides by opacity, visibility or display alone">;
+type Hidden<L> = [keyof L] extends [never]
+  ? Wrong<"a reveal hides by a look that sets opacity, visibility or display">
+  : [Exclude<keyof L, Key>] extends [never]
+    ? [Exclude<L[keyof L], string | number>] extends [never]
+      ? unknown
+      : Wrong<"a reveal hides by one value a key, with no branches">
+    : Wrong<"a reveal hides by opacity, visibility or display alone">;
 
 /**
  * What a reveal writes: the hidden look's keys, each under the condition that hides it.

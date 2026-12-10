@@ -32,14 +32,13 @@ import {
   known,
   literalsOf,
   nameOf,
+  numeric,
   openGroups,
   placeOfField,
   resolved,
   rowText,
   shownOf,
-  tokenOf,
   tokensIn,
-  unresolvable,
   type App,
   type Cell,
   type Draft,
@@ -50,7 +49,7 @@ import { Flashes, Unzoomable } from "./errors.ts";
 import { madeKeyframes } from "./registry.ts";
 import { noFlashOf } from "./statement.ts";
 import { ruleKey, treesOf } from "./store.ts";
-import { colorKeys, isStill, keyOfName } from "./table.ts";
+import { colorKeys, group, isStill, keyOfName } from "./table.ts";
 import { Ref } from "./value.ts";
 
 // --- Reading a row -----------------------------------------------------------------------------
@@ -179,26 +178,6 @@ const branchIn = (field: Field | undefined, cell: Cell) => {
 
   return found;
 };
-
-// A token's value in a sum or a product is one operand: `calc(150ms * var(--motion))` is read
-// as `150ms * (1)`, so a token whose value is itself a sum keeps its terms together. What the page
-// writes when it runs is a word no number is, so a list keeps the items the build can read.
-const numeric = (scope: Scope, tree: Tree, depth = 0): string =>
-  tree
-    .map((piece) => {
-      if (Predicate.isString(piece)) return piece;
-
-      if (Ref.$is("Var")(piece)) {
-        if (depth > 32) return unresolvable("tokens that read each other past 32 steps");
-
-        const text = numeric(scope, tokenOf(scope, piece.id), depth + 1);
-
-        return items(text).length === 1 ? `(${text})` : text;
-      }
-
-      return "unknown";
-    })
-    .join("");
 
 /** One thing that fails in one row of an element. */
 interface Failure {
@@ -442,6 +421,16 @@ const lightOf = (property: string, text: string, scheme: "light" | "dark"): numb
   }
 };
 
+// Whether a property of keyframes is one the refinement reads: an opacity or a color, a group of
+// colors (`border-color`) as the longhand it is like (round c2: a shimmer of a border between
+// #ffffff and #f0f0f0 was counted by its stops).
+const refined = (property: string): boolean => {
+  const named = keyOfName(property);
+  const key = named === undefined ? undefined : (group(named)?.like ?? named);
+
+  return key === "opacity" || (key !== undefined && colorNames.has(key));
+};
+
 // The values each key of keyframes takes, by the offset of its stop, where every key is a color
 // or an opacity whose values the build reads; `undefined` where one is not.
 const stopValues = (
@@ -454,9 +443,7 @@ const stopValues = (
     for (const declaration of stop.declarations) {
       if (declaration.property === "animation-timing-function") continue;
 
-      const key = keyOfName(declaration.property);
-
-      if (key === undefined || !(key === "opacity" || colorNames.has(key))) return undefined;
+      if (!refined(declaration.property)) return undefined;
 
       const text = known(() => resolved(scope, declaration.value));
 
@@ -488,11 +475,13 @@ const keyTurns = (
 
   if (kept === undefined && !(opens && closes)) return undefined;
 
-  const values = [
-    ...(opens ? [] : [kept ?? ""]),
-    ...sorted.map(([, value]) => value),
-    ...(closes ? [] : [kept ?? ""]),
-  ];
+  // The element's own value before the first run and after the last, which a run played once
+  // jumps from and back to: five rows of opacity 0 that each hold 1 for 100ms flashed five times
+  // (round c2 N15), where their frames alone change nothing.
+  const values =
+    kept === undefined
+      ? sorted.map(([, value]) => value)
+      : [kept, ...sorted.map(([, value]) => value), kept];
 
   let most = 0;
 
@@ -606,6 +595,8 @@ const changesOf = (
       readonly unknownDuration: string | undefined;
       readonly field: Field | undefined;
       readonly repeats: boolean;
+      readonly staggered: boolean;
+      readonly scrolled: boolean;
     }
   | undefined => {
   const names = fieldIn(row, pseudo, "animationName");
@@ -613,10 +604,14 @@ const changesOf = (
 
   if (named === undefined) return undefined;
 
-  // An animation a scroll drives changes as fast as the page is scrolled, which is the reader's.
+  // An animation a scroll drives changes as fast as the page is scrolled: one fling of the wheel
+  // runs its whole timeline in well under a second, so it is counted as played in one second
+  // (round c2 N22: 50 runs over a scroll blinked 12 times in 300px in three engines, the same
+  // under reduced motion). WCAG 2.2 2.3.1 exempts no flash the reader starts.
   const driven = branchIn(fieldIn(row, pseudo, "animationTimeline"), at.cell)?.value;
 
-  if (driven !== undefined && known(() => resolved(at.scope, driven)) !== "auto") return undefined;
+  const scrolled =
+    driven !== undefined && (known(() => resolved(at.scope, driven)) ?? "") !== "auto";
 
   const listed = (key: string, otherwise: string): ReadonlyArray<string> => {
     const tree = branchIn(fieldIn(row, pseudo, key), at.cell)?.value;
@@ -642,6 +637,7 @@ const changesOf = (
   const times: Array<number> = [];
   let unknownDuration: string | undefined;
   let repeats = false;
+  let staggered = false;
 
   framesOf(app, named).forEach((made, index) => {
     // Keyframes stated with `Motion.noFlash` are not counted: the author says they flash no area.
@@ -649,7 +645,13 @@ const changesOf = (
 
     const cycles = counts[index % counts.length] ?? "1";
     const total = cycles === "infinite" ? Number.POSITIVE_INFINITY : Number(cycles);
-    const time = durations[index % durations.length];
+    const time = scrolled ? 1 / total : durations[index % durations.length];
+
+    if (scrolled && !Number.isFinite(total)) {
+      unknownDuration ??= "a timeline a scroll drives, run an infinite number of times,";
+
+      return;
+    }
 
     if (time === undefined || !Number.isFinite(time)) {
       if (!(total <= 1)) unknownDuration ??= shownOf(timed ?? []);
@@ -659,17 +661,32 @@ const changesOf = (
 
     if (time <= 0 || !(total > 0)) return;
 
-    repeats ||= total > 1;
+    // A scroller's own timeline runs as its reader scrolls it, apart from what runs in time: it is
+    // counted alone.
+    repeats ||= total > 1 && !scrolled;
 
     const alternate = (directions[index % directions.length] ?? "").startsWith("alternate");
     const timing = timings[index % timings.length] ?? "ease";
-    const delay = delays[index % delays.length] ?? 0;
+    const delay = scrolled ? 0 : (delays[index % delays.length] ?? 0);
+
+    // A run that changes later than it starts: by a delay, a stop between its ends, or steps.
+    staggered ||=
+      (!scrolled && delay > 0) ||
+      (!scrolled && /\bsteps\(/.test(timing)) ||
+      (!scrolled &&
+        made.stops.some((stop) =>
+          stop.stop.split(",").some((each) => {
+            const offset = offsetOf(each.trim());
+
+            return offset > 0 && offset < 100;
+          }),
+        ));
     const cycle = cycleOf(app, row, pseudo, at, made, timing, alternate, schemes);
 
     times.push(...timeline(cycle, time, delay, total, Math.max(delay, 0) + 3));
   });
 
-  return { times, unknownDuration, field: names, repeats };
+  return { times, unknownDuration, field: names, repeats, staggered, scrolled };
 };
 
 // The changes of one cycle: by luminance where every timing is monotone and the build reads every
@@ -703,6 +720,10 @@ const cycleOf = (
 interface Busiest {
   readonly most: number;
   readonly repeats: boolean;
+  /** Whether a run of it that plays once changes later than it starts (`changesOf`). */
+  readonly staggered: boolean;
+  /** Whether a scroll drives every run of it that changes: it is counted alone. */
+  readonly alone: boolean;
   readonly said: string;
   readonly field: Field | undefined;
 }
@@ -727,6 +748,8 @@ const runsAt = (
   let first: Field | undefined;
   let unknownDuration: string | undefined;
   let repeats = false;
+  let staggered = false;
+  let timed = false;
 
   for (const pseudo of pseudos) {
     const run = changesOf(app, row, pseudo, at, schemes);
@@ -736,11 +759,13 @@ const runsAt = (
     times.push(...run.times);
     unknownDuration ??= run.unknownDuration;
     repeats ||= run.repeats && run.times.length > 0;
+    staggered ||= run.staggered && run.times.length > 0;
+    timed ||= !run.scrolled && run.times.length > 0;
 
     if (run.times.length > 0) first ??= run.field;
   }
 
-  return { times, first, unknownDuration, repeats };
+  return { times, first, unknownDuration, repeats, staggered, alone: !timed };
 };
 
 /** The animations of a row, its pseudo-elements' among them, that flash more than 3 times a second. */
@@ -774,9 +799,17 @@ const flashes = (app: App, row: Row): Flashed => {
   const schemes = drawnUnder(app, on);
   let busiestAt: Busiest | undefined;
   let anyRepeats = false;
+  let anyStaggered = false;
+  let allAlone = true;
 
   for (const at of placesOf(app, row, fields, [], () => true)) {
-    const { times, first, unknownDuration, repeats } = runsAt(app, row, pseudos, at, schemes);
+    const { times, first, unknownDuration, repeats, staggered, alone } = runsAt(
+      app,
+      row,
+      pseudos,
+      at,
+      schemes,
+    );
 
     if (unknownDuration !== undefined && found.length === 0) {
       found.push({
@@ -791,9 +824,13 @@ const flashes = (app: App, row: Row): Flashed => {
 
     const most = busiest([...times].sort((a, b) => a - b));
 
-    if (most > (busiestAt?.most ?? 0)) busiestAt = { most, repeats, said: at.said, field: first };
+    if (most > (busiestAt?.most ?? 0)) {
+      busiestAt = { most, repeats, staggered, alone, said: at.said, field: first };
+    }
 
     anyRepeats ||= repeats;
+    anyStaggered ||= staggered;
+    allAlone &&= alone;
 
     if (most < 8 || found.length > 0) continue;
 
@@ -801,36 +838,44 @@ const flashes = (app: App, row: Row): Flashed => {
       row,
       said: at.said,
       field: first,
-      issue: `this animation can change ${most} times in a second (more than 3 flashes, WCAG 2.2 2.3.1): slow it, or state Motion.noFlash({ because }) on its keyframes.`,
+      issue: `this animation can change ${most} times in a second (more than 3 flashes, WCAG 2.2 2.3.1): slow it, or state flashes: Motion.noFlash({ because }) in the options of Motion.keyframes.`,
     });
   }
 
   return {
     failures: found,
-    busiest: busiestAt === undefined ? undefined : { ...busiestAt, repeats: anyRepeats },
+    busiest:
+      busiestAt === undefined
+        ? undefined
+        : { ...busiestAt, repeats: anyRepeats, staggered: anyStaggered, alone: allAlone },
   };
 };
 
 /**
  * The rows whose animations together can change 8 times in a second, where no row alone does:
- * an element that animates lies in another that animates, which the build does not see. Each
- * row whose animation repeats is counted, with the busiest of the rows that play once.
+ * an element that animates lies in another that animates, or beside it in one box, which the
+ * build does not see. Each row whose animation repeats is counted, and each that plays once and
+ * changes later than it starts (by a delay, a stop between its ends or steps), with the busiest
+ * of the other rows that play once: five rows that flash once each, 200ms apart, drew 5 flashes in
+ * a second in Chromium, Firefox and WebKit (round c2 N15). A row that plays once from its start
+ * with no step changes as an element appears, as every other does.
  */
 const flashesTogether = (
   counted: ReadonlyArray<{ readonly row: Row; readonly busiest: Busiest }>,
 ): ReadonlyArray<Failure> => {
-  const repeating = counted.filter(({ busiest }) => busiest.repeats && busiest.most < 8);
-  const once = counted.filter(({ busiest }) => !busiest.repeats && busiest.most < 8);
-  const onceMost = Math.max(0, ...once.map(({ busiest }) => busiest.most));
-  const total = repeating.reduce((sum, { busiest }) => sum + busiest.most, onceMost);
+  const under = counted.filter(({ busiest }) => busiest.most < 8 && !busiest.alone);
+  const added = under.filter(({ busiest }) => busiest.repeats || busiest.staggered);
+  const others = under.filter(({ busiest }) => !busiest.repeats && !busiest.staggered);
+  const othersMost = Math.max(0, ...others.map(({ busiest }) => busiest.most));
+  const total = added.reduce((sum, { busiest }) => sum + busiest.most, othersMost);
 
-  if (repeating.length === 0 || total < 8) return [];
+  if (added.length === 0 || total < 8) return [];
 
-  return repeating.map(({ row, busiest }) => ({
+  return added.map(({ row, busiest }) => ({
     row,
     said: busiest.said,
     field: busiest.field,
-    issue: `this animation repeats, and with the app's others can change ${total} times in a second (more than 3 flashes, WCAG 2.2 2.3.1) where one element lies in another: the build adds up every row that repeats, as it does not know which lie in which. Slow them, or state Motion.noFlash({ because }) on their keyframes.`,
+    issue: `this animation ${busiest.repeats ? "repeats" : "changes after it starts"}, and with the app's others can change ${total} times in a second (more than 3 flashes, WCAG 2.2 2.3.1) where one element lies in another or beside it: the build adds up every row that repeats or is staggered, as it does not know which lie together. Slow them, or state flashes: Motion.noFlash({ because }) in the options of their Motion.keyframes.`,
   }));
 };
 
@@ -920,7 +965,7 @@ const patterned = (app: App, row: Row): ReadonlyArray<Failure> => {
         row,
         said: `${pseudo === "" ? "" : `${pseudo}, `}${at.said}`,
         field: names,
-        issue: `this row paints a repeating pattern and runs keyframes that move it, which flickers where its stripes pass (WCAG 2.2 2.3.1): stop the pattern moving, or state Motion.noFlash({ because }) on its keyframes.`,
+        issue: `this row paints a repeating pattern and runs keyframes that move it, which flickers where its stripes pass (WCAG 2.2 2.3.1): stop the pattern moving, or state flashes: Motion.noFlash({ because }) in the options of Motion.keyframes.`,
       });
     }
   }

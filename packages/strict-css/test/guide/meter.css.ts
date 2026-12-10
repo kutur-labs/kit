@@ -41,8 +41,11 @@ export const meter = Recipe.make(track, {
   dynamic: { share },
 });
 
-/** Keyframes are a value of `animationName`. A frame holds values, never branches. */
-const pulse = Look.keyframes({ from: { opacity: 0.5 }, to: { opacity: 1 } });
+/**
+ * Keyframes are a value of `animationName`. A frame holds values, never branches. Each stop of
+ * keyframes on text is read as a state of it: an opacity there is 0 or 1.
+ */
+const pulse = Look.keyframes({ "50%": { opacity: 0 } });
 
 /**
  * A label shown while the page waits: a pseudo-element is a key with fields of its own, and the
@@ -53,6 +56,20 @@ export const waiting = Look.make({
   animationDuration: "1s",
   animationIterationCount: "infinite",
   "::after": { content: Css.content([Css.str("…")], { alt: "" }), color: palette.text },
+});
+
+/**
+ * A spinner of twelve steps. Its stops are counted as changes, 13 in a second, and the statement
+ * says none of them flashes an area; the build's report lists it.
+ */
+export const spinning = Look.make({
+  animationName: Motion.keyframes(Look.keyframes({ to: { rotate: "1turn" } }), {
+    reduced: "none",
+    flashes: Motion.noFlash({ because: "twelve spokes turn in place; no area changes luminance" }),
+  }),
+  animationDuration: "1s",
+  animationIterationCount: "infinite",
+  animationTimingFunction: Css.steps(12),
 });
 
 /**

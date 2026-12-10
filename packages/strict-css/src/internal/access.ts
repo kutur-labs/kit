@@ -290,17 +290,15 @@ const bounded = (name: string, branches: ReadonlyArray<Branch>): boolean => {
 
   return (
     test !== undefined &&
-    branches.every((branch) => {
-      const [only, ...more] = branch.value;
-
-      return more.length === 0 && Predicate.isString(only) && test(only);
-    })
+    branches.every(
+      (branch) => branch.value.every(Predicate.isString) && test(branch.value.join("")),
+    )
   );
 };
 
 /** The sentence for a key a look branches by the pointer, which the types say too. */
 export const pointerTakes =
-  "A key that can hide what the element draws is not branched by the pointer: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too. Under the pointer a look changes colors, borders, shadows, decoration and the cursor, and a scale of one number from 0.5 to 2.";
+  "A key that can hide what the element draws is not branched by the pointer: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too. Under the pointer a look changes colors, borders, corners, shadows, glyphs, decoration, the cursor, a scale of 0.5 to 2 and a move of 8px or 0.5rem at most.";
 
 /**
  * Refuses a field branched by the pointer of a key that can hide what the element draws, whatever
@@ -427,17 +425,24 @@ export const unzoomed = (value: Single): boolean => {
   return isUnzoomed(value.zoom ?? []) || (value.choices ?? []).some((choice) => unzoomed(choice));
 };
 
-/** Refuses a text size zoom cannot double (WCAG 2.2 1.4.4). */
-export const zoomHeld = (where: string, value: Single): void => {
+/**
+ * Refuses a text size zoom cannot double (WCAG 2.2 1.4.4), and a factor of `zoom` or `scale` of a
+ * length of the viewport or a container, or of a value the page gives: the text it scales does not
+ * double either (round c2 N34, N35: a zoom of `progress(100vw, 0px, 1280px)` drew 20 device px at
+ * 100% and at 500% in three engines).
+ */
+export const zoomHeld = (where: string, value: Single, name = "fontSize"): void => {
   if (!unzoomed(value)) return;
 
   throw new InvalidValue({
     where,
     value: Predicate.isString(value)
       ? value
-      : "a calculation with a length of the viewport or a container, or a term against zoom",
+      : "a calculation with a length of the viewport or a container, a term against zoom, or a value the page gives,",
     takes:
-      "It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted.",
+      name === "fontSize"
+        ? "It may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted. A value the page gives, attr(), is none."
+        : "The text it scales may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4): a factor of zoom or scale is a number.",
   });
 };
 

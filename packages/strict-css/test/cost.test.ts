@@ -173,10 +173,18 @@ describe("what the types cost to check", () => {
     // condition's text and asked only of a field with branches), `Style.on` asks whether a
     // drawing delegates its ring before it reads the cases (`Drawing.Unfocused`), and a ring of
     // the browser's on a clipped element (`BrowserClipped`): looks 51,236, recipe 100,312, app
-    // 595,362 measured. Budgets raised for the app and the recipe.
-    { name: "looks", budget: 51_300 },
-    { name: "recipe", budget: 100_500 },
-    { name: "app", budget: 596_000 },
+    // 595,362 measured. Budgets raised for the app and the recipe. The same round moved 42
+    // branches of `Cond.hover` in recipe.ts and one in looks.ts to `Cond.active`, as the pointer
+    // check refuses them there: the counts above are of those fixtures, not of the earlier ones.
+    // Round c2: looks 51,772, recipe 100,505, app 599,474 measured. Large text merged with a
+    // factor (`LargeScaled`, read at every `Look.merge`: 336 of the looks', 415 of the app's), a
+    // number `Css.number` checked held to a key's range (`Proven` in `Ranged`: 1,215 of the
+    // app's), a `zoom` and a `scale` held as a text size is (185), the frames held to the narrow
+    // forms (60), and the pointer's bounded keys, a decoration's thickness and a stroke in
+    // `Narrowed` the rest. Budgets raised for each, by what the checks cost.
+    { name: "looks", budget: 51_800 },
+    { name: "recipe", budget: 100_600 },
+    { name: "app", budget: 599_500 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -268,18 +276,24 @@ describe("what the types cost to check", () => {
     // Focus, forced colors and motion by construction: 3,779,039 measured (3,778,323 was
     // written, a count from before its last edit). The walks those checks were are gone, and
     // test/types/focus.ts and access.ts hold the constructors.
-    // Round c1 of their verification: 3,833,062 measured. The pointer check of every key with
-    // branches over the tests' looks, the programs of test/types/access.ts, contrast.ts and
-    // focus.ts that hold the narrowed forms (`Css.fluid`, `Contrast.large`, a theme of a calm
-    // token, a ring's width, a move's keys, a pair at rest), and test/compiler's new apps.
-    "of the package's sources and tests is within 3,840,000 instantiations",
+    // Round c1 of their verification: 3,833,062 measured (round c2 counted 3,834,644 at that
+    // commit). The pointer check of every key with branches over the tests' looks, the programs
+    // of test/types/access.ts, contrast.ts and focus.ts that hold the narrowed forms
+    // (`Css.fluid`, `Contrast.large`, a theme of a calm token, a ring's width, a move's keys, a
+    // pair at rest), and test/compiler's new apps.
+    // Round c2: 3,940,182 measured. The bounds of `Css.fluid` read digit by digit in the types
+    // (`FluidRatio`) at each call of the tests, the programs test/types/access.ts, contrast.ts,
+    // focus.ts, surfaces.ts and review.ts add (the pointer's bounded keys, the fluid bounds, large
+    // text at its boundary, a hidden element with the browser's ring, a checked number in a
+    // key), test/compiler's new apps, and the checks of the fixtures above.
+    "of the package's sources and tests is within 3,945,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_840_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_945_000);
     },
   );
 });
@@ -393,8 +407,13 @@ describe("what the package declares", () => {
   // types and documentation, the pointer's keys (`PointerSafe`, `Look.ByPointer`), a theme of a
   // calm token, `Drawing.Unfocused` and the sealed element's focusing attributes, the pair at
   // rest of `Surface.own`, and the contrast check's positioned boxes, pseudo-elements' text,
-  // negative delays and overrides; less `Look.Hides`, `Look.Showing` and `Css.Factors`.
-  it("is within 878,000 bytes of declarations", () => {
+  // negative delays and overrides; less `Look.Hides`, `Look.Showing` and `Css.Factors` (round
+  // c2 counted 877,469 at that commit).
+  // Round c2: 885,484 measured. `Css.Axes` and `Css.Least`, the fluid bounds' types, the
+  // pointer's bounded values (`Nudge`, `ClearHex`), a decor drawn in every branch, the
+  // narrowed thickness and stroke, `LargeScaled`, `Hides` of `Drawing.Ringed`, and the
+  // contrast check's hidden rings and stops; less the helpers `Forced` and `Focus` exported.
+  it("is within 886,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -414,7 +433,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(878_000);
+      expect(bytes).toBeLessThanOrEqual(886_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

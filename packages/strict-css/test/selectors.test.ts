@@ -300,7 +300,7 @@ describe("a view transition's pseudo-elements", () => {
       'ViewTransition.pseudoElement: "selectors.dotted" is not taken. It takes a name of at most 256 characters in letters, digits, - and _, that starts with no digit and is no keyword of CSS.',
     );
     expect(said(() => untyped(ViewTransition.pseudoElement)({}, "old"))).toMatch(
-      /^ViewTransition\.pseudoElement: an object with the keys {2}is not taken\. It takes a transition or a class this module made/,
+      /^ViewTransition\.pseudoElement: an object of no key is not taken\. It takes a transition or a class this module made/,
     );
   });
 

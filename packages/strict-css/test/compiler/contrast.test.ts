@@ -856,49 +856,24 @@ describe("what draws the fill elsewhere, or not at all", () => {
   });
 });
 
-describe("keyframes that end and fill forwards", () => {
-  it.effect("reads the colors of their last frame, where the element stays", () =>
-    Effect.gen(function* () {
-      const ended = (fill: "forwards" | "none") => () => ({
-        // SAFETY: a fill mode, which `Look.make` reads again.
-        label: Look.merge(
-          Surface.own({ name: "contrastHeld", fill: "#ffffff", ink: "#171717" }),
-          untyped(Look.make)({
-            animationName: Look.keyframes({ to: { color: "transparent" } }),
-            animationDuration: "1s",
-            animationFillMode: fill,
-          }),
-        ),
-      });
-
-      // The label is gone once they end: rgba(0, 0, 0, 0) in every engine.
-      const [found] = yield* said({ "/app/page.css.ts": page, "/app/k.css.ts": ended("forwards") });
-
-      expect(found).toMatch(
-        /^SC112 LowContrast: k\.css\.ts label, light scheme, at rest, once its keyframes end and fill forwards: text color transparent \(#ffffff\) on backgroundColor #fff \(#ffffff\) is 1\.00:1/,
-      );
-
-      // Keyframes that end and leave the element as it is draw it for a moment alone.
-      expect(yield* said({ "/app/page.css.ts": page, "/app/k.css.ts": ended("none") })).toEqual([]);
-    }),
-  );
-});
-
 // Round b3 of verification: frames the check did not read, each drawn at 1.16:1 or 1.56:1 in
 // Chromium, Firefox and WebKit once the animation is over (scratchpad/verify-b3-contrast
-// drawn.txt K1 to K7; verify-b3-rules framesAlternate).
+// drawn.txt K1 to K7; verify-b3-rules framesAlternate). Round c2: two pale stops played once for
+// an hour, and a pale stop held for half of each of 1000 runs, were taken where only the stops an
+// animation holds were read (scratchpad/verify-c2-sound N3 to N5). Every stop is read now.
 // What a probe of keyframes sets beside its color and fill.
 interface Animated {
   readonly animationName: unknown;
-  readonly animationDuration: string;
+  readonly animationDuration: unknown;
   readonly animationDirection?: string;
-  readonly animationIterationCount?: number;
+  readonly animationIterationCount?: number | string;
   readonly animationFillMode?: string;
-  readonly animationDelay?: string;
+  readonly animationDelay?: unknown;
   readonly animationPlayState?: string;
+  readonly animationTimingFunction?: unknown;
 }
 
-describe("the frame keyframes hold an element in", () => {
+describe("the frames keyframes draw an element in", () => {
   const held = (fields: Animated) => () => ({
     // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
     label: Look.merge(
@@ -913,67 +888,151 @@ describe("the frame keyframes hold an element in", () => {
       ?.slice(1)
       .join(" is ") ?? `${found}`;
 
-  it.effect("reads the frame they end on from their direction and count", () =>
+  const pale = "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1";
+
+  it.effect("reads every stop, whatever the fill mode, direction and count", () =>
     Effect.gen(function* () {
       const frames = Look.keyframes({ from: { color: "#eeeeee" }, to: { color: "#171717" } });
 
-      const ends = (direction: string, count: number) =>
-        said({
+      for (const fields of [
+        {
+          animationFillMode: "forwards",
+          animationDirection: "alternate",
+          animationIterationCount: 2,
+        },
+        { animationFillMode: "none" },
+        { animationFillMode: "none", animationIterationCount: 1000 },
+        { animationFillMode: "both", animationDirection: "alternate", animationIterationCount: 3 },
+        { animationIterationCount: "infinite", animationTimingFunction: Css.steps(1, "jump-end") },
+      ]) {
+        const [found] = yield* said({
           "/app/page.css.ts": page,
-          "/app/k.css.ts": held({
-            animationName: frames,
-            animationDuration: "1s",
-            animationDirection: direction,
-            animationIterationCount: count,
-            animationFillMode: "forwards",
-          }),
+          "/app/k.css.ts": held({ animationName: frames, animationDuration: "1s", ...fields }),
         });
 
-      // alternate, twice: the second run is backwards and ends on `from`.
-      expect(verdict((yield* ends("alternate", 2))[0])).toBe(
-        "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
-      );
-      expect(verdict((yield* ends("reverse", 1))[0])).toBe(
-        "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
-      );
-      expect(yield* ends("alternate", 3)).toEqual([]);
-      expect(yield* ends("alternate-reverse", 2)).toEqual([]);
-    }),
-  );
+        expect(found).toContain("at the frame of 0% of its keyframes");
+        expect(verdict(found)).toBe(pale);
+      }
 
-  it.effect("reads the frame a fractional count ends on, and refuses one between two frames", () =>
-    Effect.gen(function* () {
+      // A stop at 60%, which a count of 0.6 ends on, and a stop the element's own color fills.
       const [onFrame] = yield* said({
         "/app/page.css.ts": page,
         "/app/k.css.ts": held({
           animationName: Look.keyframes({ "60%": { color: "#eeeeee" } }),
           animationDuration: "1s",
-          animationIterationCount: 0.6,
-          animationFillMode: "forwards",
         }),
       });
 
-      expect(verdict(onFrame)).toBe(
-        "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
-      );
+      expect(onFrame).toContain("at the frame of 60% of its keyframes");
+      expect(verdict(onFrame)).toBe(pale);
 
-      const between = yield* said({
+      // The label is gone at its last stop, played once and filled none: rgba(0, 0, 0, 0).
+      const [gone] = yield* said({
         "/app/page.css.ts": page,
         "/app/k.css.ts": held({
-          animationName: Look.keyframes({ to: { color: "#eeeeee" } }),
+          animationName: Look.keyframes({ to: { color: "transparent" } }),
           animationDuration: "1s",
-          animationIterationCount: 0.5,
-          animationFillMode: "forwards",
         }),
       });
 
-      expect(between).toEqual([
-        'SC114 Unresolved: k.css.ts label, at rest: text color #171717 on backgroundColor #fff, held by its keyframes reads a moment between two frames of "color", at 50% of an iteration, so the build cannot know the ratio. End the keyframes on a frame of their own, or fill none.',
+      expect(gone).toMatch(
+        /^SC112 LowContrast: k\.css\.ts label, light scheme, at rest, at the frame of 100% of its keyframes: text color transparent \(#ffffff\) on backgroundColor #fff \(#ffffff\) is 1\.00:1/,
+      );
+
+      // A stop of its own color and a fade from 0 are drawn where text is read.
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/k.css.ts": held({
+            animationName: Look.keyframes({ from: { opacity: 0 }, to: { color: "#171717" } }),
+            animationDuration: "200ms",
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  it.effect("reads an opacity and a fill of text in a stop", () =>
+    Effect.gen(function* () {
+      const [faded] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": held({
+          animationName: Look.keyframes({ "50%": { opacity: 0.1 } }),
+          animationDuration: "4s",
+          animationIterationCount: "infinite",
+        }),
+      });
+
+      expect(faded).toContain("at the frame of 50% of its keyframes");
+
+      const [faint] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": held({
+          animationName: Look.keyframes({ to: { opacity: 0.2 } }),
+          animationDuration: "1s",
+        }),
+      });
+
+      // Drawn at 1.56:1 in Chromium and Firefox and 1.53:1 in WebKit; 1.52:1 at worst rounding.
+      expect(verdict(faint)).toBe(
+        "text color #171717 (#d0d0d0) on backgroundColor #fff (#ffffff) is 1.52:1",
+      );
+
+      // The fill of text is drawn over the color, in the frame as on the element.
+      const [filled] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": held({
+          animationName: Look.keyframes({
+            to: { WebkitTextFillColor: "#eeeeee", color: "#171717" },
+          }),
+          animationDuration: "1s",
+        }),
+      });
+
+      expect(verdict(filled)).toBe(pale);
+    }),
+  );
+
+  it.effect("refuses a stop that sets a key between two stops of another it reads", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/k.css.ts": held({
+            animationName: Look.keyframes({ from: { opacity: 0 }, "50%": { color: "#171717" } }),
+            animationDuration: "1s",
+          }),
+        }),
+      ).toEqual([
+        'SC114 Unresolved: k.css.ts label, at rest: text color #171717 on backgroundColor #fff, held by its keyframes reads a moment between two frames of "opacity", at 50% of an iteration, so the build cannot know the ratio. Start it at a stop, with a delay of 0s or more, and run it for 5 seconds or less, or draw it on a Surface.decor.',
       ]);
     }),
   );
 
-  it.effect("refuses a negative delay, which holds a frame between stops (S7, round c1 C11)", () =>
+  // A run of an hour draws the frames between two stops for minutes: transient only where a run
+  // lasts 5 seconds or less (round c2 N3, N4).
+  it.effect("refuses a run of more than 5 seconds, through a token too", () =>
+    Effect.gen(function* () {
+      const run = (lasts: "3600s" | "token") => () => {
+        const span = Token.consts("contrastSpan", { long: "6s" });
+
+        return held({
+          animationName: Look.keyframes({ from: { opacity: 0 } }),
+          animationDuration: lasts === "token" ? span.long : lasts,
+        })();
+      };
+
+      for (const lasts of ["3600s", "token"] as const) {
+        const found = yield* said({ "/app/page.css.ts": page, "/app/k.css.ts": run(lasts) });
+
+        expect(found.join("\n")).toMatch(
+          /held by its keyframes reads the frames between two stops, drawn for (?:3600s|6s), more than 5 seconds/,
+        );
+      }
+    }),
+  );
+
+  it.effect("refuses a negative delay, literal or not, which starts it between two stops", () =>
     Effect.gen(function* () {
       const found = yield* said({
         "/app/page.css.ts": page,
@@ -986,72 +1045,45 @@ describe("the frame keyframes hold an element in", () => {
       });
 
       expect(found.join("\n")).toContain(
-        "an animation started part way through by a negative delay reads the frame it holds between two stops, paused or not, which the check does not read",
+        "held by its keyframes reads a negative delay, which starts it between two frames",
       );
-    }),
-  );
 
-  it.effect("reads the first frame held through a long delay or while paused", () =>
-    Effect.gen(function* () {
-      const first = (fields: Omit<Animated, "animationName" | "animationDuration">) =>
-        said({
+      // A decor holds no text: its frame between stops is read by no one.
+      expect(
+        yield* said({
           "/app/page.css.ts": page,
-          "/app/k.css.ts": held({
-            animationName: Look.keyframes({ from: { color: "#eeeeee" } }),
-            animationDuration: "1s",
-            ...fields,
+          "/app/k.css.ts": () => ({
+            label: Look.merge(
+              Surface.decor({ fill: "#000000" }),
+              untyped(Look.make)({
+                animationName: Look.keyframes({ "50%": { opacity: 0.5 } }),
+                animationDuration: "1s",
+                animationDelay: "-0.5s",
+              }),
+            ),
           }),
-        });
+        }),
+      ).toEqual([]);
 
-      for (const fields of [
-        { animationFillMode: "backwards", animationDelay: "3600s" },
-        { animationFillMode: "both", animationPlayState: "paused" },
-      ]) {
-        const [found] = yield* first(fields);
+      // Round c2: a token of -500ms and Css.minus were taken, drawn at about 0.5 opacity.
+      const late = (way: "token" | "minus") => () => {
+        const back = Token.consts("contrastBack", { by: "-500ms" });
 
-        expect(found).toContain("while its keyframes hold their first frame");
-        expect(verdict(found)).toBe(
-          "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
+        return held({
+          animationName: Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
+          animationDuration: "1s",
+          animationDelay: way === "token" ? back.by : Css.minus("0s", "500ms"),
+          animationPlayState: "paused",
+        })();
+      };
+
+      for (const way of ["token", "minus"] as const) {
+        const refused = yield* said({ "/app/page.css.ts": page, "/app/k.css.ts": late(way) });
+
+        expect(refused.join("\n")).toContain(
+          "held by its keyframes reads a negative delay, which starts it between two frames",
         );
       }
-
-      // A first frame held for 200ms is a moment of the entrance, as the keyframes run.
-      expect(yield* first({ animationFillMode: "both", animationDelay: "200ms" })).toEqual([]);
-    }),
-  );
-
-  it.effect("reads an opacity and a fill of text in the frame", () =>
-    Effect.gen(function* () {
-      const [faded] = yield* said({
-        "/app/page.css.ts": page,
-        "/app/k.css.ts": held({
-          animationName: Look.keyframes({ to: { opacity: 0.2 } }),
-          animationDuration: "1s",
-          animationFillMode: "forwards",
-        }),
-      });
-
-      expect(faded).toContain("once its keyframes end and fill forwards");
-      // Drawn at 1.56:1 in Chromium and Firefox and 1.53:1 in WebKit; 1.52:1 at worst rounding.
-      expect(verdict(faded)).toBe(
-        "text color #171717 (#d0d0d0) on backgroundColor #fff (#ffffff) is 1.52:1",
-      );
-
-      // The fill of text is drawn over the color, in the frame as on the element.
-      const [filled] = yield* said({
-        "/app/page.css.ts": page,
-        "/app/k.css.ts": held({
-          animationName: Look.keyframes({
-            to: { WebkitTextFillColor: "#eeeeee", color: "#171717" },
-          }),
-          animationDuration: "1s",
-          animationFillMode: "forwards",
-        }),
-      });
-
-      expect(verdict(filled)).toBe(
-        "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
-      );
     }),
   );
 });
@@ -1389,11 +1421,41 @@ describe("large text", () => {
         () => Contrast.large({ fontSize: "18pt" }),
         () => Contrast.large({ fontSize: "24px" }),
         () => Contrast.large({ fontSize: "14pt", fontWeight: 700 }),
+        // Round c2: the statement's own boundary, a fluid size whose least is large, and a
+        // quarter turn, which draws the text at its size.
+        () => Contrast.large({ fontSize: "18.67px", fontWeight: 700 }),
+        () => Contrast.large({ fontSize: "1.17rem", fontWeight: 700 }),
+        () => Contrast.large({ fontSize: Css.fluid("1.5rem", Css.plus("1rem", "3vw"), "3.5rem") }),
+        () => Look.merge(Contrast.large({ fontSize: "1.5rem" }), Look.make({ rotate: "90deg" })),
       ]) {
         expect(yield* said({ "/app/page.css.ts": page, "/app/i.css.ts": heading(large) })).toEqual(
           [],
         );
       }
+    }),
+  );
+
+  // Round c2: the build's weight of 700 for bold large text was taken out with no test failing.
+  it.effect("refuses bold large text whose weight another look draws at 400", () =>
+    Effect.gen(function* () {
+      const part = Part.make(Part.noFacts);
+
+      const found = yield* said({
+        "/app/page.css.ts": page,
+        "/app/i.css.ts": () => ({
+          h: Recipe.make(part, {
+            base: Look.merge(
+              Surface.own({ name: "contrastBold", fill: "#ffffff", ink: "#848484" }),
+              Contrast.large({ fontSize: "19px", fontWeight: 700 }),
+            ),
+            variants: { plain: Recipe.flag(Look.make({ fontWeight: 400 })) },
+          }),
+        }),
+      });
+
+      expect(found.join("\n")).toMatch(
+        /SC114 Unresolved: i\.css\.ts h \{ plain: true \}.*Contrast\.large/,
+      );
     }),
   );
 
@@ -1415,6 +1477,11 @@ describe("large text", () => {
       /^InvalidValue Contrast\.large: fontSize: "18\.66px" is not taken\. Contrast\.large needs a text size of at least 24px/,
     );
     expect(thrown(() => large({ fontSize: "1.4rem" }))).toMatch(/^InvalidValue Contrast\.large/);
+    // Round c2: the types refuse a size JavaScript prints another way, and the run did too.
+    expect(thrown(() => large({ fontSize: "1.50rem" }))).toMatch(/^InvalidValue Contrast\.large/);
+    expect(
+      thrown(() => large({ fontSize: Css.fluid("1rem", Css.plus("1rem", "3vw"), "2.5rem") })),
+    ).toMatch(/^InvalidValue Contrast\.large/);
     expect(thrown(() => large({ fontSize: "x-large" }))).toMatch(/^InvalidValue Contrast\.large/);
     expect(thrown(() => large({ fontSize: "2rem", fontWeight: 600 }))).toMatch(
       /^InvalidValue Contrast\.large: fontWeight: 600 is not taken/,
@@ -1707,6 +1774,22 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       expect(inside).toMatch(
         /^SC112 LowContrast: r\.css\.ts control, under :focus-visible: focus outline color #0068d6 inside a box clipped by clipPath inset\(0px\) is not drawn: .* put the clip on a child, or state Focus\.waived\(\{ because \}\)\.$/,
       );
+
+      // A mask alone cuts it too: round c2 found the check of a mask taken out with no test failing.
+      const [masked] = yield* said_({
+        a: () => ({
+          ...pages(),
+          control: untyped(Look.merge)(
+            Surface.own({ name: "ringsMasked", fill: "#ffffff", ink: "#171717" }),
+            Look.make({ maskImage: Css.linearGradient("right", "#000000", "transparent") }),
+            Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" }),
+          ),
+        }),
+      });
+
+      expect(masked).toMatch(
+        /outside a box masked by maskImage linear-gradient\(.*\) is not drawn/,
+      );
     }),
   );
 
@@ -1734,6 +1817,64 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
           a: faded(() => Look.make({ opacity: { rest: 0, [Cond.focusVisible]: 1 } })),
         }),
       ).toEqual([]);
+
+      // Round c2 N10, N12, N20, and a decor at 0.05: after Tab, no ring pixel in Chromium,
+      // Firefox and WebKit, under forced colors too where the scale is forced's alone.
+      for (const [look, said] of [
+        [() => Look.make({ scale: 0 }), "scaled by scale 0"],
+        [() => Look.make({ transform: Css.transform({ skewX: "10deg" }) }), "scaled by transform"],
+        [() => Look.make({ scale: { rest: 1, [Cond.forcedColors]: 0 } }), "scaled by scale 0"],
+        [
+          () =>
+            Look.make({ position: "absolute", insetInlineStart: "-9999px", on: Surface.unknown }),
+          "moved off the page by insetInlineStart -9999px",
+        ],
+        [() => Look.make({ translate: "-100vw" }), "moved off the page by translate -100vw"],
+      ] as const) {
+        const refused = yield* said_({ a: faded(look) });
+
+        expect(refused.join("\n")).toContain(`on an element ${said}`);
+      }
+
+      // A slider's thumb is a decor that takes focus: at 0.05 its ring is about 1.05:1.
+      const [thumb] = yield* said_({
+        a: () => ({
+          ...pages(),
+          control: Look.merge(
+            Surface.decor({ fill: "#171717", opacity: 0.05 }),
+            Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" }),
+          ),
+        }),
+      });
+
+      expect(thumb).toContain("on an element of opacity .05 is not seen");
+
+      // Round c2 N11: a ring inside a box of no size whose overflow is hidden.
+      const [empty] = yield* said_({
+        a: () => ({
+          ...pages(),
+          control: Look.merge(
+            Surface.own({ name: "ringsEmpty", fill: "#ffffff", ink: "#171717" }),
+            Focus.inside({ color: "#0068d6", width: "2px" }),
+            Look.make({ inlineSize: "0px", blockSize: "0px", overflow: "hidden" }),
+          ),
+        }),
+      });
+
+      expect(empty).toContain("on an element of inlineSize 0 whose overflow is hidden is not seen");
+
+      // A press that shrinks it a little, a nudge, and a dimmed state that is disabled.
+      for (const look of [
+        () => Look.make({ scale: { rest: 1, [Cond.active]: 0.98 } }),
+        () => Look.make({ translate: Css.xy(0, "-2px"), marginInlineStart: "-0.5rem" }),
+        () =>
+          Look.make({
+            opacity: { [Cond.disabled]: 0.5 },
+            contrast: { [Cond.disabled]: Contrast.inactive },
+          }),
+      ]) {
+        expect(yield* said_({ a: faded(look) })).toEqual([]);
+      }
     }),
   );
 
@@ -2347,13 +2488,14 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         const made = labelled();
         const dim = Token.vars("framedDim", { level: { rest: 1, [Cond.dark]: 0.2 } });
 
+        // A frame's opacity is a number literal; a scale through a token or `Css.when` is read.
         const frames =
           way === "when"
             ? Look.keyframes({
-                from: { opacity: Css.when([[Cond.dark, 0.2]], 1) },
-                to: { opacity: 1 },
+                from: { scale: Css.when([[Cond.dark, 0.2]], 1) },
+                to: { scale: 1 },
               })
-            : Look.keyframes({ from: { opacity: dim.level }, to: { opacity: 1 } });
+            : Look.keyframes({ from: { scale: dim.level }, to: { scale: 1 } });
 
         return {
           ...made,
@@ -2377,7 +2519,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
       for (const way of ["when", "token"] as const) {
         expect(yield* said({ "/app/page.css.ts": framed(way) }, ["light"])).toEqual([
-          `SC121 SchemeUndrawn: page.css.ts label: animationName at rest branches on the system's scheme (Cond.dark), in the frame from of its keyframes, at opacity${through[way][0]}, and the app draws the light scheme alone (the option schemes is ["light"]): the system's setting does not say which scheme the page is drawn in. ${through[way][1]}`,
+          `SC121 SchemeUndrawn: page.css.ts label: animationName at rest branches on the system's scheme (Cond.dark), in the frame from of its keyframes, at scale${through[way][0]}, and the app draws the light scheme alone (the option schemes is ["light"]): the system's setting does not say which scheme the page is drawn in. ${through[way][1]}`,
         ]);
         expect(yield* said({ "/app/page.css.ts": framed(way) }, ["light", "dark"])).toEqual([]);
       }

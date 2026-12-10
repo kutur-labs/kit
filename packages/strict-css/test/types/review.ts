@@ -189,3 +189,21 @@ Look.merge(red);
 
 // @ts-expect-error -- the third look sets a key the first sets
 Look.merge(red, Look.make({ display: "grid" }), Look.make({ color: "#000" }));
+
+// Round c2: a third term of a sum, which the run refuses too.
+// @ts-expect-error -- a sum takes two terms
+Css.plus("1rem", "4vw", "1px");
+
+// Round c2: a number Css.number checked was refused by the types in every key, and taken by the
+// run and the build, where it is a number. The types take it where its ends prove the key's range.
+export const checkedInKeys = [
+  Look.make({ opacity: Css.number(share, { min: 0, max: 1 }) }),
+  Look.make({ flexGrow: Css.number(share, { min: 0 }) }),
+  Look.make({ scale: { rest: 1, [Cond.hover]: Css.number(share, { min: 0.5, max: 2 }) } }),
+];
+
+// @ts-expect-error -- checked to ends below the key's least
+Look.make({ flexGrow: Css.number(share, { min: -1 }) });
+
+// @ts-expect-error -- a scale under the pointer that may shrink below 0.5
+Look.make({ scale: { rest: 1, [Cond.hover]: Css.number(share, { min: 0, max: 2 }) } });

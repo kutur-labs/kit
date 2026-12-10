@@ -566,10 +566,11 @@ const isConstructed = (name: string): name is Constructed => Object.hasOwn(const
 /**
  * The keys a look may branch by the pointer (a literal of `:hover`, the element's or a mark's).
  * None of them hides what the element draws: a color is read in every cell by the contrast pass,
- * and a border, a corner, a shadow, a filter of shadows (all a look's `filter` takes), a glyph's
- * form, a decoration or the cursor hides nothing. Any other key can hide the
- * element at rest and show it under the pointer, which only `Reveal.onHover` writes (owner's
- * answer 5). `scale` and `translate` are taken too where every value is `pointerBounded`.
+ * and a border's color and style, a corner, a shadow, a filter of shadows (all a look's `filter`
+ * takes), a glyph's form and weight, a decoration (whose thickness a look holds to 0.15em) or the
+ * cursor hides nothing. Any other key can hide the element at rest and show it under the pointer,
+ * which only `Reveal.onHover` writes (owner's answer 5). `scale`, `translate`, `fill` and `stroke`
+ * are taken too where every value is `pointerBounded`.
  */
 export const pointerSafe = [
   "accentColor",
@@ -580,7 +581,15 @@ export const pointerSafe = [
   "borderInlineEndColor",
   "borderInlineStartColor",
   "borderStyle",
+  "borderBlockStartStyle",
+  "borderBlockEndStyle",
+  "borderInlineStartStyle",
+  "borderInlineEndStyle",
   "borderRadius",
+  "borderStartStartRadius",
+  "borderStartEndRadius",
+  "borderEndStartRadius",
+  "borderEndEndRadius",
   "boxShadow",
   "caretColor",
   "color",
@@ -593,27 +602,57 @@ export const pointerSafe = [
   "fontVariantCaps",
   "fontVariantLigatures",
   "fontVariantNumeric",
+  "fontVariationSettings",
   "fontWeight",
   "scrollbarColor",
   "textDecorationColor",
   "textDecorationLine",
   "textDecorationStyle",
   "textDecorationThickness",
+  "textShadow",
   "textUnderlineOffset",
 ] as const satisfies ReadonlyArray<Key>;
 
 /** A key a look may branch by the pointer. */
 export type PointerSafe = (typeof pointerSafe)[number];
 
-// A factor from 0.5 to 2, written as one number: it shrinks no element out of sight.
-const factor = /^(?:0\.[5-9]\d*|1(?:\.\d+)?|2)$/;
+// A factor from 0.5 to 2, written as one number: it shrinks no element out of sight. The sheet
+// prints a number below 1 with no leading zero, `.95`.
+const factor = /^(?:0?\.[5-9]\d*|1(?:\.\d+)?|2)$/;
+
+// A move of at most 8px, or 0.5rem or 0.5em, on each of one or two axes: a lift or a nudge, which
+// moves no element out of sight.
+const nudge = (text: string): boolean => {
+  const axes = text.split(" ");
+
+  return (
+    axes.length <= 2 &&
+    axes.every((axis) => {
+      const found = /^-?(\d*\.?\d+)(px|rem|em)?$/.exec(axis);
+      const size = Number(found?.[1]);
+
+      if (found === null) return false;
+
+      if (found[2] === undefined) return size === 0;
+
+      return found[2] === "px" ? size <= 8 : size <= 0.5;
+    })
+  );
+};
+
+// A paint of an icon that is drawn: no `none`, `transparent` or color of alpha 0 hides it at rest.
+const drawn = (text: string): boolean =>
+  !/^(?:none|transparent|#[\da-f]{3}0|#[\da-f]{6}00)$/i.test(text);
 
 /**
  * The keys a look may branch by the pointer where every value is a literal that hides nothing,
- * each with its test of the literal: a hover's grow.
+ * each with its test of the value's text: a hover's grow, a lift or a nudge, and an icon's paint.
  */
 export const pointerBounded: ReadonlyMap<string, (text: string) => boolean> = new Map([
   ["scale", (text: string) => factor.test(text)],
+  ["translate", nudge],
+  ["fill", drawn],
+  ["stroke", drawn],
 ]);
 
 /** The kinds of token a theme may branch by the pointer: a color, and a shadow. */

@@ -39,6 +39,7 @@ import {
   unvisitable,
   visitable,
   visits,
+  wide,
 } from "./table.ts";
 import { anchoredWithin, isComposed, kindOf, read, readsVariable, Ref, wholeOf } from "./value.ts";
 
@@ -380,10 +381,31 @@ const narrowings = new Map<string, (value: Single, text: string) => string | und
       value === "smooth"
         ? "Smooth scrolling is written by Motion.smoothScroll, which stops it under reduced motion."
         : undefined,
+    // A line through the glyphs, or a stroke over them, paints over the text in a color the
+    // contrast check does not read: 1.5em of a line-through in the ground's color, or 0.3em of a
+    // stroke, left no glyph pixel in Chromium, Firefox and WebKit (round c2 N1, N2).
+    textDecorationThickness: (value) =>
+      value === 0 || (Predicate.isString(value) && thinLine(value))
+        ? undefined
+        : "A decoration thicker than 0.15em can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or an em length of at most 0.15em.",
+    WebkitTextStrokeWidth: (value) =>
+      value === 0 || value === "0px" || (Predicate.isString(value) && wide.includes(value))
+        ? undefined
+        : "A text stroke paints over the glyphs in a color the contrast check does not read: a look writes no stroke of text, WebkitTextStrokeWidth 0 alone.",
   }),
 );
 
-const narrowed = (where: string, name: string, value: Single): void => {
+// A thickness of a decoration that covers no glyph: the font's, or at most 0.15em.
+const thinLine = (text: string): boolean => {
+  if (text === "auto" || text === "from-font" || wide.includes(text)) return true;
+
+  const found = /^(\d*\.?\d+)em$/.exec(text);
+
+  return found !== null && Number(found[1]) <= 0.15;
+};
+
+/** Refuses a value of a key a look takes in a narrow form only, as `Narrowed` of Look.ts does. */
+export const narrowed = (where: string, name: string, value: Single): void => {
   const refused = narrowings.get(name)?.(value, JSON.stringify(value));
 
   if (refused !== undefined) throw new InvalidValue({ where, value: shown(value), takes: refused });
@@ -457,7 +479,7 @@ const slotsOf = (
     (value, reads) => {
       if (name === "content" && pseudo !== "::marker") contentHeld(at, value);
 
-      if (name === "fontSize") zoomHeld(at, value);
+      if (name === "fontSize" || name === "zoom" || name === "scale") zoomHeld(at, value, name);
 
       // The kind first: a value of another kind is refused as such, before its form is read.
       const tree = leaf(value, reads);

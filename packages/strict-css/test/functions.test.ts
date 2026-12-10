@@ -705,9 +705,9 @@ describe("what the run refuses of round 2 of verification, as the types do", () 
       'InvalidValue Css.shape: "1e3px" is not taken. It takes a length.',
       'InvalidValue Css.calcSize: "1e3px" is not taken. It takes a length, a size, an autoSize, "auto", "min-content", "max-content", "fit-content", "stretch", "any".',
       'InvalidValue Css.attrAs: "#12" is not taken. It takes a color.',
-      'InvalidValue Css.inherit: "01px" is not taken. It takes a length.',
+      'InvalidValue Css.inherit: "01px" is not taken. 01px is not a number as JavaScript prints it: write 1px. It takes a length.',
       'InvalidValue CustomFunction.make: result: "1e1px" is not taken. It takes a length.',
-      'InvalidValue CustomFunction.call: size: "+1px" is not taken. It takes a length.',
+      'InvalidValue CustomFunction.call: size: "+1px" is not taken. +1px is not a number as JavaScript prints it: write 1px. It takes a length.',
       'InvalidValue Css.mix: "#12" is not taken. It takes a color.',
       'InvalidValue Css.lightDark: "#12" is not taken. It takes a color.',
       'InvalidValue Css.shadow: "1e1px" is not taken. It takes a length.',
@@ -717,7 +717,7 @@ describe("what the run refuses of round 2 of verification, as the types do", () 
       'InvalidValue Css.clamp: "1e1vw" is not taken. It takes a length.',
       'InvalidValue Css.times: "4e1ms" is not taken. It takes a number, a length, a time, an angle.',
       'InvalidValue Css.xy: "1e1px" is not taken. It takes a length.',
-      'InvalidValue Css.circle: "0.0px" is not taken. It takes a length, "closest-side", "farthest-side".',
+      'InvalidValue Css.circle: "0.0px" is not taken. 0.0px is not a number as JavaScript prints it: write 0px. It takes a length, "closest-side", "farthest-side".',
       'InvalidValue Css.max: "-0px" is not taken. It takes a number, a length, a time, an angle.',
     ]);
   });

@@ -18,7 +18,7 @@ import type { Tree } from "./value.ts";
 import * as Data from "effect/Data";
 import * as Predicate from "effect/Predicate";
 
-import { evaluate, seconds } from "./calc.ts";
+import { evaluate, items, seconds, type Units } from "./calc.ts";
 import {
   colorOf,
   hex,
@@ -1587,7 +1587,7 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
       "WebkitTextFillColor",
       "clipPath",
       "maskImage",
-      "opacity",
+      ...hidingKeys,
     ].map(fieldAt),
   );
 
@@ -1757,6 +1757,8 @@ const readRingForced = (ring: RingRead, cell: Cell): void => {
 
   if (drawn === undefined || drawn === "none" || ringTree === undefined) return;
 
+  if (ringUnseen(ring, cell, ringTree, say)) return;
+
   if (/^0(?:\.0*)?[a-z]*$/i.test(say("outlineWidth") ?? "")) return;
 
   const color = systemOf(say("outlineColor") ?? "");
@@ -1831,22 +1833,117 @@ const ringClipped = (
   return true;
 };
 
-// An element that takes focus and draws nothing in a cell of it: an opacity of 0. Tab focuses it
-// and its ring is drawn at its opacity (round c1 F3). A hidden element takes no focus.
+// The keys a ringed element is hidden by in a cell of its focus, as `ringHidden` reads them.
+const hidingKeys = [
+  "opacity",
+  "scale",
+  "zoom",
+  "transform",
+  "translate",
+  "inlineSize",
+  "blockSize",
+  "overflow",
+  "overflowInline",
+  "overflowBlock",
+  "insetInline",
+  "insetBlock",
+  "insetInlineStart",
+  "insetInlineEnd",
+  "insetBlockStart",
+  "insetBlockEnd",
+  "marginInline",
+  "marginBlock",
+  "marginInlineStart",
+  "marginBlockStart",
+];
+
+// What a length is in CSS pixels where the build can read it, with a length of the viewport or
+// a container, or a percentage, read as 20px a unit (a window 2000px wide): how far a ringed
+// element is moved.
+const moved: Units = (unit) =>
+  new Map([
+    ["px", 1],
+    ["rem", 16],
+    ["em", 16],
+    ["pt", 4 / 3],
+    ["", 0],
+  ]).get(unit) ??
+  (/^(?:%|[a-z]*v[whib]|[a-z]*vmin|[a-z]*vmax|cq[a-z]+)$/.test(unit) ? 20 : undefined);
+
+// Whether a value moves an element 100px or more toward the start of the page (`toward` -1), or
+// toward its end (1), or by an amount the build cannot read: out of sight on a page that does not
+// scroll there.
+const farOff = (text: string | undefined, toward: -1 | 1): boolean =>
+  (text ?? "")
+    .split(/\s+(?![^(]*\))/)
+    .filter((each) => each !== "" && each !== "auto")
+    .some((each) => {
+      const at = evaluate(each, moved);
+
+      return at === undefined ? each.includes("-") : at * toward >= 100;
+    });
+
+// What hides a ringed element in a cell of its focus, or `undefined`: an opacity other than 1
+// outside a disabled cell, or 0 anywhere; a scale, zoom or transform of 0 or one the build cannot
+// read; a box of no size whose overflow is hidden, for a ring inside it; and a move of 100px or
+// more off the start of the page. Tab focuses the element and its ring is drawn where it is
+// (round c1 F3; round c2 N9 to N11, N20: no ring pixel in Chromium, Firefox and WebKit).
+const ringHidden = (
+  ring: RingRead,
+  cell: Cell,
+  say: (id: string) => string | undefined,
+): string | undefined => {
+  const opacity = say("opacity");
+  const disabled = [...cell].some((literal) => literal.includes("disabled"));
+
+  if (opacity !== undefined && (Number(opacity) === 0 || (!disabled && Number(opacity) !== 1))) {
+    return `of opacity ${opacity}`;
+  }
+
+  const factors = [zoomOf(say("zoom")), scaleOf(say("scale")), transformOf(say("transform"))];
+
+  if (factors.some((factor) => factor === undefined || factor === 0)) {
+    return `scaled by ${["zoom", "scale", "transform"].flatMap((id) => (say(id) === undefined ? [] : [`${id} ${say(id) ?? ""}`])).join(", ")}`;
+  }
+
+  const clipped = ["overflow", "overflowInline", "overflowBlock"].some((id) =>
+    /^(?:hidden|clip)/.test(say(id) ?? ""),
+  );
+
+  const empty = ["inlineSize", "blockSize"].find((id) => lengthOf(say(id) ?? "auto") === 0);
+
+  if (ring.facet === "inside" && clipped && empty !== undefined) {
+    return `of ${empty} 0 whose overflow is hidden`;
+  }
+
+  const away =
+    ["insetInlineStart", "insetBlockStart", "marginInlineStart", "marginBlockStart"].find((id) =>
+      farOff(say(id), -1),
+    ) ??
+    ["insetInlineEnd", "insetBlockEnd"].find((id) => farOff(say(id), 1)) ??
+    ["insetInline", "insetBlock", "marginInline", "marginBlock"].find((id) =>
+      farOff(say(id)?.split(/\s+/)[0], -1),
+    ) ??
+    (farOff(say("translate"), -1) ? "translate" : undefined);
+
+  return away === undefined ? undefined : `moved off the page by ${away} ${say(away) ?? ""}`;
+};
+
+// An element that takes focus and draws nothing in a cell of it (`ringHidden`).
 const ringUnseen = (
   ring: RingRead,
   cell: Cell,
   ringTree: Tree,
   say: (id: string) => string | undefined,
 ): boolean => {
-  const opacity = say("opacity");
+  const hidden = ringHidden(ring, cell, say);
 
-  if (opacity === undefined || Number(opacity) !== 0) return false;
+  if (hidden === undefined) return false;
 
   ring.verdicts.low.push({
     row: ring.row,
     branch: cellText(cell),
-    pair: `focus outline color ${shownOf(ringTree)} on an element of opacity ${opacity}`,
+    pair: `focus outline color ${shownOf(ringTree)} on an element ${hidden}`,
     verdict: "is not seen: the element takes focus and draws nothing (WCAG 2.2 2.4.7).",
     field: ring.color,
     fix: "Show the element under its focus, as Reveal.onHover does, or take it out of the focus order.",
@@ -2420,10 +2517,17 @@ const isLarge = (asked: RowRead, cell: Cell, base: Scope): boolean => {
 
       // A turn of the element in depth draws its text shorter (round c1 C3): any turn but none
       // is read as a factor the build does not know.
+      // A turn in the plane, of any angle, draws it at its size (round c2: a quarter turn was
+      // refused); one about the x or y axis does not.
       const turned = say("rotate");
 
       const turn =
-        turned === undefined || /^(?:none|0(?:deg|rad|turn|grad)?)$/.test(turned) ? 1 : undefined;
+        turned === undefined ||
+        /^(?:none|-?[\d.]+(?:deg|rad|turn|grad)?|z\s+-?[\d.]+(?:deg|rad|turn|grad)?)$/.test(
+          turned.trim(),
+        )
+          ? 1
+          : undefined;
 
       const factors = [
         zoomOf(say("zoom")),
@@ -2606,7 +2710,7 @@ const largeHere = (asked: RowRead, cell: Cell, base: Scope): boolean => {
     unknown:
       "whether the text is large here: it is drawn below 24px (18.67px bold), or by a zoom, a scale, a transform or a turn the build cannot read",
     field: asked.fieldAt("contrast"),
-    fix: "Keep the size Contrast.large states in every cell, with no zoom, scale or turn below 1, or hold the text to 4.5:1 without it.",
+    fix: "Keep the size Contrast.large states in every cell, with no zoom or scale below 1 and no turn in depth, or hold the text to 4.5:1 without it.",
   });
 
   return false;
@@ -2705,7 +2809,7 @@ const readCell = (asked: RowRead, cell: Cell): void => {
       pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}, held by its keyframes`,
       unknown: held.unheld,
       field: asked.fieldAt("animationName"),
-      fix: "End the keyframes on a frame of their own, or fill none.",
+      fix: "Start it at a stop, with a delay of 0s or more, and run it for 5 seconds or less, or draw it on a Surface.decor.",
     });
 
     return;
@@ -2793,6 +2897,26 @@ const frameAt = (made: Keyframes, progress: number): Map<string, Tree> | Unheld 
 const isUnheld = <A>(found: ReadonlyArray<A> | Unheld): found is Unheld =>
   Predicate.hasProperty(found, "unheld");
 
+// A token's value in a sum or a product is one operand: `calc(150ms * var(--motion))` is read
+// as `150ms * (1)`, so a token whose value is itself a sum keeps its terms together. What the page
+// writes when it runs is a word no number is, so a list keeps the items the build can read.
+export const numeric = (scope: Scope, tree: Tree, depth = 0): string =>
+  tree
+    .map((piece) => {
+      if (Predicate.isString(piece)) return piece;
+
+      if (Ref.$is("Var")(piece)) {
+        if (depth > 32) return unresolvable("tokens that read each other past 32 steps");
+
+        const text = numeric(scope, tokenOf(scope, piece.id), depth + 1);
+
+        return items(text).length === 1 ? `(${text})` : text;
+      }
+
+      return "unknown";
+    })
+    .join("");
+
 // A number of a list of an animation's key, by the index of the animation.
 const listed = (text: string | undefined, index: number, initial: string): string => {
   const list = (text ?? initial).split(",").map((each) => each.trim());
@@ -2800,95 +2924,80 @@ const listed = (text: string | undefined, index: number, initial: string): strin
   return list[index % list.length] ?? initial;
 };
 
-// A state a reader stays in for as long as text is read: a delay of 5 seconds, as WCAG 2.2 2.2.2
-// counts what moves for longer.
+// A state a reader stays in for as long as text is read: 5 seconds, as WCAG 2.2 2.2.2 counts
+// what moves for longer.
 const lasting = 5;
 
-const directions = new Set(["normal", "reverse", "alternate", "alternate-reverse"]);
-
-/** How one animation of a list runs: its keys, by the index of the animation. */
+/** How one animation of a list runs: its delay and its duration, in seconds where known. */
 interface Run {
-  readonly mode: string;
-  readonly direction: string;
-  readonly counted: string;
-  readonly paused: boolean;
   readonly delayed: number | undefined;
+  readonly lasts: number | undefined;
 }
 
-// Where an animation ends, as a progress of an iteration: the iteration it ends in, and how far
-// through it, played in its direction. `alternate` twice ends where it began.
-const endOf = (run: Run, count: number): number => {
-  const last = count === 0 ? 0 : Number.isInteger(count) ? count - 1 : Math.floor(count);
-  const through = count === 0 ? 0 : Number.isInteger(count) ? 1 : count - Math.floor(count);
-  const odd = last % 2 === 1;
+// The keys of keyframes the check reads, as frames declare them.
+const readsFrames = (made: Keyframes): boolean =>
+  made.stops.some((stop) => stop.declarations.some((each) => framed.has(each.property)));
 
-  const forwards =
-    run.direction === "normal" ||
-    (run.direction === "alternate" && !odd) ||
-    (run.direction === "alternate-reverse" && odd);
+/**
+ * The frames one animation can leave the element in, of the keys the check reads: every stop,
+ * whatever its fill mode, count and direction (round c2: two pale stops played once for an hour,
+ * and a pale stop held for half of each of 1000 runs, were taken where only held stops were
+ * read). Between two stops the value is a mix the timing function shapes, which is read as
+ * transient where a run lasts 5 seconds or less and starts at a stop: a delay the build cannot
+ * evaluate or a negative one, and a longer or unknown duration, are not known.
+ */
+const framesHeld = (made: Keyframes, run: Run): ReadonlyArray<Held> | Unheld => {
+  if (!readsFrames(made)) return [];
 
-  return forwards ? through : 1 - through;
-};
-
-// The progresses an animation holds the element at, each with what a sentence says, or why the
-// build does not know them.
-const progressesOf = (run: Run): ReadonlyArray<readonly [number, string]> | Unheld => {
-  const out: Array<readonly [number, string]> = [];
-  const backwards = run.mode === "backwards" || run.mode === "both";
-  const reversed = run.direction === "reverse" || run.direction === "alternate-reverse";
-
-  // The first frame, held through a delay before the keyframes run, or while they are paused.
-  if ((backwards && (run.delayed === undefined || run.delayed >= lasting)) || run.paused) {
-    out.push([reversed ? 1 : 0, "while its keyframes hold their first frame"]);
-  }
-
-  if (run.mode !== "forwards" && run.mode !== "both") return out;
-
-  const count = run.counted === "infinite" ? Number.POSITIVE_INFINITY : Number(run.counted);
-
-  if (count === Number.POSITIVE_INFINITY) return out;
-
-  if (Number.isNaN(count) || !directions.has(run.direction)) {
+  if (run.delayed === undefined || run.delayed < 0) {
     return {
-      unheld: `the frame its keyframes end on, by an iteration count of ${run.counted} and a direction of ${run.direction}`,
+      unheld:
+        run.delayed === undefined
+          ? "a delay the build cannot evaluate, which may start it between two frames"
+          : "a negative delay, which starts it between two frames",
     };
   }
 
-  return [...out, [endOf(run, count), "once its keyframes end and fill forwards"]];
-};
+  if (run.lasts === undefined || run.lasts > lasting) {
+    return {
+      unheld: `the frames between two stops, drawn for ${run.lasts === undefined ? "a duration the build cannot evaluate" : `${run.lasts}s, more than 5 seconds`}`,
+    };
+  }
 
-// The frames one animation holds the element in, of the keys the check reads.
-const framesHeld = (made: Keyframes, run: Run): ReadonlyArray<Held> | Unheld => {
-  const progresses = progressesOf(run);
-
-  if (isUnheld(progresses)) return progresses;
+  const offsets = [
+    ...new Set(made.stops.flatMap((stop) => stop.stop.split(",").map((each) => offsetOf(each)))),
+  ];
 
   const frames: Array<Held> = [];
 
-  for (const [progress, said] of progresses) {
+  for (const progress of offsets) {
     const frame = frameAt(made, progress);
 
     if (!(frame instanceof Map)) return frame;
 
-    if (frame.size > 0) frames.push({ trees: frame, said: `, ${said}` });
+    if (frame.size > 0) {
+      frames.push({
+        trees: frame,
+        said: `, at the frame of ${Math.round(progress * 1000) / 10}% of its keyframes`,
+      });
+    }
   }
 
   return frames;
 };
 
 /**
- * What keyframes hold an element in, each a state a reader stays in: the frame they end on and
- * fill forwards, read from the direction and the number of iterations, and the first frame where
- * they fill backwards through a lasting delay or are paused. Keyframes that end on their first
- * frame, by `alternate` and an even count, or on a frame of 60% at a count of 0.6, left the text
- * at 1.16:1 in Chromium, Firefox and WebKit (scratchpad/verify-b3-contrast K4, K6; verify-b3-rules
- * framesAlternate).
+ * What keyframes can leave an element in: each stop of each animation, as `framesHeld` reads it.
+ * Keyframes that end on their first frame, by `alternate` and an even count, or on a frame of
+ * 60% at a count of 0.6, left the text at 1.16:1 in Chromium, Firefox and WebKit
+ * (scratchpad/verify-b3-contrast K4, K6; verify-b3-rules framesAlternate): a stop is read
+ * whatever the fill mode, count and direction.
  */
 const heldOf = (at: CellRead): ReadonlyArray<Held> | Unheld => {
   const say = (id: string): string | undefined => {
     const tree = pick(at.fieldAt(id), at.cell);
 
-    return tree === undefined ? undefined : (known(() => resolved(at.base, tree)) ?? "?");
+    return tree === undefined ? undefined : (known(() => numeric(at.base, tree)) ?? "?");
   };
 
   const ids = (pick(at.fieldAt("animationName"), at.cell) ?? []).flatMap((piece) =>
@@ -2904,11 +3013,8 @@ const heldOf = (at: CellRead): ReadonlyArray<Held> | Unheld => {
       made === undefined
         ? []
         : framesHeld(made, {
-            mode: listed(say("animationFillMode"), index, "none"),
-            direction: listed(say("animationDirection"), index, "normal"),
-            counted: listed(say("animationIterationCount"), index, "1"),
-            paused: listed(say("animationPlayState"), index, "running") !== "running",
             delayed: evaluate(listed(say("animationDelay"), index, "0s"), seconds),
+            lasts: evaluate(listed(say("animationDuration"), index, "0s"), seconds),
           });
 
     if (isUnheld(frames)) return frames;

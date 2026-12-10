@@ -83,7 +83,12 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // Surfaces, focus, forced colors and motion by construction, and round c1 of their verification:
 // 59,060 bytes of CSS, the font faces' 3,447 among them. The two rounds before c1 raised it to
 // 58,750 and left this test unrun, as `test:browser` stopped at the browser project's failures;
-// round c1 adds a tooltip's pair and a range's picked days under forced colors (310).
+// round c1 adds a range's picked days under forced colors and a tooltip's pair (310, of which the
+// pair was 56).
+// Round c2: 59,060 bytes of CSS, the font faces' 3,443 among them (3,447 was written). The
+// tooltip's pair stays: the engines draw the label in the page's pair without it, but axe-core
+// reads the author's text over the forced fill, and the forced-colors-dark audit of /tooltip
+// fails without it.
 const held = {
   cssBytes: 59_200,
   cssGzip: 10_700,

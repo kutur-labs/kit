@@ -33,23 +33,24 @@
  */
 
 import type * as Contrast from "./Contrast.ts";
-import type { Value } from "./Css.ts";
+import type { Alpha, Value } from "./Css.ts";
+import type * as Forced from "./Forced.ts";
 import type { Fields, Slot } from "./internal/look.ts";
 import type { Marked } from "./internal/mark.ts";
 import type { Constructed } from "./internal/table.ts";
-import type { Wrong } from "./internal/wrong.ts";
+import type { Name, Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import * as ContrastModule from "./Contrast.ts";
-import * as Forced from "./Forced.ts";
 import { type Branched, type Entry, isBranched } from "./internal/branches.ts";
 import { inconsistent, literals } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
+import { drawnAs, roleOf, roles } from "./internal/forced.ts";
 import { fromFields, fromSlots, heldBy, lookOf, merged } from "./internal/look.ts";
 import { putSurface, SurfaceTypeId, unknownName, unnamed } from "./internal/statement.ts";
-import { Ref } from "./internal/value.ts";
+import { isComposed, Ref } from "./internal/value.ts";
 import * as Token from "./Token.ts";
 
 /**
@@ -191,14 +192,15 @@ export type Opaque<V> =
     ? Wrong<"a surface's fill is opaque: what lies on it is checked over its fill alone, and this one lets what is under it show">
     : unknown;
 
-// A name of a surface, as a group's is spelt.
-type Named<N extends string> = N extends `${infer H}${string}`
-  ? H extends Lowercase<H>
-    ? H extends Uppercase<H>
-      ? Wrong<"a surface's name starts with a lowercase letter">
-      : unknown
-    : Wrong<"a surface's name starts with a lowercase letter">
-  : Wrong<"a surface has a name">;
+// A surface's theme: tokens alone, as `Token.theme` makes them, as the run holds it (round c2:
+// the types took a look of other keys).
+type ThemeOnly<F> = [Exclude<keyof F, `--${string}`>] extends [never]
+  ? unknown
+  : Wrong<"a surface's theme is Token.theme(group, values) of tokens other than the ground's">;
+
+// A name of a surface, as a group's is spelt and as the run holds it (round c2: "a-b" and "a_b"
+// were taken by the types alone).
+type Named<N extends string> = Name<N, "a surface's name">;
 
 // What `Look.make` says of the fields `R`, with the keys a constructor writes taken, at `K`.
 type Said<R, K extends keyof R, W extends string = Constructed> =
@@ -305,9 +307,9 @@ export type ForcedPair =
 // The system color a side of a pair draws, by the pair's conditions: `0` is the text, `1` the
 // fill.
 const sideOf = (where: string, given: ForcedPair, side: 0 | 1): Entry => {
-  const role = Forced.roleOf(given);
+  const role = roleOf(given);
 
-  if (role !== undefined) return Forced.drawnAs(Forced.roles[role][side]);
+  if (role !== undefined) return drawnAs(roles[role][side]);
 
   // A cast may hand any value: the run reads the pairs by condition again.
   if (!Predicate.isObject(given) || Array.isArray(given) || !Predicate.hasProperty(given, "rest")) {
@@ -339,7 +341,11 @@ type PairedAtRest<F, X> =
             ? SeeThroughHex<Rv> extends true
               ? Wrong<PairedAtRestSaid>
               : unknown
-            : unknown
+            : Rv extends Alpha<infer A>
+              ? A extends 1
+                ? unknown
+                : Wrong<PairedAtRestSaid>
+              : unknown
         : unknown
     : unknown;
 
@@ -349,11 +355,24 @@ type PairedAtRestSaid =
 // The roles that draw on the page's Canvas: a surface of one is drawn as the page is.
 const onCanvas: ReadonlyArray<string> = ["canvas", "link", "inactive"];
 
-// A fill clear at rest, by its text: transparent, or a hex with an alpha below 1.
-const clearText = (value: Entry | undefined): boolean =>
-  value === "transparent" ||
-  (Predicate.isString(value) &&
-    /^#(?:[\da-f]{3}[\da-e]|[\da-f]{6}(?:[\da-f][\da-e]|[\da-e][\da-f]))$/i.test(value));
+// A fill clear at rest, by its text: transparent, a hex with an alpha below 1, or `Css.alpha` of
+// an alpha below 1 written as a number (round c2: `Css.alpha("#000000", 0)` was taken).
+const clearText = (value: Entry | undefined): boolean => {
+  if (value === "transparent") return true;
+
+  if (Predicate.isString(value)) {
+    return /^#(?:[\da-f]{3}[\da-e]|[\da-f]{6}(?:[\da-f][\da-e]|[\da-e][\da-f]))$/i.test(value);
+  }
+
+  const text =
+    value !== undefined && !isBranched(value) && isComposed(value)
+      ? value.tree.filter(Predicate.isString).join("")
+      : "";
+
+  const alpha = /^alpha\(from .*\/(-?\d*\.?\d+)\)$/.exec(text)?.[1];
+
+  return alpha !== undefined && Number(alpha) < 1;
+};
 
 /**
  * Refuses a pair not drawn on Canvas, given at rest, for a fill that is clear at rest and painted
@@ -362,7 +381,7 @@ const clearText = (value: Entry | undefined): boolean =>
  * given by the fill's conditions.
  */
 const pairedAtRest = (where: string, fill: Entry, forced: ForcedPair | undefined): void => {
-  const role = forced === undefined ? undefined : Forced.roleOf(forced);
+  const role = forced === undefined ? undefined : roleOf(forced);
 
   if (role === undefined || onCanvas.includes(role) || !isBranched(fill)) return;
 
@@ -543,7 +562,7 @@ export const make = <
     readonly name: N & Named<N>;
     readonly fill: F & Opaque<F> & Rests<F, "fill">;
     readonly ink: I & Rests<I, "ink">;
-    readonly theme?: T;
+    readonly theme?: T & ThemeOnly<Look.FieldsOf<T>>;
     readonly scheme?: S;
     readonly placeholder?: P & Ink<P>;
     readonly forced?: ForcedPair;
@@ -774,8 +793,68 @@ type DecorChecked<F> =
               ? C[DecorKeys[K]]
               : C
           : Wrong<`"${K & string}" is no field of a decor: it takes fill, image, position, size, repeat, attachment, origin, clip, blend, opacity, filter and mixBlend`>;
-      }
+      } extends infer D
+      ? {
+          readonly [K in keyof D]: Look.ByPointer<F[K & keyof F]> extends true
+            ? DecorShown<K, Look.Leaves<F[K & keyof F]>> extends true
+              ? D[K]
+              : Wrong<DecorPointed>
+            : D[K];
+        }
+      : never
     : never;
+
+// An icon or an image shown under the pointer alone is content shown by hover: `Reveal.onHover`
+// writes that, and shows it under focus and where the device cannot hover too.
+type DecorPointed =
+  "a decor branched by the pointer is drawn in every branch: a fill, an image that is not none, an opacity of 0.5 or more and a filter of no opacity or blur. One shown by the pointer alone is written by Reveal.onHover(look, { focus, touch })";
+
+// What a decor branched by the pointer draws in every branch: `true` where no value hides it.
+type DecorShown<K, W> = K extends "fill"
+  ? true
+  : K extends "image"
+    ? "none" extends W
+      ? false
+      : true
+    : K extends "opacity"
+      ? false extends HalfOrMore<W>
+        ? false
+        : true
+      : K extends "filter"
+        ? [Extract<Look.FilterSteps<W>, "opacity" | "blur" | "unknown">] extends [never]
+          ? true
+          : false
+        : false;
+
+type HalfOrMore<W> = W extends number
+  ? `${W}` extends "1" | `0.${5 | 6 | 7 | 8 | 9}${string}`
+    ? true
+    : false
+  : false;
+
+// Each value of a field, by the branch it is under: a value at any depth.
+const valuesOf = (value: Entry): ReadonlyArray<Entry> =>
+  isBranched(value) ? Object.values<Entry>(value).flatMap(valuesOf) : [value];
+
+// Whether a field's value is branched by the pointer, at any depth.
+const pointed = (value: Entry): boolean =>
+  isBranched(value) &&
+  Object.entries<Entry>(value).some(([key, inner]) => key.includes(":hover") || pointed(inner));
+
+// Whether a decor's field branched by the pointer draws it in every branch, as `DecorShown`.
+const decorShown = (name: string, value: Entry): boolean => {
+  const each = valuesOf(value);
+
+  if (name === "fill") return true;
+
+  if (name === "image") return !each.includes("none");
+
+  if (name === "opacity") return each.every((one) => Predicate.isNumber(one) && one >= 0.5);
+
+  if (name === "filter") return !/\b(?:opacity|blur|url)\(/.test(JSON.stringify(each));
+
+  return false;
+};
 
 /**
  * Makes a fill that holds no text, in it or on it: a scrim, a track, a separator, a thumb, an
@@ -786,7 +865,11 @@ type DecorChecked<F> =
  * @category constructors
  */
 export const decor = <const F extends DecorFields>(
-  values: DecorChecked<F> extends infer C ? F & C : never,
+  values: [keyof F] extends [never]
+    ? Wrong<"Surface.decor takes at least one of fill, image, position, size, repeat, attachment, origin, clip, blend, opacity, filter and mixBlend">
+    : DecorChecked<F> extends infer C
+      ? F & C
+      : never,
 ): Look.Look<
   AsLook<F> & {
     readonly contrast: Contrast.Contrast<"nothing">;
@@ -802,7 +885,10 @@ export const decor = <const F extends DecorFields>(
     });
   }
 
-  const fields = Object.entries<unknown>(values).map(([name, value]) => {
+  // SAFETY: the types hold each field to its longhand's values; `fromFields` reads each again.
+  const written = values as Readonly<Record<string, Entry>>;
+
+  const fields = Object.entries<Entry>(written).map(([name, value]) => {
     if (!isDecorKey(name)) {
       throw new InvalidValue({
         where: "Surface.decor",
@@ -813,6 +899,15 @@ export const decor = <const F extends DecorFields>(
     }
 
     const key = decorKeys[name];
+
+    if (pointed(value) && !decorShown(name, value)) {
+      throw new InvalidValue({
+        where: `Surface.decor: ${name}`,
+        value: shown(value),
+        takes:
+          "A decor branched by the pointer is drawn in every branch: a fill, an image that is not none, an opacity of 0.5 or more and a filter of no opacity or blur. One shown by the pointer alone is written by Reveal.onHover(look, { focus, touch }).",
+      });
+    }
 
     if (key === "backgroundClip" && JSON.stringify(value).includes("text")) {
       throw new InvalidValue({

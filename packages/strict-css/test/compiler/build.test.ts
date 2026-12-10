@@ -498,3 +498,38 @@ describe("a stylesheet's source map, from another working directory", () => {
     expect(parsed).toMatchObject({ sources: ["../../page.css.ts"] });
   });
 });
+
+// Round c2: the report named the line of the module Vite's runner ran, transformed, and no test
+// read it. A statement's place is read through the module's map back to its source.
+describe("the build's report of statements", () => {
+  it("names each statement with its reason and the line of its source it is on", async () => {
+    const source = await readFile(path.join(appRoot, "page.css.ts"), "utf8");
+
+    const stated = `${source}
+// A statement, on a line of its own after the module's own text.
+export const unringed = Look.merge(
+  Look.make({ color: "#171717" }),
+  Focus.waived({ because: "the report test states it" }),
+);
+`.replace(
+      'import * as Look from "@kutur-kit/strict-css/Look";',
+      'import * as Focus from "@kutur-kit/strict-css/Focus";\nimport * as Look from "@kutur-kit/strict-css/Look";',
+    );
+
+    const root = await copied("statements", { "page.css.ts": stated });
+    const built = await both(root);
+
+    const lines = stated.split("\n");
+    const line = lines.findIndex((each) => each.includes("Focus.waived(")) + 1;
+    // The place of the call, as the command's stack gives it: the function called.
+    const column = (lines[line - 1] ?? "").indexOf("waived(") + 1;
+
+    expect(JSON.parse(built.client.get(".vite/strict-css-statements.json") ?? "[]")).toEqual([
+      {
+        by: "Focus.waived",
+        because: "the report test states it",
+        at: `page.css.ts:${line}:${column}`,
+      },
+    ]);
+  }, 60_000);
+});

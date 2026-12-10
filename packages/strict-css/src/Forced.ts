@@ -33,9 +33,10 @@ import * as Predicate from "effect/Predicate";
 
 import { expanding } from "./internal/branches.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
+import { drawnAs, edgeFields, names, PairTypeId, roles } from "./internal/forced.ts";
 import { fromFields, fromSlots, lookOf, merged } from "./internal/look.ts";
 import { becauseOf, keptSlot, putStatement } from "./internal/statement.ts";
-import { compose, forcedSystemColors } from "./internal/value.ts";
+import { forcedSystemColors } from "./internal/value.ts";
 
 const forcedColors = "@forced-colors";
 
@@ -75,17 +76,6 @@ export type TextKey =
   | "textEmphasisColor"
   | "caretColor";
 
-/** The keys of text, as the run reads them. */
-export const textKeys: ReadonlyArray<string> = [
-  "color",
-  "WebkitTextFillColor",
-  "textDecorationColor",
-  "textEmphasisColor",
-  "caretColor",
-];
-
-const names: ReadonlyArray<string> = [...forcedSystemColors, "currentColor"];
-
 // A cast may hand any value: the run reads the name again.
 const nameOf = (where: string, given: string): Name => {
   if (Predicate.isString(given) && names.includes(given)) {
@@ -98,18 +88,6 @@ const nameOf = (where: string, given: string): Name => {
     value: shown(given),
     takes: `It takes one of the 13 system colors the user's palette sets (${forcedSystemColors.join(", ")}), or currentColor.`,
   });
-};
-
-/**
- * The value forced colors draw a name as, marked so that a branch under forced colors of a key
- * that carries a color takes it: the package writes these alone.
- */
-export const drawnAs = (name: Name): Entry => {
-  const made = compose("color", [name], { forced: name });
-
-  // SAFETY: Value is opaque, as `Css` makes it of what `compose` makes: no member of its type is
-  // read at runtime.
-  return made as typeof made & Value<"color", never>;
 };
 
 /**
@@ -158,21 +136,6 @@ export const as = <const V, const N extends Name>(value: V, name: N): As<V, N> =
  */
 export type Role = "canvas" | "link" | "button" | "field" | "highlight" | "inverse" | "inactive";
 
-/** The text and the fill of each role, as system colors. */
-export const roles: Readonly<
-  Record<Role, readonly [ink: ForcedSystemColor, fill: ForcedSystemColor]>
-> = {
-  canvas: ["CanvasText", "Canvas"],
-  link: ["LinkText", "Canvas"],
-  button: ["ButtonText", "ButtonFace"],
-  field: ["FieldText", "Field"],
-  highlight: ["HighlightText", "Highlight"],
-  inverse: ["Canvas", "CanvasText"],
-  inactive: ["GrayText", "Canvas"],
-};
-
-const PairTypeId = "~strict-css/Forced/pair";
-
 /**
  * A surface's text and fill under forced colors, as `Surface.make` and `Surface.own` take it.
  *
@@ -204,16 +167,6 @@ export const pair = <const R extends Role>(role: R): Pair<R> => {
   return Object.freeze({ [PairTypeId]: role }) as Pair<R>;
 };
 
-// Whether a value is a pair `pair` made, of a role there is.
-const isPair = <A>(given: A): given is A & Pair =>
-  Predicate.hasProperty(given, PairTypeId) &&
-  Predicate.isString(given[PairTypeId]) &&
-  Object.hasOwn(roles, given[PairTypeId]);
-
-/** The role of a pair, or `undefined` for a value that is none. */
-export const roleOf = <A>(given: A): Role | undefined =>
-  isPair(given) ? given[PairTypeId] : undefined;
-
 /**
  * The fields an edge under forced colors writes: a solid outline of 1px in a system color, inside
  * the box or on its edge, at rest. Under `:focus-visible` it writes nothing, so the browser's
@@ -228,42 +181,6 @@ export interface Edge {
     readonly inside: boolean;
   };
 }
-
-/** The color and the side of an edge, or `undefined` for a value that is none. */
-export const edgeOf = (
-  given: Edge,
-): { readonly color: ForcedSystemColor; readonly inside: boolean } | undefined => {
-  // A cast may hand any value: the run reads the record again.
-  const held: unknown = Predicate.hasProperty(given, "~strict-css/Forced/edge")
-    ? given["~strict-css/Forced/edge"]
-    : undefined;
-
-  if (
-    !Predicate.isObject(held) ||
-    !Predicate.hasProperty(held, "color") ||
-    !Predicate.isString(held.color) ||
-    !names.includes(held.color) ||
-    held.color === "currentColor" ||
-    !Predicate.hasProperty(held, "inside") ||
-    !Predicate.isBoolean(held.inside)
-  ) {
-    return undefined;
-  }
-
-  // SAFETY: `edge` alone makes the record, and its color was held to a system color just above.
-  return { color: held.color as ForcedSystemColor, inside: held.inside };
-};
-
-/** The outline's fields of an edge at rest under forced colors. */
-export const edgeFields = (edge: {
-  readonly color: ForcedSystemColor;
-  readonly inside: boolean;
-}) => ({
-  outlineStyle: "solid",
-  outlineWidth: "1px",
-  outlineOffset: edge.inside ? "-1px" : "0px",
-  outlineColor: drawnAs(edge.color),
-});
 
 const outlineWrites: ReadonlySet<string> = new Set([
   "outlineStyle",

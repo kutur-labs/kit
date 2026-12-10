@@ -5,7 +5,9 @@
 import * as Cond from "../../src/Cond.ts";
 import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
+import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
+import * as Reveal from "../../src/Reveal.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 
@@ -123,3 +125,30 @@ Css.from("#0068d6", "oklab", { l: (l) => Css.times(l, 0.9) });
 
 // @ts-expect-error -- a relative color in a polar space
 Css.from("#0068d6", "oklch", { l: (l) => Css.times(l, 0.9) });
+
+// Round c2: each was taken by the types and refused when the module ran.
+// @ts-expect-error -- a name with a hyphen
+Surface.own({ name: "a-b", fill: "#ffffff", ink: "#171717" });
+
+// @ts-expect-error -- a name with an underscore
+Surface.own({ name: "a_b", fill: "#ffffff", ink: "#171717" });
+
+// @ts-expect-error -- a decor of no field
+Surface.decor({});
+
+// @ts-expect-error -- a reveal of a look that hides nothing
+Reveal.onHover(Look.empty, { focus: Cond.focusWithin, touch: "shown" });
+
+Surface.make(Surface.ground("surfacesThemeGround", { fill: "#ffffff", ink: "#171717" }), {
+  name: "surfacesThemed",
+  fill: "#ffffff",
+  ink: "#171717",
+  // @ts-expect-error -- a theme is tokens alone
+  theme: Look.make({ color: "#171717" }),
+});
+
+// @ts-expect-error -- Forced.as inside a mix
+Css.mix(Forced.as("#171717", "CanvasText"), 50, "#ffffff");
+
+// @ts-expect-error -- and inside a shadow
+Css.shadow({ y: "1px", color: Forced.as("#171717", "CanvasText") });

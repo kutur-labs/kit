@@ -23,6 +23,9 @@
  * @since 0.1.0
  */
 
+import type * as Css from "./Css.ts";
+import type { CompareNumber, Plain } from "./internal/decimal.ts";
+import type { Single } from "./internal/value.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 
@@ -31,6 +34,7 @@ import * as Predicate from "effect/Predicate";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { fromFields, lookOf } from "./internal/look.ts";
 import { ContrastTypeId, type ContrastName } from "./internal/statement.ts";
+import { isComposed } from "./internal/value.ts";
 
 /**
  * A statement of what an element's colors draw. `N` is its name.
@@ -90,59 +94,40 @@ export const nothing: Contrast<"nothing"> = made("nothing");
  */
 export const inactive: Contrast<"inactive"> = made("inactive");
 
-type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
+// The number of a size and its unit, for the units `Contrast.large` reads.
+type Measured<S> = S extends `${infer N}rem`
+  ? [N, "rem"]
+  : S extends `${infer N}px`
+    ? [N, "px"]
+    : S extends `${infer N}pt`
+      ? [N, "pt"]
+      : never;
 
-type NonZero = Exclude<Digit, "0">;
+// WCAG 2.2's large text: 24px, or 18.667px at a weight of 700 or more, as `largeOf` reads it when
+// the module runs: 24px, 1.5rem or 18pt, and bold 18.667px, 1.1667rem or 14pt (round c2: 18.67px
+// and 1.17rem were refused, by a step of 19px and 1.2rem).
+interface Least {
+  readonly px: readonly ["24", "18.667"];
+  readonly rem: readonly ["1.5", "1.1667"];
+  readonly pt: readonly ["18", "14"];
+}
 
-// A whole number of at least two digits, or three.
-type Two = `${NonZero}${Digit}`;
+type LargeSize<S, Bold extends boolean> =
+  S extends Css.Least<infer L> ? LargeLiteral<L, Bold> : LargeLiteral<S, Bold>;
 
-type Three = `${NonZero}${Digit}${Digit}${string}`;
-
-// The whole part of a size and its first decimal, for a unit.
-type Parts<S, U extends string> = S extends `${infer N}${U}`
-  ? N extends `${infer I}.${infer F}`
-    ? [I, F]
-    : [N, ""]
-  : never;
-
-// WCAG 2.2's large text: 24px, or 18.67px at a weight of 700 or more. Read in steps the types
-// can compare, as `largeOf` reads them when the module runs: px of 24 and more (19 bold), rem of
-// 1.5 and more (1.2 bold), pt of 18 and more (14 bold).
-type LargeSize<S, Bold extends boolean> = S extends `${string}px`
-  ? Parts<S, "px"> extends [infer I, string]
-    ? I extends
-        | Three
-        | (Bold extends true
-            ? "19" | `${Exclude<NonZero, "1">}${Digit}`
-            : `2${4 | 5 | 6 | 7 | 8 | 9}` | `${3 | 4 | 5 | 6 | 7 | 8 | 9}${Digit}`)
-      ? true
+type LargeLiteral<S, Bold extends boolean> =
+  Measured<S> extends [infer N extends string, infer U extends keyof Least]
+    ? Plain<N> extends true
+      ? CompareNumber<N, Least[U][Bold extends true ? 1 : 0]> extends -1
+        ? false
+        : true
       : false
-    : false
-  : S extends `${string}rem`
-    ? Parts<S, "rem"> extends [infer I, infer F]
-      ? I extends Two | Three | Exclude<NonZero, "1">
-        ? true
-        : I extends "1"
-          ? F extends `${Bold extends true ? 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 : 5 | 6 | 7 | 8 | 9}${string}`
-            ? true
-            : false
-          : false
-      : false
-    : S extends `${string}pt`
-      ? Parts<S, "pt"> extends [infer I, string]
-        ? I extends
-            | Three
-            | `${Exclude<NonZero, "1">}${Digit}`
-            | (Bold extends true ? `1${4 | 5 | 6 | 7 | 8 | 9}` : `1${8 | 9}`)
-          ? true
-          : false
-        : false
-      : false;
+    : false;
 
 /**
- * What `Contrast.large` takes: a text size written as a literal of px, rem or pt, and a weight of
- * 700 or more where it is bold.
+ * What `Contrast.large` takes: a text size written as a literal of px, rem or pt, or a
+ * `Css.fluid` or `Css.clamp` whose least bound is one, and a weight of 700 or more where it is
+ * bold.
  *
  * @since 0.1.0
  * @category models
@@ -150,7 +135,7 @@ type LargeSize<S, Bold extends boolean> = S extends `${string}px`
 export type Sized<S, W> =
   LargeSize<S, [W] extends [never] ? false : true> extends true
     ? unknown
-    : Wrong<"Contrast.large needs a text size of at least 24px, or 18.67px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 19px, 1.2rem or 14pt at a fontWeight of 700 or more">;
+    : Wrong<"Contrast.large needs a text size of at least 24px, or 18.667px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 18.667px, 1.1667rem or 14pt at a fontWeight of 700 or more, or Css.fluid of such a least bound">;
 
 const units = new Map([
   ["px", 1],
@@ -159,16 +144,25 @@ const units = new Map([
 ]);
 
 /**
- * Whether a size is large by the steps `Sized` reads: px of 24 and more (19 bold), rem of 1.5 and
- * more (1.2 bold), pt of 18 and more (14 bold).
+ * Whether a size is large as `Sized` reads it: px of 24 and more (18.667 bold), rem of 1.5 and
+ * more (1.1667 bold), pt of 18 and more (14 bold), written as JavaScript prints the number; or
+ * `clamp()` of such a least bound.
  */
-const largeOf = (size: string, bold: boolean): boolean => {
-  const found = /^(\d+(?:\.\d+)?)(px|rem|pt)$/.exec(size);
+const largeOf = (size: Single, bold: boolean): boolean => {
+  const text = Predicate.isString(size)
+    ? size
+    : isComposed(size) && size.tree.every(Predicate.isString)
+      ? (/^clamp\(([^,()]+),/.exec(size.tree.join(""))?.[1] ?? "")
+      : "";
+
+  const found = /^((?:0|[1-9]\d*)(?:\.\d*[1-9])?)(px|rem|pt)$/.exec(text.trim());
 
   if (found === null) return false;
 
   const [, amount = "", unit = ""] = found;
-  const least = { px: bold ? 19 : 24, rem: bold ? 1.2 : 1.5, pt: bold ? 14 : 18 }[unit] ?? Infinity;
+
+  const least =
+    { px: bold ? 18.667 : 24, rem: bold ? 1.1667 : 1.5, pt: bold ? 14 : 18 }[unit] ?? Infinity;
 
   return units.has(unit) && Number(amount) >= least;
 };
@@ -191,7 +185,10 @@ const largeStatement = made("large");
  * @since 0.1.0
  * @category statements
  */
-export const large = <const S extends string, const W extends 700 | 800 | 900 = never>(sized: {
+export const large = <
+  const S extends string | Css.Value<"length", string>,
+  const W extends 700 | 800 | 900 = never,
+>(sized: {
   readonly fontSize: S & Sized<S, W>;
   readonly fontWeight?: W;
 }): Look.Look<{
@@ -211,14 +208,15 @@ export const large = <const S extends string, const W extends 700 | 800 | 900 = 
     });
   }
 
-  const size: unknown = sized.fontSize;
+  // SAFETY: a value of a key, which `fromFields` reads again below.
+  const size = sized.fontSize as Single;
 
-  if (!Predicate.isString(size) || !largeOf(size, bold)) {
+  if (!largeOf(size, bold)) {
     throw new InvalidValue({
       where: `${where}: fontSize`,
       value: shown(size),
       takes:
-        "Contrast.large needs a text size of at least 24px, or 18.67px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 19px, 1.2rem or 14pt at a fontWeight of 700 or more.",
+        "Contrast.large needs a text size of at least 24px, or 18.667px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 18.667px, 1.1667rem or 14pt at a fontWeight of 700 or more, or Css.fluid of such a least bound.",
     });
   }
 

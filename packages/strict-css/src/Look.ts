@@ -46,7 +46,7 @@ import type {
   Value,
   ZoomRead,
 } from "./Css.ts";
-import type { CompareNumber, Plain } from "./internal/decimal.ts";
+import type { Checked as CheckedNumber, CompareNumber, Plain, Proven } from "./internal/decimal.ts";
 import type { OpenTypeTag } from "./internal/ident.ts";
 import type { Hex, Uncanonical } from "./internal/printed.ts";
 import type { Physical, UnreadWords, Wide } from "./internal/properties.ts";
@@ -83,7 +83,16 @@ import * as Predicate from "effect/Predicate";
 import { contentHeld, zoomHeld } from "./internal/access.ts";
 import { framed, isColor, isTinted } from "./internal/branches.ts";
 import { Clash, InvalidValue, shown } from "./internal/errors.ts";
-import { fromFields, heldBy, lookIn, lookOf, merged, replaced, without } from "./internal/look.ts";
+import {
+  fromFields,
+  heldBy,
+  lookIn,
+  lookOf,
+  merged,
+  narrowed,
+  replaced,
+  without,
+} from "./internal/look.ts";
 import { markOf } from "./internal/mark.ts";
 import { contentId } from "./internal/names.ts";
 import { putKeyframes, store } from "./internal/registry.ts";
@@ -318,7 +327,10 @@ type One<Name extends string, V> = 0 extends 1 & V
             ? Wrong<`"${Name}" has a value of more than 256 characters: the types read no more`>
             : Wrong<`"${Name}": "${V}" is not a number as JavaScript prints it: write 1rem, 0.5rem`>
         : V extends { readonly "~Checked": unknown }
-          ? Wrong<`"${Name}" has a number Css.number checked: such a number is taken by a constructor that holds it to a range, as Css.mix, and by no key. A key's value is one literal, and a number the page gives is a dynamic property: Token.dynamic`>
+          ? // A number `Css.number` checked is a number when the module runs, which the run and
+            // the build read as they read a literal: the types take it where its ends prove the
+            // key's range (round c2: refused here, taken by the build).
+            V
           : Wrong<`"${Name}" has a value widened to string or number: a value is one literal, and a number the page gives is a dynamic property: Token.dynamic`>
       : V;
 
@@ -415,29 +427,43 @@ type Below<Name extends string, Rg, V> =
       ? Ranged<Name, Rg, V>
       : Wrong<`"${Name}" ${Misanchored<Rg, V>}`>;
 
+// An end of a key's range as `Proven` reads it, `""` for none.
+type EndOf<Rg, E extends "min" | "max"> = Rg extends { readonly [K in E]: infer N extends number }
+  ? `${N}`
+  : "";
+
 type Ranged<Name extends string, Rg, V> = V extends `#${infer Digits}`
   ? Hex<Digits> extends true
     ? V
     : Wrong<`"${Name}": "${V}" is no hex color: #rgb, #rgba, #rrggbb or #rrggbbaa`>
   : [Rg] extends [never]
     ? V
-    : V extends string | number
-      ? [Outside<Rg, V>] extends [never]
+    : V extends CheckedNumber
+      ? Proven<
+          V,
+          EndOf<Rg, "min">,
+          EndOf<Rg, "max">,
+          Rg extends { readonly whole: true } ? true : false
+        > extends true
         ? V
-        : Wrong<`"${Name}" ${Outside<Rg, V>}`>
-      : // Each value of a list is held as one value of the key is: the run holds each so.
-        V extends { readonly "~Items": infer I }
-        ? [OutsideEach<Rg, I>] extends [never]
+        : Wrong<`"${Name}" has a number Css.number checked to ends that do not prove the key's range: check it to them`>
+      : V extends string | number
+        ? [Outside<Rg, V>] extends [never]
           ? V
-          : Wrong<`"${Name}" ${OutsideEach<Rg, I>}`>
-        : // And so is each value `Css.when` and `Css.randomItem` choose among.
-          V extends { readonly "~Choices": infer I }
-          ? [OutsideEach<Rg, I> | Percent<Rg, V>] extends [never]
+          : Wrong<`"${Name}" ${Outside<Rg, V>}`>
+        : // Each value of a list is held as one value of the key is: the run holds each so.
+          V extends { readonly "~Items": infer I }
+          ? [OutsideEach<Rg, I>] extends [never]
             ? V
-            : Wrong<`"${Name}" ${OutsideEach<Rg, I> | Percent<Rg, V>}`>
-          : [KeptWord<Rg, V> | Percent<Rg, V>] extends [never]
-            ? V
-            : Wrong<`"${Name}" ${KeptWord<Rg, V> | Percent<Rg, V>}`>;
+            : Wrong<`"${Name}" ${OutsideEach<Rg, I>}`>
+          : // And so is each value `Css.when` and `Css.randomItem` choose among.
+            V extends { readonly "~Choices": infer I }
+            ? [OutsideEach<Rg, I> | Percent<Rg, V>] extends [never]
+              ? V
+              : Wrong<`"${Name}" ${OutsideEach<Rg, I> | Percent<Rg, V>}`>
+            : [KeptWord<Rg, V> | Percent<Rg, V>] extends [never]
+              ? V
+              : Wrong<`"${Name}" ${KeptWord<Rg, V> | Percent<Rg, V>}`>;
 
 // A calculation that may be a percentage, where the key's lengths are none. A value typed
 // `Css.Value<"length", string>` says nothing of it, and is held when the module runs.
@@ -1006,6 +1032,8 @@ type Narrow =
   | "backdropFilter"
   | "mixBlendMode"
   | "scrollBehavior"
+  | "textDecorationThickness"
+  | "WebkitTextStrokeWidth"
   | TextKey;
 
 // The keys of text: under forced colors `Forced.as` gives them `currentColor` alone, and text by
@@ -1053,10 +1081,40 @@ type Narrowed<K, V> = K extends "opacity"
             ? [Exclude<ForcedNames<Leaves<V>>, "currentColor">] extends [never]
               ? never
               : "text under forced colors is a surface's Forced.pair: on a key of text, Forced.as takes currentColor alone"
-            : never;
+            : K extends "textDecorationThickness"
+              ? [Exclude<Leaves<V>, ThinLine>] extends [never]
+                ? never
+                : "a decoration thicker than 0.15em can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or an em length of at most 0.15em"
+              : K extends "WebkitTextStrokeWidth"
+                ? [Exclude<Leaves<V>, 0 | "0px" | Wide>] extends [never]
+                  ? never
+                  : "a text stroke paints over the glyphs in a color the contrast check does not read: a look writes no stroke of text, WebkitTextStrokeWidth 0 alone"
+                : never;
+
+// A thickness of a decoration that covers no glyph: the font's, or at most 0.15em (round c2 N1:
+// 1.5em of a line-through in the ground's color left no glyph pixel in three engines).
+type ThinLine =
+  | "auto"
+  | "from-font"
+  | Wide
+  | 0
+  | `0.0${string}em`
+  | "0em"
+  | "0.1em"
+  | `0.1${0 | 1 | 2 | 3 | 4}${string}em`
+  | "0.15em";
 
 // The names forced colors draw the values `Forced.as` made of.
 type ForcedNames<L> = L extends { readonly "~ForcedAs": infer N } ? N : never;
+
+/**
+ * The functions the filters of some values apply, `"unknown"` for a value that is no
+ * `Css.filter` one: what a decor branched by the pointer is held to.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type FilterSteps<W> = StepsIn<W>;
 
 // The functions the filters of a field apply: a keyword applies none, and a value that is no
 // `Css.filter` one the check does not know.
@@ -1096,13 +1154,15 @@ type PseudoSurface<E extends string, P, V> = [
   : Wrong<`"${E}" takes a look of keys it applies: ${Exclude<keyof P, AppliesTo<E> | `transition${string}` | "surface" | "contrast"> & string} is none`>;
 
 // What the colors of an element draw: a value of `Contrast`, or such values by condition.
-type CheckedContrast<V> = [StatedLeaves<V>] extends [Contrast.Any]
-  ? V extends Contrast.Any
-    ? V
-    : [Exclude<keyof V, "rest">] extends [never]
-      ? Wrong<'"contrast" has one value: write it without branches'>
-      : V
-  : Wrong<'"contrast" takes Contrast.text, Contrast.mark, Contrast.nothing or Contrast.inactive, or those by condition'>;
+type CheckedContrast<V> = V extends typeof Contrast.large
+  ? Wrong<'"contrast": Contrast.large is a look of its own, with the size it states: Look.merge(Contrast.large({ fontSize }), look)'>
+  : [StatedLeaves<V>] extends [Contrast.Any]
+    ? V extends Contrast.Any
+      ? V
+      : [Exclude<keyof V, "rest">] extends [never]
+        ? Wrong<'"contrast" has one value: write it without branches'>
+        : V
+    : Wrong<'"contrast" takes Contrast.text, Contrast.mark, Contrast.nothing or Contrast.inactive, or those by condition'>;
 
 type StatedLeaves<V> = V extends Contrast.Any
   ? V
@@ -1117,7 +1177,7 @@ type CheckedOn<V> = V extends Surface.On
       ? V
       : Wrong<'"on" takes Surface.unknown alone, not in a list: on: Surface.unknown'>
     : V
-  : Wrong<'"on" takes a list of the surfaces the element lies on, each made by Surface.ground or Surface.make, or Surface.unknown'>;
+  : Wrong<'"on" takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown'>;
 
 // --- What a reader is owed ---------------------------------------------------------------------
 //
@@ -1248,15 +1308,66 @@ type MovesUnanswered =
 type ReducedByHand =
   '"animationName" is not branched by Cond.reducedMotion: the answer is the value\'s, Motion.keyframes(frames, { reduced })';
 
-// A hover's grow, one number from 0.5 to 2: it hides nothing (`pointerBounded` of
-// internal/table.ts).
+// What hides nothing under the pointer (`pointerBounded` of internal/table.ts): a hover's grow,
+// one number from 0.5 to 2; a lift or a nudge of at most 8px or 0.5rem on each axis; and an
+// icon's paint that is drawn.
 type BoundedLeaf<K, W> = K extends "scale"
-  ? W extends number
-    ? `${W}` extends "1" | "2" | `1.${number}` | `0.${5 | 6 | 7 | 8 | 9}${string}`
-      ? true
+  ? W extends CheckedNumber
+    ? Proven<W, "0.5", "2", false>
+    : W extends number
+      ? `${W}` extends "1" | "2" | `1.${number}` | `0.${5 | 6 | 7 | 8 | 9}${string}`
+        ? true
+        : false
       : false
-    : false
-  : false;
+  : K extends "translate"
+    ? W extends { readonly "~Axes": readonly [infer X, infer Y] }
+      ? Nudge<X> extends true
+        ? Nudge<Y>
+        : false
+      : Nudge<W>
+    : K extends "fill" | "stroke"
+      ? W extends "none" | "transparent"
+        ? false
+        : W extends `#${infer H}`
+          ? ClearHex<H>
+          : true
+      : false;
+
+type Nudge<W> = W extends 0 | "0"
+  ? true
+  : W extends `-${infer A}`
+    ? Nudge<A>
+    : W extends `${infer N}px`
+      ? N extends
+          | `${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`
+          | `${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}.${string}`
+          | "8"
+        ? true
+        : false
+      : W extends `${infer N}rem`
+        ? HalfOrLess<N>
+        : W extends `${infer N}em`
+          ? HalfOrLess<N>
+          : false;
+
+type HalfOrLess<N> = N extends `0.${0 | 1 | 2 | 3 | 4}${string}` | "0.5" ? true : false;
+
+// A hex color of alpha 0 is drawn as nothing: `false` for one, `true` for any other.
+type ClearHex<H extends string> =
+  Chars<H> extends 4
+    ? H extends `${string}0`
+      ? false
+      : true
+    : Chars<H> extends 8
+      ? H extends `${string}00`
+        ? false
+        : true
+      : true;
+
+type Chars<
+  S extends string,
+  N extends ReadonlyArray<0> = [],
+> = S extends `${infer _First}${infer R}` ? Chars<R, [...N, 0]> : N["length"];
 
 /**
  * What a size zoom cannot double a value of `fontSize` would draw, or `never`, as the look's check
@@ -1342,7 +1453,12 @@ type ShownSize<W> = W extends string
   : "a calculation with a length of the viewport or a container, or a term against zoom,";
 
 // What a field of `K` fails, as a sentence, or never. `E` is the pseudo-element it is under.
-type Unowed<E extends string, K, V> = K extends "fontSize" | "content" | "animationName"
+type Unowed<E extends string, K, V> = K extends
+  | "fontSize"
+  | "zoom"
+  | "scale"
+  | "content"
+  | "animationName"
   ? [OwnUnowed<E, K, V>] extends [never]
     ? Unshown<K, V>
     : OwnUnowed<E, K, V>
@@ -1359,23 +1475,27 @@ type OwnUnowed<E extends string, K, V> = K extends "fontSize"
   ? [Unzoomed<V>] extends [never]
     ? never
     : Wrong<`"fontSize": ${ShownSize<Unzoomed<V>>} may not double when the page is zoomed to 500%: a length of the viewport or a container in a text size is bounded by Css.fluid(min, preferred, max), with max at most 2.5 times min, and no term is subtracted`>
-  : K extends "content"
-    ? E extends "::marker"
+  : K extends "zoom" | "scale"
+    ? [Unzoomed<V>] extends [never]
       ? never
-      : Unsaid<Leaves<V>> extends infer U
-        ? [U] extends [never]
-          ? never
-          : "text" extends U
-            ? Wrong<`"content": generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none`>
-            : Wrong<`"content": an image, a resource, the text of an attribute, a counter and a quotation mark are written through Css.content(parts), with { alt } for what a screen reader reads in place of an image, a resource or an attribute's text`>
-        : never
-    : K extends "animationName"
-      ? ByReduced<V> extends true
-        ? Wrong<ReducedByHand>
-        : [Moving<Leaves<V>>] extends [never]
-          ? never
-          : WrongKeys<MovesUnanswered, Moving<Leaves<V>>>
-      : never;
+      : Wrong<`"${K}" is a factor of a length of the viewport or a container, or a value the page gives: the text it scales may not double when the page is zoomed to 500% (WCAG 2.2 1.4.4). Write a number`>
+    : K extends "content"
+      ? E extends "::marker"
+        ? never
+        : Unsaid<Leaves<V>> extends infer U
+          ? [U] extends [never]
+            ? never
+            : "text" extends U
+              ? Wrong<`"content": generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none`>
+              : Wrong<`"content": an image, a resource, the text of an attribute, a counter and a quotation mark are written through Css.content(parts), with { alt } for what a screen reader reads in place of an image, a resource or an attribute's text`>
+          : never
+      : K extends "animationName"
+        ? ByReduced<V> extends true
+          ? Wrong<ReducedByHand>
+          : [Moving<Leaves<V>>] extends [never]
+            ? never
+            : WrongKeys<MovesUnanswered, Moving<Leaves<V>>>
+        : never;
 
 // A field branched by the pointer of a key that can hide what the element draws, whatever its
 // values: hiding by the pointer is written by `Reveal.onHover`, which shows it under focus and
@@ -1388,7 +1508,7 @@ type Unshown<K, V> = V extends Leaf
     : ByPointer<V> extends false
       ? never
       : false extends BoundedLeaf<K, Leaves<V>>
-        ? Wrong<`"${K & string}" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, borders, shadows, decoration and the cursor, and a scale of one number from 0.5 to 2`>
+        ? Wrong<`"${K & string}" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, borders, corners, shadows, glyphs, decoration, the cursor, a scale of 0.5 to 2 and a move of 8px or 0.5rem at most`>
         : never;
 
 /**
@@ -1610,6 +1730,18 @@ type Disjoint<A, B> = [Each<A, B>] extends [never]
 // which names neither.
 type Then<First, Second> = First extends Wrong<string> ? First : Second;
 
+// Large text merged with a factor that scales it: the statement says the size is drawn, and a
+// zoom, a scale, a transform or an adjusted size draws it smaller (S8; round c2: the build alone
+// refused a merge of Contrast.large and a scale of 0.5).
+type LargeScaled<M> = M extends { readonly contrast: Contrast.Contrast<"large"> }
+  ? [Extract<keyof M, "zoom" | "scale" | "transform" | "fontSizeAdjust">] extends [never]
+    ? unknown
+    : WrongKeys<
+        "Contrast.large states the size drawn, and these keys may draw it smaller: hold the text to 4.5:1 without the statement, or leave them out",
+        Extract<keyof M, "zoom" | "scale" | "transform" | "fontSizeAdjust">
+      >
+  : unknown;
+
 type Merged<A, B> = Simplify<
   Omit<A, Pseudo> &
     Omit<B, Pseudo> & {
@@ -1679,9 +1811,12 @@ export const merge: <const Ls extends ReadonlyArray<Like>>(
             Ls[1] &
               Then<
                 Disjoint<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>,
-                Even<
-                  Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>,
-                  keyof FieldsOf<Ls[0]> | keyof FieldsOf<Ls[1]>
+                Then<
+                  LargeScaled<Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>>,
+                  Even<
+                    Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>,
+                    keyof FieldsOf<Ls[0]> | keyof FieldsOf<Ls[1]>
+                  >
                 >
               >,
           ]
@@ -1691,7 +1826,10 @@ export const merge: <const Ls extends ReadonlyArray<Like>>(
             readonly [look: Wrong<Lone>]
           : {
               readonly [I in keyof Ls]: Ls[I] &
-                Then<DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>>, Even<MergedAll<Ls>, KeysOfAll<Ls>>>;
+                Then<
+                  DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>>,
+                  Then<LargeScaled<MergedAll<Ls>>, Even<MergedAll<Ls>, KeysOfAll<Ls>>>
+                >;
             }
 ) => NoInfer<Look<MergedAll<Ls>>> =
   // One signature, and no overloads: a call of an overloaded function written as an argument,
@@ -1979,20 +2117,25 @@ type CheckedKeys<F> = {
   readonly [K in keyof F]: K extends Constructed
     ? Wrong<`"${K}" ${ConstructedBy[K]}`>
     : K extends Key
-      ? [Overlap<F, K>] extends [never]
-        ? // A frame draws its value as the key would: generated text and a text size are held
-          // as on the key.
-          Owed<
-            F[K],
-            Below<K, RangeOf<K>, F[K]>,
-            K extends "content" | "fontSize" ? Unowed<"", K, F[K]> : never
-          >
-        : WrongKeys<
-            "this key and another of this frame set one longhand: write the longhands",
-            Overlap<F, K>
-          >
+      ? [Narrowed<K, F[K]>] extends [never]
+        ? CheckedFrameKey<F, K>
+        : Wrong<Narrowed<K, F[K]>>
       : Wrong<`"${K & string}" is not a property`>;
 };
+
+// A key of a frame a look takes in a narrow form only is held to it as on the key (`Narrowed`).
+type CheckedFrameKey<F, K extends keyof F & Key> = [Overlap<F, K>] extends [never]
+  ? // A frame draws its value as the key would: generated text and a text size are held
+    // as on the key.
+    Owed<
+      F[K],
+      Below<K, RangeOf<K>, F[K]>,
+      K extends "content" | "fontSize" | "zoom" | "scale" ? Unowed<"", K, F[K]> : never
+    >
+  : WrongKeys<
+      "this key and another of this frame set one longhand: write the longhands",
+      Overlap<F, K>
+    >;
 
 // The tokens the declarations of keyframes read, which a recipe holds as it holds what the key
 // that names them reads, and whether one carries a color (`Css.TintRead`): a shadow carries one
@@ -2101,7 +2244,11 @@ export const keyframes = <const F extends { readonly [S in Stop]?: Frame }>(
         // as on the key.
         if (name === "content") contentHeld(where, written);
 
-        if (name === "fontSize") zoomHeld(where, written);
+        if (name === "fontSize" || name === "zoom" || name === "scale") {
+          zoomHeld(where, written, name);
+        }
+
+        narrowed(where, name, written);
 
         if (isColor(written) || isTinted(written)) colored = true;
 

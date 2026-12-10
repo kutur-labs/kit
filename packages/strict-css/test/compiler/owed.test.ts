@@ -43,7 +43,7 @@ const app = (looks: () => object) => said({ "/app/page.css.ts": page, "/app/a.cs
 describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", () => {
   // What the sentence says of an animation that can change `n` times in a second.
   const flashes = (element: string, n: number) =>
-    `SC117 Flashes: a.css.ts ${element}, at rest: this animation can change ${n} times in a second (more than 3 flashes, WCAG 2.2 2.3.1): slow it, or state Motion.noFlash({ because }) on its keyframes.`;
+    `SC117 Flashes: a.css.ts ${element}, at rest: this animation can change ${n} times in a second (more than 3 flashes, WCAG 2.2 2.3.1): slow it, or state flashes: Motion.noFlash({ because }) in the options of Motion.keyframes.`;
 
   // Keyframes of `stops` stops of a key that moves, played without end at `duration`.
   // SAFETY: keyframes and a duration, which `Look.make` reads again.
@@ -90,7 +90,7 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
           });
 
         const together = (element: string, n: number) =>
-          `SC117 Flashes: a.css.ts ${element}, at rest: this animation repeats, and with the app's others can change ${n} times in a second (more than 3 flashes, WCAG 2.2 2.3.1) where one element lies in another: the build adds up every row that repeats, as it does not know which lie in which. Slow them, or state Motion.noFlash({ because }) on their keyframes.`;
+          `SC117 Flashes: a.css.ts ${element}, at rest: this animation repeats, and with the app's others can change ${n} times in a second (more than 3 flashes, WCAG 2.2 2.3.1) where one element lies in another or beside it: the build adds up every row that repeats or is staggered, as it does not know which lie together. Slow them, or state flashes: Motion.noFlash({ because }) in the options of their Motion.keyframes.`;
 
         expect(yield* app(() => ({ parent: blinking("450ms", "0s") }))).toEqual([]);
         expect(
@@ -100,6 +100,66 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
           })),
         ).toEqual([together("parent", 10), together("child", 10)]);
       }),
+  );
+
+  // Round c2 N15: five black rows of opacity 0 in one box, each shown for 100ms, 200ms apart,
+  // flashed five times in the first second in Chromium, Firefox and WebKit.
+  it.effect("adds up rows that play once and change after they start", () =>
+    Effect.gen(function* () {
+      const shown = () => Look.keyframes({ from: { opacity: 1 }, to: { opacity: 1 } });
+
+      const once = (delay: string) =>
+        Look.merge(
+          Surface.decor({ fill: "#000000" }),
+          untyped(Look.make)({
+            opacity: 0,
+            animationName: shown(),
+            animationDuration: "100ms",
+            animationDelay: delay,
+          }),
+        );
+
+      const found = yield* app(() => ({
+        a: once("0ms"),
+        b: once("200ms"),
+        c: once("400ms"),
+        d: once("600ms"),
+        e: once("800ms"),
+      }));
+
+      expect(found).toHaveLength(4);
+      expect(found[0]).toMatch(
+        /^SC117 Flashes: a\.css\.ts b, at rest: this animation changes after it starts, and with the app's others can change 10 times in a second/,
+      );
+
+      // Two that play once from their start, as two popups appear, are the busiest of them.
+      expect(yield* app(() => ({ a: once("0ms"), b: once("0ms") }))).toEqual([]);
+    }),
+  );
+
+  // Round c2 N22: 50 runs over a scroll blinked 12 times in 300px in three engines, under
+  // reduced motion too: a fling runs the timeline in well under a second.
+  it.effect("counts an animation a scroll drives as played in one second", () =>
+    Effect.gen(function* () {
+      const blinking = (count: number) =>
+        Look.merge(
+          Surface.decor({ fill: "#000000" }),
+          untyped(Look.make)({
+            animationName: Look.keyframes({ "50%": { opacity: 0 } }),
+            animationDuration: "1s",
+            animationIterationCount: count,
+            animationTimingFunction: Css.steps(1, "jump-end"),
+            animationTimeline: Css.scroll("root", "block"),
+          }),
+        );
+
+      const [found] = yield* app(() => ({ blink: blinking(50) }));
+
+      expect(found).toMatch(
+        /^SC117 Flashes: a\.css\.ts blink, at rest: this animation can change 100 times in a second/,
+      );
+      expect(yield* app(() => ({ blink: blinking(1) }))).toEqual([]);
+    }),
   );
 
   it.effect(
@@ -233,17 +293,24 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
         const faint = () => Look.keyframes({ "50%": { opacity: 0.97 } });
 
+        // A border's shimmer, written as the group: round c2 found it counted by its stops.
+        const edged = () =>
+          Look.keyframes({ from: { borderColor: "#ffffff" }, to: { borderColor: "#f0f0f0" } });
+
         // SAFETY: still keyframes, which `Look.make` reads again.
-        const fast = (frames: Css.Frames<string>) =>
+        const fast = (frames: Css.Frames<string>, duration = "200ms") =>
           untyped(Look.make)({
             animationName: frames,
-            animationDuration: "400ms",
+            animationDuration: duration,
             animationIterationCount: "infinite",
           });
 
-        expect(yield* app(() => ({ ramp: fast(ramp()) }))).toEqual([]);
+        // At 200ms, 5 runs a second: counted by their stops, each is 10 changes or more, which
+        // round c2 found the test at 400ms did not tell from the refinement.
+        expect(yield* app(() => ({ ramp: fast(ramp(), "400ms") }))).toEqual([]);
         expect(yield* app(() => ({ shimmer: fast(shimmer()) }))).toEqual([]);
         expect(yield* app(() => ({ faint: fast(faint()) }))).toEqual([]);
+        expect(yield* app(() => ({ edged: fast(edged()) }))).toEqual([]);
       }),
   );
 
@@ -342,7 +409,7 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
 describe("a pattern that moves (SC117 Flashes, owner's answer 7)", () => {
   const refused =
-    "SC117 Flashes: a.css.ts stripes, at rest: this row paints a repeating pattern and runs keyframes that move it, which flickers where its stripes pass (WCAG 2.2 2.3.1): stop the pattern moving, or state Motion.noFlash({ because }) on its keyframes.";
+    "SC117 Flashes: a.css.ts stripes, at rest: this row paints a repeating pattern and runs keyframes that move it, which flickers where its stripes pass (WCAG 2.2 2.3.1): stop the pattern moving, or state flashes: Motion.noFlash({ because }) in the options of Motion.keyframes.";
 
   const slide = () => Look.keyframes({ to: { translate: "16px" } });
 

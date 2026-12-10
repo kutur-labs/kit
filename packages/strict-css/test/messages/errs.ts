@@ -1956,8 +1956,8 @@ Cond.token(Cond.mark("errsCard"), Token.vars("errsTone", { ink: "#000000" }).ink
 
 declare const share: number;
 
-// expect: "opacity" has a number Css.number checked: such a number is taken by a constructor that holds it to a range
-Look.make({ opacity: Css.number(share, { min: 0, max: 1 }) });
+// expect: "flexGrow" has a number Css.number checked to ends that do not prove the key's range: check it to them
+Look.make({ flexGrow: Css.number(share, { min: -1 }) });
 
 // expect: "opacity" has a value widened to string or number: a value is one literal, and a number the page gives is a dynamic property: Token.dynamic
 Look.make({ opacity: share });
@@ -2097,7 +2097,13 @@ Look.make({ outlineColor: "#0068d6" });
 // expect: a focus ring's color must be opaque: Chromium draws no ring in a clear one
 Focus.ring({ color: "#0068d680", width: "2px", gap: "2px" });
 
-// expect: "opacity" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, borders, shadows, decoration and the cursor, and a scale of one number from 0.5 to 2
+// expect: a decoration thicker than 0.15em can cover the glyphs it runs through, in a color the contrast check does not read: a look's textDecorationThickness is auto, from-font, or an em length of at most 0.15em
+Look.make({ textDecorationThickness: "1.5em" });
+
+// expect: a decor branched by the pointer is drawn in every branch: a fill, an image that is not none, an opacity of 0.5 or more and a filter of no opacity or blur. One shown by the pointer alone is written by Reveal.onHover(look, { focus, touch })
+Surface.decor({ opacity: { rest: 0, [Cond.hover]: 1 } });
+
+// expect: "opacity" is branched by the pointer, and can hide what the element draws: hiding by the pointer is written by Reveal.onHover(look, { focus, touch }). Under the pointer a look changes colors, borders, corners, shadows, glyphs, decoration, the cursor, a scale of 0.5 to 2 and a move of 8px or 0.5rem at most
 Look.make({
   opacity: { rest: 0, [Cond.and(Cond.within(accessRow, Cond.hover), Cond.hoverable)]: 1 },
 });
