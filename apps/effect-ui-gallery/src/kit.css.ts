@@ -6,6 +6,7 @@ import { color, font, radius, space, type } from "@kutur-kit/effect-ui/tokens";
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 /** From 40rem: a phone's row has less room around it. */
 export const roomy = Cond.minWidth("40rem");
@@ -96,25 +97,26 @@ const canvas = Look.make({
 });
 
 // Inset by 4px, so its corner is the card's less that: the two are concentric.
-const code = Look.make({
-  display: "block",
-  marginBlockStart: 0,
-  marginBlockEnd: space.x1,
-  marginInline: space.x1,
-  paddingBlock: space.x3,
-  paddingInline: space.x4,
-  borderRadius: {
-    rest: Css.minus(radius.card, space.x1),
-    [squircle]: Css.minus(radius.cardSmooth, space.x1),
-  },
-  cornerShape: radius.curve,
-  backgroundColor: color.bgHover,
-  color: color.fgMuted,
-  fontFamily: type.mono,
-  fontSize: font.xs,
-  lineHeight: font.lineMd,
-  overflowWrap: "anywhere",
-});
+const code = Look.merge(
+  Surface.own({ name: "kitCode", fill: color.bgHover, ink: color.fgMuted }),
+  Look.make({
+    display: "block",
+    marginBlockStart: 0,
+    marginBlockEnd: space.x1,
+    marginInline: space.x1,
+    paddingBlock: space.x3,
+    paddingInline: space.x4,
+    borderRadius: {
+      rest: Css.minus(radius.card, space.x1),
+      [squircle]: Css.minus(radius.cardSmooth, space.x1),
+    },
+    cornerShape: radius.curve,
+    fontFamily: type.mono,
+    fontSize: font.xs,
+    lineHeight: font.lineMd,
+    overflowWrap: "anywhere",
+  }),
+);
 
 // Controls side by side, in the middle, which wrap where they do not fit.
 const row = Look.make({

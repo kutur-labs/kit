@@ -99,7 +99,10 @@ Style.on(h, "button", wide, { props: { variant: "solid" } });
 
 // A variant with no default is one a view cannot leave out, and neither is a dynamic property.
 const sized = Recipe.make(ringed, {
-  base: Look.merge(control.base, Look.make({ color: "#171717", backgroundColor: "transparent" })),
+  base: Look.merge(
+    control.base,
+    Look.merge(Surface.decor({ fill: "transparent" }), Look.make({ color: "#171717" })),
+  ),
   variants: { size: sizes, tone: Recipe.withDefault(tones, "neutral") },
 });
 
@@ -126,12 +129,14 @@ Style.on(h, "button", sized, { props: { size: "md", tone: undefined } });
 
 Style.on(h, "div", filled, { props: { percent: 40 } });
 
-// The head takes a recipe the same way. `<html>`'s sets no size smaller than the user's.
+// The head takes a recipe the same way. `<html>`'s paints the app's ground and sets no size.
+const headGround = Surface.ground("compositionHead", { fill: "#ffffff", ink: "#171717" });
+
 const page = Recipe.make(Part.make(Part.noFacts), {
-  base: Look.make({ scrollbarGutter: "stable" }),
+  base: Look.merge(Surface.page(headGround), Look.make({ scrollbarGutter: "stable" })),
   variants: {
     density: Recipe.withDefault(
-      { calm: Look.make({ fontSize: "112.5%" }), dense: Look.make({ fontSize: "100%" }) },
+      { calm: Look.make({ lineHeight: 1.6 }), dense: Look.make({ lineHeight: 1.4 }) },
       "calm",
     ),
     framed: Recipe.flag(),
@@ -291,21 +296,51 @@ holds<
   Equal<Recipe.Drawn<typeof button, { variant: undefined }>, Recipe.Drawn<typeof button, {}>>
 >();
 
-// `<html>` sets the size of `rem`, which the build's check of contrast reads as 16px: a root of
-// 10px drew a heading of 1.5rem at 15px (scratchpad/verify-b3-contrast S3).
+// S9: `<html>` sets the size of `rem`, which the build's checks read as the reader's own: a root
+// of 10px drew a heading of 1.5rem at 15px (scratchpad/verify-b3-contrast S3). It sets none at
+// all; the page's size goes on `<body>`.
 
 // @ts-expect-error -- a root smaller than the user's size
-Style.htmlClass(Look.make({ fontSize: "10px" }));
+Style.htmlClass(Look.merge(Surface.page(headGround), Look.make({ fontSize: "10px" })));
 
 // @ts-expect-error -- 62.5% of the user's size
-Style.htmlClass(Look.make({ fontSize: "62.5%" }));
+Style.htmlClass(Look.merge(Surface.page(headGround), Look.make({ fontSize: "62.5%" })));
+
+const printed = Look.merge(
+  Surface.page(headGround),
+  Look.make({ fontSize: { rest: "100%", [Cond.print]: "10pt" } }),
+);
 
 // @ts-expect-error -- a root smaller in one state of the page
-Style.htmlClass(Look.make({ fontSize: { rest: "100%", [Cond.print]: "10pt" } }));
+Style.htmlClass(printed);
 
-Style.htmlClass(Look.make({ fontSize: "112.5%" }));
+// @ts-expect-error -- a root larger than the user's size changes what rem means too
+Style.htmlClass(Look.merge(Surface.page(headGround), Look.make({ fontSize: "112.5%" })));
 
-Style.htmlClass(Look.make({ fontSize: { rest: "16px", [Cond.minWidth("80rem")]: "18px" } }));
+const sizedPage = Recipe.make(Part.make(Part.noFacts), {
+  base: Surface.page(headGround),
+  variants: { big: Recipe.flag(Look.make({ fontSize: "18px" })) },
+});
+
+// @ts-expect-error -- a size in a case of the page's recipe
+Style.htmlClass(sizedPage);
+
+Style.bodyClass(Look.make({ fontSize: { rest: "16px", [Cond.minWidth("80rem")]: "18px" } }));
+
+// S13: `<html>` paints the app's one ground.
+
+// @ts-expect-error -- no ground on <html>
+Style.htmlClass(Look.make({ scrollbarGutter: "stable" }));
+
+const groundedSometimes = Recipe.make(Part.make(Part.noFacts), {
+  base: Look.make({ scrollbarGutter: "stable" }),
+  variants: { framed: Recipe.flag(Surface.page(headGround)) },
+});
+
+// @ts-expect-error -- a recipe of <html> with no ground in its base or in every case
+Style.htmlClass(groundedSometimes);
+
+Style.htmlClass(Surface.page(headGround));
 
 // `<html>` draws the ground: what lies on the ground is read over its fill in the app's schemes,
 // and a surface there draws its own fill and scheme (scratchpad/verify-s2-schemes html-night).
@@ -322,7 +357,7 @@ const htmlRecipe = Recipe.make(Part.make(Part.noFacts), {
   base: Surface.page(htmlGround),
   variants: {
     scheme: Recipe.withDefault(
-      { system: Look.empty, dark: Look.make({ colorScheme: "dark" }) },
+      { system: Look.empty, dark: Surface.page(htmlGround, { scheme: "dark" }) },
       "system",
     ),
   },
@@ -343,6 +378,17 @@ Style.htmlClass(Look.merge(Surface.page(htmlGround), htmlNight));
 Style.htmlClass(htmlSurfaced);
 
 Style.htmlClass(htmlRecipe, { scheme: "dark" });
+
+// S3: a scheme is written by a surface: the page's, or a region's.
+
+// @ts-expect-error -- colorScheme as a key of a look
+Look.make({ colorScheme: "dark" });
+
+// @ts-expect-error -- colorScheme in a pseudo-element's look
+Look.make({ "::backdrop": { colorScheme: "dark" } });
+
+// @ts-expect-error -- a scheme the surface takes is light or dark
+Surface.page(htmlGround, { scheme: "light dark" });
 
 // A surface on another element is a region.
 Style.bodyClass(htmlNight);

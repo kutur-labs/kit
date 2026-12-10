@@ -12,6 +12,7 @@ import * as Highlight from "../../src/Highlight.ts";
 import * as Look from "../../src/Look.ts";
 import * as ShadowPart from "../../src/ShadowPart.ts";
 import * as Sheet from "../../src/Sheet.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 import { classOf, untyped } from "../untyped.ts";
 
@@ -68,9 +69,9 @@ describe("a pseudo-element written under each engine's name", () => {
   it("is kept by each engine that reads one of its names, and the rules beside it are too", () => {
     const look = Look.make({
       color: "#102030",
-      "::slider-thumb": { backgroundColor: "#405060" },
-      "::slider-track": { backgroundColor: "#708090" },
-      "::slider-fill": { backgroundColor: "#a0b0c0" },
+      "::slider-thumb": Surface.decor({ fill: "#405060" }),
+      "::slider-track": Surface.decor({ fill: "#708090" }),
+      "::slider-fill": Surface.decor({ fill: "#a0b0c0" }),
     });
 
     const sheet = drawnWith(Sheet.css(look));
@@ -109,7 +110,7 @@ describe("a pseudo-element written under each engine's name", () => {
       blockSize: "50px",
       inlineSize: "100px",
       "::scrollbar": { inlineSize: "23px", blockSize: "23px" },
-      "::scrollbar-thumb": { backgroundColor: "#102030" },
+      "::scrollbar-thumb": Surface.decor({ fill: "#102030" }),
     });
 
     const sheet = drawnWith(Sheet.css(look));

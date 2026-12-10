@@ -23,35 +23,35 @@ pnpm add @kutur-kit/strict-css@alpha 'effect@^4.2.0'
 
 Import each module as a namespace from its own path. There is no root export.
 
-| Module                                   | Imported by              | Holds                                                                              |
-| ---------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------- |
-| `@kutur-kit/strict-css/Look`             | style modules            | `make`, `empty`, `merge`, `replace`, `omit`, `keyframes`, `isLook`                 |
-| `@kutur-kit/strict-css/Cond`             | style modules            | the conditions, `and`, `not`, and marks                                            |
-| `@kutur-kit/strict-css/Css`              | style modules            | composed values: `mix`, `lightDark`, `times`, `shadow`, `filter` and others        |
-| `@kutur-kit/strict-css/Token`            | style modules            | `vars`, `registered`, `local`, `consts`, `theme`, `dynamic`                        |
-| `@kutur-kit/strict-css/Part`             | style modules            | `facts`, `noFacts`, `make`, `override`, `narrow`, `isPart`, `takesFocus`           |
-| `@kutur-kit/strict-css/Recipe`           | style modules            | `make`, `flag`, `optional`, `withDefault`, `literals`, `like`, `part`, `isRecipe`  |
-| `@kutur-kit/strict-css/Surface`          | style modules            | `ground`, `make`, `page`, `unknown`, `isSurface`: what text lies on                |
-| `@kutur-kit/strict-css/Contrast`         | style modules            | `text`, `mark`, `nothing`, `inactive`: what an element's colors draw               |
-| `@kutur-kit/strict-css/FontFace`         | style modules            | `make`, `source`, `local`, `family`: the faces of a font family                    |
-| `@kutur-kit/strict-css/FontPalette`      | style modules            | `make`: a palette of a family's color font                                         |
-| `@kutur-kit/strict-css/FontFeatures`     | style modules            | `make`, `alternates`: a family's alternates by name, and the value turning them on |
-| `@kutur-kit/strict-css/CustomFunction`   | style modules            | `make`, `call`: a custom function of typed parameters, and a call of it            |
-| `@kutur-kit/strict-css/CounterStyle`     | style modules            | `make`: a counter style                                                            |
-| `@kutur-kit/strict-css/PositionTry`      | style modules            | `make`: a fallback of an anchored element's position                               |
-| `@kutur-kit/strict-css/Page`             | style modules            | `make`: a printed page, its margins and its margin boxes                           |
-| `@kutur-kit/strict-css/ViewTransition`   | style modules            | `make`: a view transition's name and its pseudo-elements; `pseudoElement`          |
-| `@kutur-kit/strict-css/Highlight`        | style modules            | `make`, `pseudoElement`: a custom highlight's name and the key that draws it       |
-| `@kutur-kit/strict-css/ShadowPart`       | style modules            | `make`, `pseudoElement`: a part of a shadow tree and the key that draws it         |
-| `@kutur-kit/strict-css/effect-ui/Style`  | effect/ui views          | `on`, `htmlClass`, `bodyClass`                                                     |
-| `@kutur-kit/strict-css/effect-ui/Render` | servers, an app's entry  | `strict`, `styleErrors`, `log`, `layer`                                            |
-| `@kutur-kit/strict-css/Override`         | views                    | `compose`                                                                          |
-| `@kutur-kit/strict-css/StyleError`       | code that catches one    | `StyleError`, `isStyleError`, `fail`                                               |
-| `@kutur-kit/strict-css/Drawing`          | a binding for a renderer | `make`, `matches`, and the types a binding's signature is made of                  |
-| `@kutur-kit/strict-css/Sheet`            | servers, scripts, tests  | `css`, `classes`                                                                   |
-| `@kutur-kit/strict-css/Refusal`          | code that catches one    | the errors a style module throws and a build refuses with                          |
-| `@kutur-kit/strict-css/vite`             | the Vite config          | `strictCss`, `refusalOf`                                                           |
-| `@kutur-kit/strict-css/client`           | an app's type roots      | the types of `virtual:strict-css`                                                  |
+| Module                                   | Imported by              | Holds                                                                                |
+| ---------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------ |
+| `@kutur-kit/strict-css/Look`             | style modules            | `make`, `empty`, `merge`, `replace`, `omit`, `keyframes`, `isLook`                   |
+| `@kutur-kit/strict-css/Cond`             | style modules            | the conditions, `and`, `not`, and marks                                              |
+| `@kutur-kit/strict-css/Css`              | style modules            | composed values: `mix`, `lightDark`, `times`, `shadow`, `filter` and others          |
+| `@kutur-kit/strict-css/Token`            | style modules            | `vars`, `registered`, `local`, `consts`, `theme`, `dynamic`                          |
+| `@kutur-kit/strict-css/Part`             | style modules            | `facts`, `noFacts`, `make`, `override`, `narrow`, `isPart`, `takesFocus`             |
+| `@kutur-kit/strict-css/Recipe`           | style modules            | `make`, `flag`, `optional`, `withDefault`, `literals`, `like`, `part`, `isRecipe`    |
+| `@kutur-kit/strict-css/Surface`          | style modules            | `ground`, `page`, `make`, `own`, `decor`, `clear`, `textFill`, `unknown`: every fill |
+| `@kutur-kit/strict-css/Contrast`         | style modules            | `text`, `mark`, `nothing`, `inactive`: what an element's colors draw                 |
+| `@kutur-kit/strict-css/FontFace`         | style modules            | `make`, `source`, `local`, `family`: the faces of a font family                      |
+| `@kutur-kit/strict-css/FontPalette`      | style modules            | `make`: a palette of a family's color font                                           |
+| `@kutur-kit/strict-css/FontFeatures`     | style modules            | `make`, `alternates`: a family's alternates by name, and the value turning them on   |
+| `@kutur-kit/strict-css/CustomFunction`   | style modules            | `make`, `call`: a custom function of typed parameters, and a call of it              |
+| `@kutur-kit/strict-css/CounterStyle`     | style modules            | `make`: a counter style                                                              |
+| `@kutur-kit/strict-css/PositionTry`      | style modules            | `make`: a fallback of an anchored element's position                                 |
+| `@kutur-kit/strict-css/Page`             | style modules            | `make`: a printed page, its margins and its margin boxes                             |
+| `@kutur-kit/strict-css/ViewTransition`   | style modules            | `make`: a view transition's name and its pseudo-elements; `pseudoElement`            |
+| `@kutur-kit/strict-css/Highlight`        | style modules            | `make`, `pseudoElement`: a custom highlight's name and the key that draws it         |
+| `@kutur-kit/strict-css/ShadowPart`       | style modules            | `make`, `pseudoElement`: a part of a shadow tree and the key that draws it           |
+| `@kutur-kit/strict-css/effect-ui/Style`  | effect/ui views          | `on`, `htmlClass`, `bodyClass`                                                       |
+| `@kutur-kit/strict-css/effect-ui/Render` | servers, an app's entry  | `strict`, `styleErrors`, `log`, `layer`                                              |
+| `@kutur-kit/strict-css/Override`         | views                    | `compose`                                                                            |
+| `@kutur-kit/strict-css/StyleError`       | code that catches one    | `StyleError`, `isStyleError`, `fail`                                                 |
+| `@kutur-kit/strict-css/Drawing`          | a binding for a renderer | `make`, `matches`, and the types a binding's signature is made of                    |
+| `@kutur-kit/strict-css/Sheet`            | servers, scripts, tests  | `css`, `classes`                                                                     |
+| `@kutur-kit/strict-css/Refusal`          | code that catches one    | the errors a style module throws and a build refuses with                            |
+| `@kutur-kit/strict-css/vite`             | the Vite config          | `strictCss`, `refusalOf`                                                             |
+| `@kutur-kit/strict-css/client`           | an app's type roots      | the types of `virtual:strict-css`                                                    |
 
 A view imports the recipes and looks a style module exports, and `Style`. The two modules under `effect-ui` are the only ones that import effect/ui: every other module is the core, and a test of this package reads the import graph to hold that. `Recipe` also has the types a view reads: `Recipe.Props`, `Recipe.Options`, `Recipe.Override` and `Recipe.Drawn`.
 
@@ -141,9 +141,9 @@ A mark is a container for the queries of an element inside it: `Cond.minInlineSi
 
 `Cond.scope(root, limit)` is `@scope (.root) to (.limit)`: an element inside the root and outside each limit inside it, the root and the limits left out; a root inside a limit starts a scope of its own. Inside a root with no limit is `Cond.within(root)`, which a scope says more than. A scope has no negation, and a branch is in one scope. Two scoped rules of one specificity are decided by the nearer root before their order; the package never leaves that to proximity, since two branches of two scopes that can both hold are refused as any two branches are, and a branch that says more than a scope is in the same scope.
 
-A table's even rows are `backgroundColor: { rest: "#ffffff", [Cond.nth(2, 0)]: "#f4f4f5" }`, and a field its user left with a wrong value is `outlineStyle: { rest: "none", [Cond.userInvalid]: "solid" }`.
+A table's even rows are `Surface.decor({ fill: { rest: "#ffffff", [Cond.nth(2, 0)]: "#f4f4f5" } })`, and a field its user left with a wrong value is `outlineStyle: { rest: "none", [Cond.userInvalid]: "solid" }`.
 
-`visited` is a branch of `color`, `backgroundColor`, `borderColor` and its longhands, `outlineColor`, `caretColor`, `textDecorationColor`, `fill` and `stroke`, and of no other key. A browser draws those on a visited link and hides every other property of the rule, so that no page learns where its reader has been. `Cond.not(Cond.visited)` is every other element and takes any key.
+`visited` is a branch of `color`, and of no other key. A browser draws a few colors on a visited link and hides every other property of the rule, so that no page learns where its reader has been; a fill or an edge there is drawn over what the check of contrast read of the link at rest. `Cond.not(Cond.visited)` is every other element and takes any key.
 
 A pseudo-element is a key of the look with fields of its own: `"::before"`, `"::after"`, `"::placeholder"`, `"::backdrop"`, `"::selection"`, `"::marker"`, `"::first-line"`, `"::first-letter"`, `"::file-selector-button"`, `"::details-content"`, `"::target-text"`, `"::spelling-error"`, `"::grammar-error"`, `"::cue"`, `"::checkmark"`, `"::picker-icon"` and `"::picker(select)"` (Chromium and WebKit, on a select with `appearance: "base-select"`), and `"::scroll-marker"`, `"::scroll-marker-group"`, `"::scroll-button(inline-start)"` and its three fellows of the other sides, `"::column"`, `"::search-text"` and `"::interest-button"`, the button drawn after a link that shows interest (Chromium), and `"::field-content"`, the text of a field (WebKit). Under `"::cue"`, `Cond.past` and `Cond.future` are states of the part of the caption and are written as the argument, `.video::cue(:past)`: `::cue:past` is no selector, and no video is read aloud. Chromium and WebKit read the argument and Firefox `::cue` alone, so the build's `engines` holds such a branch to two. `Look.keyframes` makes a value of `animationName`: a stop is `from`, `to` or a percentage from 0% to 100%, each written once, and a frame holds values and no branches. `Look.empty` is the look that sets nothing. The meter's style module below has a pseudo-element and an animation. A pseudo-element takes the keys a browser engine applies to it: `scripts/engines.ts` sets each key on each pseudo-element in Chromium, Firefox and WebKit and reads the style the engine computes for it against one without the declaration, and a key is taken where one engine's changes. `"::selection"` and the other highlights take their colors, the lines of their text and its shadow; `"::marker"` its font, its color, its content and what Chromium applies besides (`lineHeight`, `letterSpacing`, `textTransform`, `cursor`). Any other key there is a type error, since every engine would drop it. WebKit computes nearly every key for `"::first-line"`, `"::first-letter"` and `"::placeholder"`, so those take nearly every key. Each key is tried with every keyword it takes and with numbers and lengths besides the one it starts at, and read back under every name the stylesheet writes for it. A key whose kinds and keywords change no style of a plain element is also tried with a value an engine reads that is not its initial one (`animation-name: vx`, `scrollbar-color: red blue`, `-webkit-box-reflect: below 2px`), so it is refused where it changes nothing. `overlay` changes the style of an element in the top layer alone, cannot be measured so, and is taken. An engine that reads a pseudo-element and computes no style of its own for it is not asked: Chromium and WebKit compute the element's style for `::cue` and for their slider's parts, so those take the keys Firefox applies.
 
@@ -247,6 +247,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { palette, space, tone } from "./tokens.css.ts";
@@ -284,15 +285,17 @@ const control = Look.make({
   contrast: { rest: Contrast.text, [facts.states.disabled]: Contrast.inactive },
 });
 
-const solid = Look.make({
-  color: tone.on,
+const solid = Surface.own({
+  name: "solid",
   // Under the pointer, darker: toward the label it would be 3.89:1, which the build refuses.
-  backgroundColor: { rest: tone.base, [hover]: Css.mix(tone.base, 85, "#000000") },
+  fill: { rest: tone.base, [hover]: Css.mix(tone.base, 85, "#000000") },
+  ink: tone.on,
 });
 
-const ghost = Look.make({
-  color: tone.base,
-  backgroundColor: { rest: "transparent", [hover]: Css.mix(tone.base, 6, "transparent") },
+const ghost = Surface.own({
+  name: "ghost",
+  fill: { rest: "transparent", [hover]: Css.mix(tone.base, 6, "transparent") },
+  ink: tone.base,
 });
 
 export const button = Recipe.make(root, {
@@ -504,10 +507,10 @@ export const DangerButton = <Msg>(
 // variant two elements share, a compound for each of its cases, and conditions that read another
 // element.
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { palette, space } from "./tokens.css.ts";
 
@@ -555,23 +558,28 @@ const variant = Recipe.withDefault(Recipe.literals(["line", "pill"]), "line");
 export const tabPart = Part.make(tabFacts, { deny: ["color"], tokens: [palette] });
 
 export const tab = Recipe.make(tabPart, {
-  base: Look.make({
-    mark: tabMark,
-    // A tab is a button, which the engine fills where no look does.
-    backgroundColor: "transparent",
-    // A state of the part is a condition, read off its facts.
-    color: { rest: palette.accent, [tabFacts.states.selected]: palette.text },
-    // An `aria-*` attribute with a value, which the part writes too.
-    fontWeight: { rest: 400, [Cond.aria("selected", "true")]: 600 },
-    // The list is at least this wide: a container query of the marked element.
-    paddingInline: { rest: "0.5rem", [Cond.minInlineSize(list, "30rem")]: space.pad },
-    // A value of a state, and a value only some browsers draw.
-    borderStartStartRadius: {
-      rest: 0,
-      [tabFacts.states.edge.start]: "0.5rem",
-    },
-    textWrapStyle: { rest: "auto", [Cond.supports("textWrapStyle", "balance")]: "balance" },
-  }),
+  base: Look.merge(
+    // A tab is a button, which the engine fills where no look does: its own fill, and its label's
+    // color, which a state of the part, read off its facts, changes.
+    Surface.own({
+      name: "tab",
+      fill: "transparent",
+      ink: { rest: palette.accent, [tabFacts.states.selected]: palette.text },
+    }),
+    Look.make({
+      mark: tabMark,
+      // An `aria-*` attribute with a value, which the part writes too.
+      fontWeight: { rest: 400, [Cond.aria("selected", "true")]: 600 },
+      // The list is at least this wide: a container query of the marked element.
+      paddingInline: { rest: "0.5rem", [Cond.minInlineSize(list, "30rem")]: space.pad },
+      // A value of a state, and a value only some browsers draw.
+      borderStartStartRadius: {
+        rest: 0,
+        [tabFacts.states.edge.start]: "0.5rem",
+      },
+      textWrapStyle: { rest: "auto", [Cond.supports("textWrapStyle", "balance")]: "balance" },
+    }),
+  ),
   variants: {
     // The cases and the default of `variant`, with this element's looks.
     variant: Recipe.like(variant, {
@@ -588,25 +596,24 @@ export const tab = Recipe.make(tabPart, {
       by: "variant",
       looks: {
         line: Look.make({ textDecorationLine: "underline" }),
-        pill: Look.make({ backgroundColor: palette.surface }),
+        pill: Surface.decor({ fill: palette.surface }),
       },
     },
   },
 });
 
 export const indicator = Recipe.make(Part.make(indicatorFacts), {
-  base: Look.make({
-    position: "absolute",
-    insetBlockEnd: 0,
-    blockSize: "2px",
-    // The custom property the part writes. `insetInlineStart` is the part's to write inline: a
-    // look that set it would be a type error.
-    inlineSize: indicatorFacts.vars.activeWidth,
-    backgroundColor: palette.accent,
-    contrast: Contrast.nothing,
-    // `beside`: a selected tab is in the same parent as the indicator.
-    opacity: { rest: 0, [Cond.beside(tabMark, tabFacts.states.selected)]: 1 },
-  }),
+  base: Look.merge(
+    Surface.decor({ fill: palette.accent }),
+    Look.make({
+      position: "absolute",
+      insetBlockEnd: 0,
+      blockSize: "2px", // The custom property the part writes. `insetInlineStart` is the part's to write inline: a
+      // look that set it would be a type error.
+      inlineSize: indicatorFacts.vars.activeWidth, // `beside`: a selected tab is in the same parent as the indicator.
+      opacity: { rest: 0, [Cond.beside(tabMark, tabFacts.states.selected)]: 1 },
+    }),
+  ),
   variants: {
     variant: Recipe.like(variant, { line: Look.empty, pill: Look.make({ display: "none" }) }),
   },
@@ -675,14 +682,14 @@ A mark names an element for the looks of others. A look takes it with the field 
 // A style module: a meter whose width is a number the page computes, in a row that names itself
 // for what is inside it, with a fill that is the meter's own.
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { palette } from "./tokens.css.ts";
+import { ground, palette } from "./tokens.css.ts";
 
 /** A number the view gives: the share of the track that is filled, written inline. */
 const share = Token.dynamic("share", { unit: "%", initial: 0 });
@@ -702,15 +709,16 @@ export const rowLook = Look.make({ mark: row, display: "grid", gap: "0.25rem" })
 export const track = Part.make(Part.noFacts, { allow: ["blockSize"] });
 
 export const meter = Recipe.make(track, {
-  base: Look.make({
-    inlineSize: share,
-    blockSize: "0.25rem",
-    backgroundColor: fill.color,
-    // A bar: no text on it.
-    contrast: Contrast.nothing,
-    // Drawn while the row around the meter is hovered.
-    opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 },
-  }),
+  base: Look.merge(
+    // A bar: no text on it, at any opacity.
+    Surface.decor({ fill: fill.color }),
+    Look.make({
+      inlineSize: share,
+      blockSize: "0.25rem",
+      // Drawn while the row around the meter is hovered.
+      opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 },
+    }),
+  ),
   // A theme of a local group sets its tokens on the element the recipe draws.
   variants: { full: Recipe.flag(Token.theme(fill, { color: "#1a7f37" })) },
   // The recipe lists the number, so its view gives it as a prop.
@@ -731,8 +739,11 @@ export const waiting = Look.make({
   "::after": { content: Css.content([Css.str("…")], { alt: "" }), color: palette.text },
 });
 
-/** A look for `<html>`: the head takes a look, or a recipe with no dynamic prop. */
-export const page = Look.make({ color: palette.text, backgroundColor: palette.surface });
+/**
+ * A look for `<html>`: the head takes a look, or a recipe with no dynamic prop. `<html>` paints
+ * the app's one ground.
+ */
+export const page = Surface.page(ground);
 ```
 
 <!-- demo: packages/strict-css/test/guide/meter.ts -->
@@ -768,7 +779,6 @@ export const head = [Style.htmlClass(page)];
 
 ```ts
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -790,14 +800,14 @@ export const gallery = Look.make({
 export const tilePart = Part.make(Part.noFacts, { deny: ["filter"] });
 
 export const tile = Recipe.make(tilePart, {
-  base: Look.make({
-    objectFit: "cover",
-    objectPosition: "center",
-    // An image draws no text, so its filter changes none the build reads.
-    contrast: Contrast.nothing,
-    // A filter's functions, in the order they are applied.
-    filter: { rest: "none", [Cond.hover]: Css.filter({ brightness: 1.1, saturate: 1.2 }) },
-  }),
+  base: Look.merge(
+    // An image draws no text, so its filter changes none the build reads: a decor's. A filter's
+    // functions, in the order they are applied.
+    Surface.decor({
+      filter: { rest: "none", [Cond.hover]: Css.filter({ brightness: 1.1, saturate: 1.2 }) },
+    }),
+    Look.make({ objectFit: "cover", objectPosition: "center" }),
+  ),
   // An item that spans two tracks each way.
   variants: {
     wide: Recipe.flag(Look.make({ gridColumnEnd: Css.span(2), gridRowEnd: Css.span(2) })),
@@ -813,7 +823,6 @@ const clamped = Look.make({
 });
 
 const lettered = Look.make({
-  color: "#ffffff",
   // Layers, the first on top: each has its own color, a hex beside a composed one.
   textShadow: Css.textShadow(
     { y: "1px", color: "#000000" },
@@ -822,10 +831,14 @@ const lettered = Look.make({
 });
 
 /**
- * A scrim over a photo the build knows nothing of: it is checked over black and over white, the
- * worst any photo can be, and white text holds 5.74:1 on it over white.
+ * A scrim over a photo the build knows nothing of: the caption's own fill, with its white text.
+ * It is checked over the worst grey any photo can be, and white text holds 5.74:1 on it over
+ * white.
  */
-const shaded = Look.make({ on: Surface.unknown, backgroundColor: Css.rgb(0, 0, 0, 0.6) });
+const shaded = Look.merge(
+  Surface.own({ name: "scrim", fill: Css.rgb(0, 0, 0, 0.6), ink: "#ffffff" }),
+  Look.make({ on: Surface.unknown }),
+);
 
 /** Three looks as one: no two of them set a key in common. */
 export const caption = Look.merge(clamped, lettered, shaded);
@@ -834,17 +847,16 @@ export const caption = Look.merge(clamped, lettered, shaded);
  * A gradient: the side or the angle it runs to, then two stops or more. It draws no text: the
  * build reads no image, and refuses one under text.
  */
-export const fade = Look.make({
-  backgroundImage: Css.linearGradient("bottom", "transparent", Css.rgb(0, 0, 0, 0.6)),
-  contrast: Contrast.nothing,
+export const fade = Surface.decor({
+  image: Css.linearGradient("bottom", "transparent", Css.rgb(0, 0, 0, 0.6)),
 });
 
 /** A dialog's backdrop: what is behind it is blurred. */
 export const dialog = Look.make({
-  "::backdrop": {
-    backgroundColor: Css.rgb(0, 0, 0, 0.4),
-    backdropFilter: Css.filter({ blur: "8px" }),
-  },
+  "::backdrop": Look.merge(
+    Surface.decor({ fill: Css.rgb(0, 0, 0, 0.4) }),
+    Look.make({ backdropFilter: Css.filter({ blur: "8px" }) }),
+  ),
 });
 
 /** A caller's override, piped: the contract first, as in `Part.override(contract, look)`. */
@@ -985,10 +997,7 @@ export const report = Look.make({ page: sheet });
 // branch, so its keyframes move nothing: nothing could say what is drawn under reduced motion.
 const fadeIn = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const tintIn = Look.keyframes({
-  from: { backgroundColor: "#e0f0ff" },
-  to: { backgroundColor: "transparent" },
-});
+const tintIn = Look.keyframes({ from: { color: "#5a7a9a" } });
 
 const hero = ViewTransition.make("hero", {
   navigation: "auto",
@@ -1075,14 +1084,14 @@ The stylesheet's rules are in two cascade layers, `sc` and `so`. The first style
 - **Light alone**: `strictCss({ schemes: ["light"] })`. The page is light on a dark system too, `Css.lightDark` draws its first color, and the build checks that one. The dark half of a color, as `@kutur-kit/effect-ui` ships both, is neither drawn nor checked.
 - **Dark alone**: `strictCss({ schemes: ["dark"] })`, the same of the dark scheme.
 - **Both, following the system**: the default. The root is `color-scheme: light dark`, and the page follows the system's setting.
-- **Both, with the app's own choice**: a recipe of `<html>` whose cases set `colorScheme: "light"` and `"dark"`, and a case of none (`Look.empty`) for the system's. A class on `<html>` sets its scheme over the root's, whatever the system says, and the build reads each case of the recipe in its scheme.
+- **Both, with the app's own choice**: a recipe of `<html>` whose cases are `Surface.page(ground, { scheme: "light" })` and `{ scheme: "dark" }`, and a case of none (`Look.empty`) for the system's. A look writes no `colorScheme`: a scheme is the page's, or a region's. A class on `<html>` sets its scheme over the root's, whatever the system says, and the build reads each case of the recipe in its scheme.
 
 - **A region of the other scheme**: a surface that holds it, `Surface.make(ground, { name, fill, ink, scheme: "dark" })` in a light app. The page and its ground stay light. The surface's own pair is read in its scheme, and what may lie on it (an element that sets no scheme, with no `on` or an `on` that names it) in that scheme over that surface alone, beside the app's scheme over the others. That brings back the dark half: every element that may lie on the region, a library's controls among them, is read in the dark half of each token and of each theme the app makes, so a brand of single colors needs a dark half too (`Css.lightDark`), or a theme on the surface (`Surface.make`'s `theme`). A refusal read there names the region: `dark scheme, at rest, where it lies on the surface band` for an element with a fill of its own, `on the surface band` for one without. `on: [ground]` says an element never lies there. A ground whose fill answers forced colors asks the same of a surface's fill: `{ rest: "#14101f", [Cond.forcedColors]: Css.system("Canvas") }`.
 
-A region of one scheme is always a surface, and never `<html>`: `<html>` draws the ground, and what lies on the ground is read over the ground's fill in the app's schemes. `Style.htmlClass` of a look or a recipe with a case that is a surface is a type error, and the build refuses a recipe of the page's look with a case that is a surface (`SC115`). A scheme outside the stated ones anywhere else is refused at the build (`SC121 SchemeUndrawn`), with the option named: a `colorScheme` of an element or a recipe's row that is no surface, `light dark` among them; for a case of `<html>` the refusal offers no surface. So is a branch on the system's scheme in an app of one scheme, of any key (`Cond.dark` or `Cond.not(Cond.dark)`, in a look, a theme, a token's default, `Css.when`, or a frame of keyframes the look names): there the system's setting does not say which scheme the page is drawn in. Where the value does not branch itself, the refusal names the frame of keyframes and the token whose default branches. A part writes no scheme inline: `colorScheme` in `writes`, and `color-scheme` or `all` (which resets it) in `sometimes` of `Part.facts`, are type errors, and refused when the facts are made.
+A region of one scheme is always a surface, and never `<html>`: `<html>` draws the ground, and what lies on the ground is read over the ground's fill in the app's schemes. `Style.htmlClass` of a look or a recipe with a case that is another surface is a type error, and the build refuses a recipe of the page's look with a case that is a region (`SC115`). A scheme of the page outside the stated ones is refused at the build (`SC121 SchemeUndrawn`), with the option named. So is a branch on the system's scheme in an app of one scheme, of any key (`Cond.dark` or `Cond.not(Cond.dark)`, in a look, a theme, a token's default, `Css.when`, or a frame of keyframes the look names): there the system's setting does not say which scheme the page is drawn in. Where the value does not branch itself, the refusal names the frame of keyframes and the token whose default branches. A part writes no scheme inline: `colorScheme` in `writes`, and `color-scheme` or `all` (which resets it) in `sometimes` of `Part.facts`, are type errors, and refused when the facts are made.
 
 ```text
-SC121 SchemeUndrawn: page.css.ts region: colorScheme at rest is "dark": the app draws the light scheme alone (the option schemes is ["light"]), so the page would draw the dark scheme there, which no check of the build read. Remove it, make the region a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "dark" }), or add "dark" to the option schemes.
+SC121 SchemeUndrawn: page.css.ts html: colorScheme at rest is "dark": the app draws the light scheme alone (the option schemes is ["light"]), so the page would draw the dark scheme there, which no check of the build read. Remove it, or add "dark" to the option schemes.
 ```
 
 `Sheet.css()` is no build: it states no scheme on the root, and a page drawn with it draws `color-scheme` as its own looks set it.
@@ -1266,7 +1275,7 @@ Look.merge(Look.make({ color: "#000" }), Look.make({ color: "#111" }));
 // @ts-expect-error -- this look is one of several: a look is one record. A choice a view makes is a variant of a recipe
 Look.merge(wide ? Look.make({ color: "#000" }) : Look.make({ opacity: 1 }), Look.empty);
 
-// @ts-expect-error -- "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
+// @ts-expect-error -- "opacity": a browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited
 Look.make({ opacity: { rest: 1, [Cond.visited]: 0.5 } });
 
 // @ts-expect-error -- "filter" does not take "blur(4px)": Css.filter makes a value it takes
@@ -1346,7 +1355,7 @@ A build refuses these besides, each with the file and, where one line is at faul
 | `SC118 Unzoomable`        | a text size that zoom up to 500% does not bring to twice its size                                                                                                                                                                                                                                                                                                                                    |
 | `SC119 ForcedUnanswered`  | under forced colors with `forcedColorAdjust: "none"`, a color or keyframes of colors that are no system color                                                                                                                                                                                                                                                                                        |
 | `SC120 Unstilled`         | a transition of a key that moves, with a duration that is not 0s under reduced motion                                                                                                                                                                                                                                                                                                                |
-| `SC121 SchemeUndrawn`     | a scheme the app does not draw (the option `schemes`): a `colorScheme` of an element that is no surface, or a branch on the system's scheme in an app of one, keyframes' frames among them                                                                                                                                                                                                           |
+| `SC121 SchemeUndrawn`     | a scheme the app does not draw (the option `schemes`): the page's (`Surface.page(ground, { scheme })`), or a branch on the system's scheme in an app of one, keyframes' frames among them                                                                                                                                                                                                            |
 
 `SC103` is what would be `Uncompiled` in a page, met at build time. An index file that hands on contracts and tokens is itself a style module (`index.css.ts`): a style module hands on anything, and an ordinary module hands on what a compiled module keeps. `SC107` is about short names alone: a rule for `.a0` in the app's own CSS would draw on every element the build gave that class. `names.avoid` lists classes the build may not assign. `names.prefix` puts lowercase letters in every short name: at the start of a custom property (`--appa`), of keyframes (`appk0`) and of a class (`appa0`), and after the capital of a class that starts with one, since a contract reads a class by that capital (`Oappa0` for a caller's override, `Bapp0` for a theme or a mark).
 
@@ -1390,6 +1399,8 @@ export default defineConfig({ extends: [strictCss] });
 
 A program that engines read is refused for one more reason than its spelling: it is known to fail a success criterion of WCAG 2.2 at level A or AA, or 2.3.3 (Animation from Interactions) at AAA. Each check below reads one field of a look, in the types where its values are literal and with `InvalidValue` when the style module runs, so a value made by a computation meets the same sentence:
 
+And for a seventh: **a form the accessibility check cannot prove.** Where a key or a value can be written in a way the build cannot evaluate exactly (a fill, an image, a scheme, an opacity through a token, a filter that changes colors, a blend), the package takes it only from the constructor that writes it exactly, and each such refusal names the constructor. `backgroundColor`, `backgroundImage`, every `background*` longhand and `colorScheme` are written by `Surface`, in a look, a pseudo-element's fields, a frame of keyframes and a part of a view transition alike. A look's `opacity` is a number, its `filter` is `Css.filter({ dropShadow })`, its `backdropFilter` takes `blur` and `dropShadow` alone and its `mixBlendMode` is `"normal"`; `Surface.decor`, which holds no text, takes any. `Css.mix` mixes in a rectangular space (`srgb`, `srgb-linear`, `oklab`, `lab`, `xyz`), `Css.from` writes a relative color in `rgb`, `lab` or `oklab`, and a hue is written in [0, 360): engines differ on a grey's hue in a polar space. Under `Cond.visited` a look writes `color` alone. The style module refuses each when it runs, with the same sentence.
+
 | What is refused                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Criterion | What answers it                                                                                                                                                                                                    |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `content` outside `::marker`, on a key or in a frame of `Look.keyframes`, of text a screen reader reads, or of an image, a resource, an attribute's text, a counter or a quotation mark written on the key; `Css.content` of text that says something, an image, a resource or an attribute's text with no `alt`; `Css.quotes` of a mark that says something, which `open-quote` draws                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | 1.1.1     | `Css.content(parts, { alt })`, `""` for a decoration; `Css.str("")` or text of spaces and `. , : ( )` alone; a counter and a quotation mark through `Css.content(parts)`; marks of `Css.QuoteMark` alone, as `"«"` |
@@ -1410,24 +1421,23 @@ The colors a build would compare are evaluated by the package's own code (`inter
 
 #### Contrast
 
-The build reads what every element it can draw puts its text on, once every style module of the app has run: each exported look and each row of each exported recipe, compounds among them. It holds each pair of ink and fill to WCAG 2.2: 4.5:1 for text, 3:1 for text of at least 24px (18pt) or of 18.667px (14pt) at a weight of 700, and 3:1 for a mark that says something (1.4.11). A size is read at its least: 1rem is 16px, since `Style.htmlClass` of a drawing that sets a `fontSize` below the user's (a percentage below 100, a size below 16px or 1rem, or one not written out) is a type error, and a point 4/3 of a pixel, `medium` is 16px and `x-large` 24px, `clamp()` is its first argument and `max()` the largest of the arguments the build reads; a size in `em` or `%`, or one the build cannot read, is not large, and `bolder` is not bold. A row's `zoom`, `scale` and `transform` scale the size it is drawn at, the smaller axis of a scale (24px at a zoom or a scale of 0.5 is 12px, and is not large); one the build cannot read makes it not large (a skew, a matrix that turns), and so does a `fontSizeAdjust` other than `none`. The ratio is not rounded: 4.499:1 fails. The pass reads:
+The build reads what every element it can draw puts its text on, once every style module of the app has run: each exported look and each row of each exported recipe, compounds among them. It holds each pair of ink and fill to WCAG 2.2: 4.5:1 for text, 3:1 for text of at least 24px (18pt) or of 18.667px (14pt) at a weight of 700, and 3:1 for a mark that says something (1.4.11). A size is read at its least: 1rem is 16px, since `Style.htmlClass` of a drawing that sets a `fontSize` at all is a type error (the page's size goes on `<body>`), and a point 4/3 of a pixel, `medium` is 16px and `x-large` 24px, `clamp()` is its first argument and `max()` the largest of the arguments the build reads; a size in `em` or `%`, or one the build cannot read, is not large, and `bolder` is not bold. A row's `zoom`, `scale` and `transform` scale the size it is drawn at, the smaller axis of a scale (24px at a zoom or a scale of 0.5 is 12px, and is not large); one the build cannot read makes it not large (a skew, a matrix that turns), and so does a `fontSizeAdjust` other than `none`. The ratio is not rounded: 4.499:1 fails. The pass reads:
 
 - every cell of the conditions the colors, their tokens and the statements read, less the cells `Cond` proves never hold;
-- the schemes the app draws (the option `schemes`, both by default), and the scheme of each surface of another it may lie on; a row whose `colorScheme` holds one of them is read in that one alone;
+- the schemes the app draws (the option `schemes`, both by default), and the scheme of each region of another it may lie on;
 - every theme the app makes of a token the element reads and does not set, a theme look at a time, and the default, its colors' and its `opacity`'s and `filter`'s alike; a token the row sets is its own;
-- where the element's fill lets what is under it show, or its `opacity` is below 1, each surface it may lie on; an element that sets no color and an opacity below 1 fades the text it inherits, read as each surface's ink over its fill;
-- a placeholder's color over its element's fill, and the engine's grey nowhere: `Style.on` of an `input` or a `textarea` with a drawing that colors no placeholder with a value at rest (in a look, a recipe's base, or every case of a variant with a default) is a type error, since WebKit draws its own at 2.35:1 on white, and a cell where no branch of it holds is refused (`SC114`);
+- where the element's fill lets what is under it show, each region it may lie on, the fill composited over each; an `opacity` strictly between 0 and 1 in a cell that does not state `Contrast.inactive`, of an element that is no `Surface.decor`, is refused (`SC114`): it fades text by an amount the check reads only on a disabled element;
+- a placeholder's color over its element's fill, and the engine's grey nowhere: a surface's `placeholder` colors it, `Style.on` of an `input` or a `textarea` with a drawing that colors none with a value at rest is a type error, since WebKit draws its own at 2.35:1 on white, and a region's placeholder is held to 4.5:1 over its fill (`SC115`);
 - an outline that shows focus, as a mark over each surface (3:1, 1.4.11), in each cell of focus where a branch of focus of its style, width, offset or color draws it, a style set at rest among them: `#e5e5e5` on white is 1.25:1 at the worst rounding; and the browser's own ring where the row sets its color and no style, which Chromium draws in that color under `:focus-visible` (`#ffffff` on the white page changes no pixel on focus). A ring of `currentColor`, or of no color under a style the row sets, is the text's color, and where the row sets none the ink of each surface it lies on; on `Surface.unknown` a ring is read over black and over white; where the app makes no surface, a ring of a color the row sets is refused (`SC114`). A ring of two colors passes where a shadow of no offset and no blur draws a band around the outline that is 3:1 from it and from what it lies on (WCAG technique C40). Under forced colors a ring of a system color over a system color is read in Chromium's light and dark palettes, and refused below 3:1 in either: `Canvas` on `Canvas`, `HighlightText` on `Canvas`;
-- text clipped to its fill with `backgroundClip: "text"`, over what is under the element: in its color, or in the fill where the color is transparent, and refused where the color is translucent (`SC114`); and an element of `display: "contents"`, which paints no fill or image, over what is under it;
-- a link's fill and color under `Cond.visited` with the alpha of the value where it is not visited, as the engines draw them: a visited fill over one transparent at rest is not drawn;
+- text painted in one fill, `Surface.textFill({ fill })`, in that color over what is under the element (no fill takes `clip: "text"`, which has no single color); and a surface drawn on an element whose `display` is `contents` in some cell, which paints no fill, is refused (`SC114`);
 - the frame keyframes hold an element in: the one they end on where they fill `forwards` or `both`, read from `animationDirection` and `animationIterationCount` (`alternate` twice ends on the first frame, a count of 0.6 on the frame at 60%), and the first frame where they fill `backwards` or `both` through a delay of 5 seconds or more, or are paused; its color, its fill of text over its color, its fill and its opacity. An end between two frames of a key is refused (`SC114`): keyframes to a transparent color leave the label unseen in every engine;
 - what lies on a surface under each state of the surface's own element: a card darker under the pointer is read with the caption on it at rest;
 - `<html>`, a look whose fill and color are the ground's two tokens (`Surface.page(ground)`, with a scheme or not), on its ground alone: it lies on no other surface, and a recipe of it with a case that is a surface is refused (`SC115`);
 - the themes a caller's override makes (`Part.override(part, Token.theme(...))`), under which every element that reads the group is read, as a theme look's are.
 
-`Style.on` of a `button`, `select`, `input`, `textarea`, `mark` or `dialog` with a drawing that sets no `backgroundColor` with a value at rest (`"transparent"` among its values) is a type error: the engine fills each with a system color the build does not read, and `#ededed` on a button's ButtonFace is 1.02:1. So is `Style.on` of those and of an `a` with a drawing that sets no `color` with a value at rest, or says with `contrast: Contrast.nothing` or `Contrast.inactive` that it draws no text a reader reads: the engine colors their text (ButtonText, FieldText, LinkText, MarkText, CanvasText) and the element does not inherit the surface's ink the build reads in its place. A ghost button with no color on a `#0050a8` surface is drawn at 2.71:1, a link at 1.21:1. A recipe sets each in its base or in every case of one variant; its compounds are not read. One sentence names every color the drawing leaves to the engine. The element is found by the tag `h` makes, so a record of elements keyed by another name is held the same. A `filter` other than shadows and a `mixBlendMode` other than `normal` change the colors after they are painted, and are refused where text is drawn (`SC114`), as is a `backdropFilter` under a fill that lets what is under it show. An image under text with no color stated is refused as a fill is (`SC113`).
+`Style.on` of a `button`, `select`, `input`, `textarea`, `option`, `mark` or `dialog` with a drawing that holds no Surface at rest (in a look, a recipe's base, or every case of one variant) is a type error: the engine fills each with a system color the build does not read, and `#ededed` on a button's ButtonFace is 1.02:1. `Surface.clear`, for an element recolored from around it, takes a `color` beside it. An `a` takes a `color` at rest that is no keyword of the element around it: a link's LinkText `#0000ee` is drawn at 1.21:1 on a `#0050a8` surface. An `input` and a `textarea` take the surface's `placeholder`, unless the surface is a decor (a checkbox, a range) or the drawing states `Contrast.nothing` or `Contrast.inactive` at rest. One sentence names everything the drawing leaves to the engine. The element is found by the tag `h` makes, so a record of elements keyed by another name is held the same. A box positioned `absolute`, `fixed` or `sticky` in some cell lies over what the build does not know: text in it with no opaque fill of its own, and no `on`, is refused (`SC114`). `Contrast.inactive` at rest in a look drawn alone or in a recipe's base is refused (`SC114`): it exempts an element that is never disabled; it is taken under a condition (`Cond.disabled`, a part's state) or in a variant's case.
 
-A surface is what text with no fill of its own lies on. `Surface.ground(name, { fill, ink })` makes the page's: a token group of `fill` and `ink`, which `Surface.page(ground)` paints on `<html>`. `Surface.make(ground, { name, fill, ink, theme, scheme })` makes another: a look that paints its fill and its ink and themes the ground's `fill` on its element, and `theme` themes other tokens there. `scheme: "dark"` (or `"light"`) holds one scheme on it, in an app of that scheme or of the other: the surface and what lies on it are read in that scheme alone, and an element that sets no scheme lies on it in that scheme alone. Where an element may be drawn in two schemes, the app's or a surface's, one that holds one scheme with `colorScheme` and paints no opaque fill is refused (`SC114`): what lies inside it reads `light-dark()` in its scheme, over a surface in the page's. A surface's fill is opaque, a literal that is not (`"transparent"`, `"#fff8"`, `Css.rgb(255, 255, 255, 0.5)`) is a type error, and a ground takes no `Token.theme`. What lies on a surface reads the ground's fill as the surface sets it, and inherits its ink as its color. A look says what it lies on with `on`: a list of surfaces, or `Surface.unknown`, any opaque color. An opaque fill of the element's own is read there over black and over white; one that lets it show over black, white and the grey that brings the fill nearest the ink, which is the worst a backdrop can be (an opaque ink's ratio reads luminance alone, and the greys sweep every luminance the fill takes). A translucent ink or an opacity below 1 there is refused (`SC114`). Without `on`, an element lies on every surface the app makes.
+Every fill is a surface's. `Surface.ground(name, { fill, ink })` makes the page's: a token group of `fill` and `ink`, which `Surface.page(ground, { scheme })` paints on `<html>`; `scheme` holds the page in one scheme, for a case of an app's own choice. `Style.htmlClass` takes a drawing that holds `Surface.page` (in a look, a recipe's base, or every case of one variant), and no other surface. `Surface.make(ground, { name, fill, ink, placeholder, theme, scheme })` makes a region: a look that paints its fill and its ink and themes the ground's `fill` on its element, and `theme` themes other tokens there. An element that names no `on` lies on every region and the ground, read over each in each state of its fill. A region's fill is opaque: a literal that is not is a type error, and a composed one is refused (`SC115`). `scheme: "dark"` (or `"light"`) holds one scheme on it, in an app of that scheme or of the other: the region and what lies on it are read in that scheme alone. `Surface.own({ name, fill, ink, placeholder, contrast })` is a control's own fill and the color of its label, which its icon inherits. It may let what is under it show (`"transparent"` at rest, a tint under the pointer): its ink is read over the fill composited over each region. It is no region: an element that sets its own color inside it names it in `on`. `Surface.decor({ fill, image, position, size, repeat, attachment, origin, clip, blend, opacity, filter, mixBlend })` is a fill that holds no text, in it or on it: a scrim, a track, a separator, a photo's filter. It states `Contrast.nothing`, and nothing lies on it. `Surface.clear` paints `transparent`. A pseudo-element takes a Surface's look in place of its fields, for its fill: `"::selection": Surface.own({ name, fill, ink })`. A surface's fill and ink have a value at rest. A look says what it lies on with `on`: a list of regions and own surfaces, or `Surface.unknown`, any opaque color. An opaque fill of the element's own is read there over black and over white; one that lets it show over black, white and the grey that brings the fill nearest the ink, which is the worst a backdrop can be. A translucent ink there is refused (`SC114`).
 
 A look says what its colors draw with `contrast`, by condition as any field: `Contrast.text` where it sets `color` and says nothing, `Contrast.mark`, `Contrast.nothing` (a fill with no text on it: a separator, a track, a scrim) and `Contrast.inactive` (a control that takes no input, which WCAG asks no ratio of). Neither `contrast` nor `on` is a class: a look that states one has the classes of its keys alone.
 
@@ -1644,7 +1654,11 @@ The types are exact, and the compiler pays for it. The four components of `test/
 - **Some at-rules have no form yet**: an `@page` that is no element's (a page is named, and an element's `page` reads it). `Page` sets a size, an orientation, margins and margin boxes, and no other property of the page's own box.
 - **A query of a container is not held to the marked element's `containerType`.** `Cond.minBlockSize` of a mark whose look sets `containerType: "inline-size"`, or a scroll state of one that is no scroll-state container, never holds, and nothing refuses it: the mark and the look that sets its type are two values the types do not join.
 - **Some failures a reader meets are not refused.** Two system colors drawn together under forced colors with `forcedColorAdjust: "auto"` (text in `Highlight` on `Canvas`) are not refused. WebKit draws no forced colors: emulated, it matches `(forced-colors: active)` and draws every author color, keyframes' among them, as written, so what is refused under forced colors is what Chromium and Firefox draw. The evaluator reads a grey of `oklch` as Firefox and WebKit do: Chromium takes the hue of `rgb(118 118 119)` as missing in an `oklch` mix and paints `#a65b56` where the interval is `#975c8a..#985d8b`, and the evaluator also reads a channel `none` of a color mixed in another space, as `lch` in `oklch`, as 0, where the engines carry it over. Firefox alone paints a few mixes apart from the evaluator and the two other engines: a relative color of a grey of sRGB in a space with a hue (`hsl(from #808080 h s l)`), and `hsl(200 120% 50%)`. A `Token.theme` value of `Css.when` under forced colors is not read as an answer to forced colors: write the theme's value as a branch `[Cond.forcedColors]`.
-- **The check of contrast reads what the build knows of an element, and not where a page puts it.** A `zoom`, a `scale` or a `transform` an ancestor sets, and a root size set outside a style module, are not read. An element that sets no color and paints nothing is read where its color is set, and text is read over every surface the app makes unless `on` names some: the nesting of elements is the page's. A fill made outside `Surface.make` is no surface: text with a color of its own and no fill, put inside it, is read over the surfaces and not over that fill (a caption at 4.54:1 on the page reads 3.84:1 in a row of `#ececec`), and an opacity that fades it is read in each surface's ink. Make each fill that holds other elements' text a surface. So is an element of a `colorScheme` and an opaque fill of its own: it is read in its scheme on its fill, and the text inside it over the app's surfaces in theirs (a caption of `Css.lightDark("#171717", "#9ca3af")` inside a grey band of `colorScheme: "dark"` is taken and drawn at 1.90:1, and refused once the band is `Surface.make` with `scheme`). `<html>` is known by `Style.htmlClass` and by a recipe whose case is the page's look: a surface given to it by other means is not read as on `<html>`. A caller's override is read for the themes it makes alone; what else it sets is not, since a contract is shared by recipes and the element it is drawn on is not known; `contrast`, `on` and `surface` in one make no class and change nothing. `Contrast.inactive` is taken in any branch: a recipe's variant says a control is disabled, and is no condition the types can ask for. Two themes of one group, one set inside the other, are read one at a time and not as one. Text in a pseudo-element other than `::placeholder` (`content` of `::before`) is not read. An image under text, a gradient among them, is refused (`SC114`): its stops are not read. A focus ring drawn by a shadow alone is not read for its contrast, and a clear outline beside it is no ring (forced colors draw it). A theme that makes an outline's color token transparent, and `Css.mix` of a share of 0 or 100 toward a clear color, are not read as taking the browser's ring away. Each pair is held at the worst rounding to 8 bits of each composite, which can cost up to about 0.17 of a ratio where alphas are stacked: `rgb(0 0 0 / .545)` on `rgb(0 104 214 / .08)` over white is refused at 4.41:1, and every engine draws it at 4.52:1. `vite dev` and Vitest compile a module at a time and run no check: a build refuses what dev drew.
+- **The check of contrast reads what the build knows of an element, and not where a page puts it.** A `zoom`, a `scale` or a `transform` an ancestor sets is not read. An element that sets no color and paints nothing is read where its color is set, and text is read over every region the app makes unless `on` names some: the nesting of elements is the page's. `<html>` is known by `Style.htmlClass` and by a recipe whose case is the page's look. A caller's override is read for the themes it makes alone; what else it sets is not, since a contract is shared by recipes and the element it is drawn on is not known. Two themes of one group, one set inside the other, are read one at a time and not as one. Text in a pseudo-element other than `::placeholder` (`content` of `::before`) is not read. A focus ring drawn by a shadow alone is not read for its contrast, and a clear outline beside it is no ring (forced colors draw it). Each pair is held at the worst rounding to 8 bits of each composite, which can cost up to about 0.17 of a ratio where alphas are stacked: `rgb(0 0 0 / .545)` on `rgb(0 104 214 / .08)` over white is refused at 4.41:1, and every engine draws it at 4.52:1. `vite dev` and Vitest compile a module at a time and run no check: a build refuses what dev drew.
+- **Some statements are the author's own claims about the page, which a CSS-only build cannot see, and a false one passes.** The build takes each as written: `on: [...]`, which says what an element lies on; `Surface.own`, that nothing inside it sets its own color unless it names the surface in `on`; `Surface.decor`, that no text lies in it or on it; `Surface.unknown` as `on`, that the backdrop is unknown and opaque; `Contrast.nothing`, that an element draws no text a reader reads; `Contrast.inactive` under a condition or in a variant's case, that the prop or the state says the element is disabled; `Contrast.mark`, that the colors draw a mark and no text; and `focus: { within }`, that the container named draws the element's focus. `@kutur-kit/effect-ui`'s gallery audit compares computed colors with them in a browser.
+- **A region is opaque, and lies on no other.** An own surface's fill that lets what is under it show is composited over each region and the ground. A region whose fill lets what is under it show is refused (`SC115`): a region declares nothing it lies on, so a translucent one would be read over every region at once, which no page draws. A field's wash or a tint is a control's own fill (`Surface.own`), which what lies in it names in `on`.
+- **An app with no ground, or with two, is refused where a backdrop is read, and not by itself.** `Style.htmlClass` takes a drawing that holds `Surface.page`; a second ground in another module is read as one more surface.
+- **Text in a pseudo-element's fill is not read.** A pseudo-element takes a Surface's look for its fill (`"::selection": Surface.own(...)`); the build reads the element's own row, and not the pseudo-element's colors.
 - **The build's checks of focus, motion, flashes and zoom read what the build knows of an element.** An element is an exported look or a recipe's row; a caller's override, a value a part or a view writes inline (effect/ui/kit writes `transition-duration` on a drawer while a finger holds it) and a `forcedColorAdjust: "none"` an ancestor sets are not read. A focus is shown by a branch of the element's own focus, alone or beside whether forced colors are on, and the types hold it to one that holds where they are off, in a key that draws (not `cursor` or `zIndex`), with a value other than the field's at rest, in a line drawn in its cell. The build does not know whether an element takes focus, so a ring removed by a branch other than `rest` with no focus shown, and a look whose branches of focus draw nothing on a screen but are drawn under forced colors, are refused at `Style.on` alone. The other way, the browser's ring in an outline color the types take and the build reads below 3:1 (`#ffffff` on a white page) is refused by the build alone (`SC112`), which knows the surfaces; a row of a recipe is refused by the build where another row of it shows a focus. A shadow of `Css.shadow` is read as drawn in the types whatever its color and spread; the build reads both. A highlighted item whose state the part writes as it takes the focus, and a focus drawn on a child through `Cond.within`, are not read as one, and a ring drawn by `scale` or a transform is not kept. `Style.on` asks a drawing that takes focus for a focus branch in the types alone, by a look's fields or a recipe's base and looks, and a check where an element is drawn would be bytes of the view's runtime. A flash is counted by frequency alone, since its area and its light are the page's: a tiny fast blinker that WCAG takes is refused, and so is a light shimmer from a transparent stop on a white page, whose stop is read with no surface under it. A transition under reduced motion is held to exactly 0s: 1ms is refused, though it moves nothing a reader sees. The animations of the element and of its pseudo-elements are counted apart, and so is an element that jumps away from its place by a stepped `translate` or `inset`: neither is refused. An animation whose duration a part or a view writes, or a scroll drives, is not counted. A view transition of `viewTransitionName: "auto"` or `"match-element"` has no `make` to answer for its group.
 - **What is owed is read of each field by itself.** A key that hides an element by a value made by a computation (`Css.times(1, 0)` of `opacity`, `Css.min("0px", "1rem")` of a size, a color made faint through `Css.lightDark` or `Css.mix`, a value `Css.randomItem`, `Css.inherit`, `Css.attrAs` or a custom function chooses), a `clipPath`, a `fontSize` of 0, a filter or a transform is not asked about the pointer, in the types or when the module runs; a reveal is asked of the branches of one key, and a token by its default, not by a theme. A text size reads a token by its default, and `Css.inherit` and `Css.attrAs` by what they fall back to: a theme of a `Token.vars` group drawn in another look is held where it is made, to its token's default. A text size with a term that scales beside one of the viewport is taken by the types however small the scaling term is, and the build weighs the two (`SC118`): it reads a length of a container as one of the viewport, and the viewport's height as its width, from 320 to 2560 pixels. A term against zoom is not weighed against the terms that scale, so a size that does double is refused where one is subtracted (`Css.minus(Css.plus("2rem", "4vw"), "1rem")`). The lengths of `min()`, `max()` and `clamp()` are not compared either: `Css.min("1rem", "50vw")` doubles up to 500% zoom in a 320px window and `Css.clamp("1rem", "4vw", "1.1rem")` grows by at least 1.8 times at 200%, and both are refused. A call of a custom function is read by the types as its arguments and its result together, not through what the function makes of an argument: `Css.min(p.size, "1rem")` given `"4vw"` is taken there, and the build, which does not evaluate a function's result, refuses a size that reads the viewport through one (`SC118`).
 - **Two ratios are not ordered.** `Cond.minAspectRatio(16, 9)` and `Cond.minAspectRatio(4, 3)` can both hold and neither says more to the types and the run, though the first says more: a field that names two nests one in the other. A least ratio under a larger one is not found never to hold either.
@@ -1659,7 +1673,7 @@ The types are exact, and the compiler pays for it. The four components of `test/
 - **`:nth-child()` counts among the children a mark names, and no other selector**: `Cond.nth(2, 1, row)`. A key with an argument takes one of a constructor's names, and a contract leaves none to a caller.
 - **A pseudo-element's own state is read under three of them.** Under `"::scroll-marker"` the three places of a marker, and under a scroll button `Cond.disabled` and `Cond.enabled`, are written after the pseudo-element, and under `"::cue"` `Cond.past`, `Cond.future` and `Cond.current` in its argument; those three are refused anywhere else, where no element is in one. Under every other pseudo-element a condition reads the element it is drawn from: `::part(label):hover` and `::view-transition-old(hero):only-child` are not written.
 - **A key of the document's pseudo-elements is drawn on `<html>`.** `"::view-transition"` and the keys of `ViewTransition.pseudoElement` are the root's; a look that has one and is drawn on another element draws nothing there, and the types do not refuse it.
-- **`:visited` is held to the keys a browser draws, not to the values.** A browser takes the alpha of a color there from the value at rest. The check of contrast reads a fill so; nothing else is refused for it.
+- **`:visited` takes the text's color alone, and its value is not held to be opaque.** A browser takes the alpha of a color there from the value at rest; a look writes no other key under it.
 - **A style module is imported by name.** `import * as s from "./tabs.css.ts"` is `BuildOnlyImport`, whatever the module exports.
 - **With the plugin in Vitest or in `vite dev`, `Sheet.css(look)` gives the rules of the whole module** that made the look: a compiled module holds its rules as text.
 - **A recipe's themes are not followed for a circle across its base and variants.** `Token.theme`, `Look.merge` and `Look.replace` refuse tokens set in a circle in one look (`SC003`); a base that sets `--a` from `--b` and a variant that sets `--b` from `--a` are two looks, and are built.
@@ -1702,6 +1716,6 @@ The types are exact, and the compiler pays for it. The four components of `test/
 - **`Part.Any` and `Look.Any` are for holding, not for making.** A contract widened to `Part.Any` is refused by `Recipe.make`, `Part.override` and `Part.narrow`, and a look widened to `Look.Any` wherever its fields are read: nothing can be said of either.
 - **A dynamic property is its element's own.** A look of a child that reads the number of its parent's recipe is a type error: the child's recipe lists the property too, and its view gives the number.
 - **An override made for another contract is refused with both grants** (`Override<"boxShadow", never>` is not assignable to `Fitting<Grant<…>, …>`) and no sentence: `style` is an option of a component, typed by the contract alone.
-- **`Cond.dark` follows the user's setting**, not an element's `colorScheme`. In a region with `colorScheme: "dark"` on a light page, `Css.lightDark` draws its dark color and `Cond.dark` does not hold. So a color under `Cond.dark` or `Cond.not(Cond.dark)` is refused, in a look, a token's default, a theme and `Css.when`, and so are a sequence of colors (`scrollbarColor`) and keyframes that set a color there, and its sentence names `Css.lightDark`; a value of another kind under it (an opacity, a shadow's length) still follows the system alone. In an app of one scheme (the option `schemes`) a branch on it of any key is refused (`SC121`): the page is drawn in that scheme whatever the setting says. In an app of both, a choice of the app's own on `<html>` draws a scheme the setting does not say either; the build cannot tell which branch is meant, so a value of another kind there is the author's to keep in step.
+- **`Cond.dark` follows the user's setting**, not an element's `colorScheme`. In a region of `scheme: "dark"` on a light page, `Css.lightDark` draws its dark color and `Cond.dark` does not hold. So a color under `Cond.dark` or `Cond.not(Cond.dark)` is refused, in a look, a token's default, a theme and `Css.when`, and so are a sequence of colors (`scrollbarColor`) and keyframes that set a color there, and its sentence names `Css.lightDark`; a value of another kind under it (an opacity, a shadow's length) still follows the system alone. In an app of one scheme (the option `schemes`) a branch on it of any key is refused (`SC121`): the page is drawn in that scheme whatever the setting says. In an app of both, a choice of the app's own on `<html>` draws a scheme the setting does not say either; the build cannot tell which branch is meant, so a value of another kind there is the author's to keep in step.
 - **A build stops at the first refused style module**, at the place of the call that threw: Vite ends a build at the first error a plugin throws. `strict-css check` and `strict-css extract` report one refusal for each style module. A module stops at its first throw, as any JavaScript does, so its next refusal is reported when the first is fixed. The types report each refusal of a literal at its own line; the run refuses what they could not read.
 - **A look that reads a state or a custom property of a part is drawn by a recipe only**, on a part with that fact. Given to `Style.on` by itself it is a type error and `Uncompiled`.

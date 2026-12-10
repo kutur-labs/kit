@@ -5,12 +5,13 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { forced, hover, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
   anchored,
-  control,
+  disabled,
   field,
   focus,
   free,
@@ -21,6 +22,7 @@ import {
   positioned,
   sizes,
   surface,
+  surfaces,
   themes,
   tones,
 } from "../design/looks.css.ts";
@@ -112,7 +114,7 @@ const itemVariants = {
   /** A destructive action: the danger color, and its tint where highlighted. */
   danger: Recipe.flag(tones.danger),
   highlighted: Recipe.flag(list.highlighted),
-  disabled: Recipe.flag(control.disabled),
+  disabled: disabled,
 };
 
 // `danger` and `highlighted` both say what the item's color is, so each pair of them is a rule.
@@ -126,9 +128,10 @@ const dangerRules = {
   },
   dangerHighlighted: {
     when: { danger: true, highlighted: true },
-    look: Look.make({
-      backgroundColor: { rest: color.toneSoft, [forced]: Css.system("Highlight") },
-      color: { rest: color.toneInk, [forced]: Css.system("HighlightText") },
+    look: Surface.own({
+      name: "dangerHighlighted",
+      fill: { rest: color.toneSoft, [forced]: Css.system("Highlight") },
+      ink: { rest: color.toneInk, [forced]: Css.system("HighlightText") },
     }),
   },
 } as const;
@@ -213,7 +216,14 @@ export const input = Recipe.make(parts.input, {
  */
 export const clear = Look.merge(
   focus.ring,
+  Surface.own({
+    name: "menuClear",
+    fill: "transparent",
+    ink: { rest: color.fgMuted, [hover]: color.fg },
+  }),
   Look.make({
+    // It lies over the field's end cap.
+    on: [surfaces.field],
     position: "absolute",
     insetBlockStart: space.x1,
     insetInlineEnd: space.x1,
@@ -226,8 +236,6 @@ export const clear = Look.merge(
     paddingBlock: 0,
     paddingInline: 0,
     borderStyle: "none",
-    backgroundColor: "transparent",
-    color: { rest: color.fgMuted, [hover]: color.fg },
     lineHeight: "inherit",
     cursor: "pointer",
   }),

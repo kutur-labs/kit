@@ -33,11 +33,12 @@
  */
 
 import type * as Contrast from "./Contrast.ts";
-import type { CompareNumber } from "./internal/decimal.ts";
+import type { Wide } from "./internal/properties.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type * as Part from "./Part.ts";
 import type * as Recipe from "./Recipe.ts";
+import type * as Surface from "./Surface.ts";
 
 import { mark, marked, type Marked } from "./internal/drawable.ts";
 import { none } from "./internal/none.ts";
@@ -205,22 +206,38 @@ export type Defaulted<R> =
 // Whether a field's value holds in every cell: a value, or branches with one at rest.
 type Whole<V> = undefined extends Look.AtRest<V> ? false : true;
 
-// Whether a look's fields set what `W` names in every cell: its fill, the color of its text, or
-// the color of its placeholder.
-type Sets<F, W> = W extends "fill"
-  ? "backgroundColor" extends keyof F
-    ? Whole<F["backgroundColor"]>
+// Whether a look's fields draw what `W` names in every cell: a Surface (its brand is one field,
+// at rest), `<html>`'s ground, a Surface that is not `Surface.clear` or is with a color, a color
+// of its text that is no wide keyword, or the color of its placeholder.
+type Sets<F, W> = W extends "surface"
+  ? "surface" extends keyof F
+    ? true
     : false
-  : W extends "ink"
-    ? Inked<F> extends true
+  : W extends "page"
+    ? F extends { readonly surface: Surface.Brand<"page", string> }
       ? true
-      : Unread<F>
-    : // A look that draws no text a reader reads draws no placeholder either: a checkbox's.
-      Unread<F> extends true
-      ? true
-      : F extends { readonly "::placeholder": infer P }
-        ? Inked<P>
-        : false;
+      : false
+    : W extends "painted"
+      ? F extends { readonly surface: Surface.Brand<infer K, string> }
+        ? K extends "clear"
+          ? Inked<F>
+          : true
+        : false
+      : W extends "own ink"
+        ? "color" extends keyof F
+          ? Whole<F["color"]> extends true
+            ? [Extract<Look.Leaves<F["color"]>, Wide>] extends [never]
+              ? true
+              : false
+            : false
+          : Unread<F>
+        : // A look that draws no text a reader reads draws no placeholder either: a checkbox's,
+          // a decor's.
+          Unread<F> extends true
+          ? true
+          : F extends { readonly "::placeholder": infer P }
+            ? Inked<P>
+            : false;
 
 // A look that says its text is read by no one, or is a control that takes no input, which WCAG
 // 2.2 asks no ratio of: the build reads none of its colors, and the engine's draw nothing wrong.
@@ -261,53 +278,69 @@ type Drawn<R, W> =
       : EveryCase<D["variants"], W>
     : Sets<Look.FieldsOf<R>, W>;
 
-// The tags whose element the engine fills where no look does: ButtonFace, Field, Mark, Canvas.
-type EngineFilled = "button" | "select" | "input" | "textarea" | "mark" | "dialog";
+// The tags whose element the engine fills and colors where no look does, with the system colors
+// it draws them in.
+interface EngineColors {
+  readonly button: "a button (ButtonFace, ButtonText)";
+  readonly input: "an input (Field, FieldText)";
+  readonly select: "a select (Field, FieldText)";
+  readonly textarea: "a textarea (Field, FieldText)";
+  readonly option: "an option (Canvas, CanvasText)";
+  readonly mark: "a mark (Mark, MarkText)";
+  readonly dialog: "a dialog (Canvas, CanvasText)";
+}
 
-// The tags whose text the engine colors where no look does: ButtonText, FieldText, LinkText,
-// MarkText, CanvasText. What the element inherits is not what it draws.
-type EngineInked = EngineFilled | "a";
+type EngineFilled = keyof EngineColors;
 
-// What a drawing of a tag leaves to the engine and must set, as the parts of one sentence.
+// The engine's colors of the tags drawn, in a sentence.
+type EngineNamed<T> = EngineColors[Extract<T, EngineFilled>];
+
+// What a drawing of a tag leaves to the engine and must draw, as the parts of one sentence.
 type Owes<T, R> = [
   ...([Extract<T, EngineFilled>] extends [never]
     ? []
-    : Drawn<R, "fill"> extends true
-      ? []
-      : ['backgroundColor ("transparent" to draw on what is under it)']),
-  ...([Extract<T, EngineInked>] extends [never]
+    : Drawn<R, "surface"> extends true
+      ? Drawn<R, "painted"> extends true
+        ? []
+        : ["a color beside Surface.clear"]
+      : [
+          `the engine fills and colors ${EngineNamed<T>}: draw it with a Surface (Surface.own, or Surface.clear and a color)`,
+        ]),
+  ...([Extract<T, "a">] extends [never]
     ? []
-    : Drawn<R, "ink"> extends true
+    : Drawn<R, "own ink"> extends true
       ? []
-      : ["color"]),
+      : [
+          "the engine colors a link (LinkText): set color, with a value at rest that is no keyword of the element around it",
+        ]),
   ...([Extract<T, "input" | "textarea">] extends [never]
     ? []
     : Drawn<R, "placeholder"> extends true
       ? []
-      : ['color under "::placeholder"']),
+      : ["an input needs the surface's placeholder"]),
 ];
 
 type Listed<L> = L extends readonly [infer A extends string]
   ? A
   : L extends readonly [infer A extends string, ...infer B]
-    ? `${A}, ${Listed<B>}`
+    ? `${A}; and ${Listed<B>}`
     : "";
 
 /**
- * `unknown` for what draws an element the engine colors where no look does, and sets each color
- * the engine would draw, with a value at rest: a look, a recipe's base, or every case of one of
- * its variants. The engine fills `button`, `select`, `input`, `textarea`, `mark` and `dialog`,
- * colors their text and a link's, and draws an input's placeholder in its own grey. These are
- * system colors the build does not read: a ghost `<button>` on a #0050a8 surface draws its
- * ButtonText at 2.71:1, a `<dialog>` with white text on its Canvas at 1:1.
+ * `unknown` for what draws an element the engine colors where no look does, and draws each color
+ * the engine would: a look, a recipe's base, or every case of one of its variants. The engine
+ * fills and colors `button`, `input`, `select`, `textarea`, `option`, `mark` and `dialog`, which
+ * a Surface draws at rest (`Surface.clear` with a color for one recolored from around it), colors
+ * a link, which takes a color that is no wide keyword, and draws an input's placeholder in its
+ * own grey, which the surface's `placeholder` replaces. These are system colors the build does
+ * not read: a ghost `<button>` on a #0050a8 surface draws its ButtonText at 2.71:1, a `<dialog>`
+ * with white text on its Canvas at 1:1.
  *
  * @since 0.1.0
  * @category models
  */
 export type Filled<T, R> =
-  Owes<T, R> extends readonly []
-    ? unknown
-    : Wrong<`the engine draws this element's colors where no look sets them, and the build does not read those: set ${Listed<Owes<T, R>>}, with a value at rest${Owes<T, R> extends readonly ["color"] ? ", or say the element draws no text a reader reads with contrast: Contrast.nothing" : ""}`>;
+  Owes<T, R> extends readonly [] ? unknown : Wrong<`${Listed<Owes<T, R>>}`>;
 
 // The tags whose element takes focus by itself. An `<a>` with no `href` takes none, and is held
 // to show a focus it never has: one focus branch.
@@ -440,65 +473,44 @@ type Why<R> = [Look.FocusWritten<AllFields<R>>] extends [never]
     ? ", and a case the props may choose draws no focus on a screen"
     : ", and its focus draws nothing on a screen: forced colors alone, a clear color or no line";
 
-// A size of the root no smaller than the user's: a percentage of 100 or more, 16px, 1rem or 1em
-// or more, or a keyword from `medium` up.
-type RootSize<V> = V extends "medium" | "large" | "x-large" | "xx-large" | "xxx-large"
-  ? true
-  : V extends `${infer N}%`
-    ? CompareNumber<N, "100"> extends 0 | 1
-      ? true
-      : false
-    : V extends `${infer N}px`
-      ? CompareNumber<N, "16"> extends 0 | 1
-        ? true
-        : false
-      : V extends `${infer N}${"rem" | "em"}`
-        ? CompareNumber<N, "1"> extends 0 | 1
-          ? true
-          : false
-        : false;
+type FontSized<F> = F extends unknown ? ("fontSize" extends keyof F ? true : false) : never;
 
-type FontSizes<F> = F extends unknown
-  ? "fontSize" extends keyof F
-    ? Look.BranchValues<F["fontSize"]>
+/**
+ * `unknown` for what may be drawn on `<html>`, and a sentence where it sets a font size at all:
+ * `rem` is the size of `<html>`, which the build's checks read as the reader's own. A root of
+ * 10px drew a heading of 1.5rem at 15px, which the check took as large text
+ * (scratchpad/verify-b3-contrast S3). The page's size goes on `<body>`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type RootSized<R> =
+  true extends FontSized<AllFields<R>>
+    ? Wrong<"a font size on <html> changes what rem means for the reader: set it on <body>">
+    : unknown;
+
+// The kinds of surface a drawing's looks draw.
+type KindsOf<F> = F extends unknown
+  ? F extends { readonly surface: Surface.Brand<infer K, string> }
+    ? K
     : never
   : never;
 
 /**
- * `unknown` for what may be drawn on `<html>`, and a sentence where it sets a font size smaller
- * than the user's or one the types do not read: `rem` is the size of `<html>`, which the build's
- * check of contrast reads as 16px. A root of 10px drew a heading of 1.5rem at 15px, which the
- * check took as large text (scratchpad/verify-b3-contrast S3).
+ * `unknown` for what may be drawn on `<html>`: it paints the app's one ground, `Surface.page`, in
+ * a look, or in a recipe's base or every case of a variant, and no look or case of it is another
+ * surface. `<html>` draws the ground: what lies on the ground is read over its fill in the app's
+ * schemes, where another surface there draws its own fill and scheme (a light label on a dark
+ * root, 1.66:1, scratchpad/verify-s2-schemes html-night).
  *
  * @since 0.1.0
  * @category models
  */
-export type RootSized<R> = false extends (
-  FontSizes<AllFields<R>> extends infer V ? (V extends unknown ? RootSize<V> : never) : never
-)
-  ? Wrong<"<html> sets the size of rem: give fontSize a percentage of 100 or more, 16px, 1rem, or a keyword from medium up, written out">
-  : unknown;
-
-/**
- * `unknown` for what may be drawn on `<html>`, and a sentence where a look of it, or a case of a
- * recipe, is a surface. `<html>` draws the ground: what lies on the ground is read over its fill
- * in the app's schemes, where a surface there draws its own fill and scheme (a light label on a
- * dark root, 1.66:1, scratchpad/verify-s2-schemes html-night).
- *
- * @since 0.1.0
- * @category models
- */
-export type Grounded<R> = true extends (
-  AllFields<R> extends infer V
-    ? V extends unknown
-      ? "surface" extends keyof V
-        ? true
-        : false
-      : never
-    : never
-)
-  ? Wrong<"<html> draws the page's ground, not a surface: draw a region inside the page, and hold the page's scheme with colorScheme">
-  : unknown;
+export type Grounded<R> = [Exclude<KindsOf<AllFields<R>>, "page">] extends [never]
+  ? Drawn<R, "page"> extends true
+    ? unknown
+    : Wrong<"an app paints one ground: make it with Surface.ground and draw <html> with Surface.page">
+  : Wrong<"<html> draws the page's ground, not another surface: draw a region inside the page, and hold the page's scheme with Surface.page(ground, { scheme })">;
 
 // A drawing's fields, with each look of a recipe.
 type AllFields<R> =

@@ -5,6 +5,7 @@
 // this file compiling is the types taking each value.
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
+import * as Surface from "../src/Surface.ts";
 
 /** One property, a look that sets it, and the declaration the stylesheet has for it. */
 export interface Case {
@@ -38,8 +39,8 @@ export const cases: ReadonlyArray<Case> = [
   },
   {
     property: "background-image",
-    look: Look.make({
-      backgroundImage: Css.list(
+    look: Surface.decor({
+      image: Css.list(
         Css.conicGradient({ from: "90deg", at: "center" }, "#000000", ["#ffffff", "50%"]),
         Css.repeatingLinearGradient("45deg", "#000000", ["#ffffff", "8px"]),
       ),
@@ -55,9 +56,9 @@ export const cases: ReadonlyArray<Case> = [
   {
     property: "color",
     look: Look.make({
-      color: Css.from("#336699", "oklch", { l: (l) => Css.times(l, 0.5), alpha: () => 0.5 }),
+      color: Css.from("#336699", "oklab", { l: (l) => Css.times(l, 0.5), alpha: () => 0.5 }),
     }),
-    declared: "oklch(from #369 calc(l*.5) c h/.5)",
+    declared: "oklab(from #369 calc(l*.5) a b/.5)",
   },
   {
     property: "inline-size",

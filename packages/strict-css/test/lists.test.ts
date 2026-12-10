@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Surface from "../src/Surface.ts";
 import { fresh } from "./fresh.ts";
 import { said } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
@@ -119,13 +120,10 @@ describe("the lists of one element's animations", () => {
 
 describe("a value for each layer", () => {
   it("draws two background layers, each with its size, and one repeat for both", () => {
-    const look = Look.make({
-      backgroundImage: Css.list(
-        Css.url("/a.png"),
-        Css.linearGradient("180deg", "#000000", "#ffffff"),
-      ),
-      backgroundSize: Css.list("cover", Css.xy("10px", "20px")),
-      backgroundRepeat: "no-repeat",
+    const look = Surface.decor({
+      image: Css.list(Css.url("/a.png"), Css.linearGradient("180deg", "#000000", "#ffffff")),
+      size: Css.list("cover", Css.xy("10px", "20px")),
+      repeat: "no-repeat",
     });
 
     expect(declared(look)).toEqual([
@@ -139,8 +137,8 @@ describe("a value for each layer", () => {
     expect(
       said(() => make({ maskImage: Css.url("/m.svg"), maskSize: Css.list("cover", "contain") })),
     ).toMatch(/^Look\.make: lists of maskImage 1, maskSize 2 is not taken\./);
-    expect(said(() => make({ backgroundSize: Css.list("10px", "-5px") }))).toBe(
-      'backgroundSize: "-5px" is not taken. It takes 0 or more.',
+    expect(said(() => make({ maskSize: Css.list("10px", "-5px") }))).toBe(
+      'maskSize: "-5px" is not taken. It takes 0 or more.',
     );
   });
 });
@@ -148,7 +146,7 @@ describe("a value for each layer", () => {
 describe("other lists", () => {
   it("draws a filter's reference beside its functions, with a space between", () => {
     expect(
-      declared(Look.make({ filter: Css.list(Css.url("#grain"), Css.filter({ blur: "2px" })) })),
+      declared(Surface.decor({ filter: Css.list(Css.url("#grain"), Css.filter({ blur: "2px" })) })),
     ).toEqual(['filter:url("#grain") blur(2px)']);
   });
 

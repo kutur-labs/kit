@@ -1,11 +1,11 @@
 // A style module: everything ScrollArea's elements can be drawn with, a recipe each: a viewport
 // without the browser's scrollbars, and thin round thumbs along its end and bottom edges that
 // show under the pointer and while it scrolls.
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { forced, hover } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
@@ -105,19 +105,22 @@ export const scrollbar = Recipe.make(parts.scrollbar, {
  * be drawn over the user's colors, as the thumb keeps its own.
  */
 export const thumb = Recipe.make(parts.thumb, {
-  base: Look.make({
-    flexShrink: 0,
-    borderRadius: pill,
-    backgroundColor: {
-      rest: color.borderStrong,
-      [hover]: color.fgMuted,
-      [forced]: { rest: Css.system("CanvasText"), [hover]: Css.system("Highlight") },
-    },
-    contrast: Contrast.nothing,
-    forcedColorAdjust: "none",
-    transitionDuration: time.instant,
-    transitionProperty: Css.props("backgroundColor"),
-  }),
+  base: Look.merge(
+    Surface.decor({
+      fill: {
+        rest: color.borderStrong,
+        [hover]: color.fgMuted,
+        [forced]: { rest: Css.system("CanvasText"), [hover]: Css.system("Highlight") },
+      },
+    }),
+    Look.make({
+      flexShrink: 0,
+      borderRadius: pill,
+      forcedColorAdjust: "none",
+      transitionDuration: time.instant,
+      transitionProperty: Css.props("backgroundColor"),
+    }),
+  ),
   variants: {
     orientation: Recipe.like(orientation, {
       vertical: Look.make({ inlineSize: "100%" }),
@@ -128,5 +131,5 @@ export const thumb = Recipe.make(parts.thumb, {
 
 /** Where the two scrollbars meet. */
 export const corner = Recipe.make(parts.corner, {
-  base: Look.make({ backgroundColor: "transparent" }),
+  base: Surface.clear,
 });

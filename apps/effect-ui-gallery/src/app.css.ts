@@ -1,13 +1,13 @@
 import { coarse, forced, hover, reduced, squircle } from "@kutur-kit/effect-ui/conds";
 import { corner, focus, free, sizes } from "@kutur-kit/effect-ui/looks";
-import { color, font, pill, radius, space, type } from "@kutur-kit/effect-ui/tokens";
+import { color, font, ground, pill, radius, space, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: the gallery's shell. Its header, the pages' links, the page and the theme
 // picker, beside the page where there is room and in a dialog where there is not.
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { roomy, wide } from "./kit.css.ts";
 import { swatches } from "./theme.css.ts";
@@ -29,19 +29,25 @@ const quiet = Look.make({
 
 /** The shell's looks: one export, which the view imports by name. */
 export const looks = {
-  root: Look.make({ minBlockSize: "100dvh", backgroundColor: color.bg, color: color.fg }),
-  header: Look.make({
-    position: "sticky",
-    insetBlockStart: 0,
-    zIndex: 1,
-    borderBlockEndWidth: "1px",
-    borderBlockEndStyle: "solid",
-    borderBlockEndColor: color.border,
-    backgroundColor: Css.mix(color.bg, 80, "transparent"),
-    backdropFilter: Css.filter({ saturate: 1.8, blur: "12px" }),
-    // Its links and controls draw their own text.
-    contrast: Contrast.nothing,
-  }),
+  // `<html>` paints the page's ground, which the root lies on.
+  root: Look.make({ minBlockSize: "100dvh" }),
+  // A region of the page's fill: the content that scrolls under it would show through a
+  // translucent one, under its muted links at 3.78:1.
+  header: Look.merge(
+    Surface.make(ground, {
+      name: "header",
+      fill: { rest: color.bg, [forced]: Css.system("Canvas") },
+      ink: color.fg,
+    }),
+    Look.make({
+      position: "sticky",
+      insetBlockStart: 0,
+      zIndex: 1,
+      borderBlockEndWidth: "1px",
+      borderBlockEndStyle: "solid",
+      borderBlockEndColor: color.border,
+    }),
+  ),
   bar: Look.make({
     boxSizing: "border-box",
     display: "flex",
@@ -72,23 +78,25 @@ export const looks = {
   // The mark: the page's text color with a notch in the page's own.
   mark: Look.merge(
     corner.item,
+    Look.merge(
+      Surface.decor({ fill: { rest: color.fg, [forced]: Css.system("CanvasText") } }),
+      Look.make({
+        display: "grid",
+        placeItems: "center",
+        inlineSize: "1.25rem",
+        blockSize: "1.25rem",
+        forcedColorAdjust: "none",
+      }),
+    ),
+  ),
+  notch: Look.merge(
+    Surface.decor({ fill: { rest: color.bg, [forced]: Css.system("Canvas") } }),
     Look.make({
-      display: "grid",
-      placeItems: "center",
-      inlineSize: "1.25rem",
-      blockSize: "1.25rem",
-      backgroundColor: { rest: color.fg, [forced]: Css.system("CanvasText") },
-      forcedColorAdjust: "none",
-      contrast: Contrast.nothing,
+      inlineSize: "0.375rem",
+      blockSize: "0.375rem",
+      borderRadius: pill,
     }),
   ),
-  notch: Look.make({
-    inlineSize: "0.375rem",
-    blockSize: "0.375rem",
-    borderRadius: pill,
-    backgroundColor: { rest: color.bg, [forced]: Css.system("Canvas") },
-    contrast: Contrast.nothing,
-  }),
   version: Look.make({
     color: color.fgMuted,
     fontFamily: type.mono,
@@ -193,9 +201,12 @@ export const looks = {
         [squircle]: Css.plus(radius.controlSmooth, "2px"),
       },
       cornerShape: radius.curve,
-      backgroundColor: color.field,
-      // Its segments draw their own text.
-      contrast: Contrast.nothing,
+    }),
+    // Its segments draw on its fill, a field's, which is a region.
+    Surface.own({
+      name: "picker",
+      fill: { rest: color.field, [forced]: Css.system("Canvas") },
+      ink: color.fg,
     }),
   ),
   swatches: Look.make({ display: "flex", flexWrap: "wrap", gap: space.x1 }),
@@ -222,12 +233,19 @@ const start = Look.make({ justifyContent: "flex-start", paddingInline: space.x2 
 
 // Forced colors keep neither a fill nor a text color, so there what is chosen takes the
 // system's selection colors.
-const selected = (fill: Css.Value<"color", Css.TokenRead<"effectUiPalette">>) =>
-  Look.make({
-    backgroundColor: { rest: fill, [forced]: Css.system("Highlight") },
-    color: { rest: color.fg, [forced]: Css.system("HighlightText") },
-    forcedColorAdjust: "none",
-  });
+const chosen = Surface.own({
+  name: "segmentChosen",
+  fill: { rest: color.control, [forced]: Css.system("Highlight") },
+  ink: { rest: color.fg, [forced]: Css.system("HighlightText") },
+});
+
+const current = Surface.own({
+  name: "current",
+  fill: { rest: color.bgHover, [forced]: Css.system("Highlight") },
+  ink: { rest: color.fg, [forced]: Css.system("HighlightText") },
+});
+
+const kept = Look.make({ forcedColorAdjust: "none" });
 
 // Not chosen: muted and light, so the chosen one reads as the place.
 const resting = Look.make({
@@ -239,10 +257,10 @@ const resting = Look.make({
 export const overrides = {
   // One choice of a row of them, on the track or raised off it.
   segmentIdle: Part.override(pressable, Look.merge(segment, resting)),
-  segmentChosen: Part.override(pressable, Look.merge(segment, selected(color.control))),
+  segmentChosen: Part.override(pressable, Look.merge(segment, chosen, kept)),
   // A link to another page, and the one to the page shown.
   link: Part.override(pressable, Look.merge(start, resting)),
-  current: Part.override(pressable, Look.merge(start, selected(color.bgHover))),
+  current: Part.override(pressable, Look.merge(start, current, kept)),
 };
 
 // The Theme dialog rises from the screen's end edge, as wide as the screen.

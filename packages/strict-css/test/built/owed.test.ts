@@ -15,6 +15,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 import { classOf } from "../untyped.ts";
 
@@ -133,14 +134,17 @@ describe("own colors under forced colors (SC119)", () => {
   it.each(["chromium", "firefox"] as const)(
     "keeps the author's fill over the user's in %s, and a system color answers",
     async (engine) => {
-      const authored = Look.make({ forcedColorAdjust: "none", backgroundColor: "#0068d6" });
+      const authored = Look.merge(
+        Surface.decor({ fill: "#0068d6" }),
+        Look.make({ forcedColorAdjust: "none" }),
+      );
 
-      const answered = Look.make({
-        forcedColorAdjust: "none",
-        backgroundColor: { rest: "#0068d6", [Cond.forcedColors]: Css.system("Canvas") },
-      });
+      const answered = Look.merge(
+        Surface.decor({ fill: { rest: "#0068d6", [Cond.forcedColors]: Css.system("Canvas") } }),
+        Look.make({ forcedColorAdjust: "none" }),
+      );
 
-      const auto = Look.make({ backgroundColor: "#0068d6" });
+      const auto = Surface.decor({ fill: "#0068d6" });
 
       const page = (look: Sheet.Made) =>
         opened(engine, { forcedColors: "active" }, drawn(look, "div"));
@@ -165,34 +169,36 @@ describe("own colors under forced colors (SC119)", () => {
   it.each(["chromium", "firefox"] as const)(
     "draws the colors of keyframes over the user's in %s, and none under forced colors answers",
     async (engine) => {
-      const glow = Look.keyframes({
-        from: { backgroundColor: "#ffd60a" },
-        to: { backgroundColor: "#ffd60a" },
-      });
+      // A fill's keys are a Surface's, which no keyframes write (S1, S7): the text's color is
+      // drawn by frames as a fill would be.
+      const glow = Look.keyframes({ from: { color: "#ffd60a" }, to: { color: "#ffd60a" } });
 
-      const fill = { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") } as const;
+      const ink = { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") } as const;
 
       const pulsing = Look.make({
+        color: ink,
         forcedColorAdjust: "none",
-        backgroundColor: fill,
         animationName: glow,
         animationDuration: "100s",
         animationPlayState: "paused",
       });
 
       const answered = Look.make({
+        color: ink,
         forcedColorAdjust: "none",
-        backgroundColor: fill,
         animationName: { rest: glow, [Cond.forcedColors]: "none" },
         animationDuration: "100s",
         animationPlayState: "paused",
       });
 
+      const inked = async (page: Page): Promise<string> =>
+        page.locator("#t").evaluate((element) => getComputedStyle(element).color);
+
       const page = (look: Sheet.Made) =>
         opened(engine, { forcedColors: "active" }, drawn(look, "div"));
 
-      expect(await filled(await page(pulsing))).toBe("rgb(255, 214, 10)");
-      expect(await filled(await page(answered))).not.toBe("rgb(255, 214, 10)");
+      expect(await inked(await page(pulsing))).toBe("rgb(255, 214, 10)");
+      expect(await inked(await page(answered))).not.toBe("rgb(255, 214, 10)");
     },
   );
 });

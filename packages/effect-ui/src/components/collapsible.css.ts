@@ -6,7 +6,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
 import {
-  control,
+  disabled,
   disclosure,
   disclosurePanel,
   free,
@@ -40,7 +40,7 @@ export const root = Recipe.make(free, {
  */
 export const trigger = Recipe.make(ringed, {
   base: disclosure.trigger,
-  variants: { disabled: Recipe.flag(control.disabled) },
+  variants: { disabled: disabled },
 });
 
 /** The chevron in the trigger's end cap. */

@@ -25,7 +25,7 @@ The types refuse what would not apply, where the override is written:
 - A property effect/ui/kit writes inline on that element, such as an inset on a positioner and `overflow` on a popup that scrolls. A class cannot change an inline declaration.
 - `boxShadow` on a focusable control, whose shadow holds the focus ring. Theme `layers.edge` for a shadow of your own at rest.
 
-An override replaces a key with all its branches: a plain `backgroundColor` on a solid button removes its hover. Set a tone to change a control's colors.
+An override replaces a key with all its branches: a `Surface.own` with a plain fill on a solid button removes its hover. Set a tone to change a control's colors. A fill is written by a `Surface` constructor alone: strict-css refuses a form its accessibility check cannot prove, such as a `backgroundColor` a look writes, and names the constructor that writes it.
 
 A drawn element's class and style are its recipe's: `.class(...)`, a `style` attribute and a state of its part chained on one are type errors, and refused in every build.
 

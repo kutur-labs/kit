@@ -5,6 +5,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { palette, space, tone } from "./tokens.css.ts";
@@ -42,15 +43,17 @@ const control = Look.make({
   contrast: { rest: Contrast.text, [facts.states.disabled]: Contrast.inactive },
 });
 
-const solid = Look.make({
-  color: tone.on,
+const solid = Surface.own({
+  name: "solid",
   // Under the pointer, darker: toward the label it would be 3.89:1, which the build refuses.
-  backgroundColor: { rest: tone.base, [hover]: Css.mix(tone.base, 85, "#000000") },
+  fill: { rest: tone.base, [hover]: Css.mix(tone.base, 85, "#000000") },
+  ink: tone.on,
 });
 
-const ghost = Look.make({
-  color: tone.base,
-  backgroundColor: { rest: "transparent", [hover]: Css.mix(tone.base, 6, "transparent") },
+const ghost = Surface.own({
+  name: "ghost",
+  fill: { rest: "transparent", [hover]: Css.mix(tone.base, 6, "transparent") },
+  ink: tone.base,
 });
 
 export const button = Recipe.make(root, {

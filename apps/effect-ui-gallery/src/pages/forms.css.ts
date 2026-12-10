@@ -1,13 +1,13 @@
 import { choice, corner, free, sizes, surface } from "@kutur-kit/effect-ui/looks";
 import { box, color, font, glyph, size, space } from "@kutur-kit/effect-ui/tokens";
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 // A style module: what the pages of the form components lay their demos out with, and the
 // overrides they show.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { roomy } from "../kit.css.ts";
 
@@ -117,13 +117,14 @@ const three = Css.tracks([Css.minmax(0, "1fr")], 3);
 
 export const otps = {
   // Between the two groups of three: a short rule in the muted color, which reads as a dash.
-  dash: Look.make({
-    flexShrink: 0,
-    inlineSize: space.x2,
-    blockSize: "1px",
-    backgroundColor: color.fgMuted,
-    contrast: Contrast.nothing,
-  }),
+  dash: Look.merge(
+    Surface.decor({ fill: color.fgMuted }),
+    Look.make({
+      flexShrink: 0,
+      inlineSize: space.x2,
+      blockSize: "1px",
+    }),
+  ),
   group: Look.make({ display: "flex", gap: space.gap }),
   states: Look.make({
     display: "grid",

@@ -9,6 +9,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { roomy } from "../kit.css.ts";
@@ -69,12 +70,14 @@ export const buttons = {
   // A variant of the app's own, over the ghost button: a link in the text's flow.
   link: Part.override(
     Recipe.part(button),
-    Look.make({
-      paddingInline: 0,
-      textDecorationLine: { rest: "underline", [hover]: "none" },
-      textUnderlineOffset: "0.2em",
-      backgroundColor: "transparent",
-    }),
+    Look.merge(
+      Surface.clear,
+      Look.make({
+        paddingInline: 0,
+        textDecorationLine: { rest: "underline", [hover]: "none" },
+        textUnderlineOffset: "0.2em",
+      }),
+    ),
   ),
 };
 

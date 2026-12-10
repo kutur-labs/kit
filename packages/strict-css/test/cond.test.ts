@@ -109,22 +109,26 @@ describe("a condition", () => {
   it("draws :visited for the keys a browser draws there, and refuses it under any other", () => {
     const make = untyped(Look.make);
 
-    const visited = Look.make({
-      color: { rest: "#00e", [Cond.visited]: "#551a8b" },
-      borderColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
-    });
+    const visited = Look.make({ color: { rest: "#00e", [Cond.visited]: "#551a8b" } });
 
     expect(Sheet.css(visited)).toMatch(/\.co\w+:where\(:visited\)\{color:#551a8b\}/);
-    expect(Sheet.css(visited)).toMatch(/:where\(:visited\)\{border-color:#551a8b\}/);
+
+    // S14: a fill, an edge or a ring under :visited is drawn over what the check did not read.
+    for (const key of ["backgroundColor", "borderColor", "outlineColor", "caretColor"]) {
+      expect(thrown(() => make({ [key]: { rest: "#00e", [Cond.visited]: "#551a8b" } }))).toMatch(
+        /not taken\. (?:A browser draws only an opaque color on a visited link: a look writes color alone under Cond\.visited|It is written by a Surface)/,
+      );
+    }
+
     expect(thrown(() => make({ opacity: { rest: 1, [Cond.visited]: 0 } }))).toBe(
-      'InvalidValue Look.make: opacity: the branch ":visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property.',
+      'InvalidValue Look.make: opacity: the branch ":visited" is not taken. A browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited.',
     );
     expect(
       thrown(() =>
         make({ display: { rest: "block", [Cond.and(Cond.hover, Cond.visited)]: "none" } }),
       ),
     ).toBe(
-      'InvalidValue Look.make: display: the branch ":hover&:visited" is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property.',
+      'InvalidValue Look.make: display: the branch ":hover&:visited" is not taken. A browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited.',
     );
     // Every element but a visited link takes any property.
     expect(ruleOf(Cond.not(Cond.visited))).toBe("&:where(:not(:visited)){opacity:0}");
@@ -150,7 +154,7 @@ describe("a condition", () => {
     ],
   ])("refuses %s under a key no browser draws there", (_, cond, branch) => {
     expect(thrown(() => untyped(Look.make)({ opacity: { rest: 1, [cond]: 0 } }))).toBe(
-      `InvalidValue Look.make: opacity: the branch ${JSON.stringify(branch)} is not taken. A browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property.`,
+      `InvalidValue Look.make: opacity: the branch ${JSON.stringify(branch)} is not taken. A browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited.`,
     );
   });
 

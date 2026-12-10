@@ -17,6 +17,7 @@ import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Sheet from "../../src/Sheet.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 
 const facts = Part.facts({ states: { on: true, busy: true } });
@@ -102,44 +103,49 @@ const recipes = {
   around: Look.merge(
     Token.theme(own, { fill: "#ff0000" }),
     Token.theme(open, { fill: "#00ff00" }),
-    Look.make({ backgroundColor: own.fill }),
+    Surface.decor({ fill: own.fill }),
   ),
   kept: Recipe.make(kept, {
-    base: Look.make({ backgroundColor: own.fill }),
+    base: Surface.decor({ fill: own.fill }),
     variants: { lit: Recipe.flag(Token.theme(own, { fill: "#000011" })) },
   }),
-  themed: Recipe.make(themed, { base: Look.make({ backgroundColor: open.fill }) }),
+  themed: Recipe.make(themed, { base: Surface.decor({ fill: open.fill }) }),
   // The two halves of a list never hold together, and a list's marker is drawn by its item.
-  striped: Look.make({
-    backgroundColor: { [Cond.odd]: "#000031", [Cond.even]: "#000032" },
-    "::marker": { color: "#000033" },
-  }),
+  striped: Look.merge(
+    Surface.decor({ fill: { [Cond.odd]: "#000031", [Cond.even]: "#000032" } }),
+    Look.make({ "::marker": { color: "#000033" } }),
+  ),
   // A ring says more than the focus, and the focus more than the focus within: written here
   // with the one that says most first.
-  focused: Look.make({
-    color: "#000036",
-    backgroundColor: "transparent",
-    outlineStyle: {
-      [Cond.focusVisible]: "solid",
-      [Cond.focus]: "dashed",
-      [Cond.focusWithin]: "dotted",
-      rest: "none",
-    },
-    borderColor: { rest: "#000034", [Cond.invalid]: "#000035" },
-    borderStyle: "solid",
-    borderWidth: "1px",
-    // It draws an input too, whose placeholder's color the types ask of it.
-    "::placeholder": { color: "#000036" },
-  }),
-  lent: Recipe.make(lent, { base: Look.make({ backgroundColor: own.fill }) }),
+  focused: Look.merge(
+    Surface.decor({ fill: "transparent" }),
+    Look.make({
+      color: "#000036",
+      outlineStyle: {
+        [Cond.focusVisible]: "solid",
+        [Cond.focus]: "dashed",
+        [Cond.focusWithin]: "dotted",
+        rest: "none",
+      },
+      borderColor: { rest: "#000034", [Cond.invalid]: "#000035" },
+      borderStyle: "solid",
+      borderWidth: "1px", // It draws an input too, whose placeholder's color the types ask of it.
+      "::placeholder": { color: "#000036" },
+    }),
+  ),
+  lent: Recipe.make(lent, { base: Surface.decor({ fill: own.fill }) }),
   // What a browser must read as written: a filter, a text's shadow, tracks an item spans, and
   // lines cut by the one property every browser clamps with.
-  frosted: Look.make({
-    filter: Css.filter({ blur: "2px", brightness: 1.5 }),
-    backdropFilter: Css.filter({ blur: "4px" }),
-    textShadow: Css.textShadow({ x: "1px", y: "2px", blur: "3px", color: "#000040" }),
-    backgroundClip: "text",
-  }),
+  frosted: Look.merge(
+    Surface.decor({
+      clip: "padding-box",
+      filter: Css.filter({ blur: "2px", brightness: 1.5 }),
+    }),
+    Look.make({
+      backdropFilter: Css.filter({ blur: "4px" }),
+      textShadow: Css.textShadow({ x: "1px", y: "2px", blur: "3px", color: "#000040" }),
+    }),
+  ),
   gallery: Look.make({
     display: "grid",
     gridTemplateColumns: Css.tracks(["50px"], 4),
@@ -355,12 +361,12 @@ it.live("sets a token with a theme drawn on <html>, whatever states its default 
     );
 
     again.textContent = Sheet.css(inked);
-    html.className = Style.htmlClass(green).tokens.join(" ");
+    html.className = Style.bodyClass(green).tokens.join(" ");
 
     const probe = document.body.appendChild(document.createElement("span"));
 
     yield* Effect.addFinalizer(() => Effect.sync(() => probe.remove()));
-    probe.className = Style.htmlClass(inked).tokens.join(" ");
+    probe.className = Style.bodyClass(inked).tokens.join(" ");
 
     expect(again.textContent).toContain("#102030");
     expect(getComputedStyle(probe).color).toBe("rgb(0, 255, 0)");
@@ -471,7 +477,7 @@ it.live("draws the focus condition that says most, and a field its constraints r
   }),
 );
 
-it.live("draws a filter, a text's shadow and a clipped background as they were written", () =>
+it.live("draws a filter, a text's shadow and a clipped fill as they were written", () =>
   Effect.gen(function* () {
     const sample = yield* samples;
     const style = getComputedStyle(sample("frosted"));
@@ -486,7 +492,7 @@ it.live("draws a filter, a text's shadow and a clipped background as they were w
     expect(
       style.getPropertyValue("background-clip") ||
         style.getPropertyValue("-webkit-background-clip"),
-    ).toBe("text");
+    ).toBe("padding-box");
   }),
 );
 

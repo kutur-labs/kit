@@ -46,7 +46,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       const refused = yield* said({
         "/app/page.css.ts": page,
         "/app/card.css.ts": () => ({
-          card: Look.make({ color: "#777777", backgroundColor: "#ffffff" }),
+          card: Surface.own({ name: "contrast1", fill: "#ffffff", ink: "#777777" }),
         }),
       });
 
@@ -58,7 +58,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/card.css.ts": () => ({
-            card: Look.make({ color: "#767676", backgroundColor: "#ffffff" }),
+            card: Surface.own({ name: "contrast2", fill: "#ffffff", ink: "#767676" }),
           }),
         }),
       ).toEqual([]);
@@ -70,7 +70,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       const [found] = yield* refusedOf({
         "/app/page.css.ts": page,
         "/app/card.css.ts": () => ({
-          card: Look.make({ color: "#777777", backgroundColor: "#ffffff" }),
+          card: Surface.own({ name: "contrast3", fill: "#ffffff", ink: "#777777" }),
         }),
       });
 
@@ -87,12 +87,14 @@ describe("text on its own fill (SC112 LowContrast)", () => {
         "/app/page.css.ts": page,
         "/app/button.css.ts": () => ({
           button: Recipe.make(part, {
-            base: Look.make({ color: "#ffffff", backgroundColor: "#0068d6" }),
+            base: Surface.own({ name: "contrast4", fill: "#0068d6", ink: "#ffffff" }),
             variants: {
               tone: {
                 accent: Look.empty,
-                hot: Look.make({
-                  backgroundColor: { rest: "#0068d6", [Cond.hover]: "#3a80de" },
+                hot: Surface.own({
+                  name: "contrastHot",
+                  fill: { rest: "#0068d6", [Cond.hover]: "#3a80de" },
+                  ink: "#ffffff",
                 }),
               },
             },
@@ -109,14 +111,18 @@ describe("text on its own fill (SC112 LowContrast)", () => {
   it.effect("holds a mark and large text to 3:1, and a statement says which", () =>
     Effect.gen(function* () {
       const looks = (ink: Css.Value<"color", never>) => () => ({
-        mark: Look.make({ color: ink, backgroundColor: "#ffffff", contrast: Contrast.mark }),
-        large: Look.make({ color: ink, backgroundColor: "#ffffff", fontSize: "1.5rem" }),
-        bold: Look.make({
-          color: ink,
-          backgroundColor: "#ffffff",
-          fontSize: "18.67px",
-          fontWeight: 700,
-        }),
+        mark: Look.merge(
+          Surface.own({ name: "contrast5", fill: "#ffffff", ink: ink }),
+          Look.make({ contrast: Contrast.mark }),
+        ),
+        large: Look.merge(
+          Surface.own({ name: "contrast6", fill: "#ffffff", ink: ink }),
+          Look.make({ fontSize: "1.5rem" }),
+        ),
+        bold: Look.merge(
+          Surface.own({ name: "contrast7", fill: "#ffffff", ink: ink }),
+          Look.make({ fontSize: "18.67px", fontWeight: 700 }),
+        ),
       });
 
       const refused = yield* said({
@@ -138,9 +144,10 @@ describe("text on its own fill (SC112 LowContrast)", () => {
 
   it.effect("reads both schemes unless the look pins one", () =>
     Effect.gen(function* () {
-      const both = Look.make({
-        color: Css.lightDark("#171717", "#555555"),
-        backgroundColor: Css.lightDark("#ffffff", "#0a0a0a"),
+      const both = Surface.own({
+        name: "contrast8",
+        fill: Css.lightDark("#ffffff", "#0a0a0a"),
+        ink: Css.lightDark("#171717", "#555555"),
       });
 
       const refused = yield* said({
@@ -152,10 +159,22 @@ describe("text on its own fill (SC112 LowContrast)", () => {
         "SC112 LowContrast: s.css.ts both, dark scheme, at rest: text color light-dark(#171717,#555) (#555555) on backgroundColor light-dark(#fff,#0a0a0a) (#0a0a0a) is 2.65:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, or say what the color draws with contrast.",
       ]);
 
+      // S3: a scheme is a region's: its fill is opaque, so what lies on it is read in it.
       expect(
         yield* said({
-          "/app/page.css.ts": page,
-          "/app/s.css.ts": () => ({ light: Look.merge(both, Look.make({ colorScheme: "light" })) }),
+          "/app/s.css.ts": () => {
+            const ground = Surface.ground("checkGround", { fill: "#ffffff", ink: "#171717" });
+
+            return {
+              ground,
+              light: Surface.make(ground, {
+                name: "contrastLight",
+                fill: Css.lightDark("#ffffff", "#0a0a0a"),
+                ink: Css.lightDark("#171717", "#555555"),
+                scheme: "light",
+              }),
+            };
+          },
         }),
       ).toEqual([]);
     }),
@@ -168,7 +187,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
 
         return {
           ink,
-          text: Look.make({ color: ink.text, backgroundColor: "#ffffff" }),
+          text: Surface.own({ name: "contrast9", fill: "#ffffff", ink: ink.text }),
           // A theme elsewhere: an element inside it draws its text in this color.
           faint: Token.theme(ink, { text: "#aaaaaa" }),
         };
@@ -183,30 +202,38 @@ describe("text on its own fill (SC112 LowContrast)", () => {
     }),
   );
 
+  // S4: an opacity between 0 and 1 is read only where the cell states Contrast.inactive, or on a
+  // decor: an element faded by it is a disabled one, or holds no text.
   it.effect(
-    "composites an opacity below 1 over what the element lies on, and takes it inactive",
+    "refuses an opacity between 0 and 1 in a cell that is not inactive, and takes it inactive",
     () =>
       Effect.gen(function* () {
-        const dimmed = Look.make({ color: "#171717", backgroundColor: "#ffffff", opacity: 0.3 });
+        const own = Surface.own({ name: "contrast10", fill: "#ffffff", ink: "#171717" });
 
-        const refused = yield* said({
-          "/app/page.css.ts": page,
-          "/app/o.css.ts": () => ({ dimmed }),
-        });
-
-        expect(refused[0]).toMatch(
-          /^SC112 LowContrast: o\.css\.ts dimmed, light scheme, at rest, on the surface checkGround, #ffffff: text color #171717 \(#b8b8b8\) on backgroundColor #fff \(#ffffff\) is 1\.94:1/,
-        );
+        expect(
+          yield* said({
+            "/app/page.css.ts": page,
+            "/app/o.css.ts": () => ({ dimmed: Look.merge(own, Look.make({ opacity: 0.3 })) }),
+          }),
+        ).toEqual([
+          "SC114 Unresolved: o.css.ts dimmed, at rest: an opacity of .3 reads a fade of the text between 0 and 1, which the check takes only on a disabled element, so the build cannot know the ratio. State Contrast.inactive in this cell, or draw the text in a lighter color.",
+        ]);
 
         expect(
           yield* said({
             "/app/page.css.ts": page,
             "/app/o.css.ts": () => ({
-              dimmed: Look.replace(dimmed, Look.make({ opacity: 0.3 })),
-              off: Look.merge(dimmed, Look.make({ contrast: Contrast.inactive })),
+              off: Look.merge(
+                own,
+                Look.make({
+                  opacity: { rest: 1, [Cond.disabled]: 0.3 },
+                  contrast: { [Cond.disabled]: Contrast.inactive },
+                }),
+              ),
+              backdrop: Surface.decor({ fill: "#000000", opacity: 0.3 }),
             }),
           }),
-        ).toHaveLength(1);
+        ).toEqual([]);
       }),
   );
 
@@ -215,11 +242,10 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       const refused = yield* said({
         "/app/page.css.ts": page,
         "/app/i.css.ts": () => ({
-          input: Look.make({
-            color: "#171717",
-            backgroundColor: "#ffffff",
-            "::placeholder": { color: "#a9a9a9" },
-          }),
+          input: Look.merge(
+            Surface.own({ name: "contrast11", fill: "#ffffff", ink: "#171717" }),
+            Look.make({ "::placeholder": { color: "#a9a9a9" } }),
+          ),
         }),
       });
 
@@ -262,11 +288,14 @@ describe("text with no fill of its own (SC112 over surfaces)", () => {
   it.effect("is read over black and over white on Surface.unknown", () =>
     Effect.gen(function* () {
       const caption = (alpha: number) =>
-        Look.make({
-          on: Surface.unknown,
-          color: "#ffffff",
-          backgroundColor: Css.rgb(0, 0, 0, Css.number(alpha, { min: 0, max: 1 })),
-        });
+        Look.merge(
+          Surface.own({
+            name: "contrast12",
+            fill: Css.rgb(0, 0, 0, Css.number(alpha, { min: 0, max: 1 })),
+            ink: "#ffffff",
+          }),
+          Look.make({ on: Surface.unknown }),
+        );
 
       const refused = yield* said({
         "/app/page.css.ts": page,
@@ -290,11 +319,14 @@ describe("text with no fill of its own (SC112 over surfaces)", () => {
 describe("two system colors under forced colors, kept as written (SC112, rule 7)", () => {
   const app = (ink: "ButtonText" | "HighlightText") => () => ({
     ...page(),
-    chosen: Look.make({
-      forcedColorAdjust: "none",
-      color: { rest: "#ffffff", [Cond.forcedColors]: Css.system(ink) },
-      backgroundColor: { rest: "#0050a8", [Cond.forcedColors]: Css.system("Highlight") },
-    }),
+    chosen: Look.merge(
+      Surface.own({
+        name: "contrast13",
+        fill: { rest: "#0050a8", [Cond.forcedColors]: Css.system("Highlight") },
+        ink: { rest: "#ffffff", [Cond.forcedColors]: Css.system(ink) },
+      }),
+      Look.make({ forcedColorAdjust: "none" }),
+    ),
   });
 
   it.effect("are compared by name: a pair forced colors keep apart, or refused", () =>
@@ -315,17 +347,20 @@ describe("two system colors under forced colors, kept as written (SC112, rule 7)
           yield* said({
             "/app/f.css.ts": () => ({
               ...page(),
-              hovered: Look.make({
-                forcedColorAdjust: "none",
-                color: { rest: "#ffffff", [Cond.forcedColors]: Css.system("HighlightText") },
-                backgroundColor: {
-                  rest: "#0050a8",
-                  [Cond.forcedColors]: {
-                    rest: Css.system("Highlight"),
-                    [Cond.hover]: Css.system("Canvas"),
+              hovered: Look.merge(
+                Surface.own({
+                  name: "contrast14",
+                  fill: {
+                    rest: "#0050a8",
+                    [Cond.forcedColors]: {
+                      rest: Css.system("Highlight"),
+                      [Cond.hover]: Css.system("Canvas"),
+                    },
                   },
-                },
-              }),
+                  ink: { rest: "#ffffff", [Cond.forcedColors]: Css.system("HighlightText") },
+                }),
+                Look.make({ forcedColorAdjust: "none" }),
+              ),
             }),
           }),
         ).toEqual([]);
@@ -334,23 +369,21 @@ describe("two system colors under forced colors, kept as written (SC112, rule 7)
 });
 
 describe("a fill with no color stated on it (SC113 Unstated)", () => {
-  it.effect("is refused, and taken where it says it draws no text", () =>
+  // S1: a fill is a Surface's, which writes its ink with it, or a decor's, which holds no text.
+  // A fill with no color is no program a look can write.
+  it.effect("is no program: an own fill takes its ink, and a decor holds no text", () =>
     Effect.gen(function* () {
+      expect(thrown(() => untyped(Look.make)({ backgroundColor: "#d0d0d0" }))).toBe(
+        'InvalidValue Look.make: the key "backgroundColor" is not taken. It is written by a Surface: Surface.make for a region others lie on, Surface.own for a control\'s fill and label, Surface.decor for a fill that holds no text.',
+      );
       expect(
-        yield* said({
-          "/app/page.css.ts": page,
-          "/app/u.css.ts": () => ({ bar: Look.make({ backgroundColor: "#d0d0d0" }) }),
-        }),
-      ).toEqual([
-        "SC113 Unstated: u.css.ts bar paints backgroundColor #d0d0d0, light scheme, at rest, and in 1 more cell of this row and sets no color, so the build cannot know the text drawn on it. Set color, or say it draws no text with contrast: Contrast.nothing.",
-      ]);
+        thrown(() => untyped(Surface.own)({ name: "contrastNoInk", fill: "#d0d0d0" })),
+      ).toMatch(/^InvalidValue Surface\.own/);
 
       expect(
         yield* said({
           "/app/page.css.ts": page,
-          "/app/u.css.ts": () => ({
-            bar: Look.make({ backgroundColor: "#d0d0d0", contrast: Contrast.nothing }),
-          }),
+          "/app/u.css.ts": () => ({ bar: Surface.decor({ fill: "#d0d0d0" }) }),
         }),
       ).toEqual([]);
     }),
@@ -363,7 +396,7 @@ describe("a fill with no color stated on it (SC113 Unstated)", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/u.css.ts": () => ({
-            bar: Look.make({ backgroundColor: "#0b1220", color: "inherit" }),
+            bar: Surface.own({ name: "contrast15", fill: "#0b1220", ink: "inherit" }),
           }),
         }),
       ).toEqual([
@@ -383,7 +416,7 @@ describe("a value the build cannot know (SC114 Unresolved)", () => {
         "/app/page.css.ts": page,
         "/app/w.css.ts": () => ({
           swatch: Recipe.make(part, {
-            base: Look.make({ backgroundColor: swatch.vars.color, color: "#171717" }),
+            base: Surface.own({ name: "contrast16", fill: swatch.vars.color, ink: "#171717" }),
           }),
         }),
       });
@@ -404,7 +437,11 @@ describe("a value the build cannot know (SC114 Unresolved)", () => {
 
             return {
               swatch: Recipe.make(part, {
-                base: Look.make({ backgroundColor: opaque, color: Css.contrastColor(opaque) }),
+                base: Surface.own({
+                  name: "contrast17",
+                  fill: opaque,
+                  ink: Css.contrastColor(opaque),
+                }),
               }),
             };
           },
@@ -428,7 +465,7 @@ describe("a value the build cannot know (SC114 Unresolved)", () => {
       const refused = yield* said({
         "/app/page.css.ts": page,
         "/app/n.css.ts": () => ({
-          native: Look.make({ color: "#171717", backgroundColor: Css.system("Field") }),
+          native: Surface.own({ name: "contrast18", fill: Css.system("Field"), ink: "#171717" }),
         }),
       });
 
@@ -463,7 +500,7 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
       });
 
       expect(refused).toEqual([
-        "SC115 SurfaceNotOpaque: the surface wash, light scheme, at rest: its fill color-mix(in oklab,checkWash.tint 10%,transparent) has an alpha of 0.1. What lies on a surface is checked over its fill alone: make the fill opaque.",
+        "SC115 SurfaceNotOpaque: the surface wash, light scheme, at rest: its fill color-mix(in oklab,checkWash.tint 10%,transparent) has an alpha of 0.1. What lies on a surface is checked over its fill alone: make the fill opaque, or make it a control's own fill with Surface.own.",
       ]);
     }),
   );
@@ -511,7 +548,7 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
             zone: Recipe.make(part, {
               base: raised,
               variants: {
-                over: Recipe.flag(Look.make({ backgroundColor: "#dde8f4" })),
+                over: Recipe.flag(Surface.decor({ fill: "#dde8f4" })),
               },
             }),
           };
@@ -579,12 +616,12 @@ describe("what a style module refuses of a statement when it runs", () => {
     [
       "a list of surfaces with a look that is none",
       () => untyped(Look.make)({ on: ["raised"] }),
-      'InvalidValue Look.make: on: ["raised"] is not taken. It takes a list of the surfaces the element lies on, each made by Surface.ground or Surface.make, or Surface.unknown alone.',
+      'InvalidValue Look.make: on: ["raised"] is not taken. It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone.',
     ],
     [
       "no surface at all",
       () => untyped(Look.make)({ on: [] }),
-      "InvalidValue Look.make: on: [] is not taken. It takes a list of the surfaces the element lies on, each made by Surface.ground or Surface.make, or Surface.unknown alone.",
+      "InvalidValue Look.make: on: [] is not taken. It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone.",
     ],
     [
       "a theme of a ground, which Surface.make makes a surface of",
@@ -640,12 +677,6 @@ describe("what a style module refuses of a statement when it runs", () => {
   });
 });
 
-// What a probe sets beside its color and fill: a filter or a blend mode, and a size and weight.
-interface Effected {
-  readonly filter?: unknown;
-  readonly mixBlendMode?: string;
-}
-
 // What a probe of a size's zoom sets beside its color, fill and size.
 interface Zoomed {
   readonly fontSize?: string;
@@ -663,155 +694,123 @@ interface Sized {
 // What the first verification of the whole-app check found it passed or refused wrongly. Each
 // pair is what Chromium, Firefox and WebKit draw (scratchpad/verify-b1-contrast/drawn.txt).
 describe("what changes the colors besides a color and a fill", () => {
-  it.effect("reads an opacity with no color over each surface, in the surface's ink", () =>
+  // S4: drawn #171717 at 0.4 over white is 2.55:1. An opacity between 0 and 1 is read only on a
+  // disabled element, or a decor, which holds no text.
+  it.effect("refuses an opacity with no color between 0 and 1, and takes 0, 1 and a decor's", () =>
     Effect.gen(function* () {
-      // Drawn #171717 at 0.4 over white: 2.55:1.
       expect(
         yield* said({
           "/app/page.css.ts": page,
           "/app/a.css.ts": () => ({ faded: Look.make({ opacity: 0.4 }) }),
         }),
       ).toEqual([
-        "SC112 LowContrast: a.css.ts faded, light scheme, at rest, on the surface checkGround, #ffffff, in the surface's ink: text color checkGround.ink (#a2a2a2) on no fill of its own (#ffffff) is 2.52:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface checkGround, #ffffff, in the surface's ink. Change a color, or say what the color draws with contrast.",
+        "SC114 Unresolved: a.css.ts faded, at rest: an opacity of .4 reads a fade of the text between 0 and 1, which the check takes only on a disabled element, so the build cannot know the ratio. State Contrast.inactive in this cell, or draw the text in a lighter color.",
       ]);
 
       expect(
         yield* said({
           "/app/page.css.ts": page,
-          "/app/a.css.ts": () => ({ faded: Look.make({ opacity: 0.9 }) }),
-        }),
-      ).toEqual([]);
-    }),
-  );
-
-  it.effect("refuses an image with no color stated on it, and takes one that draws no text", () =>
-    Effect.gen(function* () {
-      const image = Css.linearGradient("90deg", "#ffffff", "#eeeeee");
-
-      const banner = (stated: boolean) => () => ({
-        banner: stated
-          ? Look.make({ backgroundImage: image, contrast: Contrast.nothing })
-          : Look.make({ backgroundImage: image }),
-      });
-
-      expect(yield* said({ "/app/page.css.ts": page, "/app/b.css.ts": banner(false) })).toEqual([
-        "SC113 Unstated: b.css.ts banner paints backgroundImage linear-gradient(90deg,#fff,#eee), light scheme, at rest, and in 1 more cell of this row and sets no color, so the build cannot know the text drawn on it. Set color, or say it draws no text with contrast: Contrast.nothing.",
-      ]);
-
-      expect(yield* said({ "/app/page.css.ts": page, "/app/b.css.ts": banner(true) })).toEqual([]);
-    }),
-  );
-
-  it.effect("refuses a filter and a blend mode where text is drawn, and takes a shadow", () =>
-    Effect.gen(function* () {
-      const drawn = (fields: Effected) => () => ({
-        // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
-        e: untyped(Look.make)({ color: "#171717", backgroundColor: "#ffffff", ...fields }),
-      });
-
-      // Drawn: contrast(0.2) at 1.87:1, screen at 1.00:1.
-      for (const fields of [
-        { filter: Css.filter({ contrast: 0.2 }) },
-        { mixBlendMode: "screen" },
-      ]) {
-        const [found] = yield* said({ "/app/page.css.ts": page, "/app/e.css.ts": drawn(fields) });
-
-        expect(found).toMatch(/^SC114 Unresolved: e\.css\.ts e, at rest: (filter|mixBlendMode) /);
-      }
-
-      expect(
-        yield* said({
-          "/app/page.css.ts": page,
-          "/app/e.css.ts": drawn({
-            filter: Css.filter({ dropShadow: { blur: "1px", color: "#000000" } }),
+          "/app/a.css.ts": () => ({
+            hidden: Look.make({ opacity: { rest: 1, [Cond.hover]: 0 } }),
+            scrim: Surface.decor({ fill: "#000000", opacity: 0.4 }),
           }),
         }),
       ).toEqual([]);
     }),
   );
+
+  // S1: an image is a decor's, which holds no text: no look draws text over one.
+  it.effect("takes an image on a decor alone", () =>
+    Effect.gen(function* () {
+      const image = Css.linearGradient("90deg", "#ffffff", "#eeeeee");
+
+      expect(
+        thrown(() => untyped(Look.make)({ color: "#171717", backgroundImage: image })),
+      ).toMatch(
+        /^InvalidValue Look\.make: the key "backgroundImage" is not taken\. It is written by a Surface/,
+      );
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/b.css.ts": () => ({ banner: Surface.decor({ image }) }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // S5: contrast(0.2) draws #171717 on white at 1.87:1, screen at 1.00:1. A look takes neither.
+  it("refuses a filter and a blend mode where text is drawn, and takes a shadow", () => {
+    expect(thrown(() => untyped(Look.make)({ filter: Css.filter({ contrast: 0.2 }) }))).toMatch(
+      /^InvalidValue Look\.make: filter: .* A filter, blend or mask changes the colors of text after they are checked: a look's filter is Css\.filter\(\{ dropShadow \}\)\. Draw it on a Surface\.decor\.$/,
+    );
+    expect(thrown(() => untyped(Look.make)({ mixBlendMode: "screen" }))).toBe(
+      'InvalidValue Look.make: mixBlendMode: "screen" is not taken. A filter, blend or mask changes the colors of text after they are checked: a look\'s mixBlendMode is "normal". Draw it on a Surface.decor.',
+    );
+    expect(() =>
+      Look.make({ filter: Css.filter({ dropShadow: { blur: "1px", color: "#000000" } }) }),
+    ).not.toThrow();
+    expect(() =>
+      Surface.decor({ filter: Css.filter({ contrast: 0.2 }), mixBlend: "screen" }),
+    ).not.toThrow();
+  });
 });
 
 // Round b2 of the verification: each drawn in Chromium, Firefox and WebKit below the ratio, or
 // above it where the build refused (scratchpad/verify-b2-contrast drawn.txt).
 describe("what draws the fill elsewhere, or not at all", () => {
-  it.effect("reads text clipped to its fill over what is under the element", () =>
+  // S6: white glyphs clipped to a black fill on the white page were read 1.00:1. Text clipped to a
+  // background has no single color: Surface.textFill paints it in one.
+  it.effect("refuses text clipped to its fill, and reads one painted by Surface.textFill", () =>
     Effect.gen(function* () {
-      const clipped = (color: string) => () => ({
-        // SAFETY: a hex color, which `Look.make` reads again.
-        clipped: untyped(Look.make)({ color, backgroundColor: "#000000", backgroundClip: "text" }),
-      });
+      expect(thrown(() => untyped(Surface.decor)({ fill: "#000000", clip: "text" }))).toBe(
+        'InvalidValue Surface.decor: clip: "text" is not taken. Text clipped to a background has no single color to check: Surface.textFill paints it in one.',
+      );
 
-      // White glyphs on the white page: 1.00:1.
       const [found] = yield* said({
         "/app/page.css.ts": page,
-        "/app/f.css.ts": clipped("#ffffff"),
+        "/app/f.css.ts": () => ({ clipped: Surface.textFill({ fill: "#ffffff" }) }),
       });
 
       expect(found).toMatch(
         /^SC112 LowContrast: f\.css\.ts clipped, light scheme, at rest, on the surface checkGround, #ffffff: text color #fff \(#ffffff\) on no fill of its own \(#ffffff\) is 1\.00:1/,
       );
-
-      // A transparent color draws the glyphs in the fill: black on white, 21:1.
-      expect(
-        yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": clipped("transparent") }),
-      ).toEqual([]);
-
-      const [mixed] = yield* said({
-        "/app/page.css.ts": page,
-        "/app/f.css.ts": clipped("#ffffff80"),
-      });
-
-      expect(mixed).toMatch(
-        /^SC114 Unresolved: f\.css\.ts clipped, at rest: text color #ffffff80 over backgroundClip text /,
-      );
     }),
   );
 
-  it.effect("reads an element of display: contents with no fill", () =>
+  // S6: the fill of an element of display: contents is computed and never painted.
+  it.effect("refuses a surface drawn on an element of display: contents", () =>
     Effect.gen(function* () {
-      // The fill is computed and never painted: white text on the white page, 1.00:1.
-      const [found] = yield* said({
+      const refused = yield* said({
         "/app/page.css.ts": page,
         "/app/f.css.ts": () => ({
-          contents: Look.make({
-            display: "contents",
-            color: "#ffffff",
-            backgroundColor: "#000000",
-          }),
+          contents: Look.merge(
+            Surface.own({ name: "contrast20", fill: "#000000", ink: "#ffffff" }),
+            Look.make({ display: { rest: "block", [Cond.hover]: "contents" } }),
+          ),
         }),
       });
 
-      expect(found).toMatch(
-        /^SC112 LowContrast: f\.css\.ts contents, light scheme, at rest, on the surface checkGround, #ffffff: text color #fff \(#ffffff\) on no fill of its own \(#ffffff\) is 1\.00:1/,
+      expect(refused).toContain(
+        "SC114 Unresolved: f.css.ts contents, where display is contents: the fill of its surface contrast20 reads a fill no box paints: display: contents draws no box, so the build cannot know the ratio. Draw the surface on an element that has a box, or leave display: contents out of its cells.",
       );
     }),
   );
 
-  it.effect("reads a visited fill with the alpha of the fill that is not visited", () =>
-    Effect.gen(function* () {
-      const link = (rest: string) => () => ({
-        // SAFETY: hex colors, which `Look.make` reads again.
-        link: untyped(Look.make)({
-          color: { rest: "#171717", [Cond.visited]: "#ffffff" },
-          backgroundColor: { rest, [Cond.visited]: "#000000" },
+  // S14: Firefox draws a visited link's fill over the fill of the link that is not visited.
+  it("refuses a visited fill: a look writes the text's color alone under :visited", () => {
+    expect(
+      thrown(() =>
+        untyped(Surface.own)({
+          name: "contrastVisited",
+          fill: { rest: "transparent", [Cond.visited]: "#000000" },
+          ink: "#171717",
         }),
-      });
-
-      // Firefox draws the visited link white on the white page: 1.00:1.
-      const [found] = yield* said({
-        "/app/page.css.ts": page,
-        "/app/f.css.ts": link("transparent"),
-      });
-
-      expect(found).toMatch(
-        /^SC112 LowContrast: f\.css\.ts link, light scheme, under :visited, on the surface checkGround, #ffffff: text color #fff \(#ffffff\) on backgroundColor transparent \(#ffffff\) is 1\.00:1/,
-      );
-
-      expect(yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": link("#ffffff") })).toEqual(
-        [],
-      );
-    }),
-  );
+      ),
+    ).toMatch(/A browser draws only an opaque color on a visited link/);
+    expect(() =>
+      Look.make({ color: { rest: "#171717", [Cond.visited]: "#551a8b" } }),
+    ).not.toThrow();
+  });
 });
 
 describe("keyframes that end and fill forwards", () => {
@@ -819,13 +818,14 @@ describe("keyframes that end and fill forwards", () => {
     Effect.gen(function* () {
       const ended = (fill: "forwards" | "none") => () => ({
         // SAFETY: a fill mode, which `Look.make` reads again.
-        label: untyped(Look.make)({
-          color: "#171717",
-          backgroundColor: "#ffffff",
-          animationName: Look.keyframes({ to: { color: "transparent" } }),
-          animationDuration: "1s",
-          animationFillMode: fill,
-        }),
+        label: Look.merge(
+          Surface.own({ name: "contrastHeld", fill: "#ffffff", ink: "#171717" }),
+          untyped(Look.make)({
+            animationName: Look.keyframes({ to: { color: "transparent" } }),
+            animationDuration: "1s",
+            animationFillMode: fill,
+          }),
+        ),
       });
 
       // The label is gone once they end: rgba(0, 0, 0, 0) in every engine.
@@ -858,7 +858,10 @@ interface Animated {
 describe("the frame keyframes hold an element in", () => {
   const held = (fields: Animated) => () => ({
     // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
-    label: untyped(Look.make)({ color: "#171717", backgroundColor: "#ffffff", ...fields }),
+    label: Look.merge(
+      Surface.own({ name: "contrastHeld", fill: "#ffffff", ink: "#171717" }),
+      untyped(Look.make)(fields),
+    ),
   });
 
   const verdict = (found: string | undefined): string =>
@@ -993,47 +996,25 @@ describe("the frame keyframes hold an element in", () => {
 });
 
 describe("an opacity and a size under a theme", () => {
-  const faded = (fade: 0.3 | 1, theme: 0.3 | 1) => () => {
-    const fx = fade === 1 ? Token.vars("fx10", { fade: 1 }) : Token.vars("fx3", { fade: 0.3 });
+  // S4: an opacity through a token was read in each theme of it, a theme at a time; a look's
+  // opacity is a number now, and a decor's any.
+  it("refuses an opacity through a token, and a decor takes one", () => {
+    const fx = Token.vars("fx10", { fade: 1 });
 
-    return {
-      fx,
-      // SAFETY: one of two tokens, and a number of the token's: `Look.make` and `Token.theme`
-      // read them again.
-      text: untyped(Look.make)({ color: "#171717", backgroundColor: "#ffffff", opacity: fx.fade }),
-      themed: untyped(Token.theme)(fx, { fade: theme }),
-    };
-  };
-
-  it.effect("reads an opacity in each theme of its token", () =>
-    Effect.gen(function* () {
-      // Faded to 0.3 by the theme: 1.98:1 in Chromium and Firefox, 1.96:1 in WebKit.
-      const [found] = yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": faded(1, 0.3) });
-
-      expect(found).toMatch(
-        /^SC112 LowContrast: f\.css\.ts text, light scheme, at rest, under the theme of fx10 made at .*: text color #171717 \(#b8b8b8\) on backgroundColor #fff \(#ffffff\) is 1\.94:1/,
-      );
-
-      // Faded by its default and opaque under the theme: the theme is not among the failures.
-      const [only] = yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": faded(0.3, 1) });
-
-      expect(only).toMatch(
-        /^SC112 LowContrast: f\.css\.ts text, light scheme, at rest, on the surface checkGround, #ffffff: .* is 1\.94:1/,
-      );
-      expect(only).not.toMatch(/theme of fx3/);
-    }),
-  );
+    expect(thrown(() => untyped(Look.make)({ color: "#171717", opacity: fx.fade }))).toMatch(
+      /^InvalidValue Look\.make: opacity: .* is not taken\. An opacity is a number, written or made by Css\.number/,
+    );
+    expect(() => Surface.decor({ fill: "#000000", opacity: fx.fade })).not.toThrow();
+  });
 
   it.effect("reads text zoomed below its size as the size it is drawn", () =>
     Effect.gen(function* () {
       const sized = (fields: Zoomed) => () => ({
         // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
-        small: untyped(Look.make)({
-          color: "#848484",
-          backgroundColor: "#ffffff",
-          fontSize: "24px",
-          ...fields,
-        }),
+        small: Look.merge(
+          Surface.own({ name: "contrastZoomed", fill: "#ffffff", ink: "#848484" }),
+          untyped(Look.make)({ fontSize: "24px", ...fields }),
+        ),
       });
 
       // 24px at a zoom of 0.5 is drawn 12px high: 3.74:1 is too little. A scale of 0.5 draws its
@@ -1084,19 +1065,24 @@ describe("the scheme an element holds", () => {
     return { ground };
   };
 
-  it.effect("refuses one scheme held with no fill: the surface under it is the page's", () =>
-    Effect.gen(function* () {
-      // Drawn on a light page: #ededed on white, 1.17:1.
-      const [found] = yield* said({
-        "/app/page.css.ts": night,
-        "/app/c.css.ts": () => ({ night: Look.make({ colorScheme: "dark", color: "#ededed" }) }),
-      });
+  // S3: one scheme held with no fill was drawn on a light page, #ededed on white at 1.17:1. A
+  // scheme is a surface's: the page's, or a region's of an opaque fill.
+  it("refuses a scheme a look holds, and takes a region's", () => {
+    expect(thrown(() => untyped(Look.make)({ colorScheme: "dark", color: "#ededed" }))).toBe(
+      'InvalidValue Look.make: the key "colorScheme" is not taken. It is written by Surface.page or Surface.make with scheme, so the build reads the region in the scheme it draws.',
+    );
 
-      expect(found).toBe(
-        'SC114 Unresolved: c.css.ts night, dark scheme, at rest: colorScheme dark over no fill of its own reads the scheme of what lies under it: it holds the dark scheme for itself and what is inside it, while the surface under it follows the page\'s, so the build cannot know the ratio. Make it a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "dark" }), whose fill is read in it.',
-      );
-    }),
-  );
+    const { ground } = night();
+
+    expect(() =>
+      Surface.make(ground, {
+        name: "nightRegion",
+        fill: "#0b1220",
+        ink: "#ededed",
+        scheme: "dark",
+      }),
+    ).not.toThrow();
+  });
 
   it.effect("reads what lies on a surface of one scheme in that scheme alone", () =>
     Effect.gen(function* () {
@@ -1140,7 +1126,7 @@ describe("the scheme an element holds", () => {
 
           return {
             ground,
-            html: Look.merge(Surface.page(ground), Look.make({ colorScheme: "light" })),
+            html: Surface.page(ground, { scheme: "light" }),
             region: Surface.make(ground, {
               name: "region",
               fill: "#0b1220",
@@ -1155,7 +1141,7 @@ describe("the scheme an element holds", () => {
 
           return {
             ground,
-            html: Look.merge(Surface.page(ground), Look.make({ colorScheme: "dark" })),
+            html: Surface.page(ground, { scheme: "dark" }),
             region: Surface.make(ground, {
               name: "region",
               fill: "#f4f4f4",
@@ -1199,14 +1185,14 @@ describe("the scheme an element holds", () => {
             ink: "#e5e7eb",
             scheme: "dark",
           }),
-          card: Look.make({ backgroundColor: ground.fill, color: "#171717", colorScheme: "light" }),
+          card: Surface.own({ name: "contrast27", fill: ground.fill, ink: "#171717" }),
         };
       };
 
       const [found] = yield* said({ "/app/page.css.ts": card });
 
       expect(found).toMatch(
-        /^SC112 LowContrast: page\.css\.ts card, light scheme, at rest, on the surface cardRegion in the dark scheme, #0b1220: text color #171717 \(#171717\) on backgroundColor schemeGround\.fill \(#0b1220\) is 1\.04:1/,
+        /^SC112 LowContrast: page\.css\.ts card, dark scheme, at rest, on the surface schemeGround, #0a0a0a: .* is 1\.10:1 .*on the surface cardRegion, #0b1220/,
       );
     }),
   );
@@ -1221,7 +1207,14 @@ describe("the scheme an element holds", () => {
       scheme: "dark",
     });
 
-    expect(classOf(dark)).toContain(classOf(Look.make({ colorScheme: "dark" })));
+    const page = classOf(Surface.page(ground)).split(" ");
+
+    const scheme = classOf(Surface.page(ground, { scheme: "dark" }))
+      .split(" ")
+      .find((name) => !page.includes(name));
+
+    expect(scheme).toBeDefined();
+    expect(classOf(dark)).toContain(scheme);
     expect(
       thrown(() =>
         untyped(Surface.make)(ground, {
@@ -1254,11 +1247,10 @@ describe("Surface.unknown", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/d.css.ts": () => ({
-            caption: Look.make({
-              on: Surface.unknown,
-              color: "#ffffff",
-              backgroundColor: "#000000",
-            }),
+            caption: Look.merge(
+              Surface.own({ name: "contrast34", fill: "#000000", ink: "#ffffff" }),
+              Look.make({ on: Surface.unknown }),
+            ),
           }),
         }),
       ).toEqual([]);
@@ -1274,11 +1266,10 @@ describe("a placeholder, forced colors and a caller's override", () => {
         const [found] = yield* said({
           "/app/page.css.ts": page,
           "/app/t.css.ts": () => ({
-            field: Look.make({
-              color: "#171717",
-              backgroundColor: "#ffffff",
-              "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } },
-            }),
+            field: Look.merge(
+              Surface.own({ name: "contrast41", fill: "#ffffff", ink: "#171717" }),
+              Look.make({ "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } } }),
+            ),
           }),
         });
 
@@ -1297,7 +1288,7 @@ describe("a placeholder, forced colors and a caller's override", () => {
         return {
           tone,
           button: Recipe.make(root, {
-            base: Look.make({ color: tone.on, backgroundColor: tone.base }),
+            base: Surface.own({ name: "contrast48", fill: tone.base, ink: tone.on }),
           }),
           // SAFETY: a hex color of the tone's base, which `Token.theme` reads again.
           pale: Part.override(root, untyped(Token.theme)(tone, { base, on: "#ffffff" })),
@@ -1320,7 +1311,10 @@ describe("a placeholder, forced colors and a caller's override", () => {
 describe("large text", () => {
   const heading = (fields: Sized) => () => ({
     // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
-    h: untyped(Look.make)({ color: "#848484", backgroundColor: "#ffffff", ...fields }),
+    h: Look.merge(
+      Surface.own({ name: "contrastRow1", fill: "#ffffff", ink: "#848484" }),
+      untyped(Look.make)({ ...fields }),
+    ),
   });
 
   it.effect("takes 3:1 where the least size is 24px: a clamp's floor, points, a keyword", () =>
@@ -1364,12 +1358,13 @@ describe("a ring of focus (WCAG 2.2 1.4.11)", () => {
     Effect.gen(function* () {
       const ringed = (ring: string) => () => ({
         // SAFETY: a hex color of the ring, which `Look.make` reads again.
-        field: untyped(Look.make)({
-          color: "#171717",
-          backgroundColor: "#ffffff",
-          outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-          outlineColor: ring,
-        }),
+        field: Look.merge(
+          Surface.own({ name: "contrastRow2", fill: "#ffffff", ink: "#171717" }),
+          untyped(Look.make)({
+            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+            outlineColor: ring,
+          }),
+        ),
       });
 
       // Drawn #e5e5e5 on the page: 1.26:1 exactly, 1.25:1 at the worst rounding the build prints.
@@ -1396,13 +1391,14 @@ describe("a ring of focus (WCAG 2.2 1.4.11)", () => {
       });
 
       const ringed = (forced: "Canvas" | "Field" | "HighlightText" | "Highlight") => () => ({
-        field: Look.make({
-          color: "#171717",
-          backgroundColor: "#ffffff",
-          outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-          outlineWidth: "2px",
-          outlineColor: { rest: "#0068d6", [Cond.forcedColors]: Css.system(forced) },
-        }),
+        field: Look.merge(
+          Surface.own({ name: "contrast57", fill: "#ffffff", ink: "#171717" }),
+          Look.make({
+            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+            outlineWidth: "2px",
+            outlineColor: { rest: "#0068d6", [Cond.forcedColors]: Css.system(forced) },
+          }),
+        ),
       });
 
       // HighlightText is drawn white on the white Canvas of a light palette and black on the
@@ -1430,11 +1426,10 @@ describe("a ring of focus (WCAG 2.2 1.4.11)", () => {
     Effect.gen(function* () {
       const colored = (ring: string) => () => ({
         // SAFETY: a hex color of the ring, which `Look.make` reads again.
-        field: untyped(Look.make)({
-          color: "#171717",
-          backgroundColor: "#ffffff",
-          outlineColor: ring,
-        }),
+        field: Look.merge(
+          Surface.own({ name: "contrastRow3", fill: "#ffffff", ink: "#171717" }),
+          untyped(Look.make)({ outlineColor: ring }),
+        ),
       });
 
       const [found] = yield* said({
@@ -1478,29 +1473,31 @@ describe("a ring of focus, wherever an outline shows it", () => {
     Effect.gen(function* () {
       const byColor = (ring: string) => () => ({
         // SAFETY: a hex color of the ring, which `Look.make` reads again.
-        field: untyped(Look.make)({
-          color: "#171717",
-          backgroundColor: "#ffffff",
-          outlineStyle: "solid",
-          outlineWidth: "2px",
-          outlineOffset: "2px",
-          outlineColor: {
-            rest: "transparent",
-            [Cond.and(Cond.focusVisible, notForced)]: ring,
-            [Cond.forcedColors]: Css.system("CanvasText"),
-          },
-        }),
+        field: Look.merge(
+          Surface.own({ name: "contrastRow4", fill: "#ffffff", ink: "#171717" }),
+          untyped(Look.make)({
+            outlineStyle: "solid",
+            outlineWidth: "2px",
+            outlineOffset: "2px",
+            outlineColor: {
+              rest: "transparent",
+              [Cond.and(Cond.focusVisible, notForced)]: ring,
+              [Cond.forcedColors]: Css.system("CanvasText"),
+            },
+          }),
+        ),
       });
 
       const byWidth = (ring: string) => () => ({
         // SAFETY: as above.
-        field: untyped(Look.make)({
-          color: "#171717",
-          backgroundColor: "#ffffff",
-          outlineStyle: "solid",
-          outlineWidth: { rest: "0px", [Cond.focusVisible]: "2px" },
-          outlineColor: { rest: ring, [Cond.forcedColors]: Css.system("CanvasText") },
-        }),
+        field: Look.merge(
+          Surface.own({ name: "contrastRow5", fill: "#ffffff", ink: "#171717" }),
+          untyped(Look.make)({
+            outlineStyle: "solid",
+            outlineWidth: { rest: "0px", [Cond.focusVisible]: "2px" },
+            outlineColor: { rest: ring, [Cond.forcedColors]: Css.system("CanvasText") },
+          }),
+        ),
       });
 
       // The ring by color alone shows no focus under forced colors either, which SC116 says.
@@ -1530,14 +1527,19 @@ describe("a ring of focus, wherever an outline shows it", () => {
       Effect.gen(function* () {
         const button = (ink: string) => () => ({
           // SAFETY: a hex color of the text, which `Look.make` reads again.
-          button: untyped(Look.make)({
-            color: { rest: ink, [Cond.forcedColors]: Css.system("ButtonText") },
-            backgroundColor: { rest: "#111111", [Cond.forcedColors]: Css.system("ButtonFace") },
-            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-            outlineWidth: "2px",
-            outlineOffset: "2px",
-            outlineColor: "currentColor",
-          }),
+          button: Look.merge(
+            untyped(Surface.own)({
+              name: "contrastRow6",
+              fill: { rest: "#111111", [Cond.forcedColors]: Css.system("ButtonFace") },
+              ink: { rest: ink, [Cond.forcedColors]: Css.system("ButtonText") },
+            }),
+            untyped(Look.make)({
+              outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+              outlineWidth: "2px",
+              outlineOffset: "2px",
+              outlineColor: "currentColor",
+            }),
+          ),
         });
 
         const [found] = yield* said({
@@ -1572,15 +1574,16 @@ describe("a ring of focus, wherever an outline shows it", () => {
     Effect.gen(function* () {
       const chip = (ring: string) => () => ({
         // SAFETY: a hex color of the ring, which `Look.make` reads again.
-        chip: untyped(Look.make)({
-          on: Surface.unknown,
-          color: "#ffffff",
-          backgroundColor: "#111111",
-          outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-          outlineWidth: "2px",
-          outlineOffset: "2px",
-          outlineColor: { rest: ring, [Cond.forcedColors]: Css.system("CanvasText") },
-        }),
+        chip: Look.merge(
+          Surface.own({ name: "contrastRow7", fill: "#111111", ink: "#ffffff" }),
+          untyped(Look.make)({
+            on: Surface.unknown,
+            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+            outlineWidth: "2px",
+            outlineOffset: "2px",
+            outlineColor: { rest: ring, [Cond.forcedColors]: Css.system("CanvasText") },
+          }),
+        ),
       });
 
       const [found] = yield* said({
@@ -1622,21 +1625,22 @@ describe("a ring of focus, wherever an outline shows it", () => {
     () =>
       Effect.gen(function* () {
         const ringed = (halo: string) => () => ({
-          button: Look.make({
-            color: "#171717",
-            backgroundColor: "#ffffff",
-            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-            outlineWidth: "2px",
-            outlineColor: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Highlight") },
-            boxShadow: {
-              rest: "none",
-              // SAFETY: a hex color of the band, which `Css.shadow` reads again.
-              [Cond.and(Cond.focusVisible, notForced)]: untyped(Css.shadow)({
-                spread: "4px",
-                color: halo,
-              }),
-            },
-          }),
+          button: Look.merge(
+            Surface.own({ name: "contrast71", fill: "#ffffff", ink: "#171717" }),
+            Look.make({
+              outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+              outlineWidth: "2px",
+              outlineColor: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Highlight") },
+              boxShadow: {
+                rest: "none",
+                // SAFETY: a hex color of the band, which `Css.shadow` reads again.
+                [Cond.and(Cond.focusVisible, notForced)]: untyped(Css.shadow)({
+                  spread: "4px",
+                  color: halo,
+                }),
+              },
+            }),
+          ),
         });
 
         expect(
@@ -1714,7 +1718,11 @@ describe("round b3's minor readings", () => {
     () =>
       Effect.gen(function* () {
         const box = (ink: "CanvasText" | "HighlightText") => () => ({
-          box: Look.make({ color: Css.system(ink), backgroundColor: Css.system("Canvas") }),
+          box: Surface.own({
+            name: "contrast85",
+            fill: Css.system("Canvas"),
+            ink: Css.system(ink),
+          }),
         });
 
         expect(
@@ -1737,11 +1745,11 @@ describe("round b3's minor readings", () => {
   it.effect("reads a translucent fill under a blur as it reads one with none", () =>
     Effect.gen(function* () {
       const frosted = (filter: Css.Value<"filter", never>) => () => ({
-        header: Look.make({
-          color: "#171717",
-          backgroundColor: Css.rgb(255, 255, 255, 0.9),
-          backdropFilter: filter,
-        }),
+        header: Look.merge(
+          Surface.own({ name: "contrast99", fill: Css.rgb(255, 255, 255, 0.9), ink: "#171717" }),
+          // SAFETY: a filter of a blur, which `Look.make` reads again.
+          untyped(Look.make)({ backdropFilter: filter }),
+        ),
       });
 
       expect(
@@ -1751,12 +1759,10 @@ describe("round b3's minor readings", () => {
         }),
       ).toEqual([]);
 
-      const [found] = yield* said({
-        "/app/page.css.ts": page,
-        "/app/g.css.ts": frosted(Css.filter({ invert: 1 })),
-      });
-
-      expect(found).toMatch(/^SC114 Unresolved: g\.css\.ts header, .*over backdropFilter/);
+      // S5: a backdrop filter that changes colors is no look's to write.
+      expect(
+        thrown(() => untyped(Look.make)({ backdropFilter: Css.filter({ invert: 1 }) })),
+      ).toMatch(/A backdrop filter of a look takes blur and dropShadow alone/);
     }),
   );
 
@@ -1768,11 +1774,14 @@ describe("round b3's minor readings", () => {
       Effect.gen(function* () {
         const kept = (adjust: "none" | "preserve-parent-color") => () => ({
           // SAFETY: a value of forcedColorAdjust, which `Look.make` reads again.
-          box: untyped(Look.make)({
-            color: { rest: "#171717", [Cond.forcedColors]: Css.system("Canvas") },
-            backgroundColor: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
-            forcedColorAdjust: adjust,
-          }),
+          box: Look.merge(
+            Surface.own({
+              name: "contrastRow8",
+              fill: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
+              ink: { rest: "#171717", [Cond.forcedColors]: Css.system("Canvas") },
+            }),
+            untyped(Look.make)({ forcedColorAdjust: adjust }),
+          ),
         });
 
         const none = yield* said({ "/app/page.css.ts": page, "/app/p.css.ts": kept("none") });
@@ -1830,51 +1839,25 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
     }),
   );
 
-  it.effect("refuses a colorScheme outside them, and takes one within", () =>
+  // S3: a scheme is the page's or a region's. The page's is held to the app's schemes.
+  it.effect("refuses the page's scheme outside them, and takes one within", () =>
     Effect.gen(function* () {
-      const region = (scheme: "light" | "dark" | "light dark") => () => ({
-        ...labelled(),
-        label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
-        // SAFETY: a value of colorScheme, which `Look.make` reads again.
-        region: untyped(Look.make)({
-          colorScheme: scheme,
-          color: "#171717",
-          backgroundColor: "#ffffff",
-        }),
-      });
+      const paged = (scheme: "light" | "dark") => () => {
+        const made = labelled();
 
-      expect(yield* said({ "/app/page.css.ts": region("dark") }, ["light"])).toEqual([
-        'SC121 SchemeUndrawn: page.css.ts region: colorScheme at rest is "dark": the app draws the light scheme alone (the option schemes is ["light"]), so the page would draw the dark scheme there, which no check of the build read. Remove it, make the region a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "dark" }), or add "dark" to the option schemes.',
-      ]);
+        return { ...made, html: Surface.page(made.ground, { scheme }) };
+      };
 
-      // `light dark` follows the system, which may ask for the dark scheme.
-      expect(yield* said({ "/app/page.css.ts": region("light dark") }, ["light"])).toEqual([
+      expect(yield* said({ "/app/page.css.ts": paged("dark") }, ["light"])).toEqual([
         expect.stringMatching(
-          /^SC121 SchemeUndrawn: page\.css\.ts region: colorScheme at rest is "light dark": /,
+          /^SC121 SchemeUndrawn: page\.css\.ts html: colorScheme at rest is "dark": the app draws the light scheme alone \(the option schemes is \["light"\]\), so the page would draw the dark scheme there, which no check of the build read\. Remove it, or add "dark" to the option schemes\.$/,
         ),
       ]);
 
-      expect(yield* said({ "/app/page.css.ts": region("light") }, ["light"])).toEqual([]);
-      expect(yield* said({ "/app/page.css.ts": region("dark") }, ["light", "dark"])).toEqual([]);
-    }),
-  );
-
-  // A scheme held with no fill of its own was refused as held apart from the page's surface: in
-  // an app of that scheme alone it is the page's.
-  it.effect("takes the app's own scheme held with no fill, which is the page's", () =>
-    Effect.gen(function* () {
-      const held = () => ({
-        ...labelled(),
-        label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
-        note: Look.make({ colorScheme: "light", color: "#171717" }),
-      });
-
-      expect(yield* said({ "/app/page.css.ts": held }, ["light"])).toEqual([]);
-
-      expect(yield* said({ "/app/page.css.ts": held }, ["light", "dark"])).toEqual([
-        expect.stringMatching(
-          /^SC114 Unresolved: page\.css\.ts note, light scheme, at rest: colorScheme light over no fill of its own/,
-        ),
+      expect(yield* said({ "/app/page.css.ts": paged("light") }, ["light"])).toEqual([]);
+      // In an app of both, the page held dark draws the label's dark half, which is read there.
+      expect(yield* said({ "/app/page.css.ts": paged("dark") }, ["light", "dark"])).toEqual([
+        expect.stringMatching(/^SC112 LowContrast: page\.css\.ts label, dark scheme, at rest/),
       ]);
     }),
   );
@@ -1920,9 +1903,10 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
     it.effect("names the region a pair on its own fill is read for, and its answers", () =>
       Effect.gen(function* () {
         const filled = region(() =>
-          Look.make({
-            backgroundColor: Css.lightDark("#ffffff", "#000000"),
-            color: Css.lightDark("#171717", "#333333"),
+          Surface.own({
+            name: "contrast115",
+            fill: Css.lightDark("#ffffff", "#000000"),
+            ink: Css.lightDark("#171717", "#333333"),
           }),
         );
 
@@ -1956,14 +1940,10 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
         expect(yield* said({ "/app/page.css.ts": grounded }, ["light"])).toEqual([]);
 
-        // It holds the light scheme over a region that may be dark under it.
-        const held = region(() => Look.make({ colorScheme: "light", color: "#171717" }));
-
-        expect(yield* said({ "/app/page.css.ts": held }, ["light"])).toEqual([
-          expect.stringMatching(
-            /^SC114 Unresolved: page\.css\.ts label, light scheme, at rest: colorScheme light over no fill of its own/,
-          ),
-        ]);
+        // S3: a scheme held over a region that may be dark under it is no look's to write.
+        expect(
+          thrown(() => untyped(Look.make)({ colorScheme: "light", color: "#171717" })),
+        ).toMatch(/the key "colorScheme" is not taken/);
       }),
     );
 
@@ -2051,16 +2031,24 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         const held = () => {
           const brand = Token.registered("heldBrand", { fg: Css.lightDark("#171717", "#ededed") });
 
+          const made = labelled();
+
           return {
-            ...labelled(),
+            ...made,
             label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
-            card: Look.make({ colorScheme: "dark", backgroundColor: "#000000", color: brand.fg }),
+            // S3: a scheme of its own is a region's.
+            card: Surface.make(made.ground, {
+              name: "heldCard",
+              fill: "#000000",
+              ink: brand.fg,
+              scheme: "dark",
+            }),
           };
         };
 
         expect(yield* said({ "/app/page.css.ts": held }, ["light", "dark"])).toEqual([
           expect.stringMatching(
-            /^SC114 Unresolved: page\.css\.ts card, dark scheme, under its colorScheme dark: color heldBrand\.fg reads the registered token heldBrand\.fg, /,
+            /^SC114 Unresolved: page\.css\.ts card, dark scheme, the surface heldCard: .* reads the registered token heldBrand\.fg, /,
           ),
         ]);
 
@@ -2163,8 +2151,8 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
               scheme: Recipe.withDefault(
                 {
                   system: Look.empty,
-                  light: Look.make({ colorScheme: "light" }),
-                  dark: Look.make({ colorScheme: "dark" }),
+                  light: Surface.page(made.ground, { scheme: "light" }),
+                  dark: Surface.page(made.ground, { scheme: "dark" }),
                 },
                 "system",
               ),
@@ -2250,11 +2238,9 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
           ...made,
           label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
           image: {
-            key: () =>
-              Look.make({ opacity: { rest: 1, [Cond.dark]: 0.9 }, contrast: Contrast.nothing }),
-            when: () =>
-              Look.make({ opacity: Css.when([[Cond.dark, 0.9]], 1), contrast: Contrast.nothing }),
-            token: () => Look.make({ opacity: dim.level, contrast: Contrast.nothing }),
+            key: () => Surface.decor({ opacity: { rest: 1, [Cond.dark]: 0.9 } }),
+            when: () => Surface.decor({ opacity: Css.when([[Cond.dark, 0.9]], 1) }),
+            token: () => Surface.decor({ opacity: dim.level }),
           }[way](),
         };
       };
@@ -2333,7 +2319,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
   // one no check read (#ededed on the page's white, 1.17:1, scratchpad/verify-s1-schemes holes).
   it("refuses a part's facts that write a scheme inline", () => {
     const takes =
-      "A part writes no scheme inline: the build reads none it cannot see. Hold a scheme with a surface, Surface.make(ground, { scheme }), or a look's colorScheme.";
+      "A part writes no scheme inline: the build reads none it cannot see. Hold a scheme with a surface: Surface.make(ground, { scheme }), or Surface.page(ground, { scheme }).";
 
     expect(thrown(() => untyped(Part.facts)({ writes: ["colorScheme"] }))).toBe(
       `InvalidValue Part.facts: "colorScheme" is not taken. ${takes}`,
@@ -2347,4 +2333,119 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
     );
     expect(thrown(() => untyped(Part.facts)({ sometimes: ["transform"] }))).toBe("nothing");
   });
+});
+
+// scratchpad/design/a11y-sound/SPEC.md S1 and S15: what the build reads of the surfaces the
+// constructors write, each refusal beside the program that answers it.
+describe("surfaces made by construction", () => {
+  // S1: a control's own fill is no region: what names no `on` is not read over it, and what
+  // sets its own color inside it names it.
+  it.effect("reads an own fill over every region, and what names it over the own fill", () =>
+    Effect.gen(function* () {
+      const app = (on: boolean) => () => {
+        const { ground } = page();
+        const raised = Surface.make(ground, { name: "ownRaised", fill: "#f4f4f4", ink: "#171717" });
+        const chip = Surface.own({ name: "ownChip", fill: "#9a9a9a", ink: "#000000" });
+
+        const muted = on
+          ? Look.make({ on: [chip], color: "#5c5c5c" })
+          : Look.make({ color: "#5c5c5c" });
+
+        return { ground, raised, chip, muted };
+      };
+
+      // #5c5c5c on the page and on the raised region holds; on the chip's grey it is 2.04:1.
+      expect(yield* said({ "/app/page.css.ts": app(false) })).toEqual([]);
+      expect((yield* said({ "/app/page.css.ts": app(true) }))[0]).toMatch(
+        /^SC112 LowContrast: page\.css\.ts muted, light scheme, at rest, on the surface ownChip, #9a9a9a: text color #5c5c5c/,
+      );
+    }),
+  );
+
+  // S1: a translucent own fill is composited over each region it may lie on: a tint that holds
+  // over the page fails over a darker region.
+  it.effect("composites a translucent own fill over each region", () =>
+    Effect.gen(function* () {
+      const app = () => {
+        const { ground } = page();
+
+        return {
+          ground,
+          dark: Surface.make(ground, { name: "ownDark", fill: "#404040", ink: "#ffffff" }),
+          ghost: Surface.own({
+            name: "ownGhost",
+            fill: Css.rgb(255, 255, 255, 0.2),
+            ink: "#171717",
+          }),
+        };
+      };
+
+      expect((yield* said({ "/app/page.css.ts": app }))[0]).toMatch(
+        /^SC112 LowContrast: page\.css\.ts ghost, light scheme, at rest, on the surface ownDark, #404040: text color #171717 \(#171717\) on backgroundColor rgb\(255 255 255\/\.2\) \(#666666\) is 3\.12:1/,
+      );
+    }),
+  );
+
+  // S1: a positioned box lies over what the build cannot know.
+  it.effect("refuses positioned text with no fill of its own, and takes one that names on", () =>
+    Effect.gen(function* () {
+      const app = (fields: "bare" | "on" | "own") => () => {
+        const { ground } = page();
+
+        return {
+          ground,
+          badge: {
+            bare: Look.make({ position: "absolute", color: "#171717" }),
+            on: Look.make({ position: "absolute", color: "#171717", on: [ground] }),
+            own: Look.merge(
+              Surface.own({ name: "ownBadge", fill: "#ffffff", ink: "#171717" }),
+              Look.make({ position: "absolute" }),
+            ),
+          }[fields],
+        };
+      };
+
+      expect(yield* said({ "/app/page.css.ts": app("bare") })).toEqual([
+        "SC114 Unresolved: page.css.ts badge, light scheme, at rest: text color #171717 on no fill of its own reads what lies under a positioned box with no fill of its own: this text lies over it, so the build cannot know the ratio. Give it an opaque fill (Surface.own), or name what it lies on (on: [...]).",
+      ]);
+      expect(yield* said({ "/app/page.css.ts": app("on") })).toEqual([]);
+      expect(yield* said({ "/app/page.css.ts": app("own") })).toEqual([]);
+    }),
+  );
+
+  // S15: Contrast.inactive at rest exempts an element that is never disabled.
+  it.effect("refuses Contrast.inactive at rest, and takes it under a condition or a case", () =>
+    Effect.gen(function* () {
+      const part = Part.make(Part.noFacts);
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/i.css.ts": () => ({
+            faint: Look.make({ color: "#eeeeee", contrast: Contrast.inactive }),
+          }),
+        }),
+      ).toEqual([
+        "SC114 Unresolved: i.css.ts faint, at rest: Contrast.inactive reads whether the element is disabled: at rest it exempts an element that is never disabled, so the build cannot know the ratio. Put Contrast.inactive under Cond.disabled, or in the variant that disables it.",
+      ]);
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/i.css.ts": () => ({
+            faint: Look.make({
+              color: { rest: "#171717", [Cond.disabled]: "#eeeeee" },
+              contrast: { [Cond.disabled]: Contrast.inactive },
+            }),
+            button: Recipe.make(part, {
+              base: Look.make({ color: "#171717" }),
+              variants: {
+                off: Recipe.flag(Look.make({ color: "#eeeeee", contrast: Contrast.inactive })),
+              },
+            }),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
 });

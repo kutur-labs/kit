@@ -5,6 +5,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as Look from "../../src/Look.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 
 // --- A number as JavaScript prints it, in every slot ---------------------------------------------
@@ -181,10 +182,9 @@ Look.make({ insetInlineStart: drag });
 
 // --- Values one of which is the value -----------------------------------------------------------
 
-Look.make({
-  opacity: Css.when([[Cond.dark, "10%"]], "20%"),
-  fontStretch: Css.randomItem("60%", "70%"),
-});
+Look.make({ fontStretch: Css.randomItem("60%", "70%") });
+
+Surface.decor({ opacity: Css.when([[Cond.dark, "10%"]], "20%") });
 
 // @ts-expect-error -- S43 a value of if() of a length and a percentage is a length
 Look.make({ opacity: Css.when([[Cond.dark, "10px"]], "20%") });

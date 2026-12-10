@@ -14,6 +14,7 @@ import { longhands } from "../src/internal/properties.ts";
 import { inapplicable, kebab } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Surface from "../src/Surface.ts";
 import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
 
@@ -193,9 +194,22 @@ describe("a pseudo-element takes what an engine applies to it", () => {
     ["::placeholder", "caretColor", "#102030"],
     ["::placeholder", "visibility", "hidden"],
     ["::first-line", "visibility", "hidden"],
-    ["::selection", "backgroundColor", "#102030"],
   ])("%s takes %s", (pseudo, key, value) => {
     expect(thrown(() => make({ [pseudo]: { [key]: value } }))).toBe("nothing");
+  });
+
+  // S1: a pseudo-element's fill is a Surface's look, which it takes in place of its fields.
+  it("::selection takes a Surface's fill and ink, and no fill of its own fields", () => {
+    expect(
+      thrown(() =>
+        make({
+          "::selection": Surface.own({ name: "selected", fill: "#102030", ink: "#ffffff" }),
+        }),
+      ),
+    ).toBe("nothing");
+    expect(thrown(() => make({ "::selection": { backgroundColor: "#102030" } }))).toBe(
+      'InvalidValue Look.make: ::selection: the key "backgroundColor" is not taken. It is written by a Surface: Surface.make for a region others lie on, Surface.own for a control\'s fill and label, Surface.decor for a fill that holds no text.',
+    );
   });
 
   it.each([

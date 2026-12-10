@@ -6,6 +6,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { root as navigationRoot } from "@kutur-kit/effect-ui/navigation-menu.css";
 
@@ -47,18 +48,19 @@ export const previews = {
   // A face, its name and handle beside it, the bio and a line of what it is known by under them.
   card: Look.make({ display: "grid", gap: space.x3, inlineSize: "17rem" }),
   who: Look.make({ display: "flex", alignItems: "center", gap: space.x3 }),
-  face: Look.make({
-    display: "grid",
-    placeItems: "center",
-    inlineSize: space.x10,
-    blockSize: space.x10,
-    flexShrink: 0,
-    borderRadius: pill,
-    backgroundColor: color.bgHover,
-    color: color.fgMuted,
-    fontSize: font.sm,
-    fontWeight: font.semibold,
-  }),
+  face: Look.merge(
+    Surface.own({ name: "avatarState", fill: color.bgHover, ink: color.fgMuted }),
+    Look.make({
+      display: "grid",
+      placeItems: "center",
+      inlineSize: space.x10,
+      blockSize: space.x10,
+      flexShrink: 0,
+      borderRadius: pill,
+      fontSize: font.sm,
+      fontWeight: font.semibold,
+    }),
+  ),
   names: Look.make({ display: "grid" }),
   meta: Look.make({ color: color.fgMuted, fontSize: font.sm, fontWeight: type.quiet }),
 };

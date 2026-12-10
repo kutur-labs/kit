@@ -152,9 +152,17 @@ describe("what the types cost to check", () => {
     // cell (`Look.FocusIn` reads the style, width and color of the outline in the branch's way),
     // and a recipe's focus is read in the cases its props may choose: the app's 1,126. Looks
     // 50,737, recipe 98,781, app 576,768 measured.
-    { name: "looks", budget: 51_000 },
-    { name: "recipe", budget: 99_000 },
-    { name: "app", budget: 577_500 },
+    // Surfaces by construction (scratchpad/design/a11y-sound/SPEC.md S1 to S15): `Checked` asks
+    // each key once whether a constructor writes it or a look takes it narrowly (`Narrow`), and
+    // the fields of a pseudo-element that holds a Surface's look are unwrapped in `Look.make`'s
+    // return. The app's fixture draws every fill through `Surface.own`, `Surface.decor` and
+    // `Surface.make`, which hold each field to its key as `Look.make` does, and `Style.on` reads
+    // a drawing's surface brand (`Drawing.Filled`) and `<html>`'s ground (`Drawing.Grounded`).
+    // The cover walks of focus, forced colors and motion that SPEC.md has these pay for are not
+    // removed yet: looks 51,384, recipe 100,404, app 599,330 measured.
+    { name: "looks", budget: 51_500 },
+    { name: "recipe", budget: 100_500 },
+    { name: "app", budget: 600_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -240,14 +248,17 @@ describe("what the types cost to check", () => {
     // `Drawing.Grounded` read by every `Style.htmlClass` (460), and the programs of
     // test/compiler/contrast.test.ts that read registered tokens on a region and a surface as a
     // case of `<html>` (5,600).
-    "of the package's sources and tests is within 3,770,500 instantiations",
+    // Surfaces by construction: 3,989,104 measured. Every fill of the tests is written through a
+    // Surface constructor, test/types/surfaces.ts and the S2, S3, S9 and S13 programs of
+    // test/types/contrast.ts and composition.ts, and the per-key costs of the app's fixture.
+    "of the package's sources and tests is within 3,990,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_770_500);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_990_000);
     },
   );
 });
@@ -349,7 +360,11 @@ describe("what the package declares", () => {
   // the count of flashes reads; `Schemes` lost its fourth tuple.
   // Round s2: 823,737 measured. `Drawing.Grounded`, which `Style.htmlClass` reads, with its
   // sentence and documentation, and `Part.facts` refusing `all`.
-  it("is within 824,000 bytes of declarations", () => {
+  // Surfaces by construction: 839,320 measured. `Surface.own`, `decor`, `clear`, `textFill` and
+  // `page` with their types (`Brand`, `Kind`, `DecorFields`), `Css.Steps` of a filter and
+  // `Css.MixSpace`, `Look.Checked`'s keys a constructor writes, and the contrast check's own
+  // fills, positioned text, opacity of a cell and `Contrast.inactive` at rest.
+  it("is within 839,500 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -369,7 +384,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(824_000);
+      expect(bytes).toBeLessThanOrEqual(839_500);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

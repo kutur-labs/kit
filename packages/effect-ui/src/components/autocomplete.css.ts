@@ -7,9 +7,9 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
 import {
-  control,
-  field,
   cleared,
+  disabled,
+  field,
   frame,
   free,
   list,
@@ -56,7 +56,7 @@ export const inputGroup = Recipe.make(parts.inputGroup, {
     open: Recipe.flag(),
     /** The value is wrong: the edge and the ring take the danger color. */
     invalid: Recipe.flag(frame.invalid),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
   compound: {
     // An open field keeps the edge it has under the pointer, unless its own says it is invalid.
@@ -109,7 +109,7 @@ export const item = Recipe.make(free, {
   base: list.item,
   variants: {
     highlighted: Recipe.flag(list.highlighted),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
 });
 

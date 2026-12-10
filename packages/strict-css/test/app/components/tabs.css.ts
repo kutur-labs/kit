@@ -4,6 +4,7 @@ import * as Css from "../../../src/Css.ts";
 import * as Look from "../../../src/Look.ts";
 import * as Part from "../../../src/Part.ts";
 import * as Recipe from "../../../src/Recipe.ts";
+import * as Surface from "../../../src/Surface.ts";
 import * as Token from "../../../src/Token.ts";
 import { calm, forced, hover, reduced, rtl } from "../conds.css.ts";
 import * as Facts from "../facts.ts";
@@ -20,7 +21,7 @@ import {
   themes,
   tones,
 } from "../looks.css.ts";
-import { color, layers, shadow, space, time } from "../tokens.css.ts";
+import { color, layers, shadow, space, time, tone } from "../tokens.css.ts";
 
 const below = space.x1;
 
@@ -203,7 +204,10 @@ export const tab = Recipe.make(ringed, {
       segment: Look.merge(
         segments.item,
         focus.inside,
-        Look.make({ flexGrow: 1, color: color.fg, backgroundColor: "transparent" }),
+        Look.merge(
+          Surface.own({ name: "tabs1", fill: "transparent", ink: color.fg }),
+          Look.make({ flexGrow: 1 }),
+        ),
       ),
       // A line tab is a ghost button with its ring around it.
       line: Look.replace(
@@ -231,14 +235,16 @@ export const tab = Recipe.make(ringed, {
           Token.theme(layers, {
             edge: { rest: shadow.edgeToneStrong, [indicated]: shadow.none },
           }),
-          Look.make({
-            backgroundColor: {
+          // The outline fill's ring is outside; a segment's stays inside.
+          Look.make({ outlineOffset: "-2px" }),
+          Surface.own({
+            name: "tabSegmentOn",
+            fill: {
               rest: color.control,
               [indicated]: "transparent",
               [forced]: Css.system("Highlight"),
             },
-            // The outline fill's ring is outside; a segment's stays inside.
-            outlineOffset: "-2px",
+            ink: { rest: tone.base, [forced]: Css.system("HighlightText") },
           }),
         ),
       ),
@@ -252,19 +258,23 @@ export const tab = Recipe.make(ringed, {
       when: { variant: "line", active: true },
       look: Look.make({
         color: color.fg,
-        "::after": {
-          content: Css.str(""),
-          position: "absolute",
-          insetBlockStart: "auto",
-          insetBlockEnd: underline,
-          insetInline: 0,
-          blockSize: bar,
-          backgroundColor: {
-            rest: color.fg,
-            [indicated]: "transparent",
-            [forced]: Css.system("CanvasText"),
-          },
-        },
+        "::after": Look.merge(
+          Surface.decor({
+            fill: {
+              rest: color.fg,
+              [indicated]: "transparent",
+              [forced]: Css.system("CanvasText"),
+            },
+          }),
+          Look.make({
+            content: Css.str(""),
+            position: "absolute",
+            insetBlockStart: "auto",
+            insetBlockEnd: underline,
+            insetInline: 0,
+            blockSize: bar,
+          }),
+        ),
       }),
     },
     lineVerticalActive: {
@@ -305,16 +315,18 @@ export const indicator = Recipe.make(parts.indicator, {
     variant: Recipe.like(variant, {
       segment: Look.merge(
         segments.corner,
-        Look.make({
-          insetBlockStart: measured.activeTabTop,
-          insetInlineStart: measured.activeTabLeft,
-          inlineSize: measured.activeTabWidth,
-          blockSize: measured.activeTabHeight,
-          backgroundColor: color.control,
-          boxShadow: shadow.edgeToneStrong,
-        }),
+        Look.merge(
+          Surface.decor({ fill: color.control }),
+          Look.make({
+            insetBlockStart: measured.activeTabTop,
+            insetInlineStart: measured.activeTabLeft,
+            inlineSize: measured.activeTabWidth,
+            blockSize: measured.activeTabHeight,
+            boxShadow: shadow.edgeToneStrong,
+          }),
+        ),
       ),
-      line: Look.make({ backgroundColor: color.fg }),
+      line: Surface.decor({ fill: color.fg }),
     }),
     orientation,
   },

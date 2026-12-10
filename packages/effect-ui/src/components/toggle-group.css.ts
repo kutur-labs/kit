@@ -5,6 +5,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import {
   control,
+  disabled,
   focus,
   ringed,
   segmentCaps,
@@ -56,6 +57,6 @@ export const item = Recipe.make(ringed, {
       },
       "off",
     ),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
 });

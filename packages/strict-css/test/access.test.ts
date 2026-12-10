@@ -9,6 +9,7 @@ import * as CustomFunction from "../src/CustomFunction.ts";
 import { framed } from "../src/internal/value.ts";
 import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
 import * as ViewTransition from "../src/ViewTransition.ts";
 import { fresh } from "./fresh.ts";
@@ -16,6 +17,11 @@ import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
 
 const make = untyped(Look.make);
+
+// S4: a look's opacity is a number; a decor's is any, and is held to what hides the same.
+const decor = untyped(Surface.decor);
+
+const inDecor = (said: string): string => said.replace("Look.make", "Surface.decor");
 
 const content = untyped(Css.content);
 
@@ -278,8 +284,8 @@ describe("colors under forced colors", () => {
     const tail =
       "is not taken. It is no system color of the user's palette. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors. Write Css.system(\"…\"), currentColor, or a token that answers forced colors.";
 
-    expect(thrown(() => make({ backgroundColor: { rest: "#ffffff", [forced]: "#000000" } }))).toBe(
-      `InvalidValue Look.make: backgroundColor: #000 in the branch "@forced-colors" ${tail}`,
+    expect(thrown(() => make({ caretColor: { rest: "#ffffff", [forced]: "#000000" } }))).toBe(
+      `InvalidValue Look.make: caretColor: #000 in the branch "@forced-colors" ${tail}`,
     );
     expect(thrown(() => make({ color: { rest: "#000000", [forced]: muted } }))).toBe(
       `InvalidValue Look.make: color: accessRun.muted in the branch "@forced-colors" ${tail}`,
@@ -304,11 +310,11 @@ describe("colors under forced colors", () => {
     const follows = Token.vars("accessFollows", { ink });
 
     expect(() => [
-      Look.make({ backgroundColor: { rest: "#ffffff", [forced]: Css.system("Canvas") } }),
+      Surface.decor({ fill: { rest: "#ffffff", [forced]: Css.system("Canvas") } }),
       Look.make({ color: { rest: muted, [forced]: ink } }),
       Look.make({ color: { rest: muted, [forced]: follows.ink } }),
       Look.make({ color: { rest: "#000000", [forced]: "currentColor" } }),
-      Look.make({ backgroundColor: { rest: "#ffffff", [forced]: "transparent" } }),
+      Surface.decor({ fill: { rest: "#ffffff", [forced]: "transparent" } }),
       Look.make({ color: { rest: "#000000", [Cond.not(forced)]: "#111111" } }),
     ]).not.toThrow();
   });
@@ -376,13 +382,13 @@ describe("colors under forced colors", () => {
     expect(
       thrown(() =>
         make({
-          backgroundImage: {
+          listStyleImage: {
             rest: "none",
             [forced]: Css.linearGradient("bottom", "#111111", "#222222"),
           },
         }),
       ),
-    ).toBe(sentence("backgroundImage"));
+    ).toBe(sentence("listStyleImage"));
     expect(() =>
       Look.make({
         boxShadow: { rest: Css.shadow({ y: "1px", color: "#111111" }), [forced]: "none" },
@@ -419,9 +425,9 @@ describe("colors under forced colors", () => {
 
     // Mark, SelectedItem and AccentColor with their texts keep one color in every palette.
     for (const [key, name] of [
-      ["backgroundColor", "Mark"],
+      ["caretColor", "Mark"],
       ["color", "SelectedItemText"],
-      ["backgroundColor", "AccentColor"],
+      ["caretColor", "AccentColor"],
     ] as const) {
       expect(thrown(() => make({ [key]: { rest: "#ffffff", [forced]: Css.system(name) } }))).toBe(
         `InvalidValue Look.make: ${key}: ${name} in the branch "@forced-colors" ${tail}`,
@@ -441,10 +447,10 @@ describe("colors under forced colors", () => {
     }
 
     expect(() => [
-      Look.make({ backgroundColor: { rest: "#ffffff", [forced]: unforced.canvas } }),
-      Look.make({ backgroundColor: { rest: "#ffffff", [forced]: Css.system("Highlight") } }),
+      Surface.decor({ fill: { rest: "#ffffff", [forced]: unforced.canvas } }),
+      Surface.decor({ fill: { rest: "#ffffff", [forced]: Css.system("Highlight") } }),
       Look.make({ color: { rest: "#000000", [forced]: Css.system("VisitedText") } }),
-      Look.make({ backgroundColor: { rest: "#ffffff", [forced]: own.canvas } }),
+      Surface.decor({ fill: { rest: "#ffffff", [forced]: own.canvas } }),
       Look.make({ color: { rest: "#000000", [forced]: own.ink } }),
       Look.make({ color: Css.when([[forced, Css.system("CanvasText")]], "#ffffff") }),
     ]).not.toThrow();
@@ -487,7 +493,7 @@ describe("a color by color scheme", () => {
       Look.make({
         boxShadow: Css.shadow({ y: "1px", color: Css.lightDark("#000000", "#ffffff") }),
       }),
-      Look.make({ filter: { rest: "none", [Cond.dark]: Css.filter({ blur: "1px" }) } }),
+      Surface.decor({ filter: { rest: "none", [Cond.dark]: Css.filter({ blur: "1px" }) } }),
     ]).not.toThrow();
   });
 
@@ -634,8 +640,8 @@ describe("an element shown under the pointer", () => {
     expect(thrown(() => make({ opacity: { rest: 0.01, [pointed]: 1 } }))).toBe(
       refused("opacity", "rest", mark),
     );
-    expect(thrown(() => make({ opacity: { rest: "0%", [pointed]: 1 } }))).toBe(
-      refused("opacity", "rest", mark),
+    expect(thrown(() => decor({ opacity: { rest: "0%", [pointed]: 1 } }))).toBe(
+      inDecor(refused("opacity", "rest", mark)),
     );
     expect(thrown(() => make({ scale: { rest: 0, [pointed]: 1 } }))).toBe(
       refused("scale", "rest", mark),
@@ -657,11 +663,11 @@ describe("an element shown under the pointer", () => {
     const nums = Token.consts("accessRunNums", { zero: 0, one: 1, none: "0px", wide: "1px" });
     const follows = Token.consts("accessRunFollows", { zero: nums.zero });
 
-    expect(thrown(() => make({ opacity: { rest: nums.zero, [pointed]: nums.one } }))).toBe(
-      refused("opacity", "rest", mark),
+    expect(thrown(() => decor({ opacity: { rest: nums.zero, [pointed]: nums.one } }))).toBe(
+      inDecor(refused("opacity", "rest", mark)),
     );
-    expect(thrown(() => make({ opacity: { rest: follows.zero, [pointed]: 1 } }))).toBe(
-      refused("opacity", "rest", mark),
+    expect(thrown(() => decor({ opacity: { rest: follows.zero, [pointed]: 1 } }))).toBe(
+      inDecor(refused("opacity", "rest", mark)),
     );
     expect(thrown(() => make({ blockSize: { rest: nums.none, [pointed]: "auto" } }))).toBe(
       refused("blockSize", "rest", mark),
@@ -687,7 +693,7 @@ describe("an element shown under the pointer", () => {
       ),
     ).toBe(refused("WebkitTextFillColor", "rest", mark));
     expect(() => [
-      Look.make({ opacity: { rest: nums.one, [pointed]: 0.5 } }),
+      Surface.decor({ opacity: { rest: nums.one, [pointed]: 0.5 } }),
       Look.make({ blockSize: { rest: nums.wide, [pointed]: "auto" } }),
       Look.make({ scale: { rest: Css.factors(0.5, 1), [pointed]: 1 } }),
       Look.make({ color: { rest: "#171717", [pointed]: "#000000" } }),
@@ -731,7 +737,7 @@ describe("an element shown under the pointer", () => {
       Look.make({ color: { rest: Css.alpha("#000000", 0.1), [pointed]: "#000000" } }),
       Look.make({ color: { rest: Css.lightDark("#000000", "#ffffff"), [pointed]: "#000000" } }),
       // A background drawn clear is no text drawn clear.
-      Look.make({ backgroundColor: { rest: "#0000", [pointed]: "#000000" } }),
+      Surface.decor({ fill: { rest: "#0000", [pointed]: "#000000" } }),
     ]).not.toThrow();
   });
 
@@ -740,10 +746,10 @@ describe("an element shown under the pointer", () => {
     const nums = Token.vars("accessRunFactor", { zero: 0, half: 0.5 });
 
     expect(
-      thrown(() => make({ opacity: { rest: Css.when([[Cond.hoverable, 0]], 1), [pointed]: 1 } })),
-    ).toBe(refused("opacity", "rest", mark));
-    expect(thrown(() => make({ opacity: { rest: chosen.o, [pointed]: 1 } }))).toBe(
-      refused("opacity", "rest", mark),
+      thrown(() => decor({ opacity: { rest: Css.when([[Cond.hoverable, 0]], 1), [pointed]: 1 } })),
+    ).toBe(inDecor(refused("opacity", "rest", mark)));
+    expect(thrown(() => decor({ opacity: { rest: chosen.o, [pointed]: 1 } }))).toBe(
+      inDecor(refused("opacity", "rest", mark)),
     );
     expect(
       thrown(() =>
@@ -759,7 +765,7 @@ describe("an element shown under the pointer", () => {
       refused("scale", "rest", mark),
     );
     expect(() => [
-      Look.make({ opacity: { rest: Css.when([[Cond.hoverable, 0.5]], 1), [pointed]: 1 } }),
+      Surface.decor({ opacity: { rest: Css.when([[Cond.hoverable, 0.5]], 1), [pointed]: 1 } }),
       Look.make({ scale: { rest: Css.factors(nums.half, 1), [pointed]: 1 } }),
     ]).not.toThrow();
   });

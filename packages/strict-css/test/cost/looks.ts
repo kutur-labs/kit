@@ -41,7 +41,7 @@ const wide = Look.make({
   paddingInline: "0.75rem",
   borderStyle: "none",
   borderRadius: "0.5rem",
-  backgroundColor: tone.base,
+  accentColor: tone.base,
   color: tone.on,
   fontSize: "0.875rem",
   fontWeight: 500,
@@ -94,7 +94,7 @@ export const field = Look.merge(
 export const quiet = Look.replace(
   control,
   Look.merge(
-    Look.make({ backgroundColor: { rest: "transparent", [hovered]: tone.edge } }),
+    Look.make({ accentColor: { rest: "transparent", [hovered]: tone.edge } }),
     Look.make({ borderStartStartRadius: 0, "::before": { position: "fixed" } }),
   ),
 );

@@ -36,8 +36,8 @@ const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 const tint = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
 const wash = Look.keyframes({
-  from: { backgroundColor: "#000000" },
-  to: { backgroundColor: "#ffffff" },
+  from: { caretColor: "#000000" },
+  to: { caretColor: "#ffffff" },
 });
 
 const plain = Part.make(Part.noFacts, {});
@@ -1783,8 +1783,9 @@ export const cases = {
         opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1, [Cond.focusWithin]: 1 } },
       }),
   ],
+  // S4: a look's opacity is a number: a calculation is refused before what it hides is read.
   "an opacity of a calculation of 0 shown under hover": [
-    false,
+    true,
     () => Look.make({ opacity: { rest: Css.times(1, 0), [Cond.hover]: 1 } }),
   ],
   "Mark under forced colors": [

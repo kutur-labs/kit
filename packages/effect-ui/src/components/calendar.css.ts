@@ -7,6 +7,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { focused, forced, hover, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
@@ -174,68 +175,76 @@ export const dayLook = Look.merge(
   // Round corners take the pointer from the corners of the day, so a box of the target's size
   // inside it takes the pointer for it, as a control's does.
   control.target,
-  Look.make({
-    boxSizing: "border-box",
-    position: "relative",
-    display: "block",
-    inlineSize: "100%",
-    blockSize: size.height,
-    marginBlock: 0,
-    marginInline: 0,
-    paddingBlock: 0,
-    paddingInline: 0,
-    borderStyle: "none",
-    backgroundColor: {
-      rest: "transparent",
-      [is.selected]: tone.base,
-      [pickable]: color.bgHover,
-    },
-    color: {
-      rest: color.fg,
-      [is.selected]: tone.on,
-      [Cond.not(is.selected)]: {
-        [is["outside-month"]]: muted,
-        [Cond.and(is.unavailable, Cond.not(is["outside-month"]))]: muted,
+  Look.merge(
+    Surface.own({
+      name: "day",
+      fill: {
+        rest: "transparent",
+        [is.selected]: tone.base,
+        [pickable]: color.bgHover,
       },
-    },
-    fontFamily: type.sans,
-    fontSize: box.font,
-    fontVariantNumeric: "tabular-nums",
-    fontWeight: { rest: type.text, [is.today]: font.semibold },
-    lineHeight: box.line,
-    textDecorationLine: { [is.unavailable]: "line-through" },
-    // A disabled day is one before `min`, after `max` or in a disabled calendar.
-    cursor: {
-      rest: "pointer",
-      [Cond.disabled]: "default",
-      [Cond.and(is.unavailable, Cond.not(Cond.disabled))]: "not-allowed",
-    },
-    forcedColorAdjust: "none",
-    opacity: { [Cond.disabled]: 0.5 },
-    // A disabled day takes no input: WCAG 2.2 asks no ratio of its number.
-    contrast: { [Cond.disabled]: Contrast.inactive },
-    // Today is set by its weight and a dot under its number, so a fill means only the pointer
-    // or a pick. The dot is an element of its own, under the number and not behind it.
-    "::after": {
-      content: Css.str(""),
-      position: "absolute",
-      insetInlineStart: "50%",
-      insetBlockEnd: Css.minus(Css.times(size.cap, 0.5), "0.09375rem"),
-      display: { rest: "none", [is.today]: "block" },
-      inlineSize: "0.1875rem",
-      blockSize: "0.1875rem",
-      marginInlineStart: "-0.09375rem",
-      borderRadius: pill,
-      backgroundColor: "currentColor",
-    },
-    // The ring stands out over the days beside it, which come later in the page.
-    zIndex: { [focused]: 1 },
-    userSelect: "none",
-    // The fill eases in under the pointer and snaps back, as a control's does.
-    transitionDuration: { rest: "0s", [hover]: time.instant },
-    transitionProperty: Css.props("backgroundColor"),
-    transitionTimingFunction: time.out,
-  }),
+      ink: {
+        rest: color.fg,
+        [is.selected]: tone.on,
+        [Cond.not(is.selected)]: {
+          [is["outside-month"]]: muted,
+          [Cond.and(is.unavailable, Cond.not(is["outside-month"]))]: muted,
+        },
+      },
+    }),
+    Look.make({
+      boxSizing: "border-box",
+      position: "relative",
+      display: "block",
+      inlineSize: "100%",
+      blockSize: size.height,
+      marginBlock: 0,
+      marginInline: 0,
+      paddingBlock: 0,
+      paddingInline: 0,
+      borderStyle: "none",
+      fontFamily: type.sans,
+      fontSize: box.font,
+      fontVariantNumeric: "tabular-nums",
+      fontWeight: { rest: type.text, [is.today]: font.semibold },
+      lineHeight: box.line,
+      textDecorationLine: { [is.unavailable]: "line-through" },
+      // A disabled day is one before `min`, after `max` or in a disabled calendar.
+      cursor: {
+        rest: "pointer",
+        [Cond.disabled]: "default",
+        [Cond.and(is.unavailable, Cond.not(Cond.disabled))]: "not-allowed",
+      },
+      forcedColorAdjust: "none",
+      opacity: { [Cond.disabled]: 0.5 },
+      // A disabled day takes no input: WCAG 2.2 asks no ratio of its number.
+      contrast: { [Cond.disabled]: Contrast.inactive },
+      // Today is set by its weight and a dot under its number, so a fill means only the pointer
+      // or a pick. The dot is an element of its own, under the number and not behind it.
+      "::after": {
+        content: Css.str(""),
+        position: "absolute",
+        insetInlineStart: "50%",
+        insetBlockEnd: Css.minus(Css.times(size.cap, 0.5), "0.09375rem"),
+        display: { rest: "none", [is.today]: "block" },
+        // A dot drawn by its edge: a pseudo-element paints no fill.
+        inlineSize: 0,
+        blockSize: 0,
+        marginInlineStart: "-0.09375rem",
+        borderStyle: "solid",
+        borderWidth: "0.09375rem",
+        borderColor: "currentColor",
+        borderRadius: pill,
+      },
+      // The ring stands out over the days beside it, which come later in the page.
+      zIndex: { [focused]: 1 },
+      userSelect: "none",
+      // The fill eases in under the pointer and snaps back, as a control's does.
+      transitionDuration: { rest: "0s", [hover]: time.instant },
+      transitionProperty: Css.props("backgroundColor"),
+      transitionTimingFunction: time.out,
+    }),
+  ),
 );
 
 /**

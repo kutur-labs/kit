@@ -50,7 +50,10 @@ Look.make({ on: [ground] });
 
 Look.make({ on: [raised, ground], color: "#171717" });
 
-Look.make({ on: Surface.unknown, color: "#ffffff", backgroundColor: Css.rgb(0, 0, 0, 0.6) });
+Look.merge(
+  Surface.own({ name: "contrast1", fill: Css.rgb(0, 0, 0, 0.6), ink: "#ffffff" }),
+  Look.make({ on: Surface.unknown }),
+);
 
 // @ts-expect-error -- no surface
 Look.make({ on: [] });
@@ -133,14 +136,13 @@ Part.override(Part.make(Part.noFacts, { tokens: [ground] }), Look.omit(surfaced,
 
 // --- A placeholder ---------------------------------------------------------------------------------
 
-const field = Look.make({
-  color: "#171717",
-  backgroundColor: "#ffffff",
-  "::placeholder": { color: "#5c5c5c" },
-});
+const field = Look.merge(
+  Surface.own({ name: "contrast2", fill: "#ffffff", ink: "#171717" }),
+  Look.make({ "::placeholder": { color: "#5c5c5c" } }),
+);
 
 // An input's own fill is set, so these are held for the placeholder alone.
-const bare = Look.make({ color: "#171717", backgroundColor: "#ffffff" });
+const bare = Surface.own({ name: "contrast3", fill: "#ffffff", ink: "#171717" });
 
 Style.on(h, "input", field);
 
@@ -180,11 +182,10 @@ Style.on(
 Style.on(h, "input", Recipe.make(part, { base: bare }));
 
 // A placeholder colored in some cells alone is the engine's grey in the others.
-const wide = Look.make({
-  color: "#171717",
-  backgroundColor: "#ffffff",
-  "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } },
-});
+const wide = Look.merge(
+  Surface.own({ name: "contrast4", fill: "#ffffff", ink: "#171717" }),
+  Look.make({ "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } } }),
+);
 
 // @ts-expect-error -- an input whose placeholder is the engine's grey where no branch holds
 Style.on(h, "input", wide);
@@ -192,11 +193,12 @@ Style.on(h, "input", wide);
 Style.on(
   h,
   "input",
-  Look.make({
-    color: "#171717",
-    backgroundColor: "#ffffff",
-    "::placeholder": { color: { rest: "#5c5c5c", [Cond.minWidth("48rem")]: "#4c4c4c" } },
-  }),
+  Look.merge(
+    Surface.own({ name: "contrast5", fill: "#ffffff", ink: "#171717" }),
+    Look.make({
+      "::placeholder": { color: { rest: "#5c5c5c", [Cond.minWidth("48rem")]: "#4c4c4c" } },
+    }),
+  ),
 );
 
 // An element held by a record under another name is held as `h`'s of its tag.
@@ -218,57 +220,57 @@ Style.on(h, "mark", label);
 // @ts-expect-error -- a select the engine fills
 Style.on(h, "select", label);
 
-Style.on(h, "mark", Look.make({ color: "#ededed", backgroundColor: "transparent" }));
+Style.on(h, "mark", Surface.own({ name: "contrast6", fill: "transparent", ink: "#ededed" }));
 
 // A fill set under a condition alone is the engine's at rest: #ffffff on Chromium's ButtonFace
-// #efefef is 1.15:1, on WebKit's #c0c0c0 1.82:1 (scratchpad/verify-b2-contrast F2).
-Style.on(
-  h,
-  // @ts-expect-error -- a button filled only while the pointer is on it
-  "button",
-  Look.make({ color: "#ffffff", backgroundColor: { [Cond.hover]: "#003d82" } }),
-);
+// #efefef is 1.15:1, on WebKit's #c0c0c0 1.82:1 (scratchpad/verify-b2-contrast F2). A surface's
+// fill has a value at rest.
+Surface.own({
+  name: "contrast7",
+  // @ts-expect-error -- a fill only while the pointer is on it
+  fill: { [Cond.hover]: "#003d82" },
+  ink: "#ffffff",
+});
 
 Style.on(
   h,
   "button",
-  Look.make({ color: "#ffffff", backgroundColor: { rest: "#0050a8", [Cond.hover]: "#003d82" } }),
+  Surface.own({
+    name: "contrast8",
+    fill: { rest: "#0050a8", [Cond.hover]: "#003d82" },
+    ink: "#ffffff",
+  }),
 );
 
-// The engine colors the text of these where no look does: ButtonText on a #0050a8 surface is
-// 2.71:1, a link's #0000ee 1.21:1, MarkText #000000 on #003d82 1.99:1, and a dialog's white text
-// on its own Canvas 1:1 (scratchpad/verify-b2-contrast F1, F13). The build reads the surface's
-// ink in their place, which they do not inherit.
-const ghost = Look.make({ backgroundColor: "transparent" });
-
-// @ts-expect-error -- a button whose text is ButtonText
-Style.on(h, "button", ghost);
-
-// @ts-expect-error -- an input whose text is FieldText
-Style.on(h, "input", Look.merge(ghost, Look.make({ "::placeholder": { color: "#5c5c5c" } })));
-
-// @ts-expect-error -- a select whose text is FieldText
-Style.on(h, "select", ghost);
-
-// @ts-expect-error -- a textarea whose text is FieldText
-Style.on(h, "textarea", Look.merge(ghost, Look.make({ "::placeholder": { color: "#5c5c5c" } })));
-
-// @ts-expect-error -- a mark whose text is MarkText
-Style.on(h, "mark", Look.make({ backgroundColor: "#003d82" }));
-
-// @ts-expect-error -- a link whose text is LinkText
-Style.on(h, "a", Look.make({ textDecorationLine: "underline" }));
+// S2: the engine fills and colors a button, an input, a select, a textarea, an option, a mark and
+// a dialog, and colors a link: ButtonText on a #0050a8 surface is 2.71:1, a link's #0000ee 1.21:1,
+// MarkText #000000 on #003d82 1.99:1, and a dialog's white text on its own Canvas 1:1
+// (scratchpad/verify-b2-contrast F1, F13). Each is drawn with a Surface at rest.
 
 // @ts-expect-error -- a dialog whose fill is Canvas
 Style.on(h, "dialog", Look.make({ color: "#ffffff" }));
 
-// @ts-expect-error -- a dialog whose text is CanvasText
-Style.on(h, "dialog", Look.make({ backgroundColor: "#0050a8" }));
+// @ts-expect-error -- an option whose fill is the engine's
+Style.on(h, "option", Look.make({ color: "#171717" }));
+
+// @ts-expect-error -- a button drawn clear, whose text is ButtonText
+Style.on(h, "button", Surface.clear);
+
+Style.on(h, "button", Look.merge(Surface.clear, Look.make({ color: "inherit" })));
+
+// @ts-expect-error -- a link whose text is LinkText
+Style.on(h, "a", Look.make({ textDecorationLine: "underline" }));
+
+// @ts-expect-error -- a link whose text is the element around it's, which the build cannot know
+Style.on(h, "a", Look.make({ color: "inherit" }));
 
 // @ts-expect-error -- a color set only while hovered is the engine's at rest
 Style.on(h, "a", Look.make({ color: { [Cond.hover]: "#003d82" } }));
 
-const inked = Look.make({ color: "#171717", backgroundColor: "transparent" });
+// @ts-expect-error -- an input that colors no placeholder: the engine's grey
+Style.on(h, "input", Surface.own({ name: "contrastBare", fill: "#ffffff", ink: "#171717" }));
+
+const inked = Surface.own({ name: "contrast9", fill: "transparent", ink: "#171717" });
 
 Style.on(h, "button", inked);
 
@@ -278,14 +280,30 @@ Style.on(h, "mark", inked);
 
 Style.on(h, "a", Look.make({ color: "#0050a8" }));
 
-Style.on(h, "a", Look.make({ WebkitTextFillColor: "#0050a8" }));
+Style.on(h, "dialog", Surface.own({ name: "contrast10", fill: "#ffffff", ink: "#171717" }));
 
-Style.on(h, "dialog", Look.make({ color: "#171717", backgroundColor: "#ffffff" }));
+Style.on(
+  h,
+  "input",
+  Surface.own({ name: "contrast11", fill: "#ffffff", ink: "#171717", placeholder: "#5c5c5c" }),
+);
 
-Style.on(h, "input", Look.merge(inked, Look.make({ "::placeholder": { color: "#5c5c5c" } })));
+Style.on(
+  h,
+  "textarea",
+  Surface.make(ground, {
+    name: "contrast12",
+    fill: "#ffffff",
+    ink: "#171717",
+    placeholder: "#5c5c5c",
+  }),
+);
 
-// An element that says it draws no text a reader reads leaves its text's color to the engine.
-Style.on(h, "button", Look.make({ backgroundColor: "#0050a8", contrast: Contrast.nothing }));
+// A decor draws no text a reader reads: an input of a checkbox or a range, a button of an icon
+// alone. It owes no placeholder, and the engine's text color is read nowhere.
+Style.on(h, "input", Surface.decor({ fill: "#0050a8" }));
+
+Style.on(h, "button", Surface.decor({ fill: "#0050a8" }));
 
 // A recipe sets it in its base or in every case of a variant.
 Style.on(

@@ -32,7 +32,8 @@ export const link = Recipe.make(ringed, {
     focus.ring,
     corner.item,
     Look.make({
-      color: "inherit",
+      // The engine draws a link in LinkText where no look sets a color: the build reads this one.
+      color: color.fg,
       textDecorationColor: { rest: color.borderStrong, [hover]: "currentColor" },
       textDecorationLine: "underline",
       textUnderlineOffset: "0.2em",

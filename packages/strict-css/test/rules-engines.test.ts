@@ -638,7 +638,7 @@ const kinds = {
   "<color>": ["color", "color", "#000001"],
   "<length-percentage>": ["length", "inlineSize", "1px"],
   "<percentage>": ["percentage", "fillOpacity", "50%"],
-  "<number>": ["number", "opacity", 0.5],
+  "<number>": ["number", "flexGrow", 0.5],
   "<angle>": ["angle", "rotate", "5deg"],
   "<time>": ["time", "transitionDuration", "1s"],
 } as const;

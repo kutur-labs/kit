@@ -1,12 +1,16 @@
 /**
- * Surfaces: what an element's text lies on where its own fill lets what is under it show. The
- * build checks such text over each surface it may lie on (the `on` field of a look), and over
- * every surface the app makes where `on` names none.
+ * Surfaces: every fill an element paints, and what its text lies on. A look writes no fill and
+ * no scheme: `backgroundColor`, `backgroundImage`, every `background*` longhand and
+ * `colorScheme` are written by a constructor of this module, whose output the build reads
+ * exactly.
  *
- * A ground is the page's surface and the group of two tokens, `fill` and `ink`, the page's: what
- * lies on a surface reads the fill it lies on as `ground.fill`, which every surface sets. A
- * surface is a look that paints its fill and its ink, which what lies on it inherits as its
- * color, and themes the ground's fill on its element.
+ * - `Surface.ground` makes the page's surface, and `Surface.page` paints it on `<html>`.
+ * - `Surface.make` makes a region: what lies on the page lies on it, and is read over its fill
+ *   in each of its states.
+ * - `Surface.own` is a control's fill with its label's color: what lies on it names it in `on`.
+ * - `Surface.decor` is a fill that holds no text: a scrim, a track, a separator, an image.
+ * - `Surface.clear` paints nothing, for an element the engine would fill.
+ * - `Surface.textFill` paints text in one color, as `background-clip: text` would.
  *
  * ```ts
  * import * as Surface from "@kutur-kit/strict-css/Surface"
@@ -17,7 +21,9 @@
  *   fill: { rest: color.raised, [Cond.forcedColors]: Css.system("Canvas") },
  *   ink: color.fg,
  * })
- * const item = Look.make({ on: [raised], color: color.fg, backgroundColor: color.hover })
+ * const solid = Surface.own({ name: "solid", fill: { rest: tone.base, [hover]: tone.hover }, ink: tone.on })
+ * const separator = Surface.decor({ fill: color.border })
+ * const item = Look.make({ on: [raised], color: color.fg })
  * export const page = Surface.page(ground) // the class of <html>
  * ```
  *
@@ -26,17 +32,22 @@
  * @since 0.1.0
  */
 
+import type * as Contrast from "./Contrast.ts";
 import type { Value } from "./Css.ts";
+import type { Entry } from "./internal/branches.ts";
+import type { Fields, Slot } from "./internal/look.ts";
+import type { Marked } from "./internal/mark.ts";
+import type { Constructed } from "./internal/table.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import * as ContrastModule from "./Contrast.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
-import { fromSlots, heldBy, lookOf, merged, type Slot } from "./internal/look.ts";
-import { putSurface, SurfaceTypeId, unknownName } from "./internal/statement.ts";
+import { fromFields, fromSlots, heldBy, lookOf, merged } from "./internal/look.ts";
+import { putSurface, SurfaceTypeId, unknownName, unnamed } from "./internal/statement.ts";
 import { Ref } from "./internal/value.ts";
-import * as LookModule from "./Look.ts";
 import * as Token from "./Token.ts";
 
 /**
@@ -64,8 +75,31 @@ export declare namespace Ground {
 }
 
 /**
- * A surface: a look that paints a fill and an ink and themes its ground's tokens with them.
- * `N` is its name, and `F` the look's fields.
+ * What made a surface: `"page"` is `<html>`'s ground, `"region"` a surface what lies on the page
+ * may lie on, `"own"` a control's fill, `"decor"` a fill that holds no text, `"clear"` none, and
+ * `"text"` text painted in one color.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Kind = "page" | "region" | "own" | "decor" | "clear" | "text";
+
+/**
+ * The statement a surface's look carries in its fields as `surface`: what made it, and its name.
+ * It emits no CSS. `Style.on` reads it of an element the engine colors, and `Style.htmlClass` of
+ * `<html>`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Brand<out K extends Kind, out N extends string> {
+  readonly "~strict-css/Surface/kind": K;
+  readonly "~strict-css/Surface/name": N;
+}
+
+/**
+ * A surface that has a name: a look that paints a fill and an ink. `N` is its name, and `F` the
+ * look's fields.
  *
  * @since 0.1.0
  * @category models
@@ -73,7 +107,7 @@ export declare namespace Ground {
 export type Surface<N extends string, F> = Look.Look<F> & { readonly [SurfaceTypeId]: N };
 
 /**
- * Any surface, or a ground.
+ * Any surface an element may lie on by name, or a ground.
  *
  * @since 0.1.0
  * @category models
@@ -144,7 +178,7 @@ type SeeThrough<V> = V extends "transparent"
       : false;
 
 /**
- * What a surface's fill takes: a fill that is opaque in every branch. A literal that is not is a
+ * What a region's fill takes: a fill that is opaque in every branch. A literal that is not is a
  * type error; a composed value is held by the build.
  *
  * @since 0.1.0
@@ -164,6 +198,26 @@ type Named<N extends string> = N extends `${infer H}${string}`
     : Wrong<"a surface's name starts with a lowercase letter">
   : Wrong<"a surface has a name">;
 
+// What `Look.make` says of the fields `R`, with the keys a constructor writes taken, at `K`.
+type Said<R, K extends keyof R, W extends string = Constructed> =
+  Look.Checked<R, W> extends infer C ? (K extends keyof C ? C[K] : C) : never;
+
+// A value at rest: where no branch holds, the engine would draw its own (S2).
+type Rests<V, What extends string> =
+  undefined extends Look.AtRest<V>
+    ? Wrong<`a surface's ${What} has a value at rest: where no branch holds, the engine draws its own`>
+    : unknown;
+
+// What a color of text takes, and a fill.
+type Ink<V> = Said<{ readonly color: V }, "color">;
+
+type Fill<V> = Said<{ readonly backgroundColor: V }, "backgroundColor">;
+
+// What a placeholder adds to a surface's fields: its color, at full opacity.
+type Placeheld<P> = [P] extends [never]
+  ? unknown
+  : { readonly "::placeholder": { readonly color: P; readonly opacity: 1 } };
+
 const spelt = (where: string, name: string): string => {
   if (!Predicate.isString(name) || !/^[a-z][\dA-Za-z]{0,255}$/.test(name)) {
     throw new InvalidValue({
@@ -176,9 +230,80 @@ const spelt = (where: string, name: string): string => {
   return name;
 };
 
+// The keys the constructors of this module write that a look does not.
+const fills: ReadonlySet<string> = new Set<Constructed>([
+  "backgroundAttachment",
+  "backgroundBlendMode",
+  "backgroundClip",
+  "backgroundColor",
+  "backgroundImage",
+  "backgroundOrigin",
+  "backgroundPosition",
+  "backgroundRepeat",
+  "backgroundSize",
+  "colorScheme",
+]);
+
+const unmarked = (): never => {
+  throw new InvalidValue({
+    where: "Surface",
+    value: "a mark",
+    takes: "A surface is marked by Look.merge with the look that holds the mark.",
+  });
+};
+
+// The keys a decor writes past what a look takes, in any form: it holds no text.
+const decorWrites: ReadonlySet<string> = new Set([...fills, "opacity", "filter", "mixBlendMode"]);
+
+// The look of some fields a constructor of this module writes, past what a look writes.
+const painted = (where: string, fields: Fields, writes: ReadonlySet<string> = fills) =>
+  fromFields(where, fields, unmarked, writes);
+
+// The statement of what made a surface, by the name it holds.
+const statementOf = (name: string): Slot => ({
+  id: "surface",
+  holds: [],
+  key: "",
+  property: [],
+  pseudo: "",
+  statement: "surface",
+  field: { branches: [{ lits: [], value: [name] }], reads: [] },
+});
+
+// A surface's fill and ink hold where no branch does: the engine's would be drawn there.
+const rested = (where: string, slots: ReadonlyMap<string, Slot>, ids: ReadonlyArray<string>) => {
+  for (const id of ids) {
+    const field = slots.get(id)?.field;
+
+    if (field !== undefined && !field.branches.some((branch) => branch.lits.length === 0)) {
+      throw new InvalidValue({
+        where: `${where}: ${id === "color" ? "ink" : "fill"}`,
+        value: "a value under conditions alone",
+        takes:
+          "A surface's fill and ink have a value at rest: where no branch holds, the engine draws its own.",
+      });
+    }
+  }
+};
+
+// The fields of a surface's look: its fill and ink, its placeholder's color where it has one,
+// and what else the constructor writes beside them.
+const fieldsOf = (
+  fill: Entry,
+  ink: Entry,
+  placeholder: Entry | undefined,
+  more: Readonly<Record<string, Entry | Marked>>,
+): Fields => {
+  const colors = { ...more, backgroundColor: fill, color: ink };
+
+  return placeholder === undefined
+    ? colors
+    : { ...colors, "::placeholder": { color: placeholder, opacity: 1 } };
+};
+
 /**
  * Makes a ground: the page's surface, whose fill and ink are the defaults of a group of two
- * tokens of the name given. A surface the app makes sets both.
+ * tokens of the name given. A region the app makes sets both.
  *
  * @since 0.1.0
  * @category constructors
@@ -210,7 +335,8 @@ export const ground = <const G extends string, const F, const I>(
     fill: { branches: [{ lits: [], value: [Ref.Var({ id: `${group}.fill` })] }], reads: [] },
     ink: { branches: [{ lits: [], value: [Ref.Var({ id: `${group}.ink` })] }], reads: [] },
     themes: new Map(),
-    ground: true,
+    kind: "ground",
+    placeholder: undefined,
     scheme: undefined,
     stack: at.stack,
   });
@@ -241,23 +367,26 @@ const slotsOf = (look: Look.Any): ReadonlyArray<Slot> => [
 
 // A surface's scheme, as given: one of two words, or none. A program the types do not hold may
 // give another word.
-const schemeOf = (given: string | undefined): "light" | "dark" | undefined => {
+const schemeOf = (where: string, given: string | undefined): "light" | "dark" | undefined => {
   if (given === undefined || given === "light" || given === "dark") return given;
 
   throw new InvalidValue({
-    where: "Surface.make: scheme",
+    where: `${where}: scheme`,
     value: shown(given),
     takes: 'It takes "light" or "dark": the one scheme the surface draws in.',
   });
 };
 
 /**
- * Makes a surface of a ground: a look that paints `fill` with `ink` on it and themes the ground's
- * `fill` on its element, so what lies on it reads its fill. `theme` themes other tokens
- * there, for what lies on it alone; the build checks what lies on it with them. `scheme` holds
- * one scheme on it, as `colorScheme` does: the build reads it, and what lies on it, in that
+ * Makes a region of a ground: a look that paints `fill` with `ink` on it and themes the ground's
+ * `fill` on its element, so what lies on it reads its fill. Every element that names no `on` is
+ * read over every region and the ground, in each state of the region's fill (`{ rest, [hover] }`).
+ *
+ * `theme` themes other tokens there, for what lies on it alone; the build checks what lies on it
+ * with them. `scheme` holds one scheme on it: the build reads it, and what lies on it, in that
  * scheme alone, whichever scheme the page is in: in an app of the other scheme alone (the
- * plugin's option `schemes`) it is a region of this one.
+ * plugin's option `schemes`) it is a region of this one. `placeholder` colors the placeholder of
+ * an input drawn with it.
  *
  * Its fill is opaque: a literal that is not is a type error, and a composed one is refused by the
  * build (`SurfaceNotOpaque`), as is an ink below 4.5:1 over the fill.
@@ -272,14 +401,16 @@ export const make = <
   const I,
   const T extends Look.Any = Look.Look,
   const S extends "light" | "dark" = never,
+  const P = never,
 >(
   ground: V,
   values: {
     readonly name: N & Named<N>;
-    readonly fill: F & Opaque<F>;
-    readonly ink: I;
+    readonly fill: F & Opaque<F> & Rests<F, "fill">;
+    readonly ink: I & Rests<I, "ink">;
     readonly theme?: T;
     readonly scheme?: S;
+    readonly placeholder?: P & Ink<P>;
   } & Token.Theme<V, { readonly fill: F; readonly ink: I }>,
 ): Surface<
   N,
@@ -288,8 +419,9 @@ export const make = <
   } & {
     readonly backgroundColor: V["fill"];
     readonly color: I;
-    readonly surface: N;
+    readonly surface: Brand<"region", N>;
   } & ([S] extends [never] ? unknown : { readonly colorScheme: S }) &
+    Placeheld<P> &
     Look.FieldsOf<T>
 > => {
   const name = spelt("Surface.make", values.name);
@@ -299,17 +431,21 @@ export const make = <
   // SAFETY: `Token.Theme` holds the fill to its token, as `Token.theme` does; it reads it again.
   const themed = Token.theme(group as never, { fill: values.fill } as never);
 
-  const scheme = schemeOf(values.scheme);
+  const scheme = schemeOf("Surface.make", values.scheme);
 
   // The ink is the element's color, which what lies on it inherits; no element reads it as a
   // token, so it is no theme, and no class more. The scheme is the surface's own key: what lies
   // on it reads `light-dark()` in it.
-  const colors = { backgroundColor: ground.fill, color: values.ink };
-
-  // SAFETY: a ground's fill is a color, `Token.Theme` holds the ink to the ground's ink, and a
-  // scheme is one of the two words `colorScheme` takes.
-  const paint = LookModule.make(
-    (scheme === undefined ? colors : { ...colors, colorScheme: scheme }) as never,
+  // SAFETY: a ground's fill is a color, `Token.Theme` holds the ink to the ground's ink and the
+  // types the placeholder to a color; `fromFields` reads each again.
+  const paint = painted(
+    "Surface.make",
+    fieldsOf(
+      ground.fill as never,
+      values.ink as never,
+      values.placeholder as never,
+      scheme === undefined ? {} : { colorScheme: scheme },
+    ),
   );
 
   const own = values.theme === undefined ? [] : slotsOf(values.theme);
@@ -326,24 +462,16 @@ export const make = <
     });
   }
 
-  const statement: Slot = {
-    id: "surface",
-    holds: [],
-    key: "",
-    property: [],
-    pseudo: "",
-    statement: "surface",
-    field: { branches: [{ lits: [], value: [name] }], reads: [] },
-  };
-
   const held = merged("Surface.make", [
     heldBy("Surface.make", themed),
-    heldBy("Surface.make", paint),
-    fromSlots([...own, statement]),
+    paint,
+    fromSlots([...own, statementOf(name)]),
   ]);
 
   const field = (token: string) =>
     held.slots.get(`--${groupName}.${token}`)?.field ?? { branches: [], reads: [] };
+
+  rested("Surface.make", held.slots, [`--${groupName}.fill`, "color"]);
 
   putSurface({
     name,
@@ -351,35 +479,273 @@ export const make = <
     fill: field("fill"),
     ink: held.slots.get("color")?.field ?? { branches: [], reads: [] },
     themes: new Map(ownThemes.map((slot) => [slot.id, slot.field])),
-    ground: false,
+    kind: "region",
+    placeholder: held.slots.get("::placeholder.color")?.field,
     scheme,
     stack: new Error("at").stack,
   });
 
-  const look: object = lookOf(held);
-
-  // SAFETY: a surface is its look, with its name under the key of a surface for `on` to read.
-  return Object.defineProperty(look, SurfaceTypeId, { value: name }) as never;
+  // A surface is its look, with its name under the key of a surface for `on` to read.
+  return lookOf(held, [SurfaceTypeId, name]);
 };
 
 /**
- * The page's look for a ground: its fill and its ink, for the class of `<html>`.
+ * Makes a control's own fill: a look that paints `fill` with `ink`, the color of the control's
+ * text, which its icon and label inherit. The fill may change by the control's state, and may
+ * let what is under it show (`"transparent"` at rest, a tint under the pointer): its ink is read
+ * over the fill composited over each region the control may lie on.
+ *
+ * An own surface is no region: an element that sets its own color inside it names it in `on`,
+ * and is read over its fill there. `contrast` says what its colors draw, as a look's field does.
  *
  * @since 0.1.0
  * @category constructors
  */
-export const page = <V extends Ground.Any>(
+export const own = <
+  const N extends string,
+  const F,
+  const I,
+  const P = never,
+  const C = never,
+>(values: {
+  readonly name: N & Named<N>;
+  readonly fill: F & Fill<F> & Rests<F, "fill">;
+  readonly ink: I & Ink<I> & Rests<I, "ink">;
+  readonly placeholder?: P & Ink<P>;
+  readonly contrast?: C & Said<{ readonly contrast: C }, "contrast">;
+}): Surface<
+  N,
+  {
+    readonly backgroundColor: F;
+    readonly color: I;
+    readonly surface: Brand<"own", N>;
+  } & Placeheld<P> &
+    ([C] extends [never] ? unknown : { readonly contrast: C })
+> => {
+  const name = spelt("Surface.own", values.name);
+
+  // SAFETY: the types hold each value to its key's; `fromFields` reads each again.
+  const paint = painted(
+    "Surface.own",
+    fieldsOf(
+      values.fill as never,
+      values.ink as never,
+      values.placeholder as never,
+      values.contrast === undefined ? {} : { contrast: values.contrast as never },
+    ),
+  );
+
+  const held = merged("Surface.own", [paint, fromSlots([statementOf(name)])]);
+
+  rested("Surface.own", held.slots, ["backgroundColor", "color"]);
+  const none = { branches: [], reads: [] };
+
+  putSurface({
+    name,
+    group: "",
+    fill: held.slots.get("backgroundColor")?.field ?? none,
+    ink: held.slots.get("color")?.field ?? none,
+    themes: new Map(),
+    kind: "own",
+    placeholder: held.slots.get("::placeholder.color")?.field,
+    scheme: undefined,
+    stack: new Error("at").stack,
+  });
+
+  // A surface is its look, with its name under the key of a surface for `on` to read.
+  return lookOf(held, [SurfaceTypeId, name]);
+};
+
+// The fields of a decor, by the longhand each writes.
+const decorKeys = {
+  fill: "backgroundColor",
+  image: "backgroundImage",
+  position: "backgroundPosition",
+  size: "backgroundSize",
+  repeat: "backgroundRepeat",
+  attachment: "backgroundAttachment",
+  origin: "backgroundOrigin",
+  clip: "backgroundClip",
+  blend: "backgroundBlendMode",
+  opacity: "opacity",
+  filter: "filter",
+  mixBlend: "mixBlendMode",
+} as const;
+
+type DecorKeys = typeof decorKeys;
+
+const isDecorKey = (name: string): name is keyof DecorKeys => Object.hasOwn(decorKeys, name);
+
+/**
+ * What `Surface.decor` takes: each field the longhand it writes takes, by condition too.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type DecorFields = { readonly [K in keyof DecorKeys]?: Look.Field<DecorKeys[K]> };
+
+// A decor's fields as a look's: each under the longhand it writes.
+type AsLook<F> = { readonly [K in keyof F as K extends keyof DecorKeys ? DecorKeys[K] : K]: F[K] };
+
+// The keys a look takes in narrow forms, which a decor takes in any.
+type DecorOnly = "opacity" | "filter" | "mixBlendMode";
+
+// Text clipped to a background, which a decor never holds.
+type ClipsText<V> = [Extract<Look.Leaves<V>, `${string}text${string}`>] extends [never]
+  ? false
+  : true;
+
+type DecorChecked<F> =
+  Look.Checked<AsLook<F>, Constructed | DecorOnly> extends infer C
+    ? {
+        readonly [K in keyof F]: K extends keyof DecorKeys
+          ? K extends "clip"
+            ? ClipsText<F[K]> extends true
+              ? Wrong<"text clipped to a background has no single color to check: Surface.textFill paints it in one">
+              : DecorKeys[K] extends keyof C
+                ? C[DecorKeys[K]]
+                : C
+            : DecorKeys[K] extends keyof C
+              ? C[DecorKeys[K]]
+              : C
+          : Wrong<`"${K & string}" is no field of a decor: it takes fill, image, position, size, repeat, attachment, origin, clip, blend, opacity, filter and mixBlend`>;
+      }
+    : never;
+
+/**
+ * Makes a fill that holds no text, in it or on it: a scrim, a track, a separator, a thumb, an
+ * image. It takes an image, any opacity, filter and blend, and states `Contrast.nothing`: the build reads none
+ * of its colors, and no element lies on it, so none is read over it.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const decor = <const F extends DecorFields>(
+  values: DecorChecked<F> extends infer C ? F & C : never,
+): Look.Look<
+  AsLook<F> & {
+    readonly contrast: Contrast.Contrast<"nothing">;
+    readonly surface: Brand<"decor", "decor">;
+  }
+> => {
+  if (!Predicate.isObject(values) || Object.keys(values).length === 0) {
+    throw new InvalidValue({
+      where: "Surface.decor",
+      value: shown(values),
+      takes:
+        "It takes an object of at least one of fill, image, position, size, repeat, attachment, origin, clip, blend, opacity, filter and mixBlend.",
+    });
+  }
+
+  const fields = Object.entries<unknown>(values).map(([name, value]) => {
+    if (!isDecorKey(name)) {
+      throw new InvalidValue({
+        where: "Surface.decor",
+        value: `the key ${JSON.stringify(name)}`,
+        takes:
+          "It takes fill, image, position, size, repeat, attachment, origin, clip, blend, opacity, filter and mixBlend.",
+      });
+    }
+
+    const key = decorKeys[name];
+
+    if (key === "backgroundClip" && JSON.stringify(value).includes("text")) {
+      throw new InvalidValue({
+        where: "Surface.decor: clip",
+        value: shown(value),
+        takes:
+          "Text clipped to a background has no single color to check: Surface.textFill paints it in one.",
+      });
+    }
+
+    return [key, value] as const;
+  });
+
+  // SAFETY: the types hold each value to its longhand's; `fromFields` reads each again.
+  const paint = painted(
+    "Surface.decor",
+    { ...Object.fromEntries(fields), contrast: ContrastModule.nothing } as never,
+    decorWrites,
+  );
+
+  return lookOf(merged("Surface.decor", [paint, fromSlots([statementOf(unnamed.decor)])]));
+};
+
+/**
+ * A fill of nothing, for an element the engine would fill (`button`, `dialog`): it paints
+ * `transparent`, so the element lies on what is under it. Its text's color is the element's to
+ * set.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const clear: Look.Look<{
+  readonly backgroundColor: "transparent";
+  readonly surface: Brand<"clear", "clear">;
+}> = lookOf(
+  merged("Surface.clear", [
+    painted("Surface.clear", { backgroundColor: "transparent" }),
+    fromSlots([statementOf(unnamed.clear)]),
+  ]),
+);
+
+/**
+ * Text painted in one color: what `background-clip: text` with a fill draws, which no look
+ * writes. The glyphs are painted in `fill`, which is the text's color, read over what it lies on.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const textFill = <const F>(values: {
+  readonly fill: F & Ink<F>;
+}): Look.Look<{ readonly color: F; readonly surface: Brand<"text", "text"> }> =>
+  lookOf(
+    merged("Surface.textFill", [
+      // SAFETY: the types hold the fill to what `color` takes; `fromFields` reads it again.
+      painted("Surface.textFill", { color: values.fill as never }),
+      fromSlots([statementOf(unnamed.text)]),
+    ]),
+  );
+
+/**
+ * The page's look for a ground: its fill and its ink, for the class of `<html>`. `scheme` holds
+ * the page in one scheme, for a case of an app's own choice of scheme; the plugin's option
+ * `schemes` states the schemes the app draws.
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const page = <V extends Ground.Any, const S extends "light" | "dark" = never>(
   ground: V,
-): Look.Look<{ readonly backgroundColor: V["fill"]; readonly color: V["ink"] }> => {
+  options?: { readonly scheme?: S },
+): Look.Look<
+  {
+    readonly backgroundColor: V["fill"];
+    readonly color: V["ink"];
+    readonly surface: Brand<"page", Token.Group.Name<V>>;
+  } & ([S] extends [never] ? unknown : { readonly colorScheme: S })
+> => {
   groupOf("Surface.page", ground);
 
+  const scheme = schemeOf("Surface.page", options?.scheme);
+
   // SAFETY: a ground's tokens are colors, which both keys take.
-  return LookModule.make({ backgroundColor: ground.fill, color: ground.ink } as never) as never;
+  const paint = painted(
+    "Surface.page",
+    fieldsOf(
+      ground.fill as never,
+      ground.ink as never,
+      undefined,
+      scheme === undefined ? {} : { colorScheme: scheme },
+    ),
+  );
+
+  return lookOf(merged("Surface.page", [paint, fromSlots([statementOf(unnamed.page)])]));
 };
 
 /**
  * What an element lies on where nothing is known of it but that it is opaque. Text there is
- * checked over black and over white, the worst any backdrop can be.
+ * checked over the worst grey any backdrop can be.
  *
  * @since 0.1.0
  * @category constructors
@@ -387,7 +753,8 @@ export const page = <V extends Ground.Any>(
 export const unknown: Unknown = Object.freeze({ [SurfaceTypeId]: unknownName });
 
 /**
- * Whether a value is a surface or a ground made while styles are built.
+ * Whether a value is a surface an element may lie on by name, or a ground, made while styles
+ * are built.
  *
  * @since 0.1.0
  * @category guards

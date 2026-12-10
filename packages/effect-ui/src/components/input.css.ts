@@ -5,9 +5,10 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { hover } from "../design/conds.css.ts";
-import { control, field, focus, free, sizes, themes } from "../design/looks.css.ts";
+import { disabled, field, focus, free, sizes, themes } from "../design/looks.css.ts";
 import { box, color, glyph, layers, size } from "../design/tokens.css.ts";
 import { button } from "./button.css.ts";
 
@@ -71,7 +72,7 @@ export const input = Recipe.make(parts.input, {
     }),
     /** The value is wrong: the edge and the focus ring take the danger color. */
     invalid: Recipe.flag(field.invalid),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
 });
 
@@ -104,10 +105,13 @@ export const adornment = Recipe.make(free, {
 // A button in a cap fills it: as wide as the field is tall, so its mark is where an icon would
 // be. Its ring is drawn inside it, and it shows the pointer by its color alone, as a fill would
 // repaint the field's end.
-const inCap = Look.merge(
-  focus.inset,
-  Look.make({ backgroundColor: "transparent", pointerEvents: "auto" }),
-);
+const inCap = Look.merge(focus.inset, Look.make({ pointerEvents: "auto" }));
+
+const quiet = Surface.own({
+  name: "capButton",
+  fill: "transparent",
+  ink: { rest: color.fgMuted, [hover]: color.fg },
+});
 
 /**
  * The `style` of a ghost `Button` with `icon: "only"` that lies in an input's cap, as
@@ -116,16 +120,13 @@ const inCap = Look.merge(
  * reach, so the text's room is the same with and without it.
  */
 export const capButton = {
-  shown: Part.override(
+  shown: Part.override(Recipe.part(button), Look.merge(inCap, quiet)),
+  active: Part.override(
     Recipe.part(button),
-    Look.merge(inCap, Look.make({ color: { rest: color.fgMuted, [hover]: color.fg } })),
+    Look.merge(inCap, Surface.own({ name: "capButtonActive", fill: "transparent", ink: color.fg })),
   ),
-  active: Part.override(Recipe.part(button), Look.merge(inCap, Look.make({ color: color.fg }))),
   hidden: Part.override(
     Recipe.part(button),
-    Look.merge(
-      inCap,
-      Look.make({ color: { rest: color.fgMuted, [hover]: color.fg }, visibility: "hidden" }),
-    ),
+    Look.merge(inCap, quiet, Look.make({ visibility: "hidden" })),
   ),
 };

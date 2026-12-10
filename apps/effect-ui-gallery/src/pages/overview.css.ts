@@ -1,12 +1,21 @@
 import { focused, forced, hover, squircle } from "@kutur-kit/effect-ui/conds";
 import { corner, field, focus, surface, surfaces } from "@kutur-kit/effect-ui/looks";
-import { color, font, layers, radius, shadow, space, type } from "@kutur-kit/effect-ui/tokens";
+import {
+  color,
+  font,
+  ground,
+  layers,
+  radius,
+  shadow,
+  space,
+  type,
+} from "@kutur-kit/effect-ui/tokens";
 // A style module: the looks of the overview, the gallery's first page: its index of the
 // components, and the cards that lay some of them out as an app's settings page would.
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { roomy } from "../kit.css.ts";
@@ -73,20 +82,29 @@ export const looks = {
       ),
     ),
     corner.card,
-    Look.make({
-      boxSizing: "border-box",
-      display: "grid",
-      gap: space.x1,
-      alignContent: "start",
-      blockSize: "100%",
-      paddingBlock: space.x4,
-      paddingInline: space.x4,
-      backgroundColor: { rest: color.raised, [hover]: color.bgHover },
-      color: color.fg,
-      textDecorationLine: "none",
-      transitionDuration: { rest: "0s", [hover]: "100ms" },
-      transitionProperty: Css.props("backgroundColor"),
-    }),
+    Look.merge(
+      Surface.make(ground, {
+        name: "entry",
+        fill: {
+          rest: color.raised,
+          [hover]: { rest: color.bgHover, [forced]: Css.system("Canvas") },
+          [forced]: Css.system("Canvas"),
+        },
+        ink: color.fg,
+      }),
+      Look.make({
+        boxSizing: "border-box",
+        display: "grid",
+        gap: space.x1,
+        alignContent: "start",
+        blockSize: "100%",
+        paddingBlock: space.x4,
+        paddingInline: space.x4,
+        textDecorationLine: "none",
+        transitionDuration: { rest: "0s", [hover]: "100ms" },
+        transitionProperty: Css.props("backgroundColor"),
+      }),
+    ),
   ),
   entryTitle: Look.make({
     fontSize: font.md,
@@ -214,9 +232,10 @@ export const looks = {
   }),
   name: Look.make({ fontSize: font.md, fontWeight: type.text, lineHeight: font.lineMd }),
   empty: Look.merge(hint, Look.make({ paddingBlock: space.x4, textAlign: "center" })),
-  hairline: Look.make({
-    blockSize: "1px",
-    backgroundColor: { rest: color.border, [forced]: Css.system("GrayText") },
-    contrast: Contrast.nothing,
-  }),
+  hairline: Look.merge(
+    Surface.decor({ fill: { rest: color.border, [forced]: Css.system("GrayText") } }),
+    Look.make({
+      blockSize: "1px",
+    }),
+  ),
 };

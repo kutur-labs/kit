@@ -1,5 +1,4 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -21,14 +20,14 @@ export const gallery = Look.make({
 export const tilePart = Part.make(Part.noFacts, { deny: ["filter"] });
 
 export const tile = Recipe.make(tilePart, {
-  base: Look.make({
-    objectFit: "cover",
-    objectPosition: "center",
-    // An image draws no text, so its filter changes none the build reads.
-    contrast: Contrast.nothing,
-    // A filter's functions, in the order they are applied.
-    filter: { rest: "none", [Cond.hover]: Css.filter({ brightness: 1.1, saturate: 1.2 }) },
-  }),
+  base: Look.merge(
+    // An image draws no text, so its filter changes none the build reads: a decor's. A filter's
+    // functions, in the order they are applied.
+    Surface.decor({
+      filter: { rest: "none", [Cond.hover]: Css.filter({ brightness: 1.1, saturate: 1.2 }) },
+    }),
+    Look.make({ objectFit: "cover", objectPosition: "center" }),
+  ),
   // An item that spans two tracks each way.
   variants: {
     wide: Recipe.flag(Look.make({ gridColumnEnd: Css.span(2), gridRowEnd: Css.span(2) })),
@@ -44,7 +43,6 @@ const clamped = Look.make({
 });
 
 const lettered = Look.make({
-  color: "#ffffff",
   // Layers, the first on top: each has its own color, a hex beside a composed one.
   textShadow: Css.textShadow(
     { y: "1px", color: "#000000" },
@@ -53,10 +51,14 @@ const lettered = Look.make({
 });
 
 /**
- * A scrim over a photo the build knows nothing of: it is checked over black and over white, the
- * worst any photo can be, and white text holds 5.74:1 on it over white.
+ * A scrim over a photo the build knows nothing of: the caption's own fill, with its white text.
+ * It is checked over the worst grey any photo can be, and white text holds 5.74:1 on it over
+ * white.
  */
-const shaded = Look.make({ on: Surface.unknown, backgroundColor: Css.rgb(0, 0, 0, 0.6) });
+const shaded = Look.merge(
+  Surface.own({ name: "scrim", fill: Css.rgb(0, 0, 0, 0.6), ink: "#ffffff" }),
+  Look.make({ on: Surface.unknown }),
+);
 
 /** Three looks as one: no two of them set a key in common. */
 export const caption = Look.merge(clamped, lettered, shaded);
@@ -65,17 +67,16 @@ export const caption = Look.merge(clamped, lettered, shaded);
  * A gradient: the side or the angle it runs to, then two stops or more. It draws no text: the
  * build reads no image, and refuses one under text.
  */
-export const fade = Look.make({
-  backgroundImage: Css.linearGradient("bottom", "transparent", Css.rgb(0, 0, 0, 0.6)),
-  contrast: Contrast.nothing,
+export const fade = Surface.decor({
+  image: Css.linearGradient("bottom", "transparent", Css.rgb(0, 0, 0, 0.6)),
 });
 
 /** A dialog's backdrop: what is behind it is blurred. */
 export const dialog = Look.make({
-  "::backdrop": {
-    backgroundColor: Css.rgb(0, 0, 0, 0.4),
-    backdropFilter: Css.filter({ blur: "8px" }),
-  },
+  "::backdrop": Look.merge(
+    Surface.decor({ fill: Css.rgb(0, 0, 0, 0.4) }),
+    Look.make({ backdropFilter: Css.filter({ blur: "8px" }) }),
+  ),
 });
 
 /** A caller's override, piped: the contract first, as in `Part.override(contract, look)`. */

@@ -1,15 +1,15 @@
 // A style module: everything Slider's elements can be drawn with, a recipe each.
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { forced, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { control, field, free, sizes, themes, tones } from "../design/looks.css.ts";
+import { disabled, field, free, sizes, themes, tones } from "../design/looks.css.ts";
 import {
   box,
   color,
@@ -177,7 +177,7 @@ export const controlBox = Recipe.make(parts.control, {
     /** A thumb is dragged: the drag follows the pointer off it. */
     dragging: Recipe.flag(Look.make({ cursor: "grabbing" })),
     /** Dimmed, and it takes no pointer. The label and the value stay as they are. */
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
 });
 
@@ -188,23 +188,24 @@ export const controlBox = Recipe.make(parts.control, {
  * box. Forced colors keep it, in GrayText.
  */
 export const track = Recipe.make(parts.track, {
-  base: Look.make({
-    position: "relative",
-    boxSizing: "content-box",
-    flexGrow: 1,
-    blockSize: thickness,
-    marginInline: outdent,
-    borderBlockStartWidth: 0,
-    borderBlockEndWidth: 0,
-    borderInlineStartWidth: half,
-    borderInlineEndWidth: half,
-    borderStyle: "solid",
-    borderColor: { rest: color.bgHover, [forced]: Css.system("GrayText") },
-    borderRadius: pill,
-    backgroundColor: { rest: color.bgHover, [forced]: Css.system("GrayText") },
-    contrast: Contrast.nothing,
-    forcedColorAdjust: "none",
-  }),
+  base: Look.merge(
+    Surface.decor({ fill: { rest: color.bgHover, [forced]: Css.system("GrayText") } }),
+    Look.make({
+      position: "relative",
+      boxSizing: "content-box",
+      flexGrow: 1,
+      blockSize: thickness,
+      marginInline: outdent,
+      borderBlockStartWidth: 0,
+      borderBlockEndWidth: 0,
+      borderInlineStartWidth: half,
+      borderInlineEndWidth: half,
+      borderStyle: "solid",
+      borderColor: { rest: color.bgHover, [forced]: Css.system("GrayText") },
+      borderRadius: pill,
+      forcedColorAdjust: "none",
+    }),
+  ),
   variants: {
     orientation: Recipe.like(orientation, {
       horizontal: Look.empty,
@@ -230,13 +231,14 @@ export const track = Recipe.make(parts.track, {
  * Highlight: the tone is a system color there.
  */
 export const indicator = Recipe.make(parts.indicator, {
-  base: Look.make({
-    position: "absolute",
-    borderRadius: pill,
-    backgroundColor: tone.base,
-    contrast: Contrast.nothing,
-    forcedColorAdjust: "none",
-  }),
+  base: Look.merge(
+    Surface.decor({ fill: tone.base }),
+    Look.make({
+      position: "absolute",
+      borderRadius: pill,
+      forcedColorAdjust: "none",
+    }),
+  ),
   variants: {
     orientation: Recipe.like(orientation, {
       // The left edge is the inline start, and on a right-to-left page the inline end: `left`,
@@ -278,34 +280,35 @@ export const thumb = Recipe.make(parts.thumb, {
       edge: shadow.edgeStrong,
       ring: { rest: shadow.none, [within]: shadow.ring },
     }),
-    Look.make({
-      position: "absolute",
-      boxSizing: "border-box",
-      inlineSize: glyph,
-      blockSize: glyph,
-      borderRadius: pill,
-      outlineColor: {
-        rest: "transparent",
-        [forced]: { rest: Css.system("ButtonBorder"), [within]: Css.system("Highlight") },
-      },
-      outlineOffset: { rest: "2px", [forced]: { rest: "-1px", [within]: "2px" } },
-      outlineStyle: { rest: "none", [within]: "solid", [forced]: "solid" },
-      outlineWidth: { rest: "2px", [forced]: { rest: "1px", [within]: "2px" } },
-      backgroundColor: Css.lightDark(palette.bg, palette.fg),
-      contrast: Contrast.nothing,
-      boxShadow: Css.shadows(layers.ring, layers.edge),
-      cursor: "grab",
-      "::before": {
-        content: Css.str(""),
+    Look.merge(
+      Surface.decor({ fill: Css.lightDark(palette.bg, palette.fg) }),
+      Look.make({
         position: "absolute",
-        insetBlockStart: "50%",
-        insetInlineStart: { rest: "50%", [rtl]: "auto" },
-        insetInlineEnd: { [rtl]: "50%" },
-        inlineSize: size.target,
-        blockSize: size.target,
-        translate: Css.xy("-50%", "-50%"),
-      },
-    }),
+        boxSizing: "border-box",
+        inlineSize: glyph,
+        blockSize: glyph,
+        borderRadius: pill,
+        outlineColor: {
+          rest: "transparent",
+          [forced]: { rest: Css.system("ButtonBorder"), [within]: Css.system("Highlight") },
+        },
+        outlineOffset: { rest: "2px", [forced]: { rest: "-1px", [within]: "2px" } },
+        outlineStyle: { rest: "none", [within]: "solid", [forced]: "solid" },
+        outlineWidth: { rest: "2px", [forced]: { rest: "1px", [within]: "2px" } },
+        boxShadow: Css.shadows(layers.ring, layers.edge),
+        cursor: "grab",
+        "::before": {
+          content: Css.str(""),
+          position: "absolute",
+          insetBlockStart: "50%",
+          insetInlineStart: { rest: "50%", [rtl]: "auto" },
+          insetInlineEnd: { [rtl]: "50%" },
+          inlineSize: size.target,
+          blockSize: size.target,
+          translate: Css.xy("-50%", "-50%"),
+        },
+      }),
+    ),
   ),
   variants: {
     orientation: Recipe.like(orientation, {

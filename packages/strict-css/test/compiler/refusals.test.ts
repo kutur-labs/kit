@@ -13,6 +13,9 @@ afterAll(cleared);
 
 const look = `import * as Look from "@kutur-kit/strict-css/Look";\n`;
 
+// The import of a module that makes a surface, beside the look's.
+const surface = `${look}import * as Surface from "@kutur-kit/strict-css/Surface";\n`;
+
 describe("a style module", () => {
   it("that makes a value its key does not take is refused where the value is written", async () => {
     const root = await copied("invalid", {
@@ -55,7 +58,7 @@ describe("a style module", () => {
   // fixing six took seven builds when it named the first alone.
   it("that fails the whole app's checks in two places is refused with both", async () => {
     const root = await copied("two-low", {
-      "extra.css.ts": `${look}\nexport const one = Look.make({ color: "#777777", backgroundColor: "#ffffff" });\nexport const two = Look.make({ color: "#888888", backgroundColor: "#ffffff" });\n`,
+      "extra.css.ts": `${surface}\nexport const one = Surface.own({ name: "refusals1", fill: "#ffffff", ink: "#777777" });\nexport const two = Surface.own({ name: "refusals2", fill: "#ffffff", ink: "#888888" });\n`,
       "main.ts": `import "./view.ts";\nimport { one, two } from "./extra.css.ts";\n\ndocument.body.className = String(one) + String(two);\n`,
     });
 
@@ -76,13 +79,13 @@ describe("a style module", () => {
   // Vite runs is another text, whose lines are not the source's.
   it("that fails under a theme names the theme's line in its source", async () => {
     const root = await copied("theme-line", {
-      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n${look}\ntype Unused = { readonly a: string };\n\nconst tone = Token.vars("lineTone", { base: "#0050a8", on: "#ffffff" });\n\nexport const button = Look.make({ color: tone.on, backgroundColor: tone.base });\n\nexport const pale = Token.theme(tone, { base: "#9ec5f0" });\n`,
+      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n${surface}\ntype Unused = { readonly a: string };\n\nconst tone = Token.vars("lineTone", { base: "#0050a8", on: "#ffffff" });\n\nexport const button = Surface.own({ name: "refusals3", fill: tone.base, ink: tone.on });\n\nexport const pale = Token.theme(tone, { base: "#9ec5f0" });\n`,
       "main.ts": `import "./view.ts";\nimport { button, pale } from "./extra.css.ts";\n\ndocument.body.className = String(button) + String(pale);\n`,
     });
 
     const { message } = await refused(() => page(root));
 
-    expect(message).toContain(`under the theme of lineTone made at ${root}/extra.css.ts:10:`);
+    expect(message).toContain(`under the theme of lineTone made at ${root}/extra.css.ts:11:`);
   });
 
   // Both marks are one class, so a look that reads one reads the states of the other's element.
@@ -104,7 +107,7 @@ describe("a style module", () => {
   it("that reads a mark another module made, and makes none of the name, is built", async () => {
     const root = await copied("mark-shared", {
       "marks.css.ts": `import * as Cond from "@kutur-kit/strict-css/Cond";\n\nexport const pane = Cond.mark("pane");\n`,
-      "extra.css.ts": `import * as Cond from "@kutur-kit/strict-css/Cond";\n${look}import { pane } from "./marks.css.ts";\n\nexport const held = Look.make({ mark: pane, display: "block" });\nexport const inside = Look.make({ opacity: { rest: 1, [Cond.within(pane, Cond.hover)]: 0.9 } });\n`,
+      "extra.css.ts": `import * as Cond from "@kutur-kit/strict-css/Cond";\n${surface}import { pane } from "./marks.css.ts";\n\nexport const held = Look.make({ mark: pane, display: "block" });\nexport const inside = Surface.decor({ opacity: { rest: 1, [Cond.within(pane, Cond.hover)]: 0.9 } });\n`,
       "main.ts": `import "./view.ts";\nimport { held, inside } from "./extra.css.ts";\n\ndocument.body.className = String(held) + String(inside);\n`,
     });
 
@@ -367,7 +370,7 @@ describe("an ordinary module", () => {
   });
 
   it("that imports a build-time export of a file the include option names is refused, and a look of it is built", async () => {
-    const styles = `${look}import * as Surface from "@kutur-kit/strict-css/Surface";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const pal = Token.vars("includePal", { fg: "#111111" });\nSurface.ground("includeGround", { fill: "#ffffff", ink: pal.fg });\nexport const card = Look.make({ color: pal.fg });\n`;
+    const styles = `${surface}import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const pal = Token.vars("includePal", { fg: "#111111" });\nSurface.ground("includeGround", { fill: "#ffffff", ink: pal.fg });\nexport const card = Look.make({ color: pal.fg });\n`;
     const include = /\.styles\.ts$/;
 
     const refusedRoot = await copied("build-only-include", {

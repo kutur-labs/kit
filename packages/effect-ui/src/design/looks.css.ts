@@ -21,6 +21,7 @@ import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
+import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
@@ -258,12 +259,13 @@ export const control = {
       position: "relative",
     }),
   ),
-  // A control that takes no input: WCAG 2.2 asks no ratio of its text.
-  disabled: Look.merge(dimmed, inactive),
-  // What a compound says of a control that takes no input, where its other variant says what
-  // its colors draw and one variant owns a key.
-  inactive,
 };
+
+/**
+ * A control that takes no input, as a recipe's flag: WCAG 2.2 asks no ratio of its text. It is no
+ * look drawn alone, where `Contrast.inactive` would exempt an element that is never disabled.
+ */
+export const disabled = Recipe.flag(Look.merge(dimmed, inactive));
 
 export const caps = {
   start: Look.make({ paddingInlineStart: size.cap, paddingInlineEnd: size.pad }),
@@ -277,46 +279,48 @@ export const caps = {
 // on a button's own face a label is ButtonText.
 const label = { rest: color.toneInk, [forced]: Css.system("ButtonText") };
 
+// Each fill is a control's own surface: its label is its ink, which its icon inherits.
 export const fills = {
   solid: Look.merge(
     Token.theme(layers, { edge: shadow.lift }),
-    Look.make({
-      backgroundColor: { rest: tone.base, [hover]: color.toneHover },
-      color: tone.on,
-      forcedColorAdjust: "none",
+    Surface.own({
+      name: "solid",
+      fill: { rest: tone.base, [hover]: color.toneHover },
+      ink: tone.on,
     }),
+    Look.make({ forcedColorAdjust: "none" }),
   ),
   outline: Look.merge(
     Token.theme(layers, { edge: { rest: shadow.edgeTone, [hover]: shadow.edgeToneStrong } }),
     forcedRing,
-    Look.make({
-      backgroundColor: { rest: color.control, [hover]: color.toneWash },
-      color: label,
+    Surface.own({
+      name: "outline",
+      fill: { rest: color.control, [hover]: color.toneWash },
+      ink: label,
     }),
   ),
-  soft: Look.make({
-    backgroundColor: { rest: color.toneSoft, [hover]: color.toneSoftHover },
-    color: label,
+  soft: Surface.own({
+    name: "soft",
+    fill: { rest: color.toneSoft, [hover]: color.toneSoftHover },
+    ink: label,
   }),
-  ghost: Look.make({
-    backgroundColor: { rest: "transparent", [hover]: color.toneSoft },
-    color: label,
+  ghost: Surface.own({
+    name: "ghost",
+    fill: { rest: "transparent", [hover]: color.toneSoft },
+    ink: label,
   }),
 };
 
 /** A control held down by something else, by fill: a compound with `by: "variant"`. */
 export const held = {
   // Forced colors keep a solid fill's own colors: there `toneHover` is the tone's system color.
-  solid: Look.make({
-    backgroundColor: color.toneHover,
-    color: tone.on,
-  }),
+  solid: Surface.own({ name: "heldSolid", fill: color.toneHover, ink: tone.on }),
   outline: Look.merge(
     Token.theme(layers, { edge: shadow.edgeToneStrong }),
-    Look.make({ backgroundColor: color.toneWash, color: label }),
+    Surface.own({ name: "heldOutline", fill: color.toneWash, ink: label }),
   ),
-  soft: Look.make({ backgroundColor: color.toneSoftHover, color: label }),
-  ghost: Look.make({ backgroundColor: color.toneSoft, color: label }),
+  soft: Surface.own({ name: "heldSoft", fill: color.toneSoftHover, ink: label }),
+  ghost: Surface.own({ name: "heldGhost", fill: color.toneSoft, ink: label }),
 };
 
 // --- Fields ------------------------------------------------------------------------------------
@@ -336,12 +340,14 @@ const fieldText = Look.make({
   fontWeight: type.text,
 });
 
-// Its fill marks a field at rest. A placeholder is as quiet as 4.5:1 allows on it: where no look
-// colors one, the engine draws its own grey, which WebKit draws at 2.35:1 on white.
-const fieldFill = Look.make({
-  backgroundColor: color.field,
-  color: color.fg,
-  "::placeholder": { color: color.fgMuted, opacity: 1 },
+// Its fill marks a field at rest, over whatever is behind it: the field's own, which what sets
+// its own color in the field names in `on`. A placeholder is as quiet as 4.5:1 allows on it:
+// where no look colors one, the engine draws its own grey, which WebKit draws at 2.35:1 on white.
+const fieldFill = Surface.own({
+  name: "field",
+  fill: { rest: color.field, [forced]: Css.system("Canvas") },
+  ink: color.fg,
+  placeholder: color.fgMuted,
 });
 
 export const field = {
@@ -417,10 +423,12 @@ export const field = {
 
 /**
  * The surfaces off the page, for `on` of what lies on them: `raised` is a card's, a popup's and a
- * dialog's fill, `subtle` a well's and `hovered` a well's under the pointer. Each answers forced
- * colors with `Canvas`, the page's.
+ * dialog's fill, `subtle` a well's and `hovered` a well's under the pointer, regions what lies on
+ * the page may lie on. `field` is a field's own fill, which what lies in a field names.
+ * Each answers forced colors with `Canvas`, the page's.
  */
 export const surfaces = {
+  field: fieldFill,
   raised: Surface.make(ground, {
     name: "raised",
     fill: { rest: color.raised, [forced]: Css.system("Canvas") },
@@ -467,23 +475,22 @@ export const surface = {
     forcedEdge,
     Look.make({ boxSizing: "border-box", borderStyle: "none", boxShadow: shadow.card }),
   ),
-  // Covers the page behind a modal surface.
-  scrim: Look.make({
-    position: "fixed",
-    insetBlock: 0,
-    insetInline: 0,
-    backgroundColor: color.scrim,
-    // What lies behind a modal surface is not read.
-    contrast: Contrast.nothing,
-  }),
-  topLayer: Look.make({
-    borderStyle: "none",
-    paddingBlock: 0,
-    paddingInline: 0,
-    overflow: "visible",
-    backgroundColor: "transparent",
-    color: "inherit",
-  }),
+  // Covers the page behind a modal surface. What lies behind a modal surface is not read.
+  scrim: Look.merge(
+    Surface.decor({ fill: color.scrim }),
+    Look.make({ position: "fixed", insetBlock: 0, insetInline: 0 }),
+  ),
+  // A dialog or a popover the engine would fill: it lies on what is under it.
+  topLayer: Look.merge(
+    Surface.clear,
+    Look.make({
+      borderStyle: "none",
+      paddingBlock: 0,
+      paddingInline: 0,
+      overflow: "visible",
+      color: "inherit",
+    }),
+  ),
 };
 
 // --- Motion ------------------------------------------------------------------------------------
@@ -545,6 +552,12 @@ export const listBox = Look.make({
   overscrollBehavior: "contain",
 });
 
+const highlightedFill = Surface.own({
+  name: "highlighted",
+  fill: { rest: color.bgHover, [forced]: Css.system("Highlight") },
+  ink: { rest: color.fg, [forced]: Css.system("HighlightText") },
+});
+
 export const list = {
   item: Look.merge(
     cornered(radius.item, radius.itemSmooth),
@@ -562,14 +575,21 @@ export const list = {
       userSelect: "none",
     }),
   ),
-  highlighted: Look.make({
-    outlineColor: { rest: "transparent", [forced]: Css.system("HighlightText") },
-    backgroundColor: { rest: color.bgHover, [forced]: Css.system("Highlight") },
-    color: { rest: color.fg, [forced]: Css.system("HighlightText") },
-    forcedColorAdjust: "none",
-  }),
+  // An item's own fill: what sets its own color in it, as its mark, names it in `on`.
+  highlighted: Look.merge(
+    highlightedFill,
+    Look.make({
+      outlineColor: { rest: "transparent", [forced]: Css.system("HighlightText") },
+      forcedColorAdjust: "none",
+    }),
+  ),
   itemText: Look.make({ flexGrow: 1, minInlineSize: 0 }),
-  mark: Look.make({ display: "inline-flex", flexShrink: 0, color: color.fgMuted }),
+  mark: Look.make({
+    on: [surfaces.raised, highlightedFill],
+    display: "inline-flex",
+    flexShrink: 0,
+    color: color.fgMuted,
+  }),
   markHighlighted: Look.make({ color: { [forced]: Css.system("HighlightText") } }),
   group: Look.make({ display: "flex", flexDirection: "column" }),
   // The items of one row of a grid, side by side.
@@ -582,14 +602,10 @@ export const list = {
     fontWeight: type.quiet,
     lineHeight: box.line,
   }),
-  separator: Look.make({
-    flexShrink: 0,
-    blockSize: "1px",
-    marginBlock: space.x1,
-    marginInline: outdent,
-    backgroundColor: { rest: color.border, [forced]: Css.system("GrayText") },
-    contrast: Contrast.nothing,
-  }),
+  separator: Look.merge(
+    Surface.decor({ fill: { rest: color.border, [forced]: Css.system("GrayText") } }),
+    Look.make({ flexShrink: 0, blockSize: "1px", marginBlock: space.x1, marginInline: outdent }),
+  ),
 };
 
 // --- Text --------------------------------------------------------------------------------------
@@ -623,6 +639,13 @@ const markBody = Look.merge(
   Look.replace(ring, Look.merge(Token.theme(layers, { edge: shadow.edgeStrong }), forcedRing)),
   Token.theme(tone, { base: palette.accent, on: palette.onAccent }),
   target,
+  // Unchecked, the mark is hidden: the box draws nothing to read but its edge.
+  Surface.own({
+    name: "mark",
+    fill: { rest: color.field, [hover]: color.toneSoft },
+    ink: tone.on,
+    contrast: Contrast.nothing,
+  }),
   Look.make({
     position: "relative",
     boxSizing: "border-box",
@@ -636,10 +659,6 @@ const markBody = Look.merge(
     paddingBlock: 0,
     paddingInline: 0,
     borderStyle: "none",
-    backgroundColor: { rest: color.field, [hover]: color.toneSoft },
-    color: tone.on,
-    // Unchecked, the mark is hidden: the box draws nothing to read but its edge.
-    contrast: Contrast.nothing,
     fontSize: box.font,
     lineHeight: box.line,
     cursor: "pointer",
@@ -699,12 +718,15 @@ export const choice = {
   round: Look.merge(markBody, Look.make({ borderRadius: pill })),
   // While checked: filled with the tone, as a solid control is. Forced colors keep the fill,
   // which is Highlight there.
-  on: Look.make({
-    backgroundColor: { rest: tone.base, [hover]: color.toneHover },
-    color: tone.on,
-    contrast: Contrast.mark,
-    forcedColorAdjust: "none",
-  }),
+  on: Look.merge(
+    Surface.own({
+      name: "markOn",
+      fill: { rest: tone.base, [hover]: color.toneHover },
+      ink: tone.on,
+      contrast: Contrast.mark,
+    }),
+    Look.make({ forcedColorAdjust: "none" }),
+  ),
   // While checked and not invalid: lit from above, with no hairline.
   lifted: Token.theme(layers, { edge: shadow.lift }),
   // A mark that shows its value and takes no change.
@@ -719,10 +741,20 @@ const segmentCorner = Css.max("0px", Css.minus(radius.control, well));
 
 const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, Css.times(well, 1.5)));
 
+// A well's own fill: its segments, and a tab list's indicator, lie on it.
+const wellFill = Surface.own({
+  name: "well",
+  fill: { rest: color.field, [forced]: Css.system("Canvas") },
+  ink: color.fg,
+});
+
 export const segments = {
+  /** The well's own fill, for `on` of what lies in it. */
+  fill: wellFill,
   well: Look.merge(
     cornered(radius.control, radius.controlSmooth),
     Look.replace(forcedEdge, Look.make({ outlineColor: Css.system("ButtonBorder") })),
+    wellFill,
     Look.make({
       boxSizing: "border-box",
       display: "inline-flex",
@@ -731,10 +763,7 @@ export const segments = {
       minBlockSize: size.height,
       paddingBlock: well,
       paddingInline: well,
-      backgroundColor: color.field,
       boxShadow: shadow.edge,
-      // The segments it holds draw their own text.
-      contrast: Contrast.nothing,
       fontSize: box.font,
       lineHeight: box.line,
     }),
@@ -750,22 +779,34 @@ export const segments = {
     }),
   ),
   corner: cornered(segmentCorner, segmentCornerSmooth),
-  off: Look.replace(fills.ghost, Look.make({ color: { rest: color.fgMuted, [hover]: color.fg } })),
+  off: Look.replace(
+    fills.ghost,
+    Surface.own({
+      name: "segmentOff",
+      fill: { rest: "transparent", [hover]: color.toneSoft },
+      ink: { rest: color.fgMuted, [hover]: color.fg },
+    }),
+  ),
   // A pressed segment: the outline fill, with what forced colors ask of a selected item. Its
   // ring is inside it, in HighlightText on its Highlight: outside, on Canvas, it is white on
   // white under a light palette.
   on: Look.merge(
     Look.replace(
       fills.outline,
-      Look.make({
-        outlineColor: {
-          rest: "transparent",
-          [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("HighlightText") },
-        },
-        outlineOffset: "-2px",
-        backgroundColor: { rest: color.control, [forced]: Css.system("Highlight") },
-        color: { rest: tone.base, [forced]: Css.system("HighlightText") },
-      }),
+      Look.merge(
+        Look.make({
+          outlineColor: {
+            rest: "transparent",
+            [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("HighlightText") },
+          },
+          outlineOffset: "-2px",
+        }),
+        Surface.own({
+          name: "segmentOn",
+          fill: { rest: color.control, [forced]: Css.system("Highlight") },
+          ink: { rest: tone.base, [forced]: Css.system("HighlightText") },
+        }),
+      ),
     ),
     Look.make({ forcedColorAdjust: "none" }),
   ),
@@ -773,9 +814,10 @@ export const segments = {
 
 // What forced colors ask of a pressed control: the system's selection colors, as a highlighted
 // item takes.
-const selection = Look.make({
-  backgroundColor: { rest: color.toneSoftHover, [forced]: Css.system("Highlight") },
-  color: { rest: color.toneInk, [forced]: Css.system("HighlightText") },
+const selection = Surface.own({
+  name: "selection",
+  fill: { rest: color.toneSoftHover, [forced]: Css.system("Highlight") },
+  ink: { rest: color.toneInk, [forced]: Css.system("HighlightText") },
 });
 
 /**
@@ -811,7 +853,7 @@ export const segmentCaps = {
 
 // No font size: one on <html> would change what a rem is, and every token with it. No scheme:
 // the build states the schemes the app draws on the root (the option `schemes` of the plugin),
-// and an app's own choice of one sets `colorScheme` over it with a look of its own on `<html>`.
+// and an app's own choice of one is a case of `Surface.page(ground, { scheme })` on `<html>`.
 const pageRoot = Look.merge(
   Surface.page(ground),
   Look.make({
@@ -950,20 +992,21 @@ export const popup = {
   // A change effect/ui/kit marks as instant, such as a popup opened from the keyboard or closed
   // with Escape, skips the fade.
   instant: Look.make({ animationDuration: "0s", transitionDuration: "0s" }),
-  arrow: Look.make({
-    boxSizing: "border-box",
-    inlineSize: arrowSize,
-    blockSize: arrowSize,
-    backgroundColor: "inherit",
-    contrast: Contrast.nothing,
-    boxShadow: Css.shadow({
-      x: Css.times(device.hair, -1),
-      y: Css.times(device.hair, -1),
-      color: color.edge,
+  arrow: Look.merge(
+    Surface.decor({ fill: "inherit" }),
+    Look.make({
+      boxSizing: "border-box",
+      inlineSize: arrowSize,
+      blockSize: arrowSize,
+      boxShadow: Css.shadow({
+        x: Css.times(device.hair, -1),
+        y: Css.times(device.hair, -1),
+        color: color.edge,
+      }),
+      visibility: { [forced]: "hidden" },
+      pointerEvents: "none",
     }),
-    visibility: { [forced]: "hidden" },
-    pointerEvents: "none",
-  }),
+  ),
 };
 
 /**
@@ -1038,6 +1081,7 @@ export const bar = {
   }),
   track: Look.merge(
     forcedEdge,
+    Surface.decor({ fill: color.bgHover }),
     Look.make({
       display: "flex",
       gridColumnStart: 1,
@@ -1045,21 +1089,20 @@ export const bar = {
       blockSize: "0.375rem",
       overflow: "hidden",
       borderRadius: pill,
-      backgroundColor: color.bgHover,
-      contrast: Contrast.nothing,
     }),
   ),
-  indicator: Look.make({
-    flexShrink: 0,
-    borderRadius: "inherit",
-    backgroundColor: tone.base,
-    contrast: Contrast.nothing,
-    forcedColorAdjust: "none",
-    transitionDuration: { rest: time.slow, [reduced]: "0s" },
-    // effect/ui/kit writes the indicator's `width` inline: the physical name.
-    transitionProperty: Css.props("width"),
-    transitionTimingFunction: time.out,
-  }),
+  indicator: Look.merge(
+    Surface.decor({ fill: tone.base }),
+    Look.make({
+      flexShrink: 0,
+      borderRadius: "inherit",
+      forcedColorAdjust: "none",
+      transitionDuration: { rest: time.slow, [reduced]: "0s" },
+      // effect/ui/kit writes the indicator's `width` inline: the physical name.
+      transitionProperty: Css.props("width"),
+      transitionTimingFunction: time.out,
+    }),
+  ),
   sweeping: Look.make({
     inlineSize: { rest: "40%", [reduced]: "100%" },
     animationDuration: { rest: "1.6s", [reduced]: "2.4s" },
@@ -1078,16 +1121,17 @@ export const bar = {
 export const rule = {
   // Spans its container across its line, whatever a flex or grid container aligns its items to.
   // Forced colors replace the fill, so there it takes the system's color for a quiet line.
-  line: Look.make({
-    flexShrink: 0,
-    alignSelf: "stretch",
-    justifySelf: "stretch",
-    marginBlock: 0,
-    marginInline: 0,
-    borderStyle: "none",
-    backgroundColor: { rest: color.border, [forced]: Css.system("GrayText") },
-    contrast: Contrast.nothing,
-  }),
+  line: Look.merge(
+    Surface.decor({ fill: { rest: color.border, [forced]: Css.system("GrayText") } }),
+    Look.make({
+      flexShrink: 0,
+      alignSelf: "stretch",
+      justifySelf: "stretch",
+      marginBlock: 0,
+      marginInline: 0,
+      borderStyle: "none",
+    }),
+  ),
   horizontal: Look.make({ blockSize: "1px" }),
   vertical: Look.make({ inlineSize: "1px" }),
 };
@@ -1096,15 +1140,20 @@ export const rule = {
 
 const inside = Cond.focusWithin;
 
-const frameButton = Look.replace(
-  Look.merge(ring, control.base, tones.neutral, fills.ghost),
-  Look.merge(
-    caps.only,
-    Look.make({
-      backgroundColor: "transparent",
-      color: { rest: color.fgMuted, [hover]: color.fg },
-    }),
+const frameButton = Look.merge(
+  Look.replace(
+    Look.merge(ring, control.base, tones.neutral, fills.ghost),
+    Look.merge(
+      caps.only,
+      Surface.own({
+        name: "frameButton",
+        fill: "transparent",
+        ink: { rest: color.fgMuted, [hover]: color.fg },
+      }),
+    ),
   ),
+  // It lies in the field's end cap.
+  Look.make({ on: [fieldFill] }),
 );
 
 /**
@@ -1159,30 +1208,36 @@ export const frame = {
   }),
   // The input inside: it draws nothing of its own, so the frame is the field the eye sees. It
   // is as tall as the frame, so the browser centres its line.
-  input: Look.make({
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minInlineSize: 0,
-    blockSize: size.height,
-    marginBlock: 0,
-    marginInline: 0,
-    paddingBlock: 0,
-    paddingInline: 0,
-    borderStyle: "none",
-    outlineStyle: "none",
-    appearance: "none",
-    backgroundColor: "transparent",
-    color: "inherit",
-    fontFamily: "inherit",
-    fontSize: "inherit",
-    fontWeight: "inherit",
-    lineHeight: "inherit",
-    textOverflow: "ellipsis",
-    "::placeholder": { color: color.fgMuted, opacity: 1 },
-  }),
+  input: Look.merge(
+    Surface.own({
+      name: "frameInput",
+      fill: "transparent",
+      ink: "inherit",
+      placeholder: color.fgMuted,
+    }),
+    Look.make({
+      flexGrow: 1,
+      flexShrink: 1,
+      flexBasis: 0,
+      minInlineSize: 0,
+      blockSize: size.height,
+      marginBlock: 0,
+      marginInline: 0,
+      paddingBlock: 0,
+      paddingInline: 0,
+      borderStyle: "none",
+      outlineStyle: "none",
+      appearance: "none",
+      fontFamily: "inherit",
+      fontSize: "inherit",
+      fontWeight: "inherit",
+      lineHeight: "inherit",
+      textOverflow: "ellipsis",
+    }),
+  ),
   // An icon before the input, in the start cap: the text starts a gap behind it.
   icon: Look.make({
+    on: [fieldFill],
     display: "inline-flex",
     flexShrink: 0,
     marginInlineStart: 0,

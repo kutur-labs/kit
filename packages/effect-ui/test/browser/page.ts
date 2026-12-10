@@ -14,8 +14,8 @@ import { knobs, swatches, weights } from "./page.css.ts";
 // As the README's Usage has it: the two rules a look cannot express.
 import "@kutur-kit/effect-ui/reset.css";
 
-// The classes of a look, as an app's head takes them for `<html>`.
-const classOf = (look: Look.Free) => Style.htmlClass(look).tokens.join(" ");
+// The classes of a look, as an app's head takes them for `<body>`.
+const classOf = (look: Look.Free) => Style.bodyClass(look).tokens.join(" ");
 
 // As an app sets them through `Style.htmlClass` and `Style.bodyClass`: the page's colors and
 // type, and the scheme each variation asks for.

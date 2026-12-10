@@ -16,6 +16,7 @@ import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import { button } from "../app/components/button.css.ts";
 import { Button } from "../app/components/button.ts";
@@ -575,7 +576,7 @@ Recipe.make(free, {
   variants: { fill: fills, active: Recipe.flag() },
   compound: {
     // @ts-expect-error -- 5.18 a compound that sets a variant's key and does not name the variant
-    held: { when: { active: true }, look: Look.make({ backgroundColor: "#000" }) },
+    held: { when: { active: true }, look: Surface.decor({ fill: "#000" }) },
   },
 });
 
@@ -795,7 +796,7 @@ export const view = <Msg>(h: Html.H<Msg>, style: Recipe.Override<typeof button>)
 };
 
 export const head = [
-  Style.htmlClass(card),
+  Style.bodyClass(card),
   Style.bodyClass(switchRoot, {
     checked: true,
     disabled: undefined,

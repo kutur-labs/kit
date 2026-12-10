@@ -13,11 +13,10 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 /** Text on a scrim over what the build knows nothing of: its type names `Surface.Unknown`. */
-export const caption = Look.make({
-  on: Surface.unknown,
-  color: "#ffffff",
-  backgroundColor: Css.rgb(0, 0, 0, 0.6),
-});
+export const caption = Look.merge(
+  Surface.own({ name: "declared1", fill: Css.rgb(0, 0, 0, 0.6), ink: "#ffffff" }),
+  Look.make({ on: Surface.unknown }),
+);
 
 export const tone = Token.vars("declaredTone", { base: "#000000", on: "#ffffff" });
 
@@ -67,12 +66,13 @@ export const plain = Look.make({
 });
 
 /** An input's look: it colors the placeholder, as the types ask. */
-export const field = Look.make({
-  paddingInline: space.sm,
-  color: Css.lightDark("#171717", "#ededed"),
-  backgroundColor: "transparent",
-  "::placeholder": { color: Css.lightDark("#555555", "#aaaaaa") },
-});
+export const field = Look.merge(
+  Surface.own({ name: "declared2", fill: "transparent", ink: Css.lightDark("#171717", "#ededed") }),
+  Look.make({
+    paddingInline: space.sm,
+    "::placeholder": { color: Css.lightDark("#555555", "#aaaaaa") },
+  }),
+);
 
 export const marked = Look.make({
   gap: "1rem",

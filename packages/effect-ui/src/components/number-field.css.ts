@@ -8,7 +8,7 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import * as Facts from "../design/facts.css.ts";
-import { control, field, frame, free, sizes, surface, themes } from "../design/looks.css.ts";
+import { disabled, field, frame, free, sizes, surface, themes } from "../design/looks.css.ts";
 import { box, color, layers } from "../design/tokens.css.ts";
 import { input } from "./input.css.ts";
 
@@ -89,7 +89,7 @@ export const stepper = Recipe.make(parts.stepper, {
       end: Look.make({ gridColumnStart: 3 }),
     },
     /** A button of a field that is off or read-only steps nothing. */
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
 });
 

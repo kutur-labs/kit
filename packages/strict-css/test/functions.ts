@@ -9,6 +9,7 @@ import * as CustomFunction from "../src/CustomFunction.ts";
 import * as FontFace from "../src/FontFace.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import * as Look from "../src/Look.ts";
+import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
 
 /** The engines as `server.browser` names them. */
@@ -50,7 +51,7 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
   {
     name: "alpha() of its own alpha",
     property: "background-color",
-    look: Look.make({ backgroundColor: Css.alpha("#10203080", (own) => Css.times(own, 0.5)) }),
+    look: Surface.decor({ fill: Css.alpha("#10203080", (own) => Css.times(own, 0.5)) }),
     declared: "alpha(from #10203080/calc(alpha*.5))",
     engines: all,
   },
@@ -64,14 +65,14 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
   {
     name: "image()",
     property: "background-image",
-    look: Look.make({ backgroundImage: Css.image("#102030") }),
+    look: Surface.decor({ image: Css.image("#102030") }),
     declared: "image(#102030)",
     engines: all,
   },
   {
     name: "progress()",
     property: "opacity",
-    look: Look.make({ opacity: Css.progress("5px", "0px", "20px") }),
+    look: Surface.decor({ opacity: Css.progress("5px", "0px", "20px") }),
     declared: "progress(5px,0px,20px)",
     engines: all,
   },
@@ -116,9 +117,7 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
   {
     name: "type() of image-set()",
     property: "background-image",
-    look: Look.make({
-      backgroundImage: Css.imageSet([Css.url("/a.png"), "1x", "image/png"]),
-    }),
+    look: Surface.decor({ image: Css.imageSet([Css.url("/a.png"), "1x", "image/png"]) }),
     declared: 'image-set(url("/a.png") 1x type("image/png"))',
     engines: all,
   },
@@ -257,8 +256,8 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
   {
     name: "cross-origin() and referrer-policy()",
     property: "background-image",
-    look: Look.make({
-      backgroundImage: Css.urlWith("/a.png", {
+    look: Surface.decor({
+      image: Css.urlWith("/a.png", {
         crossOrigin: "anonymous",
         referrerPolicy: "no-referrer",
       }),
@@ -276,15 +275,15 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
   {
     name: "paint()",
     property: "background-image",
-    look: Look.make({ backgroundImage: Css.paint("checker") }),
+    look: Surface.decor({ image: Css.paint("checker") }),
     declared: "paint(checker)",
     engines: ["chromium"],
   },
   {
     name: "filter()",
     property: "background-image",
-    look: Look.make({
-      backgroundImage: Css.filterImage(
+    look: Surface.decor({
+      image: Css.filterImage(
         Css.linearGradient("bottom", "#000000", "#ffffff"),
         Css.filter({ blur: "2px" }),
       ),

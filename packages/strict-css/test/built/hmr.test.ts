@@ -93,7 +93,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
   it("draws an edited theme with no reload", async () => {
     await edited("page.css.ts", 'rest: "#7c3aed"', 'rest: "#00aa00"');
     await computed("bar", "background-color", "rgb(0, 104, 214)");
-    await edited("page.css.ts", "backgroundColor: wash(20)", "backgroundColor: tone.base");
+    await edited("page.css.ts", "fill: wash(20)", "fill: tone.base");
     await computed("large", "background-color", "rgb(0, 170, 0)");
 
     expect(await kept()).toBe(true);

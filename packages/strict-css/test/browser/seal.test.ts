@@ -16,6 +16,7 @@ import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as StyleError from "../../src/StyleError.ts";
+import * as Surface from "../../src/Surface.ts";
 import { untyped } from "../untyped.ts";
 
 const thumbFacts = Part.facts({
@@ -24,7 +25,7 @@ const thumbFacts = Part.facts({
 });
 
 const thumb = Recipe.make(Part.make(thumbFacts, {}), {
-  base: Look.make({ flexShrink: 0, backgroundColor: "#000011" }),
+  base: Look.merge(Surface.decor({ fill: "#000011" }), Look.make({ flexShrink: 0 })),
 });
 
 const trackFacts = Part.facts({

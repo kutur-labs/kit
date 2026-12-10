@@ -1,14 +1,14 @@
 // A style module: a meter whose width is a number the page computes, in a row that names itself
 // for what is inside it, with a fill that is the meter's own.
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { palette } from "./tokens.css.ts";
+import { ground, palette } from "./tokens.css.ts";
 
 /** A number the view gives: the share of the track that is filled, written inline. */
 const share = Token.dynamic("share", { unit: "%", initial: 0 });
@@ -28,15 +28,16 @@ export const rowLook = Look.make({ mark: row, display: "grid", gap: "0.25rem" })
 export const track = Part.make(Part.noFacts, { allow: ["blockSize"] });
 
 export const meter = Recipe.make(track, {
-  base: Look.make({
-    inlineSize: share,
-    blockSize: "0.25rem",
-    backgroundColor: fill.color,
-    // A bar: no text on it.
-    contrast: Contrast.nothing,
-    // Drawn while the row around the meter is hovered.
-    opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 },
-  }),
+  base: Look.merge(
+    // A bar: no text on it, at any opacity.
+    Surface.decor({ fill: fill.color }),
+    Look.make({
+      inlineSize: share,
+      blockSize: "0.25rem",
+      // Drawn while the row around the meter is hovered.
+      opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 },
+    }),
+  ),
   // A theme of a local group sets its tokens on the element the recipe draws.
   variants: { full: Recipe.flag(Token.theme(fill, { color: "#1a7f37" })) },
   // The recipe lists the number, so its view gives it as a prop.
@@ -57,5 +58,8 @@ export const waiting = Look.make({
   "::after": { content: Css.content([Css.str("…")], { alt: "" }), color: palette.text },
 });
 
-/** A look for `<html>`: the head takes a look, or a recipe with no dynamic prop. */
-export const page = Look.make({ color: palette.text, backgroundColor: palette.surface });
+/**
+ * A look for `<html>`: the head takes a look, or a recipe with no dynamic prop. `<html>` paints
+ * the app's one ground.
+ */
+export const page = Surface.page(ground);

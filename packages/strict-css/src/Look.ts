@@ -38,6 +38,7 @@ import type {
   PercentRead,
   ReadsOf,
   Seq,
+  Steps,
   Str,
   TintRead,
   TokenRead,
@@ -53,6 +54,8 @@ import type { Physical, UnreadWords, Wide } from "./internal/properties.ts";
 import type { PseudoProblem } from "./internal/pseudo.ts";
 import type {
   AppliesTo,
+  Constructed,
+  ConstructedBy,
   ForcedKey,
   GroupName,
   HintOf,
@@ -84,7 +87,7 @@ import { fromFields, heldBy, lookIn, lookOf, merged, replaced, without } from ".
 import { markOf } from "./internal/mark.ts";
 import { contentId } from "./internal/names.ts";
 import { putKeyframes, store } from "./internal/registry.ts";
-import { group, kebab, longhand } from "./internal/table.ts";
+import { constructedBy, group, kebab, longhand } from "./internal/table.ts";
 import { read, wholeOf, type Single } from "./internal/value.ts";
 
 /**
@@ -169,7 +172,8 @@ type LooseProperties = { readonly [K in Key]?: Loosely<Field<K>> };
 // the inference of the whole look.
 type LooseKeys = { readonly [key: string]: unknown };
 
-type Written = LooseProperties & LooseKeys & { readonly [E: Pseudo]: LooseProperties & LooseKeys };
+type Written = LooseProperties &
+  LooseKeys & { readonly [E: Pseudo]: (LooseProperties & LooseKeys) | Bounded<string, string> };
 
 /* oxlint-enable anti-slop/no-unsafe-dictionary-type */
 
@@ -593,7 +597,7 @@ export type CheckedValue<Name extends string, Rg, V> = 0 extends 1 & V
                 ? [Clashes<Flat<V>>] extends [never]
                   ? [Visits<Name, Flat<V>>] extends [never]
                     ? CheckedBranches<Name, Rg, V>
-                    : Wrong<`"${Name}": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property`>
+                    : Wrong<`"${Name}": a browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited`>
                   : Wrong<`"${Name}": ${Clashes<Flat<V>>}`>
                 : Wrong<Broken<Flat<V>>>;
 
@@ -879,26 +883,32 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
   : {
       readonly [K in keyof F]-?: {} extends Pick<F, K>
         ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
-        : K extends AppliesTo<E>
-          ? E extends "::cue"
-            ? CheckedProperty<F, K>
-            : Cued<F[K]> extends true
-              ? Wrong<CueOnly>
-              : K extends Heeded
-                ? Owed<F[K], CheckedProperty<F, K>, Unowed<E, K, F[K]>>
-                : CheckedProperty<F, K>
-          : K extends Key
-            ? Wrong<`no browser applies "${K}" to ${E}: scripts/engines.json has what a declaration of it changes there in Chromium, Firefox and WebKit`>
-            : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>;
+        : K extends Constructed
+          ? Wrong<`"${K & string}" ${ConstructedBy[K]}`>
+          : [Narrowed<K, F[K]>] extends [never]
+            ? K extends AppliesTo<E>
+              ? E extends "::cue"
+                ? CheckedProperty<F, K>
+                : Cued<F[K]> extends true
+                  ? Wrong<CueOnly>
+                  : K extends Heeded
+                    ? Owed<F[K], CheckedProperty<F, K>, Unowed<E, K, F[K]>>
+                    : CheckedProperty<F, K>
+              : K extends Key
+                ? Wrong<`no browser applies "${K}" to ${E}: scripts/engines.json has what a declaration of it changes there in Chromium, Firefox and WebKit`>
+                : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>
+            : Wrong<Narrowed<K, F[K]>>;
     };
 
 /**
  * What `Look.make` says of its fields: an unknown key's type is the sentence the author reads.
+ * `W` names the keys a constructor writes that a look does not, which a Surface constructor holds
+ * its own fields to.
  *
  * @since 0.1.0
  * @category models
  */
-export type Checked<F> = string extends keyof F
+export type Checked<F, W extends string = never> = string extends keyof F
   ? Wrong<"a look's keys are literals: these were widened to string">
   : IsUnion<F> extends true
     ? Wrong<"these fields are one of several records: a look is one record. A choice a view makes is a variant of a recipe">
@@ -909,16 +919,22 @@ export type Checked<F> = string extends keyof F
           : {} extends Pick<F, K>
             ? Wrong<`"${K & string}" is optional: a look's fields are all there`>
             : K extends Key
-              ? Cued<F[K]> extends true
-                ? Wrong<CueOnly>
-                : K extends Heeded
-                  ? Owed<F[K], CheckedProperty<F, K>, Unowed<"", K, F[K]>>
-                  : CheckedProperty<F, K>
+              ? // One test of the few keys a constructor writes or a look takes narrowly: asked of
+                // each key in turn, the two checks cost every look of the package a tenth more.
+                K extends Narrow
+                ? K extends Exclude<Constructed, W>
+                  ? Wrong<`"${K}" ${ConstructedBy[K]}`>
+                  : [Narrowed<Exclude<K, W>, F[K]>] extends [never]
+                    ? CheckedKey<F, K>
+                    : Wrong<Narrowed<Exclude<K, W>, F[K]>>
+                : CheckedKey<F, K>
               : K extends keyof PseudoMoved
                 ? Wrong<`"${K}": ${PseudoMoved[K]}`>
                 : K extends PseudoName
                   ? [PseudoProblem<K>] extends [never]
-                    ? CheckedProperties<K, F[K]>
+                    ? F[K] extends { readonly [TypeId]: { readonly fields: infer P } }
+                      ? PseudoSurface<K, P, F[K]>
+                      : CheckedProperties<K, F[K]>
                     : Wrong<PseudoProblem<K> & string>
                   : K extends "mark"
                     ? F[K]
@@ -938,6 +954,73 @@ export type Checked<F> = string extends keyof F
                                   ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
                                   : Wrong<`"${K & string}" is not a property a look sets`>;
       };
+
+// The keys a constructor writes, and those a look takes in a narrow form only.
+type Narrow = Constructed | "opacity" | "filter" | "backdropFilter" | "mixBlendMode";
+
+// What a key of the table says of its field.
+type CheckedKey<F, K extends keyof F & Key> =
+  Cued<F[K]> extends true
+    ? Wrong<CueOnly>
+    : K extends Heeded
+      ? Owed<F[K], CheckedProperty<F, K>, Unowed<"", K, F[K]>>
+      : CheckedProperty<F, K>;
+
+// The keys a look takes in a narrow form only, which the accessibility check reads exactly: an
+// opacity that is a number (S4), a filter of shadows, a backdrop's of blurs and shadows, and no
+// blend (S5). A `Surface.decor` takes any. `never` where the field is taken, and the sentence
+// where it is not.
+type Narrowed<K, V> = K extends "opacity"
+  ? [Exclude<Leaves<V>, number>] extends [never]
+    ? never
+    : "an opacity is a number literal or Css.number: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any"
+  : K extends "filter"
+    ? [Exclude<StepsIn<V>, "dropShadow">] extends [never]
+      ? never
+      : "a filter, blend or mask changes the colors of text after they are checked: draw it on a Surface.decor. A look's filter is Css.filter({ dropShadow })"
+    : K extends "backdropFilter"
+      ? [Exclude<StepsIn<V>, "dropShadow" | "blur">] extends [never]
+        ? never
+        : "a backdrop filter of a look takes blur and dropShadow alone: the others change the colors text is read over"
+      : K extends "mixBlendMode"
+        ? [Exclude<Leaves<V>, "normal">] extends [never]
+          ? never
+          : 'a filter, blend or mask changes the colors of text after they are checked: draw it on a Surface.decor. A look\'s mixBlendMode is "normal"'
+        : never;
+
+// The functions the filters of a field apply: a keyword applies none, and a value that is no
+// `Css.filter` one the check does not know.
+type StepsIn<V> =
+  Leaves<V> extends infer L
+    ? L extends Steps<infer S>
+      ? S
+      : L extends Value<"filter" | "url", string>
+        ? "unknown"
+        : L extends { readonly "~Items": infer I }
+          ? StepsIn<I>
+          : // A keyword, or a value of another kind, which the key's own check refuses.
+            never
+    : never;
+
+// The fields of a look whose pseudo-element holds a Surface's look: that look's own fields, less
+// its statements, which are the element's. A look of no pseudo-element is its fields as written.
+type Unwrapped<F> = [Extract<keyof F, Pseudo>] extends [never]
+  ? F
+  : {
+      readonly [K in keyof F]: K extends Pseudo
+        ? F[K] extends { readonly [TypeId]: { readonly fields: infer P } }
+          ? Omit<P, "surface" | "contrast">
+          : F[K]
+        : F[K];
+    };
+
+// A Surface's look under a pseudo-element: its fill and ink drawn there, keys the pseudo-element
+// applies, its statements left to the element.
+type PseudoSurface<E extends string, P, V> = "surface" extends keyof P
+  ? [Exclude<keyof P, AppliesTo<E> | "surface" | "contrast">] extends [never]
+    ? V
+    : Wrong<`"${E}" takes a Surface's look of keys it applies: ${Exclude<keyof P, AppliesTo<E> | "surface" | "contrast"> & string} is none`>
+  : Wrong<`"${E}" takes its fields, or a Surface's look for its fill`>;
 
 // What the colors of an element draw: a value of `Contrast`, or such values by condition.
 type CheckedContrast<V> = [StatedLeaves<V>] extends [Contrast.Any]
@@ -1356,11 +1439,13 @@ export type CheckedPart<F> = string extends keyof F
   : [keyof F] extends [never]
     ? Wrong<"a rule sets a property: this one sets none">
     : {
-        readonly [K in keyof F]: F[K] extends Leaf
-          ? PacedCheck<F, "rest", K>
-          : [Exclude<keyof F[K], Paced>] extends [never]
-            ? { readonly [W in keyof F[K]]: PacedCheck<F, W, K> }
-            : Wrong<`"${K & string}" has a value by condition: a part of a view transition is the document's, and takes a value by Cond.reducedMotion alone`>;
+        readonly [K in keyof F]: K extends Constructed
+          ? Wrong<`"${K}" ${ConstructedBy[K]}, on an element`>
+          : F[K] extends Leaf
+            ? PacedCheck<F, "rest", K>
+            : [Exclude<keyof F[K], Paced>] extends [never]
+              ? { readonly [W in keyof F[K]]: PacedCheck<F, W, K> }
+              : Wrong<`"${K & string}" has a value by condition: a part of a view transition is the document's, and takes a value by Cond.reducedMotion alone`>;
       };
 
 // What a part's field is under reduced motion: its branch there, or its value at rest.
@@ -1943,7 +2028,7 @@ export const make = <const F extends Written>(
   // of what `F` is inferred from, and the checker ran every check of every field once for each
   // key of the look: a look of eight keys cost 2.8M instantiations, and costs 4,000.
   fields: Checked<F> extends infer C ? F & C : never,
-): Look<F> =>
+): Look<Unwrapped<F>> =>
   // SAFETY: `Checked` holds the fields to more than the internals' type says, which reads
   // every key again when the style module runs.
   lookOf(fromFields("Look.make", fields as never, markOf));
@@ -2397,20 +2482,22 @@ type CheckedFrames<F> = [keyof F] extends [never]
     };
 
 type CheckedKeys<F> = {
-  readonly [K in keyof F]: K extends Key
-    ? [Overlap<F, K>] extends [never]
-      ? // A frame draws its value as the key would: generated text and a text size are held
-        // as on the key.
-        Owed<
-          F[K],
-          Below<K, RangeOf<K>, F[K]>,
-          K extends "content" | "fontSize" ? Unowed<"", K, F[K]> : never
-        >
-      : WrongKeys<
-          "this key and another of this frame set one longhand: write the longhands",
-          Overlap<F, K>
-        >
-    : Wrong<`"${K & string}" is not a property`>;
+  readonly [K in keyof F]: K extends Constructed
+    ? Wrong<`"${K}" ${ConstructedBy[K]}`>
+    : K extends Key
+      ? [Overlap<F, K>] extends [never]
+        ? // A frame draws its value as the key would: generated text and a text size are held
+          // as on the key.
+          Owed<
+            F[K],
+            Below<K, RangeOf<K>, F[K]>,
+            K extends "content" | "fontSize" ? Unowed<"", K, F[K]> : never
+          >
+        : WrongKeys<
+            "this key and another of this frame set one longhand: write the longhands",
+            Overlap<F, K>
+          >
+      : Wrong<`"${K & string}" is not a property`>;
 };
 
 // The tokens the declarations of keyframes read, which a recipe holds as it holds what the key
@@ -2485,6 +2572,17 @@ export const keyframes = <const F extends { readonly [S in Stop]?: Frame }>(
         const own = longhand(name);
         const shared = own === undefined ? group(name) : undefined;
         const spec = own ?? shared;
+        const by = constructedBy(name);
+
+        // A frame of a fill or a scheme: the build reads a fill and a scheme as a constructor
+        // writes them, and an animation is none.
+        if (by !== undefined) {
+          throw new InvalidValue({
+            where: "Look.keyframes",
+            value: `the key ${JSON.stringify(name)}`,
+            takes: `${by.replace(/^"[^"]*" /, "It ")}, never by keyframes.`,
+          });
+        }
 
         if (spec === undefined) {
           throw new InvalidValue({

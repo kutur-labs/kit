@@ -9,6 +9,7 @@ import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
 import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
@@ -97,7 +98,10 @@ describe("Token.vars", () => {
     });
 
     const css = Sheet.css(
-      Look.make({ backgroundColor: palette.bg, color: palette.fg, gap: palette.gap }),
+      Look.merge(
+        Surface.decor({ fill: palette.bg }),
+        Look.make({ color: palette.fg, gap: palette.gap }),
+      ),
     );
 
     const [bg, fg, gap] = ["background-color", "color", "gap"].map(
@@ -251,7 +255,7 @@ describe("Token.registered", () => {
         rotate: sweep.angle,
         color: sweep.tint,
         rowGap: sweep.gap,
-        opacity: sweep.share,
+        flexGrow: sweep.share,
         transitionDelay: Css.list(sweep.wait),
       }),
     );
@@ -260,7 +264,7 @@ describe("Token.registered", () => {
     const angle = name(/rotate:var\((--x\w+)\)/);
     const tint = name(/color:var\((--x\w+)\)/);
     const gap = name(/row-gap:var\((--x\w+)\)/);
-    const share = name(/opacity:var\((--x\w+)\)/);
+    const share = name(/flex-grow:var\((--x\w+)\)/);
     const wait = name(/transition-delay:var\((--x\w+)\)/);
 
     expect(css).toContain(`@property ${angle}{syntax:"<angle>";inherits:true;initial-value:0deg}`);

@@ -3,7 +3,17 @@
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { caps, control, fills, focus, ringed, sizes, toggled, tones } from "../design/looks.css.ts";
+import {
+  caps,
+  control,
+  disabled,
+  fills,
+  focus,
+  ringed,
+  sizes,
+  toggled,
+  tones,
+} from "../design/looks.css.ts";
 
 /**
  * A toggle: a `Button` of the same variant, tone and size, which keeps a deeper tint while
@@ -26,7 +36,7 @@ export const toggle = Recipe.make(ringed, {
     icon: Recipe.optional(caps),
     pressed: Recipe.flag(),
     /** Dimmed, and it takes no pointer. */
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
   compound: {
     // Forced colors drop tints, so there a pressed toggle takes the system's selection colors.

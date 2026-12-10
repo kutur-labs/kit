@@ -11,6 +11,7 @@ import { functionEngines, type Some } from "../src/internal/functions.ts";
 import { isComposed } from "../src/internal/value.ts";
 import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
 import { fresh } from "./fresh.ts";
 import { functionCases, probe } from "./functions.ts";
@@ -379,7 +380,7 @@ describe("what the run refuses of the values a value chooses among, as the types
     expect(thrown(() => untyped(Css.max)(0, "1px"))).toBe(
       'InvalidValue Css.max: "1px" is not taken. It takes a number.',
     );
-    expect(declarations(Look.make({ opacity: Css.random(0, 1) })).get("opacity")).toBe(
+    expect(declarations(Surface.decor({ opacity: Css.random(0, 1) })).get("opacity")).toBe(
       "random(0,1)",
     );
     expect(declarations(Look.make({ inlineSize: Css.max("1px", "0px") })).get("inline-size")).toBe(

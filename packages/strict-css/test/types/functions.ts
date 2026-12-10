@@ -4,6 +4,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as Look from "../../src/Look.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import { probe } from "../functions.ts";
 
@@ -121,7 +122,9 @@ Look.make({ inlineSize: Css.dynamicRangeLimitMix("standard", 50, "no-limit") });
 // @ts-expect-error -- F30 sibling-index() is a number, no length
 Look.make({ inlineSize: Css.siblingIndex });
 
-Look.make({ zIndex: Css.siblingIndex, opacity: Css.progress(Css.siblingIndex, 1, 10) });
+Look.make({ zIndex: Css.siblingIndex });
+
+Surface.decor({ opacity: Css.progress(Css.siblingIndex, 1, 10) });
 
 // --- Round 1 of verification ---------------------------------------------------------------------
 

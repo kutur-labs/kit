@@ -5,16 +5,20 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { calm } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { choice, control, field, free, ringed, sizes, themes } from "../design/looks.css.ts";
+import { choice, field, free, ringed, sizes, themes } from "../design/looks.css.ts";
 import { moves, pill, time } from "../design/tokens.css.ts";
 
 // A control that takes no input, by opacity. Its other variant says what its colors draw, and a
-// compound of the two says it is inactive. It is no export: drawn alone, the text it fades would
+// compound with each of its cases says it is inactive. It is no export: drawn alone, the text it fades would
 // fall below 4.5:1, and the build reads each export as an element.
 const dimmed = Look.make({ opacity: 0.5, pointerEvents: "none" });
+
+// A control that takes no input: WCAG 2.2 asks no ratio of it, and its opacity is read so.
+const inactive = Look.make({ contrast: Contrast.inactive });
 
 const parts = {
   indicator: Part.make(Facts.radio.indicator, { tokens: themes }),
@@ -51,7 +55,9 @@ export const radio = Recipe.make(ringed, {
     // A filled ring is lit from above, as a solid control is, unless its edge says it is invalid.
     lifted: { when: { on: true, invalid: false }, look: choice.lifted },
     // A picked ring that takes no input says so as a disabled one does.
-    inactive: { when: { on: true, disabled: true }, look: control.inactive },
+    inactive: { when: { on: true, disabled: true }, look: inactive },
+    // And so does one off: its dimmed box says what its colors draw, as the base does not.
+    inactiveOff: { when: { on: false, disabled: true }, look: inactive },
   },
 });
 
@@ -64,17 +70,18 @@ const dot = Css.round(Css.times("1lh", 0.4), "2px");
  * fades.
  */
 export const indicator = Recipe.make(parts.indicator, {
-  base: Look.make({
-    inlineSize: dot,
-    blockSize: dot,
-    borderRadius: pill,
-    backgroundColor: "currentColor",
-    // The dot is the ring's mark, drawn in the ring's color: the ring's colors are checked.
-    contrast: Contrast.nothing,
-    opacity: { rest: 1, [starting]: 0, [ending]: 0 },
-    scale: { rest: 1, [calm]: { rest: 1, [starting]: 0.4, [ending]: 0.4 } },
-    transitionDuration: Css.list(time.fast, moves.fast),
-    transitionProperty: Css.props("opacity", "scale"),
-    transitionTimingFunction: time.out,
-  }),
+  base: Look.merge(
+    Surface.decor({ fill: "currentColor" }),
+    Look.make({
+      inlineSize: dot,
+      blockSize: dot,
+      borderRadius: pill,
+      // The dot is the ring's mark, drawn in the ring's color: the ring's colors are checked.
+      opacity: { rest: 1, [starting]: 0, [ending]: 0 },
+      scale: { rest: 1, [calm]: { rest: 1, [starting]: 0.4, [ending]: 0.4 } },
+      transitionDuration: Css.list(time.fast, moves.fast),
+      transitionProperty: Css.props("opacity", "scale"),
+      transitionTimingFunction: time.out,
+    }),
+  ),
 });

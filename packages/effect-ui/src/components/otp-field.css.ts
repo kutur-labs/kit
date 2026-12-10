@@ -6,7 +6,7 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { coarse } from "../design/conds.css.ts";
-import { control, field, free, sizes, themes } from "../design/looks.css.ts";
+import { disabled, field, free, sizes, themes } from "../design/looks.css.ts";
 import { box, layers, size, space } from "../design/tokens.css.ts";
 
 const parts = {
@@ -64,6 +64,6 @@ export const input = Recipe.make(parts.input, {
   variants: {
     /** The code is wrong: the edge and the focus ring take the danger color. */
     invalid: Recipe.flag(field.invalid),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
 });

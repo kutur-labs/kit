@@ -10,6 +10,7 @@ import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
 import { thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
@@ -28,15 +29,15 @@ describe("a design system's looks", () => {
       maxInlineSize: Css.min("90vw", "32rem"),
       overflowBlock: "auto",
       scrollbarGutter: "stable",
-      "::backdrop": {
-        backgroundColor: Css.rgb(0, 0, 0, 0.4),
-        backdropFilter: Css.filter({ blur: "8px", saturate: 1.8 }),
-      },
+      "::backdrop": Look.merge(
+        Surface.decor({ fill: Css.rgb(0, 0, 0, 0.4) }),
+        Look.make({ backdropFilter: Css.filter({ blur: "8px" }) }),
+      ),
     });
 
     expect(declared(dialog)).toEqual([
       // Safari before 18 reads the prefixed name alone.
-      "::backdrop-webkit-backdrop-filter:blur(8px) saturate(1.8);backdrop-filter:blur(8px) saturate(1.8)",
+      "::backdrop-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)",
       "::backdropbackground-color:rgb(0 0 0/.4)",
       "max-inline-size:min(90vw,32rem)",
       "overflow-block:auto",
@@ -53,7 +54,7 @@ describe("a design system's looks", () => {
       captionSide: "bottom",
     });
 
-    const row = Look.make({ backgroundColor: { rest: "transparent", [Cond.even]: "#fafafa" } });
+    const row = Surface.decor({ fill: { rest: "transparent", [Cond.even]: "#fafafa" } });
     const head = Look.make({ position: "sticky", insetBlockStart: 0, zIndex: 1 });
 
     expect(declared(table)).toEqual([
@@ -70,31 +71,32 @@ describe("a design system's looks", () => {
   });
 
   it("a skeleton that shimmers", () => {
+    // A fill's keys are a Surface's: no keyframes write them (S1, S7). The band moves instead.
     const shimmer = Look.keyframes({
-      from: { backgroundPosition: Css.xy("200%", 0) },
-      to: { backgroundPosition: Css.xy("-200%", 0) },
+      from: { translate: Css.xy("-100%", 0) },
+      to: { translate: Css.xy("100%", 0) },
     });
 
-    const skeleton = Look.make({
-      backgroundImage: Css.linearGradient(
-        "90deg",
-        ["#eee", "0%"],
-        ["#f8f8f8", "50%"],
-        ["#eee", "100%"],
-      ),
-      backgroundSize: Css.xy("200%", "100%"),
-      backgroundRepeat: "no-repeat",
-      animationName: { rest: shimmer, [Cond.reducedMotion]: "none" },
-      animationDuration: "1.5s",
-      animationIterationCount: "infinite",
-    });
+    const skeleton = Look.merge(
+      Surface.decor({
+        image: Css.linearGradient("90deg", ["#eee", "0%"], ["#f8f8f8", "50%"], ["#eee", "100%"]),
+        size: Css.xy("200%", "100%"),
+        repeat: "no-repeat",
+      }),
+      Look.make({
+        animationName: { rest: shimmer, [Cond.reducedMotion]: "none" },
+        animationDuration: "1.5s",
+        animationIterationCount: "infinite",
+      }),
+    );
 
     const css = Sheet.css(skeleton);
 
     expect(css).toContain("background-size:200% 100%");
     expect(css).toContain("background-repeat:no-repeat");
-    expect(css).toMatch(
-      /@keyframes \w+\{from\{background-position:200% 0\}to\{background-position:-200% 0\}\}/,
+    expect(css).toMatch(/@keyframes \w+\{from\{translate:-100% 0\}to\{translate:100% 0\}\}/);
+    expect(thrown(() => untyped(Look.keyframes)({ from: { backgroundPosition: "0 0" } }))).toMatch(
+      /the key "backgroundPosition" is not taken\. It is written by a Surface/,
     );
   });
 
@@ -132,17 +134,19 @@ describe("a design system's looks", () => {
 
     const wide = Look.make({ gridColumnEnd: Css.span(2), gridRowStart: 1 });
 
-    const thumb = Look.make({
-      objectFit: "cover",
-      objectPosition: "center",
-      filter: {
-        rest: "none",
-        [Cond.hover]: Css.filter({
-          brightness: 1.1,
-          dropShadow: { y: "2px", blur: "4px", color: "#00000040" },
-        }),
-      },
-    });
+    // An image's filter is a decor's: it draws no text.
+    const thumb = Look.merge(
+      Surface.decor({
+        filter: {
+          rest: "none",
+          [Cond.hover]: Css.filter({
+            brightness: 1.1,
+            dropShadow: { y: "2px", blur: "4px", color: "#00000040" },
+          }),
+        },
+      }),
+      Look.make({ objectFit: "cover", objectPosition: "center" }),
+    );
 
     expect(declared(gallery)).toEqual([
       "display:grid",
@@ -172,22 +176,26 @@ describe("a design system's looks", () => {
     ]);
   });
 
-  it("a heading with a shadow, and one painted with a gradient", () => {
-    const heading = Look.make({
-      textShadow: Css.textShadow(
-        { y: "1px", blur: "2px", color: "#0003" },
-        { x: "-1px", color: "#fff" },
-      ),
-      backgroundClip: "text",
-      color: "transparent",
-    });
+  // S6: text clipped to a background has no single color to check: Surface.textFill paints it
+  // in one, and no fill takes `text`.
+  it("a heading with a shadow, and one painted in a fill of one color", () => {
+    const heading = Look.merge(
+      Surface.textFill({ fill: "#102030" }),
+      Look.make({
+        textShadow: Css.textShadow(
+          { y: "1px", blur: "2px", color: "#0003" },
+          { x: "-1px", color: "#fff" },
+        ),
+      }),
+    );
 
     expect(declared(heading)).toEqual([
-      // `text` is read under the prefixed name by every browser.
-      "-webkit-background-clip:text;background-clip:text",
-      "color:transparent",
+      "color:#102030",
       "text-shadow:0 1px 2px #0003,-1px 0 0 #fff",
     ]);
+    expect(thrown(() => untyped(Surface.decor)({ clip: "text" }))).toBe(
+      'InvalidValue Surface.decor: clip: "text" is not taken. Text clipped to a background has no single color to check: Surface.textFill paints it in one.',
+    );
   });
 });
 
@@ -195,7 +203,7 @@ describe("what the new values compile to", () => {
   // A filter applies its functions in turn: a blur of a saturated picture is not the same
   // picture as a saturated blur.
   it("a filter's functions in the order they are written, which is no order of their names", () => {
-    const look = Look.make({
+    const look = Surface.decor({
       filter: Css.filter({ saturate: 1.8, blur: "8px", hueRotate: "90deg", brightness: 1.2 }),
     });
 
@@ -206,14 +214,16 @@ describe("what the new values compile to", () => {
 
   // A sum is no value where a function's argument goes: `blur(1px + 2px)` is dropped.
   it("a sum in a filter and in a text's shadow, in a calc of its own", () => {
-    const look = Look.make({
-      filter: Css.filter({
-        blur: Css.plus("1px", "2px"),
-        hueRotate: Css.plus("10deg", "20deg"),
-        dropShadow: { x: Css.plus("1px", "2px"), color: "#000000" },
+    const look = Look.merge(
+      Surface.decor({
+        filter: Css.filter({
+          blur: Css.plus("1px", "2px"),
+          hueRotate: Css.plus("10deg", "20deg"),
+          dropShadow: { x: Css.plus("1px", "2px"), color: "#000000" },
+        }),
       }),
-      textShadow: Css.textShadow({ x: Css.plus("1px", "2px"), color: "#000000" }),
-    });
+      Look.make({ textShadow: Css.textShadow({ x: Css.plus("1px", "2px"), color: "#000000" }) }),
+    );
 
     expect(declared(look)).toEqual([
       "filter:blur(calc(1px + 2px)) hue-rotate(calc(10deg + 20deg)) drop-shadow(calc(1px + 2px) 0 0 #000)",
@@ -240,9 +250,9 @@ describe("what the new values compile to", () => {
   // Every browser reads `background-clip` unprefixed for a box; `text` alone needs the prefix.
   it("backgroundClip of a box under its own name alone", () => {
     const boxes = [
-      Look.make({ backgroundClip: "border-box" }),
-      Look.make({ backgroundClip: "padding-box" }),
-      Look.make({ backgroundClip: "content-box" }),
+      Surface.decor({ clip: "border-box" }),
+      Surface.decor({ clip: "padding-box" }),
+      Surface.decor({ clip: "content-box" }),
     ];
 
     expect(boxes.flatMap(declared)).toEqual([
@@ -342,14 +352,16 @@ describe("what the port of the components asked for", () => {
 
 describe("what the rest of the components asked for", () => {
   it("a dot under today's number, and a cut out of a stacked avatar", () => {
-    const today = Look.make({
-      backgroundImage: Css.radialGradient(
-        ["50%", Css.minus("100%", "0.25rem")],
-        ["currentColor", "0.09375rem"],
-        ["transparent", "0.125rem"],
-      ),
-      maskImage: Css.radialGradient(["-8px", "50%"], "transparent", "#000"),
-    });
+    const today = Look.merge(
+      Surface.decor({
+        image: Css.radialGradient(
+          ["50%", Css.minus("100%", "0.25rem")],
+          ["currentColor", "0.09375rem"],
+          ["transparent", "0.125rem"],
+        ),
+      }),
+      Look.make({ maskImage: Css.radialGradient(["-8px", "50%"], "transparent", "#000") }),
+    );
 
     expect(declared(today)).toEqual([
       "background-image:radial-gradient(circle at 50% calc(100% - .25rem),currentColor .09375rem,transparent .125rem)",
@@ -385,12 +397,12 @@ describe("what the rest of the components asked for", () => {
     const kept = Look.make({
       transitionBehavior: "allow-discrete",
       transitionProperty: Css.props("display", "overlay", "textDecorationColor"),
-      textDecorationColor: { rest: "#999", [Cond.visited]: "#666" },
+      textDecorationColor: { rest: "#999", [Cond.hover]: "#666" },
       overflowClipMargin: "4px",
     });
 
     expect(declared(kept)).toEqual([
-      ":where(:visited)text-decoration-color:#666",
+      ":where(:hover)text-decoration-color:#666",
       "overflow-clip-margin:4px",
       "text-decoration-color:#999",
       "transition-behavior:allow-discrete",

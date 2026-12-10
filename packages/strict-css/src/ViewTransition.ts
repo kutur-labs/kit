@@ -60,6 +60,7 @@ import {
   optionsOf,
   refuse,
 } from "./internal/rule.ts";
+import { constructedBy } from "./internal/table.ts";
 import { framesOf, listOf, type Loose } from "./internal/value.ts";
 
 declare const NameTypeId: unique symbol;
@@ -208,6 +209,20 @@ const partsOf = (where: string, given: Record<string, Loose>) =>
     if (given[option] === undefined) return [];
 
     const fields = optionsOf(`${where}: ${option}`, given[option]);
+
+    // A part of a transition paints no fill and holds no scheme: the build reads those as a
+    // Surface writes them, on an element.
+    for (const name of Object.keys(fields)) {
+      const by = constructedBy(name);
+
+      if (by !== undefined) {
+        throw new InvalidValue({
+          where: `${where}: ${option}`,
+          value: `the key ${JSON.stringify(name)}`,
+          takes: `${by.replace(/^"[^"]*" /, "It ")}, on an element.`,
+        });
+      }
+    }
 
     // A way that sets nothing is no block; a part that sets nothing in any way is refused as a
     // part with no property.

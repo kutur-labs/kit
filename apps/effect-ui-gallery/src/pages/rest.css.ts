@@ -1,11 +1,13 @@
-import { control, corner, free, surface } from "@kutur-kit/effect-ui/looks";
+import { corner, free, surface } from "@kutur-kit/effect-ui/looks";
 import { color, font, pill, space, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of Accordion, Avatar, Collapsible, Meter, Progress, ScrollArea,
 // Separator, Slider, Toggle, ToggleGroup, Toolbar and VirtualList lay their demos out with, and the
 // overrides they show.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { root as accordionRoot } from "@kutur-kit/effect-ui/accordion.css";
 import { panelPart } from "@kutur-kit/effect-ui/collapsible.css";
@@ -61,17 +63,18 @@ export const accordions = {
 
 const branch = Look.merge(
   corner.item,
-  Look.make({
-    marginBlock: 0,
-    marginInline: 0,
-    paddingBlock: space.x2,
-    paddingInline: space.x3,
-    backgroundColor: color.bgSubtle,
-    color: color.fg,
-    fontFamily: type.mono,
-    fontSize: font.sm,
-    lineHeight: font.lineSm,
-  }),
+  Look.merge(
+    Surface.own({ name: "restCode", fill: color.bgSubtle, ink: color.fg }),
+    Look.make({
+      marginBlock: 0,
+      marginInline: 0,
+      paddingBlock: space.x2,
+      paddingInline: space.x3,
+      fontFamily: type.mono,
+      fontSize: font.sm,
+      lineHeight: font.lineSm,
+    }),
+  ),
 );
 
 export const collapsibles = {
@@ -239,7 +242,10 @@ export const toolbars = {
   column: Look.make({ display: "grid", justifyItems: "start", gap: space.x3 }),
   find: Part.override(inputPart, Look.make({ maxInlineSize: "12rem" })),
   // A toggle the toolbar disables dims as the toolbar's own buttons do.
-  dimmed: Part.override(Recipe.part(toggle), control.disabled),
+  dimmed: Part.override(
+    Recipe.part(toggle),
+    Look.make({ opacity: 0.5, pointerEvents: "none", contrast: Contrast.inactive }),
+  ),
 };
 
 // --- ScrollArea --------------------------------------------------------------------------------

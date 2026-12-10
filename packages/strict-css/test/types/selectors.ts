@@ -6,6 +6,7 @@ import * as Highlight from "../../src/Highlight.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as ShadowPart from "../../src/ShadowPart.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 
 type Equal<A, B> =
@@ -24,7 +25,7 @@ Look.make({
   "::slider-thumb": { inlineSize: "1rem" },
   "::slider-track": { blockSize: "4px" },
   "::scrollbar": { inlineSize: "8px" },
-  "::scrollbar-thumb": { backgroundColor: "#102030" },
+  "::scrollbar-thumb": Surface.decor({ fill: "#102030" }),
   "::view-transition": { position: "fixed" },
 });
 
@@ -51,7 +52,7 @@ holds<Equal<typeof hit, Highlight.Name<"hit">>>();
 
 holds<Equal<ReturnType<typeof Highlight.pseudoElement<"hit">>, "::highlight(hit)">>();
 
-Look.make({ [Highlight.pseudoElement(hit)]: { backgroundColor: "#fde047" } });
+Look.make({ [Highlight.pseudoElement(hit)]: Surface.decor({ fill: "#fde047" }) });
 
 // @ts-expect-error -- a name has no digit first
 Highlight.make("1hit");

@@ -156,14 +156,14 @@ describe("a token whose default is a percentage", () => {
 
 describe("a value one of several percentages is", () => {
   it("is a percentage, which a key of numbers and percentages takes", () => {
-    expect(css({ opacity: Css.when([[Cond.dark, "10%"]], "20%") })).toContain(
-      "{opacity:if(media(prefers-color-scheme:dark):10%;else:20%)}",
+    expect(css({ zoom: Css.when([[Cond.dark, "10%"]], "20%") })).toContain(
+      "{zoom:if(media(prefers-color-scheme:dark):10%;else:20%)}",
     );
     expect(css({ fontStretch: Css.randomItem("60%", "70%") })).toContain(
       "{font-stretch:random-item(auto,60%,70%)}",
     );
-    expect(thrown(() => make({ opacity: untyped(Css.when)([[Cond.dark, "10px"]], "20%") }))).toBe(
-      "InvalidValue opacity: a length is not taken. It takes a number, a percentage.",
+    expect(thrown(() => make({ zoom: untyped(Css.when)([[Cond.dark, "10px"]], "20%") }))).toBe(
+      'InvalidValue zoom: a length is not taken. It takes a number, a percentage, "normal".',
     );
   });
 });

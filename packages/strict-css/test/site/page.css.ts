@@ -5,6 +5,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { ink, progress, space, tone, wash } from "./tokens.css.ts";
@@ -18,14 +19,15 @@ const facts = Part.facts({ states: { on: true } });
  */
 export const toggle = Part.make(facts, { allow: ["color"], tokens: [tone, ink] });
 
-export const card = Look.make({
-  display: "block",
-  color: ink.fg,
-  backgroundColor: ink.bg,
-  paddingInline: "32px",
-  paddingBlock: space.gap,
-  borderRadius: "6px",
-});
+export const card = Look.merge(
+  Surface.own({ name: "page1", fill: ink.bg, ink: ink.fg }),
+  Look.make({
+    display: "block",
+    paddingInline: "32px",
+    paddingBlock: space.gap,
+    borderRadius: "6px",
+  }),
+);
 
 /** It reads a fact of the toggle, so a recipe of the toggle draws it and no view does. */
 export const stepped = Look.make({
@@ -34,7 +36,7 @@ export const stepped = Look.make({
 });
 
 export const switcher = Recipe.make(toggle, {
-  base: Look.merge(stepped, Look.make({ backgroundColor: wash(20) })),
+  base: Look.merge(stepped, Surface.decor({ fill: wash(20) })),
   variants: {
     size: Recipe.withDefault(
       {
@@ -61,12 +63,10 @@ export const brand = Part.override(
 );
 
 export const meter = Recipe.make(Part.make(Part.noFacts, { allow: ["backgroundColor"] }), {
-  base: Look.make({
-    inlineSize: progress,
-    blockSize: "4px",
-    backgroundColor: tone.base,
-    contrast: Contrast.nothing,
-  }),
+  base: Look.merge(
+    Surface.decor({ fill: tone.base }),
+    Look.make({ inlineSize: progress, blockSize: "4px" }),
+  ),
   dynamic: { value: progress },
 });
 
@@ -83,7 +83,7 @@ const row = Cond.mark("row");
 export const rowLook = Look.make({ mark: row, display: "grid", rowGap: "8px" });
 
 // Faded text that still reads 4.5:1 over the page, in either ground's ink.
-export const cell = Look.make({ opacity: { rest: 0.9, [Cond.within(row, Cond.hover)]: 1 } });
+export const cell = Surface.decor({ opacity: { rest: 0.9, [Cond.within(row, Cond.hover)]: 1 } });
 
 /** A look no view draws and no export holds has no rule in a build's stylesheet. */
 Look.make({ color: "#abcdef" });

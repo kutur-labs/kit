@@ -94,10 +94,7 @@ export const report = Look.make({ page: sheet });
 // branch, so its keyframes move nothing: nothing could say what is drawn under reduced motion.
 const fadeIn = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const tintIn = Look.keyframes({
-  from: { backgroundColor: "#e0f0ff" },
-  to: { backgroundColor: "transparent" },
-});
+const tintIn = Look.keyframes({ from: { color: "#5a7a9a" } });
 
 const hero = ViewTransition.make("hero", {
   navigation: "auto",

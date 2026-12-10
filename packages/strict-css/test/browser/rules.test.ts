@@ -17,6 +17,7 @@ import * as Look from "../../src/Look.ts";
 import * as Page from "../../src/Page.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
 import * as Sheet from "../../src/Sheet.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 import { classOf } from "../untyped.ts";
@@ -577,13 +578,17 @@ describe("lists a browser reads side by side", () => {
     const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
     const grow = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
-    const look = Look.make({
-      animationName: Css.list(fade, grow),
-      animationDuration: Css.list("5s", "9s"),
-      animationPlayState: "paused",
-      backgroundImage: Css.list(Css.url("/a.png"), Css.url("/b.png")),
-      backgroundSize: Css.list("cover", Css.xy("10px", "20px")),
-    });
+    const look = Look.merge(
+      Surface.decor({
+        image: Css.list(Css.url("/a.png"), Css.url("/b.png")),
+        size: Css.list("cover", Css.xy("10px", "20px")),
+      }),
+      Look.make({
+        animationName: Css.list(fade, grow),
+        animationDuration: Css.list("5s", "9s"),
+        animationPlayState: "paused",
+      }),
+    );
 
     const sheet = drawnWith(Sheet.css(look));
     const box = boxOf(classOf(look));

@@ -5,15 +5,16 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { coarse, focused, forced, squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
-  control,
+  cleared,
+  disabled,
   field,
   focus,
-  cleared,
   frame,
   free,
   list,
@@ -25,6 +26,7 @@ import {
   ringed,
   sizes,
   surface,
+  surfaces,
   themes,
 } from "../design/looks.css.ts";
 import { color, layers, radius, shadow, size, space } from "../design/tokens.css.ts";
@@ -72,7 +74,7 @@ export const inputGroup = Recipe.make(parts.inputGroup, {
     open: Recipe.flag(),
     /** The value is wrong: the edge and the ring take the danger color. */
     invalid: Recipe.flag(frame.invalid),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
   compound: {
     // An open field keeps the edge it has under the pointer, unless its own says it is invalid.
@@ -127,6 +129,13 @@ export const chips = Recipe.make(free, {
  * arrow keys move focus to it, so it takes the focus ring, inside it. Forced colors drop its
  * shadow, so there an outline inside the chip is its edge, and the ring while it has focus.
  */
+// A chip's own fill: its remove button lies on it.
+const chipFill = Surface.own({
+  name: "chip",
+  fill: { rest: color.control, [forced]: Css.system("Canvas") },
+  ink: color.fg,
+});
+
 export const chip = Recipe.make(ringed, {
   base: Look.merge(
     Look.replace(
@@ -145,20 +154,23 @@ export const chip = Recipe.make(ringed, {
       ),
     ),
     insetCorner,
-    Look.make({
-      boxSizing: "border-box",
-      display: "inline-flex",
-      alignItems: "center",
-      minInlineSize: 0,
-      blockSize: chipSize,
-      paddingInlineStart: chipCap,
-      paddingInlineEnd: 0,
-      cornerShape: radius.curve,
-      backgroundColor: color.control,
-      color: color.fg,
-      textWrapMode: "nowrap",
-      cursor: "default",
-    }),
+    Look.merge(
+      chipFill,
+      Look.make({
+        // It lies in the field.
+        on: [surfaces.field],
+        boxSizing: "border-box",
+        display: "inline-flex",
+        alignItems: "center",
+        minInlineSize: 0,
+        blockSize: chipSize,
+        paddingInlineStart: chipCap,
+        paddingInlineEnd: 0,
+        cornerShape: radius.curve,
+        textWrapMode: "nowrap",
+        cursor: "default",
+      }),
+    ),
   ),
 });
 
@@ -171,7 +183,12 @@ export const chipRemove = Recipe.make(ringed, {
     frame.quiet,
     Look.merge(
       insetCorner,
-      Look.make({ minInlineSize: chipSize, minBlockSize: chipSize, paddingInline: 0 }),
+      Look.make({
+        on: [chipFill],
+        minInlineSize: chipSize,
+        minBlockSize: chipSize,
+        paddingInline: 0,
+      }),
     ),
   ),
 });
@@ -206,7 +223,7 @@ export const item = Recipe.make(free, {
   base: list.item,
   variants: {
     highlighted: Recipe.flag(list.highlighted),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
 });
 

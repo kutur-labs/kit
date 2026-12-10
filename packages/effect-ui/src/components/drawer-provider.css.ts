@@ -1,16 +1,16 @@
 // A style module: the page behind the drawers below a DrawerProvider, a recipe an element. While
 // a drawer shows, the page steps back from it, with a modal surface's corners, over a dim; a
 // swipe brings it forward as the drawer goes.
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { reduced } from "../design/conds.css.ts";
+import { forced, reduced } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { themes } from "../design/looks.css.ts";
-import { color, radius, time } from "../design/tokens.css.ts";
+import { color, ground, radius, time } from "../design/tokens.css.ts";
 
 const parts = {
   // The step back is the recipe's.
@@ -42,16 +42,21 @@ const stepped = Css.minus(
  * only around it once it has stepped back.
  */
 export const indent = Recipe.make(parts.indent, {
-  base: Look.make({
-    position: "relative",
-    // The page itself, which every element of it lies on.
-    backgroundColor: color.bg,
-    color: color.fg,
-    transformOrigin: Css.xy("50%", "0%"),
-    transitionDuration: { rest: entering, [reduced]: "0s" },
-    transitionProperty: Css.props("scale", "borderRadius"),
-    transitionTimingFunction: time.out,
-  }),
+  base: Look.merge(
+    Surface.make(ground, {
+      name: "indent",
+      fill: { rest: color.bg, [forced]: Css.system("Canvas") },
+      ink: color.fg,
+    }),
+    Look.make({
+      position: "relative",
+      // The page itself, which every element of it lies on.
+      transformOrigin: Css.xy("50%", "0%"),
+      transitionDuration: { rest: entering, [reduced]: "0s" },
+      transitionProperty: Css.props("scale", "borderRadius"),
+      transitionTimingFunction: time.out,
+    }),
+  ),
   variants: {
     /** A drawer shows: the page steps back, with a modal surface's corners. Not under reduced motion. */
     active: Recipe.flag(
@@ -65,17 +70,18 @@ export const indent = Recipe.make(parts.indent, {
 
 /** Behind the page: the dim that shows around it once it has stepped back. */
 export const background = Recipe.make(parts.background, {
-  base: Look.make({
-    position: "fixed",
-    insetBlock: 0,
-    insetInline: 0,
-    backgroundColor: color.scrim,
-    contrast: Contrast.nothing,
-    opacity: 0,
-    pointerEvents: "none",
-    transitionDuration: entering,
-    transitionProperty: Css.props("opacity"),
-    transitionTimingFunction: time.out,
-  }),
+  base: Look.merge(
+    Surface.decor({ fill: color.scrim }),
+    Look.make({
+      position: "fixed",
+      insetBlock: 0,
+      insetInline: 0,
+      opacity: 0,
+      pointerEvents: "none",
+      transitionDuration: entering,
+      transitionProperty: Css.props("opacity"),
+      transitionTimingFunction: time.out,
+    }),
+  ),
   variants: { active: Recipe.flag(Look.make({ opacity: 1 })) },
 });

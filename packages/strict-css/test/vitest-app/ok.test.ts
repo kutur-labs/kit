@@ -29,9 +29,9 @@ it("makes a look inside a test, under the names the compiled look of the same co
 });
 
 it("draws a compiled recipe, and refuses a prop that is no case of it", () => {
-  expect(Style.htmlClass(chip, { quiet: true }).tokens.join(" ")).toMatch(/^co\w+ di\w+ op\w+$/);
+  expect(Style.bodyClass(chip, { quiet: true }).tokens.join(" ")).toMatch(/^co\w+ di\w+ op\w+$/);
   // SAFETY: a prop the types refuse, as JavaScript gives it.
-  expect(() => Style.htmlClass(chip, { quiet: "loud" as never })).toThrow(/UnknownCase/);
+  expect(() => Style.bodyClass(chip, { quiet: "loud" as never })).toThrow(/UnknownCase/);
 });
 
 it("finds in Sheet.css() a rule for every class of a compiled look", () => {
@@ -67,7 +67,7 @@ it("lists in Sheet.classes() every class of a compiled look, with what it declar
     override: true,
   });
   // A class drawn for a prop of a recipe is one too.
-  expect(Style.htmlClass(chip, { quiet: true }).tokens.filter((name) => !known.has(name))).toEqual(
+  expect(Style.bodyClass(chip, { quiet: true }).tokens.filter((name) => !known.has(name))).toEqual(
     [],
   );
 });

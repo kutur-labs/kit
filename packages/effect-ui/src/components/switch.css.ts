@@ -4,15 +4,19 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { forced } from "../design/conds.css.ts";
-import { choice, control, motion, ringed, themes } from "../design/looks.css.ts";
+import { choice, motion, ringed, themes } from "../design/looks.css.ts";
 import { palette, pill, shadow, tone } from "../design/tokens.css.ts";
 
 // A control that takes no input, by opacity. Its other variant says what its colors draw, and a
-// compound of the two says it is inactive. It is no export: drawn alone, the text it fades would
+// compound with each of its cases says it is inactive. It is no export: drawn alone, the text it fades would
 // fall below 4.5:1, and the build reads each export as an element.
 const dimmed = Look.make({ opacity: 0.5, pointerEvents: "none" });
+
+// A control that takes no input: WCAG 2.2 asks no ratio of it, and its opacity is read so.
+const inactive = Look.make({ contrast: Contrast.inactive });
 
 // The thumb lies this far inside the track.
 const inset = "0.125rem";
@@ -50,7 +54,9 @@ export const root = Recipe.make(ringed, {
   },
   compound: {
     // A switch on that takes no input says so as a disabled one does.
-    inactive: { when: { on: true, disabled: true }, look: control.inactive },
+    inactive: { when: { on: true, disabled: true }, look: inactive },
+    // And so does one off: its dimmed box says what its colors draw, as the base does not.
+    inactiveOff: { when: { on: false, disabled: true }, look: inactive },
   },
 });
 
@@ -63,27 +69,33 @@ export const root = Recipe.make(ringed, {
 export const thumb = Recipe.make(parts.thumb, {
   base: Look.merge(
     motion.move,
-    Look.make({
-      display: "block",
-      flexShrink: 0,
-      inlineSize: thumbSize,
-      blockSize: thumbSize,
-      marginInline: 0,
-      borderRadius: pill,
-      backgroundColor: {
-        rest: Css.lightDark(palette.bg, palette.fg),
-        [forced]: Css.system("CanvasText"),
-      },
-      boxShadow: shadow.lift,
-      // The knob is the switch's mark, which the track's colors are checked for.
-      contrast: Contrast.nothing,
-      forcedColorAdjust: "none",
-      transitionProperty: Css.props("marginInlineStart"),
-    }),
+    Look.merge(
+      Surface.decor({
+        fill: {
+          rest: Css.lightDark(palette.bg, palette.fg),
+          [forced]: Css.system("CanvasText"),
+        },
+      }),
+      Look.make({
+        display: "block",
+        flexShrink: 0,
+        inlineSize: thumbSize,
+        blockSize: thumbSize,
+        marginInline: 0,
+        borderRadius: pill,
+        boxShadow: shadow.lift,
+        // The knob is the switch's mark, which the track's colors are checked for.
+        forcedColorAdjust: "none",
+        transitionProperty: Css.props("marginInlineStart"),
+      }),
+    ),
   ),
   variants: {
     slid: Recipe.flag(
-      Look.make({ marginInlineStart: thumbSize, marginInlineEnd: 0, backgroundColor: tone.on }),
+      Look.merge(
+        Surface.decor({ fill: tone.on }),
+        Look.make({ marginInlineStart: thumbSize, marginInlineEnd: 0 }),
+      ),
     ),
   },
 });

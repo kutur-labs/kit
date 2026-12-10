@@ -574,7 +574,7 @@ export const Details = <Msg>(h: Html.H<Msg>, open: boolean, toggled: (open: bool
 
 ### A caller's override
 
-Each function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is an entry beside the component, with `.css` after its name, and exports its recipes: `Recipe.part(recipe)` is the contract. An override that sets a key the contract refuses is a type error where it is written. A key is a longhand or a group of them, as `paddingInline` and `paddingBlock`: a shorthand of several properties, as `padding`, is no key, and its error names the keys to write.
+Each function that draws an element takes `style`: an override made for that element's contract with `Part.override`, in a style module. A component's style module is an entry beside the component, with `.css` after its name, and exports its recipes: `Recipe.part(recipe)` is the contract. An override that sets a key the contract refuses is a type error where it is written. A key is a longhand or a group of them, as `paddingInline` and `paddingBlock`: a shorthand of several properties, as `padding`, is no key, and its error names the keys to write. A fill is written by a `Surface` constructor alone, in an override too: strict-css refuses a form its accessibility check cannot prove, such as a `backgroundColor` a look writes, and names the constructor that writes it (its README's seventh reason).
 
 <!-- demo: packages/effect-ui/test/guide/restyle.css.ts -->
 
@@ -588,6 +588,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { button } from "@kutur-kit/effect-ui/button.css";
@@ -611,14 +612,15 @@ export const violet = Part.override(
 /** Over the ghost variant: the label alone, in the accent, underlined under the pointer. */
 export const link = Part.override(
   contract,
-  Look.make({
-    minInlineSize: 0,
-    minBlockSize: 0,
-    paddingInline: 0,
-    backgroundColor: "transparent",
-    color: color.ring,
-    textDecorationLine: { rest: "none", [hover]: "underline" },
-  }),
+  Look.merge(
+    Surface.own({ name: "link", fill: "transparent", ink: color.ring }),
+    Look.make({
+      minInlineSize: 0,
+      minBlockSize: 0,
+      paddingInline: 0,
+      textDecorationLine: { rest: "none", [hover]: "underline" },
+    }),
+  ),
 );
 
 /** What a caller of the app's link button may still set: the contract, less what `link` set. */
@@ -748,7 +750,7 @@ A group's name is the page's, shared by every style module of a build, so each i
 | `layers`  | `Token.local`    | the two layers of a control's shadow: its edge and its focus ring                                   |
 | `device`  | `Token.consts`   | what the pointer and the screen ask of every control                                                |
 
-`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface.make` of `@kutur-kit/strict-css`: `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer). A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`. A region of one scheme is written as a surface that holds it, in an app of both schemes or of the other alone: the build reads it and what lies on it in that scheme alone. `ground`'s fill and ink answer forced colors, so a surface of it answers them too:
+`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface` of `@kutur-kit/strict-css`: the regions `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer), which every element that names no `on` is read over, and `field`, a field's own fill (`Surface.own`), which what lies in a field names in `on`. Every fill the package paints is a surface: a control's fill and label are `Surface.own` (the `fills`, `held` and `toggled` cases, a mark's box, a segment, a highlighted item), a scrim, a track, a separator, a thumb and an arrow are `Surface.decor`, which holds no text, and a popover the engine would fill is `Surface.clear`. `disabled` of `/looks` is a recipe's flag, never a look drawn alone: `Contrast.inactive` at rest would exempt an element that is never disabled. A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`, and the scheme an app chooses for `<html>` is a case of `Surface.page(ground, { scheme })`. A region of one scheme is written as a surface that holds it, in an app of both schemes or of the other alone: the build reads it and what lies on it in that scheme alone. `ground`'s fill and ink answer forced colors, so a surface of it answers them to
 
 <!-- demo: packages/effect-ui/test/guide/band.css.ts -->
 
@@ -778,12 +780,13 @@ A theme is a look that sets tokens of a group, for the element it is drawn on an
 ```ts
 import { forced } from "@kutur-kit/effect-ui/conds";
 import { free, page } from "@kutur-kit/effect-ui/looks";
-import { corners, palette, scale } from "@kutur-kit/effect-ui/tokens";
+import { corners, ground, palette, scale } from "@kutur-kit/effect-ui/tokens";
 // A style module: an app's whole theme. A brand, two themes for regions, and the recipe of
 // `<html>`.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 /**
@@ -806,7 +809,7 @@ export const roomy = Token.theme(scale, { density: 1.125 });
 /**
  * `<html>`: the page's colors and the brand, in the scheme an app stores. The build states both
  * schemes on the root, which the page follows where the app stores the system's; one the user
- * chose sets `colorScheme` over it. The server renders its class, so the first paint has it, and
+ * chose is a case of `Surface.page(ground, { scheme })`, which sets `colorScheme` over it. The server renders its class, so the first paint has it, and
  * the top layer inherits it.
  */
 export const html = Recipe.make(free, {
@@ -815,8 +818,8 @@ export const html = Recipe.make(free, {
     scheme: Recipe.withDefault(
       {
         system: Look.empty,
-        light: Look.make({ colorScheme: "light" }),
-        dark: Look.make({ colorScheme: "dark" }),
+        light: Surface.page(ground, { scheme: "light" }),
+        dark: Surface.page(ground, { scheme: "dark" }),
       },
       "system",
     ),
@@ -1003,6 +1006,9 @@ export const findings = (page: Page): Promise<ReadonlyArray<Finding>> =>
 The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in an app that draws this package: a part applied to a bare element where the package has a drawn function (`dialog.popup(h.div)`), a `trigger` or a `close` on a bare element in place of a `Button`, a hover condition that holds on a device with no pointer to hover with, and an import of effect/ui's internals. Extend it beside `/strict-css`.
 
 ## Limitations
+
+- **The build takes the package's statements about the page as written.** A field's icon, its clear button and a chip's remove button say with `on` that they lie on the field's or the chip's own fill; a list's mark that it lies on a raised surface or a highlighted item; a decor that no text lies on it; `Contrast.nothing` and `Contrast.inactive` what a control's colors draw. strict-css cannot see the DOM, so a false statement passes its build: `audit` reads the drawn page.
+- **A link takes the text's color.** `PreviewCardLink` is drawn in `color.fg`: the build reads the link's color where the engine would draw LinkText, and a color inherited from the text around it is no color it can read.
 
 - **An app with no plugin draws the package and makes no override for it.** It imports the compiled modules and links `@kutur-kit/effect-ui/strict.css`. The tokens and the contracts exist while styles are built, so an app's own style module that reads one needs the plugin.
 - **`described: true` is checked when the field is drawn.** See [A field and a form](#a-field-and-a-form).

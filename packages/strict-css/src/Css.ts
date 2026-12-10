@@ -848,9 +848,21 @@ const interpolated = (where: string, space: string): string => {
   return `in ${space}`;
 };
 
+const mixSpaces = ["srgb", "srgb-linear", "oklab", "lab", "xyz", "xyz-d50", "xyz-d65"] as const;
+
+/**
+ * The spaces `Css.mix` mixes in: rectangular ones, which every engine mixes alike. In a polar
+ * one the engines differ on a grey's hue, which the check of contrast cannot read exactly.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type MixSpace = (typeof mixSpaces)[number];
+
 /**
  * `share` percent of `a` in `b`, mixed in OKLab, or in sRGB where a share of a color is its
- * channels scaled: a shadow thinned toward `transparent`.
+ * channels scaled: a shadow thinned toward `transparent`. The space is a rectangular one: in a
+ * polar one engines differ on a grey's hue. A gradient on a `Surface.decor` takes any.
  *
  * @since 0.1.0
  * @category constructors
@@ -859,7 +871,7 @@ export const mix = <A extends In["color"], B extends In["color"], const N extend
   a: A & Printed<"Css.mix", A>,
   share: N & Share<N>,
   b: B & Printed<"Css.mix", B>,
-  space: Interpolation = "oklab",
+  space: MixSpace = "oklab",
 ): Value<"color", ReadsOf<A | B>> => {
   const first = taking("Css.mix", ["color"], a);
   const second = taking("Css.mix", ["color"], b);
@@ -869,6 +881,15 @@ export const mix = <A extends In["color"], B extends In["color"], const N extend
       where: "Css.mix",
       value: shown(share),
       takes: "The share is a number from 0 to 100.",
+    });
+  }
+
+  if (!mixSpaces.includes(space)) {
+    throw new InvalidValue({
+      where: "Css.mix",
+      value: shown(space),
+      takes:
+        "Mix in a rectangular space (oklab, srgb, srgb-linear, lab, xyz): engines differ on a grey's hue in a polar one.",
     });
   }
 
@@ -2313,6 +2334,7 @@ export interface FilterSteps<
   A extends In["angle"] = In["angle"],
   C extends In["color"] = In["color"],
   B extends In["length"] = In["length"],
+  D extends In["length"] = In["length"],
 > {
   readonly blur?: B;
   readonly brightness?: N;
@@ -2326,10 +2348,28 @@ export interface FilterSteps<
   readonly dropShadow?: {
     readonly x?: L;
     readonly y?: L;
-    readonly blur?: B;
+    readonly blur?: D;
     readonly color: C;
   };
 }
+
+/**
+ * The functions a filter applies, as its type carries them: `"dropShadow"` and `"blur"` change
+ * no color text is drawn in, and `"amount"` and `"hueRotate"` do, which `filter` takes only on a
+ * `Surface.decor` or an inactive look.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Steps<out S extends string> {
+  readonly "~Steps": S;
+}
+
+type StepsOf<B, N, A, C> =
+  | ([B] extends [never] ? never : "blur")
+  | ([N] extends [never] ? never : "amount")
+  | ([A] extends [never] ? never : "hueRotate")
+  | ([C] extends [never] ? never : "dropShadow");
 
 /**
  * A filter, for `filter` and `backdropFilter`: its functions in the order they are written.
@@ -2346,15 +2386,18 @@ export const filter = <
   N extends In["number"] = never,
   A extends In["angle"] = never,
   C extends In["color"] = never,
-  // A blur is inferred apart from the other lengths: it is held to 0 or more.
+  // A blur is inferred apart from the other lengths: it is held to 0 or more. A drop shadow's
+  // blur is apart from the filter's own, so the steps the value carries are told apart.
   B extends In["length"] = never,
+  D extends In["length"] = never,
 >(
-  steps: FilterSteps<L, N, A, C, B> &
+  steps: FilterSteps<L, N, A, C, B, D> &
     First<
-      PrintedIn<"Css.filter", L | N | A | C | B>,
-      Said<"Css.filter", Off<L, Flat> | Off<B, FlatOver>>
+      PrintedIn<"Css.filter", L | N | A | C | B | D>,
+      Said<"Css.filter", Off<L, Flat> | Off<B | D, FlatOver>>
     >,
-): Value<"filter", ReadsOf<L | N | A | C | B> | ([C] extends [never] ? never : TintRead)> => {
+): Value<"filter", ReadsOf<L | N | A | C | B | D> | ([C] extends [never] ? never : TintRead)> &
+  Steps<StepsOf<B, N, A, C>> => {
   const read_: Array<Read> = [];
 
   const taken = (kind: Kind, input: Written, range?: Range): Tree => {
@@ -2432,12 +2475,14 @@ export const filter = <
     });
   }
 
+  // SAFETY: the steps a filter applies are a phantom of its type, which no code reads; the run
+  // reads the functions in its text (`narrowed` in internal/look.ts).
   return value(
     "filter",
     written.flatMap((step, index) => [...(index === 0 ? [] : [" "]), ...step]),
     read_,
     { tinted: steps.dropShadow !== undefined },
-  );
+  ) as never;
 };
 
 /**
@@ -2872,7 +2917,10 @@ export const ratio = <const W extends number, const H extends number>(
 
 type Hue = number | In["angle"];
 
-const hueOf = (where: string, hue: Hue): Read => taking(where, ["number", "angle"], hue);
+// A hue a number is written in [0, 360): the engines read one outside it alike, but the
+// evaluator of the check of contrast need take no other.
+const hueOf = (where: string, hue: Hue): Read =>
+  taking(where, ["number", "angle"], Predicate.isNumber(hue) ? ((hue % 360) + 360) % 360 : hue);
 
 // What a channel of a color function is held to: a hue, or a number in a range.
 const channelRanges = {
@@ -3041,17 +3089,14 @@ export const inSpace = <A extends In["number"] = 1>(
   return value("color", [`${text}/`, ...a.tree, ")"], [a]);
 };
 
+// A relative color in a polar space reads its origin's hue, which engines give a grey apart.
 const relatives = {
   rgb: ["r", "g", "b"],
-  hsl: ["h", "s", "l"],
-  hwb: ["h", "w", "b"],
   lab: ["l", "a", "b"],
-  lch: ["l", "c", "h"],
   oklab: ["l", "a", "b"],
-  oklch: ["l", "c", "h"],
 } as const;
 
-/** The color functions a relative color is written in. */
+/** The color functions a relative color is written in: rectangular ones. */
 export type RelativeSpace = keyof typeof relatives;
 
 const isRelative = (space: string): space is RelativeSpace => Object.hasOwn(relatives, space);
@@ -3067,11 +3112,11 @@ export type Channels<S extends RelativeSpace, R extends string = string> = {
 };
 
 /**
- * A color made from another, channel by channel: `oklch(from <color> calc(l * 0.9) c h)`. A
- * channel left out is the color's own.
+ * A color made from another, channel by channel: `oklab(from <color> calc(l * 0.9) a b)`. A
+ * channel left out is the color's own. The space is rgb, lab or oklab.
  *
  * ```ts
- * Css.from(color.accent, "oklch", { l: (l) => Css.times(l, 0.9), alpha: () => 0.5 })
+ * Css.from(color.accent, "oklab", { l: (l) => Css.times(l, 0.9), alpha: () => 0.5 })
  * ```
  *
  * @since 0.1.0

@@ -1,27 +1,28 @@
 // A style module: what the attacks in attacks.ts are drawn with. A card whose part has one
 // state and writes one inset inline, and the two elements of a scrollbar of effect/ui/kit.
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 const facts = Part.facts({ states: { selected: true }, writes: ["insetInlineStart"] });
 
 const percent = Token.dynamic("sealPercent", { unit: "%", initial: 0 });
 
-const base = Look.make({
-  display: "block",
-  // It draws no text a reader reads: the engine colors a button's, which no check reads here.
-  contrast: Contrast.nothing,
-  backgroundColor: "transparent",
-  boxShadow: {
-    rest: Css.shadow({ spread: "1px", color: "#ff0000" }),
-    [facts.states.selected]: Css.shadow({ spread: "4px", color: "#00ff00" }),
-  },
-});
+// It draws no text a reader reads: the engine colors a button's, which no check reads here.
+const base = Look.merge(
+  Surface.decor({ fill: "transparent" }),
+  Look.make({
+    display: "block",
+    boxShadow: {
+      rest: Css.shadow({ spread: "1px", color: "#ff0000" }),
+      [facts.states.selected]: Css.shadow({ spread: "4px", color: "#00ff00" }),
+    },
+  }),
+);
 
 const root = Part.make(facts, { deny: ["boxShadow"] });
 
@@ -41,12 +42,11 @@ export const sized = Recipe.make(Part.make(facts, { deny: ["boxShadow"] }), {
 });
 
 /** An element no part owns. */
-export const plain = Look.make({
-  display: "block",
+export const plain = Look.merge(
   // It draws no text a reader reads: the engine colors a button's, which no check reads here.
-  contrast: Contrast.nothing,
-  backgroundColor: "transparent",
-});
+  Surface.decor({ fill: "transparent" }),
+  Look.make({ display: "block" }),
+);
 
 const thumbFacts = Part.facts({
   states: { selected: true },
@@ -79,16 +79,16 @@ const pressFacts = Part.facts({ states: { pressed: true } });
 
 /** A toggle's element: its look reads the state the toggle writes. */
 export const press = Recipe.make(Part.make(pressFacts, {}), {
-  base: Look.make({
-    display: "block",
-    // It draws no text a reader reads: the engine colors a button's, which no check reads here.
-    contrast: Contrast.nothing,
-    backgroundColor: "transparent",
-    boxShadow: {
-      rest: Css.shadow({ spread: "1px", color: "#ff0000" }),
-      [pressFacts.states.pressed]: Css.shadow({ spread: "4px", color: "#00ff00" }),
-    },
-  }),
+  base: Look.merge(
+    Surface.decor({ fill: "transparent" }),
+    Look.make({
+      display: "block", // It draws no text a reader reads: the engine colors a button's, which no check reads here.
+      boxShadow: {
+        rest: Css.shadow({ spread: "1px", color: "#ff0000" }),
+        [pressFacts.states.pressed]: Css.shadow({ spread: "4px", color: "#00ff00" }),
+      },
+    }),
+  ),
 });
 
 /** A look that reads an attribute no part owns. */

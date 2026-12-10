@@ -11,6 +11,7 @@ import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as ShadowPart from "../src/ShadowPart.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Surface from "../src/Surface.ts";
 import * as ViewTransition from "../src/ViewTransition.ts";
 import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
@@ -31,7 +32,7 @@ const make = untyped(Look.make);
 
 describe("a pseudo-element the engines read under names of their own", () => {
   it("is a rule for each name, never a list of them", () => {
-    const thumb = Look.make({ "::slider-thumb": { backgroundColor: "#102030" } });
+    const thumb = Look.make({ "::slider-thumb": Surface.decor({ fill: "#102030" }) });
 
     expect(rulesOf(thumb)).toBe(
       "&::-webkit-slider-thumb{background-color:#102030}&::-moz-range-thumb{background-color:#102030}",
@@ -59,7 +60,7 @@ describe("a pseudo-element the engines read under names of their own", () => {
 
   it("writes a branch under each name", () => {
     const fill = Look.make({
-      "::slider-fill": { backgroundColor: { rest: "#000000", [Cond.hover]: "#ffffff" } },
+      "::slider-fill": Surface.decor({ fill: { rest: "#000000", [Cond.hover]: "#ffffff" } }),
     });
 
     expect(rulesOf(fill)).toBe(
@@ -76,7 +77,7 @@ describe("a pseudo-element the engines read under names of their own", () => {
     ["::scrollbar-corner", "::-webkit-scrollbar-corner"],
     ["::resizer", "::-webkit-resizer"],
   ])("writes %s as %s", (key, written) => {
-    expect(rulesOf(make({ [key]: { backgroundColor: "#102030" } }))).toBe(
+    expect(rulesOf(make({ [key]: Surface.decor({ fill: "#102030" }) }))).toBe(
       `&${written}{background-color:#102030}`,
     );
   });
@@ -183,7 +184,7 @@ describe("a highlight", () => {
 
     expect(hit).toBe("search-hit");
     expect(key).toBe("::highlight(search-hit)");
-    expect(rulesOf(Look.make({ [key]: { backgroundColor: "#fde047" } }))).toBe(
+    expect(rulesOf(Look.make({ [key]: Surface.decor({ fill: "#fde047" }) }))).toBe(
       "&::highlight(search-hit){background-color:#fde047}",
     );
   });
@@ -537,14 +538,17 @@ describe("a contract's pseudo-elements", () => {
 
     expect(
       said(() =>
-        Part.override(contract, Look.make({ "::scrollbar-thumb": { backgroundColor: "#102030" } })),
+        Part.override(
+          contract,
+          Look.make({ "::scrollbar-thumb": Surface.decor({ fill: "#102030" }) }),
+        ),
       ),
     ).toBe("nothing");
     expect(
       said(() =>
         untyped(Part.override)(
           contract,
-          Look.make({ "::scrollbar-track": { backgroundColor: "#102030" } }),
+          Look.make({ "::scrollbar-track": Surface.decor({ fill: "#102030" }) }),
         ),
       ),
     ).toMatch(/^Part\.override: /);

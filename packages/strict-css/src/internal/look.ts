@@ -24,6 +24,7 @@ import { shared } from "./realm.ts";
 import { madeKeyframes, putAtom, store } from "./registry.ts";
 import { isStated, onOf, type StatementId } from "./statement.ts";
 import {
+  constructedBy,
   familyOf,
   group,
   groupOf,
@@ -84,6 +85,9 @@ export const placed = (slots: Iterable<Slot>, at: Error): void => {
 export const stackOf = (field: Field): string | undefined => places.get(field)?.stack;
 
 const none: Field = { branches: [], reads: [] };
+
+// The keys a constructor writes for a look made by none.
+const nothing: ReadonlySet<string> = new Set();
 
 const heldOf = (slots: ReadonlyMap<string, Slot>, promised: ReadonlyArray<string> = []): Held => ({
   slots,
@@ -206,12 +210,17 @@ export const lookIn = (value: WeakKey): Held | undefined => looks.get(value);
  * look is: its classes in a list of one. One that reads a fact is drawn by a recipe alone, whose
  * part has the fact.
  */
-export const lookOf = <L>(held: Held): L => {
-  // One that reads a fact is no value `Drawing.make` draws.
+export const lookOf = <L>(held: Held, named?: readonly [key: string, name: string]): L => {
+  // One that reads a fact is no value `Drawing.make` draws. A surface holds its name under a key
+  // of its own, which `on` reads, set before the value is frozen.
   const made =
     held.reads.length === 0
       ? mark([classesOf([...held.slots.values()]).join(" ")])
-      : Object.freeze({});
+      : Object.freeze(named === undefined ? {} : { [named[0]]: named[1] });
+
+  if (named !== undefined && held.reads.length === 0) {
+    Object.defineProperty(made, named[0], { value: named[1] });
+  }
 
   looks.set(made, held);
 
@@ -343,8 +352,48 @@ const unknownKey = (where: string, name: string): never => {
   });
 };
 
+// The functions of a filter that change the colors text is drawn in, and a filter's reference.
+const recolors = /\b(?:brightness|contrast|saturate|grayscale|invert|sepia|hue-rotate|url)\(/;
+
+// What a look takes of a key the accessibility check reads exactly only in some forms (S4, S5):
+// an opacity that is a number, a filter of shadows, a backdrop's of blurs and shadows, and no
+// blend. A `Surface.decor` takes the rest, through its own fields.
+const narrowed = (where: string, name: string, value: Single): void => {
+  const text = JSON.stringify(value);
+
+  const refused =
+    name === "opacity" && !Predicate.isNumber(value)
+      ? "An opacity is a number, written or made by Css.number: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any."
+      : name === "filter" && (recolors.test(text) || /\bblur\(/.test(text))
+        ? "A filter, blend or mask changes the colors of text after they are checked: a look's filter is Css.filter({ dropShadow }). Draw it on a Surface.decor."
+        : name === "backdropFilter" && recolors.test(text)
+          ? "A backdrop filter of a look takes blur and dropShadow alone: the others change the colors text is read over."
+          : name === "mixBlendMode" && value !== "normal"
+            ? 'A filter, blend or mask changes the colors of text after they are checked: a look\'s mixBlendMode is "normal". Draw it on a Surface.decor.'
+            : undefined;
+
+  if (refused !== undefined) throw new InvalidValue({ where, value: shown(value), takes: refused });
+};
+
 /** The slots one key of a look or of a pseudo-element sets. */
-const slotsOf = (where: string, name: string, written: Entry, pseudo: string): Array<Slot> => {
+const slotsOf = (
+  where: string,
+  name: string,
+  written: Entry,
+  pseudo: string,
+  writes: ReadonlySet<string>,
+): Array<Slot> => {
+  const by = writes.has(name) ? undefined : constructedBy(name);
+
+  // A key a constructor writes, which the build reads exactly as it writes it.
+  if (by !== undefined) {
+    throw new InvalidValue({
+      where: pseudo === "" ? where : `${where}: ${pseudo}`,
+      value: `the key ${JSON.stringify(name)}`,
+      takes: `${by.replace(/^"[^"]*" /, "It ")}.`,
+    });
+  }
+
   const own = longhand(name);
   const shared = own === undefined ? group(name) : undefined;
   const spec = own ?? shared ?? unknownKey(where, name);
@@ -379,7 +428,12 @@ const slotsOf = (where: string, name: string, written: Entry, pseudo: string): A
 
       if (name === "fontSize") zoomHeld(at, value);
 
-      return leaf(value, reads);
+      // The kind first: a value of another kind is refused as such, before its form is read.
+      const tree = leaf(value, reads);
+
+      if (!writes.has(name)) narrowed(at, name, value);
+
+      return tree;
     },
     // A rule for `:visited` that sets another property is one no browser applies.
     (lits) => (visits(lits) && !visitable.some((key) => key === name) ? unvisitable : undefined),
@@ -477,8 +531,44 @@ const onSlot = (where: string, written: Entry | Marked): Slot => ({
   field: { branches: [{ lits: [], value: onOf(where, written) }], reads: [] },
 });
 
+// A Surface's look drawn on a pseudo-element: its slots, each moved under the pseudo-element.
+// Its statements are the element's, and none is read on a pseudo-element.
+const surfaceIn = (where: string, pseudo: string, held: Held): Array<Slot> => {
+  if (![...held.slots.values()].some((slot) => slot.statement === "surface")) {
+    throw new InvalidValue({
+      where: `${where}: ${pseudo}`,
+      value: "a look",
+      takes: "A pseudo-element takes its fields, or a Surface's look for its fill.",
+    });
+  }
+
+  const letter = pseudoLetter(pseudo) ?? "";
+
+  return [...held.slots.values()].flatMap((slot): ReadonlyArray<Slot> => {
+    if (slot.statement !== undefined) return [];
+
+    const refused = slot.pseudo === "" ? inapplicable(pseudo, slot.id) : `it sets ${slot.id}`;
+
+    if (refused !== undefined) {
+      throw new InvalidValue({
+        where: `${where}: ${pseudo}`,
+        value: `the key ${JSON.stringify(slot.id)}`,
+        takes: refused,
+      });
+    }
+
+    return [
+      { ...slot, id: `${pseudo}.${slot.id}`, holds: [pseudo], key: `${slot.key}${letter}`, pseudo },
+    ];
+  });
+};
+
 // The slots of a pseudo-element's own fields.
 const pseudoSlots = (where: string, pseudo: string, written: Entry | Marked): Array<Slot> => {
+  const surface = Predicate.isObjectOrArray(written) ? looks.get(written) : undefined;
+
+  if (surface !== undefined) return surfaceIn(where, pseudo, surface);
+
   if (!Predicate.isObject(written)) {
     throw new InvalidValue({
       where: `${where}: ${pseudo}`,
@@ -504,14 +594,18 @@ const pseudoSlots = (where: string, pseudo: string, written: Entry | Marked): Ar
     throw new InvalidValue({ where, value: `the key ${JSON.stringify(pseudo)}`, takes: few });
   }
 
-  return fields.flatMap(([inner, value]) => slotsOf(where, inner, value, pseudo));
+  return fields.flatMap(([inner, value]) => slotsOf(where, inner, value, pseudo, nothing));
 };
 
-/** What `Look.make` holds of its fields. `markOf` reads the field `mark`. */
+/**
+ * What `Look.make` holds of its fields. `markOf` reads the field `mark`. `writes` names the keys
+ * a constructor writes that a look does not (`constructed`): a Surface's fill, a page's scheme.
+ */
 export const fromFields = (
   where: string,
   fields: Fields,
   markOf: (given: Entry | Marked) => Marked,
+  writes: ReadonlySet<string> = nothing,
 ): Held => {
   if (!Predicate.isObject(fields) || Array.isArray(fields)) {
     throw new InvalidValue({
@@ -538,7 +632,7 @@ export const fromFields = (
       put(where, slots, pseudoSlots(where, name, written));
     } else {
       // SAFETY: a key that is neither holds a field; `fieldOf` refuses what is none.
-      put(where, slots, slotsOf(where, name, written as Entry, ""));
+      put(where, slots, slotsOf(where, name, written as Entry, "", writes));
     }
   }
 

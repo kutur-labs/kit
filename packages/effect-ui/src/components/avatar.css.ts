@@ -6,6 +6,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { rtl } from "../design/conds.css.ts";
 import { edge, free, sizes, themes } from "../design/looks.css.ts";
@@ -43,36 +44,37 @@ const parts = {
 export const root = Recipe.make(parts.root, {
   base: Look.merge(
     edge.forced,
-    Look.make({
-      // In a stacked group an avatar overlaps the one before it.
-      marginInlineStart: { [stacked]: { rest: Css.times(overlap, -1), [Cond.first]: 0 } },
-      marginInlineEnd: { [stacked]: 0 },
-      // The avatar after this one lies over its end: a mask cuts this one back around it, so
-      // the gap between two shows whatever lies behind the group. The last is whole.
-      maskImage: {
-        [stacked]: {
-          rest: cutAt(Css.minus(Css.plus("100%", half), overlap)),
-          [rtl]: { rest: cutAt(Css.minus(overlap, half)), [Cond.last]: "none" },
-          [Cond.last]: "none",
+    Look.merge(
+      Surface.own({ name: "avatar", fill: color.bgHover, ink: color.fg }),
+      Look.make({
+        // In a stacked group an avatar overlaps the one before it.
+        marginInlineStart: { [stacked]: { rest: Css.times(overlap, -1), [Cond.first]: 0 } },
+        marginInlineEnd: { [stacked]: 0 },
+        // The avatar after this one lies over its end: a mask cuts this one back around it, so
+        // the gap between two shows whatever lies behind the group. The last is whole.
+        maskImage: {
+          [stacked]: {
+            rest: cutAt(Css.minus(Css.plus("100%", half), overlap)),
+            [rtl]: { rest: cutAt(Css.minus(overlap, half)), [Cond.last]: "none" },
+            [Cond.last]: "none",
+          },
         },
-      },
-      boxSizing: "border-box",
-      position: "relative",
-      display: "inline-flex",
-      flexShrink: 0,
-      alignItems: "center",
-      justifyContent: "center",
-      inlineSize: size.drawn,
-      blockSize: size.drawn,
-      overflow: "hidden",
-      borderRadius: pill,
-      backgroundColor: color.bgHover,
-      boxShadow: shadow.edge,
-      color: color.fg,
-      fontFamily: type.sans,
-      verticalAlign: "middle",
-      userSelect: "none",
-    }),
+        boxSizing: "border-box",
+        position: "relative",
+        display: "inline-flex",
+        flexShrink: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        inlineSize: size.drawn,
+        blockSize: size.drawn,
+        overflow: "hidden",
+        borderRadius: pill,
+        boxShadow: shadow.edge,
+        fontFamily: type.sans,
+        verticalAlign: "middle",
+        userSelect: "none",
+      }),
+    ),
   ),
   variants: {
     /** Left out, the size around the avatar, and `md` on a page: 28, 36 or 44px. */

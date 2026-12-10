@@ -2,10 +2,10 @@
 // variant two elements share, a compound for each of its cases, and conditions that read another
 // element.
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { palette, space } from "./tokens.css.ts";
 
@@ -53,23 +53,28 @@ const variant = Recipe.withDefault(Recipe.literals(["line", "pill"]), "line");
 export const tabPart = Part.make(tabFacts, { deny: ["color"], tokens: [palette] });
 
 export const tab = Recipe.make(tabPart, {
-  base: Look.make({
-    mark: tabMark,
-    // A tab is a button, which the engine fills where no look does.
-    backgroundColor: "transparent",
-    // A state of the part is a condition, read off its facts.
-    color: { rest: palette.accent, [tabFacts.states.selected]: palette.text },
-    // An `aria-*` attribute with a value, which the part writes too.
-    fontWeight: { rest: 400, [Cond.aria("selected", "true")]: 600 },
-    // The list is at least this wide: a container query of the marked element.
-    paddingInline: { rest: "0.5rem", [Cond.minInlineSize(list, "30rem")]: space.pad },
-    // A value of a state, and a value only some browsers draw.
-    borderStartStartRadius: {
-      rest: 0,
-      [tabFacts.states.edge.start]: "0.5rem",
-    },
-    textWrapStyle: { rest: "auto", [Cond.supports("textWrapStyle", "balance")]: "balance" },
-  }),
+  base: Look.merge(
+    // A tab is a button, which the engine fills where no look does: its own fill, and its label's
+    // color, which a state of the part, read off its facts, changes.
+    Surface.own({
+      name: "tab",
+      fill: "transparent",
+      ink: { rest: palette.accent, [tabFacts.states.selected]: palette.text },
+    }),
+    Look.make({
+      mark: tabMark,
+      // An `aria-*` attribute with a value, which the part writes too.
+      fontWeight: { rest: 400, [Cond.aria("selected", "true")]: 600 },
+      // The list is at least this wide: a container query of the marked element.
+      paddingInline: { rest: "0.5rem", [Cond.minInlineSize(list, "30rem")]: space.pad },
+      // A value of a state, and a value only some browsers draw.
+      borderStartStartRadius: {
+        rest: 0,
+        [tabFacts.states.edge.start]: "0.5rem",
+      },
+      textWrapStyle: { rest: "auto", [Cond.supports("textWrapStyle", "balance")]: "balance" },
+    }),
+  ),
   variants: {
     // The cases and the default of `variant`, with this element's looks.
     variant: Recipe.like(variant, {
@@ -86,25 +91,24 @@ export const tab = Recipe.make(tabPart, {
       by: "variant",
       looks: {
         line: Look.make({ textDecorationLine: "underline" }),
-        pill: Look.make({ backgroundColor: palette.surface }),
+        pill: Surface.decor({ fill: palette.surface }),
       },
     },
   },
 });
 
 export const indicator = Recipe.make(Part.make(indicatorFacts), {
-  base: Look.make({
-    position: "absolute",
-    insetBlockEnd: 0,
-    blockSize: "2px",
-    // The custom property the part writes. `insetInlineStart` is the part's to write inline: a
-    // look that set it would be a type error.
-    inlineSize: indicatorFacts.vars.activeWidth,
-    backgroundColor: palette.accent,
-    contrast: Contrast.nothing,
-    // `beside`: a selected tab is in the same parent as the indicator.
-    opacity: { rest: 0, [Cond.beside(tabMark, tabFacts.states.selected)]: 1 },
-  }),
+  base: Look.merge(
+    Surface.decor({ fill: palette.accent }),
+    Look.make({
+      position: "absolute",
+      insetBlockEnd: 0,
+      blockSize: "2px", // The custom property the part writes. `insetInlineStart` is the part's to write inline: a
+      // look that set it would be a type error.
+      inlineSize: indicatorFacts.vars.activeWidth, // `beside`: a selected tab is in the same parent as the indicator.
+      opacity: { rest: 0, [Cond.beside(tabMark, tabFacts.states.selected)]: 1 },
+    }),
+  ),
   variants: {
     variant: Recipe.like(variant, { line: Look.empty, pill: Look.make({ display: "none" }) }),
   },

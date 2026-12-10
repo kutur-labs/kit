@@ -17,7 +17,7 @@ export const drawing = <Msg>(h: Html.H<Msg>) => Style.on(h, "svg", two, { overri
 
 export const field = <Msg>(h: Html.H<Msg>) => Style.on(h, "input", fieldLook);
 
-export const head = [Style.htmlClass(plain), Style.bodyClass(two)];
+export const head = [Style.bodyClass(plain), Style.bodyClass(two)];
 
 // What a binding for another renderer draws with: the core alone.
 export const drawn = Drawing.make(plain);

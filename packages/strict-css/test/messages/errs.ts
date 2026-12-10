@@ -884,10 +884,15 @@ Style.on(h, "div", card, { part: menu.empty }).children("No matches");
 // expect: "bogus" is not a prop of this recipe
 Style.bodyClass(button, { ...headProps, bogus: 1 });
 
-// expect: <html> sets the size of rem: give fontSize a percentage of 100 or more, 16px, 1rem, or a keyword from medium up, written out
-Style.htmlClass(Look.make({ fontSize: "62.5%" }));
+const errsPage = Surface.ground("errsPage", { fill: "#ffffff", ink: "#171717" });
 
-// expect: <html> draws the page's ground, not a surface: draw a region inside the page, and hold the page's scheme with colorScheme
+// expect: a font size on <html> changes what rem means for the reader: set it on <body>
+Style.htmlClass(Look.merge(Surface.page(errsPage), Look.make({ fontSize: "62.5%" })));
+
+// expect: an app paints one ground: make it with Surface.ground and draw <html> with Surface.page
+Style.htmlClass(Look.make({ scrollbarGutter: "stable" }));
+
+// expect: <html> draws the page's ground, not another surface: draw a region inside the page, and hold the page's scheme with Surface.page(ground, { scheme })
 Style.htmlClass(
   Surface.make(Surface.ground("errsGround", { fill: "#ffffff", ink: "#171717" }), {
     name: "errsNight",
@@ -901,7 +906,7 @@ Style.htmlClass(
 Style.bodyClass(button, looseHead);
 
 // expect: this recipe is for a part, with its states and inline styles: what is drawn here is no part
-Style.htmlClass(stated);
+Style.bodyClass(stated);
 
 // --- Looks made and put together inside another call ---------------------------------------------
 // A constructor's check is asked once its fields are inferred, and a combinator's result is not
@@ -974,6 +979,27 @@ Style.on(h, "div", card, {
 // expect: "filter" does not take "blur(4px)": Css.filter, Css.url and Css.list make the values it takes
 Look.make({ filter: "blur(4px)" });
 
+// expect: a filter, blend or mask changes the colors of text after they are checked: draw it on a Surface.decor. A look's filter is Css.filter({ dropShadow })
+Look.make({ filter: Css.filter({ brightness: 0.5 }) });
+
+// expect: a backdrop filter of a look takes blur and dropShadow alone: the others change the colors text is read over
+Look.make({ backdropFilter: Css.filter({ saturate: 1.8 }) });
+
+// expect: an opacity is a number literal or Css.number: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any
+Look.make({ opacity: Css.minus(1, 0.5) });
+
+// expect: "backgroundColor" is written by a Surface: Surface.make for a region others lie on, Surface.own for a control's fill and label, Surface.decor for a fill that holds no text
+Look.make({ backgroundColor: "#ffffff" });
+
+// expect: "colorScheme" is written by Surface.page or Surface.make with scheme, so the build reads the region in the scheme it draws
+Look.make({ colorScheme: "dark" });
+
+// expect: text clipped to a background has no single color to check: Surface.textFill paints it in one
+Surface.decor({ fill: "#0068d6", clip: "text" });
+
+// expect: a surface's fill has a value at rest: where no branch holds, the engine draws its own
+Surface.own({ name: "errsHovered", fill: { [hover]: "#0068d6" }, ink: "#ffffff" });
+
 // expect: "backdropFilter" takes no value of the kind "shadow": Css.filter, Css.url and Css.list make the values it takes
 Look.make({ backdropFilter: Css.shadow({ color: "#000" }) });
 
@@ -995,23 +1021,23 @@ Look.make({ lineClamp: 0 });
 // expect: "lineClamp" takes a whole number
 Look.make({ lineClamp: 2.5 });
 
-// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
+// expect: "opacity": a browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited
 Look.make({ opacity: { rest: 1, [Cond.visited]: 0.5 } });
 
-// expect: "textDecorationLine": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
+// expect: "textDecorationLine": a browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited
 Look.make({
   textDecorationLine: { rest: "underline", [hover]: { rest: "none", [Cond.visited]: "none" } },
 });
 
 // A visited link that is marked, read from an element inside it or around it, is one too.
-// expect: "opacity": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
+// expect: "opacity": a browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited
 Look.make({ opacity: { rest: 1, [Cond.within(visitedMark, Cond.visited)]: 0.5 } });
 
-// expect: "display": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
+// expect: "display": a browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited
 Look.make({ display: { rest: "block", [Cond.has(visitedMark, Cond.visited)]: "none" } });
 
 // A custom property is none of them either.
-// expect: "base": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
+// expect: "base": a browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited
 Token.theme(plainTone, { base: { rest: "#000", [Cond.visited]: "#111" } });
 
 // --- A key the contract refuses, and the token groups it reads ---------------------------------
@@ -1243,7 +1269,7 @@ Style.on(h, "div", card, { part: (element) => h.div.attr("id", "outer").children
 Style.on(
   h,
   "button",
-  Look.merge(card, Look.make({ color: "#171717", backgroundColor: "transparent" })),
+  Look.merge(card, Surface.own({ name: "errsPart", fill: "transparent", ink: "#171717" })),
   {
     part: (element) => UiButton.Button(h, { element: h.button.children(element) }),
   },
@@ -1485,8 +1511,8 @@ Look.make({ columnRule: "1px" });
 // expect: Wrong<"write overflowWrap">
 Look.make({ wordWrap: "anywhere" });
 
-// expect: "backgroundImage" takes no value of the kind "color"
-Look.make({ backgroundImage: Css.rgb(0, 0, 0) });
+// expect: "maskImage" takes no value of the kind "color"
+Look.make({ maskImage: Css.rgb(0, 0, 0) });
 
 // expect: a step and an offset are whole numbers
 Cond.nth(1.5, 0);
@@ -1502,8 +1528,8 @@ Look.make({ borderSpacing: "5%" });
 // expect: "containIntrinsicBlockSize" takes a length that is no percentage
 Look.make({ containIntrinsicBlockSize: "5%" });
 
-// expect: "backgroundSize" takes no value below 0
-Look.make({ backgroundSize: "-5px" });
+// expect: "maskSize" takes no value below 0
+Look.make({ maskSize: "-5px" });
 
 // expect: "transitionDuration" takes no value below 0
 Look.make({ transitionDuration: "-1s" });
@@ -1716,9 +1742,9 @@ Look.make({
 Look.make({ maskImage: Css.url("/m.svg"), maskSize: Css.list("cover", "contain") });
 
 // expect: "backgroundRepeat": a browser reads the lists beside "backgroundImage" side by side, and these are not of one length
-Look.make({
-  backgroundSize: Css.list("cover", "contain"),
-  backgroundRepeat: Css.list("repeat", "space", "round"),
+Surface.decor({
+  image: Css.list(Css.url("/a.png"), Css.url("/b.png")),
+  repeat: Css.list("repeat", "space", "round"),
 });
 
 // expect: "animationDuration": a browser reads the lists beside "animationName" side by side, and one of these is of a length the types do not know: write the list where the look is made
@@ -2044,8 +2070,8 @@ Look.make({ animationName: accessSlide });
 // expect: "scrollBehavior" is "smooth" under prefers-reduced-motion too: no engine scrolls at once there. Key it with Cond.not(Cond.reducedMotion), or give [Cond.reducedMotion]: "auto"
 Look.make({ scrollBehavior: "smooth" });
 
-// expect: "backgroundColor" under @forced-colors is errsAccessMuted.ink, which is no system color of the user's palette. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors
-Look.make({ backgroundColor: { rest: "#ffffff", [forced]: accessMuted.ink } });
+// expect: "caretColor" under @forced-colors is errsAccessMuted.ink, which is no system color of the user's palette. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors
+Look.make({ caretColor: { rest: "#ffffff", [forced]: accessMuted.ink } });
 
 // expect: "outlineColor" under @forced-colors is "transparent", which is no system color of the user's palette
 Look.make({ outlineColor: { rest: "#000000", [forced]: "transparent" } });
@@ -2100,7 +2126,10 @@ ViewTransition.make("errsAccessBare");
 Style.on(
   h,
   "button",
-  Look.make({ outlineStyle: "none", color: "#171717", backgroundColor: "transparent" }),
+  Look.merge(
+    Surface.own({ name: "errsClear", fill: "transparent", ink: "#171717" }),
+    Look.make({ outlineStyle: "none" }),
+  ),
 );
 
 // A focus shown under forced colors alone shows none where they are off, and the sentence says
@@ -2109,20 +2138,23 @@ Style.on(
 Style.on(
   h,
   "button",
-  Look.make({
-    color: "#171717",
-    backgroundColor: "#ffffff",
-    outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, Cond.focusVisible)]: "solid" },
-    outlineWidth: "2px",
-  }),
+  Look.merge(
+    Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#171717" }),
+    Look.make({
+      outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, Cond.focusVisible)]: "solid" },
+      outlineWidth: "2px",
+    }),
+  ),
 );
 
-// expect: the engine draws this element's colors where no look sets them, and the build does not read those: set backgroundColor ("transparent" to draw on what is under it), with a value at rest
-// never: or say the element
+// expect: the engine fills and colors a mark (Mark, MarkText): draw it with a Surface (Surface.own, or Surface.clear and a color)
 Style.on(h, "mark", Look.make({ color: "#ededed" }));
 
-// expect: set color, with a value at rest, or say the element draws no text a reader reads with contrast: Contrast.nothing
+// expect: the engine colors a link (LinkText): set color, with a value at rest that is no keyword of the element around it
 Style.on(h, "a", Look.make({ textDecorationLine: "underline" }));
+
+// expect: a color beside Surface.clear
+Style.on(h, "button", Surface.clear);
 
 // A recipe whose one case alone draws the focus, drawn with another.
 // expect: this element takes focus and its look removes the browser's focus ring, and a case the props may choose draws no focus on a screen: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
@@ -2130,7 +2162,10 @@ Style.on(
   h,
   "button",
   Recipe.make(Part.make(Part.noFacts), {
-    base: Look.make({ outlineStyle: "none", color: "#171717", backgroundColor: "#ffffff" }),
+    base: Look.merge(
+      Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#171717" }),
+      Look.make({ outlineStyle: "none" }),
+    ),
     variants: {
       look: {
         ringed: Look.make({ outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" } }),
@@ -2141,19 +2176,11 @@ Style.on(
   { props: { look: "quiet" } },
 );
 
-// expect: set color under "::placeholder", with a value at rest
-Style.on(
-  h,
-  "input",
-  Look.make({
-    color: "#171717",
-    backgroundColor: "#ffffff",
-    "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } },
-  }),
-);
+// expect: an input needs the surface's placeholder
+Style.on(h, "input", Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#171717" }));
 
 // Each color left to the engine is named in one sentence (scratchpad/verify-b2-author tc-1).
-// expect: set backgroundColor ("transparent" to draw on what is under it), color, color under "::placeholder", with a value at rest
+// expect: the engine fills and colors an input (Field, FieldText): draw it with a Surface (Surface.own, or Surface.clear and a color); and an input needs the surface's placeholder
 // never: Wrong<...>
 Style.on(h, "input", Look.make({ paddingInline: "1rem" }));
 

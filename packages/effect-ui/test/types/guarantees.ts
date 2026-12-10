@@ -13,6 +13,7 @@ import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import * as accordion from "../../src/components/accordion.css.ts";
@@ -84,7 +85,7 @@ const s = {
   shown: Look.make({ display: "block" }),
   scrolls: Look.make({ overflow: "hidden" }),
   flush: Look.make({ paddingInline: 0 }),
-  dim: Look.make({ backgroundColor: color.scrim, opacity: 0.8 }),
+  dim: Surface.decor({ fill: color.scrim, opacity: 0.8 }),
   violet: Token.theme(tone, {
     base: { rest: "#7c3aed", [Cond.forcedColors]: Css.system("Highlight") },
     on: { rest: "#ffffff", [Cond.forcedColors]: Css.system("HighlightText") },

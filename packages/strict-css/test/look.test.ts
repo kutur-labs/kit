@@ -9,6 +9,7 @@ import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
 import { said, thrown } from "./thrown.ts";
 import { classOf, untyped } from "./untyped.ts";
@@ -282,7 +283,7 @@ describe("a group", () => {
 
 describe("Look.merge and Look.replace", () => {
   const ink = Look.make({ color: "#111" });
-  const paper = Look.make({ backgroundColor: "#eee" });
+  const paper = Surface.decor({ fill: "#eee" });
 
   it("draws both looks' classes, in one order whichever is given first", () => {
     expect(classOf(Look.merge(ink, paper))).toBe(classOf(Look.merge(paper, ink)));
@@ -308,7 +309,7 @@ describe("Look.merge and Look.replace", () => {
     // The look piped is the one replaced, not the one that replaces.
     expect(classOf(pipe(ink, Look.replace(loud)))).toBe(classOf(loud));
     expect(thrown(() => pipe(ink, untyped(Look.replace)(paper)))).toBe(
-      "InvalidValue Look.replace: a look that sets backgroundColor is not taken. The look replaced does not set these keys: add them with Look.merge.",
+      "InvalidValue Look.replace: a look that sets backgroundColor, contrast, surface is not taken. The look replaced does not set these keys: add them with Look.merge.",
     );
   });
 
@@ -344,7 +345,7 @@ describe("Look.merge and Look.replace", () => {
     [
       "a replacement of a key the look does not set",
       () => untyped(Look.replace)(ink, paper),
-      "InvalidValue Look.replace: a look that sets backgroundColor is not taken. The look replaced does not set these keys: add them with Look.merge.",
+      "InvalidValue Look.replace: a look that sets backgroundColor, contrast, surface is not taken. The look replaced does not set these keys: add them with Look.merge.",
     ],
     [
       "what is no look",

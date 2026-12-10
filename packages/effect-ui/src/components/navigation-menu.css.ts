@@ -3,6 +3,7 @@
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { forced } from "../design/conds.css.ts";
 import { control, focus, free, ringed, segments, sizes, tones } from "../design/looks.css.ts";
@@ -62,11 +63,16 @@ export const link = Recipe.make(ringed, {
      * text's color. Forced colors drop fills, so there it takes the system's selection colors.
      */
     active: Recipe.flag(
-      Look.make({
-        backgroundColor: { rest: color.toneSoft, [forced]: Css.system("Highlight") },
-        color: { rest: color.fg, [forced]: Css.system("HighlightText") },
-        forcedColorAdjust: "none",
-      }),
+      Look.merge(
+        Surface.own({
+          name: "navActive",
+          fill: { rest: color.toneSoft, [forced]: Css.system("Highlight") },
+          ink: { rest: color.fg, [forced]: Css.system("HighlightText") },
+        }),
+        Look.make({
+          forcedColorAdjust: "none",
+        }),
+      ),
     ),
   },
 });

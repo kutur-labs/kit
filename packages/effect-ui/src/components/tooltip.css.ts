@@ -5,6 +5,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
@@ -58,23 +59,24 @@ export const label = Recipe.make(parts.popup, {
   base: Look.merge(
     sizes.sm,
     edge.forced,
-    Look.make({
-      position: "relative",
-      boxSizing: "border-box",
-      maxInlineSize: Css.min("16rem", Css.minus("100vw", "2rem")),
-      paddingBlock: size.labelCap,
-      paddingInline: size.labelPad,
-      borderRadius: { rest: radius.label, [squircle]: radius.labelSmooth },
-      cornerShape: radius.curve,
-      backgroundColor: palette.fg,
-      boxShadow: shadow.lift,
-      color: palette.bg,
-      fontFamily: type.sans,
-      fontSize: box.font,
-      fontWeight: font.regular,
-      lineHeight: box.line,
-      textWrapStyle: "balance",
-    }),
+    Look.merge(
+      Surface.own({ name: "tooltip", fill: palette.fg, ink: palette.bg }),
+      Look.make({
+        position: "relative",
+        boxSizing: "border-box",
+        maxInlineSize: Css.min("16rem", Css.minus("100vw", "2rem")),
+        paddingBlock: size.labelCap,
+        paddingInline: size.labelPad,
+        borderRadius: { rest: radius.label, [squircle]: radius.labelSmooth },
+        cornerShape: radius.curve,
+        boxShadow: shadow.lift,
+        fontFamily: type.sans,
+        fontSize: box.font,
+        fontWeight: font.regular,
+        lineHeight: box.line,
+        textWrapStyle: "balance",
+      }),
+    ),
     // effect/ui/kit gives a tooltip no transition status, so its entry is an animation.
     popups.appears,
   ),

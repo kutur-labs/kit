@@ -8,6 +8,7 @@ import * as Css from "../src/Css.ts";
 import { kebab } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
+import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
 import { fresh } from "./fresh.ts";
 import { said, thrown } from "./thrown.ts";
@@ -57,7 +58,7 @@ describe("a length that is no percentage", () => {
 });
 
 describe("a value below 0", () => {
-  it.each(["backgroundSize", "maskSize", "strokeDasharray", "paddingBlockStart", "rowGap"])(
+  it.each(["maskSize", "strokeDasharray", "paddingBlockStart", "rowGap"])(
     "%s refuses a length below 0",
     (key) => {
       expect(drawn(key, "-5px")).toMatch(
@@ -67,8 +68,8 @@ describe("a value below 0", () => {
   );
 
   it("is refused of a pair's lengths and of a list's", () => {
-    expect(drawn("backgroundSize", Css.xy("10px", "-5px"))).toBe(
-      'backgroundSize: "-5px" is not taken. It takes 0 or more.',
+    expect(drawn("maskSize", Css.xy("10px", "-5px"))).toBe(
+      'maskSize: "-5px" is not taken. It takes 0 or more.',
     );
     expect(drawn("strokeDasharray", Css.list("4px", "-5px"))).toBe(
       'strokeDasharray: "-5px" is not taken. It takes 0 or more.',
@@ -169,11 +170,8 @@ describe("the constructors refuse what a browser drops", () => {
       said(() => untyped(Css.crossFade)([Css.url("/a.png"), "80%"], [Css.url("/b.png"), "80%"])),
     ).toBe("Css.crossFade: shares of 160% is not taken. The shares come to 100% or less.");
     expect(
-      drawn(
-        "backgroundImage",
-        Css.crossFade([Css.url("/a.png"), "80%"], [Css.url("/b.png"), "20%"]),
-      ),
-    ).toBe('background-image:cross-fade(url("/a.png") 80%,url("/b.png") 20%)');
+      drawn("maskImage", Css.crossFade([Css.url("/a.png"), "80%"], [Css.url("/b.png"), "20%"])),
+    ).toBe('mask-image:cross-fade(url("/a.png") 80%,url("/b.png") 20%)');
   });
 
   it("a color of four channels", () => {
@@ -192,10 +190,8 @@ describe("the constructors refuse what a browser drops", () => {
   });
 
   it("an address is quoted, with what would end the string escaped", () => {
-    expect(drawn("backgroundImage", Css.url("/a b.png"))).toBe('background-image:url("/a b.png")');
-    expect(drawn("backgroundImage", Css.url('/a").png'))).toBe(
-      'background-image:url("/a\\22 ).png")',
-    );
+    expect(drawn("maskImage", Css.url("/a b.png"))).toBe('mask-image:url("/a b.png")');
+    expect(drawn("maskImage", Css.url('/a").png'))).toBe('mask-image:url("/a\\22 ).png")');
   });
 });
 
@@ -313,11 +309,17 @@ describe("a pseudo-element", () => {
   it("takes the properties CSS applies to it", () => {
     const look = Look.make({
       "::marker": { color: "#102030", fontWeight: 700, content: Css.str("-") },
-      "::selection": { backgroundColor: "#102030", textDecorationLine: "underline" },
+      "::selection": Look.merge(
+        Surface.decor({ fill: "#102030" }),
+        Look.make({ textDecorationLine: "underline" }),
+      ),
       "::first-line": { fontVariantCaps: "small-caps", letterSpacing: "1px" },
       "::first-letter": { paddingInline: "2px", float: "inline-start", fontSize: "32px" },
       "::placeholder": { color: "#808080", opacity: 0.5 },
-      "::backdrop": { backgroundColor: "#000000", backdropFilter: Css.filter({ blur: "2px" }) },
+      "::backdrop": Look.merge(
+        Surface.decor({ fill: "#000000" }),
+        Look.make({ backdropFilter: Css.filter({ blur: "2px" }) }),
+      ),
       "::before": { display: "block", inlineSize: "1px" },
     });
 
@@ -354,13 +356,17 @@ describe("states of which an element has one at most", () => {
 });
 
 describe("a visited link", () => {
-  it("draws the colors of a rule between columns and of an emphasis mark", () => {
-    expect(drawn("columnRuleColor", { rest: "#000000", [Cond.visited]: "#ffffff" })).toContain(
-      ":where(:visited){column-rule-color:#fff",
+  // S14: a browser draws only an opaque color on a visited link; the check reads the text's.
+  it("draws the text's color, and refuses a rule between columns and an emphasis mark", () => {
+    expect(drawn("color", { rest: "#000000", [Cond.visited]: "#ffffff" })).toContain(
+      ":where(:visited){color:#fff",
     );
-    expect(drawn("textEmphasisColor", { rest: "#000000", [Cond.visited]: "#ffffff" })).toContain(
-      ":where(:visited){text-emphasis-color:#fff",
-    );
+
+    for (const key of ["columnRuleColor", "textEmphasisColor"]) {
+      expect(drawn(key, { rest: "#000000", [Cond.visited]: "#ffffff" })).toBe(
+        `Look.make: ${key}: the branch ":visited" is not taken. A browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited.`,
+      );
+    }
   });
 });
 
@@ -399,13 +405,21 @@ describe("forms a look could not write", () => {
     );
   });
 
-  it("a color space for a mix, with the way round the hue", () => {
-    expect(drawn("color", Css.mix("#ff0000", 30, "#0000ff", "oklch"))).toBe(
-      "color:color-mix(in oklch,red 30%,#00f)".replace("red", "#f00"),
+  // S11: engines differ on a grey's hue in a polar space, which the check of contrast reads.
+  it("a rectangular color space for a mix, and no polar one", () => {
+    expect(drawn("color", Css.mix("#ff0000", 30, "#0000ff", "srgb-linear"))).toBe(
+      "color:color-mix(in srgb-linear,#f00 30%,#00f)",
     );
-    expect(drawn("color", Css.mix("#ff0000", 30, "#0000ff", "hsl longer hue"))).toBe(
-      "color:color-mix(in hsl longer hue,#f00 30%,#00f)",
+    expect(drawn("color", Css.mix("#ff0000", 30, "#0000ff", "xyz"))).toBe(
+      "color:color-mix(in xyz,#f00 30%,#00f)",
     );
+
+    for (const polar of ["oklch", "hsl", "hwb", "lch", "hsl longer hue"]) {
+      expect(said(() => untyped(Css.mix)("#ff0000", 30, "#0000ff", polar))).toBe(
+        `Css.mix: ${JSON.stringify(polar)} is not taken. Mix in a rectangular space (oklab, srgb, srgb-linear, lab, xyz): engines differ on a grey's hue in a polar one.`,
+      );
+    }
+
     expect(said(() => untyped(Css.mix)("#ff0000", 30, "#0000ff", "cmyk"))).toContain(
       '"cmyk" is not taken',
     );
@@ -415,40 +429,37 @@ describe("forms a look could not write", () => {
   });
 
   it("a gradient to a corner, in a color space, with two places of a stop", () => {
-    expect(drawn("backgroundImage", Css.linearGradient("top left", "#000000", "#ffffff"))).toBe(
-      "background-image:linear-gradient(to top left,#000,#fff)",
+    expect(drawn("maskImage", Css.linearGradient("top left", "#000000", "#ffffff"))).toBe(
+      "mask-image:linear-gradient(to top left,#000,#fff)",
     );
     expect(
       drawn(
-        "backgroundImage",
+        "maskImage",
         Css.linearGradient({ to: "right", in: "oklch" }, ["#000000", "10%", "30%"], "#ffffff"),
       ),
-    ).toBe("background-image:linear-gradient(to right in oklch,#000 10% 30%,#fff)");
+    ).toBe("mask-image:linear-gradient(to right in oklch,#000 10% 30%,#fff)");
     expect(
       drawn(
-        "backgroundImage",
+        "maskImage",
         Css.repeatingLinearGradient({ to: "45deg", in: "oklch longer hue" }, "#000000", "#ffffff"),
       ),
-    ).toBe("background-image:repeating-linear-gradient(45deg in oklch longer hue,#000,#fff)");
-    expect(
-      drawn("backgroundImage", Css.radialGradientWith({ in: "oklab" }, "#000000", "#ffffff")),
-    ).toBe("background-image:radial-gradient(in oklab,#000,#fff)");
+    ).toBe("mask-image:repeating-linear-gradient(45deg in oklch longer hue,#000,#fff)");
+    expect(drawn("maskImage", Css.radialGradientWith({ in: "oklab" }, "#000000", "#ffffff"))).toBe(
+      "mask-image:radial-gradient(in oklab,#000,#fff)",
+    );
     expect(
       drawn(
-        "backgroundImage",
+        "maskImage",
         Css.radialGradientWith(
           { figure: "circle", at: "center", in: "oklab" },
           "#000000",
           "#ffffff",
         ),
       ),
-    ).toBe("background-image:radial-gradient(circle at center in oklab,#000,#fff)");
+    ).toBe("mask-image:radial-gradient(circle at center in oklab,#000,#fff)");
     expect(
-      drawn(
-        "backgroundImage",
-        Css.conicGradient({ from: "90deg", in: "hsl" }, "#000000", "#ffffff"),
-      ),
-    ).toBe("background-image:conic-gradient(from 90deg in hsl,#000,#fff)");
+      drawn("maskImage", Css.conicGradient({ from: "90deg", in: "hsl" }, "#000000", "#ffffff")),
+    ).toBe("mask-image:conic-gradient(from 90deg in hsl,#000,#fff)");
     expect(
       said(() => untyped(Css.linearGradient)("right", ["#000000", "1%", "2%", "3%"], "#ffffff")),
     ).toBe(
@@ -457,17 +468,17 @@ describe("forms a look could not write", () => {
   });
 
   it("the functions of an angle, powers and rounding toward a side", () => {
-    expect(drawn("opacity", Css.sin("30deg"))).toBe("opacity:sin(30deg)");
-    expect(drawn("opacity", Css.cos(1))).toBe("opacity:cos(1)");
+    expect(drawn("flexGrow", Css.sin("30deg"))).toBe("flex-grow:sin(30deg)");
+    expect(drawn("flexGrow", Css.cos(1))).toBe("flex-grow:cos(1)");
     expect(drawn("scale", Css.tan("45deg"))).toBe("scale:tan(45deg)");
     expect(drawn("rotate", Css.asin(0.5))).toBe("rotate:asin(.5)");
     expect(drawn("rotate", Css.acos(0.5))).toBe("rotate:acos(.5)");
     expect(drawn("rotate", Css.atan(1))).toBe("rotate:atan(1)");
     expect(drawn("rotate", Css.atan2("1px", "2px"))).toBe("rotate:atan2(1px,2px)");
-    expect(drawn("opacity", Css.pow(0.5, 2))).toBe("opacity:pow(.5,2)");
-    expect(drawn("opacity", Css.sqrt(0.25))).toBe("opacity:sqrt(.25)");
-    expect(drawn("opacity", Css.log(8, 2))).toBe("opacity:log(8,2)");
-    expect(drawn("opacity", Css.exp(0))).toBe("opacity:exp(0)");
+    expect(drawn("flexGrow", Css.pow(0.5, 2))).toBe("flex-grow:pow(.5,2)");
+    expect(drawn("flexGrow", Css.sqrt(0.25))).toBe("flex-grow:sqrt(.25)");
+    expect(drawn("flexGrow", Css.log(8, 2))).toBe("flex-grow:log(8,2)");
+    expect(drawn("flexGrow", Css.exp(0))).toBe("flex-grow:exp(0)");
     expect(drawn("zIndex", Css.sign("-4px"))).toBe("z-index:sign(-4px)");
     expect(drawn("inlineSize", Css.hypot("3px", "4px"))).toBe("inline-size:hypot(3px,4px)");
     expect(drawn("inlineSize", Css.round("13px", "5px", "up"))).toBe(
@@ -587,8 +598,8 @@ describe("the radius of every corner", () => {
 describe("a color by its name", () => {
   it("is one of the 148 CSS names, made by Css.named, and no other word", () => {
     expect(drawn("color", Css.named("rebeccapurple"))).toBe("color:rebeccapurple");
-    expect(drawn("backgroundColor", Css.mix(Css.named("red"), 50, Css.named("blue")))).toBe(
-      "background-color:color-mix(in oklab,red 50%,blue)",
+    expect(drawn("color", Css.mix(Css.named("red"), 50, Css.named("blue")))).toBe(
+      "color:color-mix(in oklab,red 50%,blue)",
     );
     expect(said(() => untyped(Css.named)("redd"))).toBe(
       'Css.named: "redd" is not taken. It takes one of the 148 colors CSS names: rebeccapurple, tomato, navy.',

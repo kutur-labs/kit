@@ -22,7 +22,9 @@ import * as Css from "../src/Css.ts";
 import * as FontFace from "../src/FontFace.ts";
 import * as FontFeatures from "../src/FontFeatures.ts";
 import * as FontPalette from "../src/FontPalette.ts";
-import { group, groups, kebab, longhand, movedTo } from "../src/internal/table.ts";
+import { fromFields, lookOf } from "../src/internal/look.ts";
+import { markOf } from "../src/internal/mark.ts";
+import { constructed, group, groups, kebab, longhand, movedTo } from "../src/internal/table.ts";
 import { isComposed, kindOf } from "../src/internal/value.ts";
 import * as Look from "../src/Look.ts";
 import * as Page from "../src/Page.ts";
@@ -304,12 +306,30 @@ const owed = (name: string, value: Written): Written | Readonly<Record<string, W
           ? { rest: value, [Cond.forcedColors]: "currentColor" }
           : value;
 
+// The keys a constructor writes past what a look takes, and those a look takes in a narrow form
+// alone (a Surface's fill and scheme, an opacity, a filter, a blend): each is held to the table
+// as the constructor writes it, which is what the run reads of it.
+const written: ReadonlySet<string> = new Set([
+  ...Object.keys(constructed),
+  "opacity",
+  "filter",
+  "backdropFilter",
+  "mixBlendMode",
+]);
+
 // What a look draws for one key, or the sentence it was refused with.
 const drawn = (name: string, value: Written): string => {
   let css = "";
 
   const refusal = said(() => {
-    css = Sheet.css(loosely(Look.make)({ [name]: owed(name, value) }));
+    const fields = { [name]: owed(name, value) };
+
+    css = Sheet.css(
+      written.has(name)
+        ? // SAFETY: a key of the table and a value of it, which `fromFields` reads again.
+          lookOf(fromFields("Look.make", fields as never, markOf, written))
+        : loosely(Look.make)(fields),
+    );
   });
 
   return refusal === "nothing" ? css : `REFUSED ${refusal}`;

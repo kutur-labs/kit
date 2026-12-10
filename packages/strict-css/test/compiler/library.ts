@@ -95,6 +95,7 @@ export const tinted = (
 ): string => `import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 import { part } from ${JSON.stringify(`${name}/parts`)};
 import { faded } from ${JSON.stringify(`${name}/helpers`)};
@@ -102,7 +103,7 @@ import { hue } from ${JSON.stringify(`${name}/tokens`)};
 
 export const tinted = Look.merge(
   Token.theme(hue, { fg: "#000001" }),
-  Look.make({ outlineColor: hue.fg, backgroundColor: faded(20), contrast: Contrast.nothing }),
+  Look.merge(Surface.decor({ fill: faded(20) }), Look.make({ outlineColor: hue.fg })),
 );
 
 /** The library's contract leaves opacity to a caller. */

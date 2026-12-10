@@ -10,6 +10,7 @@ import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Surface from "../../src/Surface.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -131,9 +132,7 @@ const spun = Part.facts({ vars: { angle: "angle" } });
 
 // A gradient's angle is read as its stops are: one that reads a fact of a part is a look of that
 // part's alone. The angle's reads were dropped, and the look was drawn by any part.
-const swept = Look.make({
-  backgroundImage: Css.linearGradient(spun.vars.angle, "#ff0000", "#0000ff"),
-});
+const swept = Surface.decor({ image: Css.linearGradient(spun.vars.angle, "#ff0000", "#0000ff") });
 
 const bare = Part.make(Part.noFacts, {});
 
@@ -150,9 +149,7 @@ holds<Equal<typeof toRight, Css.Value<"image", Css.TintRead>>>();
 
 const toRight = Css.linearGradient("right", "#ff0000", "#0000ff");
 
-export const turned = Look.make({
-  backgroundImage: Css.linearGradient("45deg", "#ff0000", "#0000ff"),
-});
+export const turned = Surface.decor({ image: Css.linearGradient("45deg", "#ff0000", "#0000ff") });
 
 // @ts-expect-error -- @starting-style has no negation
 Cond.not(Cond.starting);

@@ -7,7 +7,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Facts from "../design/facts.css.ts";
 import {
   anchored,
-  control,
+  disabled,
   field,
   focus,
   free,
@@ -52,7 +52,7 @@ export const trigger = Recipe.make(ringed, {
     open: Recipe.flag(),
     /** The field's value is wrong: the edge and the focus ring take the danger color. */
     invalid: Recipe.flag(field.invalid),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
   compound: {
     // An open field keeps the edge it has under the pointer, unless its own says it is invalid.
@@ -101,7 +101,7 @@ export const item = Recipe.make(ringed, {
   base: Look.merge(list.item, focus.inside),
   variants: {
     highlighted: Recipe.flag(list.highlighted),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
 });
 

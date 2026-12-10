@@ -18,6 +18,7 @@ import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as StyleError from "../src/StyleError.ts";
+import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
 import { built, h, rendered } from "./h.ts";
 import { thrown } from "./thrown.ts";
@@ -32,16 +33,17 @@ const percent = Token.dynamic("styleTestPercent", { unit: "%", initial: 0 });
 const card = Look.make({ display: "grid" });
 
 // A button's look sets its fill and its text's color, which the engine draws where none does.
-const pressCard = Look.make({ display: "grid", color: "#171717", backgroundColor: "transparent" });
+const pressCard = Look.merge(
+  Surface.decor({ fill: "transparent" }),
+  Look.make({ display: "grid", color: "#171717" }),
+);
 
 // An input's look sets its colors and its placeholder's, which the types ask of what draws an
 // input.
-const fieldCard = Look.make({
-  display: "grid",
-  color: "#171717",
-  backgroundColor: "transparent",
-  "::placeholder": { color: "#5c5c5c" },
-});
+const fieldCard = Look.merge(
+  Surface.decor({ fill: "transparent" }),
+  Look.make({ display: "grid", color: "#171717", "::placeholder": { color: "#5c5c5c" } }),
+);
 
 const tab = Recipe.make(part, {
   base: Look.make({ color: "#000001" }),
@@ -1059,7 +1061,7 @@ describe("Style.htmlClass and Style.bodyClass", () => {
     expect(entry.tokens.join(" ")).toBe(
       attrsOf(Style.on(h, "div", page, { props: { wide: true } }))["class"],
     );
-    expect(Style.htmlClass(card).tokens).toEqual(classOf(card).split(" "));
+    expect(Style.bodyClass(card).tokens).toEqual(classOf(card).split(" "));
   });
 });
 

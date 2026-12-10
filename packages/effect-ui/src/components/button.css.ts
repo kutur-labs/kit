@@ -3,7 +3,17 @@
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { caps, control, fills, focus, held, ringed, sizes, tones } from "../design/looks.css.ts";
+import {
+  caps,
+  control,
+  disabled,
+  fills,
+  focus,
+  held,
+  ringed,
+  sizes,
+  tones,
+} from "../design/looks.css.ts";
 
 /**
  * A button. Draw another element with it, as a link that reads as a button:
@@ -31,7 +41,7 @@ export const button = Recipe.make(ringed, {
      */
     active: Recipe.flag(),
     /** Dimmed, and it takes no pointer. */
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
   compound: {
     held: { when: { active: true }, by: "variant", looks: held },

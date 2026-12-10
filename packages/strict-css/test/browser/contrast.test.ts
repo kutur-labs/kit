@@ -22,7 +22,6 @@ import {
 import { appOf, check, drawablesOf } from "../../src/internal/contrast.ts";
 import { store } from "../../src/internal/registry.ts";
 import { both } from "../../src/internal/schemes.ts";
-import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Surface from "../../src/Surface.ts";
 import { classOf, untyped } from "../untyped.ts";
@@ -417,8 +416,8 @@ Surface.ground("browserGround", { fill: "#ffffff", ink: "#171717" });
 const tinted = Css.rgb(0, 104, 214, 0.08);
 
 const near = {
-  fails: Look.make({ color: Css.rgb(0, 0, 0, 0.53), backgroundColor: tinted }),
-  passes: Look.make({ color: Css.rgb(0, 0, 0, 0.56), backgroundColor: tinted }),
+  fails: Surface.own({ name: "contrast1", fill: tinted, ink: Css.rgb(0, 0, 0, 0.53) }),
+  passes: Surface.own({ name: "contrast2", fill: tinted, ink: Css.rgb(0, 0, 0, 0.56) }),
 };
 
 const checked = document.createElement("style");

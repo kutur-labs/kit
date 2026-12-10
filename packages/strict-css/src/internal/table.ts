@@ -348,32 +348,19 @@ export type Sets<K> = K extends GroupName
     : never;
 
 /**
- * The keys a browser draws on a visited link. It hides every other property of `:visited`, and
- * what a page reads back of these, so that no page learns where its reader has been.
+ * The keys a look writes under `:visited`: the color of the text alone. A browser draws a few
+ * color keys on a visited link and hides every other, and what a page reads back of them, so that
+ * no page learns where its reader has been. A fill there is drawn only over a fill of the link's
+ * own, and an outline's color is a focus ring's: the check reads the text's color, opaque.
  */
-export const visitable = [
-  "color",
-  "backgroundColor",
-  "outlineColor",
-  "caretColor",
-  "textDecorationColor",
-  "fill",
-  "stroke",
-  "columnRuleColor",
-  "textEmphasisColor",
-  "borderColor",
-  "borderBlockStartColor",
-  "borderBlockEndColor",
-  "borderInlineStartColor",
-  "borderInlineEndColor",
-] as const satisfies ReadonlyArray<Key>;
+export const visitable = ["color"] as const satisfies ReadonlyArray<Key>;
 
 /** A key `:visited` draws. */
 export type Visitable = (typeof visitable)[number];
 
 /** What is said of a branch of `:visited` under any other key. */
 export const unvisitable =
-  "A browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property.";
+  "A browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited.";
 
 /**
  * Whether a branch holds on a visited link: of the element itself, or of a marked one the branch
@@ -514,6 +501,44 @@ export const pseudoMoved = {
   "::view-transition-new(*)":
     "every transition at once: write a class of ViewTransition.makeClass, or a transition",
 } as const;
+
+/** What is said of a fill's key a look writes: a Surface constructor writes it. */
+export const surfaceWrites =
+  "is written by a Surface: Surface.make for a region others lie on, Surface.own for a control's fill and label, Surface.decor for a fill that holds no text";
+
+/** What is said of `colorScheme` a look writes. */
+export const schemeWrites =
+  "is written by Surface.page or Surface.make with scheme, so the build reads the region in the scheme it draws";
+
+/**
+ * The longhands a look does not write, each with what writes it: the accessibility check reads
+ * them exactly only as a constructor writes them (the seventh reason of the README's rule for
+ * what is CSS). The constructor writes them through the internals, past this table.
+ */
+export const constructed = {
+  backgroundAttachment: surfaceWrites,
+  backgroundBlendMode: surfaceWrites,
+  backgroundClip: surfaceWrites,
+  backgroundColor: surfaceWrites,
+  backgroundImage: surfaceWrites,
+  backgroundOrigin: surfaceWrites,
+  backgroundPosition: surfaceWrites,
+  backgroundRepeat: surfaceWrites,
+  backgroundSize: surfaceWrites,
+  colorScheme: schemeWrites,
+} as const satisfies Partial<Readonly<Record<PropName, string>>>;
+
+/** A longhand a constructor writes, and a look does not. */
+export type Constructed = keyof typeof constructed;
+
+/** What writes each longhand a constructor writes. */
+export type ConstructedBy = typeof constructed;
+
+/** The sentence for a longhand a constructor writes, or `undefined`. */
+export const constructedBy = (name: string): string | undefined =>
+  isConstructed(name) ? `"${name}" ${constructed[name]}` : undefined;
+
+const isConstructed = (name: string): name is Constructed => Object.hasOwn(constructed, name);
 
 /** The names of `pseudoMoved`, with what to write for each. */
 export type PseudoMoved = typeof pseudoMoved;

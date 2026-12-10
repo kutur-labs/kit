@@ -192,11 +192,14 @@ describe("a focus shown only in what forced colors drop (SC116 FocusUnkept)", ()
   it.effect("refuses a focus shown by a fill, and takes one in a system color", () =>
     Effect.gen(function* () {
       const [refused] = yield* app(() => ({
-        item: Look.make({
-          outlineStyle: "none",
-          color: "#171717",
-          backgroundColor: { rest: "#ffffff", [Cond.focusVisible]: "#e6f0fb" },
-        }),
+        item: Look.merge(
+          Surface.own({
+            name: "owed1",
+            fill: { rest: "#ffffff", [Cond.focusVisible]: "#e6f0fb" },
+            ink: "#171717",
+          }),
+          Look.make({ outlineStyle: "none" }),
+        ),
       }));
 
       expect(refused).toMatch(/^SC116 FocusUnkept: a\.css\.ts item, .*"backgroundColor" alone/);
@@ -204,18 +207,21 @@ describe("a focus shown only in what forced colors drop (SC116 FocusUnkept)", ()
       // A color that forced colors keep: the user's own.
       expect(
         yield* app(() => ({
-          item: Look.make({
-            outlineStyle: "none",
-            color: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
-            backgroundColor: {
-              rest: "#ffffff",
-              [Cond.forcedColors]: {
-                rest: Css.system("Canvas"),
-                [Cond.focusVisible]: Css.system("Highlight"),
+          item: Look.merge(
+            Surface.own({
+              name: "owed2",
+              fill: {
+                rest: "#ffffff",
+                [Cond.forcedColors]: {
+                  rest: Css.system("Canvas"),
+                  [Cond.focusVisible]: Css.system("Highlight"),
+                },
+                [Cond.focusVisible]: "#e6f0fb",
               },
-              [Cond.focusVisible]: "#e6f0fb",
-            },
-          }),
+              ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+            }),
+            Look.make({ outlineStyle: "none" }),
+          ),
         })),
       ).toEqual([]);
     }),
@@ -270,11 +276,10 @@ describe("own colors under forced colors (SC119 ForcedUnanswered)", () => {
     Effect.gen(function* () {
       expect(
         yield* app(() => ({
-          chip: Look.make({
-            forcedColorAdjust: "none",
-            color: "#ffffff",
-            backgroundColor: "#0068d6",
-          }),
+          chip: Look.merge(
+            Surface.own({ name: "owed3", fill: "#0068d6", ink: "#ffffff" }),
+            Look.make({ forcedColorAdjust: "none" }),
+          ),
         })),
       ).toEqual([
         'SC119 ForcedUnanswered: a.css.ts chip, under @media (forced-colors: active), with forcedColorAdjust none: "backgroundColor" is #0068d6 (#0068d6), which is no system color: this element keeps its own colors under forced colors, so it draws this over the user\'s (WCAG 2.2 1.4.3, 1.4.11). Give it a branch [Cond.forcedColors] with Css.system("…") or currentColor. It fails 1 more time besides.',
@@ -282,11 +287,14 @@ describe("own colors under forced colors (SC119 ForcedUnanswered)", () => {
 
       expect(
         yield* app(() => ({
-          chip: Look.make({
-            forcedColorAdjust: "none",
-            color: { rest: "#ffffff", [Cond.forcedColors]: Css.system("HighlightText") },
-            backgroundColor: { rest: "#0068d6", [Cond.forcedColors]: Css.system("Highlight") },
-          }),
+          chip: Look.merge(
+            Surface.own({
+              name: "owed4",
+              fill: { rest: "#0068d6", [Cond.forcedColors]: Css.system("Highlight") },
+              ink: { rest: "#ffffff", [Cond.forcedColors]: Css.system("HighlightText") },
+            }),
+            Look.make({ forcedColorAdjust: "none" }),
+          ),
         })),
       ).toEqual([]);
     }),
@@ -308,27 +316,32 @@ describe("own colors under forced colors (SC119 ForcedUnanswered)", () => {
           return {
             tone,
             button: pointed
-              ? Look.make({
-                  forcedColorAdjust: "none",
-                  color: tone.on,
-                  backgroundColor: {
-                    rest: tone.base,
-                    [Cond.hover]: "#0050a0",
-                    [Cond.and(Cond.forcedColors, Cond.hover)]: Css.system("Highlight"),
-                  },
-                })
-              : Look.make({
-                  forcedColorAdjust: "none",
-                  color: tone.on,
-                  backgroundColor: { rest: tone.base, [Cond.checked]: "#0050a0" },
-                }),
+              ? Look.merge(
+                  Surface.own({
+                    name: "owed5",
+                    fill: {
+                      rest: tone.base,
+                      [Cond.hover]: "#0050a0",
+                      [Cond.and(Cond.forcedColors, Cond.hover)]: Css.system("Highlight"),
+                    },
+                    ink: tone.on,
+                  }),
+                  Look.make({ forcedColorAdjust: "none" }),
+                )
+              : Look.merge(
+                  Surface.own({
+                    name: "owed6",
+                    fill: { rest: tone.base, [Cond.checked]: "#0050a0" },
+                    ink: tone.on,
+                  }),
+                  Look.make({ forcedColorAdjust: "none" }),
+                ),
             // With auto, the user's colors are drawn.
-            plain: Look.make({ color: "#ffffff", backgroundColor: "#0068d6" }),
-            swatch: Look.make({
-              forcedColorAdjust: "none",
-              backgroundColor: "#0068d6",
-              contrast: Contrast.nothing,
-            }),
+            plain: Surface.own({ name: "owed7", fill: "#0068d6", ink: "#ffffff" }),
+            swatch: Look.merge(
+              Surface.decor({ fill: "#0068d6" }),
+              Look.make({ forcedColorAdjust: "none" }),
+            ),
           };
         };
 
@@ -347,15 +360,18 @@ describe("own colors under forced colors (SC119 ForcedUnanswered)", () => {
   it.effect("refuses a color of the author's on a pointer's moment", () =>
     Effect.gen(function* () {
       const found = yield* app(() => ({
-        chip: Look.make({
-          forcedColorAdjust: "none",
-          color: {
-            rest: "#ffffff",
-            [Cond.and(Cond.forcedColors, Cond.not(Cond.hover))]: Css.system("CanvasText"),
-            [Cond.hover]: "#dddddd",
-          },
-          backgroundColor: { rest: "#000000", [Cond.forcedColors]: Css.system("Canvas") },
-        }),
+        chip: Look.merge(
+          Surface.own({
+            name: "owed8",
+            fill: { rest: "#000000", [Cond.forcedColors]: Css.system("Canvas") },
+            ink: {
+              rest: "#ffffff",
+              [Cond.and(Cond.forcedColors, Cond.not(Cond.hover))]: Css.system("CanvasText"),
+              [Cond.hover]: "#dddddd",
+            },
+          }),
+          Look.make({ forcedColorAdjust: "none" }),
+        ),
       }));
 
       // Drawn under forced colors on hover: #ddd on the user's white Canvas, 1.36:1.
@@ -373,33 +389,37 @@ describe("own colors under forced colors (SC119 ForcedUnanswered)", () => {
   it.effect("refuses keyframes that set a color there, and takes none under forced colors", () =>
     Effect.gen(function* () {
       const pulsing = (answered: boolean) => () => {
-        const pulse = Look.keyframes({ "50%": { backgroundColor: "#ffd60a" } });
+        const pulse = Look.keyframes({ "50%": { color: "#ffd60a" } });
         const color = { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") } as const;
         const fill = { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") } as const;
 
+        const own = Surface.own({ name: "pulseBadge", fill, ink: color });
+
         return {
           badge: answered
-            ? Look.make({
-                forcedColorAdjust: "none",
-                color,
-                backgroundColor: fill,
-                animationName: { rest: pulse, [Cond.forcedColors]: "none" },
-                animationDuration: "2s",
-              })
-            : Look.make({
-                forcedColorAdjust: "none",
-                color,
-                backgroundColor: fill,
-                animationName: pulse,
-                animationDuration: "2s",
-              }),
+            ? Look.merge(
+                own,
+                Look.make({
+                  forcedColorAdjust: "none",
+                  animationName: { rest: pulse, [Cond.forcedColors]: "none" },
+                  animationDuration: "2s",
+                }),
+              )
+            : Look.merge(
+                own,
+                Look.make({
+                  forcedColorAdjust: "none",
+                  animationName: pulse,
+                  animationDuration: "2s",
+                }),
+              ),
         };
       };
 
       const [refused] = yield* app(pulsing(false));
 
       expect(refused).toMatch(
-        /^SC119 ForcedUnanswered: a\.css\.ts badge, .*"animationName" runs keyframes that set "background-color" to #ffd60a/,
+        /^SC119 ForcedUnanswered: a\.css\.ts badge, .*"animationName" runs keyframes that set "color" to #ffd60a/,
       );
 
       expect(yield* app(pulsing(true))).toEqual([]);
@@ -441,17 +461,20 @@ describe("an animation that flashes (SC117 Flashes)", () => {
     Effect.gen(function* () {
       const night = () => {
         const dark = Look.keyframes({
-          "50%": { backgroundColor: Css.lightDark("#ffffff", "#000000") },
+          "50%": { color: Css.lightDark("#ffffff", "#000000") },
         });
 
         return {
-          tile: Look.make({
-            backgroundColor: "#ffffff",
-            color: "#171717",
-            animationName: dark,
-            animationDuration: "200ms",
-            animationIterationCount: "infinite",
-          }),
+          // Drawn white on a grey that holds no text: the frames change its color alone.
+          tile: Look.merge(
+            Surface.decor({ fill: "#808080" }),
+            Look.make({
+              color: "#ffffff",
+              animationName: dark,
+              animationDuration: "200ms",
+              animationIterationCount: "infinite",
+            }),
+          ),
         };
       };
 
@@ -461,7 +484,7 @@ describe("an animation that flashes (SC117 Flashes)", () => {
 
       expect(yield* said(modules, ["light", "dark"])).toEqual([
         expect.stringMatching(
-          /^SC117 Flashes: a\.css\.ts tile, at rest: "animationName" changes "background-color" 2 times a cycle of 200ms, which is 5 flashes in one second/,
+          /^SC117 Flashes: a\.css\.ts tile, at rest: "animationName" changes "color" 2 times a cycle of 200ms, which is 5 flashes in one second/,
         ),
       ]);
     }),
@@ -475,12 +498,10 @@ describe("an animation that flashes (SC117 Flashes)", () => {
         const ground = Surface.ground("flashGround", { fill: "#ffffff", ink: "#171717" });
 
         const dark = Look.keyframes({
-          "50%": { backgroundColor: Css.lightDark("#ffffff", "#000000") },
+          "50%": { color: Css.lightDark("#ffffff", "#000000") },
         });
 
         const drawn = {
-          backgroundColor: "#ffffff",
-          color: "#171717",
           animationName: dark,
           animationDuration: "200ms",
           animationIterationCount: "infinite",
@@ -494,7 +515,12 @@ describe("an animation that flashes (SC117 Flashes)", () => {
             ink: "#ededed",
             scheme: "dark",
           }),
-          tile: on === "page" ? Look.make({ ...drawn, on: [ground] }) : Look.make({ ...drawn }),
+          tile: Look.merge(
+            Surface.decor({ fill: "#808080" }),
+            on === "page"
+              ? Look.make({ ...drawn, color: "#ffffff", on: [ground] })
+              : Look.make({ ...drawn, color: "#ffffff" }),
+          ),
         };
       };
 
@@ -502,7 +528,7 @@ describe("an animation that flashes (SC117 Flashes)", () => {
 
       expect(yield* said({ "/app/a.css.ts": tile("anywhere") }, ["light"])).toEqual([
         expect.stringMatching(
-          /^SC117 Flashes: a\.css\.ts tile, at rest: "animationName" changes "background-color" 2 times a cycle of 200ms/,
+          /^SC117 Flashes: a\.css\.ts tile, at rest: "animationName" changes "color" 2 times a cycle of 200ms/,
         ),
       ]);
     }),
@@ -668,12 +694,13 @@ describe("a focus forced colors lose (SC116), as verified", () => {
   it.effect("refuses a focus shown under forced colors alone", () =>
     Effect.gen(function* () {
       const [found] = yield* app(() => ({
-        a: Look.make({
-          color: "#171717",
-          backgroundColor: "#ffffff",
-          outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, fv)]: "solid" },
-          outlineWidth: "2px",
-        }),
+        a: Look.merge(
+          Surface.own({ name: "owed11", fill: "#ffffff", ink: "#171717" }),
+          Look.make({
+            outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, fv)]: "solid" },
+            outlineWidth: "2px",
+          }),
+        ),
       }));
 
       expect(found).toBe(
@@ -707,12 +734,10 @@ describe("a focus forced colors lose (SC116), as verified", () => {
   it.effect("says where a focus whose branches draw nothing is not seen", () =>
     Effect.gen(function* () {
       const [found] = yield* app(() => ({
-        a: Look.make({
-          color: "#171717",
-          backgroundColor: "#ffffff",
-          outlineStyle: { rest: "none", [fv]: "solid" },
-          outlineWidth: "0px",
-        }),
+        a: Look.merge(
+          Surface.own({ name: "owed13", fill: "#ffffff", ink: "#171717" }),
+          Look.make({ outlineStyle: { rest: "none", [fv]: "solid" }, outlineWidth: "0px" }),
+        ),
       }));
 
       expect(found).toBe(
@@ -737,7 +762,10 @@ describe("a focus forced colors lose (SC116), as verified", () => {
       Effect.gen(function* () {
         const pill = (quiet: Quiet) => () => ({
           pill: Recipe.make(Part.make(Part.noFacts), {
-            base: Look.make({ color: "#171717", backgroundColor: "#ffffff", outlineStyle: "none" }),
+            base: Look.merge(
+              Surface.own({ name: "owed15", fill: "#ffffff", ink: "#171717" }),
+              Look.make({ outlineStyle: "none" }),
+            ),
             variants: {
               look: {
                 ringed: Look.make({
@@ -769,13 +797,14 @@ describe("a focus forced colors lose (SC116), as verified", () => {
     () =>
       Effect.gen(function* () {
         const [found] = yield* app(() => ({
-          a: Look.make({
-            color: "#171717",
-            backgroundColor: "#ffffff",
-            outlineStyle: "solid",
-            outlineWidth: "2px",
-            outlineColor: { rest: "transparent", [fv]: "#0068d6" },
-          }),
+          a: Look.merge(
+            Surface.own({ name: "owed17", fill: "#ffffff", ink: "#171717" }),
+            Look.make({
+              outlineStyle: "solid",
+              outlineWidth: "2px",
+              outlineColor: { rest: "transparent", [fv]: "#0068d6" },
+            }),
+          ),
         }));
 
         expect(found).toBe(
@@ -785,13 +814,14 @@ describe("a focus forced colors lose (SC116), as verified", () => {
         // The style drawn by focus alone is kept.
         expect(
           yield* app(() => ({
-            a: Look.make({
-              color: "#171717",
-              backgroundColor: "#ffffff",
-              outlineStyle: { rest: "none", [fv]: "solid" },
-              outlineWidth: "2px",
-              outlineColor: "#0068d6",
-            }),
+            a: Look.merge(
+              Surface.own({ name: "owed19", fill: "#ffffff", ink: "#171717" }),
+              Look.make({
+                outlineStyle: { rest: "none", [fv]: "solid" },
+                outlineWidth: "2px",
+                outlineColor: "#0068d6",
+              }),
+            ),
           })),
         ).toEqual([]);
       }),
@@ -820,21 +850,18 @@ interface Blinked {
 
 describe("a flash (SC117), as verified", () => {
   const blinking = (frames: Blinked) => () => ({
-    a: Look.make({
-      backgroundColor: "#000000",
-      contrast: Contrast.nothing,
-      // SAFETY: one stop of a key, which `Look.keyframes` reads again.
-      animationName: { rest: untyped(Look.keyframes)(frames), [Cond.reducedMotion]: "none" },
-      animationDuration: "200ms",
-      animationIterationCount: "infinite",
-    }),
+    a: Look.merge(
+      Surface.decor({ fill: "#000000" }),
+      Look.make({
+        // SAFETY: one stop of a key, which `Look.keyframes` reads again.
+        animationName: { rest: untyped(Look.keyframes)(frames), [Cond.reducedMotion]: "none" },
+        animationDuration: "200ms",
+        animationIterationCount: "infinite",
+      }),
+    ),
   });
 
   it.effect.each([
-    [
-      "a gradient",
-      { "50%": { backgroundImage: Css.linearGradient("90deg", "#ffffff", "#ffffff") } },
-    ],
     [
       "a shadow",
       { "50%": { boxShadow: Css.shadow({ spread: "200px", inset: true, color: "#ffffff" }) } },
@@ -869,20 +896,21 @@ describe("a flash (SC117), as verified", () => {
     Effect.gen(function* () {
       const listed = (delay: string) => () => ({
         // SAFETY: a list of keyframes and of times, which `Look.make` reads again.
-        a: untyped(Look.make)({
-          backgroundColor: "#000000",
-          contrast: Contrast.nothing,
-          animationName: {
-            rest: Css.list(
-              Look.keyframes({ "50%": { opacity: 0 } }),
-              Look.keyframes({ "50%": { scale: 0 } }),
-            ),
-            [Cond.reducedMotion]: Css.list("none", "none"),
-          },
-          animationDuration: "500ms",
-          animationDelay: Css.list("0ms", delay),
-          animationIterationCount: "infinite",
-        }),
+        a: Look.merge(
+          Surface.decor({ fill: "#000000" }),
+          untyped(Look.make)({
+            animationName: {
+              rest: Css.list(
+                Look.keyframes({ "50%": { opacity: 0 } }),
+                Look.keyframes({ "50%": { scale: 0 } }),
+              ),
+              [Cond.reducedMotion]: Css.list("none", "none"),
+            },
+            animationDuration: "500ms",
+            animationDelay: Css.list("0ms", delay),
+            animationIterationCount: "infinite",
+          }),
+        ),
       });
 
       const [found] = yield* app(listed("250ms"));
@@ -901,19 +929,24 @@ describe("a flash (SC117), as verified", () => {
       // WCAG 2.2: a flash is a change where the darker state is below 0.80 relative luminance;
       // drawn between 0.871 and 1.000. An opacity of 0.97 to 1 changes no pair of states by 10%.
       for (const frames of [
-        { "50%": { backgroundColor: "#f0f0f0" } },
+        { "50%": { color: "#f0f0f0" } },
         { "50%": { opacity: 0.97 } },
         { "50%": { visibility: "hidden" } },
       ]) {
         const shimmer = () => ({
-          a: Look.make({
-            backgroundColor: "#ffffff",
-            contrast: Contrast.nothing,
-            // SAFETY: one stop of a key, which `Look.keyframes` reads again.
-            animationName: { rest: untyped(Look.keyframes)(frames), [Cond.reducedMotion]: "none" },
-            animationDuration: "200ms",
-            animationIterationCount: "infinite",
-          }),
+          a: Look.merge(
+            Surface.decor({ fill: "#ffffff" }),
+            Look.make({
+              color: "#ffffff",
+              // SAFETY: one stop of a key, which `Look.keyframes` reads again.
+              animationName: {
+                rest: untyped(Look.keyframes)(frames),
+                [Cond.reducedMotion]: "none",
+              },
+              animationDuration: "200ms",
+              animationIterationCount: "infinite",
+            }),
+          ),
         });
 
         expect(yield* app(shimmer)).toEqual([]);
@@ -950,14 +983,12 @@ describe("a flash (SC117), as verified", () => {
       const cycled = (colors: ReadonlyArray<unknown>, alternate: boolean) => () => ({
         // SAFETY: stops of one color each and a timing, which `Look.make` reads again.
         a: untyped(Look.make)({
-          color: "#000000",
-          backgroundColor: "#ffffff",
           animationName: {
             rest: untyped(Look.keyframes)(
               Object.fromEntries(
                 colors.map((color, index) => [
                   `${Math.round((index / (colors.length - 1)) * 1000) / 10}%`,
-                  { backgroundColor: color },
+                  { color },
                 ]),
               ),
             ),
@@ -1013,35 +1044,52 @@ describe("a size zoom does not double, and colors under forced colors (SC118, SC
       const kept = {
         forcedColorAdjust: "none",
         color: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
-        backgroundColor: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
       } as const;
 
+      const paper = Surface.own({
+        name: "keptPaper",
+        fill: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
+        ink: kept.color,
+      });
+
+      // A fill's keys are a Surface's, which no keyframes write (S1, S7): a text's shadow is a
+      // color keyframes draw over the user's.
       const [found] = yield* app(() => ({
-        a: Look.make({
-          ...kept,
-          animationName: {
-            rest: Look.keyframes({
-              to: { backgroundImage: Css.linearGradient("180deg", "#000000", "#202020") },
-            }),
-            [Cond.reducedMotion]: "none",
-          },
-          animationDuration: "1ms",
-          animationFillMode: "forwards",
-        }),
+        a: Look.merge(
+          paper,
+          Look.make({
+            forcedColorAdjust: kept.forcedColorAdjust,
+            animationName: {
+              rest: Look.keyframes({
+                to: { textShadow: Css.textShadow({ y: "1px", color: "#000000" }) },
+              }),
+              [Cond.reducedMotion]: "none",
+            },
+            animationDuration: "1ms",
+            animationFillMode: "forwards",
+          }),
+        ),
       }));
 
       expect(found).toMatch(
-        /^SC119 ForcedUnanswered: a\.css\.ts a, under @media \(forced-colors: active\), with forcedColorAdjust none: "animationName" runs keyframes that set "background-image" to linear-gradient/,
+        /^SC119 ForcedUnanswered: a\.css\.ts a, under @media \(forced-colors: active\), with forcedColorAdjust none: "animationName" runs keyframes that set "text-shadow" to /,
       );
 
       // Text keyframes leave transparent: the label is gone in every engine, in every scheme.
       const gone = yield* app(() => ({
-        a: Look.make({
-          ...kept,
-          animationName: Look.keyframes({ to: { color: "transparent" } }),
-          animationDuration: "1ms",
-          animationFillMode: "forwards",
-        }),
+        a: Look.merge(
+          Surface.own({
+            name: "keptLabel",
+            fill: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
+            ink: kept.color,
+          }),
+          Look.make({
+            forcedColorAdjust: "none",
+            animationName: Look.keyframes({ to: { color: "transparent" } }),
+            animationDuration: "1ms",
+            animationFillMode: "forwards",
+          }),
+        ),
       }));
 
       // The check of contrast refuses it too, once the keyframes end (SC114).
@@ -1052,13 +1100,16 @@ describe("a size zoom does not double, and colors under forced colors (SC118, SC
       // Drawn under forced colors with none: rgba(0, 0, 0, 0), nothing over the user's colors.
       expect(
         yield* app(() => ({
-          a: Look.make({
-            ...kept,
-            borderBlockEndStyle: "solid",
-            borderBlockEndWidth: "1px",
-            borderBlockEndColor: "transparent",
-            outlineColor: "transparent",
-          }),
+          a: Look.merge(
+            paper,
+            Look.make({
+              forcedColorAdjust: kept.forcedColorAdjust,
+              borderBlockEndStyle: "solid",
+              borderBlockEndWidth: "1px",
+              borderBlockEndColor: "transparent",
+              outlineColor: "transparent",
+            }),
+          ),
         })),
       ).toEqual([]);
     }),

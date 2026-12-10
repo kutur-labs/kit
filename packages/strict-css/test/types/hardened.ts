@@ -14,6 +14,7 @@ import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import { positioner } from "../app/components/popover.css.ts";
 import { focused, forced } from "../app/conds.css.ts";
@@ -31,7 +32,10 @@ declare const menu: Component.Headless.Parts<typeof UiMenu.Menu>;
 
 declare const popover: Component.Headless.Parts<typeof UiPopover.Popover>;
 
-const card = Look.make({ display: "grid", color: "#171717", backgroundColor: "transparent" });
+const card = Look.merge(
+  Surface.decor({ fill: "transparent" }),
+  Look.make({ display: "grid", color: "#171717" }),
+);
 
 // --- Cond.and, nested where it is written ---------------------------------------------------------
 
@@ -187,20 +191,22 @@ export const bar = Style.on(h, "div", meter, { props: { tall: undefined, percent
 
 // --- What the stricter values still take -----------------------------------------------------------
 
-export const colors = Look.make({
-  color: "#fff",
-  backgroundColor: "#FFFA",
-  outlineColor: "#0a0b0c",
-  caretColor: "#0a0b0c80",
-  zIndex: -1,
-  order: 2,
-  opacity: 0.5,
-  fontWeight: 1000,
-  gridColumnStart: -1,
-  gridRowStart: 1,
-  flexGrow: 0,
-  lineHeight: 1.5,
-});
+export const colors = Look.merge(
+  Surface.decor({ fill: "#FFFA" }),
+  Look.make({
+    color: "#fff",
+    outlineColor: "#0a0b0c",
+    caretColor: "#0a0b0c80",
+    zIndex: -1,
+    order: 2,
+    opacity: 0.5,
+    fontWeight: 1000,
+    gridColumnStart: -1,
+    gridRowStart: 1,
+    flexGrow: 0,
+    lineHeight: 1.5,
+  }),
+);
 
 export const frames = Look.keyframes({
   from: { opacity: 0 },
@@ -243,7 +249,7 @@ export const table = Recipe.make(free, {
 // The head takes a recipe of no part, with every prop named and no other.
 const page = Recipe.make(free, { base: card, variants: { wide: Recipe.flag() } });
 
-export const head = [Style.htmlClass(page, { wide: true }), Style.bodyClass(card)] as const;
+export const head = [Style.bodyClass(page, { wide: true }), Style.bodyClass(card)] as const;
 
 // --- A look made or put together inside another call has the type it has alone -------------------
 // `Look.merge`, `Look.merge` and `Look.replace` return `NoInfer<Look<…>>`, so a call written
@@ -386,7 +392,7 @@ export const onTypes = [
 export const ordinary = Look.make({
   fontWeight: "bold",
   verticalAlign: "middle",
-  "::selection": { backgroundColor: "#0068d6", color: "#ffffff" },
+  "::selection": Look.merge(Surface.decor({ fill: "#0068d6" }), Look.make({ color: "#ffffff" })),
   "::marker": { color: "#0068d6" },
 });
 

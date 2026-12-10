@@ -45,7 +45,13 @@ import { lookIn, overrideIn, stackOf } from "./look.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
 import { madeKeyframes } from "./registry.ts";
 import { both, type Scheme, type Schemes } from "./schemes.ts";
-import { authorFrame, surfacesOf, unknownName, type Made as Surface } from "./statement.ts";
+import {
+  authorFrame,
+  surfacesOf,
+  unknownName,
+  unnamed,
+  type Made as Surface,
+} from "./statement.ts";
 import { Ref } from "./value.ts";
 
 // --- What the build can draw -------------------------------------------------------------------
@@ -63,6 +69,8 @@ export interface Drawable {
    * on is not known, and every element that reads the group is read under them.
    */
   readonly themes?: ReadonlyArray<Row>;
+  /** What it draws whatever its props: a look's slots, or a recipe's base. */
+  readonly base?: ReadonlyMap<string, Slot> | undefined;
 }
 
 // The keys the check reads, besides the tokens a row themes and the placeholder's own.
@@ -80,6 +88,7 @@ const keysRead = new Set([
   "fontSize",
   "fontWeight",
   "fontSizeAdjust",
+  "position",
   "zoom",
   "scale",
   "transform",
@@ -131,7 +140,9 @@ const drawableOf = (module: string, path: string, value: Holder | ReadonlyArray<
   if (held !== undefined) {
     const rows = [{ chosen: {}, slots: held.slots }];
 
-    return held.reads.length === 0 ? { module, path, rows, rowsOf: () => rows } : null;
+    return held.reads.length === 0
+      ? { module, path, rows, rowsOf: () => rows, base: held.slots }
+      : null;
   }
 
   const drawn = recipeIn(value)?.drawn;
@@ -143,6 +154,7 @@ const drawableOf = (module: string, path: string, value: Holder | ReadonlyArray<
         path,
         rows: drawnRows(drawn, wanted),
         rowsOf: (keep: (id: string) => boolean) => drawnRows(drawn, keep),
+        base: drawn.rules.find((rule) => rule.axes.length === 0)?.drawn({})?.slots,
       };
 };
 
@@ -699,7 +711,10 @@ export interface App {
   readonly store: Store;
   /** The schemes the app draws: what every pair is read in. */
   readonly schemes: Schemes;
+  /** The grounds and regions: what an element that names no `on` may lie on. */
   readonly surfaces: ReadonlyArray<Surface>;
+  /** The own surfaces: a control's fill, which an element lies on where its `on` names it. */
+  readonly owns: ReadonlyArray<Surface>;
   /** Each group's themes, by the group's name. */
   readonly themes: ReadonlyMap<string, ReadonlyArray<Theme>>;
   /** The groups whose themes reach no other element: `Token.local` and `Token.consts`. */
@@ -714,6 +729,17 @@ export interface App {
 }
 
 export const groupOf = (id: string): string => id.slice(0, id.indexOf("."));
+
+/** Whether a row is a `Surface.decor`'s element: it holds no text. */
+export const isDecor = (row: Row): boolean =>
+  row.slots.get("surface")?.field.branches[0]?.value[0] === unnamed.decor;
+
+/** The region a row is the element of, where it draws one: a ground's or `Surface.make`'s. */
+export const regionOf = (app: App, row: Row): Surface | undefined => {
+  const named = row.slots.get("surface")?.field.branches[0]?.value[0];
+
+  return named === undefined ? undefined : app.surfaces.find((each) => each.name === named);
+};
 
 // The groups of some tokens a theme elsewhere may set: no element's own, no page's, no ground's.
 export const openGroups = (app: App, ids: ReadonlySet<string>): ReadonlyArray<string> =>
@@ -1017,6 +1043,11 @@ interface RowRead {
   readonly ownOpacity: Field | undefined;
   readonly own: ReadonlyMap<string, Field>;
   readonly on: ReadonlyArray<string> | undefined;
+  /**
+   * The row is positioned in some cell (`absolute`, `fixed`, `sticky`) and names no `on`: it is
+   * read over `Surface.unknown`, and text with no opaque fill of its own there is refused.
+   */
+  readonly positioned: boolean;
   readonly groups: ReadonlyArray<string>;
   /** The groups a size reads: text is large where it is so under each of their themes. */
   readonly sizeGroups: ReadonlyArray<string>;
@@ -1077,12 +1108,10 @@ const frozenIn = (app: App, id: string): boolean => {
 // or under a `colorScheme` of its own in an app of both. `<html>` is the root.
 const apartOf = (app: App, row: Row): string | undefined => {
   const apart = (scheme: Scheme): boolean => app.schemes.some((each) => each !== scheme);
-  const named = row.slots.get("surface")?.field.branches[0]?.value[0];
+  const surface = regionOf(app, row);
 
-  if (named !== undefined) {
-    const surface = app.surfaces.find((each) => each.name === named);
-
-    return surface?.scheme !== undefined && apart(surface.scheme)
+  if (surface !== undefined) {
+    return surface.scheme !== undefined && apart(surface.scheme)
       ? `${surface.scheme} scheme, the surface ${surface.name}`
       : undefined;
   }
@@ -1212,7 +1241,7 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
   );
 
   if (
-    row.slots.has("surface") ||
+    regionOf(app, row) !== undefined ||
     !(focused || (fieldAt("outlineStyle") === undefined && color !== undefined))
   ) {
     return;
@@ -1272,7 +1301,9 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
 const ringSurfaces = (ring: RingRead): ReadonlyArray<Surface> =>
   ring.on === undefined
     ? ring.app.surfaces
-    : ring.app.surfaces.filter((surface) => ring.on?.includes(surface.name) === true);
+    : [...ring.app.surfaces, ...ring.app.owns].filter(
+        (surface) => ring.on?.includes(surface.name) === true,
+      );
 
 /**
  * The system colors Chromium computes under forced colors, under a light palette and a dark one,
@@ -1750,7 +1781,7 @@ const pageOf = (app: App, row: Row): ReadonlyArray<string> | undefined => {
   if (group === undefined || fill !== `${group}.fill` || ink !== `${group}.ink`) return undefined;
 
   const names = app.surfaces.flatMap((surface) =>
-    surface.ground && surface.group === group ? [surface.name] : [],
+    surface.kind === "ground" && surface.group === group ? [surface.name] : [],
   );
 
   return names.length === 0 ? undefined : names;
@@ -1761,8 +1792,9 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
   const ink = fieldAt(`${pseudo}WebkitTextFillColor`) ?? fieldAt(`${pseudo}color`);
   const paint = fieldAt("backgroundColor");
 
-  // An element that is a surface is read where the surface is made, and its row held to it.
-  if (row.slots.has("surface")) return;
+  // An element that is a region is read where the region is made, and its row held to it. An
+  // own surface's element is read as any element is: over its fill, on what it lies on.
+  if (regionOf(app, row) !== undefined) return;
 
   // The keys besides a color and a fill that change what text is drawn with: an element that
   // sets one and no color fades, filters or rescopes the text it inherits. A placeholder whose
@@ -1836,6 +1868,18 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
 
   const open = (ids: ReadonlySet<string>): ReadonlyArray<string> => openGroups(app, ids);
 
+  const on =
+    (pseudo === "" ? pageOf(app, row) : undefined) ??
+    fieldAt("on")?.branches[0]?.value.filter(Predicate.isString);
+
+  // A box taken out of the flow lies over whatever is under it where it is placed, which the
+  // build does not know: text in it needs a fill of its own, or `on` naming what it lies on.
+  const positioned =
+    on === undefined &&
+    (fieldAt("position")?.branches ?? []).some((branch) =>
+      branch.value.some((piece) => piece === "absolute" || piece === "fixed" || piece === "sticky"),
+    );
+
   const asked: RowRead = {
     app,
     row,
@@ -1848,9 +1892,8 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
     opacity: fieldAt("opacity"),
     ownOpacity: pseudo === "" ? undefined : fieldAt(`${pseudo}opacity`),
     own,
-    on:
-      (pseudo === "" ? pageOf(app, row) : undefined) ??
-      fieldAt("on")?.branches[0]?.value.filter(Predicate.isString),
+    on: positioned ? [unknownName] : on,
+    positioned,
     groups: open(new Set([...tokens, ...app.underneath])),
     sizeGroups: open(sized),
     read: new Set([...tokens, ...sized, ...app.underneath]),
@@ -2120,6 +2163,38 @@ const boxOf = (asked: RowRead, say: (field: Field | undefined) => string | undef
   };
 };
 
+// An opacity between 0 and 1 fades what the element draws by an amount the check takes only of
+// a control that takes no input: a decor holds no text, and an inactive cell is owed no ratio.
+// Says whether the cell is so faded, which is refused.
+const fadedIn = (
+  asked: RowRead,
+  cell: Cell,
+  stated: string,
+  say: (field: Field | undefined) => string | undefined,
+): boolean => {
+  if (stated === "inactive" || isDecor(asked.row)) return false;
+
+  const faded = [asked.opacity, asked.ownOpacity].flatMap((field) => {
+    const text = say(field);
+    const amount = text === undefined ? undefined : known(() => opacityOf(text));
+
+    return amount !== undefined && amount > 0 && amount < 1 ? [text ?? ""] : [];
+  });
+
+  if (faded.length === 0) return false;
+
+  asked.verdicts.unknown.push({
+    row: asked.row,
+    branch: cellText(cell),
+    pair: `an opacity of ${faded.join(" and ")}`,
+    unknown: "a fade of the text between 0 and 1, which the check takes only on a disabled element",
+    field: asked.opacity ?? asked.ownOpacity,
+    fix: "State Contrast.inactive in this cell, or draw the text in a lighter color.",
+  });
+
+  return true;
+};
+
 /** What a cell draws apart from the theme and the scheme, or `undefined` where it draws nothing to read. */
 const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
   const base: Scope = { store: asked.app.store, cell, own: asked.own, env: () => undefined };
@@ -2135,6 +2210,8 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
   if (forced && !keepsColors(say(asked.fieldAt("forcedColorAdjust")) ?? "auto")) return undefined;
 
   const stated = say(asked.fieldAt("contrast")) ?? "text";
+
+  if (fadedIn(asked, cell, stated, say)) return undefined;
 
   if (stated === "nothing" || stated === "inactive") return undefined;
 
@@ -2156,7 +2233,7 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
     asked.app,
     say(asked.fieldAt("colorScheme")),
     asked.on,
-    asked.row.slots.has("surface"),
+    regionOf(asked.app, asked.row) !== undefined,
   );
 
   return {
@@ -2481,12 +2558,20 @@ const surfaceScopes = (scope: Scope): ((surface: Surface, cell: Cell) => Scope) 
       if (tree !== undefined) own.set(slot.slice(2), tree);
     }
 
-    // A surface themes its ground's fill; its ink is its element's color, and no token.
-    const fill = surface.ground ? undefined : pick(surface.fill, cell);
+    // A surface themes its ground's fill; its ink is its element's color, and no token. A ground
+    // is read as its tokens' defaults, whatever surface the scope was made in.
+    const fill = surface.kind === "region" ? pick(surface.fill, cell) : undefined;
 
     if (fill !== undefined) own.set(`${surface.group}.fill`, fill);
 
-    const scoped: Scope = { ...scope, env: (id) => own.get(id) ?? scope.env(id) };
+    const grounded = (id: string): boolean =>
+      surface.kind === "ground" &&
+      (id === `${surface.group}.fill` || id === `${surface.group}.ink`);
+
+    const scoped: Scope = {
+      ...scope,
+      env: (id) => own.get(id) ?? (grounded(id) ? undefined : scope.env(id)),
+    };
 
     bySurface.set(cell, scoped);
 
@@ -2623,6 +2708,19 @@ const isUserFilled = (at: ChoiceRead, scheme: "light" | "dark"): boolean => {
 
 // Text over each backdrop it may lie on, through its own fill where that lets them show.
 const readOver = (at: ChoiceRead, scheme: "light" | "dark", ownOpaque: boolean): void => {
+  if (at.positioned && !ownOpaque) {
+    at.verdicts.unknown.push({
+      row: at.row,
+      branch: branchOf(at, scheme),
+      pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}`,
+      unknown: "what lies under a positioned box with no fill of its own: this text lies over it",
+      field: at.ink,
+      fix: "Give it an opaque fill (Surface.own), or name what it lies on (on: [...]).",
+    });
+
+    return;
+  }
+
   const under = backdropsOf(at, scheme, ownOpaque);
 
   if (isUnknowns(under)) {
@@ -2811,6 +2909,38 @@ const unknownsOf = (
   return [...new Set([...ends, ...nearest])].map(backdrop);
 };
 
+// What lies under a control's own fill that lets it show: each region's fill and the ground's,
+// in the page's literals of the cell and each of the region's own states. A region is opaque
+// (`SurfaceNotOpaque` refuses one that is not), and one of another scheme is read in it alone.
+const regionFills = (
+  at: Pick<ChoiceRead, "app" | "surfaceScope">,
+  cell: Cell,
+  scheme: "light" | "dark",
+): ReadonlyArray<readonly [Painted, string]> => {
+  // One backdrop of each color: two regions of one fill are read once.
+  const found = new Map<string, readonly [Painted, string]>();
+
+  for (const region of at.app.surfaces) {
+    if (region.scheme !== undefined && region.scheme !== scheme) continue;
+
+    for (const each of surfaceCells(region, cell)) {
+      const fill = known(() =>
+        painted(
+          colorFrom(resolved(at.surfaceScope(region, each), pick(region.fill, each) ?? []), scheme),
+        ),
+      );
+
+      const color = fill === undefined ? "" : `${hex(fill.low)}${hex(fill.high)}`;
+
+      if (fill !== undefined && opaque(fill) && !found.has(color)) {
+        found.set(color, [fill, `${region.name}${surfaceState(each)}`]);
+      }
+    }
+  }
+
+  return [...found.values()];
+};
+
 // What lies under the element's fill: each surface it may lie on. A surface of a scheme of its
 // own is read in it, and only where the element follows it: an element that sets no scheme
 // lies on it in that scheme alone.
@@ -2824,7 +2954,9 @@ const backdropsOf = (
   const named =
     at.on === undefined
       ? at.app.surfaces
-      : at.app.surfaces.filter((surface) => at.on?.includes(surface.name) === true);
+      : [...at.app.surfaces, ...at.app.owns].filter(
+          (surface) => at.on?.includes(surface.name) === true,
+        );
 
   if (named.length === 0) {
     return {
@@ -2865,18 +2997,23 @@ const backdropsOf = (
         // Under forced colors a surface is the user's, which an author's color is not read over.
         if (fill === undefined && at.forced) unread = surface;
 
-        // A surface that lets what is under it show is refused by itself.
-        return fill === undefined || !opaque(fill)
-          ? []
-          : [
-              {
-                fill,
-                scope: on,
-                themes: surface.themes.size > 0,
-                ink: pick(surface.ink, cell),
-                said: `, on the surface ${surface.name}${surfaceState(cell)}${its === scheme ? "" : ` in the ${its} scheme`}, ${hex(fill.low)}`,
-              },
-            ];
+        const said = `, on the surface ${surface.name}${surfaceState(cell)}${its === scheme ? "" : ` in the ${its} scheme`}`;
+
+        // A region that lets what is under it show is refused by itself. A control's own fill
+        // may: it is composited over each region the control may lie on.
+        if (fill === undefined || (!opaque(fill) && surface.kind !== "own")) return [];
+
+        const unders: ReadonlyArray<readonly [Painted, string]> = opaque(fill)
+          ? [[fill, ""]]
+          : regionFills(at, cell, its).map(([region, name]) => [over(fill, region), name]);
+
+        return unders.map(([painted, name]) => ({
+          fill: painted,
+          scope: on,
+          themes: surface.themes.size > 0,
+          ink: pick(surface.ink, cell),
+          said: `${said}${name === "" ? "" : `, over ${name}`}, ${hex(painted.low)}`,
+        }));
       });
     });
   });
@@ -3026,7 +3163,9 @@ const forcedFills = (at: ChoiceRead, paint: string): ReadonlyArray<readonly [str
   const named =
     at.on === undefined
       ? at.app.surfaces
-      : at.app.surfaces.filter((surface) => at.on?.includes(surface.name) === true);
+      : [...at.app.surfaces, ...at.app.owns].filter(
+          (surface) => at.on?.includes(surface.name) === true,
+        );
 
   return named.flatMap((surface) =>
     surfaceCells(surface, at.cell).flatMap((cell) => {
@@ -3157,17 +3296,47 @@ const surfaceRefused = (
 
   if (fill[3] < 1) {
     return refused(
-      `its fill ${shownOf(fillTree)} has an alpha of ${Math.round(fill[3] * 1000) / 1000}. What lies on a surface is checked over its fill alone: make the fill opaque.`,
+      `its fill ${shownOf(fillTree)} has an alpha of ${Math.round(fill[3] * 1000) / 1000}. What lies on a surface is checked over its fill alone: make the fill opaque, or make it a control's own fill with Surface.own.`,
     );
   }
 
-  const ratio = worst(over(painted(ink), painted(fill)), painted(fill));
+  const under = painted(fill);
 
-  return ratio >= 4.5
-    ? undefined
-    : refused(
-        `its ink ${shownOf(inkTree)} (${hex(ink)}) is ${ratioText(ratio)} over its fill ${shownOf(fillTree)} (${hex(fill)}) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.`,
+  const inks = [
+    ["ink", inkTree],
+    ...(surface.placeholder === undefined
+      ? []
+      : [["placeholder", pick(surface.placeholder, scope.cell) ?? []] as const]),
+  ] as const;
+
+  for (const [what, tree] of inks) {
+    const color = what === "ink" ? ink : attempt(() => colorFrom(resolved(scope, tree), scheme));
+
+    if (color instanceof Unresolvable) {
+      return draft(
+        place,
+        (at) =>
+          new Unresolved({
+            element: `the surface ${surface.name}`,
+            branch,
+            pair: `${what} ${shownOf(tree)} on fill ${shownOf(fillTree)}`,
+            unknown: color.reason,
+            fix: "A surface's fill, ink and placeholder are colors the build knows.",
+            ...at,
+          }),
       );
+    }
+
+    const ratio = worst(over(painted(color), under), under);
+
+    if (ratio < 4.5) {
+      return refused(
+        `its ${what} ${shownOf(tree)} (${hex(color)}) is ${ratioText(ratio)} over its fill ${shownOf(fillTree)} (${hex(fill)}) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ${what} or the fill.`,
+      );
+    }
+  }
+
+  return undefined;
 };
 
 // What a surface's own tokens are in a cell, beside a choice of themes.
@@ -3175,7 +3344,7 @@ const surfaceEnv =
   (surface: Surface, cell: Cell, choice: Choice): Tokens =>
   (id) =>
     pick(surface.themes.get(`--${id}`), cell) ??
-    (id === `${surface.group}.fill` && !surface.ground
+    (id === `${surface.group}.fill` && surface.kind !== "ground"
       ? pick(surface.fill, cell)
       : choice.tokens.get(id));
 
@@ -3185,12 +3354,13 @@ const surfaceSchemes = (app: App, surface: Surface): ReadonlyArray<Scheme> =>
 
 /** A surface's fill is opaque, and its ink reads on it, in every cell, scheme and theme. */
 const readSurface = (app: App, surface: Surface): Draft | undefined => {
-  const tokens = tokensIn(app, treesOf([surface.fill, surface.ink]), new Map());
+  const fields = fieldsOf([surface.fill, surface.ink, surface.placeholder]);
+  const tokens = tokensIn(app, treesOf(fields), new Map());
 
   const atoms = [
     ...new Set(
       [
-        ...[surface.fill, surface.ink, ...surface.themes.values()].flatMap((field) =>
+        ...[...fields, ...surface.themes.values()].flatMap((field) =>
           field.branches.flatMap((branch) => branch.lits),
         ),
         ...literalsOf(app, tokens),
@@ -3260,9 +3430,19 @@ const repainted = (
 ): Draft | undefined => {
   for (const row of element.rows) {
     const named = row.slots.get("surface")?.field.branches[0]?.value[0];
-    const surface = surfaces.find((each) => each.name === named);
 
-    if (surface === undefined || paintsItsSurface(row, surface)) continue;
+    // The region the row is, or whose fill it themes: a case that draws another surface keeps
+    // the region's theme of the ground's fill, which what lies on the element reads.
+    const surface =
+      surfaces.find((each) => each.name === named && each.kind === "region") ??
+      surfaces.find(
+        (each) =>
+          each.kind === "region" && row.slots.get(`--${each.group}.fill`)?.field === each.fill,
+      );
+
+    if (surface === undefined || (named === surface.name && paintsItsSurface(row, surface))) {
+      continue;
+    }
 
     const field = row.slots.get("backgroundColor")?.field;
 
@@ -3287,14 +3467,15 @@ const repainted = (
 // 1.66:1 (scratchpad/verify-s2-schemes html-night). `Style.htmlClass` refuses it in the types
 // (`Drawing.Grounded`); a look given `<html>` by other means is not known to be the page's.
 const pageSurfaced = (app: App, element: Drawable, root: string): Draft | undefined => {
-  if (!element.rows.some((row) => !row.slots.has("surface") && pageOf(app, row) !== undefined)) {
+  if (
+    !element.rows.some((row) => regionOf(app, row) === undefined && pageOf(app, row) !== undefined)
+  ) {
     return undefined;
   }
 
   for (const row of element.rows) {
     const field = row.slots.get("surface")?.field;
-    const named = field?.branches[0]?.value[0];
-    const surface = app.surfaces.find((each) => each.name === named);
+    const surface = regionOf(app, row);
 
     if (surface === undefined) continue;
 
@@ -3473,7 +3654,8 @@ const firstUndrawn = (
   const seen = new Set<Field>();
 
   for (const row of [...element.rowsOf(() => true), ...(element.themes ?? [])]) {
-    const surface = row.slots.has("surface");
+    // A region's scheme is a region of it; the page's scheme is the page's, held to the app's.
+    const surface = regionOf(app, row) !== undefined;
     const page = !surface && pageOf(app, row) !== undefined;
 
     for (const [id, { field }] of row.slots) {
@@ -3493,7 +3675,7 @@ const firstUndrawn = (
 };
 
 /**
- * What names a scheme the app does not draw: a `colorScheme` of an element that is no surface;
+ * What names a scheme the app does not draw: a `colorScheme` of the page, `Surface.page`'s;
  * and in an app of one scheme a branch on the system's, which no longer says the scheme drawn.
  * A surface of another scheme is a region of it, read in it with what lies on it. Each element
  * is refused once.
@@ -3536,10 +3718,15 @@ const summary = (
 };
 
 // Each group's themes in what a row sets: one theme look a group.
-const themesIn = (slots: ReadonlyMap<string, Slot>): ReadonlyMap<string, Map<string, Field>> => {
+const themesIn = (
+  slots: ReadonlyMap<string, Slot>,
+  regions: ReadonlySet<string>,
+): ReadonlyMap<string, Map<string, Field>> => {
   const byGroup = new Map<string, Map<string, Field>>();
+  const named = slots.get("surface")?.field.branches[0]?.value[0];
 
-  if (slots.has("surface")) return byGroup;
+  // A region's themes are read with the region, for what lies on it.
+  if (Predicate.isString(named) && regions.has(named)) return byGroup;
 
   for (const [id, slot] of slots) {
     if (!id.startsWith("--")) continue;
@@ -3555,7 +3742,10 @@ const themesIn = (slots: ReadonlyMap<string, Slot>): ReadonlyMap<string, Map<str
 };
 
 /** The themes of each group an app makes: each look that sets a token of it, a theme look. */
-const themesOf = (drawables: ReadonlyArray<Drawable>): Map<string, Array<Theme>> => {
+const themesOf = (
+  drawables: ReadonlyArray<Drawable>,
+  regions: ReadonlySet<string>,
+): Map<string, Array<Theme>> => {
   const out = new Map<string, Array<Theme>>();
   const seen = new Set<string>();
 
@@ -3563,7 +3753,7 @@ const themesOf = (drawables: ReadonlyArray<Drawable>): Map<string, Array<Theme>>
     ...drawable.rows,
     ...(drawable.themes ?? []),
   ])) {
-    for (const [group, fields] of themesIn(row.slots)) {
+    for (const [group, fields] of themesIn(row.slots, regions)) {
       const key = `${group}|${JSON.stringify([...fields].map(([id, field]) => [id, field.branches]))}`;
 
       if (seen.has(key)) continue;
@@ -3666,19 +3856,81 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
   return out;
 };
 
+// `Contrast.inactive` at rest in a look drawn alone or in a recipe's base exempts an element the
+// build cannot hold to being disabled: one that is never disabled is exempt too. It is taken under
+// a condition or in a variant's case, which a prop chooses.
+const restInactive = (element: Drawable, root: string): Draft | undefined => {
+  const field = element.base?.get("contrast")?.field;
+  const rest = field?.branches.find((branch) => branch.lits.length === 0);
+
+  return rest === undefined || rest.value[0] !== "inactive"
+    ? undefined
+    : draft(
+        placeOfField(field),
+        (at) =>
+          new Unresolved({
+            element: nameOf(element, root),
+            branch: "at rest",
+            pair: "Contrast.inactive",
+            unknown:
+              "whether the element is disabled: at rest it exempts an element that is never disabled",
+            fix: "Put Contrast.inactive under Cond.disabled, or in the variant that disables it.",
+            ...at,
+          }),
+      );
+};
+
+// A surface's fill is painted by its element's box, and `display: contents` draws none: what
+// lies on the surface lies on what is under it.
+const boxlessSurface = (element: Drawable, root: string): Draft | undefined => {
+  for (const row of element.rows) {
+    const named = row.slots.get("surface")?.field.branches[0]?.value[0];
+    const display = row.slots.get("display")?.field;
+
+    if (
+      !Predicate.isString(named) ||
+      named === unnamed.clear ||
+      named === unnamed.text ||
+      display?.branches.some((branch) => branch.value.includes("contents")) !== true
+    ) {
+      continue;
+    }
+
+    return draft(
+      placeOfField(display),
+      (at) =>
+        new Unresolved({
+          element: `${nameOf(element, root)}${rowText(row)}`,
+          branch: "where display is contents",
+          pair: `the fill of its surface ${named.replace(/^~/, "")}`,
+          unknown: "a fill no box paints: display: contents draws no box",
+          fix: "Draw the surface on an element that has a box, or leave display: contents out of its cells.",
+          ...at,
+        }),
+    );
+  }
+
+  return undefined;
+};
+
 /** What an app makes, read once for every check of the build. */
 export const appOf = (store: Store, drawables: ReadonlyArray<Drawable>, schemes: Schemes): App => {
   colors.clear();
   cellsCache.clear();
   apartCache.clear();
 
-  const surfaces = [...surfacesOf(store).values()];
+  const made = [...surfacesOf(store).values()];
+  const surfaces = made.filter((surface) => surface.kind !== "own");
 
   return {
     store,
     schemes,
     surfaces,
-    themes: themesOf(drawables),
+    owns: made.filter((surface) => surface.kind === "own"),
+    themes: themesOf(
+      drawables,
+      new Set(surfaces.flatMap((surface) => (surface.kind === "region" ? [surface.name] : []))),
+    ),
     closed: new Set(
       [...store.variables.values()].flatMap((variable) =>
         variable.local || variable.fixed === true ? [groupOf(variable.id)] : [],
@@ -3703,6 +3955,8 @@ export const check = (
   ...app.surfaces.flatMap((surface) => readSurface(app, surface) ?? []),
   ...drawables.flatMap((element) => repainted(element, app.surfaces, root) ?? []),
   ...drawables.flatMap((element) => pageSurfaced(app, element, root) ?? []),
+  ...drawables.flatMap((element) => restInactive(element, root) ?? []),
+  ...drawables.flatMap((element) => boxlessSurface(element, root) ?? []),
   ...schemeRefusals(app, drawables, root),
   ...drawables.flatMap((element) => refusedOf(app, element, root)),
 ];

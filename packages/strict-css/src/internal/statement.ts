@@ -46,6 +46,17 @@ export const SurfaceTypeId = "~strict-css/Surface";
 /** `Surface.unknown`: a surface of any opaque color. */
 export const unknownName = "~unknown";
 
+/**
+ * What the statement `surface` holds of a surface that has no name: what `Surface.page`,
+ * `Surface.decor`, `Surface.clear` and `Surface.textFill` make. No element lies on one by name.
+ */
+export const unnamed = {
+  page: "~page",
+  decor: "~decor",
+  clear: "~clear",
+  text: "~text",
+} as const;
+
 /** A surface as the build reads it. */
 export interface Made {
   readonly name: string;
@@ -57,8 +68,14 @@ export interface Made {
   readonly ink: Field;
   /** The tokens the surface themes besides its ground's, as `--group.name`, with their fields. */
   readonly themes: ReadonlyMap<string, Field>;
-  /** Made by `Surface.ground`: the page's, whose fill and ink are the ground's defaults. */
-  readonly ground: boolean;
+  /**
+   * What made it: `Surface.ground`, the page's, whose fill and ink are the ground's defaults;
+   * `Surface.make`, a region what lies on the page may lie on; `Surface.own`, a control's fill,
+   * which an element lies on only where its `on` names it.
+   */
+  readonly kind: "ground" | "region" | "own";
+  /** The color of its placeholder, where it draws an input's. */
+  readonly placeholder: Field | undefined;
   /** The scheme the surface holds for itself and what lies on it, where it holds one. */
   readonly scheme: "light" | "dark" | undefined;
   /** Where it was made, as a stack. */
@@ -91,8 +108,8 @@ export const putSurface = (made: Made): void => {
   surfaces.set(store(), all);
 
   const same = (a: Made, b: Made): boolean =>
-    JSON.stringify([a.group, a.fill.branches, a.ink.branches, [...a.themes], a.scheme]) ===
-    JSON.stringify([b.group, b.fill.branches, b.ink.branches, [...b.themes], b.scheme]);
+    JSON.stringify([a.kind, a.group, a.fill.branches, a.ink.branches, [...a.themes], a.scheme]) ===
+    JSON.stringify([b.kind, b.group, b.fill.branches, b.ink.branches, [...b.themes], b.scheme]);
 
   // A dev server runs an edited module again: the same call makes the surface anew.
   if (
@@ -131,7 +148,7 @@ export const onOf = (where: string, given: Entry | Marked): ReadonlyArray<string
       where: `${where}: on`,
       value: shown(given),
       takes:
-        "It takes a list of the surfaces the element lies on, each made by Surface.ground or Surface.make, or Surface.unknown alone.",
+        "It takes a list of the surfaces the element lies on, each made by Surface.ground, Surface.make or Surface.own, or Surface.unknown alone.",
     });
   }
 

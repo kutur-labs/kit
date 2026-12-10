@@ -10,6 +10,7 @@
 import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import { focused, forced, hover, pressed, reduced, rtl, squircle } from "./conds.css.ts";
 import * as Facts from "./facts.ts";
@@ -166,39 +167,45 @@ export const caps = {
 export const fills = {
   solid: Look.merge(
     Token.theme(layers, { edge: shadow.lift }),
-    Look.make({
-      backgroundColor: { rest: tone.base, [hover]: color.toneHover },
-      color: tone.on,
-      forcedColorAdjust: "none",
-    }),
+    Look.merge(
+      Surface.own({
+        name: "looks1",
+        fill: { rest: tone.base, [hover]: color.toneHover },
+        ink: tone.on,
+      }),
+      Look.make({ forcedColorAdjust: "none" }),
+    ),
   ),
   outline: Look.merge(
     Token.theme(layers, { edge: { rest: shadow.edgeTone, [hover]: shadow.edgeToneStrong } }),
     forcedRing,
-    Look.make({
-      backgroundColor: { rest: color.control, [hover]: color.toneWash },
-      color: tone.base,
+    Surface.own({
+      name: "looks2",
+      fill: { rest: color.control, [hover]: color.toneWash },
+      ink: tone.base,
     }),
   ),
-  soft: Look.make({
-    backgroundColor: { rest: color.toneSoft, [hover]: color.toneSoftHover },
-    color: tone.base,
+  soft: Surface.own({
+    name: "looks3",
+    fill: { rest: color.toneSoft, [hover]: color.toneSoftHover },
+    ink: tone.base,
   }),
-  ghost: Look.make({
-    backgroundColor: { rest: "transparent", [hover]: color.toneSoft },
-    color: tone.base,
+  ghost: Surface.own({
+    name: "looks4",
+    fill: { rest: "transparent", [hover]: color.toneSoft },
+    ink: tone.base,
   }),
 };
 
 /** A control held down by something else, by fill: a compound with `by: "variant"`. */
 export const held = {
-  solid: Look.make({ backgroundColor: color.toneHover }),
+  solid: Surface.own({ name: "heldSolid", fill: color.toneHover, ink: tone.on }),
   outline: Look.merge(
     Token.theme(layers, { edge: shadow.edgeToneStrong }),
-    Look.make({ backgroundColor: color.toneWash }),
+    Surface.own({ name: "heldOutline", fill: color.toneWash, ink: tone.base }),
   ),
-  soft: Look.make({ backgroundColor: color.toneSoftHover }),
-  ghost: Look.make({ backgroundColor: color.toneSoft }),
+  soft: Surface.own({ name: "heldSoft", fill: color.toneSoftHover, ink: tone.base }),
+  ghost: Surface.own({ name: "heldGhost", fill: color.toneSoft, ink: tone.base }),
 };
 
 export const surface = {
@@ -206,16 +213,17 @@ export const surface = {
     Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
     corner(radius.popup, radius.popupSmooth),
     forcedEdge,
-    Look.make({
-      boxSizing: "border-box",
-      borderStyle: "none",
-      backgroundColor: color.raised,
-      boxShadow: shadow.popup,
-      color: color.fg,
-      fontFamily: font.sans,
-      fontSize: font.md,
-      lineHeight: font.lineMd,
-    }),
+    Look.merge(
+      Surface.own({ name: "looks5", fill: color.raised, ink: color.fg }),
+      Look.make({
+        boxSizing: "border-box",
+        borderStyle: "none",
+        boxShadow: shadow.popup,
+        fontFamily: font.sans,
+        fontSize: font.md,
+        lineHeight: font.lineMd,
+      }),
+    ),
   ),
 };
 
@@ -240,19 +248,21 @@ export const segments = {
   well: Look.merge(
     corner(radius.control, radius.controlSmooth),
     Look.replace(forcedEdge, Look.make({ outlineColor: Css.system("ButtonBorder") })),
-    Look.make({
-      boxSizing: "border-box",
-      display: "inline-flex",
-      flexShrink: 0,
-      gap: 0,
-      minBlockSize: size.height,
-      paddingBlock: inset,
-      paddingInline: inset,
-      backgroundColor: color.field,
-      boxShadow: shadow.edge,
-      fontSize: box.font,
-      lineHeight: box.line,
-    }),
+    Look.merge(
+      Surface.decor({ fill: color.field }),
+      Look.make({
+        boxSizing: "border-box",
+        display: "inline-flex",
+        flexShrink: 0,
+        gap: 0,
+        minBlockSize: size.height,
+        paddingBlock: inset,
+        paddingInline: inset,
+        boxShadow: shadow.edge,
+        fontSize: box.font,
+        lineHeight: box.line,
+      }),
+    ),
   ),
   item: Look.merge(
     rounded(segmentCorner, segmentCornerSmooth),
@@ -268,14 +278,19 @@ export const segments = {
   on: Look.merge(
     Look.replace(
       fills.outline,
-      Look.make({
-        outlineColor: {
-          rest: "transparent",
-          [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("HighlightText") },
-        },
-        backgroundColor: { rest: color.control, [forced]: Css.system("Highlight") },
-        color: { rest: tone.base, [forced]: Css.system("HighlightText") },
-      }),
+      Look.merge(
+        Surface.own({
+          name: "looks6",
+          fill: { rest: color.control, [forced]: Css.system("Highlight") },
+          ink: { rest: tone.base, [forced]: Css.system("HighlightText") },
+        }),
+        Look.make({
+          outlineColor: {
+            rest: "transparent",
+            [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("HighlightText") },
+          },
+        }),
+      ),
     ),
     Look.make({ forcedColorAdjust: "none" }),
   ),
@@ -328,19 +343,21 @@ export const popup = {
   positioner: Look.make({
     visibility: { [Facts.positioner.states["anchor-hidden"]]: "hidden" },
   }),
-  arrow: Look.make({
-    boxSizing: "border-box",
-    inlineSize: arrowSize,
-    blockSize: arrowSize,
-    backgroundColor: "inherit",
-    boxShadow: Css.shadow({
-      x: Css.times(device.hair, -1),
-      y: Css.times(device.hair, -1),
-      color: color.edge,
+  arrow: Look.merge(
+    Surface.decor({ fill: "inherit" }),
+    Look.make({
+      boxSizing: "border-box",
+      inlineSize: arrowSize,
+      blockSize: arrowSize,
+      boxShadow: Css.shadow({
+        x: Css.times(device.hair, -1),
+        y: Css.times(device.hair, -1),
+        color: color.edge,
+      }),
+      visibility: { [forced]: "hidden" },
+      pointerEvents: "none",
     }),
-    visibility: { [forced]: "hidden" },
-    pointerEvents: "none",
-  }),
+  ),
 };
 
 // effect/ui/kit names physical sides. `left` and `right` are written for both directions: the

@@ -6,6 +6,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { roomy, soft } from "./theme.css.ts";
@@ -55,12 +56,10 @@ export const measured = Part.override(buttonPart, Look.make({ inlineSize: "160px
 /** A variant of the app's own, over the ghost button. */
 export const link = Part.override(
   buttonPart,
-  Look.make({
-    paddingInline: 0,
-    textDecorationLine: { rest: "none", [hover]: "underline" },
-    backgroundColor: "transparent",
-    color: color.ring,
-  }),
+  Look.merge(
+    Surface.own({ name: "appLink", fill: "transparent", ink: color.ring }),
+    Look.make({ paddingInline: 0, textDecorationLine: { rest: "none", [hover]: "underline" } }),
+  ),
 );
 
 /** What a caller of the app's link button may still set: the button's contract, less `link`. */

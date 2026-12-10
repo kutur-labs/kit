@@ -36,7 +36,7 @@ export const ground = Surface.ground("builtGround", {
 });
 export const html = Surface.page(ground);
 export const label = Look.make({ color: ${label} });
-${chosen ? `// The app's own choice of the dark scheme, on <html>.\nexport const dark = Look.merge(Surface.page(ground), Look.make({ colorScheme: "dark" }));\n` : ""}${region ? `// A region of the dark scheme.\nexport const night = Surface.make(ground, { name: "builtNight", fill: "#0b1220", ink: "#e5e7eb", scheme: "dark" });\n` : ""}`;
+${chosen ? `// The app's own choice of the dark scheme, on <html>.\nexport const dark = Surface.page(ground, { scheme: "dark" });\n` : ""}${region ? `// A region of the dark scheme.\nexport const night = Surface.make(ground, { name: "builtNight", fill: "#0b1220", ink: "#e5e7eb", scheme: "dark" });\n` : ""}`;
 
 const main = (chosen: boolean, region: boolean): string =>
   `import { html, label${chosen ? ", dark" : ""}${region ? ", night" : ""} } from "./schemes.css.ts";

@@ -7,6 +7,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { button } from "@kutur-kit/effect-ui/button.css";
@@ -30,14 +31,15 @@ export const violet = Part.override(
 /** Over the ghost variant: the label alone, in the accent, underlined under the pointer. */
 export const link = Part.override(
   contract,
-  Look.make({
-    minInlineSize: 0,
-    minBlockSize: 0,
-    paddingInline: 0,
-    backgroundColor: "transparent",
-    color: color.ring,
-    textDecorationLine: { rest: "none", [hover]: "underline" },
-  }),
+  Look.merge(
+    Surface.own({ name: "link", fill: "transparent", ink: color.ring }),
+    Look.make({
+      minInlineSize: 0,
+      minBlockSize: 0,
+      paddingInline: 0,
+      textDecorationLine: { rest: "none", [hover]: "underline" },
+    }),
+  ),
 );
 
 /** What a caller of the app's link button may still set: the contract, less what `link` set. */

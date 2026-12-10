@@ -8,7 +8,7 @@ import { afterEach, expect, it } from "vitest";
 import { inlineOverrides } from "../../../src/audit.ts";
 import { hovered, placed } from "./inline.css.ts";
 
-const classOf = (look: Look.Free) => Style.htmlClass(look).tokens.join(" ");
+const classOf = (look: Look.Free) => Style.bodyClass(look).tokens.join(" ");
 
 // An element with a class and a `style` attribute, as effect/ui/kit leaves a part it places.
 const drawn = (looks: ReadonlyArray<Look.Free>, style: string, dir: "ltr" | "rtl" = "ltr") => {

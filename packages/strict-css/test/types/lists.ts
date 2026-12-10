@@ -5,6 +5,7 @@ import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Surface from "../../src/Surface.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -43,20 +44,23 @@ export const eased = Look.make({
 });
 
 // The key that leads a set may be another look's: the lists here agree with each other.
-export const layered = Look.make({
-  backgroundSize: Css.list("cover", Css.xy("10px", "20px")),
-  backgroundRepeat: Css.list("no-repeat", "repeat-x"),
+export const layered = Surface.decor({
+  size: Css.list("cover", Css.xy("10px", "20px")),
+  repeat: Css.list("no-repeat", "repeat-x"),
 });
 
 export const masked = Look.make({
   maskImage: Css.list(Css.url("/a.svg"), Css.url("/b.svg")),
   maskSize: Css.list("cover", "contain"),
-  "::before": { backgroundImage: Css.url("/a.png"), backgroundSize: "cover" },
+  "::before": Surface.decor({ image: Css.url("/a.png"), size: "cover" }),
 });
 
 // Lists that are no set: a filter's reference beside a function, fallbacks, a cursor's images.
-export const others = Look.make({
+export const grain = Surface.decor({
   filter: Css.list(Css.url("#grain"), Css.filter({ blur: "2px" })),
+});
+
+export const others = Look.make({
   positionTryFallbacks: Css.list("flip-block", "flip-inline"),
   cursor: Css.cursor([Css.url("/hand.svg"), [Css.url("/hand.png"), 4, 8]], "pointer"),
 });

@@ -363,7 +363,7 @@ export const facts = <
   }
 
   const unschemed =
-    "A part writes no scheme inline: the build reads none it cannot see. Hold a scheme with a surface, Surface.make(ground, { scheme }), or a look's colorScheme.";
+    "A part writes no scheme inline: the build reads none it cannot see. Hold a scheme with a surface: Surface.make(ground, { scheme }), or Surface.page(ground, { scheme }).";
 
   for (const name of of.writes ?? []) {
     if (longhand(name) === undefined) {

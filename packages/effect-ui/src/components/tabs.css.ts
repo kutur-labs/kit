@@ -1,19 +1,19 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
 // A style module: everything Tabs's five elements can be drawn with, a recipe each.
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 import * as Struct from "effect/Struct";
 
-import { calm, forced, hover, reduced, rtl } from "../design/conds.css.ts";
+import { calm, forced, reduced, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
   caps,
   control,
-  fills,
+  disabled,
   focus,
   free,
   ringed,
@@ -23,7 +23,7 @@ import {
   themes,
   tones,
 } from "../design/looks.css.ts";
-import { color, layers, shadow, space, time } from "../design/tokens.css.ts";
+import { color, layers, shadow, space, time, tone } from "../design/tokens.css.ts";
 
 const below = space.x1;
 
@@ -207,19 +207,17 @@ export const tab = Recipe.make(ringed, {
       segment: Look.merge(
         segments.item,
         focus.inset,
-        Look.make({ flexGrow: 1, color: color.fg, backgroundColor: "transparent" }),
+        Look.make({ flexGrow: 1 }),
+        Surface.own({ name: "tabSegment", fill: "transparent", ink: color.fg }),
       ),
       // A line tab is a ghost button with its ring around it.
-      line: Look.replace(
-        fills.ghost,
-        Look.make({ color: { rest: color.fgMuted, [hover]: color.fg } }),
-      ),
+      line: segments.off,
     }),
     orientation,
     icon,
     size,
     active: Recipe.flag(),
-    disabled: Recipe.flag(control.disabled),
+    disabled: disabled,
   },
   compound: {
     segmentIcon: { when: { variant: "segment" }, by: "icon", looks: segmentCaps },
@@ -235,14 +233,16 @@ export const tab = Recipe.make(ringed, {
           Token.theme(layers, {
             edge: { rest: shadow.edgeToneStrong, [indicated]: shadow.none },
           }),
-          Look.make({
-            backgroundColor: {
+          // The outline fill's ring is outside; a segment's stays inside.
+          Look.make({ outlineOffset: "-2px" }),
+          Surface.own({
+            name: "tabSegmentOn",
+            fill: {
               rest: color.control,
               [indicated]: "transparent",
               [forced]: Css.system("Highlight"),
             },
-            // The outline fill's ring is outside; a segment's stays inside.
-            outlineOffset: "-2px",
+            ink: { rest: tone.base, [forced]: Css.system("HighlightText") },
           }),
         ),
       ),
@@ -262,8 +262,14 @@ export const tab = Recipe.make(ringed, {
           insetBlockStart: "auto",
           insetBlockEnd: underline,
           insetInline: 0,
-          blockSize: bar,
-          backgroundColor: {
+          // A bar drawn by its edge: a pseudo-element paints no fill.
+          blockSize: 0,
+          borderStyle: "solid",
+          borderBlockStartWidth: bar,
+          borderBlockEndWidth: 0,
+          borderInlineStartWidth: 0,
+          borderInlineEndWidth: 0,
+          borderColor: {
             rest: color.fg,
             [indicated]: "transparent",
             [forced]: Css.system("CanvasText"),
@@ -278,8 +284,10 @@ export const tab = Recipe.make(ringed, {
           insetBlock: 0,
           insetInlineStart: "auto",
           insetInlineEnd: underline,
-          inlineSize: bar,
+          inlineSize: 0,
           blockSize: "auto",
+          borderBlockStartWidth: 0,
+          borderInlineStartWidth: bar,
         },
       }),
     },
@@ -315,17 +323,22 @@ export const indicator = Recipe.make(parts.indicator, {
       segment: Look.merge(
         segments.corner,
         fromLeft,
+        // It slides under the active tab, whose label lies on it.
+        Surface.own({
+          name: "tabIndicator",
+          fill: { rest: color.control, [forced]: Css.system("Canvas") },
+          ink: color.fg,
+        }),
         Look.make({
+          // It lies in the list's well.
+          on: [segments.fill],
           insetBlockStart: measured.activeTabTop,
           inlineSize: measured.activeTabWidth,
           blockSize: measured.activeTabHeight,
-          backgroundColor: color.control,
           boxShadow: shadow.edgeToneStrong,
-          // It slides under the active tab, whose label is drawn by the tab.
-          contrast: Contrast.nothing,
         }),
       ),
-      line: Look.make({ backgroundColor: color.fg, contrast: Contrast.nothing }),
+      line: Surface.decor({ fill: color.fg }),
     }),
     orientation,
   },

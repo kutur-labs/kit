@@ -10,6 +10,7 @@ import * as CustomFunction from "../../src/CustomFunction.ts";
 import { readBy } from "../../src/internal/forms.ts";
 import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
+import * as Surface from "../../src/Surface.ts";
 import { functionCases, type Engine } from "../functions.ts";
 import { classOf } from "../untyped.ts";
 
@@ -135,7 +136,7 @@ describe(`what ${engine} keeps of a custom function with a default of 1e+21`, ()
       (given) => given.above,
     );
 
-    const look = Look.make({ opacity: Css.min(CustomFunction.call(layer, {}), 0.5) });
+    const look = Surface.decor({ opacity: Css.min(CustomFunction.call(layer, {}), 0.5) });
     const sheet = document.createElement("style");
 
     sheet.textContent = Sheet.css(look);

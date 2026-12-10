@@ -5,6 +5,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as Look from "../../src/Look.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 
@@ -162,7 +163,7 @@ holds<Equal<(typeof tokens.muted)["~Answers"], never>>();
 holds<Equal<ReturnType<typeof Css.system<"Highlight">>, Css.System<"Highlight">>>();
 
 // @ts-expect-error -- a hex color under forced colors
-Look.make({ backgroundColor: { rest: "#ffffff", [forced]: "#000000" } });
+Surface.decor({ fill: { rest: "#ffffff", [forced]: "#000000" } });
 
 // @ts-expect-error -- a token that does not answer forced colors
 Look.make({ color: { rest: tokens.ink, [forced]: tokens.muted } });
@@ -175,21 +176,21 @@ Look.make({
   color: { rest: "#000000", [forced]: { rest: Css.system("CanvasText"), [Cond.hover]: "#111111" } },
 });
 
-Look.make({ backgroundColor: { rest: "#ffffff", [forced]: Css.system("Canvas") } });
+Surface.decor({ fill: { rest: "#ffffff", [forced]: Css.system("Canvas") } });
 
 // Mark, SelectedItem and AccentColor with their texts keep one color in every palette.
 // @ts-expect-error -- Mark under forced colors
-Look.make({ backgroundColor: { rest: "#ffff00", [forced]: Css.system("Mark") } });
+Surface.decor({ fill: { rest: "#ffff00", [forced]: Css.system("Mark") } });
 
 // @ts-expect-error -- AccentColor under forced colors
-Look.make({ backgroundColor: { rest: "#0068d6", [forced]: Css.system("AccentColor") } });
+Surface.decor({ fill: { rest: "#0068d6", [forced]: Css.system("AccentColor") } });
 
 // @ts-expect-error -- SelectedItemText under forced colors
 Look.make({ color: { rest: "#000000", [forced]: Css.system("SelectedItemText") } });
 
 Look.make({ color: { rest: "#000000", [forced]: Css.system("VisitedText") } });
 
-Look.make({ backgroundColor: { rest: "#ffff00", [Cond.not(forced)]: Css.system("Mark") } });
+Surface.decor({ fill: { rest: "#ffff00", [Cond.not(forced)]: Css.system("Mark") } });
 
 Look.make({ color: { rest: tokens.muted, [forced]: tokens.ink } });
 
@@ -197,7 +198,7 @@ Look.make({ color: { rest: tokens.muted, [forced]: follows.ink } });
 
 Look.make({ color: { rest: "#000000", [forced]: "currentColor" } });
 
-Look.make({ backgroundColor: { rest: "#ffffff", [forced]: "transparent" } });
+Surface.decor({ fill: { rest: "#ffffff", [forced]: "transparent" } });
 
 Look.make({ color: { rest: "#000000", [Cond.not(forced)]: "#111111" } });
 
@@ -206,7 +207,7 @@ Look.make({ color: { rest: "#000000", [Cond.not(forced)]: "#111111" } });
 Look.make({ color: { rest: "#333333", [forced]: "inherit" } });
 
 // @ts-expect-error -- initial there
-Look.make({ backgroundColor: { rest: "#ffffff", [forced]: "initial" } });
+Surface.decor({ fill: { rest: "#ffffff", [forced]: "initial" } });
 
 // A default whose every branch but rest excludes forced colors is its rest there.
 const unforced = Token.vars("accessUnforced", {
@@ -215,7 +216,7 @@ const unforced = Token.vars("accessUnforced", {
 
 holds<Equal<(typeof unforced.canvas)["~Answers"], "forced">>();
 
-Look.make({ backgroundColor: { rest: "#ffffff", [forced]: unforced.canvas } });
+Surface.decor({ fill: { rest: "#ffffff", [forced]: unforced.canvas } });
 
 // Every key of a color answers forced colors: the fill of text, its emphasis, a stop of SVG.
 // @ts-expect-error -- the fill of text
@@ -286,9 +287,9 @@ Look.make({
 // @ts-expect-error -- a shadow of a box
 Look.make({ boxShadow: { rest: "none", [forced]: Css.shadow({ y: "1px", color: "#111111" }) } });
 
-Look.make({
+Surface.decor({
   // @ts-expect-error -- a gradient
-  backgroundImage: { rest: "none", [forced]: Css.linearGradient("bottom", "#111111", "#222222") },
+  image: { rest: "none", [forced]: Css.linearGradient("bottom", "#111111", "#222222") },
 });
 
 Look.make({ boxShadow: { rest: Css.shadow({ y: "1px", color: "#111111" }), [forced]: "none" } });
@@ -313,7 +314,7 @@ holds<Equal<(typeof own.canvas)["~Answers"], "forced">>();
 
 holds<Equal<(typeof own.ink)["~Answers"], "forced">>();
 
-Look.make({ backgroundColor: { rest: "#ffffff", [forced]: own.canvas } });
+Surface.decor({ fill: { rest: "#ffffff", [forced]: own.canvas } });
 
 // Css.when under forced colors is held as a branch is.
 // @ts-expect-error -- a hex under forced colors in Css.when
@@ -406,7 +407,11 @@ Look.make({ opacity: { rest: numsFollow.zero, [pointed]: 1 } });
 // @ts-expect-error -- a size from a token whose default is 0px
 Look.make({ blockSize: { rest: nums.none, [pointed]: "auto" } });
 
+// S4: a look's opacity is a number: a token of one is refused, and a decor takes it.
+// @ts-expect-error -- an opacity read through a token
 Look.make({ opacity: { rest: nums.one, [pointed]: 0.5 } });
+
+Surface.decor({ opacity: { rest: nums.one, [pointed]: 0.5 } });
 
 Look.make({ blockSize: { rest: nums.wide, [pointed]: "auto" } });
 
@@ -480,7 +485,7 @@ Look.make({ color: { rest: Css.rgb(0, 0, 0, 0.1), [pointed]: "#000000" } });
 
 Look.make({ color: { rest: Css.alpha("#000000", 0.1), [pointed]: "#000000" } });
 
-Look.make({ backgroundColor: { rest: "#0000", [pointed]: "#000000" } });
+Surface.decor({ fill: { rest: "#0000", [pointed]: "#000000" } });
 
 // Each value Css.when chooses among, and a token whose default is such a Css.when.
 const chosen = Token.vars("accessChosen", { o: Css.when([[Cond.hoverable, 0]], 1) });
@@ -499,7 +504,10 @@ Look.make({
   },
 });
 
+// @ts-expect-error -- an opacity by Css.when
 Look.make({ opacity: { rest: Css.when([[Cond.hoverable, 0.5]], 1), [pointed]: 1 } });
+
+Surface.decor({ opacity: { rest: Css.when([[Cond.hoverable, 0.5]], 1), [pointed]: 1 } });
 
 // A scale of a factor that is a token of 0.
 const factor = Token.vars("accessFactor", { zero: 0, half: 0.5 });
@@ -731,8 +739,8 @@ Look.make({
   boxShadow: { rest: "none", [Cond.dark]: Css.shadow({ x: 0, y: "1px", color: "#ffffff" }) },
 });
 
-Look.make({
-  backgroundImage: {
+Surface.decor({
+  image: {
     rest: "none",
     // @ts-expect-error -- a gradient by the system's scheme
     [Cond.dark]: Css.linearGradient("bottom", "#000000", "#111111"),
@@ -756,7 +764,11 @@ Look.make({
   boxShadow: Css.shadow({ x: 0, y: "1px", color: Css.lightDark("#000000", "#ffffff") }),
 });
 
+// S5: a look's filter is of shadows; a blur is a decor's.
+// @ts-expect-error -- a blur of what text is drawn with
 Look.make({ filter: { rest: "none", [Cond.dark]: Css.filter({ blur: "1px" }) } });
+
+Surface.decor({ filter: { rest: "none", [Cond.dark]: Css.filter({ blur: "1px" }) } });
 
 // @ts-expect-error -- a scrollbar's colors by the system's scheme
 Look.make({ scrollbarColor: { rest: "auto", [Cond.dark]: Css.seq("#ffffff", "#000000") } });

@@ -57,8 +57,9 @@ describe("PreviewCard", () => {
       expect(valueOf(withText(yield* author(true), "Ada Lovelace"), "text-decoration-color")).toBe(
         "currentColor",
       );
-      // It reads as the text around it, and its shadow holds its focus ring.
-      expect(valueOf(link, "color")).toBe("inherit");
+      // It is drawn in the text's color, which the build reads where the engine's LinkText would
+      // be drawn (S2), and its shadow holds its focus ring.
+      expect(valueOf(link, "color")).toMatch(/^var\(--\w+\)$/);
       expect(properties(link)).toContain("box-shadow");
       expect(all.some(({ text }) => text.includes("Wrote the first program"))).toBe(false);
     }),

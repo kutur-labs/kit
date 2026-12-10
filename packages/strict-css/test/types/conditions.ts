@@ -1,5 +1,6 @@
 import * as Cond from "../../src/Cond.ts";
 import * as Look from "../../src/Look.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 // Conditions: ordered widths, a dark page, @starting-style, :has() and container queries.
 // Every `@ts-expect-error` is a refusal; an unused one is an error.
@@ -197,31 +198,36 @@ export const focusLadder = Look.make({
 });
 
 // The two halves of a list never hold together, and a ring is never drawn without the focus.
-export const halves = Look.make({
-  backgroundColor: { [Cond.odd]: "#000", [Cond.even]: "#111" },
-  color: { [Cond.focusVisible]: "#000", [Cond.not(Cond.focus)]: "#111" },
-  display: { rest: "block", [Cond.print]: "none" },
-  borderColor: { rest: "#000", [Cond.invalid]: "#111" },
-  outlineColor: { rest: "#000", [Cond.visited]: "#111" },
-});
+export const halves = Look.merge(
+  Surface.decor({ fill: { [Cond.odd]: "#000", [Cond.even]: "#111" } }),
+  Look.make({
+    color: { [Cond.focusVisible]: "#000", [Cond.not(Cond.focus)]: "#111" },
+    display: { rest: "block", [Cond.print]: "none" },
+    borderColor: { rest: "#000", [Cond.invalid]: "#111" },
+  }),
+);
 
-// --- :visited draws a few colors, and every other element any property ---------------------------
+// --- :visited draws the text's color, and every other element any property ----------------------
 
+// S14: a browser draws only an opaque color on a visited link; a fill there lies over a fill the
+// check did not read.
 export const visited = Look.make({
   color: { rest: "#00e", [Cond.visited]: "#551a8b" },
-  backgroundColor: { rest: "transparent", [Cond.and(Cond.visited, Cond.hover)]: "#eee" },
-  borderColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
-  outlineColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
-  caretColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
-  fill: { rest: "#00e", [Cond.visited]: "#551a8b" },
-  stroke: { rest: "#00e", [Cond.visited]: "#551a8b" },
   // Not a visited link: every other element, with every property.
   opacity: { rest: 1, [Cond.not(Cond.visited)]: 0.9 },
 });
 
-export const underlined = Look.make({
-  borderBlockEndColor: { rest: "#00e", [Cond.visited]: "#551a8b" },
-});
+// @ts-expect-error -- a border's color under :visited
+Look.make({ borderColor: { rest: "#00e", [Cond.visited]: "#551a8b" } });
+
+// @ts-expect-error -- a caret's color under :visited
+Look.make({ caretColor: { rest: "#00e", [Cond.visited]: "#551a8b" } });
+
+// @ts-expect-error -- a fill under :visited and the pointer
+Surface.decor({ fill: { rest: "transparent", [Cond.and(Cond.visited, Cond.hover)]: "#eee" } });
+
+// @ts-expect-error -- an edge's color under :visited
+Look.make({ borderBlockEndColor: { rest: "#00e", [Cond.visited]: "#551a8b" } });
 
 // === Conjunctions that never hold, from the table the run reads ===============================
 

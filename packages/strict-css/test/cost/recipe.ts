@@ -23,12 +23,12 @@ export const big = Recipe.make(part, {
     ),
     v1: Recipe.withDefault(
       {
-        c0: Look.make({ backgroundColor: { rest: "#101", [Cond.hover]: "#111" } }),
-        c1: Look.make({ backgroundColor: { rest: "#111", [Cond.hover]: "#121" } }),
-        c2: Look.make({ backgroundColor: { rest: "#121", [Cond.hover]: "#131" } }),
-        c3: Look.make({ backgroundColor: { rest: "#131", [Cond.hover]: "#141" } }),
-        c4: Look.make({ backgroundColor: { rest: "#141", [Cond.hover]: "#151" } }),
-        c5: Look.make({ backgroundColor: { rest: "#151", [Cond.hover]: "#101" } }),
+        c0: Look.make({ accentColor: { rest: "#101", [Cond.hover]: "#111" } }),
+        c1: Look.make({ accentColor: { rest: "#111", [Cond.hover]: "#121" } }),
+        c2: Look.make({ accentColor: { rest: "#121", [Cond.hover]: "#131" } }),
+        c3: Look.make({ accentColor: { rest: "#131", [Cond.hover]: "#141" } }),
+        c4: Look.make({ accentColor: { rest: "#141", [Cond.hover]: "#151" } }),
+        c5: Look.make({ accentColor: { rest: "#151", [Cond.hover]: "#101" } }),
       },
       "c0",
     ),
@@ -116,12 +116,12 @@ export const big = Recipe.make(part, {
       when: { v1: "c1" },
       by: "v2",
       looks: {
-        c0: Look.make({ backgroundColor: "#909", columnGap: "11px" }),
-        c1: Look.make({ backgroundColor: "#919", columnGap: "12px" }),
-        c2: Look.make({ backgroundColor: "#929", columnGap: "13px" }),
-        c3: Look.make({ backgroundColor: "#939", columnGap: "14px" }),
-        c4: Look.make({ backgroundColor: "#949", columnGap: "15px" }),
-        c5: Look.make({ backgroundColor: "#959", columnGap: "16px" }),
+        c0: Look.make({ accentColor: "#909", columnGap: "11px" }),
+        c1: Look.make({ accentColor: "#919", columnGap: "12px" }),
+        c2: Look.make({ accentColor: "#929", columnGap: "13px" }),
+        c3: Look.make({ accentColor: "#939", columnGap: "14px" }),
+        c4: Look.make({ accentColor: "#949", columnGap: "15px" }),
+        c5: Look.make({ accentColor: "#959", columnGap: "16px" }),
       },
     },
     k2: {
@@ -182,4 +182,4 @@ export type BigDrawn = Recipe.Drawn<typeof big, { v0: "c1"; v1: "c2" }>;
 declare const drawn: BigDrawn;
 
 /** Three fields of what is drawn, read so that the checker resolves each. */
-export const read = [drawn.color, drawn.backgroundColor, drawn.inlineSize] as const;
+export const read = [drawn.color, drawn.accentColor, drawn.inlineSize] as const;

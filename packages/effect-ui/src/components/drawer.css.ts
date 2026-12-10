@@ -1,11 +1,11 @@
 // A style module: everything Drawer's elements can be drawn with, a recipe each. A modal sheet
 // at an edge of the screen that slides in from it and follows a swipe back out, with a Dialog's
 // surface, header, footer and corner button.
-import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { forced, reduced, rtl, squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
@@ -51,9 +51,14 @@ const restingX = Css.xy(moved.drawerSwipeMovementX, 0);
 /** The dialog's scrim, which a swipe fades by how far it has moved the drawer. */
 export const backdrop = Recipe.make(parts.backdrop, {
   base: Look.merge(
-    surface.scrim,
-    Look.make({
+    Surface.decor({
+      fill: color.scrim,
       opacity: Css.minus(1, Facts.drawer.backdrop.vars.drawerSwipeProgress),
+    }),
+    Look.make({
+      position: "fixed",
+      insetBlock: 0,
+      insetInline: 0,
       transitionDuration: { rest: entering, [reduced]: Css.list(entering, "0s") },
       transitionProperty: Css.props("opacity", "scale"),
       transitionTimingFunction: time.out,
@@ -228,15 +233,16 @@ export const popup = Recipe.make(parts.popup, {
  * tells a finger it can be swiped. It is drawn, not a control.
  */
 export const handle = Recipe.make(parts.handle, {
-  base: Look.make({
-    justifySelf: "center",
-    inlineSize: space.x10,
-    blockSize: "0.3125rem",
-    borderRadius: pill,
-    backgroundColor: { rest: color.border, [forced]: Css.system("CanvasText") },
-    contrast: Contrast.nothing,
-    forcedColorAdjust: "none",
-  }),
+  base: Look.merge(
+    Surface.decor({ fill: { rest: color.border, [forced]: Css.system("CanvasText") } }),
+    Look.make({
+      justifySelf: "center",
+      inlineSize: space.x10,
+      blockSize: "0.3125rem",
+      borderRadius: pill,
+      forcedColorAdjust: "none",
+    }),
+  ),
 });
 
 /** The part where a mouse drag selects text and starts no swipe: the sheet's content. */
