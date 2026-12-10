@@ -12,9 +12,10 @@ import * as Recipe from "../../src/Recipe.ts";
 
 declare const h: Html.H<never>;
 
-const bare = Look.make({ outlineStyle: "none", color: "#171717" });
+const bare = Look.make({ outlineStyle: "none", color: "#171717", backgroundColor: "transparent" });
 
 const ringed = Look.make({
+  backgroundColor: "transparent",
   outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
   outlineWidth: "2px",
 });
@@ -80,3 +81,67 @@ Style.on(
 
 // @ts-expect-error -- focusable is true or left out
 Part.facts({ focusable: false });
+
+// A branch shows focus where it is the element's own focus, alone or beside whether forced
+// colors are on. Each of these removes the ring and shows none in some state of the page or of
+// the element: focused and unfocused pixels are the same there (scratchpad/verify-b1-rules).
+const fv = Cond.focusVisible;
+
+const printed = Look.make({
+  backgroundColor: "transparent",
+  outlineWidth: "2px",
+  outlineStyle: { rest: "none", [Cond.and(Cond.print, fv)]: "solid" },
+});
+
+const light = Look.make({
+  backgroundColor: "transparent",
+  outlineWidth: "2px",
+  outlineStyle: { rest: "none", [Cond.and(Cond.not(Cond.dark), fv)]: "solid" },
+});
+
+const pointed = Look.make({
+  backgroundColor: "transparent",
+  outlineWidth: "2px",
+  outlineStyle: { rest: "none", [Cond.and(fv, Cond.hover)]: "solid" },
+});
+
+const unfocused = Look.make({
+  backgroundColor: "transparent",
+  outlineStyle: { rest: "none", [Cond.not(fv)]: "none" },
+});
+
+const row = Cond.mark("focusTypesRow");
+
+const around = Look.make({
+  backgroundColor: { rest: "#ffffff", [Cond.within(row, fv)]: "#e6f0fb" },
+  outlineStyle: "none",
+});
+
+// @ts-expect-error -- a focus shown under print alone
+Style.on(h, "button", printed);
+
+// @ts-expect-error -- a focus shown outside the dark scheme alone
+Style.on(h, "button", light);
+
+// @ts-expect-error -- a focus shown while the pointer is on it alone
+Style.on(h, "button", pointed);
+
+// @ts-expect-error -- no focus: the branch is where the element is not focused
+Style.on(h, "button", unfocused);
+
+// @ts-expect-error -- the focus of another element, around this one
+Style.on(h, "button", around);
+
+// Beside forced colors, a focus shows in every state of the page.
+Style.on(
+  h,
+  "button",
+  Look.make({
+    backgroundColor: "transparent",
+    outlineWidth: "2px",
+    outlineStyle: { rest: "none", [fv]: "solid", [Cond.and(Cond.forcedColors, fv)]: "double" },
+  }),
+);
+
+// A width of 0 alone takes no ring away: the browser's draws at any width.
+Style.on(h, "button", Look.make({ backgroundColor: "transparent", outlineWidth: "0px" }));

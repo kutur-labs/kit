@@ -170,6 +170,9 @@ export const classesOf = (slots: ReadonlyArray<Slot>): ReadonlyArray<string> => 
 // a class is a hash of its rules, so the same text is the same override wherever it was made.
 const overrides = shared("overrides/1", () => new Set<string>());
 
+// The slots of each override, by its text: the build reads the themes an exported one makes.
+const overrideSlots = shared("override-slots/1", () => new Map<string, ReadonlyArray<Slot>>());
+
 /**
  * An override of some slots: its classes in the layer of overrides, one a longhand, so a
  * contract reads each.
@@ -183,9 +186,14 @@ export const overrideOf = (slots: ReadonlyArray<Slot>): string => {
     .join(" ");
 
   overrides.add(text);
+  overrideSlots.set(text, slots);
 
   return text;
 };
+
+/** The slots of an override `Part.override` made, by its text, or `undefined`. */
+export const overrideIn = (text: string): ReadonlyArray<Slot> | undefined =>
+  text === "" ? undefined : overrideSlots.get(text);
 
 /** Whether a text is an override `Part.override` made: an override that sets nothing is none. */
 export const isOverride = (text: string): boolean => text !== "" && overrides.has(text);

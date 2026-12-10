@@ -1,4 +1,5 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -23,6 +24,8 @@ export const tile = Recipe.make(tilePart, {
   base: Look.make({
     objectFit: "cover",
     objectPosition: "center",
+    // An image draws no text, so its filter changes none the build reads.
+    contrast: Contrast.nothing,
     // A filter's functions, in the order they are applied.
     filter: { rest: "none", [Cond.hover]: Css.filter({ brightness: 1.1, saturate: 1.2 }) },
   }),
@@ -64,6 +67,7 @@ export const caption = Look.merge(clamped, lettered, shaded);
  */
 export const fade = Look.make({
   backgroundImage: Css.linearGradient("bottom", "transparent", Css.rgb(0, 0, 0, 0.6)),
+  contrast: Contrast.nothing,
 });
 
 /** A dialog's backdrop: what is behind it is blurred. */

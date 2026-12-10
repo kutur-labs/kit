@@ -76,6 +76,10 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // lists beside the fades' (`moves` of tokens.css.ts, 0s under reduced motion, three tokens with
 // their default and its query), and the calendars, the drawer's grip and a held solid fill
 // answer forced colors.
+// Round b1 of their verification: 55,407 / 10,630 of CSS and 935,362 / 313,180 of JS, measured
+// with `gzip -9` as below (the comment above had 55,420 / 10,642; HEAD measured 55,371 / 10,627
+// before this round). A segment of Tabs sets its fill and a solid hover its forced answer; the
+// tooltip's keys are no longer faded.
 const held = {
   cssBytes: 55_600,
   cssGzip: 10_700,

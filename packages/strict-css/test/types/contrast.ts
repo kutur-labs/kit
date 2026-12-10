@@ -132,9 +132,14 @@ Part.override(Part.make(Part.noFacts, { tokens: [ground] }), Look.omit(surfaced,
 
 // --- A placeholder ---------------------------------------------------------------------------------
 
-const field = Look.make({ color: "#171717", "::placeholder": { color: "#5c5c5c" } });
+const field = Look.make({
+  color: "#171717",
+  backgroundColor: "#ffffff",
+  "::placeholder": { color: "#5c5c5c" },
+});
 
-const bare = Look.make({ color: "#171717" });
+// An input's own fill is set, so these are held for the placeholder alone.
+const bare = Look.make({ color: "#171717", backgroundColor: "#ffffff" });
 
 Style.on(h, "input", field);
 
@@ -172,3 +177,42 @@ Style.on(
 
 // @ts-expect-error -- a recipe whose base and cases leave the placeholder to the engine
 Style.on(h, "input", Recipe.make(part, { base: bare }));
+
+// A placeholder colored in some cells alone is the engine's grey in the others.
+const wide = Look.make({
+  backgroundColor: "#ffffff",
+  "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } },
+});
+
+// @ts-expect-error -- an input whose placeholder is the engine's grey where no branch holds
+Style.on(h, "input", wide);
+
+Style.on(
+  h,
+  "input",
+  Look.make({
+    backgroundColor: "#ffffff",
+    "::placeholder": { color: { rest: "#5c5c5c", [Cond.minWidth("48rem")]: "#4c4c4c" } },
+  }),
+);
+
+// An element held by a record under another name is held as `h`'s of its tag.
+// @ts-expect-error -- an input whose placeholder is the engine's grey
+Style.on({ search: h.input }, "search", bare);
+
+Style.on({ search: h.input }, "search", field);
+
+// The engine fills these where no look does: #ededed on a button's ButtonFace is 1.02:1, on a
+// mark's yellow 1.09:1.
+const label = Look.make({ color: "#ededed" });
+
+// @ts-expect-error -- a button the engine fills
+Style.on(h, "button", label);
+
+// @ts-expect-error -- a mark the engine fills
+Style.on(h, "mark", label);
+
+// @ts-expect-error -- a select the engine fills
+Style.on(h, "select", label);
+
+Style.on(h, "mark", Look.make({ color: "#ededed", backgroundColor: "transparent" }));

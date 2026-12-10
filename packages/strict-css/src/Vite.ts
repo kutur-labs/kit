@@ -39,7 +39,7 @@ import { styleModule } from "./internal/cli.ts";
 import {
   assemble,
   compile,
-  appHeld,
+  appRefused,
   diagnose,
   isRefusal,
   listedOf,
@@ -502,13 +502,22 @@ export const strictCss = (given: Options = {}): Plugin => {
     await held?.dispose();
   };
 
+  // The refusals of the whole app's checks besides the one a build fails with: an error names
+  // them all, as `strict-css check` lists them, so that one build shows each to fix.
+  let besides: ReadonlyArray<Refusal> = [];
+
   // A refusal is thrown as the error a host prints: code, tag and sentence, with its place.
   const raised = (refusal: Refusal): Error => {
     const diagnostic = diagnose(refusal);
     // Where an import is refused: the importer's line, when its source says.
     const line = diagnostic.line ?? (Predicate.hasProperty(refusal, "line") ? refusal.line : 0);
+    const others = besides.map((each) => printedLine(diagnose(each)));
 
-    const error = Object.assign(new Error(printedLine({ ...diagnostic, file: undefined })), {
+    besides = [];
+
+    const text = `${printedLine({ ...diagnostic, file: undefined })}${others.length === 0 ? "" : `\n\nThe whole app's checks refuse ${others.length} more:\n${others.join("\n")}`}`;
+
+    const error = Object.assign(new Error(text), {
       code: diagnostic.code,
       tag: diagnostic.tag,
       id: diagnostic.file,
@@ -739,7 +748,11 @@ export const strictCss = (given: Options = {}): Plugin => {
             const compiled = yield* compile(ids);
 
             // Contrast is a property of the whole app: every theme and every surface it makes.
-            yield* appHeld(compiled);
+            const [first, ...rest] = yield* appRefused(compiled);
+
+            besides = rest;
+
+            yield* first ?? Effect.void;
 
             const assembled = yield* assemble(
               compiled,

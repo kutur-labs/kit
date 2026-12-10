@@ -108,24 +108,31 @@ it.live(
     }),
 );
 
-it.live.runIf(media.hover)("eases a fill in under the pointer and snaps it back", () =>
-  Effect.gen(function* () {
-    const { drain } = yield* transitions;
-    const button = (yield* mounted)("solid neutral md");
-    const resting = getComputedStyle(button).backgroundColor;
+// Under forced colors a solid fill keeps the tone's system color under the pointer too: a mix
+// of it with black would be the author's color over the user's.
+it.live.runIf(media.hover)(
+  "eases a fill in under the pointer where forced colors are off, and snaps it back",
+  () =>
+    Effect.gen(function* () {
+      const { drain } = yield* transitions;
+      const button = (yield* mounted)("solid neutral md");
+      const resting = getComputedStyle(button).backgroundColor;
 
-    yield* Effect.promise(() => userEvent.hover(button));
-    yield* eventually(() => button.matches(":hover"), true);
-    yield* settle;
-    expect(drain()(button)).toEqual(["background-color 0.1s"]);
-    yield* eventually(() => getComputedStyle(button).backgroundColor !== resting, true);
+      yield* Effect.promise(() => userEvent.hover(button));
+      yield* eventually(() => button.matches(":hover"), true);
+      yield* settle;
+      expect(drain()(button)).toEqual(media.forcedColors ? [] : ["background-color 0.1s"]);
+      yield* eventually(
+        () => getComputedStyle(button).backgroundColor !== resting,
+        !media.forcedColors,
+      );
 
-    yield* Effect.promise(() => userEvent.unhover(button));
-    yield* eventually(() => button.matches(":hover"), false);
-    yield* settle;
-    expect(drain()(button)).toEqual([]);
-    expect(getComputedStyle(button).backgroundColor).toBe(resting);
-  }),
+      yield* Effect.promise(() => userEvent.unhover(button));
+      yield* eventually(() => button.matches(":hover"), false);
+      yield* settle;
+      expect(drain()(button)).toEqual([]);
+      expect(getComputedStyle(button).backgroundColor).toBe(resting);
+    }),
 );
 
 it.live("dims a disabled button, takes the pointer from it and keeps a held one's look", () =>

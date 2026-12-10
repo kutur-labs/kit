@@ -326,7 +326,7 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
           '  fontFamily: Css.fontStack(face, "serif"),',
           "  animationName: fade,",
           "  rotate: turn.angle,",
-          "  opacity: { rest: 1, [Cond.scope(shell, slot)]: 0.5 },",
+          '  rowGap: { rest: "0px", [Cond.scope(shell, slot)]: "1px" },',
           '  zIndex: { rest: 1, [Cond.minBlockSize(shell, "10rem")]: 2 },',
           "});",
           "",

@@ -211,6 +211,7 @@ export const ground = <const G extends string, const F, const I>(
     ink: { branches: [{ lits: [], value: [Ref.Var({ id: `${group}.ink` })] }], reads: [] },
     themes: new Map(),
     ground: true,
+    scheme: undefined,
     stack: at.stack,
   });
 
@@ -238,10 +239,24 @@ const slotsOf = (look: Look.Any): ReadonlyArray<Slot> => [
   ...heldBy("Surface", look).slots.values(),
 ];
 
+// A surface's scheme, as given: one of two words, or none. A program the types do not hold may
+// give another word.
+const schemeOf = (given: string | undefined): "light" | "dark" | undefined => {
+  if (given === undefined || given === "light" || given === "dark") return given;
+
+  throw new InvalidValue({
+    where: "Surface.make: scheme",
+    value: shown(given),
+    takes: 'It takes "light" or "dark": the one scheme the surface draws in.',
+  });
+};
+
 /**
  * Makes a surface of a ground: a look that paints `fill` with `ink` on it and themes the ground's
  * `fill` on its element, so what lies on it reads its fill. `theme` themes other tokens
- * there, for what lies on it alone; the build checks what lies on it with them.
+ * there, for what lies on it alone; the build checks what lies on it with them. `scheme` holds
+ * one scheme on it, as `colorScheme` does: the build reads it, and what lies on it, in that
+ * scheme alone, whichever scheme the page is in.
  *
  * Its fill is opaque: a literal that is not is a type error, and a composed one is refused by the
  * build (`SurfaceNotOpaque`), as is an ink below 4.5:1 over the fill.
@@ -255,6 +270,7 @@ export const make = <
   const F,
   const I,
   const T extends Look.Any = Look.Look,
+  const S extends "light" | "dark" = never,
 >(
   ground: V,
   values: {
@@ -262,6 +278,7 @@ export const make = <
     readonly fill: F & Opaque<F>;
     readonly ink: I;
     readonly theme?: T;
+    readonly scheme?: S;
   } & Token.Theme<V, { readonly fill: F; readonly ink: I }>,
 ): Surface<
   N,
@@ -271,7 +288,8 @@ export const make = <
     readonly backgroundColor: V["fill"];
     readonly color: I;
     readonly surface: N;
-  } & Look.FieldsOf<T>
+  } & ([S] extends [never] ? unknown : { readonly colorScheme: S }) &
+    Look.FieldsOf<T>
 > => {
   const name = spelt("Surface.make", values.name);
   const group = groupOf("Surface.make", ground);
@@ -280,10 +298,19 @@ export const make = <
   // SAFETY: `Token.Theme` holds the fill to its token, as `Token.theme` does; it reads it again.
   const themed = Token.theme(group as never, { fill: values.fill } as never);
 
+  const scheme = schemeOf(values.scheme);
+
   // The ink is the element's color, which what lies on it inherits; no element reads it as a
-  // token, so it is no theme, and no class more.
-  // SAFETY: a ground's fill is a color, and `Token.Theme` holds the ink to the ground's ink.
-  const paint = LookModule.make({ backgroundColor: ground.fill, color: values.ink } as never);
+  // token, so it is no theme, and no class more. The scheme is the surface's own key: what lies
+  // on it reads `light-dark()` in it.
+  const colors = { backgroundColor: ground.fill, color: values.ink };
+
+  // SAFETY: a ground's fill is a color, `Token.Theme` holds the ink to the ground's ink, and a
+  // scheme is one of the two words `colorScheme` takes.
+  const paint = LookModule.make(
+    (scheme === undefined ? colors : { ...colors, colorScheme: scheme }) as never,
+  );
+
   const own = values.theme === undefined ? [] : slotsOf(values.theme);
   const ownThemes = own.filter((slot) => slot.id.startsWith("--"));
 
@@ -324,6 +351,7 @@ export const make = <
     ink: held.slots.get("color")?.field ?? { branches: [], reads: [] },
     themes: new Map(ownThemes.map((slot) => [slot.id, slot.field])),
     ground: false,
+    scheme,
     stack: new Error("at").stack,
   });
 

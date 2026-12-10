@@ -59,6 +59,8 @@ export interface Made {
   readonly themes: ReadonlyMap<string, Field>;
   /** Made by `Surface.ground`: the page's, whose fill and ink are the ground's defaults. */
   readonly ground: boolean;
+  /** The scheme the surface holds for itself and what lies on it, where it holds one. */
+  readonly scheme: "light" | "dark" | undefined;
   /** Where it was made, as a stack. */
   readonly stack: string | undefined;
 }
@@ -89,8 +91,8 @@ export const putSurface = (made: Made): void => {
   surfaces.set(store(), all);
 
   const same = (a: Made, b: Made): boolean =>
-    JSON.stringify([a.group, a.fill.branches, a.ink.branches, [...a.themes]]) ===
-    JSON.stringify([b.group, b.fill.branches, b.ink.branches, [...b.themes]]);
+    JSON.stringify([a.group, a.fill.branches, a.ink.branches, [...a.themes], a.scheme]) ===
+    JSON.stringify([b.group, b.fill.branches, b.ink.branches, [...b.themes], b.scheme]);
 
   // A dev server runs an edited module again: the same call makes the surface anew.
   if (

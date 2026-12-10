@@ -5,6 +5,11 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { choice, control, field, free, motion, ringed } from "../design/looks.css.ts";
 
+// A control that takes no input, by opacity. Its other variant says what its colors draw, and a
+// compound of the two says it is inactive. It is no export: drawn alone, the text it fades would
+// fall below 4.5:1, and the build reads each export as an element.
+const dimmed = Look.make({ opacity: 0.5, pointerEvents: "none" });
+
 /**
  * The box, the line square: a field's fill in a hairline at rest, the accent once ticked or
  * indeterminate. Its shadow holds its focus ring, so an override sets no `boxShadow`.
@@ -17,7 +22,7 @@ export const root = Recipe.make(ringed, {
     /** The value is wrong: the edge and the focus ring take the danger color. */
     invalid: Recipe.flag(field.invalid),
     readOnly: Recipe.flag(choice.readOnly),
-    disabled: Recipe.flag(control.dimmed),
+    disabled: Recipe.flag(dimmed),
   },
   compound: {
     // A filled mark is lit from above, as a solid control is, unless its edge says it is invalid.

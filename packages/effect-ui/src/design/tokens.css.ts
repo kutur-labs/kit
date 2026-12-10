@@ -178,8 +178,12 @@ export const color = {
   scrim: Css.lightDark(Css.rgb(0, 0, 0, 0.4), Css.rgb(0, 0, 0, 0.64)),
   // A toned fill under the pointer: away from its own label color, darker on a light page and
   // lighter on a dark one, so the label keeps 4.5:1. Toward the label, white on the accent's
-  // hover was 3.99:1.
-  toneHover: Css.mix(tone.base, 86, Css.lightDark("#000000", "#ffffff")),
+  // hover was 3.99:1. Under forced colors, where a solid fill keeps its colors, it is the
+  // tone's own system color: a mix with black there would draw over the user's.
+  toneHover: {
+    rest: Css.mix(tone.base, 86, Css.lightDark("#000000", "#ffffff")),
+    [forced]: tone.base,
+  },
   // A tone as the label of a soft, ghost or outline control: its base a step away from the
   // page, darker on a light one and lighter on a dark one, so it keeps 4.5:1 on the tone's own
   // tint over every surface.

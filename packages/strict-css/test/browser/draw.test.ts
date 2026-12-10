@@ -117,6 +117,7 @@ const recipes = {
   // A ring says more than the focus, and the focus more than the focus within: written here
   // with the one that says most first.
   focused: Look.make({
+    backgroundColor: "transparent",
     outlineStyle: {
       [Cond.focusVisible]: "solid",
       [Cond.focus]: "dashed",

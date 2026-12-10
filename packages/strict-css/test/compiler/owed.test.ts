@@ -7,12 +7,14 @@ import { Effect } from "effect";
 import * as Cond from "../../src/Cond.ts";
 import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
+import * as CustomFunction from "../../src/CustomFunction.ts";
 import { appRefused, compile, diagnose } from "../../src/internal/compiler.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
+import { untyped } from "../untyped.ts";
 import { table } from "./table.ts";
 
 // What the checks refuse of some modules, each as a tool prints it with no place.
@@ -289,10 +291,12 @@ describe("own colors under forced colors (SC119 ForcedUnanswered)", () => {
   );
 
   it.effect(
-    "takes a color forced colors replace, a pointer's moment, and an element that draws nothing to read",
+    "takes a color forced colors replace, a pointer's moment answered, and an element that draws nothing to read",
     () =>
       Effect.gen(function* () {
         // A fill by state: the pointer's is a moment, a checked one a state the reader stays in.
+        // The pointer's moment answers forced colors as a state does (a color of the author's
+        // there is refused, below).
         const filled = (pointed: boolean) => () => {
           const tone = Token.vars("owedTone", {
             base: { rest: "#0068d6", [Cond.forcedColors]: Css.system("Highlight") },
@@ -305,7 +309,11 @@ describe("own colors under forced colors (SC119 ForcedUnanswered)", () => {
               ? Look.make({
                   forcedColorAdjust: "none",
                   color: tone.on,
-                  backgroundColor: { rest: tone.base, [Cond.hover]: "#0050a0" },
+                  backgroundColor: {
+                    rest: tone.base,
+                    [Cond.hover]: "#0050a0",
+                    [Cond.and(Cond.forcedColors, Cond.hover)]: Css.system("Highlight"),
+                  },
                 })
               : Look.make({
                   forcedColorAdjust: "none",
@@ -332,6 +340,32 @@ describe("own colors under forced colors (SC119 ForcedUnanswered)", () => {
           ),
         ]);
       }),
+  );
+
+  it.effect("refuses a color of the author's on a pointer's moment", () =>
+    Effect.gen(function* () {
+      const found = yield* app(() => ({
+        chip: Look.make({
+          forcedColorAdjust: "none",
+          color: {
+            rest: "#ffffff",
+            [Cond.and(Cond.forcedColors, Cond.not(Cond.hover))]: Css.system("CanvasText"),
+            [Cond.hover]: "#dddddd",
+          },
+          backgroundColor: { rest: "#000000", [Cond.forcedColors]: Css.system("Canvas") },
+        }),
+      }));
+
+      // Drawn under forced colors on hover: #ddd on the user's white Canvas, 1.36:1.
+      expect(found).toEqual([
+        expect.stringMatching(
+          /^SC114 Unresolved: a\.css\.ts chip, light scheme, under :hover and @media \(forced-colors: active\), forcedColorAdjust none: text color #ddd on backgroundColor Canvas reads the system color Canvas/,
+        ),
+        expect.stringMatching(
+          /^SC119 ForcedUnanswered: a\.css\.ts chip, under :hover and @media \(forced-colors: active\), with forcedColorAdjust none: "color" is #ddd/,
+        ),
+      ]);
+    }),
   );
 
   it.effect("refuses keyframes that set a color there, and takes none under forced colors", () =>
@@ -485,6 +519,244 @@ describe("a text size zoom does not double (SC118 Unzoomable)", () => {
           /^SC118 Unzoomable: a\.css\.ts title, at rest: "fontSize" owedSizes\.fluid is 64\.6px/,
         ),
       ]);
+    }),
+  );
+});
+
+// What the first verification of these checks found they passed or refused wrongly. Each is
+// drawn in Chromium, Firefox and WebKit by scratchpad/verify-b1-rules/draw.ts.
+describe("a focus forced colors lose (SC116), as verified", () => {
+  const fv = Cond.focusVisible;
+  const ring = Css.shadow({ spread: "2px", color: "#0068d6" });
+
+  it.effect.each([
+    [
+      "a ring keyed by not(forcedColors)",
+      {
+        outlineStyle: "none",
+        boxShadow: { rest: "none", [Cond.and(Cond.not(Cond.forcedColors), fv)]: ring },
+      },
+    ],
+    [
+      "an outline's width by focus with its style none",
+      {
+        outlineStyle: "none",
+        outlineWidth: { rest: "0px", [fv]: "2px" },
+        boxShadow: { rest: "none", [fv]: ring },
+      },
+    ],
+    [
+      "an outline's color by focus with its style none",
+      {
+        outlineStyle: "none",
+        outlineColor: { rest: "transparent", [fv]: Css.system("Highlight") },
+        boxShadow: { rest: "none", [fv]: ring },
+      },
+    ],
+    [
+      "an outline's offset by focus with its style none",
+      {
+        outlineStyle: "none",
+        outlineOffset: { rest: "0px", [fv]: "2px" },
+        boxShadow: { rest: "none", [fv]: ring },
+      },
+    ],
+    [
+      "an outline's style by focus at a width of 0",
+      {
+        outlineStyle: { rest: "none", [fv]: "solid" },
+        outlineWidth: "0px",
+        boxShadow: { rest: "none", [fv]: ring },
+      },
+    ],
+    [
+      "an outline by focus under print alone",
+      { outlineStyle: { rest: "none", [Cond.and(Cond.print, fv)]: "solid" }, outlineWidth: "2px" },
+    ],
+    [
+      "an outline by focus outside the dark scheme alone",
+      {
+        outlineStyle: { rest: "none", [Cond.and(Cond.not(Cond.dark), fv)]: "solid" },
+        outlineWidth: "2px",
+      },
+    ],
+  ])("refuses %s, whose focused pixels are the unfocused ones there", ([, fields]) =>
+    Effect.gen(function* () {
+      // SAFETY: each probe is a look's fields, which `Look.make` reads again.
+      const [found] = yield* app(() => ({ a: untyped(Look.make)(fields) }));
+
+      expect(found).toMatch(/^SC116 FocusUnkept: a\.css\.ts a, under forced colors: it /);
+    }),
+  );
+
+  it.effect("takes an outline drawn by focus beside the ring", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* app(() => ({
+          a: Look.make({
+            outlineStyle: { rest: "none", [fv]: "solid" },
+            outlineWidth: "2px",
+            outlineColor: { rest: "#0068d6", [Cond.forcedColors]: Css.system("Highlight") },
+            boxShadow: { rest: "none", [fv]: ring },
+          }),
+        })),
+      ).toEqual([]);
+    }),
+  );
+});
+
+// One stop of keyframes at the middle of a cycle.
+interface Blinked {
+  readonly "50%": unknown;
+}
+
+describe("a flash (SC117), as verified", () => {
+  const blinking = (frames: Blinked) => () => ({
+    a: Look.make({
+      backgroundColor: "#000000",
+      contrast: Contrast.nothing,
+      // SAFETY: one stop of a key, which `Look.keyframes` reads again.
+      animationName: { rest: untyped(Look.keyframes)(frames), [Cond.reducedMotion]: "none" },
+      animationDuration: "200ms",
+      animationIterationCount: "infinite",
+    }),
+  });
+
+  it.effect.each([
+    [
+      "a gradient",
+      { "50%": { backgroundImage: Css.linearGradient("90deg", "#ffffff", "#ffffff") } },
+    ],
+    [
+      "a shadow",
+      { "50%": { boxShadow: Css.shadow({ spread: "200px", inset: true, color: "#ffffff" }) } },
+    ],
+    ["a scale to 0", { "50%": { scale: 0 } }],
+  ] as const)("counts %s that blinks 10 times a second", ([, frames]) =>
+    Effect.gen(function* () {
+      const [found] = yield* app(blinking(frames));
+
+      expect(found).toMatch(
+        /^SC117 Flashes: a\.css\.ts a, at rest: "animationName" changes "[a-z-]+" 2 times a cycle of 200ms, which is 5 flashes in one second/,
+      );
+    }),
+  );
+
+  it.effect("takes a ramp of greys and a cycle of hues of one lightness", () =>
+    Effect.gen(function* () {
+      const greys = [
+        "#000000",
+        "#202020",
+        "#404040",
+        "#606060",
+        "#808080",
+        "#a0a0a0",
+        "#c0c0c0",
+        "#e0e0e0",
+        "#ffffff",
+      ];
+
+      const hues = [0, 45, 90, 135, 180, 225, 270, 315].map((hue) => Css.oklch(0.7, 0.1, hue));
+
+      const cycled = (colors: ReadonlyArray<unknown>, alternate: boolean) => () => ({
+        // SAFETY: stops of one color each and a timing, which `Look.make` reads again.
+        a: untyped(Look.make)({
+          color: "#000000",
+          backgroundColor: "#ffffff",
+          animationName: {
+            rest: untyped(Look.keyframes)(
+              Object.fromEntries(
+                colors.map((color, index) => [
+                  `${Math.round((index / (colors.length - 1)) * 1000) / 10}%`,
+                  { backgroundColor: color },
+                ]),
+              ),
+            ),
+            [Cond.reducedMotion]: "none",
+          },
+          animationDuration: alternate ? "1s" : "1.2s",
+          animationIterationCount: "infinite",
+          animationDirection: alternate ? "alternate" : "normal",
+          contrast: Contrast.nothing,
+        }),
+      });
+
+      // Drawn: the ramp's luminance turns once a second; the hues' never by 10%.
+      expect(yield* app(cycled(greys, true))).toEqual([]);
+      expect(yield* app(cycled(hues, false))).toEqual([]);
+    }),
+  );
+});
+
+describe("a size zoom does not double, and colors under forced colors (SC118, SC119), as verified", () => {
+  it.effect("refuses a size of the viewport through a custom function or set by keyframes", () =>
+    Effect.gen(function* () {
+      const passes = CustomFunction.make({ s: "length" }, "length", (p) => p.s);
+
+      const [called] = yield* app(() => ({
+        a: Look.make({ fontSize: CustomFunction.call(passes, { s: Css.plus("0.5rem", "5vw") }) }),
+      }));
+
+      expect(called).toMatch(
+        /^SC118 Unzoomable: a\.css\.ts a, at rest: "fontSize" .+ reads a length of the viewport through what the build cannot evaluate \(a custom function's result\)/,
+      );
+
+      // Drawn 72, 80 and 104 device pixels at zoom 1, 2 and 5 in a 1280px window.
+      const [framed] = yield* app(() => ({
+        a: Look.make({
+          animationName: {
+            rest: Look.keyframes({ to: { fontSize: Css.plus("0.5rem", "5vw") } }),
+            [Cond.reducedMotion]: "none",
+          },
+          animationDuration: "1ms",
+          animationFillMode: "forwards",
+        }),
+      }));
+
+      expect(framed).toMatch(
+        /^SC118 Unzoomable: a\.css\.ts a, at rest: "animationName" runs keyframes whose "fontSize" calc\(\.5rem \+ 5vw\) is /,
+      );
+    }),
+  );
+
+  it.effect("refuses a gradient keyframes draw under none, and takes a transparent line", () =>
+    Effect.gen(function* () {
+      const kept = {
+        forcedColorAdjust: "none",
+        color: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+        backgroundColor: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
+      } as const;
+
+      const [found] = yield* app(() => ({
+        a: Look.make({
+          ...kept,
+          animationName: {
+            rest: Look.keyframes({
+              to: { backgroundImage: Css.linearGradient("180deg", "#000000", "#202020") },
+            }),
+            [Cond.reducedMotion]: "none",
+          },
+          animationDuration: "1ms",
+          animationFillMode: "forwards",
+        }),
+      }));
+
+      expect(found).toMatch(
+        /^SC119 ForcedUnanswered: a\.css\.ts a, under @media \(forced-colors: active\), with forcedColorAdjust none: "animationName" runs keyframes that set "background-image" to linear-gradient/,
+      );
+
+      // Drawn under forced colors with none: rgba(0, 0, 0, 0), nothing over the user's colors.
+      expect(
+        yield* app(() => ({
+          a: Look.make({
+            ...kept,
+            borderBlockEndStyle: "solid",
+            borderBlockEndWidth: "1px",
+            borderBlockEndColor: "transparent",
+            outlineColor: "transparent",
+          }),
+        })),
+      ).toEqual([]);
     }),
   );
 });

@@ -313,7 +313,21 @@ export const appRefused = (
     const evaluator = yield* Evaluator;
     const drawables = compiled.modules.flatMap((module) => module.drawables);
     const root = commonRoot(compiled.modules.map((module) => module.id));
-    const app = appOf(compiled.store, drawables);
+    const made = appOf(compiled.store, drawables);
+
+    // Where each theme was made, as a sentence names it: in its source, as a refusal's place is.
+    const themes = new Map(
+      yield* Effect.forEach([...made.themes], ([group, list]) =>
+        Effect.map(
+          Effect.forEach(list, (theme) =>
+            Effect.map(placedFrame(evaluator, theme.at), (at) => ({ ...theme, at })),
+          ),
+          (placed) => [group, placed] as const,
+        ),
+      ),
+    );
+
+    const app = { ...made, themes };
     const found = [...check(app, drawables, root), ...owed(app, drawables, root)];
 
     return yield* Effect.forEach(found, ({ place, make }) =>
@@ -325,6 +339,21 @@ export const appRefused = (
           ),
     );
   });
+
+// A frame of a stack, `file:line:column`, in its source.
+const placedFrame = (
+  evaluator: Evaluator["Service"],
+  frame: string | undefined,
+): Effect.Effect<string | undefined> => {
+  const found = /^(?:file:\/\/)?(.+):(\d+):(\d+)$/.exec(frame ?? "");
+
+  if (found === null) return Effect.succeed(frame);
+
+  return Effect.map(
+    evaluator.placed({ file: found[1] ?? "", line: Number(found[2]), column: Number(found[3]) }),
+    (place) => `${place.file}:${place.line}:${place.column}`,
+  );
+};
 
 /** Fails with the first refusal of the build's checks of the whole app. */
 export const appHeld = (compiled: Compiled): Effect.Effect<void, Refusal, Evaluator> =>

@@ -55,6 +55,8 @@ export const tabPart = Part.make(tabFacts, { deny: ["color"], tokens: [palette] 
 export const tab = Recipe.make(tabPart, {
   base: Look.make({
     mark: tabMark,
+    // A tab is a button, which the engine fills where no look does.
+    backgroundColor: "transparent",
     // A state of the part is a condition, read off its facts.
     color: { rest: palette.accent, [tabFacts.states.selected]: palette.text },
     // An `aria-*` attribute with a value, which the part writes too.

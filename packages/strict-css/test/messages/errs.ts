@@ -1226,7 +1226,7 @@ Style.on(h, "div", card, { part: (element) => h.div.attr("id", "outer").children
 
 // or given to a component of effect/ui/kit, which returns the holder's requirements.
 // expect: a part returns the element it is given, or undefined where it draws none
-Style.on(h, "button", card, {
+Style.on(h, "button", Look.merge(card, Look.make({ backgroundColor: "transparent" })), {
   part: (element) => UiButton.Button(h, { element: h.button.children(element) }),
 });
 
@@ -2078,7 +2078,20 @@ ViewTransition.make("errsAccessHero", {
 ViewTransition.make("errsAccessBare");
 
 // expect: this element takes focus and its look removes the browser's focus ring: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
-Style.on(h, "button", Look.make({ outlineStyle: "none" }));
+Style.on(h, "button", Look.make({ outlineStyle: "none", backgroundColor: "transparent" }));
+
+// expect: the engine fills this element where no look does (a button's ButtonFace, a mark's yellow), and the build does not read that fill: set backgroundColor, "transparent" to draw on what is under it
+Style.on(h, "mark", Look.make({ color: "#ededed" }));
+
+// expect: an input's placeholder is drawn in the engine's own grey where no look sets it (WebKit #a9a9a9, 2.35:1 on white): set color under "::placeholder", with a value at rest
+Style.on(
+  h,
+  "input",
+  Look.make({
+    backgroundColor: "#ffffff",
+    "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } },
+  }),
+);
 
 // expect: "fontSize": 4vw keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it
 Look.make({ fontSize: "4vw" });

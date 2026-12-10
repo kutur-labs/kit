@@ -64,8 +64,9 @@ export const previews = {
 };
 
 export const tooltips = {
-  // The quieter part of a label.
-  keys: Look.make({ opacity: 0.64, marginInlineStart: space.x2 }),
+  // The keys of a shortcut, apart from the label. Not faded: the build reads text an opacity
+  // fades over each surface, and the tooltip's own fill is none of them.
+  keys: Look.make({ marginInlineStart: space.x2 }),
   toolbar: Look.make({ display: "flex", gap: space.x1 }),
 };
 

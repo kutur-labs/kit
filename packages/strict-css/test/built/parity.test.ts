@@ -79,7 +79,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (name) => {
     expect(own("large", "background-color")).not.toBe(own("switcher", "background-color"));
     expect(own("dimmed", "opacity")).toBe("0.5");
     expect(valueOf(plain.get("quoted")?.before, "content")).toBe('"a }" / ""');
-    expect(own("cell", "opacity")).toBe("0.75");
+    expect(own("cell", "opacity")).toBe("0.9");
     // The dynamic prop: 40% of the track inside its padding.
     expect(Number.parseFloat(own("bar", "width") ?? "0")).toBeCloseTo(
       Number.parseFloat(own("track", "width") ?? "0") * 0.4,

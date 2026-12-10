@@ -1017,18 +1017,25 @@ type Moving<V> =
 
 // --- The browser's focus ring --------------------------------------------------------------------
 
-// A field's value at rest: its leaf, or its `rest`.
-type AtRest<V> = V extends Leaf ? V : V extends { readonly rest: infer R } ? AtRest<R> : undefined;
+/**
+ * A field's value at rest: its leaf, or its `rest`, and `undefined` where no branch holds at
+ * rest.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type AtRest<V> = V extends Leaf
+  ? V
+  : V extends { readonly rest: infer R }
+    ? AtRest<R>
+    : undefined;
 
-// The keys and values that take the browser's focus ring away at rest.
+// The keys and values that take the browser's focus ring away at rest. A width of 0 alone takes
+// none: the browser's `:focus-visible` sets `outline-style: auto`, which Chromium, Firefox and
+// WebKit draw at any width.
 type RingGone<F> =
   | ("outlineStyle" extends keyof F
       ? AtRest<F["outlineStyle"]> extends "none"
-        ? true
-        : never
-      : never)
-  | ("outlineWidth" extends keyof F
-      ? AtRest<F["outlineWidth"]> extends 0 | "0" | "0px"
         ? true
         : never
       : never)
@@ -1046,12 +1053,36 @@ type RingGone<F> =
  * @category models
  */
 export type FocusIn<F> = F extends unknown
-  ? Extract<{ readonly [K in keyof F]: Conds<F[K]> }[keyof F], `${string}:focus${string}`>
+  ? FocusKey<{ readonly [K in keyof F]: Conds<F[K]> }[keyof F]>
+  : never;
+
+// A literal of the element's own focus: its focus, a focus inside it, and a marked element
+// inside it in focus. `Cond.not` of one, another element's (`Cond.within`), and another state of
+// the element beside it (`:hover`) are no focus it shows.
+type ShownFocus =
+  | ":focus"
+  | ":focus-visible"
+  | ":focus-within"
+  | ":has(:focus-visible)"
+  | `~has(${string}:focus${string})`;
+
+// What a branch of focus may hold beside it: whether forced colors are on. Another condition of
+// the page (`@print`, `Cond.not(Cond.dark)`) leaves a state of the page with no focus shown.
+type Beside = "@forced-colors" | "!@forced-colors";
+
+// A condition that shows the element's focus: a literal of its own focus, and none but `Beside`.
+type FocusKey<K> = K extends string
+  ? [Extract<Cond.Literals<K>, ShownFocus>] extends [never]
+    ? never
+    : [Exclude<Cond.Literals<K>, ShownFocus | Beside>] extends [never]
+      ? K
+      : never
   : never;
 
 /**
  * `true` where a look's fields take the browser's focus ring away at rest (`outlineStyle` none,
- * `outlineWidth` 0, or `outlineColor` transparent) and branch on no focus of the element.
+ * or `outlineColor` transparent) and show no focus of the element: a branch of its own focus,
+ * alone or beside whether forced colors are on.
  *
  * @since 0.1.0
  * @category models
@@ -1073,12 +1104,9 @@ type KeptKey = "outlineStyle" | "outlineWidth" | `border${string}Style` | `borde
  * @category models
  */
 export type RingsFocus<F> = F extends unknown
-  ? [
-      Extract<
-        { readonly [K in keyof F & KeptKey]: Conds<F[K]> }[keyof F & KeptKey],
-        `${string}:focus${string}`
-      >,
-    ] extends [never]
+  ? [FocusKey<{ readonly [K in keyof F & KeptKey]: Conds<F[K]> }[keyof F & KeptKey]>] extends [
+      never,
+    ]
     ? false
     : true
   : never;

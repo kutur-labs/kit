@@ -498,6 +498,9 @@ const named = new Map(
   }),
 );
 
+/** Whether a word is one of CSS's 148 named colors. */
+export const isNamedColor = (word: string): boolean => named.has(word.toLowerCase());
+
 /** The system colors: the user's own under forced colors, unknown at build anywhere else. */
 const systemNames = new Set([
   "canvas",

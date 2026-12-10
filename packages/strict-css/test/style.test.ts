@@ -31,8 +31,15 @@ const percent = Token.dynamic("styleTestPercent", { unit: "%", initial: 0 });
 
 const card = Look.make({ display: "grid" });
 
+// A button's look sets its fill, which the engine draws where none does.
+const pressCard = Look.make({ display: "grid", backgroundColor: "transparent" });
+
 // An input's look colors its placeholder, which the types ask of what draws an input.
-const fieldCard = Look.make({ display: "grid", "::placeholder": { color: "#5c5c5c" } });
+const fieldCard = Look.make({
+  display: "grid",
+  backgroundColor: "transparent",
+  "::placeholder": { color: "#5c5c5c" },
+});
 
 const tab = Recipe.make(part, {
   base: Look.make({ color: "#000001" }),
@@ -286,12 +293,12 @@ describe("Style.on", () => {
   });
 
   it("draws one builder the same each time it is built", () => {
-    const drawn = Style.on(h, "button", card, {
+    const drawn = Style.on(h, "button", pressCard, {
       part: (element) => UiButton.Button(h, { element }),
     });
 
     expect(attrsOf(drawn)).toEqual(attrsOf(drawn));
-    expect(attrsOf(drawn)["class"]).toBe(classOf(card));
+    expect(attrsOf(drawn)["class"]).toBe(classOf(pressCard));
   });
 
   it("places the drawn element with wrap, sealed, at any depth", () => {
@@ -533,18 +540,18 @@ describe("Style.on", () => {
     );
 
     const button = attrsOf(
-      Style.on(h, "button", card, { part: (element) => UiButton.Button(h, { element }) }),
+      Style.on(h, "button", pressCard, { part: (element) => UiButton.Button(h, { element }) }),
     );
 
     expect(button["type"]).toBe("button");
-    expect(button["class"]).toBe(classOf(card));
+    expect(button["class"]).toBe(classOf(pressCard));
   });
 
   // Each sets a hook on the element it is given and returns a type of its own: what it returns
   // is still the lent element, and its hook runs after the seal's.
   it("takes other components of the kit as `part`: a toggle, a separator and an input", () => {
     const toggle = attrsOf(
-      Style.on(h, "button", card, {
+      Style.on(h, "button", pressCard, {
         part: (element) => UiToggle.Toggle(h, { element, props: { pressed: true } }),
       }),
     );
@@ -562,7 +569,7 @@ describe("Style.on", () => {
       }),
     );
 
-    expect(toggle).toMatchObject({ "aria-pressed": "true", class: classOf(card) });
+    expect(toggle).toMatchObject({ "aria-pressed": "true", class: classOf(pressCard) });
     expect(separator).toMatchObject({ "aria-orientation": "vertical", class: classOf(card) });
     expect(input).toMatchObject({ disabled: "", class: classOf(fieldCard) });
   });
@@ -611,10 +618,10 @@ describe("the seal", () => {
   // A kit component given a drawn element sets its hook on it: the hook writes `type`, which
   // the seal does not hold.
   it("takes a kit component applied after, whose hook writes other attributes", () => {
-    const attrs = attrsOf(UiButton.Button(h, { element: Style.on(h, "button", card) }));
+    const attrs = attrsOf(UiButton.Button(h, { element: Style.on(h, "button", pressCard) }));
 
     expect(attrs["type"]).toBe("button");
-    expect(attrs["class"]).toBe(classOf(card));
+    expect(attrs["class"]).toBe(classOf(pressCard));
   });
 
   it("takes every other attribute, and children", () => {

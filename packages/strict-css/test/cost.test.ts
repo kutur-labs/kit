@@ -140,9 +140,13 @@ describe("what the types cost to check", () => {
     // The focus ring (`Drawing.Ringed`): each `Style.on` asks whether its tag or its part takes
     // focus, and of one that does whether its drawing removes the ring and draws no focus,
     // which is the app's 3,761: looks 50,737, recipe 98,781, app 568,994 measured.
+    // Round b1 of its verification: each `Style.on` reads the tag of the element `h` makes
+    // (`TagOf`) and asks a drawing of an element the engine fills for its `backgroundColor`
+    // (`Drawing.Filled`), and a focus branch is read by its literals (`Look.FocusIn`): the app's
+    // 3,304. Looks 50,737, recipe 98,781, app 572,298 measured.
     { name: "looks", budget: 51_000 },
     { name: "recipe", budget: 99_000 },
-    { name: "app", budget: 569_500 },
+    { name: "app", budget: 572_500 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -204,14 +208,18 @@ describe("what the types cost to check", () => {
     // test/types/focus.ts and test/built/owed.test.ts, are 50,443 of the 88,753; every view
     // transition of the tests answering reduced motion in its group, each part checked by the way
     // it is drawn (`Look.CheckedPart`), and the focus ring at `Style.on` the rest.
-    "of the package's sources and tests is within 3,546,000 instantiations",
+    // Round b1 of their verification: 3,606,810 measured. The programs test/types/focus.ts and
+    // test/types/contrast.ts add (focus by another condition, a placeholder by a condition, a
+    // record of elements, the elements the engine fills), test/compiler's new cases, and
+    // `Drawing.Filled`, `TagOf` and `Look.FocusIn` read at every `Style.on` of the tests.
+    "of the package's sources and tests is within 3,610,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_546_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_610_000);
     },
   );
 });
@@ -293,7 +301,10 @@ describe("what the package declares", () => {
   // of internal/contrast.ts they read (4,456), the focus ring of `Style.on` (`Drawing.Ringed`,
   // `Look.Unringed`, `Part.Focusable`, 3,688), a view transition's parts by reduced motion
   // (`Look.CheckedPart`, `Look.StillGroup`), and internal/owed.ts and internal/calc.ts.
-  it("is within 808,000 bytes of declarations", () => {
+  // Round b1 of their verification: 810,067 measured. `Drawing.Filled` and the placeholder's
+  // value at rest, `Look.AtRest` exported, `Surface.make`'s scheme, and the contrast check's
+  // new helpers in internal/contrast.ts.
+  it("is within 811,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -313,7 +324,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(808_000);
+      expect(bytes).toBeLessThanOrEqual(811_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

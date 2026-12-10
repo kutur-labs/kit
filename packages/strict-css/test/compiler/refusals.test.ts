@@ -51,6 +51,40 @@ describe("a style module", () => {
     );
   });
 
+  // One build names every refusal of the whole app's checks, as `strict-css check` does: an author
+  // fixing six took seven builds when it named the first alone.
+  it("that fails the whole app's checks in two places is refused with both", async () => {
+    const root = await copied("two-low", {
+      "extra.css.ts": `${look}\nexport const one = Look.make({ color: "#777777", backgroundColor: "#ffffff" });\nexport const two = Look.make({ color: "#888888", backgroundColor: "#ffffff" });\n`,
+      "main.ts": `import "./view.ts";\nimport { one, two } from "./extra.css.ts";\n\ndocument.body.className = String(one) + String(two);\n`,
+    });
+
+    const message = await page(root).then(
+      () => "nothing was refused",
+      (cause: unknown) => String(cause),
+    );
+
+    expect(message).toMatch(/SC112 LowContrast: extra\.css\.ts one, /);
+    expect(message).toMatch(
+      new RegExp(
+        `\\n\\nThe whole app's checks refuse 1 more:\\n${root}/extra\\.css\\.ts:\\d+:\\d+ SC112 LowContrast: extra\\.css\\.ts two, `,
+      ),
+    );
+  });
+
+  // A theme is named where it was made in its source, as the refusal's own place is: the module
+  // Vite runs is another text, whose lines are not the source's.
+  it("that fails under a theme names the theme's line in its source", async () => {
+    const root = await copied("theme-line", {
+      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n${look}\ntype Unused = { readonly a: string };\n\nconst tone = Token.vars("lineTone", { base: "#0050a8", on: "#ffffff" });\n\nexport const button = Look.make({ color: tone.on, backgroundColor: tone.base });\n\nexport const pale = Token.theme(tone, { base: "#9ec5f0" });\n`,
+      "main.ts": `import "./view.ts";\nimport { button, pale } from "./extra.css.ts";\n\ndocument.body.className = String(button) + String(pale);\n`,
+    });
+
+    const { message } = await refused(() => page(root));
+
+    expect(message).toContain(`under the theme of lineTone made at ${root}/extra.css.ts:10:`);
+  });
+
   // Both marks are one class, so a look that reads one reads the states of the other's element.
   it("that makes a mark of a name another module's mark has is refused, with both places", async () => {
     const root = await copied("mark-twice", {
@@ -70,11 +104,11 @@ describe("a style module", () => {
   it("that reads a mark another module made, and makes none of the name, is built", async () => {
     const root = await copied("mark-shared", {
       "marks.css.ts": `import * as Cond from "@kutur-kit/strict-css/Cond";\n\nexport const pane = Cond.mark("pane");\n`,
-      "extra.css.ts": `import * as Cond from "@kutur-kit/strict-css/Cond";\n${look}import { pane } from "./marks.css.ts";\n\nexport const held = Look.make({ mark: pane, display: "block" });\nexport const inside = Look.make({ opacity: { rest: 1, [Cond.within(pane, Cond.hover)]: 0.5 } });\n`,
+      "extra.css.ts": `import * as Cond from "@kutur-kit/strict-css/Cond";\n${look}import { pane } from "./marks.css.ts";\n\nexport const held = Look.make({ mark: pane, display: "block" });\nexport const inside = Look.make({ opacity: { rest: 1, [Cond.within(pane, Cond.hover)]: 0.9 } });\n`,
       "main.ts": `import "./view.ts";\nimport { held, inside } from "./extra.css.ts";\n\ndocument.body.className = String(held) + String(inside);\n`,
     });
 
-    expect(sheet(await page(root))[1]).toMatch(/:where\(\.[A-Z]\d:hover \*\)\{opacity:\.5\}/);
+    expect(sheet(await page(root))[1]).toMatch(/:where\(\.[A-Z]\d:hover \*\)\{opacity:\.9\}/);
   });
 
   // The key is what a part allows a theme by and what a merge tells two themes apart by. It is

@@ -222,7 +222,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       });
 
       expect(refused[0]).toMatch(
-        /^SC112 LowContrast: i\.css\.ts input, light scheme, at rest: ::placeholder text color #a9a9a9 \(#a9a9a9\) on nothing \(#ffffff\) is 2\.3\d:1/,
+        /^SC112 LowContrast: i\.css\.ts input, light scheme, at rest: ::placeholder text color #a9a9a9 \(#a9a9a9\) on its element's backgroundColor #fff \(#ffffff\) is 2\.3\d:1/,
       );
     }),
   );
@@ -246,7 +246,7 @@ describe("text with no fill of its own (SC112 over surfaces)", () => {
   it.effect("is read over every surface the app makes, where on names none", () =>
     Effect.gen(function* () {
       expect(yield* said({ "/app/s.css.ts": app(false) })).toEqual([
-        "SC112 LowContrast: s.css.ts muted, light scheme, at rest, on the surface dim, #e0e0e0: text color #707070 (#707070) on nothing (#e0e0e0) is 3.75:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface dim, #e0e0e0. Change a color, or say what the color draws with contrast.",
+        "SC112 LowContrast: s.css.ts muted, light scheme, at rest, on the surface dim, #e0e0e0: text color #707070 (#707070) on no fill of its own (#e0e0e0) is 3.75:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface dim, #e0e0e0. Change a color, or say what the color draws with contrast.",
       ]);
     }),
   );
@@ -340,7 +340,7 @@ describe("a fill with no color stated on it (SC113 Unstated)", () => {
           "/app/u.css.ts": () => ({ bar: Look.make({ backgroundColor: "#d0d0d0" }) }),
         }),
       ).toEqual([
-        "SC113 Unstated: u.css.ts bar paints backgroundColor #d0d0d0, light scheme, at rest, and in 1 more cells and rows (1 rows) and sets no color, so the build cannot know the text drawn on it. Set color, or say it draws no text with contrast: Contrast.nothing.",
+        "SC113 Unstated: u.css.ts bar paints backgroundColor #d0d0d0, light scheme, at rest, and in 1 more cell of this row and sets no color, so the build cannot know the text drawn on it. Set color, or say it draws no text with contrast: Contrast.nothing.",
       ]);
 
       expect(
@@ -400,7 +400,7 @@ describe("a value the build cannot know (SC114 Unresolved)", () => {
       expect(
         yield* said({ "/app/n.css.ts": () => ({ text: Look.make({ color: "#171717" }) }) }),
       ).toEqual([
-        "SC114 Unresolved: n.css.ts text, light scheme, at rest: text color #171717 on nothing reads what lies under it: the app makes no surface for it to lie on, and the page's fill is the browser's, so the build cannot know the ratio. Write the color as Css.contrastColor of the same opaque fill, or name what it lies on with on: Surface.unknown and a fill that holds over any color.",
+        "SC114 Unresolved: n.css.ts text, light scheme, at rest: text color #171717 on no fill of its own reads what lies under it: the app makes no surface for it to lie on, and the page's fill is the browser's, so the build cannot know the ratio. Make the page's surface, Surface.ground(name, { fill, ink }), and paint it on <html> with Surface.page(ground); or name what it lies on with on: Surface.unknown.",
       ]);
     }),
   );
@@ -536,7 +536,7 @@ describe("a theme of what a surface reads", () => {
 
       expect(refused).toHaveLength(1);
       expect(refused[0]).toMatch(
-        /^SC112 LowContrast: h\.css\.ts link, light scheme, at rest, under the theme of checkPalette made at .+, on the surface checkPaletteGround, #0a0a0a: text color checkPalette\.accent \(#0068d6\) on nothing \(#0a0a0a\) is 3\.\d\d:1/,
+        /^SC112 LowContrast: h\.css\.ts link, light scheme, at rest, under the theme of checkPalette made at .+, on the surface checkPaletteGround, #0a0a0a: text color checkPalette\.accent \(#0068d6\) on no fill of its own \(#0a0a0a\) is 3\.\d\d:1/,
       );
 
       expect(yield* said({ "/app/h.css.ts": app("#9ab8de") })).toEqual([]);
@@ -620,4 +620,316 @@ describe("what a style module refuses of a statement when it runs", () => {
       classOf(Part.override(part, Look.omit(raised, ["surface"]))),
     );
   });
+});
+
+// What a probe sets beside its color and fill: a filter or a blend mode, and a size and weight.
+interface Effected {
+  readonly filter?: unknown;
+  readonly mixBlendMode?: string;
+}
+
+interface Sized {
+  readonly fontSize: unknown;
+  readonly fontWeight?: number | string;
+}
+
+// What the first verification of the whole-app check found it passed or refused wrongly. Each
+// pair is what Chromium, Firefox and WebKit draw (scratchpad/verify-b1-contrast/drawn.txt).
+describe("what changes the colors besides a color and a fill", () => {
+  it.effect("reads an opacity with no color over each surface, in the surface's ink", () =>
+    Effect.gen(function* () {
+      // Drawn #171717 at 0.4 over white: 2.55:1.
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => ({ faded: Look.make({ opacity: 0.4 }) }),
+        }),
+      ).toEqual([
+        "SC112 LowContrast: a.css.ts faded, light scheme, at rest, on the surface checkGround, #ffffff, in the surface's ink: text color checkGround.ink (#a2a2a2) on no fill of its own (#ffffff) is 2.52:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface checkGround, #ffffff, in the surface's ink. Change a color, or say what the color draws with contrast.",
+      ]);
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => ({ faded: Look.make({ opacity: 0.9 }) }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  it.effect("refuses an image with no color stated on it, and takes one that draws no text", () =>
+    Effect.gen(function* () {
+      const image = Css.linearGradient("90deg", "#ffffff", "#eeeeee");
+
+      const banner = (stated: boolean) => () => ({
+        banner: stated
+          ? Look.make({ backgroundImage: image, contrast: Contrast.nothing })
+          : Look.make({ backgroundImage: image }),
+      });
+
+      expect(yield* said({ "/app/page.css.ts": page, "/app/b.css.ts": banner(false) })).toEqual([
+        "SC113 Unstated: b.css.ts banner paints backgroundImage linear-gradient(90deg,#fff,#eee), light scheme, at rest, and in 1 more cell of this row and sets no color, so the build cannot know the text drawn on it. Set color, or say it draws no text with contrast: Contrast.nothing.",
+      ]);
+
+      expect(yield* said({ "/app/page.css.ts": page, "/app/b.css.ts": banner(true) })).toEqual([]);
+    }),
+  );
+
+  it.effect("refuses a filter and a blend mode where text is drawn, and takes a shadow", () =>
+    Effect.gen(function* () {
+      const drawn = (fields: Effected) => () => ({
+        // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
+        e: untyped(Look.make)({ color: "#171717", backgroundColor: "#ffffff", ...fields }),
+      });
+
+      // Drawn: contrast(0.2) at 1.87:1, screen at 1.00:1.
+      for (const fields of [
+        { filter: Css.filter({ contrast: 0.2 }) },
+        { mixBlendMode: "screen" },
+      ]) {
+        const [found] = yield* said({ "/app/page.css.ts": page, "/app/e.css.ts": drawn(fields) });
+
+        expect(found).toMatch(/^SC114 Unresolved: e\.css\.ts e, at rest: (filter|mixBlendMode) /);
+      }
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/e.css.ts": drawn({
+            filter: Css.filter({ dropShadow: { blur: "1px", color: "#000000" } }),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+});
+
+describe("the scheme an element holds", () => {
+  const night = () => {
+    const ground = Surface.ground("schemeGround", {
+      fill: Css.lightDark("#ffffff", "#0a0a0a"),
+      ink: Css.lightDark("#171717", "#ededed"),
+    });
+
+    return { ground };
+  };
+
+  it.effect("refuses one scheme held with no fill: the surface under it is the page's", () =>
+    Effect.gen(function* () {
+      // Drawn on a light page: #ededed on white, 1.17:1.
+      const [found] = yield* said({
+        "/app/page.css.ts": night,
+        "/app/c.css.ts": () => ({ night: Look.make({ colorScheme: "dark", color: "#ededed" }) }),
+      });
+
+      expect(found).toBe(
+        'SC114 Unresolved: c.css.ts night, dark scheme, at rest: colorScheme dark over no fill of its own reads the scheme of what lies under it: it holds the dark scheme for itself and what is inside it, while the surface under it follows the page\'s, so the build cannot know the ratio. Make it a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "dark" }), whose fill is read in it.',
+      );
+    }),
+  );
+
+  it.effect("reads what lies on a surface of one scheme in that scheme alone", () =>
+    Effect.gen(function* () {
+      const region = (fill: string) => () => {
+        const { ground } = night();
+
+        // SAFETY: an opaque hex color of a fill, which `Surface.make` reads again.
+        const band: Surface.Any = untyped(Surface.make)(ground, {
+          name: "band",
+          fill,
+          ink: Css.lightDark("#171717", "#ededed"),
+          scheme: "dark",
+        });
+
+        return {
+          ground,
+          band,
+          muted: Look.make({ on: [band], color: Css.lightDark("#5c5c5c", "#a1a1a1") }),
+        };
+      };
+
+      // The light value of the ink is never drawn on the band: a dark fill is read in dark.
+      expect(yield* said({ "/app/page.css.ts": region("#1c1b22") })).toEqual([]);
+
+      const [found] = yield* said({ "/app/page.css.ts": region("#6b6b6b") });
+
+      expect(found).toMatch(
+        /^SC112 LowContrast: page\.css\.ts muted, dark scheme, at rest, on the surface band, #6b6b6b: text color light-dark\(#5c5c5c,#a1a1a1\) \(#a1a1a1\) on no fill of its own \(#6b6b6b\) is 2\.\d\d:1/,
+      );
+    }),
+  );
+
+  it("makes a surface's look hold its scheme, and refuses a word that is none", () => {
+    const ground = Surface.ground("schemeWordGround", { fill: "#000000", ink: "#ffffff" });
+
+    const dark = Surface.make(ground, {
+      name: "darkWord",
+      fill: "#101010",
+      ink: "#ffffff",
+      scheme: "dark",
+    });
+
+    expect(classOf(dark)).toContain(classOf(Look.make({ colorScheme: "dark" })));
+    expect(
+      thrown(() =>
+        untyped(Surface.make)(ground, {
+          name: "dimWord",
+          fill: "#101010",
+          ink: "#fff",
+          scheme: "dim",
+        }),
+      ),
+    ).toBe(
+      'InvalidValue Surface.make: scheme: "dim" is not taken. It takes "light" or "dark": the one scheme the surface draws in.',
+    );
+  });
+});
+
+describe("Surface.unknown", () => {
+  it.effect("reads a fill that lets it show over the grey nearest the ink", () =>
+    Effect.gen(function* () {
+      // Drawn over a #777 photo: 1.01:1. Over black and white alone it read 4.62 and 4.54.
+      const [found] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/d.css.ts": () => ({ caption: Look.make({ on: Surface.unknown, color: "#767676" }) }),
+      });
+
+      expect(found).toMatch(
+        /^SC112 LowContrast: d\.css\.ts caption, light scheme, at rest, on Surface\.unknown, over #767676: text color #767676 \(#767676\) on no fill of its own \(#767676\) is 1\.00:1/,
+      );
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/d.css.ts": () => ({
+            caption: Look.make({
+              on: Surface.unknown,
+              color: "#ffffff",
+              backgroundColor: "#000000",
+            }),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+});
+
+describe("a placeholder, forced colors and a caller's override", () => {
+  it.effect(
+    "refuses a placeholder colored in some cells alone: the engine's grey is elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const [found] = yield* said({
+          "/app/page.css.ts": page,
+          "/app/t.css.ts": () => ({
+            field: Look.make({
+              color: "#171717",
+              backgroundColor: "#ffffff",
+              "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } },
+            }),
+          }),
+        });
+
+        expect(found).toBe(
+          "SC114 Unresolved: t.css.ts field, light scheme, at rest: ::placeholder text on its element's backgroundColor #fff reads the engine's own grey, which WebKit draws at 2.35:1 on white: no branch of the placeholder's color holds here, so the build cannot know the ratio. Give ::placeholder a color that holds in every cell: a value at rest.",
+        );
+      }),
+  );
+
+  it.effect("reads a theme an exported override makes, for every element that reads it", () =>
+    Effect.gen(function* () {
+      const themed = (base: string) => () => {
+        const tone = Token.vars("overrideTone", { base: "#0068d6", on: "#ffffff" });
+        const root = Part.make(Part.noFacts, { tokens: [tone] });
+
+        return {
+          tone,
+          button: Recipe.make(root, {
+            base: Look.make({ color: tone.on, backgroundColor: tone.base }),
+          }),
+          // SAFETY: a hex color of the tone's base, which `Token.theme` reads again.
+          pale: Part.override(root, untyped(Token.theme)(tone, { base, on: "#ffffff" })),
+        };
+      };
+
+      const [found] = yield* said({ "/app/page.css.ts": page, "/app/b.css.ts": themed("#9ec5f0") });
+
+      expect(found).toMatch(
+        /^SC112 LowContrast: b\.css\.ts button, light scheme, at rest, under the theme of overrideTone made at .+: text color overrideTone\.on \(#ffffff\) on backgroundColor overrideTone\.base \(#9ec5f0\) is 1\.79:1/,
+      );
+
+      expect(yield* said({ "/app/page.css.ts": page, "/app/b.css.ts": themed("#0050a8") })).toEqual(
+        [],
+      );
+    }),
+  );
+});
+
+describe("large text", () => {
+  const heading = (fields: Sized) => () => ({
+    // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
+    h: untyped(Look.make)({ color: "#848484", backgroundColor: "#ffffff", ...fields }),
+  });
+
+  it.effect("takes 3:1 where the least size is 24px: a clamp's floor, points, a keyword", () =>
+    Effect.gen(function* () {
+      for (const fontSize of [
+        Css.clamp("1.5rem", Css.plus("1rem", "2vw"), "3rem"),
+        Css.max("1.5rem", Css.plus("2rem", "1vw")),
+        "18pt",
+        "x-large",
+      ]) {
+        expect(
+          yield* said({ "/app/page.css.ts": page, "/app/i.css.ts": heading({ fontSize }) }),
+        ).toEqual([]);
+      }
+    }),
+  );
+
+  it.effect("holds bold text below 14pt, and bolder, to 4.5:1", () =>
+    Effect.gen(function* () {
+      for (const fields of [
+        { fontSize: "18.66px", fontWeight: 700 },
+        { fontSize: "1.2rem", fontWeight: "bolder" },
+      ]) {
+        const [found] = yield* said({ "/app/page.css.ts": page, "/app/i.css.ts": heading(fields) });
+
+        expect(found).toMatch(/is 3\.74:1 at worst rounding; text needs 4\.5:1/);
+      }
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/i.css.ts": heading({ fontSize: "14pt", fontWeight: 700 }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+});
+
+describe("a ring of focus (WCAG 2.2 1.4.11)", () => {
+  it.effect("holds an outline drawn by focus to 3:1 over each surface", () =>
+    Effect.gen(function* () {
+      const ringed = (ring: string) => () => ({
+        // SAFETY: a hex color of the ring, which `Look.make` reads again.
+        field: untyped(Look.make)({
+          color: "#171717",
+          backgroundColor: "#ffffff",
+          outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+          outlineColor: ring,
+        }),
+      });
+
+      // Drawn #e5e5e5 on the page: 1.23:1.
+      const [found] = yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": ringed("#e5e5e5") });
+
+      expect(found).toMatch(
+        /^SC112 LowContrast: r\.css\.ts field, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color #e5e5e5 \(#e5e5e5\) over #ffffff is 1\.2\d:1 at worst rounding; a focus indicator needs 3:1/,
+      );
+
+      expect(yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": ringed("#0068d6") })).toEqual(
+        [],
+      );
+    }),
+  );
 });

@@ -200,48 +200,77 @@ export type Defaulted<R> =
       ? R
       : Wrong<"this recipe has a prop with no default: name each prop in { props }, `undefined` for a default">;
 
-// A look's fields that set the color of its placeholder.
-type SetsPlaceholder<F> = F extends { readonly "::placeholder": infer P }
-  ? "color" extends keyof P
-    ? true
-    : "WebkitTextFillColor" extends keyof P
-      ? true
-      : false
-  : false;
+// Whether a field's value holds in every cell: a value, or branches with one at rest.
+type Whole<V> = undefined extends Look.AtRest<V> ? false : true;
 
-// A variant of looks every case of which sets the placeholder's color. One a caller may leave
-// out draws none of its cases then, and a flag none where it is off.
-type EveryCase<V> = true extends {
+// A look's fields that set the color of its placeholder in every cell, or its own fill.
+type Sets<F, W> = W extends "fill"
+  ? "backgroundColor" extends keyof F
+    ? true
+    : false
+  : F extends { readonly "::placeholder": infer P }
+    ? "color" extends keyof P
+      ? Whole<P["color"]>
+      : "WebkitTextFillColor" extends keyof P
+        ? Whole<P["WebkitTextFillColor"]>
+        : false
+    : false;
+
+// A variant of looks every case of which sets what `W` names. One a caller may leave out draws
+// none of its cases then, and a flag none where it is off.
+type EveryCase<V, W> = true extends {
   readonly [K in keyof V]: AllSet<
-    V[K] extends Recipe.Default<infer C, string> ? C : V[K] extends Recipe.Cases ? V[K] : never
+    V[K] extends Recipe.Default<infer C, string> ? C : V[K] extends Recipe.Cases ? V[K] : never,
+    W
   >;
 }[keyof V]
   ? true
   : false;
 
-type AllSet<C> = [C] extends [never]
+type AllSet<C, W> = [C] extends [never]
   ? false
-  : [{ readonly [N in keyof C]: SetsPlaceholder<Look.FieldsOf<C[N]>> }[keyof C]] extends [true]
+  : [{ readonly [N in keyof C]: Sets<Look.FieldsOf<C[N]>, W> }[keyof C]] extends [true]
     ? true
     : false;
 
+// What a drawing sets: a look by its fields, a recipe by its base or every case of a variant.
+type Drawn<R, W> =
+  R extends Recipe.Recipe<infer _P, infer D>
+    ? Sets<D["base"], W> extends true
+      ? true
+      : EveryCase<D["variants"], W>
+    : Sets<Look.FieldsOf<R>, W>;
+
 /**
- * `unknown` for what draws an `<input>` or a `<textarea>` and sets the color of its placeholder:
- * a look, a recipe's base, or every case of one of its variants. A placeholder no look colors is
- * the engine's own grey, which WebKit draws at 2.35:1 on white.
+ * `unknown` for what draws an `<input>` or a `<textarea>` and sets the color of its placeholder
+ * in every cell: a look, a recipe's base, or every case of one of its variants, with a value at
+ * rest. A placeholder no look colors is the engine's own grey, which WebKit draws at 2.35:1 on
+ * white.
  *
  * @since 0.1.0
  * @category models
  */
-export type Placeholder<R> = (
-  R extends Recipe.Recipe<infer _P, infer D>
-    ? SetsPlaceholder<D["base"]> extends true
-      ? true
-      : EveryCase<D["variants"]>
-    : SetsPlaceholder<Look.FieldsOf<R>>
-) extends true
+export type Placeholder<R> =
+  Drawn<R, "placeholder"> extends true
+    ? unknown
+    : Wrong<"an input's placeholder is drawn in the engine's own grey where no look sets it (WebKit #a9a9a9, 2.35:1 on white): set color under \"::placeholder\", with a value at rest">;
+
+// The tags whose element the engine fills where no look does: ButtonFace, Field, Mark.
+type EngineFilled = "button" | "select" | "input" | "textarea" | "mark";
+
+/**
+ * `unknown` for what draws an element the engine fills (`button`, `select`, `input`, `textarea`,
+ * `mark`) and sets `backgroundColor`, `"transparent"` among its values. The engine's own fill is
+ * a system color the build does not read: `#ededed` on a `<button>`'s ButtonFace is 1.02:1.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Filled<T, R> = [Extract<T, EngineFilled>] extends [never]
   ? unknown
-  : Wrong<"an input's placeholder is drawn in the engine's own grey where no look sets it (WebKit #a9a9a9, 2.35:1 on white): set color under \"::placeholder\"">;
+  : Drawn<R, "fill"> extends true
+    ? unknown
+    : Wrong<"the engine fills this element where no look does (a button's ButtonFace, a mark's yellow), and the build does not read that fill: set backgroundColor, \"transparent\" to draw on what is under it">;
 
 // The tags whose element takes focus by itself. An `<a>` with no `href` takes none, and is held
 // to show a focus it never has: one focus branch.
@@ -276,11 +305,11 @@ type Unringed<R> =
     : Look.Unringed<Look.FieldsOf<R>>;
 
 // Whether an element of a tag drawn with a recipe takes focus: by its tag, or by its part.
-type TakesFocus<T, R> = T extends Native
-  ? true
-  : R extends Recipe.Recipe<infer P, infer _D>
+type TakesFocus<T, R> = [Extract<T, Native>] extends [never]
+  ? R extends Recipe.Recipe<infer P, infer _D>
     ? Part.Focusable<P>
-    : false;
+    : false
+  : true;
 
 /**
  * `unknown` for what shows the focus of an element that takes it, or for one drawn with the

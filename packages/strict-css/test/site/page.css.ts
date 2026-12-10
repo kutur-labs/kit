@@ -82,7 +82,8 @@ const row = Cond.mark("row");
 
 export const rowLook = Look.make({ mark: row, display: "grid", rowGap: "8px" });
 
-export const cell = Look.make({ opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 } });
+// Faded text that still reads 4.5:1 over the page, in either ground's ink.
+export const cell = Look.make({ opacity: { rest: 0.9, [Cond.within(row, Cond.hover)]: 1 } });
 
 /** A look no view draws and no export holds has no rule in a build's stylesheet. */
 Look.make({ color: "#abcdef" });

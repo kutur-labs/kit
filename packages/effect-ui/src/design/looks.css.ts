@@ -260,9 +260,8 @@ export const control = {
   ),
   // A control that takes no input: WCAG 2.2 asks no ratio of its text.
   disabled: Look.merge(dimmed, inactive),
-  // The same, for a recipe whose other variant says what its colors draw: a compound of the two
-  // then says it is inactive, as one variant owns a key.
-  dimmed,
+  // What a compound says of a control that takes no input, where its other variant says what
+  // its colors draw and one variant owns a key.
   inactive,
 };
 
@@ -307,9 +306,9 @@ export const fills = {
 
 /** A control held down by something else, by fill: a compound with `by: "variant"`. */
 export const held = {
-  // Forced colors keep a solid fill's own colors: there it is the tone's system color.
+  // Forced colors keep a solid fill's own colors: there `toneHover` is the tone's system color.
   solid: Look.make({
-    backgroundColor: { rest: color.toneHover, [forced]: tone.base },
+    backgroundColor: color.toneHover,
     color: tone.on,
   }),
   outline: Look.merge(
@@ -807,13 +806,6 @@ export const segmentCaps = {
 
 // --- The page ----------------------------------------------------------------------------------
 
-/** The scheme of the page, or of any element: every `light-dark()` below it follows. */
-export const schemes = {
-  system: Look.make({ colorScheme: "light dark" }),
-  light: Look.make({ colorScheme: "light" }),
-  dark: Look.make({ colorScheme: "dark" }),
-};
-
 // No font size: one on <html> would change what a rem is, and every token with it.
 const pageBase = Look.merge(
   Surface.page(ground),
@@ -825,6 +817,17 @@ const pageBase = Look.merge(
 );
 
 /**
+ * The page in a scheme, for `<html>`: every `light-dark()` follows it. Each paints the page's
+ * fill, so the build reads what lies on it in that scheme. A region of one scheme is a surface:
+ * `Surface.make(ground, { name, fill, ink, scheme: "dark" })`.
+ */
+export const schemes = {
+  system: Look.merge(pageBase, Look.make({ colorScheme: "light dark" })),
+  light: Look.merge(pageBase, Look.make({ colorScheme: "light" })),
+  dark: Look.merge(pageBase, Look.make({ colorScheme: "dark" })),
+};
+
+/**
  * For the page itself. `root` is for `<html>`, through `Style.htmlClass`: the scheme, the page's
  * colors and its typeface, which the top layer inherits. `body` is for `<body>`, through
  * `Style.bodyClass`, or for the element an app renders into: the size of its text. `base` is
@@ -832,7 +835,7 @@ const pageBase = Look.merge(
  */
 export const page = {
   base: pageBase,
-  root: Look.merge(pageBase, schemes.system),
+  root: schemes.system,
   body: Look.make({
     marginBlock: 0,
     marginInline: 0,

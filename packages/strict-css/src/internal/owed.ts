@@ -22,6 +22,7 @@ import type { Tree } from "./value.ts";
 import * as Predicate from "effect/Predicate";
 
 import { evaluate, items, seconds, type Units } from "./calc.ts";
+import { colorOf, luminance, type Rgba } from "./color.ts";
 import { excludes } from "./cond.ts";
 import {
   atomOf,
@@ -31,6 +32,7 @@ import {
   draft,
   holds,
   isPageLiteral,
+  isUsers,
   known,
   literalsOf,
   nameOf,
@@ -51,6 +53,7 @@ import {
 } from "./contrast.ts";
 import { FocusUnkept, Flashes, ForcedUnanswered, Unstilled, Unzoomable } from "./errors.ts";
 import { madeKeyframes } from "./registry.ts";
+import { ruleKey, treesOf } from "./store.ts";
 import { colorKeys, forcedKeys, isStillName, keyOfName } from "./table.ts";
 import { forcedSystemColors, Ref } from "./value.ts";
 
@@ -349,9 +352,15 @@ const isFocus = (literal: string): boolean =>
   [":focus", ":focus-visible", ":focus-within", ":has(:focus-visible)"].includes(literal) ||
   /^~has\([^)]*:focus/.test(literal);
 
-// A branch that shows focus: keyed by a focus of the element and by conditions of the page alone,
-// and one that can hold under forced colors. A branch of focus and another state (pressed while
-// focused) says what that state draws, and is no focus indicator.
+// A branch of focus: keyed by a focus of the element and, beside it, by whether forced colors
+// are on alone, as the types hold it (`Look.FocusIn`). A branch of focus and another state
+// (pressed while focused) says what that state draws, and one of focus and another condition of
+// the page (`@print`) leaves the page's other states with none: neither is a focus indicator.
+const isFocusBranch = (lits: ReadonlyArray<string>): boolean =>
+  lits.some(isFocus) &&
+  lits.every((literal) => isFocus(literal) || literal === forced || literal === `!${forced}`);
+
+// A branch of focus that can hold under forced colors.
 const shownBy = new Map<string, boolean>();
 
 const showsFocus = (lits: ReadonlyArray<string>): boolean => {
@@ -360,10 +369,7 @@ const showsFocus = (lits: ReadonlyArray<string>): boolean => {
 
   if (known !== undefined) return known;
 
-  const shows =
-    lits.some(isFocus) &&
-    lits.every((literal) => isFocus(literal) || isPageLiteral(literal)) &&
-    !excludes(lits, [forced]);
+  const shows = isFocusBranch(lits) && !excludes(lits, [forced]);
 
   shownBy.set(key, shows);
 
@@ -402,7 +408,48 @@ const keptKey = (key: string): boolean =>
   /^border.*(?:Style|Width)$/.test(key) ||
   key === "textDecorationLine";
 
-const isForcedAnswer = (key: string, text: string): boolean =>
+// What a key of the row is in a cell, as text, or `undefined` where no branch holds.
+const textIn = (
+  app: App,
+  row: Row,
+  pseudo: string,
+  key: string,
+  cell: Cell,
+): string | undefined => {
+  const tree = branchIn(fieldIn(row, pseudo, key), cell)?.value;
+
+  if (tree === undefined) return undefined;
+
+  const scope: Scope = { store: app.store, cell, own: ownOf(row), env: () => undefined };
+
+  return known(() => resolved(scope, tree)) ?? shownOf(tree);
+};
+
+const isZero = (text: string | undefined): boolean =>
+  text !== undefined && /^0(?:\.0*)?(?:[a-z]+)?$/i.test(text.trim());
+
+// Whether a line of an outline or a border is drawn in a cell: its style is not none and its
+// width is not 0. An outline whose style no branch sets is the browser's, `auto` under focus;
+// a border's is none.
+const lineDrawn = (app: App, row: Row, pseudo: string, key: string, cell: Cell): boolean => {
+  const line = /^(outline|border.*?)(?:Style|Width|Offset|Color)$/.exec(key)?.[1];
+
+  if (line === undefined) return true;
+
+  const style = textIn(app, row, pseudo, `${line}Style`, cell);
+  const width = textIn(app, row, pseudo, `${line}Width`, cell);
+
+  return (style ?? (line === "outline" ? "auto" : "none")) !== "none" && !isZero(width);
+};
+
+// A cell of a branch under forced colors: the literals it holds, with forced colors on.
+const forcedCell = (branch: Branch): Cell =>
+  new Set([...branch.lits.filter((literal) => !literal.startsWith("!")), forced]);
+
+// Whether a color answers forced colors: a system color, `currentColor`, `auto`, and
+// `transparent`. Under `auto` the browser keeps a fill of `transparent` alone; with `none`
+// (`kept`) every key keeps it, and it draws nothing over the user's colors.
+const isForcedAnswer = (key: string, text: string, kept = false): boolean =>
   text
     .trim()
     .split(/\s+/)
@@ -411,14 +458,14 @@ const isForcedAnswer = (key: string, text: string): boolean =>
         forcedSystemColors.some((name) => name.toLowerCase() === word.toLowerCase()) ||
         /^currentcolor$/i.test(word) ||
         word === "auto" ||
-        (word === "transparent" && key === "backgroundColor"),
+        (word === "transparent" && (kept || key === "backgroundColor")),
     );
 
 // Whether a branch of focus of a key of a color or of a shadow is drawn under forced colors: a
 // system color is the user's own, and with forcedColorAdjust none every color and shadow is drawn
 // as written.
 const keptColor = (app: App, row: Row, slot: Slot, key: string, branch: Branch): boolean => {
-  const cell = new Set([...branch.lits.filter((literal) => !literal.startsWith("!")), forced]);
+  const cell = forcedCell(branch);
   const scope: Scope = { store: app.store, cell, own: ownOf(row), env: () => undefined };
   const adjust = branchIn(fieldIn(row, slot.pseudo, "forcedColorAdjust"), cell)?.value;
 
@@ -429,9 +476,13 @@ const keptColor = (app: App, row: Row, slot: Slot, key: string, branch: Branch):
   return text !== undefined && isForcedAnswer(key, text);
 };
 
-// Whether a branch that shows focus is drawn under forced colors.
+// Whether a branch that shows focus is drawn under forced colors. A branch of an outline's or a
+// border's width, offset or color draws nothing where the line's style is none, and one of its
+// style nothing where its width is 0.
 const keptBy = (app: App, row: Row, slot: Slot, branch: Branch): boolean => {
   const key = slot.pseudo === "" ? slot.id : slot.id.slice(slot.pseudo.length + 1);
+
+  if (!lineDrawn(app, row, slot.pseudo, key, forcedCell(branch))) return false;
 
   if (keptKey(key)) return true;
 
@@ -440,13 +491,21 @@ const keptBy = (app: App, row: Row, slot: Slot, branch: Branch): boolean => {
   );
 };
 
+// Whether the browser's own ring shows the focus under forced colors: no branch of the row's
+// outline removes it there.
+const ringKept = (app: App, row: Row): boolean =>
+  lineDrawn(app, row, "", "outlineStyle", new Set([forced, ":focus-visible"])) &&
+  !/^transparent$/i.test(
+    textIn(app, row, "", "outlineColor", new Set([forced, ":focus-visible"])) ?? "",
+  );
+
 // The slots of a row that show focus: a theme where a key of the row reads its token.
 const showing = (app: App, row: Row): ReadonlyArray<Slot> =>
   [...row.slots.values()].filter(
     (slot) =>
       slot.statement === undefined &&
       slot.mark === undefined &&
-      slot.field.branches.some((branch) => showsFocus(branch.lits)) &&
+      slot.field.branches.some((branch) => isFocusBranch(branch.lits)) &&
       (!slot.id.startsWith("--") ||
         [...row.slots.values()].some(
           (other) =>
@@ -456,41 +515,104 @@ const showing = (app: App, row: Row): ReadonlyArray<Slot> =>
         )),
   );
 
+// A row that removes the browser's ring and shows the focus only under another condition of the
+// page (`@print`, `Cond.not(Cond.dark)`): in the page's other states it shows none, under forced
+// colors among them.
+const partial = (app: App, row: Row): ReadonlyArray<Failure> => {
+  const slot = [...row.slots.values()].find(
+    (each) =>
+      each.statement === undefined &&
+      each.field.branches.some(
+        (branch) =>
+          branch.lits.some(isFocus) &&
+          branch.lits.every((literal) => isFocus(literal) || isPageLiteral(literal)),
+      ),
+  );
+
+  if (slot === undefined) return [];
+
+  const lits = slot.field.branches
+    .find((branch) => branch.lits.some(isFocus))
+    ?.lits.filter((literal) => !isFocus(literal));
+
+  // The states of the page the focus branches name, each with the focus: one where the ring is
+  // gone is one with no focus shown.
+  const atoms = [
+    ...new Set(
+      slot.field.branches.flatMap((branch) =>
+        branch.lits.filter((literal) => !isFocus(literal)).map(atomOf),
+      ),
+    ),
+  ].sort();
+
+  const removed = cellsOf(atoms).some((cell) => {
+    const focused = new Set([...cell, ":focus-visible"]);
+
+    return (
+      textIn(app, row, "", "outlineStyle", focused) === "none" ||
+      /^transparent$/i.test(textIn(app, row, "", "outlineColor", focused) ?? "")
+    );
+  });
+
+  if (!removed) return [];
+
+  return [
+    {
+      row,
+      said: "under forced colors",
+      field: slot.field,
+      issue: `it removes the browser's focus ring and shows the keyboard's focus in "${slot.id}" only under ${(lits ?? []).join(" and ")}, which leaves the page's other states, forced colors among them, with none (WCAG 2.2 2.4.7). Show it under [Cond.focusVisible] alone, with an outline, which forced colors keep.`,
+    },
+  ];
+};
+
 /** Whether a row shows the keyboard's focus only in what forced colors drop. */
 const focusUnkept = (app: App, row: Row): ReadonlyArray<Failure> => {
   const shown = showing(app, row);
   const [first] = shown;
 
-  const kept = shown.some((slot) =>
-    slot.field.branches.some((branch) => showsFocus(branch.lits) && keptBy(app, row, slot, branch)),
-  );
+  if (first === undefined) return partial(app, row);
 
-  if (kept || first === undefined) return [];
+  const kept =
+    ringKept(app, row) ||
+    shown.some((slot) =>
+      slot.field.branches.some(
+        (branch) => showsFocus(branch.lits) && keptBy(app, row, slot, branch),
+      ),
+    );
+
+  if (kept) return [];
 
   const ids = shown.map(({ id }) => `"${id.startsWith("--") ? `the token ${id.slice(2)}` : id}"`);
+
+  // Every branch of focus excludes forced colors: there the row shows none at all.
+  const gated = !shown.some((slot) =>
+    slot.field.branches.some((branch) => showsFocus(branch.lits)),
+  );
+
+  const lined = shown.some((slot) => /^(?:outline|border)/.test(slot.id));
+
+  const why = gated
+    ? "only where forced colors are off"
+    : `alone, which forced colors drop or replace in both states${lined ? ", or in a line whose style is none or whose width is 0 there" : ""}`;
 
   return [
     {
       row,
       said: "under forced colors",
       field: first.field,
-      issue: `it shows the keyboard's focus in ${ids.join(", ")} alone, which forced colors drop or replace in both states: there the focus is not seen (WCAG 2.2 2.4.7). Draw it with an outline as well, outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" }, which forced colors keep.`,
+      issue: `it shows the keyboard's focus in ${ids.join(", ")} ${why}: there the focus is not seen (WCAG 2.2 2.4.7). Draw it with an outline as well, outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" }, which forced colors keep.`,
     },
   ];
 };
 
 // --- Own colors under forced colors ------------------------------------------------------------
 
-// A branch keyed by a pointer alone: what a hover draws for a moment is no state a reader stays
-// in, and a mix of the user's colors there is not read.
-const pointerOnly = (lits: ReadonlyArray<string>): boolean => {
-  const own = lits.filter((literal) => literal !== forced && !literal.startsWith("!"));
-
-  return (
-    own.some((literal) => pointer.has(literal)) &&
-    own.every((literal) => pointer.has(literal) || isPageLiteral(literal))
-  );
-};
+// A branch keyed by a pointer: what a hover draws for a moment is no state a reader stays in, and
+// a mix of the user's colors there is not read. A color of the author's there is read as
+// any other: it is drawn over the user's while the pointer stays.
+const pointerOnly = (lits: ReadonlyArray<string>): boolean =>
+  lits.some((literal) => pointer.has(literal));
 
 const framesOf = (app: App, tree: Tree): ReadonlyArray<Keyframes | undefined> =>
   tree.flatMap((piece) =>
@@ -530,11 +652,16 @@ const colorsUnanswered = (
   colored.flatMap(([key, field]) => {
     const branch = branchIn(field, at.cell);
 
-    if (branch === undefined || pointerOnly(branch.lits)) return [];
+    if (branch === undefined) return [];
 
     const text = known(() => resolved(at.scope, branch.value));
 
-    if (text !== undefined && isForcedAnswer(key, text)) return [];
+    if (
+      text !== undefined &&
+      (isForcedAnswer(key, text, true) || (pointerOnly(branch.lits) && isUsers(text)))
+    ) {
+      return [];
+    }
 
     return [
       {
@@ -545,8 +672,10 @@ const colorsUnanswered = (
   });
 
 // The first declaration of keyframes that sets a color no system color is, or `null` for
-// keyframes the build does not hold.
-const colorOfFrames = (at: At, made: Keyframes | undefined) => {
+// keyframes the build does not hold. A value of another key that carries one (a gradient of
+// `backgroundImage`) is drawn over the user's colors as well; `boxShadow` is no answer to forced
+// colors in either state, and is read where it shows focus.
+const colorOfFrames = (at: At, made: Keyframes | undefined, pointed: boolean) => {
   if (made === undefined) return null;
 
   return made.stops
@@ -554,11 +683,13 @@ const colorOfFrames = (at: At, made: Keyframes | undefined) => {
     .find((declaration) => {
       const key = keyOfName(declaration.property);
 
-      if (key === undefined || !colorNames.has(key)) return false;
+      if (key === undefined || key === "boxShadow") return false;
 
       const text = known(() => resolved(at.scope, declaration.value));
 
-      return text === undefined || !isForcedAnswer(key, text);
+      if (!colorNames.has(key)) return text !== undefined && !isUsers(text);
+
+      return text === undefined || !(isForcedAnswer(key, text, true) || (pointed && isUsers(text)));
     });
 };
 
@@ -570,10 +701,10 @@ const framesUnanswered = (
 ): ReadonlyArray<Omit<Failure, "row" | "said">> => {
   const named = branchIn(frames, at.cell);
 
-  if (named === undefined || pointerOnly(named.lits)) return [];
+  if (named === undefined) return [];
 
   return framesOf(app, named.value).flatMap((made) => {
-    const set = colorOfFrames(at, made);
+    const set = colorOfFrames(at, made, pointerOnly(named.lits));
 
     if (set === undefined) return [];
 
@@ -631,18 +762,44 @@ const forcedUnanswered = (app: App, row: Row, pseudo: string): ReadonlyArray<Fai
 
 // --- Flashes -----------------------------------------------------------------------------------
 
-// The keys whose change a person sees as a flash: how much light the element sends, and its
-// colors.
-const flashing = (property: string): boolean => {
+// The keys whose change a person sees as a flash: how much light the element sends, its colors
+// and what carries one (a gradient, a shadow), and what makes it appear or vanish (a scale or a
+// size that reaches 0, a clip of all of it).
+type Flashing = "light" | "carried" | "vanish";
+
+const carriers = new Set(["backgroundImage", "boxShadow", "textShadow", "maskImage"]);
+
+const vanishing = new Set([
+  "scale",
+  "transform",
+  "clipPath",
+  "width",
+  "height",
+  "inlineSize",
+  "blockSize",
+]);
+
+const flashing = (property: string): Flashing | undefined => {
   const key = keyOfName(property);
 
-  return (
-    key === "opacity" ||
-    key === "visibility" ||
-    key === "filter" ||
-    (key !== undefined && colorNames.has(key))
-  );
+  if (key === undefined) return undefined;
+
+  if (key === "opacity" || key === "visibility" || key === "filter" || colorNames.has(key)) {
+    return "light";
+  }
+
+  if (carriers.has(key)) return "carried";
+
+  return vanishing.has(key) ? "vanish" : undefined;
 };
+
+// Whether a value of a key that makes an element vanish does: a scale or a size of 0, a clip of
+// all of it.
+const vanishes = (text: string): boolean =>
+  /^(?:0(?:\.0*)?[a-z%]*\s*)+$/i.test(text.trim()) ||
+  /scale[xyz3d]*\(\s*0(?:\.0*)?\s*[,)]/i.test(text) ||
+  /^inset\(\s*50%/i.test(text.trim()) ||
+  /^circle\(\s*0(?:\.0*)?[a-z%]*\s*[)a]/i.test(text.trim());
 
 const ends = new Map([
   ["from", 0],
@@ -678,16 +835,77 @@ const changesOf = (values: ReadonlyArray<string>, alternate: boolean): number =>
   return count + (!alternate && values[0] !== values[values.length - 1] ? 1 : 0);
 };
 
+// WCAG 2.2's general flash: a change of relative luminance of 10% of the most.
+const step = 0.1;
+
+// How many times the luminance of a key's colors turns in a cycle: a run of one direction is one
+// change, and a turn of less than WCAG's step is none. A slow ramp of greys turns once a cycle;
+// hues of one lightness never.
+const turnsOf = (lights: ReadonlyArray<number>, alternate: boolean): number => {
+  const series = alternate ? lights : [...lights, ...lights.slice(0, 1)];
+  let count = 0;
+  let direction = 0;
+  let extreme = series[0] ?? 0;
+
+  for (const light of series.slice(1)) {
+    // The furthest point of the current run, which a turn is measured back from.
+    if ((direction > 0 && light > extreme) || (direction < 0 && light < extreme)) {
+      extreme = light;
+    } else if (direction <= 0 && light - extreme >= step) {
+      count += 1;
+      direction = 1;
+      extreme = light;
+    } else if (direction >= 0 && extreme - light >= step) {
+      count += 1;
+      direction = -1;
+      extreme = light;
+    }
+  }
+
+  return count;
+};
+
+// A color of WCAG's red flash: red at least 80% of the sum of its channels.
+const isRed = ([r, g, b]: Rgba): boolean => r + g + b > 0 && r / (r + g + b) >= 0.8;
+
+// The luminance of each color of a key, in a scheme, or `undefined` where one is unknown or a
+// saturated red, whose every change WCAG counts.
+const lightsOf = (
+  values: ReadonlyArray<string>,
+  scheme: "light" | "dark",
+): ReadonlyArray<number> | undefined => {
+  const lights: Array<number> = [];
+
+  for (const value of values) {
+    if (value === own) return undefined;
+
+    try {
+      const color = colorOf(value, { scheme, token: () => undefined });
+
+      if (color[3] < 1 || isRed(color)) return undefined;
+
+      lights.push(luminance(color));
+    } catch {
+      return undefined;
+    }
+  }
+
+  return lights;
+};
+
 /** Each key keyframes change, with the values it takes at each stop in order. */
 const flashesOf = (
   scope: Scope,
   made: Keyframes,
 ): ReadonlyArray<readonly [string, ReadonlyArray<string>]> => {
   const byKey = new Map<string, Array<readonly [number, string]>>();
+  const kinds = new Map<string, Flashing>();
 
   for (const stop of made.stops) {
     for (const declaration of stop.declarations) {
-      if (!flashing(declaration.property)) continue;
+      const kind = flashing(declaration.property);
+
+      if (kind === undefined) continue;
 
       const list = byKey.get(declaration.property) ?? [];
       const text = known(() => resolved(scope, declaration.value)) ?? shownOf(declaration.value);
@@ -695,22 +913,47 @@ const flashesOf = (
       for (const each of stop.stop.split(",")) list.push([offsetOf(each.trim()), text]);
 
       byKey.set(declaration.property, list);
+      kinds.set(declaration.property, kind);
     }
   }
 
-  return [...byKey].map(([property, list]) => {
+  return [...byKey].flatMap(([property, list]) => {
     const sorted = [...list].sort(([a], [b]) => a - b);
     const values = sorted.map(([, value]) => value);
+    const kind = kinds.get(property) ?? "light";
+
+    // A size or a scale that never reaches 0 moves, and does not flash.
+    if (kind === "vanish" && !values.some(vanishes)) return [];
 
     return [
-      property,
       [
-        ...(sorted[0]?.[0] === 0 ? [] : [own]),
-        ...values,
-        ...(sorted[sorted.length - 1]?.[0] === 100 ? [] : [own]),
-      ],
-    ] as const;
+        property,
+        [
+          ...(sorted[0]?.[0] === 0 ? [] : [own]),
+          ...values,
+          ...(sorted[sorted.length - 1]?.[0] === 100 ? [] : [own]),
+        ],
+      ] as const,
+    ];
   });
+};
+
+// How many times a key changes in a cycle: colors by their luminance in each scheme, the most
+// of the two, and other values by their text.
+const countOf = (property: string, values: ReadonlyArray<string>, alternate: boolean): number => {
+  const key = keyOfName(property);
+
+  if (key !== undefined && colorNames.has(key)) {
+    const turns = (["light", "dark"] as const).map((scheme) => {
+      const lights = lightsOf(values, scheme);
+
+      return lights === undefined ? undefined : turnsOf(lights, alternate);
+    });
+
+    if (turns.every((each) => each !== undefined)) return Math.max(...turns);
+  }
+
+  return changesOf(values, alternate);
 };
 
 /** An animation of the element or of a pseudo-element that flashes more than 3 times a second. */
@@ -767,7 +1010,7 @@ const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => 
       const alternate = (directions[index % directions.length] ?? "").startsWith("alternate");
 
       for (const [property, values] of flashesOf(at.scope, made)) {
-        const changes = changesOf(values, alternate);
+        const changes = countOf(property, values, alternate);
 
         // The most changes in any one second: a second's worth of cycles, or all of them.
         const inSecond = Math.min(
@@ -775,7 +1018,7 @@ const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => 
           Math.ceil(changes / time - 1e-9),
         );
 
-        const flashed = Math.floor(inSecond / 2);
+        const flashed = changes === 0 ? 0 : Math.floor(inSecond / 2);
 
         if (flashed <= 3 || found.length > 0) continue;
 
@@ -919,39 +1162,93 @@ const readsViewport = (tree: Tree, tokens: ReadonlySet<string>): boolean =>
       : Ref.$is("Var")(piece) && tokens.has(piece.id),
   );
 
+// Whether a value reads a length of the viewport: written, through a token, or in a custom
+// function it calls, whose result the build does not expand.
+const readsWindow = (app: App, tree: Tree, depth = 0): boolean =>
+  readsViewport(tree, viewportOf(app)) ||
+  (depth < 8 &&
+    tree.some(
+      (piece) =>
+        !Predicate.isString(piece) &&
+        Ref.$is("Rule")(piece) &&
+        piece.kind === "function" &&
+        treesOf(app.store.rules.get(ruleKey("function", piece.id))).some((inner) =>
+          readsWindow(app, inner, depth + 1),
+        ),
+    ));
+
+/** What one text size fails under zoom, or `undefined` where it doubles. */
+const sizeFails = (app: App, at: At, tree: Tree, what: string): string | undefined => {
+  if (!readsWindow(app, tree)) return undefined;
+
+  const text = known(() => numeric(at.scope, tree));
+
+  // A size of the viewport the build cannot evaluate: a custom function's result, a value a
+  // part writes. It is refused, as zoom may not double it.
+  if (text === undefined || evaluate(text, sized(1280, 1)) === undefined) {
+    return `${what} ${shownOf(tree)} reads a length of the viewport through what the build cannot evaluate${text?.includes("unknown") === true ? " (a custom function's result)" : ""}, so zoom up to 500% may not bring it to twice its size (WCAG 2.2 1.4.4). Write the size where the build reads it, with more of a rem term beside the viewport's.`;
+  }
+
+  // A size of no length of the viewport or a container scales with zoom as its terms do.
+  if (!/\d(?:[sld]?v|cq)[a-z]+/.test(text)) return undefined;
+
+  const found = unzoomedAt(text);
+
+  return found === undefined
+    ? undefined
+    : `${what} ${shownOf(tree)} is ${pixels(found.at)} in a window ${found.width}px wide and reaches ${pixels(found.most)} at most under zoom up to 500%: text reaches twice its size by zoom (WCAG 2.2 1.4.4). Give it more of a rem term beside the viewport's, or a cap that is no less than twice the size.`;
+};
+
+// The sizes keyframes set, of those a field names: each `font-size` of each stop.
+const framedSizes = (app: App, tree: Tree | undefined): ReadonlyArray<Tree> =>
+  tree === undefined
+    ? []
+    : framesOf(app, tree).flatMap((made) =>
+        (made?.stops ?? []).flatMap((stop) =>
+          stop.declarations.flatMap((declaration) =>
+            declaration.property === "font-size" ? [declaration.value] : [],
+          ),
+        ),
+      );
+
+// Whether a row's size, or a theme the row sets, reads a length of the viewport.
+const sizeReadsWindow = (app: App, row: Row, size: Field | undefined): boolean =>
+  size !== undefined &&
+  [size, ...ownOf(row).values()].some((field) =>
+    field.branches.some(
+      (branch) => readsWindow(app, branch.value) || readsViewport(branch.value, viewportOf(app)),
+    ),
+  );
+
 /** A text size of the element or of a pseudo-element that zoom does not bring to twice. */
 const unzoomable = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => {
   const size = fieldIn(row, pseudo, "fontSize");
-  const tokens = viewportOf(app);
+  const named = fieldIn(row, pseudo, "animationName");
 
-  if (
-    size === undefined ||
-    ![size, ...ownOf(row).values()].some((field) =>
-      field.branches.some((branch) => readsViewport(branch.value, tokens)),
-    )
-  ) {
-    return [];
-  }
+  // Keyframes a size is read in: those that set one, which is the element's while they run and
+  // after them where they fill.
+  const frames =
+    named !== undefined &&
+    named.branches.some((branch) => framedSizes(app, branch.value).length > 0)
+      ? named
+      : undefined;
 
-  for (const at of placesOf(app, row, [size], [], () => true)) {
+  if (frames === undefined && !sizeReadsWindow(app, row, size)) return [];
+
+  const fields = fieldsOf([size, frames]);
+
+  for (const at of placesOf(app, row, fields, [], () => true)) {
+    const said = `${pseudo === "" ? "" : `${pseudo}, `}${at.said}`;
     const tree = branchIn(size, at.cell)?.value;
-    const text = tree === undefined ? undefined : known(() => numeric(at.scope, tree));
+    const own = tree === undefined ? undefined : sizeFails(app, at, tree, '"fontSize"');
 
-    // A size of no length of the viewport or a container scales with zoom as its terms do.
-    if (tree === undefined || text === undefined || !/\d(?:[sld]?v|cq)[a-z]+/.test(text)) continue;
+    if (own !== undefined) return [{ row, said, field: size, issue: own }];
 
-    const found = unzoomedAt(text);
+    const framed = framedSizes(app, branchIn(frames, at.cell)?.value)
+      .map((value) => sizeFails(app, at, value, '"animationName" runs keyframes whose "fontSize"'))
+      .find((issue) => issue !== undefined);
 
-    if (found === undefined) continue;
-
-    return [
-      {
-        row,
-        said: `${pseudo === "" ? "" : `${pseudo}, `}${at.said}`,
-        field: size,
-        issue: `"fontSize" ${shownOf(tree)} is ${pixels(found.at)} in a window ${found.width}px wide and reaches ${pixels(found.most)} at most under zoom up to 500%: text reaches twice its size by zoom (WCAG 2.2 1.4.4). Give it more of a rem term beside the viewport's, or a cap that is no less than twice the size.`,
-      },
-    ];
+    if (framed !== undefined) return [{ row, said, field: frames, issue: framed }];
   }
 
   return [];

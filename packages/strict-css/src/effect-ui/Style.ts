@@ -315,8 +315,14 @@ type Brought<Wr> = [Wr] extends [never]
 // what an app's views cost to check.
 type Tag<H> = (keyof H & string) | (string & {});
 
+// The tags of what is drawn: the one given, and the one the element `h` makes for it says it is,
+// so that a record of elements keyed by other names is held as `h` is.
+type Tags<H, T> = T | TagOf<At<H, T>>;
+
 // A field's control draws a placeholder, whose color the drawing sets (`Drawing.Placeholder`).
-type Placeheld<T, R> = T extends "input" | "textarea" ? Drawing.Placeholder<R> : unknown;
+type Placeheld<T, R> = [Extract<T, "input" | "textarea">] extends [never]
+  ? unknown
+  : Drawing.Placeholder<R>;
 
 // `h` has members that are no element (`el`, `text`, `lazy`): they are functions.
 type Held<H, T> = T extends keyof H
@@ -361,13 +367,21 @@ export function on<
   Fc = never,
 >(
   h: H & Vocabulary<H>,
-  tag: T & Held<H, T> & Placeheld<T, NoInfer<R>> & Drawing.Ringed<T, NoInfer<R>, NoInfer<Fc>>,
+  tag: T &
+    Held<H, T> &
+    Placeheld<Tags<H, T>, NoInfer<R>> &
+    Drawing.Filled<Tags<H, T>, NoInfer<R>> &
+    Drawing.Ringed<Tags<H, T>, NoInfer<R>, NoInfer<Fc>>,
   recipe: Drawing.Drawable<R>,
   options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P, Wr, Fc>,
 ): Drawn<Pt, Given_<At<H, T>>, R, Wr>;
 export function on<H, const T extends Tag<H>, R>(
   h: H & Vocabulary<H>,
-  tag: T & Held<H, T> & Placeheld<T, NoInfer<R>> & Drawing.Ringed<T, NoInfer<R>, never>,
+  tag: T &
+    Held<H, T> &
+    Placeheld<Tags<H, T>, NoInfer<R>> &
+    Drawing.Filled<Tags<H, T>, NoInfer<R>> &
+    Drawing.Ringed<Tags<H, T>, NoInfer<R>, never>,
   recipe: Drawing.Defaulted<R>,
 ): Drawn<NoPart<At<H, T>>, At<H, T>, R>;
 export function on(

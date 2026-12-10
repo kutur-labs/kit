@@ -9,6 +9,11 @@ import { forced } from "../design/conds.css.ts";
 import { choice, control, motion, ringed, themes } from "../design/looks.css.ts";
 import { palette, pill, shadow, tone } from "../design/tokens.css.ts";
 
+// A control that takes no input, by opacity. Its other variant says what its colors draw, and a
+// compound of the two says it is inactive. It is no export: drawn alone, the text it fades would
+// fall below 4.5:1, and the build reads each export as an element.
+const dimmed = Look.make({ opacity: 0.5, pointerEvents: "none" });
+
 // The thumb lies this far inside the track.
 const inset = "0.125rem";
 
@@ -41,7 +46,7 @@ export const root = Recipe.make(ringed, {
   variants: {
     on: Recipe.flag(Look.merge(choice.on, choice.lifted)),
     readOnly: Recipe.flag(choice.readOnly),
-    disabled: Recipe.flag(control.dimmed),
+    disabled: Recipe.flag(dimmed),
   },
   compound: {
     // A switch on that takes no input says so as a disabled one does.

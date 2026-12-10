@@ -97,7 +97,7 @@ Style.on(h, "button", wide, { props: { variant: "solid" } });
 
 // A variant with no default is one a view cannot leave out, and neither is a dynamic property.
 const sized = Recipe.make(ringed, {
-  base: control.base,
+  base: Look.merge(control.base, Look.make({ backgroundColor: "transparent" })),
   variants: { size: sizes, tone: Recipe.withDefault(tones, "neutral") },
 });
 

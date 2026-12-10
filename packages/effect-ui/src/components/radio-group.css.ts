@@ -11,6 +11,11 @@ import * as Facts from "../design/facts.css.ts";
 import { choice, control, field, free, ringed, sizes, themes } from "../design/looks.css.ts";
 import { moves, pill, time } from "../design/tokens.css.ts";
 
+// A control that takes no input, by opacity. Its other variant says what its colors draw, and a
+// compound of the two says it is inactive. It is no export: drawn alone, the text it fades would
+// fall below 4.5:1, and the build reads each export as an element.
+const dimmed = Look.make({ opacity: 0.5, pointerEvents: "none" });
+
 const parts = {
   indicator: Part.make(Facts.radio.indicator, { tokens: themes }),
 };
@@ -40,7 +45,7 @@ export const radio = Recipe.make(ringed, {
     /** The group's value is wrong: the edge and the focus ring take the danger color. */
     invalid: Recipe.flag(field.invalid),
     readOnly: Recipe.flag(choice.readOnly),
-    disabled: Recipe.flag(control.dimmed),
+    disabled: Recipe.flag(dimmed),
   },
   compound: {
     // A filled ring is lit from above, as a solid control is, unless its edge says it is invalid.

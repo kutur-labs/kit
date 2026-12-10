@@ -13,6 +13,7 @@ const percent = Token.dynamic("sealPercent", { unit: "%", initial: 0 });
 
 const base = Look.make({
   display: "block",
+  backgroundColor: "transparent",
   boxShadow: {
     rest: Css.shadow({ spread: "1px", color: "#ff0000" }),
     [facts.states.selected]: Css.shadow({ spread: "4px", color: "#00ff00" }),
@@ -37,7 +38,7 @@ export const sized = Recipe.make(Part.make(facts, { deny: ["boxShadow"] }), {
 });
 
 /** An element no part owns. */
-export const plain = Look.make({ display: "block" });
+export const plain = Look.make({ display: "block", backgroundColor: "transparent" });
 
 const thumbFacts = Part.facts({
   states: { selected: true },
@@ -72,6 +73,7 @@ const pressFacts = Part.facts({ states: { pressed: true } });
 export const press = Recipe.make(Part.make(pressFacts, {}), {
   base: Look.make({
     display: "block",
+    backgroundColor: "transparent",
     boxShadow: {
       rest: Css.shadow({ spread: "1px", color: "#ff0000" }),
       [pressFacts.states.pressed]: Css.shadow({ spread: "4px", color: "#00ff00" }),
