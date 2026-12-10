@@ -17,7 +17,7 @@ const shown = (canvas: Locator) => canvas.getByRole("tabpanel").allTextContents(
 
 const selected = (canvas: Locator) => canvas.getByRole("tab", { selected: true }).allTextContents();
 
-describe.each(schemes)("Tabs in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Tabs in the $name scheme", (scheme) => {
   it("shows only the active tab's panel, after a click too", async () => {
     const { page, errors } = await open("/tabs", scheme);
     const demo = page.locator("#demo");

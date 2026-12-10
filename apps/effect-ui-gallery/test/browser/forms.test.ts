@@ -6,7 +6,7 @@ import { computed, isFocused, schemes, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
-describe.each(schemes)("the form components in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("the form components in the $name scheme", (scheme) => {
   it("keeps a Combobox's field and trigger still as its clear button comes, and picks by keyboard", async () => {
     const { page, errors } = await open("/combobox", scheme);
     const demo = page.locator("#demo");

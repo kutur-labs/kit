@@ -11,7 +11,7 @@ const labels = ["Accordion", "NavigationMenu", "Tabs", "Toolbar"];
 
 const link = (nav: Locator, name: string) => nav.getByRole("link", { name, exact: true });
 
-describe.each(schemes)("NavigationMenu in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("NavigationMenu in the $name scheme", (scheme) => {
   it("lists the related pages as links, and marks the one to this page as current", async () => {
     const { page } = await open("/navigation-menu", scheme);
 

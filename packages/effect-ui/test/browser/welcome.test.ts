@@ -1,9 +1,10 @@
 // A page's own check in Chromium, as the documentation shows it: the page answers, and its look
 // passes the audit in each variation the config runs.
 
-import { it } from "@effect/vitest";
-import { audit, hairline, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui/testing";
-import { Effect } from "effect";
+import { layer } from "@effect/vitest";
+import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
+import * as Audit from "@kutur-kit/strict-css/Audit";
+import { Effect, Layer } from "effect";
 import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
@@ -12,27 +13,28 @@ import "@kutur-kit/effect-ui/reset.css";
 
 import { Welcome } from "../guide/welcome.ts";
 
-// Before the app renders: it logs what moves, for the audit's `motion` rule.
-recordMotion();
-
 const container = Effect.acquireRelease(
   Effect.sync(() => document.body.appendChild(document.createElement("div"))),
   (element) => Effect.sync(() => element.remove()),
 );
 
-it.live("the welcome page saves a name, and passes the audit", () =>
-  Effect.gen(function* () {
-    yield* BrowserHost.mountEffect(Welcome, {}, yield* container);
+// The audit in the test's page, from the package's preset: its fields, the attributes
+// effect/ui/kit marks an entry or a state with, and what it writes inline in some states only.
+const audited = Layer.mergeAll(Audit.layerVitest, Audit.layerDefaults(EffectUiAudit.preset));
 
-    yield* Effect.promise(() => page.getByRole("textbox", { name: "Name" }).fill("Ada"));
-    yield* Effect.promise(() => page.getByRole("button", { name: "Save" }).click());
-    yield* Effect.promise(() =>
-      expect.element(page.getByRole("status")).toHaveTextContent("Saved as Ada."),
-    );
+// Each test builds the layer, and with it a recorder of motion, before it draws.
+layer(audited, { buildPerTest: true, excludeTestServices: true })("the welcome page", (it) => {
+  it.effect("saves a name, and passes the audit", () =>
+    Effect.gen(function* () {
+      yield* BrowserHost.mountEffect(Welcome, {}, yield* container);
 
-    // `hairline` names the package's fields, which rest at a faint edge on a fill of their own.
-    expect(yield* Effect.promise(() => audit({ hairline }))).toEqual([]);
-    // No class sets a property that effect/ui/kit declares inline on the same element.
-    expect(inlineOverrides()).toEqual([]);
-  }),
-);
+      yield* Effect.promise(() => page.getByRole("textbox", { name: "Name" }).fill("Ada"));
+      yield* Effect.promise(() => page.getByRole("button", { name: "Save" }).click());
+      yield* Effect.promise(() =>
+        expect.element(page.getByRole("status")).toHaveTextContent("Saved as Ada."),
+      );
+
+      yield* Audit.check();
+    }),
+  );
+});

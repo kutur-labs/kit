@@ -35,12 +35,12 @@ const entries = [
 ];
 
 // What draws nothing in @kutur-kit/effect-ui loads without Effect UI's modules: the Vite preset
-// runs in a Vite config and the audit in a page.
+// runs in a Vite config and the audit's preset in a test.
 const effectUiTypesOnly = {
   regex: "^effect/ui(/|$)",
   allowTypeImports: true,
   message:
-    "Import effect/ui types only. This module draws nothing, so the Vite preset and the audit load without Effect UI's modules.",
+    "Import effect/ui types only. This module draws nothing, so the Vite preset and the audit's preset load without Effect UI's modules.",
 };
 
 export default defineConfig({
@@ -92,7 +92,7 @@ export default defineConfig({
       files: [
         "packages/effect-ui/src/vite.ts",
         "packages/effect-ui/src/internal/**",
-        "packages/effect-ui/src/testing.ts",
+        "packages/effect-ui/src/audit.ts",
       ],
       rules: {
         "no-restricted-imports": [
@@ -133,27 +133,6 @@ export default defineConfig({
       ],
       jsPlugins: effectUi.jsPlugins,
       rules: effectUi.rules,
-    },
-    {
-      // Playwright sends the exported functions of the audit module to a page as source, where
-      // neither its imports nor the module's other bindings exist.
-      files: ["packages/effect-ui/src/audit.ts"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                regex: ".*",
-                allowTypeImports: true,
-                message:
-                  "Import types only. Playwright sends this module's functions to the page as source, where no import resolves.",
-              },
-            ],
-          },
-        ],
-        "kit/self-contained-function": "error",
-      },
     },
   ],
   ignorePatterns: [

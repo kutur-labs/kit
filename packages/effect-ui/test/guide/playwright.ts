@@ -1,12 +1,32 @@
-// The checks from Playwright, which runs them in the page with `page.evaluate`.
+// The audit from Node, with the package's preset: Chromium opens the page at `url` once per
+// variation, and the run fails with the findings of the first variation that has any.
 
-import type { Page } from "playwright";
+import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
+import * as Audit from "@kutur-kit/strict-css/Audit";
+import { Effect, Layer } from "effect";
+import { chromium, type Page } from "playwright";
 
-import { audit, recordMotion, type Finding } from "@kutur-kit/effect-ui/testing";
+// Built before the first navigation: the motion recorder is an init script, which runs in every
+// document the page opens.
+const auditing = (page: Page) =>
+  Layer.mergeAll(Audit.layerPlaywright(page), Audit.layerDefaults(EffectUiAudit.preset));
 
-/** Call it before the page's first navigation: an init script runs again on every one. */
-export const watchMotion = (page: Page) => page.addInitScript(recordMotion);
+export const audited = (url: string, options: Audit.Options = {}) =>
+  Effect.gen(function* () {
+    const browser = yield* Effect.acquireRelease(
+      Effect.promise(() => chromium.launch()),
+      (launched) => Effect.promise(() => launched.close()),
+    );
 
-/** What `audit` finds on the page as it is, outside a frame the app does not draw. */
-export const findings = (page: Page): Promise<ReadonlyArray<Finding>> =>
-  page.evaluate(audit, { exclude: "#payment-frame" });
+    for (const { context } of Audit.variations) {
+      const page = yield* Effect.acquireRelease(
+        Effect.promise(() => browser.newPage(context)),
+        (opened) => Effect.promise(() => opened.close()),
+      );
+
+      yield* Effect.gen(function* () {
+        yield* Effect.promise(() => page.goto(url));
+        yield* Audit.check(options);
+      }).pipe(Effect.provide(auditing(page)));
+    }
+  }).pipe(Effect.scoped);

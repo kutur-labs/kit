@@ -17,7 +17,7 @@ const texts = {
 // The panels a canvas shows, as their text. A closed panel is not in the page.
 const shown = (canvas: Locator) => canvas.getByRole("region").allTextContents();
 
-describe.each(schemes)("Accordion in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Accordion in the $name scheme", (scheme) => {
   it("opens one item at a time, and closes the open one on a second press", async () => {
     const { page, errors } = await open("/accordion", scheme);
     const demo = page.locator("#demo");

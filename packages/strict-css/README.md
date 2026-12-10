@@ -1381,6 +1381,8 @@ Each host layer starts a recorder of CSS transitions and animations when it is b
 
 A call's options merge over `Audit.Defaults`: `root`, `level` and `rules` the call's, `exclude`, `hairline` and `disabled` joined, `settling`, `states` and `inline.sometimes` united.
 
+A library can give its pages' options as a preset, as `@kutur-kit/effect-ui/audit` does, which an app merges its own into: `Audit.layerDefaults(Audit.merge(preset, own))`.
+
 Every finding has `at` (the element, as `button#save "Save"`), `pseudo`, `message`, `wcag` and a `reason` with what was measured. `Audit.Finding` is the union as a schema: `Audit.Finding.guards.Target`, `Audit.is(["Target"])` and `Audit.Finding.match` take the tags.
 
 | Finding      | WCAG                                 | Reports                                                                                                             | Reasons                                                   |

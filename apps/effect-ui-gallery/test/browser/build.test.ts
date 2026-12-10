@@ -6,12 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import * as Audit from "@kutur-kit/strict-css/Audit";
 import { chromium, request } from "playwright";
 import { describe, expect, inject, it, onTestFinished } from "vitest";
 
 import { authoring } from "../run.ts";
 import { loadServerEntry } from "../serve.ts";
-import { computed, useGallery, variationNamed } from "./gallery.ts";
+import { computed, useGallery } from "./gallery.ts";
 
 const { open } = useGallery();
 
@@ -95,7 +96,7 @@ describe("the production build", () => {
     await page.route(/\.js$/, (route) => route.abort());
     await page.goto(new URL("/button", inject("galleryUrl")).href);
 
-    const { page: hydrated } = await open("/button", variationNamed("light"));
+    const { page: hydrated } = await open("/button", Audit.variation("light"));
     const button = (name: string) => `#demo button:text-is("${name}")`;
 
     expect(await page.locator("#root").getAttribute("data-hydrated")).toBeNull();

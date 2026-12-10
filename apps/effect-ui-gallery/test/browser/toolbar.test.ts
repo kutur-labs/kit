@@ -13,7 +13,7 @@ const tabStops = (toolbar: Locator) =>
     .locator('[tabindex="0"]')
     .evaluateAll((items) => items.map((item) => item.ariaLabel ?? item.textContent));
 
-describe.each(schemes)("Toolbar in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Toolbar in the $name scheme", (scheme) => {
   // effect/ui/kit moves focus in a command, a moment after the key, so each check waits for it.
   it("takes one stop in the tab order and moves between its items with the arrow keys", async () => {
     const { page, errors } = await open("/toolbar", scheme);

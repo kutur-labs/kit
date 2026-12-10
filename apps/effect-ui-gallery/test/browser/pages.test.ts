@@ -4,29 +4,29 @@
 // theme picker, the header's links, a Select and a Dialog.
 import type { Locator, Page } from "playwright";
 
-import { variations, type Variation } from "@kutur-kit/effect-ui/testing";
-import { describe, expect, inject, it } from "vitest";
+import { it } from "@effect/vitest";
+import * as Audit from "@kutur-kit/strict-css/Audit";
+import { Effect } from "effect";
+import { describe, expect, inject } from "vitest";
 
 import { families } from "../../src/catalog.ts";
 import {
   computed,
   duplicateIds,
-  findings,
   hydration,
   openPopup,
   paths,
   schemes,
   settled,
   useGallery,
-  variationNamed,
 } from "./gallery.ts";
 
-const { open } = useGallery();
+const { open, audited } = useGallery();
 
 const untouched = { discarded: [], created: [], patched: [] };
 
 // The picker is beside the page from 72rem, and in the Theme dialog below.
-const isPhone = (variation: Variation) => variation.viewport.width < 1152;
+const isPhone = (variation: Audit.Variation) => variation.context.viewport.width < 1152;
 
 // The list a Select shows, once it is past its first frame and done fading in.
 const listOf = async (page: Page, canvas: string, name: string) => {
@@ -51,7 +51,7 @@ type Opened = Readonly<{
   name: string;
   open: (page: Page) => Promise<Locator>;
   root: string;
-  isOfferedIn?: (variation: Variation) => boolean;
+  isOfferedIn?: (variation: Audit.Variation) => boolean;
 }>;
 
 // What each page opens: how a user opens it, and the part the audit then covers. A list and a
@@ -329,35 +329,40 @@ const learnedOnMount = <
   return changes;
 };
 
-describe.each(variations)("in the $name variation", (variation) => {
-  it.for(paths)("hydrates %s cleanly and passes the checks", async (path, { expect }) => {
-    const { page, errors } = await open(path, variation);
+describe.each(Audit.variations)("in the $name variation", (variation) => {
+  it.effect.each(paths)("hydrates %s cleanly and passes the checks", (path, { expect }) =>
+    Effect.gen(function* () {
+      const { page, errors, findings } = yield* audited(path, variation);
 
-    expect(learnedOnMount(path, await hydration(page))).toEqual(untouched);
-    expect(await duplicateIds(page)).toEqual([]);
-    expect(errors).toEqual([]);
-    // The server's document has the theme on <html>, so the first paint is the styled page.
-    expect(await computed(page.locator("html"), "color-scheme")).toBe("light dark");
-    expect(await findings(page, { root: "body" })).toEqual([]);
-  });
+      expect(learnedOnMount(path, yield* Effect.promise(() => hydration(page)))).toEqual(untouched);
+      expect(yield* Effect.promise(() => duplicateIds(page))).toEqual([]);
+      expect(errors).toEqual([]);
+      // The server's document has the theme on <html>, so the first paint is the styled page.
+      expect(yield* Effect.promise(() => computed(page.locator("html"), "color-scheme"))).toBe(
+        "light dark",
+      );
+      expect(yield* findings({ root: "body" })).toEqual([]);
+    }),
+  );
 
   // What opened is counted again after the audit, which fails the test if it closed before.
-  it.for(opened.filter((overlay) => overlay.isOfferedIn?.(variation) ?? true))(
+  it.effect.each(opened.filter((overlay) => overlay.isOfferedIn?.(variation) ?? true))(
     "passes the checks on $path with $name open",
-    async (overlay, { expect }) => {
-      const { page, errors } = await open(overlay.path, variation);
-      const shown = await overlay.open(page);
-      const count = await shown.count();
+    (overlay, { expect }) =>
+      Effect.gen(function* () {
+        const { page, errors, findings } = yield* audited(overlay.path, variation);
+        const shown = yield* Effect.promise(() => overlay.open(page));
+        const count = yield* Effect.promise(() => shown.count());
 
-      expect(await findings(page, { root: overlay.root })).toEqual([]);
-      expect(await shown.count()).toBe(count);
-      expect(count).toBeGreaterThan(0);
-      expect(errors).toEqual([]);
-    },
+        expect(yield* findings({ root: overlay.root })).toEqual([]);
+        expect(yield* Effect.promise(() => shown.count())).toBe(count);
+        expect(count).toBeGreaterThan(0);
+        expect(errors).toEqual([]);
+      }),
   );
 });
 
-describe.each(schemes)("the gallery in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("the gallery in the $name scheme", (scheme) => {
   const picker = (page: Page, group: string, name: string) =>
     page
       .getByRole("complementary")
@@ -479,7 +484,7 @@ describe.each(schemes)("the gallery in the $colorScheme scheme", (scheme) => {
 });
 
 describe("the routes", () => {
-  const light = variationNamed("light");
+  const light = Audit.variation("light");
 
   it("has a page at every path its links name", async () => {
     const { page } = await open("/", light);
@@ -506,18 +511,28 @@ describe("the routes", () => {
     }
   });
 
-  it("answers a path that names no page with 404 and a page that says so", async () => {
-    const { page, errors } = await open("/no-such-component", light, { status: 404 });
+  it.effect("answers a path that names no page with 404 and a page that says so", () =>
+    Effect.gen(function* () {
+      const { page, errors, findings } = yield* audited("/no-such-component", light, {
+        status: 404,
+      });
 
-    expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe("Not found");
-    expect(await hydration(page)).toEqual(untouched);
-    expect(await findings(page, { root: "main" })).toEqual([]);
-    // The browser logs the 404 itself.
-    expect(errors.filter((error) => !error.includes("404"))).toEqual([]);
+      expect(
+        yield* Effect.promise(() => page.getByRole("heading", { level: 1 }).textContent()),
+      ).toBe("Not found");
+      expect(yield* Effect.promise(() => hydration(page))).toEqual(untouched);
+      expect(yield* findings({ root: "main" })).toEqual([]);
+      // The browser logs the 404 itself.
+      expect(errors.filter((error) => !error.includes("404"))).toEqual([]);
 
-    await page.getByRole("main").getByRole("link", { name: "Overview" }).click();
-    await page.getByRole("heading", { name: "Effect UI's components", level: 1 }).waitFor();
-  });
+      yield* Effect.promise(() =>
+        page.getByRole("main").getByRole("link", { name: "Overview" }).click(),
+      );
+      yield* Effect.promise(() =>
+        page.getByRole("heading", { name: "Effect UI's components", level: 1 }).waitFor(),
+      );
+    }),
+  );
 
   it("redirects a path with a trailing slash to the page's own", async () => {
     const { page } = await open("/", light);

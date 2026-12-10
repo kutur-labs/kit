@@ -8,7 +8,8 @@ It draws 43 components in 44 modules, from Button to VirtualList. Each is listed
 
 - Effect 4.2.0 or a later 4.x release, which ships Effect UI as `effect/ui`. Every export of `effect/ui` is marked unstable: this release is tested with effect 4.2.0.
 - `@kutur-kit/strict-css`, a peer, with the browsers it asks for: cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`.
-- Vite 8.3.6 or a later 8.x release for the preset. It is an optional peer.
+- Vite 8.3.6 or a later 8.x release for the Vite preset. It is an optional peer.
+- For `/audit`, the audit of `@kutur-kit/strict-css/Audit` and what it asks for: Vitest browser mode, or Playwright 1.65 or later.
 
 ```sh
 pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/strict-css@alpha 'effect@^4.2.0'
@@ -243,7 +244,7 @@ A mark a component draws after its caller's children comes with the element: a C
 | `/conds`           | the conditions the looks are keyed with                                                                           |
 | `/facts`           | what effect/ui/kit writes on each part                                                                            |
 | `/vite`            | `effectUi`                                                                                                        |
-| `/testing`         | `audit`, `recordMotion`, `inlineOverrides`, `variations`, `hairline`                                              |
+| `/audit`           | `preset`, `hairline`: the options of `@kutur-kit/strict-css/Audit` for the package's pages                        |
 | `/reset.css`       | the two rules a look cannot express                                                                               |
 | `/strict.css`      | the compiled stylesheet, for an app with no plugin                                                                |
 
@@ -885,42 +886,42 @@ export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) 
 
 ### Testing
 
-`/testing` is a browser audit for an app's Playwright or Vitest browser tests. happy-dom computes no styles or layout, so the checks run in a browser. `audit` checks the page as it is, and `recordMotion` logs what moves for it. axe-core checks the rest: text contrast, names, roles and ARIA.
+`@kutur-kit/strict-css/Audit` checks a drawn page in a browser for what the build does not read yet: control edges, keyboard focus, pointer targets, reflow, clipped text, movement under reduced motion, states under forced colors and class declarations an inline style shadows. Its section of the strict-css README lists each rule, its findings and its options. `/audit` gives it this package's pages: `preset`, the options a run starts from, and `hairline`, which `preset` holds. axe-core checks the rest: text contrast, names, roles and ARIA.
 
-| Rule         | Checks                                                                                                                                                                                              |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `edge`       | A control's most contrasting border, resting outline, ring of its shadow, fill or shown mark, and an icon button's mark, reach 3:1 (WCAG 1.4.11); a `hairline` field shows a fill                   |
-| `focus`      | Keyboard focus shows, uncovered, as an outline or box-shadow ring of 3:1, at `kit` a 2px outline (2.4.7, 1.4.11, 2.4.11)                                                                            |
-| `target`     | 24px targets, or at `AA` smaller ones whose 24px circles meet no other target; at `kit` 44px under a coarse pointer (2.5.8, 2.5.5); links in a line of text are exempt                              |
-| `reflow`     | No sideways scrolling, and no fixed box or its content past the viewport's edge (1.4.10)                                                                                                            |
-| `clipped`    | No cut-off text, with or without 1.4.12's spacing                                                                                                                                                   |
-| `motion`     | No CSS transition or animation longer than a frame moves anything under reduced motion, and no `::details-content` of a `<details>` declares such a transition, which Chromium logs as none (2.3.3) |
-| `state`      | States stay visible under forced colors (1.4.1)                                                                                                                                                     |
-| `unmeasured` | An edge, mark or focus ring over an image or gradient backdrop, which `audit` cannot measure: check its 3:1 by eye                                                                                  |
+| `preset`           | Names                                                                                                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hairline`         | The package's text fields, which rest at a faint edge on a fill of their own: outside forced colors the `Edge` rule asks them for a fill, not a 3:1 edge          |
+| `settling`         | `data-starting-style` and `data-ending-style`, which effect/ui/kit puts on a popup or a panel while it enters or leaves: a run waits until neither is on the page |
+| `states`           | `data-active`, `data-focused` and `data-today`, effect/ui/kit's states beside ARIA's, which forced colors must show                                               |
+| `disabled`         | `[data-disabled]`, a part effect/ui/kit marks disabled, which no rule checks                                                                                      |
+| `inline.sometimes` | What effect/ui/kit writes inline in some states only: the size of a list over its trigger, a tooltip positioner's padding and a filtered menu item's `display`    |
 
-`inlineOverrides` returns the class declarations that can never apply because the element's `style` attribute declares the same property: effect/ui/kit places and sizes some parts inline, and an inline declaration beats every class. Call it with every state of the page drawn. `sometimes` names the properties an element's attribute declares in some states only, as a look names them: `{ "[role=listbox]": ["max-block-size"] }`.
+A scope gets the preset from `Audit.layerDefaults`. Two such layers do not merge, the inner one replacing the outer, so merge your own options in first: `Audit.layerDefaults(Audit.merge(preset, own))`.
 
-`variations` holds one browser context per axis: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer raises the `target` rule to 44px. With `@vitest/browser-playwright`, make each variation a browser instance. `audit` reads focus as Chromium reports it: run it there.
+With `@vitest/browser-playwright`, make each of `Audit.variations` a browser instance: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer asks for 44px targets.
 
 <!-- demo: packages/effect-ui/test/guide/vitest.browser.config.ts -->
 
 ```ts
-// Vitest's browser mode with `@vitest/browser-playwright`: each variation is a browser instance,
-// so every test runs once in each.
+// Vitest's browser mode with `@vitest/browser-playwright`: each variation of the audit is a
+// browser instance, so every test runs once in each.
 
-import { variations } from "@kutur-kit/effect-ui/testing";
 import { effectUi } from "@kutur-kit/effect-ui/vite";
+import * as Audit from "@kutur-kit/strict-css/Audit";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [effectUi()],
+  // Bundled before the first test, so Vite does not find the audit's page program while a test
+  // runs and reload the page under it.
+  optimizeDeps: { include: ["@kutur-kit/strict-css/Audit"] },
   test: {
     include: ["test/browser/**/*.test.ts"],
     browser: {
       enabled: true,
       headless: true,
-      instances: variations.map(({ name, viewport, ...contextOptions }) => ({
+      instances: Audit.variations.map(({ name, context: { viewport, ...contextOptions } }) => ({
         browser: "chromium",
         name,
         viewport,
@@ -931,7 +932,7 @@ export default defineConfig({
 });
 ```
 
-A test mounts a page, acts on it and asks for the findings, which are data: an empty list where there are none. `hairline` names the package's text fields for the audit's `hairline` option, since a field of this package rests at a faint edge on a fill of its own.
+A test builds the audit's host before it draws, so the host's recorder sees what moves, and `Audit.check` fails with the findings, each a class of its rule with what was measured. `Audit.run` gives them as data.
 
 <!-- demo: packages/effect-ui/test/browser/welcome.test.ts -->
 
@@ -939,9 +940,10 @@ A test mounts a page, acts on it and asks for the findings, which are data: an e
 // A page's own check in Chromium, as the documentation shows it: the page answers, and its look
 // passes the audit in each variation the config runs.
 
-import { it } from "@effect/vitest";
-import { audit, hairline, inlineOverrides, recordMotion } from "@kutur-kit/effect-ui/testing";
-import { Effect } from "effect";
+import { layer } from "@effect/vitest";
+import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
+import * as Audit from "@kutur-kit/strict-css/Audit";
+import { Effect, Layer } from "effect";
 import { BrowserHost } from "effect/ui/html";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
@@ -950,52 +952,73 @@ import "@kutur-kit/effect-ui/reset.css";
 
 import { Welcome } from "../guide/welcome.ts";
 
-// Before the app renders: it logs what moves, for the audit's `motion` rule.
-recordMotion();
-
 const container = Effect.acquireRelease(
   Effect.sync(() => document.body.appendChild(document.createElement("div"))),
   (element) => Effect.sync(() => element.remove()),
 );
 
-it.live("the welcome page saves a name, and passes the audit", () =>
-  Effect.gen(function* () {
-    yield* BrowserHost.mountEffect(Welcome, {}, yield* container);
+// The audit in the test's page, from the package's preset: its fields, the attributes
+// effect/ui/kit marks an entry or a state with, and what it writes inline in some states only.
+const audited = Layer.mergeAll(Audit.layerVitest, Audit.layerDefaults(EffectUiAudit.preset));
 
-    yield* Effect.promise(() => page.getByRole("textbox", { name: "Name" }).fill("Ada"));
-    yield* Effect.promise(() => page.getByRole("button", { name: "Save" }).click());
-    yield* Effect.promise(() =>
-      expect.element(page.getByRole("status")).toHaveTextContent("Saved as Ada."),
-    );
+// Each test builds the layer, and with it a recorder of motion, before it draws.
+layer(audited, { buildPerTest: true, excludeTestServices: true })("the welcome page", (it) => {
+  it.effect("saves a name, and passes the audit", () =>
+    Effect.gen(function* () {
+      yield* BrowserHost.mountEffect(Welcome, {}, yield* container);
 
-    // `hairline` names the package's fields, which rest at a faint edge on a fill of their own.
-    expect(yield* Effect.promise(() => audit({ hairline }))).toEqual([]);
-    // No class sets a property that effect/ui/kit declares inline on the same element.
-    expect(inlineOverrides()).toEqual([]);
-  }),
-);
+      yield* Effect.promise(() => page.getByRole("textbox", { name: "Name" }).fill("Ada"));
+      yield* Effect.promise(() => page.getByRole("button", { name: "Save" }).click());
+      yield* Effect.promise(() =>
+        expect.element(page.getByRole("status")).toHaveTextContent("Saved as Ada."),
+      );
+
+      yield* Audit.check();
+    }),
+  );
+});
 ```
 
-In Playwright, add `recordMotion` as an init script, which runs again on every navigation, and evaluate `audit` in the page. In Playwright Test, each variation is a project: `projects: variations.map(({ name, ...use }) => ({ name, use }))`.
+From Playwright, `Audit.layerPlaywright(page)` puts the audit in every document the page opens. Build it before the first navigation. In Playwright Test, each variation is a project: `projects: Audit.variations.map(({ name, context }) => ({ name, use: context }))`.
 
 <!-- demo: packages/effect-ui/test/guide/playwright.ts -->
 
 ```ts
-// The checks from Playwright, which runs them in the page with `page.evaluate`.
+// The audit from Node, with the package's preset: Chromium opens the page at `url` once per
+// variation, and the run fails with the findings of the first variation that has any.
 
-import type { Page } from "playwright";
+import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
+import * as Audit from "@kutur-kit/strict-css/Audit";
+import { Effect, Layer } from "effect";
+import { chromium, type Page } from "playwright";
 
-import { audit, recordMotion, type Finding } from "@kutur-kit/effect-ui/testing";
+// Built before the first navigation: the motion recorder is an init script, which runs in every
+// document the page opens.
+const auditing = (page: Page) =>
+  Layer.mergeAll(Audit.layerPlaywright(page), Audit.layerDefaults(EffectUiAudit.preset));
 
-/** Call it before the page's first navigation: an init script runs again on every one. */
-export const watchMotion = (page: Page) => page.addInitScript(recordMotion);
+export const audited = (url: string, options: Audit.Options = {}) =>
+  Effect.gen(function* () {
+    const browser = yield* Effect.acquireRelease(
+      Effect.promise(() => chromium.launch()),
+      (launched) => Effect.promise(() => launched.close()),
+    );
 
-/** What `audit` finds on the page as it is, outside a frame the app does not draw. */
-export const findings = (page: Page): Promise<ReadonlyArray<Finding>> =>
-  page.evaluate(audit, { exclude: "#payment-frame" });
+    for (const { context } of Audit.variations) {
+      const page = yield* Effect.acquireRelease(
+        Effect.promise(() => browser.newPage(context)),
+        (opened) => Effect.promise(() => opened.close()),
+      );
+
+      yield* Effect.gen(function* () {
+        yield* Effect.promise(() => page.goto(url));
+        yield* Audit.check(options);
+      }).pipe(Effect.provide(auditing(page)));
+    }
+  }).pipe(Effect.scoped);
 ```
 
-`audit` waits for animations and effect/ui/kit's transitions to end. Its options are `root` (what to check, `body` unless given), `exclude` (subtrees to skip), `level` (`"kit"`, the default, or `"AA"` for WCAG 2.2 AA alone) and `hairline`. A finding holds its `rule`, the element it is `at` and a `message` that says what to change.
+Audit each state a page has: open a dialog or a list, then run the audit with `root` set to it. A modal surface covers the page behind it, so the audit keeps to the root.
 
 ### Lint
 
@@ -1003,7 +1026,7 @@ The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in
 
 ## Limitations
 
-- **The build takes the package's statements about the page as written.** A field's icon, its clear button and a chip's remove button say with `on` that they lie on the field's or the chip's own fill; a dialog's and a drawer's viewport, a popover's backdrop and a drawer's swipe area, each fixed with no fill, that they lie on the page; a list's mark that it lies on a raised surface or a highlighted item; a decor that no text lies on it; `Contrast.nothing({ because })` and `Contrast.inactive` what a control's colors draw; a popup's and a dialog's raised surface, with `on: Surface.unknown`, that it lies over the page as a layer, so its far shadow covers what is beside it as the page stacks it; a frame's input with `Focus.delegated` and `focus: { within }` that the frame around it draws its ring. strict-css cannot see the DOM, so a false statement passes its build: `audit` reads the drawn page.
+- **The build takes the package's statements about the page as written.** A field's icon, its clear button and a chip's remove button say with `on` that they lie on the field's or the chip's own fill; a dialog's and a drawer's viewport, a popover's backdrop and a drawer's swipe area, each fixed with no fill, that they lie on the page; a list's mark that it lies on a raised surface or a highlighted item; a decor that no text lies on it; `Contrast.nothing({ because })` and `Contrast.inactive` what a control's colors draw; a popup's and a dialog's raised surface, with `on: Surface.unknown`, that it lies over the page as a layer, so its far shadow covers what is beside it as the page stacks it; a frame's input with `Focus.delegated` and `focus: { within }` that the frame around it draws its ring. strict-css's build does not read the page yet, so a false statement passes it. The audit of `@kutur-kit/strict-css/Audit` measures the drawn page.
 - **A popup that holds the focus only until it moves to its first control keeps the browser's ring.** The package's popups write no outline, so a popup focused by a script after a key press shows the browser's own ring for a moment, where it showed none before.
 - **Under forced colors a selected or highlighted item is `HighlightText` on `Highlight`, a danger fill among them.** A solid fill of the danger tone draws the selection's colors there, as every solid fill does: the tone is a variant the pair does not read. Its ring inside it is `HighlightText`.
 - **A link takes the text's color.** `PreviewCardLink` is drawn in `color.fg`: the build reads the link's color where the engine would draw LinkText, and a color inherited from the text around it is no color it can read.
@@ -1011,9 +1034,9 @@ The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in
 - **An app with no plugin draws the package and makes no override for it.** It imports the compiled modules and links `@kutur-kit/effect-ui/strict.css`. The tokens and the contracts exist while styles are built, so an app's own style module that reads one needs the plugin.
 - **`described: true` is checked when the field is drawn.** See [A field and a form](#a-field-and-a-form).
 - **What effect/ui/kit writes on a part is declared by hand.** `/facts` lists the states, the inline properties and the custom properties of the parts the components draw. The package's tests hold each state and each custom property to the JavaScript of the effect that is installed, and its browser tests fail where a look sets a property a part writes inline. An element is built with no inline declaration its part's facts leave out: a property a release of effect starts to write inline is a `StyleError` (`Resealed`, with the style the element held) in the state that writes it, and that view is left out of the page.
-- **An inline style effect/ui/kit writes in some states only is in a part's facts as `sometimes`.** A Select's popup over its trigger, a Collapsible's panel while a change is instant, a Tooltip's positioner, a ScrollArea's thumb and a VirtualList's rows get such styles. The part's contract refuses those keys to a caller, and the inline style wins over the recipe's value where both are set. `inlineOverrides` reports them unless its `sometimes` names them.
+- **An inline style effect/ui/kit writes in some states only is in a part's facts as `sometimes`.** A Select's popup over its trigger, a Collapsible's panel while a change is instant, a Tooltip's positioner, a ScrollArea's thumb and a VirtualList's rows get such styles. The part's contract refuses those keys to a caller, and the inline style wins over the recipe's value where both are set. The audit's `Inline` rule reports such a property where a look sets it too, unless `inline.sometimes` names it: `preset` names those the package's looks set.
 - **A part that writes an inline style is given where the element is drawn, with a recipe whose contract lists what it writes.** A context menu's area is an app's own element: `Style.on(h, "div", area, { part: menu.trigger })`, with `area` a recipe of a contract made of `contextArea` of `/facts`. Applied to a drawn element, or drawn with a look, it is refused as `Resealed`. An app's own facts for a part of effect/ui/kit are held the same way for what the part writes inline. A state they name that the part never writes is refused by nothing.
 - **An override is for every width.** strict-css has no condition for a viewport below a width, so an override that holds on a narrow screen alone states the wide screen's value under `Cond.minWidth`.
 - **Only lint keeps a view to a drawn function where one exists.** `dialog.popup(h.div)` draws a bare `<div>`, with none of the component's look. The rule reads the direct form: a part kept in a variable or taken from a parts object given to a helper is not seen.
-- **Toasts lie stacked behind the front one** until the pointer or the keyboard is on the stack, or a finger taps it. `audit`'s focus rule reports the ones behind as covered: audit a page with its toasts spread.
+- **Toasts lie stacked behind the front one** until the pointer or the keyboard is on the stack, or a finger taps it. The audit's `Focus` rule reports the ones behind as covered: audit a page with its toasts spread.
 - **WebKit before Safari 18.2 shows its own scrollbars in a ScrollArea**, beside the drawn ones: effect/ui/kit hides them with `scrollbar-width: none`, which those versions do not read.

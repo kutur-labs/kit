@@ -1,6 +1,6 @@
 // Every component of src/components is an entry of the package under its own name, and its
 // style module under that name with `.css`: an app's style module reads a component's recipes
-// and contracts there. So are the design's modules, the preset and src/testing.ts. `exports`
+// and contracts there. So are the design's modules, the Vite preset and the audit's. `exports`
 // names each one's source for the workspace, and `publishConfig.exports` its build, types first.
 // A component added without both is missing from the published package.
 import { readdirSync, readFileSync } from "node:fs";
@@ -32,7 +32,7 @@ const design = [
 const modules = [
   ...components,
   ...design,
-  ["testing", "testing"] as const,
+  ["audit", "audit"] as const,
   ["vite", "vite"] as const,
 ].sort(([one], [other]) => (one < other ? -1 : 1));
 

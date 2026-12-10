@@ -1,11 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import * as Audit from "@kutur-kit/strict-css/Audit";
 import { strictCss } from "@kutur-kit/strict-css/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
-
-import { variations } from "./src/audit.ts";
 
 // The modules of effect that the components, the tests and @kutur-kit/strict-css import, read
 // off their sources. Vite bundles each before the first test runs: one it finds while a test
@@ -27,15 +26,13 @@ const imported = [
   ),
 ].sort();
 
-// What a browser other than Chromium does not run. The audit reads focus and color as Chromium
-// reports them (`focus({ focusVisible: true })`, a canvas for `oklab()`), and its own tests hold
-// it to that. The rest ask for the keyboard's focus ring after a script's `focus()`, which
-// Firefox and WebKit grant in other cases than Chromium, or measure a transition or a sub-pixel
-// that the two engines round another way. Each passes in Chromium in all seven variations.
+// What a browser other than Chromium does not run. The components' audit, its preset's test and
+// the README's example run in Chromium once per variation, as the README tells apps to run
+// theirs; @kutur-kit/strict-css tests the audit itself in each engine. The rest ask for the
+// keyboard's focus ring after a script's `focus()`, which Firefox and WebKit grant in other cases
+// than Chromium, or measure a transition or a sub-pixel that the two engines round another way.
+// Each passes in Chromium in all seven variations.
 const chromiumOnly = [
-  "audit/audit",
-  "audit/unrecorded",
-  "audit/inline",
   "accordion",
   "alert-dialog",
   "audit",
@@ -83,12 +80,14 @@ export default defineConfig({
           include: ["test/browser/**/*.test.ts"],
           browser: {
             ...browser,
-            instances: variations.map(({ name, viewport, ...contextOptions }) => ({
-              browser: "chromium" as const,
-              name,
-              viewport,
-              provider: playwright({ contextOptions }),
-            })),
+            instances: Audit.variations.map(
+              ({ name, context: { viewport, ...contextOptions } }) => ({
+                browser: "chromium" as const,
+                name,
+                viewport,
+                provider: playwright({ contextOptions }),
+              }),
+            ),
           },
         },
       },

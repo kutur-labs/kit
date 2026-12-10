@@ -35,23 +35,13 @@ export const used = Dialog;
     reported: ["eslint(no-restricted-imports)"],
   },
   {
-    file: `${library}/src/testing.ts`,
+    // The audit's preset is data a test loads, without Effect UI's modules.
+    file: `${library}/src/audit.ts`,
     code: `import { Component } from "effect/ui/Component";
 
 export const used = Component;
 `,
     reported: ["eslint(no-restricted-imports)"],
-  },
-  {
-    // The audit takes types alone, from any module.
-    file: `${library}/src/audit.ts`,
-    code: `import { join } from "node:path";
-
-const root = join("a", "b");
-
-export const audit = () => root;
-`,
-    reported: ["eslint(no-restricted-imports)", "kit(self-contained-function)"],
   },
   {
     // A component imports effect/ui by module, and its style module follows the preset an app
@@ -84,7 +74,7 @@ export const look = Look.make({ ...base });
     reported: ["kit(effect-ui-internal-import)", "kit(strict-css-no-spread)"],
   },
   {
-    // The audit's rule is the audit's alone.
+    // No module of the library goes to a page as source, so no file turns the rule on.
     file: `${library}/src/internal/helper.ts`,
     code: `const root = "a";
 

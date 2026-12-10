@@ -10,10 +10,10 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
-import { Predicate, Schema } from "effect";
-import { chromium, request, type Page } from "playwright";
+import { Schema } from "effect";
+import { chromium, request } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import { elements, type Rendered } from "../html.ts";
@@ -24,7 +24,9 @@ const kit = path.join(packageRoot, "../..");
 
 const Versions = Schema.Record(Schema.String, Schema.String);
 
-const Catalogs = Schema.fromJsonString(Schema.Struct({ runtime: Versions, tooling: Versions }));
+const Catalogs = Schema.fromJsonString(
+  Schema.Struct({ runtime: Versions, tooling: Versions, testing: Versions }),
+);
 
 const Built = Schema.Struct({ types: Schema.String, default: Schema.String });
 
@@ -93,20 +95,8 @@ const pack = (directory: string, into: string): string => {
   ).filename;
 };
 
-// What a finding of the audit holds that the test reads.
-interface Found {
-  readonly rule: string;
-}
-
-// The functions of `/testing` that Playwright sends to a page, as the tests call them.
-const Testing = Schema.Struct({
-  audit: Schema.declare(
-    (u): u is (options: { readonly root: string }) => Promise<ReadonlyArray<Found>> =>
-      Predicate.isFunction(u),
-  ),
-  recordMotion: Schema.declare((u): u is () => void => Predicate.isFunction(u)),
-  inlineOverrides: Schema.declare((u): u is () => ReadonlyArray<Found> => Predicate.isFunction(u)),
-});
+// A checkbox whose edge is 1.67:1 against the page, kept from forced colors.
+const faint = `<div style="background: #fff; forced-color-adjust: none"><button role="checkbox" aria-checked="false" aria-label="Terms" id="terms" style="border: 2px solid #c8c8c8; background: #fff; min-width: 44px; min-height: 44px"></button></div>`;
 
 const Listening = Schema.Struct({ port: Schema.Int });
 
@@ -181,10 +171,7 @@ const serving = async (
 };
 
 // A page of the app in Chromium, with what it logged as an error, once it drew the dialog.
-const opened = async (
-  url: string,
-  before: (page: Page) => Promise<void> = () => Promise.resolve(),
-) => {
+const opened = async (url: string) => {
   const browser = await chromium.launch();
 
   onTestFinished(() => browser.close());
@@ -199,7 +186,6 @@ const opened = async (
     }
   });
   page.on("pageerror", (error) => errors.push(error.message));
-  await before(page);
   await page.goto(url);
 
   // An app that draws nothing is reported with what it logged, not as a timeout.
@@ -255,6 +241,11 @@ beforeAll(async () => {
   // The examples the documentation shows, as the app's own views.
   await cp(path.join(packageRoot, "test/usage/button.ts"), path.join(app, "usage/button.ts"));
   await cp(path.join(packageRoot, "test/usage/dialog.ts"), path.join(app, "usage/dialog.ts"));
+  // The README's audit from Playwright, type-checked with the examples and run below.
+  await cp(
+    path.join(packageRoot, "test/guide/playwright.ts"),
+    path.join(app, "usage/playwright.ts"),
+  );
 
   // Every module the package exports, so the app's typecheck compiles each one's declarations
   // and what they import: a declaration that does not resolve fails there.
@@ -302,7 +293,10 @@ beforeAll(async () => {
         "@kutur-kit/effect-ui": `file:${effectUi}`,
         "@kutur-kit/strict-css": `file:${strictCss}`,
       },
-      devDependencies: pinned(catalogs.tooling, ["tsrs", "vite", "@types/node"]),
+      devDependencies: {
+        ...pinned(catalogs.tooling, ["tsrs", "vite", "@types/node"]),
+        ...pinned(catalogs.testing, ["playwright"]),
+      },
     }),
   );
   // An app's own settings: no peer installed for it, and a missing or mismatched peer fails.
@@ -442,30 +436,36 @@ describe("the packed package, installed outside the workspace", () => {
     expect(await save.evaluate((element) => getComputedStyle(element).display)).toBe("inline-flex");
   });
 
-  // `/testing` as it is published, sent to the built app's page as Playwright sends it.
-  it("audits the built app's open dialog from the packed testing module", async () => {
-    const testing = Schema.decodeUnknownSync(Testing)(
-      await import(
-        pathToFileURL(path.join(app, "node_modules/@kutur-kit/effect-ui/dist/testing.js")).href
-      ),
+  // The README's Playwright example, from the packed packages, on the built app in each
+  // variation: the page with its dialog open passes with the preset, and a seeded faint edge
+  // fails.
+  it("audits the built app with the README's Playwright example, and finds a seeded failure", async () => {
+    await writeFile(
+      path.join(site, "dist/faint.html"),
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Faint</title></head><body>${faint}</body></html>`,
+    );
+    await writeFile(
+      path.join(app, "audit.ts"),
+      [
+        'import { Effect } from "effect";',
+        'import { audited } from "./usage/playwright.ts";',
+        "",
+        'const [origin = ""] = process.argv.slice(2);',
+        "await Effect.runPromise(audited(origin));",
+        'console.log("passed");',
+        "const failed = await Effect.runPromise(Effect.flip(audited(`${origin}faint.html`)));",
+        "console.log(failed._tag, failed.message);",
+        "",
+      ].join("\n"),
     );
 
     const server = await serving("preview", site);
+    const ran = await run("node", ["audit.ts", server.url], app);
 
-    const { page, errors } = await opened(server.url, async (fresh) => {
-      await fresh.addInitScript(testing.recordMotion);
-    });
-
-    expect(errors, server.output()).toEqual([]);
-    // The look loaded: the popup is the drawn panel, padded, not bare markup.
-    expect(
-      await page
-        .locator('[data-dialog-portal] [id$="-popup"]')
-        .evaluate((popup) => getComputedStyle(popup).paddingTop),
-    ).not.toBe("0px");
-    // The dialog is modal: the audit is of what is in it, which covers the page behind.
-    expect(await page.evaluate(testing.audit, { root: "[data-dialog-portal]" })).toEqual([]);
-    expect(await page.evaluate(testing.inlineOverrides)).toEqual([]);
+    expect(ran.code, ran.output + ran.errors + server.output()).toBe(0);
+    expect(ran.output).toBe(
+      'passed\nAuditFailed button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.\n',
+    );
   });
 
   it("draws a Button with no plugin, from the compiled modules and the package's stylesheet", async () => {

@@ -10,7 +10,7 @@ const { open } = useGallery();
 
 const value = (canvas: Locator) => canvas.locator("output").textContent();
 
-describe.each(schemes)("Slider in the $colorScheme scheme", (scheme) => {
+describe.each(schemes)("Slider in the $name scheme", (scheme) => {
   it("moves a step with an arrow, a large step with Page Up, and to the ends with Home and End", async () => {
     const { page } = await open("/slider", scheme);
     const demo = page.locator("#demo");
