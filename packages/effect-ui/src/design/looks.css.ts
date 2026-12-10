@@ -386,7 +386,7 @@ export const field = {
 // --- Surfaces ----------------------------------------------------------------------------------
 
 const raised = Look.merge(
-  Token.theme(ground, { fill: color.raised }),
+  Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
   cornered(radius.popup, radius.popupSmooth),
   forcedEdge,
   Look.make({
@@ -410,7 +410,7 @@ export const surface = {
   ),
   // A panel in the page's flow: a card. It sets no type, so it reads as the page does.
   card: Look.merge(
-    Token.theme(ground, { fill: color.raised }),
+    Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
     cornered(radius.card, radius.cardSmooth),
     forcedEdge,
     Look.make({

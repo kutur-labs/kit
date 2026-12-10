@@ -192,7 +192,7 @@ describe("Page", () => {
     const paper = Page.make({
       size: ["a4", "landscape"],
       margins: { top: "20mm", left: "15mm" },
-      boxes: { "bottom-center": { content: Css.content([Css.str("page")]), fontSize: "10px" } },
+      boxes: { "bottom-center": { content: Css.str("page"), fontSize: "10px" } },
       first: { margins: { top: "40mm" } },
     });
 
@@ -571,7 +571,7 @@ describe("a language tag beyond BCP 47's", () => {
 describe("lists a browser reads side by side", () => {
   it("runs two animations of one element, each with its own duration", () => {
     const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
-    const grow = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+    const grow = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
     const look = Look.make({
       animationName: Css.list(fade, grow),

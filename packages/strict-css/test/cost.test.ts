@@ -113,9 +113,15 @@ describe("what the types cost to check", () => {
     // calculation and a call carry a percentage, and each key's branches are asked for a state of
     // a cue outside `::cue` (`Cued`, about 1,850 of the app's): looks 68,189, recipe 93,936, app
     // 663,978 measured.
-    { name: "looks", budget: 68_500 },
-    { name: "recipe", budget: 95_000 },
-    { name: "app", budget: 668_000 },
+    // What a reader is owed: the checks of a field's keys that fail a reader (`Unowed`, asked of
+    // the keys it reads alone), `Css.System` and what a token answers (`Token.Answers`). A theme's
+    // value is held to its kind by its leaves, where it was related to `Branches` of the kind, a
+    // record of every condition: that took a third off the looks and a fifth off the app. The
+    // app's surface answers forced colors in a branch of its theme, which costs 27,000 of it.
+    // looks 47,771, recipe 96,084 (the checks are 1,400 of it), app 538,737 measured.
+    { name: "looks", budget: 48_000 },
+    { name: "recipe", budget: 96_500 },
+    { name: "app", budget: 541_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -160,14 +166,16 @@ describe("what the types cost to check", () => {
   it(
     // The fixes of the examples' findings: 3,196,766 measured, of which the tests they add (a
     // bare 0 in each calculation, the physical keywords, the color schemes) are most.
-    "of the package's sources and tests is within 3,200,000 instantiations",
+    // What a reader is owed: 3,009,915 measured. A theme's value held to its kind by its leaves
+    // took more off than the checks and their tests (test/types/access.ts) add.
+    "of the package's sources and tests is within 3,030,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_200_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_030_000);
     },
   );
 });
@@ -227,7 +235,10 @@ describe("what the package declares", () => {
   // `UnreadWords` (the keywords no engine reads, about 7,000, so that a type error says why and
   // not "does not take" alone), `attr()` held by the kind it makes, and the checks of a
   // gradient's options and of a color under `Cond.dark`.
-  it("is within 730,000 bytes of declarations", () => {
+  // What a reader is owed: 742,788 measured. The checks of a field that fails a reader with their
+  // sentences, `Css.System`, `Token.Answers` and `Token.Forced`, the still set, and the build's
+  // evaluator of colors (internal/color.ts) and the run's checks (internal/access.ts).
+  it("is within 745,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -247,7 +258,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(730_000);
+      expect(bytes).toBeLessThanOrEqual(745_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

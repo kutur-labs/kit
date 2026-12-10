@@ -10,3 +10,4 @@ First alpha release: components of [effect/ui/kit](https://github.com/Effect-TS/
 - `/vite` is `effectUi()`, the `@kutur-kit/strict-css` plugin for an app that draws this package.
 - `/reset.css` holds the two rules a look cannot express, and `/strict.css` the compiled stylesheet for an app with no plugin.
 - `/testing` is a browser audit of edges, focus, targets, reflow, clipped text, motion and forced colors.
+- Under forced colors the scroll area's thumb takes the selection's color under the pointer, and every surface that themes the ground's fill answers with `Canvas`, as `@kutur-kit/strict-css` asks of a color and a theme there.

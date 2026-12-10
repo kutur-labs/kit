@@ -55,7 +55,7 @@ export const plain = Look.make({
 
 export const marked = Look.make({
   gap: "1rem",
-  animationName: spin,
+  animationName: { rest: spin, [Cond.reducedMotion]: "none" },
   animationDuration: "1s",
   mark: row,
 });

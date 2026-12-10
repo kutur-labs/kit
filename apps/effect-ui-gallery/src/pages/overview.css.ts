@@ -141,7 +141,7 @@ export const looks = {
   // card does on its start side, its action on its end side. It names its fill as the surface
   // its action lies on, so the action's focus ring stands clear of it by that fill.
   cardFooter: Look.merge(
-    Token.theme(ground, { fill: color.bgHover }),
+    Token.theme(ground, { fill: { rest: color.bgHover, [forced]: Css.system("Canvas") } }),
     Look.make({
       display: "flex",
       flexWrap: "wrap",

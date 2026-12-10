@@ -134,7 +134,7 @@ Look.make({ color: { rest: palette.bg, [hover]: color.border, [forced]: color.fg
 
 // Two branches that exclude each other need no order: a literal and its negation, or two values
 // of one state.
-Look.make({ color: { [Cond.not(forced)]: "#000", [forced]: "#fff" } });
+Look.make({ color: { [Cond.not(forced)]: "#000", [forced]: Css.system("CanvasText") } });
 
 Look.make({ rotate: { [placed.states.side.top]: "0deg", [placed.states.side.bottom]: "180deg" } });
 
@@ -219,7 +219,8 @@ holds<
       "color",
       "tone",
       "on",
-      "~token:tone" | "~token:tone.on" | "~token:palette" | "~token:palette.bg"
+      "~token:tone" | "~token:tone.on" | "~token:palette" | "~token:palette.bg",
+      "forced"
     >
   >
 >();
@@ -227,7 +228,7 @@ holds<
 holds<
   Equal<
     typeof palette.fg,
-    Token.Var<"color", "palette", "fg", "~token:palette" | "~token:palette.fg">
+    Token.Var<"color", "palette", "fg", "~token:palette" | "~token:palette.fg", "forced">
   >
 >();
 

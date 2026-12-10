@@ -1,11 +1,12 @@
 // A style module: the bar of a Menubar, as one recipe. A bar as tall as a control, with the
 // edge of a field, that holds menus whose triggers are small quiet buttons: the bar's padding is
 // what a control leaves around a small one, so each trigger is concentric with the bar.
+import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { squircle } from "../design/conds.css.ts";
+import { forced, squircle } from "../design/conds.css.ts";
 import { edge, focus, ringed, sizes } from "../design/looks.css.ts";
 import { color, ground, layers, radius, shadow, space } from "../design/tokens.css.ts";
 
@@ -26,7 +27,7 @@ export const root = Recipe.make(ringed, {
       Look.merge(edge.focusable, Token.theme(layers, { edge: shadow.edge })),
     ),
     sizes.sm,
-    Token.theme(ground, { fill: color.raised }),
+    Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
     Look.make({
       boxSizing: "border-box",
       display: "flex",

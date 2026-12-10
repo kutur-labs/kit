@@ -56,13 +56,14 @@ import type {
   PseudoName,
   RangeOf,
   Sets,
+  Still,
   Unread,
   UnreadBy,
   ValueOf,
   Visitable,
 } from "./internal/table.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
-import type { Assigned, Var } from "./Token.ts";
+import type { Assigned, Forced, Var } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -815,7 +816,11 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
             ? CheckedProperty<F, K>
             : Cued<F[K]> extends true
               ? Wrong<CueOnly>
-              : CheckedProperty<F, K>
+              : K extends Heeded
+                ? [Unowed<E, K, F[K]>] extends [never]
+                  ? CheckedProperty<F, K>
+                  : Unowed<E, K, F[K]>
+                : CheckedProperty<F, K>
           : K extends Key
             ? Wrong<`no browser applies "${K}" to ${E}: scripts/engines.json has what a declaration of it changes there in Chromium, Firefox and WebKit`>
             : Wrong<`"${K & string}" is not a property of a pseudo-element's look`>;
@@ -840,7 +845,11 @@ export type Checked<F> = string extends keyof F
             : K extends Key
               ? Cued<F[K]> extends true
                 ? Wrong<CueOnly>
-                : CheckedProperty<F, K>
+                : K extends Heeded
+                  ? [Unowed<"", K, F[K]>] extends [never]
+                    ? CheckedProperty<F, K>
+                    : Unowed<"", K, F[K]>
+                  : CheckedProperty<F, K>
               : K extends keyof PseudoMoved
                 ? Wrong<`"${K}": ${PseudoMoved[K]}`>
                 : K extends PseudoName
@@ -861,6 +870,223 @@ export type Checked<F> = string extends keyof F
                               ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
                               : Wrong<`"${K & string}" is not a property a look sets`>;
       };
+
+// --- What a reader is owed ---------------------------------------------------------------------
+//
+// A program known to fail a success criterion of WCAG 2.2, at level A or AA, or 2.3.3 at AAA:
+// each check reads one field, and the run asks the same of the field (internal/access.ts).
+
+// Every branch of a field, one value among them.
+type Ways<V> = V extends Leaf ? Branch<"", V> : Flat<V>;
+
+// The keys whose field a check reads. A field of another key is asked nothing here.
+type Heeded = "fontSize" | "content" | "animationName" | "scrollBehavior" | Showing | ForcedKey;
+
+// Whether a branch `B` is answered for a reader who asks the page to move less: it excludes
+// `@reduced-motion`, or a branch of exactly `B` and `@reduced-motion` holds a value that moves
+// nothing. Of `{ rest: slide, [Cond.reducedMotion]: fade }`, `rest` is answered by the branch.
+type Calmed<U, PB extends string, Calm> =
+  "!@reduced-motion" extends Lits<PB>
+    ? true
+    : true extends (
+          U extends Branch<infer PC, infer VC>
+            ? Both<Lits<PC>, Lits<PB> | "@reduced-motion"> extends true
+              ? [VC] extends [Calm]
+                ? true
+                : never
+              : never
+            : never
+        )
+      ? true
+      : false;
+
+// The longhands keyframes of a value move: what they animate outside the still set.
+type Moving<V> =
+  V extends Frames<infer P>
+    ? Exclude<P, Still>
+    : V extends List<infer I, string>
+      ? I extends Frames<infer P>
+        ? Exclude<P, Still>
+        : never
+      : never;
+
+// A value of `animationName` that moves nothing: none, or keyframes of the still set alone.
+type Calm = "none" | Frames<Still> | List<Frames<Still> | "none", string>;
+
+// The longhands a branch of `animationName` moves with no answer under reduced motion.
+type Unstill<U, All = U> =
+  U extends Branch<infer P, infer V>
+    ? [Moving<V>] extends [never]
+      ? never
+      : Calmed<All, P, Calm> extends true
+        ? never
+        : Moving<V>
+    : never;
+
+// A branch of `scrollBehavior` that scrolls smoothly with no answer under reduced motion.
+type Smooth<U, All = U> =
+  U extends Branch<infer P, "smooth">
+    ? Calmed<All, P, "auto"> extends true
+      ? never
+      : true
+    : never;
+
+// The keys that show or hide an element.
+type Showing = "opacity" | "visibility" | "display" | "maxBlockSize" | "blockSize";
+
+type Hiding = 0 | "0" | "0px" | "hidden" | "collapse" | "none";
+
+// What a branch is shown under the pointer of: `""` for the element itself, and the opening of
+// the literal of a mark, `~within(row`, where the element is shown under the pointer on the mark.
+type HoverOf<L> = L extends ":hover"
+  ? ""
+  : L extends `~${infer R}(${infer M}:hover)`
+    ? `~${R}(${M}`
+    : never;
+
+// The literals that show the element under a focus of the same element or mark.
+type FocusOf<S> = S extends ""
+  ? ":focus-visible" | ":focus-within" | ":has(:focus-visible)"
+  : S extends string
+    ? `${S}:focus-visible)` | `${S}:focus-within)`
+    : never;
+
+// The elements or marks a showing value is shown under the pointer of.
+type Hovered<U> =
+  U extends Branch<infer P, infer V> ? (V extends Hiding ? never : HoverOf<Lits<P>>) : never;
+
+// The literals a showing value is written under.
+type ShownUnder<U> =
+  U extends Branch<infer P, infer V> ? (V extends Hiding ? never : Lits<P>) : never;
+
+// Whether a field hides at rest and shows under the pointer alone: not under a focus of the same
+// element or mark, or not where the device cannot hover.
+type Revealed<U> = [Extract<U, Branch<"", Hiding>>] extends [never]
+  ? false
+  : [Hovered<U>] extends [never]
+    ? false
+    : [Exclude<Hovered<U>, FocusShown<U>>] extends [never]
+      ? "!@hover" extends ShownUnder<U>
+        ? false
+        : true
+      : true;
+
+type FocusShown<U> =
+  Hovered<U> extends infer S
+    ? S extends string
+      ? [Extract<ShownUnder<U>, FocusOf<S>>] extends [never]
+        ? never
+        : S
+      : never
+    : never;
+
+// The keys of a color that forced colors replace, and that a branch under them answers.
+type ForcedKey =
+  | "color"
+  | "backgroundColor"
+  | "borderColor"
+  | "borderBlockColor"
+  | "borderInlineColor"
+  | "borderBlockStartColor"
+  | "borderBlockEndColor"
+  | "borderInlineStartColor"
+  | "borderInlineEndColor"
+  | "outlineColor"
+  | "caretColor"
+  | "accentColor"
+  | "columnRuleColor"
+  | "textDecorationColor"
+  | "fill"
+  | "stroke";
+
+// A value a branch under forced colors draws: the user's own, and for a background, nothing.
+type Unforced<K, U> =
+  U extends Branch<infer P, infer V>
+    ? "@forced-colors" extends Lits<P>
+      ? Forced<V> extends true
+        ? never
+        : V extends "transparent"
+          ? K extends "backgroundColor"
+            ? never
+            : V
+          : V
+      : never
+    : never;
+
+// A value as a sentence names it: a token by its name, text as it is written.
+type Shown<V> =
+  V extends Var<Kind, infer G, infer N, string>
+    ? `${G}.${N}`
+    : V extends string | number
+      ? `"${V}"`
+      : "a composed color";
+
+// The units of a length that follows the viewport or a container, and not the text's size: zoom
+// leaves such a length as it is.
+type Fixed =
+  | "vw"
+  | "vh"
+  | "vi"
+  | "vb"
+  | "vmin"
+  | "vmax"
+  | `${"s" | "l" | "d"}${"vw" | "vh" | "vi" | "vb" | "vmin" | "vmax"}`
+  | "cqw"
+  | "cqh"
+  | "cqi"
+  | "cqb"
+  | "cqmin"
+  | "cqmax";
+
+// A text size zoom cannot double (WCAG 2.2 1.4.4): a length of the viewport or a container alone.
+type Unzoomed<V> = Leaves<V> extends infer W ? (W extends `${number}${Fixed}` ? W : never) : never;
+
+// What a field of `K` fails, as a sentence, or never. `E` is the pseudo-element it is under.
+type Unowed<E extends string, K, V> = K extends "fontSize"
+  ? [Unzoomed<V>] extends [never]
+    ? never
+    : Wrong<`"fontSize": ${Unzoomed<V> & string} keeps its size when the page is zoomed: add a rem or em term so zoom doubles it`>
+  : K extends "content"
+    ? E extends "::marker"
+      ? never
+      : Leaves<V> extends infer W
+        ? true extends (
+            W extends { readonly "~Text": infer T } ? (T extends "" ? never : true) : never
+          )
+          ? Wrong<`"content": generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none`>
+          : never
+        : never
+    : K extends "animationName"
+      ? [Unstill<Ways<V>>] extends [never]
+        ? never
+        : WrongKeys<
+            `"animationName": these keyframes move these keys, and nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion)`,
+            Unstill<Ways<V>>
+          >
+      : K extends "scrollBehavior"
+        ? [Smooth<Ways<V>>] extends [never]
+          ? never
+          : Wrong<`"scrollBehavior" is "smooth" under prefers-reduced-motion too: no engine scrolls at once there. Key it with Cond.not(Cond.reducedMotion), or give [Cond.reducedMotion]: "auto"`>
+        : V extends Leaf
+          ? never
+          : // Two branches that clash are said first, as `CheckedValue` says them.
+            [Broken<Flat<V>> | Clashes<Flat<V>>] extends [never]
+            ? // The literals of every branch, as `Cued` reads them: a check of a branch under
+              // forced colors, or under the pointer, is asked only of a field that has one.
+              Cond.Literals<Conds<V>> extends infer L
+              ? K extends ForcedKey
+                ? "@forced-colors" extends L
+                  ? [Unforced<K, Ways<V>>] extends [never]
+                    ? never
+                    : Wrong<`"${K & string}" under @forced-colors is ${Shown<Unforced<K, Ways<V>>>}, which is no system color. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors. Write Css.system("…"), currentColor, or a token that answers forced colors`>
+                  : never
+                : [HoverOf<L>] extends [never]
+                  ? never
+                  : Revealed<Ways<V>> extends true
+                    ? Wrong<`"${K & string}" shows this element under :hover alone: a keyboard never shows it, and a device that cannot hover never does. Give it the same value under a focus condition of the same element ([Cond.focusWithin]) and under [Cond.not(Cond.hoverable)]`>
+                    : never
+              : never
+            : never;
 
 // --- What a look says of itself -----------------------------------------------------------------
 

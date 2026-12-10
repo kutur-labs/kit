@@ -14,12 +14,23 @@
  */
 
 import type * as Cond from "./Cond.ts";
-import type { In, Kind, KindOf, PercentRead, ReadsOf, ThemeRead, TokenRead, Value } from "./Css.ts";
+import type {
+  In,
+  Kind,
+  KindOf,
+  PercentRead,
+  ReadsOf,
+  System,
+  ThemeRead,
+  TokenRead,
+  Value,
+} from "./Css.ts";
 import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
 import type { Branches, CheckedValue, Leaves, Look } from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { answered } from "./internal/access.ts";
 import { fieldOf, type Entry } from "./internal/branches.ts";
 import { isPage, whereOf } from "./internal/cond.ts";
 import { given, setKey } from "./internal/dynamic.ts";
@@ -73,9 +84,50 @@ export interface Var<
   // What reading the token reads, as a value's `R` says it: the token's group where an element
   // around can set it, which is a group made by `Token.vars`, and what its default reads.
   out R extends string = `~token:${G}`,
+  // What the token's default answers for the user: `"forced"` where its value under forced
+  // colors is the user's own (`Answers`). `string` is a token whose default is not known here.
+  out A extends string = string,
 > extends Value<K, R> {
   readonly "~token": `--${G}.${N}`;
+  readonly "~Answers": A;
 }
+
+/**
+ * What a token's default answers for the user, as `Var`'s last parameter holds it: `"forced"`
+ * where its branch `[Cond.forcedColors]` is a system color, `currentColor` or a token that
+ * answers forced colors, or where the default is such a token. A key of a color under forced
+ * colors takes such a token, as it takes a system color.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Answers<D> =
+  D extends Var<Kind, string, string, string, infer A>
+    ? string extends A
+      ? never
+      : A
+    : D extends { readonly "@forced-colors": infer F }
+      ? Forced<F> extends true
+        ? "forced"
+        : never
+      : never;
+
+/**
+ * Whether a value is the user's own under forced colors: a system color, `currentColor`, or a
+ * token whose default answers forced colors.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Forced<V> = V extends System | "currentColor"
+  ? true
+  : V extends Var<Kind, string, string, string, infer A>
+    ? string extends A
+      ? false
+      : "forced" extends A
+        ? true
+        : false
+    : false;
 
 /**
  * A group of tokens. It is the record of its tokens, and a value a contract names.
@@ -88,7 +140,8 @@ export type Group<G extends string, D> = {
     KindOf<Leaves<D[N]>>,
     G,
     N,
-    `~token:${G}` | ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>
+    `~token:${G}` | ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>,
+    Answers<D[N]>
   >;
 } & { readonly [TypeId]: G };
 
@@ -128,7 +181,8 @@ export type Constants<G extends string, D> = {
     KindOf<Leaves<D[N]>>,
     G,
     N,
-    ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>
+    ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>,
+    Answers<D[N]>
   >;
 } & { readonly [TypeId]: G } & { readonly [FixedTypeId]: true };
 
@@ -145,7 +199,8 @@ export type Local<G extends string, D> = {
     KindOf<Leaves<D[N]>>,
     G,
     N,
-    ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>
+    ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>,
+    Answers<D[N]>
   > &
     LocalDefault<D[N]>;
 } & { readonly [TypeId]: G };
@@ -564,15 +619,41 @@ type ThemeValues<V> = {
   readonly [N in Exclude<keyof V, typeof TypeId | typeof FixedTypeId>]?: Entry;
 };
 
-// A value of the token's kind, checked as a look's field is; or what is wrong with it.
+// A value of the token's kind, checked as a look's field is; or what is wrong with it. Each value
+// is asked of its kind, and `CheckedValue` asks its branches: held to `Branches` of the kind, a
+// value by condition was related to a record of every condition, which was a fifth of what an
+// app's style modules cost to check.
 type Themed<N extends string, Vr, T> =
   Vr extends Var<infer K, string, string, string>
-    ? [T] extends [In[K] | Branches<In[K]>]
+    ? [Leaves<T>] extends [In[K]]
       ? [Widened<Vr, T>] extends [never]
-        ? CheckedValue<N, never, T>
+        ? Forced<Vr> extends true
+          ? AnswersForced<T> extends true
+            ? CheckedValue<N, never, T>
+            : Wrong<`"${N}" answers forced colors in its default, and this theme gives it ${ShownValue<T>} with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Give it a branch [Cond.forcedColors] with a system color, or a token that answers forced colors`>
+          : CheckedValue<N, never, T>
         : Wrong<`"${N}" is a length that is no percentage, as its default is: a key that takes no percentage reads it. A token that may be one has a default that is one`>
       : Wrong<`"${N}" is a token of the kind "${K}": it takes a value of that kind, and this is none${K extends "color" ? '. A color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark' : ""}`>
     : Wrong<`"${N}" is not a token of this group`>;
+
+// Whether a theme's value answers forced colors: it is the user's own, or its branch
+// `[Cond.forcedColors]` is.
+type AnswersForced<T> =
+  Forced<T> extends true
+    ? true
+    : T extends { readonly "@forced-colors": infer F }
+      ? Forced<F>
+      : false;
+
+// A theme's value as a sentence names it.
+type ShownValue<T> =
+  T extends Var<Kind, infer G, infer N, string>
+    ? `${G}.${N}`
+    : T extends string
+      ? `"${T}"`
+      : T extends Value<Kind, string>
+        ? "a composed color"
+        : "values by condition";
 
 // A percentage given to a token whose default is a length that is no percentage, or `never`.
 type Widened<Vr, T> =
@@ -694,6 +775,8 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
       // A custom property is none of what a browser draws on a visited link.
       (lits) => (visits(lits) ? unvisitable : undefined),
     );
+
+    answered(where, id, field);
 
     return {
       id: `--${id}`,

@@ -16,7 +16,7 @@ import * as ViewTransition from "../../src/ViewTransition.ts";
 import { classOf, untyped } from "../untyped.ts";
 
 // The content a scroll marker and a scroll button need to be drawn.
-const marker = Css.str("•");
+const marker = Css.content([Css.str("•")], { alt: "Slide" });
 
 const engine = /firefox/i.test(navigator.userAgent)
   ? "firefox"

@@ -51,7 +51,7 @@ export const waiting = Look.make({
   animationName: { rest: pulse, [Cond.reducedMotion]: "none" },
   animationDuration: "1s",
   animationIterationCount: "infinite",
-  "::after": { content: Css.str("…"), color: palette.text },
+  "::after": { content: Css.content([Css.str("…")], { alt: "" }), color: palette.text },
 });
 
 /** A look for `<html>`: the head takes a look, or a recipe with no dynamic prop. */

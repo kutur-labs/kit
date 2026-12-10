@@ -53,32 +53,32 @@ holds<Equal<typeof piped, ":active&@forced-colors&:focus-visible&@dark">>();
 
 // A key written with it is the key of the look's type.
 const keyed = Look.make({
-  color: { rest: "#000", [Cond.and(Cond.and(forced, focused), Cond.active)]: "#111" },
+  opacity: { rest: 1, [Cond.and(Cond.and(forced, focused), Cond.active)]: 0.9 },
 });
 
 holds<
   Equal<
-    Look.FieldsOf<typeof keyed>["color"],
-    { readonly rest: "#000"; readonly "@forced-colors&:focus-visible&:active": "#111" }
+    Look.FieldsOf<typeof keyed>["opacity"],
+    { readonly rest: 1; readonly "@forced-colors&:focus-visible&:active": 0.9 }
   >
 >();
 
 // --- A condition written once, each way -----------------------------------------------------------
 
 export const joined = Look.make({
-  color: { rest: "#000", [forced]: "#111", [Cond.and(forced, focused)]: "#222" },
+  opacity: { rest: 1, [forced]: 0.9, [Cond.and(forced, focused)]: 0.8 },
 });
 
 export const nested = Look.make({
-  color: { rest: "#000", [forced]: { rest: "#111", [focused]: "#222" } },
+  opacity: { rest: 1, [forced]: { rest: 0.9, [focused]: 0.8 } },
 });
 
 // One literal in two branches that are two conditions.
 export const shared = Look.make({
-  color: {
-    rest: "#000",
-    [forced]: { [focused]: "#111" },
-    [Cond.not(forced)]: { [focused]: "#222" },
+  opacity: {
+    rest: 1,
+    [forced]: { [focused]: 0.9 },
+    [Cond.not(forced)]: { [focused]: 0.8 },
   },
 });
 
@@ -344,13 +344,13 @@ export const localTypes = [
   holds<
     Equal<
       typeof own.edge,
-      Token.Var<"color", "own", "edge", "~token:own.edge"> & Token.LocalDefault<"#101010">
+      Token.Var<"color", "own", "edge", "~token:own.edge", never> & Token.LocalDefault<"#101010">
     >
   >(),
   holds<
     Equal<
       typeof own.gap,
-      Token.Var<"length", "own", "gap", "~token:own.gap"> & Token.LocalDefault<"1px">
+      Token.Var<"length", "own", "gap", "~token:own.gap", never> & Token.LocalDefault<"1px">
     >
   >(),
   // A theme of it is a look of its tokens, and a contract lists it as it lists any group.

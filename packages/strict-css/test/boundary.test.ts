@@ -174,6 +174,18 @@ describe("what the graph of imports cannot follow", () => {
   });
 });
 
+describe("the colors a build reads", () => {
+  // The evaluator of colors is the build's: it is no part of a page, and a style module that
+  // makes a look loads none of it.
+  it("are evaluated by a module no entry loads", () => {
+    expect(
+      entries
+        .filter(([, source]) => loaded(source).has("src/internal/color.ts"))
+        .map(([subpath]) => subpath),
+    ).toEqual([]);
+  });
+});
+
 describe("what a view loads with the binding", () => {
   it("is the core's runtime alone: the drawing, the error and the join of two overrides", () => {
     const files = ["src/effect-ui/Style.ts", "src/effect-ui/Render.ts"].flatMap((file) => [

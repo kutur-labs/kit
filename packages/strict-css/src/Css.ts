@@ -39,6 +39,7 @@ import {
   isComposed,
   kindOf,
   namedColors,
+  systemColors,
   operandOf,
   quoted,
   read,
@@ -706,19 +707,24 @@ export const mix = <A extends In["color"], B extends In["color"], const N extend
   );
 };
 
-const systemColors = [
-  "Canvas",
-  "CanvasText",
-  "Highlight",
-  "HighlightText",
-  "ButtonBorder",
-  "ButtonFace",
-  "ButtonText",
-  "Field",
-  "FieldText",
-  "GrayText",
-  "LinkText",
-] as const;
+/**
+ * The name of a system color: a color of the user's own under forced colors.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type SystemColor = (typeof systemColors)[number];
+
+/**
+ * A system color `Css.system` made, with its name in its type: under `Cond.forcedColors` a key
+ * of a color takes a system color, and the build compares two of them by name.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface System<out N extends SystemColor = SystemColor> extends Value<"color", never> {
+  readonly "~System": N;
+}
 
 /**
  * A system color, for a default under `Cond.forcedColors`.
@@ -726,7 +732,7 @@ const systemColors = [
  * @since 0.1.0
  * @category constructors
  */
-export const system = (name: (typeof systemColors)[number]): Value<"color", never> => {
+export const system = <const N extends SystemColor>(name: N): System<N> => {
   if (!systemColors.includes(name)) {
     throw new InvalidValue({
       where: "Css.system",
@@ -735,7 +741,8 @@ export const system = (name: (typeof systemColors)[number]): Value<"color", neve
     });
   }
 
-  return value("color", [name]);
+  // SAFETY: the name is in the value's type alone, where a branch under forced colors reads it.
+  return value("color", [name]) as System<N>;
 };
 
 // A number as CSS text, held to a range: a channel outside it is a color the browser drops.
@@ -4384,9 +4391,41 @@ const contentWords = [
 /** One piece of generated content: text, an image, or a quotation mark of `quotes`. */
 export type ContentPart = In["string"] | In["image"] | In["url"] | (typeof contentWords)[number];
 
+// A piece of content a screen reader reads: text that is not empty, an image, a resource.
+type Spoken<P> = P extends { readonly "~Text": infer T }
+  ? T extends ""
+    ? never
+    : true
+  : P extends Value<"image" | "url", string>
+    ? true
+    : never;
+
+const spoken = (part: Read): boolean => {
+  const [only] = part.tree;
+
+  return (
+    part.kind === "image" ||
+    part.kind === "url" ||
+    (part.kind === "string" &&
+      part.tree.length === 1 &&
+      Predicate.isString(only) &&
+      only.startsWith('"') &&
+      only !== '""')
+  );
+};
+
+// What `Css.content` is told where a piece is read and no text is given in its place.
+type Alt<P, O> = [Spoken<P>] extends [never]
+  ? unknown
+  : O extends { readonly alt: string }
+    ? unknown
+    : Wrong<'generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none'>;
+
 /**
  * Generated content of several pieces, for `content`, and the text a screen reader reads in its
- * place: `"(" counter(step) ")" / "step"`.
+ * place: `"(" counter(step) ")" / "step"`. A screen reader reads generated text, an image and a
+ * resource (WCAG 2.2 1.1.1), so content that has one says what it reads in their place: `alt`,
+ * `""` for nothing. The key `content` takes `Css.str("")` alone, and other text through this.
  *
  * ```ts
  * Css.content([Css.str("("), Css.counter(Css.ident("step")), Css.str(")")], { alt: "" })
@@ -4395,13 +4434,27 @@ export type ContentPart = In["string"] | In["image"] | In["url"] | (typeof conte
  * @since 0.1.0
  * @category constructors
  */
-export const content = <const Ps extends readonly [ContentPart, ...ReadonlyArray<ContentPart>]>(
-  parts: Ps,
-  options: { readonly alt?: string } = {},
+export const content = <
+  const Ps extends readonly [ContentPart, ...ReadonlyArray<ContentPart>],
+  const O extends { readonly alt?: string } = {},
+>(
+  parts: Ps & Alt<Ps[number], O>,
+  options?: O,
 ): Value<"content", ReadsOf<Ps[number]>> => {
   const all = parts.map((part) =>
     read("Css.content", { kinds: ["string", "image", "url"], words: contentWords }, part),
   );
+
+  // Text, an image and a resource are read by a screen reader: what it reads in their place is
+  // said, `""` for nothing.
+  if (options?.alt === undefined && all.some((part) => spoken(part))) {
+    throw new InvalidValue({
+      where: "Css.content",
+      value: "content with text, an image or a resource and no alt",
+      takes:
+        'Generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none.',
+    });
+  }
 
   if (all.length === 0) {
     throw new InvalidValue({
@@ -4418,7 +4471,7 @@ export const content = <const Ps extends readonly [ContentPart, ...ReadonlyArray
         all.map((part) => part.tree),
         " ",
       ),
-      ...(options.alt === undefined ? [] : [`/${quoted(options.alt)}`]),
+      ...(options?.alt === undefined ? [] : [`/${quoted(options.alt)}`]),
     ],
     all,
   );

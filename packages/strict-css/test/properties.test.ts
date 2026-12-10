@@ -15,6 +15,7 @@ import { untypedId } from "../scripts/engine-values.ts";
 import { answersFrom, answersOf, pinned } from "../scripts/engines-data.ts";
 import { askedOf, hashOf } from "../scripts/engines.ts";
 import { camel, generate, generateFrom } from "../scripts/properties.ts";
+import * as Cond from "../src/Cond.ts";
 import * as CounterStyle from "../src/CounterStyle.ts";
 import * as Css from "../src/Css.ts";
 import * as FontFace from "../src/FontFace.ts";
@@ -213,7 +214,7 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   range: Css.range("entry", "25%"),
   areas: Css.areas(["a", "b"]),
   turned: Css.turned("x", "45deg"),
-  content: Css.content([Css.str("a"), "open-quote"]),
+  content: Css.content([Css.str("a"), "open-quote"], { alt: "a" }),
   quotes: Css.quotes(["«", "»"]),
   slant: Css.oblique("14deg"),
   cursor: Css.cursor([Css.url("/a.png")], "pointer"),
@@ -264,12 +265,22 @@ const ofSequence = (sequence: Sequence): Css.Item =>
 /** What is written for a key of a look in these tests: a value, or keyframes. */
 type Written = Css.Item | Css.Frames<string>;
 
+// A value as a reader is owed it: the text of `content` is the empty string, which a screen
+// reader reads as nothing, and smooth scrolling is for a reader who did not ask for less motion.
+// Each refusal of the other form is held in test/access.test.ts.
+const owed = (name: string, value: Written): Written | Readonly<Record<string, Written>> =>
+  name === "content" && value === samples.string
+    ? Css.str("")
+    : name === "scrollBehavior" && value === "smooth"
+      ? { [Cond.not(Cond.reducedMotion)]: value }
+      : value;
+
 // What a look draws for one key, or the sentence it was refused with.
 const drawn = (name: string, value: Written): string => {
   let css = "";
 
   const refusal = said(() => {
-    css = Sheet.css(loosely(Look.make)({ [name]: value }));
+    css = Sheet.css(loosely(Look.make)({ [name]: owed(name, value) }));
   });
 
   return refusal === "nothing" ? css : `REFUSED ${refusal}`;

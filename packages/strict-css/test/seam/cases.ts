@@ -32,9 +32,13 @@ const B = "#000002";
 
 const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const rise = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+// Keyframes of colors move nothing, so the lists below need no answer under reduced motion.
+const tint = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
-const spin = Look.keyframes({ from: { rotate: "0deg" }, to: { rotate: "360deg" } });
+const wash = Look.keyframes({
+  from: { backgroundColor: "#000000" },
+  to: { backgroundColor: "#ffffff" },
+});
 
 const plain = Part.make(Part.noFacts, {});
 
@@ -614,7 +618,7 @@ export const cases = {
     true,
     () =>
       Look.merge(
-        Look.make({ "::before": { animationName: Css.list(fade, rise) } }),
+        Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
         Look.make({ "::before": { animationDuration: Css.list("1s", "2s", "3s") } }),
       ),
   ],
@@ -622,7 +626,7 @@ export const cases = {
     false,
     () =>
       Look.merge(
-        Look.make({ "::before": { animationName: Css.list(fade, rise) } }),
+        Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
         Look.make({ "::before": { animationDuration: Css.list("1s", "2s") } }),
       ),
   ],
@@ -630,7 +634,7 @@ export const cases = {
     false,
     () =>
       Look.merge(
-        Look.make({ "::before": { animationName: Css.list(fade, rise) } }),
+        Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
         Look.make({ "::after": { animationDuration: Css.list("1s", "2s", "3s") } }),
       ),
   ],
@@ -639,7 +643,7 @@ export const cases = {
     () =>
       Look.merge(
         Look.make({ color: A }),
-        Look.make({ "::before": { animationName: Css.list(fade, rise) } }),
+        Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
         Look.make({ "::before": { animationDuration: Css.list("1s", "2s", "3s") } }),
       ),
   ],
@@ -647,7 +651,7 @@ export const cases = {
     true,
     () =>
       Look.replace(
-        Look.make({ "::before": { animationName: Css.list(fade, rise), animationDuration: "1s" } }),
+        Look.make({ "::before": { animationName: Css.list(fade, tint), animationDuration: "1s" } }),
         Look.make({ "::before": { animationDuration: Css.list("1s", "2s", "3s") } }),
       ),
   ],
@@ -655,7 +659,7 @@ export const cases = {
     true,
     () =>
       Look.make({
-        animationName: Css.list(fade, rise),
+        animationName: Css.list(fade, tint),
         animationDuration: Css.list("1s", "2s", "3s"),
       }),
   ],
@@ -664,7 +668,7 @@ export const cases = {
     () =>
       Look.make({
         "::before": {
-          animationName: Css.list(fade, rise),
+          animationName: Css.list(fade, tint),
           animationDuration: Css.list("1s", "2s", "3s"),
         },
       }),
@@ -675,7 +679,7 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise) }),
+        base: Look.make({ animationName: Css.list(fade, tint) }),
         variants: {
           speed: {
             slow: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
@@ -688,7 +692,7 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise) }),
+        base: Look.make({ animationName: Css.list(fade, tint) }),
         variants: { a: Recipe.flag(), b: Recipe.flag() },
         compound: {
           both: {
@@ -702,7 +706,7 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise) }),
+        base: Look.make({ animationName: Css.list(fade, tint) }),
         variants: { a: Recipe.flag(), b: Recipe.flag() },
         compound: {
           both: {
@@ -719,7 +723,7 @@ export const cases = {
         base: Look.make({ animationName: fade }),
         variants: {
           speed: {
-            slow: Look.make({ animationName: Css.list(fade, rise, spin) }),
+            slow: Look.make({ animationName: Css.list(fade, tint, wash) }),
             fast: Look.empty,
           },
           b: Recipe.flag(),
@@ -736,7 +740,7 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise) }),
+        base: Look.make({ animationName: Css.list(fade, tint) }),
         variants: {
           speed: {
             slow: Look.make({ animationDuration: Css.list("1s", "2s") }),
@@ -749,7 +753,7 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise) }),
+        base: Look.make({ animationName: Css.list(fade, tint) }),
         variants: {
           slow: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s", "3s") })),
         },
@@ -759,7 +763,7 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise) }),
+        base: Look.make({ animationName: Css.list(fade, tint) }),
         variants: {
           speed: Recipe.optional({
             slow: Look.make({ animationDuration: Css.list("1s", "2s", "3s") }),
@@ -771,7 +775,7 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise) }),
+        base: Look.make({ animationName: Css.list(fade, tint) }),
         variants: {
           speed: Recipe.withDefault(
             {
@@ -788,10 +792,10 @@ export const cases = {
     () =>
       Recipe.make(plain, {
         base: Look.make({
-          animationName: Css.list(fade, rise),
+          animationName: Css.list(fade, tint),
           animationDuration: Css.list("1s", "2s"),
         }),
-        variants: { more: Recipe.flag(Look.make({ animationName: Css.list(fade, rise, spin) })) },
+        variants: { more: Recipe.flag(Look.make({ animationName: Css.list(fade, tint, wash) })) },
       }),
   ],
   "recipe two variants 3 and 2": [
@@ -800,7 +804,7 @@ export const cases = {
       Recipe.make(plain, {
         base: Look.empty,
         variants: {
-          names: { three: Look.make({ animationName: Css.list(fade, rise, spin) }) },
+          names: { three: Look.make({ animationName: Css.list(fade, tint, wash) }) },
           durations: { two: Look.make({ animationDuration: Css.list("1s", "2s") }) },
         },
       }),
@@ -811,7 +815,7 @@ export const cases = {
       Recipe.make(plain, {
         base: Look.empty,
         variants: {
-          names: { two: Look.make({ animationName: Css.list(fade, rise) }) },
+          names: { two: Look.make({ animationName: Css.list(fade, tint) }) },
           durations: { two: Look.make({ animationDuration: Css.list("1s", "2s") }) },
         },
       }),
@@ -822,7 +826,7 @@ export const cases = {
       Recipe.make(plain, {
         base: Look.empty,
         variants: {
-          names: Recipe.flag(Look.make({ animationName: Css.list(fade, rise, spin) })),
+          names: Recipe.flag(Look.make({ animationName: Css.list(fade, tint, wash) })),
           durations: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s") })),
         },
       }),
@@ -831,11 +835,11 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise, spin) }),
+        base: Look.make({ animationName: Css.list(fade, tint, wash) }),
         variants: {
           names: {
-            a: Look.make({ animationName: Css.list(fade, rise) }),
-            b: Look.make({ animationName: Css.list(rise, fade) }),
+            a: Look.make({ animationName: Css.list(fade, tint) }),
+            b: Look.make({ animationName: Css.list(tint, fade) }),
           },
           durations: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s") })),
           delays: Recipe.flag(Look.make({ animationDelay: Css.list("0s", "1s") })),
@@ -846,9 +850,9 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise, spin) }),
+        base: Look.make({ animationName: Css.list(fade, tint, wash) }),
         variants: {
-          names: Recipe.flag(Look.make({ animationName: Css.list(fade, rise) })),
+          names: Recipe.flag(Look.make({ animationName: Css.list(fade, tint) })),
           durations: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s") })),
           delays: Recipe.flag(Look.make({ animationDelay: Css.list("0s", "1s") })),
         },
@@ -858,7 +862,7 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ "::before": { animationName: Css.list(fade, rise) } }),
+        base: Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
         variants: {
           slow: Recipe.flag(
             Look.make({ "::before": { animationDuration: Css.list("1s", "2s", "3s") } }),
@@ -870,7 +874,7 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ "::before": { animationName: Css.list(fade, rise) } }),
+        base: Look.make({ "::before": { animationName: Css.list(fade, tint) } }),
         variants: {
           slow: Recipe.flag(Look.make({ animationDuration: Css.list("1s", "2s", "3s") })),
         },
@@ -880,7 +884,7 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ animationName: Css.list(fade, rise) }),
+        base: Look.make({ animationName: Css.list(fade, tint) }),
         variants: { slow: Recipe.flag(Look.make({ animationDuration: "1s" })) },
       }),
   ],

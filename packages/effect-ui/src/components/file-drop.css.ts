@@ -1,8 +1,10 @@
 // A style module: the zone of a FileDrop. A well with a dashed edge that centres what it holds.
+import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
 
+import { forced } from "../design/conds.css.ts";
 import { corner, free, tones } from "../design/looks.css.ts";
 import { color, device, font, ground, space, type } from "../design/tokens.css.ts";
 
@@ -13,7 +15,7 @@ import { color, device, font, ground, space, type } from "../design/tokens.css.t
  */
 export const root = Recipe.make(free, {
   base: Look.merge(
-    Token.theme(ground, { fill: color.bgSubtle }),
+    Token.theme(ground, { fill: { rest: color.bgSubtle, [forced]: Css.system("Canvas") } }),
     corner.card,
     Look.make({
       boxSizing: "border-box",

@@ -1,3 +1,4 @@
+import * as Cond from "../../src/Cond.ts";
 // The options of the at-rule modules in the types: each form an engine keeps compiles, and each
 // the run refuses is a `@ts-expect-error`, of which an unused one is an error.
 // test/rules-engines.test.ts holds the same forms to the run and to scripts/engines.json.
@@ -327,14 +328,19 @@ ViewTransition.make("typesUneven", {
   new: { animationName: Css.list(fade, rise), animationDuration: Css.list("1s", "2s", "3s") },
 });
 
-const named = Look.make({ animationName: Css.list(fade, rise) });
+const named = Look.make({
+  animationName: { [Cond.not(Cond.reducedMotion)]: Css.list(fade, rise) },
+});
 
 Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s") }));
 
 // @ts-expect-error -- L2 two names in one look, three durations in another
 Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s", "3s") }));
 
-const timed = Look.make({ animationName: Css.list(fade, rise), animationDuration: "1s" });
+const timed = Look.make({
+  animationName: { [Cond.not(Cond.reducedMotion)]: Css.list(fade, rise) },
+  animationDuration: "1s",
+});
 
 Look.replace(timed, Look.make({ animationDuration: Css.list("1s", "2s") }));
 

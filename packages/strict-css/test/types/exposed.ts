@@ -32,7 +32,7 @@ const pageFollows = Token.consts("exposedPageFollows", { ink: open.ink });
 holds<
   Equal<
     typeof open.ink,
-    Token.Var<"color", "exposedOpen", "ink", "~token:exposedOpen" | "~token:exposedOpen.ink">
+    Token.Var<"color", "exposedOpen", "ink", "~token:exposedOpen" | "~token:exposedOpen.ink", never>
   >
 >();
 

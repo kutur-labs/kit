@@ -104,6 +104,10 @@ declare const restLooks: [typeof card, ...Array<typeof drawnCard>];
 
 const drawnCard = Look.make({ opacity: 1 });
 
+// A tone whose default does not answer forced colors: a theme of it is refused for its form
+// alone.
+const plainTone = Token.vars("errsPlainTone", { base: "#000000" });
+
 const fixedSpace = Token.consts("errsFixedSpace", { sm: "1px" });
 
 const themedSpace = Token.vars("errsThemedSpace", { sm: "1px" });
@@ -509,7 +513,7 @@ Token.vars("twice", {
 });
 
 // expect: "base": "@forced-colors&:focus-visible" is written twice
-Token.theme(tone, {
+Token.theme(plainTone, {
   base: { rest: "#fff", [Cond.and(forced, focused)]: "#111", [forced]: { [focused]: "#222" } },
 });
 
@@ -526,7 +530,7 @@ Look.make({ "::before": { color: { rest: "#000", [hover]: {} } } });
 Token.vars("hollow", { a: { rest: "#fff", [forced]: {} } });
 
 // expect: "base": the branch "@forced-colors" is empty: give it a value
-Token.theme(tone, { base: { rest: "#fff", [forced]: {} } });
+Token.theme(plainTone, { base: { rest: "#fff", [forced]: {} } });
 
 // expect: "color" has no value: give it one, or leave the key out
 Look.make({ color: {} });
@@ -535,7 +539,11 @@ Look.make({ color: {} });
 Look.make({ color: { rest: "#000", [hover]: { rest: "#111" } } });
 
 // expect: "color": the branch ":focus-visible" has one value: write it without the braces
-Look.make({ color: { [forced]: { rest: "#111", [focused]: { rest: "#222" } } } });
+Look.make({
+  color: {
+    [forced]: { rest: Css.system("CanvasText"), [focused]: { rest: Css.system("Highlight") } },
+  },
+});
 
 // expect: "a": the branch "@forced-colors" has one value: write it without the braces
 Token.vars("lone", { a: { rest: "#fff", [forced]: { rest: "#000" } } });
@@ -990,7 +998,7 @@ Look.make({ display: { rest: "block", [Cond.has(visitedMark, Cond.visited)]: "no
 
 // A custom property is none of them either.
 // expect: "base": a browser draws color, backgroundColor, borderColor, outlineColor, columnRuleColor, caretColor, textDecorationColor, textEmphasisColor, fill and stroke on a visited link, and no other property
-Token.theme(tone, { base: { rest: "#000", [Cond.visited]: "#111" } });
+Token.theme(plainTone, { base: { rest: "#000", [Cond.visited]: "#111" } });
 
 // --- A key the contract refuses, and the token groups it reads ---------------------------------
 
@@ -1988,3 +1996,44 @@ Token.vars("errsSchemed", { ink: { rest: "#000000", [Cond.not(Cond.dark)]: "#fff
 
 // expect: a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it
 Look.make({ color: Css.when([[Cond.dark, "#ffffff"]], "#000000") });
+
+// --- What a reader is owed ------------------------------------------------------------------------
+
+const accessSlide = Look.keyframes({ from: { translate: "0px" }, to: { translate: "8px" } });
+
+const accessRow = Cond.mark("errsAccessRow");
+
+const accessMuted = Token.vars("errsAccessMuted", { ink: "#666666" });
+
+// expect: "content": generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none
+Look.make({ "::before": { content: Css.str("★ New") } });
+
+// expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
+Css.content([Css.str("★ New")]);
+
+// expect: "animationName": these keyframes move these keys, and nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion)
+Look.make({ animationName: accessSlide });
+
+// expect: "scrollBehavior" is "smooth" under prefers-reduced-motion too: no engine scrolls at once there. Key it with Cond.not(Cond.reducedMotion), or give [Cond.reducedMotion]: "auto"
+Look.make({ scrollBehavior: "smooth" });
+
+// expect: "backgroundColor" under @forced-colors is errsAccessMuted.ink, which is no system color. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors. Write Css.system("…"), currentColor, or a token that answers forced colors
+Look.make({ backgroundColor: { rest: "#ffffff", [forced]: accessMuted.ink } });
+
+// expect: "outlineColor" under @forced-colors is "transparent", which is no system color
+Look.make({ outlineColor: { rest: "#000000", [forced]: "transparent" } });
+
+// expect: "opacity" shows this element under :hover alone: a keyboard never shows it, and a device that cannot hover never does. Give it the same value under a focus condition of the same element ([Cond.focusWithin]) and under [Cond.not(Cond.hoverable)]
+Look.make({
+  opacity: { rest: 0, [Cond.and(Cond.within(accessRow, Cond.hover), Cond.hoverable)]: 1 },
+});
+
+// expect: "fontSize": 4vw keeps its size when the page is zoomed: add a rem or em term so zoom doubles it
+Look.make({ fontSize: "4vw" });
+
+const accessAnswering = Token.vars("errsAccessAnswering", {
+  accent: { rest: "#0068d6", [forced]: Css.system("Highlight") },
+});
+
+// expect: "accent" answers forced colors in its default, and this theme gives it "#ff00aa" with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Give it a branch [Cond.forcedColors] with a system color, or a token that answers forced colors
+Token.theme(accessAnswering, { accent: "#ff00aa" });

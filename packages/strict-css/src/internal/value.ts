@@ -237,6 +237,25 @@ const trackText = new RegExp(`^${magnitude}fr$`);
  * The colors CSS names: the 148 of CSS Color 4, a closed set, which `Css.named` takes. A name
  * outside it is no color, where a stylesheet would take any word and draw nothing.
  */
+/** The system colors `Css.system` takes: the colors of the user's own under forced colors. */
+export const systemColors = [
+  "Canvas",
+  "CanvasText",
+  "Highlight",
+  "HighlightText",
+  "ButtonBorder",
+  "ButtonFace",
+  "ButtonText",
+  "Field",
+  "FieldText",
+  "GrayText",
+  "LinkText",
+] as const;
+
+/** Whether a value's text is a system color, as `Css.system` writes one. */
+export const isSystemText = (text: string | Ref | undefined): boolean =>
+  systemColors.some((name) => name === text);
+
 export const namedColors = [
   ...(["aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige"] as const),
   ...(["bisque", "black", "blanchedalmond", "blue", "blueviolet", "brown"] as const),

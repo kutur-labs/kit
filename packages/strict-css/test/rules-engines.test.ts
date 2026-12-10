@@ -473,7 +473,7 @@ const atPage = at("@page", {
       "right-bottom",
     ].map((box) => [
       `box|${box}`,
-      page({ boxes: { [box]: { content: Css.content([Css.str("x")]) } } }),
+      page({ boxes: { [box]: { content: Css.content([Css.str("x")], { alt: "" }) } } }),
     ]),
   ),
 });

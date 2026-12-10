@@ -11,6 +11,7 @@ import type { Single, Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { owed } from "./access.ts";
 import { below } from "./baseline.ts";
 import { fieldOf, framesOf } from "./branches.ts";
 import { whereOf } from "./cond.ts";
@@ -337,13 +338,17 @@ const slotsOf = (where: string, name: string, written: Entry, pseudo: string): A
     });
   }
 
+  const at = `${where}: ${pseudo}${pseudo === "" ? "" : "."}${name}`;
+
   const field = fieldOf(
-    `${where}: ${pseudo}${pseudo === "" ? "" : "."}${name}`,
+    at,
     written,
     leafOf(name, spec),
     // A rule for `:visited` that sets another property is one no browser applies.
     (lits) => (visits(lits) && !visitable.some((key) => key === name) ? unvisitable : undefined),
   );
+
+  owed(at, name, pseudo, field);
 
   const letter = pseudoLetter(pseudo) ?? "";
   const prefix = pseudo === "" ? "" : `${pseudo}.`;

@@ -54,9 +54,16 @@ export const buttons = {
   // A tone of the app's own: the two colors every variant draws with, hover included.
   violet: Part.override(
     Recipe.part(button),
+    // Under forced colors the tone is the user's selection, as the palette's accent is.
     Token.theme(tone, {
-      base: Css.lightDark("#7c3aed", "#a78bfa"),
-      on: Css.lightDark("#ffffff", "#0a0a0a"),
+      base: {
+        rest: Css.lightDark("#7c3aed", "#a78bfa"),
+        [Cond.forcedColors]: Css.system("Highlight"),
+      },
+      on: {
+        rest: Css.lightDark("#ffffff", "#0a0a0a"),
+        [Cond.forcedColors]: Css.system("HighlightText"),
+      },
     }),
   ),
   // A variant of the app's own, over the ghost button: a link in the text's flow.

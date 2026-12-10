@@ -22,7 +22,7 @@ const declared = (look: Look.Any): ReadonlyArray<string> => {
   return [...css.matchAll(/\{([a-z-]+:[^{}]+)\}/g)]
     .flatMap(([, declaration = ""]) =>
       // What the keyframes themselves declare is none of the look's.
-      /^(?:opacity|translate):/.test(declaration)
+      /^(?:opacity|color):/.test(declaration)
         ? []
         : [frames.reduce((text, name, index) => text.replaceAll(name, `@${index}`), declaration)],
     )
@@ -34,12 +34,12 @@ beforeEach(fresh);
 describe("the lists of one element's animations", () => {
   const fade = () => Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-  const rise = () =>
-    Look.keyframes({ from: { translate: Css.xy("0px", "8px") }, to: { translate: "0px" } });
+  // Keyframes of a color move nothing, so they need no answer under reduced motion.
+  const tint = () => Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
   it("draws two keyframes, each with its own duration and delay, and one easing for both", () => {
     const look = Look.make({
-      animationName: Css.list(fade(), rise()),
+      animationName: Css.list(fade(), tint()),
       animationDuration: Css.list("200ms", "400ms"),
       animationDelay: Css.list("0s", "-100ms"),
       animationTimingFunction: "ease-out",
@@ -48,7 +48,7 @@ describe("the lists of one element's animations", () => {
     expect(declared(look)).toEqual([
       "animation-delay:0s,-100ms",
       "animation-duration:200ms,400ms",
-      "animation-name:@0,@1",
+      "animation-name:@1,@0",
       "animation-timing-function:ease-out",
     ]);
     // Both keyframes are written, and the look sets what each animates.
@@ -59,7 +59,7 @@ describe("the lists of one element's animations", () => {
     expect(
       said(() =>
         make({
-          animationName: Css.list(fade(), rise()),
+          animationName: Css.list(fade(), tint()),
           animationDuration: Css.list("1s", "2s", "3s"),
         }),
       ),
@@ -72,7 +72,7 @@ describe("the lists of one element's animations", () => {
   });
 
   it("refuses lists of two looks that are not of one count, merged and replaced", () => {
-    const two = Look.make({ animationName: Css.list(fade(), rise()) });
+    const two = Look.make({ animationName: Css.list(fade(), tint()) });
     const three = Look.make({ animationIterationCount: Css.list(1, 2, "infinite") });
     const merge = untyped(Look.merge);
     const replace = untyped(Look.replace);
@@ -83,7 +83,7 @@ describe("the lists of one element's animations", () => {
     expect(
       said(() =>
         replace(
-          Look.make({ animationName: Css.list(fade(), rise()), animationDelay: "1s" }),
+          Look.make({ animationName: Css.list(fade(), tint()), animationDelay: "1s" }),
           Look.make({ animationDelay: Css.list("1s", "2s", "3s") }),
         ),
       ),

@@ -724,3 +724,41 @@ export const leadOf = (name: string): string | undefined => leads.get(name);
 /** The group that holds a longhand, if one does. */
 export const groupOf = (name: string): Group | undefined =>
   Object.values<Group>(groups).find((spec) => spec.longhands.some((own) => own === name));
+
+// --- What moves ---------------------------------------------------------------------------------
+
+/**
+ * The keys whose change moves nothing on the page: what is drawn, and whether, and in which
+ * color. Every other key moves, so a key the table gains later counts as moving until it is
+ * listed here. Keyframes and transitions of these keys are drawn under
+ * `prefers-reduced-motion: reduce` as they are elsewhere: WCAG 2.2 2.3.3 asks to stop motion,
+ * not fades.
+ */
+const stillOwn = [
+  "opacity",
+  "visibility",
+  "display",
+  "overlay",
+  "contentVisibility",
+  "interactivity",
+  "fill",
+  "stroke",
+] as const;
+
+/** The longhands whose value is a color. */
+export const colorKeys: ReadonlyArray<string> = Object.entries(longhands).flatMap(
+  ([name, spec]): ReadonlyArray<string> =>
+    spec.kinds.some((kind) => kind === "color") ? [name] : [],
+);
+
+/** Whether a longhand moves nothing when it changes. */
+export const isStill = (name: string): boolean =>
+  stillOwn.some((own) => own === name) || colorKeys.includes(name);
+
+/** The longhands whose value is a color, in the types. */
+export type ColorKey = {
+  readonly [K in PropName]: "color" extends Kinds[K] ? K : never;
+}[PropName];
+
+/** The longhands whose change moves nothing, in the types: `isStill`. */
+export type Still = (typeof stillOwn)[number] | ColorKey;

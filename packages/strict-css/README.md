@@ -423,14 +423,26 @@ A component that wraps another and sets keys of its own takes `Part.narrow(contr
 
 ```ts
 // A wrapper's style module: a button that is always red, and what its caller may still set.
+import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Css from "@kutur-kit/strict-css/Css";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { root } from "./button.css.ts";
 import { tone } from "./tokens.css.ts";
 
-/** The wrapper's own override of the button: a theme of the tone, which the contract lists. */
-export const red = Part.override(root, Token.theme(tone, { base: "#cb2a2f", on: "#ffffff" }));
+/**
+ * The wrapper's own override of the button: a theme of the tone, which the contract lists. The
+ * tone's defaults answer forced colors, so the theme does too: the text's colors, as the palette's
+ * danger takes them.
+ */
+export const red = Part.override(
+  root,
+  Token.theme(tone, {
+    base: { rest: "#cb2a2f", [Cond.forcedColors]: Css.system("CanvasText") },
+    on: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
+  }),
+);
 
 /** The button's contract, less the keys `red` sets: what the wrapper's `style` option takes. */
 export const dangerRoot = Part.narrow(root, red);
@@ -689,7 +701,7 @@ export const waiting = Look.make({
   animationName: { rest: pulse, [Cond.reducedMotion]: "none" },
   animationDuration: "1s",
   animationIterationCount: "infinite",
-  "::after": { content: Css.str("…"), color: palette.text },
+  "::after": { content: Css.content([Css.str("…")], { alt: "" }), color: palette.text },
 });
 
 /** A look for `<html>`: the head takes a look, or a recipe with no dynamic prop. */
@@ -1301,6 +1313,24 @@ import { defineConfig } from "oxlint";
 export default defineConfig({ extends: [strictCss] });
 ```
 
+### What a reader is owed
+
+A program that engines read is refused for one more reason than its spelling: it is known to fail a success criterion of WCAG 2.2 at level A or AA, or 2.3.3 (Animation from Interactions) at AAA. Each check below reads one field of a look, in the types where its values are literal and with `InvalidValue` when the style module runs, so a value made by a computation meets the same sentence:
+
+| What is refused                                                                                                                                                                                                                             | Criterion | What answers it                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `content` of text that is not empty, outside `::marker`; `Css.content` of text, an image or a resource with no `alt`                                                                                                                        | 1.1.1     | `Css.content(parts, { alt })`, `""` for a decoration; `Css.str("")` for a box with no text                           |
+| `animationName` keyframes that animate a key that moves, with no branch of exactly theirs and `Cond.reducedMotion` that moves nothing                                                                                                       | 2.3.3     | `{ rest: slide, [Cond.reducedMotion]: fade }`, `"none"` there, or the keyframes under `Cond.not(Cond.reducedMotion)` |
+| `scrollBehavior: "smooth"` with no answer under reduced motion                                                                                                                                                                              | 2.3.3     | `{ [Cond.not(Cond.reducedMotion)]: "smooth" }`, or `[Cond.reducedMotion]: "auto"`                                    |
+| A branch of a color key under `Cond.forcedColors` that is no system color (`Css.system`), `currentColor` or token that answers forced colors; `transparent` is taken by `backgroundColor` alone                                             | 1.4.3     | `[Cond.forcedColors]: Css.system("CanvasText")`                                                                      |
+| `Token.theme` of a token whose default answers forced colors, with a value that does not                                                                                                                                                    | 1.4.3     | the value's own branch `[Cond.forcedColors]` with a system color, or a token that answers                            |
+| `opacity`, `visibility`, `display`, `blockSize` or `maxBlockSize` that hides an element at rest and shows it under `:hover` of it or of a mark, and not also under a focus of the same element or mark and under `Cond.not(Cond.hoverable)` | 1.4.13    | the same value under `Cond.within(mark, Cond.focusWithin)` and under `Cond.not(Cond.hoverable)`                      |
+| `fontSize` of a length of the viewport or a container alone (`"4vw"`, `"3cqi"`)                                                                                                                                                             | 1.4.4     | a rem or em term beside it: `Css.plus("1rem", "1vw")`                                                                |
+
+A key moves unless it is `opacity`, `visibility`, `display`, `overlay`, `contentVisibility`, `interactivity`, `fill`, `stroke` or a color: no engine stops an animation, a transition or smooth scrolling under `prefers-reduced-motion: reduce`, and fades are kept on purpose. A key the table gains later counts as moving. A token answers forced colors where its default's branch `[Cond.forcedColors]` is a system color, `currentColor` or such a token, or where its default is such a token; its type says so (`Token.Var`'s last parameter is `"forced"`), and `Css.system` gives `Css.System<N>`, a color that holds its name.
+
+The colors a build would compare are evaluated by the package's own code (`internal/color.ts`): hex and the 148 names, `rgb`, `hsl`, `hwb`, `lab`, `lch`, `oklab`, `oklch`, `color()` in each of its spaces, `color-mix()` in each space and hue method with premultiplied alpha, relative colors, `alpha()`, `contrast-color()` and `light-dark()`, clipped to sRGB a channel at a time and composited source-over. A composite is an interval, each step rounded to 8 bits down and up, and the WCAG ratio is the worst it holds. `test/browser/contrast.test.ts` draws effect-ui's color formulas, pairs within a step of 4.5:1 and 3:1 and each form above in Chromium, Firefox and WebKit, in both schemes, and holds every engine's pixel inside the interval.
+
 ### What CSS has beside its properties
 
 `scripts/inventory.ts` has an entry for each at-rule, descriptor, selector, media and container feature and function the W3C's data (`@webref/css`) names: the constructor that writes it, or why none does. The engines are asked which of the at-rules, selectors and features they read, and `test/inventory.test.ts` holds each entry to the answers. Each function is asked as a text of it under each property whose grammar in the data takes it, or under a property of the kind it gives where the data names none (`width` for `abs()`). A function a constructor writes is asked in every key that takes a value of the kind it makes, under the names the stylesheet writes the key by (`-webkit-line-clamp` for `lineClamp`), and `calc()`, `random()`, `calc-mix()`, `progress()` and `sibling-index()` with a value of each kind. An engine reads it where `CSS.supports` takes the declaration and the engine keeps it when it is set and read back, and computes it where the declaration changes the computed style of the property, or the size of the element's box, against an element without it. A function the data gives only inside another (`media()` in `if()`, `cross-origin()` in `url()`) is read where the declaration is. Of the 46 functions no constructor writes, 41 no engine reads, and the other 5 are left out for a reason below; every one an engine reads it also computes. The selectors and rules written last were asked whether they compute, and each computes where it is read: `:read-write` in all three, `:heading` and `::field-content` in WebKit, `:interest-source`, `:interest-target` and `::interest-button` in Chromium, `@function` in Chromium and WebKit. What a page cannot bring about is not asked: a cue being shown (`::cue()`, `:current`), a navigation in progress, an immersive session, and a font with the alternates `@font-feature-values` names. A rule asked inside another is read where the outer rule's text has it: every engine keeps `@font-feature-values` and drops `@historical-forms` inside it, and Firefox and WebKit keep `@page` and drop its margin boxes. `device-posture`, which Chromium and WebKit read and the data lacks, has an entry too. Each value of a media feature of keywords is asked by itself, and has an entry of its own: a constructor, the negation of one, or `Cond.and` of negations for a value that is none of the others (`prefers-contrast: no-preference`). Of 490 names, 341 are written, and of 53 values, 52; none is left as not yet expressible:
@@ -1487,6 +1517,7 @@ The types are exact, and the compiler pays for it. A slice of seven components a
 - **A custom function is a result of typed parameters, and no more of `@function`**: a parameter's default has the fields `kind` and `otherwise` and no other, a default written as text and no value `Css` makes, no parameter of a syntax that is none of the kinds above (`*`, a list; `type(<length>)` is `<length>` spelt another way), no local custom property and no `@media` or `@supports` inside it, and no result of a token's kind that is no registered syntax. Named alternates are of one family a rule; `@font-feature-values` of several families is several rules.
 - **Some at-rules have no form yet**: an `@page` that is no element's (a page is named, and an element's `page` reads it). `Page` sets a size, an orientation, margins and margin boxes, and no other property of the page's own box.
 - **A query of a container is not held to the marked element's `containerType`.** `Cond.minBlockSize` of a mark whose look sets `containerType: "inline-size"`, or a scroll state of one that is no scroll-state container, never holds, and nothing refuses it: the mark and the look that sets its type are two values the types do not join.
+- **Contrast is not checked when a build runs.** The colors are evaluated as the engines paint them (`internal/color.ts`), and no pass yet reads which ink lies on which fill across an app's recipes, themes and surfaces. A transition of a moving key under reduced motion, the group of a view transition, a focus ring removed or drawn only where forced colors drop it, a color of an element with `forcedColorAdjust: "none"`, an animation that flashes, and a text size composed of a viewport length are not refused either.
 - **Two ratios are not ordered.** `Cond.minAspectRatio(16, 9)` and `Cond.minAspectRatio(4, 3)` can both hold and neither says more to the types and the run, though the first says more: a field that names two nests one in the other. A least ratio under a larger one is not found never to hold either.
 - **A token's value in a query is text or a name.** `Cond.token` takes a value of the token's kind written as text, as a theme writes it and held as a look holds it (`"#0068d6"`, `"2rem"`, `700`; `"#00000"` and `"1e3px"` are type errors), or the `Css.ident` of an ident token (`Cond.token(panel, theme.mode, Css.ident("loud"))`), in letters, digits, `_` and `-`, written as it is: a name with a digit first, or a dash and a digit, is written escaped and is a type error (`Css.ident("1x")`). A value `Css` composes otherwise, and a string token, are not compared.
 - **A value computed by the program is held by the types alone.** A number widened to `number`, a number `Css.number` checked given to a key, and a union in `Css.list` are type errors; when the style module runs each is one JavaScript value like a literal, so the run writes it. The run cannot tell them apart without a type, and a lint rule has none.

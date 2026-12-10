@@ -1,4 +1,4 @@
-import { hover } from "@kutur-kit/effect-ui/conds";
+import { forced, hover } from "@kutur-kit/effect-ui/conds";
 import { color, space, tone } from "@kutur-kit/effect-ui/tokens";
 // A style module: the looks of the page in settings.ts, its overrides of the drawn elements and
 // a variant of the app's own.
@@ -40,8 +40,12 @@ export const wide = Part.override(Recipe.part(trigger), Look.make({ inlineSize: 
 export const violet = Part.override(
   buttonPart,
   Token.theme(tone, {
-    base: Css.lightDark(Css.oklch(0.5, 0.22, 300), Css.oklch(0.72, 0.17, 300)),
-    on: "#ffffff",
+    // Under forced colors the tone is the user's selection, as the palette's accent is.
+    base: {
+      rest: Css.lightDark(Css.oklch(0.5, 0.22, 300), Css.oklch(0.72, 0.17, 300)),
+      [forced]: Css.system("Highlight"),
+    },
+    on: { rest: "#ffffff", [forced]: Css.system("HighlightText") },
   }),
 );
 

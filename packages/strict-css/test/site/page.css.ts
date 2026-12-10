@@ -53,7 +53,10 @@ export const switcher = Recipe.make(toggle, {
 /** A caller's override of the toggle: its color, and the tone it reads. */
 export const brand = Part.override(
   toggle,
-  Look.merge(Look.make({ color: "#7c3aed" }), Token.theme(tone, { base: "#7c3aed" })),
+  Look.merge(
+    Look.make({ color: "#7c3aed" }),
+    Token.theme(tone, { base: { rest: "#7c3aed", [Cond.forcedColors]: Css.system("Highlight") } }),
+  ),
 );
 
 export const meter = Recipe.make(Part.make(Part.noFacts, { allow: ["backgroundColor"] }), {
@@ -61,7 +64,9 @@ export const meter = Recipe.make(Part.make(Part.noFacts, { allow: ["backgroundCo
   dynamic: { value: progress },
 });
 
-export const quoted = Look.make({ "::before": { content: Css.str("a }"), color: ink.accent } });
+export const quoted = Look.make({
+  "::before": { content: Css.content([Css.str("a }")], { alt: "" }), color: ink.accent },
+});
 
 const held = Look.keyframes({ from: { opacity: 0.5 }, to: { opacity: 0.5 } });
 

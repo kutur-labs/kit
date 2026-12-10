@@ -507,7 +507,7 @@ Each function that draws an element takes `style`: an override made for that ele
 // A style module of the app: overrides of a Button, each made for its contract, and a variant of
 // the app's own over it.
 
-import { hover } from "@kutur-kit/effect-ui/conds";
+import { forced, hover } from "@kutur-kit/effect-ui/conds";
 import { color, tone } from "@kutur-kit/effect-ui/tokens";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
@@ -527,8 +527,9 @@ export const wide = Part.override(contract, Look.make({ inlineSize: "100%" }));
 export const violet = Part.override(
   contract,
   Token.theme(tone, {
-    base: Css.lightDark("#7c3aed", "#a78bfa"),
-    on: Css.lightDark("#ffffff", "#0a0a0a"),
+    // Under forced colors the tone is the user's selection, as the palette's accent is.
+    base: { rest: Css.lightDark("#7c3aed", "#a78bfa"), [forced]: Css.system("Highlight") },
+    on: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [forced]: Css.system("HighlightText") },
   }),
 );
 

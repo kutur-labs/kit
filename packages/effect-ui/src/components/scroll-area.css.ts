@@ -100,7 +100,8 @@ export const scrollbar = Recipe.make(parts.scrollbar, {
 
 /**
  * A pill in the color of the page's strong lines, darker under the pointer. Forced colors keep
- * it in the text's color.
+ * it in the text's color, and in the selection's under the pointer: a grey of the author's would
+ * be drawn over the user's colors, as the thumb keeps its own.
  */
 export const thumb = Recipe.make(parts.thumb, {
   base: Look.make({
@@ -109,7 +110,7 @@ export const thumb = Recipe.make(parts.thumb, {
     backgroundColor: {
       rest: color.borderStrong,
       [hover]: color.fgMuted,
-      [forced]: { rest: Css.system("CanvasText"), [hover]: color.fgMuted },
+      [forced]: { rest: Css.system("CanvasText"), [hover]: Css.system("Highlight") },
     },
     forcedColorAdjust: "none",
     transitionDuration: time.instant,

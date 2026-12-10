@@ -84,7 +84,7 @@ describe("a design system's looks", () => {
       ),
       backgroundSize: Css.xy("200%", "100%"),
       backgroundRepeat: "no-repeat",
-      animationName: shimmer,
+      animationName: { rest: shimmer, [Cond.reducedMotion]: "none" },
       animationDuration: "1.5s",
       animationIterationCount: "infinite",
     });

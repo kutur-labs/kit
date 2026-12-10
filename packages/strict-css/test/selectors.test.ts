@@ -112,7 +112,11 @@ describe("a pseudo-element the engines read under names of their own", () => {
 
 describe("a pseudo-element Chromium reads", () => {
   it.each([
-    ["::scroll-marker", Look.make({ "::scroll-marker": { content: Css.str("•") } }), 'content:"•"'],
+    [
+      "::scroll-marker",
+      Look.make({ "::scroll-marker": { content: Css.content([Css.str("•")], { alt: "Slide" }) } }),
+      'content:"•"/"Slide"',
+    ],
     [
       "::scroll-marker-group",
       Look.make({ "::scroll-marker-group": { display: "flex" } }),
@@ -120,8 +124,10 @@ describe("a pseudo-element Chromium reads", () => {
     ],
     [
       "::scroll-button(inline-start)",
-      Look.make({ "::scroll-button(inline-start)": { content: Css.str("‹") } }),
-      'content:"‹"',
+      Look.make({
+        "::scroll-button(inline-start)": { content: Css.content([Css.str("‹")], { alt: "Back" }) },
+      }),
+      'content:"‹"/"Back"',
     ],
     [
       "::scroll-button(block-end)",
@@ -371,12 +377,12 @@ describe("a state of a pseudo-element's own", () => {
   it("is written after the pseudo-element, under it alone", () => {
     const look = Look.make({
       "::scroll-marker": {
-        content: Css.str("•"),
+        content: Css.content([Css.str("•")], { alt: "Slide" }),
         color: { rest: "#000000", [Cond.targetCurrent]: "#ffffff", [Cond.targetBefore]: "#808080" },
         opacity: { rest: 1, [Cond.not(Cond.targetCurrent)]: 0.5 },
       },
       "::scroll-button(inline-end)": {
-        content: Css.str("›"),
+        content: Css.content([Css.str("›")], { alt: "Next" }),
         opacity: { rest: 1, [Cond.and(Cond.disabled, Cond.hover)]: 0.25 },
       },
       color: { rest: "#000000", [Cond.targetCurrent]: "#ffffff" },

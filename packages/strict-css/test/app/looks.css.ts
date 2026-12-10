@@ -203,7 +203,7 @@ export const held = {
 
 export const surface = {
   raised: Look.merge(
-    Token.theme(ground, { fill: color.raised }),
+    Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
     corner(radius.popup, radius.popupSmooth),
     forcedEdge,
     Look.make({

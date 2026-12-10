@@ -82,7 +82,7 @@ export const table = Recipe.make(free, {
  */
 export const list = Recipe.make(parts.list, {
   base: Look.merge(
-    Token.theme(ground, { fill: color.raised }),
+    Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
     Look.make({ marginBlock: 0, marginInline: 0, paddingInline: 0, listStyleType: "none" }),
   ),
 });

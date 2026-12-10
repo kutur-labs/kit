@@ -1,5 +1,6 @@
 // Lists a browser reads side by side, as the types hold them: what is taken. The refusals and
 // their sentences are in test/messages/errs.ts.
+import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
@@ -25,7 +26,7 @@ holds<Equal<(typeof named)["~Count"], 3>>();
 
 // Lists of one count, one value for every animation, and a set with no list at all.
 export const animated = Look.make({
-  animationName: Css.list(fade, rise),
+  animationName: { rest: Css.list(fade, rise), [Cond.reducedMotion]: Css.list(fade, "none") },
   animationDuration: two,
   animationDelay: Css.list("0s", "-100ms"),
   animationTimingFunction: "ease-out",
@@ -69,4 +70,6 @@ Recipe.make(faded, {
   base: Look.make({ animationName: Css.list(fade, rise) }),
 });
 
-Recipe.make(faded, { base: Look.make({ animationName: Css.list(rise, rise) }) });
+Recipe.make(faded, {
+  base: Look.make({ animationName: { [Cond.not(Cond.reducedMotion)]: Css.list(rise, rise) } }),
+});

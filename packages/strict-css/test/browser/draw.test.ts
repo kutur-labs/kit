@@ -95,7 +95,9 @@ const recipes = {
     },
   }),
   holder: Look.make({ opacity: { rest: 0.5, [Cond.has(box)]: 1 } }),
-  quoted: Look.make({ "::before": { content: Css.str('a "quoted" }'), color: ink.fg } }),
+  quoted: Look.make({
+    "::before": { content: Css.content([Css.str('a "quoted" }')], { alt: "" }), color: ink.fg },
+  }),
   // An element around the others that themes both groups, and reads the local one itself.
   around: Look.merge(
     Token.theme(own, { fill: "#ff0000" }),
@@ -402,7 +404,7 @@ it.live("writes a string a browser reads back whole, quotes and brace included",
     const sample = yield* samples;
     const before = getComputedStyle(sample("quoted"), "::before");
 
-    expect(before.content).toBe(String.raw`"a \"quoted\" }"`);
+    expect(before.content).toBe(String.raw`"a \"quoted\" }" / ""`);
     expect(before.color).toBe("rgb(16, 32, 48)");
   }),
 );

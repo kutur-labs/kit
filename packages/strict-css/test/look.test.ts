@@ -320,7 +320,7 @@ describe("Look.merge and Look.replace", () => {
   });
 
   it("merges the fields of one pseudo-element and refuses one of them set twice", () => {
-    const before = Look.make({ "::before": { content: Css.str("a") } });
+    const before = Look.make({ "::before": { content: Css.str("") } });
     const sized = Look.make({ "::before": { inlineSize: "1rem" } });
 
     expect(classOf(Look.merge(before, sized)).split(" ")).toHaveLength(2);
