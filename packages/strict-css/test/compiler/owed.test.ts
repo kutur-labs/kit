@@ -608,10 +608,14 @@ describe("a focus forced colors lose (SC116), as verified", () => {
     }),
   );
 
-  it.effect("reads a color of alpha 0 as one that takes the ring away", () =>
+  // Forced colors draw an outline of alpha 0 in the user's color: the browser's ring of
+  // `transparent`, `#0000` and a solid one of `transparent` were Highlight in Chromium and black
+  // in Firefox under a forced light palette (scratchpad/fix-b3/clearforced.mjs). So the browser's
+  // ring keeps the focus there, whatever the outline's color.
+  it.effect("reads the browser's ring of a clear color as kept under forced colors", () =>
     Effect.gen(function* () {
       for (const clear of ["#0000", "#0068d600", "transparent"]) {
-        const [found] = yield* app(() => ({
+        const found = yield* app(() => ({
           // SAFETY: a hex color of the outline, which `Look.make` reads again.
           a: untyped(Look.make)({
             outlineColor: clear,
@@ -619,9 +623,104 @@ describe("a focus forced colors lose (SC116), as verified", () => {
           }),
         }));
 
-        expect(found).toMatch(/^SC116 FocusUnkept: a\.css\.ts a, under forced colors: /);
+        expect(found).toEqual([]);
       }
     }),
+  );
+
+  // Each branch of focus draws nothing on a screen either: the sentence says it is seen nowhere
+  // (scratchpad/verify-b3-rules solidWidth0).
+  it.effect("says where a focus whose branches draw nothing is not seen", () =>
+    Effect.gen(function* () {
+      const [found] = yield* app(() => ({
+        a: Look.make({
+          color: "#171717",
+          backgroundColor: "#ffffff",
+          outlineStyle: { rest: "none", [fv]: "solid" },
+          outlineWidth: "0px",
+        }),
+      }));
+
+      expect(found).toBe(
+        'SC116 FocusUnkept: a.css.ts a, where forced colors are on or off: it shows the keyboard\'s focus in "outlineStyle" in branches that draw nothing, where forced colors are on or off: an outline of no style, no width or a clear color, a border of no style, a shadow of none or of a clear color, or a pseudo-element with no content: there the focus is not seen (WCAG 2.2 2.4.7). Draw it with an outline as well, outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" }, which forced colors keep.',
+      );
+    }),
+  );
+
+  // What the quiet case of the recipe below sets.
+  interface Quiet {
+    readonly cursor?: string;
+    readonly outlineStyle?: unknown;
+    readonly outlineWidth?: string;
+  }
+
+  // A recipe whose base removes the ring and whose one case alone draws the focus: its row of the
+  // other case kept `outline-style: none` and no `:focus-visible` rule (scratchpad/verify-b3-author
+  // b1-quiet-case).
+  it.effect(
+    "refuses a row that removes the ring and shows no focus where other rows show one",
+    () =>
+      Effect.gen(function* () {
+        const pill = (quiet: Quiet) => () => ({
+          pill: Recipe.make(Part.make(Part.noFacts), {
+            base: Look.make({ color: "#171717", backgroundColor: "#ffffff", outlineStyle: "none" }),
+            variants: {
+              look: {
+                ringed: Look.make({
+                  outlineStyle: { rest: "none", [fv]: "solid" },
+                  outlineWidth: "2px",
+                }),
+                // SAFETY: a look's fields, which `Look.make` reads again.
+                quiet: untyped(Look.make)(quiet),
+              },
+            },
+          }),
+        });
+
+        expect(yield* app(pill({ cursor: "default" }))).toEqual([
+          'SC116 FocusUnkept: a.css.ts pill { look: "quiet" }, where forced colors are off: it removes the browser\'s focus ring and shows no focus, which other rows of the recipe show: drawn with these props the focused element is not seen (WCAG 2.2 2.4.7). Show the focus in the base, or in every case of the variant.',
+        ]);
+
+        expect(
+          yield* app(pill({ outlineStyle: { rest: "none", [fv]: "dotted" }, outlineWidth: "2px" })),
+        ).toEqual([]);
+      }),
+  );
+
+  // An outline drawn at rest and by focus alike under forced colors shows no focus there: an
+  // author's color by focus is replaced in both states, solid black in Firefox's forced palettes
+  // (scratchpad/verify-b3-rules forcedColorOnly).
+  it.effect(
+    "refuses a focus shown in an outline's author color alone, which forced colors replace",
+    () =>
+      Effect.gen(function* () {
+        const [found] = yield* app(() => ({
+          a: Look.make({
+            color: "#171717",
+            backgroundColor: "#ffffff",
+            outlineStyle: "solid",
+            outlineWidth: "2px",
+            outlineColor: { rest: "transparent", [fv]: "#0068d6" },
+          }),
+        }));
+
+        expect(found).toBe(
+          'SC116 FocusUnkept: a.css.ts a, under forced colors: it shows the keyboard\'s focus in "outlineColor" alone, which forced colors drop or replace in both states, or in a line whose style is none or whose width is 0 there: there the focus is not seen (WCAG 2.2 2.4.7). Draw it with an outline as well, outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" }, which forced colors keep.',
+        );
+
+        // The style drawn by focus alone is kept.
+        expect(
+          yield* app(() => ({
+            a: Look.make({
+              color: "#171717",
+              backgroundColor: "#ffffff",
+              outlineStyle: { rest: "none", [fv]: "solid" },
+              outlineWidth: "2px",
+              outlineColor: "#0068d6",
+            }),
+          })),
+        ).toEqual([]);
+      }),
   );
 
   it.effect("takes an outline drawn by focus beside the ring", () =>
@@ -667,6 +766,9 @@ describe("a flash (SC117), as verified", () => {
       { "50%": { boxShadow: Css.shadow({ spread: "200px", inset: true, color: "#ffffff" }) } },
     ],
     ["a scale to 0", { "50%": { scale: 0 } }],
+    // Round b3 (scratchpad/verify-b3-rules scaleAxis0): a scale of 0 on one axis.
+    ["a scale to 0 on one axis", { "50%": { scale: Css.factors(0, 1) } }],
+    ["a transform to 0 on one axis", { "50%": { transform: Css.transform({ scale: [1, 0] }) } }],
   ] as const)("counts %s that blinks 10 times a second", ([, frames]) =>
     Effect.gen(function* () {
       const [found] = yield* app(blinking(frames));

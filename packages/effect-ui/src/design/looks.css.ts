@@ -751,7 +751,9 @@ export const segments = {
   ),
   corner: cornered(segmentCorner, segmentCornerSmooth),
   off: Look.replace(fills.ghost, Look.make({ color: { rest: color.fgMuted, [hover]: color.fg } })),
-  // A pressed segment: the outline fill, with what forced colors ask of a selected item.
+  // A pressed segment: the outline fill, with what forced colors ask of a selected item. Its
+  // ring is inside it, in HighlightText on its Highlight: outside, on Canvas, it is white on
+  // white under a light palette.
   on: Look.merge(
     Look.replace(
       fills.outline,
@@ -760,6 +762,7 @@ export const segments = {
           rest: "transparent",
           [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("HighlightText") },
         },
+        outlineOffset: "-2px",
         backgroundColor: { rest: color.control, [forced]: Css.system("Highlight") },
         color: { rest: tone.base, [forced]: Css.system("HighlightText") },
       }),

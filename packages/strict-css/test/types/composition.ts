@@ -5,6 +5,7 @@ import type * as Html from "effect/ui/html/Html";
 
 import * as UiButton from "effect/ui/kit/Button";
 
+import * as Cond from "../../src/Cond.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Override from "../../src/Override.ts";
@@ -124,10 +125,25 @@ Style.on(h, "button", sized, { props: { size: "md", tone: undefined } });
 
 Style.on(h, "div", filled, { props: { percent: 40 } });
 
-// The head takes a recipe the same way.
-Style.htmlClass(wide);
+// The head takes a recipe the same way. `<html>`'s sets no size smaller than the user's.
+const page = Recipe.make(Part.make(Part.noFacts), {
+  base: Look.make({ scrollbarGutter: "stable" }),
+  variants: {
+    density: Recipe.withDefault(
+      { calm: Look.make({ fontSize: "112.5%" }), dense: Look.make({ fontSize: "100%" }) },
+      "calm",
+    ),
+    framed: Recipe.flag(),
+  },
+});
 
-Style.htmlClass(wide, { ...complete });
+declare const pageProps: Drawing.Complete<typeof page>;
+
+Style.htmlClass(page);
+
+Style.htmlClass(page, { ...pageProps });
+
+Style.bodyClass(wide, { ...complete });
 
 // @ts-expect-error -- A4 a recipe for the head with a variant that has no default
 Style.htmlClass(sized);
@@ -273,3 +289,19 @@ holds<
 holds<
   Equal<Recipe.Drawn<typeof button, { variant: undefined }>, Recipe.Drawn<typeof button, {}>>
 >();
+
+// `<html>` sets the size of `rem`, which the build's check of contrast reads as 16px: a root of
+// 10px drew a heading of 1.5rem at 15px (scratchpad/verify-b3-contrast S3).
+
+// @ts-expect-error -- a root smaller than the user's size
+Style.htmlClass(Look.make({ fontSize: "10px" }));
+
+// @ts-expect-error -- 62.5% of the user's size
+Style.htmlClass(Look.make({ fontSize: "62.5%" }));
+
+// @ts-expect-error -- a root smaller in one state of the page
+Style.htmlClass(Look.make({ fontSize: { rest: "100%", [Cond.print]: "10pt" } }));
+
+Style.htmlClass(Look.make({ fontSize: "112.5%" }));
+
+Style.htmlClass(Look.make({ fontSize: { rest: "16px", [Cond.minWidth("80rem")]: "18px" } }));

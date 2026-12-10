@@ -353,6 +353,22 @@ describe("a fill with no color stated on it (SC113 Unstated)", () => {
       ).toEqual([]);
     }),
   );
+
+  // The color is set, to the color of what is around it (scratchpad/verify-b3-author b2-inherit).
+  it.effect("says a color of a keyword of what is around it is set, and unknown", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/u.css.ts": () => ({
+            bar: Look.make({ backgroundColor: "#0b1220", color: "inherit" }),
+          }),
+        }),
+      ).toEqual([
+        "SC113 Unstated: u.css.ts bar paints backgroundColor #0b1220, light scheme, at rest, and in 1 more cell of this row and sets color to inherit, the color of the element around it, which the build cannot know. Set a color that is no keyword of what is around it, or say it draws no text with contrast: Contrast.nothing.",
+      ]);
+    }),
+  );
 });
 
 describe("a value the build cannot know (SC114 Unresolved)", () => {
@@ -468,7 +484,7 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
       });
 
       expect(refused).toEqual([
-        "SC115 SurfaceNotOpaque: the surface grey, light scheme, at rest: its ink #808080 (#808080) is 2.99:1 over its fill #e0e0e0 (#e0e0e0) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3).",
+        "SC115 SurfaceNotOpaque: the surface grey, light scheme, at rest: its ink #808080 (#808080) is 2.99:1 over its fill #e0e0e0 (#e0e0e0) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
       ]);
     }),
   );
@@ -633,6 +649,8 @@ interface Zoomed {
   readonly fontSize?: string;
   readonly zoom?: number | string;
   readonly fontSizeAdjust?: number;
+  readonly scale?: unknown;
+  readonly transform?: unknown;
 }
 
 interface Sized {
@@ -821,6 +839,157 @@ describe("keyframes that end and fill forwards", () => {
   );
 });
 
+// Round b3 of verification: frames the check did not read, each drawn at 1.16:1 or 1.56:1 in
+// Chromium, Firefox and WebKit once the animation is over (scratchpad/verify-b3-contrast
+// drawn.txt K1 to K7; verify-b3-rules framesAlternate).
+// What a probe of keyframes sets beside its color and fill.
+interface Animated {
+  readonly animationName: unknown;
+  readonly animationDuration: string;
+  readonly animationDirection?: string;
+  readonly animationIterationCount?: number;
+  readonly animationFillMode?: string;
+  readonly animationDelay?: string;
+  readonly animationPlayState?: string;
+}
+
+describe("the frame keyframes hold an element in", () => {
+  const held = (fields: Animated) => () => ({
+    // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
+    label: untyped(Look.make)({ color: "#171717", backgroundColor: "#ffffff", ...fields }),
+  });
+
+  const verdict = (found: string | undefined): string =>
+    /: (text color .*?) is (\d\.\d\d:1)/
+      .exec(found ?? "")
+      ?.slice(1)
+      .join(" is ") ?? `${found}`;
+
+  it.effect("reads the frame they end on from their direction and count", () =>
+    Effect.gen(function* () {
+      const frames = Look.keyframes({ from: { color: "#eeeeee" }, to: { color: "#171717" } });
+
+      const ends = (direction: string, count: number) =>
+        said({
+          "/app/page.css.ts": page,
+          "/app/k.css.ts": held({
+            animationName: frames,
+            animationDuration: "1s",
+            animationDirection: direction,
+            animationIterationCount: count,
+            animationFillMode: "forwards",
+          }),
+        });
+
+      // alternate, twice: the second run is backwards and ends on `from`.
+      expect(verdict((yield* ends("alternate", 2))[0])).toBe(
+        "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
+      );
+      expect(verdict((yield* ends("reverse", 1))[0])).toBe(
+        "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
+      );
+      expect(yield* ends("alternate", 3)).toEqual([]);
+      expect(yield* ends("alternate-reverse", 2)).toEqual([]);
+    }),
+  );
+
+  it.effect("reads the frame a fractional count ends on, and refuses one between two frames", () =>
+    Effect.gen(function* () {
+      const [onFrame] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": held({
+          animationName: Look.keyframes({ "60%": { color: "#eeeeee" } }),
+          animationDuration: "1s",
+          animationIterationCount: 0.6,
+          animationFillMode: "forwards",
+        }),
+      });
+
+      expect(verdict(onFrame)).toBe(
+        "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
+      );
+
+      const between = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": held({
+          animationName: Look.keyframes({ to: { color: "#eeeeee" } }),
+          animationDuration: "1s",
+          animationIterationCount: 0.5,
+          animationFillMode: "forwards",
+        }),
+      });
+
+      expect(between).toEqual([
+        'SC114 Unresolved: k.css.ts label, at rest: text color #171717 on backgroundColor #fff, held by its keyframes reads a moment between two frames of "color", at 50% of an iteration, so the build cannot know the ratio. End the keyframes on a frame of their own, or fill none.',
+      ]);
+    }),
+  );
+
+  it.effect("reads the first frame held through a long delay or while paused", () =>
+    Effect.gen(function* () {
+      const first = (fields: Omit<Animated, "animationName" | "animationDuration">) =>
+        said({
+          "/app/page.css.ts": page,
+          "/app/k.css.ts": held({
+            animationName: Look.keyframes({ from: { color: "#eeeeee" } }),
+            animationDuration: "1s",
+            ...fields,
+          }),
+        });
+
+      for (const fields of [
+        { animationFillMode: "backwards", animationDelay: "3600s" },
+        { animationFillMode: "both", animationPlayState: "paused" },
+      ]) {
+        const [found] = yield* first(fields);
+
+        expect(found).toContain("while its keyframes hold their first frame");
+        expect(verdict(found)).toBe(
+          "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
+        );
+      }
+
+      // A first frame held for 200ms is a moment of the entrance, as the keyframes run.
+      expect(yield* first({ animationFillMode: "both", animationDelay: "200ms" })).toEqual([]);
+    }),
+  );
+
+  it.effect("reads an opacity and a fill of text in the frame", () =>
+    Effect.gen(function* () {
+      const [faded] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": held({
+          animationName: Look.keyframes({ to: { opacity: 0.2 } }),
+          animationDuration: "1s",
+          animationFillMode: "forwards",
+        }),
+      });
+
+      expect(faded).toContain("once its keyframes end and fill forwards");
+      // Drawn at 1.56:1 in Chromium and Firefox and 1.53:1 in WebKit; 1.52:1 at worst rounding.
+      expect(verdict(faded)).toBe(
+        "text color #171717 (#d0d0d0) on backgroundColor #fff (#ffffff) is 1.52:1",
+      );
+
+      // The fill of text is drawn over the color, in the frame as on the element.
+      const [filled] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/k.css.ts": held({
+          animationName: Look.keyframes({
+            to: { WebkitTextFillColor: "#eeeeee", color: "#171717" },
+          }),
+          animationDuration: "1s",
+          animationFillMode: "forwards",
+        }),
+      });
+
+      expect(verdict(filled)).toBe(
+        "text color #eee (#eeeeee) on backgroundColor #fff (#ffffff) is 1.16:1",
+      );
+    }),
+  );
+});
+
 describe("an opacity and a size under a theme", () => {
   const faded = (fade: 0.3 | 1, theme: 0.3 | 1) => () => {
     const fx = fade === 1 ? Token.vars("fx10", { fade: 1 }) : Token.vars("fx3", { fade: 0.3 });
@@ -865,8 +1034,20 @@ describe("an opacity and a size under a theme", () => {
         }),
       });
 
-      // 24px at a zoom of 0.5 is drawn 12px high: 3.74:1 is too little.
-      for (const fields of [{ zoom: 0.5 }, { zoom: "50%" }, { fontSizeAdjust: 0.3 }]) {
+      // 24px at a zoom of 0.5 is drawn 12px high: 3.74:1 is too little. A scale of 0.5 draws its
+      // box 14px high in Chromium and WebKit and 12.5px in Firefox (scratchpad/verify-b3-contrast
+      // S1); a transform the build does not read is no factor it knows.
+      for (const fields of [
+        { zoom: 0.5 },
+        { zoom: "50%" },
+        { fontSizeAdjust: 0.3 },
+        { scale: 0.5 },
+        { scale: Css.factors(1, 0.5) },
+        { transform: Css.transform({ scale: 0.5 }) },
+        { transform: Css.transform({ translateX: "4px" }, { scaleY: 0.5 }) },
+        { transform: Css.transform({ matrix: [0.5, 0, 0, 0.5, 0, 0] }) },
+        { transform: Css.transform({ skewX: "10deg" }) },
+      ]) {
         const [found] = yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": sized(fields) });
 
         expect(found).toMatch(/text needs 4\.5:1/);
@@ -877,12 +1058,16 @@ describe("an opacity and a size under a theme", () => {
         yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": sized({ zoom: 1 }) }),
       ).toEqual([]);
 
-      expect(
-        yield* said({
-          "/app/page.css.ts": page,
-          "/app/f.css.ts": sized({ fontSize: "12px", zoom: 2 }),
-        }),
-      ).toEqual([]);
+      for (const fields of [
+        { fontSize: "12px", zoom: 2 },
+        { scale: 1 },
+        { transform: Css.transform({ translate: ["4px", "2px"] }, { rotate: "45deg" }) },
+        { fontSize: "12px", transform: Css.transform({ scale: 2 }) },
+      ]) {
+        expect(yield* said({ "/app/page.css.ts": page, "/app/f.css.ts": sized(fields) })).toEqual(
+          [],
+        );
+      }
     }),
   );
 });
@@ -994,7 +1179,7 @@ describe("the scheme an element holds", () => {
 
       // The ground is held to its own pair, and `<html>` on it.
       expect(yield* said({ "/app/page.css.ts": faint })).toEqual([
-        "SC115 SurfaceNotOpaque: the surface faintGround, light scheme, at rest: its ink faintGround.ink (#aaaaaa) is 2.32:1 over its fill faintGround.fill (#ffffff) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3).",
+        "SC115 SurfaceNotOpaque: the surface faintGround, light scheme, at rest: its ink faintGround.ink (#aaaaaa) is 2.32:1 over its fill faintGround.fill (#ffffff) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
         "SC112 LowContrast: page.css.ts html, light scheme, at rest, on the surface faintGround, #ffffff: text color faintGround.ink (#aaaaaa) on backgroundColor faintGround.fill (#ffffff) is 2.32:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface faintGround, #ffffff. Change a color, or say what the color draws with contrast.",
       ]);
 
@@ -1189,7 +1374,7 @@ describe("a ring of focus (WCAG 2.2 1.4.11)", () => {
       const [found] = yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": ringed("#e5e5e5") });
 
       expect(found).toMatch(
-        /^SC112 LowContrast: r\.css\.ts field, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color #e5e5e5 \(#e5e5e5\) over #ffffff is 1\.25:1 at worst rounding; a focus indicator needs 3:1 .* Change the outline's color\.$/,
+        /^SC112 LowContrast: r\.css\.ts field, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color #e5e5e5 \(#e5e5e5\) over #ffffff is 1\.25:1 at worst rounding; a focus indicator needs 3:1 .* Change the outline's color, or draw a band of another color around it with boxShadow, apart from both by 3:1\.$/,
       );
 
       expect(yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": ringed("#0068d6") })).toEqual(
@@ -1208,7 +1393,7 @@ describe("a ring of focus (WCAG 2.2 1.4.11)", () => {
         }),
       });
 
-      const ringed = (forced: "Canvas" | "Field" | "Highlight") => () => ({
+      const ringed = (forced: "Canvas" | "Field" | "HighlightText" | "Highlight") => () => ({
         field: Look.make({
           color: "#171717",
           backgroundColor: "#ffffff",
@@ -1218,14 +1403,16 @@ describe("a ring of focus (WCAG 2.2 1.4.11)", () => {
         }),
       });
 
-      for (const forced of ["Canvas", "Field"] as const) {
+      // HighlightText is drawn white on the white Canvas of a light palette and black on the
+      // black one of a dark palette (scratchpad/verify-b3-rules forcedHighlightText).
+      for (const forced of ["Canvas", "Field", "HighlightText"] as const) {
         const [found] = yield* said({
           "/app/page.css.ts": forcedPage,
           "/app/r.css.ts": ringed(forced),
         });
 
         expect(found).toBe(
-          `SC112 LowContrast: r.css.ts field, under :focus-visible and @media (forced-colors: active), on the surface forcedRingGround, Canvas: focus outline color ${forced} over Canvas is the color of what it lies on, or one forced colors draw alike: no ring is seen (WCAG 2.2 2.4.7). Under forced colors, give the outline a color apart from what it lies on: Css.system("Highlight") or Css.system("CanvasText").`,
+          `SC112 LowContrast: r.css.ts field, under :focus-visible and @media (forced-colors: active), on the surface forcedRingGround, Canvas: focus outline color ${forced} over Canvas is 1.00:1 at worst in a palette of the user's that forced colors draw: no ring is seen (WCAG 2.2 2.4.7, 1.4.11). Under forced colors, give the outline a color made for what it lies on: Css.system("CanvasText") over Canvas.`,
         );
       }
 
@@ -1261,5 +1448,340 @@ describe("a ring of focus (WCAG 2.2 1.4.11)", () => {
         yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": colored("#0068d6") }),
       ).toEqual([]);
     }),
+  );
+});
+
+// Round b3 of verification: rings the check did not read, drawn at 1.16:1 in Chromium, Firefox
+// and WebKit (scratchpad/verify-b3-contrast drawn.txt), and a ring of two colors it refused.
+describe("a ring of focus, wherever an outline shows it", () => {
+  // A light page with a dark surface on it, as the probes had.
+  const twoSurfaces = () => {
+    const ground = Surface.ground("ringsGround", {
+      fill: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
+      ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+    });
+
+    const inverse = Surface.make(ground, {
+      name: "ringsInverse",
+      fill: { rest: "#111111", [Cond.forcedColors]: Css.system("Canvas") },
+      ink: { rest: "#ffffff", [Cond.forcedColors]: Css.system("CanvasText") },
+    });
+
+    return { ground, inverse };
+  };
+
+  const notForced = Cond.not(Cond.forcedColors);
+
+  it.effect("reads a ring whose style is set at rest and whose color or width focus changes", () =>
+    Effect.gen(function* () {
+      const byColor = (ring: string) => () => ({
+        // SAFETY: a hex color of the ring, which `Look.make` reads again.
+        field: untyped(Look.make)({
+          color: "#171717",
+          backgroundColor: "#ffffff",
+          outlineStyle: "solid",
+          outlineWidth: "2px",
+          outlineOffset: "2px",
+          outlineColor: {
+            rest: "transparent",
+            [Cond.and(Cond.focusVisible, notForced)]: ring,
+            [Cond.forcedColors]: Css.system("CanvasText"),
+          },
+        }),
+      });
+
+      const byWidth = (ring: string) => () => ({
+        // SAFETY: as above.
+        field: untyped(Look.make)({
+          color: "#171717",
+          backgroundColor: "#ffffff",
+          outlineStyle: "solid",
+          outlineWidth: { rest: "0px", [Cond.focusVisible]: "2px" },
+          outlineColor: { rest: ring, [Cond.forcedColors]: Css.system("CanvasText") },
+        }),
+      });
+
+      // The ring by color alone shows no focus under forced colors either, which SC116 says.
+      const contrasted = (modules: Readonly<Record<string, () => object>>) =>
+        Effect.map(said(modules), (found) => found.filter((line) => line.startsWith("SC112")));
+
+      for (const made of [byColor, byWidth]) {
+        const [found] = yield* contrasted({
+          "/app/page.css.ts": page,
+          "/app/r.css.ts": made("#eeeeee"),
+        });
+
+        expect(found).toMatch(
+          /^SC112 LowContrast: r\.css\.ts field, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color #eee \(#eeeeee\) over #ffffff is 1\.16:1/,
+        );
+
+        expect(
+          yield* contrasted({ "/app/page.css.ts": page, "/app/r.css.ts": made("#0068d6") }),
+        ).toEqual([]);
+      }
+    }),
+  );
+
+  it.effect(
+    "reads a ring of currentColor in the text's color, and the inherited one in the surface's ink",
+    () =>
+      Effect.gen(function* () {
+        const button = (ink: string) => () => ({
+          // SAFETY: a hex color of the text, which `Look.make` reads again.
+          button: untyped(Look.make)({
+            color: { rest: ink, [Cond.forcedColors]: Css.system("ButtonText") },
+            backgroundColor: { rest: "#111111", [Cond.forcedColors]: Css.system("ButtonFace") },
+            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+            outlineWidth: "2px",
+            outlineOffset: "2px",
+            outlineColor: "currentColor",
+          }),
+        });
+
+        const [found] = yield* said({
+          "/app/page.css.ts": page,
+          "/app/r.css.ts": button("#eeeeee"),
+        });
+
+        expect(found).toMatch(
+          /^SC112 LowContrast: r\.css\.ts button, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color currentColor \(#eeeeee\) over #ffffff is 1\.16:1/,
+        );
+
+        // #8a8a8a is 5.47:1 on #111 as text, and 3.45:1 on white as a ring.
+        expect(
+          yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": button("#8a8a8a") }),
+        ).toEqual([]);
+
+        // A link that sets no color draws its ring in the ink of each surface it lies on: #171717
+        // on white and #fff on #111 both read.
+        const link = () => ({
+          link: Look.make({
+            textDecorationLine: "underline",
+            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+            outlineWidth: "2px",
+          }),
+        });
+
+        expect(yield* said({ "/app/page.css.ts": twoSurfaces, "/app/l.css.ts": link })).toEqual([]);
+      }),
+  );
+
+  it.effect("reads a ring on Surface.unknown over black and white", () =>
+    Effect.gen(function* () {
+      const chip = (ring: string) => () => ({
+        // SAFETY: a hex color of the ring, which `Look.make` reads again.
+        chip: untyped(Look.make)({
+          on: Surface.unknown,
+          color: "#ffffff",
+          backgroundColor: "#111111",
+          outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+          outlineWidth: "2px",
+          outlineOffset: "2px",
+          outlineColor: { rest: ring, [Cond.forcedColors]: Css.system("CanvasText") },
+        }),
+      });
+
+      const [found] = yield* said({
+        "/app/page.css.ts": twoSurfaces,
+        "/app/u.css.ts": chip("#eeeeee"),
+      });
+
+      expect(found).toMatch(
+        /^SC112 LowContrast: u\.css\.ts chip, light scheme, under :focus-visible, on Surface\.unknown, over white: focus outline color #eee \(#eeeeee\) over #ffffff is 1\.16:1/,
+      );
+
+      // A grey of luminance between 0.1 and 0.3 is 3:1 from both: #808080 is 5.31:1 over black
+      // and 3.94:1 over white.
+      expect(
+        yield* said({ "/app/page.css.ts": twoSurfaces, "/app/u.css.ts": chip("#808080") }),
+      ).toEqual([]);
+    }),
+  );
+
+  it.effect("refuses a ring of a color it sets where the app makes no surface", () =>
+    Effect.gen(function* () {
+      const refused = yield* said({
+        "/app/r.css.ts": () => ({
+          field: Look.make({
+            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+            outlineColor: "#e5e5e5",
+          }),
+        }),
+      });
+
+      expect(refused).toEqual([
+        "SC114 Unresolved: r.css.ts field, light scheme, under :focus-visible: focus outline color #e5e5e5 reads what lies under it: the app makes no surface for it to lie on, and the page's fill is the browser's, so the build cannot know the ratio. Give the outline a color the build knows, apart from what it lies on by 3:1.",
+      ]);
+    }),
+  );
+
+  it.effect(
+    "takes a ring of two colors apart from each other and from what they lie on (C40)",
+    () =>
+      Effect.gen(function* () {
+        const ringed = (halo: string) => () => ({
+          button: Look.make({
+            color: "#171717",
+            backgroundColor: "#ffffff",
+            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
+            outlineWidth: "2px",
+            outlineColor: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Highlight") },
+            boxShadow: {
+              rest: "none",
+              // SAFETY: a hex color of the band, which `Css.shadow` reads again.
+              [Cond.and(Cond.focusVisible, notForced)]: untyped(Css.shadow)({
+                spread: "4px",
+                color: halo,
+              }),
+            },
+          }),
+        });
+
+        expect(
+          yield* said({ "/app/page.css.ts": twoSurfaces, "/app/r.css.ts": ringed("#000000") }),
+        ).toEqual([]);
+
+        // A band of #eee is apart from neither the white outline nor the white page.
+        const [found] = yield* said({
+          "/app/page.css.ts": twoSurfaces,
+          "/app/r.css.ts": ringed("#eeeeee"),
+        });
+
+        expect(found).toMatch(
+          /^SC112 LowContrast: r\.css\.ts button, light scheme, under :focus-visible, on the surface ringsGround, #ffffff: focus outline color #fff \(#ffffff\) over #ffffff is 1\.00:1/,
+        );
+      }),
+  );
+});
+
+describe("a surface's own state", () => {
+  // A card darker under the pointer: with the pointer on its padding, a caption of #767676 on it
+  // is #767676 on #e0e0e0, 3.44:1, in Chromium, Firefox and WebKit (scratchpad/verify-b3-contrast
+  // H2).
+  const cardPage = (caption: string) => () => {
+    const ground = Surface.ground("stateGround", {
+      fill: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
+      ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+    });
+
+    const card = Surface.make(ground, {
+      name: "stateCard",
+      fill: {
+        rest: "#ffffff",
+        [Cond.and(Cond.hover, Cond.not(Cond.forcedColors))]: "#e0e0e0",
+        [Cond.forcedColors]: Css.system("Canvas"),
+      },
+      ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+    });
+
+    return {
+      ground,
+      card,
+      // SAFETY: a hex color of the caption, which `Look.make` reads again.
+      caption: untyped(Look.make)({
+        on: [card],
+        color: {
+          rest: caption,
+          [Cond.and(Cond.hover, Cond.not(Cond.forcedColors))]: "#333333",
+          [Cond.forcedColors]: Css.system("CanvasText"),
+        },
+      }),
+    };
+  };
+
+  it.effect("reads what lies on a surface under each state of the surface's element", () =>
+    Effect.gen(function* () {
+      const [found] = yield* said({ "/app/page.css.ts": cardPage("#767676") });
+
+      expect(found).toMatch(
+        /^SC112 LowContrast: page\.css\.ts caption, light scheme, at rest, on the surface stateCard under its own :hover, #e0e0e0: text color #767676 \(#767676\) on no fill of its own \(#e0e0e0\) is 3\.44:1/,
+      );
+
+      // #595959 is 5.30:1 on #e0e0e0. The caption under the pointer is #333 on #e0e0e0 alone:
+      // the pointer on it is on the card, so #333 on the card's white at rest is never read.
+      expect(yield* said({ "/app/page.css.ts": cardPage("#595959") })).toEqual([]);
+    }),
+  );
+});
+
+describe("round b3's minor readings", () => {
+  // Drawn at 21:1 in both schemes in Chromium, Firefox and WebKit (scratchpad/verify-b3-contrast
+  // X3): a pair of system colors follows the user's colors.
+  it.effect(
+    "takes a pair of system colors outside forced colors, and refuses one that is none",
+    () =>
+      Effect.gen(function* () {
+        const box = (ink: "CanvasText" | "HighlightText") => () => ({
+          box: Look.make({ color: Css.system(ink), backgroundColor: Css.system("Canvas") }),
+        });
+
+        expect(
+          yield* said({ "/app/page.css.ts": page, "/app/x.css.ts": box("CanvasText") }),
+        ).toEqual([]);
+
+        const [found] = yield* said({
+          "/app/page.css.ts": page,
+          "/app/x.css.ts": box("HighlightText"),
+        });
+
+        expect(found).toMatch(
+          /^SC114 Unresolved: x\.css\.ts box, light scheme, at rest, .*reads the system color HighlightText, which is the user's/,
+        );
+      }),
+  );
+
+  // A blur of a surface of one color changes none of its colors (scratchpad/verify-b3-contrast
+  // G1, G2).
+  it.effect("reads a translucent fill under a blur as it reads one with none", () =>
+    Effect.gen(function* () {
+      const frosted = (filter: Css.Value<"filter", never>) => () => ({
+        header: Look.make({
+          color: "#171717",
+          backgroundColor: Css.rgb(255, 255, 255, 0.9),
+          backdropFilter: filter,
+        }),
+      });
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/g.css.ts": frosted(Css.filter({ blur: "8px" })),
+        }),
+      ).toEqual([]);
+
+      const [found] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/g.css.ts": frosted(Css.filter({ invert: 1 })),
+      });
+
+      expect(found).toMatch(/^SC114 Unresolved: g\.css\.ts header, .*over backdropFilter/);
+    }),
+  );
+
+  // Canvas on Canvas under preserve-parent-color is white on white in Chromium, Firefox and
+  // WebKit (scratchpad/verify-b3-contrast PP2): it keeps the colors a look sets, as none does.
+  it.effect(
+    "reads forcedColorAdjust preserve-parent-color as none for the colors a look sets",
+    () =>
+      Effect.gen(function* () {
+        const kept = (adjust: "none" | "preserve-parent-color") => () => ({
+          // SAFETY: a value of forcedColorAdjust, which `Look.make` reads again.
+          box: untyped(Look.make)({
+            color: { rest: "#171717", [Cond.forcedColors]: Css.system("Canvas") },
+            backgroundColor: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
+            forcedColorAdjust: adjust,
+          }),
+        });
+
+        const none = yield* said({ "/app/page.css.ts": page, "/app/p.css.ts": kept("none") });
+
+        const preserved = yield* said({
+          "/app/page.css.ts": page,
+          "/app/p.css.ts": kept("preserve-parent-color"),
+        });
+
+        expect(none[0]).toMatch(/text color Canvas on backgroundColor Canvas is no pair/);
+        expect(preserved).toEqual(none);
+      }),
   );
 });

@@ -148,9 +148,13 @@ describe("what the types cost to check", () => {
     // as well as a fill (`Drawing.Filled`, one sentence for all it owes), and a focus is read by
     // each branch's way and value (`Look.FocusIn` over `Ways`), where it was read by its
     // conditions alone: the app's 3,344. Looks 50,737, recipe 98,781, app 575,642 measured.
+    // Round b3: a branch of focus of an outline or a border counts where its line is drawn in its
+    // cell (`Look.FocusIn` reads the style, width and color of the outline in the branch's way),
+    // and a recipe's focus is read in the cases its props may choose: the app's 1,126. Looks
+    // 50,737, recipe 98,781, app 576,768 measured.
     { name: "looks", budget: 51_000 },
     { name: "recipe", budget: 99_000 },
-    { name: "app", budget: 576_000 },
+    { name: "app", budget: 577_500 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -220,14 +224,18 @@ describe("what the types cost to check", () => {
     // add (17 focuses that show nothing, the colors of 7 tags the engine draws), the compiler's
     // new cases in test/compiler/contrast.test.ts and owed.test.ts, a color at rest asked of every
     // fixture that draws a button or an input, and `Look.FocusIn` read by each branch's way.
-    "of the package's sources and tests is within 3,685,000 instantiations",
+    // Round b3: 3,741,073 measured. The programs test/types/focus.ts adds (branches of focus that
+    // draw nothing, a clear token and `Css.when`, a case of a variant the props choose: 25,000),
+    // the sizes of `<html>` in test/types/composition.ts and test/messages/errs.ts, and
+    // `Look.FocusIn` reading the line of each branch of an outline in every `Style.on`.
+    "of the package's sources and tests is within 3,748,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_685_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_748_000);
     },
   );
 });
@@ -316,7 +324,12 @@ describe("what the package declares", () => {
   // focus a branch shows by its way and value (`Look.FocusIn`, `IsClear`, `Undrawn`), the
   // statement's fix of `LowContrast`, and the contrast check's reads of a clip, a box of
   // contents, zoom, a visited fill and keyframes that fill forwards.
-  it("is within 813,500 bytes of declarations", () => {
+  // Round b3: 819,340 measured. The line of a branch of focus (`Lined`, `BlankIn`, `Boxed`), the
+  // cases a recipe's props choose (`Chosen`, `ChosenFocus`, `Met`) and the reason in `Ringed`'s
+  // sentence (`Look.FocusWritten`), the size of `<html>` (`Drawing.RootSized`,
+  // `Look.BranchValues`), `Unstated`'s keyword, and the contrast check's palettes of forced
+  // colors, a surface's own cells and the frames keyframes hold.
+  it("is within 820,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -336,7 +349,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(813_500);
+      expect(bytes).toBeLessThanOrEqual(820_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

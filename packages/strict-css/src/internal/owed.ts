@@ -34,6 +34,7 @@ import {
   isClear,
   isPageLiteral,
   isUsers,
+  keepsColors,
   known,
   literalsOf,
   nameOf,
@@ -430,17 +431,67 @@ const isZero = (text: string | undefined): boolean =>
   text !== undefined && /^0(?:\.0*)?(?:[a-z]+)?$/i.test(text.trim());
 
 // Whether a line of an outline or a border is drawn in a cell: its style is not none and its
-// width is not 0. An outline whose style no branch sets is the browser's, `auto` under focus;
-// a border's is none.
+// width is not 0. An outline whose style no branch sets is the browser's, `auto` under
+// `:focus-visible`; a border's is none. A border's side reads the style of all four where it
+// sets none of its own.
 const lineDrawn = (app: App, row: Row, pseudo: string, key: string, cell: Cell): boolean => {
   const line = /^(outline|border.*?)(?:Style|Width|Offset|Color)$/.exec(key)?.[1];
 
   if (line === undefined) return true;
 
-  const style = textIn(app, row, pseudo, `${line}Style`, cell);
-  const width = textIn(app, row, pseudo, `${line}Width`, cell);
+  const style =
+    textIn(app, row, pseudo, `${line}Style`, cell) ??
+    (line.startsWith("border") ? textIn(app, row, pseudo, "borderStyle", cell) : undefined);
 
-  return (style ?? (line === "outline" ? "auto" : "none")) !== "none" && !isZero(width);
+  const width = textIn(app, row, pseudo, `${line}Width`, cell);
+  const browsers = line === "outline" && cell.has(":focus-visible") ? "auto" : "none";
+
+  return (style ?? browsers) !== "none" && style !== "hidden" && !isZero(width);
+};
+
+// Whether a shadow draws something: a layer of a color that draws something, with a spread, a
+// blur or an offset.
+const shadowDrawn = (text: string | undefined): boolean =>
+  text !== undefined &&
+  items(text).some((layer) => {
+    const words = layer.trim().split(/\s+(?![^()]*\))/);
+    const lengths = words.filter((word) => /^-?[\d.]+(?:[a-z]+)?$/i.test(word));
+    const color = words.filter((word) => !lengths.includes(word) && word !== "inset").join(" ");
+
+    return (
+      layer.trim() !== "none" &&
+      (color === "" || !isClear(color)) &&
+      lengths.some((length) => !isZero(length))
+    );
+  });
+
+// Whether a branch of focus draws something where forced colors are off: a line whose style is
+// not none, whose width is not 0 and whose color is not clear, a shadow that draws something,
+// and a pseudo-element `::before` or `::after` with content. An outline of the focus's style in
+// a clear color, one by focus at a width of 0, a border of no style and a pseudo-element of no
+// content changed no pixel on focus in Chromium, Firefox and WebKit (scratchpad/verify-b3-rules
+// draw3).
+const drawsOnScreen = (app: App, row: Row, slot: Slot, branch: Branch): boolean => {
+  const key = slot.pseudo === "" ? slot.id : slot.id.slice(slot.pseudo.length + 1);
+
+  const cell: Cell = new Set(
+    branch.lits.filter((literal) => !literal.startsWith("!") && literal !== forced),
+  );
+
+  if (
+    (slot.pseudo === "::before" || slot.pseudo === "::after") &&
+    /^(?:none|normal)?$/.test(textIn(app, row, slot.pseudo, "content", cell) ?? "")
+  ) {
+    return false;
+  }
+
+  if (!lineDrawn(app, row, slot.pseudo, key, cell)) return false;
+
+  if (key.startsWith("outline")) {
+    return !isClear(textIn(app, row, slot.pseudo, "outlineColor", cell) ?? "currentColor");
+  }
+
+  return key === "boxShadow" ? shadowDrawn(textIn(app, row, slot.pseudo, key, cell)) : true;
 };
 
 // A cell of a branch under forced colors: the literals it holds, with forced colors on.
@@ -475,7 +526,7 @@ const keptColor = (app: App, row: Row, slot: Slot, key: string, branch: Branch):
   const scope: Scope = { store: app.store, cell, own: ownOf(row), env: () => undefined };
   const adjust = branchIn(fieldIn(row, slot.pseudo, "forcedColorAdjust"), cell)?.value;
 
-  if (adjust !== undefined && known(() => resolved(scope, adjust)) === "none") return true;
+  if (adjust !== undefined && keepsColors(known(() => resolved(scope, adjust)) ?? "")) return true;
 
   const text = key === "boxShadow" ? undefined : known(() => resolved(scope, branch.value));
 
@@ -503,9 +554,19 @@ const ringIn = (app: App, row: Row, cell: Cell): boolean =>
   lineDrawn(app, row, "", "outlineStyle", cell) &&
   !isClear(textIn(app, row, "", "outlineColor", cell) ?? "currentColor");
 
-// Whether the browser's own ring shows the focus under forced colors.
-const ringKept = (app: App, row: Row): boolean =>
-  ringIn(app, row, new Set([forced, ":focus-visible"]));
+// Whether an outline shows the focus under forced colors: drawn under focus and not at rest.
+// Forced colors draw it in the user's color in both states, whatever the author's color is,
+// unless the row keeps its colors: an outline of `transparent` at rest and #0068d6 under focus
+// was solid black in both in Firefox's forced palettes (scratchpad/verify-b3-rules
+// forcedColorOnly).
+const ringKept = (app: App, row: Row): boolean => {
+  const drawn = (cell: Cell): boolean =>
+    lineDrawn(app, row, "", "outlineStyle", cell) &&
+    (!keepsColors(textIn(app, row, "", "forcedColorAdjust", cell) ?? "auto") ||
+      !isClear(textIn(app, row, "", "outlineColor", cell) ?? "currentColor"));
+
+  return drawn(new Set([forced, ":focus-visible"])) && !drawn(new Set([forced]));
+};
 
 // The slots of a row that show focus: a theme where a key of the row reads its token.
 const showing = (app: App, row: Row): ReadonlyArray<Slot> =>
@@ -574,23 +635,65 @@ const partial = (app: App, row: Row): ReadonlyArray<Failure> => {
   ];
 };
 
-/** Whether a row shows the keyboard's focus only in what forced colors drop. */
-const focusUnkept = (app: App, row: Row): ReadonlyArray<Failure> => {
+const onScreen = new WeakMap<Row, boolean>();
+
+/** Whether a row shows the focus on a screen: a branch of focus that draws something there. */
+const focusOnScreen = (app: App, row: Row): boolean => {
+  const known = onScreen.get(row);
+
+  if (known !== undefined) return known;
+
+  const found = showing(app, row).some((slot) =>
+    slot.field.branches.some(
+      (branch) =>
+        isFocusBranch(branch.lits) &&
+        !branch.lits.includes(forced) &&
+        drawsOnScreen(app, row, slot, branch),
+    ),
+  );
+
+  onScreen.set(row, found);
+
+  return found;
+};
+
+/**
+ * Whether a row shows the keyboard's focus only in what forced colors drop, or nowhere. `others`
+ * says that another row of the recipe shows the focus on a screen: the element takes focus, and
+ * a row that removes the ring and shows none is drawn with no focus (scratchpad/verify-b3-author
+ * b1-quiet-case).
+ */
+const focusUnkept = (app: App, row: Row, others: boolean): ReadonlyArray<Failure> => {
   const shown = showing(app, row);
   const [first] = shown;
+  const ringed = ringIn(app, row, new Set([":focus-visible"]));
 
-  if (first === undefined) return partial(app, row);
+  if (first === undefined) {
+    const outline = row.slots.get("outlineStyle")?.field ?? row.slots.get("outlineColor")?.field;
+
+    return others && !ringed
+      ? [
+          {
+            row,
+            said: "where forced colors are off",
+            field: outline,
+            issue:
+              "it removes the browser's focus ring and shows no focus, which other rows of the recipe show: drawn with these props the focused element is not seen (WCAG 2.2 2.4.7). Show the focus in the base, or in every case of the variant.",
+          },
+        ]
+      : partial(app, row);
+  }
 
   // A focus shown under forced colors alone, beside a ring removed where they are off: there
   // focusing changes no pixel in Chromium, Firefox and WebKit (scratchpad/verify-b2-rules
   // f-forced-only). The types refuse it at `Style.on` of an element that takes focus.
-  const onScreen = shown.some((slot) =>
+  const forcedOnly = !shown.some((slot) =>
     slot.field.branches.some(
       (branch) => isFocusBranch(branch.lits) && !branch.lits.includes(forced),
     ),
   );
 
-  if (!onScreen && !ringIn(app, row, new Set([":focus-visible"]))) {
+  if (forcedOnly && !ringed) {
     return [
       {
         row,
@@ -620,14 +723,19 @@ const focusUnkept = (app: App, row: Row): ReadonlyArray<Failure> => {
 
   const lined = shown.some((slot) => /^(?:outline|border)/.test(slot.id));
 
-  const why = gated
-    ? "only where forced colors are off"
-    : `alone, which forced colors drop or replace in both states${lined ? ", or in a line whose style is none or whose width is 0 there" : ""}`;
+  // Branches that draw nothing on a screen either: the focus is seen nowhere.
+  const nowhere = !ringed && !focusOnScreen(app, row);
+
+  const why = nowhere
+    ? "in branches that draw nothing, where forced colors are on or off: an outline of no style, no width or a clear color, a border of no style, a shadow of none or of a clear color, or a pseudo-element with no content"
+    : gated
+      ? "only where forced colors are off"
+      : `alone, which forced colors drop or replace in both states${lined ? ", or in a line whose style is none or whose width is 0 there" : ""}`;
 
   return [
     {
       row,
-      said: "under forced colors",
+      said: nowhere ? "where forced colors are on or off" : "under forced colors",
       field: first.field,
       issue: `it shows the keyboard's focus in ${ids.join(", ")} ${why}: there the focus is not seen (WCAG 2.2 2.4.7). Draw it with an outline as well, outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" }, which forced colors keep.`,
     },
@@ -753,7 +861,10 @@ const forcedUnanswered = (app: App, row: Row, pseudo: string): ReadonlyArray<Fai
   // `forced-color-adjust` is inherited: a pseudo-element keeps the element's where it sets none.
   const adjust = fieldIn(row, pseudo, "forcedColorAdjust") ?? fieldIn(row, "", "forcedColorAdjust");
 
-  if (adjust === undefined || !adjust.branches.some((branch) => shownOf(branch.value) === "none")) {
+  if (
+    adjust === undefined ||
+    !adjust.branches.some((branch) => keepsColors(shownOf(branch.value)))
+  ) {
     return [];
   }
 
@@ -766,7 +877,9 @@ const forcedUnanswered = (app: App, row: Row, pseudo: string): ReadonlyArray<Fai
 
   for (const at of placesOf(app, row, fieldsOf(read), [forced], (cell) => cell.has(forced))) {
     const adjustTree = branchIn(adjust, at.cell)?.value;
-    const none = adjustTree !== undefined && known(() => resolved(at.scope, adjustTree)) === "none";
+
+    const none =
+      adjustTree !== undefined && keepsColors(known(() => resolved(at.scope, adjustTree)) ?? "");
 
     if (!none || !drawsText(at, stated)) continue;
 
@@ -828,13 +941,33 @@ const flashing = (property: string): Flashing | undefined => {
   return vanishing.has(key) ? "vanish" : undefined;
 };
 
-// Whether a value of a key that makes an element vanish does: a scale or a size of 0, a clip of
-// all of it.
-const vanishes = (text: string): boolean =>
-  /^(?:0(?:\.0*)?[a-z%]*\s*)+$/i.test(text.trim()) ||
-  /scale[xyz3d]*\(\s*0(?:\.0*)?\s*[,)]/i.test(text) ||
-  /^inset\(\s*50%/i.test(text.trim()) ||
-  /^circle\(\s*0(?:\.0*)?[a-z%]*\s*[)a]/i.test(text.trim());
+// Whether a value of a key that makes an element vanish does: a size of 0, a scale with a factor
+// of 0 on any axis, a clip of all of it. A scale of 0 by 1 vanished 5 times a second at 200ms in
+// Chromium, Firefox and WebKit (scratchpad/verify-b3-rules scaleAxis0).
+const vanishes = (property: string, text: string): boolean => {
+  const zero = /^0(?:\.0*)?[a-z%]*$/i;
+
+  // A factor of the depth flattens the element in the plane of the screen, which hides nothing.
+  if (property === "scale") {
+    return text
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .some((factor) => zero.test(factor));
+  }
+
+  return (
+    /^(?:0(?:\.0*)?[a-z%]*\s*)+$/i.test(text.trim()) ||
+    [...text.matchAll(/scale(?:[xy]|3d)?\(([^()]*)\)/gi)].some(([, inner = ""]) =>
+      inner
+        .split(",")
+        .slice(0, 2)
+        .some((factor) => zero.test(factor.trim())),
+    ) ||
+    /^inset\(\s*50%/i.test(text.trim()) ||
+    /^circle\(\s*0(?:\.0*)?[a-z%]*\s*[)a]/i.test(text.trim())
+  );
+};
 
 const ends = new Map([
   ["from", 0],
@@ -976,7 +1109,7 @@ const flashesOf = (
     const kind = kinds.get(property) ?? "light";
 
     // A size or a scale that never reaches 0 moves, and does not flash.
-    if (kind === "vanish" && !values.some(vanishes)) return [];
+    if (kind === "vanish" && !values.some((value) => vanishes(property, value))) return [];
 
     return [
       [
@@ -1466,7 +1599,13 @@ export const owed = (
       ...refused(
         element,
         root,
-        rows.flatMap((row) => focusUnkept(app, row)),
+        rows.flatMap((row) =>
+          focusUnkept(
+            app,
+            row,
+            rows.some((other) => other !== row && focusOnScreen(app, other)),
+          ),
+        ),
         (fields) => (at) => new FocusUnkept({ ...fields, ...at }),
       ),
       ...refused(

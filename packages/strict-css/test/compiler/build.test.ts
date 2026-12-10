@@ -458,7 +458,7 @@ describe("two builds in one process", () => {
         exports: "./index.js",
       }),
       "node_modules/shade-tokens/index.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const shade = Token.vars("twiceShade", { edge: "#0a0b0c" });\nexport const lifted = Look.make({ zIndex: 7 });\n`,
-      "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { lifted, shade } from "shade-tokens";\n\nexport const edged = Look.merge(lifted, Look.make({ outlineColor: shade.edge }));\nexport { lifted };\n`,
+      "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { lifted, shade } from "shade-tokens";\n\nexport const edged = Look.merge(lifted, Look.make({ borderColor: shade.edge }));\nexport { lifted };\n`,
       "main.ts": `import { edged, lifted } from "./edge.css.ts";\n\ndocument.body.className = String(edged) + String(lifted);\n`,
     });
 

@@ -881,7 +881,10 @@ Style.on(h, "div", card, { part: () => null });
 Style.on(h, "div", card, { part: menu.empty }).children("No matches");
 
 // expect: "bogus" is not a prop of this recipe
-Style.htmlClass(button, { ...headProps, bogus: 1 });
+Style.bodyClass(button, { ...headProps, bogus: 1 });
+
+// expect: <html> sets the size of rem: give fontSize a percentage of 100 or more, 16px, 1rem, or a keyword from medium up, written out
+Style.htmlClass(Look.make({ fontSize: "62.5%" }));
 
 // expect: "bogus" is not a prop of this recipe
 Style.bodyClass(button, looseHead);
@@ -2089,8 +2092,9 @@ Style.on(
   Look.make({ outlineStyle: "none", color: "#171717", backgroundColor: "transparent" }),
 );
 
-// A focus shown under forced colors alone shows none where they are off.
-// expect: this element takes focus and its look removes the browser's focus ring: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
+// A focus shown under forced colors alone shows none where they are off, and the sentence says
+// why a branch of focus that is written shows none.
+// expect: this element takes focus and its look removes the browser's focus ring, and its focus draws nothing on a screen: forced colors alone, a clear color or no line: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
 Style.on(
   h,
   "button",
@@ -2108,6 +2112,23 @@ Style.on(h, "mark", Look.make({ color: "#ededed" }));
 
 // expect: set color, with a value at rest, or say the element draws no text a reader reads with contrast: Contrast.nothing
 Style.on(h, "a", Look.make({ textDecorationLine: "underline" }));
+
+// A recipe whose one case alone draws the focus, drawn with another.
+// expect: this element takes focus and its look removes the browser's focus ring, and a case the props may choose draws no focus on a screen: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
+Style.on(
+  h,
+  "button",
+  Recipe.make(Part.make(Part.noFacts), {
+    base: Look.make({ outlineStyle: "none", color: "#171717", backgroundColor: "#ffffff" }),
+    variants: {
+      look: {
+        ringed: Look.make({ outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" } }),
+        quiet: Look.empty,
+      },
+    },
+  }),
+  { props: { look: "quiet" } },
+);
 
 // expect: set color under "::placeholder", with a value at rest
 Style.on(

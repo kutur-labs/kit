@@ -33,6 +33,7 @@
  */
 
 import type * as Contrast from "./Contrast.ts";
+import type { CompareNumber } from "./internal/decimal.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
 import type * as Part from "./Part.ts";
@@ -214,9 +215,12 @@ type Sets<F, W> = W extends "fill"
     ? Inked<F> extends true
       ? true
       : Unread<F>
-    : F extends { readonly "::placeholder": infer P }
-      ? Inked<P>
-      : false;
+    : // A look that draws no text a reader reads draws no placeholder either: a checkbox's.
+      Unread<F> extends true
+      ? true
+      : F extends { readonly "::placeholder": infer P }
+        ? Inked<P>
+        : false;
 
 // A look that says its text is read by no one, or is a control that takes no input, which WCAG
 // 2.2 asks no ratio of: the build reads none of its colors, and the engine's draw nothing wrong.
@@ -327,15 +331,79 @@ type CompoundLooks<C> = {
 }[keyof C];
 
 // Whether what is drawn takes the browser's focus ring away at rest and shows no focus of its
-// own: a look by its fields, a recipe by its base, with a focus drawn in any of its looks.
-type Unringed<R> =
+// own: a look by its fields, a recipe by its base, with a focus drawn in every case the props
+// may choose of a variant, or in a compound they choose. A focus drawn in one case alone shows
+// none where another is drawn: the quiet case of a recipe whose ringed case draws the focus
+// kept `outline-style: none` and no `:focus-visible` rule (scratchpad/verify-b3-author T3).
+type Unringed<R, P> =
   R extends Recipe.Recipe<infer _P, infer D>
     ? Look.Unringed<D["base"]> extends true
-      ? [Look.FocusIn<CaseLooks<D["variants"]> | CompoundLooks<D["compound"]>>] extends [never]
-        ? true
-        : false
+      ? true extends ChosenFocus<D, P>
+        ? false
+        : true
       : false
     : Look.Unringed<Look.FieldsOf<R>>;
+
+// The cases the props may choose of a variant: those they name, and where they may leave it
+// out, the default case, `false` of a flag and none (`never`) of an optional variant.
+type Chosen<A, P, K> =
+  | (K extends keyof P ? Exclude<P[K], undefined> : never)
+  | (K extends keyof P ? (undefined extends P[K] ? LeftOut<A> : never) : LeftOut<A>);
+
+// What a variant left out draws: a flag off, a default case, or no case at all.
+type LeftOut<A> =
+  A extends Recipe.Flag<unknown> ? false : A extends Recipe.Default<unknown, infer N> ? N : "~none";
+
+// Whether every case of a variant the props may choose draws a focus.
+type EveryFocused<A, C> = [C] extends [never]
+  ? false
+  : true extends (
+        C extends "~none"
+          ? true
+          : A extends Recipe.Flag<infer F>
+            ? C extends true
+              ? [Look.FocusIn<F>] extends [never]
+                ? true
+                : never
+              : true
+            : C extends keyof Recipe.CasesOf<A>
+              ? [Look.FocusIn<Look.FieldsOf<Recipe.CasesOf<A>[C]>>] extends [never]
+                ? true
+                : never
+              : true
+      )
+    ? false
+    : true;
+
+// Whether the props choose a focus in every row they may draw: in a variant every chosen case
+// of which draws it, or in a compound whose every condition they meet.
+type ChosenFocus<D extends Recipe.Definition, P> =
+  | {
+      readonly [K in keyof D["variants"]]: EveryFocused<
+        D["variants"][K],
+        Chosen<D["variants"][K], P, K>
+      >;
+    }[keyof D["variants"]]
+  | {
+      readonly [K in keyof D["compound"]]: D["compound"][K] extends { readonly when: infer W }
+        ? Met<D, P, W> extends true
+          ? [Look.FocusIn<CompoundLooks<Pick<D["compound"], K>>>] extends [never]
+            ? false
+            : true
+          : false
+        : false;
+    }[keyof D["compound"]];
+
+// Whether every choice the props may make meets a compound's conditions.
+type Met<D extends Recipe.Definition, P, W> = false extends {
+  readonly [K in keyof W]: K extends keyof D["variants"]
+    ? [Chosen<D["variants"][K], P, K>] extends [W[K]]
+      ? true
+      : false
+    : false;
+}[keyof W]
+  ? false
+  : true;
 
 // Whether an element of a tag drawn with a recipe takes focus: by its tag, or by its part.
 type TakesFocus<T, R> = [Extract<T, Native>] extends [never]
@@ -353,15 +421,63 @@ type TakesFocus<T, R> = [Extract<T, Native>] extends [never]
  * @since 0.1.0
  * @category models
  */
-export type Ringed<T, R, F> = [F | R] extends [never]
+export type Ringed<T, R, F, P = Props<R>> = [F | R] extends [never]
   ? unknown
   : [F] extends [never]
     ? [TakesFocus<T, R>] extends [true]
-      ? [Unringed<R>] extends [true]
-        ? Wrong<"this element takes focus and its look removes the browser's focus ring: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }">
+      ? [Unringed<R, P>] extends [true]
+        ? Wrong<`this element takes focus and its look removes the browser's focus ring${Why<R>}: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }`>
         : unknown
       : unknown
     : unknown;
+
+// Why the branches of focus a drawing has show none, where it has some: the sentence of
+// `Ringed` says it beside the fix. The compiler cuts a sentence near 300 characters, so the
+// reason is short and comes before the fix.
+type Why<R> = [Look.FocusWritten<AllFields<R>>] extends [never]
+  ? ""
+  : R extends Recipe.Recipe<infer _P, infer _D>
+    ? ", and a case the props may choose draws no focus on a screen"
+    : ", and its focus draws nothing on a screen: forced colors alone, a clear color or no line";
+
+// A size of the root no smaller than the user's: a percentage of 100 or more, 16px, 1rem or 1em
+// or more, or a keyword from `medium` up.
+type RootSize<V> = V extends "medium" | "large" | "x-large" | "xx-large" | "xxx-large"
+  ? true
+  : V extends `${infer N}%`
+    ? CompareNumber<N, "100"> extends 0 | 1
+      ? true
+      : false
+    : V extends `${infer N}px`
+      ? CompareNumber<N, "16"> extends 0 | 1
+        ? true
+        : false
+      : V extends `${infer N}${"rem" | "em"}`
+        ? CompareNumber<N, "1"> extends 0 | 1
+          ? true
+          : false
+        : false;
+
+type FontSizes<F> = F extends unknown
+  ? "fontSize" extends keyof F
+    ? Look.BranchValues<F["fontSize"]>
+    : never
+  : never;
+
+/**
+ * `unknown` for what may be drawn on `<html>`, and a sentence where it sets a font size smaller
+ * than the user's or one the types do not read: `rem` is the size of `<html>`, which the build's
+ * check of contrast reads as 16px. A root of 10px drew a heading of 1.5rem at 15px, which the
+ * check took as large text (scratchpad/verify-b3-contrast S3).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type RootSized<R> = false extends (
+  FontSizes<AllFields<R>> extends infer V ? (V extends unknown ? RootSize<V> : never) : never
+)
+  ? Wrong<"<html> sets the size of rem: give fontSize a percentage of 100 or more, 16px, 1rem, or a keyword from medium up, written out">
+  : unknown;
 
 // A drawing's fields, with each look of a recipe.
 type AllFields<R> =

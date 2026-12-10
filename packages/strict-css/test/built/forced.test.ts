@@ -5,9 +5,12 @@
 // text is painted in the user's colors there, in Chromium and Firefox, so a look needs no answer
 // for it: what is read is the pixels, since Chromium's getComputedStyle keeps the author's fill.
 
+import type { Rgba } from "../../src/internal/color.ts";
+
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { chromium, firefox, type Browser, type BrowserType } from "playwright";
 
+import { forcedPalettes } from "../../src/internal/contrast.ts";
 import { forcedSystemColors, systemColors } from "../../src/internal/value.ts";
 
 let browser: Browser | undefined;
@@ -51,6 +54,30 @@ const drawn = async (scheme: "light" | "dark"): Promise<Readonly<Record<string, 
 };
 
 describe("the system colors of the user's palette", () => {
+  // The build's check reads a ring of a system color over a fill of one in these palettes
+  // (internal/contrast.ts `forcedPalettes`): what it reads is what Chromium draws.
+  it("are the palettes the build's check of a ring reads", async () => {
+    const [light = {}, dark = {}] = forcedPalettes;
+
+    const css = (palette: Readonly<Record<string, Rgba>>) =>
+      Object.fromEntries(
+        Object.entries(palette).map(([name, [r, g, b, a]]) => [
+          name,
+          a === 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`,
+        ]),
+      );
+
+    const lower = (drawn: Readonly<Record<string, string>>) =>
+      Object.fromEntries(
+        Object.entries(drawn).flatMap(([name, color]) =>
+          name.toLowerCase() in light ? [[name.toLowerCase(), color]] : [],
+        ),
+      );
+
+    expect(lower(await drawn("light"))).toEqual(css(light));
+    expect(lower(await drawn("dark"))).toEqual(css(dark));
+  });
+
   it("are those Chromium draws otherwise under a light and a dark palette", async () => {
     const light = await drawn("light");
     const dark = await drawn("dark");

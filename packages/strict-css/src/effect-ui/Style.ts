@@ -324,8 +324,8 @@ type Tags<H, T> = T | TagOf<At<H, T>>;
 // What a drawing of a tag owes a reader: the colors the engine draws where no look does, and
 // then a focus shown where the look removes the ring. One sentence at a time: two sentences
 // intersected are cut to `Wrong<...>` where the compiler prints them.
-type Owed<T, R, Fc> =
-  Drawing.Filled<T, R> extends Wrong<infer Said> ? Wrong<Said> : Drawing.Ringed<T, R, Fc>;
+type Owed<T, R, Fc, P = Drawing.Props<R>> =
+  Drawing.Filled<T, R> extends Wrong<infer Said> ? Wrong<Said> : Drawing.Ringed<T, R, Fc, P>;
 
 // `h` has members that are no element (`el`, `text`, `lazy`): they are functions.
 type Held<H, T> = T extends keyof H
@@ -370,13 +370,13 @@ export function on<
   Fc = never,
 >(
   h: H & Vocabulary<H>,
-  tag: T & Held<H, T> & Owed<Tags<H, T>, NoInfer<R>, NoInfer<Fc>>,
+  tag: T & Held<H, T> & Owed<Tags<H, T>, NoInfer<R>, NoInfer<Fc>, NoInfer<P>>,
   recipe: Drawing.Drawable<R>,
   options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P, Wr, Fc>,
 ): Drawn<Pt, Given_<At<H, T>>, R, Wr>;
 export function on<H, const T extends Tag<H>, R>(
   h: H & Vocabulary<H>,
-  tag: T & Held<H, T> & Owed<Tags<H, T>, NoInfer<R>, never>,
+  tag: T & Held<H, T> & Owed<Tags<H, T>, NoInfer<R>, never, {}>,
   recipe: Drawing.Defaulted<R>,
 ): Drawn<NoPart<At<H, T>>, At<H, T>, R>;
 export function on(
@@ -581,8 +581,15 @@ export function on(
 }
 
 // What the two below are given, as their bodies read it.
-type Head<Entry> = <R, const P extends Drawing.Complete<R> = Drawing.Complete<R>>(
-  recipe: R & Drawing.One<R> & Drawing.Static<R>,
+// `<html>`'s drawing sets the size of `rem`, which it holds (`Drawing.RootSized`).
+type Head<Entry, Root extends boolean = false> = <
+  R,
+  const P extends Drawing.Complete<R> = Drawing.Complete<R>,
+>(
+  recipe: R &
+    Drawing.One<R> &
+    Drawing.Static<R> &
+    (Root extends true ? Drawing.RootSized<R> : unknown),
   // Held to the recipe's props as `on` holds them: also where they come in a variable.
   ...props: [keyof Drawing.Props<R>] extends [never]
     ? []
@@ -605,7 +612,7 @@ const head =
  * @since 0.1.0
  * @category head
  */
-export const htmlClass: Head<HtmlHead.HtmlClass> =
+export const htmlClass: Head<HtmlHead.HtmlClass, true> =
   // SAFETY: a look and a recipe are opaque. Each is the list `Drawing.make` reads, or is refused.
   head(HtmlHead.htmlClass) as never;
 

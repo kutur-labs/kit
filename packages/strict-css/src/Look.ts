@@ -1032,8 +1032,11 @@ export type AtRest<V> = V extends Leaf
     : undefined;
 
 // Whether an outline's color draws nothing: `transparent`, a hex color of alpha 0 (`#0000`,
-// `#00000000`) and a color of alpha 0 (`Css.alpha(color, 0)`). Chromium draws the browser's ring
-// in the outline's color, so each takes the ring away as `transparent` does.
+// `#00000000`) and a color of alpha 0 (`Css.alpha(color, 0)`), and, as a text color that hides
+// is read (`Hides`), a color of an alpha below 0.1, a token whose default may be one, and
+// `Css.when` or `Css.mix` that may give one. Chromium draws the browser's ring in the outline's
+// color, so each takes the ring away as `transparent` does (scratchpad/verify-b3-rules tokenClear,
+// mixClear, whenClear).
 type IsClear<V> = V extends "transparent" | Alpha<0>
   ? true
   : V extends `#${infer _1}${infer _2}${infer _3}${infer R}`
@@ -1044,7 +1047,11 @@ type IsClear<V> = V extends "transparent" | Alpha<0>
           ? true
           : false
         : false
-    : false;
+    : V extends string | number
+      ? false
+      : true extends Hides<"color", V>
+        ? true
+        : false;
 
 // A branch that cannot hold while the element shows its keyboard's focus on a screen: under
 // print, under forced colors (whose own check is the build's, SC116), or where the element is
@@ -1102,12 +1109,61 @@ type RingGone<F> =
 export type FocusIn<F> = F extends unknown
   ? {
       readonly [K in keyof F]: K extends Pseudo
-        ? FocusIn<F[K]>
+        ? Boxed<K, F[K]> extends true
+          ? FocusIn<F[K]>
+          : never
         : K extends Undrawn
           ? never
-          : F[K] extends Assigned<string, infer W>
-            ? ShownBy<K, W>
-            : ShownBy<K, F[K]>;
+          : ShownBy<K, Unassigned<F[K]>, F, true>;
+    }[keyof F]
+  : never;
+
+// A field's value, a token's theme's as the value it gives.
+type Unassigned<V> = V extends Assigned<string, infer W> ? W : V;
+
+// A pseudo-element of a box: `::before` and `::after` draw one only with `content`.
+type Boxed<K, F> = K extends "::before" | "::after"
+  ? "content" extends keyof F
+    ? Unassigned<F["content" & keyof F]> extends "none" | "normal"
+      ? false
+      : true
+    : false
+  : true;
+
+/**
+ * The values of a field, each branch's.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type BranchValues<V> = V extends Leaf
+  ? V
+  : Ways<V> extends infer U
+    ? U extends Branch<string, infer W>
+      ? W
+      : never
+    : never;
+
+/**
+ * The keys of a look's fields that have a branch of the element's own focus, whatever it draws:
+ * what a sentence names where none of them shows the focus.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type FocusWritten<F> = F extends unknown
+  ? {
+      readonly [K in keyof F]: K extends Pseudo
+        ? FocusWritten<F[K]>
+        : Unassigned<F[K]> extends Leaf
+          ? never
+          : Ways<Unassigned<F[K]>> extends infer U
+            ? U extends Branch<infer P, unknown>
+              ? [Extract<Lits<P>, ShownFocus>] extends [never]
+                ? never
+                : K
+              : never
+            : never;
     }[keyof F]
   : never;
 
@@ -1125,8 +1181,10 @@ type Undrawn =
   | `transition${string}`
   | `scroll${string}`;
 
-// The ways of a field's branches of focus that draw something other than its value at rest.
-type ShownBy<K, V> = V extends Leaf
+// The ways of a field's branches of focus that draw something other than its value at rest, in a
+// cell where the line of the key is drawn (`Lined`). On a screen (`Screen`) a line of a clear
+// color draws nothing; under forced colors the user's color takes its place.
+type ShownBy<K, V, F, Screen extends boolean> = V extends Leaf
   ? never
   : Ways<V> extends infer U
     ? U extends Branch<infer P, infer W>
@@ -1135,23 +1193,82 @@ type ShownBy<K, V> = V extends Leaf
           ? never
           : Same<W, AtRest<V>> extends true
             ? never
-            : P
+            : Lined<K, F, P, Screen> extends true
+              ? P
+              : never
         : never
       : never
     : never;
 
-// A value of the outline that draws no ring.
-type Blank<K, W> = K extends "outlineStyle"
-  ? W extends "none"
+// A value of a key that draws nothing: an outline's or a border's style of none, width of 0 or
+// color that draws nothing, and a shadow of none.
+type Blank<K, W> = K extends "outlineStyle" | `border${string}Style`
+  ? W extends "none" | "hidden"
     ? true
     : false
-  : K extends "outlineColor"
+  : K extends "outlineColor" | `border${string}Color`
     ? IsClear<W>
-    : K extends "outlineWidth"
+    : K extends "outlineWidth" | `border${string}Width`
       ? W extends 0 | "0" | "0px"
         ? true
         : false
-      : false;
+      : K extends "boxShadow"
+        ? W extends "none"
+          ? true
+          : false
+        : false;
+
+// A field of the look's fields, as its value: `undefined` where the look has no key.
+type FieldIn<F, K extends string> = K extends keyof F ? Unassigned<F[K]> : undefined;
+
+// Whether every branch of a field that holds in the cell of the way `P` draws nothing: the
+// cell's literals imply the branch's, `rest` among them. A key the look has not is drawn (an
+// outline's style is the browser's `auto` under focus, its color `currentColor`).
+type BlankIn<K, V, P extends string> = [V] extends [undefined]
+  ? false
+  : true extends (
+        Ways<V> extends infer U
+          ? U extends Branch<infer PO, infer WO>
+            ? Says<Lits<P>, Lits<PO>> extends true
+              ? Blank<K, WO> extends true
+                ? never
+                : true
+              : never
+            : never
+          : never
+      )
+    ? false
+    : true;
+
+// Whether the line a key of an outline or a border draws is drawn in the cell of the way `P`:
+// an outline's style is not none, its width not 0 and its color draws something there, and a
+// border has a style that is not none. A branch of focus of another key is drawn. An outline
+// of the focus's style in a color that draws nothing changed no pixel on focus in Chromium,
+// Firefox and WebKit (scratchpad/verify-b3-rules solidClear, solidWidth0, offsetOnly,
+// borderColorNoStyle).
+type Lined<K, F, P extends string, Screen extends boolean> = K extends `outline${string}`
+  ? BlankIn<"outlineStyle", FieldIn<F, "outlineStyle">, P> extends true
+    ? false
+    : BlankIn<"outlineWidth", FieldIn<F, "outlineWidth">, P> extends true
+      ? false
+      : Screen extends false
+        ? true
+        : BlankIn<"outlineColor", FieldIn<F, "outlineColor">, P> extends true
+          ? false
+          : true
+  : K extends `border${string}${"Color" | "Width"}`
+    ? true extends {
+        readonly [S in keyof F & `border${string}Style`]: BlankIn<
+          "borderStyle",
+          Unassigned<F[S]>,
+          P
+        > extends true
+          ? never
+          : true;
+      }[keyof F & `border${string}Style`]
+      ? true
+      : false
+    : true;
 
 // A literal of the element's own focus: its focus, a focus inside it, and a marked element
 // inside it in focus. `Cond.not` of one, another element's (`Cond.within`), and another state of
@@ -1201,7 +1318,7 @@ type KeptKey = "outlineStyle" | "outlineWidth" | `border${string}Style` | `borde
 export type RingsFocus<F> = F extends unknown
   ? [
       {
-        readonly [K in keyof F & KeptKey]: ShownBy<K, F[K]>;
+        readonly [K in keyof F & KeptKey]: ShownBy<K, Unassigned<F[K]>, F, false>;
       }[keyof F & KeptKey],
     ] extends [never]
     ? false

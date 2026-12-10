@@ -5,11 +5,13 @@
 import type * as Html from "effect/ui/html/Html";
 
 import * as Cond from "../../src/Cond.ts";
+import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Token from "../../src/Token.ts";
 
 declare const h: Html.H<never>;
 
@@ -348,3 +350,151 @@ Style.on(h, "button", bare, {
     }),
   },
 });
+
+// Round b3 of the verification (scratchpad/verify-b3-rules, draw3): each of these has a branch of
+// focus that draws nothing in its cell, and focused and unfocused pixels are the same in light,
+// dark and reduced pages of Chromium, Firefox and WebKit.
+const shown = { color: "#171717", backgroundColor: "#ffffff" } as const;
+
+Style.on(
+  h,
+  // @ts-expect-error -- an outline drawn by focus in a transparent color
+  "button",
+  Look.make({
+    ...shown,
+    outlineStyle: { rest: "none", [fv]: "solid" },
+    outlineWidth: "2px",
+    outlineColor: "transparent",
+  }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- an outline drawn by focus at a width of 0
+  "button",
+  Look.make({ ...shown, outlineStyle: { rest: "none", [fv]: "solid" }, outlineWidth: "0px" }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- an offset by focus of an outline whose style is none
+  "button",
+  Look.make({ ...shown, outlineStyle: "none", outlineOffset: { rest: "0px", [fv]: "2px" } }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a width by focus of an outline whose style is none
+  "button",
+  Look.make({ ...shown, outlineStyle: "none", outlineWidth: { rest: "0px", [fv]: "2px" } }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a border's color by focus, with no border style
+  "button",
+  Look.make({ ...shown, outlineStyle: "none", borderColor: { rest: "#d4d4d4", [fv]: "#0068d6" } }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- a fill of ::before by focus, with no content to draw it in
+  "button",
+  Look.make({
+    ...shown,
+    outlineStyle: "none",
+    "::before": { backgroundColor: { rest: "transparent", [fv]: "#0068d6" } },
+  }),
+);
+
+// Chromium draws its ring in the outline's color: a token or a value by test that may be
+// transparent takes it away as `transparent` does (scratchpad/verify-b3-rules tokenClear,
+// whenClear).
+const clearRing = Token.vars("focusTypesClear", { ring: "transparent" });
+
+Style.on(
+  h,
+  // @ts-expect-error -- an outline color of a token whose default is transparent
+  "button",
+  Look.make({ ...shown, outlineColor: clearRing.ring }),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- an outline color that is transparent on a wide page
+  "button",
+  Look.make({
+    ...shown,
+    outlineColor: Css.when([[Cond.minWidth("40rem"), "transparent"]], "#0068d6"),
+  }),
+);
+
+// Each of these shows the focus: a ring whose color focus gives, a border drawn by focus, and a
+// pseudo-element with content.
+Style.on(
+  h,
+  "button",
+  Look.make({
+    ...shown,
+    outlineStyle: "solid",
+    outlineWidth: "2px",
+    outlineColor: { rest: "transparent", [fv]: "#0068d6" },
+  }),
+);
+
+Style.on(
+  h,
+  "button",
+  Look.make({
+    ...shown,
+    outlineStyle: "none",
+    borderStyle: "solid",
+    borderColor: { rest: "#d4d4d4", [fv]: "#0068d6" },
+  }),
+);
+
+Style.on(
+  h,
+  "button",
+  Look.make({
+    ...shown,
+    outlineStyle: "none",
+    "::before": {
+      content: Css.str(""),
+      backgroundColor: { rest: "transparent", [fv]: "#0068d6" },
+    },
+  }),
+);
+
+// A recipe whose base removes the ring and whose one case alone draws the focus: drawn with the
+// other case, the button shows none (scratchpad/verify-b3-author T3).
+const pill = Recipe.make(Part.make(Part.noFacts), {
+  base: Look.make({ ...shown, outlineStyle: "none" }),
+  variants: {
+    look: {
+      ringed: Look.make({ outlineStyle: { rest: "none", [fv]: "solid" }, outlineWidth: "2px" }),
+      quiet: Look.empty,
+    },
+  },
+});
+
+// @ts-expect-error -- the case that draws no focus
+Style.on(h, "button", pill, { props: { look: "quiet" } });
+
+Style.on(h, "button", pill, { props: { look: "ringed" } });
+
+declare const either: "ringed" | "quiet";
+
+// @ts-expect-error -- props that may choose the case that draws none
+Style.on(h, "button", pill, { props: { look: either } });
+
+// A look of an input that draws no text says so, and states no placeholder it never draws.
+Style.on(
+  h,
+  "input",
+  Look.make({
+    accentColor: "#0068d6",
+    backgroundColor: "transparent",
+    contrast: Contrast.nothing,
+  }),
+);

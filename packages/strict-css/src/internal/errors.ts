@@ -361,10 +361,14 @@ export class Unstated extends Data.TaggedError("Unstated")<
     readonly element: string;
     /** What it paints, and in which branches. */
     readonly paints: string;
+    /** The wide keyword its color is, where it sets one: `inherit`, `currentColor`. */
+    readonly wide?: string | undefined;
   }
 > {
   override get message(): string {
-    return `${this.element} paints ${this.paints} and sets no color, so the build cannot know the text drawn on it. Set color, or say it draws no text with contrast: Contrast.nothing.`;
+    return this.wide === undefined
+      ? `${this.element} paints ${this.paints} and sets no color, so the build cannot know the text drawn on it. Set color, or say it draws no text with contrast: Contrast.nothing.`
+      : `${this.element} paints ${this.paints} and sets color to ${this.wide}, the color of the element around it, which the build cannot know. Set a color that is no keyword of what is around it, or say it draws no text with contrast: Contrast.nothing.`;
   }
 }
 
