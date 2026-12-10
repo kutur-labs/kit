@@ -112,7 +112,7 @@ export default defineConfig({
 The rules recognise the components and `Cond` by their imports, named, aliased or as a namespace, and read each file on its own.
 
 - `kit/effect-ui-raw-part` reads the direct form, `dialog.popup(h.div)` in the `view` the component is given. It does not follow a part kept in a variable, or a parts object given to a helper as a parameter. A context menu's `trigger` is an area of the page and takes any element.
-- `kit/effect-ui-hover-gate` takes `Cond.and(Cond.hover, Cond.hoverable)`, the same around another call of `Cond`, as `Cond.and(Cond.within(row, Cond.hover), Cond.hoverable)`, and a branch nested under `[Cond.hoverable]`.
+- `kit/effect-ui-hover-gate` takes `Cond.and(Cond.hover, Cond.hoverable)`, the same around another call of `Cond`, as `Cond.and(Cond.within(row, Cond.hover), Cond.hoverable)`, and a branch nested under `[Cond.hoverable]`. A mark reads its condition in one literal, so for a hover inside `Cond.within`, `Cond.beside` or `Cond.has` the sentence puts `Cond.hoverable` around the call.
 - `kit/effect-ui-internal-import` reads a module named with a literal in an import, a re-export, `import()`, `require`, `import.meta.glob`, `import.meta.resolve`, `new URL(…, import.meta.url)` and a mock. It does not read a specifier computed at run time.
 
 ### Suppression comments

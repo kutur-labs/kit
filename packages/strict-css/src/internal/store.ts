@@ -70,6 +70,8 @@ export interface Keyframes {
   }>;
   /** The longhands the frames set: keys of the look that names them. */
   readonly animates: ReadonlyArray<string>;
+  /** A frame sets a color, or a value that carries one (`Css.TintRead`). */
+  readonly colored: boolean;
 }
 
 /** One declaration of a named rule: a descriptor or a property, and its value. */

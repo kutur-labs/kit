@@ -22,6 +22,7 @@ import type {
   TintRead,
   ZoomRead,
   ReadsOf,
+  ForcedSystemColor,
   System,
   ThemeRead,
   TokenRead,
@@ -31,8 +32,10 @@ import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
 import type {
   Branches,
   CheckedValue,
+  Hides,
   Leaves,
   Look,
+  Showing,
   TokenZoom,
   UnforcedField,
   UnzoomedField,
@@ -109,7 +112,8 @@ export interface Var<
  * What a token's default answers for the user, as `Var`'s last parameter holds it: `"forced"`
  * where its branch `[Cond.forcedColors]` is a system color, `currentColor` or a token that
  * answers forced colors, or where the default is one. A key of a color under forced
- * colors takes such a token, as it takes a system color.
+ * colors takes such a token, as it takes a system color. And `=0`, of each value of the default
+ * that hides an element in a key, as `Look.Hides` reads it.
  *
  * @since 0.1.0
  * @category models
@@ -119,13 +123,34 @@ export type Answers<D> =
     ? string extends A
       ? never
       : A
-    : Forced<D> extends true
-      ? "forced"
-      : D extends { readonly "@forced-colors": infer F }
-        ? Forced<F> extends true
+    : | (Forced<D> extends true
           ? "forced"
-          : never
-        : never;
+          : D extends { readonly "@forced-colors": infer F }
+            ? Forced<F> extends true
+              ? "forced"
+              : never
+            : // A default whose every branch but `rest` excludes forced colors is its `rest`
+              // there.
+              D extends { readonly rest: infer R }
+              ? [Exclude<keyof D, "rest">] extends ["!@forced-colors"]
+                ? Forced<R> extends true
+                  ? "forced"
+                  : never
+                : never
+              : never)
+      | HideMarks<Leaves<D>>;
+
+// A value of a default that hides an element in a key (`Look.Hides`), as `=0`: a look reads the
+// token as hiding it where one does, in any branch.
+type HideMarks<L> = L extends string | number
+  ? true extends Hides<Showing, L>
+    ? `=${L}`
+    : never
+  : L extends Var<Kind, string, string, string, infer A>
+    ? string extends A
+      ? never
+      : Extract<A, `=${string}`>
+    : never;
 
 /**
  * Whether a value is the user's own under forced colors: a system color, `currentColor`, or a
@@ -134,7 +159,7 @@ export type Answers<D> =
  * @since 0.1.0
  * @category models
  */
-export type Forced<V> = V extends System | "currentColor"
+export type Forced<V> = V extends System<ForcedSystemColor> | "currentColor"
   ? true
   : V extends Var<Kind, string, string, string, infer A>
     ? string extends A

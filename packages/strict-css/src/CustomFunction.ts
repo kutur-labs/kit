@@ -30,7 +30,7 @@
  * @since 0.1.0
  */
 
-import type { Choices, In, Kind, PercentRead, ReadsOf, Value } from "./Css.ts";
+import type { Choices, In, Kind, PercentRead, ReadsOf, Value, ZoomsOf } from "./Css.ts";
 import type { Printed, PrintedIn } from "./internal/printed.ts";
 import type { Wrong } from "./internal/wrong.ts";
 
@@ -49,6 +49,8 @@ import {
   type Loose,
   type Single,
   type Tree,
+  type Zoom,
+  zoomOf,
 } from "./internal/value.ts";
 
 const TypeId: unique symbol = Symbol.for("@kutur-kit/strict-css/CustomFunction");
@@ -186,6 +188,12 @@ type PercentOf<V> = V extends `${string}%`
       ? Extract<R, PercentRead>
       : never;
 
+// What a call of a length is to page zoom: what its arguments, the defaults it leaves to the
+// function, and the function's result are together. A result that reads a parameter is not
+// followed through what it makes of it: `min(--0, 1rem)` of a length of the viewport is read as
+// scaling, by the `1rem`.
+type ZoomOfCall<K, V> = K extends "length" | "percentage" ? ZoomsOf<V> : never;
+
 type DefaultsUsed<P, A> = {
   readonly [N in Exclude<keyof P, keyof A>]: P[N] extends { readonly otherwise: infer O }
     ? O
@@ -215,6 +223,8 @@ interface Held {
   readonly result: Single;
   /** The result is a length that may be a percentage, which a call of the function is too. */
   readonly percent: boolean;
+  /** What the result is to page zoom by its own terms. */
+  readonly zoom: ReadonlyArray<Zoom>;
 }
 
 // A parameter as a call reads it: its name, its kind and its default, written.
@@ -348,6 +358,7 @@ export const make = <const P extends Parameters, const K extends Typed, V extend
     returns: kind,
     result: given,
     percent: written.percent === true,
+    zoom: zoomOf(written),
   });
 
   return fn;
@@ -375,7 +386,13 @@ export const call = <
 >(
   fn: CustomFunction<P, K, R, V>,
   args: A & Unknown<A, P> & PrintedIn<"CustomFunction.call", A>,
-): Value<K, R | ReadsOf<A[keyof A]> | PercentOf<A[keyof A] | DefaultsUsed<P, A> | V>> &
+): Value<
+  K,
+  | R
+  | ReadsOf<A[keyof A]>
+  | PercentOf<A[keyof A] | DefaultsUsed<P, A> | V>
+  | ZoomOfCall<K, A[keyof A] | DefaultsUsed<P, A> | V>
+> &
   Choices<V> => {
   const where = "CustomFunction.call";
   const held = Predicate.isObject(fn) ? functions.get(fn) : undefined;
@@ -456,6 +473,20 @@ export const call = <
       reads: each.flatMap((argument) => argument.reads),
       // The result is held to the key the call is set on, as one value of it is.
       choices: [held.result],
+      // What its arguments, the defaults it leaves and its result are to page zoom together, as
+      // `ZoomOfCall` reads them.
+      zoom:
+        held.returns === "length" || held.returns === "percentage"
+          ? [
+              ...each.flatMap((argument) => zoomOf(argument)),
+              ...held.parameters
+                .slice(last + 1)
+                .flatMap(({ kind, otherwise }) =>
+                  otherwise === undefined ? [] : zoomOf({ kind, tree: [otherwise] }),
+                ),
+              ...held.zoom,
+            ]
+          : undefined,
       // And to the engines that read a call, and a call given as an argument, in that key: a
       // key Chromium alone reads takes no call of a call, which WebKit alone computes.
       held: [

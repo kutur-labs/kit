@@ -3,6 +3,7 @@
 // test/messages/errs.ts, and the run's refusals in test/access.test.ts.
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
+import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as Look from "../../src/Look.ts";
 import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
@@ -88,6 +89,15 @@ Look.make({ "::before": { content: "none" } });
 
 Look.make({ "::marker": { content: Css.str("–") } });
 
+// A quotation mark open-quote draws is read as generated text: it is punctuation alone.
+// @ts-expect-error -- a mark that says something
+Css.quotes(["Warning: ", "!"]);
+
+// @ts-expect-error -- and one at a depth below
+Css.quotes(["«", "»"], ["(see ", ")"]);
+
+Css.quotes(["«\u00a0", "\u00a0»"], ["“", "”"]);
+
 // --- Motion under reduced motion -----------------------------------------------------------------
 
 // @ts-expect-error -- keyframes that move, with no answer
@@ -167,6 +177,20 @@ Look.make({
 
 Look.make({ backgroundColor: { rest: "#ffffff", [forced]: Css.system("Canvas") } });
 
+// Mark, SelectedItem and AccentColor with their texts keep one color in every palette.
+// @ts-expect-error -- Mark under forced colors
+Look.make({ backgroundColor: { rest: "#ffff00", [forced]: Css.system("Mark") } });
+
+// @ts-expect-error -- AccentColor under forced colors
+Look.make({ backgroundColor: { rest: "#0068d6", [forced]: Css.system("AccentColor") } });
+
+// @ts-expect-error -- SelectedItemText under forced colors
+Look.make({ color: { rest: "#000000", [forced]: Css.system("SelectedItemText") } });
+
+Look.make({ color: { rest: "#000000", [forced]: Css.system("VisitedText") } });
+
+Look.make({ backgroundColor: { rest: "#ffff00", [Cond.not(forced)]: Css.system("Mark") } });
+
 Look.make({ color: { rest: tokens.muted, [forced]: tokens.ink } });
 
 Look.make({ color: { rest: tokens.muted, [forced]: follows.ink } });
@@ -176,6 +200,18 @@ Look.make({ color: { rest: "#000000", [forced]: "currentColor" } });
 Look.make({ backgroundColor: { rest: "#ffffff", [forced]: "transparent" } });
 
 Look.make({ color: { rest: "#000000", [Cond.not(forced)]: "#111111" } });
+
+// A wide keyword draws the parent's field or the initial value.
+Look.make({ color: { rest: "#333333", [forced]: "inherit" } });
+
+// A default whose every branch but rest excludes forced colors is its rest there.
+const unforced = Token.vars("accessUnforced", {
+  canvas: { rest: Css.system("Canvas"), [Cond.not(forced)]: "#ffffff" },
+});
+
+holds<Equal<(typeof unforced.canvas)["~Answers"], "forced">>();
+
+Look.make({ backgroundColor: { rest: "#ffffff", [forced]: unforced.canvas } });
 
 // Every key of a color answers forced colors: the fill of text, its emphasis, a stop of SVG.
 // @ts-expect-error -- the fill of text
@@ -211,6 +247,32 @@ Look.make({ WebkitTextFillColor: "#ffffff" });
 Look.make({ WebkitTextFillColor: { rest: "#ffffff", [forced]: "currentColor" } });
 
 Look.make({ WebkitTextFillColor: "currentColor" });
+
+// The fill of text under forced colors is held as every other key of a color is.
+// @ts-expect-error -- a hex under forced colors on the fill of text
+Look.make({ WebkitTextFillColor: { rest: "currentColor", [forced]: "#123456" } });
+
+// @ts-expect-error -- a named color there
+Look.make({ WebkitTextFillColor: { rest: "currentColor", [forced]: Css.named("navy") } });
+
+// @ts-expect-error -- transparent there, which is no background
+Look.make({ WebkitTextFillColor: { rest: "currentColor", [forced]: "transparent" } });
+
+// @ts-expect-error -- a token with no answer there
+Look.make({ WebkitTextFillColor: { rest: "currentColor", [forced]: tokens.muted } });
+
+Look.make({
+  // @ts-expect-error -- under forced colors and more contrast
+  WebkitTextFillColor: { rest: "currentColor", [Cond.and(forced, Cond.moreContrast)]: "#123456" },
+});
+
+Look.make({
+  // @ts-expect-error -- under forced colors inside a branch of hover
+  WebkitTextFillColor: {
+    rest: "currentColor",
+    [Cond.hover]: { rest: "currentColor", [forced]: "#123456" },
+  },
+});
 
 // A shadow and a gradient under forced colors carry a color that ignores the user's.
 Look.make({
@@ -327,6 +389,54 @@ Look.make({ maxInlineSize: { rest: "0px", [pointed]: "none" } });
 // @ts-expect-error -- its content skipped
 Look.make({ contentVisibility: { rest: "hidden", [pointed]: "visible" } });
 
+// A token hides it where a value of its default does.
+const nums = Token.consts("accessNums", { zero: 0, one: 1, none: "0px", wide: "1px" });
+
+const numsFollow = Token.consts("accessNumsFollow", { zero: nums.zero });
+
+// @ts-expect-error -- a token whose default is 0
+Look.make({ opacity: { rest: nums.zero, [pointed]: nums.one } });
+
+// @ts-expect-error -- a token whose default is such a token
+Look.make({ opacity: { rest: numsFollow.zero, [pointed]: 1 } });
+
+// @ts-expect-error -- a size from a token whose default is 0px
+Look.make({ blockSize: { rest: nums.none, [pointed]: "auto" } });
+
+Look.make({ opacity: { rest: nums.one, [pointed]: 0.5 } });
+
+Look.make({ blockSize: { rest: nums.wide, [pointed]: "auto" } });
+
+// @ts-expect-error -- scaled to nothing across
+Look.make({ scale: { rest: Css.factors(0, 1), [pointed]: 1 } });
+
+// @ts-expect-error -- scaled to nothing down
+Look.make({ scale: { rest: Css.factors(1, 0), [pointed]: 1 } });
+
+Look.make({ scale: { rest: Css.factors(0.5, 1), [pointed]: 1 } });
+
+// @ts-expect-error -- text drawn transparent
+Look.make({ color: { rest: "transparent", [pointed]: "#171717" } });
+
+Look.make({
+  // @ts-expect-error -- the fill of text drawn transparent
+  WebkitTextFillColor: {
+    rest: "transparent",
+    [pointed]: "currentColor",
+    [forced]: "currentColor",
+  },
+});
+
+Look.make({ color: { rest: "#171717", [pointed]: "#000000" } });
+
+// Hidden where the device can hover: the focus answer alone is asked.
+Look.make({
+  opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1, [Cond.focusWithin]: 1 } },
+});
+
+// @ts-expect-error -- and with no focus answer
+Look.make({ opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1 } } });
+
 Look.make({
   // @ts-expect-error -- hidden in a branch that is no rest
   opacity: { rest: 1, [Cond.minWidth("40rem")]: { rest: 0, [pointed]: 1 } },
@@ -427,7 +537,52 @@ Look.make({ fontSize: Css.plus("1rem", "1vw") });
 
 Look.make({ fontSize: Css.clamp("1rem", "4vw", "1.1rem") });
 
+// A text size min() can choose of the viewport alone stays as it is once it is the least.
+// @ts-expect-error -- min() of a rem and a length of the viewport
 Look.make({ fontSize: Css.min("1rem", "4vw") });
+
+// @ts-expect-error -- clamp() whose least end does not scale, and whose value can be chosen
+Look.make({ fontSize: Css.clamp("0px", "4vw", "3rem") });
+
+// clamp() of a least end of the viewport is max() of it and a rem: it grows with zoom.
+Look.make({ fontSize: Css.clamp("4vw", "1rem", "3rem") });
+
+// @ts-expect-error -- random() can draw its least end
+Look.make({ fontSize: Css.random("4vw", "3rem") });
+
+Look.make({ fontSize: Css.max("1rem", "4vw") });
+
+Look.make({ fontSize: Css.min("3rem", Css.plus("1rem", "4vw")) });
+
+// A term below 1 scales, printed with no leading 0 or not.
+Look.make({ fontSize: Css.plus("1vw", "0.875rem") });
+
+Look.make({ fontSize: Css.plus("0.5em", "2vw") });
+
+// A term that draws 0 whatever zoom is, is no term that scales.
+// @ts-expect-error -- a rem multiplied by 0
+Look.make({ fontSize: Css.plus(Css.times("1rem", 0), "4vw") });
+
+// @ts-expect-error -- a difference of two equal terms
+Look.make({ fontSize: Css.plus(Css.minus("1rem", "1rem"), "4vw") });
+
+// @ts-expect-error -- a sum of a term and its negation
+Look.make({ fontSize: Css.plus(Css.plus("1rem", "-1rem"), "4vw") });
+
+// @ts-expect-error -- a length of the viewport multiplied by a number is one still
+Look.make({ fontSize: Css.times("0.5vw", 8) });
+
+// A call of a custom function is what its arguments and its result are together.
+const passes = CustomFunction.make({ s: "length" }, "length", (p) => p.s);
+
+// @ts-expect-error -- a call given a length of the viewport alone
+Look.make({ fontSize: CustomFunction.call(passes, { s: "4vw" }) });
+
+Look.make({ fontSize: CustomFunction.call(passes, { s: Css.plus("1rem", "4vw") }) });
+
+const grows = CustomFunction.make({ s: "length" }, "length", (p) => Css.plus(p.s, "1rem"));
+
+Look.make({ fontSize: CustomFunction.call(grows, { s: "4vw" }) });
 
 Look.make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "1.25rem" } });
 
@@ -473,6 +628,60 @@ Look.make({
 });
 
 Look.make({ filter: { rest: "none", [Cond.dark]: Css.filter({ blur: "1px" }) } });
+
+// @ts-expect-error -- a scrollbar's colors by the system's scheme
+Look.make({ scrollbarColor: { rest: "auto", [Cond.dark]: Css.seq("#ffffff", "#000000") } });
+
+Look.make({ scrollbarColor: Css.seq(Css.lightDark("#000000", "#ffffff"), "transparent") });
+
+// --- What keyframes draw -------------------------------------------------------------------------
+
+// Keyframes are held as a look's fields: what they draw is drawn as the key would draw it.
+// @ts-expect-error -- generated text in a frame
+Look.keyframes({ from: { content: Css.str("") }, to: { content: Css.str("New") } });
+
+Look.keyframes({ from: { content: Css.str("") }, to: { content: "none" } });
+
+// @ts-expect-error -- a text size zoom does not double, in a frame
+Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: "4vw" } });
+
+Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: Css.plus("1rem", "4vw") } });
+
+const fill = Look.keyframes({
+  from: { WebkitTextFillColor: "#000000" },
+  to: { WebkitTextFillColor: "#ffffff" },
+});
+
+const glow = Look.keyframes({
+  from: { boxShadow: Css.shadow({ spread: "1px", color: "#000000" }) },
+  to: { boxShadow: Css.shadow({ spread: "2px", color: "#000000" }) },
+});
+
+// @ts-expect-error -- keyframes of a color by the system's scheme
+Look.make({ animationName: { rest: "none", [Cond.dark]: tint } });
+
+// @ts-expect-error -- and by its negation
+Look.make({ animationName: { rest: "none", [Cond.not(Cond.dark)]: tint } });
+
+// @ts-expect-error -- keyframes of a color under forced colors
+Look.make({ animationName: { rest: "none", [forced]: tint } });
+
+// @ts-expect-error -- keyframes of a value that carries a color, by the system's scheme
+Look.make({ animationName: { rest: "none", [Cond.dark]: glow } });
+
+// @ts-expect-error -- a list of keyframes with one of a color, under forced colors
+Look.make({ animationName: { rest: "none", [forced]: Css.list(fade, tint) } });
+
+Look.make({ animationName: { rest: tint, [forced]: "none" } });
+
+Look.make({ animationName: { rest: "none", [Cond.dark]: fade } });
+
+// @ts-expect-error -- keyframes of the fill of text where forced colors can hold
+Look.make({ animationName: fill });
+
+Look.make({ animationName: { rest: fill, [forced]: "none" } });
+
+Look.make({ animationName: { rest: "none", [Cond.not(forced)]: fill } });
 
 // --- A view transition -----------------------------------------------------------------------------
 

@@ -173,9 +173,12 @@ export type Zoom = "fixed" | "scaled";
 // A length of the viewport or a container, which page zoom leaves as it is.
 const fixedUnit = /^(?:[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max))$/;
 
-/** What a length or a percentage written as text is to page zoom: 0 is neither. */
+/**
+ * What a length or a percentage written as text is to page zoom: 0 is neither. The text is read
+ * as it is written and as it is printed, where a number below 1 has no leading 0: `.5rem`.
+ */
 export const zoomOfText = (text: string): Zoom | undefined => {
-  const match = /^-?(\d+(?:\.\d+)?)([A-Za-z]+|%)$/.exec(text);
+  const match = /^-?(\d*\.?\d+)([A-Za-z]+|%)$/.exec(text);
 
   if (match === null || Number(match[1]) === 0) return undefined;
 
@@ -200,6 +203,16 @@ export const zoomOf = (value: Pick<Read, "kind" | "tree" | "zoom">): ReadonlyArr
 /** Whether what a value is to page zoom is a size zoom leaves as it is: fixed, and not scaled. */
 export const isUnzoomed = (zoom: ReadonlyArray<Zoom>): boolean =>
   zoom.includes("fixed") && !zoom.includes("scaled");
+
+/**
+ * What the least of some values is to page zoom, as `min()` and `random()` choose: where one is a
+ * size zoom leaves as it is, it can be the one chosen, and then the size stays as it is; what the
+ * others are does not change that. Otherwise, what the values are together.
+ */
+export const leastZoom = (
+  values: ReadonlyArray<Pick<Read, "kind" | "tree" | "zoom">>,
+): ReadonlyArray<Zoom> =>
+  values.some((one) => isUnzoomed(zoomOf(one))) ? ["fixed"] : values.flatMap((one) => zoomOf(one));
 
 export const isComposed = <V extends Single | undefined>(value: V): value is V & Composed =>
   Predicate.isObject(value) &&
@@ -308,9 +321,31 @@ export const systemColors = [
   "AccentColorText",
 ] as const;
 
-/** Whether a value's text is a system color, as `Css.system` writes one. */
+/**
+ * The system colors forced colors set to the user's palette: each one Chromium draws otherwise
+ * under a light palette and a dark one (test/built/forced.test.ts). `Mark`, `SelectedItem` and
+ * `AccentColor` with their texts keep one color under both, so a branch under forced colors in
+ * one of them draws a color that is not the user's: white text on `Mark` is 1.07:1.
+ */
+export const forcedSystemColors = [
+  "Canvas",
+  "CanvasText",
+  "Highlight",
+  "HighlightText",
+  "ButtonBorder",
+  "ButtonFace",
+  "ButtonText",
+  "Field",
+  "FieldText",
+  "GrayText",
+  "LinkText",
+  "VisitedText",
+  "ActiveText",
+] as const satisfies ReadonlyArray<(typeof systemColors)[number]>;
+
+/** Whether a value's text is a system color of the user's palette under forced colors. */
 export const isSystemText = (text: string | Ref | undefined): boolean =>
-  systemColors.some((name) => name === text);
+  forcedSystemColors.some((name) => name === text);
 
 export const namedColors = [
   ...(["aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige"] as const),

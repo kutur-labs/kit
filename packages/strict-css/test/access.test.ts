@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
+import * as CustomFunction from "../src/CustomFunction.ts";
 import { framed } from "../src/internal/value.ts";
 import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
@@ -94,6 +95,19 @@ describe("generated content", () => {
     expect(css).toContain('::marker{content:"–"}');
     expect(css).toContain('content:counter(step) ". "');
     expect(css).toContain('content:attr(data-label)/""');
+  });
+});
+
+describe("quotation marks", () => {
+  const quotes = untyped(Css.quotes);
+
+  it("refuses a mark that says something, which open-quote draws with nothing in its place", () => {
+    const said = (mark: string) =>
+      `InvalidValue Css.quotes: ${JSON.stringify(mark)} is not taken. It says something, which a screen reader reads at each quotation with nothing in its place: a quotation mark is punctuation, as "«" and "»".`;
+
+    expect(thrown(() => quotes(["Warning: ", "!"]))).toBe(said("Warning: "));
+    expect(thrown(() => quotes(["«", "»"], ["(see ", ")"]))).toBe(said("(see "));
+    expect(() => Css.quotes(["«\u00a0", "\u00a0»"], ["“", "”"])).not.toThrow();
   });
 });
 
@@ -210,7 +224,7 @@ describe("colors under forced colors", () => {
     const { muted } = tokens();
 
     const tail =
-      'is not taken. It is no system color. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user\'s colors. Write Css.system("…"), currentColor, or a token that answers forced colors.';
+      "is not taken. It is no system color of the user's palette. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors. Write Css.system(\"…\"), currentColor, or a token that answers forced colors.";
 
     expect(thrown(() => make({ backgroundColor: { rest: "#ffffff", [forced]: "#000000" } }))).toBe(
       `InvalidValue Look.make: backgroundColor: #000 in the branch "@forced-colors" ${tail}`,
@@ -248,7 +262,7 @@ describe("colors under forced colors", () => {
   });
 
   const tail =
-    'is not taken. It is no system color. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user\'s colors. Write Css.system("…"), currentColor, or a token that answers forced colors.';
+    "is not taken. It is no system color of the user's palette. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors. Write Css.system(\"…\"), currentColor, or a token that answers forced colors.";
 
   it("holds every key of a color, and a branch under forced colors and more", () => {
     for (const key of ["WebkitTextFillColor", "textEmphasisColor", "stopColor", "floodColor"]) {
@@ -352,9 +366,26 @@ describe("colors under forced colors", () => {
 
     const own = Token.vars("accessRunOwn", { canvas: Css.system("Canvas"), ink: "currentColor" });
 
+    // Mark, SelectedItem and AccentColor with their texts keep one color in every palette.
+    for (const [key, name] of [
+      ["backgroundColor", "Mark"],
+      ["color", "SelectedItemText"],
+      ["backgroundColor", "AccentColor"],
+    ] as const) {
+      expect(thrown(() => make({ [key]: { rest: "#ffffff", [forced]: Css.system(name) } }))).toBe(
+        `InvalidValue Look.make: ${key}: ${name} in the branch "@forced-colors" ${tail}`,
+      );
+    }
+
+    const unforced = Token.vars("accessRunUnforced", {
+      canvas: { rest: Css.system("Canvas"), [Cond.not(forced)]: "#ffffff" },
+    });
+
     expect(() => [
-      Look.make({ backgroundColor: { rest: "#ffffff", [forced]: Css.system("Mark") } }),
-      Look.make({ color: { rest: "#000000", [forced]: Css.system("SelectedItemText") } }),
+      Look.make({ color: { rest: "#333333", [forced]: "inherit" } }),
+      Look.make({ backgroundColor: { rest: "#ffffff", [forced]: unforced.canvas } }),
+      Look.make({ backgroundColor: { rest: "#ffffff", [forced]: Css.system("Highlight") } }),
+      Look.make({ color: { rest: "#000000", [forced]: Css.system("VisitedText") } }),
       Look.make({ backgroundColor: { rest: "#ffffff", [forced]: own.canvas } }),
       Look.make({ color: { rest: "#000000", [forced]: own.ink } }),
       Look.make({ color: Css.when([[forced, Css.system("CanvasText")]], "#ffffff") }),
@@ -399,6 +430,87 @@ describe("a color by color scheme", () => {
         boxShadow: Css.shadow({ y: "1px", color: Css.lightDark("#000000", "#ffffff") }),
       }),
       Look.make({ filter: { rest: "none", [Cond.dark]: Css.filter({ blur: "1px" }) } }),
+    ]).not.toThrow();
+  });
+
+  it("refuses a sequence of colors by the system's scheme, as a scrollbar's", () => {
+    expect(
+      thrown(() =>
+        make({ scrollbarColor: { rest: "auto", [Cond.dark]: Css.seq("#ffffff", "#000000") } }),
+      ),
+    ).toBe(
+      `InvalidValue Look.make: scrollbarColor: a color in the branch "@dark" is not taken. A color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.`,
+    );
+    expect(() =>
+      Look.make({ scrollbarColor: Css.seq(Css.lightDark("#000000", "#ffffff"), "transparent") }),
+    ).not.toThrow();
+  });
+});
+
+describe("what keyframes draw", () => {
+  const forced = Cond.forcedColors;
+
+  const keyframes = untyped(Look.keyframes);
+
+  const tint = () => Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
+
+  it("holds generated text and a text size in a frame as on the key", () => {
+    expect(
+      thrown(() => keyframes({ from: { content: Css.str("") }, to: { content: Css.str("New") } })),
+    ).toBe(
+      'InvalidValue Look.keyframes: to: content: "New" is not taken. Generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none.',
+    );
+    expect(thrown(() => keyframes({ from: { fontSize: "1rem" }, to: { fontSize: "4vw" } }))).toBe(
+      'InvalidValue Look.keyframes: to: fontSize: 4vw is not taken. It keeps its size when the page is zoomed: add a rem or em term so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw"). In min(), clamp() and random(), add it to each term that can be chosen.',
+    );
+    expect(() => [
+      Look.keyframes({ from: { content: Css.str("") }, to: { content: "none" } }),
+      Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: Css.plus("1rem", "4vw") } }),
+    ]).not.toThrow();
+  });
+
+  it("refuses keyframes of a color by the system's scheme, or under forced colors", () => {
+    const glow = Look.keyframes({
+      from: { boxShadow: Css.shadow({ spread: "1px", color: "#000000" }) },
+      to: { boxShadow: Css.shadow({ spread: "2px", color: "#000000" }) },
+    });
+
+    const scheme = (branch: string) =>
+      `InvalidValue Look.make: animationName: keyframes of a color in the branch "${branch}" is not taken. Cond.dark follows the system's setting alone, and a region of the page can set another colorScheme. Animate Css.lightDark(light, dark) in keyframes keyed by no scheme, which follows colorScheme.`;
+
+    expect(thrown(() => make({ animationName: { rest: "none", [Cond.dark]: tint() } }))).toBe(
+      scheme("@dark"),
+    );
+    expect(
+      thrown(() => make({ animationName: { rest: "none", [Cond.not(Cond.dark)]: tint() } })),
+    ).toBe(scheme("!@dark"));
+    expect(thrown(() => make({ animationName: { rest: "none", [Cond.dark]: glow } }))).toBe(
+      scheme("@dark"),
+    );
+    expect(
+      thrown(() => make({ animationName: { rest: "none", [forced]: Css.list(fade(), tint()) } })),
+    ).toBe(
+      `InvalidValue Look.make: animationName: keyframes of a color in the branch "@forced-colors" is not taken. Under forced colors they draw their colors over the user's: write "none" there, or keyframes of no color.`,
+    );
+    expect(() => [
+      Look.make({ animationName: { rest: tint(), [forced]: "none" } }),
+      Look.make({ animationName: { rest: "none", [Cond.dark]: fade() } }),
+    ]).not.toThrow();
+  });
+
+  it("refuses keyframes of the fill of text with no answer under forced colors", () => {
+    const fill = () =>
+      Look.keyframes({
+        from: { WebkitTextFillColor: "#000000" },
+        to: { WebkitTextFillColor: "#ffffff" },
+      });
+
+    expect(thrown(() => make({ animationName: fill() }))).toBe(
+      `InvalidValue Look.make: animationName: keyframes of WebkitTextFillColor in the branch "rest" is not taken. Chromium draws them under forced colors too, over the user's background. Give a branch of its conditions and [Cond.forcedColors] with "none", or keyframes that do not set it.`,
+    );
+    expect(() => [
+      Look.make({ animationName: { rest: fill(), [forced]: "none" } }),
+      Look.make({ animationName: { rest: "none", [Cond.not(forced)]: fill() } }),
     ]).not.toThrow();
   });
 });
@@ -485,6 +597,86 @@ describe("an element shown under the pointer", () => {
     ).toBe(refused("opacity", "@min-width:40rem", mark));
   });
 
+  it("reads a token by its default, a scale of 0 on one axis, and text drawn transparent", () => {
+    const nums = Token.consts("accessRunNums", { zero: 0, one: 1, none: "0px", wide: "1px" });
+    const follows = Token.consts("accessRunFollows", { zero: nums.zero });
+
+    expect(thrown(() => make({ opacity: { rest: nums.zero, [pointed]: nums.one } }))).toBe(
+      refused("opacity", "rest", mark),
+    );
+    expect(thrown(() => make({ opacity: { rest: follows.zero, [pointed]: 1 } }))).toBe(
+      refused("opacity", "rest", mark),
+    );
+    expect(thrown(() => make({ blockSize: { rest: nums.none, [pointed]: "auto" } }))).toBe(
+      refused("blockSize", "rest", mark),
+    );
+    expect(thrown(() => make({ scale: { rest: Css.factors(0, 1), [pointed]: 1 } }))).toBe(
+      refused("scale", "rest", mark),
+    );
+    expect(thrown(() => make({ scale: { rest: Css.factors(1, 0), [pointed]: 1 } }))).toBe(
+      refused("scale", "rest", mark),
+    );
+    expect(thrown(() => make({ color: { rest: "transparent", [pointed]: "#171717" } }))).toBe(
+      refused("color", "rest", mark),
+    );
+    expect(
+      thrown(() =>
+        make({
+          WebkitTextFillColor: {
+            rest: "transparent",
+            [pointed]: "currentColor",
+            [Cond.forcedColors]: "currentColor",
+          },
+        }),
+      ),
+    ).toBe(refused("WebkitTextFillColor", "rest", mark));
+    expect(() => [
+      Look.make({ opacity: { rest: nums.one, [pointed]: 0.5 } }),
+      Look.make({ blockSize: { rest: nums.wide, [pointed]: "auto" } }),
+      Look.make({ scale: { rest: Css.factors(0.5, 1), [pointed]: 1 } }),
+      Look.make({ color: { rest: "#171717", [pointed]: "#000000" } }),
+    ]).not.toThrow();
+  });
+
+  it("takes branches that can both hold with one value, and refuses them with two", () => {
+    expect(() =>
+      Look.make({
+        opacity: {
+          rest: 0,
+          [pointed]: 1,
+          [Cond.within(row, Cond.focusWithin)]: 1,
+          [Cond.not(Cond.hoverable)]: 1,
+        },
+      }),
+    ).not.toThrow();
+    expect(
+      thrown(() =>
+        make({
+          opacity: {
+            rest: 0,
+            [pointed]: 1,
+            [Cond.within(row, Cond.focusWithin)]: 0.9,
+            [Cond.not(Cond.hoverable)]: 1,
+          },
+        }),
+      ),
+    ).toMatch(/^Ambiguous /);
+  });
+
+  it("asks a branch hidden where the device can hover for the focus answer alone", () => {
+    expect(() =>
+      Look.make({
+        opacity: {
+          rest: 1,
+          [Cond.hoverable]: { rest: 0, [Cond.hover]: 1, [Cond.focusWithin]: 1 },
+        },
+      }),
+    ).not.toThrow();
+    expect(
+      thrown(() => make({ opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1 } } })),
+    ).toBe(refused("opacity", "@hover", "[Cond.focusWithin]"));
+  });
+
   it("refuses answers that do not hold where it is hidden, as in print alone", () => {
     expect(
       thrown(() =>
@@ -542,7 +734,7 @@ describe("an element shown under the pointer", () => {
 describe("text that zoom doubles", () => {
   it("refuses a size of the viewport or a container alone, and takes one with a rem term", () => {
     expect(thrown(() => make({ fontSize: "4vw" }))).toBe(
-      'InvalidValue Look.make: fontSize: 4vw is not taken. It keeps its size when the page is zoomed: add a rem or em term so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw").',
+      'InvalidValue Look.make: fontSize: 4vw is not taken. It keeps its size when the page is zoomed: add a rem or em term so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw"). In min(), clamp() and random(), add it to each term that can be chosen.',
     );
     expect(
       thrown(() => make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "3cqi" } })),
@@ -554,8 +746,11 @@ describe("text that zoom doubles", () => {
   });
 
   it("refuses a calculation, a choice and a token of such lengths alone", () => {
+    const passes = CustomFunction.make({ s: "length" }, "length", (p) => p.s);
+    const grows = CustomFunction.make({ s: "length" }, "length", (p) => Css.plus(p.s, "1rem"));
+
     const calculated =
-      'is not taken. It keeps its size when the page is zoomed: add a rem or em term so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw").';
+      'is not taken. It keeps its size when the page is zoomed: add a rem or em term so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw"). In min(), clamp() and random(), add it to each term that can be chosen.';
 
     const sizes = Token.consts("accessRunSizes", {
       big: "5vw",
@@ -575,17 +770,37 @@ describe("text that zoom doubles", () => {
       Css.when([[Cond.minWidth("40rem"), "4vw"]], "1rem"),
       sizes.big,
       sizes.wide,
+      // min(), clamp()'s value and random() can choose the length of the viewport alone.
+      Css.min("1rem", "4vw"),
+      Css.clamp("0px", "4vw", "3rem"),
+      Css.random("4vw", "3rem"),
+      // A term that draws 0 whatever zoom is scales nothing.
+      Css.plus(Css.times("1rem", 0), "4vw"),
+      Css.plus(Css.minus("1rem", "1rem"), "4vw"),
+      Css.plus(Css.plus("1rem", "-1rem"), "4vw"),
+      Css.times("0.5vw", 8),
+      CustomFunction.call(passes, { s: "4vw" }),
     ]) {
       expect(thrown(() => make({ fontSize: size }))).toBe(
-        `InvalidValue Look.make: fontSize: a calculation of lengths of the viewport or a container alone ${calculated}`,
+        `InvalidValue Look.make: fontSize: a calculation that can be lengths of the viewport or a container alone ${calculated}`,
       );
     }
+
+    // A term below 1 is printed with no leading 0, `.875rem`, and scales.
+    const fluid = Token.consts("accessRunFluid", { body: Css.plus("0.5rem", "1vw") });
 
     expect(() => [
       Look.make({ fontSize: sizes.body }),
       Look.make({ fontSize: Css.plus(sizes.body, "1vw") }),
       Look.make({ fontSize: Css.clamp("1rem", "4vw", "1.1rem") }),
-      Look.make({ fontSize: Css.min("1rem", "4vw") }),
+      Look.make({ fontSize: Css.clamp("4vw", "1rem", "3rem") }),
+      Look.make({ fontSize: Css.max("1rem", "4vw") }),
+      Look.make({ fontSize: Css.min("3rem", Css.plus("1rem", "4vw")) }),
+      Look.make({ fontSize: Css.plus("1vw", "0.875rem") }),
+      Look.make({ fontSize: Css.plus("0.5em", "2vw") }),
+      Look.make({ fontSize: fluid.body }),
+      Look.make({ fontSize: CustomFunction.call(passes, { s: Css.plus("1rem", "4vw") }) }),
+      Look.make({ fontSize: CustomFunction.call(grows, { s: "4vw" }) }),
     ]).not.toThrow();
   });
 

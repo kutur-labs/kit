@@ -8,9 +8,9 @@
 // checks the rise is.
 //
 // Measured, with what the same fixture cost before the types were made cheaper at all:
-// - looks.ts: 50,245 (10,179,529), two piped calls among them
-// - recipe.ts: 98,050 (2,858,958)
-// - test/app: 559,697 (9,535,163)
+// - looks.ts: 50,788 (10,179,529), two piped calls among them
+// - recipe.ts: 98,723 (2,858,958)
+// - test/app: 563,181 (9,535,163)
 //
 // The table has 423 longhands, and a check that reads a look's keys reads `keyof F`, not every
 // key of the table.
@@ -19,7 +19,7 @@
 // `Msg` through `Html.H<Msg>`, once a program.
 //
 // The package itself is held too: its sources and tests as `typecheck` compiles them
-// (3,204,027), and the bytes of the declarations a build emits (757,497), which a consumer's
+// (3,304,527), and the bytes of the declarations a build emits (765,931), which a consumer's
 // checker reads whole. The comments beside each budget say what each stage measured.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -124,9 +124,14 @@ describe("what the types cost to check", () => {
     // that is no record skips it: asked of every theme, that was 47,000 of the app's), and the
     // declarations they add, which the floor counts: looks 50,245, recipe 98,050, app 559,697
     // measured.
-    { name: "looks", budget: 50_500 },
-    { name: "recipe", budget: 98_500 },
-    { name: "app", budget: 562_000 },
+    // Round 2 of that verification: what a calculation of `min()`, `clamp()` and `random()` and a
+    // term multiplied by 0 are to zoom (`LeastReads`, `Cancels`), keyframes held under a scheme
+    // and forced colors (`ColoredFrames`) and as the fill of text (`UnkeptFill`), every key of a
+    // color asked for a reveal (`Unshown`) and a token's values that hide (`Token.Answers`):
+    // looks 50,788, recipe 98,723, app 563,181 measured.
+    { name: "looks", budget: 51_000 },
+    { name: "recipe", budget: 99_000 },
+    { name: "app", budget: 564_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -175,14 +180,17 @@ describe("what the types cost to check", () => {
     // took more off than the checks and their tests (test/types/access.ts) add.
     // Round 1 of its verification: 3,204,027 measured. The programs of test/types/access.ts
     // tripled, each a look, a token or a theme checked whole, and the checks above.
-    "of the package's sources and tests is within 3,230,000 instantiations",
+    // Round 2: 3,304,527 measured. The programs of test/types/access.ts doubled again (keyframes,
+    // the palette, every value that hides, the terms of a text size) and test/seam/cases.ts and
+    // test/access.test.ts hold each of them at run: most of the 100,000.
+    "of the package's sources and tests is within 3,320,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_230_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_320_000);
     },
   );
 });
@@ -248,7 +256,11 @@ describe("what the package declares", () => {
   // Round 1 of its verification: 757,497 measured. `Css.ZoomRead`, `Css.TintRead`, `Css.Attr`,
   // `Css.Unspoken`, the eight system colors more, the keys of a color generated from the table,
   // and the checks of a hidden element, a theme and `Css.when`, with their sentences.
-  it("is within 760,000 bytes of declarations", () => {
+  // Round 2 of its verification: 765,931 measured. `Css.ForcedSystemColor`, `Css.QuoteMark`,
+  // `Css.Factors`, `Css.ZoomsOf`, `Look.Hides` and `Look.Showing` with their documentation, and
+  // the types of a calculation's zoom printed in the signatures of `Css.plus`, `Css.min`,
+  // `Css.clamp`, `Css.times` and `Css.random`.
+  it("is within 770,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -268,7 +280,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(760_000);
+      expect(bytes).toBeLessThanOrEqual(770_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

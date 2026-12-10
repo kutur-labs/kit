@@ -166,7 +166,7 @@ export const tabs = <M>(h: Html.H<M>) =>
 const row = Cond.mark("row");
 
 export const raw = Look.make({ opacity: { rest: 0.5, [Cond.hover]: 1 } });
-export const around = Look.make({ opacity: { rest: 0.5, [Cond.within(row, Cond.hover)]: 1 } });
+export const around = Look.make({ opacity: { rest: 0.5, [Cond.and(Cond.active, Cond.hover)]: 1 } });
 export const joined = Look.make({ opacity: { rest: 0.5, [Cond.and(Cond.hover, Cond.active)]: 1 } });
 export const negated = Look.make({ opacity: { rest: 0.5, [Cond.not(Cond.hover)]: 1 } });
 export const named = Look.make({ opacity: { rest: 0.5, [bare]: 1 } });
@@ -184,6 +184,21 @@ export const kept = Cond.hover;
       "effect-ui-hover-gate:14",
     ],
     messages: ["Join this with Cond.hoverable, as Cond.and(Cond.hover, Cond.hoverable)"],
+  },
+  {
+    // A mark's condition is one literal: the sentence joins `Cond.hoverable` around the call.
+    file: "hover-gate-mark.css.ts",
+    code: `${conds}
+const row = Cond.mark("row");
+
+export const within = Look.make({ opacity: { rest: 0.5, [Cond.within(row, Cond.hover)]: 1 } });
+export const beside = Look.make({ opacity: { rest: 0.5, [Cond.beside(row, Cond.hover)]: 1 } });
+`,
+    errors: ["effect-ui-hover-gate:6", "effect-ui-hover-gate:7"],
+    messages: [
+      "Join the whole condition with Cond.hoverable, as Cond.and(Cond.within(mark, Cond.hover), Cond.hoverable)",
+      "Join the whole condition with Cond.hoverable, as Cond.and(Cond.beside(mark, Cond.hover), Cond.hoverable)",
+    ],
   },
   {
     file: "hover-gate-good.css.ts",

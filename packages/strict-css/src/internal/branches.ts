@@ -77,8 +77,8 @@ const ordered = (branches: ReadonlyArray<Branch>): ReadonlyArray<Branch> => {
 const schemed =
   "A color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.";
 
-// A color written as text, or a value of the kind made by a constructor or a token.
-const isColor = (value: Single): boolean =>
+/** A color written as text, or a value of the kind made by a constructor or a token. */
+export const isColor = (value: Single): boolean =>
   isComposed(value)
     ? kindOf(value) === "color"
     : Predicate.isString(value) &&
@@ -214,14 +214,19 @@ const leafHeld = (
     }
   }
 
+  // A sequence of colors, as `scrollbarColor` takes, is colors by scheme as a color is.
+  const colors =
+    isColor(value) ||
+    (isComposed(value) && kindOf(value) === "seq" && (value.items ?? []).some(isColor));
+
   if (
     lits.some((literal) => literal === "@dark" || literal === "!@dark") &&
-    (isColor(value) || isTinted(value))
+    (colors || isTinted(value))
   ) {
     throw new InvalidValue({
       where,
-      value: `${isColor(value) ? "a color" : "a value with a color"} in the branch ${text(path)}`,
-      takes: isColor(value)
+      value: `${colors ? "a color" : "a value with a color"} in the branch ${text(path)}`,
+      takes: colors
         ? schemed
         : "A color by color scheme is Css.lightDark(light, dark) inside it, which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.",
     });

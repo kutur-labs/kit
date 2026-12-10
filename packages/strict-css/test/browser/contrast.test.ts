@@ -199,6 +199,10 @@ const forms: ReadonlyArray<string> = [
   "hsl(-120 50% 50%)",
   "hwb(-60 10% 20%)",
   "color-mix(in oklch,oklch(.6 none 0),#0068d6)",
+  // A hue written in the mix's space is kept though it is powerless: a grey of hwb whose
+  // whiteness and blackness pass 100%, with its channels as written.
+  "color-mix(in hwb,hwb(200 70% 50%) 50%,#0068d6)",
+  "color-mix(in hsl,hsl(200 0% 50%) 50%,#0068d6)",
   "color-mix(in oklab,oklab(.6 none none),#0068d6)",
   "color-mix(in oklab,#0068d6 30%,transparent)",
   "color-mix(in srgb,#0068d6 30%,rgb(203 42 47/.5))",
@@ -405,6 +409,8 @@ const drawnOf = (pair: Pair, scheme: "light" | "dark"): Drawn => {
 };
 
 beforeAll(async () => {
+  // A screenshot of an element is cut at the viewport: it is made tall enough for every case.
+  await page.viewport(1280, 2400);
   style.textContent = `.x{${[...tokens].map(([name, value]) => `--${name}:${value}`).join(";")}}`;
   document.head.append(style);
   root.style.cssText = `display:flex;flex-wrap:wrap;inline-size:${(size * 2 + 4) * 12}px;gap:0;margin:0;padding:0`;

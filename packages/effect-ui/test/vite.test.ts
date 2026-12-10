@@ -1,7 +1,7 @@
 // @vitest-environment node
 // effectUi() is @kutur-kit/strict-css's plugin with this package named as a library, and two
 // plugins of its own for dev: one pre-bundles effect/ui/kit's modules where the package is
-// installed, and one links a document's stylesheets before its scripts run.
+// installed or linked, and one links a document's stylesheets before its scripts run.
 import type { ConfigEnv, Plugin } from "vite";
 
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
@@ -91,7 +91,7 @@ describe("effectUi", () => {
   // Vite serves the installed components as they are, and with them the effect/ui/kit modules
   // they import, each with a second copy of effect/ui beside the app's pre-bundled one. The
   // packed app of test/packed holds the failure that follows; this holds the list.
-  it("pre-bundles what the installed package imports, not what a linked or a missing one does", async () => {
+  it("pre-bundles what the installed package imports, effect's for a linked one, none for a missing one", async () => {
     const components = "@kutur-kit/effect-ui";
 
     const included = async (place: (root: string) => Promise<void>) => {
@@ -129,7 +129,8 @@ describe("effectUi", () => {
         "effect/ui/kit/Tabs",
       ],
       missing: [],
-      linked: [],
+      // Vite would find them only as a page loads the linked source, and reload it.
+      linked: ["effect/DateTime", "effect/ui/kit", "effect/ui/kit/Dialog", "effect/ui/kit/Tabs"],
     });
   });
 

@@ -729,7 +729,10 @@ const inSpace = (nodes: ReadonlyArray<Node>, env: Env): Rgba => {
 
 // A color of a mix written in the mix's own space: its channels as written, and those written
 // `none`. Read through sRGB, a grey's hue would be the noise of the round trip, where the
-// engines keep the hue written beside a chroma of `none`.
+// engines keep the hue written beside a chroma of `none`. A hue written so is kept though it is
+// powerless: `hwb(200 70% 50%)` mixes in hwb with its hue 200 and its whiteness and blackness as
+// written, in Chromium, Firefox and WebKit. A hue is missing in a mix only where it is written
+// `none` or the color is converted into the space (CSS Color 4, "powerless components").
 const writtenIn = (
   nodes: ReadonlyArray<Node>,
   space: string,
@@ -751,8 +754,6 @@ const writtenIn = (
       .slice(0, 3)
       .flatMap((node, index) => (node.k === "id" && node.v === "none" ? [index] : [])),
   );
-
-  if (missing.size === 0) return undefined;
 
   const at = (index: 0 | 1 | 2): number =>
     number(channels[index], env, none, own.percent[index]) / own.scale;
@@ -788,20 +789,21 @@ const huesOf = (x: number, y: number, way: string): readonly [number, number] =>
   }
 };
 
-// Two colors' channels in a space with a hue, the hue of a grey, or a hue written `none`, taken
-// from the other.
+// Two colors' channels in a space with a hue, the hue of a grey converted into the space, or a
+// hue written `none`, taken from the other. A color written in the space keeps its hue.
 const withHues = (
   space: Space,
   x: V3,
   y: V3,
   way: string,
   missing: readonly [ReadonlySet<number>, ReadonlySet<number>],
+  written: readonly [boolean, boolean],
 ): readonly [V3, V3] => {
   const h = space.hue;
 
   const [xGrey, yGrey] = [
-    space.powerless(x) || missing[0].has(h),
-    space.powerless(y) || missing[1].has(h),
+    (!written[0] && space.powerless(x)) || missing[0].has(h),
+    (!written[1] && space.powerless(y)) || missing[1].has(h),
   ];
 
   const xHue = xGrey && !yGrey ? (y[h] ?? 0) : (x[h] ?? 0);
@@ -848,7 +850,12 @@ const mixed = (args: ReadonlyArray<ReadonlyArray<Node>>, env: Env): Rgba => {
   const [fx, fy] = [fill(ox, oy, missing[0]), fill(oy, ox, missing[1])];
 
   const [cx, cy] =
-    space.hue >= 0 ? withHues(space, fx, fy, words[2] ?? "shorter", missing) : [fx, fy];
+    space.hue >= 0
+      ? withHues(space, fx, fy, words[2] ?? "shorter", missing, [
+          wx !== undefined,
+          wy !== undefined,
+        ])
+      : [fx, fy];
 
   const channel = (index: 0 | 1 | 2): number => {
     if (index === space.hue) return cx[index] * w1 + cy[index] * w2;

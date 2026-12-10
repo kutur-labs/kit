@@ -1631,6 +1631,138 @@ export const cases = {
     false,
     () => Css.when([[Cond.dark, Css.when([[Cond.minWidth("48rem"), "1px"]], "3px")]], "2px"),
   ],
+  // What a reader is owed, in the forms round 2 of its verification found the two judged apart.
+  "the fill of text under forced colors in a hex": [
+    true,
+    () => Look.make({ WebkitTextFillColor: { rest: "currentColor", [Cond.forcedColors]: A } }),
+  ],
+  "the fill of text under forced colors and hover in a hex": [
+    true,
+    () =>
+      Look.make({
+        WebkitTextFillColor: {
+          rest: "currentColor",
+          [Cond.hover]: { rest: "currentColor", [Cond.forcedColors]: A },
+        },
+      }),
+  ],
+  "a text size of a term below 1 printed with no leading 0": [
+    false,
+    () => Look.make({ fontSize: Css.plus("1vw", "0.875rem") }),
+  ],
+  "a text size of a length of the viewport multiplied": [
+    true,
+    () => Look.make({ fontSize: Css.times("0.5vw", 8) }),
+  ],
+  "a text size min() can choose of the viewport alone": [
+    true,
+    () => Look.make({ fontSize: Css.min("1rem", "4vw") }),
+  ],
+  "a text size of a rem multiplied by 0 and the viewport": [
+    true,
+    () => Look.make({ fontSize: Css.plus(Css.times("1rem", 0), "4vw") }),
+  ],
+  "a text size of a difference of equal terms and the viewport": [
+    true,
+    () => Look.make({ fontSize: Css.plus(Css.minus("1rem", "1rem"), "4vw") }),
+  ],
+  "a text size of a call given the viewport alone": [
+    true,
+    () =>
+      Look.make({
+        fontSize: CustomFunction.call(
+          CustomFunction.make({ s: "length" }, "length", (p) => p.s),
+          { s: "4vw" },
+        ),
+      }),
+  ],
+  "a text size of a token whose default has a term below 1": [
+    false,
+    () =>
+      Look.make({
+        fontSize: Token.consts("seamFluid", { body: Css.plus("0.5rem", "1vw") }).body,
+      }),
+  ],
+  "keyframes of generated text": [
+    true,
+    () => Look.keyframes({ from: { content: Css.str("") }, to: { content: Css.str("New") } }),
+  ],
+  "keyframes of a text size of the viewport": [
+    true,
+    () => Look.keyframes({ from: { fontSize: "1rem" }, to: { fontSize: "4vw" } }),
+  ],
+  "keyframes of a color by the system's scheme": [
+    true,
+    () => Look.make({ animationName: { rest: "none", [Cond.dark]: tint } }),
+  ],
+  "keyframes of a color under forced colors": [
+    true,
+    () => Look.make({ animationName: { rest: "none", [Cond.forcedColors]: tint } }),
+  ],
+  "keyframes of the fill of text with no answer": [
+    true,
+    () =>
+      Look.make({
+        animationName: Look.keyframes({
+          from: { WebkitTextFillColor: A },
+          to: { WebkitTextFillColor: B },
+        }),
+      }),
+  ],
+  "a scrollbar's colors by the system's scheme": [
+    true,
+    () => Look.make({ scrollbarColor: { rest: "auto", [Cond.dark]: Css.seq(A, B) } }),
+  ],
+  "hidden by a token's default of 0 and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        opacity: {
+          rest: Token.consts("seamNums", { zero: 0 }).zero,
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: 1,
+        },
+      }),
+  ],
+  "scaled to 0 across and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        scale: {
+          rest: Css.factors(0, 1),
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: 1,
+        },
+      }),
+  ],
+  "text drawn transparent and shown under hover": [
+    true,
+    () =>
+      Look.make({
+        color: {
+          rest: "transparent",
+          [Cond.and(Cond.within(seamRow, Cond.hover), Cond.hoverable)]: A,
+        },
+      }),
+  ],
+  "hidden where the device can hover and shown under hover and focus": [
+    false,
+    () =>
+      Look.make({
+        opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1, [Cond.focusWithin]: 1 } },
+      }),
+  ],
+  "an opacity of a calculation of 0 shown under hover": [
+    false,
+    () => Look.make({ opacity: { rest: Css.times(1, 0), [Cond.hover]: 1 } }),
+  ],
+  "Mark under forced colors": [
+    true,
+    () => Look.make({ backgroundColor: { rest: A, [Cond.forcedColors]: Css.system("Mark") } }),
+  ],
+  "inherit under forced colors": [
+    false,
+    () => Look.make({ color: { rest: A, [Cond.forcedColors]: "inherit" } }),
+  ],
+  "a quotation mark that says something": [true, () => Css.quotes(["Warning: ", "!"])],
 } satisfies Readonly<Record<string, Case>>;
 
 export const modules = used.length;

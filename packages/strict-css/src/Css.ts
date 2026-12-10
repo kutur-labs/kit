@@ -43,6 +43,7 @@ import {
   kindOf,
   namedColors,
   systemColors,
+  type forcedSystemColors,
   operandOf,
   isUnspoken,
   quoted,
@@ -53,6 +54,8 @@ import {
   type Single,
   type Tree,
   type Written,
+  type Zoom,
+  leastZoom,
   zoomOf,
 } from "./internal/value.ts";
 
@@ -258,9 +261,52 @@ type MathReads<V> =
         ? PercentRead | ZoomOf<V>
         : ZoomOf<V>;
 
+/**
+ * What values are to page zoom, as a calculation of them reads its terms: a value of a custom
+ * function's call is what its arguments and its result are together.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ZoomsOf<V> = Extract<MathReads<V>, ZoomRead>;
+
 // What an operand that is no term of a calculation reads: the step of `round()` and of
 // `random()`. What it is to page zoom is left out.
 type StepReads<V> = Exclude<MathReads<V>, ZoomRead>;
+
+// An operand that is a size zoom leaves as it is: fixed, and not scaled.
+type FixedOperand<V> = V extends unknown
+  ? ZoomRead<"fixed"> extends MathReads<V>
+    ? ZoomRead<"scaled"> extends MathReads<V>
+      ? never
+      : V
+    : never
+  : never;
+
+// What the least of some operands reads, as `min()` and `random()` choose: where one is a size
+// zoom leaves as it is, it can be the one chosen, and the size then stays as it is whatever the
+// others are. `leastZoom` of internal/value.ts reads it so when the module runs.
+type LeastReads<V> = [FixedOperand<V>] extends [never]
+  ? MathReads<V>
+  : Exclude<MathReads<V>, ZoomRead<"scaled">>;
+
+// A term that is no term: multiplied by 0, or a difference of two equal ones, or a sum of one
+// and its negation, which draws 0 whatever zoom is. What it is to page zoom is left out.
+type Cancels<Sign, A, B> = A extends string
+  ? B extends string
+    ? Sign extends "-"
+      ? [A] extends [B]
+        ? [B] extends [A]
+          ? true
+          : false
+        : false
+      : [B] extends [`-${A}`]
+        ? true
+        : [A] extends [`-${B}`]
+          ? true
+          : false
+    : false
+  : false;
 
 /**
  * Keyframes, the properties they animate, and the tokens their declarations read: a key the
@@ -671,6 +717,8 @@ const value = <K extends Kind, R extends string = never>(
     readonly held?: ReadonlyArray<HeldFunction>;
     readonly tests?: ReadonlyArray<string>;
     readonly terms?: ReadonlyArray<Read>;
+    /** What the value is to page zoom, where its terms together do not say it. */
+    readonly zoom?: ReadonlyArray<Zoom> | undefined;
     readonly tinted?: boolean;
   } = {},
 ): Value<K, R> => {
@@ -689,7 +737,7 @@ const value = <K extends Kind, R extends string = never>(
       ...(options.math === true ? [heldOf("calc()", kind)] : []),
     ],
     percent: from.some((part) => part.percent === true),
-    zoom: (options.terms ?? []).flatMap((term) => zoomOf(term)),
+    zoom: options.zoom ?? (options.terms ?? []).flatMap((term) => zoomOf(term)),
     tinted:
       options.tinted === true ||
       from.some(
@@ -796,12 +844,22 @@ export const mix = <A extends In["color"], B extends In["color"], const N extend
 };
 
 /**
- * The name of a system color: a color of the user's own under forced colors.
+ * The name of a system color.
  *
  * @since 0.1.0
  * @category models
  */
 export type SystemColor = (typeof systemColors)[number];
+
+/**
+ * The name of a system color that forced colors set to the user's palette: a branch under
+ * `Cond.forcedColors` takes it. `Mark`, `SelectedItem` and `AccentColor` with their texts keep
+ * one color in every palette.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ForcedSystemColor = (typeof forcedSystemColors)[number];
 
 /**
  * A system color `Css.system` made, with its name in its type: under `Cond.forcedColors` a key
@@ -815,7 +873,7 @@ export interface System<out N extends SystemColor = SystemColor> extends Value<"
 }
 
 /**
- * A system color, for a default under `Cond.forcedColors`.
+ * A system color. Under `Cond.forcedColors`, a key of a color takes one of `ForcedSystemColor`.
  *
  * @since 0.1.0
  * @category constructors
@@ -887,7 +945,10 @@ const inRange = (where: string, value: number, range: Range): string => {
 export const times = <const A extends In[Measure], const B>(
   a: A & Printed<"Css.times", A>,
   by: B & Factor<"Css.times", B>,
-): Value<MathKind<A, A>, MathReads<A | B>> => {
+): Value<
+  MathKind<A, A>,
+  [B] extends [0] ? Exclude<MathReads<A | B>, ZoomRead> : MathReads<A | B>
+> => {
   const first = taking("Css.times", measures, a);
   // SAFETY: as in `sum`.
   const second = factorOf("Css.times", by as Written);
@@ -896,7 +957,8 @@ export const times = <const A extends In[Measure], const B>(
     mathKind([first]),
     [...operandOf(first), "*", ...operandOf(second)],
     [first, second],
-    { math: true, terms: [first, second] },
+    // A term multiplied by 0 is 0 whatever zoom is.
+    { math: true, terms: [first, second], zoom: by === 0 ? [] : undefined },
   );
 };
 
@@ -968,11 +1030,14 @@ type Fellow<Where extends string, A, B> = [A] extends [In[Measure]]
   : unknown;
 
 const sum =
-  <const Where extends string>(where: Where, sign: string) =>
+  <const Where extends string, const Sign extends "+" | "-">(where: Where, sign: Sign) =>
   <const A, const B>(
     a: A & Operand<Where, A>,
     b: B & Fellow<Where, A, B>,
-  ): Value<MathKind<A, A | B>, MathReads<A | B>> => {
+  ): Value<
+    MathKind<A, A | B>,
+    Cancels<Sign, A, B> extends true ? Exclude<MathReads<A | B>, ZoomRead> : MathReads<A | B>
+  > => {
     // SAFETY: each parameter's type is the value, or the sentence for one that is none; both
     // are read again here.
     const first = taking(where, measures, a as Written);
@@ -980,11 +1045,22 @@ const sum =
     // SAFETY: as the first.
     const second = fellow(where, first, b as Written);
 
+    // Terms written as text that draw 0 together whatever zoom is, as `Cancels` reads them.
+    const [x] = first.tree;
+    const [y] = second.tree;
+
+    const cancels =
+      first.tree.length === 1 &&
+      second.tree.length === 1 &&
+      Predicate.isString(x) &&
+      Predicate.isString(y) &&
+      (sign === "-" ? x === y : y === `-${x}` || x === `-${y}`);
+
     return value(
       mathKind([first, second]),
       [...operandOf(first), ` ${sign} `, ...operandOf(second)],
       [first, second],
-      { math: true, terms: [first, second] },
+      { math: true, terms: [first, second], zoom: cancels ? [] : undefined },
     );
   };
 
@@ -1005,11 +1081,14 @@ export const plus = sum("Css.plus", "+");
 export const minus = sum("Css.minus", "-");
 
 const least =
-  <const Where extends string>(where: Where, name: string) =>
+  <const Where extends string, const Name extends "min" | "max">(where: Where, name: Name) =>
   <const A, const Bs extends ReadonlyArray<unknown> = readonly []>(
     a: A & Operand<Where, A>,
     ...rest: Bs & { readonly [I in keyof Bs]: Fellow<Where, A, Bs[I]> }
-  ): Value<MathKind<A, A | Bs[number]>, MathReads<A | Bs[number]>> => {
+  ): Value<
+    MathKind<A, A | Bs[number]>,
+    Name extends "min" ? LeastReads<A | Bs[number]> : MathReads<A | Bs[number]>
+  > => {
     // SAFETY: as in `sum`.
     const first = taking(where, measures, a as Written);
 
@@ -1027,7 +1106,11 @@ const least =
         ")",
       ],
       all,
-      { held: [heldOf("calc()", mathKind(all))], terms: all },
+      {
+        held: [heldOf("calc()", mathKind(all))],
+        terms: all,
+        zoom: name === "min" ? leastZoom(all) : undefined,
+      },
     );
   };
 
@@ -1748,12 +1831,31 @@ export const xy = <X extends In["length"], Y extends In["length"]>(
 export const factors = <X extends In["number"], Y extends In["number"]>(
   x: X,
   y: Y,
-): Value<"factors", ReadsOf<X | Y>> => {
+): Value<"factors", ReadsOf<X | Y>> & Factors<X | Y> => {
   const across = taking("Css.factors", ["number"], x);
   const down = taking("Css.factors", ["number"], y);
 
-  return value("factors", [...wholeOf(across), " ", ...wholeOf(down)], [across, down]);
+  const made = value<"factors", ReadsOf<X | Y>>(
+    "factors",
+    [...wholeOf(across), " ", ...wholeOf(down)],
+    [across, down],
+  );
+
+  // SAFETY: the factors are a phantom of the type: a check of what hides an element reads the
+  // value's tree when the module runs.
+  return made as typeof made & Factors<X | Y>;
 };
+
+/**
+ * The factors `Css.factors` was given, as its type holds them: a scale with a factor of 0 hides
+ * an element (`Look.Hides`).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Factors<out F> {
+  readonly "~Factors": F;
+}
 
 /**
  * A rectangle cut in from the edges of the box, for `clipPath`: `inset(top right bottom left)`.
@@ -2970,7 +3072,7 @@ export const clamp = <
   least_: A & Printed<"Css.clamp", A>,
   preferred: B & Printed<"Css.clamp", B> & Zero<"Css.clamp", A, B>,
   most: C & Printed<"Css.clamp", C> & Zero<"Css.clamp", A, C>,
-): Value<MathKind<A, A | B | C>, MathReads<A | B | C>> => {
+): Value<MathKind<A, A | B | C>, MathReads<A> | LeastReads<B | C>> => {
   const first = taking("Css.clamp", measures, least_);
   const all = [first, fellow("Css.clamp", first, preferred), fellow("Css.clamp", first, most)];
 
@@ -2981,7 +3083,12 @@ export const clamp = <
       all.map((part) => part.tree),
     ),
     all,
-    { held: [heldOf("calc()", mathKind(all))], terms: all },
+    // `max(least, min(value, most))`: the least end grows with zoom where it scales.
+    {
+      held: [heldOf("calc()", mathKind(all))],
+      terms: all,
+      zoom: [...zoomOf(first), ...leastZoom(all.slice(1))],
+    },
   );
 };
 
@@ -4640,23 +4747,93 @@ export const content = <
 };
 
 /**
+ * A character a quotation mark is written with that a screen reader does not read as a word: a
+ * mark of quotation in any script, a space and `Quiet` punctuation.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type QuoteMark =
+  | Quiet
+  | "\u00a0"
+  | "\u202f"
+  | '"'
+  | "'"
+  | "«"
+  | "»"
+  | "‹"
+  | "›"
+  | "“"
+  | "”"
+  | "„"
+  | "‟"
+  | "‘"
+  | "’"
+  | "‚"
+  | "‛"
+  | "「"
+  | "」"
+  | "『"
+  | "』";
+
+// Whether text is quotation marks alone, which `open-quote` draws and a screen reader reads as
+// punctuation, as `quoteMarks` reads it when the module runs.
+type Marks<T extends string> = T extends ""
+  ? true
+  : T extends `${QuoteMark}${infer Rest}`
+    ? Marks<Rest>
+    : false;
+
+type MarkPair<P> = P extends readonly [infer O extends string, infer C extends string]
+  ? Marks<O> extends true
+    ? Marks<C> extends true
+      ? unknown
+      : Wrong<`Css.quotes: "${C}" says something, which a screen reader reads at each quotation with nothing in its place: a quotation mark is punctuation, as "»"`>
+    : Wrong<`Css.quotes: "${O}" says something, which a screen reader reads at each quotation with nothing in its place: a quotation mark is punctuation, as "«"`>
+  : unknown;
+
+// The characters of `QuoteMark`.
+const quoteMarks = /^[ .,:()\u00a0\u202f"'«»‹›“”„‟‘’‚‛「」『』]*$/u;
+
+/**
  * The quotation marks of an element, a pair for each depth: `Css.quotes(["«", "»"], ["‹", "›"])`.
+ * A mark is `QuoteMark` characters alone: `open-quote` draws it as generated text, which a screen
+ * reader reads with nothing in its place.
  *
  * @since 0.1.0
  * @category constructors
  */
-export const quotes = (
-  first: readonly [open: string, close: string],
-  ...deeper: ReadonlyArray<readonly [open: string, close: string]>
+export const quotes = <
+  const F extends readonly [open: string, close: string],
+  const D extends ReadonlyArray<readonly [open: string, close: string]> = readonly [],
+>(
+  first: F & MarkPair<F>,
+  ...deeper: D & { readonly [I in keyof D]: MarkPair<D[I]> }
 ): Value<"quotes", never> =>
   value("quotes", [
-    [first, ...deeper]
+    // SAFETY: each pair is the one written, or a sentence no pair has; each is read again.
+    [first, ...(deeper as ReadonlyArray<unknown>)]
       .map((pair) => {
-        if (pair.length !== 2 || !pair.every((mark) => Predicate.isString(mark))) {
+        if (
+          !Array.isArray(pair) ||
+          pair.length !== 2 ||
+          !pair.every((mark) => Predicate.isString(mark))
+        ) {
           throw new InvalidValue({
             where: "Css.quotes",
             value: shown(pair),
             takes: "A depth is two marks: the one that opens and the one that closes.",
+          });
+        }
+
+        const spoken = pair.find((mark) => !quoteMarks.test(mark));
+
+        if (spoken !== undefined) {
+          throw new InvalidValue({
+            where: "Css.quotes",
+            value: shown(spoken),
+            takes:
+              'It says something, which a screen reader reads at each quotation with nothing in its place: a quotation mark is punctuation, as "«" and "»".',
           });
         }
 
@@ -4991,7 +5168,7 @@ export const random = <
   least_: A & Printed<"Css.random", A>,
   most: B & Printed<"Css.random", B> & Zero<"Css.random", A, B>,
   step?: S & Printed<"Css.random", S> & Zero<"Css.random", A, S>,
-): Value<MathKind<A, A | B | S>, MathReads<A | B> | StepReads<S>> => {
+): Value<MathKind<A, A | B | S>, LeastReads<A | B> | StepReads<S>> => {
   heldTo("Css.random", "random()");
 
   const first = taking("Css.random", measures, least_);
@@ -5011,8 +5188,8 @@ export const random = <
       all.map((part) => part.tree),
     ),
     all,
-    // The step is no term.
-    { held: [heldOf("random()", kind)], terms: all.slice(0, 2) },
+    // The step is no term. The value can be the least end, as `min()` can.
+    { held: [heldOf("random()", kind)], terms: all.slice(0, 2), zoom: leastZoom(all.slice(0, 2)) },
   );
 };
 

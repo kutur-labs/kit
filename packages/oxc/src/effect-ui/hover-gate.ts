@@ -16,6 +16,8 @@ export const hoverGate = defineRule({
     schema: [],
     messages: {
       gate: "Join this with Cond.hoverable, as Cond.and(Cond.hover, Cond.hoverable), or key the branch with `hover` of @kutur-kit/effect-ui/conds, which is that. Touch browsers keep :hover after a tap, so the style sticks.",
+      // A mark's condition is one literal: a conjunction inside it is a type error.
+      mark: "Join the whole condition with Cond.hoverable, as Cond.and(Cond.{{around}}(mark, Cond.hover), Cond.hoverable): a mark reads its condition in one literal, so Cond.hoverable goes outside it. Touch browsers keep :hover after a tap, so the style sticks.",
     },
   },
   createOnce(context) {
@@ -58,12 +60,25 @@ export const hoverGate = defineRule({
       return parent.type === "ObjectExpression" ? gated(parent) : false;
     };
 
+    // The report of a hover with no `Cond.hoverable`: inside `Cond.within`, `Cond.beside` or
+    // `Cond.has`, `Cond.hoverable` is joined around the call.
+    const report = (node: ESTree.Node) => {
+      const { parent } = node;
+
+      const around = ["within", "beside", "has"].find(
+        (name) => parent?.type === "CallExpression" && names(parent.callee, name),
+      );
+
+      if (around === undefined) context.report({ node, messageId: "gate" });
+      else context.report({ node, messageId: "mark", data: { around } });
+    };
+
     return {
       Program(program) {
         imports = importsOf(program);
       },
       MemberExpression(node) {
-        if (names(node, "hover") && !gated(node)) context.report({ node, messageId: "gate" });
+        if (names(node, "hover") && !gated(node)) report(node);
       },
       Identifier(node) {
         // `import { hover } from "@kutur-kit/strict-css/Cond"`, read by its own name.
@@ -73,7 +88,7 @@ export const hoverGate = defineRule({
           names(node, "hover") &&
           !gated(node)
         ) {
-          context.report({ node, messageId: "gate" });
+          report(node);
         }
       },
     };

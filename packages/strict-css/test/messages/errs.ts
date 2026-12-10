@@ -2017,10 +2017,10 @@ Look.make({ animationName: accessSlide });
 // expect: "scrollBehavior" is "smooth" under prefers-reduced-motion too: no engine scrolls at once there. Key it with Cond.not(Cond.reducedMotion), or give [Cond.reducedMotion]: "auto"
 Look.make({ scrollBehavior: "smooth" });
 
-// expect: "backgroundColor" under @forced-colors is errsAccessMuted.ink, which is no system color. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors. Write Css.system("…"), currentColor, or a token that answers forced colors
+// expect: "backgroundColor" under @forced-colors is errsAccessMuted.ink, which is no system color of the user's palette. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors
 Look.make({ backgroundColor: { rest: "#ffffff", [forced]: accessMuted.ink } });
 
-// expect: "outlineColor" under @forced-colors is "transparent", which is no system color
+// expect: "outlineColor" under @forced-colors is "transparent", which is no system color of the user's palette
 Look.make({ outlineColor: { rest: "#000000", [forced]: "transparent" } });
 
 // expect: "opacity" shows this element under :hover alone, which a keyboard and a device that cannot hover never give: show it too in a branch of the hidden one's conditions and Cond.within(mark, Cond.focusWithin), and in one of them and [Cond.not(Cond.hoverable)]
@@ -2040,13 +2040,13 @@ Look.make({ "::before": { content: Css.attr("data-label") } });
 // expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
 Css.content([Css.attr("data-label")]);
 
-// expect: "fontSize": a calculation of lengths of the viewport or a container alone keeps its size when the page is zoomed: add a rem or em term so zoom doubles it
+// expect: "fontSize": a calculation that can be lengths of the viewport or a container alone keeps its size when the page is zoomed: add a rem or em term so zoom doubles it. In min(), clamp() and random(), add it to each term that can be chosen
 Look.make({ fontSize: Css.times("4vw", 1) });
 
 // expect: "size" scales with page zoom in its default, and this theme gives it a length of the viewport or a container alone: a text size that reads the token would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw")
 Token.theme(Token.vars("errsAccessType", { size: "1rem" }), { size: "4vw" });
 
-// expect: "ink" under @forced-colors is "#123456", which is no system color
+// expect: "ink" under @forced-colors is "#123456", which is no system color of the user's palette
 Token.vars("errsAccessDefault", { ink: { rest: "#000000", [forced]: "#123456" } });
 
 // expect: a color under forced colors is the user's own: Css.system("…"), currentColor, or a token that answers forced colors

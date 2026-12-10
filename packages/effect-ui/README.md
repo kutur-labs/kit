@@ -18,7 +18,7 @@ pnpm add @kutur-kit/effect-ui@alpha @kutur-kit/strict-css@alpha 'effect@^4.2.0'
 
 ### The build
 
-`effectUi()` is the plugin of `@kutur-kit/strict-css` for an app that draws this package. Put it in the Vite config and in the Vitest config, in place of `strictCss()`: it takes the same options. It compiles the app's style modules and this package's as one, so the package's classes take the app's names and only the looks the app draws add rules. In `vite dev` it also links a document's stylesheets before its scripts run, so a page the server rendered paints with them.
+`effectUi()` is the plugin of `@kutur-kit/strict-css` for an app that draws this package. Put it in the Vite config and in the Vitest config, in place of `strictCss()`: it takes the same options. It compiles the app's style modules and this package's as one, so the package's classes take the app's names and only the looks the app draws add rules. In `vite dev` it also links a document's stylesheets before its scripts run, so a page the server rendered paints with them. It names the modules of `effect/ui/kit` the components import to Vite's pre-bundling, for an installed copy of the package and for a linked one (a workspace package, `pnpm link`), so a dev server or Vitest on a cold cache does not find them as a page loads and reload it.
 
 <!-- demo: packages/effect-ui/test/guide/vite.config.ts -->
 
@@ -498,6 +498,64 @@ export const Sections = <Msg>(
 ```
 
 A group that changes how what it holds is drawn says so by itself: `AvatarGroup(h, { stacked: true })` overlaps the avatars in it, and an `AvatarRoot` takes no option for it. A size is set once on a root, as `FieldRoot`, `ToolbarRoot` and `NumberFieldRoot` take it, and the controls inside follow.
+
+### A setting and a disclosure
+
+A switch is a setting that takes effect as it is pressed. Its label is a `<label>` whose `for` names the id given to `SwitchRoot`, so a screen reader reads the label as the switch's name.
+
+<!-- demo: packages/effect-ui/test/usage/switch.ts -->
+
+```ts
+// Switch: a setting that is on or off the moment it is pressed, with its label beside it.
+
+import type { Html } from "effect/ui/html";
+
+import { choice } from "@kutur-kit/effect-ui/looks";
+import { Switch, SwitchRoot } from "@kutur-kit/effect-ui/switch";
+import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
+
+export const Notifications = <Msg>(h: Html.H<Msg>, on: boolean, toggled: (on: boolean) => Msg) =>
+  Switch(h, {
+    props: { checked: on },
+    onToggle: (event) => toggled(event.checked),
+    view: (parts) =>
+      Style.on(h, "div", choice.row).children(
+        SwitchRoot(h, parts).attr("id", "notify"),
+        Style.on(h, "label", choice.label).attr("for", "notify").children("Notifications"),
+      ),
+  });
+```
+
+A collapsible opens and closes the panel under its trigger. `CollapsiblePanel` returns `undefined` once the panel has closed, so its children are chained with `?.`.
+
+<!-- demo: packages/effect-ui/test/usage/collapsible.ts -->
+
+```ts
+// Collapsible: one row that opens and closes the panel under it. The panel is `undefined` once
+// it has closed.
+
+import type { Html } from "effect/ui/html";
+
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleRoot,
+  CollapsibleTrigger,
+} from "@kutur-kit/effect-ui/collapsible";
+
+export const Details = <Msg>(h: Html.H<Msg>, open: boolean, toggled: (open: boolean) => Msg) =>
+  Collapsible(h, {
+    props: { open },
+    onEmit: { Toggled: (event) => toggled(event.open), Settled: () => undefined },
+    view: (collapsible) =>
+      CollapsibleRoot(h, collapsible).children(
+        CollapsibleTrigger(h, collapsible).children("Build details"),
+        CollapsiblePanel(h, collapsible)?.children(
+          h.p.children("Built in 41 seconds from the main branch."),
+        ),
+      ),
+  });
+```
 
 ### A caller's override
 
