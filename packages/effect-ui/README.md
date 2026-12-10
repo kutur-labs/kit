@@ -748,7 +748,7 @@ A group's name is the page's, shared by every style module of a build, so each i
 | `layers`  | `Token.local`    | the two layers of a control's shadow: its edge and its focus ring                                   |
 | `device`  | `Token.consts`   | what the pointer and the screen ask of every control                                                |
 
-`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface.make` of `@kutur-kit/strict-css`: `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer). A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`. A region of one scheme is a surface that holds it, `Surface.make(ground, { name, fill, ink, scheme: "dark" })`: the build reads it and what lies on it in that scheme alone. `colorScheme` of one scheme on an element that is no surface and paints no opaque fill is refused in an app of both: what lies inside it would be read over the page's fill in the page's scheme. A build checks the contrast of every look and recipe, the package's and the app's, over the fill each lies on, in the schemes the app draws (the plugin's option `schemes`) and under every theme the app makes: a brand whose colors fall below WCAG 2.2's ratio is refused at its line. The package states what its fills draw with `contrast` (`Contrast.nothing` on a separator or a track, `Contrast.inactive` on `control.disabled`), and a checkbox's, a radio's and a switch's box draws a mark while it is on.
+`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface.make` of `@kutur-kit/strict-css`: `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer). A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`. A region of one scheme is written as a surface that holds it, `Surface.make(ground, { name, fill, ink, scheme: "dark" })`, in an app of both schemes or of the other alone: the build reads it and what lies on it in that scheme alone. `colorScheme` with an opaque fill of an element's own is no region: text inside it is read over the app's surfaces, not over that fill. `colorScheme` of one scheme on an element that is no surface and paints no opaque fill is refused where the element may be drawn in both: what lies inside it would be read over the page's fill in the page's scheme. A build checks the contrast of every look and recipe, the package's and the app's, over the fill each lies on, in the schemes the app draws (the plugin's option `schemes`) and under every theme the app makes: a brand whose colors fall below WCAG 2.2's ratio is refused at its line. The package states what its fills draw with `contrast` (`Contrast.nothing` on a separator or a track, `Contrast.inactive` on `control.disabled`), and a checkbox's, a radio's and a switch's box draws a mark while it is on.
 
 A theme is a look that sets tokens of a group, for the element it is drawn on and what that holds. An app draws it on `<html>`, on a region, or gives it as an override.
 
@@ -819,7 +819,10 @@ import { body, html } from "./theme.css.ts";
 /** The scheme an app stores: the system's, or one the user chose. */
 export type Scheme = NonNullable<Recipe.Props<typeof html>["scheme"]>;
 
-/** Entries for the document's head: the page's colors, the scheme and the brand. */
+/**
+ * Entries for the document's head: the page's colors, the scheme and the brand. A root component
+ * whose model stores the scheme reads it from `$`: `head: ($) => [...head($.model.scheme)]`.
+ */
 export const head = (scheme: Scheme) => [Style.htmlClass(html, { scheme }), Style.bodyClass(body)];
 ```
 

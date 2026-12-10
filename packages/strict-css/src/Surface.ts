@@ -256,8 +256,8 @@ const schemeOf = (given: string | undefined): "light" | "dark" | undefined => {
  * `fill` on its element, so what lies on it reads its fill. `theme` themes other tokens
  * there, for what lies on it alone; the build checks what lies on it with them. `scheme` holds
  * one scheme on it, as `colorScheme` does: the build reads it, and what lies on it, in that
- * scheme alone, whichever scheme the page is in. It is one the app draws (the plugin's option
- * `schemes`), or the build refuses it.
+ * scheme alone, whichever scheme the page is in: in an app of the other scheme alone (the
+ * plugin's option `schemes`) it is a region of this one.
  *
  * Its fill is opaque: a literal that is not is a type error, and a composed one is refused by the
  * build (`SurfaceNotOpaque`), as is an ink below 4.5:1 over the fill.

@@ -100,16 +100,13 @@ export interface Names {
 }
 
 /**
- * The schemes an app draws: light alone, dark alone, or both. Each scheme once, and one at least.
+ * The schemes an app draws: light alone, dark alone, or both, written in the order
+ * `color-scheme` and the command's `--schemes light,dark` write them.
  *
  * @since 0.1.0
  * @category models
  */
-export type Schemes =
-  | readonly ["light"]
-  | readonly ["dark"]
-  | readonly ["light", "dark"]
-  | readonly ["dark", "light"];
+export type Schemes = readonly ["light"] | readonly ["dark"] | readonly ["light", "dark"];
 
 /**
  * @since 0.1.0
@@ -146,20 +143,20 @@ export interface Options {
   /**
    * The schemes the app draws. The default is both: the page follows the system's setting, or a
    * `colorScheme` the app sets on `<html>`. The stylesheet's root states them
-   * (`color-scheme: light`), every check reads these alone, and a scheme an element or a surface
-   * holds outside them is refused, as is a branch on the system's scheme in an app of one.
+   * (`color-scheme: light`), and every check reads these, with a surface's scheme for itself and
+   * what lies on it. A `colorScheme` outside them on an element that is no surface is refused, as
+   * is a branch on the system's scheme in an app of one.
    */
   readonly schemes?: Schemes;
 }
 
 const Texts = Schema.Array(Schema.String);
 
-// A tuple of distinct schemes, not empty.
+// One scheme, or both in the order `color-scheme` writes them: one spelling for each.
 const Given = Schema.Union([
   Schema.Tuple([Schema.Literal("light")]),
   Schema.Tuple([Schema.Literal("dark")]),
   Schema.Tuple([Schema.Literal("light"), Schema.Literal("dark")]),
-  Schema.Tuple([Schema.Literal("dark"), Schema.Literal("light")]),
 ]);
 
 // What each option is: its schema, and the sentence an error says it with.

@@ -467,6 +467,47 @@ describe("an animation that flashes (SC117 Flashes)", () => {
     }),
   );
 
+  // A region of the dark scheme in a light app draws the dark half there: counted where the
+  // element may lie on it, and not where it lies on the page alone.
+  it.effect("counts the changes of a color in a region of the other scheme", () =>
+    Effect.gen(function* () {
+      const tile = (on: "anywhere" | "page") => () => {
+        const ground = Surface.ground("flashGround", { fill: "#ffffff", ink: "#171717" });
+
+        const dark = Look.keyframes({
+          "50%": { backgroundColor: Css.lightDark("#ffffff", "#000000") },
+        });
+
+        const drawn = {
+          backgroundColor: "#ffffff",
+          color: "#171717",
+          animationName: dark,
+          animationDuration: "200ms",
+          animationIterationCount: "infinite",
+        } as const;
+
+        return {
+          ground,
+          night: Surface.make(ground, {
+            name: "flashNight",
+            fill: "#000000",
+            ink: "#ededed",
+            scheme: "dark",
+          }),
+          tile: on === "page" ? Look.make({ ...drawn, on: [ground] }) : Look.make({ ...drawn }),
+        };
+      };
+
+      expect(yield* said({ "/app/a.css.ts": tile("page") }, ["light"])).toEqual([]);
+
+      expect(yield* said({ "/app/a.css.ts": tile("anywhere") }, ["light"])).toEqual([
+        expect.stringMatching(
+          /^SC117 Flashes: a\.css\.ts tile, at rest: "animationName" changes "background-color" 2 times a cycle of 200ms/,
+        ),
+      ]);
+    }),
+  );
+
   it.effect(
     "counts the way back of an alternating animation, and once a cycle that ends where it started",
     () =>

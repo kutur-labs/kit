@@ -228,17 +228,22 @@ describe("what the types cost to check", () => {
     // draw nothing, a clear token and `Css.when`, a case of a variant the props choose: 25,000),
     // the sizes of `<html>` in test/types/composition.ts and test/messages/errs.ts, and
     // `Look.FocusIn` reading the line of each branch of an outline in every `Style.on`.
-    // The app's schemes: 3,750,626 measured. The programs of test/compiler/contrast.test.ts that
-    // draw one app in each statement of its schemes (a switcher's recipe of `<html>`, surfaces of
-    // one scheme, branches on Cond.dark: 9,500), and the option's tuples in test/types/contrast.ts.
-    "of the package's sources and tests is within 3,752,000 instantiations",
+    // The app's schemes: 3,750,848 measured (3,750,626 was written, a count from before its last
+    // edit). The programs of test/compiler/contrast.test.ts that draw one app in each statement
+    // of its schemes (a switcher's recipe of `<html>`, surfaces of one scheme, branches on
+    // Cond.dark: 9,500), and the option's tuples in test/types/contrast.ts.
+    // Round s1 of its verification: 3,759,275 measured. The programs of
+    // test/compiler/contrast.test.ts that draw a region of the other scheme, keyframes that
+    // branch on Cond.dark and a ring on a region (5,800), test/compiler/owed.test.ts's flash in a
+    // region (2,000), and `Part.facts` holding its lists to no scheme (650).
+    "of the package's sources and tests is within 3,760,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_752_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_760_000);
     },
   );
 });
@@ -335,7 +340,10 @@ describe("what the package declares", () => {
   // The app's schemes: 822,119 measured. The option's type `Schemes` and its sentence on
   // `Options`, the refusal `SchemeUndrawn` (SC121), internal/schemes.ts, and the schemes a pass
   // reads in the compiler's, the stylesheet writer's and the contrast check's signatures.
-  it("is within 822,500 bytes of declarations", () => {
+  // Round s1 of its verification: 822,963 measured. `Part.facts`'s check that its lists write no
+  // scheme, with its sentence and documentation, and the contrast check's `drawnUnder`, which
+  // the count of flashes reads; `Schemes` lost its fourth tuple.
+  it("is within 823,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -355,7 +363,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(822_500);
+      expect(bytes).toBeLessThanOrEqual(823_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

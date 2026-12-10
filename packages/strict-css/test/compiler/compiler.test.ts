@@ -606,7 +606,7 @@ describe("the schemes the app draws", () => {
 
       expect(yield* root(["light"])).toBe("color-scheme:light");
       expect(yield* root(["dark"])).toBe("color-scheme:dark");
-      expect(yield* root(schemesOf(["dark", "light"]))).toBe("color-scheme:light dark");
+      expect(yield* root(schemesOf(["light", "dark"]))).toBe("color-scheme:light dark");
     }),
   );
 });

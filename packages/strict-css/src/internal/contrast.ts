@@ -884,12 +884,47 @@ const namedSchemes = (value: string): Schemes | undefined => {
   return named.length === 0 ? ["light"] : named;
 };
 
-// The schemes an element is drawn in: those of its `colorScheme` the app draws. A scheme it
-// names outside them is refused by itself (`schemeRefusals`), and read in none here.
-const schemesOf = (app: App, scheme: string | undefined): ReadonlyArray<Scheme> => {
-  const named = (scheme === undefined ? undefined : namedSchemes(scheme)) ?? app.schemes;
+/**
+ * The schemes what lies on `on` may be drawn in: those the app draws, and the scheme of each
+ * surface it may lie on that holds another, a region of one scheme in an app of the other.
+ */
+export const drawnUnder = (app: App, on: ReadonlyArray<string> | undefined): Schemes =>
+  both.filter(
+    (scheme) =>
+      app.schemes.includes(scheme) ||
+      app.surfaces.some(
+        (surface) =>
+          surface.scheme === scheme &&
+          (on === undefined || on.includes(unknownName) || on.includes(surface.name)),
+      ),
+  );
 
-  return app.schemes.filter((each) => named.includes(each));
+/** The schemes an element is read in, and whether it holds fewer than it may be drawn in. */
+interface InSchemes {
+  readonly schemes: ReadonlyArray<Scheme>;
+  readonly pinned: boolean;
+}
+
+// The schemes an element is drawn in. One that sets no scheme follows what it lies on: the
+// app's schemes, and a surface's of another. One that sets a scheme is drawn in it alone; a
+// scheme it names outside the app's is refused by itself (`schemeRefusals`) and read in none
+// here, but a surface's own is read, as what lies on it is.
+const schemesOf = (
+  app: App,
+  scheme: string | undefined,
+  on: ReadonlyArray<string> | undefined,
+  surface: boolean,
+): InSchemes => {
+  const drawn = drawnUnder(app, on);
+  const named = scheme === undefined ? undefined : namedSchemes(scheme);
+
+  if (named === undefined) return { schemes: drawn, pinned: false };
+
+  const schemes = drawn.filter(
+    (each) => named.includes(each) && (surface || app.schemes.includes(each)),
+  );
+
+  return { schemes, pinned: schemes.length < drawn.length };
 };
 
 const cellTexts = new WeakMap<Cell, string>();
@@ -1003,7 +1038,7 @@ interface CellRead extends RowRead {
   readonly boxless: boolean;
   readonly inkUnknown: boolean;
   readonly schemes: ReadonlyArray<Scheme>;
-  /** The row holds one scheme for itself and what is inside it, of the two the app draws. */
+  /** The row holds one scheme for itself and what is inside it, of the two it may be drawn in. */
   readonly pinned: boolean;
   readonly needed: number;
   readonly what: string;
@@ -1322,7 +1357,7 @@ const readRingCell = (ring: RingRead, cell: Cell): void => {
   for (const choice of choicesOf(ring.app, openGroups(ring.app, ring.read), cell, ring.read)) {
     const scope: Scope = { ...base, env: (id) => choice.tokens.get(id) };
 
-    for (const scheme of schemesOf(ring.app, say("colorScheme"))) {
+    for (const scheme of schemesOf(ring.app, say("colorScheme"), ring.on, false).schemes) {
       readRingIn(ring, {
         cell,
         scope,
@@ -1422,7 +1457,10 @@ const ringUnders = (ring: RingRead, at: RingAt): ReadonlyArray<RingUnder> | unde
   if (named.length === 0) return undefined;
 
   return named.flatMap((surface) => {
-    if (surface.scheme !== undefined && surface.scheme !== at.scheme) return [];
+    // A surface that follows the page is drawn in the app's schemes alone.
+    const drawn = surface.scheme === undefined ? ring.app.schemes : [surface.scheme];
+
+    if (!drawn.includes(at.scheme)) return [];
 
     return surfaceCells(surface, at.cell).flatMap((cell) => {
       const scope: Scope = { ...at.scope, env: surfaceEnv(surface, cell, at.choice) };
@@ -2014,7 +2052,13 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
     asked.pseudo === "" && !boxless && !clipped ? visitedOf(asked.paint, cell, base) : undefined;
 
   const underTree = asked.pseudo === "" ? undefined : pick(asked.paint, cell);
-  const schemes = schemesOf(asked.app, say(asked.fieldAt("colorScheme")));
+
+  const held = schemesOf(
+    asked.app,
+    say(asked.fieldAt("colorScheme")),
+    asked.on,
+    asked.row.slots.has("surface"),
+  );
 
   return {
     ...asked,
@@ -2027,8 +2071,8 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
     underTree,
     boxless: boxless || clipped,
     inkUnknown: inkTree === undefined || (inkText !== undefined && isWide(inkText)),
-    schemes,
-    pinned: schemes.length < asked.app.schemes.length,
+    schemes: held.schemes,
+    pinned: held.pinned,
     needed: stated === "mark" || large ? 3 : 4.5,
     what: stated === "mark" ? "a mark" : large ? "large text" : "text",
     paintsShown: paintsOf(paintTree, underTree),
@@ -2681,11 +2725,15 @@ const backdropsOf = (
   let unread: Surface | undefined;
 
   const found = named.flatMap((surface): ReadonlyArray<Backdrop> => {
+    // A surface that follows the page is drawn in the app's schemes alone: in a region of
+    // another, what lies there is read over the region's surface.
     const drawn: ReadonlyArray<"light" | "dark"> =
       surface.scheme === undefined
         ? at.pinned
           ? at.app.schemes
-          : [scheme]
+          : at.app.schemes.includes(scheme)
+            ? [scheme]
+            : []
         : at.pinned || surface.scheme === scheme
           ? [surface.scheme]
           : [];
@@ -3010,9 +3058,9 @@ const surfaceEnv =
       ? pick(surface.fill, cell)
       : choice.tokens.get(id));
 
-// The schemes a surface is drawn in: its own alone, where it holds one, of those the app draws.
+// The schemes a surface is drawn in: its own alone, where it holds one, or those the app draws.
 const surfaceSchemes = (app: App, surface: Surface): ReadonlyArray<Scheme> =>
-  app.schemes.filter((scheme) => surface.scheme === undefined || surface.scheme === scheme);
+  surface.scheme === undefined ? app.schemes : [surface.scheme];
 
 /** A surface's fill is opaque, and its ink reads on it, in every cell, scheme and theme. */
 const readSurface = (app: App, surface: Surface): Draft | undefined => {
@@ -3117,26 +3165,44 @@ const repainted = (
 const drawnText = (app: App): string =>
   `the app draws ${app.schemes.length === 1 ? `the ${app.schemes[0] ?? ""} scheme alone` : "both schemes"} (${optionText(app.schemes)})`;
 
-// Why a scheme outside the app's is refused, and what answers it.
+// Why a scheme outside the app's is refused, and what answers it. A surface of the scheme is
+// read in it, with what lies on it.
 const outside = (app: App, scheme: Scheme): string =>
-  `${drawnText(app)}, so the page would draw the ${scheme} scheme there, which no check of the build read. Remove it, or add "${scheme}" to the option schemes.`;
+  `${drawnText(app)}, so the page would draw the ${scheme} scheme there, which no check of the build read. Remove it, make the region a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "${scheme}" }), or add "${scheme}" to the option schemes.`;
 
-// The text of a value and of the defaults of the tokens it reads.
-const wordsOf = (store: Store, tree: Tree): string =>
-  [
-    tree,
-    ...[...readBy(store, [tree])].flatMap((id) =>
+// A value and what it draws through: the frames of the keyframes it names, which the element
+// is drawn in while they run.
+const framesIn = (store: Store, tree: Tree): ReadonlyArray<Tree> => [
+  tree,
+  ...tree.flatMap((piece) =>
+    !Predicate.isString(piece) && Ref.$is("Frames")(piece)
+      ? ((store.keyframes.get(piece.id) ?? madeKeyframes(piece.id))?.stops ?? []).flatMap((stop) =>
+          stop.declarations.map((declaration) => declaration.value),
+        )
+      : [],
+  ),
+];
+
+// The text of a value, of the frames it names, and of the defaults of the tokens they read.
+const wordsOf = (store: Store, tree: Tree): string => {
+  const trees = framesIn(store, tree);
+
+  return [
+    ...trees,
+    ...[...readBy(store, trees)].flatMap((id) =>
       (store.variables.get(id)?.steps ?? []).map((step) => step.value),
     ),
   ]
     .flatMap((each) => each.filter((piece) => Predicate.isString(piece)))
     .join(" ");
+};
 
-// Whether a value, or a default of a token it reads, branches on the system's scheme:
-// `Css.when` of `Cond.dark` writes `media(prefers-color-scheme:dark)`.
+// Whether a value, the frames of keyframes it names, or a default of a token they read,
+// branches on the system's scheme: `Css.when` of `Cond.dark` writes
+// `media(prefers-color-scheme:dark)`.
 const asksSystem = (store: Store, tree: Tree): boolean =>
   wordsOf(store, tree).includes("prefers-color-scheme") ||
-  [...readBy(store, [tree])].some((id) =>
+  [...readBy(store, framesIn(store, tree))].some((id) =>
     (store.variables.get(id)?.lits ?? []).some((lits) =>
       lits.some((one) => atomOf(one) === "@dark"),
     ),
@@ -3196,32 +3262,17 @@ const firstUndrawn = (
 };
 
 /**
- * What names a scheme the app does not draw: a `colorScheme` of an element, a surface's scheme;
+ * What names a scheme the app does not draw: a `colorScheme` of an element that is no surface;
  * and in an app of one scheme a branch on the system's, which no longer says the scheme drawn.
- * Each element and surface is refused once.
+ * A surface of another scheme is a region of it, read in it with what lies on it. Each element
+ * is refused once.
  */
 const schemeRefusals = (
   app: App,
   drawables: ReadonlyArray<Drawable>,
   root: string,
-): ReadonlyArray<Draft> => {
-  const surfaces = app.surfaces.flatMap((surface) =>
-    surface.scheme === undefined || app.schemes.includes(surface.scheme)
-      ? []
-      : [
-          draft(
-            placeAt(authorFrame(surface.stack)),
-            (at) =>
-              new SchemeUndrawn({
-                element: `the surface ${surface.name}`,
-                issue: `it holds the ${surface.scheme} scheme for itself and what lies on it, and ${outside(app, surface.scheme ?? "light")}`,
-                ...at,
-              }),
-          ),
-        ],
-  );
-
-  const elements = drawables.flatMap((element) => {
+): ReadonlyArray<Draft> =>
+  drawables.flatMap((element) => {
     const found = firstUndrawn(app, element);
 
     return found === undefined
@@ -3238,9 +3289,6 @@ const schemeRefusals = (
           ),
         ];
   });
-
-  return [...surfaces, ...elements];
-};
 
 const summary = (
   found: ReadonlyArray<{ readonly row: Row; readonly branch: string }>,

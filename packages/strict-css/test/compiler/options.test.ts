@@ -85,6 +85,11 @@ describe("strictCss", () => {
       'strict-css: the option schemes is ["light"], ["dark"] or ["light", "dark"]: the schemes the app draws, and was given ["light","light"].',
     ],
     [
+      "both schemes in the order the command does not take",
+      { schemes: ["dark", "light"] },
+      'strict-css: the option schemes is ["light"], ["dark"] or ["light", "dark"]: the schemes the app draws, and was given ["dark","light"].',
+    ],
+    [
       "no scheme",
       { schemes: [] },
       'strict-css: the option schemes is ["light"], ["dark"] or ["light", "dark"]: the schemes the app draws, and was given [].',
@@ -106,7 +111,7 @@ describe("strictCss", () => {
         names: { prefix: "app", avoid: ["a0"], from: "dist/client/.vite/strict-css.json" },
         libraries: ["@acme/kit"],
         authoring: /\.(?:test|helper)\.ts$/,
-        schemes: ["dark", "light"],
+        schemes: ["light", "dark"],
       }).name,
     ).toBe("strict-css");
     expect(said(() => plugin({ names: "hash", authoring: undefined }))).toBe("nothing");

@@ -31,6 +31,7 @@ import {
   cellText,
   choicesOf,
   draft,
+  drawnUnder,
   holds,
   isClear,
   isPageLiteral,
@@ -1198,6 +1199,7 @@ const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => 
   );
 
   const found: Array<Failure> = [];
+  const on = row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
 
   for (const at of placesOf(app, row, fields, [], () => true)) {
     const named = branchIn(names, at.cell)?.value;
@@ -1258,7 +1260,8 @@ const flashes = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => 
         const kept = textIn(app, row, pseudo, key, at.cell) ?? initials.get(key) ?? own;
         const values = given.map((value) => (value === own ? kept : value));
 
-        const changes = countOf(property, values, alternate, stepped, app.schemes);
+        // Each scheme the row may be drawn in: a region of another scheme draws its other half.
+        const changes = countOf(property, values, alternate, stepped, drawnUnder(app, on));
 
         // The most changes in any one second: a second's worth of cycles, or all of them.
         const inSecond = Math.min(

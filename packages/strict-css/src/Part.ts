@@ -166,6 +166,15 @@ type Listed_<L, What extends string> = number extends (
   ? Wrong<`${What} is a list written in place, or one declared "as const": this one is an array, which may hold fewer than its type names`>
   : unknown;
 
+// A part writes no scheme inline: the build reads every pair in the schemes the app draws and
+// the surfaces hold, and a `color-scheme` a part writes would draw its element's text in one no
+// check read (#ededed of the dark scheme on a light page's white, 1.17:1).
+type Unschemed_<Name> = string extends Name
+  ? unknown
+  : [Extract<Name, "colorScheme" | "color-scheme">] extends [never]
+    ? unknown
+    : Wrong<"a part writes no scheme inline, which no check reads: a surface or a look holds one">;
+
 type CheckedStates<St> = [keyof St] extends [never]
   ? unknown
   : {} extends Record<keyof St, 1>
@@ -235,6 +244,9 @@ type StateConds<St> = {
  *   attribute spells it: `transform`, `transition-duration`. A look may set what one sets, and
  *   the part's value replaces it while it is written.
  *
+ * Neither holds `colorScheme`: the build reads every pair in a scheme it sees, and a scheme
+ * written inline is one it does not.
+ *
  * @since 0.1.0
  * @category models
  */
@@ -280,13 +292,14 @@ export interface AnyFacts {
 export const facts = <
   const St extends States = {},
   const Ws extends ReadonlyArray<PropName> = readonly [],
+  const Sm extends ReadonlyArray<string> = readonly [],
   const Vr extends Readonly<Record<string, Kind | Sometimes>> = {},
   const Fo extends true = never,
 >(of: {
   readonly states?: (St & CheckedStates<St>) | undefined;
   readonly focusable?: Fo | undefined;
-  readonly writes?: (Ws & Listed_<Ws, "writes">) | undefined;
-  readonly sometimes?: ReadonlyArray<string> | undefined;
+  readonly writes?: (Ws & Listed_<Ws, "writes"> & Unschemed_<Ws[number]>) | undefined;
+  readonly sometimes?: (Sm & Unschemed_<Sm[number]>) | undefined;
   readonly vars?:
     | (Vr &
         ([keyof Vr] extends [never]
@@ -347,16 +360,23 @@ export const facts = <
     refuse(String(of.focusable), "A part that takes focus says focusable: true.");
   }
 
+  const unschemed =
+    "A part writes no scheme inline: the build reads none it cannot see. Hold a scheme with a surface, Surface.make(ground, { scheme }), or a look's colorScheme.";
+
   for (const name of of.writes ?? []) {
     if (longhand(name) === undefined) {
       refuse(name, "A part writes longhands: the keys a look sets, groups left out.");
     }
+
+    if (name === "colorScheme") refuse(name, unschemed);
   }
 
   for (const name of of.sometimes ?? []) {
     if (!/^-?[a-z]+(?:-[a-z]+)*$/.test(name)) {
       refuse(name, "It is named as an inline style spells it: transform, transition-duration.");
     }
+
+    if (name === "color-scheme") refuse(name, unschemed);
   }
 
   const vars = Object.fromEntries(

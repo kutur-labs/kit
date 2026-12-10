@@ -319,14 +319,15 @@ Style.on(
   { props: { tone: undefined } },
 );
 
-// The schemes an app draws: each once, and one at least (test/compiler/options.test.ts holds the
-// same to the run, for a config of JavaScript).
+// The schemes an app draws: each once, one at least, both in the order color-scheme writes them
+// (test/compiler/options.test.ts holds the same to the run, for a config of JavaScript).
 strictCss({ schemes: ["light"] });
 
 strictCss({ schemes: ["dark"] });
 
 strictCss({ schemes: ["light", "dark"] });
 
+// @ts-expect-error -- both in the other order: one spelling, as the command's --schemes light,dark
 strictCss({ schemes: ["dark", "light"] });
 
 // @ts-expect-error -- one scheme twice
@@ -340,3 +341,18 @@ strictCss({ schemes: "dark" });
 
 // @ts-expect-error -- a scheme that is no scheme
 strictCss({ schemes: ["normal"] });
+
+// A part writes no scheme inline, where no check reads it: a surface or a look holds one
+// (test/compiler/contrast.test.ts refuses the same when the facts are made).
+// @ts-expect-error -- a part's facts that write colorScheme in every state
+Part.facts({ writes: ["colorScheme"] });
+
+// @ts-expect-error -- a part's facts that write color-scheme in some states
+Part.facts({ sometimes: ["color-scheme"] });
+
+Part.facts({ writes: ["opacity"], sometimes: ["transform"] });
+
+// A list of names built elsewhere is text the types do not hold: the facts refuse it when made.
+const written: ReadonlyArray<string> = ["transform"];
+
+Part.facts({ sometimes: written });
