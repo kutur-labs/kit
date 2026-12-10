@@ -1,12 +1,15 @@
-// What `Style.on` takes of an element that takes focus (WCAG 2.2 2.4.7): a look that removes
-// the browser's focus ring at rest draws a focus of its own, or the drawing that shows it around
-// the element is named. Each refused program is under a `@ts-expect-error`, beside the one that
+// How an element shows its keyboard's focus (WCAG 2.2 2.4.7, 1.4.11), as the types hold it: an
+// outline is written by a `Focus` constructor or `Forced.edge` alone (F1), a ring's color is one
+// the build knows and is opaque (F2), and an element that delegates its ring names the container
+// that draws it (F5). Each refused program is under a `@ts-expect-error`, beside the one that
 // answers it, which must compile.
 import type * as Html from "effect/ui/html/Html";
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
+import * as Focus from "../../src/Focus.ts";
+import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
@@ -15,520 +18,216 @@ import * as Token from "../../src/Token.ts";
 
 declare const h: Html.H<never>;
 
-const bare = Look.merge(
-  Surface.own({ name: "focus1", fill: "transparent", ink: "#171717" }),
-  Look.make({ outlineStyle: "none" }),
-);
+const focusColor = Token.vars("focusTypes", { ring: "#0068d6" });
 
-const ringed = Look.merge(
-  Surface.own({ name: "focus2", fill: "transparent", ink: "#171717" }),
-  Look.make({ outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" }, outlineWidth: "2px" }),
-);
-
-// An element of a control's tag takes focus.
-
-// @ts-expect-error -- a button whose look removes the ring and draws no focus
-Style.on(h, "button", bare);
-
-// @ts-expect-error -- the same by an outline of no width, and of a transparent color
-Style.on(h, "a", Look.make({ color: "#171717", outlineWidth: 0, outlineColor: "transparent" }));
-
-Style.on(h, "button", ringed);
-
-// An element that takes no focus may remove the ring.
-Style.on(h, "div", bare);
-
-// The ring drawn by the field around the element: `focus: { within }` names it.
-const frame = Recipe.make(Part.make(Part.noFacts), {
-  base: Look.make({
-    outlineStyle: { rest: "none", [Cond.focusWithin]: "solid" },
-    outlineWidth: "2px",
-  }),
+const fill = Surface.own({
+  name: "focusTypes1",
+  fill: "transparent",
+  ink: "#171717",
+  placeholder: "#595959",
 });
 
-Style.on(h, "button", bare, { focus: { within: frame } });
+// --- F1: the outline is the constructors' ------------------------------------------------------
+//
+// Each program below was taken before and drew no focus, or drew one the check did not read: the
+// verification rounds' false acceptances (SPEC "False acceptances", rows closed by F1). A look
+// now writes no outline at all.
 
-// @ts-expect-error -- a drawing that shows no focus around it
-Style.on(h, "button", bare, { focus: { within: Look.make({ color: "#171717" }) } });
+// @ts-expect-error -- a1 P25: outlineStyle none with no ring
+Look.make({ outlineStyle: "none" });
+
+// @ts-expect-error -- b1 rule 2: any ":focus" condition counted, a ring under print alone
+Look.make({ outlineStyle: { rest: "none", [Cond.and(Cond.print, Cond.focusVisible)]: "solid" } });
+
+// b2 rule 2: a focus shown only under forced colors
+Look.make({
+  // @ts-expect-error -- the outline is the constructors'
+  outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, Cond.focusVisible)]: "solid" },
+});
+
+// @ts-expect-error -- b2: a transparent outline that is not the keyword
+Look.make({ outlineColor: { rest: "#0000", [Cond.focusVisible]: Css.alpha("#0068d6", 0) } });
+
+// b3: the style at rest and only the color changing under focus
+Look.make({
+  // @ts-expect-error -- the outline is the constructors'
+  outlineStyle: "solid",
+  // @ts-expect-error -- its color too
+  outlineColor: { rest: "#ffffff", [Cond.focusVisible]: "#fffffe" },
+});
+
+// @ts-expect-error -- b3 minor: #ffffff outlineColor at rest, the browser's ring in white
+Look.make({ outlineColor: "#ffffff" });
+
+// @ts-expect-error -- b1 minor: an outline of no width
+Look.make({ outlineWidth: 0 });
+
+// @ts-expect-error -- b2: a focus branch of an offset alone, which draws nothing
+Look.make({ outlineOffset: { rest: "0px", [Cond.focusVisible]: "4px" } });
+
+// @ts-expect-error -- the shorthand is refused as it was
+Look.make({ outline: "2px solid #0068d6" });
+
+// @ts-expect-error -- in a pseudo-element's fields too
+Look.make({ "::before": { content: Css.str(""), outlineStyle: "solid" } });
+
+// The constructors write it, and a look merges them as any look.
+const ring = Focus.ring({ color: focusColor.ring, width: "2px", gap: "2px" });
+
+const inside = Focus.inside({ color: focusColor.ring, width: "2px" });
+
+const within = Focus.within({
+  color: focusColor.ring,
+  width: "2px",
+  gap: "2px",
+  when: "focus-within",
+});
+
+const halo = Focus.ring({ color: "#0b0b0b", halo: "#ffffff", width: "2px", gap: "2px" });
+
+Look.merge(ring, Look.make({ color: "#171717" }));
+
+// The edge under forced colors is an option of a ring: two looks would set one key.
+Focus.ring({
+  color: focusColor.ring,
+  width: "2px",
+  gap: "2px",
+  edge: Forced.edge({ color: "ButtonBorder", inside: true }),
+});
+
+Forced.edge({ color: "CanvasText", inside: false });
+
+// @ts-expect-error -- the edge and the ring are one outline: Look.merge refuses the shared keys
+Look.merge(Forced.edge({ color: "ButtonBorder", inside: true }), ring);
+
+// A case replaces the ring with one inside the box: the two set the same keys.
+Look.replace(ring, inside);
+
+// @ts-expect-error -- an edge's color is a system color of the user's palette
+Forced.edge({ color: "#000000", inside: true });
+
+// @ts-expect-error -- a ring's width is more than 0px
+Focus.ring({ color: focusColor.ring, width: "0px", gap: "2px" });
+
+// @ts-expect-error -- a gap is 0px or more
+Focus.ring({ color: focusColor.ring, width: "2px", gap: "-2px" });
+
+// @ts-expect-error -- a width is in pixels, which the build reads exactly
+Focus.inside({ color: focusColor.ring, width: "0.125rem" });
+
+// @ts-expect-error -- when is a focus inside the container
+Focus.within({ color: focusColor.ring, width: "2px", gap: "2px", when: "hover" });
+
+// --- F2: a ring's color is known and opaque ----------------------------------------------------
+
+// @ts-expect-error -- b3: a ring of currentColor
+Focus.ring({ color: "currentColor", width: "2px", gap: "2px" });
+
+// @ts-expect-error -- b3: a clear ring
+Focus.ring({ color: "transparent", width: "2px", gap: "2px" });
+
+// @ts-expect-error -- a hex color of an alpha below 1
+Focus.ring({ color: "#0068d680", width: "2px", gap: "2px" });
+
+// @ts-expect-error -- and of four digits
+Focus.inside({ color: "#06d8", width: "2px" });
+
+// @ts-expect-error -- a color made with an alpha below 1
+Focus.ring({ color: Css.alpha("#0068d6", 0.5), width: "2px", gap: "2px" });
+
+// @ts-expect-error -- a system color: forced colors draw their own ring
+Focus.ring({ color: Css.system("Highlight"), width: "2px", gap: "2px" });
+
+// @ts-expect-error -- a wide keyword is another element's
+Focus.within({ color: "inherit", width: "2px", gap: "2px", when: "focus-visible" });
+
+// @ts-expect-error -- a halo of a clear color
+Focus.ring({ color: "#0b0b0b", halo: "transparent", width: "2px", gap: "2px" });
+
+// @ts-expect-error -- a color is a color
+Focus.ring({ color: "2px", width: "2px", gap: "2px" });
+
+Focus.ring({ color: Css.lightDark("#0068d6", "#52a8ff"), width: "2px", gap: "0px" });
+
+Focus.ring({ color: Css.alpha("#0068d6", 1), width: "2px", gap: "2px" });
+
+Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" });
+
+// --- F5: what a drawing's facets ask of `Style.on` ---------------------------------------------
+
+const removed = Look.merge(fill, Focus.delegated);
+
+const waived = Look.merge(
+  fill,
+  Focus.waived({ because: "the popup holds focus until its first control" }),
+);
+
+const frame = Recipe.make(Part.make(Part.noFacts), { base: within });
+
+// @ts-expect-error -- a1 P25: an input that removes its ring for its container's, named by none
+Style.on(h, "input", removed);
+
+Style.on(h, "input", removed, { focus: { within: frame } });
+
+// @ts-expect-error -- the container named draws no ring of Focus.within
+Style.on(h, "input", removed, { focus: { within: Look.make({ color: "#171717" }) } });
+
+// @ts-expect-error -- nor does one of Focus.ring: it is the container's own focus
+Style.on(h, "input", removed, { focus: { within: Look.merge(fill, ring) } });
+
+// A statement says no indicator is owed, and the build's report lists it.
+Style.on(h, "button", waived);
+
+// A drawing that writes no outline keeps the browser's ring.
+Style.on(h, "button", fill);
+
+Style.on(h, "button", Look.merge(fill, ring));
+
+Style.on(h, "a", Look.merge(Look.make({ color: "#171717" }), inside));
+
+// An element that takes no focus may delegate it: nothing is removed from it.
+Style.on(h, "div", removed);
 
 // A part whose element is no control and takes focus says so in its facts.
 const panel = Part.make(Part.facts({ focusable: true }));
 
 const plain = Part.make(Part.facts({}));
 
-// @ts-expect-error -- a focusable part's element whose look removes the ring
-Style.on(h, "div", Recipe.make(panel, { base: bare }));
+// @ts-expect-error -- a focusable part's element whose look delegates the ring to no one
+Style.on(h, "div", Recipe.make(panel, { base: removed }));
 
-Style.on(h, "div", Recipe.make(plain, { base: bare }));
-
-// A recipe shows the focus in a case of a variant, or a compound.
-Style.on(
-  h,
-  "div",
-  Recipe.make(panel, {
-    base: bare,
-    variants: { tone: { quiet: ringed, loud: Look.empty } },
-  }),
-  { props: { tone: "quiet" } },
-);
-
-// A highlighted item removes the ring in a case: its fill shows the focus while it is
-// highlighted, and its base keeps the browser's ring.
-Style.on(
-  h,
-  "div",
-  Recipe.make(panel, {
-    base: Look.make({ color: "#171717" }),
-    variants: { highlighted: Recipe.flag(Look.make({ outlineColor: "transparent" })) },
-  }),
-  { props: { highlighted: true } },
-);
+Style.on(h, "div", Recipe.make(plain, { base: removed }));
 
 // @ts-expect-error -- focusable is true or left out
 Part.facts({ focusable: false });
 
-// A branch shows focus where it is the element's own focus, alone or beside whether forced
-// colors are on. Each of these removes the ring and shows none in some state of the page or of
-// the element: focused and unfocused pixels are the same there (scratchpad/verify-b1-rules).
-const fv = Cond.focusVisible;
-
-const printed = Look.merge(
-  Surface.own({ name: "focus3", fill: "transparent", ink: "#171717" }),
-  Look.make({
-    outlineWidth: "2px",
-    outlineStyle: { rest: "none", [Cond.and(Cond.print, fv)]: "solid" },
-  }),
-);
-
-const light = Look.merge(
-  Surface.own({ name: "focus4", fill: "transparent", ink: "#171717" }),
-  Look.make({
-    outlineWidth: "2px",
-    outlineStyle: { rest: "none", [Cond.and(Cond.not(Cond.dark), fv)]: "solid" },
-  }),
-);
-
-const pointed = Look.merge(
-  Surface.own({ name: "focus5", fill: "transparent", ink: "#171717" }),
-  Look.make({
-    outlineWidth: "2px",
-    outlineStyle: { rest: "none", [Cond.and(fv, Cond.hover)]: "solid" },
-  }),
-);
-
-const unfocused = Look.merge(
-  Surface.own({ name: "focus6", fill: "transparent", ink: "#171717" }),
-  Look.make({ outlineStyle: { rest: "none", [Cond.not(fv)]: "none" } }),
-);
-
-const row = Cond.mark("focusTypesRow");
-
-const around = Look.merge(
-  Surface.own({
-    name: "focus7",
-    fill: { rest: "#ffffff", [Cond.within(row, fv)]: "#e6f0fb" },
-    ink: "#171717",
-  }),
-  Look.make({ outlineStyle: "none" }),
-);
-
-// @ts-expect-error -- a focus shown under print alone
-Style.on(h, "button", printed);
-
-// @ts-expect-error -- a focus shown outside the dark scheme alone
-Style.on(h, "button", light);
-
-// @ts-expect-error -- a focus shown while the pointer is on it alone
-Style.on(h, "button", pointed);
-
-// @ts-expect-error -- no focus: the branch is where the element is not focused
-Style.on(h, "button", unfocused);
-
-// @ts-expect-error -- the focus of another element, around this one
-Style.on(h, "button", around);
-
-// Beside forced colors, a focus shows in every state of the page.
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus8", fill: "transparent", ink: "#171717" }),
-    Look.make({
-      outlineWidth: "2px",
-      outlineStyle: { rest: "none", [fv]: "solid", [Cond.and(Cond.forcedColors, fv)]: "double" },
-    }),
-  ),
-);
-
-// A width of 0 alone takes no ring away: the browser's draws at any width.
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus9", fill: "transparent", ink: "#171717" }),
-    Look.make({ outlineWidth: "0px" }),
-  ),
-);
-
-// Round b2 of the verification (scratchpad/verify-b2-rules, draw2): each of these removes the ring
-// and shows no focus where forced colors are off, and focusing changes no pixel in Chromium,
-// Firefox and WebKit in the light, dark and reduced pages.
-Style.on(
-  h,
-  // @ts-expect-error -- a focus shown under forced colors alone
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus10", fill: "#ffffff", ink: "#171717" }),
-    Look.make({
-      outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, fv)]: "solid" },
-      outlineWidth: "2px",
-    }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- the ring taken away outside print, with no rest
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus11", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineStyle: { [Cond.not(Cond.print)]: "none" } }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- the ring taken away where forced colors are off
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus12", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineStyle: { rest: "solid", [Cond.not(Cond.forcedColors)]: "none" } }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a branch of focus that is none
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus13", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineStyle: { rest: "none", [fv]: "none" } }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a branch of focus that is transparent
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus14", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineColor: { rest: "transparent", [fv]: "transparent" } }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a focus in the cursor, which draws nothing on the element
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus15", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineStyle: "none", cursor: { rest: "default", [fv]: "pointer" } }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a focus in the order of the layers
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus16", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineStyle: "none", zIndex: { rest: 0, [fv]: 1 } }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a focus that draws the fill at rest
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus17", fill: { rest: "#ffffff", [fv]: "#ffffff" }, ink: "#171717" }),
-    Look.make({ outlineStyle: "none" }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a focus of a pseudo-element that draws what it draws at rest
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus18", fill: "#ffffff", ink: "#171717" }),
-    Look.make({
-      outlineStyle: "none",
-      "::after": { content: Css.str(""), opacity: { rest: 1, [fv]: 1 } },
-    }),
-  ),
-);
-
-// Chromium draws its own ring in the outline's color: one of alpha 0 takes it away.
-Style.on(
-  h,
-  // @ts-expect-error -- a hex color of four digits and alpha 0
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus19", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineColor: "#0000" }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a hex color of eight digits and alpha 0
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus20", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineColor: "#0068d600" }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a color made with alpha 0
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus21", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineColor: Css.alpha("#0068d6", 0) }),
-  ),
-);
-
-// An opaque color keeps the ring: a hex of six digits that ends in 0 among them.
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus22", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineColor: "#0068d0" }),
-  ),
-);
-
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus23", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineColor: "#00000080" }),
-  ),
-);
-
-// The ring taken away where the element is not focused, and drawn where it is.
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus24", fill: "#ffffff", ink: "#171717" }),
-    Look.make({ outlineStyle: { rest: "solid", [Cond.not(fv)]: "none" }, outlineWidth: "2px" }),
-  ),
-);
-
-// A focus in the fill, beside forced colors off, shows where they are off.
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    Surface.own({
-      name: "focus25",
-      fill: { rest: "#ffffff", [Cond.and(Cond.not(Cond.forcedColors), fv)]: "#e6f0fb" },
-      ink: "#171717",
-    }),
-    Look.make({ outlineStyle: "none" }),
-  ),
-);
-
-// A focus in a pseudo-element that draws something.
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    Surface.own({ name: "focus26", fill: "#ffffff", ink: "#171717" }),
-    Look.make({
-      outlineStyle: "none",
-      "::after": { content: Css.str(""), opacity: { rest: 0, [fv]: 1 } },
-    }),
-  ),
-);
-
-// A drawing named to show the focus around the element shows it where forced colors are off too.
-Style.on(h, "button", bare, {
-  focus: {
-    // @ts-expect-error -- a ring around it under forced colors alone
-    within: Look.make({
-      outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, Cond.focusWithin)]: "solid" },
-      outlineWidth: "2px",
-    }),
-  },
+// b3 minor: a case the props may choose that delegates the ring is read, where another case
+// draws one: the ring removed in one case alone is the element's in that case.
+const cased = Recipe.make(panel, {
+  base: Look.merge(fill, ring),
+  variants: { quiet: Recipe.flag(Focus.delegated) },
 });
 
-// Round b3 of the verification (scratchpad/verify-b3-rules, draw3): each of these has a branch of
-// focus that draws nothing in its cell, and focused and unfocused pixels are the same in light,
-// dark and reduced pages of Chromium, Firefox and WebKit.
-const shown = Surface.own({ name: "focusShown", fill: "#ffffff", ink: "#171717" });
+// @ts-expect-error -- b3: the props may choose the case that removes the ring
+Style.on(h, "div", cased, { props: { quiet: true } });
 
+// @ts-expect-error -- and may leave it to the caller's props
+Style.on(h, "div", cased, {});
+
+Style.on(h, "div", cased, { props: { quiet: false } });
+
+Style.on(h, "div", cased, { props: { quiet: true }, focus: { within: frame } });
+
+// A case may change the facet: a segment draws its ring inside it, and that is a ring.
 Style.on(
   h,
-  // @ts-expect-error -- an outline drawn by focus in a transparent color
-  "button",
-  Look.merge(
-    shown,
-    Look.make({
-      outlineStyle: { rest: "none", [fv]: "solid" },
-      outlineWidth: "2px",
-      outlineColor: "transparent",
-    }),
-  ),
+  "div",
+  Recipe.make(panel, {
+    base: Look.merge(fill, ring),
+    variants: { segment: Recipe.flag(Look.replace(ring, inside)) },
+  }),
+  { props: { segment: true } },
 );
 
-Style.on(
-  h,
-  // @ts-expect-error -- an outline drawn by focus at a width of 0
-  "button",
-  Look.merge(
-    shown,
-    Look.make({ outlineStyle: { rest: "none", [fv]: "solid" }, outlineWidth: "0px" }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- an offset by focus of an outline whose style is none
-  "button",
-  Look.merge(
-    shown,
-    Look.make({ outlineStyle: "none", outlineOffset: { rest: "0px", [fv]: "2px" } }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a width by focus of an outline whose style is none
-  "button",
-  Look.merge(
-    shown,
-    Look.make({ outlineStyle: "none", outlineWidth: { rest: "0px", [fv]: "2px" } }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a border's color by focus, with no border style
-  "button",
-  Look.merge(
-    shown,
-    Look.make({ outlineStyle: "none", borderColor: { rest: "#d4d4d4", [fv]: "#0068d6" } }),
-  ),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- a fill of ::before by focus, with no content to draw it in
-  "button",
-  Look.merge(
-    shown,
-    Look.make({
-      outlineStyle: "none",
-      "::before": Surface.decor({ fill: { rest: "transparent", [fv]: "#0068d6" } }),
-    }),
-  ),
-);
-
-// Chromium draws its ring in the outline's color: a token or a value by test that may be
-// transparent takes it away as `transparent` does (scratchpad/verify-b3-rules tokenClear,
-// whenClear).
-const clearRing = Token.vars("focusTypesClear", { ring: "transparent" });
-
-Style.on(
-  h,
-  // @ts-expect-error -- an outline color of a token whose default is transparent
-  "button",
-  Look.merge(shown, Look.make({ outlineColor: clearRing.ring })),
-);
-
-Style.on(
-  h,
-  // @ts-expect-error -- an outline color that is transparent on a wide page
-  "button",
-  Look.merge(
-    shown,
-    Look.make({ outlineColor: Css.when([[Cond.minWidth("40rem"), "transparent"]], "#0068d6") }),
-  ),
-);
-
-// Each of these shows the focus: a ring whose color focus gives, a border drawn by focus, and a
-// pseudo-element with content.
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    shown,
-    Look.make({
-      outlineStyle: "solid",
-      outlineWidth: "2px",
-      outlineColor: { rest: "transparent", [fv]: "#0068d6" },
-    }),
-  ),
-);
-
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    shown,
-    Look.make({
-      outlineStyle: "none",
-      borderStyle: "solid",
-      borderColor: { rest: "#d4d4d4", [fv]: "#0068d6" },
-    }),
-  ),
-);
-
-Style.on(
-  h,
-  "button",
-  Look.merge(
-    shown,
-    Look.make({
-      outlineStyle: "none",
-      "::before": Look.merge(
-        Surface.decor({ fill: { rest: "transparent", [fv]: "#0068d6" } }),
-        Look.make({ content: Css.str("") }),
-      ),
-    }),
-  ),
-);
-
-// A recipe whose base removes the ring and whose one case alone draws the focus: drawn with the
-// other case, the button shows none (scratchpad/verify-b3-author T3).
-const pill = Recipe.make(Part.make(Part.noFacts), {
-  base: Look.merge(shown, Look.make({ outlineStyle: "none" })),
-  variants: {
-    look: {
-      ringed: Look.make({ outlineStyle: { rest: "none", [fv]: "solid" }, outlineWidth: "2px" }),
-      quiet: Look.empty,
-    },
-  },
-});
-
-// @ts-expect-error -- the case that draws no focus
-Style.on(h, "button", pill, { props: { look: "quiet" } });
-
-Style.on(h, "button", pill, { props: { look: "ringed" } });
-
-declare const either: "ringed" | "quiet";
-
-// @ts-expect-error -- props that may choose the case that draws none
-Style.on(h, "button", pill, { props: { look: either } });
-
-// A look of an input that draws no text says so, and states no placeholder it never draws.
-Style.on(
-  h,
-  "input",
-  Look.merge(Surface.decor({ fill: "transparent" }), Look.make({ accentColor: "#0068d6" })),
-);
+// A halo ring is seen over any backdrop: it takes Surface.unknown.
+Style.on(h, "button", Look.merge(fill, Look.make({ on: Surface.unknown }), halo));

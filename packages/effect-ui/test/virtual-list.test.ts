@@ -15,7 +15,7 @@ import {
   VirtualListViewport,
 } from "../src/components/virtual-list.ts";
 import { drawn, type Message } from "./draw.ts";
-import { properties, rules, valueOf, withAttribute, withText } from "./html.ts";
+import { properties, rules, valueOf, valuesWhen, withAttribute, withText } from "./html.ts";
 
 const issues = drawn((h: Html.H<Message>) =>
   VirtualList(h, {
@@ -78,9 +78,10 @@ describe("VirtualList", () => {
       expect(valueOf(viewport, "block-size")).toBe("20rem");
       expect(valueOf(viewport, "overflow")).toBe("auto");
       expect(valueOf(viewport, "overscroll-behavior")).toBe("contain");
-      // Its shadow holds the card's edge under its focus ring, and forced colors outline it.
+      // Its shadow holds the card's edge, and its focus ring is drawn around it.
       expect(properties(viewport)).toContain("box-shadow");
-      expect(valueOf(viewport, "outline-width")).toBe("2px");
+      expect(valuesWhen(viewport, "outline-width", ":focus-visible")).toEqual(["2px"]);
+      expect(valuesWhen(viewport, "outline-offset", ":focus-visible")).toEqual(["2px"]);
     }),
   );
 

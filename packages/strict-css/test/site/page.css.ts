@@ -56,10 +56,7 @@ export const switcher = Recipe.make(toggle, {
 /** A caller's override of the toggle: its color, and the tone it reads. */
 export const brand = Part.override(
   toggle,
-  Look.merge(
-    Look.make({ color: "#7c3aed" }),
-    Token.theme(tone, { base: { rest: "#7c3aed", [Cond.forcedColors]: Css.system("Highlight") } }),
-  ),
+  Look.merge(Look.make({ color: "#7c3aed" }), Token.theme(tone, { base: "#7c3aed" })),
 );
 
 export const meter = Recipe.make(Part.make(Part.noFacts, { allow: ["backgroundColor"] }), {

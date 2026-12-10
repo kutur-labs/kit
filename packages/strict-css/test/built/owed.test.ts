@@ -1,8 +1,7 @@
 // Runs in Node and opens Chromium, Firefox and WebKit with forced colors or reduced motion
-// emulated. Each claim draws what the package writes for a program the build or the types refuse
-// (test/compiler/owed.test.ts, test/types/focus.ts, test/types/rules.ts), beside the program that
-// answers it, and reads what the engine draws: a refusal is of a failure the reader meets, and
-// the answer the package asks for removes it.
+// emulated. Each claim draws what a constructor of Focus, Forced, Motion or Reveal writes, and
+// reads what the engine draws: the constructor's output is the program the build reads, and what
+// it draws is what the reader meets.
 //
 // WebKit draws no forced colors: emulated, it matches `(forced-colors: active)` and draws every
 // author color as written, so the claims of forced colors hold of Chromium and Firefox, and what
@@ -13,7 +12,11 @@ import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } 
 
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
+import * as Focus from "../../src/Focus.ts";
+import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
+import * as Reveal from "../../src/Reveal.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
@@ -71,173 +74,299 @@ const focusSeen = async (page: Page): Promise<boolean> => {
   return !rest.equals(await page.screenshot({ clip }));
 };
 
-const ring = Css.shadow({ spread: "3px", color: "#0068d6" });
+// The computed value of a property of the element `selector` matches, or of a probe.
+const computed = async (page: Page, selector: string, property: string): Promise<string> =>
+  page
+    .locator(selector)
+    .evaluate((element, key) => getComputedStyle(element).getPropertyValue(key), property);
 
-describe("a focus shown only in what forced colors drop (SC116)", () => {
-  const shadowed = Look.make({
-    outlineStyle: "none",
-    boxShadow: { rest: "none", [Cond.focusVisible]: ring },
-  });
+// What a system color computes to in a page: a probe of it.
+const systemColor = async (page: Page, name: string): Promise<string> =>
+  page.evaluate((color) => {
+    const probe = document.createElement("div");
 
-  const outlined = Look.make({
-    outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-    outlineWidth: "2px",
-    outlineOffset: "2px",
-    boxShadow: { rest: "none", [Cond.focusVisible]: ring },
+    probe.style.color = color;
+    document.body.append(probe);
+
+    const found = getComputedStyle(probe).color;
+
+    probe.remove();
+
+    return found;
+  }, name);
+
+// A look drawn on an element the keyboard reaches, inside a parent drawn with another.
+const nested = (parent: Sheet.Made, child: Sheet.Made, inside = "X"): string =>
+  `<style>${Sheet.css(parent, child)}</style><input id="before"><div id="p" class="${classOf(parent)}" style="padding:8px"><div id="t" tabindex="0" class="${classOf(child)}" style="font:16px sans-serif;inline-size:60px">${inside}</div></div>`;
+
+const focusColor = "#0068d6";
+
+describe("Focus constructors under forced colors (F1, F4)", () => {
+  const plain = Surface.own({ name: "builtPlain", fill: "#ffffff", ink: "#171717" });
+
+  const highlighted = Surface.own({
+    name: "builtHighlighted",
+    fill: "#e6f0fb",
+    ink: "#171717",
+    forced: Forced.pair("highlight"),
   });
 
   it.each(["chromium", "firefox"] as const)(
-    "is not seen under forced colors in %s, and an outline shows it",
+    "draws a ring outside the box in CanvasText in %s, on a highlighted element too",
     async (engine) => {
-      const refused = await opened(engine, { forcedColors: "active" }, field(shadowed));
-      const answered = await opened(engine, { forcedColors: "active" }, field(outlined));
+      const outside = Look.merge(
+        highlighted,
+        Focus.ring({ color: focusColor, width: "2px", gap: "2px" }),
+      );
 
-      expect(await focusSeen(refused)).toBe(false);
-      expect(await focusSeen(answered)).toBe(true);
+      const page = await opened(engine, { forcedColors: "active" }, field(outside));
 
-      // Without forced colors the shadow is seen: what is lost is forced colors' doing.
-      const plain = await opened(engine, { forcedColors: "none" }, field(shadowed));
-
-      expect(await focusSeen(plain)).toBe(true);
+      expect(await focusSeen(page)).toBe(true);
+      // The re-probe: an author outline takes the element's own forced text, HighlightText, which
+      // is white on the white Canvas. The constructor writes CanvasText.
+      expect(await computed(page, "#t", "outline-color")).toBe(
+        await systemColor(page, "CanvasText"),
+      );
+      expect(await computed(page, "#t", "color")).toBe(await systemColor(page, "HighlightText"));
     },
   );
 
-  it("is seen in WebKit, which draws no forced colors", async () => {
-    const page = await opened("webkit", { forcedColors: "active" }, field(shadowed));
+  it.each(["chromium", "firefox"] as const)(
+    "draws a ring inside the box in the text of the element's own pair in %s",
+    async (engine) => {
+      const inside = Look.merge(
+        highlighted,
+        Focus.inside({ color: focusColor, width: "2px", forced: "HighlightText" }),
+      );
 
-    expect(await focusSeen(page)).toBe(true);
-  });
-});
+      const page = await opened(engine, { forcedColors: "active" }, field(inside));
 
-describe("a control that removes the browser's focus ring and draws none (Style.on)", () => {
+      expect(await focusSeen(page)).toBe(true);
+      expect(await computed(page, "#t", "outline-color")).toBe(
+        await systemColor(page, "HighlightText"),
+      );
+      expect(await computed(page, "#t", "outline-offset")).toBe("-2px");
+    },
+  );
+
   it.each(["chromium", "firefox", "webkit"] as const)(
-    "shows no focus in %s, and a ring under Cond.focusVisible shows it",
+    "draws a ring by the constructor's color where forced colors are off in %s",
     async (engine) => {
-      const bare = Look.make({ outlineStyle: "none" });
+      const outside = Look.merge(
+        plain,
+        Focus.ring({ color: focusColor, width: "2px", gap: "2px" }),
+      );
 
-      const ringed = Look.make({
-        outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-        outlineWidth: "2px",
-      });
+      const page = await opened(engine, {}, field(outside));
 
-      expect(await focusSeen(await opened(engine, {}, field(bare)))).toBe(false);
-      expect(await focusSeen(await opened(engine, {}, field(ringed)))).toBe(true);
+      expect(await computed(page, "#t", "outline-style")).toBe("none");
+      expect(await focusSeen(page)).toBe(true);
+      expect(await computed(page, "#t", "outline-color")).toBe("rgb(0, 104, 214)");
+      expect(await computed(page, "#t", "outline-offset")).toBe("2px");
     },
   );
-});
-
-describe("own colors under forced colors (SC119)", () => {
-  // The fill an element draws, as the engine computes it.
-  const filled = async (page: Page): Promise<string> =>
-    page.locator("#t").evaluate((element) => getComputedStyle(element).backgroundColor);
 
   it.each(["chromium", "firefox"] as const)(
-    "keeps the author's fill over the user's in %s, and a system color answers",
+    "draws an edge at rest under forced colors in %s, and the ring in its place under focus",
     async (engine) => {
-      const authored = Look.merge(
-        Surface.decor({ fill: "#0068d6" }),
-        Look.make({ forcedColorAdjust: "none" }),
+      const edged = Look.merge(
+        plain,
+        Focus.ring({
+          color: focusColor,
+          width: "2px",
+          gap: "2px",
+          edge: Forced.edge({ color: "ButtonBorder", inside: true }),
+        }),
       );
 
-      const answered = Look.merge(
-        Surface.decor({ fill: { rest: "#0068d6", [Cond.forcedColors]: Css.system("Canvas") } }),
-        Look.make({ forcedColorAdjust: "none" }),
+      const page = await opened(engine, { forcedColors: "active" }, field(edged));
+
+      expect(await computed(page, "#t", "outline-style")).toBe("solid");
+      expect(await computed(page, "#t", "outline-width")).toBe("1px");
+      expect(await computed(page, "#t", "outline-offset")).toBe("-1px");
+
+      await page.focus("#before");
+      await page.keyboard.press("Tab");
+
+      expect(await computed(page, "#t", "outline-width")).toBe("2px");
+      expect(await computed(page, "#t", "outline-offset")).toBe("2px");
+      expect(await computed(page, "#t", "outline-color")).toBe(
+        await systemColor(page, "CanvasText"),
+      );
+    },
+  );
+
+  it.each(["chromium", "firefox", "webkit"] as const)(
+    "draws a container's ring while focus is inside it in %s, where the element delegates its own",
+    async (engine) => {
+      const frame = Look.merge(
+        plain,
+        Focus.within({ color: focusColor, width: "2px", gap: "2px", when: "focus-within" }),
       );
 
-      const auto = Surface.decor({ fill: "#0068d6" });
+      const input = Look.merge(Surface.clear, Look.make({ color: "inherit" }), Focus.delegated);
+      const page = await opened(engine, {}, nested(frame, input));
 
-      const page = (look: Sheet.Made) =>
-        opened(engine, { forcedColors: "active" }, drawn(look, "div"));
+      expect(await computed(page, "#p", "outline-style")).toBe("none");
 
-      const canvas = await (
-        await opened(
+      await page.focus("#before");
+      await page.keyboard.press("Tab");
+
+      expect(await computed(page, "#t", "outline-style")).toBe("none");
+      expect(await computed(page, "#p", "outline-style")).toBe("solid");
+      expect(await computed(page, "#p", "outline-color")).toBe("rgb(0, 104, 214)");
+    },
+  );
+
+  it.each(["chromium", "firefox", "webkit"] as const)(
+    "draws a ring of two colors over a dark and a light backdrop alike in %s (C40)",
+    async (engine) => {
+      const haloed = Look.merge(
+        Surface.own({ name: "builtHalo", fill: "#777777", ink: "#ffffff" }),
+        Focus.ring({ color: "#0b0b0b", halo: "#ffffff", width: "2px", gap: "2px" }),
+      );
+
+      for (const backdrop of ["#000000", "#ffffff"]) {
+        const page = await opened(
           engine,
-          { forcedColors: "active" },
-          '<div id="t" style="background:Canvas">X</div>',
-        )
-      )
-        .locator("#t")
-        .evaluate((element) => getComputedStyle(element).backgroundColor);
+          {},
+          `<div style="background:${backdrop};padding:16px">${field(haloed)}</div>`,
+        );
 
-      expect(await filled(await page(authored))).toBe("rgb(0, 104, 214)");
-      expect(await filled(await page(answered))).toBe(canvas);
-      // With auto the engine draws the user's color: the author's is replaced.
-      expect(await filled(await page(auto))).not.toBe("rgb(0, 104, 214)");
-    },
-  );
-
-  it.each(["chromium", "firefox"] as const)(
-    "draws the colors of keyframes over the user's in %s, and none under forced colors answers",
-    async (engine) => {
-      // A fill's keys are a Surface's, which no keyframes write (S1, S7): the text's color is
-      // drawn by frames as a fill would be.
-      const glow = Look.keyframes({ from: { color: "#ffd60a" }, to: { color: "#ffd60a" } });
-
-      const ink = { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") } as const;
-
-      const pulsing = Look.make({
-        color: ink,
-        forcedColorAdjust: "none",
-        animationName: glow,
-        animationDuration: "100s",
-        animationPlayState: "paused",
-      });
-
-      const answered = Look.make({
-        color: ink,
-        forcedColorAdjust: "none",
-        animationName: { rest: glow, [Cond.forcedColors]: "none" },
-        animationDuration: "100s",
-        animationPlayState: "paused",
-      });
-
-      const inked = async (page: Page): Promise<string> =>
-        page.locator("#t").evaluate((element) => getComputedStyle(element).color);
-
-      const page = (look: Sheet.Made) =>
-        opened(engine, { forcedColors: "active" }, drawn(look, "div"));
-
-      expect(await inked(await page(pulsing))).toBe("rgb(255, 214, 10)");
-      expect(await inked(await page(answered))).not.toBe("rgb(255, 214, 10)");
+        expect(await focusSeen(page)).toBe(true);
+      }
     },
   );
 });
 
-describe("a transition of a key that moves under reduced motion (SC120)", () => {
-  // The transitions that run when the element's scale changes.
-  const running = async (page: Page): Promise<number> =>
+describe("Forced.as and a surface's pair under forced colors (X1, X3)", () => {
+  it.each(["chromium", "firefox"] as const)(
+    "draws Forced.as as its name in %s, and the author's value where forced colors are off",
+    async (engine) => {
+      const line = Look.make({
+        borderStyle: "solid",
+        borderWidth: "2px",
+        borderColor: Forced.as("#cccccc", "GrayText"),
+      });
+
+      const forcedPage = await opened(engine, { forcedColors: "active" }, drawn(line, "div"));
+
+      expect(await computed(forcedPage, "#t", "border-top-color")).toBe(
+        await systemColor(forcedPage, "GrayText"),
+      );
+
+      const page = await opened(engine, {}, drawn(line, "div"));
+
+      expect(await computed(page, "#t", "border-top-color")).toBe("rgb(204, 204, 204)");
+    },
+  );
+
+  it.each(["chromium", "firefox"] as const)(
+    "draws a pair's text and fill in %s, and text in it that sets no color inherits the pair's",
+    async (engine) => {
+      const item = Surface.own({
+        name: "builtPairItem",
+        fill: "#e6f0fb",
+        ink: "#171717",
+        forced: Forced.pair("highlight"),
+      });
+
+      const mark = Look.make({ on: [item], display: "block" });
+      const page = await opened(engine, { forcedColors: "active" }, nested(item, mark));
+
+      expect(await computed(page, "#p", "background-color")).toBe(
+        await systemColor(page, "Highlight"),
+      );
+      expect(await computed(page, "#t", "color")).toBe(await systemColor(page, "HighlightText"));
+    },
+  );
+
+  it.each(["chromium", "firefox"] as const)(
+    "keeps a row's own colors under Forced.keep in %s, and replaces them where it keeps none",
+    async (engine) => {
+      const swatch = Surface.decor({ fill: "#0068d6" });
+      const kept = Look.merge(Forced.keep({ because: "a swatch shows its own color" }), swatch);
+
+      const fill = async (look: Sheet.Made) =>
+        computed(
+          await opened(engine, { forcedColors: "active" }, drawn(look, "div")),
+          "#t",
+          "background-color",
+        );
+
+      expect(await fill(kept)).toBe("rgb(0, 104, 214)");
+      expect(await fill(swatch)).not.toBe("rgb(0, 104, 214)");
+    },
+  );
+});
+
+describe("Motion under reduced motion (M1, M2, M3, M4)", () => {
+  // The transitions that run when the element's scale and opacity change.
+  const running = async (page: Page): Promise<ReadonlyArray<string>> =>
     page.locator("#t").evaluate((element) => {
-      if (!(element instanceof HTMLElement)) return -1;
+      if (!(element instanceof HTMLElement)) return ["no element"];
 
       element.style.scale = "2";
+      element.style.opacity = "0.5";
 
-      return element.getAnimations().length;
+      return element
+        .getAnimations()
+        .map((animation) =>
+          animation instanceof CSSTransition ? animation.transitionProperty : "?",
+        )
+        .sort();
     });
 
   it.each(["chromium", "firefox", "webkit"] as const)(
-    "runs in %s, and a duration of 0s there stops it while the fade keeps its time",
+    "stops a move under reduced motion in %s, and keeps a fade",
     async (engine) => {
-      const pop = Look.make({
-        transitionProperty: Css.props("opacity", "scale"),
-        transitionDuration: "2s",
-      });
+      const pop = Motion.transitions(
+        Motion.fade("opacity", "2s"),
+        Motion.move("scale", Motion.calmed("2s")),
+      );
 
-      const answered = Look.make({
-        transitionProperty: Css.props("opacity", "scale"),
-        transitionDuration: { rest: "2s", [Cond.reducedMotion]: Css.list("2s", "0s") },
-      });
+      const reduced = await opened(engine, { reducedMotion: "reduce" }, drawn(pop, "div"));
+      const moving = await opened(engine, { reducedMotion: "no-preference" }, drawn(pop, "div"));
 
-      const page = (look: Sheet.Made) =>
-        opened(engine, { reducedMotion: "reduce" }, drawn(look, "div"));
-
-      expect(await running(await page(pop))).toBe(1);
-      expect(await running(await page(answered))).toBe(0);
+      expect(await running(reduced)).toEqual(["opacity"]);
+      expect(await running(moving)).toEqual(["opacity", "scale"]);
     },
   );
-});
 
-describe("a view transition's group under reduced motion (rule 11)", () => {
-  // The animations of the group while a transition moves the element.
+  it.each(["chromium", "firefox", "webkit"] as const)(
+    "plays keyframes' answer under reduced motion in %s",
+    async (engine) => {
+      const slide = Look.keyframes({ from: { translate: "40px" } });
+      const fade = Look.keyframes({ from: { opacity: 0 } });
+
+      const look = Look.make({
+        animationName: Motion.keyframes(slide, { reduced: fade }),
+        animationDuration: "100s",
+      });
+
+      const names = /\{animation-name:(\w+)\}.*\{animation-name:(\w+)\}/.exec(Sheet.css(look));
+      const reduced = await opened(engine, { reducedMotion: "reduce" }, drawn(look, "div"));
+      const moving = await opened(engine, { reducedMotion: "no-preference" }, drawn(look, "div"));
+
+      expect(await computed(moving, "#t", "animation-name")).toBe(names?.[1]);
+      expect(await computed(reduced, "#t", "animation-name")).toBe(names?.[2]);
+    },
+  );
+
+  it.each(["chromium", "firefox", "webkit"] as const)(
+    "scrolls smoothly only where motion is welcome in %s",
+    async (engine) => {
+      const look = Look.merge(Motion.smoothScroll, Look.make({ overflowBlock: "auto" }));
+
+      const reduced = await opened(engine, { reducedMotion: "reduce" }, drawn(look, "div"));
+      const moving = await opened(engine, { reducedMotion: "no-preference" }, drawn(look, "div"));
+
+      expect(await computed(reduced, "#t", "scroll-behavior")).toBe("auto");
+      expect(await computed(moving, "#t", "scroll-behavior")).toBe("smooth");
+    },
+  );
+
+  // The animations of the groups while a transition moves the element.
   const group = async (page: Page): Promise<ReadonlyArray<string>> =>
     page.evaluate(async () => {
       const hero = document.getElementById("t");
@@ -269,25 +398,70 @@ describe("a view transition's group under reduced motion (rule 11)", () => {
     });
 
   it.each(["chromium", "firefox", "webkit"] as const)(
-    'moves in %s with no answer, and stops with group: { animationName: { [Cond.reducedMotion]: "none" } }',
+    "stops a named group and a match-element one under reduced motion in %s",
     async (engine) => {
-      const answered = ViewTransition.make("ownedHero", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
-      });
-
-      const look = Look.make({ viewTransitionName: answered });
-      const css = Sheet.css(look);
-      const name = /view-transition-name:([\w-]+)/.exec(css)?.[1] ?? "";
       const box = 'style="display:block;inline-size:50px;block-size:50px;background:#0068d6"';
+      const hero = ViewTransition.make("builtHero", { group: { animationDuration: "300ms" } });
 
-      // What the package writes less the group's answer: the browser's own animation.
-      const bare = `<style>#t{view-transition-name:${name}}</style><div id="t" ${box}></div>`;
-      const ruled = `<style>${css}</style><div id="t" class="${classOf(look)}" ${box}></div>`;
+      // `auto` made no group of a same-document transition in Chromium and Firefox: the two that
+      // do are drawn here.
+      const looks = [
+        Look.make({ viewTransitionName: hero }),
+        Look.make({ viewTransitionName: "match-element" }),
+      ];
 
-      expect(await group(await opened(engine, { reducedMotion: "reduce" }, bare))).not.toEqual([]);
-      expect(await group(await opened(engine, { reducedMotion: "reduce" }, ruled))).toEqual([]);
+      for (const look of looks) {
+        const html = `<style>${Sheet.css(look)}</style><div id="t" class="${classOf(look)}" ${box}></div>`;
+
+        expect(await group(await opened(engine, { reducedMotion: "reduce" }, html))).toEqual([]);
+        expect(
+          await group(await opened(engine, { reducedMotion: "no-preference" }, html)),
+        ).not.toEqual([]);
+      }
     },
   );
+});
+
+describe("Reveal.onHover (owner's answer 5)", () => {
+  const row = Cond.mark("builtRevealRow");
+
+  const actions = Reveal.onHover(Look.make({ opacity: 0 }), {
+    focus: Cond.within(row, Cond.focusWithin),
+    touch: "shown",
+  });
+
+  const html = (): string => {
+    const css = Sheet.css(Look.make({ mark: row, display: "block" }), actions);
+    const mark = /\.(M\w+)/.exec(css)?.[1] ?? "";
+
+    return `<style>${css}</style><input id="before"><div id="p" class="${mark}" style="padding:8px"><input id="f" aria-label="Name"><span id="t" class="${classOf(actions)}">Actions</span></div>`;
+  };
+
+  it.each(["chromium", "firefox", "webkit"] as const)(
+    "hides an element until the pointer is over its mark or the focus is in it, in %s",
+    async (engine) => {
+      const page = await opened(engine, {}, html());
+
+      expect(await computed(page, "#t", "opacity")).toBe("0");
+
+      await page.focus("#before");
+      await page.keyboard.press("Tab");
+
+      expect(await computed(page, "#t", "opacity")).toBe("1");
+
+      await page.focus("#before");
+      await page.hover("#p");
+
+      expect(await computed(page, "#t", "opacity")).toBe("1");
+    },
+  );
+
+  it("shows it where the device cannot hover", async () => {
+    const page = await opened("chromium", { hasTouch: true, isMobile: true }, html());
+
+    expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false);
+    expect(await computed(page, "#t", "opacity")).toBe("1");
+  });
 });
 
 describe("an animation that flashes (SC117)", () => {

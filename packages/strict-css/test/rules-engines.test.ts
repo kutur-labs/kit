@@ -640,7 +640,7 @@ const kinds = {
   "<percentage>": ["percentage", "fillOpacity", "50%"],
   "<number>": ["number", "flexGrow", 0.5],
   "<angle>": ["angle", "rotate", "5deg"],
-  "<time>": ["time", "transitionDuration", "1s"],
+  "<time>": ["time", "animationDuration", "1s"],
 } as const;
 
 const fn =

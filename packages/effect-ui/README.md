@@ -582,7 +582,7 @@ Each function that draws an element takes `style`: an override made for that ele
 // A style module of the app: overrides of a Button, each made for its contract, and a variant of
 // the app's own over it.
 
-import { forced, hover } from "@kutur-kit/effect-ui/conds";
+import { hover } from "@kutur-kit/effect-ui/conds";
 import { color, tone } from "@kutur-kit/effect-ui/tokens";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
@@ -603,9 +603,8 @@ export const wide = Part.override(contract, Look.make({ inlineSize: "100%" }));
 export const violet = Part.override(
   contract,
   Token.theme(tone, {
-    // Under forced colors the tone is the user's selection, as the palette's accent is.
-    base: { rest: Css.lightDark("#7c3aed", "#a78bfa"), [forced]: Css.system("Highlight") },
-    on: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [forced]: Css.system("HighlightText") },
+    base: Css.lightDark("#7c3aed", "#a78bfa"),
+    on: Css.lightDark("#ffffff", "#0a0a0a"),
   }),
 );
 
@@ -681,7 +680,7 @@ export const Footer = <Msg>(
   );
 ```
 
-A contract refuses what the element needs for itself. A control's `box-shadow` holds its focus ring, so no override sets `boxShadow`: the edge at rest is the token `layers.edge`. What effect/ui/kit writes in an element's inline style, as a positioner's place, is refused too, since the inline style would win. A number the page computes is no override's: a recipe of the app's own lists it as a dynamic prop.
+A contract refuses what the element needs for itself. A control's `box-shadow` holds its edge, so no override sets `boxShadow`: the edge at rest is the token `layers.edge`, and the focus ring is an outline of `Focus.ring` whose color is the token `focusColor.ring`. What effect/ui/kit writes in an element's inline style, as a positioner's place, is refused too, since the inline style would win. A number the page computes is no override's: a recipe of the app's own lists it as a dynamic prop.
 
 ### An element of your own
 
@@ -738,35 +737,34 @@ export const Plan = <Msg>(h: Html.H<Msg>) =>
 
 A group's name is the page's, shared by every style module of a build, so each is named with the prefix `effectUi`: `palette` is the group `effectUiPalette`, and an app's own `palette` is another group.
 
-| Group     | Made by          | Holds                                                                                               |
-| --------- | ---------------- | --------------------------------------------------------------------------------------------------- |
-| `palette` | `Token.vars`     | the page's colors, each a `light-dark()` pair and a system color when forced                        |
-| `corners` | `Token.vars`     | `radius`, the corner of a control: every other corner is derived from it                            |
-| `scale`   | `Token.vars`     | `density` for control heights and `motion` for durations                                            |
-| `type`    | `Token.vars`     | the two typefaces and the two weights quiet text takes                                              |
-| `tone`    | `Token.vars`     | the two colors a toned control draws with, which a control sets on itself                           |
-| `box`     | `Token.vars`     | the measures of one size of control, which `sizes` sets on what holds controls                      |
-| `ground`  | `Surface.ground` | the page's surface: the fill an element lies on, which a focus ring's gap reads, and the page's ink |
-| `layers`  | `Token.local`    | the two layers of a control's shadow: its edge and its focus ring                                   |
-| `device`  | `Token.consts`   | what the pointer and the screen ask of every control                                                |
+| Group        | Made by          | Holds                                                                                                    |
+| ------------ | ---------------- | -------------------------------------------------------------------------------------------------------- |
+| `palette`    | `Token.vars`     | the page's colors, each a `light-dark()` pair; forced colors draw the user's in their place              |
+| `corners`    | `Token.vars`     | `radius`, the corner of a control: every other corner is derived from it                                 |
+| `scale`      | `Token.vars`     | `density` for control heights and `motion` for durations                                                 |
+| `type`       | `Token.vars`     | the two typefaces and the two weights quiet text takes                                                   |
+| `tone`       | `Token.vars`     | the two colors a toned control draws with, which a control sets on itself                                |
+| `box`        | `Token.vars`     | the measures of one size of control, which `sizes` sets on what holds controls                           |
+| `ground`     | `Surface.ground` | the page's surface: the fill an element lies on, which a focus ring's gap reads, and the page's ink      |
+| `layers`     | `Token.local`    | the edge of a control's shadow, which a hover strengthens                                                |
+| `focusColor` | `Token.vars`     | `ring`, the focus ring's color: a wrong field themes it with the danger color, a surface near it another |
+| `device`     | `Token.consts`   | what the pointer and the screen ask of every control                                                     |
 
-`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface` of `@kutur-kit/strict-css`: the regions `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer), which every element that names no `on` is read over, and `field`, a field's own fill (`Surface.own`), which what lies in a field names in `on`. Every fill the package paints is a surface: a control's fill and label are `Surface.own` (the `fills`, `held` and `toggled` cases, a mark's box, a segment, a highlighted item), a scrim, a track, a separator, a thumb and an arrow are `Surface.decor`, which holds no text, and a popover the engine would fill is `Surface.clear`. `disabled` of `/looks` is a recipe's flag, never a look drawn alone: `Contrast.inactive` at rest would exempt an element that is never disabled. A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`, and the scheme an app chooses for `<html>` is a case of `Surface.page(ground, { scheme })`. A region of one scheme is written as a surface that holds it, in an app of both schemes or of the other alone: the build reads it and what lies on it in that scheme alone. `ground`'s fill and ink answer forced colors, so a surface of it answers them to
+`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface` of `@kutur-kit/strict-css`: the regions `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer), which every element that names no `on` is read over, and `field`, a field's own fill (`Surface.own`), which what lies in a field names in `on`. Every fill the package paints is a surface: a control's fill and label are `Surface.own` (the `fills`, `held` and `toggled` cases, a mark's box, a segment, a highlighted item), a scrim, a track, a separator, a thumb and an arrow are `Surface.decor`, which holds no text, and a popover the engine would fill is `Surface.clear`. `disabled` of `/looks` is a recipe's flag, never a look drawn alone: `Contrast.inactive` at rest would exempt an element that is never disabled. A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`, and the scheme an app chooses for `<html>` is a case of `Surface.page(ground, { scheme })`. A region of one scheme is written as a surface that holds it, in an app of both schemes or of the other alone: the build reads it and what lies on it in that scheme alone. Under forced colors the browser draws a surface of `ground` in the user's `Canvas` and `CanvasText`; a surface whose element is selected or highlighted draws `HighlightText` on `Highlight` there with `forced: Forced.pair("highlight")` of `@kutur-kit/strict-css/Forced`, as the package's own `fills.solid`, `list.highlighted`, `segments.on` and toggled cases do. What lies in such a surface names it in `on`, and sets no color of its own there but `Forced.as(color, "currentColor")`.
 
 <!-- demo: packages/effect-ui/test/guide/band.css.ts -->
 
 ```ts
 // A style module of the app: a region of the dark scheme, as a surface of the package's ground.
-// The ground's fill and ink answer forced colors, so the surface's do too.
+// Under forced colors the browser draws it in the user's Canvas and CanvasText.
 
-import { forced } from "@kutur-kit/effect-ui/conds";
 import { ground } from "@kutur-kit/effect-ui/tokens";
-import * as Css from "@kutur-kit/strict-css/Css";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
 export const band = Surface.make(ground, {
   name: "band",
-  fill: { rest: "#14101f", [forced]: Css.system("Canvas") },
-  ink: { rest: "#f4f2ff", [forced]: Css.system("CanvasText") },
+  fill: "#14101f",
+  ink: "#f4f2ff",
   scheme: "dark",
 });
 ```
@@ -778,7 +776,6 @@ A theme is a look that sets tokens of a group, for the element it is drawn on an
 <!-- demo: packages/effect-ui/test/app/theme.css.ts -->
 
 ```ts
-import { forced } from "@kutur-kit/effect-ui/conds";
 import { free, page } from "@kutur-kit/effect-ui/looks";
 import { corners, ground, palette, scale } from "@kutur-kit/effect-ui/tokens";
 // A style module: an app's whole theme. A brand, two themes for regions, and the recipe of
@@ -790,14 +787,13 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 /**
- * A green accent and a warmer page, in both schemes. Every formula over them follows. A theme's
- * value replaces the token's under every condition, so each restates the system color the
- * palette takes under forced colors.
+ * A green accent and a warmer page, in both schemes. Every formula over them follows. Under
+ * forced colors the browser draws the user's palette in their place.
  */
 export const brand = Token.theme(palette, {
-  accent: { rest: Css.lightDark("#0b6b3a", "#3ddc84"), [forced]: Css.system("Highlight") },
-  onAccent: { rest: Css.lightDark("#ffffff", "#04210f"), [forced]: Css.system("HighlightText") },
-  bg: { rest: Css.lightDark("#fcfcfa", "#0c0d0c"), [forced]: Css.system("Canvas") },
+  accent: Css.lightDark("#0b6b3a", "#3ddc84"),
+  onAccent: Css.lightDark("#ffffff", "#04210f"),
+  bg: Css.lightDark("#fcfcfa", "#0c0d0c"),
 });
 
 /** Rounder corners for one region, such as a marketing section. The brand around it stays. */
@@ -1007,7 +1003,9 @@ The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in
 
 ## Limitations
 
-- **The build takes the package's statements about the page as written.** A field's icon, its clear button and a chip's remove button say with `on` that they lie on the field's or the chip's own fill; a list's mark that it lies on a raised surface or a highlighted item; a decor that no text lies on it; `Contrast.nothing` and `Contrast.inactive` what a control's colors draw. strict-css cannot see the DOM, so a false statement passes its build: `audit` reads the drawn page.
+- **The build takes the package's statements about the page as written.** A field's icon, its clear button and a chip's remove button say with `on` that they lie on the field's or the chip's own fill; a list's mark that it lies on a raised surface or a highlighted item; a decor that no text lies on it; `Contrast.nothing` and `Contrast.inactive` what a control's colors draw; a frame's input with `Focus.delegated` and `focus: { within }` that the frame around it draws its ring. strict-css cannot see the DOM, so a false statement passes its build: `audit` reads the drawn page.
+- **A popup that holds the focus only until it moves to its first control keeps the browser's ring.** The package's popups write no outline, so a popup focused by a script after a key press shows the browser's own ring for a moment, where it showed none before.
+- **Under forced colors a selected or highlighted item is `HighlightText` on `Highlight`, a danger fill among them.** A solid fill of the danger tone draws the selection's colors there, as every solid fill does: the tone is a variant the pair does not read. Its ring inside it is `HighlightText`.
 - **A link takes the text's color.** `PreviewCardLink` is drawn in `color.fg`: the build reads the link's color where the engine would draw LinkText, and a color inherited from the text around it is no color it can read.
 
 - **An app with no plugin draws the package and makes no override for it.** It imports the compiled modules and links `@kutur-kit/effect-ui/strict.css`. The tokens and the contracts exist while styles are built, so an app's own style module that reads one needs the plugin.

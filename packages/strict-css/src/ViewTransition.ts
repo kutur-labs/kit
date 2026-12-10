@@ -34,6 +34,11 @@
  *
  * Chromium and WebKit read `@view-transition`: `navigation` and `types`.
  *
+ * Under reduced motion the stylesheet stops every group, `::view-transition-group(*)`, which the
+ * browser moves and sizes by its own animation: a named group, `auto` and `match-element` alike.
+ * The snapshots still cross-fade. A part's own `animationName` is `Motion.keyframes` where its
+ * keyframes move, with what plays in their place.
+ *
  * A style module imports this module.
  *
  * @since 0.1.0
@@ -47,6 +52,7 @@ import type * as Look from "./Look.ts";
 import * as Predicate from "effect/Predicate";
 
 import { motion } from "./internal/access.ts";
+import { expandedOf, expansionOf } from "./internal/branches.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { cellOf, identOf } from "./internal/ident.ts";
 import { shared } from "./internal/realm.ts";
@@ -173,11 +179,31 @@ const isPaced = (value: Loose): value is Readonly<Record<string, Loose>> =>
   framesOf(value) === undefined &&
   !Predicate.hasProperty(value, "tree");
 
+// A part's value as it is read: keyframes `Motion.keyframes` made carry their answer under
+// reduced motion, and the value stands for its branches. One written by hand is refused: the
+// answer is the value's.
+const readAs = (where: string, key: string, written: Loose): Loose => {
+  const expanded = expansionOf(written);
+
+  if (expanded === undefined && key === "animationName" && isPaced(written)) {
+    refuse(
+      `${where}.${key}`,
+      "a value by Cond.reducedMotion",
+      "The answer is the value's: Motion.keyframes(frames, { reduced }).",
+    );
+  }
+
+  // SAFETY: a constructor's branches are values of the key it was given for.
+  return expanded === undefined ? written : (expandedOf(expanded) as Loose);
+};
+
 // The fields of each way a part is drawn: its values, and each branch of a value by condition.
 const waysOf = (where: string, fields: Readonly<Record<string, Loose>>) => {
   const out = new Map<Way, Record<string, Loose>>(ways.map((way) => [way, {}]));
 
-  for (const [key, value] of Object.entries(fields)) {
+  for (const [key, written] of Object.entries(fields)) {
+    const value = readAs(where, key, written);
+
     if (!isPaced(value)) {
       (out.get("rest") ?? {})[key] = value;
 
@@ -185,7 +211,9 @@ const waysOf = (where: string, fields: Readonly<Record<string, Loose>>) => {
     }
 
     for (const [branch, inner] of Object.entries(value)) {
-      if (!isWay(branch)) {
+      const way = isWay(branch) ? branch : undefined;
+
+      if (way === undefined) {
         refuse(
           `${where}.${key}`,
           `the branch ${JSON.stringify(branch)}`,
@@ -193,7 +221,7 @@ const waysOf = (where: string, fields: Readonly<Record<string, Loose>>) => {
         );
       }
 
-      (out.get(isWay(branch) ? branch : "rest") ?? {})[key] = inner;
+      (out.get(way ?? "rest") ?? {})[key] = inner;
     }
   }
 
@@ -246,21 +274,8 @@ const partsOf = (where: string, given: Record<string, Loose>) =>
 
     motion(`${where}: ${option}.animationName`, named);
 
-    // The browser's own animation of the group moves it, so a transition says what its group
-    // draws under reduced motion.
-    if (
-      option === "group" &&
-      !where.endsWith("makeClass") &&
-      !named.some((branch) => branch.lits.length === 0 || branch.lits[0] === reduced)
-    ) {
-      refuse(`${where}: group`, "no animationName under prefers-reduced-motion", groupMoves);
-    }
-
     return blocks.map(([way, declarations]) => block(preludeOf(part, way), declarations));
   });
-
-const groupMoves =
-  'The browser moves the group of a view transition (transform, width, height) under prefers-reduced-motion too, and no engine stops it there: give group: { animationName: { [Cond.reducedMotion]: "none" } }; the old and new snapshots still cross-fade.';
 
 // The block of `@view-transition`, where the options say anything of it.
 const documentOf = (where: string, given: Record<string, Loose>) => {
@@ -310,10 +325,6 @@ const transition = <N extends string>(
 
   const ident = nameOf(where, name);
 
-  if (given["group"] === undefined) {
-    refuse(`${where}: group`, "no group", groupMoves);
-  }
-
   // Two elements of a page are never snapshotted under one name, so a transition is named by
   // its author as a mark is, and the name is part of what it is: a second transition of the
   // name with other parts is a `Clash`.
@@ -349,7 +360,7 @@ export const make = <
   const N extends Look.Declarations = {},
   const T extends ReadonlyArray<string> = [],
 >(
-  name: Name & Named<Name, "match-element"> & Look.StillGroup<G>,
+  name: Name & Named<Name, "match-element">,
   options: Options<G, I, O, N, T> = {},
 ): ViewTransition<Name> => transition("ViewTransition.make", name, options, false);
 
@@ -370,7 +381,7 @@ export const exposed = <
   const N extends Look.Declarations = {},
   const T extends ReadonlyArray<string> = [],
 >(
-  name: Name & Named<Name, "match-element"> & Look.StillGroup<G>,
+  name: Name & Named<Name, "match-element">,
   options: Options<G, I, O, N, T> = {},
 ): ViewTransition<Name> => transition("ViewTransition.exposed", name, options, true);
 

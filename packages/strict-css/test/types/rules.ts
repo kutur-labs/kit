@@ -9,6 +9,7 @@ import * as FontFace from "../../src/FontFace.ts";
 import * as FontFeatures from "../../src/FontFeatures.ts";
 import * as FontPalette from "../../src/FontPalette.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Page from "../../src/Page.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
@@ -275,7 +276,7 @@ const slow = ViewTransition.makeClass("typesSlow", { group: { animationDuration:
 
 Look.make({
   viewTransitionName: ViewTransition.exposed("typesHero", {
-    group: { animationName: { [Cond.reducedMotion]: "none" } },
+    group: { animationDuration: "1s" },
     navigation: "none",
     types: ["slide", "fade"],
   }),
@@ -286,31 +287,31 @@ Look.make({
 });
 
 ViewTransition.make("-card", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  group: { animationDuration: "1s" },
   types: "none",
 });
 
 // @ts-expect-error -- V1 a name is no keyword of CSS
-ViewTransition.make("none", { group: { animationName: { [Cond.reducedMotion]: "none" } } });
+ViewTransition.make("none", { group: { animationDuration: "1s" } });
 
 // @ts-expect-error -- V2 nor match-element, where a transition is named
 ViewTransition.exposed("match-element", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  group: { animationDuration: "1s" },
 });
 
 // Any other text is a name, written as an identifier: `\31 a`, `two\ words`, `été`, `--x`.
-ViewTransition.make("1a", { group: { animationName: { [Cond.reducedMotion]: "none" } } });
+ViewTransition.make("1a", { group: { animationDuration: "1s" } });
 
-ViewTransition.make("two words", { group: { animationName: { [Cond.reducedMotion]: "none" } } });
+ViewTransition.make("two words", { group: { animationDuration: "1s" } });
 
-ViewTransition.make("été", { group: { animationName: { [Cond.reducedMotion]: "none" } } });
+ViewTransition.make("été", { group: { animationDuration: "1s" } });
 
 ViewTransition.make("--x", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  group: { animationDuration: "1s" },
   types: ["1x"],
 });
 
-const still = { animationName: { [Cond.reducedMotion]: "none" } } as const;
+const still = { animationDuration: "1s" } as const;
 
 // @ts-expect-error -- V3 a name is one character or more
 ViewTransition.make("", { group: still });
@@ -334,24 +335,24 @@ const rise = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff"
 const grow = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
 
 ViewTransition.make("typesMoving", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  group: { animationDuration: "1s" },
   // @ts-expect-error -- keyframes that move, in a part with no answer under reduced motion
   new: { animationName: grow },
 });
 
 ViewTransition.make("typesLists", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  group: { animationDuration: "1s" },
   new: { animationName: Css.list(fade, rise), animationDuration: Css.list("200ms", "300ms") },
 });
 
 ViewTransition.make("typesUneven", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  group: { animationDuration: "1s" },
   // @ts-expect-error -- L1 two names and three durations inside a rule
   new: { animationName: Css.list(fade, rise), animationDuration: Css.list("1s", "2s", "3s") },
 });
 
 const named = Look.make({
-  animationName: { [Cond.not(Cond.reducedMotion)]: Css.list(fade, rise) },
+  animationName: { [Cond.hover]: Css.list(fade, rise) },
 });
 
 Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s") }));
@@ -360,7 +361,7 @@ Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s") }));
 Look.merge(named, Look.make({ animationDuration: Css.list("1s", "2s", "3s") }));
 
 const timed = Look.make({
-  animationName: { [Cond.not(Cond.reducedMotion)]: Css.list(fade, rise) },
+  animationName: { [Cond.hover]: Css.list(fade, rise) },
   animationDuration: "1s",
 });
 
@@ -506,33 +507,35 @@ FontFeatures.alternates(alternates, { swash: "flourish", historicalForms: false 
 FontFeatures.alternates(alternates, { swash: "flourish", ornaments: undefined });
 
 // --- A view transition under reduced motion (WCAG 2.2 2.3.3) -------------------------------------
+//
+// M4: the stylesheet stops every group under reduced motion, so a transition takes no group, or
+// one that says nothing of it. A part's keyframes that move carry their answer (M1).
 
-// @ts-expect-error -- the group moves under reduced motion: the browser's own animation of it
 ViewTransition.make("typesGroupLeft");
 
-// @ts-expect-error -- the same where the group is given and says nothing of its animation
 ViewTransition.make("typesGroupSilent", { group: { animationDuration: "300ms" } });
 
-// @ts-expect-error -- keyframes that move, under reduced motion too
+// @ts-expect-error -- keyframes that move, with no answer
 ViewTransition.make("typesGroupMoves", { group: { animationName: grow } });
 
-ViewTransition.make("typesGroupStill", {
-  group: { animationDuration: "300ms", animationName: { [Cond.reducedMotion]: "none" } },
+// an answer by hand
+ViewTransition.make("typesGroupHand", {
+  // @ts-expect-error -- the answer is the value's, Motion.keyframes
+  group: { animationName: { rest: grow, [Cond.reducedMotion]: fade } },
 });
 
 ViewTransition.make("typesGroupSlide", {
-  group: { animationName: { rest: grow, [Cond.reducedMotion]: fade } },
-  new: { animationName: { [Cond.not(Cond.reducedMotion)]: grow } },
+  group: { animationName: Motion.keyframes(grow, { reduced: fade }) },
+  new: { animationName: Motion.keyframes(grow, { reduced: "none" }) },
 });
 
 ViewTransition.exposed("typesGroupNone", { group: { animationName: "none" } });
 
-// A class's parts take the same branches; its transitions answer for their groups.
 ViewTransition.makeClass("typesClassSlide", {
-  old: { animationName: { rest: grow, [Cond.reducedMotion]: "none" } },
+  old: { animationName: Motion.keyframes(grow, { reduced: "none" }) },
 });
 
 ViewTransition.make("typesGroupHover", {
   // @ts-expect-error -- a part is the document's: a branch of a state holds nowhere there
-  group: { animationName: { [Cond.reducedMotion]: "none" }, opacity: { [Cond.hover]: 0.5 } },
+  group: { opacity: { [Cond.hover]: 0.5 } },
 });

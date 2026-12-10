@@ -7,8 +7,6 @@ import type { TooltipParts } from "../../src/components/tooltip.ts";
 import type * as Component from "effect/ui/Component";
 import type { Html } from "effect/ui/html";
 
-import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Css from "@kutur-kit/strict-css/Css";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -87,8 +85,8 @@ const s = {
   flush: Look.make({ paddingInline: 0 }),
   dim: Surface.decor({ fill: color.scrim, opacity: 0.8 }),
   violet: Token.theme(tone, {
-    base: { rest: "#7c3aed", [Cond.forcedColors]: Css.system("Highlight") },
-    on: { rest: "#ffffff", [Cond.forcedColors]: Css.system("HighlightText") },
+    base: "#7c3aed",
+    on: "#ffffff",
   }),
   glowing: Look.make({ boxShadow: shadow.edge }),
   edged: Token.theme(layers, { edge: shadow.edge }),

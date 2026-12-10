@@ -19,7 +19,10 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
@@ -32,6 +35,7 @@ import {
   color,
   corners,
   device,
+  focusColor,
   font,
   glyph,
   ground,
@@ -132,69 +136,46 @@ export const corner = {
 // The edge forced colors draw where a shadow draws it elsewhere: an outline of one pixel inside
 // the box, so the box keeps its size. A whole pixel and not `device.hair`: a forced palette is
 // for an eye that needs the edge.
-const forcedEdge = Look.make({
-  outlineColor: Css.system("CanvasText"),
-  outlineOffset: "-1px",
-  outlineStyle: { rest: "none", [forced]: "solid" },
-  outlineWidth: "1px",
-});
+const forcedEdge = Forced.edge({ color: "CanvasText", inside: true });
 
-// The outline of a focusable control with an edge: none at rest, the edge under forced colors
-// and the ring while focused there.
-const forcedRing = Look.make({
-  outlineColor: {
-    rest: "transparent",
-    [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("Highlight") },
-  },
-  outlineOffset: { rest: "2px", [forced]: { rest: "-1px", [focused]: "2px" } },
-  outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
-  outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
+// The ring every focusable element takes: 2px of its color, 2px outside the box, under
+// `:focus-visible`, which follows the corner. Under forced colors it is CanvasText.
+const ringOf = { color: focusColor.ring, width: "2px", gap: "2px" } as const;
+
+// The ring of a focusable control with an edge: the edge, a button's, under forced colors at rest,
+// where shadows are dropped, and the ring while focused.
+const forcedRing = Focus.ring({
+  ...ringOf,
+  edge: Forced.edge({ color: "ButtonBorder", inside: true }),
 });
 
 export const edge = {
   /** For a surface or a mark that takes no focus. */
   forced: forcedEdge,
   /**
-   * For a surface the keyboard focuses, such as a virtual list's viewport: the same outline,
-   * which turns into the ring, outside the box, while focused.
+   * For a surface the keyboard focuses, such as a virtual list's viewport: the same edge at rest,
+   * and the ring outside the box while focused.
    */
-  focusable: Look.replace(
-    forcedRing,
-    Look.make({
-      outlineColor: {
-        rest: "transparent",
-        [forced]: { rest: Css.system("CanvasText"), [focused]: Css.system("Highlight") },
-      },
-    }),
-  ),
+  focusable: Focus.ring({ ...ringOf, edge: forcedEdge }),
 };
 
-// On every focusable element. The ring is the first layer of the element's shadow: 2px of the
-// fill behind the element (`ground.fill`), then 2px of the ring's color, so it follows the
-// corner 4px out. Forced colors drop shadows, so there the outline, which is transparent
-// elsewhere, is the ring.
+// On every focusable element: the ring, and the element's edge as its shadow, which a variant
+// themes.
 const ring = Look.merge(
-  Token.theme(layers, { edge: shadow.none, ring: { rest: shadow.none, [focused]: shadow.ring } }),
-  Look.make({
-    outlineColor: { rest: "transparent", [forced]: Css.system("Highlight") },
-    outlineOffset: "2px",
-    outlineStyle: { rest: "none", [focused]: "solid" },
-    outlineWidth: "2px",
-    boxShadow: Css.shadows(layers.ring, layers.edge),
-  }),
+  Focus.ring(ringOf),
+  Token.theme(layers, { edge: shadow.none }),
+  Look.make({ boxShadow: layers.edge }),
 );
 
 // The ring inside the element, where the next one would cover one outside: what it replaces of
 // the ring.
-const inset = Look.merge(
-  Token.theme(layers, { ring: { rest: shadow.none, [focused]: shadow.ringInside } }),
-  Look.make({ outlineOffset: "-2px" }),
-);
+const inset = Focus.inside({ color: focusColor.ring, width: "2px" });
 
 export const focus = {
   ring,
   /** What `inside` replaces of the ring, for a look that holds the ring already. */
   inset,
+
   /**
    * The ring inside the box: for an element with no room of its own outside it. That is one a
    * scroller clips (an item of a list) and one that lies in another control's box (a segment in
@@ -249,14 +230,18 @@ export const control = {
       cursor: "pointer",
       userSelect: "none",
       scale: { [pressed]: { rest: 0.98, [focused]: "none" } },
-      // The fill fades under reduced motion too; the press's scale does not move there.
-      transitionDuration: {
-        rest: Css.list("0s", "0s", moves.instant),
-        [hover]: Css.list(time.instant, time.instant, moves.instant),
-      },
-      transitionProperty: Css.props("backgroundColor", "color", "scale"),
-      transitionTimingFunction: time.out,
       position: "relative",
+    }),
+    // The fill fades under reduced motion too; the press's scale does not move there.
+    Motion.transitions({
+      rest: [
+        Motion.fade(Css.props("backgroundColor", "color"), "0s", time.out),
+        Motion.move("scale", moves.instant, time.out),
+      ],
+      [hover]: [
+        Motion.fade(Css.props("backgroundColor", "color"), time.instant, time.out),
+        Motion.move("scale", moves.instant, time.out),
+      ],
     }),
   ),
 };
@@ -275,20 +260,19 @@ export const caps = {
 };
 
 // A tone's ink is its base a step darker on a light page, so it reads on the tone's own tint.
-// Under forced colors the base is the system's selection color, which draws a fill and no text:
-// on a button's own face a label is ButtonText.
-const label = { rest: color.toneInk, [forced]: Css.system("ButtonText") };
+const label = color.toneInk;
 
 // Each fill is a control's own surface: its label is its ink, which its icon inherits.
 export const fills = {
   solid: Look.merge(
     Token.theme(layers, { edge: shadow.lift }),
+    // Under forced colors a filled control is a selected one: HighlightText on Highlight.
     Surface.own({
       name: "solid",
       fill: { rest: tone.base, [hover]: color.toneHover },
       ink: tone.on,
+      forced: Forced.pair("highlight"),
     }),
-    Look.make({ forcedColorAdjust: "none" }),
   ),
   outline: Look.merge(
     Token.theme(layers, { edge: { rest: shadow.edgeTone, [hover]: shadow.edgeToneStrong } }),
@@ -313,8 +297,12 @@ export const fills = {
 
 /** A control held down by something else, by fill: a compound with `by: "variant"`. */
 export const held = {
-  // Forced colors keep a solid fill's own colors: there `toneHover` is the tone's system color.
-  solid: Surface.own({ name: "heldSolid", fill: color.toneHover, ink: tone.on }),
+  solid: Surface.own({
+    name: "heldSolid",
+    fill: color.toneHover,
+    ink: tone.on,
+    forced: Forced.pair("highlight"),
+  }),
   outline: Look.merge(
     Token.theme(layers, { edge: shadow.edgeToneStrong }),
     Surface.own({ name: "heldOutline", fill: color.toneWash, ink: label }),
@@ -345,7 +333,7 @@ const fieldText = Look.make({
 // where no look colors one, the engine draws its own grey, which WebKit draws at 2.35:1 on white.
 const fieldFill = Surface.own({
   name: "field",
-  fill: { rest: color.field, [forced]: Css.system("Canvas") },
+  fill: color.field,
   ink: color.fg,
   placeholder: color.fgMuted,
 });
@@ -380,10 +368,10 @@ export const field = {
   held: Token.theme(layers, { edge: shadow.edgeStrong }),
   // A field whose value is wrong: its edge and its focus ring take the danger color. Forced
   // colors have no such color, so there the error under the field says it.
-  invalid: Token.theme(layers, {
-    edge: shadow.edgeInvalid,
-    ring: { rest: shadow.none, [focused]: shadow.ringInvalid },
-  }),
+  invalid: Look.merge(
+    Token.theme(layers, { edge: shadow.edgeInvalid }),
+    Token.theme(focusColor, { ring: palette.danger }),
+  ),
   // What names a field, over it: indented to where an icon in the field's cap starts, at the
   // size of the field's text and as light. Its color sets it off the caption.
   label: Look.make({
@@ -425,25 +413,25 @@ export const field = {
  * The surfaces off the page, for `on` of what lies on them: `raised` is a card's, a popup's and a
  * dialog's fill, `subtle` a well's and `hovered` a well's under the pointer, regions what lies on
  * the page may lie on. `field` is a field's own fill, which what lies in a field names.
- * Each answers forced colors with `Canvas`, the page's.
+ * Under forced colors the browser draws each in `Canvas`, the page's.
  */
 export const surfaces = {
   field: fieldFill,
   raised: Surface.make(ground, {
     name: "raised",
-    fill: { rest: color.raised, [forced]: Css.system("Canvas") },
+    fill: color.raised,
     ink: color.fg,
   }),
   subtle: Surface.make(ground, {
     name: "subtle",
-    fill: { rest: color.bgSubtle, [forced]: Css.system("Canvas") },
-    ink: { rest: color.fgMuted, [forced]: Css.system("CanvasText") },
+    fill: color.bgSubtle,
+    ink: color.fgMuted,
   }),
   // A well under the pointer, or under files dragged over it.
   hovered: Surface.make(ground, {
     name: "hovered",
-    fill: { rest: color.bgHover, [forced]: Css.system("Canvas") },
-    ink: { rest: color.fg, [forced]: Css.system("CanvasText") },
+    fill: color.bgHover,
+    ink: color.fg,
   }),
 };
 
@@ -495,11 +483,10 @@ export const surface = {
 
 // --- Motion ------------------------------------------------------------------------------------
 
-const pop = Look.make({
-  transitionDuration: Css.list(time.fast, moves.fast),
-  transitionProperty: Css.props("opacity", "scale"),
-  transitionTimingFunction: time.out,
-});
+const pop = Motion.transitions(
+  Motion.fade("opacity", time.fast, time.out),
+  Motion.move("scale", moves.fast, time.out),
+);
 
 /**
  * For a popup a positioner holds: it grows from the point effect/ui/kit names. A look that reads
@@ -511,22 +498,22 @@ export const motion = {
   // An element that fades and grows in, and leaves faster than it came: a transition takes the
   // duration of the look it runs to. effect/ui/kit waits for it.
   pop,
-  slow: Look.replace(pop, Look.make({ transitionDuration: Css.list(time.slow, moves.slow) })),
+  slow: Motion.transitions(
+    Motion.fade("opacity", time.slow, time.out),
+    Motion.move("scale", moves.slow, time.out),
+  ),
   // Leaving or not yet in: three looks, since a recipe's flags own other parts of them.
   hidden: Look.make({ opacity: 0 }),
   shrunk: Look.make({ scale: { rest: 0.96, [reduced]: "none" } }),
   // A scale that does not change: the transition of it, beside the fade, moves nothing.
   unscaled: Look.make({ scale: "none" }),
   // The exit's time: the fade keeps it under reduced motion, and the scale snaps.
-  brisk: Look.make({
-    transitionDuration: Css.list(time.instant, moves.instant),
-    transitionProperty: Css.props("opacity", "scale"),
-  }),
-  move: Look.make({
-    transitionDuration: { rest: time.fast, [reduced]: "0s" },
-    transitionTimingFunction: time.out,
-  }),
-  turn: Look.make({ transitionProperty: Css.props("rotate") }),
+  brisk: Motion.transitions(
+    Motion.fade("opacity", time.instant, time.out),
+    Motion.move("scale", moves.instant, time.out),
+  ),
+  // A chevron that turns over.
+  turn: Motion.transitions(Motion.move("rotate", moves.fast, time.out)),
   turned: Look.make({ rotate: "180deg" }),
 };
 
@@ -552,10 +539,13 @@ export const listBox = Look.make({
   overscrollBehavior: "contain",
 });
 
+// Under forced colors a highlighted item is HighlightText on Highlight: what lies in it names it in
+// `on`, and inherits its text there.
 const highlightedFill = Surface.own({
   name: "highlighted",
-  fill: { rest: color.bgHover, [forced]: Css.system("Highlight") },
-  ink: { rest: color.fg, [forced]: Css.system("HighlightText") },
+  fill: color.bgHover,
+  ink: color.fg,
+  forced: Forced.pair("highlight"),
 });
 
 export const list = {
@@ -576,21 +566,21 @@ export const list = {
     }),
   ),
   // An item's own fill: what sets its own color in it, as its mark, names it in `on`.
-  highlighted: Look.merge(
+  highlighted: highlightedFill,
+  // A highlighted item that takes the keyboard's focus, as a menu's: its ring inside it is the
+  // pair's text under forced colors, HighlightText on Highlight.
+  highlightedFocused: Look.merge(
     highlightedFill,
-    Look.make({
-      outlineColor: { rest: "transparent", [forced]: Css.system("HighlightText") },
-      forcedColorAdjust: "none",
-    }),
+    Focus.inside({ color: focusColor.ring, width: "2px", forced: "HighlightText" }),
   ),
   itemText: Look.make({ flexGrow: 1, minInlineSize: 0 }),
   mark: Look.make({
     on: [surfaces.raised, highlightedFill],
     display: "inline-flex",
     flexShrink: 0,
-    color: color.fgMuted,
+    // Under forced colors the item's own text: HighlightText on a highlighted one.
+    color: Forced.as(color.fgMuted, "currentColor"),
   }),
-  markHighlighted: Look.make({ color: { [forced]: Css.system("HighlightText") } }),
   group: Look.make({ display: "flex", flexDirection: "column" }),
   // The items of one row of a grid, side by side.
   row: Look.make({ display: "flex", gap: space.x1 }),
@@ -603,7 +593,7 @@ export const list = {
     lineHeight: box.line,
   }),
   separator: Look.merge(
-    Surface.decor({ fill: { rest: color.border, [forced]: Css.system("GrayText") } }),
+    Surface.decor({ fill: Forced.as(color.border, "GrayText") }),
     Look.make({ flexShrink: 0, blockSize: "1px", marginBlock: space.x1, marginInline: outdent }),
   ),
 };
@@ -716,17 +706,15 @@ export const choice = {
   mark: Look.merge(markBody, cornered(radius.mark, radius.markSmooth)),
   // A radio's ring and a switch's track: the mark, round. A circle takes no corner shape.
   round: Look.merge(markBody, Look.make({ borderRadius: pill })),
-  // While checked: filled with the tone, as a solid control is. Forced colors keep the fill,
-  // which is Highlight there.
-  on: Look.merge(
-    Surface.own({
-      name: "markOn",
-      fill: { rest: tone.base, [hover]: color.toneHover },
-      ink: tone.on,
-      contrast: Contrast.mark,
-    }),
-    Look.make({ forcedColorAdjust: "none" }),
-  ),
+  // While checked: filled with the tone, as a solid control is, and HighlightText on Highlight
+  // under forced colors.
+  on: Surface.own({
+    name: "markOn",
+    fill: { rest: tone.base, [hover]: color.toneHover },
+    ink: tone.on,
+    contrast: Contrast.mark,
+    forced: Forced.pair("highlight"),
+  }),
   // While checked and not invalid: lit from above, with no hairline.
   lifted: Token.theme(layers, { edge: shadow.lift }),
   // A mark that shows its value and takes no change.
@@ -744,7 +732,7 @@ const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, Css.t
 // A well's own fill: its segments, and a tab list's indicator, lie on it.
 const wellFill = Surface.own({
   name: "well",
-  fill: { rest: color.field, [forced]: Css.system("Canvas") },
+  fill: color.field,
   ink: color.fg,
 });
 
@@ -753,7 +741,7 @@ export const segments = {
   fill: wellFill,
   well: Look.merge(
     cornered(radius.control, radius.controlSmooth),
-    Look.replace(forcedEdge, Look.make({ outlineColor: Css.system("ButtonBorder") })),
+    Forced.edge({ color: "ButtonBorder", inside: true }),
     wellFill,
     Look.make({
       boxSizing: "border-box",
@@ -788,27 +776,24 @@ export const segments = {
     }),
   ),
   // A pressed segment: the outline fill, with what forced colors ask of a selected item. Its
-  // ring is inside it, in HighlightText on its Highlight: outside, on Canvas, it is white on
-  // white under a light palette.
-  on: Look.merge(
-    Look.replace(
-      fills.outline,
-      Look.merge(
-        Look.make({
-          outlineColor: {
-            rest: "transparent",
-            [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("HighlightText") },
-          },
-          outlineOffset: "-2px",
-        }),
-        Surface.own({
-          name: "segmentOn",
-          fill: { rest: color.control, [forced]: Css.system("Highlight") },
-          ink: { rest: tone.base, [forced]: Css.system("HighlightText") },
-        }),
-      ),
+  // ring is inside it, in its own forced text, HighlightText on its Highlight: outside, on
+  // Canvas, it is white on white under a light palette.
+  on: Look.replace(
+    fills.outline,
+    Look.merge(
+      Focus.inside({
+        color: focusColor.ring,
+        width: "2px",
+        forced: "HighlightText",
+        edge: Forced.edge({ color: "ButtonBorder", inside: true }),
+      }),
+      Surface.own({
+        name: "segmentOn",
+        fill: color.control,
+        ink: tone.base,
+        forced: Forced.pair("highlight"),
+      }),
     ),
-    Look.make({ forcedColorAdjust: "none" }),
   ),
 };
 
@@ -816,8 +801,9 @@ export const segments = {
 // item takes.
 const selection = Surface.own({
   name: "selection",
-  fill: { rest: color.toneSoftHover, [forced]: Css.system("Highlight") },
-  ink: { rest: color.toneInk, [forced]: Css.system("HighlightText") },
+  fill: color.toneSoftHover,
+  ink: color.toneInk,
+  forced: Forced.pair("highlight"),
 });
 
 /**
@@ -825,14 +811,11 @@ const selection = Surface.own({
  * keeps.
  */
 export const toggled = {
-  outline: Look.merge(
-    Look.replace(
-      fills.outline,
-      Look.merge(Token.theme(layers, { edge: shadow.edgeToneStrong }), selection),
-    ),
-    Look.make({ forcedColorAdjust: "none" }),
+  outline: Look.replace(
+    fills.outline,
+    Look.merge(Token.theme(layers, { edge: shadow.edgeToneStrong }), selection),
   ),
-  ghost: Look.merge(Look.replace(fills.ghost, selection), Look.make({ forcedColorAdjust: "none" })),
+  ghost: Look.replace(fills.ghost, selection),
 };
 
 /** A segment's padding by where its icon is: a compound with `by: "icon"`. */
@@ -937,33 +920,31 @@ const arrowInset = Css.minus("100%", Css.times(arrowSize, 0.5));
 
 // The entry of a popup effect/ui/kit shows with no transition status: from `gone`'s look to its
 // own. Under reduced motion it fades at its open scale.
-const appear = Look.keyframes({ from: { opacity: 0, scale: 0.96 } });
-
 const fade = Look.keyframes({ from: { opacity: 0 } });
+
+const appear = Motion.keyframes(Look.keyframes({ from: { opacity: 0, scale: 0.96 } }), {
+  reduced: fade,
+});
 
 export const popup = {
   // A tooltip's label and a date picker's popup play this as their popover shows; `gone` is
   // the exit.
   appears: Look.make({
     animationDuration: time.fast,
-    animationName: { rest: appear, [reduced]: fade },
+    animationName: appear,
     animationTimingFunction: time.out,
   }),
   // While such a popup is closed: the look it leaves to.
-  gone: Look.make({
-    opacity: 0,
-    scale: { rest: 0.96, [reduced]: "none" },
-    transitionDuration: Css.list(time.instant, moves.instant),
-    transitionProperty: Css.props("opacity", "scale"),
-    transitionTimingFunction: time.out,
-  }),
+  gone: Look.merge(
+    Look.make({ opacity: 0, scale: { rest: 0.96, [reduced]: "none" } }),
+    Motion.transitions(
+      Motion.fade("opacity", time.instant, time.out),
+      Motion.move("scale", moves.instant, time.out),
+    ),
+  ),
   // On the positioner of such a popup, the popover the browser hides the moment the component
   // closes: it stays shown, and in the top layer, for `gone`'s time, so the exit plays.
-  kept: Look.make({
-    transitionBehavior: "allow-discrete",
-    transitionDuration: time.instant,
-    transitionProperty: Css.props("display", "overlay"),
-  }),
+  kept: Motion.transitions(Motion.discrete(Css.props("display", "overlay"), time.instant)),
   panel: Look.make({
     position: "relative",
     display: "grid",
@@ -991,7 +972,7 @@ export const popup = {
   }),
   // A change effect/ui/kit marks as instant, such as a popup opened from the keyboard or closed
   // with Escape, skips the fade.
-  instant: Look.make({ animationDuration: "0s", transitionDuration: "0s" }),
+  instant: Look.merge(Look.make({ animationDuration: "0s" }), Motion.transitions.none),
   arrow: Look.merge(
     Surface.decor({ fill: "inherit" }),
     Look.make({
@@ -1050,12 +1031,16 @@ export const arrows = {
 
 // --- Bars --------------------------------------------------------------------------------------
 
-const sweep = Look.keyframes({
-  from: { marginInlineStart: "-40%" },
-  to: { marginInlineStart: "100%" },
-});
-
 const breathe = Look.keyframes({ "50%": { opacity: 0.4 } });
+
+// Under reduced motion the bar breathes in place of the sweep.
+const sweep = Motion.keyframes(
+  Look.keyframes({
+    from: { marginInlineStart: "-40%" },
+    to: { marginInlineStart: "100%" },
+  }),
+  { reduced: breathe },
+);
 
 export const bar = {
   root: Look.make({
@@ -1092,22 +1077,16 @@ export const bar = {
     }),
   ),
   indicator: Look.merge(
-    Surface.decor({ fill: tone.base }),
-    Look.make({
-      flexShrink: 0,
-      borderRadius: "inherit",
-      forcedColorAdjust: "none",
-      transitionDuration: { rest: time.slow, [reduced]: "0s" },
-      // effect/ui/kit writes the indicator's `width` inline: the physical name.
-      transitionProperty: Css.props("width"),
-      transitionTimingFunction: time.out,
-    }),
+    Surface.decor({ fill: Forced.as(tone.base, "Highlight") }),
+    Look.make({ flexShrink: 0, borderRadius: "inherit" }),
+    // effect/ui/kit writes the indicator's `width` inline: the physical name.
+    Motion.transitions(Motion.move("width", moves.slow, time.out)),
   ),
   sweeping: Look.make({
     inlineSize: { rest: "40%", [reduced]: "100%" },
     animationDuration: { rest: "1.6s", [reduced]: "2.4s" },
     animationIterationCount: "infinite",
-    animationName: { rest: sweep, [reduced]: breathe },
+    animationName: sweep,
     animationTimingFunction: "ease-in-out",
   }),
 };
@@ -1122,7 +1101,7 @@ export const rule = {
   // Spans its container across its line, whatever a flex or grid container aligns its items to.
   // Forced colors replace the fill, so there it takes the system's color for a quiet line.
   line: Look.merge(
-    Surface.decor({ fill: { rest: color.border, [forced]: Css.system("GrayText") } }),
+    Surface.decor({ fill: Forced.as(color.border, "GrayText") }),
     Look.make({
       flexShrink: 0,
       alignSelf: "stretch",
@@ -1137,8 +1116,6 @@ export const rule = {
 };
 
 // --- Frames ------------------------------------------------------------------------------------
-
-const inside = Cond.focusWithin;
 
 const frameButton = Look.merge(
   Look.replace(
@@ -1162,9 +1139,13 @@ const frameButton = Look.merge(
  */
 export const frame = {
   box: Look.merge(
-    Token.theme(layers, {
-      edge: { rest: shadow.edge, [hover]: shadow.edgeStrong },
-      ring: { rest: shadow.none, [inside]: shadow.ring },
+    Token.theme(layers, { edge: { rest: shadow.edge, [hover]: shadow.edgeStrong } }),
+    // The ring while focus is anywhere inside, and under forced colors, which drop the fill and
+    // the shadows, an edge inside the box at rest.
+    Focus.within({
+      ...ringOf,
+      when: "focus-within",
+      edge: Forced.edge({ color: "ButtonBorder", inside: true }),
     }),
     cornered(radius.control, radius.controlSmooth),
     fieldFill,
@@ -1182,16 +1163,7 @@ export const frame = {
       paddingInlineStart: size.cap,
       paddingInlineEnd: 0,
       borderStyle: "none",
-      // Forced colors drop the fill and the shadows, so there an outline inside the box is the
-      // edge, and the ring while focus is inside.
-      outlineColor: {
-        rest: "transparent",
-        [forced]: { rest: Css.system("ButtonBorder"), [inside]: Css.system("Highlight") },
-      },
-      outlineOffset: { rest: "2px", [forced]: { rest: "-1px", [inside]: "2px" } },
-      outlineStyle: { rest: "none", [inside]: "solid", [forced]: "solid" },
-      outlineWidth: { rest: "2px", [forced]: { rest: "1px", [inside]: "2px" } },
-      boxShadow: Css.shadows(layers.ring, layers.edge),
+      boxShadow: layers.edge,
       fontFamily: type.sans,
       fontSize: { rest: box.font, [coarse]: Css.max("1rem", box.font) },
       fontWeight: type.text,
@@ -1202,13 +1174,15 @@ export const frame = {
   // The edge the frame has under the pointer, kept while its popup shows.
   held: Token.theme(layers, { edge: shadow.edgeStrong }),
   // A frame whose value is wrong: its edge and its ring take the danger color.
-  invalid: Token.theme(layers, {
-    edge: shadow.edgeInvalid,
-    ring: { rest: shadow.none, [inside]: shadow.ringInvalid },
-  }),
+  invalid: Look.merge(
+    Token.theme(layers, { edge: shadow.edgeInvalid }),
+    Token.theme(focusColor, { ring: palette.danger }),
+  ),
   // The input inside: it draws nothing of its own, so the frame is the field the eye sees. It
-  // is as tall as the frame, so the browser centres its line.
+  // is as tall as the frame, so the browser centres its line. Its ring is the frame's:
+  // `Style.on` names the frame with `focus: { within }`.
   input: Look.merge(
+    Focus.delegated,
     Surface.own({
       name: "frameInput",
       fill: "transparent",
@@ -1226,7 +1200,6 @@ export const frame = {
       paddingBlock: 0,
       paddingInline: 0,
       borderStyle: "none",
-      outlineStyle: "none",
       appearance: "none",
       fontFamily: "inherit",
       fontSize: "inherit",
@@ -1314,14 +1287,16 @@ export const disclosure = {
     Look.make({ inlineSize: "100%", textAlign: "start" }),
   ),
   // The chevron's box, which turns over while the panel shows.
-  icon: Look.merge(list.mark, motion.move, motion.turn),
+  icon: Look.merge(list.mark, motion.turn),
   // While the panel closes: it leaves faster than it came. The height's transition is movement
   // and snaps under reduced motion; the fade stays.
-  leaving: Look.make({
-    blockSize: 0,
-    opacity: 0,
-    transitionDuration: { rest: time.instant, [reduced]: Css.list("0s", time.instant) },
-  }),
+  leaving: Look.merge(
+    Look.make({ blockSize: 0, opacity: 0 }),
+    Motion.transitions(
+      Motion.move("height", moves.instant, time.out),
+      Motion.fade("opacity", time.instant, time.out),
+    ),
+  ),
 };
 
 /**
@@ -1337,19 +1312,22 @@ export const disclosure = {
  * removes it in the browser when find-in-page reveals a match there, before the view renders
  * again. So the first frame's look reads the attribute, and the exit's is a variant.
  */
-export const disclosurePanel = Look.make({
-  overflowInline: "visible",
-  overflowBlock: "clip",
-  paddingInline: size.pad,
-  color: color.fgMuted,
-  fontSize: box.font,
-  fontWeight: type.quiet,
-  lineHeight: box.line,
-  opacity: { [Facts.collapsiblePanel.states["starting-style"]]: 0 },
-  transitionDuration: { rest: time.fast, [reduced]: Css.list("0s", time.fast) },
+export const disclosurePanel = Look.merge(
+  Look.make({
+    overflowInline: "visible",
+    overflowBlock: "clip",
+    paddingInline: size.pad,
+    color: color.fgMuted,
+    fontSize: box.font,
+    fontWeight: type.quiet,
+    lineHeight: box.line,
+    opacity: { [Facts.collapsiblePanel.states["starting-style"]]: 0 },
+    "::before": { content: Css.str(""), display: "block", blockSize: space.x1 },
+    "::after": { content: Css.str(""), display: "block", blockSize: space.x4 },
+  }),
   // effect/ui/kit measures the physical height.
-  transitionProperty: Css.props("height", "opacity"),
-  transitionTimingFunction: time.out,
-  "::before": { content: Css.str(""), display: "block", blockSize: space.x1 },
-  "::after": { content: Css.str(""), display: "block", blockSize: space.x4 },
-});
+  Motion.transitions(
+    Motion.move("height", moves.fast, time.out),
+    Motion.fade("opacity", time.fast, time.out),
+  ),
+);

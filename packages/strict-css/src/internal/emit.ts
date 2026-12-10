@@ -9,6 +9,9 @@
 //   }
 //   @layer so{ ... }                            the atoms of callers' overrides
 //   @property ...   @keyframes ...
+//   @media (prefers-reduced-motion:reduce){::view-transition-group(*){animation-name:none}}
+//                                               where an element names its snapshot
+//   @view-transition ...   ::view-transition-*(name) ...
 //
 // Every condition is inside `:where()`, so the rules of one atom have one specificity and their
 // order decides: a branch that says more is written after one that says less, which is the order
@@ -788,10 +791,25 @@ export const render = (store: Store, naming: Naming = hashed, scheme?: string): 
     ),
   ];
 
-  return `${over === "" ? "" : "@layer sc,so;"}${body === "" ? "" : `@layer sc{${body}}`}${
+  const written = `${over === "" ? "" : "@layer sc,so;"}${body === "" ? "" : `@layer sc{${body}}`}${
     over === "" ? "" : `@layer so{${over}}`
-  }${owned.join("")}${registered.join("")}${animated.join("")}${namedRules.join("")}`;
+  }${owned.join("")}${registered.join("")}${animated.join("")}`;
+
+  // Every group of a view transition stops under reduced motion: the browser moves and sizes a
+  // group by its own animation, which no engine stops there, and a group named `auto` or
+  // `match-element` has no rule an author could answer it in. A group's own rule, after it, says
+  // more; the snapshots still cross-fade. It is written where the stylesheet names an element's
+  // snapshot, which is where a group of the author's is drawn.
+  const snapshots =
+    [...rules].some((key) => key.startsWith("view-transition")) ||
+    atoms.some((atom) => propertyOf(atom) === "view-transition-name");
+
+  return `${written}${snapshots ? stilledGroups : ""}${namedRules.join("")}`;
 };
+
+/** The rule that stops every group of a view transition under reduced motion. */
+export const stilledGroups =
+  "@media (prefers-reduced-motion:reduce){::view-transition-group(*){animation-name:none}}";
 
 /**
  * The classes some atoms are, each with what it declares, and after them the class of each mark

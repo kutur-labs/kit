@@ -3,16 +3,18 @@
 // types read it (`Unowed` in Look.ts), so that a value that is not literal is refused when the
 // style module runs, and a literal one is a type error first.
 
-import type { Branch, Field } from "./branches.ts";
+import type { Branch, Field, Placed } from "./branches.ts";
 import type { Keyframes } from "./store.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { isColor, isTinted } from "./branches.ts";
 import { says, whereOf } from "./cond.ts";
-import { InvalidValue } from "./errors.ts";
+import { InvalidValue, shown } from "./errors.ts";
 import { madeKeyframes, madeVariable } from "./registry.ts";
-import { forcedKeys, isStill } from "./table.ts";
+import { isStill, tinting } from "./table.ts";
 import {
+  framesOf,
   isComposed,
   isSystemText,
   isUnspoken,
@@ -69,7 +71,7 @@ const moving = (value: Tree): ReadonlyArray<string> =>
 export const motion = (
   where: string,
   branches: ReadonlyArray<Branch>,
-  takes = 'Nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch of its conditions and [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion).',
+  takes = 'No engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none".',
 ): void => {
   for (const branch of branches) {
     const moved = moving(branch.value);
@@ -112,27 +114,6 @@ export const framesSchemed = (where: string, branches: ReadonlyArray<Branch>): v
       takes: dark
         ? "Cond.dark follows the system's setting alone, and a region of the page can set another colorScheme. Animate Css.lightDark(light, dark) in keyframes keyed by no scheme, which follows colorScheme."
         : 'Under forced colors they draw their colors over the user\'s: write "none" there, or keyframes of no color.',
-    });
-  }
-};
-
-const one = (value: Tree): string | undefined => {
-  const [only] = value;
-
-  return value.length === 1 && Predicate.isString(only) ? only : undefined;
-};
-
-const smooth = (where: string, branches: ReadonlyArray<Branch>): void => {
-  for (const branch of branches) {
-    if (one(branch.value) !== "smooth") continue;
-
-    if (calmed(branches, branch, (value) => one(value) === "auto")) continue;
-
-    throw new InvalidValue({
-      where,
-      value: `"smooth" in the branch ${text(branch.lits)}`,
-      takes:
-        'It is "smooth" under prefers-reduced-motion too: no engine scrolls at once there. Key it with Cond.not(Cond.reducedMotion), or give [Cond.reducedMotion]: "auto".',
     });
   }
 };
@@ -189,70 +170,114 @@ const wideWords: ReadonlyArray<string> = [
   "revert-rule",
 ];
 
-// A value the user's colors draw, as `OwnColors` of Look.ts reads it: a system color,
-// `currentColor`, such a token, the browser's own `auto`, and a sequence of them
-// (`scrollbarColor`). `transparent` draws nothing, which a background alone may. A wide keyword
-// is none: under forced-color-adjust none Chromium draws the parent's author colors through it.
-const ownColors = (name: string, value: Tree): boolean =>
-  isForced(value) ||
-  one(value) === "auto" ||
-  (name === "backgroundColor" && one(value) === "transparent") ||
-  (name === "scrollbarColor" &&
-    value.length === 3 &&
-    value[1] === " " &&
-    isForced(value.slice(0, 1)) &&
-    isForced(value.slice(2)));
+const textKeys: ReadonlyArray<string> = [
+  "color",
+  "WebkitTextFillColor",
+  "textDecorationColor",
+  "textEmphasisColor",
+  "caretColor",
+];
+
+const forcedTaken =
+  "A color under Cond.forcedColors is written by Forced.as(value, name), with one of the 13 system colors the user's palette sets, or left to the browser.";
 
 /**
- * Refuses a branch under forced colors of a color key, a token's default or a theme's value that
- * is not the user's own. `name` is the key, or `""` for a token.
+ * Refuses a value under `Cond.forcedColors`, alone, negated or with another condition, of a key
+ * whose value carries a color (`tinting`), or of a token: the answer to forced colors is
+ * `Forced.as` in the value. A key of text takes `currentColor` there alone, where its author
+ * writes it: text by name is a surface's `Forced.pair`, which the constructor writes.
  */
-export const forced = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
-  for (const branch of branches) {
-    if (!branch.lits.includes("@forced-colors")) continue;
+export const forcedHeld = (
+  where: string,
+  name: string,
+  value: Single,
+  at: Placed,
+  constructed: boolean,
+): void => {
+  if (name === "" ? !(isColor(value) || isTinted(value)) : !tinting.includes(name)) return;
 
-    if (ownColors(name, branch.value)) continue;
+  const forcedHere = at.lits.includes("@forced-colors");
 
-    const [only] = branch.value;
+  if (!forcedHere && !at.lits.includes("!@forced-colors")) return;
 
+  const marked = isComposed(value) ? value.forced : undefined;
+
+  if (marked === undefined || !forcedHere) {
     throw new InvalidValue({
       where,
-      value: `${
-        branch.value.length === 1 && only !== undefined && !Predicate.isString(only)
-          ? Ref.$is("Var")(only)
-            ? only.id
-            : "a composed color"
-          : (one(branch.value) ?? "a composed color")
-      } in the branch ${text(branch.lits)}`,
+      value: `${isComposed(value) ? value.tree.filter(Predicate.isString).join("") || "a composed value" : shown(value)} in the branch ${text(at.lits)}`,
+      takes: forcedTaken,
+    });
+  }
+
+  if (!constructed && textKeys.includes(name) && marked !== "currentColor") {
+    throw new InvalidValue({
+      where,
+      value: `Forced.as(…, ${JSON.stringify(marked)})`,
       takes:
-        "It is no system color of the user's palette. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors. Write Css.system(\"…\"), currentColor, or a token that answers forced colors.",
+        "Text under forced colors is a surface's Forced.pair: on a key of text, Forced.as takes currentColor alone.",
     });
   }
 };
 
 /**
- * Refuses a theme that takes a token's answer to forced colors away: the token's default answers
- * them, and the theme's value is not the user's own there, nor has a branch under forced colors
- * that is. An element under the theme with `forced-color-adjust: none` would draw the value.
+ * Refuses a theme that takes a token's answer to forced colors away: the token's default is
+ * `Forced.as` and the theme's value is not. An element under the theme with
+ * `forced-color-adjust: none` would draw the value.
  */
 export const answered = (where: string, id: string, field: Field): void => {
   if (!answersForced(id)) return;
 
-  const { branches } = field;
-  const [rest] = branches;
-
-  if (branches.length === 1 && rest !== undefined && isForced(rest.value)) return;
-
-  const branch = branches.find(
-    (each) => each.lits.length === 1 && each.lits[0] === "@forced-colors",
-  );
-
-  if (branch !== undefined && isForced(branch.value)) return;
+  if (
+    field.branches.some((branch) => branch.lits.length === 1 && branch.lits[0] === "@forced-colors")
+  ) {
+    return;
+  }
 
   throw new InvalidValue({
     where,
     value: "a value with no answer to forced colors",
-    takes: `${id} answers forced colors in its default: an element under this theme with forced-color-adjust: none draws the theme's value in place of the user's colors. Give it a branch [Cond.forcedColors] with a system color, or a token that answers forced colors.`,
+    takes: `${id} answers forced colors in its default, Forced.as: every theme of it does. Write Forced.as(value, name).`,
+  });
+};
+
+/**
+ * Refuses keyframes that move with no answer under reduced motion in a value of `animationName`,
+ * and a branch of it by reduced motion its author wrote: the answer is the value's,
+ * `Motion.keyframes(frames, { reduced })`. A list of keyframes is one value, which carries no
+ * answer.
+ */
+export const motionHeld = (where: string, value: Single, at: Placed): void => {
+  if (at.own.some((literal) => literal === reduced || literal === `!${reduced}`)) {
+    throw new InvalidValue({
+      where,
+      value: `the branch ${text(at.own)}`,
+      takes:
+        "animationName is not branched by Cond.reducedMotion: the answer is the value's, Motion.keyframes(frames, { reduced }).",
+    });
+  }
+
+  const frames = framesOf(value);
+  const listed = isComposed(value) && kindOf(value) === "list" ? (value.items ?? []) : [];
+
+  const moved = [
+    ...(frames === undefined || at.by === "Motion.keyframes"
+      ? []
+      : moving([Ref.Frames({ id: frames })])),
+    ...listed.flatMap((item) => {
+      const id = framesOf(item);
+
+      return id === undefined ? [] : moving([Ref.Frames({ id })]);
+    }),
+  ];
+
+  if (moved.length === 0) return;
+
+  throw new InvalidValue({
+    where,
+    value: `keyframes that move ${[...new Set(moved)].sort().join(", ")}`,
+    takes:
+      'No engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none". A list of keyframes carries no answer: give each its own element, or still keyframes.',
   });
 };
 
@@ -340,38 +365,6 @@ const choicesOf = (value: Tree): ReadonlyArray<Tree> | undefined => {
   return choices;
 };
 
-// A key that hides an element so that the pointer cannot reach it: it is shown under the pointer
-// on a mark around it, and focused through one.
-const unreached: ReadonlyArray<string> = ["display", "visibility"];
-
-// What a literal shows the element under the pointer of: `""` for the element itself, and the
-// opening of the literal of a mark (`~within(row`), or `undefined`.
-const hoverOf = (literal: string): string | undefined => {
-  if (literal === ":hover") return "";
-
-  return /^(~[a-z]+\(.*):hover\)$/.exec(literal)?.[1];
-};
-
-const ownFocus: ReadonlyArray<string> = [
-  ":focus",
-  ":focus-visible",
-  ":focus-within",
-  ":has(:focus-visible)",
-];
-
-// The literals that show the element under a focus of the element itself, or of the mark. A
-// reveal on a mark's hover is answered by the element's own focus too, but where `display` or
-// `visibility` hides the element: hidden so, it takes no focus.
-const focusOf = (name: string, subject: string): ReadonlyArray<string> =>
-  subject === ""
-    ? ownFocus
-    : [
-        `${subject}:focus)`,
-        `${subject}:focus-visible)`,
-        `${subject}:focus-within)`,
-        ...(unreached.includes(name) ? [] : ownFocus),
-      ];
-
 // Whether a value of `name` hides the element, as `Look.Hides` reads it: as its text does,
 // `Css.when` where a value it chooses among does, a color where its alpha does, and a token,
 // alone or among other pieces, where a value of its default does, in any branch.
@@ -408,66 +401,42 @@ const hidesValue = (
   );
 };
 
-// What a reveal that is not answered is to be answered with: a device that cannot hover, a focus,
-// or both.
-const answerOf = (focus: boolean, unhover: boolean, subject: string): string => {
-  const within = subject === "" ? "[Cond.focusWithin]" : "Cond.within(mark, Cond.focusWithin)";
+// Whether a literal is a branch of the pointer: over the element, over a mark around it, or not.
+const byPointer = (literal: string): boolean => literal.includes(":hover");
 
-  if (focus) return "[Cond.not(Cond.hoverable)]";
-
-  return unhover ? `${within}, and in one of them and [Cond.not(Cond.hoverable)]` : within;
-};
-
-const revealed = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
+/**
+ * Refuses a field of a key that shows or hides an element that hides it in a branch and is
+ * branched by the pointer: hiding by the pointer is written by `Reveal.onHover`, which shows the
+ * element under focus and where the device cannot hover too (WCAG 2.2 1.4.13).
+ */
+export const revealHeld = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
   const test = hidesBy.get(name);
 
   if (test === undefined) return;
 
-  const hides = (branch: Branch): boolean => hidesValue(name, test, branch.value, new Set());
+  if (!branches.some((branch) => branch.lits.some(byPointer))) return;
 
-  // A branch of exactly `lits` and `literal` that shows the element.
-  const answers = (lits: ReadonlyArray<string>, literal: string): boolean =>
-    branches.some((other) => !hides(other) && both(other.lits, [...lits, literal]));
-
-  for (const hidden of branches.filter(hides)) {
-    // The elements and marks a branch that says more than the hidden one shows it under the
-    // pointer of.
-    const subjects = new Set(
-      branches
-        .filter((other) => !hides(other) && says(other.lits, hidden.lits))
-        .flatMap((other) =>
-          other.lits
-            .filter((literal) => !hidden.lits.includes(literal))
-            .flatMap((literal) => hoverOf(literal) ?? []),
-        ),
+  // The form `Reveal.onHover` writes: hidden where the device hovers, and neither the pointer nor
+  // the focus is on what it names, and drawn as the rest of the look draws it everywhere else.
+  const revealed = (branch: Branch): boolean =>
+    branch.lits.includes("@hover") &&
+    branch.lits.some((literal) => literal.startsWith("!") && /:hover\)?$/.test(literal)) &&
+    branch.lits.some(
+      (literal) => literal.startsWith("!") && /:focus(?:-visible|-within)?\)?$/.test(literal),
     );
 
-    for (const subject of subjects) {
-      const at = `the key ${JSON.stringify(name)}, hidden in the branch ${text(hidden.lits)}`;
+  const hidden = branches.find(
+    (branch) => hidesValue(name, test, branch.value, new Set()) && !revealed(branch),
+  );
 
-      if (subject === "" && unreached.includes(name)) {
-        throw new InvalidValue({
-          where,
-          value: `${at} and shown under its own :hover`,
-          takes:
-            "An element hidden so takes no pointer and no focus, so it is never shown. Show it under the pointer on a mark around it, Cond.within(mark, Cond.hover), and under Cond.within(mark, Cond.focusWithin).",
-        });
-      }
+  if (hidden === undefined) return;
 
-      const focus = focusOf(name, subject).some((literal) => answers(hidden.lits, literal));
-
-      // A branch hidden where the device can hover needs no answer where it cannot.
-      const unhover = !hidden.lits.includes("@hover") && !answers(hidden.lits, "!@hover");
-
-      if (focus && !unhover) continue;
-
-      throw new InvalidValue({
-        where,
-        value: `${at} and shown under :hover alone`,
-        takes: `A keyboard and a device that cannot hover never give it: show it too in a branch of the hidden one's conditions and ${answerOf(focus, unhover, subject)}.`,
-      });
-    }
-  }
+  throw new InvalidValue({
+    where,
+    value: `the key ${JSON.stringify(name)}, hidden in the branch ${text(hidden.lits)} and branched by the pointer`,
+    takes:
+      "Hiding by the pointer is written by Reveal.onHover(look, { focus, touch }), which shows the element under focus and where the device cannot hover too.",
+  });
 };
 
 // The words `content` takes that need no alternative: none, and a wide keyword.
@@ -536,23 +505,15 @@ export const zoomHeld = (where: string, value: Single): void => {
 };
 
 /**
- * Refuses a field of a look that fails a reader, as the types refuse it: motion with no answer
- * under reduced motion, a color under forced colors that is not the user's own, and an element
- * shown under the pointer alone. Generated text and a text size are asked of each value as it
- * is written (`contentHeld`, `zoomHeld`).
+ * Refuses a field of a look that fails a reader, as the types refuse it: keyframes of a color by
+ * the system's scheme, and an element hidden by the pointer. Generated content and a text size
+ * are asked of each value as it is written (`contentHeld`, `zoomHeld`), and a value under forced
+ * colors or of `animationName` where it stands (`forcedHeld`, `motionHeld`).
  */
 export const owed = (where: string, name: string, field: Field): void => {
   const { branches } = field;
 
-  if (name === "animationName") {
-    // A value is held to its branch first, as the types hold it.
-    framesSchemed(where, branches);
-    motion(where, branches);
-  }
+  if (name === "animationName") framesSchemed(where, branches);
 
-  if (name === "scrollBehavior") smooth(where, branches);
-
-  if (forcedKeys.includes(name)) forced(where, name, branches);
-
-  revealed(where, name, branches);
+  revealHeld(where, name, branches);
 };

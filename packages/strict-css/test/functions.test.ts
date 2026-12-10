@@ -360,7 +360,7 @@ describe("what the run refuses of the values a value chooses among, as the types
   it("refuses a calculation of percentages where the key's lengths are none", () => {
     for (const made of [
       () => make({ borderBlockStartWidth: Css.random("1%", "9%") }),
-      () => make({ outlineOffset: Css.max("5%", "5px") }),
+      () => make({ columnRuleWidth: Css.max("5%", "5px") }),
       () => make({ columnWidth: Css.calcMix("1%", 50, "9%") }),
       () => make({ tabSize: Css.plus("1px", Css.times("5%", 2)) }),
     ]) {
@@ -768,14 +768,14 @@ describe("what the run refuses of round 2 of verification, as the types do", () 
     expect(
       [
         () => make({ borderBlockStartWidth: CustomFunction.call(lengthOf, { size: "5%" }) }),
-        () => make({ outlineWidth: CustomFunction.call(percentLeft, {}) }),
+        () => make({ columnRuleWidth: CustomFunction.call(percentLeft, {}) }),
         () => make({ borderBlockStartWidth: CustomFunction.call(lengthOf, { size: "5px" }) }),
         () => make({ inlineSize: CustomFunction.call(lengthOf, { size: "5%" }) }),
-        () => make({ outlineWidth: CustomFunction.call(percentLeft, { size: "1px" }) }),
+        () => make({ columnRuleWidth: CustomFunction.call(percentLeft, { size: "1px" }) }),
       ].map((made) => thrown(made)),
     ).toEqual([
       "InvalidValue borderBlockStartWidth: a length that may be a percentage is not taken. It takes a length that is no percentage.",
-      "InvalidValue outlineWidth: a length that may be a percentage is not taken. It takes a length that is no percentage.",
+      "InvalidValue columnRuleWidth: a length that may be a percentage is not taken. It takes a length that is no percentage.",
       "nothing",
       "nothing",
       "nothing",

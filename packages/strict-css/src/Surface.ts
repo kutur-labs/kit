@@ -34,7 +34,6 @@
 
 import type * as Contrast from "./Contrast.ts";
 import type { Value } from "./Css.ts";
-import type { Entry } from "./internal/branches.ts";
 import type { Fields, Slot } from "./internal/look.ts";
 import type { Marked } from "./internal/mark.ts";
 import type { Constructed } from "./internal/table.ts";
@@ -44,6 +43,9 @@ import type * as Look from "./Look.ts";
 import * as Predicate from "effect/Predicate";
 
 import * as ContrastModule from "./Contrast.ts";
+import * as Forced from "./Forced.ts";
+import { type Branched, type Entry, isBranched } from "./internal/branches.ts";
+import { inconsistent, literals } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { fromFields, fromSlots, heldBy, lookOf, merged } from "./internal/look.ts";
 import { putSurface, SurfaceTypeId, unknownName, unnamed } from "./internal/statement.ts";
@@ -255,8 +257,11 @@ const unmarked = (): never => {
 // The keys a decor writes past what a look takes, in any form: it holds no text.
 const decorWrites: ReadonlySet<string> = new Set([...fills, "opacity", "filter", "mixBlendMode"]);
 
+// The keys a surface writes with its pair under forced colors: its ink is text in a system color.
+const inked: ReadonlySet<string> = new Set([...fills, "color"]);
+
 // The look of some fields a constructor of this module writes, past what a look writes.
-const painted = (where: string, fields: Fields, writes: ReadonlySet<string> = fills) =>
+const painted = (where: string, fields: Fields, writes: ReadonlySet<string> = inked) =>
   fromFields(where, fields, unmarked, writes);
 
 // The statement of what made a surface, by the name it holds.
@@ -284,6 +289,87 @@ const rested = (where: string, slots: ReadonlyMap<string, Slot>, ids: ReadonlyAr
       });
     }
   }
+};
+
+/**
+ * What a surface takes as `forced`: its text and fill under forced colors, `Forced.pair(role)`,
+ * or pairs by condition of the element.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ForcedPair =
+  | Forced.Pair
+  | { readonly rest: Forced.Pair; readonly [condition: string]: Forced.Pair | ForcedPair };
+
+// The system color a side of a pair draws, by the pair's conditions: `0` is the text, `1` the
+// fill.
+const sideOf = (where: string, given: ForcedPair, side: 0 | 1): Entry => {
+  const role = Forced.roleOf(given);
+
+  if (role !== undefined) return Forced.drawnAs(Forced.roles[role][side]);
+
+  // A cast may hand any value: the run reads the pairs by condition again.
+  if (!Predicate.isObject(given) || Array.isArray(given) || !Predicate.hasProperty(given, "rest")) {
+    throw new InvalidValue({
+      where: `${where}: forced`,
+      value: shown(given),
+      takes:
+        "It takes Forced.pair(role), or pairs by condition with a rest: { rest: Forced.pair(role), [condition]: Forced.pair(role) }.",
+    });
+  }
+
+  const sides: Record<string, Entry> = {};
+
+  for (const [name, inside] of Object.entries(given)) sides[name] = sideOf(where, inside, side);
+
+  return sides;
+};
+
+// A value by condition as its branches: the literals of each, and its value.
+const branchesOf = (
+  value: Entry,
+  path: ReadonlyArray<string> = [],
+): ReadonlyArray<readonly [ReadonlyArray<string>, Entry]> => {
+  if (!isBranched(value)) return [[path, value]];
+
+  const own: Branched = value;
+
+  return Object.entries(own).flatMap(([name, inside]) =>
+    branchesOf(inside, name === "rest" ? path : [...path, ...literals(name)]),
+  );
+};
+
+// A field with the side of a pair under forced colors: each branch of the field, and under forced
+// colors with each branch of it and of the pair, the pair's color of the branch that says most.
+// Every two branches that overlap then meet in a branch of both.
+const withForced = (value: Entry, forced: Entry): Entry => {
+  const own = branchesOf(value);
+  const pair = branchesOf(forced);
+
+  const keyOf = (lits: ReadonlyArray<string>): string =>
+    lits.length === 0 ? "rest" : [...new Set(lits)].sort().join("&");
+
+  const out: Record<string, Entry> = {};
+
+  for (const [lits, written] of own) out[keyOf(lits)] = written;
+
+  for (const [lits] of own) {
+    for (const [taken] of pair) {
+      const all = [...new Set([...lits, ...taken, "@forced-colors"])].sort();
+
+      if (inconsistent(all) !== undefined) continue;
+
+      // The pair's branch that holds there and says most.
+      const [, drawn] = pair
+        .filter(([each]) => each.every((literal) => all.includes(literal)))
+        .reduce((most, each) => (each[0].length > most[0].length ? each : most));
+
+      out[keyOf(all)] = drawn;
+    }
+  }
+
+  return out;
 };
 
 // The fields of a surface's look: its fill and ink, its placeholder's color where it has one,
@@ -411,6 +497,7 @@ export const make = <
     readonly theme?: T;
     readonly scheme?: S;
     readonly placeholder?: P & Ink<P>;
+    readonly forced?: ForcedPair;
   } & Token.Theme<V, { readonly fill: F; readonly ink: I }>,
 ): Surface<
   N,
@@ -428,8 +515,23 @@ export const make = <
   const group = groupOf("Surface.make", ground);
   const groupName = ground[SurfaceTypeId];
 
+  // Under forced colors the pair's fill and text, where the surface has one.
+  const forced = values.forced;
+
+  // SAFETY: the types hold the fill and ink to their keys' values; `fromFields` reads each again.
+  const fill: Entry =
+    forced === undefined
+      ? (values.fill as Entry)
+      : withForced(values.fill as Entry, sideOf("Surface.make", forced, 1));
+
+  // SAFETY: as the fill.
+  const ink: Entry =
+    forced === undefined
+      ? (values.ink as Entry)
+      : withForced(values.ink as Entry, sideOf("Surface.make", forced, 0));
+
   // SAFETY: `Token.Theme` holds the fill to its token, as `Token.theme` does; it reads it again.
-  const themed = Token.theme(group as never, { fill: values.fill } as never);
+  const themed = Token.theme(group as never, { fill } as never);
 
   const scheme = schemeOf("Surface.make", values.scheme);
 
@@ -442,7 +544,7 @@ export const make = <
     "Surface.make",
     fieldsOf(
       ground.fill as never,
-      values.ink as never,
+      ink as never,
       values.placeholder as never,
       scheme === undefined ? {} : { colorScheme: scheme },
     ),
@@ -513,6 +615,7 @@ export const own = <
   readonly ink: I & Ink<I> & Rests<I, "ink">;
   readonly placeholder?: P & Ink<P>;
   readonly contrast?: C & Said<{ readonly contrast: C }, "contrast">;
+  readonly forced?: ForcedPair;
 }): Surface<
   N,
   {
@@ -524,12 +627,18 @@ export const own = <
 > => {
   const name = spelt("Surface.own", values.name);
 
+  const forced = values.forced;
+
   // SAFETY: the types hold each value to its key's; `fromFields` reads each again.
   const paint = painted(
     "Surface.own",
     fieldsOf(
-      values.fill as never,
-      values.ink as never,
+      (forced === undefined
+        ? values.fill
+        : withForced(values.fill as Entry, sideOf("Surface.own", forced, 1))) as never,
+      (forced === undefined
+        ? values.ink
+        : withForced(values.ink as Entry, sideOf("Surface.own", forced, 0))) as never,
       values.placeholder as never,
       values.contrast === undefined ? {} : { contrast: values.contrast as never },
     ),

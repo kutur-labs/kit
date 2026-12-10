@@ -88,9 +88,7 @@ Part.make(Part.noFacts, { allow: [], pseudos: ["::scrollbar-thumb", "::slider-th
 
 // === 3. A view transition's pseudo-elements ====================================================
 
-const hero = ViewTransition.make("hero", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
-});
+const hero = ViewTransition.make("hero", { group: { animationDuration: "1s" } });
 
 const slow = ViewTransition.makeClass("slow", { group: { animationDuration: "1s" } });
 

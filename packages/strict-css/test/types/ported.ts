@@ -39,7 +39,11 @@ Cond.and(Cond.hover, Cond.hoverable, Cond.not(Cond.hover));
 
 // It says more than `focusWithin`: the two are branches of one property, with no nesting.
 export const ringed = Look.make({
-  outlineStyle: { rest: "none", [Cond.focusWithin]: "dotted", [Cond.focusVisibleWithin]: "solid" },
+  columnRuleStyle: {
+    rest: "none",
+    [Cond.focusWithin]: "dotted",
+    [Cond.focusVisibleWithin]: "solid",
+  },
 });
 
 const row = Cond.mark("portedRow");

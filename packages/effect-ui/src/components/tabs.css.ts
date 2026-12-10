@@ -1,14 +1,17 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
 // A style module: everything Tabs's five elements can be drawn with, a recipe each.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 import * as Struct from "effect/Struct";
 
-import { calm, forced, reduced, rtl } from "../design/conds.css.ts";
+import { forced, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
   caps,
@@ -23,7 +26,16 @@ import {
   themes,
   tones,
 } from "../design/looks.css.ts";
-import { color, layers, shadow, space, time, tone } from "../design/tokens.css.ts";
+import {
+  color,
+  focusColor,
+  layers,
+  moves,
+  shadow,
+  space,
+  time,
+  tone,
+} from "../design/tokens.css.ts";
 
 const below = space.x1;
 
@@ -37,14 +49,11 @@ const fade = "1.5rem";
  */
 const indicatorMark = Cond.mark("tabsIndicator");
 
-// A shown indicator beside the active tab takes its mark over, where forced colors do not hide
-// it. It says `not(forced)`, so it and `forced` never both hold: a property may name both.
-const indicated = Cond.and(Cond.not(forced), Cond.beside(indicatorMark, Cond.not(Cond.hidden)));
+// A shown indicator beside the active tab takes its mark over. Forced colors hide it, and there
+// the tab draws its own mark, which `Forced.as` and the tab's pair write in each branch.
+const indicated = Cond.beside(indicatorMark, Cond.not(Cond.hidden));
 
-const timelines = Cond.and(
-  calm,
-  Cond.supports("animationTimeline", Css.scroll(), { as: "scroll" }),
-);
+const timelines = Cond.supports("animationTimeline", Css.scroll(), { as: "scroll" });
 
 const { "starting-style": starting, "ending-style": ending } = Facts.tabs.panel.states;
 
@@ -146,7 +155,13 @@ export const list = Recipe.make(parts.list, {
     scrollbarWidth: "none",
     animationDuration: "1ms",
     animationFillMode: "both",
-    animationName: { [timelines]: { rest: fades("right"), [rtl]: fades("left") } },
+    // Under reduced motion the list draws no fade, and scrolls as it is.
+    animationName: {
+      [timelines]: {
+        rest: Motion.keyframes(fades("right"), { reduced: "none" }),
+        [rtl]: Motion.keyframes(fades("left"), { reduced: "none" }),
+      },
+    },
     animationTimingFunction: "linear",
     animationTimeline: Css.scroll("self", "inline"),
     maskClip: "no-clip",
@@ -163,7 +178,7 @@ export const list = Recipe.make(parts.list, {
         paddingBlockStart: 0,
         paddingBlockEnd: below,
         paddingInline: 0,
-        borderColor: { rest: color.border, [forced]: Css.system("GrayText") },
+        borderColor: Forced.as(color.border, "GrayText"),
         borderStyle: "solid",
         borderBlockStartWidth: 0,
         borderBlockEndWidth: "1px",
@@ -233,16 +248,17 @@ export const tab = Recipe.make(ringed, {
           Token.theme(layers, {
             edge: { rest: shadow.edgeToneStrong, [indicated]: shadow.none },
           }),
-          // The outline fill's ring is outside; a segment's stays inside.
-          Look.make({ outlineOffset: "-2px" }),
+          Focus.inside({
+            color: focusColor.ring,
+            width: "2px",
+            forced: "HighlightText",
+            edge: Forced.edge({ color: "ButtonBorder", inside: true }),
+          }),
           Surface.own({
             name: "tabSegmentOn",
-            fill: {
-              rest: color.control,
-              [indicated]: "transparent",
-              [forced]: Css.system("Highlight"),
-            },
-            ink: { rest: tone.base, [forced]: Css.system("HighlightText") },
+            fill: { rest: color.control, [indicated]: "transparent" },
+            ink: tone.base,
+            forced: Forced.pair("highlight"),
           }),
         ),
       ),
@@ -270,9 +286,8 @@ export const tab = Recipe.make(ringed, {
           borderInlineStartWidth: 0,
           borderInlineEndWidth: 0,
           borderColor: {
-            rest: color.fg,
-            [indicated]: "transparent",
-            [forced]: Css.system("CanvasText"),
+            rest: Forced.as(color.fg, "CanvasText"),
+            [indicated]: Forced.as("transparent", "CanvasText"),
           },
         },
       }),
@@ -311,12 +326,12 @@ export const indicator = Recipe.make(parts.indicator, {
       position: "absolute",
       zIndex: -1,
       pointerEvents: "none",
-      transitionDuration: { rest: time.fast, [reduced]: "0s" },
-      // effect/ui/kit moves it by the physical properties it measures.
-      transitionProperty: Css.props("left", "top", "width", "height"),
-      transitionTimingFunction: time.out,
       visibility: { [forced]: "hidden" },
     }),
+    // effect/ui/kit moves it by the physical properties it measures.
+    Motion.transitions(
+      Motion.move(Css.props("left", "top", "width", "height"), moves.fast, time.out),
+    ),
   ),
   variants: {
     variant: Recipe.like(variant, {
@@ -326,7 +341,7 @@ export const indicator = Recipe.make(parts.indicator, {
         // It slides under the active tab, whose label lies on it.
         Surface.own({
           name: "tabIndicator",
-          fill: { rest: color.control, [forced]: Css.system("Canvas") },
+          fill: color.control,
           ink: color.fg,
         }),
         Look.make({
@@ -377,10 +392,8 @@ export const panel = Recipe.make(parts.panel, {
       color: color.fg,
       opacity: { [starting]: 0 },
       display: { [ending]: "none" },
-      transitionDuration: time.fast,
-      transitionProperty: Css.props("opacity"),
-      transitionTimingFunction: time.out,
     }),
+    Motion.transitions(Motion.fade("opacity", time.fast, time.out)),
   ),
   variants: {
     orientation: Recipe.like(orientation, {

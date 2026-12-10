@@ -3,6 +3,7 @@
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
@@ -79,9 +80,10 @@ export const indicator = Recipe.make(parts.indicator, {
       // The dot is the ring's mark, drawn in the ring's color: the ring's colors are checked.
       opacity: { rest: 1, [starting]: 0, [ending]: 0 },
       scale: { rest: 1, [calm]: { rest: 1, [starting]: 0.4, [ending]: 0.4 } },
-      transitionDuration: Css.list(time.fast, moves.fast),
-      transitionProperty: Css.props("opacity", "scale"),
-      transitionTimingFunction: time.out,
     }),
+    Motion.transitions(
+      Motion.fade("opacity", time.fast, time.out),
+      Motion.move("scale", moves.fast, time.out),
+    ),
   ),
 });

@@ -2,13 +2,15 @@
 // group is the field: the input, the chips of a combobox with `multiple`, the clear button and
 // the trigger lie in it in a row.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { coarse, focused, forced, squircle } from "../design/conds.css.ts";
+import { coarse, squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
   cleared,
@@ -29,7 +31,7 @@ import {
   surfaces,
   themes,
 } from "../design/looks.css.ts";
-import { color, layers, radius, shadow, size, space } from "../design/tokens.css.ts";
+import { color, focusColor, layers, radius, shadow, size, space } from "../design/tokens.css.ts";
 
 const parts = {
   // The frame's shadow holds its edge and its ring, and its inline padding is the caps'.
@@ -104,7 +106,7 @@ export const trigger = Recipe.make(ringed, { base: frame.button });
 
 /** The box of the trigger's chevron, which turns over while the popup shows. */
 export const icon = Recipe.make(free, {
-  base: Look.merge(frame.mark, motion.move, motion.turn),
+  base: Look.merge(frame.mark, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
 
@@ -132,7 +134,7 @@ export const chips = Recipe.make(free, {
 // A chip's own fill: its remove button lies on it.
 const chipFill = Surface.own({
   name: "chip",
-  fill: { rest: color.control, [forced]: Css.system("Canvas") },
+  fill: color.control,
   ink: color.fg,
 });
 
@@ -142,14 +144,10 @@ export const chip = Recipe.make(ringed, {
       focus.inside,
       Look.merge(
         Token.theme(layers, { edge: shadow.edge }),
-        Look.make({
-          outlineColor: {
-            rest: "transparent",
-            [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("Highlight") },
-          },
-          outlineOffset: { rest: "-2px", [forced]: { rest: "-1px", [focused]: "-2px" } },
-          outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
-          outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
+        Focus.inside({
+          color: focusColor.ring,
+          width: "2px",
+          edge: Forced.edge({ color: "ButtonBorder", inside: true }),
         }),
       ),
     ),
@@ -231,7 +229,6 @@ export const itemText = Recipe.make(free, { base: list.itemText });
 
 export const itemIndicator = Recipe.make(free, {
   base: list.mark,
-  variants: { highlighted: Recipe.flag(list.markHighlighted) },
 });
 
 export const group = Recipe.make(free, { base: list.group });

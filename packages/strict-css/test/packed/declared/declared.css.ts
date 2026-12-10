@@ -6,6 +6,7 @@ import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Override from "@kutur-kit/strict-css/Override";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -76,7 +77,7 @@ export const field = Look.merge(
 
 export const marked = Look.make({
   gap: "1rem",
-  animationName: { rest: spin, [Cond.reducedMotion]: "none" },
+  animationName: Motion.keyframes(spin, { reduced: "none" }),
   animationDuration: "1s",
   mark: row,
 });

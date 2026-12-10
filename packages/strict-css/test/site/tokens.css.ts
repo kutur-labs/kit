@@ -1,5 +1,4 @@
 // A style module: the fixture app's tokens. Nothing here is in a compiled module.
-import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
@@ -7,7 +6,7 @@ import * as Token from "@kutur-kit/strict-css/Token";
 export const ink = Token.vars("ink", {
   fg: "#102030",
   bg: "#f0f0f0",
-  accent: { rest: "#0068d6", [Cond.forcedColors]: Css.system("Highlight") },
+  accent: "#0068d6",
 });
 
 /** The page: what text with no fill of its own lies on, for the build's check of contrast. */

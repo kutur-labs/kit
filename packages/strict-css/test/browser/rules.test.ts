@@ -231,7 +231,7 @@ describe("ViewTransition", () => {
 
   it("names the element's snapshot, and draws its pseudo-elements with the transition's rules", async () => {
     const hero = ViewTransition.make("browserHero", {
-      group: { animationName: { [Cond.reducedMotion]: "none" }, animationDuration: "7s" },
+      group: { animationDuration: "7s" },
       old: { animationName: "none", opacity: 0.25 },
     });
 
@@ -277,7 +277,6 @@ describe("ViewTransition", () => {
 describe("ViewTransition.exposed and ViewTransition.makeClass", () => {
   it("names a snapshot by the name given, and draws a class's parts for each element of the class", async () => {
     const card = ViewTransition.exposed("browserCard", {
-      group: { animationName: { [Cond.reducedMotion]: "none" } },
       old: { opacity: 0.5 },
     });
 
@@ -325,7 +324,7 @@ describe("a language and a direction", () => {
   it("draws by the element's language and the direction of its text", () => {
     const look = Look.make({
       color: { rest: "#000000", [Cond.lang("en")]: "#0000ff" },
-      outlineStyle: { rest: "none", [Cond.ltr]: "solid", [Cond.rtl]: "dashed" },
+      columnRuleStyle: { rest: "none", [Cond.ltr]: "solid", [Cond.rtl]: "dashed" },
     });
 
     const sheet = drawnWith(Sheet.css(look));
@@ -338,9 +337,9 @@ describe("a language and a direction", () => {
 
     try {
       expect(getComputedStyle(english).color).toBe("rgb(0, 0, 255)");
-      expect(getComputedStyle(english).outlineStyle).toBe("solid");
+      expect(getComputedStyle(english).columnRuleStyle).toBe("solid");
       expect(getComputedStyle(arabic).color).toBe("rgb(0, 0, 0)");
-      expect(getComputedStyle(arabic).outlineStyle).toBe("dashed");
+      expect(getComputedStyle(arabic).columnRuleStyle).toBe("dashed");
     } finally {
       sheet.remove();
       english.remove();

@@ -52,8 +52,7 @@ export const item = Recipe.make(ringed, {
     pressed: Recipe.withDefault(
       {
         off: segments.off,
-        // The outline fill's ring is outside; a segment's stays inside.
-        on: Look.replace(segments.on, Look.make({ outlineOffset: "-2px" })),
+        on: segments.on,
       },
       "off",
     ),

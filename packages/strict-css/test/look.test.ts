@@ -30,34 +30,34 @@ const sides = Part.facts({ states: { side: ["top", "bottom"] } });
 
 describe("a field", () => {
   it("is one class, with its value where no branch holds and a rule a branch", () => {
-    const ring = Look.make({ outlineWidth: { rest: "2px", [focused]: "3px" } });
+    const ring = Look.make({ columnRuleWidth: { rest: "2px", [focused]: "3px" } });
     const name = classOf(ring);
 
-    expect(name).toMatch(/^ow\d[\da-z]{5}$/);
+    expect(name).toMatch(/^crw\d[\da-z]{5}$/);
     expect(Sheet.css(ring)).toBe(
-      `@layer sc{.${name}{outline-width:2px}.${name}:where(:focus-visible){outline-width:3px}}`,
+      `@layer sc{.${name}{column-rule-width:2px}.${name}:where(:focus-visible){column-rule-width:3px}}`,
     );
   });
 
   it("writes a nested branch under both conditions, after the branch it is nested in", () => {
     const ring = Look.make({
-      outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "3px" } },
+      columnRuleWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "3px" } },
     });
 
     const name = classOf(ring);
 
     expect(Sheet.css(ring)).toBe(
-      `@layer sc{.${name}{outline-width:2px}@media (forced-colors:active){.${name}{outline-width:1px}.${name}:where(:focus-visible){outline-width:3px}}}`,
+      `@layer sc{.${name}{column-rule-width:2px}@media (forced-colors:active){.${name}{column-rule-width:1px}.${name}:where(:focus-visible){column-rule-width:3px}}}`,
     );
   });
 
   it("is the same class and the same rules in any key order", () => {
     const one = Look.make({
-      outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "3px" } },
+      columnRuleWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "3px" } },
     });
 
     const other = Look.make({
-      outlineWidth: { [forced]: { [focused]: "3px", rest: "1px" }, rest: "2px" },
+      columnRuleWidth: { [forced]: { [focused]: "3px", rest: "1px" }, rest: "2px" },
     });
 
     expect(classOf(other)).toBe(classOf(one));
@@ -97,8 +97,8 @@ describe("a field", () => {
   it.each([
     [
       "two branches that can both hold where neither says more",
-      { outlineWidth: { rest: "2px", [forced]: "1px", [focused]: "3px" } },
-      'Ambiguous Look.make: outlineWidth: "@forced-colors" and ":focus-visible" can both hold and neither says more. Nest one in the other, or make one exclude the other with Cond.not.',
+      { columnRuleWidth: { rest: "2px", [forced]: "1px", [focused]: "3px" } },
+      'Ambiguous Look.make: columnRuleWidth: "@forced-colors" and ":focus-visible" can both hold and neither says more. Nest one in the other, or make one exclude the other with Cond.not.',
     ],
     [
       "two widths of two units",
@@ -512,18 +512,18 @@ describe("branches of one field", () => {
   // so one field is one text, and one class, in any key order.
   it("are written in one order, whatever order the keys were written in", () => {
     const one = Look.make({
-      outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
+      columnRuleStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
     });
 
     const other = Look.make({
-      outlineStyle: { [forced]: "solid", rest: "none", [focused]: "solid" },
+      columnRuleStyle: { [forced]: "solid", rest: "none", [focused]: "solid" },
     });
 
     const name = classOf(one);
 
     expect(classOf(other)).toBe(name);
     expect(Sheet.css(one)).toBe(
-      `@layer sc{.${name}{outline-style:none}.${name}:where(:focus-visible){outline-style:solid}@media (forced-colors:active){.${name}{outline-style:solid}}}`,
+      `@layer sc{.${name}{column-rule-style:none}.${name}:where(:focus-visible){column-rule-style:solid}@media (forced-colors:active){.${name}{column-rule-style:solid}}}`,
     );
   });
 
@@ -611,7 +611,7 @@ describe("a composed value", () => {
     );
     // The y coordinates overshoot as they like.
     expect(
-      Sheet.css(Look.make({ transitionTimingFunction: Css.cubicBezier(0.2, -2, 1, 3) })),
+      Sheet.css(Look.make({ animationTimingFunction: Css.cubicBezier(0.2, -2, 1, 3) })),
     ).toContain("cubic-bezier(.2,-2,1,3)");
   });
 

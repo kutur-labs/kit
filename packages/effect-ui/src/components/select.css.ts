@@ -1,6 +1,8 @@
 // A style module: everything Select's elements can be drawn with, a recipe each.
-import * as Css from "@kutur-kit/strict-css/Css";
+import type * as Css from "@kutur-kit/strict-css/Css";
+
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
@@ -67,7 +69,7 @@ export const value = Recipe.make(free, {
 });
 
 export const icon = Recipe.make(free, {
-  base: Look.merge(list.mark, motion.move, motion.turn),
+  base: Look.merge(list.mark, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
 
@@ -77,7 +79,7 @@ export const positioner = Recipe.make(positioned, {
 
 // A transition of the fade alone, for a list laid over its trigger.
 const fading = (duration: Css.Value<"time", Css.TokenRead<"effectUiScale">>) =>
-  Look.make({ transitionDuration: duration, transitionProperty: Css.props("opacity") });
+  Motion.transitions(Motion.fade("opacity", duration));
 
 export const popup = Recipe.make(parts.popup, {
   base: Look.merge(surface.raised, origin, motion.pop, listBox),
@@ -100,7 +102,7 @@ export const popup = Recipe.make(parts.popup, {
 export const item = Recipe.make(ringed, {
   base: Look.merge(list.item, focus.inside),
   variants: {
-    highlighted: Recipe.flag(list.highlighted),
+    highlighted: Recipe.flag(list.highlightedFocused),
     disabled: disabled,
   },
 });
@@ -109,7 +111,6 @@ export const itemText = Recipe.make(free, { base: list.itemText });
 
 export const itemIndicator = Recipe.make(free, {
   base: list.mark,
-  variants: { highlighted: Recipe.flag(list.markHighlighted) },
 });
 
 export const group = Recipe.make(free, { base: list.group });

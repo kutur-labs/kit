@@ -103,7 +103,7 @@ import { hue } from ${JSON.stringify(`${name}/tokens`)};
 
 export const tinted = Look.merge(
   Token.theme(hue, { fg: "#000001" }),
-  Look.merge(Surface.decor({ fill: faded(20) }), Look.make({ outlineColor: hue.fg })),
+  Look.merge(Surface.decor({ fill: faded(20) }), Look.make({ columnRuleColor: hue.fg })),
 );
 
 /** The library's contract leaves opacity to a caller. */

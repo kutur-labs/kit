@@ -4,12 +4,14 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { focused, forced, hover, rtl } from "../design/conds.css.ts";
+import { focused, hover, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { control, corner, focus, free, themes, tones } from "../design/looks.css.ts";
 import {
@@ -151,9 +153,9 @@ export const cell = Recipe.make(free, {
   base: Look.make({ paddingBlock: 0, paddingInline: 0, textAlign: "center" }),
 });
 
-// A quiet day's text. Forced colors keep a day's own colors, and the user's text is their own
-// there: GrayText reads as unavailable, so a day of another month is text like any other.
-export const muted = { rest: color.fgMuted, [forced]: Css.system("CanvasText") };
+// A quiet day's text. Under forced colors it is the day's own text, CanvasText: GrayText reads as
+// unavailable, so a day of another month is text like any other.
+export const muted = color.fgMuted;
 
 // A day under the pointer that can be picked: no picked one, and none the app rules out.
 const pickable = Cond.and(
@@ -191,6 +193,8 @@ export const dayLook = Look.merge(
           [Cond.and(is.unavailable, Cond.not(is["outside-month"]))]: muted,
         },
       },
+      // Under forced colors a picked day is a selected item: HighlightText on Highlight.
+      forced: { rest: Forced.pair("canvas"), [is.selected]: Forced.pair("highlight") },
     }),
     Look.make({
       boxSizing: "border-box",
@@ -215,7 +219,6 @@ export const dayLook = Look.merge(
         [Cond.disabled]: "default",
         [Cond.and(is.unavailable, Cond.not(Cond.disabled))]: "not-allowed",
       },
-      forcedColorAdjust: "none",
       opacity: { [Cond.disabled]: 0.5 },
       // A disabled day takes no input: WCAG 2.2 asks no ratio of its number.
       contrast: { [Cond.disabled]: Contrast.inactive },
@@ -239,10 +242,11 @@ export const dayLook = Look.merge(
       // The ring stands out over the days beside it, which come later in the page.
       zIndex: { [focused]: 1 },
       userSelect: "none",
-      // The fill eases in under the pointer and snaps back, as a control's does.
-      transitionDuration: { rest: "0s", [hover]: time.instant },
-      transitionProperty: Css.props("backgroundColor"),
-      transitionTimingFunction: time.out,
+    }),
+    // The fill eases in under the pointer and snaps back, as a control's does.
+    Motion.transitions({
+      rest: [Motion.fade("backgroundColor", "0s", time.out)],
+      [hover]: [Motion.fade("backgroundColor", time.instant, time.out)],
     }),
   ),
 );

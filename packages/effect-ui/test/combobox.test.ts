@@ -22,13 +22,14 @@ import {
 import { Field } from "../src/components/field.ts";
 import { did, done, drawn, type Message } from "./draw.ts";
 import {
+  added,
   properties,
   rules,
+  type Rendered,
   valueOf,
   withAttribute,
-  withText,
   within,
-  type Rendered,
+  withText,
 } from "./html.ts";
 import { City } from "./usage/combobox.ts";
 
@@ -203,7 +204,9 @@ describe("Combobox", () => {
       expect(valueOf(many, "padding-inline-start")).toBe(".25rem");
       expect(valueOf(one, "padding-inline-start")).not.toBe(".25rem");
       expect(invalid.classes).not.toEqual(many.classes);
-      expect(properties(invalid)).toEqual(properties(many));
+      // Besides, it themes the ring's color token with the danger color: one custom property more.
+      expect(added(invalid, many)).toEqual([expect.stringMatching(/^--/)]);
+      expect(added(many, invalid)).toEqual([]);
     }),
   );
 

@@ -13,7 +13,7 @@ import {
   NavigationMenuRoot,
 } from "../src/components/navigation-menu.ts";
 import { drawn, type Message } from "./draw.ts";
-import { properties, valueOf, withText } from "./html.ts";
+import { properties, valueOf, valuesWhen, withText } from "./html.ts";
 import { Pages } from "./usage/navigation-menu.ts";
 
 const pages = (current: string) => drawn((h) => Pages(h, current));
@@ -70,8 +70,12 @@ describe("NavigationMenu", () => {
       expect(valueOf(overview, "background-color")).toBe("transparent");
       expect(valueOf(settings, "background-color")).not.toBe("transparent");
       expect(valueOf(settings, "color")).not.toBe(valueOf(overview, "color"));
-      // Forced colors drop fills: the current link keeps its own there.
-      expect(valueOf(settings, "forced-color-adjust")).toBe("none");
+      // Forced colors drop fills: the current link is drawn in the system's selection colors.
+      expect(valuesWhen(settings, "background-color", "(forced-colors:active)")).toEqual([
+        "Highlight",
+      ]);
+      expect(valuesWhen(overview, "background-color", "(forced-colors:active)")).toEqual([]);
+      expect(properties(settings)).not.toContain("forced-color-adjust");
       expect(overview.classes).toEqual(withText(all, "Deployments").classes);
     }),
   );

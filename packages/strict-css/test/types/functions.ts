@@ -148,7 +148,7 @@ Look.make({ color: Css.when([[Cond.minWidth("48rem"), "#12345"]], "#000000") });
 Look.make({ borderBlockStartWidth: Css.random("1%", "9%") });
 
 // @ts-expect-error -- F36 and a least of them
-Look.make({ outlineOffset: Css.max("5%", "5px") });
+Look.make({ columnRuleWidth: Css.max("5%", "5px") });
 
 // @ts-expect-error -- F37 and a mix of them
 Look.make({ columnWidth: Css.calcMix("1%", 50, "9%") });
@@ -355,12 +355,12 @@ const percentLeft = CustomFunction.make(
 );
 
 // @ts-expect-error -- F88 and a default of one that the call leaves out
-Look.make({ outlineWidth: CustomFunction.call(percentLeft, {}) });
+Look.make({ columnRuleWidth: CustomFunction.call(percentLeft, {}) });
 
 Look.make({
   borderBlockStartWidth: CustomFunction.call(lengthOf, { size: "5px" }),
   inlineSize: CustomFunction.call(lengthOf, { size: "5%" }),
-  outlineWidth: CustomFunction.call(percentLeft, { size: "1px" }),
+  columnRuleWidth: CustomFunction.call(percentLeft, { size: "1px" }),
 });
 
 // @ts-expect-error -- F89 a curve is a number written out: one widened to number is read by none

@@ -74,6 +74,7 @@ import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
 import { empty, withdraw } from "./internal/registry.ts";
 import { rootScheme, schemesOf } from "./internal/schemes.ts";
 import { asIs } from "./internal/serialize.ts";
+import { authorFrame, statementsOf } from "./internal/statement.ts";
 import { walk } from "./internal/walk.ts";
 
 /**
@@ -1394,6 +1395,31 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
             source: namesFile(assembled.names, `${resolved().base}${fileName}`, assembled.store),
           });
         }
+
+        // The statements an author made in place of a check the build could not make: the
+        // build's report lists each, with its reason and where it was made.
+        const statements = statementsOf(compiled.store);
+
+        if (statements.length > 0)
+          this.emitFile({
+            type: "asset",
+            fileName: ".vite/strict-css-statements.json",
+            source: `${JSON.stringify(
+              statements.map((statement) => ({
+                by: statement.by,
+                because: statement.because,
+                // From the root, so the report names no directory of the machine that built it.
+                at: ((at) =>
+                  at === undefined
+                    ? null
+                    : path.relative(resolved().root, at.replace(/^file:\/\//, "")))(
+                  authorFrame(statement.stack),
+                ),
+              })),
+              null,
+              2,
+            )}\n`,
+          });
 
         const mapped = resolved().build.sourcemap !== false;
 

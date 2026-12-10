@@ -3,6 +3,7 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
@@ -52,7 +53,7 @@ const pulse = Look.keyframes({ from: { opacity: 0.5 }, to: { opacity: 1 } });
  * animation stops for a user who asked for less motion.
  */
 export const waiting = Look.make({
-  animationName: { rest: pulse, [Cond.reducedMotion]: "none" },
+  animationName: Motion.keyframes(pulse, { reduced: "none" }),
   animationDuration: "1s",
   animationIterationCount: "infinite",
   "::after": { content: Css.content([Css.str("…")], { alt: "" }), color: palette.text },

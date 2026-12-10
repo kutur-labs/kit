@@ -75,7 +75,7 @@ describe("a property with a grammar of several values", () => {
 describe("the conditions of an element and of the page", () => {
   const look = Look.make({
     color: { rest: "#000000", [Cond.nth(2, 1)]: "#110000" },
-    outlineColor: { rest: "#000000", [Cond.nthLast(0, 1)]: "#220000" },
+    columnRuleColor: { rest: "#000000", [Cond.nthLast(0, 1)]: "#220000" },
     opacity: { rest: 1, [Cond.portrait]: 0.5, [Cond.not(Cond.portrait)]: 0.75 },
     rowGap: { rest: "1px", [Cond.minHeight("10rem")]: "2px" },
     columnGap: { rest: "1px", [Cond.minHeight("10000rem")]: "2px" },
@@ -99,7 +99,7 @@ describe("the conditions of an element and of the page", () => {
         "rgb(17, 0, 0)",
         "rgb(0, 0, 0)",
       ]);
-      expect(styles.map((style) => style.outlineColor)).toEqual([
+      expect(styles.map((style) => style.columnRuleColor)).toEqual([
         "rgb(0, 0, 0)",
         "rgb(0, 0, 0)",
         "rgb(0, 0, 0)",

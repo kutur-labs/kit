@@ -16,24 +16,26 @@
 // A group's name is the page's, shared by every style module of a build: each name here starts
 // with `effectUi`, so that an app's own `palette` is a group of its own and no clash.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { coarse, dense, forced, reduced } from "./conds.css.ts";
+import { coarse, dense } from "./conds.css.ts";
 
 /**
  * The colors an app themes. Each is a `light-dark()` pair, so `color-scheme` picks the scheme.
- * Under forced colors each becomes the system color of its role, and every formula follows.
+ * Under forced colors the browser draws the user's palette in their place: a surface's
+ * `Forced.pair` says which of its colors a fill and its text are there.
  */
 export const palette = Token.vars("effectUiPalette", {
   // The page, and the text on it.
-  bg: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [forced]: Css.system("Canvas") },
-  fg: { rest: Css.lightDark("#171717", "#ededed"), [forced]: Css.system("CanvasText") },
+  bg: Css.lightDark("#ffffff", "#0a0a0a"),
+  fg: Css.lightDark("#171717", "#ededed"),
   // The brand: the fill of an accent control, checked marks, the focus ring.
-  accent: { rest: Css.lightDark("#0068d6", "#52a8ff"), [forced]: Css.system("Highlight") },
-  onAccent: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [forced]: Css.system("HighlightText") },
-  danger: { rest: Css.lightDark("#cb2a2f", "#ff6166"), [forced]: Css.system("CanvasText") },
-  onDanger: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [forced]: Css.system("Canvas") },
+  accent: Css.lightDark("#0068d6", "#52a8ff"),
+  onAccent: Css.lightDark("#ffffff", "#0a0a0a"),
+  danger: Css.lightDark("#cb2a2f", "#ff6166"),
+  onDanger: Css.lightDark("#ffffff", "#0a0a0a"),
   // The darkest drop of a raised surface.
   shadow: Css.lightDark(Css.rgb(0, 0, 0, 0.1), Css.rgb(0, 0, 0, 0.6)),
 });
@@ -102,12 +104,18 @@ export const device = Token.consts("effectUiDevice", {
 const noShadow = Css.shadow({ color: "#0000" });
 
 /**
- * The two layers of a control's `box-shadow`, which `focus.ring` in looks.css.ts draws: `ring`
- * shows its keyboard focus and `edge` is its outline at rest. Each is set alone, so a hover that
- * changes the edge leaves the ring. They are the element's own: a recipe sets them by variant
- * and reads them in the same element, and what the element holds does not inherit them.
+ * The edge of a control's `box-shadow`: its outline at rest, which a hover strengthens. It is the
+ * element's own: a recipe sets it by variant and reads it in the same element, and what the
+ * element holds does not inherit it. The focus ring is an outline, `Focus.ring`.
  */
-export const layers = Token.local("effectUiLayers", { edge: noShadow, ring: noShadow });
+export const layers = Token.local("effectUiLayers", { edge: noShadow });
+
+/**
+ * The color of the focus ring. A field whose value is wrong themes it with the danger color, and a
+ * surface whose fill is near it themes it there: the build holds the ring to 3:1 against every
+ * surface it may lie on.
+ */
+export const focusColor = Token.vars("effectUiFocus", { ring: palette.accent });
 
 /**
  * The page's surface: the fill an element lies on, which a focus ring leaves between itself and
@@ -178,12 +186,8 @@ export const color = {
   scrim: Css.lightDark(Css.rgb(0, 0, 0, 0.4), Css.rgb(0, 0, 0, 0.64)),
   // A toned fill under the pointer: away from its own label color, darker on a light page and
   // lighter on a dark one, so the label keeps 4.5:1. Toward the label, white on the accent's
-  // hover was 3.99:1. Under forced colors, where a solid fill keeps its colors, it is the
-  // tone's own system color: a mix with black there would draw over the user's.
-  toneHover: {
-    rest: Css.mix(tone.base, 86, Css.lightDark("#000000", "#ffffff")),
-    [forced]: tone.base,
-  },
+  // hover was 3.99:1.
+  toneHover: Css.mix(tone.base, 86, Css.lightDark("#000000", "#ffffff")),
   // A tone as the label of a soft, ghost or outline control: its base a step away from the
   // page, darker on a light one and lighter on a dark one, so it keeps 4.5:1 on the tone's own
   // tint over every surface.
@@ -350,23 +354,16 @@ export const time = {
   out: Css.cubicBezier(0.23, 1, 0.32, 1),
 };
 
-// The durations of what moves before `scale.motion`: 0s where the reader asks the page to move
-// less, since no engine stops a transition there (WCAG 2.2 2.3.3).
-const moving = Token.consts("effectUiMoves", {
-  instant: { rest: "100ms", [reduced]: "0s" },
-  fast: { rest: "150ms", [reduced]: "0s" },
-  slow: { rest: "220ms", [reduced]: "0s" },
-});
-
 /**
  * The durations of a transition of a key that moves (`scale`, `translate`, a size): `time`'s,
- * and 0s under reduced motion. A fade keeps `time`'s: `Css.list(time.fast, moves.fast)` for
- * `opacity` and `scale`.
+ * and 0s where the reader asks the page to move less, since no engine stops a transition there
+ * (WCAG 2.2 2.3.3). A fade keeps `time`'s: `Motion.fade("opacity", time.fast)` beside
+ * `Motion.move("scale", moves.fast)`.
  */
 export const moves = {
-  instant: Css.times(moving.instant, scale.motion),
-  fast: Css.times(moving.fast, scale.motion),
-  slow: Css.times(moving.slow, scale.motion),
+  instant: Motion.calmed(time.instant),
+  fast: Motion.calmed(time.fast),
+  slow: Motion.calmed(time.slow),
 };
 
 // An edge is drawn by shadows, not by a border, so it takes no room and a control's padding is
@@ -393,14 +390,6 @@ const glow = Css.shadow({
 
 // A share of the palette's darkest drop, for the drops nearer the surface.
 const far = (given: number) => Css.mix(palette.shadow, share(given), "transparent", "srgb");
-
-// A focus ring: 2px of the fill behind the control, then 2px of the ring's color, so it follows
-// the corner 4px out and stands clear of the control on any surface.
-const ring = <R extends string>(ink: Css.Value<"color", R>) =>
-  Css.shadows(
-    Css.shadow({ spread: "2px", color: ground.fill }),
-    Css.shadow({ spread: "4px", color: ink }),
-  );
 
 export const shadow = {
   none: noShadow,
@@ -441,9 +430,4 @@ export const shadow = {
     Css.shadow({ y: "8px", blur: "16px", spread: "-4px", color: far(50) }),
     Css.shadow({ y: "24px", blur: "40px", spread: "-8px", color: palette.shadow }),
   ),
-  ring: ring(palette.accent),
-  ringInvalid: ring(palette.danger),
-  // Inside the box, for an element with no room of its own outside it: `focus.inside` in
-  // looks.css.ts.
-  ringInside: Css.shadow({ inset: true, spread: "2px", color: palette.accent }),
 };

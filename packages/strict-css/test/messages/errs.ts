@@ -13,13 +13,17 @@ import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
 import * as Drawing from "../../src/Drawing.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
+import * as Focus from "../../src/Focus.ts";
 import * as FontFace from "../../src/FontFace.ts";
+import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Override from "../../src/Override.ts";
 import * as Page from "../../src/Page.ts";
 import * as Part from "../../src/Part.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Reveal from "../../src/Reveal.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
@@ -228,14 +232,14 @@ Look.make({ display: "grid", "::before": { colour: "#000" }, opacity: 1 });
 // expect: ":hover" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }
 Look.make({ display: "grid", [Cond.hover]: { color: "#000" } });
 
-// expect: "transitionProperty" does not take "color": Css.props makes a value it takes
-Look.make({ display: "grid", transitionProperty: "color" });
+// expect: "willChange" does not take "color": Css.props makes a value it takes
+Look.make({ display: "grid", willChange: "color" });
 
 // expect: "translate" does not take "0": a number is written as a number (0)
 Look.make({ display: "grid", translate: { rest: "0", [Cond.hover]: "1rem" } });
 
-// expect: "outlineStyle" takes one value, or its values by condition: { rest, [condition]: value }. A list is neither
-Look.make({ outlineStyle: ["none", "solid"] });
+// expect: "columnRuleStyle" takes one value, or its values by condition: { rest, [condition]: value }. A list is neither
+Look.make({ columnRuleStyle: ["none", "solid"] });
 
 // expect: this key and another of this look set one longhand
 Look.make({ paddingInline: 0, paddingInlineStart: 0 });
@@ -474,8 +478,8 @@ Style.on(h, "path", card).attrs({ style: "color: red" });
 // expect: a sealed element takes no forward hook
 Style.on(h, "svg", card).forward((node) => node);
 
-// expect: "transitionDuration" does not take "150": a number is written as a number (150), and a length, a time or an angle with its unit ("150px", "150ms")
-Look.make({ transitionDuration: "150" });
+// expect: "animationDuration" does not take "150": a number is written as a number (150), and a length, a time or an angle with its unit ("150px", "150ms")
+Look.make({ animationDuration: "150" });
 
 // expect: the share is a number from 0 to 100
 Css.mix("#000", 120, "#fff");
@@ -953,8 +957,8 @@ Look.make({ inlineSize: ".5rem" });
 // expect: "inlineSize": " 1px" is not a number as JavaScript prints it
 Look.make({ inlineSize: " 1px" });
 
-// expect: "transitionDuration": "0x10ms" is not a number as JavaScript prints it
-Look.make({ transitionDuration: "0x10ms" });
+// expect: "animationDuration": "0x10ms" is not a number as JavaScript prints it
+Look.make({ animationDuration: "0x10ms" });
 
 // expect: "inlineSize" does not take "Infinitypx"
 Look.make({ inlineSize: "Infinitypx" });
@@ -1531,8 +1535,8 @@ Look.make({ containIntrinsicBlockSize: "5%" });
 // expect: "maskSize" takes no value below 0
 Look.make({ maskSize: "-5px" });
 
-// expect: "transitionDuration" takes no value below 0
-Look.make({ transitionDuration: "-1s" });
+// expect: "animationDuration" takes no value below 0
+Look.make({ animationDuration: "-1s" });
 
 // expect: "fontStretch" takes no value below 0
 Look.make({ fontStretch: "-5%" });
@@ -1732,10 +1736,10 @@ Look.make({
 // expect: "animationDelay": a browser reads the lists beside "animationName" side by side, and these are not of one length
 Look.make({ animationName: listFade, animationDelay: Css.list("1s", "2s") });
 
-// expect: "transitionDuration": a browser reads the lists beside "transitionProperty" side by side, and these are not of one length
+// expect: "animationDuration": a browser reads the lists beside "animationName" side by side, and these are not of one length
 Look.make({
-  transitionProperty: Css.props("color", "scale"),
-  transitionDuration: { rest: Css.list("0s", "0s", "0s"), [hover]: "0s" },
+  animationName: Css.list(listFade, listFade),
+  animationDuration: { rest: Css.list("0s", "0s", "0s"), [hover]: "0s" },
 });
 
 // expect: "maskSize": a browser reads the lists beside "maskImage" side by side, and these are not of one length
@@ -1783,12 +1787,10 @@ Look.make({ positionTryFallbacks: Css.dashed("below") });
 ViewTransition.make(text);
 
 // expect: "match-element" is a keyword of CSS, and no name
-ViewTransition.make("match-element", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
-});
+ViewTransition.make("match-element", {});
 
 // expect: a name is one character or more
-ViewTransition.exposed("", { group: { animationName: { [Cond.reducedMotion]: "none" } } });
+ViewTransition.exposed("", { group: { animationDuration: "1s" } });
 
 // expect: a class draws a part: give it group, imagePair, old or new
 ViewTransition.makeClass("messagesClass", {});
@@ -1801,13 +1803,11 @@ Look.make({ positionAnchor: Css.dashed("tip") });
 
 // expect: "opacity" does not take "half"
 ViewTransition.make("messagesHero", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
   old: { opacity: "half" },
 });
 
 // expect: "colour" is not a property a look sets
 ViewTransition.make("messagesHero", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
   new: { colour: "#000000" },
 });
 
@@ -2064,28 +2064,46 @@ Look.make({ "::before": { content: Css.str("★ New") } });
 // expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
 Css.content([Css.str("★ New")]);
 
-// expect: "animationName": these keyframes move these keys, and nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch of its conditions and [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion)
+// expect: "animationName": these keyframes move these keys, and no engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none"
 Look.make({ animationName: accessSlide });
 
-// expect: "scrollBehavior" is "smooth" under prefers-reduced-motion too: no engine scrolls at once there. Key it with Cond.not(Cond.reducedMotion), or give [Cond.reducedMotion]: "auto"
+// expect: "animationName" is not branched by Cond.reducedMotion: the answer is the value's, Motion.keyframes(frames, { reduced })
+Look.make({ animationName: { rest: accessSlide, [Cond.reducedMotion]: "none" } });
+
+// expect: smooth scrolling is written by Motion.smoothScroll, which stops it under reduced motion
 Look.make({ scrollBehavior: "smooth" });
 
-// expect: "caretColor" under @forced-colors is errsAccessMuted.ink, which is no system color of the user's palette. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors
+// expect: "transitionDuration" is written by Motion.transitions, with Motion.fade for keys that move nothing and Motion.move for keys that move, with a duration of 0s under reduced motion
+Look.make({ transitionDuration: "200ms" });
+
+// expect: a transition of a key that moves needs a duration of 0s under reduced motion: Motion.move(props, Motion.calmed(t))
+Motion.move("translate", "300ms");
+
+// expect: a fade takes keys that move nothing (opacity, colors, visibility, display, overlay): write Motion.move for the others
+Motion.fade("scale", "150ms");
+
+// expect: "caretColor": a color under Cond.forcedColors is written by Forced.as(value, name), with one of the 13 system colors the user's palette sets, or left to the browser
 Look.make({ caretColor: { rest: "#ffffff", [forced]: accessMuted.ink } });
 
-// expect: "outlineColor" under @forced-colors is "transparent", which is no system color of the user's palette
-Look.make({ outlineColor: { rest: "#000000", [forced]: "transparent" } });
+// expect: text under forced colors is a surface's Forced.pair: on a key of text, Forced.as takes currentColor alone
+Look.make({ color: Forced.as("#171717", "CanvasText") });
 
-// expect: "opacity" shows this element under :hover alone, which a keyboard and a device that cannot hover never give: show it too in a branch of the hidden one's conditions and Cond.within(mark, Cond.focusWithin), and in one of them and [Cond.not(Cond.hoverable)]
+// expect: "forcedColorAdjust" is written by Forced.keep({ because }): the build then checks this row's own colors under forced colors, over any backdrop
+Look.make({ forcedColorAdjust: "none" });
+
+// expect: "outlineColor" is written by Focus.ring, Focus.inside or Focus.within (a focus indicator), Forced.edge (an edge under forced colors) or Focus.waived (no indicator, with a reason)
+Look.make({ outlineColor: "#0068d6" });
+
+// expect: a focus ring's color must be opaque: Chromium draws no ring in a clear one
+Focus.ring({ color: "#0068d680", width: "2px", gap: "2px" });
+
+// expect: "opacity" hides this element by the pointer: write Reveal.onHover(look, { focus, touch }), which shows it under focus and where the device cannot hover too
 Look.make({
   opacity: { rest: 0, [Cond.and(Cond.within(accessRow, Cond.hover), Cond.hoverable)]: 1 },
 });
 
-// expect: "opacity" shows this element under :hover alone, which a keyboard and a device that cannot hover never give: show it too in a branch of the hidden one's conditions and [Cond.focusWithin], and in one of them and [Cond.not(Cond.hoverable)]
-Look.make({ opacity: { rest: 0, [Cond.and(Cond.hover, Cond.hoverable)]: 1 } });
-
-// expect: "display" hides this element from the pointer and shows it under its own :hover: hidden so, it takes no pointer and no focus, and is never shown. Show it under the pointer on a mark around it, Cond.within(mark, Cond.hover), and under Cond.within(mark, Cond.focusWithin)
-Look.make({ display: { rest: "none", [Cond.and(Cond.hover, Cond.hoverable)]: "block" } });
+// expect: an element hidden by visibility or display takes no pointer and no focus: reveal it on a mark's, Cond.within(mark, Cond.focusWithin)
+Reveal.onHover(Look.make({ visibility: "hidden" }), { focus: Cond.focusWithin, touch: "shown" });
 
 // expect: "content": an image, a resource, the text of an attribute, a counter and a quotation mark are written through Css.content(parts), with { alt } for what a screen reader reads in place of an image, a resource or an attribute's text
 Look.make({ "::before": { content: Css.attr("data-label") } });
@@ -2099,52 +2117,42 @@ Look.make({ fontSize: Css.times("4vw", 1) });
 // expect: "size" scales with page zoom in its default, and this theme gives it a length of the viewport or a container alone: a text size that reads the token would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw")
 Token.theme(Token.vars("errsAccessType", { size: "1rem" }), { size: "4vw" });
 
-// expect: "ink" under @forced-colors is "#123456", which is no system color of the user's palette
+// expect: "ink": a color under Cond.forcedColors is written by Forced.as(value, name), with one of the 13 system colors the user's palette sets, or left to the browser
 Token.vars("errsAccessDefault", { ink: { rest: "#000000", [forced]: "#123456" } });
 
-// expect: a color under forced colors is the user's own: Css.system("…"), currentColor, or a token that answers forced colors
+// expect: a color under Cond.forcedColors is written by Forced.as(value, name), with one of the 13 system colors the user's palette sets, or left to the browser
 Look.make({ color: Css.when([[forced, "#000000"]], "#ffffff") });
 
 // expect: "boxShadow": a color by color scheme is Css.lightDark(light, dark) inside it, which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone
 Look.make({ boxShadow: { rest: "none", [Cond.dark]: Css.shadow({ y: "1px", color: "#ffffff" }) } });
 
-// expect: "textShadow": under forced colors its color ignores the user's, or forced colors drop it: write "none" there, or a value with no color
+// expect: "textShadow": a color under Cond.forcedColors is written by Forced.as(value, name), with one of the 13 system colors the user's palette sets, or left to the browser
 Look.make({
   textShadow: { rest: "none", [forced]: Css.textShadow({ y: "1px", color: "#111111" }) },
 });
 
-// expect: "animationName": these keyframes move these keys under prefers-reduced-motion, where no engine stops them: give a branch [Cond.reducedMotion] with "none" or keyframes that move nothing, or key these with Cond.not(Cond.reducedMotion)
-ViewTransition.make("errsAccessHero", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
-  old: { animationName: accessSlide },
-});
+// expect: "animationName": these keyframes move these keys, and no engine stops them under prefers-reduced-motion: make them with Motion.keyframes(frames, { reduced }) and give what plays there, still keyframes or "none"
+ViewTransition.make("errsAccessHero", { old: { animationName: accessSlide } });
 
-// expect: the browser moves the group of a view transition (transform, width, height) under prefers-reduced-motion too: give group: { animationName: { [Cond.reducedMotion]: "none" } }; the old and new snapshots still cross-fade
-ViewTransition.make("errsAccessBare");
-
-// expect: this element takes focus and its look removes the browser's focus ring: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
+// expect: this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within
 Style.on(
   h,
   "button",
   Look.merge(
     Surface.own({ name: "errsClear", fill: "transparent", ink: "#171717" }),
-    Look.make({ outlineStyle: "none" }),
+    Focus.delegated,
   ),
 );
 
-// A focus shown under forced colors alone shows none where they are off, and the sentence says
-// why a branch of focus that is written shows none.
-// expect: this element takes focus and its look removes the browser's focus ring, and its focus draws nothing on a screen: forced colors alone, a clear color or no line: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
+// expect: focus: { within } names the drawing that shows this element's focus around it: draw it with Focus.within
 Style.on(
   h,
   "button",
   Look.merge(
-    Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#171717" }),
-    Look.make({
-      outlineStyle: { rest: "none", [Cond.and(Cond.forcedColors, Cond.focusVisible)]: "solid" },
-      outlineWidth: "2px",
-    }),
+    Surface.own({ name: "errsClear", fill: "transparent", ink: "#171717" }),
+    Focus.delegated,
   ),
+  { focus: { within: Look.make({ color: "#171717" }) } },
 );
 
 // expect: the engine fills and colors a mark (Mark, MarkText): draw it with a Surface (Surface.own, or Surface.clear and a color)
@@ -2156,24 +2164,21 @@ Style.on(h, "a", Look.make({ textDecorationLine: "underline" }));
 // expect: a color beside Surface.clear
 Style.on(h, "button", Surface.clear);
 
-// A recipe whose one case alone draws the focus, drawn with another.
-// expect: this element takes focus and its look removes the browser's focus ring, and a case the props may choose draws no focus on a screen: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
+// A recipe whose case the props may choose delegates the ring to no one.
+// expect: this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within
 Style.on(
   h,
   "button",
   Recipe.make(Part.make(Part.noFacts), {
-    base: Look.merge(
-      Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#171717" }),
-      Look.make({ outlineStyle: "none" }),
-    ),
+    base: Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#171717" }),
     variants: {
       look: {
-        ringed: Look.make({ outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" } }),
+        delegated: Focus.delegated,
         quiet: Look.empty,
       },
     },
   }),
-  { props: { look: "quiet" } },
+  { props: { look: "delegated" } },
 );
 
 // expect: an input needs the surface's placeholder
@@ -2188,10 +2193,10 @@ Style.on(h, "input", Look.make({ paddingInline: "1rem" }));
 Look.make({ fontSize: "4vw" });
 
 const accessAnswering = Token.vars("errsAccessAnswering", {
-  accent: { rest: "#0068d6", [forced]: Css.system("Highlight") },
+  accent: Forced.as("#0068d6", "Highlight"),
 });
 
-// expect: "accent" answers forced colors in its default, and this theme gives it "#ff00aa" with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Give it a branch [Cond.forcedColors] with a system color, or a token that answers forced colors
+// expect: "accent" answers forced colors in its default, and this theme gives it "#ff00aa" with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Write Forced.as(value, name), as its default is
 Token.theme(accessAnswering, { accent: "#ff00aa" });
 
 const propless = Recipe.make(Part.make(Part.noFacts), {

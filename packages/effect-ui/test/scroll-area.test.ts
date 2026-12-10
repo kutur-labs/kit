@@ -14,7 +14,7 @@ import {
   ScrollAreaViewport,
 } from "../src/components/scroll-area.ts";
 import { drawn, type Message } from "./draw.ts";
-import { properties, valueOf, withAttribute, withText, type Rendered } from "./html.ts";
+import { properties, type Rendered, valueOf, valuesWhen, withAttribute, withText } from "./html.ts";
 import { panel } from "./scroll-area.css.ts";
 
 const note = "Tabs scroll where they do not fit.";
@@ -79,7 +79,7 @@ describe("ScrollArea", () => {
     Effect.gen(function* () {
       const viewport = withAttribute(yield* notes(false), "aria-label", "Release notes");
 
-      expect(valueOf(viewport, "outline-offset")).toBe("-2px");
+      expect(valuesWhen(viewport, "outline-offset", ":focus-visible")).toEqual(["-2px"]);
       expect(properties(viewport)).toContain("box-shadow");
     }),
   );

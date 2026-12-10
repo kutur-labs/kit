@@ -1,9 +1,11 @@
-// What a look states for the build's check of contrast and emits no CSS for: what its colors
-// draw (`contrast`), the surfaces it lies on (`on`) and the surface it is (`surface`). Each is a
-// slot, so two looks that state one are refused as two that set one key are, and `Look.replace`
+// What a look states for the build's checks and emits no CSS for: what its colors draw
+// (`contrast`), the surfaces it lies on (`on`), the surface it is (`surface`), how it shows its
+// focus (`focus`), the second color of its ring (`halo`) and why it keeps its colors under forced
+// colors (`kept`). Each is a slot, so two looks that state one are refused as two that set one key are, and `Look.replace`
 // replaces it; none is a class, so nothing of it reaches a page.
 
 import type { Entry, Field } from "./branches.ts";
+import type { Slot } from "./look.ts";
 import type { Marked } from "./mark.ts";
 import type { Store } from "./store.ts";
 import type { Tree } from "./value.ts";
@@ -33,7 +35,7 @@ export const isStated = (value: unknown): value is Stated =>
   contrasts.some((name) => value[ContrastTypeId] === name);
 
 /** The slots that are statements, by id. */
-export const statementIds = ["contrast", "on", "surface"] as const;
+export const statementIds = ["contrast", "on", "surface", "focus", "halo", "kept"] as const;
 
 export type StatementId = (typeof statementIds)[number];
 
@@ -154,3 +156,103 @@ export const onOf = (where: string, given: Entry | Marked): ReadonlyArray<string
 
   return names.flatMap((name) => name ?? []);
 };
+
+/**
+ * How an element shows its keyboard's focus, as the statement `focus` holds it: `ring` outside
+ * its box, `inside` it, `within` on a container while focus is inside it, `delegated` to a
+ * container `Style.on` names, `waived` with a reason. A drawing that states none keeps the
+ * browser's own ring.
+ */
+export const facets = ["ring", "inside", "within", "delegated", "waived"] as const;
+
+export type FacetName = (typeof facets)[number];
+
+/** The statement of how an element shows its focus, as a slot. */
+export const focusSlot = (facet: FacetName): Slot => ({
+  id: "focus",
+  holds: [],
+  key: "",
+  property: [],
+  pseudo: "",
+  statement: "focus",
+  field: { branches: [{ lits: [], value: [facet] }], reads: [] },
+});
+
+/** The statement of a ring's second color, its halo (WCAG technique C40), as a slot. */
+export const haloSlot = (field: Field): Slot => ({
+  id: "halo",
+  holds: [],
+  key: "",
+  property: [],
+  pseudo: "",
+  statement: "halo",
+  field,
+});
+
+/** The statement of why a row keeps its own colors under forced colors, as a slot. */
+export const keptSlot = (because: string): Slot => ({
+  id: "kept",
+  holds: [],
+  key: "",
+  property: [],
+  pseudo: "",
+  statement: "kept",
+  field: { branches: [{ lits: [], value: [because] }], reads: [] },
+});
+
+/**
+ * A statement's reason: a string literal with something in it. The type holds a literal, and the
+ * run text that is not blank.
+ */
+export const becauseOf = (where: string, given: { readonly because: string }): string => {
+  // A cast may hand anything: the reason is read again as the run sees it.
+  const because: string | undefined = Predicate.isObject(given) ? given.because : undefined;
+
+  if (!Predicate.isString(because) || because.trim() === "") {
+    throw new InvalidValue({
+      where,
+      value: shown(given),
+      takes: "It takes { because }: a sentence that says why, which the build's report lists.",
+    });
+  }
+
+  return because;
+};
+
+/** A statement an author made, as the build's report lists it. */
+export interface Statement {
+  /** What says it: `Focus.waived`, `Forced.keep`, `Motion.noFlash`. */
+  readonly by: string;
+  readonly because: string;
+  /** Where it was made, as a stack. */
+  readonly stack: string | undefined;
+}
+
+const statements = shared("statements/1", () => new WeakMap<Store, Map<string, Statement>>());
+
+/** Holds a statement made in this pass, once for each place and reason. */
+export const putStatement = (statement: Statement): void => {
+  const all = statements.get(store()) ?? new Map<string, Statement>();
+
+  statements.set(store(), all);
+  all.set(`${statement.by}|${statement.because}|${authorFrame(statement.stack) ?? ""}`, statement);
+};
+
+/** The statements the style modules of a store made. */
+export const statementsOf = (of: Store): ReadonlyArray<Statement> => [
+  ...(statements.get(of)?.values() ?? []),
+];
+
+// The keyframes `Motion.noFlash` was stated on, by their id, with the reason.
+const unflashing = shared("unflashing/1", () => new WeakMap<Store, Map<string, string>>());
+
+/** Holds that keyframes make no flash, as `Motion.noFlash` states it. */
+export const putNoFlash = (id: string, because: string): void => {
+  const all = unflashing.get(store()) ?? new Map<string, string>();
+
+  unflashing.set(store(), all);
+  all.set(id, because);
+};
+
+/** Why keyframes make no flash, where a `Motion.noFlash` states it. */
+export const noFlashOf = (of: Store, id: string): string | undefined => unflashing.get(of)?.get(id);

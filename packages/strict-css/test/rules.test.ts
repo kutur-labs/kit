@@ -14,7 +14,7 @@ import * as FontFace from "../src/FontFace.ts";
 import * as FontFeatures from "../src/FontFeatures.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import { holdTo } from "../src/internal/baseline.ts";
-import { hashed, render } from "../src/internal/emit.ts";
+import { hashed, render, stilledGroups } from "../src/internal/emit.ts";
 import { readBy } from "../src/internal/forms.ts";
 import { runningBy } from "../src/internal/makers.ts";
 import { store, withdraw } from "../src/internal/registry.ts";
@@ -213,7 +213,7 @@ describe("FontFace", () => {
         said(() =>
           untyped(ViewTransition.make)("rulesHeld", {
             navigation: "auto",
-            group: { animationName: { [Cond.reducedMotion]: "none" } },
+            group: { animationDuration: "1s" },
           }),
         ),
       ).toMatch(/Chromium and WebKit alone read it/);
@@ -982,14 +982,14 @@ describe("ViewTransition", () => {
 
     const hero = ViewTransition.make("rulesHero", {
       navigation: "auto",
-      group: { animationName: { [Cond.reducedMotion]: "none" }, animationDuration: "300ms" },
+      group: { animationDuration: "300ms" },
       imagePair: { isolation: "auto" },
       old: { animationName: "none" },
       new: { animationName: fade, animationDuration: "200ms" },
     });
 
     const other = ViewTransition.make("rulesOther", {
-      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      group: { animationDuration: "1s" },
       navigation: "auto",
     });
 
@@ -1002,25 +1002,24 @@ describe("ViewTransition", () => {
     const frames = /@keyframes (\w+)/.exec(css)?.[1] ?? "";
 
     expect(name).toMatch(/^v[\da-z]{6}$/);
+    // Every group stops under reduced motion by one rule before the named ones (M4).
     expect(rulesOf(css).filter((rule) => !rule.startsWith("@keyframes"))).toEqual([
+      stilledGroups,
       "@view-transition{navigation:auto}",
       `::view-transition-group(${name}){animation-duration:300ms}`,
-      `@media (prefers-reduced-motion:reduce){::view-transition-group(${name}){animation-name:none}}`,
       `::view-transition-image-pair(${name}){isolation:auto}`,
       `::view-transition-old(${name}){animation-name:none}`,
       `::view-transition-new(${name}){animation-name:${frames};animation-duration:200ms}`,
-      expect.stringMatching(
-        /^@media \(prefers-reduced-motion:reduce\)\{::view-transition-group\(v\w+\)\{animation-name:none\}\}$/,
-      ),
+      expect.stringMatching(/^::view-transition-group\(v\w+\)\{animation-duration:1s\}$/),
     ]);
     expect(frames).not.toBe("");
   });
 
-  it("writes the group's answer under reduced motion in a media query, and two names are two", () => {
+  it("stops every group under reduced motion by one rule, and two names are two", () => {
     const a = Sheet.css(
       Look.make({
         viewTransitionName: ViewTransition.make("rulesA", {
-          group: { animationName: { [Cond.reducedMotion]: "none" } },
+          group: { animationDuration: "1s" },
         }),
       }),
     );
@@ -1028,7 +1027,7 @@ describe("ViewTransition", () => {
     const b = Sheet.css(
       Look.make({
         viewTransitionName: ViewTransition.make("rulesB", {
-          group: { animationName: { [Cond.reducedMotion]: "none" } },
+          group: { animationDuration: "1s" },
         }),
       }),
     );
@@ -1036,28 +1035,29 @@ describe("ViewTransition", () => {
     const name = nameIn(a, "view-transition-name");
 
     expect(rulesOf(a)).toEqual([
-      `@media (prefers-reduced-motion:reduce){::view-transition-group(${name}){animation-name:none}}`,
+      stilledGroups,
+      `::view-transition-group(${name}){animation-duration:1s}`,
     ]);
     expect(name).not.toBe(nameIn(b, "view-transition-name"));
   });
 
   it("refuses a second transition of a name with other parts, a name that is none and a part with no property", () => {
     const make = untyped(ViewTransition.make);
-    const group = { animationName: { [Cond.reducedMotion]: "none" } };
+    const group = { animationDuration: "1s" };
 
     ViewTransition.make("rulesTwice", {
-      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      group: { animationDuration: "1s" },
       old: { opacity: 0 },
     });
     ViewTransition.make("rulesTwice", {
-      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      group: { animationDuration: "1s" },
       old: { opacity: 0 },
     });
 
     expect(
       thrown(() =>
         ViewTransition.make("rulesTwice", {
-          group: { animationName: { [Cond.reducedMotion]: "none" } },
+          group: { animationDuration: "1s" },
           old: { opacity: 1 },
         }),
       ),
@@ -1079,16 +1079,16 @@ describe("ViewTransition", () => {
 
     const exposed: ReadonlyArray<ViewTransition.ViewTransition> = [
       ViewTransition.exposed("rules --x", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
       }),
       ViewTransition.exposed("rules 1card", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
       }),
       ViewTransition.exposed("rules été", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
       }),
       ViewTransition.exposed("rules two words", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
       }),
     ];
 
@@ -1123,7 +1123,7 @@ describe("ViewTransition", () => {
     const css = Sheet.css(
       Look.make({
         viewTransitionName: ViewTransition.make("rulesDocument", {
-          group: { animationName: { [Cond.reducedMotion]: "none" } },
+          group: { animationDuration: "1s" },
           navigation: "none",
           types: ["slide", "fade"],
         }),
@@ -1131,19 +1131,20 @@ describe("ViewTransition", () => {
     );
 
     expect(rulesOf(css)).toEqual([
+      stilledGroups,
       "@view-transition{navigation:none;types:slide fade}",
-      expect.stringMatching(/^@media \(prefers-reduced-motion:reduce\)\{::view-transition-group/),
+      expect.stringMatching(/^::view-transition-group\(v\w+\)\{animation-duration:1s\}$/),
     ]);
   });
 
   it("names an exposed transition by its own name, which no short name of a build takes", () => {
     const exposed = ViewTransition.exposed("appv0", {
-      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      group: { animationDuration: "1s" },
       old: { opacity: 0 },
     });
 
     const hashedOne = ViewTransition.make("rulesBeside", {
-      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      group: { animationDuration: "1s" },
       old: { opacity: 1 },
     });
 
@@ -1165,7 +1166,7 @@ describe("ViewTransition", () => {
     expect(
       thrown(() =>
         ViewTransition.exposed("appv0", {
-          group: { animationName: { [Cond.reducedMotion]: "none" } },
+          group: { animationDuration: "1s" },
           old: { opacity: 1 },
         }),
       ),
@@ -1183,6 +1184,7 @@ describe("ViewTransition", () => {
     expect(first).toMatch(/^w[\da-z]{6}$/);
     expect([...rulesOf(css)].sort()).toEqual(
       [
+        stilledGroups,
         `::view-transition-group(*.${first}){animation-duration:1s}`,
         `::view-transition-old(*.${second}){opacity:0}`,
       ].sort(),
@@ -1202,7 +1204,7 @@ describe("ViewTransition", () => {
 
     try {
       ViewTransition.make("rulesEdited", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
         old: { opacity: 0 },
       });
       withdraw(store(), new Set(["/app/card.css.ts"]));
@@ -1210,7 +1212,7 @@ describe("ViewTransition", () => {
       expect(
         said(() =>
           ViewTransition.make("rulesEdited", {
-            group: { animationName: { [Cond.reducedMotion]: "none" } },
+            group: { animationDuration: "1s" },
             old: { opacity: 1 },
           }),
         ),
@@ -1231,7 +1233,7 @@ describe("the short names of a build", () => {
     const sheet = Page.make({ size: "a4" });
 
     const hero = ViewTransition.make("rulesShort", {
-      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      group: { animationDuration: "1s" },
       old: { opacity: 0 },
     });
 

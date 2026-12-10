@@ -1,7 +1,8 @@
-import { focused, forced, hover, squircle } from "@kutur-kit/effect-ui/conds";
+import { hover, squircle } from "@kutur-kit/effect-ui/conds";
 import { corner, field, focus, surface, surfaces } from "@kutur-kit/effect-ui/looks";
 import {
   color,
+  focusColor,
   font,
   ground,
   layers,
@@ -14,7 +15,10 @@ import {
 // components, and the cards that lay some of them out as an app's settings page would.
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
@@ -70,14 +74,11 @@ export const looks = {
       focus.ring,
       Look.merge(
         Token.theme(layers, { edge: shadow.card }),
-        Look.make({
-          outlineColor: {
-            rest: "transparent",
-            [forced]: { rest: Css.system("LinkText"), [focused]: Css.system("Highlight") },
-          },
-          outlineOffset: { rest: "2px", [forced]: { rest: "-1px", [focused]: "2px" } },
-          outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
-          outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
+        Focus.ring({
+          color: focusColor.ring,
+          width: "2px",
+          gap: "2px",
+          edge: Forced.edge({ color: "LinkText", inside: true }),
         }),
       ),
     ),
@@ -85,11 +86,7 @@ export const looks = {
     Look.merge(
       Surface.make(ground, {
         name: "entry",
-        fill: {
-          rest: color.raised,
-          [hover]: { rest: color.bgHover, [forced]: Css.system("Canvas") },
-          [forced]: Css.system("Canvas"),
-        },
+        fill: { rest: color.raised, [hover]: color.bgHover },
         ink: color.fg,
       }),
       Look.make({
@@ -101,8 +98,10 @@ export const looks = {
         paddingBlock: space.x4,
         paddingInline: space.x4,
         textDecorationLine: "none",
-        transitionDuration: { rest: "0s", [hover]: "100ms" },
-        transitionProperty: Css.props("backgroundColor"),
+      }),
+      Motion.transitions({
+        rest: [Motion.fade("backgroundColor", "0s")],
+        [hover]: [Motion.fade("backgroundColor", "100ms")],
       }),
     ),
   ),
@@ -228,12 +227,12 @@ export const looks = {
     paddingBlock: space.x2,
     borderBlockStartWidth: { rest: "1px", [Cond.first]: 0 },
     borderBlockStartStyle: "solid",
-    borderBlockStartColor: { rest: color.border, [forced]: Css.system("GrayText") },
+    borderBlockStartColor: Forced.as(color.border, "GrayText"),
   }),
   name: Look.make({ fontSize: font.md, fontWeight: type.text, lineHeight: font.lineMd }),
   empty: Look.merge(hint, Look.make({ paddingBlock: space.x4, textAlign: "center" })),
   hairline: Look.merge(
-    Surface.decor({ fill: { rest: color.border, [forced]: Css.system("GrayText") } }),
+    Surface.decor({ fill: Forced.as(color.border, "GrayText") }),
     Look.make({
       blockSize: "1px",
     }),

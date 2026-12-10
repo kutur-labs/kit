@@ -1,17 +1,18 @@
 // A style module: the tokens of ../../../parity/app/tokens.css.ts. What differs is the head: a
 // default by condition is its branches. The formulas below it are the parity app's, unchanged.
 import * as Css from "../../src/Css.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Token from "../../src/Token.ts";
-import { coarse, dense, forced } from "./conds.css.ts";
+import { coarse, dense } from "./conds.css.ts";
 
-/** The colors an app themes. Under forced colors each is the system color of its role. */
+/** The colors an app themes. Under forced colors the browser draws the user's in their place. */
 export const palette = Token.vars("palette", {
-  bg: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [forced]: Css.system("Canvas") },
-  fg: { rest: Css.lightDark("#171717", "#ededed"), [forced]: Css.system("CanvasText") },
-  accent: { rest: Css.lightDark("#0068d6", "#52a8ff"), [forced]: Css.system("Highlight") },
-  onAccent: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [forced]: Css.system("HighlightText") },
-  danger: { rest: Css.lightDark("#cb2a2f", "#ff6166"), [forced]: Css.system("CanvasText") },
-  onDanger: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [forced]: Css.system("Canvas") },
+  bg: Css.lightDark("#ffffff", "#0a0a0a"),
+  fg: Css.lightDark("#171717", "#ededed"),
+  accent: Css.lightDark("#0068d6", "#52a8ff"),
+  onAccent: Css.lightDark("#ffffff", "#0a0a0a"),
+  danger: Css.lightDark("#cb2a2f", "#ff6166"),
+  onDanger: Css.lightDark("#ffffff", "#0a0a0a"),
   shadow: Css.lightDark(Css.rgb(0, 0, 0, 0.1), Css.rgb(0, 0, 0, 0.6)),
 });
 
@@ -54,7 +55,10 @@ const noShadow = Css.shadow({ color: "#0000" });
  * The layers of an element's box shadow. They are the element's own: a recipe sets them by
  * variant and reads them in the same element, and a theme of a card does not reach its button.
  */
-export const layers = Token.local("layers", { edge: noShadow, ring: noShadow });
+export const layers = Token.local("layers", { edge: noShadow });
+
+/** The focus ring's color: a field whose value is wrong themes it with the danger color. */
+export const focusColor = Token.vars("focus", { ring: palette.accent });
 
 /** The fill an element sits on, until a surface inside sets its own: a focus ring's gap reads it. */
 export const ground = Token.vars("ground", { fill: palette.bg });
@@ -195,6 +199,12 @@ export const time = {
   out: Css.cubicBezier(0.23, 1, 0.32, 1),
 };
 
+/** The durations of what moves: `time`'s, and 0s under reduced motion. */
+export const moves = {
+  instant: Motion.calmed(time.instant),
+  fast: Motion.calmed(time.fast),
+};
+
 // A helper takes `Css.Value<kind>`, which reads no fact of a part: `Css.In["color"]` would make
 // every look that calls it one that reads some fact.
 const line = (ink: Css.Value<"color">) => Css.shadow({ spread: device.hair, color: ink });
@@ -212,12 +222,6 @@ const glow = Css.shadow({
 });
 
 const far = (given: number) => Css.mix(palette.shadow, share(given), "transparent", "srgb");
-
-const ring = (ink: Css.Value<"color">) =>
-  Css.shadows(
-    Css.shadow({ spread: "2px", color: ground.fill }),
-    Css.shadow({ spread: "4px", color: ink }),
-  );
 
 export const shadow = {
   none: noShadow,
@@ -241,7 +245,4 @@ export const shadow = {
     Css.shadow({ y: "8px", blur: "16px", spread: "-4px", color: far(50) }),
     Css.shadow({ y: "24px", blur: "40px", spread: "-8px", color: palette.shadow }),
   ),
-  ring: ring(palette.accent),
-  ringInvalid: ring(palette.danger),
-  ringInside: Css.shadow({ inset: true, spread: "2px", color: palette.accent }),
 };

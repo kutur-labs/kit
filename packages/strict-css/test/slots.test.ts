@@ -38,8 +38,8 @@ describe("a constructor's text, spelt as a key spells it", () => {
   });
 
   it("a value of a list where a key reads it", () => {
-    expect(thrown(() => make({ transitionDuration: untyped(Css.list)("1e3s", "1s") }))).toBe(
-      'InvalidValue transitionDuration: "1e3s" is not taken. It takes a time.',
+    expect(thrown(() => make({ animationDuration: untyped(Css.list)("1e3s", "1s") }))).toBe(
+      'InvalidValue animationDuration: "1e3s" is not taken. It takes a time, "auto".',
     );
   });
 });

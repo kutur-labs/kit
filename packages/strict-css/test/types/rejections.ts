@@ -1,3 +1,4 @@
+import type * as Focus from "../../src/Focus.ts";
 import type { tab } from "../app/components/tabs.css.ts";
 import type { TabsShared } from "../app/components/tabs.ts";
 import type { pressed } from "../app/conds.css.ts";
@@ -88,13 +89,13 @@ Cond.and(forced as string, focused);
 
 // The type of a field is what was written.
 const ring = Look.make({
-  outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
-  outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
+  columnRuleStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
+  columnRuleWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
 });
 
 holds<
   Equal<
-    Look.FieldsOf<typeof ring>["outlineWidth"],
+    Look.FieldsOf<typeof ring>["columnRuleWidth"],
     {
       readonly rest: "2px";
       readonly "@forced-colors": { readonly rest: "1px"; readonly ":focus-visible": "2px" };
@@ -105,15 +106,15 @@ holds<
 // Two branches that can both hold and of which neither says more: refused, until the look says
 // what is drawn under both. Today the order of an array decides.
 // @ts-expect-error -- 2.1 an ambiguous pair
-Look.make({ outlineWidth: { rest: "2px", [forced]: "1px", [focused]: "3px" } });
+Look.make({ columnRuleWidth: { rest: "2px", [forced]: "1px", [focused]: "3px" } });
 
 // The same with the branch for both: nested, or as a conjunction.
 Look.make({
-  outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "3px" }, [focused]: "3px" },
+  columnRuleWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "3px" }, [focused]: "3px" },
 });
 
 Look.make({
-  outlineWidth: {
+  columnRuleWidth: {
     rest: "2px",
     [forced]: "1px",
     [focused]: "3px",
@@ -123,19 +124,19 @@ Look.make({
 
 // Two tokens are two types, so two branches that give two tokens are known to differ.
 // @ts-expect-error -- 2.2 an ambiguous pair of tokens
-Look.make({ color: { rest: palette.bg, [hover]: palette.accent, [forced]: palette.fg } });
+Look.make({ color: { rest: palette.bg, [hover]: palette.accent, [focused]: palette.fg } });
 
 // One token under both is one value: nothing to decide.
-Look.make({ color: { rest: palette.bg, [hover]: palette.fg, [forced]: palette.fg } });
+Look.make({ color: { rest: palette.bg, [hover]: palette.fg, [focused]: palette.fg } });
 
 // The one pair the types cannot tell apart: two composed values of one kind have one type. The
 // build compares the values and refuses this property (`Refusal.Ambiguous`).
 // @ts-expect-error -- 2.x (new) two composed values under two conditions that can both hold
-Look.make({ color: { rest: palette.bg, [hover]: color.border, [forced]: color.fgMuted } });
+Look.make({ color: { rest: palette.bg, [hover]: color.border, [focused]: color.fgMuted } });
 
 // Two branches that exclude each other need no order: a literal and its negation, or two values
 // of one state.
-Look.make({ color: { [Cond.not(forced)]: "#000", [forced]: Css.system("CanvasText") } });
+Look.make({ color: { [Cond.not(Cond.print)]: "#000", [Cond.print]: "#111" } });
 
 Look.make({ rotate: { [placed.states.side.top]: "0deg", [placed.states.side.bottom]: "180deg" } });
 
@@ -221,7 +222,7 @@ holds<
       "tone",
       "on",
       "~token:tone" | "~token:tone.on" | "~token:palette" | "~token:palette.bg",
-      "forced"
+      never
     >
   >
 >();
@@ -229,7 +230,7 @@ holds<
 holds<
   Equal<
     typeof palette.fg,
-    Token.Var<"color", "palette", "fg", "~token:palette" | "~token:palette.fg", "forced">
+    Token.Var<"color", "palette", "fg", "~token:palette" | "~token:palette.fg", never>
   >
 >();
 
@@ -392,16 +393,11 @@ holds<
 // Held: the compound names `active` and `variant`, so its fill replaces the variant's.
 holds<Equal<SolidHeld["backgroundColor"], Css.Value<"color", Mixed>>>();
 
-// At rest the default variant is drawn: its outline replaces the base's.
-holds<
-  Equal<
-    Rest["outlineOffset"],
-    {
-      readonly rest: "2px";
-      readonly "@forced-colors": { readonly rest: "-1px"; readonly ":focus-visible": "2px" };
-    }
-  >
->();
+// At rest the default variant is drawn: its ring, with an edge under forced colors, replaces the
+// base's, and says how it shows the focus.
+holds<Equal<Rest["outlineOffset"], Focus.Drawn>>();
+
+holds<Equal<Rest["focus"], Focus.Facet<"ring">>>();
 
 holds<Equal<Rest["display"], "inline-flex">>();
 
@@ -434,7 +430,7 @@ holds<Equal<LineTab["justifyContent"], "flex-start">>();
 
 type SegmentTab = Recipe.Drawn<typeof tab, { orientation: "horizontal"; active: true }>;
 
-holds<Equal<SegmentTab["outlineOffset"], "-2px">>();
+holds<Equal<SegmentTab["focus"], Focus.Facet<"inside">>>();
 
 holds<Equal<Extract<keyof SegmentTab, `::after.${string}`>, never>>();
 

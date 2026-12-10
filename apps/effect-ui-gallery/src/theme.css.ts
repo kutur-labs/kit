@@ -1,4 +1,3 @@
-import { forced } from "@kutur-kit/effect-ui/conds";
 import { free, page } from "@kutur-kit/effect-ui/looks";
 import { corners, ground, palette, scale, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: the gallery's theme, as one recipe for `<html>`. Each variant sets one group
@@ -20,16 +19,9 @@ const colors = {
   rose: Css.lightDark("#be123c", "#fb7185"),
 };
 
-// A theme's value replaces the token's under every condition, forced colors included, so each
-// restates the system colors the palette takes there.
+// Under forced colors the browser draws the user's palette in place of an accent.
 const accent = (ink: Css.Value<"color", never>) =>
-  Token.theme(palette, {
-    accent: { rest: ink, [forced]: Css.system("Highlight") },
-    onAccent: {
-      rest: Css.lightDark("#ffffff", "#0a0a0a"),
-      [forced]: Css.system("HighlightText"),
-    },
-  });
+  Token.theme(palette, { accent: ink, onAccent: Css.lightDark("#ffffff", "#0a0a0a") });
 
 const violet = accent(colors.violet);
 

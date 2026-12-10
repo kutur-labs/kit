@@ -7,9 +7,12 @@ import { Effect } from "effect";
 import * as Cond from "../../src/Cond.ts";
 import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
+import * as Focus from "../../src/Focus.ts";
+import * as Forced from "../../src/Forced.ts";
 import { appRefused, compile, diagnose } from "../../src/internal/compiler.ts";
 import { both, type Schemes } from "../../src/internal/schemes.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
@@ -262,8 +265,8 @@ describe("text with no fill of its own (SC112 over surfaces)", () => {
 
     const dim = Surface.make(ground, {
       name: "dim",
-      fill: { rest: "#e0e0e0", [Cond.forcedColors]: Css.system("Canvas") },
-      ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+      fill: "#e0e0e0",
+      ink: "#171717",
     });
 
     const muted = Look.make({ color: "#707070" });
@@ -316,53 +319,101 @@ describe("text with no fill of its own (SC112 over surfaces)", () => {
   );
 });
 
-describe("two system colors under forced colors, kept as written (SC112, rule 7)", () => {
-  const app = (ink: "ButtonText" | "HighlightText") => () => ({
+describe("a row that keeps its own colors under forced colors (X2)", () => {
+  // Forced.keep writes forced-color-adjust: none: the row's colors are drawn as written, over
+  // elements that draw the user's.
+  const kept = (fill: string, ink: string) => () => ({
     ...page(),
-    chosen: Look.merge(
-      Surface.own({
-        name: "contrast13",
-        fill: { rest: "#0050a8", [Cond.forcedColors]: Css.system("Highlight") },
-        ink: { rest: "#ffffff", [Cond.forcedColors]: Css.system(ink) },
-      }),
-      Look.make({ forcedColorAdjust: "none" }),
+    swatch: Look.merge(
+      Forced.keep({ because: "a swatch shows its own color" }),
+      // SAFETY: two hex colors, which `Surface.own` reads again.
+      untyped(Surface.own)({ name: "contrastKept", fill, ink }),
     ),
   });
 
-  it.effect("are compared by name: a pair forced colors keep apart, or refused", () =>
+  it.effect("reads every cell under forced colors as the page's, over its own opaque fill", () =>
     Effect.gen(function* () {
-      expect(yield* said({ "/app/f.css.ts": app("ButtonText") })).toEqual([
-        "SC112 LowContrast: f.css.ts chosen, light scheme, under @media (forced-colors: active), forcedColorAdjust none: text color ButtonText on backgroundColor Highlight is no pair forced colors keep apart. Use HighlightText on Highlight. Change a color, or say what the color draws with contrast.",
-      ]);
+      expect(yield* said({ "/app/f.css.ts": kept("#0050a8", "#ffffff") })).toEqual([]);
 
-      expect(yield* said({ "/app/f.css.ts": app("HighlightText") })).toEqual([]);
+      const [low] = yield* said({ "/app/f.css.ts": kept("#888888", "#777777") });
+
+      expect(low).toMatch(/^SC112 LowContrast: f\.css\.ts swatch, light scheme, at rest: /);
+    }),
+  );
+
+  it.effect("refuses text that lets what is under it show: the backdrop there is the user's", () =>
+    Effect.gen(function* () {
+      expect(yield* said({ "/app/f.css.ts": kept("transparent", "#171717") })).toEqual([
+        expect.stringMatching(
+          /^SC114 Unresolved: f\.css\.ts swatch, light scheme, under @media \(forced-colors: active\), forcedColorAdjust none: text color #171717 on backgroundColor transparent reads what lies under it under forced colors: the elements around draw the user's colors, which the build does not know, so the build cannot know the ratio\. Give this kept row an opaque fill of its own, or state Contrast\.nothing\.$/,
+        ),
+      ]);
+    }),
+  );
+});
+
+describe("text under forced colors is a pair (X3)", () => {
+  const selected = () =>
+    Surface.own({
+      name: "contrastSelected",
+      fill: "#e6f0fb",
+      ink: "#171717",
+      forced: Forced.pair("highlight"),
+    });
+
+  it.effect("refuses a look of the row that writes the pair's text with no forced name", () =>
+    Effect.gen(function* () {
+      const [found] = yield* said({
+        "/app/f.css.ts": () => ({
+          ...page(),
+          item: Look.replace(selected(), Look.make({ color: "#0050a8" })),
+        }),
+      });
+
+      expect(found).toBe(
+        "SC112 LowContrast: f.css.ts item, under forced colors: text color of the author's, forced to CanvasText, on contrastSelected's Highlight is no pair forced colors keep apart: the surface draws HighlightText on Highlight (WCAG 2.2 1.4.3). Leave the surface's ink as it writes it, or give the surface another Forced.pair.",
+      );
+      expect(yield* said({ "/app/f.css.ts": () => ({ ...page(), item: selected() }) })).toEqual([]);
     }),
   );
 
   it.effect(
-    "are not compared in a cell of the pointer alone, where the palette is the user's",
+    "refuses an author's text or fill in a pair not drawn on Canvas, and takes currentColor",
     () =>
       Effect.gen(function* () {
+        // a1: effect-ui's text in Highlight over Canvas was 1.95:1 to 2.94:1 in Firefox. The re-probe:
+        // an author color there is CanvasText on Highlight in Chromium, an author fill white on white
+        // in Firefox.
+        const mark = (look: () => object) => () => {
+          const surface = selected();
+
+          return {
+            ...page(),
+            surface,
+            mark: untyped(Look.merge)(Look.make({ on: [surface] }), look()),
+          };
+        };
+
+        const [text] = yield* said({
+          "/app/f.css.ts": mark(() => Look.make({ color: "#595959" })),
+        });
+
+        expect(text).toBe(
+          "SC112 LowContrast: f.css.ts mark, under forced colors: text color of the author's on contrastSelected's Highlight is drawn in CanvasText there, which is no pair forced colors keep apart (WCAG 2.2 1.4.3). Leave its color to inherit, or write Forced.as(color, \"currentColor\").",
+        );
+
+        const [filled] = yield* said({
+          "/app/f.css.ts": mark(() => Surface.decor({ fill: "#ffffff" })),
+        });
+
+        expect(filled).toMatch(/^SC112 LowContrast: f\.css\.ts mark, under forced colors: /);
         expect(
           yield* said({
-            "/app/f.css.ts": () => ({
-              ...page(),
-              hovered: Look.merge(
-                Surface.own({
-                  name: "contrast14",
-                  fill: {
-                    rest: "#0050a8",
-                    [Cond.forcedColors]: {
-                      rest: Css.system("Highlight"),
-                      [Cond.hover]: Css.system("Canvas"),
-                    },
-                  },
-                  ink: { rest: "#ffffff", [Cond.forcedColors]: Css.system("HighlightText") },
-                }),
-                Look.make({ forcedColorAdjust: "none" }),
-              ),
-            }),
+            "/app/f.css.ts": mark(() => Look.make({ color: Forced.as("#595959", "currentColor") })),
           }),
+        ).toEqual([]);
+        expect(
+          yield* said({ "/app/f.css.ts": mark(() => Look.make({ display: "inline-flex" })) }),
         ).toEqual([]);
       }),
   );
@@ -489,11 +540,8 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
             ink,
             wash: Surface.make(ground, {
               name: "wash",
-              fill: {
-                rest: Css.mix(ink.tint, 10, "transparent"),
-                [Cond.forcedColors]: Css.system("Canvas"),
-              },
-              ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+              fill: Css.mix(ink.tint, 10, "transparent"),
+              ink: "#171717",
             }),
           };
         },
@@ -515,8 +563,8 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
             ground,
             grey: Surface.make(ground, {
               name: "grey",
-              fill: { rest: "#e0e0e0", [Cond.forcedColors]: Css.system("Canvas") },
-              ink: { rest: "#808080", [Cond.forcedColors]: Css.system("CanvasText") },
+              fill: "#e0e0e0",
+              ink: "#808080",
             }),
           };
         },
@@ -538,8 +586,8 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
 
           const raised = Surface.make(ground, {
             name: "raised",
-            fill: { rest: "#f4f4f4", [Cond.forcedColors]: Css.system("Canvas") },
-            ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+            fill: "#f4f4f4",
+            ink: "#171717",
           });
 
           return {
@@ -565,8 +613,8 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
 describe("a theme of what a surface reads", () => {
   const app = (accent: "#0068d6" | "#9ab8de") => () => {
     const palette = Token.vars("checkPalette", {
-      bg: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
-      fg: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+      bg: "#ffffff",
+      fg: "#171717",
       accent: "#0068d6",
     });
 
@@ -577,8 +625,8 @@ describe("a theme of what a surface reads", () => {
       ground,
       // A region of a dark page: its text is read on its fill, with its own colors.
       dark: Token.theme(palette, {
-        bg: { rest: "#0a0a0a", [Cond.forcedColors]: Css.system("Canvas") },
-        fg: { rest: "#ededed", [Cond.forcedColors]: Css.system("CanvasText") },
+        bg: "#0a0a0a",
+        fg: "#ededed",
         accent,
       }),
       link: Look.make({ color: palette.accent }),
@@ -603,8 +651,8 @@ describe("what a style module refuses of a statement when it runs", () => {
   const ground = () => Surface.ground("runGround", { fill: "#ffffff", ink: "#171717" });
 
   const answered = {
-    fill: { rest: "#f4f4f4", [Cond.forcedColors]: Css.system("Canvas") },
-    ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+    fill: "#f4f4f4",
+    ink: "#171717",
   } as const;
 
   it.each([
@@ -637,8 +685,8 @@ describe("what a style module refuses of a statement when it runs", () => {
         Surface.make(ground(), { name: "twice", ...answered });
         Surface.make(ground(), {
           name: "twice",
-          fill: { rest: "#eeeeee", [Cond.forcedColors]: Css.system("Canvas") },
-          ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+          fill: "#eeeeee",
+          ink: "#171717",
         });
       },
       'InvalidValue Surface.make: "twice" is not taken. A surface of this name is made already, with other colors: give each surface a name of its own.',
@@ -711,7 +759,7 @@ describe("what changes the colors besides a color and a fill", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/a.css.ts": () => ({
-            hidden: Look.make({ opacity: { rest: 1, [Cond.hover]: 0 } }),
+            hidden: Look.make({ opacity: { rest: 1, [Cond.checked]: 0 } }),
             scrim: Surface.decor({ fill: "#000000", opacity: 0.4 }),
           }),
         }),
@@ -1353,310 +1401,296 @@ describe("large text", () => {
   );
 });
 
-describe("a ring of focus (WCAG 2.2 1.4.11)", () => {
-  it.effect("holds an outline drawn by focus to 3:1 over each surface", () =>
-    Effect.gen(function* () {
-      const ringed = (ring: string) => () => ({
-        // SAFETY: a hex color of the ring, which `Look.make` reads again.
-        field: Look.merge(
-          Surface.own({ name: "contrastRow2", fill: "#ffffff", ink: "#171717" }),
-          untyped(Look.make)({
-            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-            outlineColor: ring,
-          }),
-        ),
-      });
+describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
+  // A light page with a dark region on it, and a highlighted item of a list, as the probes had.
+  const pages = () => {
+    const ground = Surface.ground("ringsGround", { fill: "#ffffff", ink: "#171717" });
 
-      // Drawn #e5e5e5 on the page: 1.26:1 exactly, 1.25:1 at the worst rounding the build prints.
-      const [found] = yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": ringed("#e5e5e5") });
-
-      expect(found).toMatch(
-        /^SC112 LowContrast: r\.css\.ts field, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color #e5e5e5 \(#e5e5e5\) over #ffffff is 1\.25:1 at worst rounding; a focus indicator needs 3:1 .* Change the outline's color, or draw a band of another color around it with boxShadow, apart from both by 3:1\.$/,
-      );
-
-      expect(yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": ringed("#0068d6") })).toEqual(
-        [],
-      );
-    }),
-  );
-  // Forced colors keep a ring of a system color: one of Canvas on the Canvas page changes no
-  // pixel on focus in Chromium, Firefox and WebKit (scratchpad/verify-b2-rules f-forced-canvas-ring).
-  it.effect("refuses a ring under forced colors of the color of what it lies on", () =>
-    Effect.gen(function* () {
-      const forcedPage = () => ({
-        ground: Surface.ground("forcedRingGround", {
-          fill: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
-          ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
-        }),
-      });
-
-      const ringed = (forced: "Canvas" | "Field" | "HighlightText" | "Highlight") => () => ({
-        field: Look.merge(
-          Surface.own({ name: "contrast57", fill: "#ffffff", ink: "#171717" }),
-          Look.make({
-            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-            outlineWidth: "2px",
-            outlineColor: { rest: "#0068d6", [Cond.forcedColors]: Css.system(forced) },
-          }),
-        ),
-      });
-
-      // HighlightText is drawn white on the white Canvas of a light palette and black on the
-      // black one of a dark palette (scratchpad/verify-b3-rules forcedHighlightText).
-      for (const forced of ["Canvas", "Field", "HighlightText"] as const) {
-        const [found] = yield* said({
-          "/app/page.css.ts": forcedPage,
-          "/app/r.css.ts": ringed(forced),
-        });
-
-        expect(found).toBe(
-          `SC112 LowContrast: r.css.ts field, under :focus-visible and @media (forced-colors: active), on the surface forcedRingGround, Canvas: focus outline color ${forced} over Canvas is 1.00:1 at worst in a palette of the user's that forced colors draw: no ring is seen (WCAG 2.2 2.4.7, 1.4.11). Under forced colors, give the outline a color made for what it lies on: Css.system("CanvasText") over Canvas.`,
-        );
-      }
-
-      expect(
-        yield* said({ "/app/page.css.ts": forcedPage, "/app/r.css.ts": ringed("Highlight") }),
-      ).toEqual([]);
-    }),
-  );
-
-  // Chromium draws the browser's ring in the outline's color: white on the white page changes no
-  // pixel on focus (scratchpad/verify-b2-rules f-white-rest).
-  it.effect("holds the browser's ring to 3:1 where the row sets its color alone", () =>
-    Effect.gen(function* () {
-      const colored = (ring: string) => () => ({
-        // SAFETY: a hex color of the ring, which `Look.make` reads again.
-        field: Look.merge(
-          Surface.own({ name: "contrastRow3", fill: "#ffffff", ink: "#171717" }),
-          untyped(Look.make)({ outlineColor: ring }),
-        ),
-      });
-
-      const [found] = yield* said({
-        "/app/page.css.ts": page,
-        "/app/r.css.ts": colored("#ffffff"),
-      });
-
-      expect(found).toMatch(
-        /^SC112 LowContrast: r\.css\.ts field, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color #fff \(#ffffff\) over #ffffff is 1\.00:1/,
-      );
-
-      expect(
-        yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": colored("#0068d6") }),
-      ).toEqual([]);
-    }),
-  );
-});
-
-// Round b3 of verification: rings the check did not read, drawn at 1.16:1 in Chromium, Firefox
-// and WebKit (scratchpad/verify-b3-contrast drawn.txt), and a ring of two colors it refused.
-describe("a ring of focus, wherever an outline shows it", () => {
-  // A light page with a dark surface on it, as the probes had.
-  const twoSurfaces = () => {
-    const ground = Surface.ground("ringsGround", {
-      fill: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
-      ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
-    });
-
-    const inverse = Surface.make(ground, {
-      name: "ringsInverse",
-      fill: { rest: "#111111", [Cond.forcedColors]: Css.system("Canvas") },
-      ink: { rest: "#ffffff", [Cond.forcedColors]: Css.system("CanvasText") },
-    });
-
-    return { ground, inverse };
+    return {
+      ground,
+      dark: Surface.make(ground, { name: "ringsDark", fill: "#111111", ink: "#ffffff" }),
+    };
   };
 
-  const notForced = Cond.not(Cond.forcedColors);
+  const control = (name: string, ring: () => Look.Any) => () => ({
+    ...pages(),
+    control: untyped(Look.merge)(
+      untyped(Surface.own)({ name, fill: "#ffffff", ink: "#171717" }),
+      ring(),
+    ),
+  });
 
-  it.effect("reads a ring whose style is set at rest and whose color or width focus changes", () =>
-    Effect.gen(function* () {
-      const byColor = (ring: string) => () => ({
-        // SAFETY: a hex color of the ring, which `Look.make` reads again.
-        field: Look.merge(
-          Surface.own({ name: "contrastRow4", fill: "#ffffff", ink: "#171717" }),
-          untyped(Look.make)({
-            outlineStyle: "solid",
-            outlineWidth: "2px",
-            outlineOffset: "2px",
-            outlineColor: {
-              rest: "transparent",
-              [Cond.and(Cond.focusVisible, notForced)]: ring,
-              [Cond.forcedColors]: Css.system("CanvasText"),
-            },
-          }),
-        ),
-      });
+  const said_ = (files: Readonly<Record<string, () => object>>) =>
+    said({ "/app/r.css.ts": Object.values(files)[0] ?? page });
 
-      const byWidth = (ring: string) => () => ({
-        // SAFETY: as above.
-        field: Look.merge(
-          Surface.own({ name: "contrastRow5", fill: "#ffffff", ink: "#171717" }),
-          untyped(Look.make)({
-            outlineStyle: "solid",
-            outlineWidth: { rest: "0px", [Cond.focusVisible]: "2px" },
-            outlineColor: { rest: ring, [Cond.forcedColors]: Css.system("CanvasText") },
-          }),
-        ),
-      });
-
-      // The ring by color alone shows no focus under forced colors either, which SC116 says.
-      const contrasted = (modules: Readonly<Record<string, () => object>>) =>
-        Effect.map(said(modules), (found) => found.filter((line) => line.startsWith("SC112")));
-
-      for (const made of [byColor, byWidth]) {
-        const [found] = yield* contrasted({
-          "/app/page.css.ts": page,
-          "/app/r.css.ts": made("#eeeeee"),
+  it.effect(
+    "holds a ring outside the box to 3:1 against every region it may lie on, in each scheme",
+    () =>
+      Effect.gen(function* () {
+        // b1: a ring at 1.23:1 passed; b3: the ring of a style set at rest was not read.
+        const [low] = yield* said_({
+          a: control("ringsLow", () => Focus.ring({ color: "#e5e5e5", width: "2px", gap: "2px" })),
         });
 
-        expect(found).toMatch(
-          /^SC112 LowContrast: r\.css\.ts field, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color #eee \(#eeeeee\) over #ffffff is 1\.16:1/,
+        expect(low).toMatch(
+          /^SC112 LowContrast: r\.css\.ts control, light scheme, under :focus-visible, on the surface ringsGround, #ffffff: focus outline color #e5e5e5 \(#e5e5e5\) over #ffffff is 1\.25:1 at worst rounding; a focus indicator needs 3:1 against what is next to it \(WCAG 2\.2 1\.4\.11\)\. .*Change the ring's color, theme it on that surface, or give it a halo 9:1 from it \(WCAG technique C40\)\.$/,
         );
 
+        // #0068d6 is 5.2:1 on white and 3.4:1 on #111111.
         expect(
-          yield* contrasted({ "/app/page.css.ts": page, "/app/r.css.ts": made("#0068d6") }),
+          yield* said_({
+            a: control("ringsBlue", () =>
+              Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" }),
+            ),
+          }),
         ).toEqual([]);
-      }
+
+        // On the dark region it is 2.1:1.
+        const [dark] = yield* said_({
+          a: control("ringsNavy", () => Focus.ring({ color: "#0050a8", width: "2px", gap: "2px" })),
+        });
+
+        expect(dark).toMatch(/on the surface ringsDark, #111111: focus outline color #0050a8/);
+      }),
+  );
+
+  it.effect("holds a ring of no gap against the element's own fill too", () =>
+    Effect.gen(function* () {
+      const gapless = (fill: string) => () => ({
+        ...pages(),
+        control: Look.merge(
+          untyped(Surface.own)({ name: "ringsOwn", fill, ink: "#171717" }),
+          Look.make({ on: Surface.unknown }),
+          Focus.ring({ color: "#0b0b0b", halo: "#ffffff", width: "2px", gap: "0px" }),
+        ),
+      });
+
+      expect(yield* said_({ a: gapless("#ffffff") })).toEqual([]);
+
+      const own = () => ({
+        ...pages(),
+        control: Look.merge(
+          Surface.own({ name: "ringsOwnFill", fill: "#2f6fd6", ink: "#ffffff" }),
+          Focus.ring({ color: "#1f5fc6", width: "2px", gap: "0px" }),
+        ),
+      });
+
+      const [found] = yield* said_({ a: own });
+
+      expect(found).toMatch(/against its own backgroundColor #2f6fd6/);
     }),
   );
 
   it.effect(
-    "reads a ring of currentColor in the text's color, and the inherited one in the surface's ink",
+    "holds a ring inside the box against the element's own fill in each of its states",
     () =>
       Effect.gen(function* () {
-        const button = (ink: string) => () => ({
-          // SAFETY: a hex color of the text, which `Look.make` reads again.
-          button: Look.merge(
+        const inside = (hover: string) => () => ({
+          ...pages(),
+          item: Look.merge(
+            // A mark with no text: the ring alone is read.
             untyped(Surface.own)({
-              name: "contrastRow6",
-              fill: { rest: "#111111", [Cond.forcedColors]: Css.system("ButtonFace") },
-              ink: { rest: ink, [Cond.forcedColors]: Css.system("ButtonText") },
+              name: "ringsItem",
+              fill: { rest: "#ffffff", [Cond.hover]: hover },
+              ink: "#171717",
+              contrast: Contrast.nothing,
             }),
-            untyped(Look.make)({
-              outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-              outlineWidth: "2px",
-              outlineOffset: "2px",
-              outlineColor: "currentColor",
-            }),
+            Focus.inside({ color: "#0068d6", width: "2px" }),
           ),
         });
 
-        const [found] = yield* said({
-          "/app/page.css.ts": page,
-          "/app/r.css.ts": button("#eeeeee"),
-        });
+        expect(yield* said_({ a: inside("#f0f0f0") })).toEqual([]);
+
+        const [found] = yield* said_({ a: inside("#0050a8") });
 
         expect(found).toMatch(
-          /^SC112 LowContrast: r\.css\.ts button, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color currentColor \(#eeeeee\) over #ffffff is 1\.16:1/,
+          /^SC112 LowContrast: r\.css\.ts item, light scheme, under :focus-visible and :hover, inside its own backgroundColor #0050a8: focus outline color #0068d6 \(#0068d6\) over #0050a8 is 1\.\d\d:1/,
         );
-
-        // #8a8a8a is 5.47:1 on #111 as text, and 3.45:1 on white as a ring.
-        expect(
-          yield* said({ "/app/page.css.ts": page, "/app/r.css.ts": button("#8a8a8a") }),
-        ).toEqual([]);
-
-        // A link that sets no color draws its ring in the ink of each surface it lies on: #171717
-        // on white and #fff on #111 both read.
-        const link = () => ({
-          link: Look.make({
-            textDecorationLine: "underline",
-            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-            outlineWidth: "2px",
-          }),
-        });
-
-        expect(yield* said({ "/app/page.css.ts": twoSurfaces, "/app/l.css.ts": link })).toEqual([]);
       }),
   );
 
-  it.effect("reads a ring on Surface.unknown over black and white", () =>
+  it.effect("refuses a ring whose color is not opaque once evaluated", () =>
     Effect.gen(function* () {
-      const chip = (ring: string) => () => ({
-        // SAFETY: a hex color of the ring, which `Look.make` reads again.
-        chip: Look.merge(
-          Surface.own({ name: "contrastRow7", fill: "#111111", ink: "#ffffff" }),
-          untyped(Look.make)({
-            on: Surface.unknown,
-            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-            outlineWidth: "2px",
-            outlineOffset: "2px",
-            outlineColor: { rest: ring, [Cond.forcedColors]: Css.system("CanvasText") },
+      // b2, b3: a clear ring through a token's theme and a mix toward transparent.
+      const clear = () => {
+        const ring = Token.vars("ringsClear", { ring: "#0068d6" });
+
+        return {
+          ...pages(),
+          ring,
+          clear: Token.theme(ring, { ring: Css.mix("#0068d6", 0, "transparent") }),
+          control: Look.merge(
+            Surface.own({ name: "ringsClearRow", fill: "#ffffff", ink: "#171717" }),
+            Focus.ring({ color: ring.ring, width: "2px", gap: "2px" }),
+          ),
+        };
+      };
+
+      const [found] = yield* said_({ a: clear });
+
+      expect(found).toMatch(
+        /^SC112 LowContrast: r\.css\.ts control, light scheme, under :focus-visible, under the theme of ringsClear .*: focus outline color ringsClear\.ring \(color-mix\(in oklab,#0068d6 0%,transparent\)\) is not opaque: a focus ring's color must be opaque, Chromium draws no ring in a clear one \(WCAG 2\.2 2\.4\.7\)\./,
+      );
+    }),
+  );
+
+  it.effect(
+    "refuses a ring of one color on Surface.unknown, and takes one of two colors 9:1 apart",
+    () =>
+      Effect.gen(function* () {
+        const onPhoto = (ring: () => Look.Any) => () => ({
+          ...pages(),
+          control: untyped(Look.merge)(
+            Surface.own({ name: "ringsPhoto", fill: "#ffffff", ink: "#171717" }),
+            Look.make({ on: Surface.unknown }),
+            ring(),
+          ),
+        });
+
+        const [one] = yield* said_({
+          a: onPhoto(() => Focus.ring({ color: "#767676", width: "2px", gap: "2px" })),
+        });
+
+        expect(one).toMatch(
+          /^SC114 Unresolved: r\.css\.ts control, light scheme, under :focus-visible, on Surface\.unknown: focus outline color #767676 reads what it lies on, Surface\.unknown: a ring of one color is 3:1 from no color of every backdrop, so the build cannot know the ratio\. Give the ring a halo 9:1 from its color, Focus\.ring\(\{ color, halo, \.\.\. \}\), which is seen over any backdrop \(WCAG technique C40\)\.$/,
+        );
+
+        // b3 FR: a ring of two colors was refused; #0b0b0b in #ffffff is 19.6:1.
+        expect(
+          yield* said_({
+            a: onPhoto(() =>
+              Focus.ring({ color: "#0b0b0b", halo: "#ffffff", width: "2px", gap: "2px" }),
+            ),
           }),
+        ).toEqual([]);
+
+        const [near] = yield* said_({
+          a: onPhoto(() =>
+            Focus.ring({ color: "#0068d6", halo: "#ffffff", width: "2px", gap: "2px" }),
+          ),
+        });
+
+        expect(near).toMatch(
+          /beside its halo #fff is 5\.\d\d:1 at worst rounding; a ring of two colors holds them 9:1 apart/,
+        );
+      }),
+  );
+
+  it.effect(
+    "refuses a ring outside the box under forced colors on a surface not drawn on Canvas (F4)",
+    () =>
+      Effect.gen(function* () {
+        // b3: a HighlightText ring on Canvas; the re-probe: an outline outside a highlighted item is
+        // drawn in its own forced text, white on the white Canvas. Focus.ring draws CanvasText there.
+        const highlighted = (ring: () => Look.Any) => () => {
+          const ground = Surface.ground("ringsForcedGround", { fill: "#ffffff", ink: "#171717" });
+
+          const item = Surface.make(ground, {
+            name: "ringsHighlighted",
+            fill: "#eeeeee",
+            ink: "#171717",
+            forced: Forced.pair("highlight"),
+          });
+
+          return {
+            ground,
+            item,
+            // Its own fill is a pair, as an author's fill inside the item would be drawn white on
+            // white in Firefox (X3).
+            mark: untyped(Look.merge)(
+              Surface.own({
+                name: "ringsMark",
+                fill: "#ffffff",
+                ink: "#171717",
+                forced: Forced.pair("highlight"),
+              }),
+              Look.make({ on: [item] }),
+              ring(),
+            ),
+          };
+        };
+
+        const [found] = yield* said_({
+          a: highlighted(() => Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" })),
+        });
+
+        expect(found).toMatch(
+          /^SC112 LowContrast: r\.css\.ts mark, under :focus-visible and @media \(forced-colors: active\), on the surface ringsHighlighted, Highlight: focus outline color CanvasText over Highlight is 1\.85:1 at worst in a palette of the user's that forced colors draw: no ring is seen \(WCAG 2\.2 2\.4\.7, 1\.4\.11\)\. Under forced colors this ring is drawn in CanvasText outside the box: draw it with Focus\.inside, in the text of the pair its element's fill is drawn in\.$/,
+        );
+
+        // Inside the box the ring lies on the item's own Highlight: in its pair's text it is seen,
+        // and in CanvasText, the default, it is not.
+        expect(
+          yield* said_({
+            a: highlighted(() =>
+              Focus.inside({ color: "#0068d6", width: "2px", forced: "HighlightText" }),
+            ),
+          }),
+        ).toEqual([]);
+
+        const [inside] = yield* said_({
+          a: highlighted(() => Focus.inside({ color: "#0068d6", width: "2px" })),
+        });
+
+        expect(inside).toMatch(
+          /^SC112 LowContrast: r\.css\.ts mark, under :focus-visible and @media \(forced-colors: active\), inside its own backgroundColor Highlight: focus outline color CanvasText over Highlight is 1\.85:1/,
+        );
+      }),
+  );
+
+  it.effect("refuses a ring outside the box that the element's own clip or mask cuts (F6)", () =>
+    Effect.gen(function* () {
+      const clipped = (ring: () => Look.Any) => () => ({
+        ...pages(),
+        control: untyped(Look.merge)(
+          Surface.own({ name: "ringsClipped", fill: "#ffffff", ink: "#171717" }),
+          Look.make({ clipPath: Css.inset("0px") }),
+          ring(),
         ),
       });
 
-      const [found] = yield* said({
-        "/app/page.css.ts": twoSurfaces,
-        "/app/u.css.ts": chip("#eeeeee"),
+      const [found] = yield* said_({
+        a: clipped(() => Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" })),
       });
 
       expect(found).toMatch(
-        /^SC112 LowContrast: u\.css\.ts chip, light scheme, under :focus-visible, on Surface\.unknown, over white: focus outline color #eee \(#eeeeee\) over #ffffff is 1\.16:1/,
+        /^SC112 LowContrast: r\.css\.ts control, under :focus-visible: focus outline color #0068d6 outside a box clipped by clipPath inset\(0px\) is not drawn: a clip or a mask of the element cuts its own focus ring \(WCAG 2\.2 2\.4\.7\)\. clipPath clips this element's own focus ring: draw it with Focus\.inside\.$/,
       );
-
-      // A grey of luminance between 0.1 and 0.3 is 3:1 from both: #808080 is 5.31:1 over black
-      // and 3.94:1 over white.
       expect(
-        yield* said({ "/app/page.css.ts": twoSurfaces, "/app/u.css.ts": chip("#808080") }),
+        yield* said_({ a: clipped(() => Focus.inside({ color: "#0068d6", width: "2px" })) }),
       ).toEqual([]);
     }),
   );
 
-  it.effect("refuses a ring of a color it sets where the app makes no surface", () =>
+  it.effect("reads a ring under a theme of its color, which a surface may set", () =>
     Effect.gen(function* () {
-      const refused = yield* said({
-        "/app/r.css.ts": () => ({
-          field: Look.make({
-            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-            outlineColor: "#e5e5e5",
+      const themed = (light: string) => () => {
+        const focus = Token.vars("ringsFocus", { ring: "#0068d6" });
+        const ground = Surface.ground("ringsThemeGround", { fill: "#ffffff", ink: "#171717" });
+
+        return {
+          ground,
+          focus,
+          band: Surface.make(ground, {
+            name: "ringsBand",
+            fill: "#0050a8",
+            ink: "#ffffff",
+            theme: untyped(Token.theme)(focus, { ring: light }),
           }),
-        }),
-      });
-
-      expect(refused).toEqual([
-        "SC114 Unresolved: r.css.ts field, light scheme, under :focus-visible: focus outline color #e5e5e5 reads what lies under it: the app makes no surface for it to lie on, and the page's fill is the browser's, so the build cannot know the ratio. Give the outline a color the build knows, apart from what it lies on by 3:1.",
-      ]);
-    }),
-  );
-
-  it.effect(
-    "takes a ring of two colors apart from each other and from what they lie on (C40)",
-    () =>
-      Effect.gen(function* () {
-        const ringed = (halo: string) => () => ({
-          button: Look.merge(
-            Surface.own({ name: "contrast71", fill: "#ffffff", ink: "#171717" }),
-            Look.make({
-              outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-              outlineWidth: "2px",
-              outlineColor: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Highlight") },
-              boxShadow: {
-                rest: "none",
-                // SAFETY: a hex color of the band, which `Css.shadow` reads again.
-                [Cond.and(Cond.focusVisible, notForced)]: untyped(Css.shadow)({
-                  spread: "4px",
-                  color: halo,
-                }),
-              },
-            }),
+          control: Look.merge(
+            Surface.own({ name: "ringsThemed", fill: "#ffffff", ink: "#171717" }),
+            Focus.ring({ color: focus.ring, width: "2px", gap: "2px" }),
           ),
-        });
+        };
+      };
 
-        expect(
-          yield* said({ "/app/page.css.ts": twoSurfaces, "/app/r.css.ts": ringed("#000000") }),
-        ).toEqual([]);
+      // The accent is 1.41:1 on the band, and the band themes it white.
+      expect(yield* said_({ a: themed("#ffffff") })).toEqual([]);
 
-        // A band of #eee is apart from neither the white outline nor the white page.
-        const [found] = yield* said({
-          "/app/page.css.ts": twoSurfaces,
-          "/app/r.css.ts": ringed("#eeeeee"),
-        });
+      const [found] = yield* said_({ a: themed("#0068d6") });
 
-        expect(found).toMatch(
-          /^SC112 LowContrast: r\.css\.ts button, light scheme, under :focus-visible, on the surface ringsGround, #ffffff: focus outline color #fff \(#ffffff\) over #ffffff is 1\.00:1/,
-        );
-      }),
+      expect(found).toMatch(/on the surface ringsBand/);
+    }),
   );
 });
 
@@ -1666,18 +1700,14 @@ describe("a surface's own state", () => {
   // H2).
   const cardPage = (caption: string) => () => {
     const ground = Surface.ground("stateGround", {
-      fill: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
-      ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+      fill: "#ffffff",
+      ink: "#171717",
     });
 
     const card = Surface.make(ground, {
       name: "stateCard",
-      fill: {
-        rest: "#ffffff",
-        [Cond.and(Cond.hover, Cond.not(Cond.forcedColors))]: "#e0e0e0",
-        [Cond.forcedColors]: Css.system("Canvas"),
-      },
-      ink: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+      fill: { rest: "#ffffff", [Cond.hover]: "#e0e0e0" },
+      ink: "#171717",
     });
 
     return {
@@ -1686,11 +1716,7 @@ describe("a surface's own state", () => {
       // SAFETY: a hex color of the caption, which `Look.make` reads again.
       caption: untyped(Look.make)({
         on: [card],
-        color: {
-          rest: caption,
-          [Cond.and(Cond.hover, Cond.not(Cond.forcedColors))]: "#333333",
-          [Cond.forcedColors]: Css.system("CanvasText"),
-        },
+        color: { rest: caption, [Cond.hover]: "#333333" },
       }),
     };
   };
@@ -1764,36 +1790,6 @@ describe("round b3's minor readings", () => {
         thrown(() => untyped(Look.make)({ backdropFilter: Css.filter({ invert: 1 }) })),
       ).toMatch(/A backdrop filter of a look takes blur and dropShadow alone/);
     }),
-  );
-
-  // Canvas on Canvas under preserve-parent-color is white on white in Chromium, Firefox and
-  // WebKit (scratchpad/verify-b3-contrast PP2): it keeps the colors a look sets, as none does.
-  it.effect(
-    "reads forcedColorAdjust preserve-parent-color as none for the colors a look sets",
-    () =>
-      Effect.gen(function* () {
-        const kept = (adjust: "none" | "preserve-parent-color") => () => ({
-          // SAFETY: a value of forcedColorAdjust, which `Look.make` reads again.
-          box: Look.merge(
-            Surface.own({
-              name: "contrastRow8",
-              fill: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
-              ink: { rest: "#171717", [Cond.forcedColors]: Css.system("Canvas") },
-            }),
-            untyped(Look.make)({ forcedColorAdjust: adjust }),
-          ),
-        });
-
-        const none = yield* said({ "/app/page.css.ts": page, "/app/p.css.ts": kept("none") });
-
-        const preserved = yield* said({
-          "/app/page.css.ts": page,
-          "/app/p.css.ts": kept("preserve-parent-color"),
-        });
-
-        expect(none[0]).toMatch(/text color Canvas on backgroundColor Canvas is no pair/);
-        expect(preserved).toEqual(none);
-      }),
   );
 });
 
@@ -1970,12 +1966,10 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
         // A ring of #1f2937 is 3:1 and more on the page's white, and 1.2:1 on the region.
         const ringed = region(() =>
-          Look.make({
-            color: Css.lightDark("#171717", "#ededed"),
-            outlineStyle: { rest: "none", [Cond.focusVisible]: "solid" },
-            outlineWidth: "2px",
-            outlineColor: "#1f2937",
-          }),
+          Look.merge(
+            Look.make({ color: Css.lightDark("#171717", "#ededed") }),
+            Focus.ring({ color: "#1f2937", width: "2px", gap: "2px" }),
+          ),
         );
 
         expect(yield* said({ "/app/page.css.ts": ringed }, ["light"])).toEqual([
@@ -2290,7 +2284,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
           ...made,
           label: Look.make({
             color: Css.lightDark("#171717", "#ededed"),
-            animationName: { rest: frames, [Cond.reducedMotion]: "none" },
+            animationName: Motion.keyframes(frames, { reduced: "none" }),
             animationDuration: "2s",
           }),
         };

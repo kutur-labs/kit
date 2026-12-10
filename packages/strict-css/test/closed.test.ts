@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
+import { stilledGroups } from "../src/internal/emit.ts";
 import { kebab } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Surface from "../src/Surface.ts";
 import * as Token from "../src/Token.ts";
@@ -24,9 +26,13 @@ const drawn = (name: string, value: Css.Item | Readonly<Record<string, string>>)
     css = Sheet.css(make({ [name]: value }));
   });
 
-  // The rule of the look's own class, less the layer and the class around it.
+  // The rule of the look's own class, less the layer and the class around it, and the rule that
+  // stops every group of a view transition, which a stylesheet that names a snapshot holds.
   return refusal === "nothing"
-    ? css.replace(/^@layer sc\{\.\w+\{/, "").replace(/\}\}$/, "")
+    ? css
+        .replace(stilledGroups, "")
+        .replace(/^@layer sc\{\.\w+\{/, "")
+        .replace(/\}\}$/, "")
     : refusal;
 };
 
@@ -43,10 +49,10 @@ describe("a length that is no percentage", () => {
     "containIntrinsicBlockSize",
     "containIntrinsicInlineSize",
     "borderBlockStartWidth",
-    "outlineOffset",
+    "scrollMarginBlockEnd",
   ])("%s refuses a percentage, and takes the length", (key) => {
     expect(drawn(key, "5%")).toBe(
-      `${key}: "5%" is not taken. It takes a length that is no percentage${key === "outlineOffset" ? "" : ", 0 or more"}.`,
+      `${key}: "5%" is not taken. It takes a length that is no percentage${key === "scrollMarginBlockEnd" ? "" : ", 0 or more"}.`,
     );
     expect(drawn(key, "5px")).toMatch(/:5px$/);
   });
@@ -87,19 +93,15 @@ describe("a value below 0", () => {
     expect(drawn("marginBlockStart", "-5px")).toBe("margin-block-start:-5px");
     expect(drawn("insetInlineStart", "-5px")).toBe("inset-inline-start:-5px");
     expect(drawn("animationDelay", "-1s")).toBe("animation-delay:-1s");
-    expect(drawn("transitionDelay", "-250ms")).toBe("transition-delay:-250ms");
-    expect(drawn("transitionDelay", Css.list("-1s", "0s"))).toBe("transition-delay:-1s,0s");
+    expect(drawn("animationDelay", Css.list("-1s", "0s"))).toBe("animation-delay:-1s,0s");
   });
 
   it("is refused of a duration, as text and as one of several", () => {
-    expect(drawn("transitionDuration", "-1s")).toBe(
-      'transitionDuration: "-1s" is not taken. It takes 0 or more.',
-    );
     expect(drawn("animationDuration", "-1s")).toBe(
       'animationDuration: "-1s" is not taken. It takes 0 or more.',
     );
-    expect(drawn("transitionDuration", Css.list("1s", "-2s"))).toBe(
-      'transitionDuration: "-2s" is not taken. It takes 0 or more.',
+    expect(drawn("animationDuration", Css.list("1s", "-2s"))).toBe(
+      'animationDuration: "-2s" is not taken. It takes 0 or more.',
     );
   });
 });
@@ -287,7 +289,6 @@ describe("a pseudo-element", () => {
   it.each([
     ["::first-line", "paddingInlineStart", "40px"],
     ["::first-line", "borderBlockEndWidth", "6px"],
-    ["::first-line", "outlineStyle", "solid"],
     ["::first-line", "inlineSize", "10px"],
     ["::first-line", "float", "inline-end"],
     ["::first-line", "position", "absolute"],
@@ -504,7 +505,7 @@ describe("forms a look could not write", () => {
 
   it("a token among the properties of a transition, named and not read", () => {
     const spin = Token.vars("spin", { angle: "0deg" });
-    const look = Look.make({ transitionProperty: Css.props("opacity", spin.angle) });
+    const look = Motion.transitions(Motion.move(Css.props("opacity", spin.angle), "0s"));
 
     expect(Sheet.css(look)).toMatch(/\{transition-property:opacity,--[\w-]+\}/);
     expect(Sheet.css(look)).not.toContain("transition-property:opacity,var(");
@@ -559,7 +560,7 @@ describe("the keywords every property takes", () => {
     (word) => {
       expect(drawn("display", word)).toBe(`display:${word}`);
       expect(drawn("inlineSize", word)).toBe(`inline-size:${word}`);
-      expect(drawn("transitionProperty", word)).toBe(`transition-property:${word}`);
+      expect(drawn("animationName", word)).toBe(`animation-name:${word}`);
     },
   );
 

@@ -1,8 +1,10 @@
-// A focusable element draws its focus ring as the first layer of its `box-shadow`, and a
-// caller's override replaces a key in every state: a `boxShadow` in one would replace the ring.
-// So the contract of every recipe that draws the ring refuses `boxShadow` to a caller.
-// test/types/guarantees.ts holds a few of them by name; this asks every recipe the components
-// export, so a new one cannot leave it out.
+// A focusable element draws its focus ring as an outline that `Focus` writes under
+// `:focus-visible`, in the focus color, and the edge that holds it at rest under forced colors.
+// No look writes an outline, so a caller's override cannot replace the ring. The shadow holds the
+// element's edge, and a caller's override replaces a key in every state: so the contract of every
+// recipe that draws the ring refuses `boxShadow` to a caller. test/types/guarantees.ts holds a few
+// of them by name; this asks every recipe the components export, so a new one cannot leave it
+// out.
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -33,8 +35,8 @@ const recipes = Object.entries(modules).flatMap(([file, exported]) =>
   ),
 );
 
-// The shadow the ring is: its two layers, read off the look that draws it.
-const [ringShadow = "none"] = /box-shadow:[^;}]+/.exec(Sheet.css(focus.ring)) ?? [];
+// The ring's color, read off the look that draws it.
+const [ringColor = "none"] = /outline-color:[^;}]+/.exec(Sheet.css(focus.ring)) ?? [];
 
 const shadowed = Look.make({ boxShadow: "none" });
 
@@ -59,10 +61,18 @@ const takesShadow = (contract: Part.Any) => {
 };
 
 describe("a focus ring", () => {
-  const ringed = recipes.filter(({ recipe }) => Sheet.css(recipe).includes(ringShadow));
+  const ringed = recipes.filter(({ recipe }) => Sheet.css(recipe).includes(ringColor));
 
-  it("is read off the look that draws it", () => {
-    expect(ringShadow).toMatch(/^box-shadow:var\(--\w+.*var\(--\w+/);
+  it("is an outline in the focus color, drawn under :focus-visible", () => {
+    expect(ringColor).toMatch(/^outline-color:var\(--\w+/);
+    expect(Sheet.css(focus.ring)).toMatch(/:focus-visible\)\{outline-color:var\(--\w+/);
+  });
+
+  it("is no caller's to replace: a look that writes an outline is refused", () => {
+    // SAFETY: the call is of what the types refuse, which the run refuses too.
+    const make = Look.make as (fields: Readonly<Record<string, string>>) => Look.Any;
+
+    expect(() => make({ outlineStyle: "none" })).toThrow(/is written by Focus\.ring/);
   });
 
   it("is drawn by the recipes of the controls", () => {
@@ -80,7 +90,7 @@ describe("a focus ring", () => {
     );
   });
 
-  it("is safe from a caller's override of every recipe that draws it", () => {
+  it("leaves no caller the shadow of a recipe that draws it, which holds the edge", () => {
     expect(
       ringed.flatMap(({ name, recipe }) => (takesShadow(contractOf(recipe)) ? [name] : [])),
     ).toEqual([]);

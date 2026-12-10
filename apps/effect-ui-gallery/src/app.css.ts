@@ -1,10 +1,22 @@
-import { coarse, forced, hover, reduced, squircle } from "@kutur-kit/effect-ui/conds";
+import { coarse, hover, reduced, squircle } from "@kutur-kit/effect-ui/conds";
 import { corner, focus, free, sizes } from "@kutur-kit/effect-ui/looks";
-import { color, font, ground, pill, radius, space, type } from "@kutur-kit/effect-ui/tokens";
+import {
+  color,
+  font,
+  ground,
+  moves,
+  pill,
+  radius,
+  space,
+  time,
+  type,
+} from "@kutur-kit/effect-ui/tokens";
 // A style module: the gallery's shell. Its header, the pages' links, the page and the theme
 // picker, beside the page where there is room and in a dialog where there is not.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
@@ -36,7 +48,7 @@ export const looks = {
   header: Look.merge(
     Surface.make(ground, {
       name: "header",
-      fill: { rest: color.bg, [forced]: Css.system("Canvas") },
+      fill: color.bg,
       ink: color.fg,
     }),
     Look.make({
@@ -79,18 +91,17 @@ export const looks = {
   mark: Look.merge(
     corner.item,
     Look.merge(
-      Surface.decor({ fill: { rest: color.fg, [forced]: Css.system("CanvasText") } }),
+      Surface.decor({ fill: Forced.as(color.fg, "CanvasText") }),
       Look.make({
         display: "grid",
         placeItems: "center",
         inlineSize: "1.25rem",
         blockSize: "1.25rem",
-        forcedColorAdjust: "none",
       }),
     ),
   ),
   notch: Look.merge(
-    Surface.decor({ fill: { rest: color.bg, [forced]: Css.system("Canvas") } }),
+    Surface.decor({ fill: Forced.as(color.bg, "Canvas") }),
     Look.make({
       inlineSize: "0.375rem",
       blockSize: "0.375rem",
@@ -205,7 +216,7 @@ export const looks = {
     // Its segments draw on its fill, a field's, which is a region.
     Surface.own({
       name: "picker",
-      fill: { rest: color.field, [forced]: Css.system("Canvas") },
+      fill: color.field,
       ink: color.fg,
     }),
   ),
@@ -216,12 +227,10 @@ export const looks = {
 
 /** An accent's own color, which forced colors would replace with the page's. */
 export const dot = Recipe.make(free, {
-  base: Look.make({
-    inlineSize: "0.875rem",
-    blockSize: "0.875rem",
-    borderRadius: pill,
-    forcedColorAdjust: "none",
-  }),
+  base: Look.merge(
+    Forced.keep({ because: "a swatch shows the theme's own accent" }),
+    Look.make({ inlineSize: "0.875rem", blockSize: "0.875rem", borderRadius: pill }),
+  ),
   variants: { accent: swatches },
 });
 
@@ -235,17 +244,17 @@ const start = Look.make({ justifyContent: "flex-start", paddingInline: space.x2 
 // system's selection colors.
 const chosen = Surface.own({
   name: "segmentChosen",
-  fill: { rest: color.control, [forced]: Css.system("Highlight") },
-  ink: { rest: color.fg, [forced]: Css.system("HighlightText") },
+  fill: color.control,
+  ink: color.fg,
+  forced: Forced.pair("highlight"),
 });
 
 const current = Surface.own({
   name: "current",
-  fill: { rest: color.bgHover, [forced]: Css.system("Highlight") },
-  ink: { rest: color.fg, [forced]: Css.system("HighlightText") },
+  fill: color.bgHover,
+  ink: color.fg,
+  forced: Forced.pair("highlight"),
 });
-
-const kept = Look.make({ forcedColorAdjust: "none" });
 
 // Not chosen: muted and light, so the chosen one reads as the place.
 const resting = Look.make({
@@ -257,23 +266,28 @@ const resting = Look.make({
 export const overrides = {
   // One choice of a row of them, on the track or raised off it.
   segmentIdle: Part.override(pressable, Look.merge(segment, resting)),
-  segmentChosen: Part.override(pressable, Look.merge(segment, chosen, kept)),
+  segmentChosen: Part.override(pressable, Look.merge(segment, chosen)),
   // A link to another page, and the one to the page shown.
   link: Part.override(pressable, Look.merge(start, resting)),
-  current: Part.override(pressable, Look.merge(start, current, kept)),
+  current: Part.override(pressable, Look.merge(start, current)),
 };
 
 // The Theme dialog rises from the screen's end edge, as wide as the screen.
-const sheet = Look.make({
-  gap: space.x5,
-  maxInlineSize: "none",
-  borderEndStartRadius: 0,
-  borderEndEndRadius: 0,
-  // `max(1.5rem, env(safe-area-inset-bottom))` in a stylesheet: strict-css has no `env()` yet.
-  paddingBlockEnd: space.x6,
+const sheet = Look.merge(
+  Look.make({
+    gap: space.x5,
+    maxInlineSize: "none",
+    borderEndStartRadius: 0,
+    borderEndEndRadius: 0,
+    // `max(1.5rem, env(safe-area-inset-bottom))` in a stylesheet: strict-css has no `env()` yet.
+    paddingBlockEnd: space.x6,
+  }),
   // It slides where a dialog grows.
-  transitionProperty: Css.props("translate", "opacity"),
-});
+  Motion.transitions(
+    Motion.move("translate", moves.slow, time.out),
+    Motion.fade("opacity", time.slow, time.out),
+  ),
+);
 
 /** The overrides of the Theme dialog's elements. */
 export const themeDialog = {

@@ -2,9 +2,11 @@
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { choice, field, free, motion, ringed } from "../design/looks.css.ts";
+import { choice, field, free, ringed } from "../design/looks.css.ts";
+import { moves, time } from "../design/tokens.css.ts";
 
 // A control that takes no input, by opacity. Its other variant says what its colors draw, and a
 // compound with each of its cases says it is inactive. It is no export: drawn alone, the text it fades would
@@ -44,19 +46,21 @@ export const root = Recipe.make(ringed, {
  */
 export const indicator = Recipe.make(free, {
   base: Look.merge(
-    motion.move,
+    Motion.transitions.none,
     Look.make({
       display: "grid",
       placeItems: "center",
       inlineSize: "100%",
       blockSize: "100%",
       clipPath: Css.inset(0, "100%", 0, 0),
-      transitionProperty: "none",
     }),
   ),
   variants: {
     shown: Recipe.flag(
-      Look.make({ clipPath: Css.inset(0), transitionProperty: Css.props("clipPath") }),
+      Look.merge(
+        Look.make({ clipPath: Css.inset(0) }),
+        Motion.transitions(Motion.move("clipPath", moves.fast, time.out)),
+      ),
     ),
   },
 });

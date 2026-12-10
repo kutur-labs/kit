@@ -21,11 +21,9 @@ import type { Cell, Named } from "./internal/ident.ts";
 import type { Printed, PrintedIn } from "./internal/printed.ts";
 import type { Key, Range } from "./internal/table.ts";
 import type { IsUnion, Overlong, Spelt, Wrong } from "./internal/wrong.ts";
-import type { Forced } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { isForced } from "./internal/access.ts";
 import { isTinted } from "./internal/branches.ts";
 import { ifTestOf, literals, undecided } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
@@ -1354,7 +1352,7 @@ export const props = <
       ? Ks[I]
       : Wrong<Unkeyed<Ks[I]>>;
   }
-): Value<"properties", ReadsOf<Ks[number]>> & Count<Ks["length"]> => {
+): Value<"properties", ReadsOf<Ks[number]>> & Count<Ks["length"]> & PropNames<Ks[number]> => {
   // SAFETY: the parameter's type is the names and the tokens, or the sentence for one that is
   // neither; each is read again below.
   const all = given as ReadonlyArray<string | Value<Kind, string>>;
@@ -1405,9 +1403,20 @@ export const props = <
     { items: all },
   );
 
-  // SAFETY: the count is opaque as Value is: the look reads it off the names.
-  return made as typeof made & Count<Ks["length"]>;
+  // SAFETY: the count and the names are opaque as Value is: the look reads them off the names.
+  return made as typeof made & Count<Ks["length"]> & PropNames<Ks[number]>;
 };
+
+/**
+ * The properties `Css.props` names, as its type holds them: `Motion.fade` takes those that move
+ * nothing.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface PropNames<out N> {
+  readonly "~Props": N;
+}
 
 /**
  * An easing curve: `cubic-bezier(a, b, c, d)`.
@@ -6219,15 +6228,13 @@ type AskedTwice<Bs> = Bs extends readonly [readonly [infer C, unknown], ...infer
 // branch of a look.
 // And a color under forced colors is the user's own, as in a branch of a look; a value of another
 // kind with a color is none there or under the system's color scheme.
-type WhenSchemed<C, V> = [Extract<Literals<C>, "@dark" | "!@dark" | "@forced-colors">] extends [
-  never,
-]
+type WhenSchemed<C, V> = [
+  Extract<Literals<C>, "@dark" | "!@dark" | "@forced-colors" | "!@forced-colors">,
+] extends [never]
   ? unknown
   : V extends In["color"]
     ? [Extract<Literals<C>, "@dark" | "!@dark">] extends [never]
-      ? Forced<V> extends true
-        ? unknown
-        : Wrong<"a color under forced colors is the user's own: Css.system(\"…\"), currentColor, or a token that answers forced colors. With forced-color-adjust: auto the browser replaces another, and with none it ignores the user's colors">
+      ? Wrong<"a color under Cond.forcedColors is written by Forced.as(value, name), with one of the 13 system colors the user's palette sets, or left to the browser">
       : Wrong<"a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone">
     : WhenTinted<V> extends true
       ? Wrong<"a value with a color is none under forced colors or the system's color scheme: under forced colors write a value with no color, and by scheme Css.lightDark(light, dark) inside it">
@@ -6314,17 +6321,16 @@ export const when = <
       });
     }
 
-    if (lits.includes("@forced-colors") && (isTinted(then) || last.kind === "color")) {
-      const given = taking("Css.when", kinds, then);
-
-      if (isTinted(then) || !isForced(given.tree)) {
-        throw new InvalidValue({
-          where: "Css.when",
-          value: `a color in the branch ${JSON.stringify(cond)}`,
-          takes:
-            "A color under forced colors is the user's own: Css.system(\"…\"), currentColor, or a token that answers forced colors. With forced-color-adjust: auto the browser replaces another, and with none it ignores the user's colors.",
-        });
-      }
+    if (
+      lits.some((literal) => literal === "@forced-colors" || literal === "!@forced-colors") &&
+      (isTinted(then) || last.kind === "color")
+    ) {
+      throw new InvalidValue({
+        where: "Css.when",
+        value: `a color in the branch ${JSON.stringify(cond)}`,
+        takes:
+          "A color under Cond.forcedColors is written by Forced.as(value, name), with one of the 13 system colors the user's palette sets, or left to the browser.",
+      });
     }
 
     return { cond, given: then, test: ifTestOf(cond), value: taking("Css.when", kinds, then) };

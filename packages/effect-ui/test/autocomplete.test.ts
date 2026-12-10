@@ -18,7 +18,7 @@ import {
   AutocompleteTrigger,
 } from "../src/components/autocomplete.ts";
 import { did, done, drawn, type Message } from "./draw.ts";
-import { properties, rules, valueOf, withAttribute, withText, within } from "./html.ts";
+import { added, properties, rules, valueOf, withAttribute, within, withText } from "./html.ts";
 import { Tag } from "./usage/autocomplete.ts";
 
 const tags = [
@@ -148,7 +148,9 @@ describe("Autocomplete", () => {
       const large = group(yield* field({ open: false, value: "" }, { size: "lg" }));
 
       expect(invalid.classes).not.toEqual(plain.classes);
-      expect(properties(invalid)).toEqual(properties(plain));
+      // Besides, it themes the ring's color token with the danger color: one custom property more.
+      expect(added(invalid, plain)).toEqual([expect.stringMatching(/^--/)]);
+      expect(added(plain, invalid)).toEqual([]);
       expect(valueOf(disabled, "opacity")).toBe(".5");
       expect(properties(plain)).not.toContain("opacity");
       expect(properties(large).length).toBeGreaterThan(properties(plain).length);

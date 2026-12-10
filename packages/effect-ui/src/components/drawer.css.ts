@@ -2,12 +2,14 @@
 // at an edge of the screen that slides in from it and follows a swipe back out, with a Dialog's
 // surface, header, footer and corner button.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { forced, reduced, rtl, squircle } from "../design/conds.css.ts";
+import { reduced, rtl, squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { free, modal, motion, surface, text, themes } from "../design/looks.css.ts";
 import { color, moves, pill, radius, size, space, time } from "../design/tokens.css.ts";
@@ -59,22 +61,26 @@ export const backdrop = Recipe.make(parts.backdrop, {
       position: "fixed",
       insetBlock: 0,
       insetInline: 0,
-      transitionDuration: { rest: entering, [reduced]: Css.list(entering, "0s") },
-      transitionProperty: Css.props("opacity", "scale"),
-      transitionTimingFunction: time.out,
     }),
+    Motion.transitions(
+      Motion.fade("opacity", entering, time.out),
+      Motion.move("scale", Motion.calmed(entering), time.out),
+    ),
   ),
   variants: {
     /** Leaving, or not yet in. */
     away: Recipe.flag(Look.merge(motion.hidden, motion.unscaled)),
     /** Under the finger, the backdrop follows at once. */
-    swiping: Recipe.flag(Look.make({ transitionDuration: "0s" })),
+    swiping: Recipe.flag(Motion.transitions.none),
   },
   compound: {
     // The exit's time, unless a finger holds the drawer.
     leaving: {
       when: { away: true, swiping: false },
-      look: Look.make({ transitionDuration: Css.list(time.slow, moves.slow) }),
+      look: Motion.transitions(
+        Motion.fade("opacity", time.slow, time.out),
+        Motion.move("scale", moves.slow, time.out),
+      ),
     },
   },
 });
@@ -128,11 +134,12 @@ export const popup = Recipe.make(parts.popup, {
       paddingInline: space.x6,
       overflowBlock: "auto",
       overscrollBehavior: "contain",
-      // Under reduced motion the sheet does not slide: it fades where it rests.
-      transitionDuration: { rest: settling, [reduced]: Css.list("0s", settling) },
-      transitionProperty: Css.props("translate", "opacity"),
-      transitionTimingFunction: time.out,
     }),
+    // Under reduced motion the sheet does not slide: it fades where it rests.
+    Motion.transitions(
+      Motion.move("translate", Motion.calmed(settling), time.out),
+      Motion.fade("opacity", settling, time.out),
+    ),
   ),
   variants: {
     /** The direction a swipe sends the sheet away in, which is the edge it stands at. */
@@ -191,7 +198,7 @@ export const popup = Recipe.make(parts.popup, {
     /** Leaving. */
     leaving: Recipe.flag(),
     /** Under the finger, the sheet follows at once. */
-    swiping: Recipe.flag(Look.make({ transitionDuration: "0s" })),
+    swiping: Recipe.flag(Motion.transitions.none),
   },
   compound: {
     // The first frame and the exit, off the edge the sheet stands at. Under reduced motion it
@@ -221,9 +228,10 @@ export const popup = Recipe.make(parts.popup, {
     // The exit's time, unless a finger holds the sheet.
     leaving: {
       when: { leaving: true, swiping: false },
-      look: Look.make({
-        transitionDuration: { rest: time.slow, [reduced]: Css.list("0s", time.slow) },
-      }),
+      look: Motion.transitions(
+        Motion.move("translate", moves.slow, time.out),
+        Motion.fade("opacity", time.slow, time.out),
+      ),
     },
   },
 });
@@ -234,13 +242,12 @@ export const popup = Recipe.make(parts.popup, {
  */
 export const handle = Recipe.make(parts.handle, {
   base: Look.merge(
-    Surface.decor({ fill: { rest: color.border, [forced]: Css.system("CanvasText") } }),
+    Surface.decor({ fill: Forced.as(color.border, "CanvasText") }),
     Look.make({
       justifySelf: "center",
       inlineSize: space.x10,
       blockSize: "0.3125rem",
       borderRadius: pill,
-      forcedColorAdjust: "none",
     }),
   ),
 });

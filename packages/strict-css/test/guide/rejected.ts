@@ -23,8 +23,8 @@ const forced = Cond.forcedColors;
 
 const focused = Cond.focusVisible;
 
-// @ts-expect-error -- "outlineWidth": "@forced-colors" and ":focus-visible" can both hold and neither says more: nest one in the other
-Look.make({ outlineWidth: { rest: "2px", [forced]: "1px", [focused]: "3px" } });
+// @ts-expect-error -- "columnRuleWidth": "@forced-colors" and ":focus-visible" can both hold and neither says more: nest one in the other
+Look.make({ columnRuleWidth: { rest: "2px", [forced]: "1px", [focused]: "3px" } });
 
 // @ts-expect-error -- "color": ":hovre" is no condition of Cond
 Look.make({ color: { rest: "#000", ":hovre": "#111" } });

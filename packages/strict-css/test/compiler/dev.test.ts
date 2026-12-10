@@ -43,7 +43,7 @@ beforeAll(async () => {
     }),
     "node_modules/shade-tokens/index.js": `import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const shade = Token.vars("devShade", { edge: "#0a0b0c" });\n`,
     "width.ts": `export const width = "1px";\n`,
-    "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { shade } from "shade-tokens";\n\nimport { width } from "./width.ts";\n\nexport const edged = Look.make({ outlineColor: shade.edge, outlineWidth: width as "1px" });\n`,
+    "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { shade } from "shade-tokens";\n\nimport { width } from "./width.ts";\n\nexport const edged = Look.make({ columnRuleColor: shade.edge, columnRuleWidth: width as "1px" });\n`,
   });
 
   server = await createServer({
@@ -146,9 +146,9 @@ describe("a style module in dev", () => {
 
     const after = await sent("edge.css.ts");
 
-    expect(before).toContain("{outline-width:1px}");
+    expect(before).toContain("{column-rule-width:1px}");
     expect(before).toMatch(/:where\(:root\)\{--x\w{6}:#0a0b0c\}/);
-    expect(after).toContain("{outline-width:2px}");
+    expect(after).toContain("{column-rule-width:2px}");
     expect(after).toMatch(/:where\(:root\)\{--x\w{6}:#0a0b0c\}/);
   });
 
@@ -280,7 +280,7 @@ describe("what the modules of a dev server made, after an edit", () => {
 describe("the app's pre-bundled dependencies in dev", () => {
   it("are left as the app's server wrote them once a style module is compiled", async () => {
     const app = await copied("dev-deps", {
-      "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const edged = Look.make({ outlineWidth: "1px" });\n`,
+      "edge.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const edged = Look.make({ columnRuleWidth: "1px" });\n`,
       "vite.config.ts": [
         'import { strictCss } from "@kutur-kit/strict-css/vite";',
         "",

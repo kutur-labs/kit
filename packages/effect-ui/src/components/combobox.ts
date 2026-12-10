@@ -262,7 +262,6 @@ export const ComboboxItem = <Msg>(
   }).children(
     Style.on(h, "span", itemText).children(option.label),
     Style.on(h, "span", itemIndicator, {
-      props: { highlighted },
       part: (element) => combobox.itemIndicator({ element, value: option.value }),
     })?.children(Check(h)),
   );

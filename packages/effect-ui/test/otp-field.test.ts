@@ -6,7 +6,7 @@ import { Effect, Redacted } from "effect";
 
 import { OTPField, OTPFieldInput, OTPFieldRoot } from "../src/components/otp-field.ts";
 import { did, done, drawn, type Message } from "./draw.ts";
-import { properties, rules, valueOf, withAttribute } from "./html.ts";
+import { added, properties, rules, valueOf, withAttribute } from "./html.ts";
 import { Code } from "./usage/otp-field.ts";
 
 const field = (
@@ -99,7 +99,13 @@ describe("OTPField", () => {
       expect(invalid.slots.map(({ classes }) => classes)).not.toEqual(
         valid.slots.map(({ classes }) => classes),
       );
-      expect(invalid.slots.map(properties)).toEqual(valid.slots.map(properties));
+      // Besides, each themes the ring's color token with the danger color: one custom property more.
+      const pairs = invalid.slots.map((slot, index) => [slot, valid.slots[index] ?? slot] as const);
+
+      expect(
+        pairs.map(([bad, good]) => added(bad, good).map((property) => property.startsWith("--"))),
+      ).toEqual(pairs.map(() => [true]));
+      expect(pairs.flatMap(([bad, good]) => added(good, bad))).toEqual([]);
       expect(valid.slots.flatMap(properties)).not.toContain("opacity");
       expect(disabled.slots.map((slot) => valueOf(slot, "opacity"))).toEqual([
         ".5",

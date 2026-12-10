@@ -2,12 +2,11 @@
 // trigger and its chevron are a Collapsible's, and its panel a Collapsible's at the height
 // effect/ui/kit names for an accordion.
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { forced } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { disclosure, disclosurePanel, free, sizes, themes } from "../design/looks.css.ts";
 import { color, space } from "../design/tokens.css.ts";
@@ -53,7 +52,7 @@ export const item = Recipe.make(parts.item, {
   base: Look.make({
     minInlineSize: 0,
     paddingBlock: space.x1,
-    borderColor: { rest: color.border, [forced]: Css.system("GrayText") },
+    borderColor: Forced.as(color.border, "GrayText"),
     borderStyle: "solid",
     borderBlockStartWidth: 0,
     borderBlockEndWidth: { rest: "1px", [Cond.last]: 0 },

@@ -2,12 +2,14 @@
 // without the browser's scrollbars, and thin round thumbs along its end and bottom edges that
 // show under the pointer and while it scrolls.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { forced, hover } from "../design/conds.css.ts";
+import { hover } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { focus, themes } from "../design/looks.css.ts";
 import { color, layers, pill, time } from "../design/tokens.css.ts";
@@ -76,17 +78,17 @@ export const content = Recipe.make(parts.content, { base: Look.make({ display: "
  * the room inside the padding.
  */
 export const scrollbar = Recipe.make(parts.scrollbar, {
-  base: Look.make({
-    boxSizing: "border-box",
-    display: "flex",
-    paddingBlock: room,
-    paddingInline: room,
-    opacity: 0,
-    pointerEvents: "none",
-    transitionDuration: time.slow,
-    transitionProperty: Css.props("opacity"),
-    transitionTimingFunction: time.out,
-  }),
+  base: Look.merge(
+    Motion.transitions(Motion.fade("opacity", time.slow, time.out)),
+    Look.make({
+      boxSizing: "border-box",
+      display: "flex",
+      paddingBlock: room,
+      paddingInline: room,
+      opacity: 0,
+      pointerEvents: "none",
+    }),
+  ),
   variants: {
     /** `vertical` (default), along the end edge, or `horizontal`, along the bottom one. */
     orientation: Recipe.like(orientation, {
@@ -94,7 +96,10 @@ export const scrollbar = Recipe.make(parts.scrollbar, {
       horizontal: Look.make({ blockSize: thickness }),
     }),
     shown: Recipe.flag(
-      Look.make({ opacity: 1, pointerEvents: "auto", transitionDuration: time.instant }),
+      Look.merge(
+        Look.make({ opacity: 1, pointerEvents: "auto" }),
+        Motion.transitions(Motion.fade("opacity", time.instant, time.out)),
+      ),
     ),
   },
 });
@@ -108,18 +113,12 @@ export const thumb = Recipe.make(parts.thumb, {
   base: Look.merge(
     Surface.decor({
       fill: {
-        rest: color.borderStrong,
-        [hover]: color.fgMuted,
-        [forced]: { rest: Css.system("CanvasText"), [hover]: Css.system("Highlight") },
+        rest: Forced.as(color.borderStrong, "CanvasText"),
+        [hover]: Forced.as(color.fgMuted, "Highlight"),
       },
     }),
-    Look.make({
-      flexShrink: 0,
-      borderRadius: pill,
-      forcedColorAdjust: "none",
-      transitionDuration: time.instant,
-      transitionProperty: Css.props("backgroundColor"),
-    }),
+    Look.make({ flexShrink: 0, borderRadius: pill }),
+    Motion.transitions(Motion.fade("backgroundColor", time.instant)),
   ),
   variants: {
     orientation: Recipe.like(orientation, {

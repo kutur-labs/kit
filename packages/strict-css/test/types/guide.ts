@@ -25,7 +25,7 @@ same<
     "tone",
     "base",
     "~token:tone" | "~token:tone.base" | "~token:palette" | "~token:palette.text",
-    "forced"
+    never
   >
 >(true);
 

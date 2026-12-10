@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import { Input, InputClear, type InputOptions } from "../src/components/input.ts";
 import { Check, Chevron } from "../src/design/icons.ts";
 import { drawn, type Message } from "./draw.ts";
-import { atRest, properties, valueOf, withAttribute } from "./html.ts";
+import { added, atRest, properties, valueOf, withAttribute } from "./html.ts";
 import { mono, narrow } from "./input.css.ts";
 
 // One input, as a page would draw it, with the attributes a caller chains on it.
@@ -145,9 +145,11 @@ describe("Input", () => {
         leading: Check(h),
       }));
 
-      // The edge and the ring are the two layers of the shadow: an invalid input sets both anew.
+      // An invalid input sets its edge anew and themes the ring's color token with the danger
+      // color: one custom property more.
       expect(invalid.input.classes).not.toEqual(plain.input.classes);
-      expect(properties(invalid.input)).toEqual(properties(plain.input));
+      expect(added(invalid.input, plain.input)).toEqual([expect.stringMatching(/^--/)]);
+      expect(added(plain.input, invalid.input)).toEqual([]);
       expect(properties(plain.input)).not.toContain("opacity");
       expect(valueOf(disabled.input, "opacity")).toBe(".5");
       expect(disabled.input.attributes.has("disabled")).toBe(true);

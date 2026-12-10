@@ -143,7 +143,6 @@ export const SelectItem = <Msg>(
   }).children(
     Style.on(h, "div", itemText, { part: select.itemText }).children(option.label),
     Style.on(h, "span", itemIndicator, {
-      props: { highlighted },
       part: (element) => select.itemIndicator({ element, value: option.value }),
     })?.children(Check(h)),
   );

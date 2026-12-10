@@ -4,7 +4,7 @@ import { Effect } from "effect";
 
 import { Toggle, type ToggleOptions } from "../src/components/toggle.ts";
 import { drawn } from "./draw.ts";
-import { properties, rules, valueOf, withText } from "./html.ts";
+import { properties, rules, valueOf, valuesWhen, withText } from "./html.ts";
 
 const bold = (options: ToggleOptions<never>) =>
   Effect.map(
@@ -39,9 +39,12 @@ describe("Toggle", () => {
         expect(valueOf(on, "background-color")).not.toBe(valueOf(off, "background-color"));
         expect(underPointer(off)).toHaveLength(1);
         expect(underPointer(on)).toEqual([]);
-        // Forced colors drop tints: a pressed toggle keeps the system's selection colors.
-        expect(valueOf(on, "forced-color-adjust")).toBe("none");
-        expect(properties(off)).not.toContain("forced-color-adjust");
+        // Forced colors drop tints: a pressed toggle is drawn in the system's selection colors,
+        // and keeps no colors of its own.
+        expect(valuesWhen(on, "background-color", "(forced-colors:active)")).toEqual(["Highlight"]);
+        expect(valuesWhen(on, "color", "(forced-colors:active)")).toEqual(["HighlightText"]);
+        expect(valuesWhen(off, "background-color", "(forced-colors:active)")).toEqual([]);
+        expect(properties(on)).not.toContain("forced-color-adjust");
       }),
     ),
   );

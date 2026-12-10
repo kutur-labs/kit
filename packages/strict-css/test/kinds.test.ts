@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
 import * as Sheet from "../src/Sheet.ts";
@@ -84,7 +85,7 @@ describe("a design system's looks", () => {
         repeat: "no-repeat",
       }),
       Look.make({
-        animationName: { rest: shimmer, [Cond.reducedMotion]: "none" },
+        animationName: Motion.keyframes(shimmer, { reduced: "none" }),
         animationDuration: "1.5s",
         animationIterationCount: "infinite",
       }),
@@ -394,19 +395,25 @@ describe("what the rest of the components asked for", () => {
   });
 
   it("a popover kept in the top layer while it leaves, and an underline in another color", () => {
-    const kept = Look.make({
-      transitionBehavior: "allow-discrete",
-      transitionProperty: Css.props("display", "overlay", "textDecorationColor"),
-      textDecorationColor: { rest: "#999", [Cond.hover]: "#666" },
-      overflowClipMargin: "4px",
-    });
+    const kept = Look.merge(
+      Motion.transitions(
+        Motion.discrete(Css.props("display", "overlay"), "100ms"),
+        Motion.fade("textDecorationColor", "100ms"),
+      ),
+      Look.make({
+        textDecorationColor: { rest: "#999", [Cond.hover]: "#666" },
+        overflowClipMargin: "4px",
+      }),
+    );
 
     expect(declared(kept)).toEqual([
       ":where(:hover)text-decoration-color:#666",
       "overflow-clip-margin:4px",
       "text-decoration-color:#999",
-      "transition-behavior:allow-discrete",
+      "transition-behavior:allow-discrete,allow-discrete,normal",
+      "transition-duration:100ms,100ms,100ms",
       "transition-property:display,overlay,text-decoration-color",
+      "transition-timing-function:ease,ease,ease",
     ]);
   });
 

@@ -1,10 +1,11 @@
 // A style module: everything Popover's elements can be drawn with, a recipe each.
 import * as Look from "../../../src/Look.ts";
+import * as Motion from "../../../src/Motion.ts";
 import * as Part from "../../../src/Part.ts";
 import * as Recipe from "../../../src/Recipe.ts";
 import * as Facts from "../facts.ts";
 import { arrows, free, motion, popup, positioned, surface, themes } from "../looks.css.ts";
-import { time } from "../tokens.css.ts";
+import { moves, time } from "../tokens.css.ts";
 
 const parts = {
   backdrop: Part.make(Facts.backdrop, { tokens: themes }),
@@ -32,15 +33,20 @@ export const panel = Recipe.make(parts.popup, {
   variants: {
     /** Leaving, or not yet in. */
     away: Recipe.flag(motion.away),
-    /** Opened by the keyboard: no animation. It owns `transitionDuration`. */
-    instant: Recipe.flag(Look.make({ animationDuration: "0s", transitionDuration: "0s" })),
+    /** Opened by the keyboard: no animation. It owns the transitions. */
+    instant: Recipe.flag(
+      Look.merge(Look.make({ animationDuration: "0s" }), Motion.transitions.none),
+    ),
   },
   compound: {
     // While `instant` is off, leaving has its own pace. Today the order of a list decides
     // between the two; here a second flag that set `transitionDuration` would be a type error.
     paced: {
       when: { away: true, instant: false },
-      look: Look.make({ transitionDuration: time.instant }),
+      look: Motion.transitions(
+        Motion.fade("opacity", time.instant, time.out),
+        Motion.move("scale", moves.instant, time.out),
+      ),
     },
   },
 });

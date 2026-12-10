@@ -1,4 +1,3 @@
-import { forced } from "@kutur-kit/effect-ui/conds";
 import { free, page } from "@kutur-kit/effect-ui/looks";
 import { corners, ground, palette, scale } from "@kutur-kit/effect-ui/tokens";
 // A style module: an app's whole theme. A brand, two themes for regions, and the recipe of
@@ -10,14 +9,13 @@ import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 /**
- * A green accent and a warmer page, in both schemes. Every formula over them follows. A theme's
- * value replaces the token's under every condition, so each restates the system color the
- * palette takes under forced colors.
+ * A green accent and a warmer page, in both schemes. Every formula over them follows. Under
+ * forced colors the browser draws the user's palette in their place.
  */
 export const brand = Token.theme(palette, {
-  accent: { rest: Css.lightDark("#0b6b3a", "#3ddc84"), [forced]: Css.system("Highlight") },
-  onAccent: { rest: Css.lightDark("#ffffff", "#04210f"), [forced]: Css.system("HighlightText") },
-  bg: { rest: Css.lightDark("#fcfcfa", "#0c0d0c"), [forced]: Css.system("Canvas") },
+  accent: Css.lightDark("#0b6b3a", "#3ddc84"),
+  onAccent: Css.lightDark("#ffffff", "#04210f"),
+  bg: Css.lightDark("#fcfcfa", "#0c0d0c"),
 });
 
 /** Rounder corners for one region, such as a marketing section. The brand around it stays. */

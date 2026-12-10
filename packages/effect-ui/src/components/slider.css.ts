@@ -1,18 +1,20 @@
 // A style module: everything Slider's elements can be drawn with, a recipe each.
-import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { forced, rtl } from "../design/conds.css.ts";
+import { rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { disabled, field, free, sizes, themes, tones } from "../design/looks.css.ts";
 import {
   box,
   color,
+  focusColor,
   glyph,
   layers,
   palette,
@@ -189,7 +191,7 @@ export const controlBox = Recipe.make(parts.control, {
  */
 export const track = Recipe.make(parts.track, {
   base: Look.merge(
-    Surface.decor({ fill: { rest: color.bgHover, [forced]: Css.system("GrayText") } }),
+    Surface.decor({ fill: Forced.as(color.bgHover, "GrayText") }),
     Look.make({
       position: "relative",
       boxSizing: "content-box",
@@ -201,9 +203,8 @@ export const track = Recipe.make(parts.track, {
       borderInlineStartWidth: half,
       borderInlineEndWidth: half,
       borderStyle: "solid",
-      borderColor: { rest: color.bgHover, [forced]: Css.system("GrayText") },
+      borderColor: Forced.as(color.bgHover, "GrayText"),
       borderRadius: pill,
-      forcedColorAdjust: "none",
     }),
   ),
   variants: {
@@ -232,12 +233,8 @@ export const track = Recipe.make(parts.track, {
  */
 export const indicator = Recipe.make(parts.indicator, {
   base: Look.merge(
-    Surface.decor({ fill: tone.base }),
-    Look.make({
-      position: "absolute",
-      borderRadius: pill,
-      forcedColorAdjust: "none",
-    }),
+    Surface.decor({ fill: Forced.as(tone.base, "Highlight") }),
+    Look.make({ position: "absolute", borderRadius: pill }),
   ),
   variants: {
     orientation: Recipe.like(orientation, {
@@ -263,10 +260,6 @@ export const indicator = Recipe.make(parts.indicator, {
 
 // --- Thumb -------------------------------------------------------------------------------------
 
-// The thumb's `<input>` has the focus. `:has(:focus-visible)` is what the ring wants; a
-// condition of an element inside reads a mark, and the input is effect/ui/kit's to draw.
-const within = Cond.focusVisibleWithin;
-
 /**
  * The knob, the line square, centred on its value and raised off the track: the page's color in
  * a hairline at 3:1 on a light page, the text's on a dark one. Its `<input>` has the focus, so
@@ -276,9 +269,14 @@ const within = Cond.focusVisibleWithin;
  */
 export const thumb = Recipe.make(parts.thumb, {
   base: Look.merge(
-    Token.theme(layers, {
-      edge: shadow.edgeStrong,
-      ring: { rest: shadow.none, [within]: shadow.ring },
+    Token.theme(layers, { edge: shadow.edgeStrong }),
+    // The ring while its `<input>` shows the keyboard's ring, and the edge under forced colors.
+    Focus.within({
+      color: focusColor.ring,
+      width: "2px",
+      gap: "2px",
+      when: "focus-visible",
+      edge: Forced.edge({ color: "ButtonBorder", inside: true }),
     }),
     Look.merge(
       Surface.decor({ fill: Css.lightDark(palette.bg, palette.fg) }),
@@ -288,14 +286,7 @@ export const thumb = Recipe.make(parts.thumb, {
         inlineSize: glyph,
         blockSize: glyph,
         borderRadius: pill,
-        outlineColor: {
-          rest: "transparent",
-          [forced]: { rest: Css.system("ButtonBorder"), [within]: Css.system("Highlight") },
-        },
-        outlineOffset: { rest: "2px", [forced]: { rest: "-1px", [within]: "2px" } },
-        outlineStyle: { rest: "none", [within]: "solid", [forced]: "solid" },
-        outlineWidth: { rest: "2px", [forced]: { rest: "1px", [within]: "2px" } },
-        boxShadow: Css.shadows(layers.ring, layers.edge),
+        boxShadow: layers.edge,
         cursor: "grab",
         "::before": {
           content: Css.str(""),

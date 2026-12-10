@@ -10,13 +10,17 @@ import * as Cond from "../../src/Cond.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
+import * as Focus from "../../src/Focus.ts";
 import * as FontFace from "../../src/FontFace.ts";
 import * as FontFeatures from "../../src/FontFeatures.ts";
 import * as FontPalette from "../../src/FontPalette.ts";
+import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Reveal from "../../src/Reveal.ts";
 import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 
@@ -284,7 +288,7 @@ export const cases = {
     false,
     () =>
       ViewTransition.make("seamDashes--x", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
       }),
   ],
   "Cond.lang x": [
@@ -312,14 +316,14 @@ export const cases = {
     true,
     () =>
       ViewTransition.make("match-element", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
       }),
   ],
   "ViewTransition types empty": [
     true,
     () =>
       ViewTransition.make("hero", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
         types: [],
       }),
   ],
@@ -327,7 +331,7 @@ export const cases = {
     false,
     () =>
       ViewTransition.make("hero", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
         types: ["slide"],
       }),
   ],
@@ -335,7 +339,7 @@ export const cases = {
     false,
     () =>
       ViewTransition.make("hero", {
-        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        group: { animationDuration: "1s" },
         types: "none",
       }),
   ],
@@ -1776,13 +1780,33 @@ export const cases = {
         },
       }),
   ],
+  // Answered by hand, as rule 13 took it: hiding by the pointer is Reveal.onHover's alone.
   "hidden where the device can hover and shown under hover and focus": [
-    false,
+    true,
     () =>
       Look.make({
         opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1, [Cond.focusWithin]: 1 } },
       }),
   ],
+  "a reveal by Reveal.onHover": [
+    false,
+    () =>
+      Reveal.onHover(Look.make({ opacity: 0 }), {
+        focus: Cond.within(seamRow, Cond.focusWithin),
+        touch: "shown",
+      }),
+  ],
+  "an outline by hand": [true, () => Look.make({ outlineStyle: "none" })],
+  "a ring by Focus.ring": [false, () => Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" })],
+  "a clear ring": [true, () => Focus.ring({ color: "transparent", width: "2px", gap: "2px" })],
+  "a color under forced colors by hand": [
+    true,
+    () => Look.make({ borderColor: { rest: A, [Cond.forcedColors]: Css.system("GrayText") } }),
+  ],
+  "Forced.as": [false, () => Look.make({ borderColor: Forced.as(A, "GrayText") })],
+  "a transition by hand": [true, () => Look.make({ transitionDuration: "200ms" })],
+  "a move with no calm duration": [true, () => Motion.move("scale", "200ms")],
+  "a move with a calm duration": [false, () => Motion.move("scale", Motion.calmed("200ms"))],
   // S4: a look's opacity is a number: a calculation is refused before what it hides is read.
   "an opacity of a calculation of 0 shown under hover": [
     true,
@@ -1856,7 +1880,7 @@ export const cases = {
       }),
   ],
   "a mark's hover answered by the element's own focus": [
-    false,
+    true,
     () =>
       Look.make({
         opacity: {

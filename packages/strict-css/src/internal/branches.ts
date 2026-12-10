@@ -33,12 +33,46 @@ export interface Field {
   readonly reads: ReadonlyArray<string>;
 }
 
+// The key a value made by a constructor holds the branches it stands for under: `Forced.as`,
+// `Motion.keyframes` and `Motion.calmed` are each a value by condition that a field reads in
+// place of the value, so a look writes the answer at the place it writes the value.
+const expandsKey = "~strict-css/expands";
+
+/** A value a constructor made that stands for branches: what it is read as, and what made it. */
+export interface Expanding {
+  readonly [expandsKey]: Branched;
+  readonly by: string;
+}
+
+/** A value that stands for `branches`, made by the constructor `by`. */
+export const expanding = (by: string, branches: Branched): Expanding =>
+  Object.freeze({ [expandsKey]: branches, by });
+
+/** The branches a value made by a constructor stands for. */
+export const expandedOf = (value: Expanding): Branched => value[expandsKey];
+
+/** Whether a value is one a constructor made to stand for branches. */
+export const isExpanding = <A>(value: A): value is A & Expanding =>
+  Predicate.isObject(value) &&
+  Predicate.hasProperty(value, expandsKey) &&
+  Predicate.isObject(value[expandsKey]) &&
+  Predicate.hasProperty(value, "by") &&
+  Predicate.isString(value.by);
+
+/** The branches a value stands for, and what made it, or `undefined` for a value that is none. */
+export const expansionOf = <A>(value: A): Expanding | undefined =>
+  isExpanding(value) ? value : undefined;
+
 const isLeaf = (written: Entry): written is Single =>
   Predicate.isString(written) ||
   Predicate.isNumber(written) ||
   framesOf(written) !== undefined ||
   // What `Css` and `Token` make holds its text in pieces.
   (Predicate.isObject(written) && Predicate.hasProperty(written, "tree"));
+
+/** Whether an entry is a value by condition: no value, and none a constructor made. */
+export const isBranched = (written: Entry): written is Branched =>
+  !isLeaf(written) && !isExpanding(written);
 
 const text = (lits: ReadonlyArray<string>): string =>
   lits.length === 0 ? '"rest"' : JSON.stringify(lits.join("&"));
@@ -159,7 +193,11 @@ const branchesIn = (
     refuse("branches with rest alone", "A field with one value is written without branches.");
   }
 
-  if (entries.some(([name, inside]) => name === "rest" && !isLeaf(inside))) {
+  if (
+    entries.some(
+      ([name, inside]) => name === "rest" && !isLeaf(inside) && expansionOf(inside) === undefined,
+    )
+  ) {
     refuse(
       "rest with branches",
       "rest is a value; a branch's own rest is written inside the branch.",
@@ -242,41 +280,75 @@ const leafHeld = (
 };
 
 /**
+ * Where a value stands: the literals of its branch, those the author wrote (`own`) and not a
+ * constructor that stands for branches, and the constructor it was made by, if any.
+ */
+export interface Placed {
+  readonly lits: ReadonlyArray<string>;
+  readonly own: ReadonlyArray<string>;
+  readonly by: string | undefined;
+}
+
+/**
  * Reads what is written for a key: a value, or its value by condition. `leaf` reads one value
- * and adds the facts it reads to `reads`.
+ * and adds the facts it reads to `reads`. `placed` is asked of each value with where it stands,
+ * before it is read.
  */
 export const fieldOf = (
   where: string,
   written: Entry,
   leaf: (value: Single, reads: Set<string>) => Tree,
   allows: (lits: ReadonlyArray<string>) => string | undefined = () => undefined,
+  placed: (value: Single, at: Placed) => void = () => undefined,
 ): Field => {
   const reads = new Set<string>();
   const branches: Array<Branch> = [];
 
-  const walk = (value: Entry, path: ReadonlyArray<string>, depth: number): void => {
-    if (isLeaf(value)) {
-      const lits = branchOf(where, path, allows);
+  const walk = (
+    value: Entry | Expanding,
+    path: ReadonlyArray<string>,
+    own: ReadonlyArray<string>,
+    by: string | undefined,
+    depth: number,
+  ): void => {
+    const expanded = expansionOf(value);
 
-      leafHeld(where, path, lits, value);
+    if (expanded !== undefined) {
+      for (const [name, inside] of branchesIn(where, expanded[expandsKey], depth)) {
+        const lits = name === "rest" ? [] : literals(name);
 
-      for (const fact of factsOf(lits)) reads.add(fact);
-
-      branches.push({ lits, value: leaf(value, reads) });
+        walk(inside, [...path, ...lits], own, expanded.by, depth + 1);
+      }
 
       return;
     }
 
-    for (const [name, inside] of branchesIn(where, value, depth)) {
+    // SAFETY: what is no expansion is what the author wrote, an entry.
+    const entry = value as Entry;
+
+    if (isLeaf(entry)) {
+      const lits = branchOf(where, path, allows);
+
+      leafHeld(where, path, lits, entry);
+      placed(entry, { lits, own: [...own].sort(), by });
+
+      for (const fact of factsOf(lits)) reads.add(fact);
+
+      branches.push({ lits, value: leaf(entry, reads) });
+
+      return;
+    }
+
+    for (const [name, inside] of branchesIn(where, entry, depth)) {
       const lits = name === "rest" ? [] : literals(name);
 
       for (const literal of lits) known(literal);
 
-      walk(inside, [...path, ...lits], depth + 1);
+      walk(inside, [...path, ...lits], [...own, ...lits], by, depth + 1);
     }
   };
 
-  walk(written, [], 0);
+  walk(written, [], [], undefined, 0);
   held(where, branches);
 
   return { branches: ordered(branches), reads: [...reads].sort() };

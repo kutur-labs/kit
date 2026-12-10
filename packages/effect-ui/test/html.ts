@@ -98,6 +98,13 @@ export const properties = (element: Rendered): ReadonlyArray<string> =>
     .map(({ property, pseudo }) => (pseudo === "" ? property : `${pseudo} ${property}`))
     .sort();
 
+/** The properties an element's classes declare that another's do not. */
+export const added = (element: Rendered, than: Rendered): ReadonlyArray<string> => {
+  const theirs = new Set(properties(than));
+
+  return properties(element).filter((property) => !theirs.has(property));
+};
+
 /** A rule of the stylesheet that selects one class. */
 export interface Rule {
   readonly className: string;
@@ -181,3 +188,22 @@ export const valueOf = (element: Rendered, property: string): string | undefined
     .filter((declaration) => declaration.startsWith(`${property}:`))
     .at(-1)
     ?.slice(property.length + 1);
+
+/**
+ * The values an element is drawn with for a property where a condition of the stylesheet holds,
+ * each once: of each rule whose conditions include `when`, such as `(forced-colors:active)` or
+ * `:focus-visible`, and not its negation.
+ */
+export const valuesWhen = (
+  element: Rendered,
+  property: string,
+  when: string,
+): ReadonlyArray<string> => [
+  ...new Set(
+    rules(element)
+      .filter((rule) => rule.when.includes(when) && !rule.when.includes(`:not(${when})`))
+      .flatMap(({ declares }) => declares)
+      .filter((declaration) => declaration.startsWith(`${property}:`))
+      .map((declaration) => declaration.slice(property.length + 1)),
+  ),
+];

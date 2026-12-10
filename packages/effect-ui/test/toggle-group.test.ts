@@ -6,7 +6,7 @@ import { Effect } from "effect";
 
 import { ToggleGroup, ToggleGroupItem, ToggleGroupRoot } from "../src/components/toggle-group.ts";
 import { done, drawn, type Message } from "./draw.ts";
-import { properties, valueOf, withAttribute, withText } from "./html.ts";
+import { properties, valueOf, valuesWhen, withAttribute, withText } from "./html.ts";
 
 const alignments = [
   { value: "left", label: "Left" },
@@ -62,8 +62,12 @@ describe("ToggleGroup", () => {
     Effect.gen(function* () {
       const all = yield* alignment();
 
-      expect(valueOf(withText(all, "Left"), "outline-offset")).toBe("-2px");
-      expect(valueOf(withText(all, "Centre"), "outline-offset")).toBe("-2px");
+      expect(valuesWhen(withText(all, "Left"), "outline-offset", ":focus-visible")).toEqual([
+        "-2px",
+      ]);
+      expect(valuesWhen(withText(all, "Centre"), "outline-offset", ":focus-visible")).toEqual([
+        "-2px",
+      ]);
     }),
   );
 

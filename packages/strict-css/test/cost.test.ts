@@ -160,9 +160,15 @@ describe("what the types cost to check", () => {
     // a drawing's surface brand (`Drawing.Filled`) and `<html>`'s ground (`Drawing.Grounded`).
     // The cover walks of focus, forced colors and motion that SPEC.md has these pay for are not
     // removed yet: looks 51,384, recipe 100,404, app 599,330 measured.
-    { name: "looks", budget: 51_500 },
-    { name: "recipe", budget: 100_500 },
-    { name: "app", budget: 600_000 },
+    // Focus, forced colors and motion by construction (SPEC.md F1 to F6, X1 to X3, M1 to M5): the
+    // walks of a focus branch (`Look.FocusIn`, `RingGone`, `Lined` and their kin), of a forced
+    // answer (`Unforced`) and of reduced motion (`Calmed`, `Unstill`) and the analysis of a reveal
+    // (`Unrevealed`) are gone; `Style.on` reads a drawing's focus facet, a key of text its
+    // `Forced.as` name, and a branch of `Cond.forcedColors` refuses a key that carries a color by
+    // its literal: looks 51,192, recipe 100,143, app 586,560 measured.
+    { name: "looks", budget: 51_300 },
+    { name: "recipe", budget: 100_300 },
+    { name: "app", budget: 587_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -251,14 +257,16 @@ describe("what the types cost to check", () => {
     // Surfaces by construction: 3,989,104 measured. Every fill of the tests is written through a
     // Surface constructor, test/types/surfaces.ts and the S2, S3, S9 and S13 programs of
     // test/types/contrast.ts and composition.ts, and the per-key costs of the app's fixture.
-    "of the package's sources and tests is within 3,990,000 instantiations",
+    // Focus, forced colors and motion by construction: 3,778,323 measured. The walks those
+    // checks were are gone, and test/types/focus.ts and access.ts hold the constructors.
+    "of the package's sources and tests is within 3,780,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_990_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_780_000);
     },
   );
 });
@@ -364,7 +372,10 @@ describe("what the package declares", () => {
   // `page` with their types (`Brand`, `Kind`, `DecorFields`), `Css.Steps` of a filter and
   // `Css.MixSpace`, `Look.Checked`'s keys a constructor writes, and the contrast check's own
   // fills, positioned text, opacity of a cell and `Contrast.inactive` at rest.
-  it("is within 839,500 bytes of declarations", () => {
+  // Focus, forced colors and motion by construction: 867,091 measured. Four modules, Focus,
+  // Forced, Motion and Reveal, with their types and documentation (27,700), less the focus,
+  // forced and motion walks of Look.ts and Drawing.ts they replace.
+  it("is within 867,500 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -384,7 +395,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(839_500);
+      expect(bytes).toBeLessThanOrEqual(867_500);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

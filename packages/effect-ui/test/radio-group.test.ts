@@ -7,7 +7,16 @@ import { Effect } from "effect";
 
 import { RadioGroup, RadioGroupRadio, RadioGroupRoot } from "../src/components/radio-group.ts";
 import { done, drawn, type Message } from "./draw.ts";
-import { properties, rules, valueOf, withAttribute, within, type Rendered } from "./html.ts";
+import {
+  added,
+  properties,
+  type Rendered,
+  rules,
+  valueOf,
+  valuesWhen,
+  withAttribute,
+  within,
+} from "./html.ts";
 import { Plan } from "./usage/radio-group.ts";
 
 const items = [
@@ -45,9 +54,13 @@ describe("RadioGroup", () => {
       );
       expect(valueOf(other, "border-radius")).toBe("9999px");
       expect(picked.attributes.get("aria-checked")).toBe("true");
-      // A filled ring keeps its fill under forced colors.
-      expect(valueOf(picked, "forced-color-adjust")).toBe("none");
-      expect(properties(other)).not.toContain("forced-color-adjust");
+      // A filled ring is drawn in the system's selection colors under forced colors, and keeps no
+      // colors of its own.
+      expect(valuesWhen(picked, "background-color", "(forced-colors:active)")).toEqual([
+        "Highlight",
+      ]);
+      expect(valuesWhen(other, "background-color", "(forced-colors:active)")).toEqual([]);
+      expect(properties(picked)).not.toContain("forced-color-adjust");
       expect(valueOf(picked, "background-color")).not.toBe(valueOf(other, "background-color"));
       expect(dots(picked)).toHaveLength(1);
       expect(dots(other)).toHaveLength(0);
@@ -88,7 +101,11 @@ describe("RadioGroup", () => {
 
       // The danger edge takes the place of the ring's own, in the same properties.
       expect(radio(invalid, "free").classes).not.toEqual(radio(plain, "free").classes);
-      expect(properties(radio(invalid, "free"))).toEqual(properties(radio(plain, "free")));
+      // Besides, it themes the ring's color token with the danger color: one custom property more.
+      expect(added(radio(invalid, "free"), radio(plain, "free"))).toEqual([
+        expect.stringMatching(/^--/),
+      ]);
+      expect(added(radio(plain, "free"), radio(invalid, "free"))).toEqual([]);
       expect(properties(radio(plain, "free"))).not.toContain("opacity");
       expect(items.map(({ value }) => valueOf(radio(disabled, value), "opacity"))).toEqual([
         ".5",

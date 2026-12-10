@@ -2,6 +2,8 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -13,10 +15,6 @@ import { palette, space, tone } from "./tokens.css.ts";
 // Conditions are values. A conjunction is one too.
 const hover = Cond.and(Cond.hover, Cond.hoverable);
 
-const focused = Cond.focusVisible;
-
-const forced = Cond.forcedColors;
-
 /**
  * What effect/ui/kit's Button does to its element: it marks a disabled one with
  * `data-disabled`. A caller may set every property but `boxShadow`, and may theme `tone` and
@@ -27,21 +25,27 @@ const facts = Part.facts({ states: { disabled: true } });
 
 export const root = Part.make(facts, { deny: ["boxShadow"], tokens: [tone, palette] });
 
-const control = Look.make({
-  display: "inline-flex",
-  alignItems: "center",
-  paddingInline: space.pad,
-  paddingBlock: "0.5rem",
-  borderRadius: "0.375rem",
-  // The branch for both is nested: under forced colors, and there under focus.
-  outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
-  outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
-  outlineColor: palette.accent,
-  opacity: { rest: 1, [facts.states.disabled]: 0.5 },
-  // A disabled button takes no input: WCAG 2.2 asks no ratio of its label. The build checks
-  // every other state against its fill, and the fill against the page.
-  contrast: { rest: Contrast.text, [facts.states.disabled]: Contrast.inactive },
-});
+const control = Look.merge(
+  // The ring outside the box under the keyboard's focus, held to 3:1 on every surface, and an
+  // edge inside the box under forced colors, which drop the fill.
+  Focus.ring({
+    color: palette.accent,
+    width: "2px",
+    gap: "2px",
+    edge: Forced.edge({ color: "ButtonBorder", inside: true }),
+  }),
+  Look.make({
+    display: "inline-flex",
+    alignItems: "center",
+    paddingInline: space.pad,
+    paddingBlock: "0.5rem",
+    borderRadius: "0.375rem",
+    opacity: { rest: 1, [facts.states.disabled]: 0.5 },
+    // A disabled button takes no input: WCAG 2.2 asks no ratio of its label. The build checks
+    // every other state against its fill, and the fill against the page.
+    contrast: { rest: Contrast.text, [facts.states.disabled]: Contrast.inactive },
+  }),
+);
 
 const solid = Surface.own({
   name: "solid",

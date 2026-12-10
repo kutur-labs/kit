@@ -13,6 +13,7 @@ import { pathProblem } from "../src/internal/path.ts";
 import { longhands } from "../src/internal/properties.ts";
 import { inapplicable, kebab } from "../src/internal/table.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Surface from "../src/Surface.ts";
 import { thrown } from "./thrown.ts";
@@ -41,9 +42,9 @@ describe("a key the engines read and the data lacks", () => {
   });
 
   it("is named by a transition under that name too", () => {
-    expect(cssOf({ transitionProperty: Css.props("tapHighlightColor") })).toContain(
-      "{transition-property:-webkit-tap-highlight-color}",
-    );
+    expect(
+      Sheet.css(Motion.transitions(Motion.move(Css.props("tapHighlightColor"), "0s"))),
+    ).toContain("{transition-property:-webkit-tap-highlight-color}");
   });
 
   it("takes a keyword the data spells another way, and one the data gives no property", () => {

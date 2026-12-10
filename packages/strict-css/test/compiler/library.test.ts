@@ -219,7 +219,7 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
       // The token's custom property is one: the badge's color, the theme and the outline read it.
       expect(token).not.toBe("");
       expect(css).toContain(`{color:var(${token})}`);
-      expect(css).toContain(`{outline-color:var(${token})}`);
+      expect(css).toContain(`{column-rule-color:var(${token})}`);
       expect(css).toContain(`{${token}:#000001}`);
       expect(css).toContain(`{background-color:color-mix(in oklab,var(${token}) 20%,#fff)}`);
       expect(classes).toHaveLength(3);

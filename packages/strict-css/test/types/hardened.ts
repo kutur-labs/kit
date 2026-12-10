@@ -195,7 +195,7 @@ export const colors = Look.merge(
   Surface.decor({ fill: "#FFFA" }),
   Look.make({
     color: "#fff",
-    outlineColor: "#0a0b0c",
+    columnRuleColor: "#0a0b0c",
     caretColor: "#0a0b0c80",
     zIndex: -1,
     order: 2,

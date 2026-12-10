@@ -14,7 +14,7 @@ const holds = <T extends true>(): T | undefined => undefined;
 
 const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const rise = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+const tint = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
 
 // A list knows how many it holds, and so do the properties of a transition.
 const two = Css.list("1s", "2s");
@@ -27,7 +27,7 @@ holds<Equal<(typeof named)["~Count"], 3>>();
 
 // Lists of one count, one value for every animation, and a set with no list at all.
 export const animated = Look.make({
-  animationName: { rest: Css.list(fade, rise), [Cond.reducedMotion]: Css.list(fade, "none") },
+  animationName: { rest: Css.list(fade, tint), [Cond.hover]: Css.list(fade, "none") },
   animationDuration: two,
   animationDelay: Css.list("0s", "-100ms"),
   animationTimingFunction: "ease-out",
@@ -38,9 +38,9 @@ export const one = Look.make({ animationName: fade, animationDuration: "1s" });
 
 // A list in one state and one value in another: the one value is every property's.
 export const eased = Look.make({
-  transitionProperty: named,
-  transitionDuration: { rest: Css.list("0s", "0s", "100ms"), "@reduced-motion": "0s" },
-  transitionTimingFunction: "ease-out",
+  animationName: Css.list(fade, tint, fade),
+  animationDuration: { rest: Css.list("0s", "0s", "100ms"), "@reduced-motion": "0s" },
+  animationTimingFunction: "ease-out",
 });
 
 // The key that leads a set may be another look's: the lists here agree with each other.
@@ -71,9 +71,9 @@ const faded = Part.make(Part.facts({ writes: ["opacity"] }), {});
 
 Recipe.make(faded, {
   // @ts-expect-error -- keyframes in a list animate a longhand the part writes inline
-  base: Look.make({ animationName: Css.list(fade, rise) }),
+  base: Look.make({ animationName: Css.list(fade, tint) }),
 });
 
 Recipe.make(faded, {
-  base: Look.make({ animationName: { [Cond.not(Cond.reducedMotion)]: Css.list(rise, rise) } }),
+  base: Look.make({ animationName: { [Cond.hover]: Css.list(tint, tint) } }),
 });

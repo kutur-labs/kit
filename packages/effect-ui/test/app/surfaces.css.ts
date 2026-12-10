@@ -1,9 +1,7 @@
 // A style module: the looks of the page in surfaces.ts.
-import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { forced } from "../../src/design/conds.css.ts";
 import { surface } from "../../src/design/looks.css.ts";
 import { color, ground, space } from "../../src/design/tokens.css.ts";
 
@@ -29,8 +27,8 @@ export const raised = Look.merge(surface.raised, panel);
 export const band = Look.merge(
   Surface.make(ground, {
     name: "band",
-    fill: { rest: color.bgHover, [forced]: Css.system("Canvas") },
-    ink: { rest: color.fg, [forced]: Css.system("CanvasText") },
+    fill: color.bgHover,
+    ink: color.fg,
   }),
   Look.make({ paddingBlock: space.x3, paddingInline: space.x3 }),
 );
@@ -42,8 +40,8 @@ export const band = Look.merge(
 export const night = Look.merge(
   Surface.make(ground, {
     name: "night",
-    fill: { rest: "#0b1220", [forced]: Css.system("Canvas") },
-    ink: { rest: "#e5e7eb", [forced]: Css.system("CanvasText") },
+    fill: "#0b1220",
+    ink: "#e5e7eb",
     scheme: "dark",
   }),
   Look.make({ paddingBlock: space.x3, paddingInline: space.x3 }),

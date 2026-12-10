@@ -1,13 +1,12 @@
 // A style module: everything VirtualList's elements can be drawn with, a recipe each: a card that
 // scrolls, and rows of one line parted by hairlines.
 import * as Cond from "@kutur-kit/strict-css/Cond";
-import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { forced } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { corner, edge, focus, free, surfaces, themes } from "../design/looks.css.ts";
 import { box, color, layers, shadow, size, type } from "../design/tokens.css.ts";
@@ -97,7 +96,7 @@ export const item = Recipe.make(parts.item, {
     alignContent: "center",
     overflow: "hidden",
     paddingInline: size.pad,
-    borderColor: { rest: color.border, [forced]: Css.system("GrayText") },
+    borderColor: Forced.as(color.border, "GrayText"),
     borderStyle: "solid",
     borderBlockStartWidth: 0,
     borderBlockEndWidth: { rest: "1px", [Cond.last]: 0 },

@@ -21,7 +21,7 @@ const tone = Token.vars("condTestTone", { ink: "#000000", gap: "1rem", weight: 4
 // The rule a branch is written as, with the class left out: `&` stands for it.
 const ruleOf = (cond: string): string => {
   // One branch under a condition made by `Cond`, whose literal type this helper widens.
-  const look: Look.Any = untyped(Look.make)({ opacity: { rest: 1, [cond]: 0 } });
+  const look: Look.Any = untyped(Look.make)({ opacity: { rest: 1, [cond]: 0.5 } });
   const name = classOf(look);
   const css = Sheet.css(look);
 
@@ -47,58 +47,58 @@ describe("a language and a direction", () => {
 
 describe("a condition", () => {
   it.each([
-    [Cond.hover, "&:where(:hover){opacity:0}"],
-    [Cond.not(Cond.disabled), "&:where(:not(:disabled)){opacity:0}"],
-    [Cond.hidden, "&:where([hidden]){opacity:0}"],
-    [Cond.aria("selected", "true"), '&:where([aria-selected="true"]){opacity:0}'],
-    [Cond.and(Cond.hover, Cond.hoverable), "@media (hover:hover){&:where(:hover){opacity:0}}"],
-    [Cond.reducedMotion, "@media (prefers-reduced-motion:reduce){&{opacity:0}}"],
-    [Cond.not(Cond.reducedMotion), "@media not (prefers-reduced-motion:reduce){&{opacity:0}}"],
-    [Cond.dark, "@media (prefers-color-scheme:dark){&{opacity:0}}"],
-    [Cond.print, "@media print{&{opacity:0}}"],
-    [Cond.not(Cond.print), "@media not print{&{opacity:0}}"],
-    [Cond.focus, "&:where(:focus){opacity:0}"],
+    [Cond.hover, "&:where(:hover){opacity:.5}"],
+    [Cond.not(Cond.disabled), "&:where(:not(:disabled)){opacity:.5}"],
+    [Cond.hidden, "&:where([hidden]){opacity:.5}"],
+    [Cond.aria("selected", "true"), '&:where([aria-selected="true"]){opacity:.5}'],
+    [Cond.and(Cond.hover, Cond.hoverable), "@media (hover:hover){&:where(:hover){opacity:.5}}"],
+    [Cond.reducedMotion, "@media (prefers-reduced-motion:reduce){&{opacity:.5}}"],
+    [Cond.not(Cond.reducedMotion), "@media not (prefers-reduced-motion:reduce){&{opacity:.5}}"],
+    [Cond.dark, "@media (prefers-color-scheme:dark){&{opacity:.5}}"],
+    [Cond.print, "@media print{&{opacity:.5}}"],
+    [Cond.not(Cond.print), "@media not print{&{opacity:.5}}"],
+    [Cond.focus, "&:where(:focus){opacity:.5}"],
     // Round 2: the states of a media element. Those of a caption read aloud are a cue's.
-    [Cond.paused, "&:where(:paused){opacity:0}"],
-    [Cond.seeking, "&:where(:seeking){opacity:0}"],
-    [Cond.buffering, "&:where(:buffering){opacity:0}"],
-    [Cond.stalled, "&:where(:stalled){opacity:0}"],
-    [Cond.muted, "&:where(:muted){opacity:0}"],
-    [Cond.volumeLocked, "&:where(:volume-locked){opacity:0}"],
-    [Cond.pictureInPicture, "&:where(:picture-in-picture){opacity:0}"],
+    [Cond.paused, "&:where(:paused){opacity:.5}"],
+    [Cond.seeking, "&:where(:seeking){opacity:.5}"],
+    [Cond.buffering, "&:where(:buffering){opacity:.5}"],
+    [Cond.stalled, "&:where(:stalled){opacity:.5}"],
+    [Cond.muted, "&:where(:muted){opacity:.5}"],
+    [Cond.volumeLocked, "&:where(:volume-locked){opacity:.5}"],
+    [Cond.pictureInPicture, "&:where(:picture-in-picture){opacity:.5}"],
     // Round 3: a link not visited, which every engine reads.
-    [Cond.unvisited, "&:where(:link){opacity:0}"],
-    [Cond.invalid, "&:where(:invalid){opacity:0}"],
-    [Cond.odd, "&:where(:nth-child(odd)){opacity:0}"],
-    [Cond.ltr, "&:where(:dir(ltr)){opacity:0}"],
-    [Cond.lang("zh-Hant"), "&:where(:lang(zh-Hant)){opacity:0}"],
-    [Cond.even, "&:where(:nth-child(even)){opacity:0}"],
-    [Cond.minWidth("37.5rem"), "@media (width>=37.5rem){&{opacity:0}}"],
-    [Cond.not(Cond.minWidth("600px")), "@media not (width>=600px){&{opacity:0}}"],
-    [Cond.minResolution("2dppx"), "@media (resolution>=2dppx){&{opacity:0}}"],
-    [Cond.starting, "@starting-style{&{opacity:0}}"],
-    [Cond.supports("cornerShape", "squircle"), "@supports (corner-shape:squircle){&{opacity:0}}"],
+    [Cond.unvisited, "&:where(:link){opacity:.5}"],
+    [Cond.invalid, "&:where(:invalid){opacity:.5}"],
+    [Cond.odd, "&:where(:nth-child(odd)){opacity:.5}"],
+    [Cond.ltr, "&:where(:dir(ltr)){opacity:.5}"],
+    [Cond.lang("zh-Hant"), "&:where(:lang(zh-Hant)){opacity:.5}"],
+    [Cond.even, "&:where(:nth-child(even)){opacity:.5}"],
+    [Cond.minWidth("37.5rem"), "@media (width>=37.5rem){&{opacity:.5}}"],
+    [Cond.not(Cond.minWidth("600px")), "@media not (width>=600px){&{opacity:.5}}"],
+    [Cond.minResolution("2dppx"), "@media (resolution>=2dppx){&{opacity:.5}}"],
+    [Cond.starting, "@starting-style{&{opacity:.5}}"],
+    [Cond.supports("cornerShape", "squircle"), "@supports (corner-shape:squircle){&{opacity:.5}}"],
     [
       Cond.supports("animationTimeline", Css.scroll(), { as: "scroll" }),
-      "@supports (animation-timeline:scroll()){&{opacity:0}}",
+      "@supports (animation-timeline:scroll()){&{opacity:.5}}",
     ],
     [
       Cond.and(Cond.forcedColors, Cond.minWidth("40rem")),
-      "@media (forced-colors:active){@media (width>=40rem){&{opacity:0}}}",
+      "@media (forced-colors:active){@media (width>=40rem){&{opacity:.5}}}",
     ],
     [
       Cond.and(Cond.hover, Cond.hoverable, Cond.not(Cond.disabled), Cond.not(Cond.checked)),
-      "@media (hover:hover){&:where(:not(:checked):not(:disabled):hover){opacity:0}}",
+      "@media (hover:hover){&:where(:not(:checked):not(:disabled):hover){opacity:.5}}",
     ],
-    [Cond.focusVisibleWithin, "&:where(:has(:focus-visible)){opacity:0}"],
-    [Cond.not(Cond.focusVisibleWithin), "&:where(:not(:has(:focus-visible))){opacity:0}"],
-    [Cond.within(row), "&:where(.MARK *){opacity:0}"],
-    [Cond.within(row, Cond.hover), "&:where(.MARK:hover *){opacity:0}"],
-    [Cond.within(row, "[data-open]"), "&:where(.MARK[data-open] *){opacity:0}"],
-    [Cond.beside(row, Cond.checked), "&:where(.MARK:checked~*,:has(~.MARK:checked)){opacity:0}"],
-    [Cond.has(row, Cond.not(Cond.empty)), "&:where(:has(.MARK:not(:empty))){opacity:0}"],
-    [Cond.not(Cond.within(row)), "&:where(:not(.MARK *)){opacity:0}"],
-    [Cond.minInlineSize(row, "30rem"), "@container MARK (inline-size>=30rem){&{opacity:0}}"],
+    [Cond.focusVisibleWithin, "&:where(:has(:focus-visible)){opacity:.5}"],
+    [Cond.not(Cond.focusVisibleWithin), "&:where(:not(:has(:focus-visible))){opacity:.5}"],
+    [Cond.within(row), "&:where(.MARK *){opacity:.5}"],
+    [Cond.within(row, Cond.hover), "&:where(.MARK:hover *){opacity:.5}"],
+    [Cond.within(row, "[data-open]"), "&:where(.MARK[data-open] *){opacity:.5}"],
+    [Cond.beside(row, Cond.checked), "&:where(.MARK:checked~*,:has(~.MARK:checked)){opacity:.5}"],
+    [Cond.has(row, Cond.not(Cond.empty)), "&:where(:has(.MARK:not(:empty))){opacity:.5}"],
+    [Cond.not(Cond.within(row)), "&:where(:not(.MARK *)){opacity:.5}"],
+    [Cond.minInlineSize(row, "30rem"), "@container MARK (inline-size>=30rem){&{opacity:.5}}"],
   ])("%s is %s", (cond, rule) => {
     expect(ruleOf(cond)).toBe(rule);
   });
@@ -114,7 +114,7 @@ describe("a condition", () => {
     expect(Sheet.css(visited)).toMatch(/\.co\w+:where\(:visited\)\{color:#551a8b\}/);
 
     // S14: a fill, an edge or a ring under :visited is drawn over what the check did not read.
-    for (const key of ["backgroundColor", "borderColor", "outlineColor", "caretColor"]) {
+    for (const key of ["backgroundColor", "borderColor", "columnRuleColor", "caretColor"]) {
       expect(thrown(() => make({ [key]: { rest: "#00e", [Cond.visited]: "#551a8b" } }))).toMatch(
         /not taken\. (?:A browser draws only an opaque color on a visited link: a look writes color alone under Cond\.visited|It is written by a Surface)/,
       );
@@ -131,7 +131,7 @@ describe("a condition", () => {
       'InvalidValue Look.make: display: the branch ":hover&:visited" is not taken. A browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited.',
     );
     // Every element but a visited link takes any property.
-    expect(ruleOf(Cond.not(Cond.visited))).toBe("&:where(:not(:visited)){opacity:0}");
+    expect(ruleOf(Cond.not(Cond.visited))).toBe("&:where(:not(:visited)){opacity:.5}");
   });
 
   // The rule of a marked link that was visited is one for a visited link too: the types refuse
@@ -165,7 +165,7 @@ describe("a condition", () => {
 
     expect(Sheet.css(inside)).toMatch(/:where\(\.M\w+:visited \*\)\{color:#551a8b\}/);
     expect(ruleOf(Cond.within(row, Cond.not(Cond.visited)))).toBe(
-      "&:where(.MARK:not(:visited) *){opacity:0}",
+      "&:where(.MARK:not(:visited) *){opacity:.5}",
     );
   });
 
@@ -173,7 +173,7 @@ describe("a condition", () => {
   // after the one it says more than, whatever order the keys were written in.
   it("orders the focus conditions by what each implies", () => {
     const look = Look.make({
-      outlineStyle: {
+      columnRuleStyle: {
         [Cond.focusVisible]: "solid",
         rest: "none",
         [Cond.focus]: "dashed",
@@ -182,7 +182,7 @@ describe("a condition", () => {
     });
 
     expect(Sheet.css(look).replaceAll(`.${classOf(look)}`, "&")).toContain(
-      "&{outline-style:none}&:where(:focus-within){outline-style:dotted}&:where(:focus){outline-style:dashed}&:where(:focus-visible){outline-style:solid}",
+      "&{column-rule-style:none}&:where(:focus-within){column-rule-style:dotted}&:where(:focus){column-rule-style:dashed}&:where(:focus-visible){column-rule-style:solid}",
     );
   });
 
@@ -223,7 +223,7 @@ describe("a condition", () => {
 
     expect(facts.states.open).toBe("[data-open]");
     expect(facts.states.side.top).toBe("[data-side=top]");
-    expect(ruleOfOn(facts.states.side.top)).toBe('&:where([data-side="top"]){opacity:0}');
+    expect(ruleOfOn(facts.states.side.top)).toBe('&:where([data-side="top"]){opacity:.5}');
   });
 });
 
@@ -232,7 +232,7 @@ const ruleOfOn = (cond: string): string => {
   const part = Part.make(Part.facts({ states: { open: true, side: ["top"] } }), {});
 
   const override = String(
-    untyped(Part.override)(part, untyped(Look.make)({ opacity: { rest: 1, [cond]: 0 } })),
+    untyped(Part.override)(part, untyped(Look.make)({ opacity: { rest: 1, [cond]: 0.5 } })),
   );
 
   const css: string = untyped(Sheet.css)(override);
@@ -471,50 +471,50 @@ describe("a query and a scope", () => {
   const make = untyped(Look.make);
 
   it.each([
-    [Cond.grid, "@media (grid){&{opacity:0}}"],
-    [Cond.minAspectRatio(16, 9), "@media (aspect-ratio>=16/9){&{opacity:0}}"],
-    [Cond.not(Cond.minAspectRatio(4, 3)), "@media not (aspect-ratio>=4/3){&{opacity:0}}"],
-    [Cond.minColor(8), "@media (color>=8){&{opacity:0}}"],
-    [Cond.minColorIndex(256), "@media (color-index>=256){&{opacity:0}}"],
-    [Cond.minMonochrome(1), "@media (monochrome>=1){&{opacity:0}}"],
-    [Cond.overflowBlock("paged"), "@media (overflow-block:paged){&{opacity:0}}"],
-    [Cond.overflowInline("none"), "@media (overflow-inline:none){&{opacity:0}}"],
-    [Cond.scan("interlace"), "@media (scan:interlace){&{opacity:0}}"],
-    [Cond.update("slow"), "@media (update:slow){&{opacity:0}}"],
-    [Cond.videoDynamicRange("high"), "@media (video-dynamic-range:high){&{opacity:0}}"],
+    [Cond.grid, "@media (grid){&{opacity:.5}}"],
+    [Cond.minAspectRatio(16, 9), "@media (aspect-ratio>=16/9){&{opacity:.5}}"],
+    [Cond.not(Cond.minAspectRatio(4, 3)), "@media not (aspect-ratio>=4/3){&{opacity:.5}}"],
+    [Cond.minColor(8), "@media (color>=8){&{opacity:.5}}"],
+    [Cond.minColorIndex(256), "@media (color-index>=256){&{opacity:.5}}"],
+    [Cond.minMonochrome(1), "@media (monochrome>=1){&{opacity:.5}}"],
+    [Cond.overflowBlock("paged"), "@media (overflow-block:paged){&{opacity:.5}}"],
+    [Cond.overflowInline("none"), "@media (overflow-inline:none){&{opacity:.5}}"],
+    [Cond.scan("interlace"), "@media (scan:interlace){&{opacity:.5}}"],
+    [Cond.update("slow"), "@media (update:slow){&{opacity:.5}}"],
+    [Cond.videoDynamicRange("high"), "@media (video-dynamic-range:high){&{opacity:.5}}"],
     [
       Cond.viewportSegments("horizontal", 2),
-      "@media (horizontal-viewport-segments:2){&{opacity:0}}",
+      "@media (horizontal-viewport-segments:2){&{opacity:.5}}",
     ],
     [
       Cond.supportsSelector(Cond.targetCurrent),
-      "@supports selector(:target-current){&{opacity:0}}",
+      "@supports selector(:target-current){&{opacity:.5}}",
     ],
     [
       Cond.not(Cond.supportsSelector(Cond.nth(2, -1))),
-      "@supports not selector(:nth-child(2n-1)){&{opacity:0}}",
+      "@supports not selector(:nth-child(2n-1)){&{opacity:.5}}",
     ],
-    [Cond.supportsFontTech("color-COLRv1"), "@supports font-tech(color-COLRv1){&{opacity:0}}"],
-    [Cond.supportsFontFormat("woff2"), "@supports font-format(woff2){&{opacity:0}}"],
-    [Cond.minBlockSize(row, "10rem"), "@container MARK (block-size>=10rem){&{opacity:0}}"],
-    [Cond.minContainerAspectRatio(row, 2, 1), "@container MARK (aspect-ratio>=2/1){&{opacity:0}}"],
-    [Cond.containerPortrait(row), "@container MARK (orientation:portrait){&{opacity:0}}"],
+    [Cond.supportsFontTech("color-COLRv1"), "@supports font-tech(color-COLRv1){&{opacity:.5}}"],
+    [Cond.supportsFontFormat("woff2"), "@supports font-format(woff2){&{opacity:.5}}"],
+    [Cond.minBlockSize(row, "10rem"), "@container MARK (block-size>=10rem){&{opacity:.5}}"],
+    [Cond.minContainerAspectRatio(row, 2, 1), "@container MARK (aspect-ratio>=2/1){&{opacity:.5}}"],
+    [Cond.containerPortrait(row), "@container MARK (orientation:portrait){&{opacity:.5}}"],
     [
       Cond.not(Cond.containerPortrait(row)),
-      "@container MARK not (orientation:portrait){&{opacity:0}}",
+      "@container MARK not (orientation:portrait){&{opacity:.5}}",
     ],
-    [Cond.stuck(row), "@container MARK scroll-state(stuck){&{opacity:0}}"],
+    [Cond.stuck(row), "@container MARK scroll-state(stuck){&{opacity:.5}}"],
     [
       Cond.stuck(row, "block-start"),
-      "@container MARK scroll-state(stuck:block-start){&{opacity:0}}",
+      "@container MARK scroll-state(stuck:block-start){&{opacity:.5}}",
     ],
-    [Cond.snapped(row, "inline"), "@container MARK scroll-state(snapped:inline){&{opacity:0}}"],
+    [Cond.snapped(row, "inline"), "@container MARK scroll-state(snapped:inline){&{opacity:.5}}"],
     [
       Cond.not(Cond.scrollable(row, "block-end")),
-      "@container MARK not scroll-state(scrollable:block-end){&{opacity:0}}",
+      "@container MARK not scroll-state(scrollable:block-end){&{opacity:.5}}",
     ],
-    [Cond.scrolled(row), "@container MARK scroll-state(scrolled){&{opacity:0}}"],
-    [Cond.scope(row, slot), "@scope (.MARK) to (.MARK){&{opacity:0}}"],
+    [Cond.scrolled(row), "@container MARK scroll-state(scrolled){&{opacity:.5}}"],
+    [Cond.scope(row, slot), "@scope (.MARK) to (.MARK){&{opacity:.5}}"],
   ])("%s is %s", (cond, rule) => {
     expect(ruleOf(cond)).toBe(rule);
   });
@@ -701,7 +701,7 @@ describe("a token of a container", () => {
       /\.(M[a-z]{5}0)\{container-name:\1\}.*@container \1 style\((--x\w+):#0068d6\)\{\.\w+\{opacity:0\}\}/,
     );
     expect(ruleOf(Cond.not(Cond.token(row, tone.gap, "2rem")))).toMatch(
-      /^@container MARK not style\(--x\w+:2rem\)\{&\{opacity:0\}\}$/,
+      /^@container MARK not style\(--x\w+:2rem\)\{&\{opacity:\.5\}\}$/,
     );
     expect(ruleOf(Cond.token(row, tone.weight, 700))).toMatch(/style\(--x\w+:700\)/);
   });
@@ -742,14 +742,14 @@ describe("a token of a container", () => {
 // pseudo-class, and a heading is held to its levels.
 describe("a heading, an interest, a navigation, a caption read now and an overlay", () => {
   it.each([
-    [Cond.heading, "&:where(:heading){opacity:0}"],
-    [Cond.headingLevel(2), "&:where(:heading(2)){opacity:0}"],
-    [Cond.headingLevel(1, 3, 6), "&:where(:heading(1,3,6)){opacity:0}"],
-    [Cond.not(Cond.headingLevel(1)), "&:where(:not(:heading(1))){opacity:0}"],
-    [Cond.interestSource, "&:where(:interest-source){opacity:0}"],
-    [Cond.interestTarget, "&:where(:interest-target){opacity:0}"],
-    [Cond.navigationSource, "&:where(:navigation-source){opacity:0}"],
-    [Cond.xrOverlay, "&:where(:xr-overlay){opacity:0}"],
+    [Cond.heading, "&:where(:heading){opacity:.5}"],
+    [Cond.headingLevel(2), "&:where(:heading(2)){opacity:.5}"],
+    [Cond.headingLevel(1, 3, 6), "&:where(:heading(1,3,6)){opacity:.5}"],
+    [Cond.not(Cond.headingLevel(1)), "&:where(:not(:heading(1))){opacity:.5}"],
+    [Cond.interestSource, "&:where(:interest-source){opacity:.5}"],
+    [Cond.interestTarget, "&:where(:interest-target){opacity:.5}"],
+    [Cond.navigationSource, "&:where(:navigation-source){opacity:.5}"],
+    [Cond.xrOverlay, "&:where(:xr-overlay){opacity:.5}"],
   ])("%s is %s", (cond, rule) => {
     expect(ruleOf(cond)).toBe(rule);
   });
@@ -787,7 +787,7 @@ describe("a heading, an interest, a navigation, a caption read now and an overla
 
   it("holds a level outside others beside them, and orders a level after the levels it is among", () => {
     expect(ruleOf(Cond.and(Cond.not(Cond.headingLevel(1)), Cond.headingLevel(1, 2)))).toMatch(
-      /^&:where\(.*:heading\(1,2\).*\)\{opacity:0\}$/,
+      /^&:where\(.*:heading\(1,2\).*\)\{opacity:\.5\}$/,
     );
 
     const css = Sheet.css(

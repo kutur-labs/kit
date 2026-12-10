@@ -8,6 +8,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
+import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
@@ -42,8 +43,8 @@ const ground = Surface.ground("typesGround", { fill: "#ffffff", ink: "#171717" }
 
 const raised = Surface.make(ground, {
   name: "typesRaised",
-  fill: { rest: "#f4f4f4", [forced]: Css.system("Canvas") },
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
+  fill: "#f4f4f4",
+  ink: "#171717",
 });
 
 Look.make({ on: [ground] });
@@ -73,57 +74,63 @@ Look.replace(Look.make({ on: [ground] }), Look.make({ on: [raised] }));
 
 Surface.make(ground, {
   name: "typesOpaqueHex",
-  fill: { rest: "#ffffffff", [forced]: Css.system("Canvas") },
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
+  fill: "#ffffffff",
+  ink: "#171717",
 });
 
 Surface.make(ground, {
   name: "typesOpaqueRgb",
-  fill: { rest: Css.rgb(255, 255, 255, 1), [forced]: Css.system("Canvas") },
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
+  fill: Css.rgb(255, 255, 255, 1),
+  ink: "#171717",
 });
 
 Surface.make(ground, {
   name: "typesTransparent",
   // @ts-expect-error -- a fill that lets what is under it show
-  fill: { rest: "transparent", [forced]: Css.system("Canvas") },
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
+  fill: "transparent",
+  ink: "#171717",
 });
 
 Surface.make(ground, {
   name: "typesHexAlpha",
   // @ts-expect-error -- a hex color of an alpha below its last step
-  fill: { rest: "#ffffff80", [forced]: Css.system("Canvas") },
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
+  fill: "#ffffff80",
+  ink: "#171717",
 });
 
 Surface.make(ground, {
   name: "typesShortAlpha",
   // @ts-expect-error -- a short hex color with an alpha
-  fill: { rest: "#fff8", [forced]: Css.system("Canvas") },
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
+  fill: "#fff8",
+  ink: "#171717",
 });
 
 Surface.make(ground, {
   name: "typesRgbAlpha",
   // @ts-expect-error -- a constructor given a literal alpha below 1
-  fill: { rest: Css.rgb(255, 255, 255, 0.5), [forced]: Css.system("Canvas") },
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
+  fill: Css.rgb(255, 255, 255, 0.5),
+  ink: "#171717",
 });
 
 // @ts-expect-error -- a ground of a fill that lets the browser's canvas show
 Surface.ground("typesSeeThrough", { fill: "transparent", ink: "#171717" });
 
-const answering = Surface.ground("typesAnswering", {
-  fill: { rest: "#ffffff", [forced]: Css.system("Canvas") },
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
+// A ground's fill and ink are the page's: under forced colors the browser draws its Canvas and
+// CanvasText, and a surface of it may carry a pair of its own.
+const answering = Surface.ground("typesAnswering", { fill: "#ffffff", ink: "#171717" });
+
+Surface.make(answering, {
+  name: "typesPaired",
+  fill: "#f4f4f4",
+  ink: "#171717",
+  forced: Forced.pair("highlight"),
 });
 
 Surface.make(answering, {
-  name: "typesUnanswered",
-  // @ts-expect-error -- the ground's fill answers forced colors, and this one does not
-  fill: "#f4f4f4",
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
+  name: "typesForcedByHand",
+  // @ts-expect-error -- a fill under forced colors by hand
+  fill: { rest: "#f4f4f4", [forced]: Css.system("Canvas") },
+  ink: "#171717",
 });
 
 // @ts-expect-error -- a ground is themed by Surface.make

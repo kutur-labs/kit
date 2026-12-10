@@ -65,7 +65,7 @@ Look.make({
   insetBlockStart: Css.anchor("25%", { otherwise: "0.5px" }),
   inlineSize: Css.env("safe-area-inset-top", "1.5px"),
   gridTemplateColumns: Css.tracks(["1px", Css.minmax("0.5px", "1fr")]),
-  transitionDuration: Css.list("0.5s", "1s"),
+  animationDuration: Css.list("0.5s", "1s"),
   transform: Css.transform({ translateX: "-1px" }, { rotate: "-45deg" }),
   fontStyle: Css.oblique("-10deg"),
 });

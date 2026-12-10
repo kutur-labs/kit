@@ -123,7 +123,13 @@ describe("Calendar", () => {
       // Each state is an attribute of the day the kit wrote, and a condition of the day's rules.
       expect(picked.attributes.has("data-selected")).toBe(true);
       expect(plain.attributes.has("data-selected")).toBe(false);
-      expect(declaredWhile(plain, "[data-selected]", "background-color")).toHaveLength(1);
+      // A picked day is filled, and drawn in the system's selection colors under forced colors.
+      expect(declaredWhile(plain, "[data-selected]", "background-color")).toHaveLength(2);
+      expect(
+        declaredWhile(plain, "[data-selected]", "background-color").filter(
+          (declaration) => declaration === "background-color:Highlight",
+        ),
+      ).toHaveLength(1);
       expect(valueOf(plain, "background-color")).toBe("transparent");
 
       expect(sunday.attributes.has("data-today")).toBe(true);

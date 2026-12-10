@@ -1,14 +1,15 @@
 // A style module: the track of a Switch and the thumb inside it, a recipe each.
 import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { forced } from "../design/conds.css.ts";
-import { choice, motion, ringed, themes } from "../design/looks.css.ts";
-import { palette, pill, shadow, tone } from "../design/tokens.css.ts";
+import { choice, ringed, themes } from "../design/looks.css.ts";
+import { moves, palette, pill, shadow, time, tone } from "../design/tokens.css.ts";
 
 // A control that takes no input, by opacity. Its other variant says what its colors draw, and a
 // compound with each of its cases says it is inactive. It is no export: drawn alone, the text it fades would
@@ -68,14 +69,9 @@ export const root = Recipe.make(ringed, {
  */
 export const thumb = Recipe.make(parts.thumb, {
   base: Look.merge(
-    motion.move,
+    Motion.transitions(Motion.move("marginInlineStart", moves.fast, time.out)),
     Look.merge(
-      Surface.decor({
-        fill: {
-          rest: Css.lightDark(palette.bg, palette.fg),
-          [forced]: Css.system("CanvasText"),
-        },
-      }),
+      Surface.decor({ fill: Forced.as(Css.lightDark(palette.bg, palette.fg), "CanvasText") }),
       Look.make({
         display: "block",
         flexShrink: 0,
@@ -84,9 +80,6 @@ export const thumb = Recipe.make(parts.thumb, {
         marginInline: 0,
         borderRadius: pill,
         boxShadow: shadow.lift,
-        // The knob is the switch's mark, which the track's colors are checked for.
-        forcedColorAdjust: "none",
-        transitionProperty: Css.props("marginInlineStart"),
       }),
     ),
   ),

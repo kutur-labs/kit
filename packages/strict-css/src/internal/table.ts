@@ -264,8 +264,9 @@ const reworded = {
   maxHeight: "write maxBlockSize",
   background: "write backgroundColor and backgroundImage",
   border: "write borderWidth, borderStyle and borderColor, or draw an edge with boxShadow",
-  outline: "write outlineWidth, outlineStyle, outlineColor",
-  transition: "write transitionProperty, transitionDuration, transitionTimingFunction",
+  outline:
+    "an outline is written by Focus.ring, Focus.inside or Focus.within (a focus indicator), or Forced.edge (an edge under forced colors)",
+  transition: "a transition is written by Motion.transitions",
   animation: "write animationName and animationDuration",
   font: "write fontFamily, fontSize, fontWeight and lineHeight",
   flex: "write flexGrow, flexShrink and flexBasis",
@@ -510,6 +511,18 @@ export const surfaceWrites =
 export const schemeWrites =
   "is written by Surface.page or Surface.make with scheme, so the build reads the region in the scheme it draws";
 
+/** What is said of an outline's key a look writes: a Focus constructor writes it. */
+export const focusWrites =
+  "is written by Focus.ring, Focus.inside or Focus.within (a focus indicator), Forced.edge (an edge under forced colors) or Focus.waived (no indicator, with a reason)";
+
+/** What is said of `forcedColorAdjust` a look writes. */
+export const keepWrites =
+  "is written by Forced.keep({ because }): the build then checks this row's own colors under forced colors, over any backdrop";
+
+/** What is said of a transition's key a look writes. */
+export const motionWrites =
+  "is written by Motion.transitions, with Motion.fade for keys that move nothing and Motion.move for keys that move, with a duration of 0s under reduced motion";
+
 /**
  * The longhands a look does not write, each with what writes it: the accessibility check reads
  * them exactly only as a constructor writes them (the seventh reason of the README's rule for
@@ -526,6 +539,16 @@ export const constructed = {
   backgroundRepeat: surfaceWrites,
   backgroundSize: surfaceWrites,
   colorScheme: schemeWrites,
+  forcedColorAdjust: keepWrites,
+  outlineColor: focusWrites,
+  outlineOffset: focusWrites,
+  outlineStyle: focusWrites,
+  outlineWidth: focusWrites,
+  transitionBehavior: motionWrites,
+  transitionDelay: motionWrites,
+  transitionDuration: motionWrites,
+  transitionProperty: motionWrites,
+  transitionTimingFunction: motionWrites,
 } as const satisfies Partial<Readonly<Record<PropName, string>>>;
 
 /** A longhand a constructor writes, and a look does not. */
@@ -820,6 +843,23 @@ export const forcedKeys: ReadonlyArray<string> = [
     colorKeys.includes(spec.like) ? [name] : [],
   ),
   "scrollbarColor",
+];
+
+// The kinds of value that carry a color: forced colors replace or drop each.
+const tintKinds: ReadonlyArray<string> = ["color", "shadow", "textShadow", "image", "filter"];
+
+/**
+ * The keys whose value carries a color, which a branch under `Cond.forcedColors` does not set:
+ * every key of a color, a shadow, an image or a gradient, a filter, a group of them and
+ * `scrollbarColor`. `Forced.as` writes the answer to forced colors in the value. Generated from
+ * the table, so a key it gains later is held too.
+ */
+export const tinting: ReadonlyArray<string> = [
+  ...forcedKeys,
+  ...Object.entries(longhands).flatMap(([name, spec]): ReadonlyArray<string> =>
+    spec.kinds.some((kind) => tintKinds.includes(kind)) && !forcedKeys.includes(name) ? [name] : [],
+  ),
+  "animationName",
 ];
 
 /** `forcedKeys` in the types. */

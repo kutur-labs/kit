@@ -33,6 +33,7 @@
  */
 
 import type * as Contrast from "./Contrast.ts";
+import type * as Focus from "./Focus.ts";
 import type { Wide } from "./internal/properties.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
@@ -363,19 +364,23 @@ type CompoundLooks<C> = {
     | (C[K] extends { readonly looks: infer Ls } ? Look.FieldsOf<Ls[keyof Ls]> : never);
 }[keyof C];
 
-// Whether what is drawn takes the browser's focus ring away at rest and shows no focus of its
-// own: a look by its fields, a recipe by its base, with a focus drawn in every case the props
-// may choose of a variant, or in a compound they choose. A focus drawn in one case alone shows
-// none where another is drawn: the quiet case of a recipe whose ringed case draws the focus
-// kept `outline-style: none` and no `:focus-visible` rule (scratchpad/verify-b3-author T3).
-type Unringed<R, P> =
+// How a look's fields show the focus: the facet its `Focus` constructor states, or none, which
+// keeps the browser's ring.
+type FacetIn<F> = F extends { readonly focus: Focus.Facet<infer N> } ? N : never;
+
+// Whether what is drawn removes the element's ring for its container's (`Focus.delegated`) in
+// some row the props may choose: a look by its fields, a recipe by its base, a case of a variant
+// the props may choose, or a compound.
+type Delegates<R, P> =
   R extends Recipe.Recipe<infer _P, infer D>
-    ? Look.Unringed<D["base"]> extends true
-      ? true extends ChosenFocus<D, P>
-        ? false
-        : true
-      : false
-    : Look.Unringed<Look.FieldsOf<R>>;
+    ? "delegated" extends FacetIn<D["base"]>
+      ? true
+      : true extends ChosenDelegates<D, P>
+        ? true
+        : false
+    : "delegated" extends FacetIn<Look.FieldsOf<R>>
+      ? true
+      : false;
 
 // The cases the props may choose of a variant: those they name, and where they may leave it
 // out, the default case, `false` of a flag and none (`never`) of an optional variant.
@@ -387,56 +392,34 @@ type Chosen<A, P, K> =
 type LeftOut<A> =
   A extends Recipe.Flag<unknown> ? false : A extends Recipe.Default<unknown, infer N> ? N : "~none";
 
-// Whether every case of a variant the props may choose draws a focus.
-type EveryFocused<A, C> = [C] extends [never]
-  ? false
-  : true extends (
-        C extends "~none"
+// Whether a case of a variant the props may choose delegates the ring.
+type SomeDelegated<A, C> = true extends (
+  C extends "~none"
+    ? never
+    : A extends Recipe.Flag<infer F>
+      ? C extends true
+        ? "delegated" extends FacetIn<F>
           ? true
-          : A extends Recipe.Flag<infer F>
-            ? C extends true
-              ? [Look.FocusIn<F>] extends [never]
-                ? true
-                : never
-              : true
-            : C extends keyof Recipe.CasesOf<A>
-              ? [Look.FocusIn<Look.FieldsOf<Recipe.CasesOf<A>[C]>>] extends [never]
-                ? true
-                : never
-              : true
-      )
-    ? false
-    : true;
+          : never
+        : never
+      : C extends keyof Recipe.CasesOf<A>
+        ? "delegated" extends FacetIn<Look.FieldsOf<Recipe.CasesOf<A>[C]>>
+          ? true
+          : never
+        : never
+)
+  ? true
+  : false;
 
-// Whether the props choose a focus in every row they may draw: in a variant every chosen case
-// of which draws it, or in a compound whose every condition they meet.
-type ChosenFocus<D extends Recipe.Definition, P> =
+// Whether the props may choose a row that delegates the ring: a case of a variant, or a compound.
+type ChosenDelegates<D extends Recipe.Definition, P> =
   | {
-      readonly [K in keyof D["variants"]]: EveryFocused<
+      readonly [K in keyof D["variants"]]: SomeDelegated<
         D["variants"][K],
         Chosen<D["variants"][K], P, K>
       >;
     }[keyof D["variants"]]
-  | {
-      readonly [K in keyof D["compound"]]: D["compound"][K] extends { readonly when: infer W }
-        ? Met<D, P, W> extends true
-          ? [Look.FocusIn<CompoundLooks<Pick<D["compound"], K>>>] extends [never]
-            ? false
-            : true
-          : false
-        : false;
-    }[keyof D["compound"]];
-
-// Whether every choice the props may make meets a compound's conditions.
-type Met<D extends Recipe.Definition, P, W> = false extends {
-  readonly [K in keyof W]: K extends keyof D["variants"]
-    ? [Chosen<D["variants"][K], P, K>] extends [W[K]]
-      ? true
-      : false
-    : false;
-}[keyof W]
-  ? false
-  : true;
+  | ("delegated" extends FacetIn<CompoundLooks<D["compound"]>> ? true : false);
 
 // Whether an element of a tag drawn with a recipe takes focus: by its tag, or by its part.
 type TakesFocus<T, R> = [Extract<T, Native>] extends [never]
@@ -446,10 +429,11 @@ type TakesFocus<T, R> = [Extract<T, Native>] extends [never]
   : true;
 
 /**
- * `unknown` for what shows the focus of an element that takes it, or for one drawn with the
- * drawing `F` names as the one that shows its focus. A sentence where the element takes focus
- * (by its tag, or by its part's `focusable`) and what is drawn takes the browser's focus ring
- * away at rest and draws no focus of its own (WCAG 2.2 2.4.7).
+ * `unknown` for what shows the focus of an element that takes it. A sentence where the element
+ * takes focus (by its tag, or by its part's `focusable`), a row the props may choose removes its
+ * ring for its container's (`Focus.delegated`), and no `focus: { within }` names the container
+ * (WCAG 2.2 2.4.7). An element that writes no outline keeps the browser's ring, and one that
+ * states `Focus.waived` owes none.
  *
  * @since 0.1.0
  * @category models
@@ -458,20 +442,11 @@ export type Ringed<T, R, F, P = Props<R>> = [F | R] extends [never]
   ? unknown
   : [F] extends [never]
     ? [TakesFocus<T, R>] extends [true]
-      ? [Unringed<R, P>] extends [true]
-        ? Wrong<`this element takes focus and its look removes the browser's focus ring${Why<R>}: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }`>
+      ? [Delegates<R, P>] extends [true]
+        ? Wrong<"this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within">
         : unknown
       : unknown
     : unknown;
-
-// Why the branches of focus a drawing has show none, where it has some: the sentence of
-// `Ringed` says it beside the fix. The compiler cuts a sentence near 300 characters, so the
-// reason is short and comes before the fix.
-type Why<R> = [Look.FocusWritten<AllFields<R>>] extends [never]
-  ? ""
-  : R extends Recipe.Recipe<infer _P, infer _D>
-    ? ", and a case the props may choose draws no focus on a screen"
-    : ", and its focus draws nothing on a screen: forced colors alone, a clear color or no line";
 
 type FontSized<F> = F extends unknown ? ("fontSize" extends keyof F ? true : false) : never;
 
@@ -519,16 +494,16 @@ type AllFields<R> =
     : Look.FieldsOf<R>;
 
 /**
- * `unknown` for a drawing that shows the focus of what lies in it in a key forced colors keep:
- * an outline or a border by a condition of focus, such as `Cond.focusWithin`.
+ * `unknown` for a drawing that shows the focus of what lies in it: one made with `Focus.within`,
+ * in a look, a recipe's base, or a case of it.
  *
  * @since 0.1.0
  * @category models
  */
 export type ShowsFocus<F> =
-  true extends Look.RingsFocus<AllFields<F>>
+  "within" extends FacetIn<AllFields<F>>
     ? unknown
-    : Wrong<"focus: { within } names the drawing that shows this element's focus around it: its outline or border by Cond.focusWithin or another focus">;
+    : Wrong<"focus: { within } names the drawing that shows this element's focus around it: draw it with Focus.within">;
 
 /**
  * `unknown` for a recipe that needs no element of its own: no dynamic prop, whose number is an

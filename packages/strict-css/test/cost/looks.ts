@@ -54,13 +54,13 @@ const wide = Look.make({
 });
 
 const nested = Look.make({
-  outlineColor: {
-    rest: "transparent",
-    [Cond.forcedColors]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("Highlight") },
+  columnRuleStyle: {
+    rest: "none",
+    [Cond.forcedColors]: { rest: "solid", [focused]: "dashed" },
   },
-  outlineOffset: { rest: "2px", [Cond.forcedColors]: { rest: "-1px", [focused]: "2px" } },
-  outlineStyle: { rest: "none", [focused]: "solid", [Cond.forcedColors]: "solid" },
-  outlineWidth: {
+  textUnderlineOffset: { rest: "2px", [Cond.forcedColors]: { rest: "-1px", [focused]: "2px" } },
+  textDecorationStyle: { rest: "solid", [focused]: "dashed", [Cond.forcedColors]: "dashed" },
+  columnRuleWidth: {
     rest: "2px",
     [Cond.forcedColors]: { rest: "1px", [focused]: { rest: "2px", [hovered]: "3px" } },
   },
@@ -85,7 +85,7 @@ export const field = Look.merge(
     Look.merge(wide, nested),
     Look.merge(
       Look.make({ paddingInline: "0.5rem", fontWeight: 400 }),
-      Look.make({ outlineOffset: "-2px" }),
+      Look.make({ textUnderlineOffset: "-2px" }),
     ),
   ),
   Look.make({ caretColor: tone.base }),
@@ -100,7 +100,7 @@ export const quiet = Look.replace(
 );
 
 export const mark = Look.merge(
-  Look.replace(nested, Look.make({ outlineStyle: "solid" })),
+  Look.replace(nested, Look.make({ textDecorationStyle: "solid" })),
   Look.replace(wide, Look.make({ display: "inline-grid", marginInlineStart: "0.25rem" })),
   before,
 );

@@ -5,17 +5,11 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-/** The page's colors. Forced colors are answered here, once, for every look that reads one. */
+/** The page's colors. Under forced colors the browser draws the user's in their place. */
 export const palette = Token.vars("palette", {
-  surface: { rest: Css.lightDark("#ffffff", "#0a0a0a"), [Cond.forcedColors]: Css.system("Canvas") },
-  text: {
-    rest: Css.lightDark("#171717", "#ededed"),
-    [Cond.forcedColors]: Css.system("CanvasText"),
-  },
-  accent: {
-    rest: Css.lightDark("#0068d6", "#52a8ff"),
-    [Cond.forcedColors]: Css.system("Highlight"),
-  },
+  surface: Css.lightDark("#ffffff", "#0a0a0a"),
+  text: Css.lightDark("#171717", "#ededed"),
+  accent: Css.lightDark("#0068d6", "#52a8ff"),
 });
 
 /**

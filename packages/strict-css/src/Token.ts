@@ -37,13 +37,12 @@ import type {
   Look,
   Showing,
   TokenZoom,
-  UnforcedField,
   UnzoomedField,
 } from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { answered, forced, unzoomed } from "./internal/access.ts";
+import { answered, forcedHeld, unzoomed } from "./internal/access.ts";
 import { fieldOf, type Entry } from "./internal/branches.ts";
 import { isPage, whereOf } from "./internal/cond.ts";
 import { given, setKey } from "./internal/dynamic.ts";
@@ -140,7 +139,8 @@ export type Answers<D> =
                   : never
                 : never
               : never)
-      | HideMarks<Leaves<D>>;
+      | HideMarks<Leaves<D>>
+      | (D extends { readonly "~Calm": true } ? "calm" : never);
 
 // A value of a default that hides an element in a key (`Look.Hides`), as `=0`: a look reads the
 // token as hiding it where one does, in any branch. A composed value that hides is marked by text
@@ -172,7 +172,10 @@ type HideMarks<L> = L extends string | number
  * @since 0.1.0
  * @category models
  */
-export type Forced<V> = V extends System<ForcedSystemColor> | "currentColor"
+export type Forced<V> = V extends
+  | System<ForcedSystemColor>
+  | "currentColor"
+  | { readonly "~ForcedAs": string }
   ? true
   : V extends Var<Kind, string, string, string, infer A>
     ? string extends A
@@ -384,15 +387,9 @@ type CheckedDefault<N extends string, V> =
           : Wrong<`"${N}": a default has a value where no condition holds: add rest`>
       : Wrong<`"${N}": a token is one value, and a list or a sequence is the key's to read`>;
 
-// A color's branch under forced colors is the user's own, in a default as in a look: a key that
-// reads the token draws it there.
-type ForcedDefault<N extends string, V, Checked> = [V] extends [Checked]
-  ? KindOf<Leaves<V>> extends "color"
-    ? [UnforcedField<N, "", V>] extends [never]
-      ? Checked
-      : UnforcedField<N, "", V>
-    : Checked
-  : Checked;
+// A default's branch under forced colors of a color is refused as a look's is (`CheckedValue`):
+// the answer is `Forced.as` in its value.
+type ForcedDefault<_N extends string, _V, Checked> = Checked;
 
 // A local token's default is one value: where it is read is where its default is written, and
 // a declaration under a query has no such place.
@@ -471,6 +468,7 @@ const groupOf = (
           isPage(lits)
             ? undefined
             : "A token's default takes conditions of the page (Cond.reducedMotion, Cond.minWidth, Cond.supports): an element's state has no meaning at the root.",
+        (input, at) => forcedHeld(where, "", input, at, false),
       );
 
       const [kind, ...others] = kinds;
@@ -486,7 +484,6 @@ const groupOf = (
       }
 
       // A color's branch under forced colors is the user's own, as in a look.
-      if (kind === "color") forced(where, "", field.branches);
 
       const registered = made === "Token.registered" ? registeredOf(where, kind) : undefined;
 
@@ -740,12 +737,9 @@ type Themed<N extends string, Vr, T> =
         ? K extends "color"
           ? T extends string | number | Value<Kind, string>
             ? ForcedTheme<N, Vr, T>
-            : // A value by condition is held as a look's branch is under forced colors, once its
-              // branches are what they are held to.
+            : // A value by condition is held as a look's branch is, under forced colors too.
               [T] extends [CheckedValue<N, never, T>]
-              ? [UnforcedField<N, "", T>] extends [never]
-                ? ForcedTheme<N, Vr, T>
-                : UnforcedField<N, "", T>
+              ? ForcedTheme<N, Vr, T>
               : CheckedValue<N, never, T>
           : Vr extends Value<"length", infer R>
             ? ZoomRead<"fixed"> extends R
@@ -763,7 +757,7 @@ type ForcedTheme<N extends string, Vr, T> =
   Forced<Vr> extends true
     ? AnswersForced<T> extends true
       ? CheckedValue<N, never, T>
-      : Wrong<`"${N}" answers forced colors in its default, and this theme gives it ${ShownValue<T>} with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Give it a branch [Cond.forcedColors] with a system color, or a token that answers forced colors`>
+      : Wrong<`"${N}" answers forced colors in its default, and this theme gives it ${ShownValue<T>} with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Write Forced.as(value, name), as its default is`>
     : CheckedValue<N, never, T>;
 
 // Whether a theme's value answers forced colors: it is the user's own, or its branch
@@ -924,9 +918,8 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
       },
       // A custom property is none of what a browser draws on a visited link.
       (lits) => (visits(lits) ? unvisitable : undefined),
+      (input, at) => forcedHeld(where, "", input, at, false),
     );
-
-    if (kindOf(token) === "color") forced(where, "", field.branches);
 
     answered(where, id, field);
 

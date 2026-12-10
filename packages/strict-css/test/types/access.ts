@@ -4,15 +4,13 @@
 import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
+import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
+import * as Reveal from "../../src/Reveal.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
-
-type Equal<A, B> =
-  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-
-const holds = <T extends true>(): T | undefined => undefined;
 
 const row = Cond.mark("accessRow");
 
@@ -99,228 +97,237 @@ Css.quotes(["«", "»"], ["(see ", ")"]);
 
 Css.quotes(["«\u00a0", "\u00a0»"], ["“", "”"]);
 
-// --- Motion under reduced motion -----------------------------------------------------------------
+// --- Motion under reduced motion (M1, M2, M3) ------------------------------------------------
+//
+// The answer to reduced motion is the value's: `Motion.keyframes` for keyframes that move,
+// `Motion.transitions` for transitions, `Motion.smoothScroll` for smooth scrolling. A branch of
+// `Cond.reducedMotion` that an author wrote of `animationName` is refused: a1 found keyframes the
+// run read as still that it did not hold, and an answer nested under another branch.
 
 // @ts-expect-error -- keyframes that move, with no answer
 Look.make({ animationName: slide });
 
-// @ts-expect-error -- an answer that moves too
-Look.make({ animationName: { rest: slide, [reduced]: slide } });
+// @ts-expect-error -- an answer written by hand
+Look.make({ animationName: { rest: slide, [reduced]: fade } });
 
-// @ts-expect-error -- the answer of another branch: rest is not answered
-Look.make({ animationName: { rest: slide, [Cond.and(Cond.hover, reduced)]: "none" } });
+// @ts-expect-error -- and its negation
+Look.make({ animationName: { [Cond.not(reduced)]: slide } });
 
-// @ts-expect-error -- one moving keyframes of a list
+// @ts-expect-error -- one moving keyframes of a list: a list carries no answer
 Look.make({ animationName: Css.list(fade, slide) });
 
 // @ts-expect-error -- under a pseudo-element
 Look.make({ "::before": { animationName: slide } });
 
-// @ts-expect-error -- the answer at the top, where the moving keyframes are nested under hover
-Look.make({ animationName: { rest: "none", [Cond.hover]: slide, [reduced]: "none" } });
+// @ts-expect-error -- the answer nested under another branch, by hand
+Look.make({ animationName: { rest: "none", [Cond.hover]: { rest: slide, [reduced]: "none" } } });
 
-Look.make({ animationName: { rest: slide, [reduced]: fade } });
+const slid = Motion.keyframes(slide, { reduced: fade });
 
-Look.make({ animationName: { [Cond.not(reduced)]: slide } });
+Look.make({ animationName: slid });
 
-Look.make({ animationName: { rest: slide, [reduced]: "none" } });
+Look.make({
+  animationName: { rest: "none", [Cond.hover]: Motion.keyframes(slide, { reduced: "none" }) },
+});
 
-Look.make({ animationName: { rest: Css.list(fade, slide), [reduced]: Css.list(fade, "none") } });
+Look.make({ "::before": { animationName: slid } });
 
 Look.make({ animationName: Css.list(fade, tint) });
 
-Look.make({
-  animationName: { rest: "none", [Cond.hover]: { rest: slide, [reduced]: "none" } },
-});
+// Still keyframes take no answer, and may be given one.
+Look.make({ animationName: fade });
 
-// @ts-expect-error -- smooth scrolling, with no answer
+Look.make({ animationName: Motion.keyframes(fade, { reduced: "none" }) });
+
+// @ts-expect-error -- keyframes that move ask for their answer
+Motion.keyframes(slide, {});
+
+// @ts-expect-error -- an answer that moves too
+Motion.keyframes(slide, { reduced: slide });
+
+// @ts-expect-error -- smooth scrolling written by hand
 Look.make({ scrollBehavior: "smooth" });
 
-// @ts-expect-error -- an answer that is smooth too
-Look.make({ scrollBehavior: { rest: "smooth", [reduced]: "smooth" } });
-
+// @ts-expect-error -- and with its answer by hand
 Look.make({ scrollBehavior: { [Cond.not(reduced)]: "smooth" } });
 
-Look.make({ scrollBehavior: { rest: "smooth", [reduced]: "auto" } });
+Look.make({ scrollBehavior: "auto" });
 
-// --- Colors under forced colors ------------------------------------------------------------------
+Look.merge(Motion.smoothScroll, Look.make({ overflowBlock: "auto" }));
 
-const tokens = Token.vars("accessTokens", {
-  ink: { rest: "#171717", [forced]: Css.system("CanvasText") },
-  muted: "#666666",
-});
+// M2: transitions are written by `Motion.transitions`, one list.
 
-// A token that answers forced colors says so in its type, and one whose default is such a
-// token does too.
-const follows = Token.vars("accessFollows", { ink: tokens.ink, muted: tokens.muted });
+// @ts-expect-error -- a1 P24: a transition of translate of 300ms, written by hand
+Look.make({ transitionProperty: Css.props("translate"), transitionDuration: "300ms" });
 
-holds<Equal<(typeof tokens.ink)["~Answers"], "forced">>();
+// @ts-expect-error -- a duration alone, which is a transition of all
+Look.make({ transitionDuration: "200ms" });
 
-holds<Equal<(typeof follows.ink)["~Answers"], "forced">>();
+// @ts-expect-error -- in a pseudo-element: a3 ::details-content moved under reduced motion
+Look.make({ "::details-content": { transitionDuration: "200ms" } });
 
-holds<Equal<(typeof tokens.muted)["~Answers"], never>>();
+// @ts-expect-error -- a move whose duration is not 0s under reduced motion
+Motion.move("translate", "300ms");
 
-holds<Equal<ReturnType<typeof Css.system<"Highlight">>, Css.System<"Highlight">>>();
+// @ts-expect-error -- b3: a move of 1ms is still a move
+Motion.move("scale", "1ms");
 
-// @ts-expect-error -- a hex color under forced colors
-Surface.decor({ fill: { rest: "#ffffff", [forced]: "#000000" } });
+// @ts-expect-error -- a fade of a key that moves
+Motion.fade("scale", "150ms");
 
-// @ts-expect-error -- a token that does not answer forced colors
-Look.make({ color: { rest: tokens.ink, [forced]: tokens.muted } });
+// @ts-expect-error -- and of keys of which one moves
+Motion.fade(Css.props("opacity", "scale"), "150ms");
 
-// @ts-expect-error -- transparent where it is no background
-Look.make({ outlineColor: { rest: "#000000", [forced]: "transparent" } });
+const moving = Token.consts("accessMoving", { fast: Motion.calmed("150ms"), slow: "300ms" });
 
-Look.make({
-  // @ts-expect-error -- nested under another condition
-  color: { rest: "#000000", [forced]: { rest: Css.system("CanvasText"), [Cond.hover]: "#111111" } },
-});
+// @ts-expect-error -- a token whose default does not answer reduced motion
+Motion.move("scale", moving.slow);
 
-Surface.decor({ fill: { rest: "#ffffff", [forced]: Css.system("Canvas") } });
+Motion.move("scale", moving.fast);
 
-// Mark, SelectedItem and AccentColor with their texts keep one color in every palette.
-// @ts-expect-error -- Mark under forced colors
-Surface.decor({ fill: { rest: "#ffff00", [forced]: Css.system("Mark") } });
+Motion.move("translate", Motion.calmed("300ms"), Css.cubicBezier(0.2, 0, 0, 1));
 
-// @ts-expect-error -- AccentColor under forced colors
-Surface.decor({ fill: { rest: "#0068d6", [forced]: Css.system("AccentColor") } });
-
-// @ts-expect-error -- SelectedItemText under forced colors
-Look.make({ color: { rest: "#000000", [forced]: Css.system("SelectedItemText") } });
-
-Look.make({ color: { rest: "#000000", [forced]: Css.system("VisitedText") } });
-
-Surface.decor({ fill: { rest: "#ffff00", [Cond.not(forced)]: Css.system("Mark") } });
-
-Look.make({ color: { rest: tokens.muted, [forced]: tokens.ink } });
-
-Look.make({ color: { rest: tokens.muted, [forced]: follows.ink } });
-
-Look.make({ color: { rest: "#000000", [forced]: "currentColor" } });
-
-Surface.decor({ fill: { rest: "#ffffff", [forced]: "transparent" } });
-
-Look.make({ color: { rest: "#000000", [Cond.not(forced)]: "#111111" } });
-
-// A wide keyword under forced-color-adjust none draws the parent's author colors in Chromium.
-// @ts-expect-error -- inherit under forced colors
-Look.make({ color: { rest: "#333333", [forced]: "inherit" } });
-
-// @ts-expect-error -- initial there
-Surface.decor({ fill: { rest: "#ffffff", [forced]: "initial" } });
-
-// A default whose every branch but rest excludes forced colors is its rest there.
-const unforced = Token.vars("accessUnforced", {
-  canvas: { rest: Css.system("Canvas"), [Cond.not(forced)]: "#ffffff" },
-});
-
-holds<Equal<(typeof unforced.canvas)["~Answers"], "forced">>();
-
-Surface.decor({ fill: { rest: "#ffffff", [forced]: unforced.canvas } });
-
-// Every key of a color answers forced colors: the fill of text, its emphasis, a stop of SVG.
-// @ts-expect-error -- the fill of text
-Look.make({ WebkitTextFillColor: { rest: "#000000", [forced]: "#777777" } });
-
-// @ts-expect-error -- the emphasis of text
-Look.make({ textEmphasisColor: { rest: "#000000", [forced]: "#777777" } });
-
-// @ts-expect-error -- a stop of a gradient of SVG
-Look.make({ stopColor: { rest: "#000000", [forced]: "#777777" } });
-
-// @ts-expect-error -- a scrollbar's colors
-Look.make({ scrollbarColor: { rest: "auto", [forced]: Css.seq("#000000", "#ffffff") } });
+Motion.move("translate", "0s");
 
 Look.make({
-  scrollbarColor: {
-    rest: Css.seq("#000000", "#ffffff"),
-    [forced]: Css.seq(Css.system("CanvasText"), Css.system("Canvas")),
+  "::details-content": Motion.transitions(
+    Motion.move("blockSize", Motion.calmed("200ms")),
+    Motion.fade("opacity", "200ms"),
+  ),
+});
+
+Look.merge(
+  Look.make({ scale: { rest: 1, [Cond.hover]: 1.05 } }),
+  Motion.transitions({
+    rest: [Motion.fade("backgroundColor", "0s"), Motion.move("scale", Motion.calmed("100ms"))],
+    [Cond.hover]: [Motion.fade("backgroundColor", "100ms"), Motion.move("scale", "0s")],
+  }),
+);
+
+// --- Colors under forced colors (X1, X2) -------------------------------------------------------
+//
+// A branch of `Cond.forcedColors` of a key that carries a color is refused, alone, negated, with
+// another condition or nested: the answer is `Forced.as` in the value, and none is owed, as the
+// browser replaces an author's color with the user's. a1 and a3 found answers through a token's
+// default, `Css.when` and a theme, wide keywords, Mark and AccentColor, and keys the check did
+// not list.
+
+const forcedInks = Token.vars("accessForced", {
+  ink: "#171717",
+  line: Forced.as("#cccccc", "GrayText"),
+});
+
+// @ts-expect-error -- a system color by hand
+Look.make({ color: { rest: "#171717", [forced]: Css.system("CanvasText") } });
+
+// and nested under another condition
+Look.make({
+  borderColor: {
+    rest: "#cccccc",
+    // @ts-expect-error -- the answer is Forced.as in the value
+    [Cond.hover]: { rest: "#999999", [forced]: Css.system("Highlight") },
   },
 });
 
-Look.make({ scrollbarColor: { rest: Css.seq("#000000", "#ffffff"), [forced]: "auto" } });
-
-// A branch under forced colors and more contrast is under forced colors.
-// @ts-expect-error -- a hex under forced colors and more contrast
-Look.make({ color: { rest: "#000000", [Cond.and(forced, Cond.moreContrast)]: "#ff00aa" } });
-
-// Forced colors paint the fill of text in the user's colors (test/built/forced.test.ts), so a
-// fill outside a branch under them needs no answer.
-Look.make({ WebkitTextFillColor: "#ffffff" });
-
-Look.make({ WebkitTextFillColor: { rest: "#ffffff", [forced]: "currentColor" } });
-
-Look.make({ WebkitTextFillColor: "currentColor" });
-
-// The fill of text under forced colors is held as every other key of a color is.
-// @ts-expect-error -- a hex under forced colors on the fill of text
-Look.make({ WebkitTextFillColor: { rest: "currentColor", [forced]: "#123456" } });
-
-// @ts-expect-error -- a named color there
-Look.make({ WebkitTextFillColor: { rest: "currentColor", [forced]: Css.named("navy") } });
-
-// @ts-expect-error -- transparent there, which is no background
-Look.make({ WebkitTextFillColor: { rest: "currentColor", [forced]: "transparent" } });
-
-// @ts-expect-error -- a token with no answer there
-Look.make({ WebkitTextFillColor: { rest: "currentColor", [forced]: tokens.muted } });
-
+// and with another condition joined
 Look.make({
-  // @ts-expect-error -- under forced colors and more contrast
-  WebkitTextFillColor: { rest: "currentColor", [Cond.and(forced, Cond.moreContrast)]: "#123456" },
+  // @ts-expect-error -- the answer is Forced.as in the value
+  borderColor: { rest: "#cccccc", [Cond.and(forced, Cond.moreContrast)]: Css.system("ButtonText") },
 });
 
+// @ts-expect-error -- and negated
+Look.make({ borderColor: { rest: "#cccccc", [Cond.not(forced)]: "#999999" } });
+
+// @ts-expect-error -- a3: a wide keyword as an answer
+Look.make({ borderColor: { rest: "#cccccc", [forced]: "inherit" } });
+
+// @ts-expect-error -- a2: Mark, which keeps one color in every palette
+Look.make({ textDecorationColor: { rest: "#cccccc", [forced]: Css.system("Mark") } });
+
+// a shadow under forced colors
 Look.make({
-  // @ts-expect-error -- under forced colors inside a branch of hover
-  WebkitTextFillColor: {
-    rest: "currentColor",
-    [Cond.hover]: { rest: "currentColor", [forced]: "#123456" },
+  // @ts-expect-error -- a shadow under forced colors is refused
+  boxShadow: { rest: Css.shadow({ spread: "1px", color: "#cccccc" }), [forced]: "none" },
+});
+
+// @ts-expect-error -- a1: a token's default with a hex under forced colors
+Token.vars("accessForcedDefault", { ink: { rest: "#171717", [forced]: "#000000" } });
+
+// @ts-expect-error -- a theme's value by hand
+Token.theme(forcedInks, { ink: { rest: "#171717", [forced]: Css.system("CanvasText") } });
+
+// @ts-expect-error -- a2: the fill of text under forced colors
+Look.make({ WebkitTextFillColor: { rest: "#171717", [forced]: Css.system("CanvasText") } });
+
+// @ts-expect-error -- a3: Css.when under forced colors
+Look.make({ color: Css.when([[forced, Css.system("CanvasText")]], "#171717") });
+
+// A key that carries no color keeps it.
+Look.make({ visibility: { rest: "visible", [forced]: "hidden" } });
+
+Look.make({ borderStyle: { rest: "none", [forced]: "solid" } });
+
+Look.make({ borderColor: Forced.as("#cccccc", "GrayText") });
+
+Look.make({
+  borderColor: {
+    rest: Forced.as("#cccccc", "GrayText"),
+    [Cond.hover]: Forced.as("#999999", "Highlight"),
   },
 });
 
-// A shadow and a gradient under forced colors carry a color that ignores the user's.
-Look.make({
-  // @ts-expect-error -- a shadow of text
-  textShadow: { rest: "none", [forced]: Css.textShadow({ y: "1px", color: "#111111" }) },
+Look.make({ borderColor: forcedInks.line });
+
+Look.make({ color: Forced.as(forcedInks.ink, "currentColor") });
+
+Surface.decor({ fill: Forced.as("#cccccc", "GrayText") });
+
+// @ts-expect-error -- text by name is a surface's pair: a key of text takes currentColor alone
+Look.make({ color: Forced.as("#171717", "CanvasText") });
+
+// @ts-expect-error -- a name the palette does not set
+Forced.as("#cccccc", "Mark");
+
+// @ts-expect-error -- X2: forcedColorAdjust is a statement
+Look.make({ forcedColorAdjust: "none" });
+
+// @ts-expect-error -- b3: preserve-parent-color read as auto
+Look.make({ forcedColorAdjust: "preserve-parent-color" });
+
+// @ts-expect-error -- and auto, the default
+Look.make({ forcedColorAdjust: "auto" });
+
+Look.merge(
+  Forced.keep({ because: "a swatch shows the theme's own accent" }),
+  Surface.decor({ fill: "#0068d6" }),
+);
+
+// @ts-expect-error -- a statement's reason is a sentence
+Forced.keep({ because: "" });
+
+declare const reason: string;
+
+// @ts-expect-error -- and a string literal, which the report lists
+Forced.keep({ because: reason });
+
+// X3: text under forced colors is a surface's pair.
+Surface.own({
+  name: "accessPair",
+  fill: "#e6f0fb",
+  ink: "#171717",
+  forced: Forced.pair("highlight"),
 });
 
-// @ts-expect-error -- a shadow of a box
-Look.make({ boxShadow: { rest: "none", [forced]: Css.shadow({ y: "1px", color: "#111111" }) } });
-
-Surface.decor({
-  // @ts-expect-error -- a gradient
-  image: { rest: "none", [forced]: Css.linearGradient("bottom", "#111111", "#222222") },
+Surface.own({
+  name: "accessPairs",
+  fill: "#0068d6",
+  ink: "#ffffff",
+  forced: { rest: Forced.pair("highlight"), [Cond.disabled]: Forced.pair("inactive") },
 });
 
-Look.make({ boxShadow: { rest: Css.shadow({ y: "1px", color: "#111111" }), [forced]: "none" } });
+// @ts-expect-error -- a role the table does not have
+Forced.pair("mark");
 
-// A token's default under forced colors is held as a look's branch.
-// @ts-expect-error -- a hex under forced colors in a default
-Token.vars("accessHexForced", { ink: { rest: "#000000", [forced]: "#123456" } });
-
-Token.vars("accessHexMore", {
-  // @ts-expect-error -- and under forced colors and more contrast
-  ink: {
-    rest: "#171717",
-    [forced]: Css.system("CanvasText"),
-    [Cond.and(forced, Cond.moreContrast)]: "#ff00aa",
-  },
-});
-
-// A token that is a system color, or currentColor, everywhere answers forced colors.
-const own = Token.vars("accessOwn", { canvas: Css.system("Canvas"), ink: "currentColor" });
-
-holds<Equal<(typeof own.canvas)["~Answers"], "forced">>();
-
-holds<Equal<(typeof own.ink)["~Answers"], "forced">>();
-
-Surface.decor({ fill: { rest: "#ffffff", [forced]: own.canvas } });
-
-// Css.when under forced colors is held as a branch is.
-// @ts-expect-error -- a hex under forced colors in Css.when
-Look.make({ color: Css.when([[Cond.forcedColors, "#000000"]], "#ffffff") });
-
-Look.make({ color: Css.when([[Cond.forcedColors, Css.system("CanvasText")]], "#ffffff") });
 // --- An element shown under the pointer ----------------------------------------------------------
 
 const pointed = Cond.and(Cond.within(row, Cond.hover), Cond.hoverable);
@@ -345,6 +352,7 @@ Look.make({
 Look.make({ display: { rest: "none", [Cond.and(Cond.hover, Cond.hoverable)]: "block" } });
 
 Look.make({
+  // @ts-expect-error -- answered by hand: hiding by the pointer is Reveal.onHover's
   opacity: {
     rest: 0,
     [pointed]: 1,
@@ -352,6 +360,27 @@ Look.make({
     [Cond.not(Cond.hoverable)]: 1,
   },
 });
+
+Reveal.onHover(Look.make({ opacity: 0 }), {
+  focus: Cond.within(row, Cond.focusWithin),
+  touch: "shown",
+});
+
+Reveal.onHover(Look.make({ opacity: 0 }), { focus: Cond.focusWithin, touch: "shown" });
+
+Reveal.onHover(Look.make({ visibility: "hidden" }), {
+  focus: Cond.within(row, Cond.focusWithin),
+  touch: "shown",
+});
+
+// @ts-expect-error -- hidden by visibility, it takes no focus of its own
+Reveal.onHover(Look.make({ visibility: "hidden" }), { focus: Cond.focusWithin, touch: "shown" });
+
+// @ts-expect-error -- a reveal hides by opacity, visibility or display alone
+Reveal.onHover(Look.make({ color: "transparent" }), { focus: Cond.focusWithin, touch: "shown" });
+
+// @ts-expect-error -- focus is a focus
+Reveal.onHover(Look.make({ opacity: 0 }), { focus: Cond.hover, touch: "shown" });
 
 Look.make({
   // @ts-expect-error -- hidden from the pointer and shown under its own hover: never shown
@@ -364,6 +393,7 @@ Look.make({
 });
 
 Look.make({
+  // @ts-expect-error -- answered by hand
   display: {
     rest: "none",
     [pointed]: "block",
@@ -426,14 +456,8 @@ Look.make({ scale: { rest: Css.factors(0.5, 1), [pointed]: 1 } });
 // @ts-expect-error -- text drawn transparent
 Look.make({ color: { rest: "transparent", [pointed]: "#171717" } });
 
-Look.make({
-  // @ts-expect-error -- the fill of text drawn transparent
-  WebkitTextFillColor: {
-    rest: "transparent",
-    [pointed]: "currentColor",
-    [forced]: "currentColor",
-  },
-});
+// @ts-expect-error -- the fill of text drawn transparent
+Look.make({ WebkitTextFillColor: { rest: "transparent", [pointed]: "currentColor" } });
 
 Look.make({ color: { rest: "#171717", [pointed]: "#000000" } });
 
@@ -517,8 +541,9 @@ Look.make({ scale: { rest: Css.factors(factor.zero, 1), [pointed]: 1 } });
 
 Look.make({ scale: { rest: Css.factors(factor.half, 1), [pointed]: 1 } });
 
-// A mark's hover is answered by the element's own focus, but where it takes no focus.
+// Every hand-written reveal is refused, an answered one too.
 Look.make({
+  // @ts-expect-error -- a mark's hover answered by the element's own focus, by hand
   opacity: { rest: 0, [pointed]: 1, [Cond.focusVisible]: 1, [Cond.not(Cond.hoverable)]: 1 },
 });
 
@@ -532,8 +557,8 @@ Look.make({
   },
 });
 
-// Hidden where the device can hover: the focus answer alone is asked.
 Look.make({
+  // @ts-expect-error -- hidden where the device can hover, answered by hand
   opacity: { rest: 1, [Cond.hoverable]: { rest: 0, [Cond.hover]: 1, [Cond.focusWithin]: 1 } },
 });
 
@@ -556,6 +581,7 @@ Look.make({
 });
 
 Look.make({
+  // @ts-expect-error -- answered by hand under a page's condition
   opacity: {
     rest: 1,
     [Cond.minWidth("40rem")]: {
@@ -567,8 +593,8 @@ Look.make({
   },
 });
 
-// A focus of any kind shows it to a keyboard.
 Look.make({
+  // @ts-expect-error -- a focus of any kind, by hand
   opacity: {
     rest: 0,
     [Cond.and(Cond.hover, Cond.hoverable)]: 1,
@@ -584,6 +610,9 @@ Look.make({ maxBlockSize: { rest: "none", [pointed]: "20rem" } });
 
 // Shown at rest, dimmed under the pointer: nothing is hidden.
 Look.make({ opacity: { rest: 1, [Cond.and(Cond.hover, Cond.hoverable)]: 0.5 } });
+
+// @ts-expect-error -- hidden under the pointer is hiding by it too
+Look.make({ opacity: { rest: 1, [Cond.and(Cond.hover, Cond.hoverable)]: 0 } });
 
 // --- Text that zoom doubles ----------------------------------------------------------------------
 
@@ -807,62 +836,41 @@ Look.make({ animationName: { rest: "none", [Cond.not(Cond.dark)]: tint } });
 // @ts-expect-error -- keyframes of a color under forced colors
 Look.make({ animationName: { rest: "none", [forced]: tint } });
 
+// @ts-expect-error -- none under forced colors is a branch of them too
+Look.make({ animationName: { rest: tint, [forced]: "none" } });
+
 // @ts-expect-error -- keyframes of a value that carries a color, by the system's scheme
 Look.make({ animationName: { rest: "none", [Cond.dark]: glow } });
 
 // @ts-expect-error -- a list of keyframes with one of a color, under forced colors
 Look.make({ animationName: { rest: "none", [forced]: Css.list(fade, tint) } });
 
-Look.make({ animationName: { rest: tint, [forced]: "none" } });
-
 Look.make({ animationName: { rest: "none", [Cond.dark]: fade } });
 
 // Keyframes of the fill of text, which forced colors paint in the user's colors.
 Look.make({ animationName: fill });
 
-Look.make({ animationName: { rest: fill, [forced]: "none" } });
-
-Look.make({ animationName: { rest: "none", [Cond.not(forced)]: fill } });
-
 // --- A view transition -----------------------------------------------------------------------------
 
+// M4: the stylesheet stops every group under reduced motion, so a transition asks no group.
 ViewTransition.make("accessHero", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
   // @ts-expect-error -- keyframes that move, with no answer under reduced motion
   old: { animationName: slide },
 });
 
-ViewTransition.make("accessFade", {
-  group: { animationName: { [Cond.reducedMotion]: "none" } },
-  old: { animationName: fade },
+ViewTransition.make("accessHand", {
+  // @ts-expect-error -- an answer by hand
+  old: { animationName: { rest: slide, [Cond.reducedMotion]: "none" } },
 });
+
+ViewTransition.make("accessFade", { old: { animationName: fade } });
+
+ViewTransition.make("accessSlide", { new: { animationName: slid } });
 
 // --- A theme of a token that answers forced colors -------------------------------------------
 
-// @ts-expect-error -- a value with no answer
-Token.theme(tokens, { ink: "#ff00aa" });
-
-// @ts-expect-error -- a token with no answer
-Token.theme(tokens, { ink: tokens.muted });
-
-Token.theme(tokens, { ink: { rest: "#ff00aa", [forced]: Css.system("Highlight") } });
-
-Token.theme(tokens, { ink: follows.ink });
-
-// A token whose default has no answer takes any value.
-Token.theme(tokens, { muted: "#ff00aa" });
-
-Token.theme(tokens, {
-  // @ts-expect-error -- a value under forced colors and more contrast that is no system color
-  ink: {
-    rest: "#ff00aa",
-    [forced]: Css.system("Highlight"),
-    [Cond.and(forced, Cond.moreContrast)]: "#ff00aa",
-  },
-});
-
-// @ts-expect-error -- a theme of a token with no answer gives none under forced colors either
-Token.theme(tokens, { muted: { rest: "#ff00aa", [forced]: "#ffeeff" } });
+// A theme of a token whose default is Forced.as keeps an answer: it is Forced.as too.
+Token.theme(forcedInks, { line: Forced.as("#999999", "GrayText") });
 
 // Keyframes of a shadow carry its color, as the run reads them: under a scheme and under forced
 // colors they are refused as keyframes of a color are (scratchpad/verify-b2-rules check.out.txt).
@@ -874,7 +882,7 @@ Look.make({
   animationName: {
     rest: "none",
     // @ts-expect-error -- keyframes of a shadow under the dark scheme
-    [Cond.dark]: { rest: shadowFrames, [Cond.reducedMotion]: "none" },
+    [Cond.dark]: shadowFrames,
   },
   animationDuration: "1s",
 });
@@ -883,7 +891,7 @@ Look.make({
   animationName: {
     rest: "none",
     // @ts-expect-error -- keyframes of a shadow under forced colors
-    [Cond.forcedColors]: { rest: shadowFrames, [Cond.reducedMotion]: "none" },
+    [Cond.forcedColors]: shadowFrames,
   },
   animationDuration: "1s",
 });

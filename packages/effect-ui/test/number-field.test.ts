@@ -16,7 +16,15 @@ import {
   NumberFieldScrubArea,
 } from "../src/components/number-field.ts";
 import { done, drawn, type Message } from "./draw.ts";
-import { properties, rules, valueOf, withAttribute, withText, type Rendered } from "./html.ts";
+import {
+  added,
+  properties,
+  rules,
+  type Rendered,
+  valueOf,
+  withAttribute,
+  withText,
+} from "./html.ts";
 import { Seats } from "./usage/number-field.ts";
 
 const named = (all: ReadonlyArray<Rendered>) => ({
@@ -180,7 +188,9 @@ describe("NumberField", () => {
       const disabled = yield* field({ value: 3, disabled: true });
 
       expect(invalid.input.classes).not.toEqual(valid.input.classes);
-      expect(properties(invalid.input)).toEqual(properties(valid.input));
+      // Besides, it themes the ring's color token with the danger color: one custom property more.
+      expect(added(invalid.input, valid.input)).toEqual([expect.stringMatching(/^--/)]);
+      expect(added(valid.input, invalid.input)).toEqual([]);
       expect(valueOf(disabled.input, "opacity")).toBe(".5");
       expect(valueOf(disabled.decrease, "opacity")).toBe(".5");
     }),

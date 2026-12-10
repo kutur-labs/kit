@@ -75,7 +75,7 @@ export const trigger = Recipe.make(ringed, { base: frame.button });
 
 /** The box of the trigger's chevron, which turns over while the popup shows. */
 export const icon = Recipe.make(free, {
-  base: Look.merge(frame.mark, motion.move, motion.turn),
+  base: Look.merge(frame.mark, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
 

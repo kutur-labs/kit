@@ -1,12 +1,13 @@
 import { hover, reduced } from "@kutur-kit/effect-ui/conds";
 import * as Facts from "@kutur-kit/effect-ui/facts";
 import { corner, field, free, sizes, surface, themes } from "@kutur-kit/effect-ui/looks";
-import { box, color, font, glyph, space, tone } from "@kutur-kit/effect-ui/tokens";
+import { box, color, font, glyph, moves, space, time, tone } from "@kutur-kit/effect-ui/tokens";
 // A style module: what the pages of the components lay their demos out with, and the overrides
 // they show.
 import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
@@ -55,16 +56,9 @@ export const buttons = {
   // A tone of the app's own: the two colors every variant draws with, hover included.
   violet: Part.override(
     Recipe.part(button),
-    // Under forced colors the tone is the user's selection, as the palette's accent is.
     Token.theme(tone, {
-      base: {
-        rest: Css.lightDark("#7c3aed", "#a78bfa"),
-        [Cond.forcedColors]: Css.system("Highlight"),
-      },
-      on: {
-        rest: Css.lightDark("#ffffff", "#0a0a0a"),
-        [Cond.forcedColors]: Css.system("HighlightText"),
-      },
+      base: Css.lightDark("#7c3aed", "#a78bfa"),
+      on: Css.lightDark("#ffffff", "#0a0a0a"),
     }),
   ),
   // A variant of the app's own, over the ghost button: a link in the text's flow.
@@ -144,13 +138,14 @@ export const fields = {
 
 // --- Dialog ------------------------------------------------------------------------------------
 
-const sheet = Look.make({
-  maxInlineSize: "none",
-  borderEndStartRadius: 0,
-  borderEndEndRadius: 0,
+const sheet = Look.merge(
+  Look.make({ maxInlineSize: "none", borderEndStartRadius: 0, borderEndEndRadius: 0 }),
   // The sheet slides where the dialog grows.
-  transitionProperty: Css.props("translate", "opacity"),
-});
+  Motion.transitions(
+    Motion.move("translate", moves.slow, time.out),
+    Motion.fade("opacity", time.slow, time.out),
+  ),
+);
 
 export const dialogs = {
   body: Look.make({

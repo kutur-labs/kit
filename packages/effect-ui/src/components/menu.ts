@@ -160,11 +160,10 @@ export const MenuLinkItem = <Msg>(
 /** The tick at the end of a checkbox item that is on. `undefined` while it is off. */
 export const MenuCheckboxItemIndicator = <Msg>(
   h: Html.H<Msg>,
-  menu: Pick<MenuParts, "checkboxItemIndicator" | "highlighted">,
+  menu: Pick<MenuParts, "checkboxItemIndicator">,
   value: string,
 ) =>
   Style.on(h, "span", indicator, {
-    props: { highlighted: menu.highlighted === value },
     part: (element) => menu.checkboxItemIndicator({ element, value }),
   })?.children(Check(h));
 
@@ -198,11 +197,10 @@ export const MenuRadioGroup = <Msg>(
 /** The dot at the end of the picked radio item. `undefined` on the others. */
 export const MenuRadioItemIndicator = <Msg>(
   h: Html.H<Msg>,
-  menu: Pick<MenuParts, "radioItemIndicator" | "highlighted">,
+  menu: Pick<MenuParts, "radioItemIndicator">,
   value: string,
 ) =>
   Style.on(h, "span", indicator, {
-    props: { highlighted: menu.highlighted === value },
     part: (element) => menu.radioItemIndicator({ element, value }),
   })?.children(Dot(h));
 
@@ -226,15 +224,8 @@ export const MenuRadioItem = <Msg>(
   });
 
 /** The chevron at the end of an item that opens a submenu. */
-export const MenuSubmenuChevron = <Msg>(
-  h: Html.H<Msg>,
-  menu: Pick<MenuParts, "highlighted">,
-  submenu: Pick<MenuParts, "open">,
-  value: string,
-) =>
-  Style.on(h, "span", next, {
-    props: { highlighted: menu.highlighted === value || submenu.open },
-  }).children(ChevronRight(h));
+export const MenuSubmenuChevron = <Msg>(h: Html.H<Msg>) =>
+  Style.on(h, "span", next).children(ChevronRight(h));
 
 /**
  * The item that opens a submenu, with a chevron at its end: `submenu` is the parts of the inner
@@ -252,7 +243,7 @@ export const MenuSubmenuTrigger = <Msg>(
     props: itemProps(menu.highlighted === value.value || submenu.open, value, options),
     override: options.style,
     part: (element) => menu.item({ element: submenu.submenuTrigger(element), value: value.value }),
-    wrap: (drawn) => drawn.children(MenuSubmenuChevron(h, menu, submenu, value.value)),
+    wrap: (drawn) => drawn.children(MenuSubmenuChevron(h)),
   });
 
 /** A keyboard shortcut at the end of an item, as `⌘D`. */

@@ -1,12 +1,15 @@
 import * as Cond from "../../../src/Cond.ts";
 // A style module: everything Tabs's five elements can be drawn with, a recipe each.
 import * as Css from "../../../src/Css.ts";
+import * as Focus from "../../../src/Focus.ts";
+import * as Forced from "../../../src/Forced.ts";
 import * as Look from "../../../src/Look.ts";
+import * as Motion from "../../../src/Motion.ts";
 import * as Part from "../../../src/Part.ts";
 import * as Recipe from "../../../src/Recipe.ts";
 import * as Surface from "../../../src/Surface.ts";
 import * as Token from "../../../src/Token.ts";
-import { calm, forced, hover, reduced, rtl } from "../conds.css.ts";
+import { forced, hover, rtl } from "../conds.css.ts";
 import * as Facts from "../facts.ts";
 import {
   caps,
@@ -21,7 +24,7 @@ import {
   themes,
   tones,
 } from "../looks.css.ts";
-import { color, layers, shadow, space, time, tone } from "../tokens.css.ts";
+import { color, focusColor, layers, moves, shadow, space, time, tone } from "../tokens.css.ts";
 
 const below = space.x1;
 
@@ -37,12 +40,9 @@ const indicatorMark = Cond.mark("tabsIndicator");
 
 // A shown indicator beside the active tab takes its mark over, where forced colors do not hide
 // it. It says `not(forced)`, so it and `forced` never both hold: a property may name both.
-const indicated = Cond.and(Cond.not(forced), Cond.beside(indicatorMark, Cond.not(Cond.hidden)));
+const indicated = Cond.beside(indicatorMark, Cond.not(Cond.hidden));
 
-const timelines = Cond.and(
-  calm,
-  Cond.supports("animationTimeline", Css.scroll(), { as: "scroll" }),
-);
+const timelines = Cond.supports("animationTimeline", Css.scroll(), { as: "scroll" });
 
 const { "starting-style": starting, "ending-style": ending } = Facts.tabs.panel.states;
 
@@ -143,7 +143,12 @@ export const list = Recipe.make(parts.list, {
     scrollbarWidth: "none",
     animationDuration: "1ms",
     animationFillMode: "both",
-    animationName: { [timelines]: { rest: fades("right"), [rtl]: fades("left") } },
+    animationName: {
+      [timelines]: {
+        rest: Motion.keyframes(fades("right"), { reduced: "none" }),
+        [rtl]: Motion.keyframes(fades("left"), { reduced: "none" }),
+      },
+    },
     animationTimingFunction: "linear",
     animationTimeline: Css.scroll("self", "inline"),
     maskClip: "no-clip",
@@ -160,7 +165,7 @@ export const list = Recipe.make(parts.list, {
         paddingBlockStart: 0,
         paddingBlockEnd: below,
         paddingInline: 0,
-        borderColor: { rest: color.border, [forced]: Css.system("GrayText") },
+        borderColor: Forced.as(color.border, "GrayText"),
         borderStyle: "solid",
         borderBlockStartWidth: 0,
         borderBlockEndWidth: "1px",
@@ -236,15 +241,17 @@ export const tab = Recipe.make(ringed, {
             edge: { rest: shadow.edgeToneStrong, [indicated]: shadow.none },
           }),
           // The outline fill's ring is outside; a segment's stays inside.
-          Look.make({ outlineOffset: "-2px" }),
+          Focus.inside({
+            color: focusColor.ring,
+            width: "2px",
+            forced: "HighlightText",
+            edge: Forced.edge({ color: "ButtonBorder", inside: true }),
+          }),
           Surface.own({
             name: "tabSegmentOn",
-            fill: {
-              rest: color.control,
-              [indicated]: "transparent",
-              [forced]: Css.system("Highlight"),
-            },
-            ink: { rest: tone.base, [forced]: Css.system("HighlightText") },
+            fill: { rest: color.control, [indicated]: "transparent" },
+            ink: tone.base,
+            forced: Forced.pair("highlight"),
           }),
         ),
       ),
@@ -261,9 +268,8 @@ export const tab = Recipe.make(ringed, {
         "::after": Look.merge(
           Surface.decor({
             fill: {
-              rest: color.fg,
-              [indicated]: "transparent",
-              [forced]: Css.system("CanvasText"),
+              rest: Forced.as(color.fg, "CanvasText"),
+              [indicated]: Forced.as("transparent", "CanvasText"),
             },
           }),
           Look.make({
@@ -304,12 +310,12 @@ export const indicator = Recipe.make(parts.indicator, {
       position: "absolute",
       zIndex: -1,
       pointerEvents: "none",
-      transitionDuration: { rest: time.fast, [reduced]: "0s" },
-      // effect/ui/kit moves it by the physical properties it measures.
-      transitionProperty: Css.props("left", "top", "width", "height"),
-      transitionTimingFunction: time.out,
       visibility: { [forced]: "hidden" },
     }),
+    // effect/ui/kit moves it by the physical properties it measures.
+    Motion.transitions(
+      Motion.move(Css.props("left", "top", "width", "height"), moves.fast, time.out),
+    ),
   ),
   variants: {
     variant: Recipe.like(variant, {
@@ -363,10 +369,8 @@ export const panel = Recipe.make(parts.panel, {
       color: color.fg,
       opacity: { [starting]: 0 },
       display: { [ending]: "none" },
-      transitionDuration: time.fast,
-      transitionProperty: Css.props("opacity"),
-      transitionTimingFunction: time.out,
     }),
+    Motion.transitions(Motion.fade("opacity", time.fast, time.out)),
   ),
   variants: {
     orientation: Recipe.like(orientation, {

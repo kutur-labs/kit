@@ -135,7 +135,7 @@ const invalid = Cond.has(input, Cond.aria("invalid", "true"));
 
 holds<Equal<typeof invalid, "~has(input[aria-invalid=true])">>();
 
-Look.make({ outlineColor: { rest: "transparent", [invalid]: "#c00" } });
+Look.make({ columnRuleColor: { rest: "transparent", [invalid]: "#c00" } });
 
 // A container query: widths of one mark are ordered, of two marks are not.
 const card = Cond.mark("card");
@@ -189,7 +189,7 @@ export { color, ringed };
 // A focus ring says more than the focus, and the focus more than the focus within: the three
 // are branches of one property with no nesting, and the one that says most is drawn.
 export const focusLadder = Look.make({
-  outlineStyle: {
+  columnRuleStyle: {
     rest: "none",
     [Cond.focusWithin]: "dotted",
     [Cond.focus]: "dashed",

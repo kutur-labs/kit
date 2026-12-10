@@ -7,7 +7,15 @@ import { Effect } from "effect";
 import { Checkbox, CheckboxRoot } from "../src/components/checkbox.ts";
 import { Field } from "../src/components/field.ts";
 import { done, drawn, type Message } from "./draw.ts";
-import { properties, valueOf, withAttribute, within, type Rendered } from "./html.ts";
+import {
+  added,
+  properties,
+  type Rendered,
+  valueOf,
+  valuesWhen,
+  withAttribute,
+  within,
+} from "./html.ts";
 import { Terms } from "./usage/checkbox.ts";
 
 type Props = Parameters<typeof Checkbox<Message, never>>[1]["props"];
@@ -55,15 +63,21 @@ describe("Checkbox", () => {
       const indicator = ({ all, root }: typeof ticked) =>
         within(all, root).find((element) => element.tag === "span");
 
-      expect(properties(unticked.root)).not.toContain("forced-color-adjust");
-      // A filled box keeps its fill under forced colors.
-      expect(valueOf(ticked.root, "forced-color-adjust")).toBe("none");
+      // A filled box is drawn in the system's selection colors under forced colors, and keeps no
+      // colors of its own.
+      expect(valuesWhen(ticked.root, "background-color", "(forced-colors:active)")).toEqual([
+        "Highlight",
+      ]);
+      expect(valuesWhen(unticked.root, "background-color", "(forced-colors:active)")).toEqual([]);
+      expect(properties(ticked.root)).not.toContain("forced-color-adjust");
       expect(valueOf(ticked.root, "background-color")).not.toBe(
         valueOf(unticked.root, "background-color"),
       );
       expect(indicator(ticked)?.classes).not.toEqual(indicator(unticked)?.classes);
       expect(mixed.root.attributes.get("aria-checked")).toBe("mixed");
-      expect(valueOf(mixed.root, "forced-color-adjust")).toBe("none");
+      expect(valuesWhen(mixed.root, "background-color", "(forced-colors:active)")).toEqual([
+        "Highlight",
+      ]);
       expect(markOf(mixed.all, mixed.root)).not.toBe(markOf(ticked.all, ticked.root));
     }),
   );
@@ -82,7 +96,9 @@ describe("Checkbox", () => {
       expect(valueOf(readOnly.root, "cursor")).toBe("default");
       // The danger edge takes the place of a filled box's own, in the same properties.
       expect(invalid.root.classes).not.toEqual(plain.root.classes);
-      expect(properties(invalid.root)).toEqual(properties(plain.root));
+      // Besides, it themes the ring's color token with the danger color: one custom property more.
+      expect(added(invalid.root, plain.root)).toEqual([expect.stringMatching(/^--/)]);
+      expect(added(plain.root, invalid.root)).toEqual([]);
     }),
   );
 

@@ -173,7 +173,7 @@ Cond.minWidth(`${n}px`);
 Cond.minWidth("48.rem");
 
 interface Maybe {
-  readonly boxShadow?: typeof shadow.ring;
+  readonly boxShadow?: typeof shadow.edge;
 }
 
 const optional: Maybe = {};

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
+import * as Forced from "../src/Forced.ts";
 import { groupKey } from "../src/internal/names.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
@@ -92,8 +93,8 @@ describe("Token.vars", () => {
 
   it("writes the defaults of several tokens under one query in one block of it", () => {
     const palette = Token.vars("sheetTestBlocks", {
-      bg: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
-      fg: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+      bg: Forced.as("#ffffff", "Canvas"),
+      fg: Forced.as("#171717", "CanvasText"),
       gap: { rest: "1rem", [Cond.minWidth("40rem")]: "2rem" },
     });
 
@@ -256,7 +257,7 @@ describe("Token.registered", () => {
         color: sweep.tint,
         rowGap: sweep.gap,
         flexGrow: sweep.share,
-        transitionDelay: Css.list(sweep.wait),
+        animationDelay: Css.list(sweep.wait),
       }),
     );
 
@@ -265,7 +266,7 @@ describe("Token.registered", () => {
     const tint = name(/color:var\((--x\w+)\)/);
     const gap = name(/row-gap:var\((--x\w+)\)/);
     const share = name(/flex-grow:var\((--x\w+)\)/);
-    const wait = name(/transition-delay:var\((--x\w+)\)/);
+    const wait = name(/animation-delay:var\((--x\w+)\)/);
 
     expect(css).toContain(`@property ${angle}{syntax:"<angle>";inherits:true;initial-value:0deg}`);
     expect(css).toContain(

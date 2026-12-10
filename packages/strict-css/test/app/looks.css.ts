@@ -8,7 +8,10 @@
 // - a contract names token groups by value;
 // - there is no `type Tone = keyof typeof tones`: a recipe gives the type of its props.
 import * as Css from "../../src/Css.ts";
+import * as Focus from "../../src/Focus.ts";
+import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
@@ -19,6 +22,7 @@ import {
   color,
   corners,
   device,
+  focusColor,
   font,
   ground,
   layers,
@@ -26,6 +30,7 @@ import {
   radius,
   shadow,
   size,
+  moves,
   space,
   time,
   tone,
@@ -71,45 +76,26 @@ const rounded = (round: Css.Value<"length">, smooth: Css.Value<"length">) =>
 export const corner = (round: Css.Value<"length">, smooth: Css.Value<"length">) =>
   Look.merge(rounded(round, smooth), Look.make({ cornerShape: radius.curve }));
 
-const forcedEdge = Look.make({
-  outlineColor: Css.system("CanvasText"),
-  outlineOffset: "-1px",
-  outlineStyle: { rest: "none", [forced]: "solid" },
-  outlineWidth: "1px",
-});
+const forcedEdge = Forced.edge({ color: "CanvasText", inside: true });
 
-// The outline of a focusable control with an edge: none at rest, the edge under forced colors
-// and the ring while focused there.
-const forcedRing = Look.make({
-  outlineColor: {
-    rest: "transparent",
-    [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("Highlight") },
-  },
-  outlineOffset: { rest: "2px", [forced]: { rest: "-1px", [focused]: "2px" } },
-  outlineStyle: { rest: "none", [focused]: "solid", [forced]: "solid" },
-  outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
+const ringOf = { color: focusColor.ring, width: "2px", gap: "2px" } as const;
+
+// The ring of a focusable control with an edge: the edge under forced colors at rest, and the
+// ring while focused.
+const forcedRing = Focus.ring({
+  ...ringOf,
+  edge: Forced.edge({ color: "ButtonBorder", inside: true }),
 });
 
 export const focus = {
   ring: Look.merge(
-    Token.theme(layers, {
-      edge: shadow.none,
-      ring: { rest: shadow.none, [focused]: shadow.ring },
-    }),
-    Look.make({
-      outlineColor: { rest: "transparent", [forced]: Css.system("Highlight") },
-      outlineOffset: "2px",
-      outlineStyle: { rest: "none", [focused]: "solid" },
-      outlineWidth: "2px",
-      boxShadow: Css.shadows(layers.ring, layers.edge),
-    }),
+    Focus.ring(ringOf),
+    Token.theme(layers, { edge: shadow.none }),
+    Look.make({ boxShadow: layers.edge }),
   ),
   // The ring inside the element, where the next one would cover one outside. It replaces keys
   // of `ring`: `Look.replace(focus.ring, focus.inside)`.
-  inside: Look.merge(
-    Token.theme(layers, { ring: { rest: shadow.none, [focused]: shadow.ringInside } }),
-    Look.make({ outlineOffset: "-2px" }),
-  ),
+  inside: Focus.inside({ color: focusColor.ring, width: "2px" }),
 };
 
 export const control = {
@@ -138,9 +124,6 @@ export const control = {
       cursor: "pointer",
       userSelect: "none",
       scale: { [pressed]: { rest: 0.98, [focused]: "none" } },
-      transitionDuration: { rest: Css.list("0s", "0s", time.instant), [hover]: time.instant },
-      transitionProperty: Css.props("backgroundColor", "color", "scale"),
-      transitionTimingFunction: time.out,
       position: "relative",
       // A box of the target's size, centred in the element.
       "::before": {
@@ -152,6 +135,16 @@ export const control = {
         blockSize: size.target,
         translate: Css.xy("-50%", "-50%"),
       },
+    }),
+    Motion.transitions({
+      rest: [
+        Motion.fade(Css.props("backgroundColor", "color"), "0s", time.out),
+        Motion.move("scale", moves.instant, time.out),
+      ],
+      [hover]: [
+        Motion.fade(Css.props("backgroundColor", "color"), time.instant, time.out),
+        Motion.move("scale", moves.instant, time.out),
+      ],
     }),
   ),
   disabled: Look.make({ opacity: 0.5, pointerEvents: "none" }),
@@ -167,14 +160,12 @@ export const caps = {
 export const fills = {
   solid: Look.merge(
     Token.theme(layers, { edge: shadow.lift }),
-    Look.merge(
-      Surface.own({
-        name: "looks1",
-        fill: { rest: tone.base, [hover]: color.toneHover },
-        ink: tone.on,
-      }),
-      Look.make({ forcedColorAdjust: "none" }),
-    ),
+    Surface.own({
+      name: "looks1",
+      fill: { rest: tone.base, [hover]: color.toneHover },
+      ink: tone.on,
+      forced: Forced.pair("highlight"),
+    }),
   ),
   outline: Look.merge(
     Token.theme(layers, { edge: { rest: shadow.edgeTone, [hover]: shadow.edgeToneStrong } }),
@@ -210,7 +201,7 @@ export const held = {
 
 export const surface = {
   raised: Look.merge(
-    Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
+    Token.theme(ground, { fill: color.raised }),
     corner(radius.popup, radius.popupSmooth),
     forcedEdge,
     Look.merge(
@@ -229,11 +220,10 @@ export const surface = {
 
 export const motion = {
   origin: Look.make({ transformOrigin: placed.transformOrigin }),
-  pop: Look.make({
-    transitionDuration: time.fast,
-    transitionProperty: Css.props("opacity", "scale"),
-    transitionTimingFunction: time.out,
-  }),
+  pop: Motion.transitions(
+    Motion.fade("opacity", time.fast, time.out),
+    Motion.move("scale", moves.fast, time.out),
+  ),
   // Leaving or not yet in.
   away: Look.make({ opacity: 0, scale: { rest: 0.96, [reduced]: "none" } }),
 };
@@ -247,7 +237,7 @@ const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, Css.t
 export const segments = {
   well: Look.merge(
     corner(radius.control, radius.controlSmooth),
-    Look.replace(forcedEdge, Look.make({ outlineColor: Css.system("ButtonBorder") })),
+    Forced.edge({ color: "ButtonBorder", inside: true }),
     Look.merge(
       Surface.decor({ fill: color.field }),
       Look.make({
@@ -275,24 +265,22 @@ export const segments = {
   corner: corner(segmentCorner, segmentCornerSmooth),
   off: Look.make({ color: { rest: color.fgMuted, [hover]: color.fg } }),
   // A pressed segment: the outline fill, with what forced colors ask of a selected item.
-  on: Look.merge(
-    Look.replace(
-      fills.outline,
-      Look.merge(
-        Surface.own({
-          name: "looks6",
-          fill: { rest: color.control, [forced]: Css.system("Highlight") },
-          ink: { rest: tone.base, [forced]: Css.system("HighlightText") },
-        }),
-        Look.make({
-          outlineColor: {
-            rest: "transparent",
-            [forced]: { rest: Css.system("ButtonBorder"), [focused]: Css.system("HighlightText") },
-          },
-        }),
-      ),
+  on: Look.replace(
+    fills.outline,
+    Look.merge(
+      Surface.own({
+        name: "looks6",
+        fill: color.control,
+        ink: tone.base,
+        forced: Forced.pair("highlight"),
+      }),
+      Focus.inside({
+        color: focusColor.ring,
+        width: "2px",
+        forced: "HighlightText",
+        edge: Forced.edge({ color: "ButtonBorder", inside: true }),
+      }),
     ),
-    Look.make({ forcedColorAdjust: "none" }),
   ),
 };
 

@@ -121,7 +121,7 @@ const recipes = {
     Surface.decor({ fill: "transparent" }),
     Look.make({
       color: "#000036",
-      outlineStyle: {
+      columnRuleStyle: {
         [Cond.focusVisible]: "solid",
         [Cond.focus]: "dashed",
         [Cond.focusWithin]: "dotted",
@@ -462,16 +462,16 @@ it.live("draws the focus condition that says most, and a field its constraints r
     const sample = yield* samples;
     const input = sample("input");
 
-    expect(getComputedStyle(input).outlineStyle).toBe("none");
+    expect(getComputedStyle(input).columnRuleStyle).toBe("none");
     // Required and empty.
     expect(getComputedStyle(input).borderBlockStartColor).toBe("rgb(0, 0, 53)");
     expect(getComputedStyle(sample("field")).borderBlockStartColor).toBe("rgb(0, 0, 52)");
 
     input.focus();
 
-    expect(getComputedStyle(input).outlineStyle).toBe("solid");
+    expect(getComputedStyle(input).columnRuleStyle).toBe("solid");
     // The element around it has the focus within, and not the focus.
-    expect(getComputedStyle(sample("field")).outlineStyle).toBe("dotted");
+    expect(getComputedStyle(sample("field")).columnRuleStyle).toBe("dotted");
 
     input.blur();
   }),

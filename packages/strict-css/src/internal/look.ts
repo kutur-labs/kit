@@ -11,7 +11,7 @@ import type { Single, Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { contentHeld, owed, zoomHeld } from "./access.ts";
+import { contentHeld, forcedHeld, motionHeld, owed, zoomHeld } from "./access.ts";
 import { below } from "./baseline.ts";
 import { fieldOf, framesOf } from "./branches.ts";
 import { whereOf } from "./cond.ts";
@@ -358,19 +358,33 @@ const recolors = /\b(?:brightness|contrast|saturate|grayscale|invert|sepia|hue-r
 // What a look takes of a key the accessibility check reads exactly only in some forms (S4, S5):
 // an opacity that is a number, a filter of shadows, a backdrop's of blurs and shadows, and no
 // blend. A `Surface.decor` takes the rest, through its own fields.
-const narrowed = (where: string, name: string, value: Single): void => {
-  const text = JSON.stringify(value);
-
-  const refused =
-    name === "opacity" && !Predicate.isNumber(value)
-      ? "An opacity is a number, written or made by Css.number: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any."
-      : name === "filter" && (recolors.test(text) || /\bblur\(/.test(text))
+const narrowings = new Map<string, (value: Single, text: string) => string | undefined>(
+  Object.entries({
+    opacity: (value) =>
+      Predicate.isNumber(value)
+        ? undefined
+        : "An opacity is a number, written or made by Css.number: the check reads a token, a calculation or a part's fact of it nowhere exactly. A Surface.decor takes any.",
+    filter: (_, text) =>
+      recolors.test(text) || /\bblur\(/.test(text)
         ? "A filter, blend or mask changes the colors of text after they are checked: a look's filter is Css.filter({ dropShadow }). Draw it on a Surface.decor."
-        : name === "backdropFilter" && recolors.test(text)
-          ? "A backdrop filter of a look takes blur and dropShadow alone: the others change the colors text is read over."
-          : name === "mixBlendMode" && value !== "normal"
-            ? 'A filter, blend or mask changes the colors of text after they are checked: a look\'s mixBlendMode is "normal". Draw it on a Surface.decor.'
-            : undefined;
+        : undefined,
+    backdropFilter: (_, text) =>
+      recolors.test(text)
+        ? "A backdrop filter of a look takes blur and dropShadow alone: the others change the colors text is read over."
+        : undefined,
+    mixBlendMode: (value) =>
+      value === "normal"
+        ? undefined
+        : 'A filter, blend or mask changes the colors of text after they are checked: a look\'s mixBlendMode is "normal". Draw it on a Surface.decor.',
+    scrollBehavior: (value) =>
+      value === "smooth"
+        ? "Smooth scrolling is written by Motion.smoothScroll, which stops it under reduced motion."
+        : undefined,
+  }),
+);
+
+const narrowed = (where: string, name: string, value: Single): void => {
+  const refused = narrowings.get(name)?.(value, JSON.stringify(value));
 
   if (refused !== undefined) throw new InvalidValue({ where, value: shown(value), takes: refused });
 };
@@ -437,6 +451,12 @@ const slotsOf = (
     },
     // A rule for `:visited` that sets another property is one no browser applies.
     (lits) => (visits(lits) && !visitable.some((key) => key === name) ? unvisitable : undefined),
+    // An answer to forced colors and to reduced motion is the value's, where it stands.
+    (value, place) => {
+      forcedHeld(at, name, value, place, writes.has(name));
+
+      if (name === "animationName") motionHeld(at, value, place);
+    },
   );
 
   owed(at, name, field);
@@ -534,11 +554,18 @@ const onSlot = (where: string, written: Entry | Marked): Slot => ({
 // A Surface's look drawn on a pseudo-element: its slots, each moved under the pseudo-element.
 // Its statements are the element's, and none is read on a pseudo-element.
 const surfaceIn = (where: string, pseudo: string, held: Held): Array<Slot> => {
-  if (![...held.slots.values()].some((slot) => slot.statement === "surface")) {
+  // A Surface's look, for the pseudo-element's fill, or `Motion.transitions`, for its transitions.
+  const all = [...held.slots.values()];
+
+  if (
+    !all.some((slot) => slot.statement === "surface") &&
+    !(all.length > 0 && all.every((slot) => slot.id.startsWith("transition")))
+  ) {
     throw new InvalidValue({
       where: `${where}: ${pseudo}`,
       value: "a look",
-      takes: "A pseudo-element takes its fields, or a Surface's look for its fill.",
+      takes:
+        "A pseudo-element takes its fields, a Surface's look for its fill, or Motion.transitions for its transitions.",
     });
   }
 

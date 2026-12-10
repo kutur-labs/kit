@@ -1,8 +1,8 @@
 // A style module: everything PreviewCard's elements can be drawn with, a recipe each. A link in
 // running text, and a raised card with the surface, the corner and the motion of every popup of
 // the package.
-import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
 import { hover } from "../design/conds.css.ts";
@@ -38,9 +38,8 @@ export const link = Recipe.make(ringed, {
       textDecorationLine: "underline",
       textUnderlineOffset: "0.2em",
       textWrapMode: "nowrap",
-      transitionDuration: time.instant,
-      transitionProperty: Css.props("textDecorationColor"),
     }),
+    Motion.transitions(Motion.fade("textDecorationColor", time.instant)),
   ),
   variants: {
     /** Its card shows: the underline takes the text's color, as it does under the pointer. */

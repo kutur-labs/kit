@@ -5,6 +5,7 @@
 // this file compiling is the types taking each value.
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
+import * as Motion from "../src/Motion.ts";
 import * as Surface from "../src/Surface.ts";
 
 /** One property, a look that sets it, and the declaration the stylesheet has for it. */
@@ -84,7 +85,7 @@ export const cases: ReadonlyArray<Case> = [
   },
   {
     property: "transition-timing-function",
-    look: Look.make({ transitionTimingFunction: Css.steps(4, "jump-end") }),
+    look: Motion.transitions(Motion.fade("opacity", "1s", Css.steps(4, "jump-end"))),
     declared: "steps(4,jump-end)",
   },
   {

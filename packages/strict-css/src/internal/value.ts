@@ -124,6 +124,11 @@ export interface Composed {
    * look, or of another `if()`, the value is set in holds each to what it holds there.
    */
   readonly tests?: ReadonlyArray<string> | undefined;
+  /**
+   * The system color forced colors draw it as, where `Forced.as` made it: a branch under forced
+   * colors of a key that carries a color takes this alone.
+   */
+  readonly forced?: string | undefined;
 }
 
 export const compose = (
@@ -139,6 +144,7 @@ export const compose = (
     readonly zoom?: ReadonlyArray<Zoom> | undefined;
     readonly tinted?: boolean | undefined;
     readonly tests?: ReadonlyArray<string> | undefined;
+    readonly forced?: string | undefined;
   } = {},
 ): Composed =>
   Object.freeze({
@@ -165,6 +171,7 @@ export const compose = (
       options.tests === undefined || options.tests.length === 0
         ? undefined
         : Object.freeze([...options.tests]),
+    forced: options.forced,
   });
 
 /**

@@ -73,7 +73,8 @@ describe("Tooltip", () => {
 
       if (positioner === undefined) throw new Error("The label has no positioner.");
 
-      expect(valueOf(positioner, "transition-behavior")).toBe("allow-discrete");
+      // One behavior a property: display's and overlay's.
+      expect(valueOf(positioner, "transition-behavior")).toBe("allow-discrete,allow-discrete");
       // With `overlay`, it stays in the top layer for that time too.
       expect(valueOf(positioner, "transition-property")).toBe("display,overlay");
     }),

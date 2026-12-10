@@ -31,6 +31,7 @@ import { ManifestInvalid, PathRefused, printed as line, type Refusal } from "./e
 import { encodeManifest, manifestName, sheetName, sourceOf } from "./manifest.ts";
 import { empty } from "./registry.ts";
 import { both, type Schemes } from "./schemes.ts";
+import { authorFrame, statementsOf } from "./statement.ts";
 
 /** A style module by its file name. */
 export const styleModule = /\.css\.[cm]?[jt]s$/;
@@ -284,7 +285,18 @@ const check = Command.make("check", { paths, engines, schemes }, (given) =>
         )
       : Effect.andThen(
           assemble({ store, modules }, { names: "hash" }, given.schemes),
-          Console.log(`strict-css: ${ids.length} style modules, nothing refused`),
+          Effect.andThen(
+            Console.log(`strict-css: ${ids.length} style modules, nothing refused`),
+            // The statements an author made in place of a check: the report lists each.
+            Effect.forEach(
+              statementsOf(store),
+              (statement) =>
+                Console.log(
+                  `strict-css: ${statement.by} at ${authorFrame(statement.stack) ?? "an unknown place"}: ${statement.because}`,
+                ),
+              { discard: true },
+            ),
+          ),
         );
   }),
 ).pipe(Command.withDescription("Run style modules and report what a build would refuse"));

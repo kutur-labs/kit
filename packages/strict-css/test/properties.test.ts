@@ -244,9 +244,7 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   ),
   fallback: PositionTry.make({ insetBlockStart: "0px" }),
   page: Page.make({ size: "a4" }),
-  transition: ViewTransition.make("propertiesTestSample", {
-    group: { animationName: { [Cond.reducedMotion]: "none" } },
-  }),
+  transition: ViewTransition.make("propertiesTestSample", { group: { animationDuration: "1s" } }),
   transitionClass: ViewTransition.makeClass("propertiesTestSample", { old: { opacity: 0 } }),
   anchor: Css.anchorName("thing"),
   reversed: Css.reversed(Css.ident("thing")),
@@ -289,9 +287,8 @@ const unsaid: ReadonlyArray<unknown> = ["none", "normal", "inherit", "initial", 
 
 // A value as a reader is owed it: the text of `content` is the empty string, which a screen
 // reader reads as nothing, and its other pieces are written through `Css.content` with an alt;
-// smooth scrolling is for a reader who did not ask for less motion; and the fill of text, which
-// Chromium draws under forced colors, is answered there. Each refusal of the other form is held
-// in test/access.test.ts.
+// and smooth scrolling is for a reader who did not ask for less motion, as `Motion.smoothScroll`
+// writes it. Each refusal of the other form is held in test/access.test.ts.
 const owed = (name: string, value: Written): Written | Readonly<Record<string, Written>> =>
   name === "content" && value === samples.string
     ? Css.str("")
@@ -302,9 +299,7 @@ const owed = (name: string, value: Written): Written | Readonly<Record<string, W
       ? loosely(Css.content)([value], { alt: "" })
       : name === "scrollBehavior" && value === "smooth"
         ? { [Cond.not(Cond.reducedMotion)]: value }
-        : name === "WebkitTextFillColor"
-          ? { rest: value, [Cond.forcedColors]: "currentColor" }
-          : value;
+        : value;
 
 // The keys a constructor writes past what a look takes, and those a look takes in a narrow form
 // alone (a Surface's fill and scheme, an opacity, a filter, a blend): each is held to the table
@@ -315,6 +310,7 @@ const written: ReadonlySet<string> = new Set([
   "filter",
   "backdropFilter",
   "mixBlendMode",
+  "scrollBehavior",
 ]);
 
 // What a look draws for one key, or the sentence it was refused with.

@@ -3,11 +3,12 @@
 // lie stacked behind it, each a step smaller; spread, they stand in a column.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { focused, reduced } from "../design/conds.css.ts";
+import { reduced } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { edge, focus, popup, ringed, surface, themes } from "../design/looks.css.ts";
 import { font, layers, palette, shadow, space, time, type } from "../design/tokens.css.ts";
@@ -38,11 +39,13 @@ const lifted = Css.times(Css.times(peek, stacked.toastIndex), -1);
 
 const spread = Css.times(Css.plus(stacked.toastOffsetY, Css.times(gap, stacked.toastIndex)), -1);
 
-// A transition's time for the opacity alone, where the user asked for less motion. The duration
-// is a composed time: a list holds text it is given to how a key spells it, which the types read
-// of a literal and not of a type parameter.
-const fading = <R extends string>(duration: Css.Value<"time", R>) =>
-  ({ rest: duration, [reduced]: Css.list(duration, "0s", "0s", "0s") }) as const;
+// A toast's transitions: the fade keeps its time where the user asked for less motion, and what
+// moves snaps there.
+const fading = (duration: typeof time.slow) =>
+  Motion.transitions(
+    Motion.fade("opacity", duration, time.out),
+    Motion.move(Css.props("translate", "scale", "height"), Motion.calmed(duration), time.out),
+  );
 
 /**
  * The region the toasts lie in. The browser centres a popover over the page: this puts the
@@ -79,14 +82,16 @@ export const viewport = Recipe.make(parts.viewport, {
  */
 export const root = Recipe.make(parts.root, {
   base: Look.merge(
-    Look.replace(
-      surface.raised,
-      Look.merge(edge.focusable, Look.make({ boxShadow: Css.shadows(layers.ring, layers.edge) })),
-    ),
-    Token.theme(layers, {
-      edge: shadow.popup,
-      ring: { rest: shadow.none, [focused]: shadow.ring },
-    }),
+    Look.omit(surface.raised, [
+      "outlineStyle",
+      "outlineWidth",
+      "outlineOffset",
+      "outlineColor",
+      "boxShadow",
+    ]),
+    edge.focusable,
+    Token.theme(layers, { edge: shadow.popup }),
+    fading(time.slow),
     Look.make({
       position: "absolute",
       insetBlockStart: "auto",
@@ -100,12 +105,10 @@ export const root = Recipe.make(parts.root, {
       overflow: "clip",
       // A focus ring inside a toast is not cut at its edge.
       overflowClipMargin: space.x1,
+      boxShadow: layers.edge,
       transformOrigin: Css.xy("50%", "100%"),
       translate: Css.xy(0, lifted),
       scale: Css.minus(1, Css.times(stacked.toastIndex, 0.05)),
-      transitionDuration: fading(time.slow),
-      transitionProperty: Css.props("opacity", "translate", "scale", "height"),
-      transitionTimingFunction: time.out,
       "::after": {
         content: Css.str(""),
         position: "absolute",
@@ -121,7 +124,7 @@ export const root = Recipe.make(parts.root, {
       Look.make({ blockSize: "auto", translate: Css.xy(0, spread), scale: "none" }),
     ),
     /** A toast's first frame and its exit: faded, and faster out. */
-    away: Recipe.flag(Look.make({ opacity: 0, transitionDuration: fading(time.instant) })),
+    away: Recipe.flag(Look.merge(Look.make({ opacity: 0 }), fading(time.instant))),
     /** A toast past the provider's limit, which effect/ui/kit makes inert. */
     limited: Recipe.flag(Look.make({ pointerEvents: "none" })),
   },
@@ -155,16 +158,17 @@ export const root = Recipe.make(parts.root, {
  * The content of a toast behind the front one hides while the stack lies stacked.
  */
 export const content = Recipe.make(parts.content, {
-  base: Look.make({
-    display: "grid",
-    gridTemplateColumns: Css.tracks([Css.minmax(0, "1fr"), "auto", "auto"]),
-    alignItems: "center",
-    columnGap: space.x2,
-    rowGap: space.x1,
-    opacity: { [Facts.toast.content.states.behind]: 0 },
-    transitionDuration: time.fast,
-    transitionProperty: Css.props("opacity"),
-  }),
+  base: Look.merge(
+    Look.make({
+      display: "grid",
+      gridTemplateColumns: Css.tracks([Css.minmax(0, "1fr"), "auto", "auto"]),
+      alignItems: "center",
+      columnGap: space.x2,
+      rowGap: space.x1,
+      opacity: { [Facts.toast.content.states.behind]: 0 },
+    }),
+    Motion.transitions(Motion.fade("opacity", time.fast)),
+  ),
   variants: {
     /** The stack is spread: every toast shows its content. */
     expanded: Recipe.flag(Look.make({ opacity: 1 })),

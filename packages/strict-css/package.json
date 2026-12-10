@@ -25,17 +25,21 @@
     "./Css": "./src/Css.ts",
     "./CustomFunction": "./src/CustomFunction.ts",
     "./Drawing": "./src/Drawing.ts",
+    "./Focus": "./src/Focus.ts",
     "./FontFace": "./src/FontFace.ts",
     "./FontFeatures": "./src/FontFeatures.ts",
     "./FontPalette": "./src/FontPalette.ts",
+    "./Forced": "./src/Forced.ts",
     "./Highlight": "./src/Highlight.ts",
     "./Look": "./src/Look.ts",
+    "./Motion": "./src/Motion.ts",
     "./Override": "./src/Override.ts",
     "./Page": "./src/Page.ts",
     "./Part": "./src/Part.ts",
     "./PositionTry": "./src/PositionTry.ts",
     "./Recipe": "./src/Recipe.ts",
     "./Refusal": "./src/Refusal.ts",
+    "./Reveal": "./src/Reveal.ts",
     "./ShadowPart": "./src/ShadowPart.ts",
     "./Sheet": "./src/Sheet.ts",
     "./StyleError": "./src/StyleError.ts",
@@ -73,6 +77,10 @@
         "types": "./dist/Drawing.d.ts",
         "default": "./dist/Drawing.js"
       },
+      "./Focus": {
+        "types": "./dist/Focus.d.ts",
+        "default": "./dist/Focus.js"
+      },
       "./FontFace": {
         "types": "./dist/FontFace.d.ts",
         "default": "./dist/FontFace.js"
@@ -85,6 +93,10 @@
         "types": "./dist/FontPalette.d.ts",
         "default": "./dist/FontPalette.js"
       },
+      "./Forced": {
+        "types": "./dist/Forced.d.ts",
+        "default": "./dist/Forced.js"
+      },
       "./Highlight": {
         "types": "./dist/Highlight.d.ts",
         "default": "./dist/Highlight.js"
@@ -92,6 +104,10 @@
       "./Look": {
         "types": "./dist/Look.d.ts",
         "default": "./dist/Look.js"
+      },
+      "./Motion": {
+        "types": "./dist/Motion.d.ts",
+        "default": "./dist/Motion.js"
       },
       "./Override": {
         "types": "./dist/Override.d.ts",
@@ -116,6 +132,10 @@
       "./Refusal": {
         "types": "./dist/Refusal.d.ts",
         "default": "./dist/Refusal.js"
+      },
+      "./Reveal": {
+        "types": "./dist/Reveal.d.ts",
+        "default": "./dist/Reveal.js"
       },
       "./ShadowPart": {
         "types": "./dist/ShadowPart.d.ts",

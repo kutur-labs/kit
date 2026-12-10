@@ -93,19 +93,19 @@ describe("the lists of one element's animations", () => {
 
   it("holds each branch of a field: a list in one state and one value in another", () => {
     const look = Look.make({
-      transitionProperty: Css.props("color", "scale"),
-      transitionDuration: { rest: Css.list("0s", "100ms"), "@reduced-motion": "0s" },
+      animationName: Css.list(fade(), tint()),
+      animationDuration: { rest: Css.list("0s", "100ms"), "@reduced-motion": "0s" },
     });
 
-    expect(declared(look)).toContain("transition-property:color,scale");
+    expect(declared(look)).toContain("animation-duration:0s,100ms");
     expect(
       said(() =>
         make({
-          transitionProperty: Css.props("color", "scale"),
-          transitionDuration: { rest: "0s", "@reduced-motion": Css.list("0s", "0s", "0s") },
+          animationName: Css.list(fade(), tint()),
+          animationDuration: { rest: "0s", "@reduced-motion": Css.list("0s", "0s", "0s") },
         }),
       ),
-    ).toMatch(/^Look\.make: lists of transitionDuration 3, transitionProperty 2 is not taken\./);
+    ).toMatch(/^Look\.make: lists of animationDuration 3, animationName 2 is not taken\./);
   });
 
   it("refuses keyframes in a list of another key, and a list where a key takes one value", () => {

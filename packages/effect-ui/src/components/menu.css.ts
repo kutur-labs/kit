@@ -2,12 +2,14 @@
 // actions beside its trigger, whose items are a Select's: the same surface, item, highlight and
 // marks.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
+import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { forced, hover, rtl } from "../design/conds.css.ts";
+import { hover, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
   anchored,
@@ -80,13 +82,21 @@ export const positioner = Recipe.make(positioned, {
 export const popup = Recipe.make(parts.popup, {
   base: Look.replace(
     Look.merge(surface.raised, origin, motion.pop, listBox),
-    Look.make({
-      minInlineSize: Css.max("12rem", Css.plus(placed.anchorWidth, Css.times(space.x1, 2))),
-      transitionDuration: {
-        rest: Css.list(time.fast, moves.fast),
-        [Facts.menuPopup.states.instant]: "0s",
-      },
-    }),
+    Look.merge(
+      Look.make({
+        minInlineSize: Css.max("12rem", Css.plus(placed.anchorWidth, Css.times(space.x1, 2))),
+      }),
+      Motion.transitions({
+        rest: [
+          Motion.fade("opacity", time.fast, time.out),
+          Motion.move("scale", moves.fast, time.out),
+        ],
+        [Facts.menuPopup.states.instant]: [
+          Motion.fade("opacity", "0s", time.out),
+          Motion.move("scale", "0s", time.out),
+        ],
+      }),
+    ),
   ),
   variants: {
     /**
@@ -104,7 +114,7 @@ export const holdsClear = Part.override(parts.popup, Look.make({ position: "rela
 
 /** A chevron for the end of a trigger's label, which turns over while the menu is open. */
 export const chevron = Recipe.make(free, {
-  base: Look.merge(list.mark, motion.move, motion.turn),
+  base: Look.merge(list.mark, motion.turn),
   variants: { open: Recipe.flag(motion.turned) },
 });
 
@@ -113,7 +123,7 @@ const itemBase = Look.merge(list.item, focus.inside);
 const itemVariants = {
   /** A destructive action: the danger color, and its tint where highlighted. */
   danger: Recipe.flag(tones.danger),
-  highlighted: Recipe.flag(list.highlighted),
+  highlighted: Recipe.flag(list.highlightedFocused),
   disabled: disabled,
 };
 
@@ -130,8 +140,9 @@ const dangerRules = {
     when: { danger: true, highlighted: true },
     look: Surface.own({
       name: "dangerHighlighted",
-      fill: { rest: color.toneSoft, [forced]: Css.system("Highlight") },
-      ink: { rest: color.toneInk, [forced]: Css.system("HighlightText") },
+      fill: color.toneSoft,
+      ink: color.toneInk,
+      forced: Forced.pair("highlight"),
     }),
   },
 } as const;
@@ -159,7 +170,6 @@ const endMark = Look.merge(list.mark, Look.make({ marginInlineStart: "auto" }));
 /** The tick of a checkbox item, the dot of a radio item. */
 export const indicator = Recipe.make(free, {
   base: endMark,
-  variants: { highlighted: Recipe.flag(list.markHighlighted) },
 });
 
 /**
@@ -168,7 +178,6 @@ export const indicator = Recipe.make(free, {
  */
 export const next = Recipe.make(free, {
   base: Look.merge(endMark, Look.make({ scale: { [rtl]: Css.factors(-1, 1) } })),
-  variants: { highlighted: Recipe.flag(list.markHighlighted) },
 });
 
 /**

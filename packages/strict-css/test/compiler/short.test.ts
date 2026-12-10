@@ -287,7 +287,7 @@ describe("a contract under short names", () => {
     inlineSize: "2px",
     blockSize: "2px",
     fontSize: "2px",
-    outlineWidth: "2px",
+    columnRuleWidth: "2px",
   } as const;
 
   const wide = table({
