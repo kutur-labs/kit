@@ -89,12 +89,13 @@ const sheet = Page.make({
 export const report = Look.make({ page: sheet });
 
 // A view transition: the name an element is snapshotted under, and the rules of that name's
-// pseudo-elements. Two animations of one element are two lists of one length.
+// pseudo-elements. Two animations of one element are two lists of one length. A part takes no
+// branch, so its keyframes move nothing: nothing could say what is drawn under reduced motion.
 const fadeIn = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const slideUp = Look.keyframes({
-  from: { translate: Css.xy("0px", "8px") },
-  to: { translate: "0px" },
+const tintIn = Look.keyframes({
+  from: { backgroundColor: "#e0f0ff" },
+  to: { backgroundColor: "transparent" },
 });
 
 const hero = ViewTransition.make("hero", {
@@ -102,7 +103,7 @@ const hero = ViewTransition.make("hero", {
   group: { animationDuration: "300ms" },
   old: { animationName: "none" },
   new: {
-    animationName: Css.list(fadeIn, slideUp),
+    animationName: Css.list(fadeIn, tintIn),
     animationDuration: Css.list("200ms", "300ms"),
   },
 });

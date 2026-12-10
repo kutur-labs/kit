@@ -191,6 +191,15 @@ const forms: ReadonlyArray<string> = [
     ),
   ),
   "color-mix(in oklch,#808080 50%,#0068d6)",
+  // A grey mixed in a space with a hue takes the other color's, though its channels come back
+  // through XYZ with an error; a hue below 0 is turned; a channel written none takes the other's.
+  "color-mix(in hsl,#fff 50%,#0068d6)",
+  "color-mix(in hwb,#fff 50%,#0068d6)",
+  "color-mix(in hsl,#000 30%,#cb2a2f)",
+  "hsl(-120 50% 50%)",
+  "hwb(-60 10% 20%)",
+  "color-mix(in oklch,oklch(.6 none 0),#0068d6)",
+  "color-mix(in oklab,oklab(.6 none none),#0068d6)",
   "color-mix(in oklab,#0068d6 30%,transparent)",
   "color-mix(in srgb,#0068d6 30%,rgb(203 42 47/.5))",
   "color-mix(in oklab,#0068d6 20%,#cb2a2f 30%)",

@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
+import { Predicate } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { byHand, excluded, grouped, untyped, untypedSamples } from "../scripts/by-hand.ts";
@@ -22,6 +23,7 @@ import * as FontFace from "../src/FontFace.ts";
 import * as FontFeatures from "../src/FontFeatures.ts";
 import * as FontPalette from "../src/FontPalette.ts";
 import { group, groups, kebab, longhand, movedTo } from "../src/internal/table.ts";
+import { isComposed, kindOf } from "../src/internal/value.ts";
 import * as Look from "../src/Look.ts";
 import * as Page from "../src/Page.ts";
 import * as PositionTry from "../src/PositionTry.ts";
@@ -158,11 +160,11 @@ describe("every longhand of the data", () => {
       vendor: 23,
       prefixed: 13,
       beyond: 4,
-      foundWords: 149,
+      foundWords: 145,
       foundKinds: 18,
       byHand: 68,
       untyped: 33,
-      physicalWords: 90,
+      physicalWords: 96,
     });
   });
 
@@ -265,15 +267,27 @@ const ofSequence = (sequence: Sequence): Css.Item =>
 /** What is written for a key of a look in these tests: a value, or keyframes. */
 type Written = Css.Item | Css.Frames<string>;
 
+// The keywords of `content` a screen reader reads nothing of.
+const unsaid: ReadonlyArray<unknown> = ["none", "normal", "inherit", "initial", "unset", "revert"];
+
 // A value as a reader is owed it: the text of `content` is the empty string, which a screen
-// reader reads as nothing, and smooth scrolling is for a reader who did not ask for less motion.
-// Each refusal of the other form is held in test/access.test.ts.
+// reader reads as nothing, and its other pieces are written through `Css.content` with an alt;
+// smooth scrolling is for a reader who did not ask for less motion; and the fill of text, which
+// Chromium draws under forced colors, is answered there. Each refusal of the other form is held
+// in test/access.test.ts.
 const owed = (name: string, value: Written): Written | Readonly<Record<string, Written>> =>
   name === "content" && value === samples.string
     ? Css.str("")
-    : name === "scrollBehavior" && value === "smooth"
-      ? { [Cond.not(Cond.reducedMotion)]: value }
-      : value;
+    : name === "content" &&
+        !unsaid.includes(value) &&
+        !(Predicate.isString(value) && value.startsWith("revert")) &&
+        !(isComposed(value) && kindOf(value) === "content")
+      ? loosely(Css.content)([value], { alt: "" })
+      : name === "scrollBehavior" && value === "smooth"
+        ? { [Cond.not(Cond.reducedMotion)]: value }
+        : name === "WebkitTextFillColor"
+          ? { rest: value, [Cond.forcedColors]: "currentColor" }
+          : value;
 
 // What a look draws for one key, or the sentence it was refused with.
 const drawn = (name: string, value: Written): string => {
@@ -305,8 +319,6 @@ const valuesOf = (spec: Spec, frames: Css.Frames<string>): ReadonlyArray<Written
 ];
 
 describe("every key of the table", () => {
-  const frames = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
-
   // The rows by the first letter of their names: a test a letter, each with a store of its own,
   // so that no test draws the six thousand looks of the table at once.
   const letters = [...new Set(made.rows.map((row) => row.name.slice(0, 1).toLowerCase()))];
@@ -316,6 +328,8 @@ describe("every key of the table", () => {
     (letter) => {
       fresh();
 
+      // Made in this store: keyframes the store does not hold count as moving.
+      const frames = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
       const wrong: Array<string> = [];
 
       for (const row of made.rows.filter((one) => one.name.toLowerCase().startsWith(letter))) {
@@ -342,6 +356,8 @@ describe("every key of the table", () => {
   );
 
   it("is set more than four thousand times by those tests", () => {
+    const frames = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+
     const values = made.rows.flatMap((row) => {
       const spec = longhand(row.name);
 
@@ -467,10 +483,10 @@ describe("what the engines were asked: scripts/engines.json", () => {
       draftKeys: 524,
       keys: 423,
       draftKeywords: 3287,
-      keywords: 2498,
-      chromium: { keys: 10, keywords: 202 },
+      keywords: 2492,
+      chromium: { keys: 10, keywords: 200 },
       firefox: { keys: 81, keywords: 478 },
-      webkit: { keys: 59, keywords: 345 },
+      webkit: { keys: 59, keywords: 343 },
     });
   });
 
@@ -488,7 +504,7 @@ describe("what the engines were asked: scripts/engines.json", () => {
 
   it("refuses a keyword of the data that no engine reads, and says so", () => {
     expect(drawn("textAlign", "justify-all")).toBe(
-      `REFUSED textAlign: "justify-all" is not taken. A specification gives the keyword, and no browser reads it: ${answers?.versions ?? ""} were asked. It takes "start", "end", "center", "justify", "match-parent", "-moz-center", "-moz-left", "-moz-right", "-webkit-center", "-webkit-left", "-webkit-match-parent", "-webkit-right".`,
+      `REFUSED textAlign: "justify-all" is not taken. A specification gives the keyword, and no browser reads it: ${answers?.versions ?? ""} were asked. It takes "start", "end", "center", "justify", "match-parent", "-moz-center", "-webkit-center", "-webkit-match-parent".`,
     );
     expect(drawn("strokeWidth", "thin")).toContain("no browser reads it");
   });

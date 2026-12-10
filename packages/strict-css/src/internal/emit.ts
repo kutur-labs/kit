@@ -223,9 +223,6 @@ export const declaring =
 /** `declaring` with the prefixed names the engines were found to read: scripts/engines.json. */
 export const declared = declaring(twins, alone);
 
-const wrapped = (at: ReadonlyArray<string>, inner: string): string =>
-  at.reduceRight((body, rule) => `${atRule(rule)}{${body}}`, inner);
-
 // A query of `at` that may be written outside the others: the rule is under each of them
 // whatever their order, except that a scope inside another is looked for within it.
 const outerOf = (at: ReadonlyArray<string>): ReadonlyArray<string> => {
@@ -268,11 +265,16 @@ const nested = (
   let out = "";
   let index = 0;
 
+  // Declarations are joined by `;`, and one before a block ends in it: a rule ends in `}`.
+  const add = (piece: string): void => {
+    out += out === "" || out.endsWith("}") ? piece : `;${piece}`;
+  };
+
   while (index < blocks.length) {
     const block = blocks[index] ?? { at: [], body: "" };
 
     if (block.at.length === 0) {
-      out += block.body;
+      add(block.body);
       index += 1;
       continue;
     }
@@ -293,11 +295,13 @@ const nested = (
       }
     }
 
-    out += `${atRule(outer)}{${nested(
-      blocks
-        .slice(index, end)
-        .map((inner) => ({ at: inner.at.filter((query) => query !== outer), body: inner.body })),
-    )}}`;
+    add(
+      `${atRule(outer)}{${nested(
+        blocks
+          .slice(index, end)
+          .map((inner) => ({ at: inner.at.filter((query) => query !== outer), body: inner.body })),
+      )}}`,
+    );
     index = end;
   }
 
@@ -561,25 +565,45 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       .sort((a, b) => (naming.variable(a.id) < naming.variable(b.id) ? -1 : 1));
 
     const pieces: Array<string> = [];
-    const inline: Array<string> = [];
+    // The values under queries, each query's in one block of it, as a class's rules are. A
+    // token's own steps keep their order.
+    const blocks: Array<{ at: ReadonlyArray<string>; key: string; body: string }> = [];
 
     for (const variable of rooted) {
+      let from = 0;
+
       variable.steps.forEach((step, index) => {
         const declaration = declared(naming.variable(variable.id), text(step.value));
 
-        if (index === 0) pieces.push(declaration);
-        else inline.push(wrapped(step.at, declaration));
+        if (index === 0) {
+          pieces.push(declaration);
+
+          return;
+        }
+
+        const key = step.at.join("\n");
+        const found = blocks.findIndex((block, at) => at >= from && block.key === key);
+
+        if (found === -1) {
+          const place = beside(blocks, from, step.at);
+
+          blocks.splice(place, 0, { at: step.at, key, body: declaration });
+          from = place;
+        } else {
+          (blocks[found] ?? { body: "" }).body += `;${declaration}`;
+          from = found;
+        }
       });
     }
 
-    const nested = inline.join("");
+    const nested_ = nested(blocks);
 
     return pieces.length === 0
       ? ""
       : // At no specificity: a theme drawn on `<html>` is a class of the same element, and in
         // `vite dev` each style module brings the defaults it reads in a `<style>` of its own,
         // after the theme's where that module loads later.
-        `:where(:root){${pieces.join(";")}${nested === "" ? "" : `;${nested}`}}`;
+        `:where(:root){${pieces.join(";")}${nested_ === "" ? "" : `;${nested_}`}}`;
   };
 
   const body = `${root()}${containers}${layer("sc")}`;

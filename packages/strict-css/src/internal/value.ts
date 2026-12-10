@@ -115,6 +115,10 @@ export interface Composed {
   readonly held?: ReadonlyArray<string> | undefined;
   /** A length that may be a percentage: a key that takes none refuses it. */
   readonly percent?: true | undefined;
+  /** What its terms are to page zoom, as `Css.ZoomRead` says. */
+  readonly zoom?: ReadonlyArray<Zoom> | undefined;
+  /** A value of another kind that carries a color, as `Css.TintRead` says. */
+  readonly tinted?: true | undefined;
   /**
    * The tests of `if()` the value asks, each as the conjunction it is asked under: a branch of a
    * look, or of another `if()`, the value is set in holds each to what it holds there.
@@ -132,6 +136,8 @@ export const compose = (
     readonly choices?: ReadonlyArray<Single> | undefined;
     readonly held?: ReadonlyArray<string> | undefined;
     readonly percent?: boolean | undefined;
+    readonly zoom?: ReadonlyArray<Zoom> | undefined;
+    readonly tinted?: boolean | undefined;
     readonly tests?: ReadonlyArray<string> | undefined;
   } = {},
 ): Composed =>
@@ -150,11 +156,50 @@ export const compose = (
         ? undefined
         : Object.freeze([...new Set(options.held)]),
     percent: kind === "length" && options.percent === true ? true : undefined,
+    zoom:
+      options.zoom === undefined || options.zoom.length === 0
+        ? undefined
+        : Object.freeze([...new Set(options.zoom)].sort()),
+    tinted: options.tinted === true ? true : undefined,
     tests:
       options.tests === undefined || options.tests.length === 0
         ? undefined
         : Object.freeze([...options.tests]),
   });
+
+/** What a term is to page zoom: a length of the viewport or a container, or one zoom scales. */
+export type Zoom = "fixed" | "scaled";
+
+// A length of the viewport or a container, which page zoom leaves as it is.
+const fixedUnit = /^(?:[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max))$/;
+
+/** What a length or a percentage written as text is to page zoom: 0 is neither. */
+export const zoomOfText = (text: string): Zoom | undefined => {
+  const match = /^-?(\d+(?:\.\d+)?)([A-Za-z]+|%)$/.exec(text);
+
+  if (match === null || Number(match[1]) === 0) return undefined;
+
+  return fixedUnit.test(match[2] ?? "") ? "fixed" : "scaled";
+};
+
+/** What a value read is to page zoom: what a composed one carries, and a length written as text. */
+export const zoomOf = (value: Pick<Read, "kind" | "tree" | "zoom">): ReadonlyArray<Zoom> => {
+  const [only] = value.tree;
+
+  if (value.zoom !== undefined) return value.zoom;
+
+  if (value.tree.length !== 1 || !Predicate.isString(only)) return [];
+
+  if (value.kind !== "length" && value.kind !== "percentage") return [];
+
+  const zoom = zoomOfText(only);
+
+  return zoom === undefined ? [] : [zoom];
+};
+
+/** Whether what a value is to page zoom is a size zoom leaves as it is: fixed, and not scaled. */
+export const isUnzoomed = (zoom: ReadonlyArray<Zoom>): boolean =>
+  zoom.includes("fixed") && !zoom.includes("scaled");
 
 export const isComposed = <V extends Single | undefined>(value: V): value is V & Composed =>
   Predicate.isObject(value) &&
@@ -237,7 +282,10 @@ const trackText = new RegExp(`^${magnitude}fr$`);
  * The colors CSS names: the 148 of CSS Color 4, a closed set, which `Css.named` takes. A name
  * outside it is no color, where a stylesheet would take any word and draw nothing.
  */
-/** The system colors `Css.system` takes: the colors of the user's own under forced colors. */
+/**
+ * The system colors `Css.system` takes: the colors of the user's own under forced colors, each of
+ * CSS Color 4's that every engine reads (test/browser/values.test.ts).
+ */
 export const systemColors = [
   "Canvas",
   "CanvasText",
@@ -250,6 +298,14 @@ export const systemColors = [
   "FieldText",
   "GrayText",
   "LinkText",
+  "VisitedText",
+  "ActiveText",
+  "Mark",
+  "MarkText",
+  "SelectedItem",
+  "SelectedItemText",
+  "AccentColor",
+  "AccentColorText",
 ] as const;
 
 /** Whether a value's text is a system color, as `Css.system` writes one. */
@@ -592,6 +648,8 @@ export interface Read {
   /** As `Composed` has them. */
   readonly held?: ReadonlyArray<string> | undefined;
   readonly percent?: true | undefined;
+  readonly zoom?: ReadonlyArray<Zoom> | undefined;
+  readonly tinted?: true | undefined;
 }
 
 // A composed value as its key reads it, or `undefined` for one the key does not take.
@@ -644,6 +702,8 @@ const readComposed = (
     reads: input.reads,
     held: input.held,
     percent: kind === "percentage" ? true : input.percent,
+    zoom: input.zoom,
+    tinted: input.tinted,
   };
 };
 
@@ -923,6 +983,9 @@ export const refers = (tree: Tree): boolean => tree.some((piece) => !Predicate.i
 /** Whether a tree reads one token. */
 export const readsVariable = (tree: Tree, id: string): boolean =>
   tree.some((piece) => !Predicate.isString(piece) && Ref.$is("Var")(piece) && piece.id === id);
+
+/** Whether a quoted string is read as nothing: empty, or of spaces and `. , : ( )` alone. */
+export const isUnspoken = (text: string): boolean => /^"[ .,:()]*"$/.test(text);
 
 /** A string as CSS quotes it. Every character that could end the string or the rule is escaped. */
 export const quoted = (text: string): string =>

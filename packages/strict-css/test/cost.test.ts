@@ -7,23 +7,20 @@
 // moves with a check that costs more, and the comment beside it says what was measured and which
 // checks the rise is.
 //
-// Measured, with what the same fixture cost at the stage before and before the types were made
-// cheaper at all:
-// - looks.ts: 59,165 (97,321; 10,179,529), two piped calls among them
-// - recipe.ts: 94,149 (167,504; 2,858,958)
-// - test/app: 579,348 (667,036; 9,535,163)
+// Measured, with what the same fixture cost before the types were made cheaper at all:
+// - looks.ts: 50,245 (10,179,529), two piped calls among them
+// - recipe.ts: 98,050 (2,858,958)
+// - test/app: 559,697 (9,535,163)
 //
-// The table has 521 longhands, three times what the stage before had, and each fixture costs
-// less: a conditional type distributed over `keyof F & Key` once for every key of the table,
-// and reads `keyof F` now.
+// The table has 423 longhands, and a check that reads a look's keys reads `keyof F`, not every
+// key of the table.
 //
 // Of test/app, 162,000 are effect/ui's own: the first call of one component by another infers
 // `Msg` through `Html.H<Msg>`, once a program.
 //
 // The package itself is held too: its sources and tests as `typecheck` compiles them
-// (2,221,645), and the bytes of the declarations a build emits (419,192), which a
-// consumer's checker reads whole. 134,568 of those bytes are the generated table's: what each
-// of the 521 longhands takes, written out.
+// (3,204,027), and the bytes of the declarations a build emits (757,497), which a consumer's
+// checker reads whole. The comments beside each budget say what each stage measured.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -119,9 +116,17 @@ describe("what the types cost to check", () => {
     // record of every condition: that took a third off the looks and a fifth off the app. The
     // app's surface answers forced colors in a branch of its theme, which costs 27,000 of it.
     // looks 47,771, recipe 96,084 (the checks are 1,400 of it), app 538,737 measured.
-    { name: "looks", budget: 48_000 },
-    { name: "recipe", budget: 96_500 },
-    { name: "app", budget: 541_000 },
+    // Round 1 of the verification of what is owed: what each calculation's terms are to page
+    // zoom (`Css.ZoomRead`, read off the text of every operand: about 2,300 of the app's, and
+    // 12,000 of the looks' while it was read against the units by name), what a token is to zoom
+    // (`TokenZoom`, 1,600), every key of a color and of a hidden element asked (`Heeded`), a
+    // theme's value by condition held under forced colors once its branches are checked (a value
+    // that is no record skips it: asked of every theme, that was 47,000 of the app's), and the
+    // declarations they add, which the floor counts: looks 50,245, recipe 98,050, app 559,697
+    // measured.
+    { name: "looks", budget: 50_500 },
+    { name: "recipe", budget: 98_500 },
+    { name: "app", budget: 562_000 },
   ])("of $name is within $budget instantiations", ({ name, budget }) => {
     const counted = fixture(name);
 
@@ -168,14 +173,16 @@ describe("what the types cost to check", () => {
     // bare 0 in each calculation, the physical keywords, the color schemes) are most.
     // What a reader is owed: 3,009,915 measured. A theme's value held to its kind by its leaves
     // took more off than the checks and their tests (test/types/access.ts) add.
-    "of the package's sources and tests is within 3,030,000 instantiations",
+    // Round 1 of its verification: 3,204,027 measured. The programs of test/types/access.ts
+    // tripled, each a look, a token or a theme checked whole, and the checks above.
+    "of the package's sources and tests is within 3,230,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_030_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_230_000);
     },
   );
 });
@@ -238,7 +245,10 @@ describe("what the package declares", () => {
   // What a reader is owed: 742,788 measured. The checks of a field that fails a reader with their
   // sentences, `Css.System`, `Token.Answers` and `Token.Forced`, the still set, and the build's
   // evaluator of colors (internal/color.ts) and the run's checks (internal/access.ts).
-  it("is within 745,000 bytes of declarations", () => {
+  // Round 1 of its verification: 757,497 measured. `Css.ZoomRead`, `Css.TintRead`, `Css.Attr`,
+  // `Css.Unspoken`, the eight system colors more, the keys of a color generated from the table,
+  // and the checks of a hidden element, a theme and `Css.when`, with their sentences.
+  it("is within 760,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -258,7 +268,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(745_000);
+      expect(bytes).toBeLessThanOrEqual(760_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

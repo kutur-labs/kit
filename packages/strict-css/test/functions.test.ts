@@ -8,6 +8,7 @@ import * as Css from "../src/Css.ts";
 import * as CustomFunction from "../src/CustomFunction.ts";
 import { holdTo } from "../src/internal/baseline.ts";
 import { functionEngines, type Some } from "../src/internal/functions.ts";
+import { isComposed } from "../src/internal/value.ts";
 import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
@@ -913,5 +914,23 @@ describe("a function held by the key it is set on, by the name the key is writte
       /^InvalidValue boxFlex: progress\(\) of percentages is not taken\. Chromium and WebKit alone read it/,
     );
     expect(thrown(() => make({ zIndex: Css.plus(2, 1) }))).toBe("nothing");
+  });
+});
+
+// `attr()` with a type is read by every engine in every key the step tried it in, so its tables
+// in internal/functions.ts are empty and no build refuses it today. Each kind still carries the
+// name the tables are read by, so an engine that stops reading it in a key is refused there.
+describe("Css.attrAs", () => {
+  it.each([
+    ["length", "attr()"],
+    ["percentage", "attr() of percentages"],
+    ["number", "attr() of numbers"],
+    ["angle", "attr() of angles"],
+    ["time", "attr() of times"],
+    ["color", "attr() of colors"],
+  ] as const)("of %s is held as %s", (kind, held) => {
+    const made: Css.Value<Css.Kind> = untyped(Css.attrAs)("data-v", kind);
+
+    expect(isComposed(made) ? made.held : undefined).toContain(held);
   });
 });

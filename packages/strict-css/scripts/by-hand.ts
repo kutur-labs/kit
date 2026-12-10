@@ -652,7 +652,14 @@ export const physicalWords = {
   boxOrient: { horizontal: "inline-axis", vertical: "block-axis" },
   float: inlineSides,
   clear: inlineSides,
-  textAlign: startEnd,
+  // The prefixed words are physical too: Firefox reads `-webkit-left` as `-moz-left`.
+  textAlign: {
+    ...startEnd,
+    "-webkit-left": "start",
+    "-webkit-right": "end",
+    "-moz-left": "start",
+    "-moz-right": "end",
+  },
   textAlignLast: startEnd,
   justifyContent: startEnd,
   justifyItems: startEnd,
@@ -661,6 +668,7 @@ export const physicalWords = {
   breakBefore: { left: "verso", right: "recto" },
   positionArea: areaSides,
   positionTryFallbacks: { ...areaSides, "flip-x": "flip-inline", "flip-y": "flip-block" },
+  positionTryOrder: { "most-width": "most-inline-size", "most-height": "most-block-size" },
 } satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 /** A longhand of the data no look sets, with the reason. */

@@ -21,9 +21,12 @@ import type { Cell, Named } from "./internal/ident.ts";
 import type { Printed, PrintedIn } from "./internal/printed.ts";
 import type { Key, Range } from "./internal/table.ts";
 import type { IsUnion, Overlong, Spelt, Wrong } from "./internal/wrong.ts";
+import type { Forced } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { isForced } from "./internal/access.ts";
+import { isTinted } from "./internal/branches.ts";
 import { ifTestOf, literals, undecided } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { heldTo, type Held as HeldFunction } from "./internal/functions.ts";
@@ -41,6 +44,7 @@ import {
   namedColors,
   systemColors,
   operandOf,
+  isUnspoken,
   quoted,
   read,
   Ref,
@@ -49,6 +53,7 @@ import {
   type Single,
   type Tree,
   type Written,
+  zoomOf,
 } from "./internal/value.ts";
 
 declare const KindId: unique symbol;
@@ -156,16 +161,18 @@ export type AnchorRead<A extends "side" | "size" = "side" | "size"> = `~anchor:$
  * into the look that sets the value. Left out, it is a value that reads no fact of a part and
  * any token: what a helper of a style module takes.
  */
-export interface Value<out K extends Kind, out R extends string = TokenRead> {
+export interface Value<out K extends Kind, out R extends string = TokenRead | ZoomRead | TintRead> {
   readonly [KindId]: K;
   readonly "~Reads": R;
 }
 
 /**
  * What a written value reads. Text reads nothing. A value made of it is no length that may be a
- * percentage unless a calculation makes it: `PercentRead` is left out.
+ * percentage unless a calculation makes it, and has no terms of a calculation: `PercentRead` and
+ * `ZoomRead` are left out.
  */
-export type ReadsOf<V> = V extends Value<Kind, infer R> ? Exclude<R, PercentRead> : never;
+export type ReadsOf<V> =
+  V extends Value<Kind, infer R> ? Exclude<R, PercentRead | ZoomRead> : never;
 
 /**
  * A length that may be a percentage, among what a value reads: a calculation of `"50%"`. A key
@@ -177,15 +184,83 @@ export type ReadsOf<V> = V extends Value<Kind, infer R> ? Exclude<R, PercentRead
  */
 export type PercentRead = "~percent";
 
-// What the operands of a calculation read, and whether one is a percentage written as text.
+/**
+ * What a calculation's terms are, among what a value reads, as page zoom reads them: `fixed` where
+ * a term is a length of the viewport or a container that is not 0, which zoom leaves as it is,
+ * and `scaled` where a term is another length or a percentage that is not 0, which zoom scales.
+ * A text size with `fixed` and no `scaled` keeps its size when the page is zoomed (WCAG 2.2
+ * 1.4.4). A token is `fixed` where a branch of its default is such a size, and `scaled` where
+ * none is and one scales. It is no fact of a part: `Look.Facts` leaves it out.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ZoomRead<Z extends "fixed" | "scaled" = "fixed" | "scaled"> = `~zoom:${Z}`;
+
+/**
+ * A value that carries a color in a value of another kind: a gradient, an image of one color, a
+ * filter with a shadow. A shadow of a box or of text is one by its kind. A branch under the
+ * system's color scheme or under forced colors refuses it, as it refuses a color. It is no fact
+ * of a part: `Look.Facts` leaves it out.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type TintRead = "~tint";
+
+/**
+ * The units of a length that follows the viewport or a container, and not the text's size: page
+ * zoom leaves such a length as it is.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Fixed =
+  | "vw"
+  | "vh"
+  | "vi"
+  | "vb"
+  | "vmin"
+  | "vmax"
+  | `${"s" | "l" | "d"}${"vw" | "vh" | "vi" | "vb" | "vmin" | "vmax"}`
+  | "cqw"
+  | "cqh"
+  | "cqi"
+  | "cqb"
+  | "cqmin"
+  | "cqmax";
+
+// What a term written as text is to page zoom: 0 is neither. A unit of the viewport or a
+// container is the one of a length with a `v` or `cq` in it, and a time or an angle is neither.
+// Read so and not against the units by name: each operand of every calculation is asked.
+type ZoomOf<V> = V extends `0${string}`
+  ? V extends `0.${string}`
+    ? NonzeroZoom<V>
+    : never
+  : V extends string
+    ? NonzeroZoom<V>
+    : never;
+
+type NonzeroZoom<V> = V extends `${string}v${string}` | `${string}cq${string}`
+  ? ZoomRead<"fixed">
+  : V extends `${string}${"s" | "deg" | "grad" | "rad" | "turn"}`
+    ? never
+    : ZoomRead<"scaled">;
+
+// What the operands of a calculation read, whether one is a percentage written as text, and what
+// each is to page zoom.
 type MathReads<V> =
   V extends Value<"percentage", infer R>
     ? R | PercentRead
     : V extends Value<Kind, infer R>
       ? R
       : V extends `${string}%`
-        ? PercentRead
-        : never;
+        ? PercentRead | ZoomOf<V>
+        : ZoomOf<V>;
+
+// What an operand that is no term of a calculation reads: the step of `round()` and of
+// `random()`. What it is to page zoom is left out.
+type StepReads<V> = Exclude<MathReads<V>, ZoomRead>;
 
 /**
  * Keyframes, the properties they animate, and the tokens their declarations read: a key the
@@ -580,16 +655,23 @@ const roundings = ["nearest", "up", "down", "to-zero"] as const;
 // phantom over it that says its kind and what it reads.
 // A value carries the functions its parts carry, beside its own, and is a length that may be a
 // percentage where a part of it is.
+// A value carries what the terms of a calculation are to page zoom (`terms`, as `MathReads` reads
+// them): what a composed term carries, and what one written as text is. It carries a color where a part does,
+// or where it is a shadow, or where its constructor says so (`tinted`).
 const value = <K extends Kind, R extends string = never>(
   kind: Kind,
   tree: Tree,
-  from: ReadonlyArray<Pick<Read, "reads" | "held" | "percent">> = [],
+  from: ReadonlyArray<
+    Pick<Read, "reads"> & Partial<Pick<Read, "held" | "percent" | "zoom" | "tinted" | "kind">>
+  > = [],
   options: {
     readonly math?: boolean;
     readonly items?: ReadonlyArray<Single>;
     readonly choices?: ReadonlyArray<Single>;
     readonly held?: ReadonlyArray<HeldFunction>;
     readonly tests?: ReadonlyArray<string>;
+    readonly terms?: ReadonlyArray<Read>;
+    readonly tinted?: boolean;
   } = {},
 ): Value<K, R> => {
   const made = compose(kind, tree, {
@@ -607,6 +689,12 @@ const value = <K extends Kind, R extends string = never>(
       ...(options.math === true ? [heldOf("calc()", kind)] : []),
     ],
     percent: from.some((part) => part.percent === true),
+    zoom: (options.terms ?? []).flatMap((term) => zoomOf(term)),
+    tinted:
+      options.tinted === true ||
+      from.some(
+        (part) => part.tinted === true || part.kind === "shadow" || part.kind === "textShadow",
+      ),
   });
 
   // SAFETY: Value is opaque. No member of its type is read at runtime: `read` takes it back by
@@ -808,7 +896,7 @@ export const times = <const A extends In[Measure], const B>(
     mathKind([first]),
     [...operandOf(first), "*", ...operandOf(second)],
     [first, second],
-    { math: true },
+    { math: true, terms: [first, second] },
   );
 };
 
@@ -840,7 +928,7 @@ export const over = <const A extends In[Measure], const B>(
     mathKind([first]),
     [...operandOf(first), "/", ...operandOf(second)],
     [first, second],
-    { math: true },
+    { math: true, terms: [first, second] },
   );
 };
 
@@ -896,7 +984,7 @@ const sum =
       mathKind([first, second]),
       [...operandOf(first), ` ${sign} `, ...operandOf(second)],
       [first, second],
-      { math: true },
+      { math: true, terms: [first, second] },
     );
   };
 
@@ -939,7 +1027,7 @@ const least =
         ")",
       ],
       all,
-      { held: [heldOf("calc()", mathKind(all))] },
+      { held: [heldOf("calc()", mathKind(all))], terms: all },
     );
   };
 
@@ -1453,7 +1541,7 @@ export const round = <const A extends In[Measure], const B extends Fellows<A>>(
   a: A & Printed<"Css.round", A>,
   step: B & Printed<"Css.round", B> & Zero<"Css.round", A, B>,
   toward: (typeof roundings)[number] = "nearest",
-): Value<MathKind<A, A | B>, MathReads<A | B>> => {
+): Value<MathKind<A, A | B>, MathReads<A> | StepReads<B>> => {
   const first = taking("Css.round", measures, a);
   const second = fellow("Css.round", first, step);
   const strategy = among("Css.round", toward, roundings);
@@ -1469,8 +1557,8 @@ export const round = <const A extends In[Measure], const B extends Fellows<A>>(
       ")",
     ],
     [first, second],
-    // A calculation is held where an engine reads none, as `calc()` is.
-    { held: [heldOf("calc()", mathKind([first, second]))] },
+    // A calculation is held where an engine reads none, as `calc()` is. The step is no term.
+    { held: [heldOf("calc()", mathKind([first, second]))], terms: [first] },
   );
 };
 
@@ -1629,6 +1717,7 @@ export const hypot = <const A extends In[Measure], const B extends Fellows<A>>(
 
   return value(kind, call("hypot", [first.tree, second.tree]), [first, second], {
     held: [heldOf("calc()", kind)],
+    terms: [first, second],
   });
 };
 
@@ -1798,7 +1887,7 @@ export const linearGradient = <
 >(
   to: To & PrintedIn<"Css.linearGradient", To>,
   ...along: S & { readonly [I in keyof S]: PrintedIn<"Css.linearGradient", S[I]> }
-): Value<"image", TowardReads<To> | StopReads<S[number]>> => {
+): Value<"image", TowardReads<To> | StopReads<S[number]> | TintRead> => {
   const toward = towardOf("Css.linearGradient", to);
 
   const stops = stopsOf("Css.linearGradient", along);
@@ -1807,6 +1896,7 @@ export const linearGradient = <
     "image",
     ["linear-gradient(", ...toward.tree, ...stops.flatMap((stop) => [",", ...stop.tree]), ")"],
     [toward, ...stops],
+    { tinted: true },
   );
 };
 
@@ -1825,7 +1915,7 @@ export const radialGradient = <
 >(
   at: readonly [x: X, y: Y] & PrintedIn<"Css.radialGradient", X | Y>,
   ...along: S & { readonly [I in keyof S]: PrintedIn<"Css.radialGradient", S[I]> }
-): Value<"image", ReadsOf<X | Y> | StopReads<S[number]>> => {
+): Value<"image", ReadsOf<X | Y> | StopReads<S[number]> | TintRead> => {
   const x = taking("Css.radialGradient", ["length"], at[0]);
   const y = taking("Css.radialGradient", ["length"], at[1]);
   const stops = stopsOf("Css.radialGradient", along);
@@ -1841,6 +1931,7 @@ export const radialGradient = <
       ")",
     ],
     [x, y, ...stops],
+    { tinted: true },
   );
 };
 
@@ -1881,7 +1972,9 @@ export const env = <const L extends In["length"] = "0px">(
 
   const fallback = taking("Css.env", ["length"], otherwise ?? "0px");
 
-  return value("length", [`env(${name},`, ...wholeOf(fallback), ")"], [fallback]);
+  return value("length", [`env(${name},`, ...wholeOf(fallback), ")"], [fallback], {
+    terms: [fallback],
+  });
 };
 
 const segments = ["width", "height", "top", "right", "bottom", "left"] as const;
@@ -1937,12 +2030,34 @@ export const viewportSegment = <
     "length",
     [`env(viewport-segment-${measure} ${across} ${down},`, ...wholeOf(fallback), ")"],
     [fallback],
+    { terms: [fallback] },
   );
 };
 
 const scrollers = ["nearest", "root", "self"] as const;
 
-const axes = ["block", "inline", "x", "y"] as const;
+// The axes of a timeline. `x` and `y` are its physical spellings, which every engine reads as it
+// reads `inline` and `block`: refused with the word to write.
+const axes = ["block", "inline"] as const;
+
+const flowAxes = new Map([
+  ["x", "inline"],
+  ["y", "block"],
+]);
+
+const axisOf = (where: string, axis: (typeof axes)[number]): (typeof axes)[number] => {
+  const flow = flowAxes.get(axis);
+
+  if (flow !== undefined) {
+    throw new InvalidValue({
+      where,
+      value: shown(axis),
+      takes: `It is a physical keyword: write "${flow}", which means the same in a horizontal writing mode from left to right and follows the flow in every other.`,
+    });
+  }
+
+  return among(where, axis, axes);
+};
 
 /**
  * A timeline that follows a scroller, for `animationTimeline`: `scroll(scroller axis)`.
@@ -1954,13 +2069,15 @@ export const scroll = (
   scroller: (typeof scrollers)[number] = "nearest",
   axis: (typeof axes)[number] = "block",
 ): Value<"timeline", never> => {
-  if (!scrollers.includes(scroller) || !axes.includes(axis)) {
+  if (!scrollers.includes(scroller)) {
     throw new InvalidValue({
       where: "Css.scroll",
-      value: shown(scrollers.includes(scroller) ? axis : scroller),
+      value: shown(scroller),
       takes: `It takes one of ${scrollers.join(", ")}, then one of ${axes.join(", ")}.`,
     });
   }
+
+  axisOf("Css.scroll", axis);
 
   // The defaults are what `scroll()` means, and what `@supports` is asked.
   const named = [scroller === "nearest" ? "" : scroller, axis === "block" ? "" : axis];
@@ -2067,7 +2184,7 @@ export const filter = <
       PrintedIn<"Css.filter", L | N | A | C | B>,
       Said<"Css.filter", Off<L, Flat> | Off<B, FlatOver>>
     >,
-): Value<"filter", ReadsOf<L | N | A | C | B>> => {
+): Value<"filter", ReadsOf<L | N | A | C | B> | ([C] extends [never] ? never : TintRead)> => {
   const read_: Array<Read> = [];
 
   const taken = (kind: Kind, input: Written, range?: Range): Tree => {
@@ -2149,6 +2266,7 @@ export const filter = <
     "filter",
     written.flatMap((step, index) => [...(index === 0 ? [] : [" "]), ...step]),
     read_,
+    { tinted: steps.dropShadow !== undefined },
   );
 };
 
@@ -2863,7 +2981,7 @@ export const clamp = <
       all.map((part) => part.tree),
     ),
     all,
-    { held: [heldOf("calc()", mathKind(all))] },
+    { held: [heldOf("calc()", mathKind(all))], terms: all },
   );
 };
 
@@ -2874,7 +2992,10 @@ const single =
 
     const kind = mathKind([first]);
 
-    return value(kind, call(name, [first.tree]), [first], { held: [heldOf("calc()", kind)] });
+    return value(kind, call(name, [first.tree]), [first], {
+      held: [heldOf("calc()", kind)],
+      terms: [first],
+    });
   };
 
 /**
@@ -2898,6 +3019,7 @@ const stepped =
 
     return value(kind, call(name, [first.tree, second.tree]), [first, second], {
       held: [heldOf("calc()", kind)],
+      terms: [first, second],
     });
   };
 
@@ -3152,7 +3274,7 @@ const gradient =
   <const To extends Toward, const S extends readonly [Stop, ...ReadonlyArray<Stop>]>(
     to: To & PrintedIn<Where, To>,
     ...along: S & { readonly [I in keyof S]: PrintedIn<Where, S[I]> }
-  ): Value<"image", TowardReads<To> | StopReads<S[number]>> => {
+  ): Value<"image", TowardReads<To> | StopReads<S[number]> | TintRead> => {
     const toward = towardOf(where, to);
     const stops = stopsOf(where, along);
 
@@ -3160,6 +3282,7 @@ const gradient =
       "image",
       [`${name}(`, ...toward.tree, ...stops.flatMap((stop) => [",", ...stop.tree]), ")"],
       [toward, ...stops],
+      { tinted: true },
     );
   };
 
@@ -3204,7 +3327,7 @@ const radial =
   >(
     given: O & OptionsFirst<Where, O, "figure" | "extent" | "at" | "in">,
     ...along: S & { readonly [I in keyof S]: PrintedIn<Where, S[I]> }
-  ): Value<"image", ReadsOf<FieldOf<O, "at">> | StopReads<S[number]>> => {
+  ): Value<"image", ReadsOf<FieldOf<O, "at">> | StopReads<S[number]> | TintRead> => {
     const options = gradientOptions<RadialOptions>(where, given);
 
     fieldsOf(
@@ -3244,6 +3367,7 @@ const radial =
         ")",
       ],
       [...(at === undefined ? [] : [at]), ...stops],
+      { tinted: true },
     );
   };
 
@@ -3328,7 +3452,10 @@ const conic =
   >(
     given: O & OptionsFirst<Where, O, "from" | "at" | "in"> & PrintedIn<Where, FieldOf<O, "from">>,
     ...along: S & { readonly [I in keyof S]: PrintedIn<Where, S[I]> }
-  ): Value<"image", ReadsOf<FieldOf<O, "from"> | FieldOf<O, "at">> | StopReads<S[number]>> => {
+  ): Value<
+    "image",
+    ReadsOf<FieldOf<O, "from"> | FieldOf<O, "at">> | StopReads<S[number]> | TintRead
+  > => {
     const options = gradientOptions<ConicOptions>(where, given);
 
     fieldsOf(
@@ -3377,6 +3504,7 @@ const conic =
         ")",
       ],
       [...(turn === undefined ? [] : [turn]), ...(at === undefined ? [] : [at]), ...stops],
+      { tinted: true },
     );
   };
 
@@ -4207,7 +4335,7 @@ export const ray = <A extends In["angle"]>(
  * @category constructors
  */
 export const view = (axis: (typeof axes)[number] = "block"): Value<"timeline", never> =>
-  value("timeline", [`view(${among("Css.view", axis, axes) === "block" ? "" : axis})`]);
+  value("timeline", [`view(${axisOf("Css.view", axis) === "block" ? "" : axis})`]);
 
 const ranges = [
   "cover",
@@ -4247,13 +4375,22 @@ export const range = <L extends In["length"] = never>(
  * @since 0.1.0
  * @category constructors
  */
-export const attr = <const N extends string>(
-  name: N & AttrName<N>,
-  otherwise?: string,
-): Value<"string", never> =>
+export const attr = <const N extends string>(name: N & AttrName<N>, otherwise?: string): Attr =>
+  // SAFETY: the brand is in the value's type alone, where `Css.content` asks for an alt.
   value("string", [
     `attr(${attrName("Css.attr", name)}${otherwise === undefined ? "" : `,${quoted(otherwise)}`})`,
-  ]);
+  ]) as Attr;
+
+/**
+ * The text of an attribute `Css.attr` made: a screen reader reads it as it reads text, so content
+ * of it says what it reads in its place.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Attr extends Value<"string", never> {
+  readonly "~Attr": true;
+}
 
 // The name of an attribute, as the types and the run take it.
 // A letter first, then letters, digits and hyphens: what the run's pattern takes.
@@ -4391,14 +4528,38 @@ const contentWords = [
 /** One piece of generated content: text, an image, or a quotation mark of `quotes`. */
 export type ContentPart = In["string"] | In["image"] | In["url"] | (typeof contentWords)[number];
 
-// A piece of content a screen reader reads: text that is not empty, an image, a resource.
-type Spoken<P> = P extends { readonly "~Text": infer T }
-  ? T extends ""
+/**
+ * The characters of text a screen reader reads as nothing, as it reads a space, or passes over
+ * beside a number: text of these alone is no generated text that says something.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Quiet = " " | "." | "," | ":" | "(" | ")";
+
+/**
+ * Whether text is read as nothing: empty, or of `Quiet` characters alone.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Unspoken<T extends string> = T extends ""
+  ? true
+  : T extends `${Quiet}${infer Rest}`
+    ? Unspoken<Rest>
+    : false;
+
+// A piece of content a screen reader reads: text that says something, the text of an attribute,
+// an image, a resource. A counter and a quotation mark are read as a list's number and a mark are.
+type Spoken<P> = P extends { readonly "~Text": infer T extends string }
+  ? Unspoken<T> extends true
     ? never
     : true
-  : P extends Value<"image" | "url", string>
+  : P extends Attr
     ? true
-    : never;
+    : P extends Value<"image" | "url", string>
+      ? true
+      : never;
 
 const spoken = (part: Read): boolean => {
   const [only] = part.tree;
@@ -4409,8 +4570,7 @@ const spoken = (part: Read): boolean => {
     (part.kind === "string" &&
       part.tree.length === 1 &&
       Predicate.isString(only) &&
-      only.startsWith('"') &&
-      only !== '""')
+      ((only.startsWith('"') && !isUnspoken(only)) || only.startsWith("attr(")))
   );
 };
 
@@ -4425,7 +4585,9 @@ type Alt<P, O> = [Spoken<P>] extends [never]
  * Generated content of several pieces, for `content`, and the text a screen reader reads in its
  * place: `"(" counter(step) ")" / "step"`. A screen reader reads generated text, an image and a
  * resource (WCAG 2.2 1.1.1), so content that has one says what it reads in their place: `alt`,
- * `""` for nothing. The key `content` takes `Css.str("")` alone, and other text through this.
+ * `""` for nothing. The text of an attribute is read as text is. A counter, a quotation mark and
+ * text of spaces and `. , : ( )` alone need none. Outside `::marker` the key `content` takes text
+ * read as nothing, `"none"` and `"normal"`, and every other piece through this.
  *
  * ```ts
  * Css.content([Css.str("("), Css.counter(Css.ident("step")), Css.str(")")], { alt: "" })
@@ -4742,10 +4904,10 @@ export const contrastColor = <C extends In["color"]>(
  */
 export const image = <C extends In["color"]>(
   color: C & Printed<"Css.image", C>,
-): Value<"image", ReadsOf<C>> => {
+): Value<"image", ReadsOf<C> | TintRead> => {
   const of = taking("Css.image", ["color"], color);
 
-  return value("image", ["image(", ...of.tree, ")"], [of]);
+  return value("image", ["image(", ...of.tree, ")"], [of], { tinted: true });
 };
 
 /**
@@ -4829,7 +4991,7 @@ export const random = <
   least_: A & Printed<"Css.random", A>,
   most: B & Printed<"Css.random", B> & Zero<"Css.random", A, B>,
   step?: S & Printed<"Css.random", S> & Zero<"Css.random", A, S>,
-): Value<MathKind<A, A | B | S>, MathReads<A | B | S>> => {
+): Value<MathKind<A, A | B | S>, MathReads<A | B> | StepReads<S>> => {
   heldTo("Css.random", "random()");
 
   const first = taking("Css.random", measures, least_);
@@ -4849,7 +5011,8 @@ export const random = <
       all.map((part) => part.tree),
     ),
     all,
-    { held: [heldOf("random()", kind)] },
+    // The step is no term.
+    { held: [heldOf("random()", kind)], terms: all.slice(0, 2) },
   );
 };
 
@@ -4910,7 +5073,7 @@ export const randomItem = <
     call("random-item", [["auto"], ...all.map((part) => wholeOf(part))]),
     all,
     // Each value is held to the key that takes the pick, as one value of it is.
-    { held: ["random-item()"], choices: [first, ...rest] },
+    { held: ["random-item()"], choices: [first, ...rest], terms: all },
   );
 
   // SAFETY: the choices are opaque as Value is: the key that takes the value reads them again.
@@ -4944,7 +5107,7 @@ export const calcMix = <
     kind,
     ["calc-mix(", ...first.tree, ` ${shareOf("Css.calcMix", share)}%,`, ...second.tree, ")"],
     [first, second],
-    { held: [heldOf("calc-mix()", kind)] },
+    { held: [heldOf("calc-mix()", kind)], terms: [first, second] },
   );
 };
 
@@ -5183,6 +5346,7 @@ export const attrAs = <
     {
       choices: otherwise === undefined ? [] : [otherwise],
       held: [attrHeld(type)],
+      terms: fallback === undefined ? [] : [fallback],
     },
   );
 
@@ -5239,7 +5403,11 @@ export const inherit = <
     ],
     [composed, ...(fallback === undefined ? [] : [fallback])],
     // The fallback is held to the key that takes the value, as one value of it is.
-    { held: ["inherit()"], choices: otherwise === undefined ? [] : [otherwise] },
+    {
+      held: ["inherit()"],
+      choices: otherwise === undefined ? [] : [otherwise],
+      terms: fallback === undefined ? [] : [fallback],
+    },
   );
 
   // SAFETY: as `randomItem`.
@@ -5746,11 +5914,33 @@ type AskedTwice<Bs> = Bs extends readonly [readonly [infer C, unknown], ...infer
  */
 // A color chosen by the system's color scheme: `Css.lightDark` is the color by scheme, as in a
 // branch of a look.
-type WhenSchemed<C, V> = [Extract<Literals<C>, "@dark" | "!@dark">] extends [never]
+// And a color under forced colors is the user's own, as in a branch of a look; a value of another
+// kind with a color is none there or under the system's color scheme.
+type WhenSchemed<C, V> = [Extract<Literals<C>, "@dark" | "!@dark" | "@forced-colors">] extends [
+  never,
+]
   ? unknown
   : V extends In["color"]
-    ? Wrong<"a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone">
-    : unknown;
+    ? [Extract<Literals<C>, "@dark" | "!@dark">] extends [never]
+      ? Forced<V> extends true
+        ? unknown
+        : Wrong<"a color under forced colors is the user's own: Css.system(\"…\"), currentColor, or a token that answers forced colors. With forced-color-adjust: auto the browser replaces another, and with none it ignores the user's colors">
+      : Wrong<"a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone">
+    : WhenTinted<V> extends true
+      ? Wrong<"a value with a color is none under forced colors or the system's color scheme: under forced colors write a value with no color, and by scheme Css.lightDark(light, dark) inside it">
+      : unknown;
+
+// As `Look.Tinted`: a value of another kind that carries a color.
+type WhenTinted<V> =
+  V extends Value<"color", string>
+    ? false
+    : V extends Value<"shadow" | "textShadow", string>
+      ? true
+      : V extends Value<Kind, infer R>
+        ? TintRead extends R
+          ? true
+          : false
+        : false;
 
 export const when = <
   const O,
@@ -5807,9 +5997,11 @@ export const when = <
       });
     }
 
+    const lits = literals(cond);
+
     if (
-      last.kind === "color" &&
-      literals(cond).some((one) => one === "@dark" || one === "!@dark")
+      (last.kind === "color" || isTinted(then)) &&
+      lits.some((one) => one === "@dark" || one === "!@dark")
     ) {
       throw new InvalidValue({
         where: "Css.when",
@@ -5817,6 +6009,19 @@ export const when = <
         takes:
           "A color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.",
       });
+    }
+
+    if (lits.includes("@forced-colors") && (isTinted(then) || last.kind === "color")) {
+      const given = taking("Css.when", kinds, then);
+
+      if (isTinted(then) || !isForced(given.tree)) {
+        throw new InvalidValue({
+          where: "Css.when",
+          value: `a color in the branch ${JSON.stringify(cond)}`,
+          takes:
+            "A color under forced colors is the user's own: Css.system(\"…\"), currentColor, or a token that answers forced colors. With forced-color-adjust: auto the browser replaces another, and with none it ignores the user's colors.",
+        });
+      }
     }
 
     return { cond, given: then, test: ifTestOf(cond), value: taking("Css.when", kinds, then) };
@@ -5869,7 +6074,12 @@ export const when = <
     ],
     [...each.map((one) => one.value), last],
     // Each branch's value is held to the key that takes the value, as one value of it is.
-    { held: ["if()"], choices: [...each.map((one) => one.given), fallback], tests },
+    {
+      held: ["if()"],
+      choices: [...each.map((one) => one.given), fallback],
+      tests,
+      terms: [...each.map((one) => one.value), last],
+    },
   );
 
   // SAFETY: as `randomItem`; the tests are opaque as Value is.

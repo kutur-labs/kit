@@ -11,7 +11,7 @@ import type { Single, Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { owed } from "./access.ts";
+import { contentHeld, owed, zoomHeld } from "./access.ts";
 import { below } from "./baseline.ts";
 import { fieldOf, framesOf } from "./branches.ts";
 import { whereOf } from "./cond.ts";
@@ -21,7 +21,7 @@ import { nameOf, promisedBy as promisedByMark } from "./mark.ts";
 import { emitter, markClass, valueId } from "./names.ts";
 import { isPseudo } from "./pseudo.ts";
 import { shared } from "./realm.ts";
-import { putAtom, store } from "./registry.ts";
+import { madeKeyframes, putAtom, store } from "./registry.ts";
 import {
   familyOf,
   group,
@@ -299,7 +299,7 @@ const animated = (field: Field): ReadonlyArray<string> =>
   field.branches.flatMap((branch) =>
     branch.value.flatMap((piece) =>
       !Predicate.isString(piece) && Ref.$is("Frames")(piece)
-        ? (store().keyframes.get(piece.id)?.animates ?? [])
+        ? (madeKeyframes(piece.id)?.animates ?? [])
         : [],
     ),
   );
@@ -340,15 +340,25 @@ const slotsOf = (where: string, name: string, written: Entry, pseudo: string): A
 
   const at = `${where}: ${pseudo}${pseudo === "" ? "" : "."}${name}`;
 
+  const leaf = leafOf(name, spec);
+
   const field = fieldOf(
     at,
     written,
-    leafOf(name, spec),
+    // Generated content and a text size are held as each value is written: what a value is made
+    // of is not in the text it comes to.
+    (value, reads) => {
+      if (name === "content" && pseudo !== "::marker") contentHeld(at, value);
+
+      if (name === "fontSize") zoomHeld(at, value);
+
+      return leaf(value, reads);
+    },
     // A rule for `:visited` that sets another property is one no browser applies.
     (lits) => (visits(lits) && !visitable.some((key) => key === name) ? unvisitable : undefined),
   );
 
-  owed(at, name, pseudo, field);
+  owed(at, name, field);
 
   const letter = pseudoLetter(pseudo) ?? "";
   const prefix = pseudo === "" ? "" : `${pseudo}.`;

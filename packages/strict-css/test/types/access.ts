@@ -5,6 +5,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Css from "../../src/Css.ts";
 import * as Look from "../../src/Look.ts";
 import * as Token from "../../src/Token.ts";
+import * as ViewTransition from "../../src/ViewTransition.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -40,8 +41,50 @@ Look.make({ "::before": { content: Css.content([Css.str("★ New")], { alt: "" }
 
 Look.make({ "::after": { content: Css.content([Css.str("*")], { alt: "required" }) } });
 
-// A counter alone, and a marker's own text, which an alt cannot hold.
+// @ts-expect-error -- the text of an attribute, which a screen reader reads as text
+Css.content([Css.attr("data-label")]);
+
+// @ts-expect-error -- the text of an attribute after quiet text
+Css.content([Css.str(""), Css.attr("data-label")]);
+
+// @ts-expect-error -- an image on the key, with nothing in its place
+Look.make({ "::before": { content: Css.url("/a.svg") } });
+
+// @ts-expect-error -- a gradient on the key
+Look.make({ "::before": { content: Css.linearGradient("right", "#000000", "#ffffff") } });
+
+// @ts-expect-error -- an image set on the key
+Look.make({ "::before": { content: Css.imageSet([Css.url("/a.svg"), "1x"]) } });
+
+// @ts-expect-error -- the text of an attribute on the key
+Look.make({ "::before": { content: Css.attr("data-label") } });
+
+// @ts-expect-error -- on the element too
+Look.make({ content: Css.attr("data-label") });
+
+// @ts-expect-error -- a counter on the key: it is written through Css.content
+Look.make({ "::before": { content: Css.counter(Css.ident("step")) } });
+
+// @ts-expect-error -- a quotation mark on the key
+Look.make({ "::before": { content: "open-quote" } });
+
+// A counter, a quotation mark and quiet text need no alt: a counter is read as a list's number
+// is, and spaces, `.`, `,`, `:` and brackets as nothing.
 Css.content([Css.counter(Css.ident("step"))]);
+
+Look.make({
+  "::before": { content: Css.content([Css.counter(Css.ident("step")), Css.str(". ")]) },
+});
+
+Look.make({ "::before": { content: Css.content(["open-quote"]) } });
+
+Look.make({ "::before": { content: Css.str(" ") } });
+
+Look.make({ "::before": { content: Css.content([Css.attr("data-label")], { alt: "" }) } });
+
+Look.make({ "::before": { content: Css.content([Css.url("/a.svg")], { alt: "Star" }) } });
+
+Look.make({ "::before": { content: "none" } });
 
 Look.make({ "::marker": { content: Css.str("–") } });
 
@@ -61,6 +104,9 @@ Look.make({ animationName: Css.list(fade, slide) });
 
 // @ts-expect-error -- under a pseudo-element
 Look.make({ "::before": { animationName: slide } });
+
+// @ts-expect-error -- the answer at the top, where the moving keyframes are nested under hover
+Look.make({ animationName: { rest: "none", [Cond.hover]: slide, [reduced]: "none" } });
 
 Look.make({ animationName: { rest: slide, [reduced]: fade } });
 
@@ -131,6 +177,84 @@ Look.make({ backgroundColor: { rest: "#ffffff", [forced]: "transparent" } });
 
 Look.make({ color: { rest: "#000000", [Cond.not(forced)]: "#111111" } });
 
+// Every key of a color answers forced colors: the fill of text, its emphasis, a stop of SVG.
+// @ts-expect-error -- the fill of text
+Look.make({ WebkitTextFillColor: { rest: "#000000", [forced]: "#777777" } });
+
+// @ts-expect-error -- the emphasis of text
+Look.make({ textEmphasisColor: { rest: "#000000", [forced]: "#777777" } });
+
+// @ts-expect-error -- a stop of a gradient of SVG
+Look.make({ stopColor: { rest: "#000000", [forced]: "#777777" } });
+
+// @ts-expect-error -- a scrollbar's colors
+Look.make({ scrollbarColor: { rest: "auto", [forced]: Css.seq("#000000", "#ffffff") } });
+
+Look.make({
+  scrollbarColor: {
+    rest: Css.seq("#000000", "#ffffff"),
+    [forced]: Css.seq(Css.system("CanvasText"), Css.system("Canvas")),
+  },
+});
+
+Look.make({ scrollbarColor: { rest: Css.seq("#000000", "#ffffff"), [forced]: "auto" } });
+
+// A branch under forced colors and more contrast is under forced colors.
+// @ts-expect-error -- a hex under forced colors and more contrast
+Look.make({ color: { rest: "#000000", [Cond.and(forced, Cond.moreContrast)]: "#ff00aa" } });
+
+// Chromium draws the fill of text under forced colors where forced-color-adjust is auto: it is
+// answered there.
+// @ts-expect-error -- the fill of text with no answer
+Look.make({ WebkitTextFillColor: "#ffffff" });
+
+Look.make({ WebkitTextFillColor: { rest: "#ffffff", [forced]: "currentColor" } });
+
+Look.make({ WebkitTextFillColor: "currentColor" });
+
+// A shadow and a gradient under forced colors carry a color that ignores the user's.
+Look.make({
+  // @ts-expect-error -- a shadow of text
+  textShadow: { rest: "none", [forced]: Css.textShadow({ y: "1px", color: "#111111" }) },
+});
+
+// @ts-expect-error -- a shadow of a box
+Look.make({ boxShadow: { rest: "none", [forced]: Css.shadow({ y: "1px", color: "#111111" }) } });
+
+Look.make({
+  // @ts-expect-error -- a gradient
+  backgroundImage: { rest: "none", [forced]: Css.linearGradient("bottom", "#111111", "#222222") },
+});
+
+Look.make({ boxShadow: { rest: Css.shadow({ y: "1px", color: "#111111" }), [forced]: "none" } });
+
+// A token's default under forced colors is held as a look's branch.
+// @ts-expect-error -- a hex under forced colors in a default
+Token.vars("accessHexForced", { ink: { rest: "#000000", [forced]: "#123456" } });
+
+Token.vars("accessHexMore", {
+  // @ts-expect-error -- and under forced colors and more contrast
+  ink: {
+    rest: "#171717",
+    [forced]: Css.system("CanvasText"),
+    [Cond.and(forced, Cond.moreContrast)]: "#ff00aa",
+  },
+});
+
+// A token that is a system color, or currentColor, everywhere answers forced colors.
+const own = Token.vars("accessOwn", { canvas: Css.system("Canvas"), ink: "currentColor" });
+
+holds<Equal<(typeof own.canvas)["~Answers"], "forced">>();
+
+holds<Equal<(typeof own.ink)["~Answers"], "forced">>();
+
+Look.make({ backgroundColor: { rest: "#ffffff", [forced]: own.canvas } });
+
+// Css.when under forced colors is held as a branch is.
+// @ts-expect-error -- a hex under forced colors in Css.when
+Look.make({ color: Css.when([[Cond.forcedColors, "#000000"]], "#ffffff") });
+
+Look.make({ color: Css.when([[Cond.forcedColors, Css.system("CanvasText")]], "#ffffff") });
 // --- An element shown under the pointer ----------------------------------------------------------
 
 const pointed = Cond.and(Cond.within(row, Cond.hover), Cond.hoverable);
@@ -164,6 +288,7 @@ Look.make({
 });
 
 Look.make({
+  // @ts-expect-error -- hidden from the pointer and shown under its own hover: never shown
   display: {
     rest: "none",
     [Cond.and(Cond.hover, Cond.hoverable)]: "block",
@@ -171,6 +296,78 @@ Look.make({
     [Cond.not(Cond.hoverable)]: "block",
   },
 });
+
+Look.make({
+  display: {
+    rest: "none",
+    [pointed]: "block",
+    [Cond.within(row, Cond.focusWithin)]: "block",
+    [Cond.not(Cond.hoverable)]: "block",
+  },
+});
+
+// @ts-expect-error -- a size of 0 in another unit hides it too
+Look.make({ maxBlockSize: { rest: "0rem", [pointed]: "none" } });
+
+// @ts-expect-error -- "none" is no hidden size: a maximum of none shows it
+Look.make({ maxBlockSize: { rest: "0px", [pointed]: "none" } });
+
+// @ts-expect-error -- an opacity below 0.1 is one no reader sees
+Look.make({ opacity: { rest: 0.01, [pointed]: 1 } });
+
+// @ts-expect-error -- 0% is 0
+Look.make({ opacity: { rest: "0%", [pointed]: 1 } });
+
+// @ts-expect-error -- scaled to nothing
+Look.make({ scale: { rest: 0, [pointed]: 1 } });
+
+// @ts-expect-error -- a size of 0 across
+Look.make({ maxInlineSize: { rest: "0px", [pointed]: "none" } });
+
+// @ts-expect-error -- its content skipped
+Look.make({ contentVisibility: { rest: "hidden", [pointed]: "visible" } });
+
+Look.make({
+  // @ts-expect-error -- hidden in a branch that is no rest
+  opacity: { rest: 1, [Cond.minWidth("40rem")]: { rest: 0, [pointed]: 1 } },
+});
+
+Look.make({
+  // @ts-expect-error -- the answers hold in print alone, not where it is hidden
+  opacity: {
+    rest: 0,
+    [Cond.and(Cond.hover, Cond.hoverable)]: 1,
+    [Cond.and(Cond.focusVisible, Cond.print)]: 1,
+    [Cond.and(Cond.not(Cond.hoverable), Cond.print)]: 1,
+  },
+});
+
+Look.make({
+  opacity: {
+    rest: 1,
+    [Cond.minWidth("40rem")]: {
+      rest: 0,
+      [pointed]: 1,
+      [Cond.within(row, Cond.focusWithin)]: 1,
+      [Cond.not(Cond.hoverable)]: 1,
+    },
+  },
+});
+
+// A focus of any kind shows it to a keyboard.
+Look.make({
+  opacity: {
+    rest: 0,
+    [Cond.and(Cond.hover, Cond.hoverable)]: 1,
+    [Cond.focus]: 1,
+    [Cond.not(Cond.hoverable)]: 1,
+  },
+});
+
+// An opacity of 0.1 is one a reader sees, and a maximum of none hides nothing.
+Look.make({ opacity: { rest: 0.1, [pointed]: 1 } });
+
+Look.make({ maxBlockSize: { rest: "none", [pointed]: "20rem" } });
 
 // Shown at rest, dimmed under the pointer: nothing is hidden.
 Look.make({ opacity: { rest: 1, [Cond.and(Cond.hover, Cond.hoverable)]: 0.5 } });
@@ -183,9 +380,106 @@ Look.make({ fontSize: "4vw" });
 // @ts-expect-error -- a size of a container alone, in a branch
 Look.make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "3cqi" } });
 
+// @ts-expect-error -- a calculation of the viewport alone
+Look.make({ fontSize: Css.times("4vw", 1) });
+
+// @ts-expect-error -- a rem term of 0 scales nothing
+Look.make({ fontSize: Css.plus("0rem", "4vw") });
+
+// @ts-expect-error -- the largest of two of the viewport
+Look.make({ fontSize: Css.max("4vw", "2vh") });
+
+// @ts-expect-error -- clamped between sizes of the viewport
+Look.make({ fontSize: Css.clamp("1vw", "4vw", "8vw") });
+
+// @ts-expect-error -- rounded to a step: the step is no term
+Look.make({ fontSize: Css.round("4vw", "1px") });
+
+// @ts-expect-error -- a mix of two of the viewport
+Look.make({ fontSize: Css.calcMix("4vw", 50, "5vw") });
+
+// @ts-expect-error -- random between two of the viewport
+Look.make({ fontSize: Css.random("2vw", "4vw") });
+
+// @ts-expect-error -- in a branch
+Look.make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: Css.abs("4vw") } });
+
+// @ts-expect-error -- one value Css.when chooses
+Look.make({ fontSize: Css.when([[Cond.minWidth("40rem"), "4vw"]], "1rem") });
+
+const sizes = Token.consts("accessSizes", {
+  big: "5vw",
+  wide: { rest: "1rem", [Cond.minWidth("40rem")]: "4vw" },
+  body: "1rem",
+});
+
+// @ts-expect-error -- a token whose default is of the viewport alone
+Look.make({ fontSize: sizes.big });
+
+// @ts-expect-error -- a token one branch of whose default is
+Look.make({ fontSize: sizes.wide });
+
+Look.make({ fontSize: sizes.body });
+
+Look.make({ fontSize: Css.plus(sizes.body, "1vw") });
+
 Look.make({ fontSize: Css.plus("1rem", "1vw") });
 
+Look.make({ fontSize: Css.clamp("1rem", "4vw", "1.1rem") });
+
+Look.make({ fontSize: Css.min("1rem", "4vw") });
+
 Look.make({ fontSize: { rest: "1rem", [Cond.minWidth("40rem")]: "1.25rem" } });
+
+const type = Token.vars("accessType", { size: "1rem", fluid: "4vw" });
+
+// @ts-expect-error -- a theme takes a token that zooms to a size that does not
+Token.theme(type, { size: "4vw" });
+
+Token.theme(type, { size: Css.plus("1rem", "1vw") });
+
+Token.theme(type, { fluid: "5vw" });
+
+// --- A color by color scheme -----------------------------------------------------------------------
+
+Look.make({
+  // @ts-expect-error -- a shadow by the system's scheme
+  boxShadow: { rest: "none", [Cond.dark]: Css.shadow({ x: 0, y: "1px", color: "#ffffff" }) },
+});
+
+Look.make({
+  backgroundImage: {
+    rest: "none",
+    // @ts-expect-error -- a gradient by the system's scheme
+    [Cond.dark]: Css.linearGradient("bottom", "#000000", "#111111"),
+  },
+});
+
+Look.make({
+  maskImage: {
+    rest: "none",
+    // @ts-expect-error -- under its negation too
+    [Cond.not(Cond.dark)]: Css.linearGradient("bottom", "#000000", "#111111"),
+  },
+});
+
+Look.make({
+  // @ts-expect-error -- a drop shadow
+  filter: { rest: "none", [Cond.dark]: Css.filter({ dropShadow: { y: "1px", color: "#000000" } }) },
+});
+
+Look.make({
+  boxShadow: Css.shadow({ x: 0, y: "1px", color: Css.lightDark("#000000", "#ffffff") }),
+});
+
+Look.make({ filter: { rest: "none", [Cond.dark]: Css.filter({ blur: "1px" }) } });
+
+// --- A view transition -----------------------------------------------------------------------------
+
+// @ts-expect-error -- keyframes that move, in a part that takes no branch
+ViewTransition.make("accessHero", { old: { animationName: slide } });
+
+ViewTransition.make("accessFade", { old: { animationName: fade } });
 
 // --- A theme of a token that answers forced colors -------------------------------------------
 
@@ -201,3 +495,15 @@ Token.theme(tokens, { ink: follows.ink });
 
 // A token whose default has no answer takes any value.
 Token.theme(tokens, { muted: "#ff00aa" });
+
+Token.theme(tokens, {
+  // @ts-expect-error -- a value under forced colors and more contrast that is no system color
+  ink: {
+    rest: "#ff00aa",
+    [forced]: Css.system("Highlight"),
+    [Cond.and(forced, Cond.moreContrast)]: "#ff00aa",
+  },
+});
+
+// @ts-expect-error -- a theme of a token with no answer gives none under forced colors either
+Token.theme(tokens, { muted: { rest: "#ff00aa", [forced]: "#ffeeff" } });

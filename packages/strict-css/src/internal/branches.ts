@@ -84,6 +84,22 @@ const isColor = (value: Single): boolean =>
     : Predicate.isString(value) &&
       (value.startsWith("#") || value === "transparent" || value === "currentColor");
 
+/**
+ * Whether a value of another kind carries a color, as `Css.TintRead` says: a shadow of a box or of
+ * text, a gradient, an image of one color, a filter with a shadow, and a list or a choice of one.
+ */
+export const isTinted = (value: Single): boolean =>
+  isComposed(value) &&
+  kindOf(value) !== "color" &&
+  (value.tinted === true ||
+    kindOf(value) === "shadow" ||
+    kindOf(value) === "textShadow" ||
+    (value.items ?? []).some((item) => isTinted(item)) ||
+    (value.choices ?? []).some((choice) => isTinted(choice)));
+
+const tintedUnderForced =
+  'Under forced colors its color ignores the user\'s, or forced colors drop it: write "none" there, or a value with no color.';
+
 // The branch a value stands in, held to what a conjunction and its reader take.
 const branchOf = (
   where: string,
@@ -198,8 +214,25 @@ const leafHeld = (
     }
   }
 
-  if (lits.some((literal) => literal === "@dark" || literal === "!@dark") && isColor(value)) {
-    throw new InvalidValue({ where, value: `a color in the branch ${text(path)}`, takes: schemed });
+  if (
+    lits.some((literal) => literal === "@dark" || literal === "!@dark") &&
+    (isColor(value) || isTinted(value))
+  ) {
+    throw new InvalidValue({
+      where,
+      value: `${isColor(value) ? "a color" : "a value with a color"} in the branch ${text(path)}`,
+      takes: isColor(value)
+        ? schemed
+        : "A color by color scheme is Css.lightDark(light, dark) inside it, which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.",
+    });
+  }
+
+  if (lits.includes("@forced-colors") && isTinted(value)) {
+    throw new InvalidValue({
+      where,
+      value: `a value with a color in the branch ${text(path)}`,
+      takes: tintedUnderForced,
+    });
   }
 };
 

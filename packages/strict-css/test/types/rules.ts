@@ -317,7 +317,13 @@ Look.make({ viewTransitionClass: Css.ident("card") });
 
 const fade = Look.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
-const rise = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+// A part takes no branch, so its keyframes move nothing: a scale is refused there.
+const rise = Look.keyframes({ from: { color: "#000000" }, to: { color: "#ffffff" } });
+
+const grow = Look.keyframes({ from: { scale: 0.5 }, to: { scale: 1 } });
+
+// @ts-expect-error -- keyframes that move, in a part with no answer under reduced motion
+ViewTransition.make("typesMoving", { new: { animationName: grow } });
 
 ViewTransition.make("typesLists", {
   new: { animationName: Css.list(fade, rise), animationDuration: Css.list("200ms", "300ms") },

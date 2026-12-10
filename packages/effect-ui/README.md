@@ -34,7 +34,7 @@ export default defineConfig({ plugins: [effectUi()] });
 
 ### The page
 
-The page's own looks go on `<html>` and `<body>`, through the root component's `head`. The same module imports the reset stylesheet, once.
+The page's own looks go on `<html>` and `<body>`, through the root component's `head`. The same module imports the reset stylesheet, once. TypeScript takes the import of a stylesheet with Vite's types: `"types": ["vite/client"]` in the app's tsconfig.
 
 <!-- demo: packages/effect-ui/test/guide/page.ts -->
 
@@ -124,6 +124,8 @@ export const Welcome = Html.component({
     ),
 });
 ```
+
+The browser's entry mounts the root component in a scope, with `Render.layer`, which reports a view that threw a `StyleError`: `BrowserHost.mountEffect(Welcome, {}, document.body).pipe(Effect.andThen(Effect.never), Effect.scoped, Effect.provide(Render.layer()), Effect.runFork)`, with `Render` from `@kutur-kit/strict-css/effect-ui/Render`.
 
 ### A component
 

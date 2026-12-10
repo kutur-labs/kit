@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as Cond from "../../src/Cond.ts";
+import { systemColors } from "../../src/internal/value.ts";
 import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import { classOf } from "../untyped.ts";
@@ -114,5 +115,12 @@ describe("the conditions of an element and of the page", () => {
       sheet.remove();
       list.remove();
     }
+  });
+});
+
+describe("a system color", () => {
+  // `Css.system` takes these and no other name: each is read as a color in every engine.
+  it.each(systemColors)("%s is read as a color", (name) => {
+    expect(CSS.supports("color", name)).toBe(true);
   });
 });

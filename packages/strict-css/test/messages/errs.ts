@@ -2011,7 +2011,7 @@ Look.make({ "::before": { content: Css.str("★ New") } });
 // expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
 Css.content([Css.str("★ New")]);
 
-// expect: "animationName": these keyframes move these keys, and nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion)
+// expect: "animationName": these keyframes move these keys, and nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch of its conditions and [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion)
 Look.make({ animationName: accessSlide });
 
 // expect: "scrollBehavior" is "smooth" under prefers-reduced-motion too: no engine scrolls at once there. Key it with Cond.not(Cond.reducedMotion), or give [Cond.reducedMotion]: "auto"
@@ -2023,10 +2023,48 @@ Look.make({ backgroundColor: { rest: "#ffffff", [forced]: accessMuted.ink } });
 // expect: "outlineColor" under @forced-colors is "transparent", which is no system color
 Look.make({ outlineColor: { rest: "#000000", [forced]: "transparent" } });
 
-// expect: "opacity" shows this element under :hover alone: a keyboard never shows it, and a device that cannot hover never does. Give it the same value under a focus condition of the same element ([Cond.focusWithin]) and under [Cond.not(Cond.hoverable)]
+// expect: "opacity" shows this element under :hover alone, which a keyboard and a device that cannot hover never give: show it too in a branch of the hidden one's conditions and Cond.within(mark, Cond.focusWithin), and in one of them and [Cond.not(Cond.hoverable)]
 Look.make({
   opacity: { rest: 0, [Cond.and(Cond.within(accessRow, Cond.hover), Cond.hoverable)]: 1 },
 });
+
+// expect: "opacity" shows this element under :hover alone, which a keyboard and a device that cannot hover never give: show it too in a branch of the hidden one's conditions and [Cond.focusWithin], and in one of them and [Cond.not(Cond.hoverable)]
+Look.make({ opacity: { rest: 0, [Cond.and(Cond.hover, Cond.hoverable)]: 1 } });
+
+// expect: "display" hides this element from the pointer and shows it under its own :hover: hidden so, it takes no pointer and no focus, and is never shown. Show it under the pointer on a mark around it, Cond.within(mark, Cond.hover), and under Cond.within(mark, Cond.focusWithin)
+Look.make({ display: { rest: "none", [Cond.and(Cond.hover, Cond.hoverable)]: "block" } });
+
+// expect: "content": an image, a resource, the text of an attribute, a counter and a quotation mark are written through Css.content(parts), with { alt } for what a screen reader reads in place of an image, a resource or an attribute's text
+Look.make({ "::before": { content: Css.attr("data-label") } });
+
+// expect: generated text is read by screen readers: give the text they read, Css.content(parts, { alt }), "" for none
+Css.content([Css.attr("data-label")]);
+
+// expect: "fontSize": a calculation of lengths of the viewport or a container alone keeps its size when the page is zoomed: add a rem or em term so zoom doubles it
+Look.make({ fontSize: Css.times("4vw", 1) });
+
+// expect: "size" scales with page zoom in its default, and this theme gives it a length of the viewport or a container alone: a text size that reads the token would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw")
+Token.theme(Token.vars("errsAccessType", { size: "1rem" }), { size: "4vw" });
+
+// expect: "ink" under @forced-colors is "#123456", which is no system color
+Token.vars("errsAccessDefault", { ink: { rest: "#000000", [forced]: "#123456" } });
+
+// expect: a color under forced colors is the user's own: Css.system("…"), currentColor, or a token that answers forced colors
+Look.make({ color: Css.when([[forced, "#000000"]], "#ffffff") });
+
+// expect: "WebkitTextFillColor" is "#ffffff" where forced colors can hold: Chromium draws it there too, over the user's background. Give it a branch of its conditions and [Cond.forcedColors] with Css.system("…") or currentColor
+Look.make({ WebkitTextFillColor: "#ffffff" });
+
+// expect: "boxShadow": a color by color scheme is Css.lightDark(light, dark) inside it, which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone
+Look.make({ boxShadow: { rest: "none", [Cond.dark]: Css.shadow({ y: "1px", color: "#ffffff" }) } });
+
+// expect: "textShadow": under forced colors its color ignores the user's, or forced colors drop it: write "none" there, or a value with no color
+Look.make({
+  textShadow: { rest: "none", [forced]: Css.textShadow({ y: "1px", color: "#111111" }) },
+});
+
+// expect: "animationName": these keyframes move these keys, and a part of a view transition takes no branch, so nothing can say what is drawn under prefers-reduced-motion: give it keyframes that move nothing, as a fade
+ViewTransition.make("errsAccessHero", { old: { animationName: accessSlide } });
 
 // expect: "fontSize": 4vw keeps its size when the page is zoomed: add a rem or em term so zoom doubles it
 Look.make({ fontSize: "4vw" });

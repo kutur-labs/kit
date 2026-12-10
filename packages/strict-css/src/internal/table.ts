@@ -760,5 +760,23 @@ export type ColorKey = {
   readonly [K in PropName]: "color" extends Kinds[K] ? K : never;
 }[PropName];
 
+/**
+ * The keys of a color that forced colors replace, and that a branch under them answers: every key
+ * whose value is a color, a group of them among it, and `scrollbarColor`, a sequence of two.
+ */
+export const forcedKeys: ReadonlyArray<string> = [
+  ...colorKeys,
+  ...Object.entries(groups).flatMap(([name, spec]): ReadonlyArray<string> =>
+    colorKeys.includes(spec.like) ? [name] : [],
+  ),
+  "scrollbarColor",
+];
+
+/** `forcedKeys` in the types. */
+export type ForcedKey =
+  | ColorKey
+  | { readonly [G in GroupName]: Like[G] extends ColorKey ? G : never }[GroupName]
+  | "scrollbarColor";
+
 /** The longhands whose change moves nothing, in the types: `isStill`. */
 export type Still = (typeof stillOwn)[number] | ColorKey;

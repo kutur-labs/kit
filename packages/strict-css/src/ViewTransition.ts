@@ -46,6 +46,7 @@ import type * as Look from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { motion } from "./internal/access.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { cellOf, identOf } from "./internal/ident.ts";
 import { shared } from "./internal/realm.ts";
@@ -113,10 +114,10 @@ export interface Parts<
   O extends Look.Declarations = Look.Declarations,
   N extends Look.Declarations = Look.Declarations,
 > {
-  readonly group?: (G & Look.CheckedDeclarations<G>) | undefined;
-  readonly imagePair?: (I & Look.CheckedDeclarations<I>) | undefined;
-  readonly old?: (O & Look.CheckedDeclarations<O>) | undefined;
-  readonly new?: (N & Look.CheckedDeclarations<N>) | undefined;
+  readonly group?: (G & Look.CheckedDeclarations<G> & Look.Unmoving<G>) | undefined;
+  readonly imagePair?: (I & Look.CheckedDeclarations<I> & Look.Unmoving<I>) | undefined;
+  readonly old?: (O & Look.CheckedDeclarations<O> & Look.Unmoving<O>) | undefined;
+  readonly new?: (N & Look.CheckedDeclarations<N> & Look.Unmoving<N>) | undefined;
 }
 
 /**
@@ -152,12 +153,29 @@ const taken = ["match-element"];
 
 const nameOf = (where: string, name: Loose): string => identOf(where, name, taken);
 
+// A part takes no branch, so it has no answer under reduced motion: keyframes that move are
+// refused there (WCAG 2.2 2.3.3), and a fade is taken.
 const partsOf = (where: string, given: Record<string, Loose>) =>
-  parts.flatMap(([option, part]) =>
-    given[option] === undefined
-      ? []
-      : [block(part, declarationsOf(`${where}: ${option}`, given[option]))],
-  );
+  parts.flatMap(([option, part]) => {
+    if (given[option] === undefined) return [];
+
+    const declarations = declarationsOf(`${where}: ${option}`, given[option]);
+
+    for (const declaration of declarations) {
+      if (declaration.property === "animation-name") {
+        motion(
+          `${where}: ${option}.animationName`,
+          [{ lits: [], value: declaration.value }],
+          still,
+        );
+      }
+    }
+
+    return [block(part, declarations)];
+  });
+
+const still =
+  "A part of a view transition takes no branch, so nothing can say what is drawn under prefers-reduced-motion, and no engine stops it there: give it keyframes that move nothing, as a fade.";
 
 // The block of `@view-transition`, where the options say anything of it.
 const documentOf = (where: string, given: Record<string, Loose>) => {

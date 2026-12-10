@@ -19,6 +19,8 @@ import type {
   Kind,
   KindOf,
   PercentRead,
+  TintRead,
+  ZoomRead,
   ReadsOf,
   System,
   ThemeRead,
@@ -26,11 +28,19 @@ import type {
   Value,
 } from "./Css.ts";
 import type { IsUnion, Name, Wrong } from "./internal/wrong.ts";
-import type { Branches, CheckedValue, Leaves, Look } from "./Look.ts";
+import type {
+  Branches,
+  CheckedValue,
+  Leaves,
+  Look,
+  TokenZoom,
+  UnforcedField,
+  UnzoomedField,
+} from "./Look.ts";
 
 import * as Predicate from "effect/Predicate";
 
-import { answered } from "./internal/access.ts";
+import { answered, forced, unzoomed } from "./internal/access.ts";
 import { fieldOf, type Entry } from "./internal/branches.ts";
 import { isPage, whereOf } from "./internal/cond.ts";
 import { given, setKey } from "./internal/dynamic.ts";
@@ -44,13 +54,16 @@ import {
   compose,
   finite,
   isComposed,
+  isUnzoomed,
   kindOf,
   kindOfWritten,
   read,
   Ref,
   refers,
   wholeOf,
+  zoomOf,
   type Composed,
+  type Zoom,
 } from "./internal/value.ts";
 
 /**
@@ -95,7 +108,7 @@ export interface Var<
 /**
  * What a token's default answers for the user, as `Var`'s last parameter holds it: `"forced"`
  * where its branch `[Cond.forcedColors]` is a system color, `currentColor` or a token that
- * answers forced colors, or where the default is such a token. A key of a color under forced
+ * answers forced colors, or where the default is one. A key of a color under forced
  * colors takes such a token, as it takes a system color.
  *
  * @since 0.1.0
@@ -106,11 +119,13 @@ export type Answers<D> =
     ? string extends A
       ? never
       : A
-    : D extends { readonly "@forced-colors": infer F }
-      ? Forced<F> extends true
-        ? "forced"
-        : never
-      : never;
+    : Forced<D> extends true
+      ? "forced"
+      : D extends { readonly "@forced-colors": infer F }
+        ? Forced<F> extends true
+          ? "forced"
+          : never
+        : never;
 
 /**
  * Whether a value is the user's own under forced colors: a system color, `currentColor`, or a
@@ -140,7 +155,11 @@ export type Group<G extends string, D> = {
     KindOf<Leaves<D[N]>>,
     G,
     N,
-    `~token:${G}` | ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>,
+    | `~token:${G}`
+    | ThemeRead<`${G}.${N}`>
+    | ReadsOf<Leaves<D[N]>>
+    | PercentOf<Leaves<D[N]>>
+    | TokenZoom<Leaves<D[N]>>,
     Answers<D[N]>
   >;
 } & { readonly [TypeId]: G };
@@ -181,7 +200,7 @@ export type Constants<G extends string, D> = {
     KindOf<Leaves<D[N]>>,
     G,
     N,
-    ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>,
+    ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>> | TokenZoom<Leaves<D[N]>>,
     Answers<D[N]>
   >;
 } & { readonly [TypeId]: G } & { readonly [FixedTypeId]: true };
@@ -199,7 +218,10 @@ export type Local<G extends string, D> = {
     KindOf<Leaves<D[N]>>,
     G,
     N,
-    ThemeRead<`${G}.${N}`> | ReadsOf<Leaves<D[N]>> | PercentOf<Leaves<D[N]>>,
+    | ThemeRead<`${G}.${N}`>
+    | ReadsOf<Leaves<D[N]>>
+    | PercentOf<Leaves<D[N]>>
+    | TokenZoom<Leaves<D[N]>>,
     Answers<D[N]>
   > &
     LocalDefault<D[N]>;
@@ -278,7 +300,7 @@ type Token_<N extends string, Each> =
 // A composed default reads tokens, and may be a length that is a percentage.
 type Written =
   | Exclude<In["color" | "length" | "number" | "time" | "angle"], Value<Kind, string>>
-  | Value<Kind, TokenRead | PercentRead>;
+  | Value<Kind, TokenRead | PercentRead | ZoomRead | TintRead>;
 
 type Named<V> = V extends string | number | Value<Kind, string>
   ? never
@@ -293,10 +315,20 @@ type CheckedDefault<N extends string, V> =
         ? CheckedValue<N, never, V>
         : "rest" extends keyof V
           ? Cond.Page<Named<V>> extends true
-            ? CheckedValue<N, never, V>
+            ? ForcedDefault<N, V, CheckedValue<N, never, V>>
             : Wrong<`"${N}": a default takes conditions of the page (media, @supports), not of an element`>
           : Wrong<`"${N}": a default has a value where no condition holds: add rest`>
       : Wrong<`"${N}": a token is one value, and a list or a sequence is the key's to read`>;
+
+// A color's branch under forced colors is the user's own, in a default as in a look: a key that
+// reads the token draws it there.
+type ForcedDefault<N extends string, V, Checked> = [V] extends [Checked]
+  ? KindOf<Leaves<V>> extends "color"
+    ? [UnforcedField<N, "", V>] extends [never]
+      ? Checked
+      : UnforcedField<N, "", V>
+    : Checked
+  : Checked;
 
 // A local token's default is one value: where it is read is where its default is written, and
 // a declaration under a query has no such place.
@@ -351,6 +383,9 @@ const groupOf = (
       const kinds = new Set<Kind>();
       // A default that is a length that may be a percentage makes the token one.
       let percent = false;
+      // What each branch of the default is to page zoom, and whether one carries a color.
+      const zooms: Array<ReadonlyArray<Zoom>> = [];
+      let tinted = false;
 
       const field = fieldOf(
         where,
@@ -361,6 +396,8 @@ const groupOf = (
 
           kinds.add(kind);
           percent ||= value.percent === true;
+          zooms.push(zoomOf(value));
+          tinted ||= value.tinted === true || kind === "shadow" || kind === "textShadow";
 
           for (const fact of value.reads) reads.add(fact);
 
@@ -383,6 +420,9 @@ const groupOf = (
           takes: "The values of a token are of one kind.",
         });
       }
+
+      // A color's branch under forced colors is the user's own, as in a look.
+      if (kind === "color") forced(where, "", field.branches);
 
       const registered = made === "Token.registered" ? registeredOf(where, kind) : undefined;
 
@@ -449,9 +489,20 @@ const groupOf = (
       );
       putCustomKey(customKey(groupName, name), id);
 
+      // A token is a size zoom leaves as it is where a branch of its default is one, as
+      // `TokenZoom` has it.
+      const zoom: ReadonlyArray<Zoom> = zooms.some((one) => isUnzoomed(one))
+        ? ["fixed"]
+        : zooms.some((one) => one.includes("scaled"))
+          ? ["scaled"]
+          : [];
+
       return [
         name,
-        Object.freeze({ ...compose(kind, [Ref.Var({ id })], { percent }), [idKey]: id }),
+        Object.freeze({
+          ...compose(kind, [Ref.Var({ id })], { percent, zoom, tinted }),
+          [idKey]: id,
+        }),
       ];
     }),
   );
@@ -627,14 +678,34 @@ type Themed<N extends string, Vr, T> =
   Vr extends Var<infer K, string, string, string>
     ? [Leaves<T>] extends [In[K]]
       ? [Widened<Vr, T>] extends [never]
-        ? Forced<Vr> extends true
-          ? AnswersForced<T> extends true
-            ? CheckedValue<N, never, T>
-            : Wrong<`"${N}" answers forced colors in its default, and this theme gives it ${ShownValue<T>} with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Give it a branch [Cond.forcedColors] with a system color, or a token that answers forced colors`>
-          : CheckedValue<N, never, T>
+        ? K extends "color"
+          ? T extends string | number | Value<Kind, string>
+            ? ForcedTheme<N, Vr, T>
+            : // A value by condition is held as a look's branch is under forced colors, once its
+              // branches are what they are held to.
+              [T] extends [CheckedValue<N, never, T>]
+              ? [UnforcedField<N, "", T>] extends [never]
+                ? ForcedTheme<N, Vr, T>
+                : UnforcedField<N, "", T>
+              : CheckedValue<N, never, T>
+          : Vr extends Value<"length", infer R>
+            ? ZoomRead<"fixed"> extends R
+              ? CheckedValue<N, never, T>
+              : [UnzoomedField<T>] extends [never]
+                ? CheckedValue<N, never, T>
+                : Wrong<`"${N}" scales with page zoom in its default, and this theme gives it a length of the viewport or a container alone: a text size that reads the token would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw")`>
+            : CheckedValue<N, never, T>
         : Wrong<`"${N}" is a length that is no percentage, as its default is: a key that takes no percentage reads it. A token that may be one has a default that is one`>
       : Wrong<`"${N}" is a token of the kind "${K}": it takes a value of that kind, and this is none${K extends "color" ? '. A color is written as hex ("#0068d6"), or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark' : ""}`>
     : Wrong<`"${N}" is not a token of this group`>;
+
+// A theme's value of a token whose default answers forced colors answers them too.
+type ForcedTheme<N extends string, Vr, T> =
+  Forced<Vr> extends true
+    ? AnswersForced<T> extends true
+      ? CheckedValue<N, never, T>
+      : Wrong<`"${N}" answers forced colors in its default, and this theme gives it ${ShownValue<T>} with no answer: an element under this theme with forced-color-adjust: none draws it in place of the user's colors. Give it a branch [Cond.forcedColors] with a system color, or a token that answers forced colors`>
+    : CheckedValue<N, never, T>;
 
 // Whether a theme's value answers forced colors: it is the user's own, or its branch
 // `[Cond.forcedColors]` is.
@@ -762,11 +833,22 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
         ? { kinds: [kindOf(token)], words: [], range: { percent: false } as const }
         : { kinds: [kindOf(token)], words: [] };
 
+    // A token that scales with page zoom stays one: a text size reads it.
+    const zooms = kindOf(token) === "length" && !isUnzoomed(token.zoom ?? []);
+
     const field = fieldOf(
       where,
       written,
       (input, reads) => {
         const value = read(where, spec, input);
+
+        if (zooms && unzoomed(input)) {
+          throw new InvalidValue({
+            where,
+            value: "a length of the viewport or a container alone",
+            takes: `${id} scales with page zoom in its default: a text size that reads it would keep its size when the page is zoomed. Add a rem or em term, as Css.plus("1rem", "1vw").`,
+          });
+        }
 
         for (const fact of value.reads) reads.add(fact);
 
@@ -775,6 +857,8 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
       // A custom property is none of what a browser draws on a visited link.
       (lits) => (visits(lits) ? unvisitable : undefined),
     );
+
+    if (kindOf(token) === "color") forced(where, "", field.branches);
 
     answered(where, id, field);
 

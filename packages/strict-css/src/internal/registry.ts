@@ -128,6 +128,13 @@ export const madeVariable = (id: string): Variable | undefined =>
   store().variables.get(id) ?? origin().variables.get(id)?.variable;
 
 /**
+ * Keyframes by their id: of this pass, or made in the realm before. A store emptied for a test, or
+ * by a pass of a dev server, still reads what keyframes made earlier animate.
+ */
+export const madeKeyframes = (id: string): Keyframes | undefined =>
+  store().keyframes.get(id) ?? origin().keyframes.get(id);
+
+/**
  * An atom made in the realm before, by its class: one of a module that ran in an earlier pass. A
  * class is a hash of its rules, so it names the same atom in every pass.
  */

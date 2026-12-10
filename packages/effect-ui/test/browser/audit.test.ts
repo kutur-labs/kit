@@ -570,6 +570,11 @@ audited("an AlertDialog passes the audit, closed and open", () =>
     yield* Effect.promise(() => page.getByRole("button", { name: "Discard draft…" }).click());
     yield* shown(() => root.querySelector("[data-dialog-portal] [id$=-popup]"));
     yield* passes("[data-dialog-portal]");
+    // Audited whole, the controls behind the modal are out of reach on purpose: no target there
+    // is reported.
+    expect(
+      (yield* Effect.promise(() => audit({ hairline }))).filter(({ rule }) => rule === "target"),
+    ).toEqual([]);
     yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
     yield* eventually(() => root.querySelector("[data-dialog-portal]"), null);
   }),

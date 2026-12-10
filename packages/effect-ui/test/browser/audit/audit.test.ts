@@ -104,7 +104,7 @@ describe("edge", () => {
         rule: "edge",
         at: 'input#name "Name"',
         message:
-          'input#name "Name" has an edge of 1.25:1 against what is behind it (#e5e5e5 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
+          'input#name "Name" has an edge of 1.25:1 against what is behind it (#e5e5e5 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border. A field that rests at a faint edge with a fill of its own is named by the hairline option.',
       },
     ]);
   });
@@ -205,7 +205,7 @@ describe("edge", () => {
         rule: "edge",
         at: 'input#name "Name"',
         message:
-          'input#name "Name" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
+          'input#name "Name" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border. A field that rests at a faint edge with a fill of its own is named by the hairline option.',
       },
     ]);
   });

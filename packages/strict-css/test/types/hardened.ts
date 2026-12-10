@@ -340,7 +340,7 @@ const own = Token.local("own", { edge: "#101010", gap: "1px" });
 export const localTypes = [
   // A local token reads what its default reads, and these read nothing else: no element around
   // sets the token itself, and its own recipe may, which it reads by name. It carries its
-  // default, which a query of the token refuses.
+  // default, which a query of the token refuses, and a length what it is to page zoom.
   holds<
     Equal<
       typeof own.edge,
@@ -350,7 +350,8 @@ export const localTypes = [
   holds<
     Equal<
       typeof own.gap,
-      Token.Var<"length", "own", "gap", "~token:own.gap", never> & Token.LocalDefault<"1px">
+      Token.Var<"length", "own", "gap", "~token:own.gap" | "~zoom:scaled", never> &
+        Token.LocalDefault<"1px">
     >
   >(),
   // A theme of it is a look of its tokens, and a contract lists it as it lists any group.

@@ -145,8 +145,8 @@ Recipe.make(bare, { base: swept });
 
 export const sweptByItsPart = Recipe.make(Part.make(spun, {}), { base: swept });
 
-// A side and a written angle read nothing.
-holds<Equal<typeof toRight, Css.Value<"image", never>>>();
+// A side and a written angle read nothing; the gradient carries its colors (`Css.TintRead`).
+holds<Equal<typeof toRight, Css.Value<"image", Css.TintRead>>>();
 
 const toRight = Css.linearGradient("right", "#ff0000", "#0000ff");
 

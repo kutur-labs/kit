@@ -4,15 +4,24 @@
 // style module runs, and a literal one is a type error first.
 
 import type { Branch, Field } from "./branches.ts";
-import type { Tree } from "./value.ts";
 
 import * as Predicate from "effect/Predicate";
 
 import { says, whereOf } from "./cond.ts";
 import { InvalidValue } from "./errors.ts";
-import { madeVariable, store } from "./registry.ts";
-import { isStill } from "./table.ts";
-import { isSystemText, Ref } from "./value.ts";
+import { madeKeyframes, madeVariable } from "./registry.ts";
+import { forcedKeys, isStill } from "./table.ts";
+import {
+  isComposed,
+  isSystemText,
+  isUnspoken,
+  isUnzoomed,
+  kindOf,
+  Ref,
+  zoomOfText,
+  type Single,
+  type Tree,
+} from "./value.ts";
 
 const reduced = "@reduced-motion";
 
@@ -38,15 +47,29 @@ const calmed = (
       calm(other.value),
   );
 
-// The longhands the keyframes of a value move: what they animate outside the still set.
+// The longhands the keyframes of a value move: what they animate outside the still set. Keyframes
+// the realm does not hold are not known here, and count as moving: the check does not pass what
+// it cannot read.
 const moving = (value: Tree): ReadonlyArray<string> =>
-  value.flatMap((piece) =>
-    !Predicate.isString(piece) && Ref.$is("Frames")(piece)
-      ? (store().keyframes.get(piece.id)?.animates ?? []).filter((name) => !isStill(name))
-      : [],
-  );
+  value.flatMap((piece) => {
+    if (Predicate.isString(piece) || !Ref.$is("Frames")(piece)) return [];
 
-const motion = (where: string, branches: ReadonlyArray<Branch>): void => {
+    const made = madeKeyframes(piece.id);
+
+    return made === undefined
+      ? ["what keyframes the build does not hold animate"]
+      : made.animates.filter((name) => !isStill(name));
+  });
+
+/**
+ * Refuses keyframes that move with no answer under reduced motion, in `branches` of a field of
+ * `animationName`, or of a declaration that takes no branches.
+ */
+export const motion = (
+  where: string,
+  branches: ReadonlyArray<Branch>,
+  takes = 'Nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch of its conditions and [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion).',
+): void => {
   for (const branch of branches) {
     const moved = moving(branch.value);
 
@@ -57,8 +80,7 @@ const motion = (where: string, branches: ReadonlyArray<Branch>): void => {
     throw new InvalidValue({
       where,
       value: `keyframes that move ${[...new Set(moved)].sort().join(", ")} in the branch ${text(branch.lits)}`,
-      takes:
-        'Nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion).',
+      takes,
     });
   }
 };
@@ -84,29 +106,9 @@ const smooth = (where: string, branches: ReadonlyArray<Branch>): void => {
   }
 };
 
-/** The keys of a color that forced colors replace, and that a branch under them answers. */
-const forcedKeys: ReadonlyArray<string> = [
-  "color",
-  "backgroundColor",
-  "borderColor",
-  "borderBlockColor",
-  "borderInlineColor",
-  "borderBlockStartColor",
-  "borderBlockEndColor",
-  "borderInlineStartColor",
-  "borderInlineEndColor",
-  "outlineColor",
-  "caretColor",
-  "accentColor",
-  "columnRuleColor",
-  "textDecorationColor",
-  "fill",
-  "stroke",
-];
-
 /**
  * Whether a token's default answers forced colors: its branch under them, written by itself, is
- * a system color, `currentColor` or such a token, or the whole default is such a token.
+ * a system color, `currentColor` or such a token, or the whole default is one.
  */
 export const answersForced = (id: string, seen: ReadonlySet<string> = new Set()): boolean => {
   const steps = madeVariable(id)?.steps ?? [];
@@ -123,17 +125,9 @@ export const answersForced = (id: string, seen: ReadonlySet<string> = new Set())
 
   if (branch !== undefined) return isForced(branch.value, new Set([...seen, id]));
 
-  return steps.length === 1 && rest !== undefined && isToken(rest.value)
+  return steps.length === 1 && rest !== undefined
     ? isForced(rest.value, new Set([...seen, id]))
     : false;
-};
-
-const isToken = (value: Tree): boolean => {
-  const [only] = value;
-
-  return (
-    value.length === 1 && only !== undefined && !Predicate.isString(only) && Ref.$is("Var")(only)
-  );
 };
 
 /** Whether a value is the user's own under forced colors. */
@@ -147,13 +141,28 @@ export const isForced = (value: Tree, seen: ReadonlySet<string> = new Set()): bo
   return Ref.$is("Var")(only) && answersForced(only.id, seen);
 };
 
-const forced = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
+// A value the user's colors draw: a system color, `currentColor`, such a token, the browser's own
+// `auto`, and a sequence of them (`scrollbarColor`). `transparent` draws nothing, which a
+// background alone may.
+const ownColors = (name: string, value: Tree): boolean =>
+  isForced(value) ||
+  one(value) === "auto" ||
+  (name === "backgroundColor" && one(value) === "transparent") ||
+  (name === "scrollbarColor" &&
+    value.length === 3 &&
+    value[1] === " " &&
+    isForced(value.slice(0, 1)) &&
+    isForced(value.slice(2)));
+
+/**
+ * Refuses a branch under forced colors of a color key, a token's default or a theme's value that
+ * is not the user's own. `name` is the key, or `""` for a token.
+ */
+export const forced = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
   for (const branch of branches) {
     if (!branch.lits.includes("@forced-colors")) continue;
 
-    if (isForced(branch.value)) continue;
-
-    if (name === "backgroundColor" && one(branch.value) === "transparent") continue;
+    if (ownColors(name, branch.value)) continue;
 
     const [only] = branch.value;
 
@@ -198,17 +207,25 @@ export const answered = (where: string, id: string, field: Field): void => {
   });
 };
 
-const showing: ReadonlyArray<string> = [
-  "opacity",
-  "visibility",
-  "display",
-  "maxBlockSize",
-  "blockSize",
-];
+// The keys that show or hide an element, and the values that hide it. An opacity below 0.1 is
+// one no reader sees; a size of 0, in any unit, draws nothing.
+const zero = (text: string): boolean => text === "0" || /^0[A-Za-z%]+$/.test(text);
 
-const hiding: ReadonlyArray<string> = ["0", "0px", "hidden", "collapse", "none"];
+const hidesBy = new Map<string, (text: string) => boolean>([
+  ["opacity", (text) => (text.endsWith("%") ? Number(text.slice(0, -1)) < 10 : Number(text) < 0.1)],
+  ["visibility", (text) => text === "hidden" || text === "collapse"],
+  ["display", (text) => text === "none"],
+  ["contentVisibility", (text) => text === "hidden"],
+  ["scale", (text) => text === "0" || text === "0%"],
+  ["blockSize", zero],
+  ["maxBlockSize", zero],
+  ["inlineSize", zero],
+  ["maxInlineSize", zero],
+]);
 
-const hides = (value: Tree): boolean => hiding.includes(one(value) ?? "");
+// A key that hides an element so that the pointer cannot reach it: it is shown under the pointer
+// on a mark around it, and focused through one.
+const unreached: ReadonlyArray<string> = ["display", "visibility"];
 
 // What a literal shows the element under the pointer of: `""` for the element itself, and the
 // opening of the literal of a mark (`~within(row`), or `undefined`.
@@ -218,85 +235,177 @@ const hoverOf = (literal: string): string | undefined => {
   return /^(~[a-z]+\(.*):hover\)$/.exec(literal)?.[1];
 };
 
+// The literals that show the element under a focus of the element itself, or of the mark.
 const focusOf = (subject: string): ReadonlyArray<string> =>
   subject === ""
-    ? [":focus-visible", ":focus-within", ":has(:focus-visible)"]
-    : [`${subject}:focus-visible)`, `${subject}:focus-within)`];
+    ? [":focus", ":focus-visible", ":focus-within", ":has(:focus-visible)"]
+    : [`${subject}:focus)`, `${subject}:focus-visible)`, `${subject}:focus-within)`];
 
 const revealed = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
-  if (!branches.some((branch) => branch.lits.length === 0 && hides(branch.value))) return;
+  const test = hidesBy.get(name);
 
-  const shown = branches.filter((branch) => !hides(branch.value));
+  if (test === undefined) return;
 
-  const hovered = new Set(
-    shown.flatMap((branch) => branch.lits.flatMap((literal) => hoverOf(literal) ?? [])),
-  );
+  const hides = (branch: Branch): boolean => test(one(branch.value) ?? "");
 
-  if (hovered.size === 0) return;
+  // A branch of exactly `lits` and `literal` that shows the element.
+  const answers = (lits: ReadonlyArray<string>, literal: string): boolean =>
+    branches.some((other) => !hides(other) && both(other.lits, [...lits, literal]));
 
-  const under = new Set(shown.flatMap((branch) => branch.lits));
+  for (const hidden of branches.filter(hides)) {
+    // The elements and marks a branch that says more than the hidden one shows it under the
+    // pointer of.
+    const subjects = new Set(
+      branches
+        .filter((other) => !hides(other) && says(other.lits, hidden.lits))
+        .flatMap((other) =>
+          other.lits
+            .filter((literal) => !hidden.lits.includes(literal))
+            .flatMap((literal) => hoverOf(literal) ?? []),
+        ),
+    );
 
-  const focused = [...hovered].every((subject) =>
-    focusOf(subject).some((literal) => under.has(literal)),
-  );
+    for (const subject of subjects) {
+      const at = `the key ${JSON.stringify(name)}, hidden in the branch ${text(hidden.lits)}`;
 
-  if (focused && under.has("!@hover")) return;
+      if (subject === "" && unreached.includes(name)) {
+        throw new InvalidValue({
+          where,
+          value: `${at} and shown under its own :hover`,
+          takes:
+            "An element hidden so takes no pointer and no focus, so it is never shown. Show it under the pointer on a mark around it, Cond.within(mark, Cond.hover), and under Cond.within(mark, Cond.focusWithin).",
+        });
+      }
 
-  throw new InvalidValue({
-    where,
-    value: `the key ${JSON.stringify(name)} shown under :hover alone`,
-    takes:
-      "A keyboard never shows it, and a device that cannot hover never does. Give it the same value under a focus condition of the same element ([Cond.focusWithin]) and under [Cond.not(Cond.hoverable)].",
-  });
-};
+      const focus = focusOf(subject).some((literal) => answers(hidden.lits, literal));
 
-// A length of the viewport or a container alone, which zoom leaves as it is.
-const unzoomed = /^-?(?:\d+\.?\d*|\.\d+)(?:[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max))$/;
+      if (focus && answers(hidden.lits, "!@hover")) continue;
 
-// Text of `content` that a screen reader reads, with nothing said in its place.
-const spoken = (where: string, branches: ReadonlyArray<Branch>): void => {
-  for (const branch of branches) {
-    const said = one(branch.value);
-
-    if (said !== undefined && said.startsWith('"') && said !== '""') {
       throw new InvalidValue({
         where,
-        value: said,
-        takes:
-          'Generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none.',
+        value: `${at} and shown under :hover alone`,
+        takes: `A keyboard and a device that cannot hover never give it: show it too in a branch of the hidden one's conditions and ${
+          subject === "" ? "[Cond.focusWithin]" : "Cond.within(mark, Cond.focusWithin)"
+        }, and in one of them and [Cond.not(Cond.hoverable)].`,
       });
     }
   }
 };
 
-// A text size zoom cannot double.
-const zoomed = (where: string, branches: ReadonlyArray<Branch>): void => {
-  for (const branch of branches) {
-    const said = one(branch.value);
+// The keywords every key takes, which draw what the parent's field does or the initial value.
+const wideWords: ReadonlyArray<string> = [
+  "inherit",
+  "initial",
+  "unset",
+  "revert",
+  "revert-layer",
+  "revert-rule",
+];
 
-    if (said !== undefined && unzoomed.test(said)) {
-      throw new InvalidValue({
-        where,
-        value: said,
-        takes:
-          'It keeps its size when the page is zoomed: add a rem or em term so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw").',
-      });
+// The words `content` takes that need no alternative: none, and a wide keyword.
+const contentWords: ReadonlyArray<string> = ["none", "normal", ...wideWords];
+
+// The keys of a color that Chromium does not replace under forced colors where
+// `forced-color-adjust` is `auto`: a branch of each that can hold there is answered by one of its
+// conditions and `Cond.forcedColors`, with a value of the user's own.
+const unreplaced: ReadonlyArray<string> = ["WebkitTextFillColor"];
+
+const kept = (where: string, name: string, branches: ReadonlyArray<Branch>): void => {
+  for (const branch of branches) {
+    if (branch.lits.includes("!@forced-colors") || ownColors(name, branch.value)) continue;
+
+    // A wide keyword draws what the parent's field does, or `currentColor`.
+    if (wideWords.includes(one(branch.value) ?? "")) continue;
+
+    if (
+      branch.lits.includes("@forced-colors") ||
+      branches.some(
+        (other) =>
+          both(other.lits, [...branch.lits, "@forced-colors"]) && ownColors(name, other.value),
+      )
+    ) {
+      continue;
     }
+
+    throw new InvalidValue({
+      where,
+      value: `${one(branch.value) ?? "a composed color"} in the branch ${text(branch.lits)}`,
+      takes:
+        'Chromium draws it under forced colors too, over the user\'s background. Give it a branch of its conditions and [Cond.forcedColors] with Css.system("…") or currentColor.',
+    });
   }
 };
 
 /**
- * Refuses a field of a look that fails a reader, as the types refuse it: generated text with no
- * alternative, motion with no answer under reduced motion, a color under forced colors that is
- * not the user's own, and an element shown under the pointer alone. `pseudo` is the
- * pseudo-element the key is under, or `""`.
+ * Refuses a value of `content` outside `::marker` that a screen reader reads with nothing said in
+ * its place: text that says something, and an image, a resource, the text of an attribute, a
+ * counter or a quotation mark written on the key, which `Css.content` takes with its alt.
  */
-export const owed = (where: string, name: string, pseudo: string, field: Field): void => {
+export const contentHeld = (where: string, value: Single): void => {
+  if (Predicate.isString(value) && contentWords.includes(value)) return;
+
+  if (isComposed(value) && kindOf(value) === "content") return;
+
+  const [only] = isComposed(value) ? value.tree : [];
+
+  if (
+    isComposed(value) &&
+    kindOf(value) === "string" &&
+    value.tree.length === 1 &&
+    Predicate.isString(only) &&
+    only.startsWith('"')
+  ) {
+    if (isUnspoken(only)) return;
+
+    throw new InvalidValue({
+      where,
+      value: only,
+      takes:
+        'Generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none.',
+    });
+  }
+
+  throw new InvalidValue({
+    where,
+    value: isComposed(value) ? `a value of the kind ${kindOf(value)}` : JSON.stringify(value),
+    takes:
+      "An image, a resource, the text of an attribute, a counter and a quotation mark are written through Css.content(parts), with { alt } for what a screen reader reads in place of an image, a resource or an attribute's text.",
+  });
+};
+
+// Whether a text size keeps its size when the page is zoomed, as `Unzoomed` of Look.ts reads it:
+// a length of the viewport or a container alone, written as text or as the terms of a
+// calculation, or one of the values `Css.when` chooses among that is one.
+export const unzoomed = (value: Single): boolean => {
+  if (Predicate.isString(value)) return zoomOfText(value) === "fixed";
+
+  if (!isComposed(value)) return false;
+
+  return isUnzoomed(value.zoom ?? []) || (value.choices ?? []).some((choice) => unzoomed(choice));
+};
+
+/** Refuses a text size zoom cannot double (WCAG 2.2 1.4.4). */
+export const zoomHeld = (where: string, value: Single): void => {
+  if (!unzoomed(value)) return;
+
+  throw new InvalidValue({
+    where,
+    value: Predicate.isString(value)
+      ? value
+      : "a calculation of lengths of the viewport or a container alone",
+    takes:
+      'It keeps its size when the page is zoomed: add a rem or em term so zoom doubles it (WCAG 2.2 1.4.4), as Css.plus("1rem", "1vw").',
+  });
+};
+
+/**
+ * Refuses a field of a look that fails a reader, as the types refuse it: motion with no answer
+ * under reduced motion, a color under forced colors that is not the user's own, and an element
+ * shown under the pointer alone. Generated text and a text size are asked of each value as it
+ * is written (`contentHeld`, `zoomHeld`).
+ */
+export const owed = (where: string, name: string, field: Field): void => {
   const { branches } = field;
-
-  if (name === "content" && pseudo !== "::marker") spoken(where, branches);
-
-  if (name === "fontSize") zoomed(where, branches);
 
   if (name === "animationName") motion(where, branches);
 
@@ -304,5 +413,7 @@ export const owed = (where: string, name: string, pseudo: string, field: Field):
 
   if (forcedKeys.includes(name)) forced(where, name, branches);
 
-  if (showing.includes(name)) revealed(where, name, branches);
+  if (unreplaced.includes(name)) kept(where, name, branches);
+
+  revealed(where, name, branches);
 };

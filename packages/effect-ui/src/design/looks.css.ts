@@ -256,6 +256,10 @@ export const caps = {
   only: Look.make({ paddingInline: size.cap }),
 };
 
+// A tone's base is a fill's color, and under forced colors it is the system's selection color,
+// which draws a fill and no text: on a button's own face a label is ButtonText.
+const label = { rest: tone.base, [forced]: Css.system("ButtonText") };
+
 export const fills = {
   solid: Look.merge(
     Token.theme(layers, { edge: shadow.lift }),
@@ -270,16 +274,16 @@ export const fills = {
     forcedRing,
     Look.make({
       backgroundColor: { rest: color.control, [hover]: color.toneWash },
-      color: tone.base,
+      color: label,
     }),
   ),
   soft: Look.make({
     backgroundColor: { rest: color.toneSoft, [hover]: color.toneSoftHover },
-    color: tone.base,
+    color: label,
   }),
   ghost: Look.make({
     backgroundColor: { rest: "transparent", [hover]: color.toneSoft },
-    color: tone.base,
+    color: label,
   }),
 };
 

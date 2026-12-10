@@ -248,7 +248,11 @@ const toPolar = ([l, a, b]: V3): V3 => [
 
 const fromPolar = ([l, c, h]: V3): V3 => [l, c * Math.cos(h * radians), c * Math.sin(h * radians)];
 
-const hslToSrgb = ([h, s, l]: V3): V3 => {
+// A hue below 0 or past 360 is the same hue turned whole times: `hsl(-120 50% 50%)` is 240.
+const turned = (h: number): number => ((h % 360) + 360) % 360;
+
+const hslToSrgb = ([hue, s, l]: V3): V3 => {
+  const h = turned(hue);
   const sat = s / 100;
   const light = l / 100;
 
@@ -269,11 +273,16 @@ const hueOf = ([r, g, b]: V3, max: number, d: number): number => {
   return 60 * (max === g ? (b - r) / d + 2 : (r - g) / d + 4);
 };
 
+// Channels this close are a grey: a white or a black read through XYZ comes back with an error
+// this small, and its hue would be noise. The engines read a grey's hue as missing.
+const grey = 1e-6;
+
 const srgbToHsl = (rgb: V3): V3 => {
   const max = Math.max(...rgb);
   const min = Math.min(...rgb);
   const light = (min + max) / 2;
-  const d = max - min;
+  const spread = max - min;
+  const d = spread < grey ? 0 : spread;
 
   const sat =
     d === 0 || light === 0 || light === 1 ? 0 : (max - light) / Math.min(light, 1 - light);
@@ -331,7 +340,14 @@ const spaces = new Map<string, Space>([
     },
   ]),
   ["hsl", { ...viaSrgb(hslToSrgb, srgbToHsl), hue: 0, powerless: (v) => v[1] <= achromatic }],
-  ["hwb", { ...viaSrgb(hwbToSrgb, srgbToHwb), hue: 0, powerless: (v) => v[1] + v[2] >= 100 }],
+  [
+    "hwb",
+    {
+      ...viaSrgb(hwbToSrgb, srgbToHwb),
+      hue: 0,
+      powerless: (v) => v[1] + v[2] >= 100 - grey * 100,
+    },
+  ],
   ["lab", { toXyz: labToXyz, fromXyz: xyzToLab, hue: -1, powerless: never }],
   [
     "lch",
@@ -711,6 +727,39 @@ const inSpace = (nodes: ReadonlyArray<Node>, env: Env): Rgba => {
   return [...toSrgb(space, v), unit(a)];
 };
 
+// A color of a mix written in the mix's own space: its channels as written, and those written
+// `none`. Read through sRGB, a grey's hue would be the noise of the round trip, where the
+// engines keep the hue written beside a chroma of `none`.
+const writtenIn = (
+  nodes: ReadonlyArray<Node>,
+  space: string,
+  env: Env,
+): { readonly v: V3; readonly missing: ReadonlySet<number> } | undefined => {
+  const color = nodes.find((node) => node.k !== "num");
+  const own = color?.k === "fn" ? functions.get(color.name) : undefined;
+
+  if (color?.k !== "fn" || own === undefined || own.space !== space || color.args.length > 1) {
+    return undefined;
+  }
+
+  const { channels } = split(color.args[0] ?? []);
+
+  if (channels[0]?.k === "id" && channels[0].v === "from") return undefined;
+
+  const missing = new Set(
+    channels
+      .slice(0, 3)
+      .flatMap((node, index) => (node.k === "id" && node.v === "none" ? [index] : [])),
+  );
+
+  if (missing.size === 0) return undefined;
+
+  const at = (index: 0 | 1 | 2): number =>
+    number(channels[index], env, none, own.percent[index]) / own.scale;
+
+  return { v: [at(0), at(1), at(2)], missing };
+};
+
 // One color of a mix and its share, or `undefined` where none is written.
 const partOf = (nodes: ReadonlyArray<Node>, env: Env) => {
   const color = nodes.find((node) => node.k !== "num") ?? unknown("color-mix() with no color");
@@ -739,10 +788,22 @@ const huesOf = (x: number, y: number, way: string): readonly [number, number] =>
   }
 };
 
-// Two colors' channels in a space with a hue, the hue of a grey taken from the other.
-const withHues = (space: Space, x: V3, y: V3, way: string): readonly [V3, V3] => {
+// Two colors' channels in a space with a hue, the hue of a grey, or a hue written `none`, taken
+// from the other.
+const withHues = (
+  space: Space,
+  x: V3,
+  y: V3,
+  way: string,
+  missing: readonly [ReadonlySet<number>, ReadonlySet<number>],
+): readonly [V3, V3] => {
   const h = space.hue;
-  const [xGrey, yGrey] = [space.powerless(x), space.powerless(y)];
+
+  const [xGrey, yGrey] = [
+    space.powerless(x) || missing[0].has(h),
+    space.powerless(y) || missing[1].has(h),
+  ];
+
   const xHue = xGrey && !yGrey ? (y[h] ?? 0) : (x[h] ?? 0);
   const yHue = yGrey && !xGrey ? (x[h] ?? 0) : (y[h] ?? 0);
   const [a, b] = huesOf(xHue, yHue, way);
@@ -767,10 +828,27 @@ const mixed = (args: ReadonlyArray<ReadonlyArray<Node>>, env: Env): Rgba => {
   const alpha = x.color[3] * w1 + y.color[3] * w2;
   const own = (c: Rgba): V3 => fromSrgb(space, [c[0], c[1], c[2]]);
 
+  const [wx, wy] = [
+    writtenIn(first, words[1] ?? "oklab", env),
+    writtenIn(second, words[1] ?? "oklab", env),
+  ];
+
+  const missing = [wx?.missing ?? new Set<number>(), wy?.missing ?? new Set<number>()] as const;
+
+  // A channel written `none` in the mix's own space takes the other color's (CSS Color 4,
+  // "missing components").
+  const [ox, oy] = [wx?.v ?? own(x.color), wy?.v ?? own(y.color)];
+
+  const fill = (v: V3, from: V3, gone: ReadonlySet<number>): V3 => [
+    gone.has(0) ? from[0] : v[0],
+    gone.has(1) ? from[1] : v[1],
+    gone.has(2) ? from[2] : v[2],
+  ];
+
+  const [fx, fy] = [fill(ox, oy, missing[0]), fill(oy, ox, missing[1])];
+
   const [cx, cy] =
-    space.hue >= 0
-      ? withHues(space, own(x.color), own(y.color), words[2] ?? "shorter")
-      : [own(x.color), own(y.color)];
+    space.hue >= 0 ? withHues(space, fx, fy, words[2] ?? "shorter", missing) : [fx, fy];
 
   const channel = (index: 0 | 1 | 2): number => {
     if (index === space.hue) return cx[index] * w1 + cy[index] * w2;

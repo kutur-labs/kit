@@ -1086,9 +1086,18 @@ export const audit = async ({
     const undersized = new Set(reached.keys());
     const reachable = targets.filter((element) => reached.get(element) !== 0);
 
+    // A modal surface open on the page: what lies outside it is out of reach on purpose, as is an
+    // inert subtree, so no target there is reported.
+    const modal = [...document.querySelectorAll(':modal, [aria-modal="true"]')].find((element) =>
+      isLive(element),
+    );
+
+    const blocked = (element: Element) =>
+      element.closest("[inert]") !== null || (modal !== undefined && !modal.contains(element));
+
     // Read after the last scroll, so the boxes compare.
     for (const [element, count] of reached) {
-      if (!isInScope(element)) continue;
+      if (!isInScope(element) || (count === 0 && blocked(element))) continue;
       const points = `takes the pointer at ${count} of 9 points within ${reach}px of its centre`;
 
       if (isKit) {
@@ -1233,7 +1242,7 @@ export const audit = async ({
       report(
         "edge",
         element,
-        `has an edge of ${shown(contrast)} against what is behind it (${hex(edge)} on ${hex(surface)}). A control's edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.`,
+        `has an edge of ${shown(contrast)} against what is behind it (${hex(edge)} on ${hex(surface)}). A control's edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.${hairline === undefined && element.matches("input, textarea, select") ? " A field that rests at a faint edge with a fill of its own is named by the hairline option." : ""}`,
       );
 
       return;

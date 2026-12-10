@@ -89,6 +89,31 @@ describe("Token.vars", () => {
     );
   });
 
+  it("writes the defaults of several tokens under one query in one block of it", () => {
+    const palette = Token.vars("sheetTestBlocks", {
+      bg: { rest: "#ffffff", [Cond.forcedColors]: Css.system("Canvas") },
+      fg: { rest: "#171717", [Cond.forcedColors]: Css.system("CanvasText") },
+      gap: { rest: "1rem", [Cond.minWidth("40rem")]: "2rem" },
+    });
+
+    const css = Sheet.css(
+      Look.make({ backgroundColor: palette.bg, color: palette.fg, gap: palette.gap }),
+    );
+
+    const [bg, fg, gap] = ["background-color", "color", "gap"].map(
+      (key) => new RegExp(`[{;]${key}:var\\((--x\\w+)\\)`).exec(css)?.[1] ?? "none",
+    );
+
+    expect(css.match(/@media \(forced-colors:active\)/g)).toHaveLength(1);
+    expect(css).toContain(`@media (forced-colors:active){`);
+    expect(css).toMatch(
+      new RegExp(
+        `@media \\(forced-colors:active\\)\\{(${bg}:Canvas;${fg}:CanvasText|${fg}:CanvasText;${bg}:Canvas)\\}`,
+      ),
+    );
+    expect(css).toContain(`@media (width>=40rem){${gap}:2rem}`);
+  });
+
   it("reads a default that reads another token as a fallback, so a theme of that one reaches it", () => {
     const base = Token.vars("sheetTestBase", { ink: "#101010" });
     const derived = Token.vars("sheetTestDerived", { soft: Css.mix(base.ink, 50, "#fff") });

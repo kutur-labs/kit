@@ -31,20 +31,27 @@ import type {
   Frames,
   In,
   Kind,
+  Fixed,
   List,
   PercentRead,
   ReadsOf,
+  Seq,
+  Str,
+  TintRead,
   TokenRead,
   Undecided,
+  Unspoken,
   Value,
+  ZoomRead,
 } from "./Css.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { OpenTypeTag } from "./internal/ident.ts";
 import type { Hex, Uncanonical } from "./internal/printed.ts";
-import type { Physical, UnreadWords } from "./internal/properties.ts";
+import type { Physical, UnreadWords, Wide } from "./internal/properties.ts";
 import type { PseudoProblem } from "./internal/pseudo.ts";
 import type {
   AppliesTo,
+  ForcedKey,
   GroupName,
   HintOf,
   Key,
@@ -482,13 +489,39 @@ type CheckedBranches<Name extends string, Rg, B, P extends string = never> = {
 // A color in a branch of the system's color scheme. `Css.lightDark` follows `colorScheme`, which
 // a region of the page sets, and `Cond.dark` the system's setting alone: a color by scheme is
 // the one value, so that a dark region of a light page draws one scheme.
+// A value under forced colors that carries a color is refused there too: its color ignores the
+// user's, or forced colors drop it.
 type Schemed<Name extends string, P extends string, Checked, V> = [
-  Extract<P, "@dark" | "!@dark">,
+  Extract<P, "@dark" | "!@dark" | "@forced-colors">,
 ] extends [never]
   ? Checked
   : V extends In["color"]
-    ? Wrong<`"${Name}": a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone`>
-    : Checked;
+    ? [Extract<P, "@dark" | "!@dark">] extends [never]
+      ? Checked
+      : Wrong<`"${Name}": a color by color scheme is Css.lightDark(light, dark), which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone`>
+    : Tinted<V> extends true
+      ? [Extract<P, "@dark" | "!@dark">] extends [never]
+        ? Wrong<`"${Name}": under forced colors its color ignores the user's, or forced colors drop it: write "none" there, or a value with no color`>
+        : Wrong<`"${Name}": a color by color scheme is Css.lightDark(light, dark) inside it, which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone`>
+      : Checked;
+
+/**
+ * Whether a value of another kind carries a color, as `Css.TintRead` says: a shadow of a box or of
+ * text, a gradient, an image of one color, a filter with a shadow, and a list or a choice of one.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Tinted<V> =
+  V extends Value<"color", string>
+    ? false
+    : V extends Value<"shadow" | "textShadow", string>
+      ? true
+      : V extends Value<Kind, infer R>
+        ? TintRead extends R
+          ? true
+          : false
+        : false;
 
 // A value of `Css.when` in a branch, held to the literals on the way to it: a test it asks that
 // never holds there, or holds wherever they do, decides nothing.
@@ -817,9 +850,7 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
             : Cued<F[K]> extends true
               ? Wrong<CueOnly>
               : K extends Heeded
-                ? [Unowed<E, K, F[K]>] extends [never]
-                  ? CheckedProperty<F, K>
-                  : Unowed<E, K, F[K]>
+                ? Owed<F[K], CheckedProperty<F, K>, Unowed<E, K, F[K]>>
                 : CheckedProperty<F, K>
           : K extends Key
             ? Wrong<`no browser applies "${K}" to ${E}: scripts/engines.json has what a declaration of it changes there in Chromium, Firefox and WebKit`>
@@ -846,9 +877,7 @@ export type Checked<F> = string extends keyof F
               ? Cued<F[K]> extends true
                 ? Wrong<CueOnly>
                 : K extends Heeded
-                  ? [Unowed<"", K, F[K]>] extends [never]
-                    ? CheckedProperty<F, K>
-                    : Unowed<"", K, F[K]>
+                  ? Owed<F[K], CheckedProperty<F, K>, Unowed<"", K, F[K]>>
                   : CheckedProperty<F, K>
               : K extends keyof PseudoMoved
                 ? Wrong<`"${K}": ${PseudoMoved[K]}`>
@@ -879,8 +908,30 @@ export type Checked<F> = string extends keyof F
 // Every branch of a field, one value among them.
 type Ways<V> = V extends Leaf ? Branch<"", V> : Flat<V>;
 
+// What a field a reader is owed something of says: what its key holds it to first, and then what
+// the reader is owed.
+type Owed<V, Checked, Unowed_> = [V] extends [Checked]
+  ? [Unowed_] extends [never]
+    ? Checked
+    : Unowed_
+  : Checked;
+
 // The keys whose field a check reads. A field of another key is asked nothing here.
 type Heeded = "fontSize" | "content" | "animationName" | "scrollBehavior" | Showing | ForcedKey;
+
+// What a value of `content` outside `::marker` says to a screen reader with nothing in its place:
+// `"text"` for text that says something, and `"part"` for an image, a resource, an attribute's
+// text, a counter or a quotation mark written on the key, which `Css.content` takes.
+type Unsaid<W> =
+  W extends Str<infer T>
+    ? Unspoken<T> extends true
+      ? never
+      : "text"
+    : W extends Value<"content", string>
+      ? never
+      : W extends "none" | "normal" | Wide
+        ? never
+        : "part";
 
 // Whether a branch `B` is answered for a reader who asks the page to move less: it excludes
 // `@reduced-motion`, or a branch of exactly `B` and `@reduced-motion` holds a value that moves
@@ -910,6 +961,22 @@ type Moving<V> =
         : never
       : never;
 
+/**
+ * What declarations that take no branch say of their keyframes: a sentence where they move, since
+ * nothing can say what is drawn under reduced motion, and `unknown` otherwise.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Unmoving<D> = D extends { readonly animationName: infer A }
+  ? [Moving<A>] extends [never]
+    ? unknown
+    : WrongKeys<
+        `"animationName": these keyframes move these keys, and a part of a view transition takes no branch, so nothing can say what is drawn under prefers-reduced-motion: give it keyframes that move nothing, as a fade`,
+        Moving<A>
+      >
+  : unknown;
+
 // A value of `animationName` that moves nothing: none, or keyframes of the still set alone.
 type Calm = "none" | Frames<Still> | List<Frames<Still> | "none", string>;
 
@@ -932,9 +999,54 @@ type Smooth<U, All = U> =
     : never;
 
 // The keys that show or hide an element.
-type Showing = "opacity" | "visibility" | "display" | "maxBlockSize" | "blockSize";
+type Showing =
+  | "opacity"
+  | "visibility"
+  | "display"
+  | "contentVisibility"
+  | "scale"
+  | "blockSize"
+  | "maxBlockSize"
+  | "inlineSize"
+  | "maxInlineSize";
 
-type Hiding = 0 | "0" | "0px" | "hidden" | "collapse" | "none";
+// A size of 0, in any unit: `0px`, `0rem`, `0%`. A canonical number has no leading 0 but this.
+type ZeroSize<T extends string> = T extends `0.${string}`
+  ? false
+  : T extends `0${string}`
+    ? true
+    : false;
+
+// Whether a value of `K` hides the element: an opacity below 0.1, which no reader sees, a size of
+// 0, and the keywords that hide it. A composed value is not read here, nor when the module runs.
+type Hides<K, V> = V extends string | number
+  ? K extends "opacity"
+    ? `${V}` extends
+        | "0"
+        | `0.0${string}`
+        | `${number}e-${string}`
+        | `${Digit}%`
+        | `${Digit}.${string}%`
+      ? true
+      : false
+    : K extends "visibility"
+      ? V extends "hidden" | "collapse"
+        ? true
+        : false
+      : K extends "display"
+        ? V extends "none"
+          ? true
+          : false
+        : K extends "contentVisibility"
+          ? V extends "hidden"
+            ? true
+            : false
+          : K extends "scale"
+            ? `${V}` extends "0" | "0%"
+              ? true
+              : false
+            : ZeroSize<`${V}`>
+  : false;
 
 // What a branch is shown under the pointer of: `""` for the element itself, and the opening of
 // the literal of a mark, `~within(row`, where the element is shown under the pointer on the mark.
@@ -944,73 +1056,141 @@ type HoverOf<L> = L extends ":hover"
     ? `~${R}(${M}`
     : never;
 
-// The literals that show the element under a focus of the same element or mark.
+// The literals that show the element under a focus of the element itself, or of the mark.
 type FocusOf<S> = S extends ""
-  ? ":focus-visible" | ":focus-within" | ":has(:focus-visible)"
+  ? ":focus" | ":focus-visible" | ":focus-within" | ":has(:focus-visible)"
   : S extends string
-    ? `${S}:focus-visible)` | `${S}:focus-within)`
+    ? `${S}:focus)` | `${S}:focus-visible)` | `${S}:focus-within)`
     : never;
 
-// The elements or marks a showing value is shown under the pointer of.
-type Hovered<U> =
-  U extends Branch<infer P, infer V> ? (V extends Hiding ? never : HoverOf<Lits<P>>) : never;
+// The elements and marks a branch that says more than the hidden branch's literals `LH` shows the
+// element under the pointer of.
+type RevealedBy<K, U, LH> =
+  U extends Branch<infer P, infer V>
+    ? Hides<K, V> extends true
+      ? never
+      : Says<Lits<P>, LH> extends true
+        ? HoverOf<Exclude<Lits<P>, LH>>
+        : never
+    : never;
 
-// The literals a showing value is written under.
-type ShownUnder<U> =
-  U extends Branch<infer P, infer V> ? (V extends Hiding ? never : Lits<P>) : never;
+// Whether a branch of exactly the literals `LH` and `L` shows the element.
+type ShownAt<K, U, LH, L> = true extends (
+  U extends Branch<infer P, infer V>
+    ? Hides<K, V> extends true
+      ? never
+      : Both<Lits<P>, LH | L> extends true
+        ? true
+        : never
+    : never
+)
+  ? true
+  : false;
 
-// Whether a field hides at rest and shows under the pointer alone: not under a focus of the same
-// element or mark, or not where the device cannot hover.
-type Revealed<U> = [Extract<U, Branch<"", Hiding>>] extends [never]
-  ? false
-  : [Hovered<U>] extends [never]
-    ? false
-    : [Exclude<Hovered<U>, FocusShown<U>>] extends [never]
-      ? "!@hover" extends ShownUnder<U>
-        ? false
-        : true
-      : true;
-
-type FocusShown<U> =
-  Hovered<U> extends infer S
-    ? S extends string
-      ? [Extract<ShownUnder<U>, FocusOf<S>>] extends [never]
-        ? never
-        : S
+// What is wrong with a field that hides an element and shows it under the pointer: `"own"` where
+// it is hidden from the pointer and shown under its own, `"self"` or `"mark"` where a focus of the
+// element or the mark, or a device that cannot hover, does not show it. Each hidden branch is
+// asked, and answered by a branch of exactly its literals and one more.
+type Unrevealed<K, U, All = U> =
+  U extends Branch<infer PH, infer VH>
+    ? Hides<K, VH> extends true
+      ? RevealedBy<K, All, Lits<PH>> extends infer S
+        ? S extends string
+          ? S extends ""
+            ? K extends "display" | "visibility"
+              ? "own"
+              : Unanswered<K, All, Lits<PH>, S, "self">
+            : Unanswered<K, All, Lits<PH>, S, "mark">
+          : never
+        : never
       : never
     : never;
 
-// The keys of a color that forced colors replace, and that a branch under them answers.
-type ForcedKey =
-  | "color"
-  | "backgroundColor"
-  | "borderColor"
-  | "borderBlockColor"
-  | "borderInlineColor"
-  | "borderBlockStartColor"
-  | "borderBlockEndColor"
-  | "borderInlineStartColor"
-  | "borderInlineEndColor"
-  | "outlineColor"
-  | "caretColor"
-  | "accentColor"
-  | "columnRuleColor"
-  | "textDecorationColor"
-  | "fill"
-  | "stroke";
+type Unanswered<K, U, LH, S, Say> = true extends (
+  FocusOf<S> extends infer F ? (F extends string ? ShownAt<K, U, LH, F> : never) : never
+)
+  ? ShownAt<K, U, LH, "!@hover"> extends true
+    ? never
+    : Say
+  : Say;
 
-// A value a branch under forced colors draws: the user's own, and for a background, nothing.
-type Unforced<K, U> =
+// A value the user's colors draw: a system color, `currentColor`, such a token, the browser's own
+// `auto`, and a sequence of them (`scrollbarColor`). `transparent` draws nothing, which a
+// background alone may.
+type OwnColors<K, V> =
+  Forced<V> extends true
+    ? true
+    : V extends "auto"
+      ? true
+      : V extends "transparent"
+        ? K extends "backgroundColor"
+          ? true
+          : false
+        : V extends Seq<readonly [infer A, infer B], string>
+          ? Forced<A> extends true
+            ? Forced<B>
+            : false
+          : false;
+
+/**
+ * A value a branch under forced colors draws that is not the user's own, of a key `K` (`""` for a
+ * token's default or a theme's value), or `never`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Unforced<K, U> =
   U extends Branch<infer P, infer V>
     ? "@forced-colors" extends Lits<P>
-      ? Forced<V> extends true
+      ? OwnColors<K, V> extends true
         ? never
-        : V extends "transparent"
-          ? K extends "backgroundColor"
-            ? never
-            : V
-          : V
+        : V
       : never
+    : never;
+
+/**
+ * What a field of a color says under forced colors, as a sentence, or `never`: a branch there
+ * that is not the user's own. `Name` is the key or the token, and `K` the key (`""` for a token's
+ * default or a theme's value).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type UnforcedField<Name extends string, K, V> = [Unforced<K, Ways<V>>] extends [never]
+  ? never
+  : Wrong<`"${Name}" under @forced-colors is ${Shown<Unforced<K, Ways<V>>>}, which is no system color. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors. Write Css.system("…"), currentColor, or a token that answers forced colors`>;
+
+/**
+ * What a size zoom cannot double a value of `fontSize` would draw, or `never`, as the look's check
+ * reads it: what a theme of a token that zooms is held to.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type UnzoomedField<V> = Unzoomed<V>;
+
+// A branch of a key Chromium does not replace under forced colors that can hold there, with no
+// branch of its conditions and `@forced-colors` of the user's own colors.
+type Unkept<K, U, All = U> =
+  U extends Branch<infer P, infer V>
+    ? "!@forced-colors" extends Lits<P>
+      ? never
+      : "@forced-colors" extends Lits<P>
+        ? never
+        : OwnColors<K, V> extends true
+          ? never
+          : // A wide keyword draws what the parent's field does, or `currentColor`.
+            V extends Wide
+            ? never
+            : true extends (
+                  All extends Branch<infer PC, infer VC>
+                    ? Both<Lits<PC>, Lits<P> | "@forced-colors"> extends true
+                      ? OwnColors<K, VC>
+                      : never
+                    : never
+                )
+              ? never
+              : V
     : never;
 
 // A value as a sentence names it: a token by its name, text as it is written.
@@ -1021,72 +1201,120 @@ type Shown<V> =
       ? `"${V}"`
       : "a composed color";
 
-// The units of a length that follows the viewport or a container, and not the text's size: zoom
-// leaves such a length as it is.
-type Fixed =
-  | "vw"
-  | "vh"
-  | "vi"
-  | "vb"
-  | "vmin"
-  | "vmax"
-  | `${"s" | "l" | "d"}${"vw" | "vh" | "vi" | "vb" | "vmin" | "vmax"}`
-  | "cqw"
-  | "cqh"
-  | "cqi"
-  | "cqb"
-  | "cqmin"
-  | "cqmax";
+// A text size zoom cannot double (WCAG 2.2 1.4.4): a length of the viewport or a container alone,
+// written as text or as the terms of a calculation, or one of the values `Css.when` chooses
+// among that is one. A value whose terms are not known here (`Css.Value<"length">`) is held when
+// the module runs.
+type Unzoomed<V> =
+  Leaves<V> extends infer W
+    ? W extends unknown
+      ? UnzoomedLeaf<W> extends true
+        ? W
+        : never
+      : never
+    : never;
 
-// A text size zoom cannot double (WCAG 2.2 1.4.4): a length of the viewport or a container alone.
-type Unzoomed<V> = Leaves<V> extends infer W ? (W extends `${number}${Fixed}` ? W : never) : never;
+type UnzoomedLeaf<W> = W extends `${number}${Fixed}`
+  ? W extends `0${Fixed}`
+    ? false
+    : true
+  : W extends { readonly "~Choices": infer I }
+    ? true extends UnzoomedLeaf<I>
+      ? true
+      : OwnUnzoomed<W>
+    : OwnUnzoomed<W>;
+
+type OwnUnzoomed<W> =
+  W extends Value<Kind, infer R>
+    ? ZoomRead<"fixed"> extends R
+      ? ZoomRead<"scaled"> extends R
+        ? false
+        : true
+      : false
+    : false;
+
+/**
+ * What a token whose default's values are `L` is to page zoom, as `Css.ZoomRead` says: `fixed`
+ * where one of them is a size zoom leaves as it is, and `scaled` where none is and one scales.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type TokenZoom<L> = [
+  L extends unknown ? (UnzoomedLeaf<L> extends true ? L : never) : never,
+] extends [never]
+  ? [L extends unknown ? (ZoomRead<"scaled"> extends ZoomIn<L> ? L : never) : never] extends [never]
+    ? never
+    : ZoomRead<"scaled">
+  : ZoomRead<"fixed">;
+
+// What a value is to page zoom: its text, or what its terms are.
+type ZoomIn<W> =
+  W extends Value<Kind, infer R>
+    ? Extract<R, ZoomRead>
+    : W extends `${number}${Fixed}`
+      ? never
+      : W extends `0${string}`
+        ? never
+        : W extends `${number}${string}`
+          ? ZoomRead<"scaled">
+          : never;
+
+// An unzoomed size as a sentence names it.
+type ShownSize<W> = W extends string
+  ? W
+  : "a calculation of lengths of the viewport or a container alone";
 
 // What a field of `K` fails, as a sentence, or never. `E` is the pseudo-element it is under.
 type Unowed<E extends string, K, V> = K extends "fontSize"
   ? [Unzoomed<V>] extends [never]
     ? never
-    : Wrong<`"fontSize": ${Unzoomed<V> & string} keeps its size when the page is zoomed: add a rem or em term so zoom doubles it`>
+    : Wrong<`"fontSize": ${ShownSize<Unzoomed<V>>} keeps its size when the page is zoomed: add a rem or em term so zoom doubles it`>
   : K extends "content"
     ? E extends "::marker"
       ? never
-      : Leaves<V> extends infer W
-        ? true extends (
-            W extends { readonly "~Text": infer T } ? (T extends "" ? never : true) : never
-          )
-          ? Wrong<`"content": generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none`>
-          : never
+      : Unsaid<Leaves<V>> extends infer U
+        ? [U] extends [never]
+          ? never
+          : "text" extends U
+            ? Wrong<`"content": generated text is read by screen readers: write Css.content(parts, { alt }) with the text they read, "" for none`>
+            : Wrong<`"content": an image, a resource, the text of an attribute, a counter and a quotation mark are written through Css.content(parts), with { alt } for what a screen reader reads in place of an image, a resource or an attribute's text`>
         : never
     : K extends "animationName"
       ? [Unstill<Ways<V>>] extends [never]
         ? never
         : WrongKeys<
-            `"animationName": these keyframes move these keys, and nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion)`,
+            `"animationName": these keyframes move these keys, and nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch of its conditions and [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion)`,
             Unstill<Ways<V>>
           >
       : K extends "scrollBehavior"
         ? [Smooth<Ways<V>>] extends [never]
           ? never
           : Wrong<`"scrollBehavior" is "smooth" under prefers-reduced-motion too: no engine scrolls at once there. Key it with Cond.not(Cond.reducedMotion), or give [Cond.reducedMotion]: "auto"`>
-        : V extends Leaf
-          ? never
-          : // Two branches that clash are said first, as `CheckedValue` says them.
-            [Broken<Flat<V>> | Clashes<Flat<V>>] extends [never]
-            ? // The literals of every branch, as `Cued` reads them: a check of a branch under
-              // forced colors, or under the pointer, is asked only of a field that has one.
-              Cond.Literals<Conds<V>> extends infer L
-              ? K extends ForcedKey
-                ? "@forced-colors" extends L
-                  ? [Unforced<K, Ways<V>>] extends [never]
-                    ? never
-                    : Wrong<`"${K & string}" under @forced-colors is ${Shown<Unforced<K, Ways<V>>>}, which is no system color. With forced-color-adjust: auto the browser replaces it, so the branch draws nothing. With none it ignores the user's colors. Write Css.system("…"), currentColor, or a token that answers forced colors`>
-                  : never
-                : [HoverOf<L>] extends [never]
-                  ? never
-                  : Revealed<Ways<V>> extends true
-                    ? Wrong<`"${K & string}" shows this element under :hover alone: a keyboard never shows it, and a device that cannot hover never does. Give it the same value under a focus condition of the same element ([Cond.focusWithin]) and under [Cond.not(Cond.hoverable)]`>
+        : K extends "WebkitTextFillColor"
+          ? [Unkept<K, Ways<V>>] extends [never]
+            ? never
+            : Wrong<`"WebkitTextFillColor" is ${Shown<Unkept<K, Ways<V>>>} where forced colors can hold: Chromium draws it there too, over the user's background. Give it a branch of its conditions and [Cond.forcedColors] with Css.system("…") or currentColor`>
+          : V extends Leaf
+            ? never
+            : // Two branches that clash are said first, as `CheckedValue` says them.
+              [Broken<Flat<V>> | Clashes<Flat<V>>] extends [never]
+              ? // The literals of every branch, as `Cued` reads them: a check of a branch under
+                // forced colors, or under the pointer, is asked only of a field that has one.
+                Cond.Literals<Conds<V>> extends infer L
+                ? K extends ForcedKey
+                  ? "@forced-colors" extends L
+                    ? UnforcedField<K & string, K, V>
                     : never
-              : never
-            : never;
+                  : [HoverOf<L>] extends [never]
+                    ? never
+                    : [Unrevealed<K, Ways<V>>] extends [never]
+                      ? never
+                      : "own" extends Unrevealed<K, Ways<V>>
+                        ? Wrong<`"${K & string}" hides this element from the pointer and shows it under its own :hover: hidden so, it takes no pointer and no focus, and is never shown. Show it under the pointer on a mark around it, Cond.within(mark, Cond.hover), and under Cond.within(mark, Cond.focusWithin)`>
+                        : Wrong<`"${K & string}" shows this element under :hover alone, which a keyboard and a device that cannot hover never give: show it too in a branch of the hidden one's conditions and ${"mark" extends Unrevealed<K, Ways<V>> ? "Cond.within(mark, Cond.focusWithin)" : "[Cond.focusWithin]"}, and in one of them and [Cond.not(Cond.hoverable)]`>
+                : never
+              : never;
 
 // --- What a look says of itself -----------------------------------------------------------------
 
@@ -1101,7 +1329,10 @@ type Conds<V> = V extends Leaf
 type FieldFacts<V> =
   V extends Assigned<string, infer W>
     ? FieldFacts<W>
-    : Exclude<ReadsOf<Leaves<V>>, TokenRead | AnchorRead | PercentRead> | Cond.Facts<Conds<V>>;
+    : Exclude<ReadsOf<Leaves<V>>, Unfactual> | Cond.Facts<Conds<V>>;
+
+// What a value reads that is no fact of a part.
+type Unfactual = TokenRead | AnchorRead | PercentRead | ZoomRead | TintRead;
 
 type OwnFacts<F> = { readonly [K in keyof F]: FieldFacts<F[K]> }[keyof F];
 
@@ -1584,7 +1815,7 @@ export interface Declarations {
 // a part. A side and a size of an anchor are read: a fallback of a position is made of them.
 type Declared<K extends Key> =
   | Exclude<ValueOf<K>, Value<Kind, string>>
-  | (Value<Kind, TokenRead | AnchorRead | PercentRead> & ValueOf<K>);
+  | (Value<Kind, Unfactual> & ValueOf<K>);
 
 /**
  * What a constructor says of `Declarations`: each a value of its key, and no longhand set

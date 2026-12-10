@@ -94,7 +94,7 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
     property: "content",
     look: Look.make({
       counterReset: Css.ident("step"),
-      content: Css.counter(Css.ident("step"), { between: "." }),
+      content: Css.content([Css.counter(Css.ident("step"), { between: "." })]),
     }),
     declared: 'counters(step,".")',
     engines: all,

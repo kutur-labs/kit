@@ -10,7 +10,7 @@ import * as Look from "../src/Look.ts";
 import * as Sheet from "../src/Sheet.ts";
 import * as Token from "../src/Token.ts";
 import { fresh } from "./fresh.ts";
-import { said } from "./thrown.ts";
+import { said, thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
 
 const make = untyped(Look.make);
@@ -114,7 +114,7 @@ describe("a keyword and a kind the engines do not read", () => {
       'd: a string is not taken. It takes a path, "none".',
     );
     expect(drawn("textAlign", Css.str("."))).toBe(
-      'textAlign: a string is not taken. It takes "start", "end", "center", "justify", "match-parent", "-moz-center", "-moz-left", "-moz-right", "-webkit-center", "-webkit-left", "-webkit-match-parent", "-webkit-right".',
+      'textAlign: a string is not taken. It takes "start", "end", "center", "justify", "match-parent", "-moz-center", "-webkit-center", "-webkit-match-parent".',
     );
     expect(drawn("d", Css.path("M0 0L10 10Z"))).toBe('d:path("M0 0L10 10Z")');
   });
@@ -610,10 +610,14 @@ describe("a physical keyword", () => {
     ["float", "left", "inline-start"],
     ["clear", "right", "inline-end"],
     ["textAlign", "left", "start"],
+    ["textAlign", "-webkit-left", "start"],
+    ["textAlign", "-moz-right", "end"],
     ["textAlignLast", "right", "end"],
     ["justifyContent", "safe left", "safe start"],
     ["positionArea", "span-x-start", "span-inline-start"],
     ["positionTryFallbacks", "flip-x", "flip-inline"],
+    ["positionTryOrder", "most-width", "most-inline-size"],
+    ["positionTryOrder", "most-height", "most-block-size"],
   ])("refuses %s: %s, and names %s", (key, physical, flow) => {
     expect(drawn(key, physical)).toBe(
       `${key}: "${physical}" is not taken. It is a physical keyword: write "${flow}", which means the same in a horizontal writing mode from left to right and follows the flow in every other.`,
@@ -627,6 +631,20 @@ describe("a physical keyword", () => {
   it("takes one whose flow-relative keyword an engine does not read, or the key does not take", () => {
     expect(drawn("breakAfter", "left")).toBe("break-after:left");
     expect(drawn("justifyItems", "legacy left")).toBe("justify-items:legacy left");
+  });
+
+  it("refuses the x and y axes of a timeline, and names the flow-relative one", () => {
+    const sentence = (where: string, axis: string, flow: string) =>
+      `InvalidValue ${where}: "${axis}" is not taken. It is a physical keyword: write "${flow}", which means the same in a horizontal writing mode from left to right and follows the flow in every other.`;
+
+    expect(thrown(() => untyped(Css.scroll)("nearest", "x"))).toBe(
+      sentence("Css.scroll", "x", "inline"),
+    );
+    expect(thrown(() => untyped(Css.view)("y"))).toBe(sentence("Css.view", "y", "block"));
+    expect(drawn("animationTimeline", Css.scroll("root", "inline"))).toBe(
+      "animation-timeline:scroll(root inline)",
+    );
+    expect(drawn("animationTimeline", Css.view("inline"))).toBe("animation-timeline:view(inline)");
   });
 
   it("takes a sequence of flow-relative sides alone", () => {
