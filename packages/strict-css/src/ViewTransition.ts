@@ -60,7 +60,7 @@ import {
   optionsOf,
   refuse,
 } from "./internal/rule.ts";
-import { listOf, type Loose } from "./internal/value.ts";
+import { framesOf, listOf, type Loose } from "./internal/value.ts";
 
 declare const NameTypeId: unique symbol;
 
@@ -103,7 +103,8 @@ const parts = [
  * How the snapshots of a transition or a class are drawn: the properties of
  * `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-old()` and
  * `::view-transition-new()`, as a look names them. Left out, a part is drawn as the browser
- * draws it.
+ * draws it. A part is the document's, so a value by condition is by `Cond.reducedMotion` alone:
+ * `animationName: { rest: slide, [Cond.reducedMotion]: "none" }`.
  *
  * @since 0.1.0
  * @category models
@@ -114,10 +115,10 @@ export interface Parts<
   O extends Look.Declarations = Look.Declarations,
   N extends Look.Declarations = Look.Declarations,
 > {
-  readonly group?: (G & Look.CheckedDeclarations<G> & Look.Unmoving<G>) | undefined;
-  readonly imagePair?: (I & Look.CheckedDeclarations<I> & Look.Unmoving<I>) | undefined;
-  readonly old?: (O & Look.CheckedDeclarations<O> & Look.Unmoving<O>) | undefined;
-  readonly new?: (N & Look.CheckedDeclarations<N> & Look.Unmoving<N>) | undefined;
+  readonly group?: (G & Look.CheckedPart<G> & Look.Unmoving<G>) | undefined;
+  readonly imagePair?: (I & Look.CheckedPart<I> & Look.Unmoving<I>) | undefined;
+  readonly old?: (O & Look.CheckedPart<O> & Look.Unmoving<O>) | undefined;
+  readonly new?: (N & Look.CheckedPart<N> & Look.Unmoving<N>) | undefined;
 }
 
 /**
@@ -153,29 +154,98 @@ const taken = ["match-element"];
 
 const nameOf = (where: string, name: Loose): string => identOf(where, name, taken);
 
-// A part takes no branch, so it has no answer under reduced motion: keyframes that move are
-// refused there (WCAG 2.2 2.3.3), and a fade is taken.
+const reduced = "@reduced-motion";
+
+// The ways a part is drawn: at rest, under reduced motion and outside it. Each is written as a
+// block of its own, and the two under a condition in a media query around the part's rule.
+const ways = ["rest", reduced, `!${reduced}`] as const;
+
+type Way = (typeof ways)[number];
+
+const isWay = (key: string): key is Way => ways.some((way) => way === key);
+
+// A part's value by condition: a record of its ways, where a value is text, a number, keyframes
+// or what `Css` makes.
+const isPaced = (value: Loose): value is Readonly<Record<string, Loose>> =>
+  Predicate.isObject(value) &&
+  !Array.isArray(value) &&
+  framesOf(value) === undefined &&
+  !Predicate.hasProperty(value, "tree");
+
+// The fields of each way a part is drawn: its values, and each branch of a value by condition.
+const waysOf = (where: string, fields: Readonly<Record<string, Loose>>) => {
+  const out = new Map<Way, Record<string, Loose>>(ways.map((way) => [way, {}]));
+
+  for (const [key, value] of Object.entries(fields)) {
+    if (!isPaced(value)) {
+      (out.get("rest") ?? {})[key] = value;
+
+      continue;
+    }
+
+    for (const [branch, inner] of Object.entries(value)) {
+      if (!isWay(branch)) {
+        refuse(
+          `${where}.${key}`,
+          `the branch ${JSON.stringify(branch)}`,
+          "A part of a view transition is the document's: a value by condition is by Cond.reducedMotion alone.",
+        );
+      }
+
+      (out.get(isWay(branch) ? branch : "rest") ?? {})[key] = inner;
+    }
+  }
+
+  return out;
+};
+
+const preludeOf = (part: string, way: Way): string => (way === "rest" ? part : `${part}${way}`);
+
+// What is drawn of each part, as a block a way. Keyframes that move are refused where they run
+// under reduced motion with no answer (WCAG 2.2 2.3.3), and a fade is taken.
 const partsOf = (where: string, given: Record<string, Loose>) =>
   parts.flatMap(([option, part]) => {
     if (given[option] === undefined) return [];
 
-    const declarations = declarationsOf(`${where}: ${option}`, given[option]);
+    const fields = optionsOf(`${where}: ${option}`, given[option]);
 
-    for (const declaration of declarations) {
-      if (declaration.property === "animation-name") {
-        motion(
-          `${where}: ${option}.animationName`,
-          [{ lits: [], value: declaration.value }],
-          still,
-        );
-      }
+    // A way that sets nothing is no block; a part that sets nothing in any way is refused as a
+    // part with no property.
+    const drawn = [...waysOf(`${where}: ${option}`, fields)].filter(
+      ([way, written]) => way === "rest" || Object.keys(written).length > 0,
+    );
+
+    const blocks = drawn.flatMap(([way, written]) =>
+      drawn.length > 1 && Object.keys(written).length === 0
+        ? []
+        : [[way, declarationsOf(`${where}: ${option}`, written)] as const],
+    );
+
+    const named = blocks.flatMap(([way, declarations]) =>
+      declarations.flatMap((declaration) =>
+        declaration.property === "animation-name"
+          ? [{ lits: way === "rest" ? [] : [way], value: declaration.value }]
+          : [],
+      ),
+    );
+
+    motion(`${where}: ${option}.animationName`, named);
+
+    // The browser's own animation of the group moves it, so a transition says what its group
+    // draws under reduced motion.
+    if (
+      option === "group" &&
+      !where.endsWith("makeClass") &&
+      !named.some((branch) => branch.lits.length === 0 || branch.lits[0] === reduced)
+    ) {
+      refuse(`${where}: group`, "no animationName under prefers-reduced-motion", groupMoves);
     }
 
-    return [block(part, declarations)];
+    return blocks.map(([way, declarations]) => block(preludeOf(part, way), declarations));
   });
 
-const still =
-  "A part of a view transition takes no branch, so nothing can say what is drawn under prefers-reduced-motion, and no engine stops it there: give it keyframes that move nothing, as a fade.";
+const groupMoves =
+  'The browser moves the group of a view transition (transform, width, height) under prefers-reduced-motion too, and no engine stops it there: give group: { animationName: { [Cond.reducedMotion]: "none" } }; the old and new snapshots still cross-fade.';
 
 // The block of `@view-transition`, where the options say anything of it.
 const documentOf = (where: string, given: Record<string, Loose>) => {
@@ -223,15 +293,19 @@ const transition = <N extends string>(
 
   onlyOptions(where, given, ["navigation", "types", ...parts.map(([option]) => option)]);
 
+  const ident = nameOf(where, name);
+
+  if (given["group"] === undefined) {
+    refuse(`${where}: group`, "no group", groupMoves);
+  }
+
   // Two elements of a page are never snapshotted under one name, so a transition is named by
   // its author as a mark is, and the name is part of what it is: a second transition of the
   // name with other parts is a `Clash`.
-  const made = named(
-    "view-transition",
-    "transition",
-    `${exposed ? "=" : ""}${nameOf(where, name)}`,
-    [...documentOf(where, given), ...partsOf(where, given)],
-  );
+  const made = named("view-transition", "transition", `${exposed ? "=" : ""}${ident}`, [
+    ...documentOf(where, given),
+    ...partsOf(where, given),
+  ]);
 
   // `nameOf` refused a name that is no text.
   names.set(made, { name: Predicate.isString(name) ? name : "", isClass: false });
@@ -260,7 +334,7 @@ export const make = <
   const N extends Look.Declarations = {},
   const T extends ReadonlyArray<string> = [],
 >(
-  name: Name & Named<Name, "match-element">,
+  name: Name & Named<Name, "match-element"> & Look.StillGroup<G>,
   options: Options<G, I, O, N, T> = {},
 ): ViewTransition<Name> => transition("ViewTransition.make", name, options, false);
 
@@ -281,7 +355,7 @@ export const exposed = <
   const N extends Look.Declarations = {},
   const T extends ReadonlyArray<string> = [],
 >(
-  name: Name & Named<Name, "match-element">,
+  name: Name & Named<Name, "match-element"> & Look.StillGroup<G>,
   options: Options<G, I, O, N, T> = {},
 ): ViewTransition<Name> => transition("ViewTransition.exposed", name, options, true);
 

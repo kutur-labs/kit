@@ -68,8 +68,9 @@ const writers = new Map<string, ReadonlyArray<string>>([
   ["toast.content", ["Toast"]],
 ]);
 
-// What the tests read of a fact: the names of its states and of its custom properties.
-interface Stated {
+// What the tests read of a fact: the names of its states and of its custom properties, and
+// whether its part takes focus.
+interface Stated extends Part.AnyFacts {
   readonly states: object;
   readonly vars: object;
 }
@@ -78,6 +79,7 @@ const named = (name: string, fact: Stated) => ({
   name,
   states: Object.keys(fact.states),
   vars: Object.keys(fact.vars),
+  focusable: Part.takesFocus(fact),
 });
 
 // facts.css.ts exports a fact, or a record of the facts of one component's parts.
@@ -155,6 +157,29 @@ it.each(states)("effect/ui/kit writes the state of %s: data-%s", (name, state) =
 
 it.each(variables)("effect/ui/kit writes the custom property of %s: %s", (name, property) => {
   expect(written(name)).toContain(property);
+});
+
+// A part that takes focus gives its element a tabindex of "0" in some state: a stop of the
+// keyboard, which `Style.on` asks to show its focus.
+const focusable = facts.flatMap((fact) => (fact.focusable ? [fact.name] : []));
+
+const tabStop = /tabindex:[^,\n]*"0"/;
+
+it.each(focusable)("effect/ui/kit makes the element of %s a stop of the keyboard", (name) => {
+  expect(written(name)).toMatch(tabStop);
+});
+
+it("says which parts take focus", () => {
+  expect(focusable.sort()).toEqual([
+    "contextArea",
+    "menuItem",
+    "scrollArea.viewport",
+    "tabs.panel",
+    "toast.root",
+    "virtualList.viewport",
+  ]);
+  // A part whose module gives no element a tabindex of "0".
+  expect(written("meterIndicator")).not.toMatch(tabStop);
 });
 
 it("reads a state and a custom property that are not there as missing", () => {

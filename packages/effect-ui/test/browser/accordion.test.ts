@@ -96,9 +96,9 @@ it.live("parts the items with hairlines, and draws none under the last", () =>
 
 // time.fast on the way in and time.instant on the way out. Under reduced motion the height
 // snaps and the panel still fades.
-const entered = media.reducedMotion ? ["opacity 0s, 0.15s"] : ["height 0.15s", "opacity 0.15s"];
+const entered = media.reducedMotion ? ["opacity 0.15s"] : ["height 0.15s", "opacity 0.15s"];
 
-const left = media.reducedMotion ? ["opacity 0s, 0.1s"] : ["height 0.1s", "opacity 0.1s"];
+const left = media.reducedMotion ? ["opacity 0.1s"] : ["height 0.1s", "opacity 0.1s"];
 
 it.live("opens a panel over its height and fades it in, and closes it faster", () =>
   Effect.gen(function* () {

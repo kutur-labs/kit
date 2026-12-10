@@ -163,14 +163,66 @@ describe("motion under reduced motion", () => {
   it("refuses keyframes that move in a part of a view transition, and takes a fade", () => {
     expect(
       thrown(() =>
-        untyped(ViewTransition.make)("accessRunHero", { old: { animationName: slide() } }),
+        untyped(ViewTransition.make)("accessRunHero", {
+          group: { animationName: { [Cond.reducedMotion]: "none" } },
+          old: { animationName: slide() },
+        }),
       ),
     ).toBe(
-      'InvalidValue ViewTransition.make: old.animationName: keyframes that move translate in the branch "rest" is not taken. A part of a view transition takes no branch, so nothing can say what is drawn under prefers-reduced-motion, and no engine stops it there: give it keyframes that move nothing, as a fade.',
+      'InvalidValue ViewTransition.make: old.animationName: keyframes that move translate in the branch "rest" is not taken. Nothing says what is drawn under prefers-reduced-motion: no engine stops them there. Give a branch of its conditions and [Cond.reducedMotion] with keyframes that move nothing, or "none", or key this one with Cond.not(Cond.reducedMotion).',
     );
     expect(() =>
-      ViewTransition.make("accessRunFade", { old: { animationName: fade() } }),
+      ViewTransition.make("accessRunAnswered", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        old: { animationName: { rest: slide(), [Cond.reducedMotion]: fade() } },
+      }),
     ).not.toThrow();
+    expect(() =>
+      ViewTransition.make("accessRunFade", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        old: { animationName: fade() },
+      }),
+    ).not.toThrow();
+  });
+
+  it("refuses a view transition whose group says nothing under reduced motion", () => {
+    const groupMoves =
+      'The browser moves the group of a view transition (transform, width, height) under prefers-reduced-motion too, and no engine stops it there: give group: { animationName: { [Cond.reducedMotion]: "none" } }; the old and new snapshots still cross-fade.';
+
+    expect(thrown(() => untyped(ViewTransition.make)("accessRunBare"))).toBe(
+      `InvalidValue ViewTransition.make: group: no group is not taken. ${groupMoves}`,
+    );
+    expect(
+      thrown(() =>
+        untyped(ViewTransition.exposed)("accessRunSilent", { group: { animationDuration: "1s" } }),
+      ),
+    ).toBe(
+      `InvalidValue ViewTransition.exposed: group: no animationName under prefers-reduced-motion is not taken. ${groupMoves}`,
+    );
+    // Keyframes that move outside reduced motion alone leave the browser's animation there.
+    expect(
+      thrown(() =>
+        untyped(ViewTransition.make)("accessRunOutside", {
+          group: { animationName: { [Cond.not(Cond.reducedMotion)]: slide() } },
+        }),
+      ),
+    ).toBe(
+      `InvalidValue ViewTransition.make: group: no animationName under prefers-reduced-motion is not taken. ${groupMoves}`,
+    );
+    expect(() => [
+      ViewTransition.make("accessRunStill", { group: { animationName: "none" } }),
+      ViewTransition.makeClass("accessRunClass", { group: { animationDuration: "1s" } }),
+    ]).not.toThrow();
+    // A branch of a state holds nowhere in the document's part.
+    expect(
+      thrown(() =>
+        untyped(ViewTransition.make)("accessRunHover", {
+          group: { animationName: { [Cond.hover]: "none" } },
+        }),
+      ),
+    ).toMatch(
+      /^InvalidValue ViewTransition\.make: group\.animationName: the branch ":hover" is not taken/,
+    );
   });
 
   it("takes an answer that fades or stops, a branch that excludes reduced motion, and colors", () => {

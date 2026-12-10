@@ -243,6 +243,82 @@ export type Placeholder<R> = (
   ? unknown
   : Wrong<"an input's placeholder is drawn in the engine's own grey where no look sets it (WebKit #a9a9a9, 2.35:1 on white): set color under \"::placeholder\"">;
 
+// The tags whose element takes focus by itself. An `<a>` with no `href` takes none, and is held
+// to show a focus it never has: one focus branch.
+type Native = "a" | "button" | "input" | "select" | "textarea" | "summary" | "iframe";
+
+// Every look a recipe's variants and compounds draw.
+type CaseLooks<V> = {
+  readonly [K in keyof V]: V[K] extends Recipe.Flag<infer F>
+    ? F
+    : V[K] extends Recipe.Default<infer C, string>
+      ? Look.FieldsOf<C[keyof C]>
+      : V[K] extends Recipe.Optional<infer C>
+        ? Look.FieldsOf<C[keyof C]>
+        : Look.FieldsOf<V[K][keyof V[K]]>;
+}[keyof V];
+
+type CompoundLooks<C> = {
+  readonly [K in keyof C]:
+    | (C[K] extends { readonly look: infer L } ? Look.FieldsOf<L> : never)
+    | (C[K] extends { readonly looks: infer Ls } ? Look.FieldsOf<Ls[keyof Ls]> : never);
+}[keyof C];
+
+// Whether what is drawn takes the browser's focus ring away at rest and shows no focus of its
+// own: a look by its fields, a recipe by its base, with a focus drawn in any of its looks.
+type Unringed<R> =
+  R extends Recipe.Recipe<infer _P, infer D>
+    ? Look.Unringed<D["base"]> extends true
+      ? [Look.FocusIn<CaseLooks<D["variants"]> | CompoundLooks<D["compound"]>>] extends [never]
+        ? true
+        : false
+      : false
+    : Look.Unringed<Look.FieldsOf<R>>;
+
+// Whether an element of a tag drawn with a recipe takes focus: by its tag, or by its part.
+type TakesFocus<T, R> = T extends Native
+  ? true
+  : R extends Recipe.Recipe<infer P, infer _D>
+    ? Part.Focusable<P>
+    : false;
+
+/**
+ * `unknown` for what shows the focus of an element that takes it, or for one drawn with the
+ * drawing `F` names as the one that shows its focus. A sentence where the element takes focus
+ * (by its tag, or by its part's `focusable`) and what is drawn takes the browser's focus ring
+ * away at rest and draws no focus of its own (WCAG 2.2 2.4.7).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Ringed<T, R, F> = [F | R] extends [never]
+  ? unknown
+  : [F] extends [never]
+    ? [TakesFocus<T, R>] extends [true]
+      ? [Unringed<R>] extends [true]
+        ? Wrong<"this element takes focus and its look removes the browser's focus ring: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }">
+        : unknown
+      : unknown
+    : unknown;
+
+// A drawing's fields, with each look of a recipe.
+type AllFields<R> =
+  R extends Recipe.Recipe<infer _P, infer D>
+    ? D["base"] | CaseLooks<D["variants"]> | CompoundLooks<D["compound"]>
+    : Look.FieldsOf<R>;
+
+/**
+ * `unknown` for a drawing that shows the focus of what lies in it in a key forced colors keep:
+ * an outline or a border by a condition of focus, such as `Cond.focusWithin`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ShowsFocus<F> =
+  true extends Look.RingsFocus<AllFields<F>>
+    ? unknown
+    : Wrong<"focus: { within } names the drawing that shows this element's focus around it: its outline or border by Cond.focusWithin or another focus">;
+
 /**
  * `unknown` for a recipe that needs no element of its own: no dynamic prop, whose number is an
  * inline declaration, and no part, whose states and inline writes are an element's. What a
@@ -270,7 +346,7 @@ export type Static<R> =
  */
 export type States<R> =
   R extends Recipe.Recipe<Part.Part<infer S, infer _W, infer _G>, infer _D>
-    ? S extends `--${string}`
+    ? S extends `--${string}` | `~${string}`
       ? never
       : Lowercase<S extends `${infer N}=${string}` ? N : S>
     : never;

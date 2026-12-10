@@ -19,8 +19,8 @@ import { holdTo } from "./baseline.ts";
 import {
   assemble,
   compile,
-  contrasted,
-  contrastHeld,
+  appRefused,
+  appHeld,
   diagnose,
   isRefusal,
   printed,
@@ -172,7 +172,7 @@ const build = Command.make(
 
       const compiled = yield* compiledFrom([root], /\.css\.m?js$/);
 
-      yield* contrastHeld(compiled);
+      yield* appHeld(compiled);
 
       const assembled = yield* assemble(compiled, { names: "hash" });
 
@@ -224,7 +224,7 @@ const extract = Command.make(
       const path = yield* Path.Path;
       const compiled = yield* compiledFrom(given.paths, styleModule);
 
-      yield* contrastHeld(compiled);
+      yield* appHeld(compiled);
 
       const { css } = yield* assemble(compiled, { names: "hash" });
 
@@ -258,7 +258,7 @@ const check = Command.make("check", { paths, engines }, (given) =>
     }
 
     // Contrast is read of the whole app, once every module of it ran.
-    const unread = refused.size === 0 ? yield* contrasted({ store, modules }) : [];
+    const unread = refused.size === 0 ? yield* appRefused({ store, modules }) : [];
 
     for (const refusal of unread) refused.add(line(diagnose(refusal)));
 

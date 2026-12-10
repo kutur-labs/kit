@@ -336,7 +336,10 @@ describe("a part of a shadow tree", () => {
 
 describe("a view transition's pseudo-elements in a look of the root", () => {
   it("draws a transition's part, and by the transition's type", async () => {
-    const hero = ViewTransition.make("browserSelectorsHero");
+    const hero = ViewTransition.make("browserSelectorsHero", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+    });
+
     const card = Look.make({ viewTransitionName: hero, inlineSize: "20px", blockSize: "20px" });
 
     const root = Look.make({

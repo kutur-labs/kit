@@ -7,10 +7,10 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { reduced, rtl, squircle } from "../design/conds.css.ts";
+import { forced, reduced, rtl, squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { free, modal, motion, surface, text, themes } from "../design/looks.css.ts";
-import { color, pill, radius, size, space, time } from "../design/tokens.css.ts";
+import { color, moves, pill, radius, size, space, time } from "../design/tokens.css.ts";
 
 const parts = {
   // The backdrop covers the page and fades with the swipe: a caller sets what it paints.
@@ -54,7 +54,7 @@ export const backdrop = Recipe.make(parts.backdrop, {
     surface.scrim,
     Look.make({
       opacity: Css.minus(1, Facts.drawer.backdrop.vars.drawerSwipeProgress),
-      transitionDuration: entering,
+      transitionDuration: { rest: entering, [reduced]: Css.list(entering, "0s") },
       transitionProperty: Css.props("opacity", "scale"),
       transitionTimingFunction: time.out,
     }),
@@ -69,7 +69,7 @@ export const backdrop = Recipe.make(parts.backdrop, {
     // The exit's time, unless a finger holds the drawer.
     leaving: {
       when: { away: true, swiping: false },
-      look: Look.make({ transitionDuration: time.slow }),
+      look: Look.make({ transitionDuration: Css.list(time.slow, moves.slow) }),
     },
   },
 });
@@ -123,7 +123,8 @@ export const popup = Recipe.make(parts.popup, {
       paddingInline: space.x6,
       overflowBlock: "auto",
       overscrollBehavior: "contain",
-      transitionDuration: settling,
+      // Under reduced motion the sheet does not slide: it fades where it rests.
+      transitionDuration: { rest: settling, [reduced]: Css.list("0s", settling) },
       transitionProperty: Css.props("translate", "opacity"),
       transitionTimingFunction: time.out,
     }),
@@ -215,7 +216,9 @@ export const popup = Recipe.make(parts.popup, {
     // The exit's time, unless a finger holds the sheet.
     leaving: {
       when: { leaving: true, swiping: false },
-      look: Look.make({ transitionDuration: time.slow }),
+      look: Look.make({
+        transitionDuration: { rest: time.slow, [reduced]: Css.list("0s", time.slow) },
+      }),
     },
   },
 });
@@ -230,7 +233,7 @@ export const handle = Recipe.make(parts.handle, {
     inlineSize: space.x10,
     blockSize: "0.3125rem",
     borderRadius: pill,
-    backgroundColor: color.border,
+    backgroundColor: { rest: color.border, [forced]: Css.system("CanvasText") },
     contrast: Contrast.nothing,
     forcedColorAdjust: "none",
   }),

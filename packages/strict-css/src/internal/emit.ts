@@ -113,7 +113,8 @@ const atText = /^@(?:media|supports|container|scope|starting-style)(?![\w-])/;
 // `:first` and its margin boxes, the part of a view transition.
 const descriptorText = /^-?[a-z][\da-z-]*$/;
 
-const preludeText = /^(?::(?:first|left|right|blank))?$|^(?:group|image-pair|old|new)$/;
+const preludeText =
+  /^(?::(?:first|left|right|blank))?$|^(?:group|image-pair|old|new)(?:!?@reduced-motion)?$/;
 
 const marginText =
   /^@(?:top|bottom)-(?:left-corner|left|center|right|right-corner)$|^@(?:left|right)-(?:top|middle|bottom)$/;
@@ -677,6 +678,18 @@ export const render = (store: Store, naming: Naming = hashed): string => {
       // A declaration ends at its semicolon: without one, a rule after it is read as its value.
       .reduce((all, part) => (all === "" || all.endsWith("}") ? all + part : `${all};${part}`), "");
 
+  // A part of a view transition drawn under reduced motion, or outside it: its rule in a media
+  // query.
+  const paced = (prelude: string, rule: (part: string) => string): string => {
+    const at = prelude.indexOf("@reduced-motion");
+
+    if (at === -1) return rule(prelude);
+
+    const negated = prelude[at - 1] === "!";
+
+    return `@media ${negated ? "not " : ""}(prefers-reduced-motion:reduce){${rule(prelude.slice(0, negated ? at - 1 : at))}}`;
+  };
+
   // The rules values name, each under the name its values read it by.
   const ruled = (rule: NamedRule): ReadonlyArray<string> => {
     const name = named(Ref.Rule({ kind: rule.kind, id: rule.id }));
@@ -712,13 +725,19 @@ export const render = (store: Store, naming: Naming = hashed): string => {
           // so: the block with no part is that, written once for the stylesheet.
           block.prelude === ""
             ? `@view-transition{${inside(block, false)}}`
-            : `::view-transition-${prelude(block)}(${name}){${inside(block, true)}}`,
+            : paced(
+                prelude(block),
+                (part) => `::view-transition-${part}(${name}){${inside(block, true)}}`,
+              ),
         );
       }
 
       case "view-transition-class": {
-        return rule.blocks.map(
-          (block) => `::view-transition-${prelude(block)}(*.${name}){${inside(block, true)}}`,
+        return rule.blocks.map((block) =>
+          paced(
+            prelude(block),
+            (part) => `::view-transition-${part}(*.${name}){${inside(block, true)}}`,
+          ),
         );
       }
 

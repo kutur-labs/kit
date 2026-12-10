@@ -1738,10 +1738,12 @@ Look.make({ positionTryFallbacks: Css.dashed("below") });
 ViewTransition.make(text);
 
 // expect: "match-element" is a keyword of CSS, and no name
-ViewTransition.make("match-element");
+ViewTransition.make("match-element", {
+  group: { animationName: { [Cond.reducedMotion]: "none" } },
+});
 
 // expect: a name is one character or more
-ViewTransition.exposed("");
+ViewTransition.exposed("", { group: { animationName: { [Cond.reducedMotion]: "none" } } });
 
 // expect: a class draws a part: give it group, imagePair, old or new
 ViewTransition.makeClass("messagesClass", {});
@@ -1753,10 +1755,16 @@ Look.make({ viewTransitionClass: Css.ident("card") });
 Look.make({ positionAnchor: Css.dashed("tip") });
 
 // expect: "opacity" does not take "half"
-ViewTransition.make("messagesHero", { old: { opacity: "half" } });
+ViewTransition.make("messagesHero", {
+  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  old: { opacity: "half" },
+});
 
 // expect: "colour" is not a property a look sets
-ViewTransition.make("messagesHero", { new: { colour: "#000000" } });
+ViewTransition.make("messagesHero", {
+  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  new: { colour: "#000000" },
+});
 
 // expect: "viewTransitionName" takes no value of the kind "ident": ViewTransition.make makes a value it takes
 Look.make({ viewTransitionName: Css.ident("card") });
@@ -2060,8 +2068,17 @@ Look.make({
   textShadow: { rest: "none", [forced]: Css.textShadow({ y: "1px", color: "#111111" }) },
 });
 
-// expect: "animationName": these keyframes move these keys, and a part of a view transition takes no branch, so nothing can say what is drawn under prefers-reduced-motion: give it keyframes that move nothing, as a fade
-ViewTransition.make("errsAccessHero", { old: { animationName: accessSlide } });
+// expect: "animationName": these keyframes move these keys under prefers-reduced-motion, where no engine stops them: give a branch [Cond.reducedMotion] with "none" or keyframes that move nothing, or key these with Cond.not(Cond.reducedMotion)
+ViewTransition.make("errsAccessHero", {
+  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  old: { animationName: accessSlide },
+});
+
+// expect: the browser moves the group of a view transition (transform, width, height) under prefers-reduced-motion too: give group: { animationName: { [Cond.reducedMotion]: "none" } }; the old and new snapshots still cross-fade
+ViewTransition.make("errsAccessBare");
+
+// expect: this element takes focus and its look removes the browser's focus ring: draw one under Cond.focusVisible, or name the drawing that draws it around this element with focus: { within: drawing }
+Style.on(h, "button", Look.make({ outlineStyle: "none" }));
 
 // expect: "fontSize": 4vw keeps its size when the page is zoomed, or shrinks: add a rem or em term, and subtract none, so zoom doubles it
 Look.make({ fontSize: "4vw" });

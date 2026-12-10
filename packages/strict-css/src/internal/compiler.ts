@@ -14,18 +14,20 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { check, drawablesOf, type Drawable } from "./contrast.ts";
+import { appOf, check, drawablesOf, type Drawable } from "./contrast.ts";
 import { hashed, listed, render, type Naming } from "./emit.ts";
 import {
   codes,
   ModuleThrew,
   NamesMissing,
   type Contrasted,
+  type Owed,
   type Diagnostic,
   type Refusal,
   type Thrown,
 } from "./errors.ts";
 import { contentId } from "./names.ts";
+import { owed } from "./owed.ts";
 import { adopt, empty, made, swap } from "./registry.ts";
 import {
   asIs,
@@ -300,20 +302,19 @@ export const compile = (
   });
 
 /**
- * What the check of contrast refuses of a pass's modules, taken together as one app: each
- * refusal placed in its source by the host.
+ * What the build's checks of the whole app refuse of a pass's modules, taken together as one app:
+ * contrast, and what else a reader is owed of an element (`owed.ts`). Each refusal is placed in
+ * its source by the host.
  */
-export const contrasted = (
+export const appRefused = (
   compiled: Compiled,
-): Effect.Effect<ReadonlyArray<Contrasted>, never, Evaluator> =>
+): Effect.Effect<ReadonlyArray<Contrasted | Owed>, never, Evaluator> =>
   Effect.gen(function* () {
     const evaluator = yield* Evaluator;
-
-    const found = check(
-      compiled.store,
-      compiled.modules.flatMap((module) => module.drawables),
-      commonRoot(compiled.modules.map((module) => module.id)),
-    );
+    const drawables = compiled.modules.flatMap((module) => module.drawables);
+    const root = commonRoot(compiled.modules.map((module) => module.id));
+    const app = appOf(compiled.store, drawables);
+    const found = [...check(app, drawables, root), ...owed(app, drawables, root)];
 
     return yield* Effect.forEach(found, ({ place, make }) =>
       place.file === undefined || place.line === undefined || place.column === undefined
@@ -325,9 +326,9 @@ export const contrasted = (
     );
   });
 
-/** Fails with the first refusal of the check of contrast. */
-export const contrastHeld = (compiled: Compiled): Effect.Effect<void, Refusal, Evaluator> =>
-  Effect.flatMap(contrasted(compiled), ([first]) =>
+/** Fails with the first refusal of the build's checks of the whole app. */
+export const appHeld = (compiled: Compiled): Effect.Effect<void, Refusal, Evaluator> =>
+  Effect.flatMap(appRefused(compiled), ([first]) =>
     first === undefined ? Effect.void : Effect.fail(first),
   );
 

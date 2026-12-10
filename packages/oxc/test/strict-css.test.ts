@@ -300,7 +300,7 @@ import * as Highlight from "@kutur-kit/strict-css/Highlight";
 import * as ViewTransition from "@kutur-kit/strict-css/ViewTransition";
 
 export const hit = Highlight.make("hit");
-const hero = ViewTransition.make("hero");
+const hero = ViewTransition.make("hero", { group: { animationName: "none" } });
 const old = ViewTransition.pseudoElement(hero, "old");
 
 // Keys the constructors make, and pseudo-elements with no name in them.

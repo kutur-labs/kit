@@ -16,6 +16,7 @@ import type { Applied, Hints, Kinds, Props, Ranges } from "./properties.ts";
 
 import { below } from "./baseline.ts";
 import {
+  alone,
   applied,
   engines,
   longhands,
@@ -754,6 +755,30 @@ export const colorKeys: ReadonlyArray<string> = Object.entries(longhands).flatMa
 /** Whether a longhand moves nothing when it changes. */
 export const isStill = (name: string): boolean =>
   stillOwn.some((own) => own === name) || colorKeys.includes(name);
+
+// Each key by the name CSS spells it with: a longhand's or a group's, prefixed where only a
+// prefixed name is read, as `Css.props` and a keyframe's declaration write it.
+const keysByName = new Map(
+  [...Object.keys(longhands), ...Object.keys(groups)].map(
+    (name) => [alone[kebab(name)] ?? kebab(name), name] as const,
+  ),
+);
+
+/** The key a name CSS spells is written for: `"background-color"` is `backgroundColor`. */
+export const keyOfName = (name: string): string | undefined => keysByName.get(name);
+
+/**
+ * Whether a transition or keyframes of a name CSS spells move nothing: a longhand of the still
+ * set, or a group whose longhands all are. Any other name moves, `all` and the physical names a
+ * part writes inline among them.
+ */
+export const isStillName = (name: string): boolean => {
+  const key = keysByName.get(name);
+
+  if (key === undefined) return name === "overlay";
+
+  return isStill(key) || (group(key)?.longhands.every(isStill) ?? false);
+};
 
 /** The longhands whose value is a color, in the types. */
 export type ColorKey = {

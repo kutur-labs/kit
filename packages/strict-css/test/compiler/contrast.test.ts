@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import * as Cond from "../../src/Cond.ts";
 import * as Contrast from "../../src/Contrast.ts";
 import * as Css from "../../src/Css.ts";
-import { compile, contrasted, diagnose } from "../../src/internal/compiler.ts";
+import { appRefused, compile, diagnose } from "../../src/internal/compiler.ts";
 import * as Look from "../../src/Look.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
@@ -23,7 +23,7 @@ const here = new URL(import.meta.url).pathname;
 const refusedOf = (modules: Readonly<Record<string, () => object>>) =>
   Effect.gen(function* () {
     const compiled = yield* compile(Object.keys(modules));
-    const found = yield* contrasted(compiled);
+    const found = yield* appRefused(compiled);
 
     return found.map((refusal) => diagnose(refusal));
   }).pipe(Effect.provide(table(modules)));

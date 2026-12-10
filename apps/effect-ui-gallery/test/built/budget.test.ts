@@ -72,9 +72,13 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // nine classes on every day are 15,120 of the class text (785,363 with the dot as an image) and
 // 278 bytes of the gzipped pages; the surfaces, the placeholder of every field and the
 // statements are the rest.
+// The other checks of what is owed: 55,420 / 10,642 of CSS. The durations of what moves are
+// lists beside the fades' (`moves` of tokens.css.ts, 0s under reduced motion, three tokens with
+// their default and its query), and the calendars, the drawer's grip and a held solid fill
+// answer forced colors.
 const held = {
-  cssBytes: 54_600,
-  cssGzip: 10_460,
+  cssBytes: 55_600,
+  cssGzip: 10_700,
   jsBytes: 941_600,
   jsGzip: 314_600,
   classBytes: 805_000,

@@ -9,7 +9,7 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import { calm } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { choice, control, field, free, ringed, sizes, themes } from "../design/looks.css.ts";
-import { pill, time } from "../design/tokens.css.ts";
+import { moves, pill, time } from "../design/tokens.css.ts";
 
 const parts = {
   indicator: Part.make(Facts.radio.indicator, { tokens: themes }),
@@ -68,7 +68,7 @@ export const indicator = Recipe.make(parts.indicator, {
     contrast: Contrast.nothing,
     opacity: { rest: 1, [starting]: 0, [ending]: 0 },
     scale: { rest: 1, [calm]: { rest: 1, [starting]: 0.4, [ending]: 0.4 } },
-    transitionDuration: time.fast,
+    transitionDuration: Css.list(time.fast, moves.fast),
     transitionProperty: Css.props("opacity", "scale"),
     transitionTimingFunction: time.out,
   }),

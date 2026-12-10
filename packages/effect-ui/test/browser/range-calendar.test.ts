@@ -42,7 +42,18 @@ it.live("fills the ends in the tone and the band between them, square through th
 
     if (!media.forcedColors) expect(start.color).toBe(colorOf("onAccent"));
     expect(isClear(middle.backgroundColor)).toBe(false);
-    expect(middle.backgroundColor).not.toBe(start.backgroundColor);
+
+    // Under forced colors, which keep the days' own colors, the band is the selection too: a
+    // faint tint of it would be drawn over the user's colors, and no other system color is a
+    // fill apart from the page's in every palette (Chromium's ButtonFace is its Canvas). The
+    // ends keep their round corners.
+    if (media.forcedColors) {
+      expect(middle.backgroundColor).toBe(start.backgroundColor);
+      expect(middle.color).toBe(start.color);
+    } else {
+      expect(middle.backgroundColor).not.toBe(start.backgroundColor);
+    }
+
     expect(isClear(outside.backgroundColor)).toBe(true);
     // Round only on the side that faces out of the band.
     expect(start.borderTopRightRadius).toBe("0px");

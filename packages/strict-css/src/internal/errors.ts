@@ -397,6 +397,54 @@ export class SurfaceNotOpaque extends Data.TaggedError("SurfaceNotOpaque")<
   }
 }
 
+/** What the build's checks of what a reader is owed say of one element: where, and what fails. */
+interface OwedFields extends Placed {
+  /** The element: its module and export, and a recipe's row. */
+  readonly element: string;
+  /** The cell of conditions, and the theme, where it fails. */
+  readonly branch: string;
+  /** What fails, and what answers it. */
+  readonly issue: string;
+}
+
+/** An element that takes focus and shows it only in what forced colors drop (WCAG 2.2 2.4.7). */
+export class FocusUnkept extends Data.TaggedError("FocusUnkept")<OwedFields> {
+  override get message(): string {
+    return `${this.element}, ${this.branch}: ${this.issue}`;
+  }
+}
+
+/** An animation that can flash more than three times in one second (WCAG 2.2 2.3.1). */
+export class Flashes extends Data.TaggedError("Flashes")<OwedFields> {
+  override get message(): string {
+    return `${this.element}, ${this.branch}: ${this.issue}`;
+  }
+}
+
+/** A text size that zoom up to 500% does not bring to twice its size (WCAG 2.2 1.4.4). */
+export class Unzoomable extends Data.TaggedError("Unzoomable")<OwedFields> {
+  override get message(): string {
+    return `${this.element}, ${this.branch}: ${this.issue}`;
+  }
+}
+
+/**
+ * An element that keeps its own colors under forced colors and draws a color there that is no
+ * system color (WCAG 2.2 1.4.3, 1.4.11).
+ */
+export class ForcedUnanswered extends Data.TaggedError("ForcedUnanswered")<OwedFields> {
+  override get message(): string {
+    return `${this.element}, ${this.branch}: ${this.issue}`;
+  }
+}
+
+/** A transition that moves under prefers-reduced-motion (WCAG 2.2 2.3.3). */
+export class Unstilled extends Data.TaggedError("Unstilled")<OwedFields> {
+  override get message(): string {
+    return `${this.element}, ${this.branch}: ${this.issue}`;
+  }
+}
+
 /** Every refusal of a build, by tag, with the code a diagnostic prints. */
 export const codes = {
   InvalidValue: "SC001",
@@ -421,6 +469,11 @@ export const codes = {
   Unstated: "SC113",
   Unresolved: "SC114",
   SurfaceNotOpaque: "SC115",
+  FocusUnkept: "SC116",
+  Flashes: "SC117",
+  Unzoomable: "SC118",
+  ForcedUnanswered: "SC119",
+  Unstilled: "SC120",
 } as const;
 
 /** What a style module throws when it runs. */
@@ -447,10 +500,14 @@ export type Refusal =
   | LibraryNotListed
   | LookAsText
   | NotKept
-  | Contrasted;
+  | Contrasted
+  | Owed;
 
 /** What the build's check of contrast refuses. */
 export type Contrasted = LowContrast | Unstated | Unresolved | SurfaceNotOpaque;
+
+/** What the build's checks of what a reader is owed refuse, beside contrast. */
+export type Owed = FocusUnkept | Flashes | Unzoomable | ForcedUnanswered | Unstilled;
 
 /** A refusal as a tool prints it: a code, where, and the refusal's own sentence. */
 export interface Diagnostic {

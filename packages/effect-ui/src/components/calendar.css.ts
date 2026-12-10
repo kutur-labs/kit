@@ -8,7 +8,7 @@ import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { focused, hover, rtl } from "../design/conds.css.ts";
+import { focused, forced, hover, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { control, corner, focus, free, themes, tones } from "../design/looks.css.ts";
 import {
@@ -150,6 +150,10 @@ export const cell = Recipe.make(free, {
   base: Look.make({ paddingBlock: 0, paddingInline: 0, textAlign: "center" }),
 });
 
+// A quiet day's text. Forced colors keep a day's own colors, and the user's text is their own
+// there: GrayText reads as unavailable, so a day of another month is text like any other.
+export const muted = { rest: color.fgMuted, [forced]: Css.system("CanvasText") };
+
 // A day under the pointer that can be picked: no picked one, and none the app rules out.
 const pickable = Cond.and(
   hover,
@@ -190,8 +194,8 @@ export const dayLook = Look.merge(
       rest: color.fg,
       [is.selected]: tone.on,
       [Cond.not(is.selected)]: {
-        [is["outside-month"]]: color.fgMuted,
-        [Cond.and(is.unavailable, Cond.not(is["outside-month"]))]: color.fgMuted,
+        [is["outside-month"]]: muted,
+        [Cond.and(is.unavailable, Cond.not(is["outside-month"]))]: muted,
       },
     },
     fontFamily: type.sans,

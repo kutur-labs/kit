@@ -1,4 +1,5 @@
 // A style module: everything Select's elements can be drawn with, a recipe each.
+import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -20,7 +21,7 @@ import {
   surface,
   themes,
 } from "../design/looks.css.ts";
-import { color } from "../design/tokens.css.ts";
+import { color, time } from "../design/tokens.css.ts";
 
 const parts = {
   // effect/ui/kit hides a closed popup with a rule any `display` would beat, and the popup
@@ -74,6 +75,10 @@ export const positioner = Recipe.make(positioned, {
   base: Look.merge(surface.topLayer, anchored),
 });
 
+// A transition of the fade alone, for a list laid over its trigger.
+const fading = (duration: Css.Value<"time", Css.TokenRead<"effectUiScale">>) =>
+  Look.make({ transitionDuration: duration, transitionProperty: Css.props("opacity") });
+
 export const popup = Recipe.make(parts.popup, {
   base: Look.merge(surface.raised, origin, motion.pop, listBox),
   variants: {
@@ -85,6 +90,10 @@ export const popup = Recipe.make(parts.popup, {
   },
   compound: {
     shrunk: { when: { away: true, unscaled: false }, look: motion.shrunk },
+    // Over its trigger it only fades: effect/ui/kit measures the side after the first frame, and
+    // the scale it leaves would be a transition too.
+    faded: { when: { away: false, unscaled: true }, look: fading(time.fast) },
+    fadedAway: { when: { away: true, unscaled: true }, look: fading(time.instant) },
   },
 });
 

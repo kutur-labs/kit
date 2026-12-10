@@ -34,6 +34,8 @@ export interface PartFacts {
   readonly states: ReadonlyArray<string>;
   /** What else it writes inline, as the style attribute spells each property. */
   readonly sometimes: ReadonlyArray<string>;
+  /** Whether the part gives its element a `tabindex`, so the element takes focus. */
+  readonly focusable?: boolean | undefined;
 }
 
 /**

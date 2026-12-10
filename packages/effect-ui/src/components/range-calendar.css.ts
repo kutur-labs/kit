@@ -1,15 +1,16 @@
 // A style module: the day of a RangeCalendar. The rest of a range calendar is drawn with
 // Calendar's recipes.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 
-import { hover, squircle } from "../design/conds.css.ts";
+import { forced, hover, squircle } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { themes } from "../design/looks.css.ts";
 import { color, layers, radius, tone } from "../design/tokens.css.ts";
-import { dayLook } from "./calendar.css.ts";
+import { dayLook, muted } from "./calendar.css.ts";
 
 const parts = {
   // A day's shadow holds its focus ring, and its corners are the band's.
@@ -38,13 +39,15 @@ const beforeEnd = Cond.and(is["in-range"], Cond.not(is["range-end"]));
 const band = Look.make({
   backgroundColor: {
     rest: "transparent",
+    // Under forced colors the band is the selection's color, as its ends are.
     [is["in-range"]]: {
       rest: color.toneSoft,
+      [forced]: tone.base,
       [is["range-start"]]: tone.base,
       [Cond.and(is["range-end"], Cond.not(is["range-start"]))]: tone.base,
     },
     [Cond.not(is["in-range"])]: {
-      [is.selected]: color.bgSubtle,
+      [is.selected]: { rest: color.bgSubtle, [forced]: Css.system("Canvas") },
       [Cond.and(hover, Cond.not(Cond.disabled), Cond.not(is.selected), Cond.not(is.unavailable))]:
         color.bgHover,
     },
@@ -52,12 +55,13 @@ const band = Look.make({
   color: {
     rest: color.fg,
     [is["in-range"]]: {
+      [forced]: tone.on,
       [is["range-start"]]: tone.on,
       [Cond.and(is["range-end"], Cond.not(is["range-start"]))]: tone.on,
     },
     [Cond.not(is["in-range"])]: {
-      [is["outside-month"]]: color.fgMuted,
-      [Cond.and(is.unavailable, Cond.not(is["outside-month"]))]: color.fgMuted,
+      [is["outside-month"]]: muted,
+      [Cond.and(is.unavailable, Cond.not(is["outside-month"]))]: muted,
     },
   },
   // The band runs square through the range, and round only at its two ends.

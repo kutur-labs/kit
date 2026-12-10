@@ -57,6 +57,20 @@ export interface Part<in out S extends string, in out W extends PropName, in out
   readonly [TypeId]: { readonly facts: S; readonly writes: W; readonly rule: R };
 }
 
+// What a part's facts hold where it takes focus: no state, and no attribute of its element.
+type Focus = "~focusable";
+
+/**
+ * `true` for a contract whose part takes focus though its element is no control: its facts say
+ * `focusable: true`, where the part gives the element a `tabindex`. `Style.on` asks such an
+ * element, as it asks a `<button>`, to show its focus.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Focusable<P> =
+  P extends Part<infer S, infer _W, infer _R> ? (Focus extends S ? true : false) : false;
+
 /**
  * The facts of a contract's part and the longhands the part writes inline on it: `never`
  * for the contract of an element no part owns.
@@ -238,6 +252,26 @@ export const isFacts = (u: unknown): u is Facts<string, PropName, unknown, unkno
   Predicate.hasProperty(u, FactsTypeId);
 
 /**
+ * Whether facts say their part takes focus (`focusable: true`): what a test holds against the
+ * `tabindex` the part writes.
+ *
+ * @since 0.1.0
+ * @category getters
+ */
+export const takesFocus = (facts: AnyFacts): boolean =>
+  factsIn("Part.takesFocus", facts).focusable === true;
+
+/**
+ * Facts of any part, whatever its states and writes.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface AnyFacts {
+  readonly [FactsTypeId]: object;
+}
+
+/**
  * Declares the facts of a part.
  *
  * @since 0.1.0
@@ -247,8 +281,10 @@ export const facts = <
   const St extends States = {},
   const Ws extends ReadonlyArray<PropName> = readonly [],
   const Vr extends Readonly<Record<string, Kind | Sometimes>> = {},
+  const Fo extends true = never,
 >(of: {
   readonly states?: (St & CheckedStates<St>) | undefined;
+  readonly focusable?: Fo | undefined;
   readonly writes?: (Ws & Listed_<Ws, "writes">) | undefined;
   readonly sometimes?: ReadonlyArray<string> | undefined;
   readonly vars?:
@@ -260,7 +296,7 @@ export const facts = <
             : { readonly [N in keyof Vr]: Vr[N] & Name<N & string, "a part's variable"> }))
     | undefined;
 }): Facts<
-  StatesIn<St> | `--${keyof Vr & string}`,
+  StatesIn<St> | `--${keyof Vr & string}` | ([Fo] extends [never] ? never : Focus),
   Ws[number],
   { readonly [N in keyof Vr & string]: Value<KindIn<Vr[N]>, `--${N}`> },
   StateConds<St>
@@ -306,6 +342,10 @@ export const facts = <
       },
     ),
   );
+
+  if (of.focusable !== undefined && of.focusable !== true) {
+    refuse(String(of.focusable), "A part that takes focus says focusable: true.");
+  }
 
   for (const name of of.writes ?? []) {
     if (longhand(name) === undefined) {
@@ -360,6 +400,7 @@ export const facts = <
     writes: [...(of.writes ?? [])],
     states: Object.keys(of.states ?? {}),
     sometimes: [...(of.sometimes ?? [])],
+    focusable: of.focusable === true,
   };
 
   // SAFETY: facts are opaque. Their type holds the states and the writes; `Part.make` takes the

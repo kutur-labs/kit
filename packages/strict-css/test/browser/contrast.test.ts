@@ -19,7 +19,7 @@ import {
   type Painted,
   type Rgba,
 } from "../../src/internal/color.ts";
-import { check, drawablesOf } from "../../src/internal/contrast.ts";
+import { appOf, check, drawablesOf } from "../../src/internal/contrast.ts";
 import { store } from "../../src/internal/registry.ts";
 import * as Look from "../../src/Look.ts";
 import * as Sheet from "../../src/Sheet.ts";
@@ -629,7 +629,9 @@ describe(`the build's check of contrast, against what ${engine} paints`, () => {
     // The looks as a module's exports, which the build reads as JavaScript holds them.
     const drawables = untyped(drawablesOf)("near.css.ts", near, new WeakSet());
 
-    const refused = check(store(), drawables).map((draft) => draft.make(draft.place).message);
+    const refused = check(appOf(store(), drawables), drawables).map(
+      (draft) => draft.make(draft.place).message,
+    );
 
     // The pinned Chromium, Firefox and WebKit each draw the first at 4.31:1 and the second at
     // 4.80:1; the build reads 4.23:1 and 4.62:1 at worst rounding.

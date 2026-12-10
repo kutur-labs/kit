@@ -1,5 +1,6 @@
 // Rules a value names: each is made in a style module, and is in the stylesheet where a look
 // reads its value.
+import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as CounterStyle from "@kutur-kit/strict-css/CounterStyle";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as CustomFunction from "@kutur-kit/strict-css/CustomFunction";
@@ -100,7 +101,8 @@ const tintIn = Look.keyframes({
 
 const hero = ViewTransition.make("hero", {
   navigation: "auto",
-  group: { animationDuration: "300ms" },
+  // The browser moves and sizes the group: under reduced motion it snaps, and the snapshots fade.
+  group: { animationDuration: "300ms", animationName: { [Cond.reducedMotion]: "none" } },
   old: { animationName: "none" },
   new: {
     animationName: Css.list(fadeIn, tintIn),

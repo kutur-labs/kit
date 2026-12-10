@@ -35,6 +35,7 @@ import {
   glyph,
   ground,
   layers,
+  moves,
   palette,
   pill,
   radius,
@@ -247,7 +248,11 @@ export const control = {
       cursor: "pointer",
       userSelect: "none",
       scale: { [pressed]: { rest: 0.98, [focused]: "none" } },
-      transitionDuration: { rest: Css.list("0s", "0s", time.instant), [hover]: time.instant },
+      // The fill fades under reduced motion too; the press's scale does not move there.
+      transitionDuration: {
+        rest: Css.list("0s", "0s", moves.instant),
+        [hover]: Css.list(time.instant, time.instant, moves.instant),
+      },
       transitionProperty: Css.props("backgroundColor", "color", "scale"),
       transitionTimingFunction: time.out,
       position: "relative",
@@ -302,7 +307,11 @@ export const fills = {
 
 /** A control held down by something else, by fill: a compound with `by: "variant"`. */
 export const held = {
-  solid: Look.make({ backgroundColor: color.toneHover, color: tone.on }),
+  // Forced colors keep a solid fill's own colors: there it is the tone's system color.
+  solid: Look.make({
+    backgroundColor: { rest: color.toneHover, [forced]: tone.base },
+    color: tone.on,
+  }),
   outline: Look.merge(
     Token.theme(layers, { edge: shadow.edgeToneStrong }),
     Look.make({ backgroundColor: color.toneWash, color: label }),
@@ -481,7 +490,7 @@ export const surface = {
 // --- Motion ------------------------------------------------------------------------------------
 
 const pop = Look.make({
-  transitionDuration: time.fast,
+  transitionDuration: Css.list(time.fast, moves.fast),
   transitionProperty: Css.props("opacity", "scale"),
   transitionTimingFunction: time.out,
 });
@@ -496,12 +505,17 @@ export const motion = {
   // An element that fades and grows in, and leaves faster than it came: a transition takes the
   // duration of the look it runs to. effect/ui/kit waits for it.
   pop,
-  slow: Look.replace(pop, Look.make({ transitionDuration: time.slow })),
+  slow: Look.replace(pop, Look.make({ transitionDuration: Css.list(time.slow, moves.slow) })),
   // Leaving or not yet in: three looks, since a recipe's flags own other parts of them.
   hidden: Look.make({ opacity: 0 }),
   shrunk: Look.make({ scale: { rest: 0.96, [reduced]: "none" } }),
-  unscaled: Look.make({ scale: "none", transitionProperty: Css.props("opacity") }),
-  brisk: Look.make({ transitionDuration: time.instant }),
+  // A scale that does not change: the transition of it, beside the fade, moves nothing.
+  unscaled: Look.make({ scale: "none" }),
+  // The exit's time: the fade keeps it under reduced motion, and the scale snaps.
+  brisk: Look.make({
+    transitionDuration: Css.list(time.instant, moves.instant),
+    transitionProperty: Css.props("opacity", "scale"),
+  }),
   move: Look.make({
     transitionDuration: { rest: time.fast, [reduced]: "0s" },
     transitionTimingFunction: time.out,
@@ -901,7 +915,7 @@ export const popup = {
   gone: Look.make({
     opacity: 0,
     scale: { rest: 0.96, [reduced]: "none" },
-    transitionDuration: time.instant,
+    transitionDuration: Css.list(time.instant, moves.instant),
     transitionProperty: Css.props("opacity", "scale"),
     transitionTimingFunction: time.out,
   }),

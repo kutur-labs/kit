@@ -39,7 +39,7 @@ import { styleModule } from "./internal/cli.ts";
 import {
   assemble,
   compile,
-  contrastHeld,
+  appHeld,
   diagnose,
   isRefusal,
   listedOf,
@@ -739,7 +739,7 @@ export const strictCss = (given: Options = {}): Plugin => {
             const compiled = yield* compile(ids);
 
             // Contrast is a property of the whole app: every theme and every surface it makes.
-            yield* contrastHeld(compiled);
+            yield* appHeld(compiled);
 
             const assembled = yield* assemble(
               compiled,

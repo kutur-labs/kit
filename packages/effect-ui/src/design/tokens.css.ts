@@ -19,7 +19,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
-import { coarse, dense, forced } from "./conds.css.ts";
+import { coarse, dense, forced, reduced } from "./conds.css.ts";
 
 /**
  * The colors an app themes. Each is a `light-dark()` pair, so `color-scheme` picks the scheme.
@@ -344,6 +344,25 @@ export const time = {
   slow: Css.times("220ms", scale.motion),
   // An ease-out that moves on its first frame, so a panel answers the press at once.
   out: Css.cubicBezier(0.23, 1, 0.32, 1),
+};
+
+// The durations of what moves before `scale.motion`: 0s where the reader asks the page to move
+// less, since no engine stops a transition there (WCAG 2.2 2.3.3).
+const moving = Token.consts("effectUiMoves", {
+  instant: { rest: "100ms", [reduced]: "0s" },
+  fast: { rest: "150ms", [reduced]: "0s" },
+  slow: { rest: "220ms", [reduced]: "0s" },
+});
+
+/**
+ * The durations of a transition of a key that moves (`scale`, `translate`, a size): `time`'s,
+ * and 0s under reduced motion. A fade keeps `time`'s: `Css.list(time.fast, moves.fast)` for
+ * `opacity` and `scale`.
+ */
+export const moves = {
+  instant: Css.times(moving.instant, scale.motion),
+  fast: Css.times(moving.fast, scale.motion),
+  slow: Css.times(moving.slow, scale.motion),
 };
 
 // An edge is drawn by shadows, not by a border, so it takes no room and a control's padding is

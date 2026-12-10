@@ -24,7 +24,7 @@ import {
   themes,
   tones,
 } from "../design/looks.css.ts";
-import { color, layers, size, space, time, type } from "../design/tokens.css.ts";
+import { color, layers, moves, size, space, time, type } from "../design/tokens.css.ts";
 
 const placed = Facts.menuPopup.vars;
 
@@ -80,7 +80,10 @@ export const popup = Recipe.make(parts.popup, {
     Look.merge(surface.raised, origin, motion.pop, listBox),
     Look.make({
       minInlineSize: Css.max("12rem", Css.plus(placed.anchorWidth, Css.times(space.x1, 2))),
-      transitionDuration: { rest: time.fast, [Facts.menuPopup.states.instant]: "0s" },
+      transitionDuration: {
+        rest: Css.list(time.fast, moves.fast),
+        [Facts.menuPopup.states.instant]: "0s",
+      },
     }),
   ),
   variants: {

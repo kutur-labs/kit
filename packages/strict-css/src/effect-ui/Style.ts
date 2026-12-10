@@ -184,8 +184,17 @@ let lending: Builder | undefined;
  * @since 0.1.0
  * @category models
  */
-export type Options<R, B, Pt, P = Drawing.Props<R>, Wr = Outer> = Drawing.Options<R, P> & {
+export type Options<R, B, Pt, P = Drawing.Props<R>, Wr = Outer, Fc = never> = Drawing.Options<
+  R,
+  P
+> & {
   readonly lend?: Lending | undefined;
+  /**
+   * The drawing that shows this element's focus around it, where its own look removes the
+   * browser's ring: a field's frame, whose outline is drawn by `Cond.focusWithin`. Nothing
+   * reads it where the element is drawn; the types hold it to a drawing that shows a focus.
+   */
+  readonly focus?: { readonly within: Fc & Drawing.ShowsFocus<Fc> } | undefined;
   readonly part?: (Pt & Returns<Pt, B>) | undefined;
   // Where the part draws nothing there is nothing to place, and `wrap` is not called.
   readonly wrap?:
@@ -349,15 +358,16 @@ export function on<
   const P extends Drawing.Props<R> = Drawing.Props<R>,
   // No bound: what failed one would be inferred as the bound, whose requirements are `any`.
   Wr = never,
+  Fc = never,
 >(
   h: H & Vocabulary<H>,
-  tag: T & Held<H, T> & Placeheld<T, NoInfer<R>>,
+  tag: T & Held<H, T> & Placeheld<T, NoInfer<R>> & Drawing.Ringed<T, NoInfer<R>, NoInfer<Fc>>,
   recipe: Drawing.Drawable<R>,
-  options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P, Wr>,
+  options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P, Wr, Fc>,
 ): Drawn<Pt, Given_<At<H, T>>, R, Wr>;
 export function on<H, const T extends Tag<H>, R>(
   h: H & Vocabulary<H>,
-  tag: T & Held<H, T> & Placeheld<T, NoInfer<R>>,
+  tag: T & Held<H, T> & Placeheld<T, NoInfer<R>> & Drawing.Ringed<T, NoInfer<R>, never>,
   recipe: Drawing.Defaulted<R>,
 ): Drawn<NoPart<At<H, T>>, At<H, T>, R>;
 export function on(

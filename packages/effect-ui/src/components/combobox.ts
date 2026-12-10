@@ -94,6 +94,8 @@ export const ComboboxInput = <Msg>(
 ) =>
   Style.on(h, "input", input, {
     props: { chips: combobox.multiple },
+    // The input removes the browser's ring: the group draws it while focus is inside.
+    focus: { within: inputGroup },
     override: options.style,
     part: (element) => combobox.input(options.part === undefined ? element : options.part(element)),
   }).key("input");

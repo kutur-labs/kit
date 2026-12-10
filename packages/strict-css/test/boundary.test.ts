@@ -177,7 +177,7 @@ describe("what the graph of imports cannot follow", () => {
 describe("the colors a build reads", () => {
   // The evaluator of colors and the check of contrast are the build's: no part of a page, and a
   // style module that makes a look loads neither. The compiler alone imports the check.
-  it.each(["src/internal/color.ts", "src/internal/contrast.ts"])(
+  it.each(["src/internal/color.ts", "src/internal/contrast.ts", "src/internal/owed.ts"])(
     "%s is loaded by the plugin's entry alone",
     (module) => {
       expect(
@@ -186,14 +186,16 @@ describe("the colors a build reads", () => {
     },
   );
 
-  it("are checked by a module the compiler alone imports", () => {
+  // The checks of what else a reader is owed read the app as the check of contrast does.
+  it.each([
+    ["src/internal/contrast.ts", ["src/internal/compiler.ts", "src/internal/owed.ts"]],
+    ["src/internal/owed.ts", ["src/internal/compiler.ts"]],
+  ])("are checked by %s, which the compiler alone imports", (module, importers) => {
     expect(
       sources.filter((file) =>
-        (graph.get(file) ?? []).some(
-          (specifier) => resolved(file, specifier) === "src/internal/contrast.ts",
-        ),
+        (graph.get(file) ?? []).some((specifier) => resolved(file, specifier) === module),
       ),
-    ).toEqual(["src/internal/compiler.ts"]);
+    ).toEqual(importers);
   });
 });
 

@@ -30,13 +30,24 @@ import { said, thrown } from "./thrown.ts";
 import { untyped } from "./untyped.ts";
 
 // The stylesheet's rules after the classes' layer, one a line.
-const rulesOf = (css: string): ReadonlyArray<string> =>
-  css
-    // The classes' layer ends where the first rule outside it starts.
-    .replace(/^@layer sc\{.*?\}\}(?=@(?!media|supports|container|starting-style)|::|$)/, "")
-    // A margin box is a rule inside its page's.
-    .split(/(?<=\})(?=@(?!top-|bottom-|left-|right-)|::)/)
-    .filter((rule) => rule !== "");
+const rulesOf = (css: string): ReadonlyArray<string> => {
+  const rules: Array<string> = [];
+  let depth = 0;
+  let start = 0;
+
+  // Each rule at the top of the stylesheet, by its braces, less the layer of the classes: a
+  // margin box is a rule inside its page's, and a part under reduced motion one inside a query.
+  for (let at = 0; at < css.length; at += 1) {
+    if (css[at] === "{") depth += 1;
+
+    if (css[at] === "}" && --depth === 0) {
+      rules.push(css.slice(start, at + 1));
+      start = at + 1;
+    }
+  }
+
+  return rules.filter((rule) => !rule.startsWith("@layer"));
+};
 
 // A hashed name of a rule, by its letter: read out of the class's own declaration.
 const nameIn = (css: string, property: string): string =>
@@ -198,9 +209,14 @@ describe("FontFace", () => {
       expect(said(() => untyped(Page.make)({ size: ["10vw", "20vh"] }))).toMatch(
         /Chromium and WebKit alone read it, and this build takes what 3 of the 3 engines read/,
       );
-      expect(said(() => untyped(ViewTransition.make)("rulesHeld", { navigation: "auto" }))).toMatch(
-        /Chromium and WebKit alone read it/,
-      );
+      expect(
+        said(() =>
+          untyped(ViewTransition.make)("rulesHeld", {
+            navigation: "auto",
+            group: { animationName: { [Cond.reducedMotion]: "none" } },
+          }),
+        ),
+      ).toMatch(/Chromium and WebKit alone read it/);
     } finally {
       holdTo(0);
     }
@@ -966,13 +982,16 @@ describe("ViewTransition", () => {
 
     const hero = ViewTransition.make("rulesHero", {
       navigation: "auto",
-      group: { animationDuration: "300ms" },
+      group: { animationName: { [Cond.reducedMotion]: "none" }, animationDuration: "300ms" },
       imagePair: { isolation: "auto" },
       old: { animationName: "none" },
       new: { animationName: fade, animationDuration: "200ms" },
     });
 
-    const other = ViewTransition.make("rulesOther", { navigation: "auto" });
+    const other = ViewTransition.make("rulesOther", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      navigation: "auto",
+    });
 
     const css = Sheet.css(
       Look.make({ viewTransitionName: hero }),
@@ -986,30 +1005,63 @@ describe("ViewTransition", () => {
     expect(rulesOf(css).filter((rule) => !rule.startsWith("@keyframes"))).toEqual([
       "@view-transition{navigation:auto}",
       `::view-transition-group(${name}){animation-duration:300ms}`,
+      `@media (prefers-reduced-motion:reduce){::view-transition-group(${name}){animation-name:none}}`,
       `::view-transition-image-pair(${name}){isolation:auto}`,
       `::view-transition-old(${name}){animation-name:none}`,
       `::view-transition-new(${name}){animation-name:${frames};animation-duration:200ms}`,
+      expect.stringMatching(
+        /^@media \(prefers-reduced-motion:reduce\)\{::view-transition-group\(v\w+\)\{animation-name:none\}\}$/,
+      ),
     ]);
     expect(frames).not.toBe("");
   });
 
-  it("is a name alone with no option, and two names are two", () => {
-    const a = Sheet.css(Look.make({ viewTransitionName: ViewTransition.make("rulesA") }));
-    const b = Sheet.css(Look.make({ viewTransitionName: ViewTransition.make("rulesB") }));
+  it("writes the group's answer under reduced motion in a media query, and two names are two", () => {
+    const a = Sheet.css(
+      Look.make({
+        viewTransitionName: ViewTransition.make("rulesA", {
+          group: { animationName: { [Cond.reducedMotion]: "none" } },
+        }),
+      }),
+    );
 
-    expect(rulesOf(a)).toEqual([]);
-    expect(nameIn(a, "view-transition-name")).not.toBe(nameIn(b, "view-transition-name"));
+    const b = Sheet.css(
+      Look.make({
+        viewTransitionName: ViewTransition.make("rulesB", {
+          group: { animationName: { [Cond.reducedMotion]: "none" } },
+        }),
+      }),
+    );
+
+    const name = nameIn(a, "view-transition-name");
+
+    expect(rulesOf(a)).toEqual([
+      `@media (prefers-reduced-motion:reduce){::view-transition-group(${name}){animation-name:none}}`,
+    ]);
+    expect(name).not.toBe(nameIn(b, "view-transition-name"));
   });
 
   it("refuses a second transition of a name with other parts, a name that is none and a part with no property", () => {
     const make = untyped(ViewTransition.make);
+    const group = { animationName: { [Cond.reducedMotion]: "none" } };
 
-    ViewTransition.make("rulesTwice", { old: { opacity: 0 } });
-    ViewTransition.make("rulesTwice", { old: { opacity: 0 } });
+    ViewTransition.make("rulesTwice", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      old: { opacity: 0 },
+    });
+    ViewTransition.make("rulesTwice", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      old: { opacity: 0 },
+    });
 
-    expect(thrown(() => ViewTransition.make("rulesTwice", { old: { opacity: 1 } }))).toMatch(
-      /^Clash .*the view-transition rulesTwice/,
-    );
+    expect(
+      thrown(() =>
+        ViewTransition.make("rulesTwice", {
+          group: { animationName: { [Cond.reducedMotion]: "none" } },
+          old: { opacity: 1 },
+        }),
+      ),
+    ).toMatch(/^Clash .*the view-transition rulesTwice/);
     // A keyword of CSS is no name, in any case; any other text is one, written as an identifier.
     expect(
       ["", "none", "auto", "match-element", "Inherit"].map((name) => said(() => make(name))),
@@ -1021,15 +1073,23 @@ describe("ViewTransition", () => {
     );
     expect(
       ["card1-a_b", "-card", "_card", "--x", "1card", "été", "two words"].map((name) =>
-        said(() => make(name)),
+        said(() => make(name, { group })),
       ),
     ).toEqual(["nothing", "nothing", "nothing", "nothing", "nothing", "nothing", "nothing"]);
 
     const exposed: ReadonlyArray<ViewTransition.ViewTransition> = [
-      ViewTransition.exposed("rules --x"),
-      ViewTransition.exposed("rules 1card"),
-      ViewTransition.exposed("rules été"),
-      ViewTransition.exposed("rules two words"),
+      ViewTransition.exposed("rules --x", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+      }),
+      ViewTransition.exposed("rules 1card", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+      }),
+      ViewTransition.exposed("rules été", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+      }),
+      ViewTransition.exposed("rules two words", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+      }),
     ];
 
     expect(exposed.map((name) => Sheet.css(Look.make({ viewTransitionName: name })))).toEqual([
@@ -1038,19 +1098,19 @@ describe("ViewTransition", () => {
       expect.stringContaining("view-transition-name:rules\\ été"),
       expect.stringContaining("view-transition-name:rules\\ two\\ words"),
     ]);
-    expect(said(() => make("rulesEmpty", { old: {} }))).toMatch(
+    expect(said(() => make("rulesEmpty", { group, old: {} }))).toMatch(
       /^ViewTransition\.make: old: no property is not taken\./,
     );
-    expect(said(() => make("rulesMode", { navigation: "never" }))).toMatch(
+    expect(said(() => make("rulesMode", { group, navigation: "never" }))).toMatch(
       /It takes one of auto, none\.$/,
     );
-    expect(said(() => make("rulesTypes", { types: [] }))).toMatch(
+    expect(said(() => make("rulesTypes", { group, types: [] }))).toMatch(
       /^ViewTransition\.make: types: no type is not taken\. It takes a type or more, or "none"\.$/,
     );
-    expect(said(() => make("rulesTypes", { types: [""] }))).toMatch(
+    expect(said(() => make("rulesTypes", { group, types: [""] }))).toMatch(
       /^ViewTransition\.make: types: "" is not taken\./,
     );
-    expect(said(() => make("rulesPart", { root: { opacity: 0 } }))).toMatch(
+    expect(said(() => make("rulesPart", { group, root: { opacity: 0 } }))).toMatch(
       /^ViewTransition\.make: the option "root" is not taken\./,
     );
     // An ident with no transition behind it is no name of one.
@@ -1063,18 +1123,29 @@ describe("ViewTransition", () => {
     const css = Sheet.css(
       Look.make({
         viewTransitionName: ViewTransition.make("rulesDocument", {
+          group: { animationName: { [Cond.reducedMotion]: "none" } },
           navigation: "none",
           types: ["slide", "fade"],
         }),
       }),
     );
 
-    expect(rulesOf(css)).toEqual(["@view-transition{navigation:none;types:slide fade}"]);
+    expect(rulesOf(css)).toEqual([
+      "@view-transition{navigation:none;types:slide fade}",
+      expect.stringMatching(/^@media \(prefers-reduced-motion:reduce\)\{::view-transition-group/),
+    ]);
   });
 
   it("names an exposed transition by its own name, which no short name of a build takes", () => {
-    const exposed = ViewTransition.exposed("appv0", { old: { opacity: 0 } });
-    const hashedOne = ViewTransition.make("rulesBeside", { old: { opacity: 1 } });
+    const exposed = ViewTransition.exposed("appv0", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      old: { opacity: 0 },
+    });
+
+    const hashedOne = ViewTransition.make("rulesBeside", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      old: { opacity: 1 },
+    });
 
     Look.make({ viewTransitionName: exposed });
     Look.make({ viewTransitionName: hashedOne });
@@ -1091,9 +1162,14 @@ describe("ViewTransition", () => {
     expect(css).toContain("view-transition-name:appv0");
     expect(css).toContain("::view-transition-old(appv0){opacity:0}");
     expect(css).toContain("::view-transition-old(appv1){opacity:1}");
-    expect(thrown(() => ViewTransition.exposed("appv0", { old: { opacity: 1 } }))).toMatch(
-      /^Clash .*the view-transition =appv0/,
-    );
+    expect(
+      thrown(() =>
+        ViewTransition.exposed("appv0", {
+          group: { animationName: { [Cond.reducedMotion]: "none" } },
+          old: { opacity: 1 },
+        }),
+      ),
+    ).toMatch(/^Clash .*the view-transition =appv0/);
   });
 
   it("draws a class's parts for each element of the class, under the class's name", () => {
@@ -1125,12 +1201,20 @@ describe("ViewTransition", () => {
     runningBy(() => running);
 
     try {
-      ViewTransition.make("rulesEdited", { old: { opacity: 0 } });
+      ViewTransition.make("rulesEdited", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        old: { opacity: 0 },
+      });
       withdraw(store(), new Set(["/app/card.css.ts"]));
 
-      expect(said(() => ViewTransition.make("rulesEdited", { old: { opacity: 1 } }))).toBe(
-        "nothing",
-      );
+      expect(
+        said(() =>
+          ViewTransition.make("rulesEdited", {
+            group: { animationName: { [Cond.reducedMotion]: "none" } },
+            old: { opacity: 1 },
+          }),
+        ),
+      ).toBe("nothing");
     } finally {
       running = undefined;
       runningBy(() => undefined);
@@ -1145,7 +1229,12 @@ describe("the short names of a build", () => {
     const dagger = CounterStyle.make({ system: "cyclic", symbols: ["†"] });
     const below = PositionTry.make({ insetBlockStart: "0px" });
     const sheet = Page.make({ size: "a4" });
-    const hero = ViewTransition.make("rulesShort", { old: { opacity: 0 } });
+
+    const hero = ViewTransition.make("rulesShort", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      old: { opacity: 0 },
+    });
+
     const muted = FontPalette.make(inter, { base: "dark" });
 
     Look.make({

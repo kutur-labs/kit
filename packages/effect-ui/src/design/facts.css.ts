@@ -84,10 +84,13 @@ export const menuPopup = Part.facts({
  * The area a ContextMenu opens over, which is an app's own element: effect/ui/kit keeps a long
  * press there from opening the browser's callout.
  */
-export const contextArea = Part.facts({ sometimes: ["-webkit-touch-callout"] });
+export const contextArea = Part.facts({ focusable: true, sometimes: ["-webkit-touch-callout"] });
 
-/** An item of a Menu: one a filter leaves out is hidden inline too. */
-export const menuItem = Part.facts({ sometimes: ["display"] });
+/**
+ * An item of a Menu: one a filter leaves out is hidden inline too. It takes the focus while it
+ * is highlighted.
+ */
+export const menuItem = Part.facts({ focusable: true, sometimes: ["display"] });
 
 /**
  * An arrow. One element, two sets of facts: effect/ui/kit writes `left` while the popup is above
@@ -137,7 +140,11 @@ export const menuBackdrop = Part.facts({
 
 export const tabs = {
   // Held for one frame while a panel enters, and while it leaves.
-  panel: Part.facts({ states: { "starting-style": true, "ending-style": true } }),
+  // The open panel is a stop of the keyboard.
+  panel: Part.facts({
+    focusable: true,
+    states: { "starting-style": true, "ending-style": true },
+  }),
   // Measured in pixels from the list's padding box, and written on the indicator.
   indicator: Part.facts({
     vars: {
@@ -300,8 +307,12 @@ export const radio = {
 export const scrollArea = {
   // It holds the scrollbars, which are placed against it.
   root: Part.facts({ writes: ["position"] }),
-  // It scrolls both ways, without the browser's scrollbars.
-  viewport: Part.facts({ writes: ["overflowInline", "overflowBlock", "scrollbarWidth"] }),
+  // It scrolls both ways, without the browser's scrollbars, and is a stop of the keyboard while
+  // its content overflows.
+  viewport: Part.facts({
+    focusable: true,
+    writes: ["overflowInline", "overflowBlock", "scrollbarWidth"],
+  }),
   // As wide as its content at least: `min-width`, the physical name.
   content: Part.facts({ writes: ["minInlineSize"] }),
   // Placed along an edge of the root, by other insets across than down.
@@ -329,6 +340,7 @@ export const toast = {
   // toast's height, which it inherits from the viewport. That one has no value to read
   // otherwise: until the viewport writes it, a size that reads it is the property's own `auto`.
   root: Part.facts({
+    focusable: true,
     // Which way a finger scrolls the page over a toast a swipe dismisses.
     sometimes: ["touch-action"],
     vars: {
@@ -360,8 +372,9 @@ export const select = {
  * `measure: false`, sized.
  */
 export const virtualList = {
-  // The browser's scroll anchoring would move the list as rows are measured.
-  viewport: Part.facts({ sometimes: ["overflow-anchor"] }),
+  // The browser's scroll anchoring would move the list as rows are measured. A stop of the
+  // keyboard while its content overflows.
+  viewport: Part.facts({ focusable: true, sometimes: ["overflow-anchor"] }),
   list: Part.facts({
     sometimes: [
       "position",

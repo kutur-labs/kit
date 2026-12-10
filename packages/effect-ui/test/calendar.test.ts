@@ -143,7 +143,8 @@ describe("Calendar", () => {
 
       expect(before.attributes.has("data-outside-month")).toBe(true);
       expect(plain.attributes.has("data-outside-month")).toBe(false);
-      expect(declaredWhile(plain, "[data-outside-month]", "color")).toHaveLength(1);
+      // The quiet color, and the user's text under forced colors, which keep the day's colors.
+      expect(declaredWhile(plain, "[data-outside-month]", "color")).toHaveLength(2);
     }),
   );
 

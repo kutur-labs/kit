@@ -92,10 +92,21 @@ export const isClear = (computed: string): boolean => rgba(computed)[3] === 0;
 
 type Started = Readonly<{ target: EventTarget | null; property: string; duration: string }>;
 
+// The duration of one property's transition: the item of `transition-duration` at the place
+// `transition-property` names it, the lists read side by side, a short one repeated.
+const durationOf = (style: CSSStyleDeclaration, property: string): string => {
+  const names = style.transitionProperty.split(",").map((name) => name.trim());
+  const times = style.transitionDuration.split(",").map((time) => time.trim());
+  const named = names.indexOf(property);
+  const at = named === -1 ? Math.max(names.indexOf("all"), 0) : named;
+
+  return times[at % times.length] ?? "";
+};
+
 /**
  * Every CSS transition that starts in the page while a test runs. `drain` takes the ones since
  * the last call and returns a function that gives those of one element, each as
- * `property duration`.
+ * `property duration`, the duration of that property's transition.
  */
 export const transitions = Effect.acquireRelease(
   Effect.sync(() => {
@@ -106,7 +117,9 @@ export const transitions = Effect.acquireRelease(
         target: event.target,
         property: event.propertyName,
         duration:
-          event.target instanceof Element ? getComputedStyle(event.target).transitionDuration : "",
+          event.target instanceof Element
+            ? durationOf(getComputedStyle(event.target), event.propertyName)
+            : "",
       });
     };
 

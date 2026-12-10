@@ -240,7 +240,10 @@ describe("a part of a shadow tree", () => {
 
 describe("a view transition's pseudo-elements", () => {
   it("are keys of a look, under the transition's name in the stylesheet", () => {
-    const hero = ViewTransition.make("selectorsHero");
+    const hero = ViewTransition.make("selectorsHero", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+    });
+
     const key = ViewTransition.pseudoElement(hero, "old");
 
     const look = Look.make({
@@ -260,7 +263,10 @@ describe("a view transition's pseudo-elements", () => {
   });
 
   it("name an exposed transition and a class as they are", () => {
-    const shown = ViewTransition.exposed("selectorsShown");
+    const shown = ViewTransition.exposed("selectorsShown", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+    });
+
     const slow = ViewTransition.makeClass("selectorsSlow", { group: { animationDuration: "1s" } });
 
     expect(
@@ -279,8 +285,12 @@ describe("a view transition's pseudo-elements", () => {
       'Look.make: the key "::view-transition-new(selectorsNone)" is not taken. No view transition is named "selectorsNone": the key is made from the transition, by ViewTransition.pseudoElement.',
     );
 
-    ViewTransition.make("selectorsTwice");
-    ViewTransition.exposed("selectorsTwice");
+    ViewTransition.make("selectorsTwice", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+    });
+    ViewTransition.exposed("selectorsTwice", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+    });
 
     expect(said(() => make({ "::view-transition-new(selectorsTwice)": { zIndex: 1 } }))).toBe(
       'Look.make: the key "::view-transition-new(selectorsTwice)" is not taken. ViewTransition.make and ViewTransition.exposed both made a transition named "selectorsTwice": give one another name.',
@@ -291,7 +301,9 @@ describe("a view transition's pseudo-elements", () => {
   });
 
   it("takes a transition of a name in letters, digits, - and _ alone", () => {
-    const dotted = ViewTransition.make("selectors.dotted");
+    const dotted = ViewTransition.make("selectors.dotted", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+    });
 
     expect(said(() => untyped(ViewTransition.pseudoElement)(dotted, "old"))).toBe(
       'ViewTransition.pseudoElement: "selectors.dotted" is not taken. It takes a name of at most 256 characters in letters, digits, - and _, that starts with no digit and is no keyword of CSS.',

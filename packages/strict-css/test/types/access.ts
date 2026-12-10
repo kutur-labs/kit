@@ -814,10 +814,16 @@ Look.make({ animationName: { rest: "none", [Cond.not(forced)]: fill } });
 
 // --- A view transition -----------------------------------------------------------------------------
 
-// @ts-expect-error -- keyframes that move, in a part that takes no branch
-ViewTransition.make("accessHero", { old: { animationName: slide } });
+ViewTransition.make("accessHero", {
+  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  // @ts-expect-error -- keyframes that move, with no answer under reduced motion
+  old: { animationName: slide },
+});
 
-ViewTransition.make("accessFade", { old: { animationName: fade } });
+ViewTransition.make("accessFade", {
+  group: { animationName: { [Cond.reducedMotion]: "none" } },
+  old: { animationName: fade },
+});
 
 // --- A theme of a token that answers forced colors -------------------------------------------
 

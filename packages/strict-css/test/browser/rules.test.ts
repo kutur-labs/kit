@@ -230,7 +230,7 @@ describe("ViewTransition", () => {
 
   it("names the element's snapshot, and draws its pseudo-elements with the transition's rules", async () => {
     const hero = ViewTransition.make("browserHero", {
-      group: { animationDuration: "7s" },
+      group: { animationName: { [Cond.reducedMotion]: "none" }, animationDuration: "7s" },
       old: { animationName: "none", opacity: 0.25 },
     });
 
@@ -275,7 +275,11 @@ describe("ViewTransition", () => {
 
 describe("ViewTransition.exposed and ViewTransition.makeClass", () => {
   it("names a snapshot by the name given, and draws a class's parts for each element of the class", async () => {
-    const card = ViewTransition.exposed("browserCard", { old: { opacity: 0.5 } });
+    const card = ViewTransition.exposed("browserCard", {
+      group: { animationName: { [Cond.reducedMotion]: "none" } },
+      old: { opacity: 0.5 },
+    });
+
     const slow = ViewTransition.makeClass("browserSlow", { group: { animationDuration: "9s" } });
 
     const look = Look.make({

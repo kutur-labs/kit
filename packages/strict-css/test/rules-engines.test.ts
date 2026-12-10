@@ -112,7 +112,10 @@ const transition =
 
     return Sheet.css(
       Look.make({
-        viewTransitionName: untyped(ViewTransition.make)(`enginesT${made}`, options),
+        viewTransitionName: untyped(ViewTransition.make)(`enginesT${made}`, {
+          group: { animationName: "none" },
+          ...options,
+        }),
       }),
     );
   };

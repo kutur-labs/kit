@@ -280,7 +280,13 @@ export const cases = {
   "Css.ident --a": [false, () => Css.ident("--a")],
   "Css.ident a.b": [false, () => Css.ident("a.b")],
   "Css.dashed --a": [true, () => Css.dashed("--a")],
-  "ViewTransition.make --x": [false, () => ViewTransition.make("seamDashes--x")],
+  "ViewTransition.make --x": [
+    false,
+    () =>
+      ViewTransition.make("seamDashes--x", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+      }),
+  ],
   "Cond.lang x": [
     false,
     () => Look.make({ color: { rest: "#000000", [Cond.lang("x")]: "#ffffff" } }),
@@ -302,10 +308,37 @@ export const cases = {
     false,
     () => ViewTransition.makeClass("slow", { group: { animationDuration: "1s" } }),
   ],
-  "ViewTransition.make match-element": [true, () => ViewTransition.make("match-element")],
-  "ViewTransition types empty": [true, () => ViewTransition.make("hero", { types: [] })],
-  "ViewTransition types slide": [false, () => ViewTransition.make("hero", { types: ["slide"] })],
-  "ViewTransition types none": [false, () => ViewTransition.make("hero", { types: "none" })],
+  "ViewTransition.make match-element": [
+    true,
+    () =>
+      ViewTransition.make("match-element", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+      }),
+  ],
+  "ViewTransition types empty": [
+    true,
+    () =>
+      ViewTransition.make("hero", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        types: [],
+      }),
+  ],
+  "ViewTransition types slide": [
+    false,
+    () =>
+      ViewTransition.make("hero", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        types: ["slide"],
+      }),
+  ],
+  "ViewTransition types none": [
+    false,
+    () =>
+      ViewTransition.make("hero", {
+        group: { animationName: { [Cond.reducedMotion]: "none" } },
+        types: "none",
+      }),
+  ],
 
   // --- Numbers JavaScript prints with an exponent ---------------------------------------------------
   "fontWeight 1e21": [true, () => Look.make({ fontWeight: 1e21 })],

@@ -26,6 +26,7 @@ import {
   Unresolved,
   Unstated,
   type Contrasted,
+  type Owed,
   type Placed,
 } from "./errors.ts";
 import { lookIn, stackOf } from "./look.ts";
@@ -41,6 +42,8 @@ export interface Drawable {
   /** The export, with the path inside it: `surface.raised`. */
   readonly path: string;
   readonly rows: ReadonlyArray<Row>;
+  /** Its rows that differ in the slots `wanted` keeps, for the build's other checks. */
+  readonly rowsOf: (wanted: (id: string) => boolean) => ReadonlyArray<Row>;
 }
 
 // The keys the check reads, besides the tokens a row themes and the placeholder's own.
@@ -70,14 +73,21 @@ const drawableOf = (module: string, path: string, value: Holder | ReadonlyArray<
 
   // A look that reads a fact of a part is drawn by a recipe alone, whose rows are read.
   if (held !== undefined) {
-    return held.reads.length === 0
-      ? { module, path, rows: [{ chosen: {}, slots: held.slots }] }
-      : null;
+    const rows = [{ chosen: {}, slots: held.slots }];
+
+    return held.reads.length === 0 ? { module, path, rows, rowsOf: () => rows } : null;
   }
 
   const drawn = recipeIn(value)?.drawn;
 
-  return drawn === undefined ? undefined : { module, path, rows: drawnRows(drawn, wanted) };
+  return drawn === undefined
+    ? undefined
+    : {
+        module,
+        path,
+        rows: drawnRows(drawn, wanted),
+        rowsOf: (keep: (id: string) => boolean) => drawnRows(drawn, keep),
+      };
 };
 
 // The members of data the walk enters: a list's items and a plain record's fields.
@@ -135,16 +145,17 @@ export const drawablesOf = (
 // --- Cells -------------------------------------------------------------------------------------
 
 /** A cell: the literals that hold, of those the fields read. */
-type Cell = ReadonlySet<string>;
+export type Cell = ReadonlySet<string>;
 
-const atomOf = (literal: string): string => (literal.startsWith("!") ? literal.slice(1) : literal);
+export const atomOf = (literal: string): string =>
+  literal.startsWith("!") ? literal.slice(1) : literal;
 
-const holds = (lits: ReadonlyArray<string>, cell: Cell): boolean =>
+export const holds = (lits: ReadonlyArray<string>, cell: Cell): boolean =>
   lits.every((literal) =>
     literal.startsWith("!") ? !cell.has(literal.slice(1)) : cell.has(literal),
   );
 
-const isPageLiteral = (literal: string): boolean => /^!?@/.test(literal);
+export const isPageLiteral = (literal: string): boolean => /^!?@/.test(literal);
 
 const cellsCache = new Map<string, ReadonlyArray<Cell>>();
 
@@ -172,7 +183,7 @@ const together = /^!?(?:~scope\(|:nth-)/;
  * with what `cond.ts` proves never holds left out. A literal is tried against the ones chosen
  * before it, and a whole cell once more where two literals alone cannot say.
  */
-const cellsOf = (atoms: ReadonlyArray<string>): ReadonlyArray<Cell> => {
+export const cellsOf = (atoms: ReadonlyArray<string>): ReadonlyArray<Cell> => {
   const key = atoms.join("\n");
   const known = cellsCache.get(key);
 
@@ -210,7 +221,7 @@ const cellsOf = (atoms: ReadonlyArray<string>): ReadonlyArray<Cell> => {
 };
 
 /** A field's value in a cell: of the branches that hold, the last, which says most. */
-const pick = (field: Field | undefined, cell: Cell): Tree | undefined => {
+export const pick = (field: Field | undefined, cell: Cell): Tree | undefined => {
   let found: Tree | undefined;
 
   for (const branch of field?.branches ?? []) if (holds(branch.lits, cell)) found = branch.value;
@@ -223,12 +234,12 @@ const pick = (field: Field | undefined, cell: Cell): Tree | undefined => {
 /** Why a value cannot be known at build. */
 class Unresolvable extends Data.TaggedError("Unresolvable")<{ readonly reason: string }> {}
 
-const unresolvable = (reason: string): never => {
+export const unresolvable = (reason: string): never => {
   throw new Unresolvable({ reason });
 };
 
 /** A value as an author reads it: tokens by their names. */
-const shownOf = (tree: Tree): string => {
+export const shownOf = (tree: Tree): string => {
   const text = tree
     .map((piece) => {
       if (Predicate.isString(piece)) return piece;
@@ -249,7 +260,7 @@ const shownOf = (tree: Tree): string => {
 /** What a token is in one cell, scheme and theme: its tree, or `undefined` for its default. */
 type Tokens = (id: string) => Tree | undefined;
 
-interface Scope {
+export interface Scope {
   readonly store: Store;
   readonly cell: Cell;
   /** The row's own themes, exact. */
@@ -276,7 +287,7 @@ const defaultOf = (scope: Scope, id: string): Tree => {
   return found;
 };
 
-const tokenOf = (scope: Scope, id: string): Tree =>
+export const tokenOf = (scope: Scope, id: string): Tree =>
   pick(scope.own.get(`--${id}`), scope.cell) ?? scope.env(id) ?? defaultOf(scope, id);
 
 // What each scope resolved, by the tree: a scope is one cell, one choice of themes and one
@@ -300,7 +311,7 @@ const pieceText = (scope: Scope, piece: Tree[number], depth: number): string => 
 };
 
 /** A value as CSS text with every token put in, or `Unresolvable`. */
-function resolved(scope: Scope, tree: Tree, depth = 0): string {
+export function resolved(scope: Scope, tree: Tree, depth = 0): string {
   const cache = resolvedIn.get(scope) ?? new Map<Tree, string | Unresolvable>();
   const known = cache.get(tree);
 
@@ -326,7 +337,7 @@ function resolved(scope: Scope, tree: Tree, depth = 0): string {
 }
 
 /** What a function gives, or `undefined` where it meets what the build cannot know. */
-const known = <A>(run: () => A): A | undefined => {
+export const known = <A>(run: () => A): A | undefined => {
   try {
     return run();
   } catch (cause) {
@@ -437,7 +448,7 @@ const pairs: ReadonlyArray<readonly [ink: string, fill: string]> = [
   ["AccentColorText", "AccentColor"],
 ];
 
-const systemOf = (text: string): string | undefined =>
+export const systemOf = (text: string): string | undefined =>
   systemNames.has(text.trim().toLowerCase()) ? text.trim() : undefined;
 
 // A ratio is the same both ways: the fill of a pair drawn on its ink is the pair.
@@ -452,7 +463,7 @@ const paired = (ink: string, fill: string): boolean =>
     ),
   );
 
-const pointer = new Set([":hover", ":active", "@hover"]);
+export const pointer = new Set([":hover", ":active", "@hover"]);
 
 // --- The app -----------------------------------------------------------------------------------
 
@@ -464,7 +475,7 @@ interface Theme {
 }
 
 /** What an app makes, which every element is read against. */
-interface App {
+export interface App {
   readonly store: Store;
   readonly surfaces: ReadonlyArray<Surface>;
   /** Each group's themes, by the group's name. */
@@ -480,10 +491,10 @@ interface App {
   readonly underneath: ReadonlySet<string>;
 }
 
-const groupOf = (id: string): string => id.slice(0, id.indexOf("."));
+export const groupOf = (id: string): string => id.slice(0, id.indexOf("."));
 
 // The groups of some tokens a theme elsewhere may set: no element's own, no page's, no ground's.
-const openGroups = (app: App, ids: ReadonlySet<string>): ReadonlyArray<string> =>
+export const openGroups = (app: App, ids: ReadonlySet<string>): ReadonlyArray<string> =>
   [
     ...new Set(
       [...ids].flatMap((id) => {
@@ -511,7 +522,7 @@ const takenBy = (app: App, own: ReadonlyMap<string, Field>, id: string): Readonl
 ];
 
 // Every token a tree reads, through the defaults and themes it may take.
-const tokensIn = (
+export const tokensIn = (
   app: App,
   trees: ReadonlyArray<Tree>,
   own: ReadonlyMap<string, Field>,
@@ -532,7 +543,7 @@ const tokensIn = (
 };
 
 // The page literals of every value a token may take: they are part of the cell.
-const literalsOf = (app: App, tokens: ReadonlySet<string>): ReadonlyArray<string> =>
+export const literalsOf = (app: App, tokens: ReadonlySet<string>): ReadonlyArray<string> =>
   [...tokens].flatMap((id) => [
     ...(app.store.variables.get(id)?.lits ?? []).flat(),
     ...(app.themes.get(groupOf(id)) ?? []).flatMap((theme) =>
@@ -559,7 +570,7 @@ const foreignOf = (field: Field, cell: Cell): ReadonlyArray<Tree> => {
 };
 
 /** One choice of themes for the groups an element reads and does not set. */
-interface Choice {
+export interface Choice {
   readonly tokens: ReadonlyMap<string, Tree>;
   readonly said: string;
 }
@@ -607,7 +618,7 @@ const themesRead = (
   });
 };
 
-const choicesOf = (
+export const choicesOf = (
   app: App,
   groups: ReadonlyArray<string>,
   cell: Cell,
@@ -645,7 +656,7 @@ const schemesOf = (scheme: string | undefined): ReadonlyArray<"light" | "dark"> 
 
 const cellTexts = new WeakMap<Cell, string>();
 
-const cellText = (cell: Cell): string => {
+export const cellText = (cell: Cell): string => {
   const found = cellTexts.get(cell);
 
   if (found !== undefined) return found;
@@ -665,7 +676,7 @@ const cellText = (cell: Cell): string => {
   return text;
 };
 
-const rowText = (row: Row): string => {
+export const rowText = (row: Row): string => {
   const named = Object.entries(row.chosen).filter(([, value]) => value !== "undefined");
 
   return named.length === 0
@@ -1323,10 +1334,13 @@ const readForced = (at: ChoiceRead, branch: string): boolean => {
 /** A refusal of the check, made once its place is read in its source. */
 export interface Draft {
   readonly place: Placed;
-  readonly make: (place: Placed) => Contrasted;
+  readonly make: (place: Placed) => Contrasted | Owed;
 }
 
-const draft = (place: Placed, make: (place: Placed) => Contrasted): Draft => ({ place, make });
+export const draft = (place: Placed, make: (place: Placed) => Contrasted | Owed): Draft => ({
+  place,
+  make,
+});
 
 const placeAt = (frame: string | undefined): Placed => {
   const found = /^(?:file:\/\/)?(.+):(\d+):(\d+)$/.exec(frame ?? "");
@@ -1334,7 +1348,7 @@ const placeAt = (frame: string | undefined): Placed => {
   return found === null ? {} : { file: found[1], line: Number(found[2]), column: Number(found[3]) };
 };
 
-const placeOfField = (field: Field | undefined): Placed =>
+export const placeOfField = (field: Field | undefined): Placed =>
   placeAt(field === undefined ? undefined : authorFrame(stackOf(field)));
 
 // --- Surfaces ----------------------------------------------------------------------------------
@@ -1461,7 +1475,7 @@ const paintsItsSurface = (row: Row, surface: Surface): boolean => {
   );
 };
 
-const nameOf = (element: Drawable, root: string): string =>
+export const nameOf = (element: Drawable, root: string): string =>
   `${element.module.startsWith(root) ? element.module.slice(root.length) : element.module} ${element.path}`;
 
 const repainted = (
@@ -1630,23 +1644,15 @@ const refusedOf = (app: App, element: Drawable, root: string): ReadonlyArray<Dra
   return out;
 };
 
-/**
- * What the check refuses of an app: its elements, `drawables`, and what its style modules made,
- * `store`. Each element is one refusal of a code at most, which names the first pair that fails
- * and counts the rest. `root` is cut off the start of a module's path in a sentence.
- */
-export const check = (
-  store: Store,
-  drawables: ReadonlyArray<Drawable>,
-  root = "",
-): ReadonlyArray<Draft> => {
+/** What an app makes, read once for every check of the build. */
+export const appOf = (store: Store, drawables: ReadonlyArray<Drawable>): App => {
   colors.clear();
   cellsCache.clear();
   apartCache.clear();
 
   const surfaces = [...surfacesOf(store).values()];
 
-  const app: App = {
+  return {
     store,
     surfaces,
     themes: themesOf(drawables),
@@ -1658,11 +1664,20 @@ export const check = (
     grounds: new Set(surfaces.map((surface) => surface.group)),
     underneath: readBy(store, treesOf(surfaces.flatMap((surface) => [surface.fill, surface.ink]))),
   };
-
-  return [
-    // Each surface's fill is opaque and its ink reads on it.
-    ...surfaces.flatMap((surface) => readSurface(app, surface) ?? []),
-    ...drawables.flatMap((element) => repainted(element, surfaces, root) ?? []),
-    ...drawables.flatMap((element) => refusedOf(app, element, root)),
-  ];
 };
+
+/**
+ * What the check refuses of an app: its elements, `drawables`, and what its style modules made,
+ * read as `app`. Each element is one refusal of a code at most, which names the first pair that
+ * fails and counts the rest. `root` is cut off the start of a module's path in a sentence.
+ */
+export const check = (
+  app: App,
+  drawables: ReadonlyArray<Drawable>,
+  root = "",
+): ReadonlyArray<Draft> => [
+  // Each surface's fill is opaque and its ink reads on it.
+  ...app.surfaces.flatMap((surface) => readSurface(app, surface) ?? []),
+  ...drawables.flatMap((element) => repainted(element, app.surfaces, root) ?? []),
+  ...drawables.flatMap((element) => refusedOf(app, element, root)),
+];

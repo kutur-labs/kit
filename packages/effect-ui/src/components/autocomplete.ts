@@ -87,6 +87,8 @@ export const AutocompleteInput = <Msg>(
   } = {},
 ) =>
   Style.on(h, "input", input, {
+    // The input removes the browser's ring: the group draws it while focus is inside.
+    focus: { within: inputGroup },
     override: options.style,
     part: (element) =>
       autocomplete.input(options.part === undefined ? element : options.part(element)),

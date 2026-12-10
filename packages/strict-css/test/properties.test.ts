@@ -242,7 +242,9 @@ const samples: Readonly<Record<Exclude<Kind, "list" | "seq" | "number">, Css.Ite
   ),
   fallback: PositionTry.make({ insetBlockStart: "0px" }),
   page: Page.make({ size: "a4" }),
-  transition: ViewTransition.make("propertiesTestSample"),
+  transition: ViewTransition.make("propertiesTestSample", {
+    group: { animationName: { [Cond.reducedMotion]: "none" } },
+  }),
   transitionClass: ViewTransition.makeClass("propertiesTestSample", { old: { opacity: 0 } }),
   anchor: Css.anchorName("thing"),
   reversed: Css.reversed(Css.ident("thing")),

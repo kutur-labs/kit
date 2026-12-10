@@ -1015,21 +1015,154 @@ type Moving<V> =
         : never
       : never;
 
+// --- The browser's focus ring --------------------------------------------------------------------
+
+// A field's value at rest: its leaf, or its `rest`.
+type AtRest<V> = V extends Leaf ? V : V extends { readonly rest: infer R } ? AtRest<R> : undefined;
+
+// The keys and values that take the browser's focus ring away at rest.
+type RingGone<F> =
+  | ("outlineStyle" extends keyof F
+      ? AtRest<F["outlineStyle"]> extends "none"
+        ? true
+        : never
+      : never)
+  | ("outlineWidth" extends keyof F
+      ? AtRest<F["outlineWidth"]> extends 0 | "0" | "0px"
+        ? true
+        : never
+      : never)
+  | ("outlineColor" extends keyof F
+      ? AtRest<F["outlineColor"]> extends "transparent"
+        ? true
+        : never
+      : never);
+
 /**
- * What declarations that take no branch say of their keyframes: a sentence where they move, since
- * nothing can say what is drawn under reduced motion, and `unknown` otherwise.
+ * The conditions of the element's own focus a look's fields branch on, in any key, a token's
+ * theme and a pseudo-element's among them: `":focus-visible"`, `"@forced-colors&:focus-within"`.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type FocusIn<F> = F extends unknown
+  ? Extract<{ readonly [K in keyof F]: Conds<F[K]> }[keyof F], `${string}:focus${string}`>
+  : never;
+
+/**
+ * `true` where a look's fields take the browser's focus ring away at rest (`outlineStyle` none,
+ * `outlineWidth` 0, or `outlineColor` transparent) and branch on no focus of the element.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Unringed<F> = [RingGone<F>] extends [never]
+  ? false
+  : [FocusIn<F>] extends [never]
+    ? true
+    : false;
+
+// The keys forced colors draw as written: what shows focus wherever the page is drawn.
+type KeptKey = "outlineStyle" | "outlineWidth" | `border${string}Style` | `border${string}Width`;
+
+/**
+ * Whether a look's fields draw the element's own focus in a key forced colors keep: an outline
+ * or a border by a focus condition.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type RingsFocus<F> = F extends unknown
+  ? [
+      Extract<
+        { readonly [K in keyof F & KeptKey]: Conds<F[K]> }[keyof F & KeptKey],
+        `${string}:focus${string}`
+      >,
+    ] extends [never]
+    ? false
+    : true
+  : never;
+
+// --- A part of a view transition ----------------------------------------------------------------
+//
+// A part is the document's: no state of an element holds there, so a value by condition is by
+// whether the reader asks the page to move less, `Cond.reducedMotion`, alone.
+
+// The keys of a part's value by condition.
+type Paced = "rest" | "@reduced-motion" | "!@reduced-motion";
+
+// A part's fields as drawn one way: a leaf as it is, and a value by condition by that branch.
+type PacedWay<F, W> = {
+  readonly [
+    K in keyof F as F[K] extends Leaf ? K : W extends keyof F[K] ? K : never
+  ]: F[K] extends Leaf ? F[K] : W extends keyof F[K] ? F[K][W] : never;
+};
+
+// What `CheckedDeclarations` says of one key of the fields drawn one way.
+type PacedCheck<F, W, K> =
+  CheckedDeclarations<PacedWay<F, W>> extends infer C ? (K extends keyof C ? C[K] : C) : never;
+
+/**
+ * What a part of a view transition says of its declarations: as `CheckedDeclarations`, each way
+ * it is drawn, and a value by condition only by `Cond.reducedMotion` or its negation.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type CheckedPart<F> = string extends keyof F
+  ? Wrong<"a rule's keys are literals: these were widened to string">
+  : [keyof F] extends [never]
+    ? Wrong<"a rule sets a property: this one sets none">
+    : {
+        readonly [K in keyof F]: F[K] extends Leaf
+          ? PacedCheck<F, "rest", K>
+          : [Exclude<keyof F[K], Paced>] extends [never]
+            ? { readonly [W in keyof F[K]]: PacedCheck<F, W, K> }
+            : Wrong<`"${K & string}" has a value by condition: a part of a view transition is the document's, and takes a value by Cond.reducedMotion alone`>;
+      };
+
+// What a part's field is under reduced motion: its branch there, or its value at rest.
+type UnderReduced<V> = V extends Leaf
+  ? V
+  : "@reduced-motion" extends keyof V
+    ? V["@reduced-motion"]
+    : "rest" extends keyof V
+      ? V["rest"]
+      : undefined;
+
+/**
+ * What a part of a view transition says of its keyframes: a sentence where what it draws under
+ * reduced motion moves, which no engine stops there, and `unknown` otherwise.
  *
  * @since 0.1.0
  * @category models
  */
 export type Unmoving<D> = D extends { readonly animationName: infer A }
-  ? [Moving<A>] extends [never]
+  ? [Moving<UnderReduced<A>>] extends [never]
     ? unknown
     : WrongKeys<
-        `"animationName": these keyframes move these keys, and a part of a view transition takes no branch, so nothing can say what is drawn under prefers-reduced-motion: give it keyframes that move nothing, as a fade`,
-        Moving<A>
+        `"animationName": these keyframes move these keys under prefers-reduced-motion, where no engine stops them: give a branch [Cond.reducedMotion] with "none" or keyframes that move nothing, or key these with Cond.not(Cond.reducedMotion)`,
+        Moving<UnderReduced<A>>
       >
   : unknown;
+
+/**
+ * `unknown` for the group of a view transition that says what is drawn under reduced motion: a
+ * branch `[Cond.reducedMotion]` of `animationName` that is `"none"` or keyframes that move
+ * nothing, or such a value at rest. A sentence otherwise: the browser's own animation of the
+ * group moves and sizes it there.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type StillGroup<G> = G extends { readonly animationName: infer A }
+  ? [UnderReduced<A>] extends [Calm]
+    ? unknown
+    : Wrong<GroupMoves>
+  : Wrong<GroupMoves>;
+
+type GroupMoves =
+  'the browser moves the group of a view transition (transform, width, height) under prefers-reduced-motion too: give group: { animationName: { [Cond.reducedMotion]: "none" } }; the old and new snapshots still cross-fade';
 
 // A value of `animationName` that moves nothing: none, or keyframes of the still set alone.
 type Calm = "none" | Frames<Still> | List<Frames<Still> | "none", string>;

@@ -87,7 +87,9 @@ Part.make(Part.noFacts, { allow: [], pseudos: ["::scrollbar-thumb", "::slider-th
 
 // === 3. A view transition's pseudo-elements ====================================================
 
-const hero = ViewTransition.make("hero");
+const hero = ViewTransition.make("hero", {
+  group: { animationName: { [Cond.reducedMotion]: "none" } },
+});
 
 const slow = ViewTransition.makeClass("slow", { group: { animationDuration: "1s" } });
 
@@ -108,8 +110,10 @@ export const root = Look.make({
   },
 });
 
+const dotted = ViewTransition.make("a.b", { group: { animationName: "none" } });
+
 // @ts-expect-error -- a key of a look names a transition of letters, digits, `-` and `_`
-ViewTransition.pseudoElement(ViewTransition.make("a.b"), "old");
+ViewTransition.pseudoElement(dotted, "old");
 
 // @ts-expect-error -- every transition at once
 Look.make({ "::view-transition-old(*)": { zIndex: 1 } });
