@@ -1,0 +1,60 @@
+// Runs in Node: the README's Playwright example (test/guide/audit/playwright.ts) against two
+// pages it serves, one that passes in every variation and one whose checkbox edge is faint.
+
+import type { Server } from "node:http";
+
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterAll, beforeAll, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+
+import * as Audit from "../../src/Audit.ts";
+import { audited } from "../guide/audit/playwright.ts";
+import { serving } from "./pages.ts";
+
+const html = (body: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Audit</title><style>body { margin: 0; font: 16px/1.5 sans-serif; } button { min-inline-size: 44px; min-block-size: 44px; }</style></head><body><main>${body}</main></body></html>`;
+
+let directory = "";
+
+let server: Server | undefined;
+
+let origin = "";
+
+beforeAll(async () => {
+  directory = await mkdtemp(path.join(tmpdir(), "strict-css-audit-guide-"));
+  await writeFile(
+    path.join(directory, "passing.html"),
+    html(`<p>Saved drafts</p><button>Save</button>`),
+  );
+  await writeFile(
+    path.join(directory, "faint.html"),
+    html(
+      `<button role="checkbox" aria-checked="false" aria-label="Terms" id="terms" style="border: 2px solid #c8c8c8; background: #fff; forced-color-adjust: none"></button>`,
+    ),
+  );
+  ({ origin, server } = await serving(directory));
+});
+
+afterAll(async () => {
+  await new Promise((done) => server?.close(done));
+  await rm(directory, { recursive: true, force: true });
+});
+
+it.effect("passes a page in every variation", () => audited(`${origin}/passing.html`), 120_000);
+
+it.effect(
+  "fails with the findings of a page whose checkbox edge is faint",
+  () =>
+    Effect.gen(function* () {
+      const failed = yield* Effect.flip(audited(`${origin}/faint.html`));
+
+      expect(failed).toBeInstanceOf(Audit.AuditFailed);
+      expect(failed.message).toBe(
+        'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
+      );
+    }),
+  120_000,
+);

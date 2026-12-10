@@ -1,0 +1,299 @@
+// Runs in Node: the Playwright host in Chromium, Firefox and WebKit. The package's bundled script
+// (dist/audit-page.js, which `test:browser` builds first) goes into each document the page opens:
+// by navigation, by `setContent`, under a Content-Security-Policy without 'unsafe-eval', and not
+// into a frame. The layer's scope takes it out again, and a page without it, or with another
+// build's, is refused by name.
+
+import { createServer, type Server } from "node:http";
+
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
+import { Effect, Exit, Layer, Predicate, Scope } from "effect";
+import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
+
+import * as Audit from "../../src/Audit.ts";
+import { keyPrefix } from "../../src/internal/audit/protocol.ts";
+
+const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
+
+const faint = `<div style="background: #fff; forced-color-adjust: none"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8; background: #fff; width: 44px; height: 44px"></button></div>`;
+
+// A panel that scales into place once the page has drawn it.
+const moving = `<div id="panel" style="transition: scale 200ms; scale: 0.9">Panel</div><script>requestAnimationFrame(() => requestAnimationFrame(() => { document.querySelector("#panel").style.scale = "1"; document.body.dataset.moved = ""; }));</script>`;
+
+// Once the panel has moved and come to rest.
+const moved = `document.body.dataset.moved !== undefined && document.getAnimations().length === 0`;
+
+const pages = new Map([
+  ["/faint", { body: faint, csp: undefined }],
+  ["/moving", { body: moving, csp: undefined }],
+  ["/strict", { body: faint, csp: "script-src 'self'" }],
+  ["/framed", { body: `${faint}<iframe src="/faint"></iframe>`, csp: undefined }],
+]);
+
+const html = (body: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Audit</title></head><body>${body}</body></html>`;
+
+let server: Server | undefined;
+
+let origin = "";
+
+beforeAll(async () => {
+  server = createServer((request, response) => {
+    const found = pages.get(request.url ?? "");
+
+    if (found === undefined) {
+      response.statusCode = 404;
+      response.end();
+
+      return;
+    }
+
+    response.setHeader("Content-Type", "text/html");
+
+    if (found.csp !== undefined) response.setHeader("Content-Security-Policy", found.csp);
+    response.end(html(found.body));
+  });
+
+  await new Promise<void>((done) => {
+    server?.listen(0, "127.0.0.1", done);
+  });
+
+  const address = server.address();
+
+  if (address === null || Predicate.isString(address)) throw new Error("The server has no port.");
+
+  origin = `http://127.0.0.1:${address.port}`;
+});
+
+afterAll(async () => {
+  await new Promise((done) => server?.close(done));
+});
+
+// The page's program as the host injected it: whether the document holds one, by version.
+const programs = (page: Page) =>
+  Effect.promise(() =>
+    page.evaluate<ReadonlyArray<string>>(
+      `Object.getOwnPropertySymbols(globalThis).flatMap((symbol) => symbol.description?.startsWith(${JSON.stringify(keyPrefix)}) ? [symbol.description] : [])`,
+    ),
+  );
+
+const tagsOf = (findings: ReadonlyArray<Audit.Finding>) =>
+  findings.map(({ _tag: rule, at }) => ({ rule, at }));
+
+describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
+  let browser: Browser | undefined;
+
+  beforeAll(async () => {
+    browser = await engines[engine].launch();
+  });
+
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  // A page of its own for each test, with the host layer built before its first document.
+  const opened = (variation: Audit.VariationName = "light") =>
+    Effect.acquireRelease(
+      Effect.promise(async () => {
+        const { context } = Audit.variation(variation);
+
+        if (browser === undefined) throw new Error("No browser.");
+
+        return browser.newPage({
+          ...context,
+          // Firefox emulates no touch screen.
+          hasTouch: engine === "firefox" ? false : context.hasTouch,
+        });
+      }),
+      (page) => Effect.promise(() => page.close()),
+    );
+
+  const goto = (page: Page, path: string) => Effect.promise(() => page.goto(`${origin}${path}`));
+
+  it.effect("finds what the Vitest host finds, as the same typed findings", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const findings = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+
+        return yield* Audit.run();
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
+      expect(findings).toEqual([
+        new Audit.Edge({
+          at: 'button#terms "Terms"',
+          pseudo: null,
+          wcag: ["1.4.11"],
+          part: "control",
+          reason: Audit.EdgeReason.cases.LowContrast.make({
+            contrast: 1.6730922959950039,
+            required: 3,
+            edge: "#c8c8c8",
+            surface: "#ffffff",
+            by: "border",
+          }),
+          message:
+            'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
+        }),
+      ]);
+    }),
+  );
+
+  it.effect("records motion in a document opened after the layer, and in one after that", () =>
+    Effect.gen(function* () {
+      const page = yield* opened("reduced-motion");
+
+      const found = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+        const first = yield* Audit.run();
+        yield* goto(page, "/moving");
+        yield* Effect.promise(() => page.waitForFunction(moved));
+
+        return { first, second: yield* Audit.run() };
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
+      expect({ first: tagsOf(found.first), second: tagsOf(found.second) }).toEqual({
+        first: [{ rule: "Edge", at: 'button#terms "Terms"' }],
+        second: [{ rule: "Motion", at: 'div#panel "Panel"' }],
+      });
+    }),
+  );
+
+  it.effect("records motion in content setContent writes into the open document", () =>
+    Effect.gen(function* () {
+      const page = yield* opened("reduced-motion");
+
+      const findings = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+        yield* Effect.promise(() => page.setContent(html(moving)));
+        yield* Effect.promise(() => page.waitForFunction(moved));
+
+        return yield* Audit.run();
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
+      expect(tagsOf(findings)).toEqual([{ rule: "Motion", at: 'div#panel "Panel"' }]);
+    }),
+  );
+
+  it.effect("refuses a run whose document was drawn before the layer was built", () =>
+    Effect.gen(function* () {
+      const page = yield* opened("reduced-motion");
+      yield* goto(page, "/faint");
+
+      const error = yield* Effect.flip(
+        Audit.run().pipe(Effect.provide(Audit.layerPlaywright(page))),
+      );
+
+      expect(error.reason).toEqual(
+        Audit.AuditErrorReason.cases.MotionUnrecorded.make({ by: "startedLate", at: "div" }),
+      );
+    }),
+  );
+
+  it.effect("runs under a Content-Security-Policy without 'unsafe-eval'", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const findings = yield* Effect.gen(function* () {
+        yield* goto(page, "/strict");
+
+        return yield* Audit.run();
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
+      expect(tagsOf(findings)).toEqual([{ rule: "Edge", at: 'button#terms "Terms"' }]);
+    }),
+  );
+
+  it.effect("puts the program in the top document and not in a frame", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const found = yield* Effect.gen(function* () {
+        yield* goto(page, "/framed");
+        const frames = page.frames().filter((each) => each !== page.mainFrame());
+
+        return {
+          frames: frames.length,
+          top: yield* programs(page),
+          frame: yield* Effect.promise(async () =>
+            frames[0]?.evaluate<number>(
+              `Object.getOwnPropertySymbols(globalThis).filter((symbol) => symbol.description?.startsWith(${JSON.stringify(keyPrefix)})).length`,
+            ),
+          ),
+        };
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
+      expect(found.frames).toBe(1);
+      expect(found.top).toHaveLength(1);
+      expect(found.frame).toBe(0);
+    }),
+  );
+
+  it.effect("takes the program out of later documents when its scope closes", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+      const scope = yield* Scope.make();
+      yield* Layer.buildWithScope(Audit.layerPlaywright(page), scope);
+      yield* goto(page, "/faint");
+      const held = yield* programs(page);
+      yield* Scope.close(scope, Exit.void);
+      yield* goto(page, "/faint");
+
+      expect({ held, after: yield* programs(page) }).toEqual({
+        held: [expect.stringMatching(/^@kutur-kit\/strict-css\/audit@/)],
+        after: [],
+      });
+    }),
+  );
+
+  it.effect("refuses a document with no program, and one with another build's, by name", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const refused = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+        const [key = ""] = yield* programs(page);
+        const remove = `delete globalThis[Symbol.for(${JSON.stringify(key)})]`;
+        yield* Effect.promise(() => page.evaluate(remove));
+        const missing = yield* Effect.flip(Audit.run());
+        yield* Effect.promise(() =>
+          page.evaluate(
+            `globalThis[Symbol.for(${JSON.stringify(`${keyPrefix}0.0.0+other`)})] = {}`,
+          ),
+        );
+        const other = yield* Effect.flip(Audit.run());
+
+        return { key, missing: missing.reason, other: other.reason };
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
+      expect(refused).toEqual({
+        key: refused.key,
+        missing: Audit.AuditErrorReason.cases.NotInstalled.make({ host: "playwright" }),
+        other: Audit.AuditErrorReason.cases.ScriptMismatch.make({
+          host: refused.key.slice(keyPrefix.length),
+          page: ["0.0.0+other"],
+        }),
+      });
+      expect(refused.key).toMatch(/^@kutur-kit\/strict-css\/audit@\d+\.\d+\.\d+.*\+[0-9a-f]{16}$/);
+    }),
+  );
+
+  it.effect("fails with HostFailed when the page closes under a run", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const error = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+        yield* Effect.promise(() => page.close());
+
+        return yield* Effect.flip(Audit.run());
+      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+
+      expect(Audit.AuditErrorReason.guards.HostFailed(error.reason)).toBe(true);
+      expect(Audit.AuditErrorReason.guards.HostFailed(error.reason) && error.reason.host).toBe(
+        "playwright",
+      );
+    }),
+  );
+});

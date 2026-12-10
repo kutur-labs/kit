@@ -155,8 +155,11 @@ const unfollowed = (file: string): ReadonlyArray<string> => {
 };
 
 describe("what the graph of imports cannot follow", () => {
-  it("is in the two evaluators alone, which load an app's style modules by their paths", () => {
+  // The Playwright host loads the bundled page program by a specifier it makes when it runs, so
+  // that Vite, which transforms the module for Vitest's page too, does not bundle it there.
+  it("is in the two evaluators and the audit's Playwright host alone", () => {
     expect(sources.flatMap((file) => unfollowed(file))).toEqual([
+      "src/Audit.ts: import of a computed specifier",
       "src/internal/evaluator-node.ts: import of a computed specifier",
       "src/internal/evaluator-node.ts: node:module",
       "src/internal/evaluator-vite.ts: node:module",
@@ -273,5 +276,36 @@ describe("the core and the binding for effect/ui", () => {
         }),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("the audit", () => {
+  const isAudit = (file: string) =>
+    file === "src/Audit.ts" || file.startsWith("src/internal/audit/");
+
+  // Test code: an app that imports any other module of the package loads none of it.
+  it("is loaded by its own entry alone", () => {
+    expect(
+      entries.filter(([, source]) => [...loaded(source)].some(isAudit)).map(([subpath]) => subpath),
+    ).toEqual(["./Audit"]);
+  });
+
+  // The page's program is bundled whole into the script a page is given: of the package's other
+  // modules it takes the color math alone, which the build's check of contrast shares.
+  it("runs a page program that imports nothing of the package but the audit's and color.ts", () => {
+    const page = sources.filter((file) => file.startsWith("src/internal/audit/page/"));
+
+    const outside = page.flatMap((file) =>
+      (graph.get(file) ?? []).flatMap((specifier) => {
+        const next = resolved(file, specifier);
+
+        return next === undefined || isAudit(next) || next === "src/internal/color.ts"
+          ? []
+          : [`${file} -> ${next}`];
+      }),
+    );
+
+    expect(page.length).toBeGreaterThan(10);
+    expect(outside).toEqual([]);
   });
 });

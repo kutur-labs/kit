@@ -18,7 +18,11 @@
   ],
   "type": "module",
   "sideEffects": false,
+  "imports": {
+    "#audit-page": "./dist/audit-page.js"
+  },
   "exports": {
+    "./Audit": "./src/Audit.ts",
     "./Cond": "./src/Cond.ts",
     "./Contrast": "./src/Contrast.ts",
     "./CounterStyle": "./src/CounterStyle.ts",
@@ -53,6 +57,10 @@
   },
   "publishConfig": {
     "exports": {
+      "./Audit": {
+        "types": "./dist/Audit.d.ts",
+        "default": "./dist/Audit.js"
+      },
       "./Cond": {
         "types": "./dist/Cond.d.ts",
         "default": "./dist/Cond.js"
@@ -181,7 +189,7 @@
   },
   "scripts": {
     "bench": "node bench/draw.ts",
-    "build": "node ../../scripts/build-package.ts",
+    "build": "node ../../scripts/build-package.ts node scripts/audit-page.ts {out}",
     "lint:package": "publint --pack pnpm --strict",
     "prepack": "pnpm run build",
     "test": "vitest run",
@@ -199,6 +207,7 @@
     "@webref/css": "catalog:tooling",
     "css-tree": "catalog:tooling",
     "effect": "catalog:runtime",
+    "happy-dom": "catalog:testing",
     "oxlint": "catalog:tooling",
     "playwright": "catalog:testing",
     "publint": "catalog:tooling",

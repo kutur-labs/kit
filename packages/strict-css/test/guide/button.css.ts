@@ -39,6 +39,9 @@ const control = Look.merge(
     alignItems: "center",
     paddingInline: space.pad,
     paddingBlock: "0.5rem",
+    // A finger needs 44px each way (WCAG 2.5.5): the audit's touch variation holds it.
+    minBlockSize: { rest: "auto", [Cond.coarse]: "2.75rem" },
+    minInlineSize: { rest: "auto", [Cond.coarse]: "2.75rem" },
     borderRadius: "0.375rem",
     opacity: { rest: 1, [facts.states.disabled]: 0.5 },
     // A disabled button takes no input: WCAG 2.2 asks no ratio of its label. The build checks

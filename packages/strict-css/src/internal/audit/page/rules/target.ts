@@ -1,0 +1,187 @@
+// WCAG 2.5.8's 24px, and at the strict level 2.5.5's 44px under a coarse pointer, which a finger
+// needs. 9 points within half the size of the centre, less the pixel elementFromPoint may round a
+// fractional coordinate by, so a ::before hit area counts. At AA, 2.5.8's spacing exception
+// passes a smaller target whose 24px circle meets no other target; the strict level makes none.
+
+import type { Page } from "../dom.ts";
+
+import * as Effect from "effect/Effect";
+
+import { Target, TargetReason } from "../../finding.ts";
+import { ancestry, describe, Dom, style } from "../dom.ts";
+import { reaches, seen } from "../paint.ts";
+
+// 2.5.8 exempts a link in a sentence: one whose lines show text outside every link. Its lines
+// are those of the nearest block around it, read through inline boxes such as <strong> or a
+// <label> but not into blocks such as a heading beside it, nor into targets such as a button,
+// whose label is target text. An inline-block, inline-flex or inline-grid wrapper sits in a line
+// as a word does, and makes a link its flex or grid item. A list of links, a row of them under a
+// heading or beside a button, is no sentence.
+const isInline = (element: Element) => style(element).display.startsWith("inline");
+
+const targetSelector =
+  'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [tabindex="0"]';
+
+const showsText = (node: Node): boolean =>
+  node instanceof Text
+    ? node.data.trim() !== ""
+    : node instanceof Element &&
+      !node.matches(targetSelector) &&
+      isInline(node) &&
+      [...node.childNodes].some(showsText);
+
+const isLinkInText = (element: Element) => {
+  const parent = element.parentElement;
+
+  if (
+    !element.matches("a") ||
+    parent === null ||
+    (style(element).display !== "inline" &&
+      !["inline-flex", "inline-grid"].includes(style(parent).display))
+  ) {
+    return false;
+  }
+
+  const block = ancestry(parent).find((ancestor) => !isInline(ancestor));
+
+  return block !== undefined && [...block.childNodes].some(showsText);
+};
+
+// An element clipped to a pixel that takes no keyboard focus is there for screen readers alone,
+// as a dismiss button a modal popup adds: no pointer reaches it, and none has to. A visually
+// hidden input is measured by its label, and a hidden control that takes focus shows once it
+// has it, so both stay targets.
+const isForScreenReaders = (page: Page, element: Element) => {
+  const { width, height } = seen(page, element).getBoundingClientRect();
+
+  return width <= 1 && height <= 1 && element instanceof HTMLElement && element.tabIndex < 0;
+};
+
+const centreOf = (page: Page, element: Element) => {
+  const { x, y, width, height } = seen(page, element).getBoundingClientRect();
+
+  return { x: x + width / 2, y: y + height / 2 };
+};
+
+// The first other target that a 24px circle on an undersized target's centre meets: its box, or
+// its own circle when it is undersized too. A target nested in another is one target.
+const crowderOf = (
+  page: Page,
+  element: Element,
+  targets: ReadonlyArray<Element>,
+  undersized: ReadonlySet<Element>,
+) => {
+  const centre = centreOf(page, element);
+
+  return targets.find((other) => {
+    if (other.contains(element) || element.contains(other)) return false;
+    const box = seen(page, other).getBoundingClientRect();
+    const dx = centre.x - Math.min(Math.max(centre.x, box.left), box.right);
+    const dy = centre.y - Math.min(Math.max(centre.y, box.top), box.bottom);
+    const { x, y } = centreOf(page, other);
+
+    return (
+      Math.hypot(dx, dy) < 12 ||
+      (undersized.has(other) && Math.hypot(centre.x - x, centre.y - y) < 24)
+    );
+  });
+};
+
+/**
+ * Every target on the page is measured, since one outside the scope still crowds those in it,
+ * with its own circle when it is undersized; only those in scope are reported. A target that
+ * takes the pointer at none of its points, as one under a modal dialog's backdrop or in an inert
+ * subtree, crowds nothing.
+ */
+export const target = Effect.fn("Audit.rule.Target")(function* () {
+  const page = yield* Dom;
+  const isCoarse = page.isStrict && matchMedia("(pointer: coarse)").matches;
+
+  const [size, pointer, criterion] = isCoarse
+    ? ([44, "coarse", "2.5.5"] as const)
+    : ([24, "fine", "2.5.8"] as const);
+
+  const reach = size / 2 - 1;
+
+  // How many of the 9 points take the pointer, once the target is scrolled into view.
+  const pointsReached = (element: Element) => {
+    const seenAs = seen(page, element);
+    seenAs.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    const { x, y, width, height } = seenAs.getBoundingClientRect();
+    const offsets = [-reach, 0, reach];
+
+    return offsets
+      .flatMap((dx) =>
+        offsets.map((dy) => document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy)),
+      )
+      .filter((hit) => reaches(page, element, hit)).length;
+  };
+
+  const targets = [...document.body.querySelectorAll("*")].filter(
+    (element) =>
+      element.matches(targetSelector) &&
+      !isLinkInText(element) &&
+      !isForScreenReaders(page, element) &&
+      page.isLive(element),
+  );
+
+  const reached = new Map(
+    targets.flatMap((element) => {
+      const count = pointsReached(element);
+
+      return count < 9 ? [[element, count] as const] : [];
+    }),
+  );
+
+  const undersized = new Set(reached.keys());
+  const reachable = targets.filter((element) => reached.get(element) !== 0);
+
+  // A modal surface open on the page: what lies outside it is out of reach on purpose, as is an
+  // inert subtree, so no target there is reported.
+  const modal = [...document.querySelectorAll(':modal, [aria-modal="true"]')].find((element) =>
+    page.isLive(element),
+  );
+
+  const blocked = (element: Element) =>
+    element.closest("[inert]") !== null || (modal !== undefined && !modal.contains(element));
+
+  const found: Array<Target> = [];
+
+  // Read after the last scroll, so the boxes compare.
+  for (const [element, count] of reached) {
+    if (!page.isInScope(element) || (count === 0 && blocked(element))) continue;
+    const at = describe(element);
+    const points = `takes the pointer at ${count} of 9 points within ${reach}px of its centre`;
+    const fields = { at, pseudo: null, pointer, required: size, reached: count } as const;
+
+    if (page.isStrict) {
+      found.push(
+        new Target({
+          ...fields,
+          wcag: [criterion],
+          reason: TargetReason.cases.Undersized.make({}),
+          message: `${at} ${points}. The strict level asks for ${size}px targets under a ${pointer === "coarse" ? "coarse pointer, which a finger needs" : "fine pointer"}, so people with tremors can hit them (WCAG ${criterion}). Make it ${size}px square, or give it a ${size}px ::before hit area.`,
+        }),
+      );
+
+      continue;
+    }
+
+    const crowder = crowderOf(page, element, reachable, undersized);
+
+    if (crowder !== undefined) {
+      const other = describe(crowder);
+
+      found.push(
+        new Target({
+          ...fields,
+          wcag: ["2.5.8"],
+          reason: TargetReason.cases.Crowded.make({ crowder: other }),
+          message: `${at} ${points}, and a 24px circle on its centre meets ${other}. WCAG 2.2 AA asks for 24px targets, or smaller ones spaced so that such a circle meets no other target, so people with tremors hit the one they mean (2.5.8). Make it 24px square, give it a 24px ::before hit area, or move it apart.`,
+        }),
+      );
+    }
+  }
+
+  return found;
+});

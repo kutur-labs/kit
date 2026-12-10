@@ -17,7 +17,9 @@ const kit = path.join(packageRoot, "../..");
 
 const Versions = Schema.Record(Schema.String, Schema.String);
 
-const Catalogs = Schema.fromJsonString(Schema.Struct({ runtime: Versions, tooling: Versions }));
+const Catalogs = Schema.fromJsonString(
+  Schema.Struct({ runtime: Versions, tooling: Versions, testing: Versions }),
+);
 
 const Manifest = Schema.fromJsonString(
   Schema.Struct({
@@ -142,7 +144,7 @@ beforeAll(async () => {
         skipLibCheck: false,
         types: ["@kutur-kit/strict-css/client"],
       },
-      include: ["*.ts", "declared/*.ts"],
+      include: ["*.ts", "declared/*.ts", "audit/*.ts"],
     }),
   );
   await writeFile(
@@ -156,7 +158,16 @@ beforeAll(async () => {
         ...pinned(catalogs.runtime, ["effect", "@effect/platform-node"]),
         "@kutur-kit/strict-css": `file:${filename}`,
       },
-      devDependencies: pinned(catalogs.tooling, ["tsrs", "vite"]),
+      devDependencies: {
+        ...pinned(catalogs.tooling, ["tsrs", "vite"]),
+        // The audit's examples: Vitest browser mode and Playwright.
+        ...pinned(catalogs.testing, [
+          "@effect/vitest",
+          "@vitest/browser-playwright",
+          "playwright",
+          "vitest",
+        ]),
+      },
     }),
   );
   // An app's own settings: no peer installed for it, and a missing or mismatched peer fails.
@@ -277,5 +288,85 @@ describe("the packed package, installed outside the workspace", () => {
     expect(checked.output).toMatch(
       /^strict-css: 9 style modules, nothing refused\nstrict-css: Motion\.noFlash at file:\/\/\S+\/meter\.css\.ts:\d+:\d+: twelve spokes turn in place; no area changes luminance\n$/,
     );
+  });
+});
+
+// The README's audit examples, run from the packed package: its Playwright program against the
+// app's build, served here, and its Vitest config in browser mode. Each passes the guide's page
+// and finds a seeded failure.
+describe("the audit, from the packed package", () => {
+  const faint = `<div style="background: #fff; forced-color-adjust: none"><button role="checkbox" aria-checked="false" aria-label="Terms" id="terms" style="border: 2px solid #c8c8c8; background: #fff; min-width: 44px; min-height: 44px"></button></div>`;
+
+  it("runs the Playwright example on the built app, and finds a seeded failure", async () => {
+    // The build the test above made.
+    await writeFile(
+      path.join(app, "dist/faint.html"),
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Faint</title></head><body>${faint}</body></html>`,
+    );
+    await writeFile(
+      path.join(app, "audit/run.ts"),
+      [
+        'import { createServer } from "node:http";',
+        'import { readFile } from "node:fs/promises";',
+        'import { Effect } from "effect";',
+        'import { audited } from "./playwright.ts";',
+        "",
+        "const server = createServer((request, response) => {",
+        '  const file = request.url === "/" ? "/index.html" : (request.url ?? "/");',
+        '  readFile(`dist${file}`).then((body) => { response.setHeader("Content-Type", file.endsWith(".js") ? "text/javascript" : file.endsWith(".css") ? "text/css" : "text/html"); response.end(body); }, () => { response.statusCode = 404; response.end(); });',
+        "});",
+        'await new Promise((done) => server.listen(0, "127.0.0.1", done));',
+        "const address = server.address();",
+        'const origin = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}`;',
+        "await Effect.runPromise(audited(`${origin}/`));",
+        'console.log("passed");',
+        "const failed = await Effect.runPromise(Effect.flip(audited(`${origin}/faint.html`)));",
+        "console.log(failed._tag, failed.message);",
+        "server.close();",
+        "",
+      ].join("\n"),
+    );
+
+    const ran = await run("node", ["audit/run.ts"], app);
+
+    expect(ran.code, ran.output).toBe(0);
+    expect(ran.output).toBe(
+      'passed\nAuditFailed button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.\n',
+    );
+  });
+
+  it("runs the Vitest example in browser mode, and finds a seeded failure", async () => {
+    await writeFile(
+      path.join(app, "audit/faint.test.ts"),
+      [
+        'import { layer } from "@effect/vitest";',
+        'import * as Audit from "@kutur-kit/strict-css/Audit";',
+        'import { Effect } from "effect";',
+        'import { expect } from "vitest";',
+        "",
+        'layer(Audit.layerVitest, { buildPerTest: true })("a faint checkbox", (it) => {',
+        '  it.effect("is found", () =>',
+        "    Effect.gen(function* () {",
+        `      document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<div id="faint">${faint}</div>`)});`,
+        '      const findings = yield* Audit.run({ root: "#faint", rules: ["Edge"] });',
+        '      document.querySelector("#faint")?.remove();',
+        "      expect(findings.map(({ _tag, at }) => `${_tag} ${at}`)).toEqual(['Edge button#terms \"Terms\"']);",
+        "    }),",
+        "  );",
+        "});",
+        "",
+      ].join("\n"),
+    );
+
+    const ran = await run(
+      "pnpm",
+      ["exec", "vitest", "run", "--config", "audit/vitest.browser.config.ts"],
+      app,
+    );
+
+    expect(ran.code, ran.output).toBe(0);
+    // Two files of three tests between them, in seven variations.
+    expect(ran.output).toMatch(/Test Files {2}14 passed \(14\)/);
+    expect(ran.output).toMatch(/Tests {2}21 passed \(21\)/);
   });
 });

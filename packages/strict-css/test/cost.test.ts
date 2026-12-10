@@ -298,14 +298,18 @@ describe("what the types cost to check", () => {
     // pseudo-elements, statements and large text (6,000), the apps of test/compiler and the run
     // tests (24,000), and the checks every look of the tests meets: an opaque paint, a frame's
     // fill, a text shadow's reach, `Contrast.nothing`'s reason. Budget raised by what they cost.
-    "of the package's sources and tests is within 4,050,000 instantiations",
+    // The audit: 4,114,062 measured. The module `Audit` and its page program, whose findings,
+    // reasons and errors are Schema classes and tagged unions, and the tests that build them
+    // with their constructors: test/browser/audit, test/built/audit-*, test/types/audit.ts and
+    // the README's examples in test/guide/audit (67,300).
+    "of the package's sources and tests is within 4,120,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_050_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_120_000);
     },
   );
 });
@@ -430,7 +434,11 @@ describe("what the package declares", () => {
   // shadow's `Near`, `Motion.Options`, `Contrast.nothing`'s reason, the engine's colored
   // pseudo-elements, and the build's `FocusUnseen` (SC122), shadow reach, zoom by a condition,
   // the end of a run that fills forwards and the fade over a named surface.
-  it("is within 896,000 bytes of declarations", () => {
+  // The audit: 945,520 measured. The module `Audit` (8,700) and src/internal/audit: the finding
+  // classes, their reasons and the error's, whose Schema types are printed in full, the options'
+  // schema, the protocol, the variations and the page program's modules (41,350). Only a test
+  // that imports `Audit` reads them.
+  it("is within 946,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -450,7 +458,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(896_000);
+      expect(bytes).toBeLessThanOrEqual(946_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

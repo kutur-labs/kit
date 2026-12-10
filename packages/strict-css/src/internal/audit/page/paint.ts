@@ -1,0 +1,304 @@
+// What a box draws as people see it, and what lies behind it. A box hidden, faded or flattened
+// keeps its computed colors and outlines, so the rules read them through how much of it shows.
+
+import type { Page, Rgba } from "./dom.ts";
+
+import { ancestry, faded, over, style } from "./dom.ts";
+
+/** An element's box and the pseudo-elements that may draw its focus ring instead. */
+export const pseudos = [undefined, "::before", "::after"] as const;
+
+export type Pseudo = (typeof pseudos)[number];
+
+export interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/**
+ * The color an element's own and its ancestors' backgrounds show behind it, down to the first
+ * opaque one, or the element whose background image or gradient makes it unknown. Positioned
+ * boxes painted under it, such as a sibling's, are not seen.
+ */
+export const behind = (page: Page, element: Element): Rgba | Element => {
+  const layers: Array<Rgba> = [];
+
+  for (const current of ancestry(element)) {
+    const { backgroundColor, backgroundImage } = style(current);
+
+    if (backgroundImage !== "none") return current;
+    const layer = page.rgba(backgroundColor);
+    layers.push(layer);
+
+    if (layer[3] === 1) break;
+  }
+
+  return layers.reduceRight((below, layer) => over(layer, below), page.pageCanvas);
+};
+
+/**
+ * The nearest ancestor whose box holds all of an element's. A control that overflows its parent,
+ * such as a round slider thumb on a thin track, shows mostly what lies behind that parent.
+ */
+export const holderOf = (element: Element): Element => {
+  const box = element.getBoundingClientRect();
+
+  const holds = (ancestor: Element) => {
+    const held = ancestor.getBoundingClientRect();
+
+    return (
+      held.left <= box.left &&
+      held.top <= box.top &&
+      held.right >= box.right &&
+      held.bottom >= box.bottom
+    );
+  };
+
+  return ancestry(element).slice(1).find(holds) ?? document.documentElement;
+};
+
+/**
+ * The positioned box an input larger than a pixel is clipped away over and lies inside, such as
+ * the thumb around a slider's range input, sized to the thumb so that a screen reader's cursor
+ * frames it.
+ */
+export const boxOf = (element: Element): Element | undefined => {
+  const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+
+  if (!(element instanceof HTMLInputElement) || (width <= 1 && height <= 1)) return undefined;
+  const computed = style(element);
+  const box = element.offsetParent;
+
+  if (
+    box === null ||
+    computed.position !== "absolute" ||
+    !/^rect\((0px[, )]+){4}$/.test(computed.getPropertyValue("clip"))
+  ) {
+    return undefined;
+  }
+
+  const outer = box.getBoundingClientRect();
+
+  return left >= outer.left - 1 &&
+    top >= outer.top - 1 &&
+    right <= outer.right + 1 &&
+    bottom <= outer.bottom + 1
+    ? box
+    : undefined;
+};
+
+// The box `hairline` names around an input that draws no box of its own, such as a field that
+// holds chips beside its input: people see that box as the field.
+const frameOf = (page: Page, element: Element) =>
+  page.options.hairline !== undefined && element instanceof HTMLInputElement
+    ? (element.parentElement?.closest(page.options.hairline) ?? undefined)
+    : undefined;
+
+/**
+ * What people see in an element's place: a visually hidden input's label, such as a file
+ * drop's, the box an input is clipped away over, or the frame `hairline` names around it.
+ */
+export const seen = (page: Page, element: Element): Element => {
+  const { width, height } = element.getBoundingClientRect();
+  const label = element instanceof HTMLInputElement ? element.labels?.[0] : undefined;
+
+  return width <= 1 && height <= 1 && label !== undefined
+    ? label
+    : (boxOf(element) ?? frameOf(page, element) ?? element);
+};
+
+/** Whether the element a point hits is the element, what people see of it, or its label. */
+export const reaches = (page: Page, element: Element, hit: Element | null): boolean =>
+  hit !== null &&
+  (element.contains(hit) ||
+    seen(page, element).contains(hit) ||
+    hit.closest("label")?.control === element);
+
+// A transform or scale of 0 along either axis leaves a box no area to paint.
+const isFlat = ({ transform, scale }: CSSStyleDeclaration) => {
+  const { a, b, c, d } = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
+
+  return a * d - b * c === 0 || scale.split(" ").slice(0, 2).map(Number.parseFloat).includes(0);
+};
+
+/**
+ * How much of a box's paint shows, from 0 to 1: its opacity and its ancestors', multiplied, or 0
+ * where it is not rendered, is hidden or is flattened. An SVG shape's screen matrix holds its
+ * transform attribute and viewBox too, and its computed transform holds a CSS one. A pseudo-element without content has no box, and may be
+ * visible in a hidden element.
+ */
+export const alphaOf = (element: Element, pseudo?: Pseudo): number => {
+  const own = pseudo === undefined ? [] : [style(element, pseudo)];
+  const matrix = element instanceof SVGGraphicsElement ? element.getScreenCTM() : undefined;
+
+  const isHidden =
+    own.some(
+      (computed) =>
+        ["none", "normal"].includes(computed.content) ||
+        computed.display === "none" ||
+        computed.visibility !== "visible" ||
+        isFlat(computed),
+    ) ||
+    !element.checkVisibility({ visibilityProperty: pseudo === undefined }) ||
+    matrix === null ||
+    (matrix !== undefined && matrix.a * matrix.d - matrix.b * matrix.c === 0) ||
+    // Firefox leaves a shape's CSS transform out of its screen matrix.
+    ancestry(element).some((current) => isFlat(style(current)));
+
+  return isHidden
+    ? 0
+    : [...own, ...ancestry(element).map((current) => style(current))].reduce(
+        (alpha, { opacity }) => alpha * Number.parseFloat(opacity),
+        1,
+      );
+};
+
+/**
+ * Whether a dash of a stroke's pattern, moved by its offset, falls on the path: a theme may hide
+ * an unchecked tick by offsetting a dash of the path's whole length. Two periods from the offset
+ * cover the path or a whole period of it, which shows part of every dash.
+ */
+export const isDashShown = (geometry: SVGGeometryElement): boolean => {
+  const { strokeDasharray, strokeDashoffset } = style(geometry);
+
+  if (strokeDasharray === "none") return true;
+  const dashes = strokeDasharray.split(/[\s,]+/).map(Number.parseFloat);
+  const pattern = dashes.length % 2 === 0 ? dashes : [...dashes, ...dashes];
+  const period = pattern.reduce((sum, dash) => sum + dash, 0);
+
+  // A pattern of zeros draws the stroke whole.
+  if (period <= 0) return true;
+
+  const length = geometry.hasAttribute("pathLength")
+    ? geometry.pathLength.baseVal
+    : geometry.getTotalLength();
+
+  const start = -(((Number.parseFloat(strokeDashoffset) % period) + period) % period);
+  const twice = [...pattern, ...pattern];
+
+  return twice.some((dash, index) => {
+    const from = start + twice.slice(0, index).reduce((sum, before) => sum + before, 0);
+
+    return index % 2 === 0 && dash > 0 && from < length && from + dash > 0;
+  });
+};
+
+// What focus, and state under forced colors, may change in a box's paint.
+const paints = [
+  "box-shadow",
+  "background-color",
+  "background-image",
+  "border-top-color",
+  "border-right-color",
+  "border-bottom-color",
+  "border-left-color",
+  "border-top-width",
+  "border-right-width",
+  "border-bottom-width",
+  "border-left-width",
+  "color",
+  "text-decoration-line",
+  "opacity",
+  "transform",
+  "scale",
+  "translate",
+  "filter",
+  "fill",
+  "stroke",
+  "visibility",
+  "content",
+];
+
+/**
+ * A box's outline with how much of it shows, as text to compare. Chromium keeps a computed
+ * outline-width under outline-style: none, so the outline counts as a whole. A transparent one,
+ * drawn for forced colors, shows nothing outside them; under them the browser computes it as a
+ * system color.
+ */
+export const ringOf = (page: Page, element: Element, pseudo?: Pseudo): string => {
+  const { outlineStyle, outlineWidth, outlineColor, outlineOffset } = style(element, pseudo);
+  const alpha = alphaOf(element, pseudo);
+
+  return alpha === 0 ||
+    ["none", "hidden"].includes(outlineStyle) ||
+    page.rgba(outlineColor)[3] === 0
+    ? "none"
+    : `${outlineStyle} ${outlineWidth} ${outlineColor} ${outlineOffset} ${alpha}`;
+};
+
+/** A box's box-shadow, with how much of it shows, as text to compare. */
+export const shadowOf = (element: Element, pseudo?: Pseudo): string => {
+  const alpha = alphaOf(element, pseudo);
+
+  return alpha === 0 ? "none" : `${style(element, pseudo).boxShadow} ${alpha}`;
+};
+
+/**
+ * The colors of the rings a box-shadow draws, as they show: its layers with a spread, inset or
+ * not. Chromium computes each layer as its color, then its lengths, then `inset`.
+ */
+export const shadowRings = (
+  page: Page,
+  element: Element,
+  pseudo?: Pseudo,
+): ReadonlyArray<{ readonly color: Rgba; readonly isInset: boolean }> => {
+  const { boxShadow } = style(element, pseudo);
+  const alpha = alphaOf(element, pseudo);
+
+  return boxShadow === "none"
+    ? []
+    : boxShadow.split(/,(?![^(]*\))/).flatMap((layer) => {
+        const color = /^\s*([a-z-]+\([^)]*\)|[a-z]+)/.exec(layer)?.[1] ?? "";
+        const spread = layer.slice(layer.indexOf(color) + color.length).match(/-?[\d.]+px/g)?.[3];
+
+        return Number.parseFloat(spread ?? "0") > 0
+          ? [{ color: faded(page.rgba(color), alpha), isInset: layer.includes("inset") }]
+          : [];
+      });
+};
+
+/**
+ * What a box and its pseudo-elements draw, as text to compare. A box that shows nothing draws
+ * the same whatever its style; a shape's stroke shows where its dash falls.
+ */
+export const paintOf = (page: Page, element: Element): string =>
+  pseudos
+    .map((pseudo) => {
+      const alpha = alphaOf(element, pseudo);
+
+      if (alpha === 0) return "none";
+      const computed = style(element, pseudo);
+      const isDashed = element instanceof SVGGeometryElement && pseudo === undefined;
+
+      return [
+        alpha,
+        isDashed && isDashShown(element),
+        ringOf(page, element, pseudo),
+        ...paints.map((property) => computed.getPropertyValue(property)),
+      ].join(";");
+    })
+    .join("|");
+
+/**
+ * The boxes of an element's own text, as the em box and not the glyph box: line-height: 1 in a
+ * box of that height trims only the space above and below the glyphs.
+ */
+export const textBoxes = (element: Element): ReadonlyArray<Box> => {
+  const fontSize = Number.parseFloat(style(element).fontSize);
+  const range = document.createRange();
+
+  return [...element.childNodes]
+    .filter((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "")
+    .flatMap((node) => {
+      range.selectNodeContents(node);
+
+      return [...range.getClientRects()].map(({ left, right, top, bottom }) => ({
+        left,
+        right,
+        top: (top + bottom - fontSize) / 2,
+        bottom: (top + bottom + fontSize) / 2,
+      }));
+    });
+};
