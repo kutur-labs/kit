@@ -22,6 +22,7 @@ import { emitter, markClass, valueId } from "./names.ts";
 import { isPseudo } from "./pseudo.ts";
 import { shared } from "./realm.ts";
 import { madeKeyframes, putAtom, store } from "./registry.ts";
+import { isStated, onOf, type StatementId } from "./statement.ts";
 import {
   familyOf,
   group,
@@ -55,6 +56,8 @@ export interface Slot {
   readonly group?: { readonly name: string; readonly key: string; readonly size: number };
   /** A mark's name, for the slot `mark`: its class has no rule of its own. */
   readonly mark?: string;
+  /** A statement for the build's check of contrast: no class, and nothing in the stylesheet. */
+  readonly statement?: StatementId;
 }
 
 /** A look as it was made. */
@@ -65,6 +68,20 @@ export interface Held {
 }
 
 const looks = shared("looks/1", () => new WeakMap<WeakKey, Held>());
+
+// Where each field was written: the stack of the call that made its look, read by the build's
+// check of contrast to place a refusal at the author's line. A stack is formatted when read.
+const places = shared("places/1", () => new WeakMap<Field, Error>());
+
+/** Holds where the fields of some slots were written. */
+export const placed = (slots: Iterable<Slot>, at: Error): void => {
+  for (const slot of slots) {
+    if (slot.mark === undefined && !places.has(slot.field)) places.set(slot.field, at);
+  }
+};
+
+/** The stack of the call that wrote a field, where one is held. */
+export const stackOf = (field: Field): string | undefined => places.get(field)?.stack;
 
 const none: Field = { branches: [], reads: [] };
 
@@ -105,7 +122,7 @@ export const classesOf = (slots: ReadonlyArray<Slot>): ReadonlyArray<string> => 
   const out: Array<string> = [];
 
   for (const slot of slots) {
-    if (whole.has(slot)) continue;
+    if (whole.has(slot) || slot.statement !== undefined) continue;
 
     if (slot.mark !== undefined) {
       out.push(markClass(slot.mark));
@@ -159,7 +176,9 @@ const overrides = shared("overrides/1", () => new Set<string>());
  */
 export const overrideOf = (slots: ReadonlyArray<Slot>): string => {
   const text = slots
-    .map((slot) => atomOf(slot, slot.key, slot.property, "so"))
+    .flatMap((slot) =>
+      slot.statement === undefined ? [atomOf(slot, slot.key, slot.property, "so")] : [],
+    )
     .sort()
     .join(" ");
 
@@ -415,6 +434,41 @@ const markSlot = (mark: Marked): Slot => ({
   mark: nameOf(mark),
 });
 
+// What the colors of an element draw, by condition: a value of `Contrast` a branch.
+const contrastSlot = (where: string, written: Entry | Marked): Slot => ({
+  id: "contrast",
+  holds: [],
+  key: "",
+  property: [],
+  pseudo: "",
+  statement: "contrast",
+  // SAFETY: what is no field is refused by `fieldOf`, and a leaf that is no value of `Contrast`
+  // by the reader given it.
+  field: fieldOf(`${where}: contrast`, written as Entry, (value) => {
+    if (!isStated(value)) {
+      throw new InvalidValue({
+        where: `${where}: contrast`,
+        value: shown(value),
+        takes:
+          "It takes Contrast.text, Contrast.mark, Contrast.nothing or Contrast.inactive, or those by condition.",
+      });
+    }
+
+    return value.tree;
+  }),
+});
+
+// The surfaces an element lies on: one value, the names of the surfaces.
+const onSlot = (where: string, written: Entry | Marked): Slot => ({
+  id: "on",
+  holds: [],
+  key: "",
+  property: [],
+  pseudo: "",
+  statement: "on",
+  field: { branches: [{ lits: [], value: onOf(where, written) }], reads: [] },
+});
+
 // The slots of a pseudo-element's own fields.
 const pseudoSlots = (where: string, pseudo: string, written: Entry | Marked): Array<Slot> => {
   if (!Predicate.isObject(written)) {
@@ -468,6 +522,10 @@ export const fromFields = (
 
       promised = promisedByMark(mark);
       put(where, slots, [markSlot(mark)]);
+    } else if (name === "contrast") {
+      put(where, slots, [contrastSlot(where, written)]);
+    } else if (name === "on") {
+      put(where, slots, [onSlot(where, written)]);
     } else if (isPseudo(where, name, (key) => store().rules.has(key))) {
       put(where, slots, pseudoSlots(where, name, written));
     } else {
@@ -477,6 +535,7 @@ export const fromFields = (
   }
 
   evenly(where, slots);
+  placed(slots.values(), new Error("at"));
 
   return heldOf(slots, promised);
 };

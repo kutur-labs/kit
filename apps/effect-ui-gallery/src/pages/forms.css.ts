@@ -1,6 +1,7 @@
 import { choice, corner, free, sizes, surface } from "@kutur-kit/effect-ui/looks";
 import { box, color, font, glyph, size, space } from "@kutur-kit/effect-ui/tokens";
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 // A style module: what the pages of the form components lay their demos out with, and the
 // overrides they show.
 import * as Css from "@kutur-kit/strict-css/Css";
@@ -82,7 +83,6 @@ export const drops = {
       justifyContent: "center",
       inlineSize: size.height,
       blockSize: size.height,
-      color: color.fg,
     }),
   ),
   column: Look.make({ display: "grid", gap: space.x3, inlineSize: "100%", maxInlineSize: "28rem" }),
@@ -122,6 +122,7 @@ export const otps = {
     inlineSize: space.x2,
     blockSize: "1px",
     backgroundColor: color.fgMuted,
+    contrast: Contrast.nothing,
   }),
   group: Look.make({ display: "flex", gap: space.gap }),
   states: Look.make({

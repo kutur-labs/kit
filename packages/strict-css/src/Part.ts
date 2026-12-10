@@ -21,7 +21,7 @@ import type { In, Kind, Value } from "./Css.ts";
 import type { FixedPseudo, GroupName, Key, PropName, PseudoName, Sets } from "./internal/table.ts";
 import type { Name, StateName, StateValue, Wrong, WrongKeys } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
-import type { Group, Themable } from "./Token.ts";
+import type { Group, IsConstant } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -405,7 +405,7 @@ type Longhands<K> = K extends Key ? Sets<K> : never;
 type Named<G> =
   string extends Group.Name<G>
     ? Wrong<"this group was widened to Token.Group.Any: its name is not known">
-    : Themable<G> extends Wrong<infer _S>
+    : IsConstant<G> extends true
       ? Wrong<"a group made by Token.consts takes no theme, so no contract lists it: every recipe reads it as it is">
       : G;
 
@@ -603,7 +603,14 @@ const made = (part: Any, look: Look.Any | undefined): Override<string, string> =
   // SAFETY: `heldBy` refuses what is no look, `undefined` among it.
   const held = heldBy("Part.override", look as Look.Any);
   const slots = [...held.slots.values()];
-  const refused = slots.flatMap((slot) => (leaves(contract, slot) ? [] : [slot.id]));
+
+  // A statement for the check of contrast is no class, and no key a contract holds. The build
+  // reads no override: a contract is shared by recipes, so the element an override is drawn on
+  // is not known, and what it states changes nothing.
+  const refused = slots.flatMap((slot) =>
+    slot.statement === undefined && !leaves(contract, slot) ? [slot.id] : [],
+  );
+
   const lacking = held.reads.filter((fact) => !contract.facts.facts.includes(fact));
 
   if (refused.length > 0) {

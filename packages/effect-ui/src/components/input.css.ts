@@ -1,5 +1,6 @@
 // A style module: everything an Input's elements can be drawn with. A field's box, with an icon
 // or a button in either cap.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -59,7 +60,6 @@ export const input = Recipe.make(parts.input, {
       blockSize: size.height,
       appearance: "none",
       textOverflow: "ellipsis",
-      "::placeholder": { color: color.fgMuted, opacity: 1 },
     }),
   ),
   variants: {
@@ -96,7 +96,8 @@ export const adornment = Recipe.make(free, {
       leading: Look.make({ gridColumnStart: 1, marginInlineStart: size.cap, marginInlineEnd: 0 }),
       trailing: Look.make({ gridColumnStart: 3, marginInlineStart: 0, marginInlineEnd: size.cap }),
     },
-    dimmed: Recipe.flag(Look.make({ opacity: 0.5 })),
+    // The mark of a field that takes no input, which WCAG 2.2 asks no ratio of.
+    dimmed: Recipe.flag(Look.make({ opacity: 0.5, contrast: Contrast.inactive })),
   },
 });
 

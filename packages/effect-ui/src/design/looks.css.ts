@@ -17,9 +17,11 @@
 // so nothing is decided by position. A physical inset (`top`, `left`) is the logical one of a
 // horizontal page, with `left` and `right` written for both directions.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { coarse, focused, forced, hover, pressed, reduced, rtl, squircle } from "./conds.css.ts";
@@ -107,6 +109,11 @@ const rounded = (round: Css.Value<"length">, smooth: Css.Value<"length">) =>
 
 const cornered = (round: Css.Value<"length">, smooth: Css.Value<"length">) =>
   Look.merge(rounded(round, smooth), Look.make({ cornerShape: radius.curve }));
+
+// A control that takes no input, by opacity, and what its colors draw then.
+const dimmed = Look.make({ opacity: 0.5, pointerEvents: "none" });
+
+const inactive = Look.make({ contrast: Contrast.inactive });
 
 /**
  * A corner of the radius scale, smoothed where the browser draws corner shapes. For an element of
@@ -246,7 +253,12 @@ export const control = {
       position: "relative",
     }),
   ),
-  disabled: Look.make({ opacity: 0.5, pointerEvents: "none" }),
+  // A control that takes no input: WCAG 2.2 asks no ratio of its text.
+  disabled: Look.merge(dimmed, inactive),
+  // The same, for a recipe whose other variant says what its colors draw: a compound of the two
+  // then says it is inactive, as one variant owns a key.
+  dimmed,
+  inactive,
 };
 
 export const caps = {
@@ -256,9 +268,10 @@ export const caps = {
   only: Look.make({ paddingInline: size.cap }),
 };
 
-// A tone's base is a fill's color, and under forced colors it is the system's selection color,
-// which draws a fill and no text: on a button's own face a label is ButtonText.
-const label = { rest: tone.base, [forced]: Css.system("ButtonText") };
+// A tone's ink is its base a step darker on a light page, so it reads on the tone's own tint.
+// Under forced colors the base is the system's selection color, which draws a fill and no text:
+// on a button's own face a label is ButtonText.
+const label = { rest: color.toneInk, [forced]: Css.system("ButtonText") };
 
 export const fills = {
   solid: Look.merge(
@@ -289,13 +302,13 @@ export const fills = {
 
 /** A control held down by something else, by fill: a compound with `by: "variant"`. */
 export const held = {
-  solid: Look.make({ backgroundColor: color.toneHover }),
+  solid: Look.make({ backgroundColor: color.toneHover, color: tone.on }),
   outline: Look.merge(
     Token.theme(layers, { edge: shadow.edgeToneStrong }),
-    Look.make({ backgroundColor: color.toneWash }),
+    Look.make({ backgroundColor: color.toneWash, color: label }),
   ),
-  soft: Look.make({ backgroundColor: color.toneSoftHover }),
-  ghost: Look.make({ backgroundColor: color.toneSoft }),
+  soft: Look.make({ backgroundColor: color.toneSoftHover, color: label }),
+  ghost: Look.make({ backgroundColor: color.toneSoft, color: label }),
 };
 
 // --- Fields ------------------------------------------------------------------------------------
@@ -315,8 +328,13 @@ const fieldText = Look.make({
   fontWeight: type.text,
 });
 
-// Its fill marks a field at rest.
-const fieldFill = Look.make({ backgroundColor: color.field, color: color.fg });
+// Its fill marks a field at rest. A placeholder is as quiet as 4.5:1 allows on it: where no look
+// colors one, the engine draws its own grey, which WebKit draws at 2.35:1 on white.
+const fieldFill = Look.make({
+  backgroundColor: color.field,
+  color: color.fg,
+  "::placeholder": { color: color.fgMuted, opacity: 1 },
+});
 
 export const field = {
   // A field's parts one under the other, a gap apart: its label, its control, its caption. Take
@@ -389,16 +407,38 @@ export const field = {
 
 // --- Surfaces ----------------------------------------------------------------------------------
 
+/**
+ * The surfaces off the page, for `on` of what lies on them: `raised` is a card's, a popup's and a
+ * dialog's fill, `subtle` a well's and `hovered` a well's under the pointer. Each answers forced
+ * colors with `Canvas`, the page's.
+ */
+export const surfaces = {
+  raised: Surface.make(ground, {
+    name: "raised",
+    fill: { rest: color.raised, [forced]: Css.system("Canvas") },
+    ink: color.fg,
+  }),
+  subtle: Surface.make(ground, {
+    name: "subtle",
+    fill: { rest: color.bgSubtle, [forced]: Css.system("Canvas") },
+    ink: { rest: color.fgMuted, [forced]: Css.system("CanvasText") },
+  }),
+  // A well under the pointer, or under files dragged over it.
+  hovered: Surface.make(ground, {
+    name: "hovered",
+    fill: { rest: color.bgHover, [forced]: Css.system("Canvas") },
+    ink: { rest: color.fg, [forced]: Css.system("CanvasText") },
+  }),
+};
+
 const raised = Look.merge(
-  Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
+  surfaces.raised,
   cornered(radius.popup, radius.popupSmooth),
   forcedEdge,
   Look.make({
     boxSizing: "border-box",
     borderStyle: "none",
-    backgroundColor: color.raised,
     boxShadow: shadow.popup,
-    color: color.fg,
     fontFamily: type.sans,
     fontSize: font.md,
     lineHeight: font.lineMd,
@@ -414,15 +454,10 @@ export const surface = {
   ),
   // A panel in the page's flow: a card. It sets no type, so it reads as the page does.
   card: Look.merge(
-    Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
+    surfaces.raised,
     cornered(radius.card, radius.cardSmooth),
     forcedEdge,
-    Look.make({
-      boxSizing: "border-box",
-      borderStyle: "none",
-      backgroundColor: color.raised,
-      boxShadow: shadow.card,
-    }),
+    Look.make({ boxSizing: "border-box", borderStyle: "none", boxShadow: shadow.card }),
   ),
   // Covers the page behind a modal surface.
   scrim: Look.make({
@@ -430,6 +465,8 @@ export const surface = {
     insetBlock: 0,
     insetInline: 0,
     backgroundColor: color.scrim,
+    // What lies behind a modal surface is not read.
+    contrast: Contrast.nothing,
   }),
   topLayer: Look.make({
     borderStyle: "none",
@@ -515,7 +552,7 @@ export const list = {
   highlighted: Look.make({
     outlineColor: { rest: "transparent", [forced]: Css.system("HighlightText") },
     backgroundColor: { rest: color.bgHover, [forced]: Css.system("Highlight") },
-    color: { [forced]: Css.system("HighlightText") },
+    color: { rest: color.fg, [forced]: Css.system("HighlightText") },
     forcedColorAdjust: "none",
   }),
   itemText: Look.make({ flexGrow: 1, minInlineSize: 0 }),
@@ -538,6 +575,7 @@ export const list = {
     marginBlock: space.x1,
     marginInline: outdent,
     backgroundColor: { rest: color.border, [forced]: Css.system("GrayText") },
+    contrast: Contrast.nothing,
   }),
 };
 
@@ -587,6 +625,8 @@ const markBody = Look.merge(
     borderStyle: "none",
     backgroundColor: { rest: color.field, [hover]: color.toneSoft },
     color: tone.on,
+    // Unchecked, the mark is hidden: the box draws nothing to read but its edge.
+    contrast: Contrast.nothing,
     fontSize: box.font,
     lineHeight: box.line,
     cursor: "pointer",
@@ -648,6 +688,8 @@ export const choice = {
   // which is Highlight there.
   on: Look.make({
     backgroundColor: { rest: tone.base, [hover]: color.toneHover },
+    color: tone.on,
+    contrast: Contrast.mark,
     forcedColorAdjust: "none",
   }),
   // While checked and not invalid: lit from above, with no hairline.
@@ -678,6 +720,8 @@ export const segments = {
       paddingInline: well,
       backgroundColor: color.field,
       boxShadow: shadow.edge,
+      // The segments it holds draw their own text.
+      contrast: Contrast.nothing,
       fontSize: box.font,
       lineHeight: box.line,
     }),
@@ -715,7 +759,7 @@ export const segments = {
 // item takes.
 const selection = Look.make({
   backgroundColor: { rest: color.toneSoftHover, [forced]: Css.system("Highlight") },
-  color: { rest: tone.base, [forced]: Css.system("HighlightText") },
+  color: { rest: color.toneInk, [forced]: Css.system("HighlightText") },
 });
 
 /**
@@ -757,13 +801,14 @@ export const schemes = {
 };
 
 // No font size: one on <html> would change what a rem is, and every token with it.
-const pageBase = Look.make({
-  backgroundColor: color.bg,
-  color: color.fg,
-  fontFamily: type.sans,
-  // Light text on a dark page reads heavy with subpixel smoothing.
-  fontSmoothing: "antialiased",
-});
+const pageBase = Look.merge(
+  Surface.page(ground),
+  Look.make({
+    fontFamily: type.sans,
+    // Light text on a dark page reads heavy with subpixel smoothing.
+    fontSmoothing: "antialiased",
+  }),
+);
 
 /**
  * For the page itself. `root` is for `<html>`, through `Style.htmlClass`: the scheme, the page's
@@ -900,6 +945,7 @@ export const popup = {
     inlineSize: arrowSize,
     blockSize: arrowSize,
     backgroundColor: "inherit",
+    contrast: Contrast.nothing,
     boxShadow: Css.shadow({
       x: Css.times(device.hair, -1),
       y: Css.times(device.hair, -1),
@@ -990,12 +1036,14 @@ export const bar = {
       overflow: "hidden",
       borderRadius: pill,
       backgroundColor: color.bgHover,
+      contrast: Contrast.nothing,
     }),
   ),
   indicator: Look.make({
     flexShrink: 0,
     borderRadius: "inherit",
     backgroundColor: tone.base,
+    contrast: Contrast.nothing,
     forcedColorAdjust: "none",
     transitionDuration: { rest: time.slow, [reduced]: "0s" },
     // effect/ui/kit writes the indicator's `width` inline: the physical name.
@@ -1028,6 +1076,7 @@ export const rule = {
     marginInline: 0,
     borderStyle: "none",
     backgroundColor: { rest: color.border, [forced]: Css.system("GrayText") },
+    contrast: Contrast.nothing,
   }),
   horizontal: Look.make({ blockSize: "1px" }),
   vertical: Look.make({ inlineSize: "1px" }),

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // does not read (`CSS.supports`) is not drawn there.
 import { page } from "vitest/browser";
 
+import * as Css from "../../src/Css.ts";
 import {
   colorOf,
   hex,
@@ -18,6 +19,12 @@ import {
   type Painted,
   type Rgba,
 } from "../../src/internal/color.ts";
+import { check, drawablesOf } from "../../src/internal/contrast.ts";
+import { store } from "../../src/internal/registry.ts";
+import * as Look from "../../src/Look.ts";
+import * as Sheet from "../../src/Sheet.ts";
+import * as Surface from "../../src/Surface.ts";
+import { classOf, untyped } from "../untyped.ts";
 
 // effect-ui's palette and the formulas of its colors, with `tone` at its default.
 const tokens = new Map([
@@ -46,7 +53,15 @@ const raised =
 const control =
   "light-dark(var(--palette-bg),color-mix(in oklab,var(--palette-fg) 7%,transparent))";
 
-const toneHover = (base: string, on: string) => `color-mix(in oklab,${base} 86%,${on})`;
+// The hover effect-ui drew toward the label, which put white on the accent at 3.99:1, and the
+// one it draws now, away from the page.
+const towardLabel = (base: string, on: string) => `color-mix(in oklab,${base} 86%,${on})`;
+
+const toneHover = (base: string) => `color-mix(in oklab,${base} 86%,light-dark(#000000,#ffffff))`;
+
+// A tone as the label of a tinted control: a step away from the page.
+const toneInk = (base: string) =>
+  `light-dark(color-mix(in oklab,${base} 90%,#000000),color-mix(in oklab,${base} 90%,#ffffff))`;
 
 /** Ink over a fill over what lies under it: the ink and the fill are what is compared. */
 interface Pair {
@@ -75,14 +90,25 @@ const effectUi: ReadonlyArray<Pair> = [
   { label: "accent on bg", ink: accent, fill: "var(--palette-bg)" },
   { label: "onAccent on accent", ink: "var(--palette-onAccent)", fill: accent },
   {
+    label: "onAccent on the hover toward the label",
+    ink: "var(--palette-onAccent)",
+    fill: towardLabel(accent, "var(--palette-onAccent)"),
+  },
+  {
     label: "onAccent on toneHover",
     ink: "var(--palette-onAccent)",
-    fill: toneHover(accent, "var(--palette-onAccent)"),
+    fill: toneHover(accent),
   },
   {
     label: "onDanger on toneHover",
     ink: "var(--palette-onDanger)",
-    fill: toneHover(danger, "var(--palette-onDanger)"),
+    fill: toneHover(danger),
+  },
+  {
+    label: "toneInk of the accent on toneSoftHover over bgSubtle",
+    ink: toneInk(accent),
+    fill: tint(accent, 14, 17),
+    under: grey(2.5, 5),
   },
   {
     label: "accent on toneSoft over bg",
@@ -382,6 +408,38 @@ let picture: Picture;
 
 let drawn: ReadonlyArray<Drawn> = [];
 
+// Text near 4.5:1 as the build's check reads it: a translucent ink on a translucent fill, on the
+// white page a ground names (its surface is held by the realm's store, which the check reads). The two looks are drawn with their own classes, the text as a box in
+// `currentColor`, and the check is run on them here, in each engine.
+Surface.ground("browserGround", { fill: "#ffffff", ink: "#171717" });
+
+const tinted = Css.rgb(0, 104, 214, 0.08);
+
+const near = {
+  fails: Look.make({ color: Css.rgb(0, 0, 0, 0.53), backgroundColor: tinted }),
+  passes: Look.make({ color: Css.rgb(0, 0, 0, 0.56), backgroundColor: tinted }),
+};
+
+const checked = document.createElement("style");
+
+// Each look's fill, and its text over the fill, as boxes.
+const nearBoxes = Object.fromEntries(
+  Object.entries(near).map(([name, look]) => {
+    const fill = document.createElement("div");
+    const text = document.createElement("div");
+    const ink = document.createElement("div");
+
+    fill.className = classOf(look);
+    text.className = classOf(look);
+    fill.style.cssText = "inline-size:12px;block-size:12px";
+    text.style.cssText = "inline-size:12px;block-size:12px";
+    ink.style.cssText = "inline-size:12px;block-size:12px;background:currentColor";
+    text.append(ink);
+
+    return [name, { fill, ink }] as const;
+  }),
+);
+
 // A mix in hsl of a mix in hsl, which the engines paint apart, and the box it is drawn in.
 const apart = "color-mix(in hsl,color-mix(in hsl,hsl(200 0% 50%),hsl(200 0% 80%)),#0068d6)";
 
@@ -443,12 +501,23 @@ beforeAll(async () => {
   apartBox.style.cssText = `inline-size:${size}px;block-size:${size}px;background:${apart}`;
   root.append(apartBox);
 
+  checked.textContent = Sheet.css(near.fails, near.passes);
+  document.head.append(checked);
+
+  for (const { fill, ink } of Object.values(nearBoxes)) {
+    const cell = boxOf("background:#ffffff;padding:2px;display:flex;gap:2px");
+
+    cell.append(fill, ink.parentElement ?? ink);
+    root.append(cell);
+  }
+
   picture = await decode(await page.screenshot({ element: root, save: false }));
 });
 
 afterAll(() => {
   root.remove();
   style.remove();
+  checked.remove();
 });
 
 // Where a box is in the screenshot, at its middle.
@@ -533,15 +602,43 @@ describe(`the colors ${engine} paints`, () => {
     );
   });
 
-  it("put effect-ui's toned hover below 4.5:1 and the hand-made pairs on their side of it", () => {
+  it("put effect-ui's former toned hover below 4.5:1, its colors now and the hand-made pairs on their side of it", () => {
     const at = (label: string) => {
       const one = drawn.find((each) => each.scheme === "light" && each.pair.label === label);
 
       return one === undefined ? Number.NaN : ratio(middle(one.ink), middle(one.fill));
     };
 
-    expect(at("onAccent on toneHover")).toBeLessThan(4.5);
+    expect(at("onAccent on the hover toward the label")).toBeLessThan(4.5);
+    expect(at("onAccent on toneHover")).toBeGreaterThanOrEqual(4.5);
+    expect(at("toneInk of the accent on toneSoftHover over bgSubtle")).toBeGreaterThanOrEqual(4.5);
     expect(at("#767676 on white, 4.54")).toBeGreaterThanOrEqual(4.5);
     expect(at("#777777 on white, 4.48")).toBeLessThan(4.5);
+  });
+});
+
+describe(`the build's check of contrast, against what ${engine} paints`, () => {
+  // The ratio the engine shows of a look's text on its fill.
+  const shown = (name: string): number => {
+    const boxes = nearBoxes[name];
+
+    return boxes === undefined ? Number.NaN : ratio(middle(boxes.ink), middle(boxes.fill));
+  };
+
+  it("refuses the text this engine draws below 4.5:1, and takes the text it draws above", () => {
+    // The looks as a module's exports, which the build reads as JavaScript holds them.
+    const drawables = untyped(drawablesOf)("near.css.ts", near, new WeakSet());
+
+    const refused = check(store(), drawables).map((draft) => draft.make(draft.place).message);
+
+    // The pinned Chromium, Firefox and WebKit each draw the first at 4.31:1 and the second at
+    // 4.80:1; the build reads 4.23:1 and 4.62:1 at worst rounding.
+    expect(shown("fails")).toBeLessThan(4.5);
+    expect(shown("fails")).toBeGreaterThan(4.2);
+    expect(shown("passes")).toBeGreaterThanOrEqual(4.5);
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatch(
+      /^near\.css\.ts fails, light scheme, at rest, on the surface browserGround, #ffffff: text color rgb\(0 0 0\/\.53\) \(#6d7075\) on backgroundColor rgb\(0 104 214\/\.08\) \(#eaf2fb\) is 4\.23:1 at worst rounding; text needs 4\.5:1/,
+    );
   });
 });

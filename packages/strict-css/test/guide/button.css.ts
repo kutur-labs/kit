@@ -1,5 +1,6 @@
 // A style module: everything a button can be drawn with, as one recipe.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -36,16 +37,20 @@ const control = Look.make({
   outlineWidth: { rest: "2px", [forced]: { rest: "1px", [focused]: "2px" } },
   outlineColor: palette.accent,
   opacity: { rest: 1, [facts.states.disabled]: 0.5 },
+  // A disabled button takes no input: WCAG 2.2 asks no ratio of its label. The build checks
+  // every other state against its fill, and the fill against the page.
+  contrast: { rest: Contrast.text, [facts.states.disabled]: Contrast.inactive },
 });
 
 const solid = Look.make({
   color: tone.on,
-  backgroundColor: { rest: tone.base, [hover]: Css.mix(tone.base, 85, tone.on) },
+  // Under the pointer, darker: toward the label it would be 3.89:1, which the build refuses.
+  backgroundColor: { rest: tone.base, [hover]: Css.mix(tone.base, 85, "#000000") },
 });
 
 const ghost = Look.make({
   color: tone.base,
-  backgroundColor: { rest: "transparent", [hover]: Css.mix(tone.base, 10, "transparent") },
+  backgroundColor: { rest: "transparent", [hover]: Css.mix(tone.base, 6, "transparent") },
 });
 
 export const button = Recipe.make(root, {

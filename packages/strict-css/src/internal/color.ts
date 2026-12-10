@@ -1068,16 +1068,25 @@ export const painted = (c: Rgba): Painted => {
  * taken down and up too. The result is rounded to 8 bits down and up.
  */
 export const over = (top: Painted, under: Painted): Painted => {
+  // The corners are walked by hand: the check of contrast composites some hundred thousand
+  // times a build, and a list of them each time was most of its cost.
   const channel = (index: 0 | 1 | 2): readonly [number, number] => {
-    const corners = [top.low[index], top.high[index]].flatMap((c) =>
-      [under.low[index], under.high[index]].flatMap((b) =>
-        [top.low[3], top.high[3]].flatMap((a) =>
-          a === 1 ? [c] : [down(c * a) + b * (1 - a), up(c * a) + b * (1 - a)],
-        ),
-      ),
-    );
+    let least = Number.POSITIVE_INFINITY;
+    let most = Number.NEGATIVE_INFINITY;
 
-    return [down(Math.min(...corners)), up(Math.max(...corners))];
+    for (const c of [top.low[index], top.high[index]]) {
+      for (const b of [under.low[index], under.high[index]]) {
+        for (const a of [top.low[3], top.high[3]]) {
+          const [low, high] =
+            a === 1 ? [c, c] : [down(c * a) + b * (1 - a), up(c * a) + b * (1 - a)];
+
+          least = Math.min(least, low);
+          most = Math.max(most, high);
+        }
+      }
+    }
+
+    return [down(least), up(most)];
   };
 
   const [r, g, b] = [channel(0), channel(1), channel(2)];

@@ -1,12 +1,9 @@
 // A style module: the zone of a FileDrop. A well with a dashed edge that centres what it holds.
-import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
-import * as Token from "@kutur-kit/strict-css/Token";
 
-import { forced } from "../design/conds.css.ts";
-import { corner, free, tones } from "../design/looks.css.ts";
-import { color, device, font, ground, space, type } from "../design/tokens.css.ts";
+import { corner, free, surfaces, tones } from "../design/looks.css.ts";
+import { color, device, font, space, type } from "../design/tokens.css.ts";
 
 /**
  * A dashed edge says files may be dropped here, where a solid one, or a shadow, says a surface.
@@ -15,7 +12,7 @@ import { color, device, font, ground, space, type } from "../design/tokens.css.t
  */
 export const root = Recipe.make(free, {
   base: Look.merge(
-    Token.theme(ground, { fill: { rest: color.bgSubtle, [forced]: Css.system("Canvas") } }),
+    surfaces.subtle,
     corner.card,
     Look.make({
       boxSizing: "border-box",
@@ -29,8 +26,6 @@ export const root = Recipe.make(free, {
       borderWidth: device.hair,
       borderStyle: "dashed",
       borderColor: color.borderStrong,
-      backgroundColor: color.bgSubtle,
-      color: color.fgMuted,
       fontSize: font.md,
       fontWeight: type.quiet,
       lineHeight: font.lineMd,
@@ -40,14 +35,12 @@ export const root = Recipe.make(free, {
   ),
   variants: {
     /**
-     * Files are dragged over it: a solid edge and a tint of the accent, which the eye finds as
-     * the pointer brings them in.
+     * Files are dragged over it: a solid edge in the accent and the fill of a well under the
+     * pointer, which the eye finds as the pointer brings them in. The fill is a surface, opaque,
+     * so what lies on it is read over it.
      */
     over: Recipe.flag(
-      Look.merge(
-        tones.accent,
-        Look.make({ borderStyle: "solid", backgroundColor: color.toneSoft, color: color.fg }),
-      ),
+      Look.merge(tones.accent, surfaces.hovered, Look.make({ borderStyle: "solid" })),
     ),
     /**
      * A disabled zone still takes a drop, so the browser does not open the file: it keeps the

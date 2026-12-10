@@ -62,7 +62,10 @@ it.live("sets today by its weight and a dot, and mutes the days of other months"
     const plain = getComputedStyle(day("Monday, 9 November 2026"));
 
     expect(Number(today.fontWeight)).toBeGreaterThan(Number(plain.fontWeight));
-    expect(today.backgroundImage).toContain("radial-gradient");
+    // The dot is an element of its own under the number, in the day's color.
+    expect(getComputedStyle(day("Sunday, 8 November 2026"), "::after").display).toBe("block");
+    expect(getComputedStyle(day("Monday, 9 November 2026"), "::after").display).toBe("none");
+    expect(today.backgroundImage).toBe("none");
     expect(isClear(today.backgroundColor)).toBe(true);
     expect(plain.color).toBe(colorOf("fg"));
 

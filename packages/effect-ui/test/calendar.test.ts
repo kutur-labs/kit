@@ -128,12 +128,9 @@ describe("Calendar", () => {
 
       expect(sunday.attributes.has("data-today")).toBe(true);
       expect(declaredWhile(plain, "[data-today]", "font-weight")).toEqual(["font-weight:600"]);
-      // Today has a dot under its number, and no other day an image.
-      expect(declaredWhile(plain, "[data-today]", "background-image")).toEqual([
-        expect.stringMatching(
-          /^background-image:radial-gradient\(circle at 50% calc\(100% - .+\),currentColor \.09375rem,transparent \.125rem\)$/,
-        ),
-      ]);
+      // Today has a dot under its number, an element of its own in the day's color, and no day
+      // an image: text over an image is a pair the build cannot read.
+      expect(declaredWhile(plain, "[data-today]", "display")).toEqual(["display:block"]);
       expect(valueOf(plain, "background-image")).toBeUndefined();
 
       // Sundays are closed here: they keep their place, and a screen reader hears why.

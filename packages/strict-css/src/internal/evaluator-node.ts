@@ -79,4 +79,6 @@ export const layer: Layer.Layer<Evaluator> = Layer.succeed(Evaluator, {
         () => undefined,
       ),
     ),
+  // Node strips the types of a module in place: its places are the source's.
+  placed: Effect.succeed,
 });

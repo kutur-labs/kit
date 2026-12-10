@@ -19,6 +19,8 @@ import { holdTo } from "./baseline.ts";
 import {
   assemble,
   compile,
+  contrasted,
+  contrastHeld,
   diagnose,
   isRefusal,
   printed,
@@ -169,6 +171,9 @@ const build = Command.make(
         : Effect.void;
 
       const compiled = yield* compiledFrom([root], /\.css\.m?js$/);
+
+      yield* contrastHeld(compiled);
+
       const assembled = yield* assemble(compiled, { names: "hash" });
 
       for (const module of compiled.modules) {
@@ -218,6 +223,9 @@ const extract = Command.make(
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const compiled = yield* compiledFrom(given.paths, styleModule);
+
+      yield* contrastHeld(compiled);
+
       const { css } = yield* assemble(compiled, { names: "hash" });
 
       // The directory of the file is made where it is not there: `--out static/app.css` in a
@@ -248,6 +256,11 @@ const check = Command.make("check", { paths, engines }, (given) =>
       if (Result.isFailure(result)) refused.add(line(diagnose(result.failure)));
       else modules.push(...result.success.modules);
     }
+
+    // Contrast is read of the whole app, once every module of it ran.
+    const unread = refused.size === 0 ? yield* contrasted({ store, modules }) : [];
+
+    for (const refusal of unread) refused.add(line(diagnose(refusal)));
 
     return yield* refused.size > 0
       ? Effect.andThen(

@@ -3,6 +3,7 @@ import { free, page, schemes } from "@kutur-kit/effect-ui/looks";
 import { corners, palette, scale, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: the gallery's theme, as one recipe for `<html>`. Each variant sets one group
 // of @kutur-kit/effect-ui's knobs, so the four choices combine.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -81,12 +82,12 @@ export const body = page.body;
 
 /** The fill of each accent's swatch in the picker, whatever accent the page has. */
 export const swatches = {
-  blue: Look.make({ backgroundColor: colors.blue }),
-  mono: Look.make({ backgroundColor: colors.mono }),
-  violet: Look.make({ backgroundColor: colors.violet }),
-  green: Look.make({ backgroundColor: colors.green }),
-  amber: Look.make({ backgroundColor: colors.amber }),
-  rose: Look.make({ backgroundColor: colors.rose }),
+  blue: Look.make({ backgroundColor: colors.blue, contrast: Contrast.nothing }),
+  mono: Look.make({ backgroundColor: colors.mono, contrast: Contrast.nothing }),
+  violet: Look.make({ backgroundColor: colors.violet, contrast: Contrast.nothing }),
+  green: Look.make({ backgroundColor: colors.green, contrast: Contrast.nothing }),
+  amber: Look.make({ backgroundColor: colors.amber, contrast: Contrast.nothing }),
+  rose: Look.make({ backgroundColor: colors.rose, contrast: Contrast.nothing }),
 };
 
 /** Themes for one region of a page: rounder corners, larger controls, another brand. */

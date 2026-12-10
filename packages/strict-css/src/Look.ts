@@ -24,6 +24,7 @@
  */
 
 import type * as Cond from "./Cond.ts";
+import type * as Contrast from "./Contrast.ts";
 import type {
   AnchorRead,
   Asks,
@@ -70,6 +71,7 @@ import type {
   Visitable,
 } from "./internal/table.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
+import type * as Surface from "./Surface.ts";
 import type { Assigned, Forced, Var } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
@@ -140,7 +142,11 @@ export type Fields = Properties & { readonly [K in keyof Moved]?: Moved[K] } & {
   readonly [K in Unread]?: UnreadBy;
 } & {
   readonly [E in PseudoName]?: { readonly [K in AppliesTo<E>]?: Field<K> };
-} & { readonly mark?: Cond.Mark.Any };
+} & {
+  readonly mark?: Cond.Mark.Any;
+  readonly contrast?: Contrast.Any | Branches<Contrast.Any>;
+  readonly on?: Surface.On;
+};
 
 // A key of a pseudo-element, as a look's keys are read once `Checked` held each to the table:
 // asked of the table's names, every key of every look was asked against each of them.
@@ -915,18 +921,38 @@ export type Checked<F> = string extends keyof F
                     : Wrong<PseudoProblem<K> & string>
                   : K extends "mark"
                     ? F[K]
-                    : K extends keyof Moved
-                      ? Wrong<Moved[K]>
-                      : K extends Unread
-                        ? Wrong<UnreadBy>
-                        : K extends `--${string}`
-                          ? Wrong<"a token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))">
-                          : K extends `::${string}`
-                            ? Wrong<`"${K}" is no pseudo-element a look draws: scripts/engines.json has those the engines read, and README.md names each`>
-                            : K extends Cond.Any
-                              ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
-                              : Wrong<`"${K & string}" is not a property a look sets`>;
+                    : K extends "contrast"
+                      ? CheckedContrast<F[K]>
+                      : K extends "on"
+                        ? CheckedOn<F[K]>
+                        : K extends keyof Moved
+                          ? Wrong<Moved[K]>
+                          : K extends Unread
+                            ? Wrong<UnreadBy>
+                            : K extends `--${string}`
+                              ? Wrong<"a token is assigned by Token.theme: Look.merge(look, Token.theme(group, values))">
+                              : K extends `::${string}`
+                                ? Wrong<`"${K}" is no pseudo-element a look draws: scripts/engines.json has those the engines read, and README.md names each`>
+                                : K extends Cond.Any
+                                  ? Wrong<`"${K}" is a condition: a value by condition is written in its property, color: { rest, [condition]: value }`>
+                                  : Wrong<`"${K & string}" is not a property a look sets`>;
       };
+
+// What the colors of an element draw: a value of `Contrast`, or such values by condition.
+type CheckedContrast<V> = [StatedLeaves<V>] extends [Contrast.Any]
+  ? V
+  : Wrong<'"contrast" takes Contrast.text, Contrast.mark, Contrast.nothing or Contrast.inactive, or those by condition'>;
+
+type StatedLeaves<V> = V extends Contrast.Any
+  ? V
+  : V extends object
+    ? { readonly [C in keyof V]: StatedLeaves<V[C]> }[keyof V]
+    : V;
+
+// The surfaces an element lies on.
+type CheckedOn<V> = V extends Surface.On
+  ? V
+  : Wrong<'"on" takes a list of the surfaces the element lies on, each made by Surface.ground or Surface.make, or Surface.unknown'>;
 
 // --- What a reader is owed ---------------------------------------------------------------------
 //
@@ -1494,7 +1520,9 @@ export type Facts<F> = {
         F[K] extends Cond.Mark<string, infer S>
         ? S
         : never
-      : FieldFacts<F[K]>;
+      : K extends "on" | "surface"
+        ? never
+        : FieldFacts<F[K]>;
 }[keyof F];
 
 /**
@@ -1503,8 +1531,11 @@ export type Facts<F> = {
  */
 export type Slots<F> =
   | Sets<keyof F>
-  | Extract<keyof F, `--${string}` | "mark">
+  | Extract<keyof F, `--${string}` | "mark" | Statement>
   | Within<F, keyof F>;
+
+// What a look states for the build's check of contrast, and emits no CSS for.
+type Statement = "contrast" | "on" | "surface";
 
 // The properties of each pseudo-element, one name at a time. A record of the names read by all
 // of them at once says the same of a look that is known; of one that is not, as the look a
@@ -1743,7 +1774,7 @@ type KeptOfKeys<A, S> = {
 };
 
 // What `Slots` says of one key that is no pseudo-element.
-type SlotOf<K> = K extends Key ? Sets<K> : K extends `--${string}` | "mark" ? K : never;
+type SlotOf<K> = K extends Key ? Sets<K> : K extends `--${string}` | "mark" | Statement ? K : never;
 
 // A group of which the other look replaces some longhands is kept as the rest of them: a group
 // sets one value on each, so each has the group's field. `S` is the other look's slots, taken
@@ -1859,8 +1890,9 @@ type Omitted<A, S> = Simplify<
 
 /**
  * A look less some of its keys: what a part writes in its element's inline style, which a look
- * drawn on that part cannot set. A key of a group leaves the group's other longhands. A key the
- * look does not set is a type error.
+ * drawn on that part cannot set, or a statement for the check of contrast (`contrast`, `on`,
+ * `surface`), which an override does not take. A key of a group leaves the group's other
+ * longhands. A key the look does not set is a type error.
  *
  * ```ts
  * // effect/ui/kit writes `user-select` inline on a stepper.
@@ -1870,14 +1902,17 @@ type Omitted<A, S> = Simplify<
  * @since 0.1.0
  * @category combinators
  */
-export const omit: <A, const Ks extends readonly [Key, ...ReadonlyArray<Key>]>(
+export const omit: <
+  A,
+  const Ks extends readonly [Key | Statement, ...ReadonlyArray<Key | Statement>],
+>(
   self: A & Alone<A>,
   keys: {
-    readonly [I in keyof Ks]: [Exclude<Sets<Ks[I]>, Slots<FieldsOf<A>>>] extends [never]
+    readonly [I in keyof Ks]: [Exclude<SlotOf<Ks[I]>, Slots<FieldsOf<A>>>] extends [never]
       ? Ks[I]
       : Wrong<`the look does not set "${Ks[I] & string}"`>;
   },
-) => NoInfer<Look<Omitted<FieldsOf<A>, Sets<Ks[number]>>>> =
+) => NoInfer<Look<Omitted<FieldsOf<A>, SlotOf<Ks[number]>>>> =
   // SAFETY: a look is opaque; `heldBy` refuses what is none, and `without` a key it does not set.
   ((self: Any, keys: ReadonlyArray<string>): Any =>
     lookOf(

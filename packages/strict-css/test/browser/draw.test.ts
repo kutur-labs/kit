@@ -126,6 +126,8 @@ const recipes = {
     borderColor: { rest: "#000034", [Cond.invalid]: "#000035" },
     borderStyle: "solid",
     borderWidth: "1px",
+    // It draws an input too, whose placeholder's color the types ask of it.
+    "::placeholder": { color: "#000036" },
   }),
   lent: Recipe.make(lent, { base: Look.make({ backgroundColor: own.fill }) }),
   // What a browser must read as written: a filter, a text's shadow, tracks an item spans, and

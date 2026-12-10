@@ -1,6 +1,7 @@
 // A style module: a meter whose width is a number the page computes, in a row that names itself
 // for what is inside it, with a fill that is the meter's own.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -31,6 +32,8 @@ export const meter = Recipe.make(track, {
     inlineSize: share,
     blockSize: "0.25rem",
     backgroundColor: fill.color,
+    // A bar: no text on it.
+    contrast: Contrast.nothing,
     // Drawn while the row around the meter is hovered.
     opacity: { rest: 0.75, [Cond.within(row, Cond.hover)]: 1 },
   }),

@@ -24,7 +24,7 @@ import {
   themes,
   tones,
 } from "../design/looks.css.ts";
-import { color, layers, size, space, time, tone, type } from "../design/tokens.css.ts";
+import { color, layers, size, space, time, type } from "../design/tokens.css.ts";
 
 const placed = Facts.menuPopup.vars;
 
@@ -119,13 +119,13 @@ const itemVariants = {
 const dangerRules = {
   dangerous: {
     when: { danger: true, highlighted: false },
-    look: Look.make({ color: tone.base }),
+    look: Look.make({ color: color.toneInk }),
   },
   dangerHighlighted: {
     when: { danger: true, highlighted: true },
     look: Look.make({
       backgroundColor: { rest: color.toneSoft, [forced]: Css.system("Highlight") },
-      color: { rest: tone.base, [forced]: Css.system("HighlightText") },
+      color: { rest: color.toneInk, [forced]: Css.system("HighlightText") },
     }),
   },
 } as const;
@@ -140,9 +140,9 @@ export const item = Recipe.make(parts.item, {
   compound: dangerRules,
 });
 
-/** An item that is a link: it keeps the popup's text color, and no underline. */
+/** An item that is a link: the popup's text color, and no underline. */
 export const linkItem = Recipe.make(parts.item, {
-  base: Look.merge(itemBase, Look.make({ color: "inherit", textDecorationLine: "none" })),
+  base: Look.merge(itemBase, Look.make({ color: color.fg, textDecorationLine: "none" })),
   variants: itemVariants,
   compound: dangerRules,
 });

@@ -1,7 +1,7 @@
 // A style module: the looks of the page in surfaces.ts.
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
-import * as Token from "@kutur-kit/strict-css/Token";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 
 import { forced } from "../../src/design/conds.css.ts";
 import { surface } from "../../src/design/looks.css.ts";
@@ -25,8 +25,12 @@ export const card = Look.merge(surface.card, panel);
 
 export const raised = Look.merge(surface.raised, panel);
 
-/** A surface of the app's own: it names the fill it paints, which a focus ring's gap reads. */
+/** A surface of the app's own: the fill it paints is what a focus ring's gap reads. */
 export const band = Look.merge(
-  Token.theme(ground, { fill: { rest: color.bgHover, [forced]: Css.system("Canvas") } }),
-  Look.make({ paddingBlock: space.x3, paddingInline: space.x3, backgroundColor: color.bgHover }),
+  Surface.make(ground, {
+    name: "band",
+    fill: { rest: color.bgHover, [forced]: Css.system("Canvas") },
+    ink: { rest: color.fg, [forced]: Css.system("CanvasText") },
+  }),
+  Look.make({ paddingBlock: space.x3, paddingInline: space.x3 }),
 );

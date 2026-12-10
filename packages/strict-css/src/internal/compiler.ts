@@ -14,11 +14,13 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
+import { check, drawablesOf, type Drawable } from "./contrast.ts";
 import { hashed, listed, render, type Naming } from "./emit.ts";
 import {
   codes,
   ModuleThrew,
   NamesMissing,
+  type Contrasted,
   type Diagnostic,
   type Refusal,
   type Thrown,
@@ -50,6 +52,8 @@ export class Evaluator extends Context.Service<
     readonly run: (id: string) => Effect.Effect<Holder, Refusal>;
     /** The module's own text, for source maps. `undefined` where there is none to read. */
     readonly source: (id: string) => Effect.Effect<string | undefined>;
+    /** A place of the running code, in its source: the host's map back, or the place itself. */
+    readonly placed: (place: Place) => Effect.Effect<Place>;
   }
 >()("@kutur-kit/strict-css/Evaluator") {}
 
@@ -72,6 +76,8 @@ export interface Module {
   /** The exports a compiled module does not keep, each with what it is. */
   readonly left: ReadonlyArray<readonly [string, string]>;
   readonly source: string | undefined;
+  /** The elements its exports can draw, for the check of contrast. */
+  readonly drawables: ReadonlyArray<Drawable>;
 }
 
 /** What a pass over some style modules made. */
@@ -165,9 +171,22 @@ const isThrown = (refusal: Refusal): refusal is Thrown =>
     "Exposed",
   ].includes(refusal._tag);
 
+// A refusal of the check of contrast, which holds the place of the call that made what it is of.
+const placedIn = (refusal: Refusal): Place | undefined =>
+  Predicate.hasProperty(refusal, "file") &&
+  Predicate.isString(refusal.file) &&
+  Predicate.hasProperty(refusal, "line") &&
+  Predicate.isNumber(refusal.line) &&
+  Predicate.hasProperty(refusal, "column") &&
+  Predicate.isNumber(refusal.column)
+    ? { file: refusal.file, line: refusal.line, column: refusal.column }
+    : undefined;
+
 /** A refusal as a tool prints it. What a style module threw is placed by its stack. */
 export const diagnose = (refusal: Refusal): Diagnostic => {
-  const place = isThrown(refusal) ? (places.get(refusal) ?? placeOf(refusal.stack)) : undefined;
+  const place = isThrown(refusal)
+    ? (places.get(refusal) ?? placeOf(refusal.stack))
+    : placedIn(refusal);
 
   return {
     code: codes[refusal._tag],
@@ -259,11 +278,19 @@ export const compile = (
           Effect.map(evaluator.run(id), (exported) => ({ id, exported })),
         );
 
+        const seen = new WeakSet<object>();
+
         return yield* Effect.forEach(ran, ({ id, exported }) =>
           Effect.gen(function* () {
             const { exports, left } = yield* refusing(() => classify(store, id, exported));
 
-            return { id, exports, left, source: yield* evaluator.source(id) };
+            return {
+              id,
+              exports,
+              left,
+              source: yield* evaluator.source(id),
+              drawables: drawablesOf(id, exported, seen),
+            };
           }),
         );
       }),
@@ -271,6 +298,50 @@ export const compile = (
 
     return { store, modules };
   });
+
+/**
+ * What the check of contrast refuses of a pass's modules, taken together as one app: each
+ * refusal placed in its source by the host.
+ */
+export const contrasted = (
+  compiled: Compiled,
+): Effect.Effect<ReadonlyArray<Contrasted>, never, Evaluator> =>
+  Effect.gen(function* () {
+    const evaluator = yield* Evaluator;
+
+    const found = check(
+      compiled.store,
+      compiled.modules.flatMap((module) => module.drawables),
+      commonRoot(compiled.modules.map((module) => module.id)),
+    );
+
+    return yield* Effect.forEach(found, ({ place, make }) =>
+      place.file === undefined || place.line === undefined || place.column === undefined
+        ? Effect.succeed(make(place))
+        : Effect.map(
+            evaluator.placed({ file: place.file, line: place.line, column: place.column }),
+            make,
+          ),
+    );
+  });
+
+/** Fails with the first refusal of the check of contrast. */
+export const contrastHeld = (compiled: Compiled): Effect.Effect<void, Refusal, Evaluator> =>
+  Effect.flatMap(contrasted(compiled), ([first]) =>
+    first === undefined ? Effect.void : Effect.fail(first),
+  );
+
+// The directory every module is in, with its trailing slash: a sentence names a module under it.
+const commonRoot = (ids: ReadonlyArray<string>): string => {
+  const [first = ""] = ids;
+  let root = first.slice(0, first.lastIndexOf("/") + 1);
+
+  while (root !== "" && !ids.every((id) => id.startsWith(root))) {
+    root = root.slice(0, root.slice(0, -1).lastIndexOf("/") + 1);
+  }
+
+  return root;
+};
 
 // A mark's class has no rule of its own: it is in the selectors of the looks that read it.
 const isMark = (className: string): boolean => /^M[a-z]+0$/.test(className);

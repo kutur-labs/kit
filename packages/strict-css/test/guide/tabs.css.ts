@@ -2,6 +2,7 @@
 // variant two elements share, a compound for each of its cases, and conditions that read another
 // element.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
@@ -98,6 +99,7 @@ export const indicator = Recipe.make(Part.make(indicatorFacts), {
     // look that set it would be a type error.
     inlineSize: indicatorFacts.vars.activeWidth,
     backgroundColor: palette.accent,
+    contrast: Contrast.nothing,
     // `beside`: a selected tab is in the same parent as the indicator.
     opacity: { rest: 0, [Cond.beside(tabMark, tabFacts.states.selected)]: 1 },
   }),

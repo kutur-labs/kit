@@ -1,5 +1,6 @@
 // A style module: everything Slider's elements can be drawn with, a recipe each.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -201,6 +202,7 @@ export const track = Recipe.make(parts.track, {
     borderColor: { rest: color.bgHover, [forced]: Css.system("GrayText") },
     borderRadius: pill,
     backgroundColor: { rest: color.bgHover, [forced]: Css.system("GrayText") },
+    contrast: Contrast.nothing,
     forcedColorAdjust: "none",
   }),
   variants: {
@@ -232,6 +234,7 @@ export const indicator = Recipe.make(parts.indicator, {
     position: "absolute",
     borderRadius: pill,
     backgroundColor: tone.base,
+    contrast: Contrast.nothing,
     forcedColorAdjust: "none",
   }),
   variants: {
@@ -289,6 +292,7 @@ export const thumb = Recipe.make(parts.thumb, {
       outlineStyle: { rest: "none", [within]: "solid", [forced]: "solid" },
       outlineWidth: { rest: "2px", [forced]: { rest: "1px", [within]: "2px" } },
       backgroundColor: Css.lightDark(palette.bg, palette.fg),
+      contrast: Contrast.nothing,
       boxShadow: Css.shadows(layers.ring, layers.edge),
       cursor: "grab",
       "::before": {

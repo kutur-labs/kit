@@ -1,18 +1,10 @@
 import { focused, forced, hover, squircle } from "@kutur-kit/effect-ui/conds";
-import { corner, field, focus, surface } from "@kutur-kit/effect-ui/looks";
-import {
-  color,
-  font,
-  ground,
-  layers,
-  radius,
-  shadow,
-  space,
-  type,
-} from "@kutur-kit/effect-ui/tokens";
+import { corner, field, focus, surface, surfaces } from "@kutur-kit/effect-ui/looks";
+import { color, font, layers, radius, shadow, space, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: the looks of the overview, the gallery's first page: its index of the
 // components, and the cards that lay some of them out as an app's settings page would.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Token from "@kutur-kit/strict-css/Token";
@@ -138,10 +130,10 @@ export const looks = {
     paddingInline: inset,
   }),
   // The band under a card, a well inset by 4px whose corner is the card's less that: what the
-  // card does on its start side, its action on its end side. It names its fill as the surface
-  // its action lies on, so the action's focus ring stands clear of it by that fill.
+  // card does on its start side, its action on its end side. It is a surface, so its action's
+  // focus ring stands clear of it by its fill and the action is read over it.
   cardFooter: Look.merge(
-    Token.theme(ground, { fill: { rest: color.bgHover, [forced]: Css.system("Canvas") } }),
+    surfaces.hovered,
     Look.make({
       display: "flex",
       flexWrap: "wrap",
@@ -159,7 +151,6 @@ export const looks = {
         [squircle]: Css.minus(radius.cardSmooth, space.x1),
       },
       cornerShape: radius.curve,
-      backgroundColor: color.bgHover,
     }),
   ),
   // A row per tone: its name, then the four variants.
@@ -226,5 +217,6 @@ export const looks = {
   hairline: Look.make({
     blockSize: "1px",
     backgroundColor: { rest: color.border, [forced]: Css.system("GrayText") },
+    contrast: Contrast.nothing,
   }),
 };

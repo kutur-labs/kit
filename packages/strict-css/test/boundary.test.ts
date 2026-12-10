@@ -175,14 +175,25 @@ describe("what the graph of imports cannot follow", () => {
 });
 
 describe("the colors a build reads", () => {
-  // The evaluator of colors is the build's: it is no part of a page, and a style module that
-  // makes a look loads none of it.
-  it("are evaluated by a module no entry loads", () => {
+  // The evaluator of colors and the check of contrast are the build's: no part of a page, and a
+  // style module that makes a look loads neither. The compiler alone imports the check.
+  it.each(["src/internal/color.ts", "src/internal/contrast.ts"])(
+    "%s is loaded by the plugin's entry alone",
+    (module) => {
+      expect(
+        entries.filter(([, source]) => loaded(source).has(module)).map(([subpath]) => subpath),
+      ).toEqual(["./vite"]);
+    },
+  );
+
+  it("are checked by a module the compiler alone imports", () => {
     expect(
-      entries
-        .filter(([, source]) => loaded(source).has("src/internal/color.ts"))
-        .map(([subpath]) => subpath),
-    ).toEqual([]);
+      sources.filter((file) =>
+        (graph.get(file) ?? []).some(
+          (specifier) => resolved(file, specifier) === "src/internal/contrast.ts",
+        ),
+      ),
+    ).toEqual(["src/internal/compiler.ts"]);
   });
 });
 

@@ -200,6 +200,49 @@ export type Defaulted<R> =
       ? R
       : Wrong<"this recipe has a prop with no default: name each prop in { props }, `undefined` for a default">;
 
+// A look's fields that set the color of its placeholder.
+type SetsPlaceholder<F> = F extends { readonly "::placeholder": infer P }
+  ? "color" extends keyof P
+    ? true
+    : "WebkitTextFillColor" extends keyof P
+      ? true
+      : false
+  : false;
+
+// A variant of looks every case of which sets the placeholder's color. One a caller may leave
+// out draws none of its cases then, and a flag none where it is off.
+type EveryCase<V> = true extends {
+  readonly [K in keyof V]: AllSet<
+    V[K] extends Recipe.Default<infer C, string> ? C : V[K] extends Recipe.Cases ? V[K] : never
+  >;
+}[keyof V]
+  ? true
+  : false;
+
+type AllSet<C> = [C] extends [never]
+  ? false
+  : [{ readonly [N in keyof C]: SetsPlaceholder<Look.FieldsOf<C[N]>> }[keyof C]] extends [true]
+    ? true
+    : false;
+
+/**
+ * `unknown` for what draws an `<input>` or a `<textarea>` and sets the color of its placeholder:
+ * a look, a recipe's base, or every case of one of its variants. A placeholder no look colors is
+ * the engine's own grey, which WebKit draws at 2.35:1 on white.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Placeholder<R> = (
+  R extends Recipe.Recipe<infer _P, infer D>
+    ? SetsPlaceholder<D["base"]> extends true
+      ? true
+      : EveryCase<D["variants"]>
+    : SetsPlaceholder<Look.FieldsOf<R>>
+) extends true
+  ? unknown
+  : Wrong<"an input's placeholder is drawn in the engine's own grey where no look sets it (WebKit #a9a9a9, 2.35:1 on white): set color under \"::placeholder\"">;
+
 /**
  * `unknown` for a recipe that needs no element of its own: no dynamic prop, whose number is an
  * inline declaration, and no part, whose states and inline writes are an element's. What a

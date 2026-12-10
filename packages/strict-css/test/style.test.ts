@@ -31,6 +31,9 @@ const percent = Token.dynamic("styleTestPercent", { unit: "%", initial: 0 });
 
 const card = Look.make({ display: "grid" });
 
+// An input's look colors its placeholder, which the types ask of what draws an input.
+const fieldCard = Look.make({ display: "grid", "::placeholder": { color: "#5c5c5c" } });
+
 const tab = Recipe.make(part, {
   base: Look.make({ color: "#000001" }),
   variants: {
@@ -554,14 +557,14 @@ describe("Style.on", () => {
     );
 
     const input = attrsOf(
-      Style.on(h, "input", card, {
+      Style.on(h, "input", fieldCard, {
         part: (element) => UiInput.Input(h, { element, props: { value: "a", disabled: true } }),
       }),
     );
 
     expect(toggle).toMatchObject({ "aria-pressed": "true", class: classOf(card) });
     expect(separator).toMatchObject({ "aria-orientation": "vertical", class: classOf(card) });
-    expect(input).toMatchObject({ disabled: "", class: classOf(card) });
+    expect(input).toMatchObject({ disabled: "", class: classOf(fieldCard) });
   });
 });
 

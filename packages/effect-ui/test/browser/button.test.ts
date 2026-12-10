@@ -56,8 +56,11 @@ it.live("draws the other variants' labels in the tone, on an edge, a tint or not
     const button = yield* mounted;
     const style = (variant: string) => getComputedStyle(button(`${variant} danger md`));
 
+    // The tone's ink: its base a step away from the page, so it reads on the tone's tint.
     for (const variant of ["outline", "soft", "ghost"]) {
-      expect(style(variant).color, variant).toBe(colorOf("danger"));
+      expect(style(variant).color, variant).toBe(
+        colorOf("toneInk", button(`${variant} danger md`)),
+      );
     }
 
     // Forced colors keep a translucent fill's alpha over the page's color.

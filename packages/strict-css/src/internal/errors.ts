@@ -326,6 +326,77 @@ export class ManifestInvalid extends Data.TaggedError("ManifestInvalid")<{
   }
 }
 
+/** Where a build places a refusal of what an app draws: the call that made it, where known. */
+export interface Placed {
+  readonly file?: string | undefined;
+  readonly line?: number | undefined;
+  readonly column?: number | undefined;
+}
+
+/** Text or a stated mark drawn below its WCAG 2.2 ratio, or under forced colors in no pair. */
+export class LowContrast extends Data.TaggedError("LowContrast")<
+  Placed & {
+    /** The element: its module and export, and a recipe's row. */
+    readonly element: string;
+    /** The scheme, the cell of conditions and the surface it lies on. */
+    readonly branch: string;
+    /** The ink and the fill compared, as written and as painted. */
+    readonly pair: string;
+    /** The ratio at worst rounding, and what is needed, or what forced colors keep apart. */
+    readonly verdict: string;
+    /** The other rows and cells of the element that fail, in a sentence. */
+    readonly more?: string | undefined;
+  }
+> {
+  override get message(): string {
+    return `${this.element}, ${this.branch}: ${this.pair} ${this.verdict}${this.more === undefined ? "" : ` ${this.more}`} Change a color, or say what the color draws with contrast.`;
+  }
+}
+
+/** An element that paints a backdrop and sets no color, so the text drawn on it is unknown. */
+export class Unstated extends Data.TaggedError("Unstated")<
+  Placed & {
+    readonly element: string;
+    /** What it paints, and in which branches. */
+    readonly paints: string;
+  }
+> {
+  override get message(): string {
+    return `${this.element} paints ${this.paints} and sets no color, so the build cannot know the text drawn on it. Set color, or say it draws no text with contrast: Contrast.nothing.`;
+  }
+}
+
+/** A pair whose ratio reads a value the build cannot know. */
+export class Unresolved extends Data.TaggedError("Unresolved")<
+  Placed & {
+    readonly element: string;
+    readonly branch: string;
+    readonly pair: string;
+    /** What cannot be known, and why. */
+    readonly unknown: string;
+    /** What to write instead. */
+    readonly fix: string;
+  }
+> {
+  override get message(): string {
+    return `${this.element}, ${this.branch}: ${this.pair} reads ${this.unknown}, so the build cannot know the ratio. ${this.fix}`;
+  }
+}
+
+/** A surface whose fill lets what lies under it show, or whose ink does not read on it. */
+export class SurfaceNotOpaque extends Data.TaggedError("SurfaceNotOpaque")<
+  Placed & {
+    readonly surface: string;
+    readonly branch: string;
+    /** What is wrong: the fill's alpha, or the ink's ratio over it. */
+    readonly issue: string;
+  }
+> {
+  override get message(): string {
+    return `the surface ${this.surface}, ${this.branch}: ${this.issue}`;
+  }
+}
+
 /** Every refusal of a build, by tag, with the code a diagnostic prints. */
 export const codes = {
   InvalidValue: "SC001",
@@ -346,6 +417,10 @@ export const codes = {
   LibraryNotListed: "SC109",
   LookAsText: "SC110",
   NotKept: "SC111",
+  LowContrast: "SC112",
+  Unstated: "SC113",
+  Unresolved: "SC114",
+  SurfaceNotOpaque: "SC115",
 } as const;
 
 /** What a style module throws when it runs. */
@@ -371,7 +446,11 @@ export type Refusal =
   | ManifestInvalid
   | LibraryNotListed
   | LookAsText
-  | NotKept;
+  | NotKept
+  | Contrasted;
+
+/** What the build's check of contrast refuses. */
+export type Contrasted = LowContrast | Unstated | Unresolved | SurfaceNotOpaque;
 
 /** A refusal as a tool prints it: a code, where, and the refusal's own sentence. */
 export interface Diagnostic {

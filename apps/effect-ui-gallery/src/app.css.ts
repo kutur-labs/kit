@@ -3,6 +3,7 @@ import { corner, focus, free, sizes } from "@kutur-kit/effect-ui/looks";
 import { color, font, pill, radius, space, type } from "@kutur-kit/effect-ui/tokens";
 // A style module: the gallery's shell. Its header, the pages' links, the page and the theme
 // picker, beside the page where there is room and in a dialog where there is not.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -38,6 +39,8 @@ export const looks = {
     borderBlockEndColor: color.border,
     backgroundColor: Css.mix(color.bg, 80, "transparent"),
     backdropFilter: Css.filter({ saturate: 1.8, blur: "12px" }),
+    // Its links and controls draw their own text.
+    contrast: Contrast.nothing,
   }),
   bar: Look.make({
     boxSizing: "border-box",
@@ -76,6 +79,7 @@ export const looks = {
       blockSize: "1.25rem",
       backgroundColor: { rest: color.fg, [forced]: Css.system("CanvasText") },
       forcedColorAdjust: "none",
+      contrast: Contrast.nothing,
     }),
   ),
   notch: Look.make({
@@ -83,6 +87,7 @@ export const looks = {
     blockSize: "0.375rem",
     borderRadius: pill,
     backgroundColor: { rest: color.bg, [forced]: Css.system("Canvas") },
+    contrast: Contrast.nothing,
   }),
   version: Look.make({
     color: color.fgMuted,
@@ -189,6 +194,8 @@ export const looks = {
       },
       cornerShape: radius.curve,
       backgroundColor: color.field,
+      // Its segments draw their own text.
+      contrast: Contrast.nothing,
     }),
   ),
   swatches: Look.make({ display: "flex", flexWrap: "wrap", gap: space.x1 }),

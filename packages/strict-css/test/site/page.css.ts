@@ -1,5 +1,6 @@
 // A style module: every kind of thing a compiled module holds, each drawn by view.ts.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -42,7 +43,7 @@ export const switcher = Recipe.make(toggle, {
       },
       "sm",
     ),
-    quiet: Recipe.flag(Look.make({ opacity: 0.5 })),
+    quiet: Recipe.flag(Look.make({ opacity: 0.5, contrast: Contrast.inactive })),
   },
   compound: {
     // It names two variants, so it is drawn over what each one sets.
@@ -60,7 +61,12 @@ export const brand = Part.override(
 );
 
 export const meter = Recipe.make(Part.make(Part.noFacts, { allow: ["backgroundColor"] }), {
-  base: Look.make({ inlineSize: progress, blockSize: "4px", backgroundColor: tone.base }),
+  base: Look.make({
+    inlineSize: progress,
+    blockSize: "4px",
+    backgroundColor: tone.base,
+    contrast: Contrast.nothing,
+  }),
   dynamic: { value: progress },
 });
 

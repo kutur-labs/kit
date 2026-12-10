@@ -10,7 +10,7 @@ import * as Part from "../src/Part.ts";
 import * as Sheet from "../src/Sheet.ts";
 import { dangerRoot, red } from "./guide/danger.css.ts";
 import { DangerButton } from "./guide/danger.ts";
-import { caption, dialog, gallery, raised, tile } from "./guide/gallery.css.ts";
+import { caption, dialog, fade, gallery, raised, tile } from "./guide/gallery.css.ts";
 import lint from "./guide/lint.ts";
 import { head, Meter } from "./guide/meter.ts";
 import { view } from "./guide/page.ts";
@@ -150,13 +150,14 @@ it.effect("gives a view's StyleError to the handler of Render.layer", () =>
 );
 
 it("makes the values of the gallery's looks with their constructors, and its pipes", () => {
-  const css = Sheet.css(gallery, tile, caption, dialog, raised);
+  const css = Sheet.css(gallery, tile, caption, fade, dialog, raised);
 
   expect(css).toContain("grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))");
   expect(css).toContain("filter:brightness(1.1) saturate(1.2)");
   expect(css).toContain("grid-column-end:span 2");
-  // The caption is three looks merged: the clamp of one, the shadows of another, a gradient.
+  // The caption is three looks merged: the clamp of one, the shadows of another, a scrim.
   expect(css).toContain("-webkit-line-clamp:2");
+  expect(css).toContain("background-color:rgb(0 0 0/.6)");
   expect(css).toContain("text-shadow:0 1px 0 #000,0 1px 2px rgb(0 0 0/.4)");
   expect(css).toContain("background-image:linear-gradient(to bottom,transparent,rgb(0 0 0/.6))");
   expect(css).toContain("backdrop-filter:blur(8px)");

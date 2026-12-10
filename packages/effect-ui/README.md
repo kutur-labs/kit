@@ -736,17 +736,19 @@ export const Plan = <Msg>(h: Html.H<Msg>) =>
 
 A group's name is the page's, shared by every style module of a build, so each is named with the prefix `effectUi`: `palette` is the group `effectUiPalette`, and an app's own `palette` is another group.
 
-| Group     | Made by        | Holds                                                                          |
-| --------- | -------------- | ------------------------------------------------------------------------------ |
-| `palette` | `Token.vars`   | the page's colors, each a `light-dark()` pair and a system color when forced   |
-| `corners` | `Token.vars`   | `radius`, the corner of a control: every other corner is derived from it       |
-| `scale`   | `Token.vars`   | `density` for control heights and `motion` for durations                       |
-| `type`    | `Token.vars`   | the two typefaces and the two weights quiet text takes                         |
-| `tone`    | `Token.vars`   | the two colors a toned control draws with, which a control sets on itself      |
-| `box`     | `Token.vars`   | the measures of one size of control, which `sizes` sets on what holds controls |
-| `ground`  | `Token.vars`   | the fill of the surface an element lies on, which a focus ring's gap reads     |
-| `layers`  | `Token.local`  | the two layers of a control's shadow: its edge and its focus ring              |
-| `device`  | `Token.consts` | what the pointer and the screen ask of every control                           |
+| Group     | Made by          | Holds                                                                                               |
+| --------- | ---------------- | --------------------------------------------------------------------------------------------------- |
+| `palette` | `Token.vars`     | the page's colors, each a `light-dark()` pair and a system color when forced                        |
+| `corners` | `Token.vars`     | `radius`, the corner of a control: every other corner is derived from it                            |
+| `scale`   | `Token.vars`     | `density` for control heights and `motion` for durations                                            |
+| `type`    | `Token.vars`     | the two typefaces and the two weights quiet text takes                                              |
+| `tone`    | `Token.vars`     | the two colors a toned control draws with, which a control sets on itself                           |
+| `box`     | `Token.vars`     | the measures of one size of control, which `sizes` sets on what holds controls                      |
+| `ground`  | `Surface.ground` | the page's surface: the fill an element lies on, which a focus ring's gap reads, and the page's ink |
+| `layers`  | `Token.local`    | the two layers of a control's shadow: its edge and its focus ring                                   |
+| `device`  | `Token.consts`   | what the pointer and the screen ask of every control                                                |
+
+`surfaces` of `/looks` are the surfaces the package draws, made of `ground` with `Surface.make` of `@kutur-kit/strict-css`: `raised` (a card, a popup, a dialog), `subtle` (a well) and `hovered` (a well under the pointer). A surface of the app's own is made the same way, `Surface.make(ground, { name, fill, ink })`, never with a theme of `ground`. A build checks the contrast of every look and recipe, the package's and the app's, over the fill each lies on, in both schemes and under every theme the app makes: a brand whose colors fall below WCAG 2.2's ratio is refused at its line. The package states what its fills draw with `contrast` (`Contrast.nothing` on a separator or a track, `Contrast.inactive` on `control.disabled`), and a checkbox's, a radio's and a switch's box draws a mark while it is on.
 
 A theme is a look that sets tokens of a group, for the element it is drawn on and what that holds. An app draws it on `<html>`, on a region, or gives it as an override.
 

@@ -2,6 +2,7 @@
 // between two arrows over a grid of days, seven controls of the size around it wide.
 // RangeCalendar and DatePicker draw the same months, so their style modules read this one.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -10,7 +11,18 @@ import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import { focused, hover, rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { control, corner, focus, free, themes, tones } from "../design/looks.css.ts";
-import { box, color, font, layers, size, space, time, tone, type } from "../design/tokens.css.ts";
+import {
+  box,
+  color,
+  font,
+  layers,
+  pill,
+  size,
+  space,
+  time,
+  tone,
+  type,
+} from "../design/tokens.css.ts";
 import { button } from "./button.css.ts";
 
 const parts = {
@@ -174,15 +186,6 @@ export const dayLook = Look.merge(
       [is.selected]: tone.base,
       [pickable]: color.bgHover,
     },
-    // Today is set by its weight and a dot under its number, so a fill means only the pointer
-    // or a pick.
-    backgroundImage: {
-      [is.today]: Css.radialGradient(
-        ["50%", Css.minus("100%", Css.times(size.cap, 0.5))],
-        ["currentColor", "0.09375rem"],
-        ["transparent", "0.125rem"],
-      ),
-    },
     color: {
       rest: color.fg,
       [is.selected]: tone.on,
@@ -205,6 +208,22 @@ export const dayLook = Look.merge(
     },
     forcedColorAdjust: "none",
     opacity: { [Cond.disabled]: 0.5 },
+    // A disabled day takes no input: WCAG 2.2 asks no ratio of its number.
+    contrast: { [Cond.disabled]: Contrast.inactive },
+    // Today is set by its weight and a dot under its number, so a fill means only the pointer
+    // or a pick. The dot is an element of its own, under the number and not behind it.
+    "::after": {
+      content: Css.str(""),
+      position: "absolute",
+      insetInlineStart: "50%",
+      insetBlockEnd: Css.minus(Css.times(size.cap, 0.5), "0.09375rem"),
+      display: { rest: "none", [is.today]: "block" },
+      inlineSize: "0.1875rem",
+      blockSize: "0.1875rem",
+      marginInlineStart: "-0.09375rem",
+      borderRadius: pill,
+      backgroundColor: "currentColor",
+    },
     // The ring stands out over the days beside it, which come later in the page.
     zIndex: { [focused]: 1 },
     userSelect: "none",

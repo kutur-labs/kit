@@ -1,5 +1,6 @@
 // A style module: the group of a RadioGroup, a radio's ring and the dot inside it, a recipe
 // each.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -39,11 +40,13 @@ export const radio = Recipe.make(ringed, {
     /** The group's value is wrong: the edge and the focus ring take the danger color. */
     invalid: Recipe.flag(field.invalid),
     readOnly: Recipe.flag(choice.readOnly),
-    disabled: Recipe.flag(control.disabled),
+    disabled: Recipe.flag(control.dimmed),
   },
   compound: {
     // A filled ring is lit from above, as a solid control is, unless its edge says it is invalid.
     lifted: { when: { on: true, invalid: false }, look: choice.lifted },
+    // A picked ring that takes no input says so as a disabled one does.
+    inactive: { when: { on: true, disabled: true }, look: control.inactive },
   },
 });
 
@@ -61,6 +64,8 @@ export const indicator = Recipe.make(parts.indicator, {
     blockSize: dot,
     borderRadius: pill,
     backgroundColor: "currentColor",
+    // The dot is the ring's mark, drawn in the ring's color: the ring's colors are checked.
+    contrast: Contrast.nothing,
     opacity: { rest: 1, [starting]: 0, [ending]: 0 },
     scale: { rest: 1, [calm]: { rest: 1, [starting]: 0.4, [ending]: 0.4 } },
     transitionDuration: time.fast,

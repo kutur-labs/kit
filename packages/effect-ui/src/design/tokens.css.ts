@@ -16,6 +16,7 @@
 // A group's name is the page's, shared by every style module of a build: each name here starts
 // with `effectUi`, so that an app's own `palette` is a group of its own and no clash.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { coarse, dense, forced } from "./conds.css.ts";
@@ -109,12 +110,14 @@ const noShadow = Css.shadow({ color: "#0000" });
 export const layers = Token.local("effectUiLayers", { edge: noShadow, ring: noShadow });
 
 /**
- * The fill of the surface an element lies on, which a focus ring leaves between itself and the
- * control. A surface that paints a fill other than the page's sets it on itself (`surface` in
- * looks.css.ts does), and what it holds inherits it. On the page it is `palette.bg` as the
- * focused element sees it, so a region that themes the palette needs to set nothing.
+ * The page's surface: the fill an element lies on, which a focus ring leaves between itself and
+ * the control, and the page's ink. A surface that paints another fill is made of it with
+ * `Surface.make` (`surfaces` in looks.css.ts), sets the fill on itself and paints its own ink,
+ * and what it holds inherits both; the build checks text with no fill of its own over each. On
+ * the page they are `palette.bg` and `palette.fg` as the element sees them, so a region that
+ * themes the palette needs to set nothing.
  */
-export const ground = Token.vars("effectUiGround", { fill: palette.bg });
+export const ground = Surface.ground("effectUiGround", { fill: palette.bg, ink: palette.fg });
 
 // The share of a mix each helper below is given, checked to the range of a share when the module
 // runs: the types read no computed number.
@@ -169,12 +172,18 @@ export const color = {
   borderStrong: grey(20, 30),
   // Secondary text, captions and placeholders: as quiet as 4.5:1 allows on bg, on raised, on
   // bgSubtle, on a field and on bgHover. Weight quiets them further.
-  fgMuted: grey(62, 66),
+  fgMuted: grey(62, 68),
   fg: palette.fg,
   ring: palette.accent,
   scrim: Css.lightDark(Css.rgb(0, 0, 0, 0.4), Css.rgb(0, 0, 0, 0.64)),
-  // A toned fill under the pointer: toward its own label color.
-  toneHover: Css.mix(tone.base, 86, tone.on),
+  // A toned fill under the pointer: away from its own label color, darker on a light page and
+  // lighter on a dark one, so the label keeps 4.5:1. Toward the label, white on the accent's
+  // hover was 3.99:1.
+  toneHover: Css.mix(tone.base, 86, Css.lightDark("#000000", "#ffffff")),
+  // A tone as the label of a soft, ghost or outline control: its base a step away from the
+  // page, darker on a light one and lighter on a dark one, so it keeps 4.5:1 on the tone's own
+  // tint over every surface.
+  toneInk: Css.lightDark(Css.mix(tone.base, 90, "#000000"), Css.mix(tone.base, 90, "#ffffff")),
   // An outlined control's fill under the pointer.
   toneWash: Css.lightDark(Css.mix(tone.base, 5, palette.bg), Css.mix(tone.base, 13, "transparent")),
   // A tint of the tone over anything: soft controls, the hover of a ghost one.

@@ -306,6 +306,9 @@ type Brought<Wr> = [Wr] extends [never]
 // what an app's views cost to check.
 type Tag<H> = (keyof H & string) | (string & {});
 
+// A field's control draws a placeholder, whose color the drawing sets (`Drawing.Placeholder`).
+type Placeheld<T, R> = T extends "input" | "textarea" ? Drawing.Placeholder<R> : unknown;
+
 // `h` has members that are no element (`el`, `text`, `lazy`): they are functions.
 type Held<H, T> = T extends keyof H
   ? H[T] extends Drawable
@@ -348,13 +351,13 @@ export function on<
   Wr = never,
 >(
   h: H & Vocabulary<H>,
-  tag: T & Held<H, T>,
+  tag: T & Held<H, T> & Placeheld<T, NoInfer<R>>,
   recipe: Drawing.Drawable<R>,
   options: Options<R, NoInfer<Given_<At<H, T>>>, Pt, P, Wr>,
 ): Drawn<Pt, Given_<At<H, T>>, R, Wr>;
 export function on<H, const T extends Tag<H>, R>(
   h: H & Vocabulary<H>,
-  tag: T & Held<H, T>,
+  tag: T & Held<H, T> & Placeheld<T, NoInfer<R>>,
   recipe: Drawing.Defaulted<R>,
 ): Drawn<NoPart<At<H, T>>, At<H, T>, R>;
 export function on(

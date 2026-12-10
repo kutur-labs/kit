@@ -1,6 +1,7 @@
 // A style module: everything ScrollArea's elements can be drawn with, a recipe each: a viewport
 // without the browser's scrollbars, and thin round thumbs along its end and bottom edges that
 // show under the pointer and while it scrolls.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -112,6 +113,7 @@ export const thumb = Recipe.make(parts.thumb, {
       [hover]: color.fgMuted,
       [forced]: { rest: Css.system("CanvasText"), [hover]: Css.system("Highlight") },
     },
+    contrast: Contrast.nothing,
     forcedColorAdjust: "none",
     transitionDuration: time.instant,
     transitionProperty: Css.props("backgroundColor"),

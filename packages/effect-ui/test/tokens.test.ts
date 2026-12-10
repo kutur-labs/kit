@@ -42,7 +42,7 @@ const groups = readdirSync(path.join(import.meta.dirname, "../src"), {
   .flatMap((file) =>
     [
       ...readFileSync(path.join(import.meta.dirname, "../src", file), "utf8").matchAll(
-        /Token\.(?:vars|consts|local)\(\s*"([^"]*)"/g,
+        /(?:Token\.(?:vars|consts|local)|Surface\.ground)\(\s*"([^"]*)"/g,
       ),
     ].map((match) => match[1] ?? ""),
   );

@@ -1,6 +1,7 @@
 // A style module: the page behind the drawers below a DrawerProvider, a recipe an element. While
 // a drawer shows, the page steps back from it, with a modal surface's corners, over a dim; a
 // swipe brings it forward as the drawer goes.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -43,7 +44,9 @@ const stepped = Css.minus(
 export const indent = Recipe.make(parts.indent, {
   base: Look.make({
     position: "relative",
+    // The page itself, which every element of it lies on.
     backgroundColor: color.bg,
+    color: color.fg,
     transformOrigin: Css.xy("50%", "0%"),
     transitionDuration: { rest: entering, [reduced]: "0s" },
     transitionProperty: Css.props("scale", "borderRadius"),
@@ -67,6 +70,7 @@ export const background = Recipe.make(parts.background, {
     insetBlock: 0,
     insetInline: 0,
     backgroundColor: color.scrim,
+    contrast: Contrast.nothing,
     opacity: 0,
     pointerEvents: "none",
     transitionDuration: entering,

@@ -3,12 +3,21 @@
 // there: the workspace's own typecheck reads the source. test/packed emits these declarations
 // against the packed package.
 import * as Cond from "@kutur-kit/strict-css/Cond";
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Override from "@kutur-kit/strict-css/Override";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
+import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
+
+/** Text on a scrim over what the build knows nothing of: its type names `Surface.Unknown`. */
+export const caption = Look.make({
+  on: Surface.unknown,
+  color: "#ffffff",
+  backgroundColor: Css.rgb(0, 0, 0, 0.6),
+});
 
 export const tone = Token.vars("declaredTone", { base: "#000000", on: "#ffffff" });
 
@@ -49,8 +58,18 @@ export const spin = Look.keyframes({
 export const plain = Look.make({
   paddingInline: space.sm,
   borderRadius: "2px",
-  color: { rest: "#000", [Cond.hover]: "#111", [Cond.focus]: { [Cond.hover]: "#222" } },
+  color: {
+    rest: Css.lightDark("#000000", "#ffffff"),
+    [Cond.hover]: Css.lightDark("#111111", "#eeeeee"),
+    [Cond.focus]: { [Cond.hover]: Css.lightDark("#222222", "#dddddd") },
+  },
   "::before": { content: Css.str(""), opacity: 1 },
+});
+
+/** An input's look: it colors the placeholder, as the types ask. */
+export const field = Look.make({
+  paddingInline: space.sm,
+  "::placeholder": { color: Css.lightDark("#555555", "#aaaaaa") },
 });
 
 export const marked = Look.make({
@@ -94,6 +113,7 @@ export const recipe = Recipe.make(denyTwo, {
     Look.make({
       inlineSize: share,
       opacity: { rest: 1, [facts.states.open]: 0.5 },
+      contrast: { rest: Contrast.text, [facts.states.open]: Contrast.inactive },
       blockSize: facts.vars.anchorWidth,
     }),
   ),

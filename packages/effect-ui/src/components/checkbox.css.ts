@@ -17,11 +17,13 @@ export const root = Recipe.make(ringed, {
     /** The value is wrong: the edge and the focus ring take the danger color. */
     invalid: Recipe.flag(field.invalid),
     readOnly: Recipe.flag(choice.readOnly),
-    disabled: Recipe.flag(control.disabled),
+    disabled: Recipe.flag(control.dimmed),
   },
   compound: {
     // A filled mark is lit from above, as a solid control is, unless its edge says it is invalid.
     lifted: { when: { on: true, invalid: false }, look: choice.lifted },
+    // A ticked box that takes no input says so as a disabled one does.
+    inactive: { when: { on: true, disabled: true }, look: control.inactive },
   },
 });
 

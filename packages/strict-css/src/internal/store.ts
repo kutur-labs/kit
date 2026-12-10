@@ -34,6 +34,8 @@ export interface Variable {
   readonly kind: Kind;
   /** The default at rest, then its values under conditions of the page. */
   readonly steps: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly value: Tree }>;
+  /** The literals of each step's condition, for the build's check of contrast. */
+  readonly lits?: ReadonlyArray<ReadonlyArray<string>> | undefined;
   /** Declared once at the root. A default that reads a token is a fallback where it is read. */
   readonly rooted: boolean;
   /**

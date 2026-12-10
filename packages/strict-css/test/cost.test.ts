@@ -8,9 +8,9 @@
 // checks the rise is.
 //
 // Measured, with what the same fixture cost before the types were made cheaper at all:
-// - looks.ts: 50,899 (10,179,529), two piped calls among them
-// - recipe.ts: 98,701 (2,858,958)
-// - test/app: 564,761 (9,535,163)
+// - looks.ts: 50,732 (10,179,529), two piped calls among them
+// - recipe.ts: 98,781 (2,858,958)
+// - test/app: 565,233 (9,535,163)
 //
 // The table has 423 longhands, and a check that reads a look's keys reads `keyof F`, not every
 // key of the table.
@@ -19,7 +19,7 @@
 // `Msg` through `Html.H<Msg>`, once a program.
 //
 // The package itself is held too: its sources and tests as `typecheck` compiles them
-// (3,365,815), and the bytes of the declarations a build emits (767,912), which a consumer's
+// (3,452,280), and the bytes of the declarations a build emits (790,379), which a consumer's
 // checker reads whole. The comments beside each budget say what each stage measured.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -134,6 +134,9 @@ describe("what the types cost to check", () => {
     // (`Css.Alpha`), and `Css.when` and a faint color read for a reveal. The fill of text under
     // forced colors left the types, which took 2,451 off the floor and less off the fixtures:
     // looks 50,899, recipe 98,701, app 564,761 measured.
+    // The check of contrast: the statements `contrast` and `on` asked by `Checked` of a look that
+    // has them alone, the slots `Look.merge` holds them by, and `Drawing.Placeholder` read where
+    // `Style.on` draws an input: looks 50,732, recipe 98,781, app 565,233 measured.
     { name: "looks", budget: 51_000 },
     { name: "recipe", budget: 99_000 },
     { name: "app", budget: 565_500 },
@@ -191,14 +194,17 @@ describe("what the types cost to check", () => {
     // Round 3: 3,365,815 measured. The programs test/types/access.ts adds (faint colors, the
     // values of Css.when, the signs of a text size's terms, max() and clamp()) are 35,180 of the
     // 61,288, test/access.test.ts 7,181, and the checks above most of the rest.
-    "of the package's sources and tests is within 3,380,000 instantiations",
+    // The check of contrast: 3,452,280 measured. Its tests, test/types/contrast.ts and
+    // test/compiler/contrast.test.ts, are 67,322 of the 86,465; the statements' and the
+    // placeholder's checks and the tests' fixtures that state them the rest.
+    "of the package's sources and tests is within 3,460,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(3_380_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(3_460_000);
     },
   );
 });
@@ -272,7 +278,11 @@ describe("what the package declares", () => {
   // Round 3: 767,912 measured. `Css.Alpha` in the type of each color constructor, the third
   // `Css.ZoomRead`, and the signs printed in the signatures of `Css.minus`, `Css.times` and
   // `Css.over`; the fill of text's checks under forced colors left.
-  it("is within 770,000 bytes of declarations", () => {
+  // The check of contrast: 790,379 measured. `Contrast` and `Surface` with their documentation
+  // (8,638), the compiler's check and its statements (internal/contrast.ts, internal/statement.ts,
+  // 3,763), its four refusals (3,052), and the types of a statement, a surface's opaque fill and
+  // `Drawing.Placeholder`.
+  it("is within 792,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -292,7 +302,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(770_000);
+      expect(bytes).toBeLessThanOrEqual(792_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

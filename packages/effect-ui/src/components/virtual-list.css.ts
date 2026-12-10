@@ -9,8 +9,8 @@ import * as Token from "@kutur-kit/strict-css/Token";
 
 import { forced } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
-import { corner, edge, focus, free, themes } from "../design/looks.css.ts";
-import { box, color, ground, layers, shadow, size, type } from "../design/tokens.css.ts";
+import { corner, edge, focus, free, surfaces, themes } from "../design/looks.css.ts";
+import { box, color, layers, shadow, size, type } from "../design/tokens.css.ts";
 
 // effect/ui/kit writes these inline in some layouts only, so they are refused to a caller and
 // not listed as facts: the list's padding stands in for the rows it does not render, and a row
@@ -82,7 +82,7 @@ export const table = Recipe.make(free, {
  */
 export const list = Recipe.make(parts.list, {
   base: Look.merge(
-    Token.theme(ground, { fill: { rest: color.raised, [forced]: Css.system("Canvas") } }),
+    surfaces.raised,
     Look.make({ marginBlock: 0, marginInline: 0, paddingInline: 0, listStyleType: "none" }),
   ),
 });

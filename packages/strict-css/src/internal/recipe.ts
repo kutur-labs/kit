@@ -21,6 +21,7 @@ import { groupKey } from "./names.ts";
 import { expression, leaves, statesOf, writesOf } from "./part.ts";
 import { shared } from "./realm.ts";
 import { listDynamic, store } from "./registry.ts";
+import { isStatement } from "./statement.ts";
 import { ruleKey, treesOf } from "./store.ts";
 import { Ref, type Tree } from "./value.ts";
 
@@ -91,7 +92,7 @@ export interface Definition {
   readonly dynamic?: Readonly<Record<string, Dynamic<string>>> | undefined;
 }
 
-interface Variant {
+export interface Variant {
   readonly name: string;
   /** Every value its prop can come to, as text: a case, `true`, `false`, or `undefined`. */
   readonly values: ReadonlyArray<string>;
@@ -104,7 +105,7 @@ interface Variant {
 // The case of each variant, as text.
 type Chosen = Readonly<Record<string, string>>;
 
-interface Rule {
+export interface Rule {
   readonly name: string;
   readonly axes: ReadonlyArray<string>;
   /** Every look the rule can draw. */
@@ -532,6 +533,9 @@ const tablesOf = (
   const tables = new Map<string, Table>();
 
   for (const [id, axes] of decidingOf(rules)) {
+    // A statement is read by the build alone, and is no class of a row.
+    if (isStatement(id)) continue;
+
     const named = [...variants.values()].filter((variant) => axes.has(variant.name));
     const key = named.map((variant) => variant.name).join(",");
     const table = tables.get(key) ?? { variants: named, slots: [] };
@@ -661,6 +665,55 @@ const evenAcross = (rules: ReadonlyArray<Rule>, variants: ReadonlyMap<string, Va
   walk(0, {});
 };
 
+/**
+ * Refuses two rules that state one thing for one combination of cases where neither names more
+ * variants, as a key's two rules are refused. A statement is no class, so no table's row asks it.
+ */
+const statedAcross = (rules: ReadonlyArray<Rule>, variants: ReadonlyMap<string, Variant>): void => {
+  const deciding = decidingOf(rules);
+  const ids = [...deciding.keys()].filter(isStatement);
+  const axes = new Set(ids.flatMap((id) => [...(deciding.get(id) ?? [])]));
+  const named = [...variants.values()].filter((variant) => axes.has(variant.name));
+
+  if (ids.length === 0) return;
+
+  const rows = combinations(named);
+
+  if (rows > limits.table) {
+    throw new TooManyRows({
+      variants: named.map((variant) => variant.name).join(", "),
+      keys: ids.join(", "),
+      rows,
+      limit: limits.table,
+    });
+  }
+
+  const walk = (index: number, chosen: Chosen): void => {
+    const variant = named[index];
+
+    if (variant !== undefined) {
+      for (const value of variant.values) walk(index + 1, { ...chosen, [variant.name]: value });
+
+      return;
+    }
+
+    const applied = rules.flatMap((rule): ReadonlyArray<Applied> => {
+      const held = rule.drawn(chosen);
+
+      return held === undefined ? [] : [{ rule, held }];
+    });
+
+    for (const id of ids) {
+      winnerOf(
+        id,
+        applied.filter(({ held }) => held.slots.has(id)),
+      );
+    }
+  };
+
+  walk(0, {});
+};
+
 // The rows of a table: under each case of its first variant, the rows of the rest.
 const rowsOf = (rules: ReadonlyArray<Rule>, table: Table, index: number, chosen: Chosen): Rows => {
   const variant = table.variants[index];
@@ -755,14 +808,90 @@ export interface Made {
   readonly compiled: Compiled;
   /** The contract, as the opaque value `Part.make` gave. */
   readonly part: WeakKey;
+  /** What each combination of cases draws, for the build's check of contrast. */
+  readonly drawn: Drawn | undefined;
 }
+
+/** A recipe's rules and variants: what its rows are made of. */
+export interface Drawn {
+  readonly rules: ReadonlyArray<Rule>;
+  readonly variants: ReadonlyMap<string, Variant>;
+}
+
+// What each recipe compiled here was made of, by its tables, until `recipeOf` holds it.
+const drawnOf = shared("drawn/1", () => new WeakMap<Compiled, Drawn>());
+
+/** A row of a recipe: the case of each variant that decides a slot asked for, and its slots. */
+export interface Row {
+  readonly chosen: Readonly<Record<string, string>>;
+  readonly slots: ReadonlyMap<string, Slot>;
+}
+
+/**
+ * The rows of a recipe that differ in the slots `wanted` keeps: each combination of the cases of
+ * the variants that decide one of them, with what the rule that wins there sets. Two rows that
+ * draw the same slots are one.
+ */
+export const drawnRows = (drawn: Drawn, wanted: (id: string) => boolean): ReadonlyArray<Row> => {
+  const deciding = decidingOf(drawn.rules);
+  const ids = [...deciding.keys()].filter(wanted);
+  const axes = new Set(ids.flatMap((id) => [...(deciding.get(id) ?? [])]));
+  const variants = [...drawn.variants.values()].filter((variant) => axes.has(variant.name));
+  const seen = new Set<string>();
+  const out: Array<Row> = [];
+  const known = new Map<Slot, number>();
+
+  const walk = (index: number, chosen: Chosen): void => {
+    const variant = variants[index];
+
+    if (variant !== undefined) {
+      for (const value of variant.values) walk(index + 1, { ...chosen, [variant.name]: value });
+
+      return;
+    }
+
+    const applied = drawn.rules.flatMap((rule): ReadonlyArray<Applied> => {
+      const held = rule.drawn(chosen);
+
+      return held === undefined ? [] : [{ rule, held }];
+    });
+
+    const slots = new Map(
+      ids.flatMap((id) =>
+        winnerOf(
+          id,
+          applied.filter(({ held }) => held.slots.has(id)),
+        ).map((slot) => [id, slot] as const),
+      ),
+    );
+
+    const key = [...slots.values()]
+      .map((slot) => {
+        const index_ = known.get(slot) ?? known.size;
+
+        known.set(slot, index_);
+
+        return index_;
+      })
+      .join(",");
+
+    if (seen.has(key)) return;
+
+    seen.add(key);
+    out.push({ chosen, slots });
+  };
+
+  walk(0, {});
+
+  return out;
+};
 
 // Every recipe of the realm, by the value a style module holds.
 const recipes = shared("recipes/1", () => new WeakMap<WeakKey, Made>());
 
 /** Holds a recipe as one a style module made, with the contract it was made for. */
 export const recipeOf = (compiled: Compiled, part: WeakKey): Compiled => {
-  recipes.set(compiled, { compiled, part });
+  recipes.set(compiled, { compiled, part, drawn: drawnOf.get(compiled) });
 
   return compiled;
 };
@@ -823,10 +952,11 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
   }
 
   evenAcross(rules, variants);
+  statedAcross(rules, variants);
 
   const tables = tablesOf(rules, variants);
 
-  return [
+  const compiled: Compiled = [
     classesOf((tables.get("")?.slots ?? []).flatMap((id) => base.slots.get(id) ?? [])).join(" "),
     expression(contract),
     Object.fromEntries(
@@ -839,4 +969,8 @@ export const compile = (contract: Contract, definition: Definition): Compiled =>
     statesOf(contract.facts),
     writesOf(contract.facts),
   ];
+
+  drawnOf.set(compiled, { rules, variants });
+
+  return compiled;
 };

@@ -67,6 +67,7 @@ const branch = Look.merge(
     paddingBlock: space.x2,
     paddingInline: space.x3,
     backgroundColor: color.bgSubtle,
+    color: color.fg,
     fontFamily: type.mono,
     fontSize: font.sm,
     lineHeight: font.lineSm,

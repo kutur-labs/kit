@@ -168,7 +168,9 @@ it.live("draws a destructive action in the danger color", () =>
     yield* opened;
 
     if (!media.forcedColors) {
-      expect(getComputedStyle(item("Delete").element()).color).toBe(colorOf("danger"));
+      expect(getComputedStyle(item("Delete").element()).color).toBe(
+        colorOf("toneInk", item("Delete").element()),
+      );
     }
 
     expect(getComputedStyle(item("Rename").element()).color).toBe(colorOf("fg"));
@@ -202,7 +204,7 @@ it.live(
         drawn,
         media.forcedColors
           ? { color: systemColor("HighlightText"), backgroundColor: systemColor("Highlight") }
-          : { color: colorOf("danger"), backgroundColor: colorOf("toneSoft", remove) },
+          : { color: colorOf("toneInk", remove), backgroundColor: colorOf("toneSoft", remove) },
       );
       // The tint is the danger tone's, not the highlight every other item takes.
       expect(colorOf("toneSoft", remove)).not.toBe(colorOf("bgHover"));

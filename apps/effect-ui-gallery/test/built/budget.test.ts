@@ -67,12 +67,17 @@ const pages = [
 const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGzip"] as const;
 
 // Measured: 53,953 / 10,333, 941,012 / 314,083, 784,555 and 182,336.
+// The check of contrast: 54,168 / 10,455, 935,301 / 313,157, 800,483 and 182,849. A calendar's
+// today dot is an element of its own (`::after`), as the build reads no image under text: its
+// nine classes on every day are 15,120 of the class text (785,363 with the dot as an image) and
+// 278 bytes of the gzipped pages; the surfaces, the placeholder of every field and the
+// statements are the rest.
 const held = {
   cssBytes: 54_600,
   cssGzip: 10_460,
   jsBytes: 941_600,
   jsGzip: 314_600,
-  classBytes: 792_000,
+  classBytes: 805_000,
   htmlGzip: 183_200,
 };
 

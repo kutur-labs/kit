@@ -333,7 +333,7 @@ describe("an ordinary module", () => {
   });
 
   it("that imports a build-time export of a file the include option names is refused, and a look of it is built", async () => {
-    const styles = `${look}import * as Token from "@kutur-kit/strict-css/Token";\n\nexport const pal = Token.vars("includePal", { fg: "#111111" });\nexport const card = Look.make({ color: pal.fg });\n`;
+    const styles = `${look}import * as Surface from "@kutur-kit/strict-css/Surface";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const pal = Token.vars("includePal", { fg: "#111111" });\nSurface.ground("includeGround", { fill: "#ffffff", ink: pal.fg });\nexport const card = Look.make({ color: pal.fg });\n`;
     const include = /\.styles\.ts$/;
 
     const refusedRoot = await copied("build-only-include", {

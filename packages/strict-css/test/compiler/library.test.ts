@@ -113,7 +113,7 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
       expect(badge).toMatch(
         /^import \{ compiled as f \} from "@kutur-kit\/strict-css\/Drawing";\nexport const badge = \/\* @__PURE__ \*\/ f\(\["co\d\w{5} di\d\w{5}", \/\^\(\?:O\(\?!\(\?:an\|di\)\\d\)\[a-z\]\+\\d\[\\da-z\]\*\(\?: \(\?!\$\)\|\$\)\)\+\$\/, undefined, undefined, undefined, \/\^data-\(\?:on\)\$\/i\]\);\nexport const part = undefined;\n$/,
       );
-      expect(tokens).toBe("export const hue = undefined;\n");
+      expect(tokens).toBe("export const ground = undefined;\nexport const hue = undefined;\n");
       // The map described the module before it was compiled.
       expect(map).toBe("removed");
     }),

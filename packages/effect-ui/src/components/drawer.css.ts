@@ -1,6 +1,7 @@
 // A style module: everything Drawer's elements can be drawn with, a recipe each. A modal sheet
 // at an edge of the screen that slides in from it and follows a swipe back out, with a Dialog's
 // surface, header, footer and corner button.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -230,6 +231,7 @@ export const handle = Recipe.make(parts.handle, {
     blockSize: "0.3125rem",
     borderRadius: pill,
     backgroundColor: color.border,
+    contrast: Contrast.nothing,
     forcedColorAdjust: "none",
   }),
 });

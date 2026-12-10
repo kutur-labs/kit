@@ -269,8 +269,11 @@ const sourced = async (
 ): Promise<Place | undefined> => {
   const running = placeOf(cause instanceof Error ? cause.stack : undefined);
 
-  if (running === undefined) return undefined;
+  return running === undefined ? undefined : mapped(environment, running);
+};
 
+// A place of the running code, in its source.
+const mapped = async (environment: RunnableDevEnvironment, running: Place): Promise<Place> => {
   try {
     const fetched = await environment.fetchModule(running.file);
     const code = "code" in fetched ? fetched.code : "";
@@ -383,6 +386,7 @@ export const layer = (
               () => undefined,
             ),
           ),
+        placed: (place: Place) => Effect.promise(() => mapped(environment, place)),
       };
     }),
   );

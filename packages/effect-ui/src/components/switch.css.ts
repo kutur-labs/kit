@@ -1,4 +1,5 @@
 // A style module: the track of a Switch and the thumb inside it, a recipe each.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -40,7 +41,11 @@ export const root = Recipe.make(ringed, {
   variants: {
     on: Recipe.flag(Look.merge(choice.on, choice.lifted)),
     readOnly: Recipe.flag(choice.readOnly),
-    disabled: Recipe.flag(control.disabled),
+    disabled: Recipe.flag(control.dimmed),
+  },
+  compound: {
+    // A switch on that takes no input says so as a disabled one does.
+    inactive: { when: { on: true, disabled: true }, look: control.inactive },
   },
 });
 
@@ -65,6 +70,8 @@ export const thumb = Recipe.make(parts.thumb, {
         [forced]: Css.system("CanvasText"),
       },
       boxShadow: shadow.lift,
+      // The knob is the switch's mark, which the track's colors are checked for.
+      contrast: Contrast.nothing,
       forcedColorAdjust: "none",
       transitionProperty: Css.props("marginInlineStart"),
     }),

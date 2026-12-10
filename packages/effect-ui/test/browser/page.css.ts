@@ -22,6 +22,8 @@ export const swatches = {
   onDanger: Look.make({ color: palette.onDanger }),
   // A tint of the tone around the swatch: read it within a toned element.
   toneSoft: Look.make({ color: color.toneSoft }),
+  // The tone's label on a tint: read it within a toned element too.
+  toneInk: Look.make({ color: color.toneInk }),
 };
 
 /** A weight of the type scale, on `fontWeight`. */

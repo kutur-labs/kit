@@ -3,9 +3,12 @@
 // token group and a helper beside its recipe, for an app's style modules to read.
 import path from "node:path";
 
-const tokens = `import * as Token from "@kutur-kit/strict-css/Token";
+const tokens = `import * as Surface from "@kutur-kit/strict-css/Surface";
+import * as Token from "@kutur-kit/strict-css/Token";
 
 export const hue = Token.vars("libraryHue", { fg: "#445566" });
+
+export const ground = Surface.ground("libraryGround", { fill: "#ffffff", ink: "#445566" });
 `;
 
 const helpers = `import * as Css from "@kutur-kit/strict-css/Css";
@@ -87,7 +90,10 @@ export const held = { badge, card, tinted, moved, hidden, make };
  * An app's style module that reads the library's token, themes it, calls its helper and makes an
  * override for its contract, which only a build that runs the library's authored modules can.
  */
-export const tinted = (name: string): string => `import * as Look from "@kutur-kit/strict-css/Look";
+export const tinted = (
+  name: string,
+): string => `import * as Contrast from "@kutur-kit/strict-css/Contrast";
+import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Token from "@kutur-kit/strict-css/Token";
 import { part } from ${JSON.stringify(`${name}/parts`)};
@@ -96,7 +102,7 @@ import { hue } from ${JSON.stringify(`${name}/tokens`)};
 
 export const tinted = Look.merge(
   Token.theme(hue, { fg: "#000001" }),
-  Look.make({ outlineColor: hue.fg, backgroundColor: faded(20) }),
+  Look.make({ outlineColor: hue.fg, backgroundColor: faded(20), contrast: Contrast.nothing }),
 );
 
 /** The library's contract leaves opacity to a caller. */

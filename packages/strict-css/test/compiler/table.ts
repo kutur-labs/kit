@@ -24,4 +24,5 @@ export const table = (
         catch: (cause) => thrown(id, cause),
       }),
     source: (id) => Effect.succeed(Object.hasOwn(sources, id) ? sources[id] : undefined),
+    placed: Effect.succeed,
   });

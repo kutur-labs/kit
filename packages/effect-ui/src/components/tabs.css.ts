@@ -1,5 +1,6 @@
 import * as Cond from "@kutur-kit/strict-css/Cond";
 // A style module: everything Tabs's five elements can be drawn with, a recipe each.
+import * as Contrast from "@kutur-kit/strict-css/Contrast";
 import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -315,9 +316,11 @@ export const indicator = Recipe.make(parts.indicator, {
           blockSize: measured.activeTabHeight,
           backgroundColor: color.control,
           boxShadow: shadow.edgeToneStrong,
+          // It slides under the active tab, whose label is drawn by the tab.
+          contrast: Contrast.nothing,
         }),
       ),
-      line: Look.make({ backgroundColor: color.fg }),
+      line: Look.make({ backgroundColor: color.fg, contrast: Contrast.nothing }),
     }),
     orientation,
   },

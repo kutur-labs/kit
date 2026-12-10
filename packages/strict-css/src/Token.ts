@@ -48,10 +48,11 @@ import { fieldOf, type Entry } from "./internal/branches.ts";
 import { isPage, whereOf } from "./internal/cond.ts";
 import { given, setKey } from "./internal/dynamic.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
-import { fromSlots, lookOf, uncircular, type Slot } from "./internal/look.ts";
+import { fromSlots, lookOf, placed, uncircular, type Slot } from "./internal/look.ts";
 import { customKey, customName, dynamicName, groupKey } from "./internal/names.ts";
 import { registrable, syntaxOf } from "./internal/registered.ts";
 import { putCustomKey, putDynamic, putGroup, putTokens, putVariable } from "./internal/registry.ts";
+import { SurfaceTypeId } from "./internal/statement.ts";
 import { unvisitable, visits } from "./internal/table.ts";
 import {
   compose,
@@ -284,7 +285,33 @@ export interface LocalDefault<out D> {
  */
 export type Themable<V> = V extends { readonly [FixedTypeId]: true }
   ? Wrong<"a group made by Token.consts takes no theme: make it with Token.vars, or with Token.local for one element's own">
-  : unknown;
+  : V extends { readonly [SurfaceTypeId]: string }
+    ? Wrong<"a ground takes no theme: Surface.make(ground, { name, fill, ink }) makes a surface of it, and the build checks what lies on a surface against its fill">
+    : unknown;
+
+/**
+ * `true` for a group made by `Token.consts`, which no theme sets and no contract lists.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type IsConstant<V> = V extends { readonly [FixedTypeId]: true } ? true : false;
+
+/**
+ * What `Token.vars` says of the default `V` of the token `N`: the default, or a sentence.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Default<N extends string, V> = CheckedDefault<N, V>;
+
+/**
+ * What `Token.theme` says of its values: each as the token takes it, or a sentence.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Theme<V, T> = CheckedTheme<V, T>;
 
 /**
  * @since 0.1.0
@@ -499,6 +526,7 @@ const groupOf = (
           id,
           kind,
           steps,
+          lits: field.branches.map((branch) => branch.lits),
           rooted: !follows && !local,
           local,
           fixed,
@@ -824,6 +852,15 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
   const groupName = group[TypeId];
   const tokens: Readonly<Record<string, Group.Any[typeof TypeId] | Value<Kind>>> = group;
 
+  if (Predicate.hasProperty(group, SurfaceTypeId)) {
+    throw new InvalidValue({
+      where: `Token.theme(${groupName})`,
+      value: "a ground made by Surface.ground",
+      takes:
+        "A ground takes no theme: Surface.make(ground, { name, fill, ink }) makes a surface of it, and the build checks what lies on a surface against its fill.",
+    });
+  }
+
   if (Predicate.hasProperty(group, FixedTypeId)) {
     throw new InvalidValue({
       where: `Token.theme(${groupName})`,
@@ -904,6 +941,7 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
   });
 
   uncircular(slots);
+  placed(slots, new Error("at"));
 
   return lookOf(fromSlots(slots));
 };

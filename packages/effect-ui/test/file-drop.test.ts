@@ -9,7 +9,7 @@ import { Button } from "../src/components/button.ts";
 import { root } from "../src/components/file-drop.css.ts";
 import { FileDrop, FileDropRoot } from "../src/components/file-drop.ts";
 import { done, drawn, type Message } from "./draw.ts";
-import { properties, valueOf, withText } from "./html.ts";
+import { atRest, properties, valueOf, withText, type Rendered } from "./html.ts";
 import { Scans } from "./usage/file-drop.ts";
 
 const zone = (props: { readonly disabled?: boolean }) =>
@@ -37,6 +37,10 @@ const zone = (props: { readonly disabled?: boolean }) =>
   );
 
 // The zone as the recipe draws it for a state the server never renders: files over it.
+// The tokens an element themes where no condition holds: a surface sets its ground's.
+const themes = (element: Rendered): ReadonlyArray<string> =>
+  atRest(element).filter((declaration) => declaration.startsWith("--"));
+
 const drawnWith = (props: { readonly over: boolean; readonly disabled: boolean }) =>
   Effect.map(
     drawn((h: Html.H<Message>) => Style.on(h, "div", root, { props }).children("Drop")),
@@ -85,7 +89,8 @@ describe("FileDrop", () => {
         const both = yield* drawnWith({ over: true, disabled: true });
 
         expect(valueOf(over, "border-style")).toBe("solid");
-        expect(valueOf(over, "background-color")).not.toBe(valueOf(rest, "background-color"));
+        // Each paints the fill of the surface it is, which it themes on the ground's tokens.
+        expect(themes(over)).not.toEqual(themes(rest));
         expect(valueOf(over, "border-color")).not.toBe(valueOf(rest, "border-color"));
         // Off, the edge stays the hairline it fades to, whatever is over it.
         expect(valueOf(both, "border-color")).toBe(valueOf(off, "border-color"));

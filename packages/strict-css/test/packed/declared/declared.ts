@@ -4,7 +4,7 @@ import type * as Html from "effect/ui/html/Html";
 import * as Drawing from "@kutur-kit/strict-css/Drawing";
 import * as Style from "@kutur-kit/strict-css/effect-ui/Style";
 
-import { over, plain, recipe, two } from "./declared.css.ts";
+import { field as fieldLook, over, plain, recipe, two } from "./declared.css.ts";
 
 export const view = <Msg>(h: Html.H<Msg>) =>
   Style.on(h, "div", recipe, {
@@ -15,7 +15,7 @@ export const section = <Msg>(h: Html.H<Msg>) => Style.on(h, "section", plain);
 
 export const drawing = <Msg>(h: Html.H<Msg>) => Style.on(h, "svg", two, { override: over });
 
-export const field = <Msg>(h: Html.H<Msg>) => Style.on(h, "input", plain);
+export const field = <Msg>(h: Html.H<Msg>) => Style.on(h, "input", fieldLook);
 
 export const head = [Style.htmlClass(plain), Style.bodyClass(two)];
 
