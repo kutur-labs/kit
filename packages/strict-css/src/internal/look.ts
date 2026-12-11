@@ -460,6 +460,10 @@ const narrowings = new Map<string, (value: Single, text: string) => string | und
       (Predicate.isString(value) && wide.includes(value))
         ? undefined
         : "A text size is a size of a type scale, TypeScale.make(sizes), a token whose default is one, or inherit: the scale checks each size once against what zoom owes a reader (WCAG 2.2 1.4.4).",
+    // A text color of `initial` or `revert` is the engine's, not the color around the text: the
+    // check reads neither (round neon C9: initial drew black text on a dark region at 1.11:1).
+    color: (value) => (unread(value) ? inkTakes : undefined),
+    WebkitTextFillColor: (value) => (unread(value) ? inkTakes : undefined),
     WebkitTextStrokeWidth: (value) =>
       value === 0 ||
       (Predicate.isString(value) && (noLength.includes(value) || wide.includes(value)))
@@ -467,6 +471,13 @@ const narrowings = new Map<string, (value: Single, text: string) => string | und
         : "A text stroke paints over the glyphs in a color the contrast check does not read: a look writes no stroke of text, WebkitTextStrokeWidth 0 alone.",
   }),
 );
+
+// The keywords of a text color that draw the engine's color, which the check does not read.
+const unread = (value: Single): boolean =>
+  Predicate.isString(value) && ["initial", "revert", "revert-layer", "revert-rule"].includes(value);
+
+const inkTakes =
+  "A text color of initial or revert draws the engine's own color, which the check does not read: write a color, or inherit or unset for the color around it.";
 
 // A thickness of a decoration that covers no glyph: the font's, or at most 0.15em or 2px.
 const thinLine = (text: string): boolean => {
@@ -507,6 +518,39 @@ const highlighted = (pseudo: string): boolean =>
 const highlightTakes =
   "The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.";
 
+/**
+ * Refuses a key a constructor writes, which the build reads exactly as it writes it. A part of a
+ * view transition times the browser's animation of it, as its rule does (ViewTransition.make):
+ * its animation keys are the document's. A pseudo-element takes a surface's look as its value
+ * (round neon M7: the sentence named a constructor whose look no pseudo-element seemed to take).
+ */
+const constructedHeld = (
+  where: string,
+  name: string,
+  pseudo: string,
+  writes: ReadonlySet<string>,
+): void => {
+  const timed = pseudo.startsWith("::view-transition") && name.startsWith("animation");
+  const by = writes.has(name) || timed ? undefined : constructedBy(name);
+
+  if (by === undefined) return;
+
+  const surfaced =
+    pseudo === "" || !name.startsWith("background")
+      ? ""
+      : ` A pseudo-element takes a surface's look as its value: "${pseudo}": ${
+          highlighted(pseudo)
+            ? "Surface.own({ name, fill, ink })"
+            : "Look.merge(Surface.decor({ fill }), Look.make({ content }))"
+        }.`;
+
+  throw new InvalidValue({
+    where: pseudo === "" ? where : `${where}: ${pseudo}`,
+    value: `the key ${JSON.stringify(name)}`,
+    takes: `${by.replace(/^"[^"]*" /, "It ")}.${surfaced}`,
+  });
+};
+
 /** The slots one key of a look or of a pseudo-element sets. */
 const slotsOf = (
   where: string,
@@ -515,19 +559,7 @@ const slotsOf = (
   pseudo: string,
   writes: ReadonlySet<string>,
 ): Array<Slot> => {
-  // A part of a view transition times the browser's animation of it, as its rule does
-  // (ViewTransition.make): its animation keys are the document's.
-  const timed = pseudo.startsWith("::view-transition") && name.startsWith("animation");
-  const by = writes.has(name) || timed ? undefined : constructedBy(name);
-
-  // A key a constructor writes, which the build reads exactly as it writes it.
-  if (by !== undefined) {
-    throw new InvalidValue({
-      where: pseudo === "" ? where : `${where}: ${pseudo}`,
-      value: `the key ${JSON.stringify(name)}`,
-      takes: `${by.replace(/^"[^"]*" /, "It ")}.`,
-    });
-  }
+  constructedHeld(where, name, pseudo, writes);
 
   const own = longhand(name);
   const shared = own === undefined ? group(name) : undefined;
@@ -576,7 +608,10 @@ const slotsOf = (
       // The kind first: a value of another kind is refused as such, before its form is read.
       const tree = leaf(value, reads);
 
-      if (!writes.has(name)) narrowed(at, name, value);
+      // A surface's ink is a text color too: it takes no keyword of the engine's color.
+      if (!writes.has(name) || name === "color" || name === "WebkitTextFillColor") {
+        narrowed(at, name, value);
+      }
 
       return tree;
     },

@@ -54,11 +54,14 @@ export const layered = Surface.decor({
   repeat: Css.list("no-repeat", "repeat-x"),
 });
 
-export const masked = Look.make({
-  maskImage: Css.list(Css.url("/a.svg"), Css.url("/b.svg")),
-  maskSize: Css.list("cover", "contain"),
-  "::before": Surface.decor({ image: Css.url("/a.png"), size: "cover" }),
-});
+export const masked = Look.merge(
+  Surface.mask({
+    because: "a probe of lists of a mask",
+    image: Css.list(Css.url("/a.svg"), Css.url("/b.svg")),
+    size: Css.list("cover", "contain"),
+  }),
+  Look.make({ "::before": Surface.decor({ image: Css.url("/a.png"), size: "cover" }) }),
+);
 
 // Lists that are no set: a filter's reference beside a function, fallbacks, a cursor's images.
 export const grain = Surface.decor({

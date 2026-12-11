@@ -15,7 +15,7 @@ import * as Token from "../src/Token.ts";
 import { size } from "./animated.ts";
 import { fresh } from "./fresh.ts";
 import { said, thrown } from "./thrown.ts";
-import { untyped } from "./untyped.ts";
+import { maskOf, untyped } from "./untyped.ts";
 
 const make = untyped(Look.make);
 
@@ -24,7 +24,7 @@ const drawn = (name: string, value: Css.Item | Readonly<Record<string, string>>)
   let css = "";
 
   const refusal = said(() => {
-    css = Sheet.css(make({ [name]: value }));
+    css = Sheet.css(name.startsWith("mask") ? maskOf(name, value) : make({ [name]: value }));
   });
 
   // The rule of the look's own class, less the layer and the class around it, and the rule that
@@ -576,9 +576,9 @@ describe("the keywords every property takes", () => {
   it("are taken by the types of every key: this look compiles", () => {
     expect(
       Sheet.css(
-        Look.make({ color: "revert-layer", paddingInline: "revert-layer", zIndex: "unset" }),
+        Look.make({ caretColor: "revert-layer", paddingInline: "revert-layer", zIndex: "unset" }),
       ),
-    ).toContain("color:revert-layer");
+    ).toContain("caret-color:revert-layer");
   });
 });
 

@@ -76,7 +76,9 @@ export const keyframesOf = (where: string, frames: Loose): object => {
         const own = longhand(name);
         const shared = own === undefined ? group(name) : undefined;
         const spec = own ?? shared;
-        const by = constructedBy(name);
+        // A frame of a mask is taken: the element that runs it holds Surface.mask, which the
+        // build asks of it.
+        const by = /^mask(?!Border)/.test(name) ? undefined : constructedBy(name);
 
         // A frame of a fill or a scheme: the build reads a fill and a scheme as a constructor
         // writes them, and an animation is none.

@@ -201,8 +201,25 @@ type DefaultsUsed<P, A> = {
 }[Exclude<keyof P, keyof A>];
 
 type Unknown<A, P> = {
-  readonly [N in keyof A]: N extends keyof P ? unknown : Wrong<`"${N & string}" is no parameter`>;
+  readonly [N in keyof A]: N extends keyof P
+    ? P[N] extends Typed | Defaulted
+      ? A[N] extends In[ParameterKind<P[N]>]
+        ? unknown
+        : Wrong<`"${N & string}" is a parameter of the kind ${ParameterKind<P[N]>}: give it a value of that kind`>
+      : unknown
+    : Wrong<`"${N & string}" is no parameter`>;
 };
+
+// The parameters of no default a call leaves out, named in one sentence.
+type Given<A, P> = [
+  Exclude<{ readonly [N in keyof P]: P[N] extends Typed ? N : never }[keyof P], keyof A>,
+] extends [never]
+  ? unknown
+  : Wrong<`a call gives each parameter of no default: ${Exclude<
+      { readonly [N in keyof P]: P[N] extends Typed ? N : never }[keyof P],
+      keyof A
+    > &
+      string} has none`>;
 
 // A calculation by the kind it makes, as a key holds one (`keyedEngines` of
 // internal/functions.ts): `calc(--f(2))` in `cx` is a calculation of a number.
@@ -382,10 +399,12 @@ export const call = <
   K extends Typed,
   R extends string,
   V,
-  const A extends Arguments<P>,
+  // No bound of the arguments' type: of a value of another kind the compiler would print every
+  // form of the kind and no sentence (round neon M9). Each argument is held in `Unknown`.
+  const A extends { readonly [N in keyof A]: unknown },
 >(
   fn: CustomFunction<P, K, R, V>,
-  args: A & Unknown<A, P> & PrintedIn<"CustomFunction.call", A>,
+  args: A & Unknown<A, P> & Given<A, P> & PrintedIn<"CustomFunction.call", A>,
 ): Value<
   K,
   | R

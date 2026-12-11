@@ -16,7 +16,7 @@ import * as Token from "../src/Token.ts";
 import { fresh } from "./fresh.ts";
 import { functionCases, probe } from "./functions.ts";
 import { thrown } from "./thrown.ts";
-import { untyped } from "./untyped.ts";
+import { maskOf, untyped } from "./untyped.ts";
 
 const make = untyped(Look.make);
 
@@ -885,8 +885,8 @@ describe("a function held by the key it is set on, by the name the key is writte
   it("reads a function under the prefixed twin or the prefixed name alone a key is written by", () => {
     holdTo(2);
 
-    expect(thrown(() => make({ maskBorderWidth: Css.plus("1px", "2px") }))).toBe("nothing");
-    expect(thrown(() => make({ maskBorderOutset: Css.random("7px", "8px") }))).toBe("nothing");
+    expect(thrown(() => maskOf("maskBorderWidth", Css.plus("1px", "2px")))).toBe("nothing");
+    expect(thrown(() => maskOf("maskBorderOutset", Css.random("7px", "8px")))).toBe("nothing");
 
     holdTo(3);
 

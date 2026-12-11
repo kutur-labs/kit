@@ -120,6 +120,14 @@ const keysRead = new Set([
   "focus",
   "clipPath",
   "maskImage",
+  // Any key of a mask states it: keyframes that change a mask run on an element that holds one.
+  "maskClip",
+  "maskComposite",
+  "maskMode",
+  "maskOrigin",
+  "maskPosition",
+  "maskRepeat",
+  "maskSize",
   "translate",
   "rotate",
   "offsetPath",
@@ -1713,8 +1721,8 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
   const facet = fieldAt("focus")?.branches[0]?.value[0];
 
-  if (regionOf(app, row) !== undefined) return;
-
+  // A region's element is read as any element's for its ring (round neon C2: a white ring on a
+  // region of white was taken); what lies on it is read over its fill.
   if (!(facet === "ring" || facet === "inside" || facet === "within")) {
     if (facet === undefined) readShown(app, row, verdicts);
 
@@ -1911,8 +1919,9 @@ const ringSurfaces = (ring: RingRead): ReadonlyArray<Surface> =>
 
 /**
  * The system colors Chromium computes under forced colors, under a light palette and a dark one,
- * as linear sRGB with alpha (test/built/forced.test.ts measures them). A ring of a system color
- * over a fill of one is read in each.
+ * and Firefox's one palette, as sRGB with alpha (test/built/forced.test.ts measures them). A ring
+ * of a system color over a fill of one is read in each: Firefox draws Highlight at 2.94:1 on
+ * Canvas (round neon M2), where Chromium's is far apart from it.
  */
 export const forcedPalettes: ReadonlyArray<Readonly<Record<string, Rgba>>> = [
   {
@@ -1957,7 +1966,49 @@ export const forcedPalettes: ReadonlyArray<Readonly<Record<string, Rgba>>> = [
     activetext: [255, 255, 0, 1],
     graytext: [63, 242, 63, 1],
   },
+  {
+    canvas: [255, 255, 255, 1],
+    canvastext: [0, 0, 0, 1],
+    field: [255, 255, 255, 1],
+    fieldtext: [0, 0, 0, 1],
+    buttonface: [233, 233, 237, 1],
+    buttontext: [0, 0, 0, 1],
+    buttonborder: [129, 127, 132, 1],
+    highlight: [51, 153, 255, 1],
+    highlighttext: [255, 255, 255, 1],
+    selecteditem: [51, 153, 255, 1],
+    selecteditemtext: [255, 255, 255, 1],
+    mark: [255, 255, 0, 1],
+    marktext: [0, 0, 0, 1],
+    accentcolor: [0, 96, 223, 1],
+    accentcolortext: [255, 255, 255, 1],
+    linktext: [0, 0, 238, 1],
+    visitedtext: [85, 26, 139, 1],
+    activetext: [238, 0, 0, 1],
+    graytext: [109, 109, 109, 1],
+  },
 ];
+
+// The text of each pair of the user's palette, by its fill: text over its own fill is the
+// palette's to keep apart, as the engine's own text there is. Firefox's HighlightText on its
+// Highlight is 2.94:1, which no author's color answers; a ring of one pair over another pair's
+// fill is the author's choice, and is read in every palette.
+const pairedText: ReadonlyMap<string, string> = new Map([
+  ["canvas", "canvastext"],
+  ["field", "fieldtext"],
+  ["buttonface", "buttontext"],
+  ["highlight", "highlighttext"],
+  ["selecteditem", "selecteditemtext"],
+  ["mark", "marktext"],
+  ["accentcolor", "accentcolortext"],
+]);
+
+// The palettes a ring of a system color over a fill of one is read in: Chromium's two for the
+// text of the fill's own pair, and every one for any other color.
+const palettesOf = (color: string, under: string) =>
+  pairedText.get(under.toLowerCase()) === color.toLowerCase()
+    ? forcedPalettes.slice(0, 2)
+    : forcedPalettes;
 
 // A system color of a palette as painted: its channels from 0 to 1.
 const systemPainted = (
@@ -1973,7 +2024,7 @@ const systemPainted = (
 
 // The least ratio of a ring of a system color over another in the palettes, or `undefined`.
 const leastForced = (color: string, under: string): number | undefined => {
-  const ratios = forcedPalettes.flatMap((palette) => {
+  const ratios = palettesOf(color, under).flatMap((palette) => {
     const top = systemPainted(palette, color);
     const below = systemPainted(palette, under);
     const canvas = systemPainted(palette, "Canvas");
@@ -3016,6 +3067,34 @@ const visitedOf = (field: Field | undefined, cell: Cell, base: Scope): Tree | un
   return unvisited !== undefined && alphaOf(unvisited, base) === 0 ? unvisited : tree;
 };
 
+// A visited link's text, where the link that is not visited draws a translucent color: the engines
+// draw the visited color with that alpha, a mix the check does not read (round neon M3:
+// rgb(0 0 0 / 0.58) beside #005fcc under :visited drew 2.66:1 in Firefox). `null` then.
+const visitedInk = (asked: RowRead, cell: Cell, base: Scope): Tree | undefined | null => {
+  const tree = visitedOf(asked.ink, cell, base);
+
+  if (tree === undefined || !cell.has(":visited")) return tree;
+
+  const unvisited = pick(asked.ink, new Set([...cell].filter((literal) => literal !== ":visited")));
+
+  if (unvisited === undefined) return tree;
+
+  const alpha = alphaOf(unvisited, base);
+
+  if (alpha === undefined || alpha === 0 || alpha === 1) return tree;
+
+  asked.verdicts.unknown.push({
+    row: asked.row,
+    branch: cellText(cell),
+    pair: `${textColor(tree)} on a visited link`,
+    unknown: `the alpha of ${shownOf(unvisited)}, which the link draws where it is not visited, and which the engines draw the visited color with`,
+    field: asked.ink,
+    fix: "Make the color of the link where it is not visited opaque.",
+  });
+
+  return null;
+};
+
 // The color text clipped to its fill is drawn in: its own, where it is opaque, or the fill
 // where it is transparent. A translucent one mixes the two, which is refused; `null` then.
 const clippedInk = (asked: RowRead, cell: Cell, base: Scope): Tree | undefined | null => {
@@ -3143,7 +3222,7 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
 
   const { boxless, clipped } = boxOf(asked, say);
 
-  const inkTree = clipped ? clippedInk(asked, cell, base) : visitedOf(asked.ink, cell, base);
+  const inkTree = clipped ? clippedInk(asked, cell, base) : visitedInk(asked, cell, base);
 
   if (inkTree === null) return undefined;
 
@@ -3896,7 +3975,11 @@ const readScheme = (at: ChoiceRead, scheme: "light" | "dark"): void => {
 
   if (at.inkUnknown) return readUnstated(at, scheme);
 
-  if ((ownOpaque && !at.readsGround) || isUserFilled(at, scheme)) {
+  // An opaque fill of its own is read on itself, once, unless a region it may lie on themes a
+  // token it reads: then under each region's theme (round neon C3: white on white under a
+  // region's theme of the own fill's tokens was taken; `Surface.make` says what lies on it is
+  // checked with its theme).
+  if ((ownOpaque && !at.readsGround && !regionThemed(at)) || isUserFilled(at, scheme)) {
     return compare(at, scheme, at.scope, undefined, regionSaid(at, scheme));
   }
 
@@ -3904,6 +3987,15 @@ const readScheme = (at: ChoiceRead, scheme: "light" | "dark"): void => {
 
   readOver(at, scheme, ownOpaque);
 };
+
+// Whether a region the row may lie on themes a token the row reads.
+const regionThemed = (at: ChoiceRead): boolean =>
+  at.app.surfaces.some(
+    (surface) =>
+      surface.kind === "region" &&
+      (at.on === undefined || at.on.includes(surface.name)) &&
+      [...surface.themes.keys()].some((id) => at.read.has(id.slice(2))),
+  );
 
 // A row read on its own fill in a scheme the app does not draw is read so for a region of it,
 // a surface of that scheme it may lie on, which the sentence names: an app of the light scheme
@@ -4648,6 +4740,60 @@ const paintsItsSurface = (row: Row, surface: Surface): boolean => {
   );
 };
 
+// The keys of a region's own row that draw its text in other colors than the region's pair: a
+// fill of text, an opacity below 1, a filter or a blend, a placeholder of its own, keyframes that
+// set a color of text, a filter or a blend. A ring is read as any element's. Keyframes of an
+// opacity or a move are taken: a popup fades and grows in as it opens.
+const regionRedrawn = (
+  row: Row,
+  surface: Surface,
+): { readonly key: string; readonly field: Field } | undefined => {
+  for (const key of [
+    "WebkitTextFillColor",
+    "opacity",
+    "filter",
+    "backdropFilter",
+    "mixBlendMode",
+    "animationName",
+    "::placeholder.color",
+  ]) {
+    const field = row.slots.get(key)?.field;
+
+    if (key === "animationName") {
+      const recolors = (field?.branches ?? []).some((branch) =>
+        branch.value.some(
+          (piece) =>
+            !Predicate.isString(piece) &&
+            Ref.$is("Frames")(piece) &&
+            (madeKeyframes(piece.id)?.animates ?? []).some((name) =>
+              ["color", "WebkitTextFillColor", "filter", "backdropFilter", "mixBlendMode"].includes(
+                name,
+              ),
+            ),
+        ),
+      );
+
+      if (field !== undefined && recolors) return { key, field };
+
+      continue;
+    }
+
+    if (field === undefined) continue;
+
+    // The region's own placeholder, and an opacity of 1, draw its pair; one of 0 draws nothing,
+    // as a dialog that leaves.
+    if (key === "::placeholder.color" && field === surface.placeholder) continue;
+
+    const drawsNothing = field.branches.every((branch) =>
+      branch.value.every((piece) => key === "opacity" && (piece === "1" || piece === "0")),
+    );
+
+    if (!drawsNothing) return { key, field };
+  }
+
+  return undefined;
+};
+
 export const nameOf = (element: Drawable, root: string): string =>
   `${element.module.startsWith(root) ? element.module.slice(root.length) : element.module} ${element.path}`;
 
@@ -4672,9 +4818,28 @@ const repainted = (
           each.kind === "region" && row.slots.get(`--${each.group}.fill`)?.field === each.fill,
       );
 
-    if (surface === undefined || (named === surface.name && paintsItsSurface(row, surface))) {
-      continue;
+    if (surface === undefined) continue;
+
+    // A region's element draws its text in the region's pair, which the build holds to 4.5:1 where
+    // the region is made, and reads nothing else of it: a key that draws the text in other colors
+    // is refused there (round neon C2: white text fill, an opacity of 0.1 and a white ring on a
+    // region of white were taken, and drawn at 1.00:1 to 1.26:1 in three engines).
+    const redrawn = named === surface.name ? regionRedrawn(row, surface) : undefined;
+
+    if (redrawn !== undefined) {
+      return draft(
+        placeOfField(redrawn.field),
+        (at) =>
+          new SurfaceNotOpaque({
+            surface: surface.name,
+            branch: `drawn by ${nameOf(element, root)}${rowText(row)}`,
+            issue: `this element is the surface and sets ${redrawn.key}, which draws its text in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`,
+            ...at,
+          }),
+      );
     }
+
+    if (named === surface.name && paintsItsSurface(row, surface)) continue;
 
     const field = row.slots.get("backgroundColor")?.field;
 
@@ -5162,6 +5327,84 @@ const boxlessSurface = (element: Drawable, root: string): Draft | undefined => {
   return undefined;
 };
 
+// A decor states that its element holds no text, so the check reads none of its colors: a color
+// of text in a row of one is refused, whichever look of the row writes it, a recipe's case or
+// a merge (round neon C4: #dddddd on a decor of #eeeeee drew 1.17:1 in Chromium, Firefox and
+// WebKit). Text on a fill is a surface's own, whose ink is read over it.
+const decorInked = (element: Drawable, root: string): Draft | undefined => {
+  for (const row of element.rows) {
+    if (!isDecor(row)) continue;
+
+    const key = ["color", "WebkitTextFillColor", "::placeholder.color"].find((id) =>
+      row.slots.has(id),
+    );
+
+    if (key === undefined) continue;
+
+    const field = row.slots.get(key)?.field;
+
+    return draft(
+      placeOfField(field),
+      (at) =>
+        new Unresolved({
+          element: `${nameOf(element, root)}${rowText(row)}`,
+          branch: `where it sets ${key}`,
+          pair: "text on a Surface.decor",
+          unknown:
+            "a fill whose element the decor states holds no text, and of which the check reads no color",
+          fix: "Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text's color out of the decor's element.",
+          ...at,
+        }),
+    );
+  }
+
+  return undefined;
+};
+
+// Keyframes that change a mask run on an element whose look holds Surface.mask: a frame takes the
+// mask's keys, and the statement that the mask cuts nothing a reader needs is the element's.
+const maskUnstated = (element: Drawable, root: string): Draft | undefined => {
+  // A mask's key is written by Surface.mask alone, with its statement, which is the element's: a
+  // recipe's case may draw a mask of its own over the base's.
+  const stated = element.rows.some((row) =>
+    [...row.slots.keys()].some((id) => /(?:^|\.)mask/.test(id)),
+  );
+
+  if (stated) return undefined;
+
+  for (const row of element.rows) {
+    for (const slot of row.slots.values()) {
+      if (!slot.id.endsWith("animationName")) continue;
+
+      const masks = slot.field.branches.flatMap((branch) =>
+        branch.value.flatMap((piece) =>
+          Predicate.isString(piece) || !Ref.$is("Frames")(piece)
+            ? []
+            : (madeKeyframes(piece.id)?.animates ?? []).filter((key) => key.startsWith("mask")),
+        ),
+      );
+
+      if (masks.length === 0) continue;
+
+      return draft(
+        placeOfField(slot.field),
+        (at) =>
+          new Unresolved({
+            element: `${nameOf(element, root)}${rowText(row)}`,
+            branch: "where it runs its keyframes",
+            pair: `the text under ${[...new Set(masks)].join(", ")} of its keyframes`,
+            unknown:
+              "a mask, which the check does not read, with no statement of why it cuts nothing a reader needs",
+            fix: "State the mask with Surface.mask({ because, ... }) in the element's look.",
+            ...at,
+          }),
+      );
+    }
+  }
+
+  return undefined;
+};
+
 /** What an app makes, read once for every check of the build. */
 export const appOf = (store: Store, drawables: ReadonlyArray<Drawable>, schemes: Schemes): App => {
   colors.clear();
@@ -5201,6 +5444,8 @@ export const elementRefusals = (
 ): ReadonlyArray<Draft> => [
   ...drawables.flatMap((element) => restInactive(element, root) ?? []),
   ...drawables.flatMap((element) => boxlessSurface(element, root) ?? []),
+  ...drawables.flatMap((element) => decorInked(element, root) ?? []),
+  ...drawables.flatMap((element) => maskUnstated(element, root) ?? []),
 ];
 
 /**

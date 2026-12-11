@@ -289,7 +289,9 @@ type FitBase<B, S extends string, W extends PropName, G extends Grant> = unknown
   ? Wrong<"a recipe names its base, the look every combination has: Look.empty for a base that sets nothing">
   : Look.Alone<B> extends Wrong<infer Said>
     ? Wrong<Said>
-    : FitsPart<Look.FieldsOf<B>, S, W, G>;
+    : // An intersection, not a choice: of a part a generic function takes, the choice would wait
+      // on the part, and the base would be assignable to neither branch.
+      FitsPart<Look.FieldsOf<B>, S, W, G> & Look.InactiveAtRest<Look.FieldsOf<B>>;
 
 type FitLook<L, S extends string, W extends PropName, G extends Grant> = [L] extends [Look.Like]
   ? IsUnion<L> extends true

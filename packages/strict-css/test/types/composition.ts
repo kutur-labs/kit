@@ -102,7 +102,7 @@ Style.on(h, "button", wide, { props: { variant: "solid" } });
 const sized = Recipe.make(ringed, {
   base: Look.merge(
     control.base,
-    Look.merge(Surface.decor({ fill: "transparent" }), Look.make({ color: "#171717" })),
+    Surface.own({ name: "compositionSized", fill: "transparent", ink: "#171717" }),
   ),
   variants: { size: sizes, tone: Recipe.withDefault(tones, "neutral") },
 });

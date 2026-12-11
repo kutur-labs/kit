@@ -10,12 +10,14 @@
  * ```ts
  * import * as Contrast from "@kutur-kit/strict-css/Contrast"
  *
- * const box = Look.make({
- *   color: tone.on,
- *   backgroundColor: { rest: color.field, [checked]: tone.base },
+ * const box = Surface.own({
+ *   name: "box",
+ *   fill: { rest: color.field, [checked]: tone.base },
+ *   ink: tone.on,
  *   contrast: { rest: Contrast.nothing({ because: "the box shows its mark alone" }), [checked]: Contrast.mark },
  * })
- * const disabled = Look.make({ opacity: 0.5, contrast: Contrast.inactive })
+ * // A case of the variant that disables the control: at rest it is a type error.
+ * const disabled = Recipe.flag(Look.make({ opacity: 0.5, contrast: Contrast.inactive }))
  * ```
  *
  * A style module imports this module.

@@ -40,7 +40,14 @@ export const stepped = Look.make({
 });
 
 export const switcher = Recipe.make(toggle, {
-  base: Look.merge(stepped, Surface.decor({ fill: wash(20) })),
+  base: Look.merge(
+    Look.make({ fontSize: { rest: type.small, [Cond.minWidth("1px")]: type.large } }),
+    Surface.own({
+      name: "siteSwitcher",
+      fill: wash(20),
+      ink: { rest: "#000001", [facts.states.on]: "#000003" },
+    }),
+  ),
   variants: {
     size: Recipe.withDefault(
       {

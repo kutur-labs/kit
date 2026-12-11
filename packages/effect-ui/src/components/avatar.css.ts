@@ -46,19 +46,23 @@ export const root = Recipe.make(parts.root, {
     edge.forced,
     Look.merge(
       Surface.own({ name: "effectUiAvatar", fill: color.bgHover, ink: color.fg }),
-      Look.make({
-        // In a stacked group an avatar overlaps the one before it.
-        marginInlineStart: { [stacked]: { rest: Css.times(overlap, -1), [Cond.first]: 0 } },
-        marginInlineEnd: { [stacked]: 0 },
-        // The avatar after this one lies over its end: a mask cuts this one back around it, so
-        // the gap between two shows whatever lies behind the group. The last is whole.
-        maskImage: {
+      // The avatar after this one lies over its end: a mask cuts this one back around it, so the
+      // gap between two shows whatever lies behind the group. The last is whole.
+      Surface.mask({
+        because:
+          "it cuts the edge of an avatar the next one lies over, and leaves its initials whole",
+        image: {
           [stacked]: {
             rest: cutAt(Css.minus(Css.plus("100%", half), overlap)),
             [rtl]: { rest: cutAt(Css.minus(overlap, half)), [Cond.last]: "none" },
             [Cond.last]: "none",
           },
         },
+      }),
+      Look.make({
+        // In a stacked group an avatar overlaps the one before it.
+        marginInlineStart: { [stacked]: { rest: Css.times(overlap, -1), [Cond.first]: 0 } },
+        marginInlineEnd: { [stacked]: 0 },
         boxSizing: "border-box",
         position: "relative",
         display: "inline-flex",

@@ -112,13 +112,14 @@ const size = constructedBy(
   "value",
 );
 
-// Open: S5 specifies masks on Surface.decor and Look.scrollFade alone, which is not built. A
-// tabs list fades its scrolled edges by a mask, and an avatar of a stack cuts itself back under
-// the next one, and each needs that constructor first (keys/SPEC.md, "Not built").
-const masked = neutral(
+// A mask is the author's statement: the check reads no mask, so one is written with the reason
+// it cuts nothing a reader needs (round neon C9: a gradient mask of alpha 0.1 drew #111111 text
+// on white at 1.24:1 in Chromium, Firefox and WebKit, and was taken). A tabs list fades the tabs
+// scrolled past its edges, and an avatar of a stack cuts its edge under the next one.
+const masked = constructedBy(
+  "is written by Surface.mask({ because, ... }), which states that the mask cuts nothing a reader needs: the build reads no mask, and its report lists the statement",
   "A mask draws text it covers at a contrast the pass does not read: #767676 ink drew at 3.95:1 under a gradient mask in three engines (S5).",
   "1.4.3",
-  "open: S5's Surface.decor and Look.scrollFade are not built for masks",
 );
 
 // --- Refused ------------------------------------------------------------------------------------

@@ -34,8 +34,8 @@ declare const menu: Component.Headless.Parts<typeof UiMenu.Menu>;
 declare const popover: Component.Headless.Parts<typeof UiPopover.Popover>;
 
 const card = Look.merge(
-  Surface.decor({ fill: "transparent" }),
-  Look.make({ display: "grid", color: "#171717" }),
+  Surface.own({ name: "hardenedCard", fill: "transparent", ink: "#171717" }),
+  Look.make({ display: "grid" }),
 );
 
 // --- Cond.and, nested where it is written ---------------------------------------------------------
@@ -193,9 +193,8 @@ export const bar = Style.on(h, "div", meter, { props: { tall: undefined, percent
 // --- What the stricter values still take -----------------------------------------------------------
 
 export const colors = Look.merge(
-  Surface.decor({ fill: "#FFFA" }),
+  Surface.own({ name: "hardenedColors", fill: "#FFFA", ink: "#fff" }),
   Look.make({
-    color: "#fff",
     columnRuleColor: "#0a0b0c",
     caretColor: "#0a0b0c80",
     zIndex: -1,
@@ -396,7 +395,7 @@ export const onTypes = [
 export const ordinary = Look.make({
   fontWeight: "bold",
   verticalAlign: "middle",
-  "::selection": Look.merge(Surface.decor({ fill: "#0068d6" }), Look.make({ color: "#ffffff" })),
+  "::selection": Surface.own({ name: "hardenedSelection", fill: "#0068d6", ink: "#ffffff" }),
   "::marker": { color: "#0068d6" },
 });
 

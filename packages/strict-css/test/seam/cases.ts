@@ -21,6 +21,7 @@ import * as Part from "../../src/Part.ts";
 import * as PositionTry from "../../src/PositionTry.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Reveal from "../../src/Reveal.ts";
+import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as TypeScale from "../../src/TypeScale.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
@@ -656,29 +657,60 @@ export const cases = {
 
   // --- Lists a browser reads side by side -----------------------------------------------------------
   // A mask's layers: an animation's lists are one constructor's (Motion.animations), so the lists
-  // a look writes side by side are of masks and, on a decor, of a background.
+  // a look writes side by side are of masks (Surface.mask, whose looks may each hold a part of a
+  // mask) and, on a decor, of a background.
   "merge ::before uneven": [
     true,
     () =>
       Look.merge(
-        Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
-        Look.make({ "::before": { maskSize: Css.list("cover", "contain", "auto") } }),
+        Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            image: Css.list(maskA, maskB),
+          }),
+        }),
+        Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            size: Css.list("cover", "contain", "auto"),
+          }),
+        }),
       ),
   ],
   "merge ::before even": [
     false,
     () =>
       Look.merge(
-        Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
-        Look.make({ "::before": { maskSize: Css.list("cover", "contain") } }),
+        Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            image: Css.list(maskA, maskB),
+          }),
+        }),
+        Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            size: Css.list("cover", "contain"),
+          }),
+        }),
       ),
   ],
   "merge ::before and ::after apart": [
     false,
     () =>
       Look.merge(
-        Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
-        Look.make({ "::after": { maskSize: Css.list("cover", "contain", "auto") } }),
+        Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            image: Css.list(maskA, maskB),
+          }),
+        }),
+        Look.make({
+          "::after": Surface.mask({
+            because: "a probe of a mask's layers",
+            size: Css.list("cover", "contain", "auto"),
+          }),
+        }),
       ),
   ],
   "merge three ::before uneven": [
@@ -686,34 +718,57 @@ export const cases = {
     () =>
       Look.merge(
         Look.make({ color: A }),
-        Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
-        Look.make({ "::before": { maskSize: Css.list("cover", "contain", "auto") } }),
+        Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            image: Css.list(maskA, maskB),
+          }),
+        }),
+        Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            size: Css.list("cover", "contain", "auto"),
+          }),
+        }),
       ),
   ],
   "replace ::before uneven": [
     true,
     () =>
       Look.replace(
-        Look.make({ "::before": { maskImage: Css.list(maskA, maskB), maskSize: "cover" } }),
-        Look.make({ "::before": { maskSize: Css.list("cover", "contain", "auto") } }),
+        Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            image: Css.list(maskA, maskB),
+            size: "cover",
+          }),
+        }),
+        Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            size: Css.list("cover", "contain", "auto"),
+          }),
+        }),
       ),
   ],
   "make uneven": [
     true,
     () =>
-      Look.make({
-        maskImage: Css.list(maskA, maskB),
-        maskSize: Css.list("cover", "contain", "auto"),
+      Surface.mask({
+        because: "a probe of a mask's layers",
+        image: Css.list(maskA, maskB),
+        size: Css.list("cover", "contain", "auto"),
       }),
   ],
   "make ::before uneven": [
     true,
     () =>
       Look.make({
-        "::before": {
-          maskImage: Css.list(maskA, maskB),
-          maskSize: Css.list("cover", "contain", "auto"),
-        },
+        "::before": Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+          size: Css.list("cover", "contain", "auto"),
+        }),
       }),
   ],
 
@@ -722,11 +777,20 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+        }),
         variants: {
           speed: {
-            slow: Look.make({ maskSize: Css.list("cover", "contain", "auto") }),
-            fast: Look.make({ maskSize: Css.list("cover", "contain") }),
+            slow: Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain", "auto"),
+            }),
+            fast: Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain"),
+            }),
           },
         },
       }),
@@ -735,12 +799,18 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+        }),
         variants: { a: Recipe.flag(), b: Recipe.flag() },
         compound: {
           both: {
             when: { a: true, b: true },
-            look: Look.make({ maskSize: Css.list("cover", "contain", "auto") }),
+            look: Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain", "auto"),
+            }),
           },
         },
       }),
@@ -749,12 +819,18 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+        }),
         variants: { a: Recipe.flag(), b: Recipe.flag() },
         compound: {
           both: {
             when: { a: true, b: true },
-            look: Look.make({ maskSize: Css.list("cover", "contain") }),
+            look: Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain"),
+            }),
           },
         },
       }),
@@ -763,10 +839,13 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: maskA }),
+        base: Surface.mask({ because: "a probe of a mask's layers", image: maskA }),
         variants: {
           speed: {
-            slow: Look.make({ maskImage: Css.list(maskA, maskB, maskC) }),
+            slow: Surface.mask({
+              because: "a probe of a mask's layers",
+              image: Css.list(maskA, maskB, maskC),
+            }),
             fast: Look.empty,
           },
           b: Recipe.flag(),
@@ -774,7 +853,10 @@ export const cases = {
         compound: {
           slowB: {
             when: { speed: "slow", b: true },
-            look: Look.make({ maskSize: Css.list("cover", "contain") }),
+            look: Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain"),
+            }),
           },
         },
       }),
@@ -783,11 +865,17 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+        }),
         variants: {
           speed: {
-            slow: Look.make({ maskSize: Css.list("cover", "contain") }),
-            fast: Look.make({ maskSize: "cover" }),
+            slow: Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain"),
+            }),
+            fast: Surface.mask({ because: "a probe of a mask's layers", size: "cover" }),
           },
         },
       }),
@@ -796,9 +884,17 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+        }),
         variants: {
-          slow: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain", "auto") })),
+          slow: Recipe.flag(
+            Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain", "auto"),
+            }),
+          ),
         },
       }),
   ],
@@ -806,10 +902,16 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+        }),
         variants: {
           speed: Recipe.optional({
-            slow: Look.make({ maskSize: Css.list("cover", "contain", "auto") }),
+            slow: Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain", "auto"),
+            }),
           }),
         },
       }),
@@ -818,12 +920,21 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+        }),
         variants: {
           speed: Recipe.withDefault(
             {
-              slow: Look.make({ maskSize: Css.list("cover", "contain", "auto") }),
-              fast: Look.make({ maskSize: Css.list("cover", "contain") }),
+              slow: Surface.mask({
+                because: "a probe of a mask's layers",
+                size: Css.list("cover", "contain", "auto"),
+              }),
+              fast: Surface.mask({
+                because: "a probe of a mask's layers",
+                size: Css.list("cover", "contain"),
+              }),
             },
             "fast",
           ),
@@ -834,11 +945,19 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({
-          maskImage: Css.list(maskA, maskB),
-          maskSize: Css.list("cover", "contain"),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+          size: Css.list("cover", "contain"),
         }),
-        variants: { more: Recipe.flag(Look.make({ maskImage: Css.list(maskA, maskB, maskC) })) },
+        variants: {
+          more: Recipe.flag(
+            Surface.mask({
+              because: "a probe of a mask's layers",
+              image: Css.list(maskA, maskB, maskC),
+            }),
+          ),
+        },
       }),
   ],
   "recipe two variants 3 and 2": [
@@ -847,8 +966,18 @@ export const cases = {
       Recipe.make(plain, {
         base: Look.empty,
         variants: {
-          names: { three: Look.make({ maskImage: Css.list(maskA, maskB, maskC) }) },
-          durations: { two: Look.make({ maskSize: Css.list("cover", "contain") }) },
+          names: {
+            three: Surface.mask({
+              because: "a probe of a mask's layers",
+              image: Css.list(maskA, maskB, maskC),
+            }),
+          },
+          durations: {
+            two: Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain"),
+            }),
+          },
         },
       }),
   ],
@@ -858,8 +987,18 @@ export const cases = {
       Recipe.make(plain, {
         base: Look.empty,
         variants: {
-          names: { two: Look.make({ maskImage: Css.list(maskA, maskB) }) },
-          durations: { two: Look.make({ maskSize: Css.list("cover", "contain") }) },
+          names: {
+            two: Surface.mask({
+              because: "a probe of a mask's layers",
+              image: Css.list(maskA, maskB),
+            }),
+          },
+          durations: {
+            two: Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain"),
+            }),
+          },
         },
       }),
   ],
@@ -869,8 +1008,18 @@ export const cases = {
       Recipe.make(plain, {
         base: Look.empty,
         variants: {
-          names: Recipe.flag(Look.make({ maskImage: Css.list(maskA, maskB, maskC) })),
-          durations: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain") })),
+          names: Recipe.flag(
+            Surface.mask({
+              because: "a probe of a mask's layers",
+              image: Css.list(maskA, maskB, maskC),
+            }),
+          ),
+          durations: Recipe.flag(
+            Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain"),
+            }),
+          ),
         },
       }),
   ],
@@ -878,14 +1027,33 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB, maskC) }),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB, maskC),
+        }),
         variants: {
           names: {
-            a: Look.make({ maskImage: Css.list(maskA, maskB) }),
-            b: Look.make({ maskImage: Css.list(maskB, maskA) }),
+            a: Surface.mask({
+              because: "a probe of a mask's layers",
+              image: Css.list(maskA, maskB),
+            }),
+            b: Surface.mask({
+              because: "a probe of a mask's layers",
+              image: Css.list(maskB, maskA),
+            }),
           },
-          durations: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain") })),
-          delays: Recipe.flag(Look.make({ maskRepeat: Css.list("repeat", "no-repeat") })),
+          durations: Recipe.flag(
+            Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain"),
+            }),
+          ),
+          delays: Recipe.flag(
+            Surface.mask({
+              because: "a probe of a mask's layers",
+              repeat: Css.list("repeat", "no-repeat"),
+            }),
+          ),
         },
       }),
   ],
@@ -893,11 +1061,26 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB, maskC) }),
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB, maskC),
+        }),
         variants: {
-          names: Recipe.flag(Look.make({ maskImage: Css.list(maskA, maskB) })),
-          durations: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain") })),
-          delays: Recipe.flag(Look.make({ maskRepeat: Css.list("repeat", "no-repeat") })),
+          names: Recipe.flag(
+            Surface.mask({ because: "a probe of a mask's layers", image: Css.list(maskA, maskB) }),
+          ),
+          durations: Recipe.flag(
+            Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain"),
+            }),
+          ),
+          delays: Recipe.flag(
+            Surface.mask({
+              because: "a probe of a mask's layers",
+              repeat: Css.list("repeat", "no-repeat"),
+            }),
+          ),
         },
       }),
   ],
@@ -905,10 +1088,20 @@ export const cases = {
     true,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
+        base: Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            image: Css.list(maskA, maskB),
+          }),
+        }),
         variants: {
           slow: Recipe.flag(
-            Look.make({ "::before": { maskSize: Css.list("cover", "contain", "auto") } }),
+            Look.make({
+              "::before": Surface.mask({
+                because: "a probe of a mask's layers",
+                size: Css.list("cover", "contain", "auto"),
+              }),
+            }),
           ),
         },
       }),
@@ -917,9 +1110,19 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ "::before": { maskImage: Css.list(maskA, maskB) } }),
+        base: Look.make({
+          "::before": Surface.mask({
+            because: "a probe of a mask's layers",
+            image: Css.list(maskA, maskB),
+          }),
+        }),
         variants: {
-          slow: Recipe.flag(Look.make({ maskSize: Css.list("cover", "contain", "auto") })),
+          slow: Recipe.flag(
+            Surface.mask({
+              because: "a probe of a mask's layers",
+              size: Css.list("cover", "contain", "auto"),
+            }),
+          ),
         },
       }),
   ],
@@ -927,8 +1130,13 @@ export const cases = {
     false,
     () =>
       Recipe.make(plain, {
-        base: Look.make({ maskImage: Css.list(maskA, maskB) }),
-        variants: { slow: Recipe.flag(Look.make({ maskSize: "cover" })) },
+        base: Surface.mask({
+          because: "a probe of a mask's layers",
+          image: Css.list(maskA, maskB),
+        }),
+        variants: {
+          slow: Recipe.flag(Surface.mask({ because: "a probe of a mask's layers", size: "cover" })),
+        },
       }),
   ],
   "recipe backgrounds": [
@@ -1019,9 +1227,20 @@ export const cases = {
   ],
   "Css.list of a union": [
     "types",
-    () => Look.make({ maskSize: Css.list(oneOf<"cover" | "contain">("cover"), "auto") }),
+    () =>
+      Surface.mask({
+        because: "a probe of a mask's layers",
+        size: Css.list(oneOf<"cover" | "contain">("cover"), "auto"),
+      }),
   ],
-  "Look a union": ["types", () => Look.make({ maskSize: oneOf<"cover" | "contain">("cover") })],
+  "Look a union": [
+    "types",
+    () =>
+      Surface.mask({
+        because: "a probe of a mask's layers",
+        size: oneOf<"cover" | "contain">("cover"),
+      }),
+  ],
 
   // --- Queries of the page, a container and the browser, and a scope -------------------------
   "Cond.minAspectRatio 16 9": [false, () => under(Cond.minAspectRatio(16, 9))],

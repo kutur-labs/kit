@@ -168,6 +168,42 @@ export const pair = <const R extends Role>(role: R): Pair<R> => {
 };
 
 /**
+ * The system colors an edge is drawn in: each 3:1 or more from Canvas, Field and ButtonFace, what
+ * forced colors draw an author's fill as, in Chromium's two palettes and Firefox's
+ * (`forcedPalettes` of internal/contrast.ts; round neon M2: Firefox draws Highlight at 2.94:1 on
+ * Canvas). test/access.test.ts reads the list off the palettes.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type EdgeColor =
+  | "CanvasText"
+  | "ButtonBorder"
+  | "ButtonText"
+  | "FieldText"
+  | "GrayText"
+  | "LinkText"
+  | "VisitedText"
+  | "ActiveText";
+
+/**
+ * The system colors an edge is drawn in, as `EdgeColor` names them.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export const edgeColors: ReadonlyArray<EdgeColor> = [
+  "CanvasText",
+  "ButtonBorder",
+  "ButtonText",
+  "FieldText",
+  "GrayText",
+  "LinkText",
+  "VisitedText",
+  "ActiveText",
+];
+
+/**
  * The fields an edge under forced colors writes: a solid outline of 1px in a system color, inside
  * the box or on its edge, at rest. Under `:focus-visible` it writes nothing, so the browser's
  * ring, or the focus constructor's, is drawn there. A `Focus` constructor takes it as `edge`.
@@ -198,7 +234,7 @@ const outlineWrites: ReadonlySet<string> = new Set([
  * @since 0.1.0
  * @category constructors
  */
-export const edge = <const C extends ForcedSystemColor>(values: {
+export const edge = <const C extends EdgeColor>(values: {
   readonly color: C;
   readonly inside: boolean;
 }): Look.Look<{
@@ -208,9 +244,18 @@ export const edge = <const C extends ForcedSystemColor>(values: {
   readonly outlineColor: { readonly "@forced-colors": { readonly "!:focus-visible": C } };
 }> &
   Edge => {
-  const color = nameOf("Forced.edge: color", values.color);
+  const named = nameOf("Forced.edge: color", values.color);
+  const color = edgeColors.find((name) => name === named);
 
-  if (color === "currentColor" || !Predicate.isBoolean(values.inside)) {
+  if (color === undefined) {
+    throw new InvalidValue({
+      where: "Forced.edge: color",
+      value: shown(values.color),
+      takes: `An edge lies on an author's fill, which forced colors draw as Canvas, Field or ButtonFace: it takes a color 3:1 from each in every palette the build reads, ${edgeColors.join(", ")}.`,
+    });
+  }
+
+  if (!Predicate.isBoolean(values.inside)) {
     throw new InvalidValue({
       where: "Forced.edge",
       value: shown(values),

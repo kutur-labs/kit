@@ -961,8 +961,9 @@ Surface.decor({
   },
 });
 
-Look.make({
-  maskImage: {
+Surface.mask({
+  because: "a probe of a mask by the system's scheme",
+  image: {
     rest: "none",
     // @ts-expect-error -- under its negation too
     [Cond.not(Cond.dark)]: Css.linearGradient("bottom", "#000000", "#111111"),

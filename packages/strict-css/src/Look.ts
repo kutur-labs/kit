@@ -650,7 +650,9 @@ export type CheckedValue<Name extends string, Rg, V> = 0 extends 1 & V
               : [Broken<Flat<V>>] extends [never]
                 ? [Clashes<Flat<V>>] extends [never]
                   ? [Visits<Name, Flat<V>>] extends [never]
-                    ? CheckedBranches<Name, Rg, V>
+                    ? [VisitedOver<Name, Flat<V>>] extends [never]
+                      ? CheckedBranches<Name, Rg, V>
+                      : Wrong<`"${Name}": a browser draws a visited link's color with the alpha of its color where it is not visited, a mix the check does not read: make the color outside Cond.visited opaque`>
                     : Wrong<`"${Name}": a browser draws only an opaque color on a visited link: a look writes color alone under Cond.visited`>
                   : Wrong<`"${Name}": ${Clashes<Flat<V>>}`>
                 : Wrong<Broken<Flat<V>>>;
@@ -666,6 +668,41 @@ type Visits<Name, U> = Name extends Visitable
         : true
       : never
     : never;
+
+// A text color by Cond.visited that is translucent in a branch of no visit: the engines draw the
+// visited color with that alpha (round neon M3: rgb(0 0 0 / 0.58) beside #005fcc drew 2.66:1 in
+// Firefox). `true` for such a branch, and `never` where there is none.
+type VisitedOver<Name, U> = Name extends Visitable
+  ? [Visited<U>] extends [never]
+    ? never
+    : U extends Branch<infer P, infer W>
+      ? P extends `${infer Before}:visited${string}`
+        ? Before extends `${string}!`
+          ? Translucent<W>
+          : never
+        : Translucent<W>
+      : never
+  : never;
+
+// The branches of a field that hold on a visited link.
+type Visited<U> =
+  U extends Branch<infer P, unknown>
+    ? P extends `${infer Before}:visited${string}`
+      ? Before extends `${string}!`
+        ? never
+        : true
+      : never
+    : never;
+
+// `true` for a color that lets what is under it show, but is not clear: a clear one draws nothing
+// visited either, which the build reads.
+type Translucent<W> = W extends "transparent"
+  ? never
+  : W extends { readonly "~Alpha": 0 }
+    ? never
+    : false extends Opaque<W>
+      ? true
+      : never;
 
 // The longhands a key sets that another key of the same record sets too: a group and one of
 // its longhands. A longhand is asked of the groups alone, which are read once for the record:
@@ -957,7 +994,9 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
             ? K extends `animation${string}`
               ? CheckedPropertyKey<E, F, K>
               : Wrong<`"${K & string}" ${ConstructedBy[K]}`>
-            : Wrong<`"${K & string}" ${ConstructedBy[K]}`>
+            : K extends `background${string}`
+              ? Wrong<`"${K & string}" ${ConstructedBy[K]}. A pseudo-element takes a surface's look as its value: "${E}": ${E extends EngineColored ? "Surface.own({ name, fill, ink })" : "Look.merge(Surface.decor({ fill }), Look.make({ content }))"}`>
+              : Wrong<`"${K & string}" ${ConstructedBy[K]}`>
           : K extends "color" | "WebkitTextFillColor"
             ? E extends EngineColored
               ? Wrong<`"${K}" of ${E} is a Surface's ink: the engine draws ${E} in colors of its own the build does not read, so give it a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill`>
@@ -1100,7 +1139,11 @@ type Narrowed<K, V> = K extends "opacity"
             : "smooth scrolling is written by Motion.smoothScroll, which stops it under reduced motion"
           : K extends TextKey
             ? [Exclude<ForcedNames<Leaves<V>>, "currentColor">] extends [never]
-              ? never
+              ? K extends "color" | "WebkitTextFillColor"
+                ? [Extract<Leaves<V>, EngineInk>] extends [never]
+                  ? never
+                  : "a text color of initial or revert draws the engine's own color, which the check does not read: write a color, or inherit or unset for the color around it"
+                : never
               : "text under forced colors is a surface's Forced.pair: on a key of text, Forced.as takes currentColor alone"
             : K extends "textDecorationThickness"
               ? [Exclude<Canonical<Leaves<V>>, ThinLine>] extends [never]
@@ -1119,6 +1162,10 @@ type Narrowed<K, V> = K extends "opacity"
                     : K extends "zoom" | "scale"
                       ? FactorBranched<V>
                       : never;
+
+// The keywords of a text color that draw the engine's color, not the color around the text
+// (round neon C9: initial drew black text on a dark region at 1.11:1).
+type EngineInk = "initial" | "revert" | "revert-layer" | "revert-rule";
 
 // A leaf of a text size that is no size of a type scale: neither a size, a token whose default
 // is one, nor a keyword every property takes.
@@ -1489,11 +1536,15 @@ export type CheckedPart<F> = string extends keyof F
     : {
         readonly [K in keyof F]: K extends Exclude<Constructed, `animation${string}`>
           ? Wrong<`"${K}" ${ConstructedBy[K]}, on an element`>
-          : F[K] extends Leaf
-            ? PacedCheck<F, "rest", K>
-            : [Exclude<keyof F[K], Paced>] extends [never]
-              ? { readonly [W in keyof F[K]]: PacedCheck<F, W, K> }
-              : Wrong<`"${K & string}" has a value by condition: a part of a view transition is the document's, and takes a value by Cond.reducedMotion alone`>;
+          : K extends "animationIterationCount"
+            ? [Exclude<Leaves<F[K]>, 1>] extends [never]
+              ? F[K]
+              : Wrong<'"animationIterationCount": a part of a view transition plays once, as the document changes once, and a count of more repeats its frames as flashes (WCAG 2.2 2.3.1): leave it out, or write 1'>
+            : F[K] extends Leaf
+              ? PacedCheck<F, "rest", K>
+              : [Exclude<keyof F[K], Paced>] extends [never]
+                ? { readonly [W in keyof F[K]]: PacedCheck<F, W, K> }
+                : Wrong<`"${K & string}" has a value by condition: a part of a view transition is the document's, and takes a value by Cond.reducedMotion alone`>;
       };
 
 /**
@@ -2005,6 +2056,62 @@ type LargeScaled<M> = M extends { readonly contrast: Contrast.Contrast<"large"> 
       >
   : unknown;
 
+/**
+ * `unknown` for a look drawn at rest, and a sentence where its `contrast` is `Contrast.inactive`
+ * at rest: it would exempt an element that is never disabled. A case of a variant takes it, as a
+ * prop disables the element there, and a branch under `Cond.disabled` does (S15; round neon M9:
+ * the types took it at rest, and the build alone refused it).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type InactiveAtRest<F> = F extends { readonly contrast: infer C }
+  ? C extends Contrast.Contrast<"inactive"> | { readonly rest: Contrast.Contrast<"inactive"> }
+    ? Wrong<"Contrast.inactive at rest exempts an element that is never disabled: put it under Cond.disabled, or in the case of a variant that disables it">
+    : unknown
+  : unknown;
+
+// A decor merged with a color of text: the decor states that its element holds no text, so the
+// build reads none of its colors (round neon C4: #dddddd text on a decor of #eeeeee was taken and
+// drew 1.17:1 in Chromium, Firefox and WebKit). A fill that holds text is a surface's own.
+type DecorInked<M> = M extends {
+  readonly surface: Surface.Brand<"decor", string>;
+}
+  ? [Extract<keyof M, InkKey>] extends [never]
+    ? unknown
+    : WrongKeys<
+        "Surface.decor states that its element holds no text, and these keys color text: draw a fill that holds text with Surface.own({ name, fill, ink })",
+        Extract<keyof M, InkKey>
+      >
+  : unknown;
+
+// The keys that color an element's own text.
+type InkKey = "color" | "WebkitTextFillColor" | "::placeholder";
+
+// A region merged with a key that draws its text in other colors than its pair (an opacity of 0
+// draws none, and 1 the pair): the build holds
+// the pair to 4.5:1 where the region is made, and reads nothing else of its element (round neon
+// C2: a white fill of text and an opacity of 0.1 on a region were taken, drawn at 1.00:1 and
+// 1.26:1).
+type RegionRedrawn<M> = M extends {
+  readonly surface: Surface.Brand<"region", string>;
+}
+  ? [RedrawnKeys<M>] extends [never]
+    ? unknown
+    : WrongKeys<
+        "a region's element draws its text in the region's pair, and these keys draw it in other colors: draw the text in an element on the region, or give it a surface of its own with Surface.own",
+        RedrawnKeys<M>
+      >
+  : unknown;
+
+type RedrawnKeys<M> =
+  | Extract<keyof M, "WebkitTextFillColor" | "filter" | "backdropFilter" | "mixBlendMode">
+  | (M extends { readonly opacity: infer O }
+      ? [Exclude<Leaves<O>, 0 | 1>] extends [never]
+        ? never
+        : "opacity"
+      : never);
+
 // A turn the build reads as unknown beside large text: one about an axis (`Css.turned`), which may
 // draw the text shorter, as a turn in depth does (round c3: the types took it, the build refused).
 type TurnedDeep<M> = M extends { readonly rotate: infer R }
@@ -2085,9 +2192,15 @@ export const merge: <const Ls extends ReadonlyArray<Like | Contrast.Any>>(
                 Disjoint<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>,
                 Then<
                   LargeScaled<Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>>,
-                  Even<
-                    Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>,
-                    keyof FieldsOf<Ls[0]> | keyof FieldsOf<Ls[1]>
+                  Then<
+                    Then<
+                      DecorInked<Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>>,
+                      RegionRedrawn<Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>>
+                    >,
+                    Even<
+                      Merged<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>,
+                      keyof FieldsOf<Ls[0]> | keyof FieldsOf<Ls[1]>
+                    >
                   >
                 >
               >,
@@ -2101,7 +2214,13 @@ export const merge: <const Ls extends ReadonlyArray<Like | Contrast.Any>>(
                 NoStatement<Ls[I]> &
                 Then<
                   DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>>,
-                  Then<LargeScaled<MergedAll<Ls>>, Even<MergedAll<Ls>, KeysOfAll<Ls>>>
+                  Then<
+                    LargeScaled<MergedAll<Ls>>,
+                    Then<
+                      Then<DecorInked<MergedAll<Ls>>, RegionRedrawn<MergedAll<Ls>>>,
+                      Even<MergedAll<Ls>, KeysOfAll<Ls>>
+                    >
+                  >
                 >;
             }
 ) => NoInfer<Look<MergedAll<Ls>>> =
@@ -2414,8 +2533,20 @@ export type CheckedFrames<F> = [keyof F] extends [never]
         : Wrong<`"${S & string}" is no stop: from, to, or 0% to 100%`>;
     };
 
+// The keys of a mask a frame changes: the element that runs the keyframes holds Surface.mask, which
+// the build asks of it.
+type MaskKey =
+  | "maskImage"
+  | "maskClip"
+  | "maskComposite"
+  | "maskMode"
+  | "maskOrigin"
+  | "maskPosition"
+  | "maskRepeat"
+  | "maskSize";
+
 type CheckedKeys<F> = {
-  readonly [K in keyof F]: K extends Constructed
+  readonly [K in keyof F]: K extends Exclude<Constructed, MaskKey>
     ? K extends "backgroundColor" | "backgroundImage"
       ? Wrong<`"${K}" in a frame: ${FrameFill}`>
       : Wrong<`"${K}" ${ConstructedBy[K]}`>

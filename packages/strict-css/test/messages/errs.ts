@@ -12,6 +12,7 @@ import * as Cond from "../../src/Cond.ts";
 import * as Contrast from "../../src/Contrast.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
+import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as Drawing from "../../src/Drawing.ts";
 import * as Style from "../../src/effect-ui/Style.ts";
 import * as Focus from "../../src/Focus.ts";
@@ -1546,7 +1547,7 @@ Look.make({ columnRule: "1px" });
 Look.make({ wordWrap: "anywhere" });
 
 // expect: "maskImage" takes no value of the kind "color"
-Look.make({ maskImage: Css.rgb(0, 0, 0) });
+Surface.mask({ because: "a probe of a mask's kind", image: Css.rgb(0, 0, 0) });
 
 // expect: a step and an offset are whole numbers
 Cond.nth(1.5, 0);
@@ -1563,7 +1564,7 @@ Look.make({ borderSpacing: "5%" });
 Look.make({ containIntrinsicBlockSize: "5%" });
 
 // expect: "maskSize" takes no value below 0
-Look.make({ maskSize: "-5px" });
+Surface.mask({ because: "a probe of a mask's size", size: "-5px" });
 
 // expect: the option duration takes no value below 0
 Motion.animate(errsRun, { duration: "-1s" });
@@ -1764,7 +1765,11 @@ Motion.animations(
 );
 
 // expect: "maskSize": a browser reads the lists beside "maskImage" side by side, and these are not of one length
-Look.make({ maskImage: Css.url("/m.svg"), maskSize: Css.list("cover", "contain") });
+Surface.mask({
+  because: "a probe of a mask's lists",
+  image: Css.url("/m.svg"),
+  size: Css.list("cover", "contain"),
+});
 
 // expect: "backgroundRepeat": a browser reads the lists beside "backgroundImage" side by side, and these are not of one length
 Surface.decor({
@@ -2283,3 +2288,53 @@ Css.plus("1rem", "4vw", "1px");
 // Round c3: the sentence said 1.5rem was taken, and not that the spelling was the reason.
 // expect: "1.50rem" is not a number as JavaScript prints it: write 1.5rem, 24px
 TypeScale.make({ heading: "1.50rem" });
+
+// --- Round neon: what the review found taken ----------------------------------------------------
+
+// expect: Surface.decor states that its element holds no text, and these keys color text: draw a fill that holds text with Surface.own({ name, fill, ink })
+Look.merge(Surface.decor({ fill: "#eeeeee" }), Look.make({ color: "#dddddd" }));
+
+// expect: a text color of initial or revert draws the engine's own color, which the check does not read: write a color, or inherit or unset for the color around it
+Look.make({ color: "initial" });
+
+// expect: "color": a browser draws a visited link's color with the alpha of its color where it is not visited, a mix the check does not read: make the color outside Cond.visited opaque
+Look.make({ color: { rest: Css.rgb(0, 0, 0, 0.58), [Cond.visited]: "#005fcc" } });
+
+// expect: "maskImage" is written by Surface.mask({ because, ... }), which states that the mask cuts nothing a reader needs
+Look.make({ maskImage: Css.linearGradient("bottom", "#000000", "transparent") });
+
+// expect: display: contents draws no box for this element, which takes focus: no ring is drawn around it
+Style.on(
+  h,
+  "button",
+  Look.merge(Surface.clear, Look.make({ display: "contents", color: "#171717" })),
+);
+
+// expect: Contrast.inactive at rest exempts an element that is never disabled: put it under Cond.disabled, or in the case of a variant that disables it
+Style.on(h, "div", Look.make({ color: "#eeeeee", contrast: Contrast.inactive }));
+
+// expect: Surface.make takes a ground made by Surface.ground, whose fill the region themes
+Surface.make(Surface.own({ name: "errsNeonOwn", fill: "#ffffff", ink: "#171717" }), {
+  name: "errsNeonRegion",
+  fill: "#ffffff",
+  ink: "#171717",
+});
+
+const errsSized = CustomFunction.make({ size: "length" }, "length", (given) => given.size);
+
+// expect: "size" is a parameter of the kind length: give it a value of that kind
+CustomFunction.call(errsSized, { size: "#ffffff" });
+
+// expect: a call gives each parameter of no default: size has none
+CustomFunction.call(errsSized, {});
+
+const errsFlash = Motion.keyframes({
+  from: { opacity: 0 },
+  "50%": { opacity: 1 },
+  to: { opacity: 0 },
+});
+
+// expect: "animationIterationCount": a part of a view transition plays once
+ViewTransition.make("errsNeonTwenty", {
+  new: { animationName: errsFlash, animationDuration: "100ms", animationIterationCount: 20 },
+});

@@ -101,8 +101,8 @@ describe("Token.vars", () => {
 
     const css = Sheet.css(
       Look.merge(
-        Surface.decor({ fill: palette.bg }),
-        Look.make({ color: palette.fg, gap: palette.gap }),
+        Surface.own({ name: "sheetTestBlocks", fill: palette.bg, ink: palette.fg }),
+        Look.make({ gap: palette.gap }),
       ),
     );
 

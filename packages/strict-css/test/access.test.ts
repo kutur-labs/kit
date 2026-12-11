@@ -8,7 +8,11 @@ import * as Css from "../src/Css.ts";
 import * as CustomFunction from "../src/CustomFunction.ts";
 import * as Focus from "../src/Focus.ts";
 import * as Forced from "../src/Forced.ts";
-import { framed } from "../src/internal/value.ts";
+import { over, painted, worst } from "../src/internal/color.ts";
+import { forcedPalettes } from "../src/internal/contrast.ts";
+import { store } from "../src/internal/registry.ts";
+import { statementsOf } from "../src/internal/statement.ts";
+import { forcedSystemColors, framed } from "../src/internal/value.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
 import * as Reveal from "../src/Reveal.ts";
@@ -20,7 +24,7 @@ import * as ViewTransition from "../src/ViewTransition.ts";
 import { type Fields, size } from "./animated.ts";
 import { fresh } from "./fresh.ts";
 import { thrown } from "./thrown.ts";
-import { untyped } from "./untyped.ts";
+import { maskOf, untyped } from "./untyped.ts";
 
 const make = untyped(Look.make);
 
@@ -672,7 +676,7 @@ describe("colors under forced colors", () => {
 describe("a color by color scheme", () => {
   it("refuses a value with a color under the system's scheme, and takes one with light-dark()", () => {
     const sentence = (key: string, branch: string) =>
-      `InvalidValue Look.make: ${key}: a value with a color in the branch "${branch}" is not taken. A color by color scheme is Css.lightDark(light, dark) inside it, which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.`;
+      `InvalidValue ${key.startsWith("mask") ? "Surface.mask" : "Look.make"}: ${key}: a value with a color in the branch "${branch}" is not taken. A color by color scheme is Css.lightDark(light, dark) inside it, which follows colorScheme as a region of the page sets it. Cond.dark follows the system's setting alone.`;
 
     expect(
       thrown(() =>
@@ -683,11 +687,9 @@ describe("a color by color scheme", () => {
     ).toBe(sentence("boxShadow", "@dark"));
     expect(
       thrown(() =>
-        make({
-          maskImage: {
-            rest: "none",
-            [Cond.not(Cond.dark)]: Css.linearGradient("bottom", "#000000", "#111111"),
-          },
+        maskOf("maskImage", {
+          rest: "none",
+          [Cond.not(Cond.dark)]: Css.linearGradient("bottom", "#000000", "#111111"),
         }),
       ),
     ).toBe(sentence("maskImage", "!@dark"));
@@ -1326,5 +1328,133 @@ describe("a theme of a token that answers forced colors", () => {
       Token.theme(tokens, { line: Forced.as("#999999", "GrayText") }),
       Token.theme(tokens, { muted: "#ff00aa" }),
     ]).not.toThrow();
+  });
+});
+
+// Round neon (scratchpad/review/neon): what a style module refuses when it runs, of programs
+// that drew text or flashes no reader is owed.
+describe("round neon, when a style module runs", () => {
+  beforeEach(() => {
+    fresh();
+  });
+
+  it("refuses a text color of the engine's own color, and takes the color around it", () => {
+    // C9: initial drew black text on a dark region at 1.11:1.
+    for (const word of ["initial", "revert", "revert-layer", "revert-rule"]) {
+      expect(thrown(() => untyped(Look.make)({ color: word }))).toBe(
+        `InvalidValue Look.make: color: "${word}" is not taken. A text color of initial or revert draws the engine's own color, which the check does not read: write a color, or inherit or unset for the color around it.`,
+      );
+      expect(thrown(() => untyped(Look.make)({ WebkitTextFillColor: word }))).toMatch(
+        /^InvalidValue Look\.make: WebkitTextFillColor: ".+" is not taken\. A text color of initial/,
+      );
+      expect(
+        thrown(() =>
+          untyped(Surface.own)({ name: "accessNeonInk", fill: "transparent", ink: word }),
+        ),
+      ).toMatch(/^InvalidValue Surface\.own: color: ".+" is not taken\. A text color of initial/);
+    }
+
+    expect(() => Look.make({ color: "inherit" })).not.toThrow();
+    expect(() => Look.make({ color: "unset" })).not.toThrow();
+  });
+
+  it("writes a mask through Surface.mask alone, which states why and lists it", () => {
+    expect(thrown(() => untyped(Look.make)({ maskSize: "cover" }))).toBe(
+      'InvalidValue Look.make: the key "maskSize" is not taken. It is written by Surface.mask({ because, ... }), which states that the mask cuts nothing a reader needs: the build reads no mask, and its report lists the statement.',
+    );
+    expect(thrown(() => untyped(Surface.mask)({ size: "cover" }))).toMatch(
+      /^InvalidValue Surface\.mask/,
+    );
+    expect(thrown(() => untyped(Surface.mask)({ because: "a mask of nothing" }))).toBe(
+      "InvalidValue Surface.mask: no field of a mask is not taken. It takes at least one field of a mask beside because.",
+    );
+    expect(thrown(() => untyped(Surface.mask)({ because: "a fill", fill: "#000000" }))).toMatch(
+      /^InvalidValue Surface\.mask: the key "fill" is not taken\./,
+    );
+
+    const css = Sheet.css(
+      Surface.mask({ because: "it cuts the edge the next avatar lies over", size: "cover" }),
+    );
+
+    expect(css).toContain("mask-size:cover");
+    expect(statementsOf(store()).map(({ by, because }) => `${by}: ${because}`)).toContain(
+      "Surface.mask: it cuts the edge the next avatar lies over",
+    );
+  });
+
+  it("holds a part of a view transition to one run of 7 changes at most", () => {
+    const flash = Motion.keyframes({
+      from: { opacity: 0 },
+      "50%": { opacity: 1 },
+      to: { opacity: 0 },
+    });
+
+    // C11: 0 to 1 to 0 in 100ms, 20 times, was emitted.
+    expect(
+      thrown(() =>
+        untyped(ViewTransition.make)("accessNeonTwenty", {
+          new: { animationName: flash, animationDuration: "100ms", animationIterationCount: 20 },
+        }),
+      ),
+    ).toBe(
+      "InvalidValue ViewTransition.make: new.animationIterationCount: 20 is not taken. A part of a view transition plays once, as the document changes once: a count of more repeats its frames as flashes (WCAG 2.2 2.3.1). Leave the count out, or write 1.",
+    );
+
+    const stops = Object.fromEntries(
+      ["0%", "15%", "30%", "45%", "60%", "75%", "90%"].map((stop, at) => [
+        stop,
+        { opacity: at % 2 },
+      ]),
+    );
+
+    expect(
+      thrown(() =>
+        untyped(ViewTransition.make)("accessNeonBlink", {
+          old: { animationName: untyped(Motion.keyframes)(stops), animationDuration: "1s" },
+        }),
+      ),
+    ).toMatch(
+      /^InvalidValue ViewTransition\.make: old\.animationName: keyframes that change 8 times is not taken\. A part of a view transition changes 7 times at most/,
+    );
+
+    expect(() =>
+      untyped(ViewTransition.make)("accessNeonStated", {
+        old: {
+          animationName: untyped(Motion.keyframes)(stops, {
+            flashes: Motion.noFlash({ because: "a probe of a statement" }),
+          }),
+          animationDuration: "1s",
+        },
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      ViewTransition.make("accessNeonOnce", {
+        new: { animationName: flash, animationDuration: "100ms", animationIterationCount: 1 },
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe("an edge under forced colors", () => {
+  // M2: Firefox draws Highlight at 2.94:1 on Canvas. An edge lies on an author's fill, which
+  // forced colors draw as Canvas, Field or ButtonFace.
+  it("is drawn in the system colors 3:1 from each of those fills in every palette", () => {
+    const seen = forcedSystemColors.filter((name) =>
+      forcedPalettes.every((palette) =>
+        ["canvas", "field", "buttonface"].every((fill) => {
+          const [r = 0, g = 0, b = 0, a = 1] = palette[name.toLowerCase()] ?? [];
+          const [fr = 0, fg = 0, fb = 0, fa = 1] = palette[fill] ?? [];
+          const under = over(painted([fr / 255, fg / 255, fb / 255, fa]), painted([1, 1, 1, 1]));
+
+          return worst(over(painted([r / 255, g / 255, b / 255, a]), under), under) >= 3;
+        }),
+      ),
+    );
+
+    expect(seen).toEqual(Forced.edgeColors);
+    expect(thrown(() => untyped(Forced.edge)({ color: "Highlight", inside: false }))).toMatch(
+      /^InvalidValue Forced\.edge: color: "Highlight" is not taken\. An edge lies on an author's fill/,
+    );
   });
 });

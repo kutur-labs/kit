@@ -201,7 +201,7 @@ export const focusLadder = Look.make({
 export const halves = Look.merge(
   Surface.decor({ fill: { [Cond.odd]: "#000", [Cond.even]: "#111" } }),
   Look.make({
-    color: { [Cond.focusVisible]: "#000", [Cond.not(Cond.focus)]: "#111" },
+    textDecorationColor: { [Cond.focusVisible]: "#000", [Cond.not(Cond.focus)]: "#111" },
     display: { rest: "block", [Cond.print]: "none" },
     borderColor: { rest: "#000", [Cond.invalid]: "#111" },
   }),

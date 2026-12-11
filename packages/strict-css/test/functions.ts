@@ -268,7 +268,10 @@ export const functionCases: ReadonlyArray<FunctionCase> = [
   {
     name: "integrity()",
     property: "mask-image",
-    look: Look.make({ maskImage: Css.urlWith("/a.png", { integrity: "sha384-AbC+/09=" }) }),
+    look: Surface.mask({
+      because: "a probe of what a mask draws",
+      image: Css.urlWith("/a.png", { integrity: "sha384-AbC+/09=" }),
+    }),
     declared: 'url("/a.png" integrity("sha384-AbC+/09="))',
     engines: ["chromium"],
   },

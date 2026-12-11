@@ -91,7 +91,12 @@ export const tab = Recipe.make(tabPart, {
       by: "variant",
       looks: {
         line: Look.make({ textDecorationLine: "underline" }),
-        pill: Surface.decor({ fill: palette.surface }),
+        // A held pill is a fill that holds the label: a surface of its own, whose ink is read on it.
+        pill: Surface.own({
+          name: "tabHeld",
+          fill: palette.surface,
+          ink: { rest: palette.accent, [tabFacts.states.selected]: palette.text },
+        }),
       },
     },
   },

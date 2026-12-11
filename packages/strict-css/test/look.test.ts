@@ -289,11 +289,14 @@ describe("Look.merge and Look.replace", () => {
   const paper = Surface.decor({ fill: "#eee" });
 
   it("draws both looks' classes, in one order whichever is given first", () => {
-    expect(classOf(Look.merge(ink, paper))).toBe(classOf(Look.merge(paper, ink)));
-    expect(classOf(Look.merge(ink, paper)).split(" ")).toEqual(
-      [classOf(ink), classOf(paper)].sort(),
+    // A decor holds no text: the look beside it sets no color.
+    const grid = Look.make({ display: "grid" });
+
+    expect(classOf(Look.merge(grid, paper))).toBe(classOf(Look.merge(paper, grid)));
+    expect(classOf(Look.merge(grid, paper)).split(" ")).toEqual(
+      [classOf(grid), classOf(paper)].sort(),
     );
-    expect(classOf(Look.merge(ink, paper, Look.empty))).toBe(classOf(Look.merge(ink, paper)));
+    expect(classOf(Look.merge(grid, paper, Look.empty))).toBe(classOf(Look.merge(grid, paper)));
   });
 
   it("refuses to merge fewer than two looks: Look.merge has no piped form", () => {
@@ -732,6 +735,19 @@ describe("a key a constructor writes", () => {
     "backgroundSize",
     "colorScheme",
     "forcedColorAdjust",
+    "maskBorderOutset",
+    "maskBorderRepeat",
+    "maskBorderSlice",
+    "maskBorderSource",
+    "maskBorderWidth",
+    "maskClip",
+    "maskComposite",
+    "maskImage",
+    "maskMode",
+    "maskOrigin",
+    "maskPosition",
+    "maskRepeat",
+    "maskSize",
     "outlineColor",
     "outlineOffset",
     "outlineStyle",
@@ -760,8 +776,14 @@ describe("a key a constructor writes", () => {
       expect(thrown(() => untyped(Look.make)({ [key]: valueOf(key) }))).toBe(
         `InvalidValue Look.make: the key ${JSON.stringify(key)} is not taken. ${said}`,
       );
+      // A pseudo-element takes a surface's look, which the sentence of a fill names (round neon
+      // M7).
       expect(thrown(() => untyped(Look.make)({ "::before": { [key]: valueOf(key) } }))).toBe(
-        `InvalidValue Look.make: ::before: the key ${JSON.stringify(key)} is not taken. ${said}`,
+        `InvalidValue Look.make: ::before: the key ${JSON.stringify(key)} is not taken. ${said}${
+          key.startsWith("background")
+            ? ' A pseudo-element takes a surface\'s look as its value: "::before": Look.merge(Surface.decor({ fill }), Look.make({ content })).'
+            : ""
+        }`,
       );
     },
   );

@@ -13,9 +13,7 @@ import * as Sheet from "../src/Sheet.ts";
 import * as Surface from "../src/Surface.ts";
 import { fresh } from "./fresh.ts";
 import { said } from "./thrown.ts";
-import { untyped } from "./untyped.ts";
-
-const make = untyped(Look.make);
+import { maskOf, untyped } from "./untyped.ts";
 
 // The declarations a look draws, in the order of their properties, with the names of its
 // keyframes as `@name`.
@@ -167,12 +165,15 @@ describe("the lists of one element's animations", () => {
     expect(
       said(() =>
         // The types refuse lists of two lengths too.
-        untyped(Look.make)({
-          maskImage: { rest: Css.list(Css.url("/a.png"), Css.url("/b.png")), [Cond.open]: "none" },
-          maskSize: { rest: "cover", [Cond.open]: Css.list("cover", "contain") },
+        untyped(Surface.mask)({
+          because: "a probe of a mask's lists",
+          image: { rest: Css.list(Css.url("/a.png"), Css.url("/b.png")), [Cond.open]: "none" },
+          size: { rest: "cover", [Cond.open]: Css.list("cover", "contain") },
         }),
       ),
-    ).toMatch(/^Look\.make: lists of maskImage \(1\), maskSize \(2\) under :open is not taken\./);
+    ).toMatch(
+      /^Surface\.mask: lists of maskImage \(1\), maskSize \(2\) under :open is not taken\./,
+    );
   });
 
   it("refuses keyframes in an option of another key, and a list where a key takes one value", () => {
@@ -208,9 +209,15 @@ describe("a value for each layer", () => {
 
   it("refuses a size for a layer the background does not have, and a size below 0 in the list", () => {
     expect(
-      said(() => make({ maskImage: Css.url("/m.svg"), maskSize: Css.list("cover", "contain") })),
-    ).toMatch(/^Look\.make: lists of maskImage \(1\), maskSize \(2\) is not taken\./);
-    expect(said(() => make({ maskSize: Css.list("10px", "-5px") }))).toBe(
+      said(() =>
+        untyped(Surface.mask)({
+          because: "a probe of a mask's lists",
+          image: Css.url("/m.svg"),
+          size: Css.list("cover", "contain"),
+        }),
+      ),
+    ).toMatch(/^Surface\.mask: lists of maskImage \(1\), maskSize \(2\) is not taken\./);
+    expect(said(() => maskOf("maskSize", Css.list("10px", "-5px")))).toBe(
       'maskSize: "-5px" is not taken. It takes 0 or more.',
     );
   });

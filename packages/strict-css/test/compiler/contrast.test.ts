@@ -630,8 +630,10 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
         },
       });
 
+      // The region's ink beside the decor is text on a decor too (round neon C4).
       expect(refused).toEqual([
         "SC115 SurfaceNotOpaque: the surface raised, drawn by s.css.ts zone { over: true }: this element is the surface and paints #dde8f4 or another color in place of the surface's fill or ink. What lies on a surface is read over the surface's fill: draw another fill with another Surface.make.",
+        "SC114 Unresolved: s.css.ts zone { over: true }, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text's color out of the decor's element.",
       ]);
     }),
   );
@@ -2064,7 +2066,10 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
           ...pages(),
           control: untyped(Look.merge)(
             Surface.own({ name: "ringsMasked", fill: "#ffffff", ink: "#171717" }),
-            Look.make({ maskImage: Css.linearGradient("right", "#000000", "transparent") }),
+            Surface.mask({
+              because: "a probe of a ring a mask cuts",
+              image: Css.linearGradient("right", "#000000", "transparent"),
+            }),
             Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" }),
           ),
         }),
@@ -3446,6 +3451,187 @@ describe("surfaces made by construction", () => {
                 off: Recipe.flag(Look.make({ color: "#eeeeee", contrast: Contrast.inactive })),
               },
             }),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+});
+
+// Round neon (scratchpad/review/neon): programs the build took, each drawn at a ratio no reader
+// can read in Chromium, Firefox and WebKit.
+describe("what a statement says, held where the row says otherwise", () => {
+  it.effect("refuses text on a decor, in a merge and in a recipe's case, and takes a decor", () =>
+    Effect.gen(function* () {
+      const sentence = (element: string) =>
+        `SC114 Unresolved: d.css.ts ${element}, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text's color out of the decor's element.`;
+
+      // C4: #dddddd on a decor of #eeeeee drew 1.17:1.
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/d.css.ts": () => ({
+            merged: untyped(Look.merge)(
+              Surface.decor({ fill: "#eeeeee" }),
+              Look.make({ color: "#dddddd" }),
+            ),
+          }),
+        }),
+      ).toEqual([sentence("merged")]);
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/d.css.ts": () => ({
+            cased: Recipe.make(Part.make(Part.noFacts), {
+              base: Surface.decor({ fill: "#eeeeee" }),
+              variants: { tone: { plain: Look.empty, pale: Look.make({ color: "#dddddd" }) } },
+            }),
+          }),
+        }),
+      ).toEqual([sentence('cased { tone: "pale" }')]);
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/d.css.ts": () => ({
+            bar: Look.merge(Surface.decor({ fill: "#eeeeee" }), Look.make({ display: "block" })),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  it.effect("reads what a region's element writes beside the region, and its theme", () =>
+    Effect.gen(function* () {
+      // C2: a fill of text in white, an opacity of 0.1 and a white ring on a region of white
+      // were taken, and drew 1.00:1 to 1.26:1.
+      const region = (look: () => Look.Any) => () => ({
+        region: untyped(Look.merge)(
+          Surface.make(page().ground, { name: "neonRegion", fill: "#ffffff", ink: "#111111" }),
+          look(),
+        ),
+      });
+
+      const redrawn = (key: string) =>
+        `SC115 SurfaceNotOpaque: the surface neonRegion, drawn by r.css.ts region: this element is the surface and sets ${key}, which draws its text in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/r.css.ts": region(() => untyped(Look.make)({ WebkitTextFillColor: "#ffffff" })),
+        }),
+      ).toEqual([redrawn("WebkitTextFillColor")]);
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/r.css.ts": region(() => untyped(Look.make)({ opacity: 0.1 })),
+        }),
+      ).toEqual([redrawn("opacity")]);
+
+      const [ring] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/r.css.ts": region(() => Focus.ring({ color: "#ffffff", width: "2px", gap: "2px" })),
+      });
+
+      expect(ring).toMatch(
+        /^SC112 LowContrast: r\.css\.ts region, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color #fff/,
+      );
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/r.css.ts": region(() => Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" })),
+        }),
+      ).toEqual([]);
+
+      // C3: a region's theme of the tokens an own fill inside it reads drew 1.00:1, once taken.
+      const [themed] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/r.css.ts": () => {
+          const brand = Token.vars("neonBrand", { fg: "#111111", bg: "#ffffff" });
+
+          return {
+            brand,
+            region: Surface.make(page().ground, {
+              name: "neonThemed",
+              fill: "#ffffff",
+              ink: "#111111",
+              theme: Token.theme(brand, { fg: "#ffffff", bg: "#ffffff" }),
+            }),
+            child: Surface.own({ name: "neonChild", fill: brand.bg, ink: brand.fg }),
+          };
+        },
+      });
+
+      expect(themed).toMatch(
+        /^SC112 LowContrast: r\.css\.ts child, light scheme, at rest, on the surface neonThemed, #ffffff: text color neonBrand\.fg \(#ffffff\) on backgroundColor neonBrand\.bg \(#ffffff\) is 1\.00:1/,
+      );
+    }),
+  );
+
+  it.effect("refuses a visited link over a translucent color, and takes an opaque one", () =>
+    Effect.gen(function* () {
+      // M3: rgb(0 0 0 / 0.58) beside #005fcc under :visited drew 2.66:1 in Firefox.
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => ({
+            link: untyped(Look.make)({
+              color: { rest: Css.rgb(0, 0, 0, 0.58), [Cond.visited]: "#005fcc" },
+            }),
+          }),
+        }),
+      ).toEqual([
+        "SC114 Unresolved: a.css.ts link, under :visited: text color #005fcc on a visited link reads the alpha of rgb(0 0 0/.58), which the link draws where it is not visited, and which the engines draw the visited color with, so the build cannot know the ratio. Make the color of the link where it is not visited opaque.",
+      ]);
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => ({
+            link: Look.make({ color: { rest: "#595959", [Cond.visited]: "#005fcc" } }),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  it.effect("refuses keyframes of a mask on an element that states none, and takes one", () =>
+    Effect.gen(function* () {
+      const fades = () =>
+        Motion.keyframes(
+          {
+            from: { maskImage: Css.linearGradient("bottom", "#000000", "transparent") },
+            to: { maskImage: Css.linearGradient("bottom", "#000000", "#000000") },
+          },
+          { reduced: "none" },
+        );
+
+      const run = () => Motion.animations(Motion.animate(fades(), { duration: "200ms" }));
+
+      // C9: the mask is the author's statement, which keyframes do not make by themselves.
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/m.css.ts": () => ({ list: run() }),
+        }),
+      ).toEqual([
+        "SC114 Unresolved: m.css.ts list, where it runs its keyframes: the text under maskImage of its keyframes reads a mask, which the check does not read, with no statement of why it cuts nothing a reader needs, so the build cannot know the ratio. State the mask with Surface.mask({ because, ... }) in the element's look.",
+      ]);
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/m.css.ts": () => ({
+            list: Look.merge(
+              Surface.mask({
+                because: "it fades the items scrolled past the list's edges",
+                repeat: "no-repeat",
+              }),
+              run(),
+            ),
           }),
         }),
       ).toEqual([]);

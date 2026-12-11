@@ -119,9 +119,14 @@ const recipes = {
   // A ring says more than the focus, and the focus more than the focus within: written here
   // with the one that says most first.
   focused: Look.merge(
-    Surface.decor({ fill: "transparent" }),
+    // It draws an input too, whose placeholder's color the types ask of it.
+    Surface.own({
+      name: "drawFocused",
+      fill: "transparent",
+      ink: "#000036",
+      placeholder: "#000036",
+    }),
     Look.make({
-      color: "#000036",
       columnRuleStyle: {
         [Cond.focusVisible]: "solid",
         [Cond.focus]: "dashed",
@@ -130,8 +135,7 @@ const recipes = {
       },
       borderColor: { rest: "#000034", [Cond.invalid]: "#000035" },
       borderStyle: "solid",
-      borderWidth: "1px", // It draws an input too, whose placeholder's color the types ask of it.
-      "::placeholder": { color: "#000036" },
+      borderWidth: "1px",
     }),
   ),
   lent: Recipe.make(lent, { base: Surface.decor({ fill: own.fill }) }),

@@ -24,8 +24,11 @@ afterAll(async () => {
 });
 
 // The color each system color computes to, under forced colors and a palette of a scheme.
-const drawn = async (scheme: "light" | "dark"): Promise<Readonly<Record<string, string>>> => {
-  const context = await (browser ?? expect.fail("No browser.")).newContext({
+const drawn = async (
+  scheme: "light" | "dark",
+  by: Browser | undefined = browser,
+): Promise<Readonly<Record<string, string>>> => {
+  const context = await (by ?? expect.fail("No browser.")).newContext({
     forcedColors: "active",
     colorScheme: scheme,
   });
@@ -55,7 +58,7 @@ const drawn = async (scheme: "light" | "dark"): Promise<Readonly<Record<string, 
 
 describe("the system colors of the user's palette", () => {
   // The build's check reads a ring of a system color over a fill of one in these palettes
-  // (internal/contrast.ts `forcedPalettes`): what it reads is what Chromium draws.
+  // (internal/contrast.ts `forcedPalettes`): what it reads is what Chromium and Firefox draw.
   it("are the palettes the build's check of a ring reads", async () => {
     const [light = {}, dark = {}] = forcedPalettes;
 
@@ -76,6 +79,31 @@ describe("the system colors of the user's palette", () => {
 
     expect(lower(await drawn("light"))).toEqual(css(light));
     expect(lower(await drawn("dark"))).toEqual(css(dark));
+  });
+
+  // Firefox draws one palette under both schemes, which the build reads too: its Highlight is
+  // 2.94:1 on its Canvas (round neon M2).
+  it("are Firefox's one palette, the third the build's check of a ring reads", async () => {
+    const [, , third = {}] = forcedPalettes;
+    const launched = await firefox.launch();
+
+    try {
+      const css = Object.fromEntries(
+        Object.entries(third).map(([name, [r, g, b]]) => [name, `rgb(${r}, ${g}, ${b})`]),
+      );
+
+      const lower = (seen: Readonly<Record<string, string>>) =>
+        Object.fromEntries(
+          Object.entries(seen).flatMap(([name, color]) =>
+            name.toLowerCase() in third ? [[name.toLowerCase(), color]] : [],
+          ),
+        );
+
+      expect(lower(await drawn("light", launched))).toEqual(css);
+      expect(lower(await drawn("dark", launched))).toEqual(css);
+    } finally {
+      await launched.close();
+    }
   });
 
   it("are those Chromium draws otherwise under a light and a dark palette", async () => {

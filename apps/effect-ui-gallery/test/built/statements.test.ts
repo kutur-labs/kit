@@ -36,11 +36,19 @@ describe("the statements' report", () => {
   it("names the line and the column of each statement's call in its source", () => {
     const report = reportOf();
 
-    // effect-ui's mark box, which states why it draws no text while it is off, and the
-    // gallery's swatch.
+    // effect-ui's mark box, which states why it draws no text while it is off, the gallery's
+    // swatch, and effect-ui's masks: a stacked avatar's cut and the tabs list's faded edges.
     expect(report.map(({ by, because }) => [by, because])).toEqual([
       ["Contrast.nothing", "unchecked, the box draws its edge alone"],
       ["Forced.keep", "a swatch shows the theme's own accent"],
+      [
+        "Surface.mask",
+        "it cuts the edge of an avatar the next one lies over, and leaves its initials whole",
+      ],
+      [
+        "Surface.mask",
+        "the list fades the tabs scrolled past its edges, which scroll into view whole",
+      ],
     ]);
 
     for (const { by, at } of report) {

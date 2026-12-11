@@ -59,6 +59,7 @@ import { expandedOf, expansionOf } from "./internal/branches.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { cellOf, identOf } from "./internal/ident.ts";
 import { shared } from "./internal/realm.ts";
+import { madeKeyframes, store } from "./internal/registry.ts";
 import {
   block,
   declarationsOf,
@@ -69,6 +70,7 @@ import {
   optionsOf,
   refuse,
 } from "./internal/rule.ts";
+import { noFlashOf } from "./internal/statement.ts";
 import { constructedBy } from "./internal/table.ts";
 import { framesOf, listOf, type Loose } from "./internal/value.ts";
 
@@ -231,6 +233,54 @@ const waysOf = (where: string, fields: Readonly<Record<string, Loose>>) => {
   return out;
 };
 
+// The keyframes a value of `animationName` names: one, or each of a list.
+const framedIn = (value: Loose): ReadonlyArray<string> => {
+  const items =
+    Predicate.isObject(value) && Predicate.hasProperty(value, "items") && Array.isArray(value.items)
+      ? listOf(value.items)
+      : [value];
+
+  return items.flatMap((item) => {
+    const id = framesOf(item);
+
+    return id === undefined ? [] : [id];
+  });
+};
+
+// A part of a view transition is drawn once, as the document changes once: a count of runs other
+// than 1 repeats its frames, and its frames together change 8 times at most, as if in one second,
+// unless keyframes state they make no flash (WCAG 2.2 2.3.1). The build counts the flashes of an
+// element's rows alone, so a part's are held here (round neon C11: 0 to 1 to 0 in 100ms, 20
+// times, was taken and emitted).
+const flashHeld = (where: string, written: Readonly<Record<string, Loose>>): void => {
+  const count = written["animationIterationCount"];
+
+  if (count !== undefined && count !== 1 && count !== "1") {
+    refuse(
+      `${where}.animationIterationCount`,
+      shown(count),
+      "A part of a view transition plays once, as the document changes once: a count of more repeats its frames as flashes (WCAG 2.2 2.3.1). Leave the count out, or write 1.",
+    );
+  }
+
+  const changes = framedIn(written["animationName"]).reduce((sum, id) => {
+    const made = madeKeyframes(id);
+
+    // Into the first stop and out of the last, and between each two.
+    return made === undefined || noFlashOf(store(), id) !== undefined
+      ? sum
+      : sum + made.stops.length + 1;
+  }, 0);
+
+  if (changes >= 8) {
+    refuse(
+      `${where}.animationName`,
+      `keyframes that change ${changes} times`,
+      "A part of a view transition changes 7 times at most in its run, which the build counts as one second: more can be more than 3 flashes in a second (WCAG 2.2 2.3.1). Give the keyframes fewer stops, or state flashes: Motion.noFlash({ because }) in the options of Motion.keyframes.",
+    );
+  }
+};
+
 const preludeOf = (part: string, way: Way): string => (way === "rest" ? part : `${part}${way}`);
 
 // What is drawn of each part, as a block a way. Keyframes that move are refused where they run
@@ -257,9 +307,13 @@ const partsOf = (where: string, given: Record<string, Loose>) =>
       }
     }
 
+    const ways = waysOf(`${where}: ${option}`, fields);
+
+    for (const written of ways.values()) flashHeld(`${where}: ${option}`, written);
+
     // A way that sets nothing is no block; a part that sets nothing in any way is refused as a
     // part with no property.
-    const drawn = [...waysOf(`${where}: ${option}`, fields)].filter(
+    const drawn = [...ways].filter(
       ([way, written]) => way === "rest" || Object.keys(written).length > 0,
     );
 

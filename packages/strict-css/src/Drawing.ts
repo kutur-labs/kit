@@ -171,7 +171,7 @@ export type One<R> =
       ? unknown
       : [R] extends [Look.Any]
         ? [R] extends [Look.Free]
-          ? unknown
+          ? Look.InactiveAtRest<Look.FieldsOf<R>>
           : [R] extends [Look.Bounded<string, `~dynamic:${string}`>]
             ? Wrong<"this look reads a dynamic property: a recipe that lists it under `dynamic` draws it, and its view gives the number">
             : Wrong<"this look reads a state or a custom property of a part, or was widened to Look.Any: a recipe made for that part draws it">
@@ -443,16 +443,27 @@ type TakesFocus<T, R> = [Extract<T, Native>] extends [never]
 export type Ringed<T, R, F, P = Props<R>> = [F | R] extends [never]
   ? unknown
   : [TakesFocus<T, R>] extends [true]
-    ? [Unshown<AllFields<R>>] extends [never]
-      ? [UnshownFrames<AllFields<R>>] extends [never]
-        ? [F] extends [never]
-          ? [Delegates<R, P>] extends [true]
-            ? Wrong<"this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within">
+    ? true extends Boxless<AllFields<R>>
+      ? Wrong<"display: contents draws no box for this element, which takes focus: no ring is drawn around it, by the browser or a Focus constructor. Give it a box, or put display: contents on an element that takes no focus">
+      : [Unshown<AllFields<R>>] extends [never]
+        ? [UnshownFrames<AllFields<R>>] extends [never]
+          ? [F] extends [never]
+            ? [Delegates<R, P>] extends [true]
+              ? Wrong<"this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within">
+              : BrowserClipped<R>
             : BrowserClipped<R>
-          : BrowserClipped<R>
-        : Wrong<`keyframes that set "${UnshownFrames<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: run them with Focus.shown(Motion.animations(...)), which the build reads in each cell of focus`>
-      : Wrong<`"${Unshown<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: write it with Focus.shown({ ... }), which the build reads in each cell of focus, or give it a value that hides and moves nothing: an opacity, a scale or a zoom of 1, a turn or a move of 0, or "none"`>
+          : Wrong<`keyframes that set "${UnshownFrames<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: run them with Focus.shown(Motion.animations(...)), which the build reads in each cell of focus`>
+        : Wrong<`"${Unshown<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: write it with Focus.shown({ ... }), which the build reads in each cell of focus, or give it a value that hides and moves nothing: an opacity, a scale or a zoom of 1, a turn or a move of 0, or "none"`>
     : unknown;
+
+// Whether a look of a drawing draws no box in some branch: `display: contents` (round neon C8: a
+// button of Surface.clear and display: contents took focus and showed no ring in Chromium, Firefox
+// and WebKit).
+type Boxless<F> = F extends { readonly display: infer D }
+  ? "contents" extends Look.Leaves<D>
+    ? true
+    : false
+  : false;
 
 // The values of a key that hide and move nothing: an opacity, a scale or a zoom of 1 or 100%, a
 // turn of 0, a move of 0, none, and the initial values of the keys of a motion path, which draw

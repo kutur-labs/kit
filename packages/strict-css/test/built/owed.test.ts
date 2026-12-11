@@ -561,7 +561,7 @@ describe("a text size zoom does not double (SC118)", () => {
   // S10: a length of the viewport in a text size is Css.fluid's middle term. calc(1rem + 1vw)
   // reached 1.95 times its size at 500% in a window 5120px wide (round c1 Z1).
   it.each(["chromium", "firefox", "webkit"] as const)(
-    "doubles a Css.fluid size at 500%% in %s, in a narrow window and a wide one",
+    "doubles a Css.fluid size zoomed to five times in %s, in a narrow window and a wide one",
     async (engine) => {
       const fluid = Look.make({
         fontSize: scaled(Css.fluid("1rem", Css.plus("1rem", "4vw"), "2.5rem")),

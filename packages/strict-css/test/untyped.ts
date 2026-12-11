@@ -1,9 +1,22 @@
 // A function of the package as JavaScript calls it. The types refuse the programs a runtime
 // refusal is tested with, so each is called through this.
 import type { Holder } from "../src/internal/serialize.ts";
+import type { Loose } from "../src/internal/value.ts";
 import type * as Sheet from "../src/Sheet.ts";
 
 import { Predicate } from "effect";
+
+import * as Surface from "../src/Surface.ts";
+
+/**
+ * A look of one longhand of a mask, as `Surface.mask` writes it: `maskSize` by its field `size`.
+ * A mask is the author's statement, so a test of a mask's value writes one.
+ */
+export const maskOf = (name: string, value: Loose): never =>
+  untyped(Surface.mask)({
+    because: "a probe of a mask's value",
+    [`${name.charAt(4).toLowerCase()}${name.slice(5)}`]: value,
+  });
 
 /** `f`, taking anything. */
 export const untyped = (f: CallableFunction): ((...args: ReadonlyArray<unknown>) => never) =>

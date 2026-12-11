@@ -188,7 +188,9 @@ describe("what the types cost to check", () => {
     // brand's key (`CheckedFrame`): asked as `Look<infer F>` it cost the app 160,000, and a
     // transition's delay is read where one is given (`Delayed`): both kept the budgets.
     { name: "looks", budget: 51_800 },
-    { name: "recipe", budget: 100_600 },
+    // Round neon: recipe 101,584 measured. A recipe's base is asked whether it states
+    // Contrast.inactive at rest (`Look.InactiveAtRest`).
+    { name: "recipe", budget: 101_700 },
     // Every key classed (keys/SPEC.md): app 636,501 measured. `Style.on` of an element that
     // takes focus asks each look of its drawing whether a key that hides or moves it is
     // `Focus.shown`'s (`Drawing.Unshown`), `fontSize` is a size of a type scale with its branches
@@ -334,14 +336,17 @@ describe("what the types cost to check", () => {
     // thirds of a pixel, an em, % or inherit refused by the window, zoom, scale and rotate
     // narrowed by the window on every look, Focus.shown's one signature, the zero forms of
     // `Unmoved`, and the tests of each (230,000; size is no constraint now).
-    "of the package's sources and tests is within 4,840,000 instantiations",
+    // Round neon: 4,914,973 measured. A decor merged with text (`DecorInked`), a visited color
+    // over a translucent one, Contrast.inactive at rest, Surface.mask, a call's arguments by
+    // kind, and the tests of each (88,000; size is no constraint now).
+    "of the package's sources and tests is within 4,930,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_840_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_930_000);
     },
   );
 });
@@ -500,7 +505,7 @@ describe("what the package declares", () => {
   // options' sentences and `Focus`'s reason `Unseen` (4,333).
   // Round keys2: 1,033,883 measured. `Focus.ShownOf` as one signature, the sentences of the
   // window's em, turn and factors, and `Unmoved`'s zero forms (4,550).
-  it("is within 1,036,000 bytes of declarations", () => {
+  it("is within 1,047,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -520,7 +525,9 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(1_036_000);
+      // Round neon: 1,041,728 bytes measured, with Surface.mask, Forced.EdgeColor and the
+      // sentences of the checks above.
+      expect(bytes).toBeLessThanOrEqual(1_047_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

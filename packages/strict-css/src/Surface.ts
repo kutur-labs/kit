@@ -49,7 +49,9 @@ import { InvalidValue, shown } from "./internal/errors.ts";
 import { drawnAs, roleOf, roles } from "./internal/forced.ts";
 import { fromFields, fromSlots, heldBy, lookOf, merged } from "./internal/look.ts";
 import {
+  becauseOf,
   decorUnread,
+  putStatement,
   putSurface,
   SurfaceTypeId,
   unknownName,
@@ -537,6 +539,14 @@ const schemeOf = (where: string, given: string | undefined): "light" | "dark" | 
   });
 };
 
+// A region is made of a ground: a surface of another kind has no tokens a region themes (round
+// neon M9: the types said only that a property was missing of it).
+type GroundOnly<V> = V extends Ground.Any
+  ? unknown
+  : Wrong<"Surface.make takes a ground made by Surface.ground, whose fill the region themes: a region of another surface's fill is a region of its ground">;
+
+type AsGround<V> = V extends Ground.Any ? V : never;
+
 /**
  * Makes a region of a ground: a look that paints `fill` with `ink` on it and themes the ground's
  * `fill` on its element, so what lies on it reads its fill. Every element that names no `on` is
@@ -555,7 +565,7 @@ const schemeOf = (where: string, given: string | undefined): "light" | "dark" | 
  * @category constructors
  */
 export const make = <
-  V extends Ground.Any,
+  V extends Ground.Any | Any,
   const N extends string,
   const F,
   const I,
@@ -563,7 +573,7 @@ export const make = <
   const S extends "light" | "dark" = never,
   const P = never,
 >(
-  ground: V,
+  ground: V & GroundOnly<V>,
   values: {
     readonly name: N & Named<N>;
     readonly fill: F & Opaque<F> & Rests<F, "fill">;
@@ -572,13 +582,16 @@ export const make = <
     readonly scheme?: S;
     readonly placeholder?: P & Ink<P>;
     readonly forced?: ForcedPair;
-  } & Token.Theme<V, { readonly fill: F; readonly ink: I }>,
+  } & Token.Theme<AsGround<V>, { readonly fill: F; readonly ink: I }>,
 ): Surface<
   N,
   {
-    readonly [K in `--${Token.Group.Name<V>}.fill`]: Token.Assigned<Token.Group.Name<V>, F>;
+    readonly [K in `--${Token.Group.Name<AsGround<V>>}.fill`]: Token.Assigned<
+      Token.Group.Name<AsGround<V>>,
+      F
+    >;
   } & {
-    readonly backgroundColor: V["fill"];
+    readonly backgroundColor: AsGround<V>["fill"];
     readonly color: I;
     readonly surface: Brand<"region", N>;
   } & ([S] extends [never] ? unknown : { readonly colorScheme: S }) &
@@ -586,7 +599,8 @@ export const make = <
     Look.FieldsOf<T>
 > => {
   const name = spelt("Surface.make", values.name);
-  const group = groupOf("Surface.make", ground);
+  // SAFETY: the types hold the ground to one; `groupOf` refuses what is none.
+  const group = groupOf("Surface.make", ground as Ground.Any);
   const groupName = ground[SurfaceTypeId];
 
   // Under forced colors the pair's fill and text, where the surface has one.
@@ -620,7 +634,7 @@ export const make = <
   const paint = painted(
     "Surface.make",
     fieldsOf(
-      ground.fill as never,
+      (ground as Ground.Any).fill as never,
       ink as never,
       values.placeholder as never,
       scheme === undefined ? {} : { colorScheme: scheme },
@@ -949,6 +963,128 @@ export const decor = <const F extends DecorFields>(
   );
 
   return lookOf(merged("Surface.decor", [paint, fromSlots([statementOf(unnamed.decor)])]));
+};
+
+// The fields of a mask, by the longhand each writes.
+const maskKeys = {
+  image: "maskImage",
+  clip: "maskClip",
+  composite: "maskComposite",
+  mode: "maskMode",
+  origin: "maskOrigin",
+  position: "maskPosition",
+  repeat: "maskRepeat",
+  size: "maskSize",
+  borderSource: "maskBorderSource",
+  borderSlice: "maskBorderSlice",
+  borderWidth: "maskBorderWidth",
+  borderOutset: "maskBorderOutset",
+  borderRepeat: "maskBorderRepeat",
+} as const;
+
+type MaskKeys = typeof maskKeys;
+
+const isMaskKey = (name: string): name is keyof MaskKeys => Object.hasOwn(maskKeys, name);
+
+const maskWrites: ReadonlySet<string> = new Set(Object.values(maskKeys));
+
+/**
+ * What `Surface.mask` takes beside its reason: each field the longhand it writes takes, by
+ * condition too.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type MaskFields = { readonly [K in keyof MaskKeys]?: Look.Field<MaskKeys[K]> };
+
+// A mask's fields as a look's: each under the longhand it writes.
+type AsMask<F> = {
+  readonly [K in keyof F as K extends keyof MaskKeys ? MaskKeys[K] : never]: F[K];
+};
+
+type MaskChecked<F> =
+  Look.Checked<AsMask<F>, MaskKeys[keyof MaskKeys]> extends infer C
+    ? {
+        readonly [K in keyof F]: K extends "because"
+          ? unknown
+          : K extends keyof MaskKeys
+            ? MaskKeys[K] extends keyof C
+              ? C[MaskKeys[K]]
+              : C
+            : Wrong<`"${K & string}" is no field of a mask: it takes because, image, clip, composite, mode, origin, position, repeat, size and the border's source, slice, width, outset and repeat`>;
+      }
+    : never;
+
+/**
+ * A mask of what an element draws, and the reason it cuts nothing a reader needs, which the
+ * build's report lists: a list that fades the items scrolled past its edges, an avatar cut back
+ * where the next one lies over it. It is the only way to write the `mask` longhands. The build
+ * reads no mask: a mask that fades text the reader needs draws it at a contrast nothing checks
+ * (a gradient mask of alpha 0.1 drew #111111 on white at 1.24:1). Keyframes that change a mask
+ * run on an element whose look holds one.
+ *
+ * ```ts
+ * Surface.mask({
+ *   because: "the list fades the tabs scrolled past its edges, which scroll into view whole",
+ *   size: Css.xy(Css.plus("100%", "2px"), "100%"),
+ *   repeat: "repeat-y",
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @category constructors
+ */
+export const mask = <
+  const B extends string,
+  // No bound of the fields: of a value of another kind the compiler would infer the bound, whose
+  // fields are optional, and say that of each.
+  const F,
+>(
+  values: { readonly because: B & Forced.Because<B> } & F & MaskChecked<F>,
+): Look.Look<AsMask<F>> => {
+  if (!Predicate.isObject(values)) {
+    throw new InvalidValue({
+      where: "Surface.mask",
+      value: shown(values),
+      takes: "It takes an object of because and the mask's fields.",
+    });
+  }
+
+  const because = becauseOf("Surface.mask", values);
+
+  // SAFETY: the types hold each field to its longhand's values; `fromFields` reads each again.
+  const written = values as Readonly<Record<string, Entry>>;
+
+  const fields = Object.entries<Entry>(written).flatMap(([name, value]) => {
+    if (name === "because") return [];
+
+    if (!isMaskKey(name)) {
+      throw new InvalidValue({
+        where: "Surface.mask",
+        value: `the key ${JSON.stringify(name)}`,
+        takes:
+          "It takes because, image, clip, composite, mode, origin, position, repeat, size, borderSource, borderSlice, borderWidth, borderOutset and borderRepeat.",
+      });
+    }
+
+    return [[maskKeys[name], value] as const];
+  });
+
+  if (fields.length === 0) {
+    throw new InvalidValue({
+      where: "Surface.mask",
+      value: "no field of a mask",
+      takes: "It takes at least one field of a mask beside because.",
+    });
+  }
+
+  putStatement({ by: "Surface.mask", because, stack: new Error("at").stack });
+
+  // SAFETY: the types hold each value to its longhand's; `fromFields` reads each again. The
+  // statement is the report's: the mask's keys are written by this constructor alone, so a look
+  // that holds one holds the statement, and two looks of one element may each hold a part of a
+  // mask, as a recipe's base its image and a case its size.
+  return lookOf(painted("Surface.mask", Object.fromEntries(fields) as never, maskWrites));
 };
 
 /**

@@ -367,7 +367,10 @@ describe("what the rest of the components asked for", () => {
           ["transparent", "0.125rem"],
         ),
       }),
-      Look.make({ maskImage: Css.radialGradient(["-8px", "50%"], "transparent", "#000") }),
+      Surface.mask({
+        because: "a probe of what a mask draws",
+        image: Css.radialGradient(["-8px", "50%"], "transparent", "#000"),
+      }),
     );
 
     expect(declared(today)).toEqual([
@@ -451,10 +454,10 @@ describe("what the rest of the components asked for", () => {
     const facts = Part.facts({ vars: { transformOrigin: ["position", "top left"] } });
 
     const popup = Recipe.make(Part.make(facts, {}), {
-      base: Look.make({
-        transformOrigin: facts.vars.transformOrigin,
-        maskPosition: "bottom right",
-      }),
+      base: Look.merge(
+        Look.make({ transformOrigin: facts.vars.transformOrigin }),
+        Surface.mask({ because: "a probe of what a mask draws", position: "bottom right" }),
+      ),
     });
 
     expect(

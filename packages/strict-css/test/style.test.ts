@@ -34,15 +34,20 @@ const card = Look.make({ display: "grid" });
 
 // A button's look sets its fill and its text's color, which the engine draws where none does.
 const pressCard = Look.merge(
-  Surface.decor({ fill: "transparent" }),
-  Look.make({ display: "grid", color: "#171717" }),
+  Surface.own({ name: "styleTestPress", fill: "transparent", ink: "#171717" }),
+  Look.make({ display: "grid" }),
 );
 
 // An input's look sets its colors and its placeholder's, which the types ask of what draws an
 // input.
 const fieldCard = Look.merge(
-  Surface.decor({ fill: "transparent" }),
-  Look.make({ display: "grid", color: "#171717", "::placeholder": { color: "#5c5c5c" } }),
+  Surface.own({
+    name: "styleTestField",
+    fill: "transparent",
+    ink: "#171717",
+    placeholder: "#5c5c5c",
+  }),
+  Look.make({ display: "grid" }),
 );
 
 const tab = Recipe.make(part, {

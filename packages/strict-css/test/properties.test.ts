@@ -379,6 +379,15 @@ describe("every key of the table", () => {
         const declared = new RegExp(`[{;]${row.css}:`);
 
         for (const value of values) {
+          // A text color of a keyword of the engine's own color is refused (test/access.test.ts,
+          // "refuses a text color of the engine's own color").
+          if (
+            (row.name === "color" || row.name === "WebkitTextFillColor") &&
+            ["initial", "revert", "revert-layer", "revert-rule"].some((word) => word === value)
+          ) {
+            continue;
+          }
+
           const css = drawn(row.name, value);
 
           if (css.startsWith("REFUSED") || !(row.css === "" || declared.test(css))) {

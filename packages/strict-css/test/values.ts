@@ -163,8 +163,9 @@ export const cases: ReadonlyArray<Case> = [
   },
   {
     property: "mask-image",
-    look: Look.make({
-      maskImage: Css.radialGradientWith(
+    look: Surface.mask({
+      because: "a probe of what a mask draws",
+      image: Css.radialGradientWith(
         { figure: "ellipse", extent: "farthest-corner", at: Css.position("center", "25%") },
         "#000000",
         "transparent",
