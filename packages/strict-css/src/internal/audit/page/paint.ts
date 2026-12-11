@@ -20,7 +20,7 @@ export interface Box {
 /**
  * The color an element's own and its ancestors' backgrounds show behind it, down to the first
  * opaque one, or the element whose background image or gradient makes it unknown. Positioned
- * boxes painted under it, such as a sibling's, are not seen.
+ * boxes painted under it, such as a sibling's, are not seen here: `underlay` finds them.
  */
 export const behind = (page: Page, element: Element): Rgba | Element => {
   const layers: Array<Rgba> = [];
@@ -71,6 +71,112 @@ export const backdrop = (page: Page, element: Element): Rgba | Element => {
   }
 
   return behind(page, element);
+};
+
+// The boxes out of the flow of a page, read once a page: few, and each may lie under any
+// element.
+const positioned = new WeakMap<Page, ReadonlyArray<Element>>();
+
+const positionedOf = (page: Page): ReadonlyArray<Element> => {
+  const known = positioned.get(page);
+
+  if (known !== undefined) return known;
+
+  const found = [...document.querySelectorAll("*")].filter(
+    (element) =>
+      style(element).position !== "static" || element.matches(":popover-open, dialog[open]"),
+  );
+
+  positioned.set(page, found);
+
+  return found;
+};
+
+// Whether a box paints anything: a fill, an image or a replaced element, its own or one it holds.
+const paintsAny = (page: Page, box: Element): boolean =>
+  [box, ...box.querySelectorAll("*")].some((part) => {
+    const { backgroundColor, backgroundImage } = style(part);
+
+    return (
+      backgroundImage !== "none" ||
+      page.rgba(backgroundColor)[3] > 0 ||
+      part.matches("img, picture, video, canvas, svg, iframe, object, embed")
+    );
+  });
+
+// Whether `other` lies under half or more of `box`'s area: a control that lies mostly over
+// another box shows mostly that box around it, as `holderOf` reads one that overflows its
+// parent. A slider's thin track under its round thumb does not.
+const coversMost = (box: DOMRect, other: DOMRect) => {
+  const width = Math.min(box.right, other.right) - Math.max(box.left, other.left);
+  const height = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
+
+  return width > 0 && height > 0 && width * height >= (box.width * box.height) / 2;
+};
+
+// Whether `other` paints under `element` where both lie: at 9 points across where their boxes
+// meet, the page hits the element before the other. Where no point tells, as where one of them
+// takes no pointer, a box out of the flow paints over the flow unless its z-index is negative.
+const liesUnder = (element: Element, other: Element): boolean => {
+  const own = element.getBoundingClientRect();
+  const theirs = other.getBoundingClientRect();
+  const left = Math.max(own.left, theirs.left);
+  const top = Math.max(own.top, theirs.top);
+  const right = Math.min(own.right, theirs.right);
+  const bottom = Math.min(own.bottom, theirs.bottom);
+  const fractions = [1 / 6, 1 / 2, 5 / 6];
+  let isTold = false;
+
+  for (const x of fractions) {
+    for (const y of fractions) {
+      if (right <= left || bottom <= top) continue;
+      const hits = document.elementsFromPoint(left + (right - left) * x, top + (bottom - top) * y);
+      const mine = hits.findIndex((hit) => element.contains(hit) || hit.contains(element));
+      const yours = hits.findIndex((hit) => other.contains(hit));
+
+      if (mine < 0 || yours < 0) continue;
+      isTold = true;
+
+      if (yours > mine) return true;
+    }
+  }
+
+  return !isTold && Number.parseInt(style(other).zIndex, 10) < 0;
+};
+
+/**
+ * A box out of the flow, neither the element's ancestor nor its descendant, that paints under
+ * half or more of its box: a hero's image or block laid under the content, or the indicator a
+ * tab's segment slides over. The colors its ancestors' backgrounds give are not what shows there, so
+ * pixels read it. Only boxes inside the nearest ancestor with an opaque fill can: that fill lies
+ * under them all. The element is scrolled into view to tell which box the page paints over the
+ * other.
+ */
+export const underlay = (page: Page, element: Element): Element | undefined => {
+  const holders = ancestry(element);
+
+  const floor = holders.slice(1).find((holder) => {
+    const { backgroundColor, backgroundImage } = style(holder);
+
+    return backgroundImage === "none" && page.rgba(backgroundColor)[3] === 1;
+  });
+
+  const box = element.getBoundingClientRect();
+
+  const candidates = positionedOf(page).filter(
+    (other) =>
+      !holders.includes(other) &&
+      !element.contains(other) &&
+      (floor === undefined || floor.contains(other)) &&
+      other.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      coversMost(box, other.getBoundingClientRect()) &&
+      paintsAny(page, other),
+  );
+
+  if (candidates.length === 0) return undefined;
+  element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+
+  return candidates.find((other) => liesUnder(element, other));
 };
 
 /**

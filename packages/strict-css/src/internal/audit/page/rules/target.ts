@@ -94,12 +94,71 @@ const crowderOf = (
 };
 
 /**
+ * How many of the 9 points within `size / 2 - 1` of a target's centre take the pointer, once it
+ * is scrolled into view. Where its box meets the size and a point reaches another box, that box
+ * covers it, and `covers` records it.
+ */
+const reachedOf = (
+  page: Page,
+  element: Element,
+  size: number,
+  covers: Map<Element, Element>,
+): number => {
+  const reach = size / 2 - 1;
+  const seenAs = seen(page, element);
+  seenAs.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  const { x, y, width, height } = seenAs.getBoundingClientRect();
+  const offsets = [-reach, 0, reach];
+
+  const hits = offsets.flatMap((dx) =>
+    offsets.map((dy) => document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy)),
+  );
+
+  const cover = hits.find((hit): hit is Element => hit !== null && !reaches(page, element, hit));
+
+  if (cover !== undefined && width >= size && height >= size) covers.set(element, cover);
+
+  return hits.filter((hit) => reaches(page, element, hit)).length;
+};
+
+// A target whose box meets the size, under another box where a pointer aims: none where Focus
+// found it covered, whose Covered is its one finding.
+const coveredTarget = (
+  page: Page,
+  element: Element,
+  cover: Element,
+  covered: ReadonlyArray<Element>,
+  {
+    fields,
+    points,
+    criterion,
+  }: {
+    readonly fields: Omit<ConstructorParameters<typeof Target>[0], "wcag" | "reason" | "message">;
+    readonly points: string;
+    readonly criterion: string;
+  },
+): ReadonlyArray<Target> => {
+  if (covered.includes(element)) return [];
+  const by = describe(cover);
+  const { width, height } = seen(page, element).getBoundingClientRect();
+
+  return [
+    new Target({
+      ...fields,
+      wcag: [criterion],
+      reason: TargetReason.cases.Covered.make({ by }),
+      message: `${fields.at} ${points}: its box, ${Math.round(width)}×${Math.round(height)}px, meets the ${fields.required}px asked, and ${by} lies over it there, so a pointer aimed at it reaches ${by} (WCAG ${criterion}). Move what covers it, or lay it under the target.`,
+    }),
+  ];
+};
+
+/**
  * Every target on the page is measured, since one outside the scope still crowds those in it,
  * with its own circle when it is undersized; only those in scope are reported. A target that
  * takes the pointer at none of its points, as one under a modal dialog's backdrop or in an inert
  * subtree, crowds nothing.
  */
-export const target = Effect.fn("Audit.rule.Target")(function* () {
+export const target = Effect.fn("Audit.rule.Target")(function* (covered: ReadonlyArray<Element>) {
   const page = yield* Dom;
   const isCoarse = page.isStrict && matchMedia("(pointer: coarse)").matches;
 
@@ -109,19 +168,9 @@ export const target = Effect.fn("Audit.rule.Target")(function* () {
 
   const reach = size / 2 - 1;
 
-  // How many of the 9 points take the pointer, once the target is scrolled into view.
-  const pointsReached = (element: Element) => {
-    const seenAs = seen(page, element);
-    seenAs.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-    const { x, y, width, height } = seenAs.getBoundingClientRect();
-    const offsets = [-reach, 0, reach];
-
-    return offsets
-      .flatMap((dx) =>
-        offsets.map((dy) => document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy)),
-      )
-      .filter((hit) => reaches(page, element, hit)).length;
-  };
+  // What a box that lies over a target large enough takes the pointer from it.
+  const coverOf = new Map<Element, Element>();
+  const pointsReached = (element: Element) => reachedOf(page, element, size, coverOf);
 
   const targets = [...document.body.querySelectorAll("*")].filter(
     (element) =>
@@ -159,6 +208,14 @@ export const target = Effect.fn("Audit.rule.Target")(function* () {
     const at = describe(element);
     const points = `takes the pointer at ${count} of 9 points within ${reach}px of its centre`;
     const fields = { at, pseudo: null, pointer, required: size, reached: count } as const;
+    const cover = coverOf.get(element);
+
+    // Large enough, and covered: what covers it is the defect, and Focus's Covered names it.
+    if (cover !== undefined) {
+      found.push(...coveredTarget(page, element, cover, covered, { fields, points, criterion }));
+
+      continue;
+    }
 
     if (page.isStrict) {
       found.push(

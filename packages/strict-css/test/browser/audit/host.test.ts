@@ -4,7 +4,7 @@
 import { it, layer } from "@effect/vitest";
 import { Effect, Exit, Layer, Scope } from "effect";
 import { describe, expect } from "vitest";
-import { page } from "vitest/browser";
+import { page, server } from "vitest/browser";
 
 import * as Audit from "../../../src/Audit.ts";
 import { channel } from "../../../src/internal/audit/page/recorder.ts";
@@ -72,9 +72,9 @@ layer(audited, { buildPerTest: true })("findings", (it) => {
       expect(failed).toBeInstanceOf(Audit.AuditFailed);
       const because = "the seeded pages draw with no style module of a build";
 
-      // Where the page was and what the browser emulated, read in the page.
+      // Where the test was, as it reruns, and what the browser emulated, read in the page.
       const page = {
-        url: location.href,
+        where: `test/browser/audit/host.test.ts, Vitest instance ${server.config.name}`,
         scheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
         forcedColors: matchMedia("(forced-colors: active)").matches,
@@ -95,7 +95,7 @@ layer(audited, { buildPerTest: true })("findings", (it) => {
 
       expect(failed.message).toBe(
         [
-          `${location.href} (${emulated}):`,
+          `${page.where} (${emulated}):`,
           ...found.map(({ message }) => message),
           `The build's statements were not checked: ${because}`,
         ].join("\n"),
@@ -351,6 +351,34 @@ describe("screenshots", () => {
       expect(Audit.AuditErrorReason.guards.PixelsFailed(error.reason)).toBe(true);
       expect(error.message).toMatch(
         /^The page could not read its pixels through the Vitest host: [^\n]*[^.]\. The audit reads them where computed styles give no color, as over an image or a gradient, and to see what focus changes\.$/,
+      );
+    }),
+  );
+
+  // A host whose screenshot is an image smaller than the viewport it was asked for: a point of
+  // the viewport would read a pixel of another place.
+  it.effect("fail a run that needs pixels with PixelsFailed when the image is too small", () =>
+    Effect.gen(function* () {
+      render(
+        `<div style="background: linear-gradient(#000, #000); padding: 20px; forced-color-adjust: none"><input id="name" aria-label="Name" style="height: 44px; border: 4px solid #333"></div>`,
+      );
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const [, png = ""] = canvas.toDataURL("image/png").split(",");
+      const small: Audit.VitestPage = { screenshot: () => Promise.resolve(png) };
+
+      const error = yield* Audit.run({ rules: ["Edge"] }).pipe(
+        Effect.provide(Layer.mergeAll(Audit.layerVitest(small), unread)),
+        Effect.flip,
+      );
+
+      expect(error.reason).toEqual(
+        Audit.AuditErrorReason.cases.PixelsFailed.make({
+          host: "vitest",
+          issue: `the screenshot of ${Math.floor(visualViewport?.width ?? 0)}×${Math.floor(visualViewport?.height ?? 0)} CSS px measures 1×1`,
+        }),
       );
     }),
   );

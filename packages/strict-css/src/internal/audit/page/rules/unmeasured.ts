@@ -8,13 +8,14 @@ import { backdropName, describe, located, selectorOf } from "../dom.ts";
 
 type What = Unmeasured["what"];
 
-const isChecked = (page: Page, element: Element, what: What) =>
+/** Whether a person recorded `what` of the element as checked by eye. */
+export const isChecked = (page: Page, element: Element, what: What) =>
   Object.entries(page.options.checkedByEye ?? {}).some(
     ([selector, checked]) => checked.includes(what) && element.matches(selector),
   );
 
-// The option that records a check by eye, with a selector that finds the element.
-const recorded = (element: Element, what: What) =>
+/** The option that records a check by eye, with a selector that finds the element. */
+export const recorded = (element: Element, what: What) =>
   `record that in the option checkedByEye: { ${JSON.stringify(selectorOf(element))}: ["${what}"] }`;
 
 // What a person checks by eye, and the criterion it answers.

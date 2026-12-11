@@ -3,6 +3,7 @@
 // is raised only where every drawing that may have drawn the element states it: a drawing of the
 // same classes that does not was checked by the build for these very styles.
 
+import type { StatementKind } from "../../finding.ts";
 import type { Page } from "../dom.ts";
 import type { Candidate, Drawings } from "../drawings.ts";
 
@@ -137,7 +138,7 @@ const drawnSize = (element: Element) => {
 };
 
 interface Kind {
-  readonly statement: string;
+  readonly statement: typeof StatementKind.Type;
   readonly states: (candidate: Candidate) => boolean;
   readonly check: (
     page: Page,
@@ -179,7 +180,7 @@ const kinds: ReadonlyArray<Kind> = [
     },
   },
   ...(["nothing", "mark"] as const).map((name): Kind => ({
-    statement: `Contrast.${name}`,
+    statement: name === "nothing" ? "Contrast.nothing" : "Contrast.mark",
     states: (candidate) => candidate.row.surface !== "~decor" && candidate.holds.contrast === name,
     check: (page, drawings, element) => {
       const [found] = textIn(drawings, element);
@@ -296,7 +297,7 @@ export const statement = Effect.fn("Audit.rule.Statement")(function* (
         at,
         pseudo: null,
         wcag: [],
-        statement: "none",
+        statement: null,
         drawings: [],
         reason: StatementReason.cases.Unidentified.make({ classes }),
         message: `${at} holds the classes ${classes.join(" ")} of the build, and no look or recipe of the build draws them together, so what it states cannot be checked. Draw it with Style.on, or read the statements of the build the page is served from.`,

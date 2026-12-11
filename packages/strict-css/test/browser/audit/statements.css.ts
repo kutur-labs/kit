@@ -47,6 +47,13 @@ export const onNight = Look.make({ on: [night], color: palette.day });
 /** Text that sets its own color and names nothing: read over the ground and the well alone. */
 export const inked = Look.make({ color: palette.fg, cursor: "default" });
 
+/** Text whose glyphs -webkit-text-fill-color paints, over its color. */
+export const filled = Look.make({
+  color: palette.fg,
+  WebkitTextFillColor: palette.fg,
+  cursor: "cell",
+});
+
 /** Dark text that states it lies on the well alone. */
 export const onWell = Look.make({ on: [well], color: palette.fg, cursor: "text" });
 

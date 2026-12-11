@@ -162,9 +162,12 @@ const withPanels = (
   return panels.length === 0 ? found : withPanels(new Set([...found, ...panels]), panels);
 };
 
-/** Where the page is, and what the browser emulates, for a failure a reader reproduces. */
-export const audited = (): AuditedPage => ({
-  url: location.href,
+/**
+ * Where the page is, and what the browser emulates, for a failure a reader reproduces: `where`
+ * as the host gives it, or the page's URL.
+ */
+export const audited = (where?: string): AuditedPage => ({
+  where: where ?? location.href,
   scheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
   forcedColors: matchMedia("(forced-colors: active)").matches,

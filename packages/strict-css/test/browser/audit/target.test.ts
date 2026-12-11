@@ -191,8 +191,8 @@ layer(audited, { buildPerTest: true })("target", (it) => {
     }),
   );
 
-  // Buttons of these sizes in a row, `gap` apart. They have a dark border, which marks them under
-  // forced colors too: the Edge rule measures a button with nothing inside by its own edge.
+  // Buttons of these sizes in a row, `gap` apart. Each holds a square its SVG fills in its text
+  // color as its mark, which forced colors draw in the button's text color too.
   const row = (gap: number, first: number, second: number) =>
     `<div style="display: flex; align-items: center; gap: ${gap}px; margin: 24px">${[
       ["first", "First", first],
@@ -200,7 +200,7 @@ layer(audited, { buildPerTest: true })("target", (it) => {
     ]
       .map(
         ([id, label, px]) =>
-          `<button id="${id}" aria-label="${label}" style="width: ${px}px; height: ${px}px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"></button>`,
+          `<button id="${id}" aria-label="${label}" style="width: ${px}px; height: ${px}px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"><svg width="8" height="8" viewBox="0 0 8 8" style="display: block; margin: auto"><rect width="8" height="8" fill="currentColor"/></svg></button>`,
       )
       .join("")}</div>`;
 
@@ -237,7 +237,7 @@ layer(audited, { buildPerTest: true })("target", (it) => {
 
   // A 16px dialog close button whose circle meets a 16px page button, 2px to its right.
   const tiny = (id: string, label: string, left: number) =>
-    `<button id="${id}" aria-label="${label}" style="position: fixed; top: 0; left: ${left}px; width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"></button>`;
+    `<button id="${id}" aria-label="${label}" style="position: fixed; top: 0; left: ${left}px; width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"><svg width="8" height="8" viewBox="0 0 8 8" style="display: block; margin: auto"><rect width="8" height="8" fill="currentColor"/></svg></button>`;
 
   it.effect(
     "passes at AA a dialog target whose circle meets only a page target behind its modal backdrop",
@@ -312,7 +312,7 @@ layer(audited, { buildPerTest: true })("target, as measured", (it) => {
   it.effect("names the target a crowded one's circle meets", () =>
     Effect.gen(function* () {
       render(
-        `<div style="display: flex; align-items: center; gap: 6px; margin: 24px"><button id="first" aria-label="First" style="width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"></button><button id="second" aria-label="Second" style="width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"></button></div>`,
+        `<div style="display: flex; align-items: center; gap: 6px; margin: 24px"><button id="first" aria-label="First" style="width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"><svg width="8" height="8" viewBox="0 0 8 8" style="display: block; margin: auto"><rect width="8" height="8" fill="currentColor"/></svg></button><button id="second" aria-label="Second" style="width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"><svg width="8" height="8" viewBox="0 0 8 8" style="display: block; margin: auto"><rect width="8" height="8" fill="currentColor"/></svg></button></div>`,
       );
 
       expect(yield* reasons({ level: "AA", root: "#first" })).toEqual([

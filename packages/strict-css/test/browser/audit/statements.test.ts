@@ -17,6 +17,7 @@ import {
   box,
   check,
   disabledDim,
+  filled,
   heading,
   hugeDim,
   inked,
@@ -279,7 +280,7 @@ layer(served, { buildPerTest: true })("statements", (it) => {
         {
           rule: "Statement",
           at: "div#mixed",
-          statement: "none",
+          statement: null,
           reason: Audit.StatementReason.cases.Unidentified.make({ classes }),
         },
       ]);
@@ -552,6 +553,87 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
       );
 
       expect(yield* checked).toEqual([]);
+    }),
+  );
+
+  // A look that paints its glyphs with -webkit-text-fill-color, #171717 as its color is: 17:1
+  // on the light gradient, 1.16:1 on the dark one. Hiding the text hides its fill too.
+  it.effect("reads text a fill color paints on a gradient, and reports it on a dark one", () =>
+    Effect.gen(function* () {
+      const light = grounded(
+        `<div id="light" style="background-image: linear-gradient(#fff, #fff); padding: 16px"><p id="t" class="${on(filled)}" style="font-size: 20px">Filled words</p></div>`,
+      );
+
+      expect(yield* checked).toEqual([]);
+
+      light.remove();
+      grounded(
+        `<div id="dark" style="background-image: linear-gradient(#000, #000); padding: 16px"><p id="t" class="${on(filled)}" style="font-size: 20px">Filled words</p></div>`,
+      );
+
+      const findings = yield* Audit.run({ rules: ["Nesting"] });
+      const [found] = findings;
+
+      const sampled =
+        found !== undefined &&
+        Audit.Finding.guards.Nesting(found) &&
+        Audit.NestingReason.guards.Sampled(found.reason)
+          ? found.reason
+          : undefined;
+
+      expect(findings.map(({ at }) => at)).toEqual(['p#t "Filled words"']);
+      expect({ backdrop: sampled?.backdrop, over: sampled?.over }).toEqual({
+        backdrop: "#000000",
+        over: "div#dark",
+      });
+      expect(sampled?.contrast).toBeLessThan(1.4);
+    }),
+  );
+
+  // Black text that a blend of difference turns white over the white gradient: nothing covers
+  // it, and it shows nothing, so it reads 1:1, not as text left to an eye.
+  it.effect("reports text a blend turns the color of the gradient at 1:1", () =>
+    Effect.gen(function* () {
+      grounded(
+        `<div id="light" style="background-image: linear-gradient(#fff, #fff); padding: 16px"><p id="blended" class="${on(inked)}" style="font-size: 20px; color: #000; mix-blend-mode: difference">Blended words</p></div>`,
+      );
+
+      const findings = yield* Audit.run({ rules: ["Nesting"] });
+
+      expect(findings.map(({ reason }) => reason)).toEqual([
+        Audit.NestingReason.cases.Sampled.make({
+          contrast: 1,
+          required: 4.5,
+          ink: "#ffffff",
+          backdrop: "#ffffff",
+          over: "div#light",
+        }),
+      ]);
+      expect(findings[0]?.message).toContain(
+        "where it reads 1:1 as hiding its text changes no pixel where it lies",
+      );
+    }),
+  );
+
+  // A text-shadow of the text's own color thickens the glyphs: the glyphs are read over the
+  // light gradient with the shadow gone, not over the shadow.
+  it.effect("passes text thickened by a shadow of its own color on a gradient", () =>
+    Effect.gen(function* () {
+      const thick = grounded(
+        `<div id="light" style="background-image: linear-gradient(#fff, #fff); padding: 16px"><p class="${on(inked)}" style="font-size: 20px; text-shadow: 1px 1px 0 #171717">Thick words</p></div>`,
+      );
+
+      expect(yield* checked).toEqual([]);
+
+      thick.remove();
+      // A shadow of another color is a halo, which stays as what lies behind the glyphs.
+      grounded(
+        `<div id="light" style="background-image: linear-gradient(#fff, #fff); padding: 16px"><p class="${on(inked)}" style="font-size: 20px; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000">Dark halo</p></div>`,
+      );
+
+      expect((yield* Audit.run({ rules: ["Nesting"] })).map(({ _tag }) => _tag)).toEqual([
+        "Nesting",
+      ]);
     }),
   );
 

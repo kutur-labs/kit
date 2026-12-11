@@ -36,13 +36,14 @@ export const OptionsSchema = Schema.Struct({
  * - `root`: selector of the elements to check, with the panels they name in `aria-controls` or
  *   `aria-owns`, which an app may draw elsewhere. Default `body`.
  * - `exclude`: subtrees no rule checks, such as a payment frame. They still cover what lies under
- *   them.
+ *   them. Each selector of a call's own `exclude` must match an element, or the run fails with
+ *   `MatchesNothing`; one of `defaults` may match nothing, as a preset serves many pages.
  * - `level`: `"strict"` (default) asks for 24px targets with no spacing exception and 44px under
  *   a coarse pointer, 2px focus outlines, a focus change read in pixels over a 2px perimeter's
  *   area by 3:1, and no movement under reduced motion (WCAG 2.5.8, 2.5.5, 2.4.13, 2.3.3). `"AA"`
  *   checks WCAG 2.2 AA alone. There a focus change read in pixels must reach 3:1 over a 1px line
- *   as long as the box's shorter side: WCAG 2.2 AA sets no area, and this is the audit's own
- *   floor for a change people see.
+ *   24px long, or as long as the box's shorter side where that is shorter: WCAG 2.2 AA sets no
+ *   area, and this is the audit's own floor for a change people see.
  * - `rules`: the rules to run, by the tag of what each finds, one or more. Default: all.
  * - `hairline`: selector of text fields that rest at a faint edge on a fill of their own. Outside
  *   forced colors the Edge rule asks such a field for a fill of 1.05:1 against what is behind it.
@@ -62,7 +63,9 @@ export const OptionsSchema = Schema.Struct({
  *   `{ "[role=listbox]": ["max-block-size"] }`, one or more. Named as the class declares them.
  * - `checkedByEye`: what a person checked by eye where the audit cannot measure, by selector:
  *   `{ "#hero .cta": ["edge"] }`, one or more of `edge`, `mark`, `focus`, `text` and `flashes`.
- *   No `Unmeasured` finding is raised for it.
+ *   No `Unmeasured` finding is raised for it, and no `Edge` of reason `NoMark` for a `mark`.
+ *   Each selector of a call's own must match an element, or the run fails with
+ *   `MatchesNothing`; one of `defaults` may match nothing.
  *
  * Selectors are checked before measuring, and `settling` and `states` are attribute names: a
  * value the audit cannot use fails the run with `InvalidOption`.

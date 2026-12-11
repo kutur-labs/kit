@@ -314,17 +314,19 @@ describe("what the types cost to check", () => {
     // Pixels: 4,180,893 measured. The page's screenshots and the questions of Edge, Focus and
     // Nesting that read them, the reasons `Sampled`, `SmallChange` and `Unseen`, `PixelsFailed`,
     // the hosts' pages, and their tests (5,700).
-    // Round 3 of the audit's verification: 4,184,353 measured. Non-empty lists in the options,
-    // the reasons `NoMark` and `SecondHost`, and the seeded pages of pixels that hold each read
-    // (3,500).
-    "of the package's sources and tests is within 4,187,000 instantiations",
+    // Round 3 of the audit's verification: 4,184,402 measured (4,184,353 was written). Non-empty
+    // lists in the options, the reasons `NoMark` and `SecondHost`, and the seeded pages of pixels
+    // that hold each read (3,500).
+    // Round 4: 4,187,458 measured. `Target`'s reason `Covered`, `StatementKind`, `where` in the
+    // audited page, and the seeded pages of shapes.test.ts (3,000).
+    "of the package's sources and tests is within 4,190,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_187_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_190_000);
     },
   );
 });
@@ -474,7 +476,10 @@ describe("what the package declares", () => {
   // Round 3 of the audit's verification: 989,275 measured, of which `Audit` is 12,706 and
   // src/internal/audit 77,432: non-empty option lists, `NoMark`, `SecondHost`, a box's corners
   // and the area a focus change must cover (4,236).
-  it("is within 990,000 bytes of declarations", () => {
+  // Round 4: 993,846 measured, of which `Audit` is 12,822 and src/internal/audit 81,887: a box
+  // laid under the content, outlines and edges that follow each corner's radii, device pixels,
+  // the engine's auto ring, `Covered` of `Target`, `StatementKind` (4,571).
+  it("is within 995,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -494,7 +499,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(990_000);
+      expect(bytes).toBeLessThanOrEqual(995_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

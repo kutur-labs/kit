@@ -277,9 +277,9 @@ layer(audited, { buildPerTest: true })("pixels, of focus", (it) => {
       });
 
       expect(yield* reasons({ rules: ["Focus"] })).toEqual([{ rule: "Focus", reason: faint }]);
-      // AA asks for a 1px line as long as its shorter side, 44px.
+      // AA asks for a 1px line 24px long, shorter than its shorter side, 44px.
       expect(yield* reasons({ rules: ["Focus"], level: "AA" })).toEqual([
-        { rule: "Focus", reason: { ...faint, required: 44 } },
+        { rule: "Focus", reason: { ...faint, required: 24 } },
       ]);
 
       page.remove();
@@ -775,14 +775,22 @@ layer(audited, { buildPerTest: true })("pixels, of a focus ring's area", (it) =>
   );
 
   // A field covered by an opaque box: Covered says so, and no Unmeasured asks for a check by eye
-  // beside it. No pointer reaches it either.
+  // beside it. No pointer reaches it either, which Target says where Focus does not run, naming
+  // the cover: the field is large enough.
   it.effect("report a covered field as Covered, with no Unmeasured, of every rule", () =>
     Effect.gen(function* () {
       render(
-        `<div id="backdrop" style="position: relative; background: linear-gradient(#000, #000); padding: 20px; forced-color-adjust: none"><input id="name" aria-label="Name" style="height: 44px; border: 4px solid #333"><div style="position: absolute; inset: 0; background: #fff"></div></div>`,
+        `<div id="backdrop" style="position: relative; background: linear-gradient(#000, #000); padding: 20px; forced-color-adjust: none"><input id="name" aria-label="Name" style="height: 44px; border: 4px solid #333"><div id="cover" style="position: absolute; inset: 0; background: #fff"></div></div>`,
       );
 
-      expect(tagsOf(yield* reasons())).toEqual(["Focus/Covered", "Target/Undersized"]);
+      expect(tagsOf(yield* reasons())).toEqual(["Focus/Covered"]);
+
+      expect(yield* reasons({ rules: ["Target"] })).toEqual([
+        {
+          rule: "Target",
+          reason: Audit.TargetReason.cases.Covered.make({ by: "div#cover" }),
+        },
+      ]);
     }),
   );
 

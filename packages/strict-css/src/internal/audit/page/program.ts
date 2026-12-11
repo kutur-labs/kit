@@ -167,7 +167,7 @@ export const program = Effect.fn("Audit.page")(function* (
           drawings: drawn,
           focus: first,
           measured: [
-            ...(yield* run("Target", target())),
+            ...(yield* run("Target", target(first.covered))),
             ...(yield* run("Edge", edge())),
             ...(yield* run("Reflow", reflow())),
             ...(yield* run("Clipped", clipped())),

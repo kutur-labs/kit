@@ -104,6 +104,12 @@ export const TargetReason = Schema.Union([
   Schema.TaggedStruct("Undersized", {}),
   // AA: smaller, and a 24px circle on its centre meets another target.
   Schema.TaggedStruct("Crowded", { crowder: Schema.String }),
+  /**
+   * Its box meets the target size, and another box, `by`, lies over it where a pointer aims, so
+   * the pointer reaches that box instead. Where the Focus rule finds it covered once focused,
+   * its `Covered` is the one finding.
+   */
+  Schema.TaggedStruct("Covered", { by: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 /** WCAG 2.5.8, and at the strict level 2.5.5 under a coarse pointer: pointer targets. */
@@ -269,6 +275,17 @@ export const StatementReason = Schema.Union([
   Schema.TaggedStruct("Unidentified", { classes: Schema.Array(Schema.String) }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
+/** The statements the audit holds a page to, as an author writes them. */
+export const StatementKind = Schema.Literals([
+  "Surface.decor",
+  "Surface.unknown",
+  "Contrast.nothing",
+  "Contrast.mark",
+  "Contrast.inactive",
+  "Contrast.large",
+  "Forced.keep",
+]);
+
 /**
  * What the build took on the author's word and the page contradicts: a statement of the look or
  * recipe that drew the element, read from the build's manifest by the element's classes.
@@ -277,8 +294,11 @@ export class Statement extends Schema.TaggedClass<Statement, { readonly brand: u
   "Statement",
   {
     ...base,
-    /** The statement, as written: `Surface.decor`, `Contrast.nothing`. */
-    statement: Schema.String,
+    /**
+     * The statement, as written: `Surface.decor`, `Contrast.nothing`. Null where the reason is
+     * `Unidentified`: no drawing is known, so no statement is.
+     */
+    statement: Schema.NullOr(StatementKind),
     /** The looks and recipes that draw the element's classes, as `src/card.css.ts card`. */
     drawings: Schema.Array(Schema.String),
     reason: StatementReason,

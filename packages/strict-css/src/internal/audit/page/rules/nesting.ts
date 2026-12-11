@@ -28,7 +28,7 @@ import {
   toward,
 } from "../dom.ts";
 import { alphaOf, behind } from "../paint.ts";
-import { ask, differs, pointsIn } from "../pixels.ts";
+import { ask, differs, isReachable, pointsIn } from "../pixels.ts";
 import { unseen } from "./unmeasured.ts";
 
 /** What an element lies on: a surface by name, or else a fill no surface paints. */
@@ -213,11 +213,40 @@ const glyphsOf = (
   return read;
 };
 
+// Text that shows no glyph, read at its box's centre: its ink is what lies behind it.
+const vanished = (element: Element, drawn: Image): Read | undefined => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  const color = drawn.at(left + width / 2, top + height / 2);
+
+  return color === undefined ? undefined : { contrast: 1, ink: color, backdrop: color };
+};
+
+// Whether the text's shadow is a halo, of another color than its ink, which the bare shot keeps
+// as what lies behind the glyphs. A shadow of the ink's own color thickens the glyphs: the bare
+// shot drops it with the text, so the glyphs are read over what lies behind them both.
+const isHaloed = (page: Page, element: Element): boolean => {
+  const { textShadow, color } = style(element);
+
+  if (textShadow === "none") return false;
+  const ink = page.rgba(color);
+  const layers = textShadow.match(/(?:rgba?|color|hsla?|oklch|oklab|lab|lch)\([^)]*\)/gi) ?? [];
+
+  return (
+    layers.length === 0 ||
+    layers.some((layer) => {
+      const shadow = page.rgba(layer);
+
+      return shadow[0] !== ink[0] || shadow[1] !== ink[1] || shadow[2] !== ink[2];
+    })
+  );
+};
+
 /**
  * Text on an image, in pixels: the page as it is, and with the element's text hidden. Its
  * glyphs are where the two differ. Where its computed color is what the glyphs show, that ink,
  * over what lies behind each glyph pixel, must read 4.5:1, or 3:1 where the text is large, at
- * its least; a text-shadow stays in the second shot, so a halo is what lies behind the glyphs.
+ * its least; a halo, a text-shadow of another color, stays in the second shot, so it is what
+ * lies behind the glyphs.
  * Where a filter, a blend or a fill color changes what the glyphs show, the glyph pixel that
  * stands furthest from what lies behind it must: a smoothed glyph's other pixels read less.
  */
@@ -228,18 +257,27 @@ const sampledText = (
   under: Element,
 ): Ask => {
   const isDrawn = isInkUnknown(element);
-  const hasShadow = style(element).textShadow !== "none";
+  const isHalo = isHaloed(page, element);
 
   return ask(element, (shoot) =>
     Effect.map(
       Effect.all([
         shoot({}),
-        shoot({ hide: { element, part: hasShadow && !isDrawn ? "ink" : "text" } }),
+        shoot({ hide: { element, part: isHalo && !isDrawn ? "ink" : "text" } }),
       ]),
       ([drawn, bare]) => {
         const computed = style(element);
         const ink = faded(page.rgba(computed.color), alphaOf(element));
-        const read = glyphsOf(element, drawn, bare, isDrawn ? undefined : ink);
+        const glyphs = glyphsOf(element, drawn, bare, isDrawn ? undefined : ink);
+
+        // Where people see it, text whose glyphs change no pixel shows nothing: it reads 1:1, as
+        // through a blend that turns it the color of what lies behind it. Where another box
+        // covers it or a box clipping its overflow hides it, pixels show nothing of it.
+        const read =
+          glyphs ??
+          (isReachable(element, (hit) => hit !== null && element.contains(hit))
+            ? vanished(element, drawn)
+            : undefined);
 
         if (read === undefined) return unseen(page, element, "text", under);
         const size = Number.parseFloat(computed.fontSize);
@@ -250,6 +288,13 @@ const sampledText = (
         const at = describe(element);
         const by = under === element ? at : backdropName(under);
         const names = [...new Set(candidates.map((candidate) => candidate.drawing.name))];
+
+        const how =
+          glyphs === undefined
+            ? "as hiding its text changes no pixel where it lies"
+            : isDrawn
+              ? "at its most, as its glyphs show through a filter, a blend or a fill color"
+              : "at its least";
 
         return [
           new Nesting({
@@ -264,7 +309,7 @@ const sampledText = (
               backdrop: hex(read.backdrop),
               over: by,
             }),
-            message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on the image, gradient or translucent paint of ${by === at ? "its own box" : by}, where it reads ${shown(read.contrast)} ${isDrawn ? "at its most, as its glyphs show through a filter, a blend or a fill color" : "at its least"}, read in pixels (${hex(read.ink)} on ${hex(read.backdrop)}): text needs ${required}:1 (WCAG 1.4.3). Lay it on a surface, or ${toward(read.ink)} what lies behind it.`,
+            message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on the image, gradient or translucent paint of ${by === at ? "its own box" : by}, where it reads ${shown(read.contrast)} ${how}, read in pixels (${hex(read.ink)} on ${hex(read.backdrop)}): text needs ${required}:1 (WCAG 1.4.3). Lay it on a surface, or ${toward(read.ink)} what lies behind it.`,
           }),
         ];
       },

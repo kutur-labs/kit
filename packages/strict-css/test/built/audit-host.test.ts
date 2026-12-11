@@ -224,7 +224,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       expect(failed).toBeInstanceOf(Audit.AuditFailed);
 
       expect(failed instanceof Audit.AuditFailed ? failed.page : undefined).toEqual({
-        url: `${origin}/faint`,
+        where: `${origin}/faint`,
         scheme: "light",
         reducedMotion: false,
         forcedColors: false,

@@ -24,6 +24,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
@@ -73,6 +74,7 @@ export {
   State,
   StateReason,
   Statement,
+  StatementKind,
   StatementReason,
   Target,
   TargetReason,
@@ -153,7 +155,10 @@ export class AuditFailed extends Schema.TaggedError<
   findings: Schema.Array(Finding),
   /** Why the build's statements were not checked, where they were not. */
   unchecked: Schema.NullOr(Schema.String),
-  /** Where the page was and what the browser emulated, to reproduce the run. */
+  /**
+   * Where the page was and what the browser emulated, to reproduce the run: under Vitest, the
+   * test file and the instance; under Playwright, the page's URL.
+   */
   page: AuditedPage,
 }) {
   /**
@@ -161,7 +166,7 @@ export class AuditFailed extends Schema.TaggedError<
    * were not checked.
    */
   override get message(): string {
-    const { url, scheme, reducedMotion, forcedColors, pointer, width } = this.page;
+    const { where, scheme, reducedMotion, forcedColors, pointer, width } = this.page;
 
     const emulated = [
       scheme,
@@ -172,7 +177,7 @@ export class AuditFailed extends Schema.TaggedError<
     ].join(", ");
 
     return [
-      `${url} (${emulated}):`,
+      `${where} (${emulated}):`,
       ...this.findings.map((finding) => finding.message),
       ...(this.unchecked === null
         ? []
@@ -404,6 +409,39 @@ const vitestCapture =
     }
   };
 
+// What Vitest's runner in the test's page knows of the run: the project's root and the
+// instance's name. The page's URL is the runner's, which names the test file by its whole path
+// and a session that ends with the run.
+const decodeRunner = Schema.decodeUnknownOption(
+  Schema.Struct({
+    __vitest_browser_runner__: Schema.Struct({
+      config: Schema.Struct({ root: Schema.String, name: Schema.optional(Schema.String) }),
+    }),
+  }),
+);
+
+// The test file, relative to the project's root, and the instance: what reruns the test. The
+// runner and the URL's `iframeId` are Vitest's own, read where they are, and the page's URL is
+// given where they are not.
+const vitestPlace = (): string | undefined => {
+  const file = new URLSearchParams(location.search).get("iframeId");
+
+  return Option.match(decodeRunner(globalThis), {
+    onNone: () => undefined,
+    onSome: ({ __vitest_browser_runner__: { config } }) => {
+      if (file === null) return undefined;
+
+      const relative = file.startsWith(`${config.root}/`)
+        ? file.slice(config.root.length + 1)
+        : file;
+
+      return config.name === undefined || config.name === ""
+        ? relative
+        : `${relative}, Vitest instance ${config.name}`;
+    },
+  });
+};
+
 const vitestHost = (page: VitestPage): Layer.Layer<Host, AuditError> =>
   Layer.effect(
     Host,
@@ -424,7 +462,7 @@ const vitestHost = (page: VitestPage): Layer.Layer<Host, AuditError> =>
         name: "vitest",
         run: (request) =>
           Effect.tryPromise({
-            try: (signal) => installed.run(request, pixels, signal),
+            try: (signal) => installed.run(request, { ...pixels, where: vitestPlace() }, signal),
             catch: hostFailed("vitest"),
           }),
       });

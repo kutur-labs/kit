@@ -37,7 +37,7 @@ export const install = (): Registry => {
   // Two runs at once would adopt each other's sheets and move each other's focus.
   const one = Semaphore.makeUnsafe(1);
 
-  const once = (request: string, pixels: Pixels.Pixels["Service"]) =>
+  const once = (request: string, pixels: Pixels.Pixels["Service"], where: string | undefined) =>
     decodeRequest(request).pipe(
       Effect.mapError(
         (error) =>
@@ -48,7 +48,9 @@ export const install = (): Registry => {
       Effect.flatMap((decoded) =>
         program(decoded, state.held?.recorder).pipe(Effect.provideService(Pixels.Pixels, pixels)),
       ),
-      Effect.map((findings) => encode(Response.cases.Measured.make({ findings, page: audited() }))),
+      Effect.map((findings) =>
+        encode(Response.cases.Measured.make({ findings, page: audited(where) })),
+      ),
       Effect.catchTag("AuditError", (error) =>
         Effect.succeed(encode(Response.cases.Refused.make({ reason: error.reason }))),
       ),
@@ -78,9 +80,9 @@ export const install = (): Registry => {
       state.held = undefined;
       Effect.runSync(Scope.close(held.scope, Exit.void));
     },
-    run: (request, { host, capture }, signal) =>
+    run: (request, { host, capture, where }, signal) =>
       Effect.runPromise(
-        one.withPermits(1)(once(request, Pixels.make(host, capture))),
+        one.withPermits(1)(once(request, Pixels.make(host, capture), where)),
         signal === undefined ? {} : { signal },
       ),
   };

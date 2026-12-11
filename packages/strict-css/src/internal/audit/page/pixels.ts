@@ -16,7 +16,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
-import { nextFrame, ratio } from "./dom.ts";
+import { nextFrame, ratio, selectorOf } from "./dom.ts";
 import * as Still from "./still.ts";
 
 /** A rectangle of the viewport, in CSS px. */
@@ -34,6 +34,11 @@ export type Capture = (rect: Rect) => Promise<string>;
 export interface Image {
   /** The color at a point of the viewport in CSS px, or `undefined` outside the image. */
   readonly at: (x: number, y: number) => Rgba | undefined;
+  /**
+   * The colors of every pixel of the image in the CSS px centred on a point: one at CSS scale,
+   * four or more where the host took the image at a device scale. Empty outside the image.
+   */
+  readonly each: (x: number, y: number) => ReadonlyArray<Rgba>;
 }
 
 export class Pixels extends Context.Service<
@@ -90,20 +95,40 @@ const decode = async (base64: string, rect: Rect): Promise<Image> => {
     );
   }
 
+  const pixel = (column: number, row: number): Rgba | undefined => {
+    if (column < 0 || row < 0 || column >= width || row >= height) return undefined;
+    const index = (row * width + column) * 4;
+
+    return [
+      (data[index] ?? 0) / 255,
+      (data[index + 1] ?? 0) / 255,
+      (data[index + 2] ?? 0) / 255,
+      1,
+    ];
+  };
+
   return {
-    at: (x, y) => {
-      const column = Math.floor((x - rect.x) * scaleX);
-      const row = Math.floor((y - rect.y) * scaleY);
+    at: (x, y) => pixel(Math.floor((x - rect.x) * scaleX), Math.floor((y - rect.y) * scaleY)),
+    each: (x, y) => {
+      const found: Array<Rgba> = [];
+      const firstRow = Math.floor((y - 0.5 - rect.y) * scaleY);
+      const lastRow = Math.ceil((y + 0.5 - rect.y) * scaleY);
+      const firstColumn = Math.floor((x - 0.5 - rect.x) * scaleX);
+      const lastColumn = Math.ceil((x + 0.5 - rect.x) * scaleX);
 
-      if (column < 0 || row < 0 || column >= width || row >= height) return undefined;
-      const index = (row * width + column) * 4;
+      for (let row = Math.max(0, firstRow); row < Math.min(height, lastRow); row += 1) {
+        for (
+          let column = Math.max(0, firstColumn);
+          column < Math.min(width, lastColumn);
+          column += 1
+        ) {
+          const color = pixel(column, row);
 
-      return [
-        (data[index] ?? 0) / 255,
-        (data[index + 1] ?? 0) / 255,
-        (data[index + 2] ?? 0) / 255,
-        1,
-      ];
+          if (color !== undefined) found.push(color);
+        }
+      }
+
+      return found;
     },
   };
 };
@@ -203,9 +228,38 @@ const held = (target: Element, keyframe: Keyframe, pseudoElement?: string): Anim
 
 const hidden = { opacity: "0" };
 
+/** What holds a part hidden, and puts it back when cancelled. */
+interface Held {
+  readonly cancel: () => void;
+}
+
+// -webkit-text-fill-color paints a text's glyphs over its color, and Chromium does not animate
+// it: a sheet adopted by the element's document or shadow root holds it transparent, by a
+// selector that finds the element, for as long as the part is hidden. An adopted sheet touches
+// no node of the DOM either, and its `!important` wins over the author's.
+const fillHeld = (element: Element): ReadonlyArray<Held> => {
+  const computed = getComputedStyle(element);
+  const fill = computed.getPropertyValue("-webkit-text-fill-color");
+
+  if (fill === "" || fill === computed.color) return [];
+  const root = element.getRootNode();
+  const holder = root instanceof ShadowRoot ? root : document;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(`${selectorOf(element)} { -webkit-text-fill-color: transparent !important }`);
+  holder.adoptedStyleSheets = [...holder.adoptedStyleSheets, sheet];
+
+  return [
+    {
+      cancel: () => {
+        holder.adoptedStyleSheets = holder.adoptedStyleSheets.filter((each) => each !== sheet);
+      },
+    },
+  ];
+};
+
 // An outline is held away by its style, not its color: forced colors replace an outline's color,
 // a transparent one too, and leave its style as it is.
-const hide = ({ element, part, shadow }: Hide): ReadonlyArray<Animation> => {
+const hide = ({ element, part, shadow }: Hide): ReadonlyArray<Held> => {
   switch (part) {
     case "all":
       return [held(element, hidden)];
@@ -221,9 +275,13 @@ const hide = ({ element, part, shadow }: Hide): ReadonlyArray<Animation> => {
           textShadow: "none",
           textDecorationColor: "transparent",
         }),
+        ...fillHeld(element),
       ];
     case "ink":
-      return [held(element, { color: "transparent", textDecorationColor: "transparent" })];
+      return [
+        held(element, { color: "transparent", textDecorationColor: "transparent" }),
+        ...fillHeld(element),
+      ];
     case "outline":
       return [
         held(
@@ -272,7 +330,7 @@ const shoot = (
     ),
   );
 
-  const putBack = (animations: ReadonlyArray<Animation>) =>
+  const putBack = (animations: ReadonlyArray<Held>) =>
     Effect.sync(() => {
       for (const animation of animations) animation.cancel();
       blur();
@@ -346,46 +404,6 @@ export const differs = (first: Rgba, second: Rgba): boolean =>
   Math.abs(first[0] - second[0]) > 2 / 255 ||
   Math.abs(first[1] - second[1]) > 2 / 255 ||
   Math.abs(first[2] - second[2]) > 2 / 255;
-
-/**
- * The centres of the CSS px along a rounded box's outline, `depth` px inside it (outside where
- * negative), the corners' arcs included, one point a CSS px of length.
- */
-export const outline = (
-  box: Box,
-  radius: number,
-  depth: number,
-): ReadonlyArray<readonly [number, number]> => {
-  const left = Math.round(box.left) + depth + 0.5;
-  const top = Math.round(box.top) + depth + 0.5;
-  const right = Math.round(box.right) - depth - 0.5;
-  const bottom = Math.round(box.bottom) - depth - 0.5;
-
-  if (right < left || bottom < top) return [];
-  const round = Math.max(0, Math.min(radius - depth, (right - left) / 2, (bottom - top) / 2));
-  const points: Array<readonly [number, number]> = [];
-
-  for (let x = left + round; x <= right - round; x += 1) points.push([x, top], [x, bottom]);
-
-  for (let y = top + round; y <= bottom - round; y += 1) points.push([left, y], [right, y]);
-
-  const steps = Math.ceil((Math.PI / 2) * round);
-
-  for (let step = 1; step < steps; step += 1) {
-    const angle = ((Math.PI / 2) * step) / steps;
-    const dx = round * (1 - Math.cos(angle));
-    const dy = round * (1 - Math.sin(angle));
-
-    points.push(
-      [left + dx, top + dy],
-      [right - dx, top + dy],
-      [left + dx, bottom - dy],
-      [right - dx, bottom - dy],
-    );
-  }
-
-  return points;
-};
 
 /** The viewport less its scrollbars, as a box in CSS px. */
 export const viewportBox = (): Box => ({
@@ -465,6 +483,135 @@ export const cornersOf = (element: Element, width: number, height: number): Corn
   return eachCorner(raw, ([x, y]) => [x * scale, y * scale]);
 };
 
+/**
+ * Whether a point lies inside a box with rounded corners: inside its rectangle, and inside the
+ * ellipse of a corner where the corner cuts the rectangle.
+ */
+export const isInsideRounded = (box: Box, radii: Corners, x: number, y: number): boolean => {
+  if (x <= box.left || x >= box.right || y <= box.top || y >= box.bottom) return false;
+
+  const outside = ([rx, ry]: Radii, dx: number, dy: number) =>
+    rx > 0 && ry > 0 && dx > 0 && dy > 0 && (dx / rx) ** 2 + (dy / ry) ** 2 > 1;
+
+  return !(
+    outside(radii.topLeft, box.left + radii.topLeft[0] - x, box.top + radii.topLeft[1] - y) ||
+    outside(radii.topRight, x - (box.right - radii.topRight[0]), box.top + radii.topRight[1] - y) ||
+    outside(
+      radii.bottomRight,
+      x - (box.right - radii.bottomRight[0]),
+      y - (box.bottom - radii.bottomRight[1]),
+    ) ||
+    outside(
+      radii.bottomLeft,
+      box.left + radii.bottomLeft[0] - x,
+      y - (box.bottom - radii.bottomLeft[1]),
+    )
+  );
+};
+
+/**
+ * A box's corners grown by `by` CSS px, as an outline or a shadow's spread draws them outside
+ * it: a rounded corner grows by `by`, a square one stays square. Negative shrinks them.
+ */
+export const grownCorners = (radii: Corners, by: number): Corners =>
+  eachCorner(radii, ([x, y]) => [x > 0 ? Math.max(0, x + by) : 0, y > 0 ? Math.max(0, y + by) : 0]);
+
+/** A point of the viewport in CSS px, as `[x, y]`. */
+export type Point = readonly [number, number];
+
+/**
+ * Points along a rounded box's outline, one ring a depth: `depth` CSS px inside its border box
+ * (outside where negative), at the centres of the CSS px there, its corners' elliptic arcs
+ * included. Every ring has as many points as the one at depth 0 has, a CSS px of length apart,
+ * and the point at an index of each lies on one normal to the outline, so a point's rings read
+ * the same place of the edge from outside to inside. A square corner stays square outside the
+ * box, as an outline or a shadow's spread draws it; a rounded one grows by the depth. A ring
+ * the box is too small for has no points (`undefined` at each index).
+ */
+export const outline = (
+  box: Box,
+  corners: Corners,
+  depths: ReadonlyArray<number>,
+): ReadonlyArray<ReadonlyArray<Point | undefined>> => {
+  const left = Math.round(box.left) + 0.5;
+  const top = Math.round(box.top) + 0.5;
+  const right = Math.round(box.right) - 0.5;
+  const bottom = Math.round(box.bottom) - 0.5;
+
+  const at = (radius: number, depth: number) => (radius > 0 ? Math.max(0, radius - depth) : 0);
+
+  // Each corner's radii at a depth, no larger than half the ring's side.
+  const radiiAt = (depth: number) => {
+    const half = [(right - left - 2 * depth) / 2, (bottom - top - 2 * depth) / 2] as const;
+
+    return eachCorner(corners, ([x, y]) => [
+      Math.min(at(x, depth), Math.max(0, half[0])),
+      Math.min(at(y, depth), Math.max(0, half[1])),
+    ]);
+  };
+
+  const base = radiiAt(0);
+  const count = (length: number) => Math.max(1, Math.ceil(length));
+
+  const sides = {
+    top: count(right - base.topRight[0] - (left + base.topLeft[0])),
+    right: count(bottom - base.bottomRight[1] - (top + base.topRight[1])),
+    bottom: count(right - base.bottomRight[0] - (left + base.bottomLeft[0])),
+    left: count(bottom - base.bottomLeft[1] - (top + base.topLeft[1])),
+  };
+
+  const arcs = eachCorner(base, ([x, y]) => {
+    const steps = Math.ceil((Math.PI / 2) * Math.max(x, y));
+
+    return [steps, steps];
+  });
+
+  return depths.map((depth) => {
+    const l = left + depth;
+    const t = top + depth;
+    const r = right - depth;
+    const b = bottom - depth;
+    const radii = radiiAt(depth);
+    const points: Array<Point | undefined> = [];
+    const isEmpty = r < l || b < t;
+
+    const side = (steps: number, from: Point, to: Point) => {
+      for (let step = 0; step <= steps; step += 1) {
+        const share = step / steps;
+
+        points.push(
+          isEmpty
+            ? undefined
+            : [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share],
+        );
+      }
+    };
+
+    side(sides.top, [l + radii.topLeft[0], t], [r - radii.topRight[0], t]);
+    side(sides.right, [r, t + radii.topRight[1]], [r, b - radii.bottomRight[1]]);
+    side(sides.bottom, [l + radii.bottomLeft[0], b], [r - radii.bottomRight[0], b]);
+    side(sides.left, [l, t + radii.topLeft[1]], [l, b - radii.bottomLeft[1]]);
+
+    // Each corner from the end of one side to the start of the next, its centre inside it.
+    const arc = (steps: number, [rx, ry]: Radii, place: (dx: number, dy: number) => Point) => {
+      for (let step = 1; step < steps; step += 1) {
+        const angle = ((Math.PI / 2) * step) / steps;
+
+        points.push(
+          isEmpty ? undefined : place(rx * (1 - Math.cos(angle)), ry * (1 - Math.sin(angle))),
+        );
+      }
+    };
+
+    arc(arcs.topLeft[0], radii.topLeft, (dx, dy) => [l + dx, t + dy]);
+    arc(arcs.topRight[0], radii.topRight, (dx, dy) => [r - dx, t + dy]);
+    arc(arcs.bottomRight[0], radii.bottomRight, (dx, dy) => [r - dx, b - dy]);
+    arc(arcs.bottomLeft[0], radii.bottomLeft, (dx, dy) => [l + dx, b - dy]);
+
+    return points;
+  });
+};
+
 // How far an elliptic corner of radii `[rx, ry]` cuts into a row `depth` CSS px in from the edge
 // it rounds.
 const cut = ([rx, ry]: Radii, depth: number) =>
@@ -537,17 +684,39 @@ export const isReachable = (
   );
 };
 
-/** The contrast of two screenshots at each point both show, with the point. */
+/** What two screenshots show at a point, and their contrast. */
+export interface Read {
+  readonly contrast: number;
+  readonly first: Rgba;
+  readonly second: Rgba;
+}
+
+/**
+ * The contrast of two screenshots at a point both show: of the image's pixels in that CSS px,
+ * the pair that stands furthest apart, so an image taken at a device scale reads the pixel a
+ * line off the pixel grid covers whole, not one it smooths.
+ */
+export const readAt = (first: Image, second: Image, [x, y]: Point): Read | undefined => {
+  const ones = first.each(x, y);
+  const twos = second.each(x, y);
+  let read: Read | undefined;
+
+  for (const [index, one] of ones.entries()) {
+    const two = twos[index];
+
+    if (two === undefined) continue;
+    const contrast = ratio(one, two);
+
+    if (read === undefined || contrast > read.contrast)
+      read = { contrast, first: one, second: two };
+  }
+
+  return read;
+};
+
+/** The contrast of two screenshots at each point both show. */
 export const contrasts = (
-  points: ReadonlyArray<readonly [number, number]>,
+  points: ReadonlyArray<Point>,
   first: Image,
   second: Image,
-): ReadonlyArray<{ readonly contrast: number; readonly first: Rgba; readonly second: Rgba }> =>
-  points.flatMap(([x, y]) => {
-    const one = first.at(x, y);
-    const two = second.at(x, y);
-
-    return one === undefined || two === undefined
-      ? []
-      : [{ contrast: ratio(one, two), first: one, second: two }];
-  });
+): ReadonlyArray<Read> => points.flatMap((point) => readAt(first, second, point) ?? []);

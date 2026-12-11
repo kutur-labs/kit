@@ -147,7 +147,18 @@ export const secondHost: Audit.AuditErrorReason = Audit.AuditErrorReason.cases.S
 // AuditFailed carries the page it was measured on.
 declare const failed: Audit.AuditFailed;
 
-export const url: string = failed.page.url;
+export const where: string = failed.page.where;
+
+// A Statement names one of the statements the audit holds a page to, or none where no drawing
+// is known: a consumer matches its kinds by their names.
+declare const stated: Audit.Statement;
+
+export const statement: typeof Audit.StatementKind.Type | null = stated.statement;
+
+export const isDecor: boolean = stated.statement === "Surface.decor";
+
+// @ts-expect-error -- "none" is no statement; an unidentified drawing states nothing, null
+export const none: Audit.Statement["statement"] = "none";
 
 export const unmeasuredToo: ReadonlyArray<Audit.Edge | Audit.Unmeasured> = findings.filter(
   Audit.Finding.isAnyOf(["Edge", "Unmeasured"]),

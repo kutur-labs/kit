@@ -46,7 +46,11 @@ export type Request = typeof Request.Type;
 
 /** The page a run measured: where it was, and what the browser emulated. */
 export const AuditedPage = Schema.Struct({
-  url: Schema.String,
+  /**
+   * Where the page was, to reproduce the run: its URL under Playwright; under Vitest, the test
+   * file, relative to the project's root, and the instance that ran it.
+   */
+  where: Schema.String,
   scheme: Schema.Literals(["light", "dark"]),
   reducedMotion: Schema.Boolean,
   forcedColors: Schema.Boolean,
@@ -88,11 +92,16 @@ export interface Registry {
   readonly release: () => void;
   /**
    * One run: a request as JSON in, a response as JSON out. Never rejects. `host` names the host,
-   * whose `capture` gives the page a screenshot of a rectangle of its viewport.
+   * whose `capture` gives the page a screenshot of a rectangle of its viewport; `where` says
+   * where the page is, where the host knows it better than the page's URL does.
    */
   readonly run: (
     request: string,
-    pixels: { readonly host: string; readonly capture: Capture },
+    pixels: {
+      readonly host: string;
+      readonly capture: Capture;
+      readonly where?: string | undefined;
+    },
     signal?: AbortSignal,
   ) => Promise<string>;
 }
