@@ -57,7 +57,8 @@ const exportsThen = (file: string, code: string): boolean => {
 };
 
 // The module whose body is running, through every await of it: a module's imports run inside
-// it, each as itself. One for every server of the process, since the realm has one reader.
+// it, each as itself. One for every server this copy of the plugin starts; the realm keeps a
+// reader for each copy loaded (`runningBy`).
 const bodies = new AsyncLocalStorage<string>();
 
 runningBy(() => bodies.getStore());

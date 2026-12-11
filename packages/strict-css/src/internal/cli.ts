@@ -29,10 +29,11 @@ import {
   type Evaluator,
 } from "./compiler.ts";
 import { ManifestInvalid, PathRefused, printed as line, type Refusal } from "./errors.ts";
+import { authorFrame } from "./frames.ts";
 import { encodeManifest, manifestName, sheetName, sourceOf } from "./manifest.ts";
 import { empty } from "./registry.ts";
 import { both, type Schemes } from "./schemes.ts";
-import { authorFrame, statementsOf } from "./statement.ts";
+import { statementsOf } from "./statement.ts";
 
 /** A style module by its file name. */
 export const styleModule = /\.css\.[cm]?[jt]s$/;

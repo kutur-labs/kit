@@ -15,7 +15,7 @@ import * as Forced from "../../src/Forced.ts";
 import { appRefused, compile, diagnose, sharedTheme, within } from "../../src/internal/compiler.ts";
 import { empty } from "../../src/internal/registry.ts";
 import { both, type Schemes } from "../../src/internal/schemes.ts";
-import { putSurface, surfacesOf } from "../../src/internal/statement.ts";
+import { copiesOf, putSurface, surfacesOf } from "../../src/internal/statement.ts";
 import * as Look from "../../src/Look.ts";
 import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
@@ -747,7 +747,7 @@ describe("a surface's id, from its definition", () => {
       });
 
       expect(`${found.code} ${found.tag}: ${found.message}`).toBe(
-        "SC123 DuplicateSurface: card in a.css.ts and panel in b.css.ts are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.",
+        "SC123 DuplicateSurface: The surfaces card in a.css.ts and panel in b.css.ts are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.",
       );
 
       // At the one written later, in the source.
@@ -798,7 +798,7 @@ describe("a surface's id, from its definition", () => {
 
         // A surface of no label is named by its place: here a test's line, as a helper's is.
         expect(found.message).toMatch(
-          /^card in a\.css\.ts and at b\.css\.ts at \S+contrast\.test\.ts:\d+ are written alike: /,
+          /^The surfaces card in a\.css\.ts and at b\.css\.ts at \S+contrast\.test\.ts:\d+ are written alike: /,
         );
       }),
   );
@@ -960,6 +960,94 @@ describe("a surface's id, from its definition", () => {
       expect(sites).toEqual([
         expect.stringMatching(/contrast\.test\.ts:\d+:\d+$/),
         "/app/a.css.ts:4:9",
+      ]);
+    }),
+  );
+
+  it.effect("takes two surfaces that differ in their ink alone", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => ({
+            dark: Surface.own({ label: "dark", fill: "#ffffff", ink: "#171717" }),
+          }),
+          "/app/b.css.ts": () => ({
+            darker: Surface.own({ label: "darker", fill: "#ffffff", ink: "#000000" }),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // A ground is a token group, one name of one content, which `Token.vars` holds: two modules
+  // of one package may make it.
+  it.effect("takes one ground made in two modules of one package", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* said({
+          "/app/a.css.ts": () => ({
+            ground: Surface.ground("idSharedGround", { fill: "#ffffff", ink: "#171717" }),
+          }),
+          "/app/b.css.ts": () => ({
+            ground: Surface.ground("idSharedGround", { fill: "#ffffff", ink: "#171717" }),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // Whichever pair a store holds first, the copy written first by place is refused, so a build
+  // and a dev server that ran the modules in other orders refuse the same one.
+  it.effect("refuses first, of two copies in one pass, the copy written first", () =>
+    Effect.gen(function* () {
+      const found = yield* failed({
+        "/app/a.css.ts": () => ({
+          card: Surface.own({ label: "card", fill: "#ffffff", ink: "#171717" }),
+        }),
+        "/app/b.css.ts": () => ({
+          tile: Surface.own({ label: "tile", fill: "#eeeeee", ink: "#171717" }),
+        }),
+        "/app/c.css.ts": () => ({
+          chip: Surface.own({ label: "chip", fill: "#eeeeee", ink: "#171717" }),
+        }),
+        "/app/d.css.ts": () => ({
+          panel: Surface.own({ label: "panel", fill: "#ffffff", ink: "#171717" }),
+        }),
+      });
+
+      // The test's lines order these four as written: tile's copy, chip, comes before panel.
+      expect(found.message).toMatch(/^The surfaces tile in b\.css\.ts and chip in c\.css\.ts /);
+    }),
+  );
+
+  it.effect("orders two places of one file by their lines as numbers", () =>
+    Effect.gen(function* () {
+      const store = empty();
+
+      const copies = yield* within(
+        store,
+        Effect.sync(() => {
+          Surface.own({ fill: "#ffffff", ink: "#171717" });
+
+          const [made] = [...store.definitions.values()].flat();
+
+          for (const line of [10, 9]) {
+            if (made !== undefined) {
+              putSurface({ ...made, stack: `Error: at\n    at /app/a.css.ts:${line}:3` });
+            }
+          }
+
+          return copiesOf(
+            store,
+            () => undefined,
+            () => true,
+          ).filter(({ first }) => first.site?.startsWith("/app/") === true);
+        }),
+      );
+
+      expect(copies.map(({ first, copy }) => [first.site, copy.site])).toEqual([
+        ["/app/a.css.ts:9:3", "/app/a.css.ts:10:3"],
       ]);
     }),
   );

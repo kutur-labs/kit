@@ -80,7 +80,7 @@ import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
 import { empty, withdraw } from "./internal/registry.ts";
 import { rootScheme, schemesOf } from "./internal/schemes.ts";
 import { asIs } from "./internal/serialize.ts";
-import { statementsOf, surfacesOf } from "./internal/statement.ts";
+import { definitionsOf, statementsOf } from "./internal/statement.ts";
 import { walk } from "./internal/walk.ts";
 
 // Whether this package runs from a node_modules directory, as an app installs it, rather than
@@ -1281,7 +1281,7 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
             auditManifestOf({
               drawables: modules.flatMap((module) => module.drawables),
               store: devStore,
-              surfaces: [...surfacesOf(devStore).values()],
+              definitions: definitionsOf(devStore),
               rename: (classes) => classes,
               naming: hashed,
               moduleName: (id) => auditModuleName(resolved().root, id),
@@ -1540,7 +1540,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
         const manifest = auditManifestOf({
           drawables: compiled.modules.flatMap((module) => module.drawables),
           store: assembled.store,
-          surfaces: [...surfacesOf(compiled.store).values()],
+          definitions: definitionsOf(compiled.store),
           rename: assembled.rename.classes,
           naming: assembled.naming,
           moduleName: (id) => auditModuleName(resolved().root, id),

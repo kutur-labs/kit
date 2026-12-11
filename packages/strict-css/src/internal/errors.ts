@@ -508,7 +508,7 @@ export class DuplicateSurface extends Data.TaggedError("DuplicateSurface")<
 > {
   override get message(): string {
     return this.at === undefined
-      ? `${this.first} and ${this.surface} are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.`
+      ? `The surfaces ${this.first} and ${this.surface} are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.`
       : `${this.first} and ${this.surface} are one surface, made at ${this.at} under two labels. Make it once, under one label, and import it where the other is drawn.`;
   }
 }

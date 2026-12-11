@@ -878,4 +878,41 @@ describe("strict-css extract and check", () => {
         );
       }),
   );
+
+  // Node names a module by a URL, which spells a space `%20`: read as a path, no package.json
+  // was above either file, and the app's surface and the library's were one package's copies
+  // (round ids2: SC123 in the CLI and in vite build).
+  it.effect(
+    "check and a build of an app whose path has a space take a library's surface written again",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* Effect.promise(() =>
+          copied("space app", {
+            "package.json": JSON.stringify({ name: "space-app", private: true, type: "module" }),
+            "node_modules/probe-lib/package.json": JSON.stringify({
+              name: "probe-lib",
+              version: "1.0.0",
+              type: "module",
+              exports: { "./chip.css": "./chip.css.js" },
+            }),
+            "node_modules/probe-lib/chip.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const chip = Surface.own({ label: "chip", fill: "#eef2ff", ink: "#171717" });\nexport const chipText = Look.make({ color: "#404040", on: [chip] });\n`,
+            "src/app.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\nimport { chipText } from "probe-lib/chip.css";\n\nexport const tag = Surface.own({ label: "tag", fill: "#eef2ff", ink: "#171717" });\nexport const tagText = Look.make({ color: "#404040", on: [tag] });\nexport const held = { chipText, tag, tagText };\n`,
+            "main.ts": `import { held } from "./src/app.css.ts";\n\nconsole.log(held);\n`,
+            "server.ts": `export { href } from "virtual:strict-css";\nexport { held } from "./src/app.css.ts";\n`,
+          }),
+        );
+
+        expect(root).toContain(" ");
+
+        yield* cli("check", path.join(root, "src"));
+
+        expect(yield* TestConsole.logLines).toContain(
+          "strict-css: 1 style module, nothing refused",
+        );
+
+        const built = yield* Effect.promise(() => both(root, { libraries: ["probe-lib"] }));
+
+        expect(sheet(built.client)[1]).toContain("{background-color:#eef2ff}");
+      }),
+  );
 });

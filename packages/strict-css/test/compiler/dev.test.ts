@@ -40,6 +40,8 @@ beforeAll(async () => {
     "copy.css.ts": surfaced("panel", "#ffffff"),
     // Two surfaces apart, until an edit makes the second a copy of the first.
     "late.css.ts": surfaced("late", "#fafafa"),
+    // Moved by an edit after a second copy of the plugin is loaded.
+    "moved.css.ts": surfaced("moved", "#f6f6f6"),
     "later.css.ts": surfaced("later", "#f0f0f0"),
     // There before the server starts: its watcher reports a file made later as a change of it.
     "first.css.ts": group("g7kx", "#111111"),
@@ -296,7 +298,7 @@ describe("a surface's id in dev", () => {
     expect(await sent("badge-a.css.ts")).toContain("export const badge");
 
     const refused =
-      /SC123 DuplicateSurface: badge in badge-a\.css\.ts and panel in copy\.css\.ts are written alike: the same fill, ink, states and themes\. Keep one, and import it where the other is drawn\./;
+      /SC123 DuplicateSurface: The surfaces badge in badge-a\.css\.ts and panel in copy\.css\.ts are written alike: the same fill, ink, states and themes\. Keep one, and import it where the other is drawn\./;
 
     await expect(sent("copy.css.ts")).rejects.toThrow(refused);
 
@@ -315,7 +317,7 @@ describe("a surface's id in dev", () => {
     await edited("later.css.ts", () => surfaced("later", "#fafafa"));
 
     await expect(sent("later.css.ts")).rejects.toThrow(
-      /SC123 DuplicateSurface: late in late\.css\.ts and later in later\.css\.ts are written alike/,
+      /SC123 DuplicateSurface: The surfaces late in late\.css\.ts and later in later\.css\.ts are written alike/,
     );
   });
 
@@ -327,7 +329,7 @@ describe("a surface's id in dev", () => {
     // Either module of the pair is refused while the copy stands, as a build refuses the app;
     // the edited module is named once, not as a copy of its earlier self.
     const refused =
-      /^SC123 DuplicateSurface: badge in badge-a\.css\.ts and panel in copy\.css\.ts are written alike/m;
+      /^SC123 DuplicateSurface: The surfaces badge in badge-a\.css\.ts and panel in copy\.css\.ts are written alike/m;
 
     await expect(sent("badge-a.css.ts")).rejects.toThrow(refused);
     await expect(sent("copy.css.ts")).rejects.toThrow(refused);
@@ -337,6 +339,32 @@ describe("a surface's id in dev", () => {
 
     expect(await sent("copy.css.ts")).toContain("{background-color:#f5f5f5}");
     expect(await sent("badge-a.css.ts")).toContain("{background-color:#fff}");
+  });
+});
+
+// Round ids2: the realm held one reader of the running module, and the copy of the plugin loaded
+// last replaced it, so a module this server ran was made by no module, was never withdrawn, and
+// after an edit met its earlier self as a copy. A process loads two copies where an app's config
+// is loaded twice, or the package's build beside its source.
+describe("a surface's id in dev, with a second copy of the plugin loaded", () => {
+  it("takes a module whose surface an edit moved down a line, and relabelled", async () => {
+    // A copy of the module that runs style modules, as a second plugin brings: its own reader.
+    // The query makes it a module of its own, which the types know by no name.
+    const copy = "../../src/internal/evaluator-vite.ts?copy";
+
+    await import(/* @vite-ignore */ copy);
+
+    expect(await sent("moved.css.ts")).toContain("{background-color:#f6f6f6}");
+
+    await edited("moved.css.ts", (text) =>
+      text.replace("export const badge", "// Moved down a line.\nexport const badge"),
+    );
+
+    expect(await sent("moved.css.ts")).toContain("{background-color:#f6f6f6}");
+
+    await edited("moved.css.ts", (text) => text.replace('label: "moved"', 'label: "shifted"'));
+
+    expect(await sent("moved.css.ts")).toContain("{background-color:#f6f6f6}");
   });
 });
 

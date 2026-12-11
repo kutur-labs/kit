@@ -13,6 +13,7 @@ import type { Tree } from "./value.ts";
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./errors.ts";
+import { authorFrame, pathOf } from "./frames.ts";
 import { hasRun } from "./makers.ts";
 import { contentId } from "./names.ts";
 import { shared } from "./realm.ts";
@@ -108,17 +109,6 @@ export interface Made {
   readonly module: string | undefined;
 }
 
-// The package's own frames, as source and as built, and Node's.
-const own = /[/\\]strict-css[/\\](?:src|dist)[/\\]|\bnode:/;
-
-/** The first frame of a stack that is not this package's: where an author's call made a value. */
-export const authorFrame = (stack: string | undefined): string | undefined =>
-  (stack ?? "")
-    .split("\n")
-    .slice(1)
-    .map((line) => /\(?((?:[a-z]+:\/\/)?[^\s()]+:\d+:\d+)\)?\s*$/.exec(line)?.[1])
-    .find((place) => place !== undefined && !own.test(place));
-
 /**
  * Where a surface was written: its author's frame, less a query of the file a dev server adds
  * when it imports a module again (`?t=`), so a module run again is at the same place.
@@ -131,6 +121,16 @@ export const siteOf = (stack: string | undefined): string | undefined =>
 // contrast.test.ts "refuses a copy whose conditions are written in another order" holds it.
 const canonical = (field: Field | undefined): ReadonlyArray<string> =>
   (field?.branches ?? []).map((branch) => JSON.stringify([branch.lits, branch.value]));
+
+/**
+ * Whether two fields are written alike, as a surface's id compares them. A surface written alike
+ * in two packages is one id and is held once, by its first definition, while a look drawn with the
+ * other holds the other's fields: an element is read as a surface's by what its fields say, not by
+ * which object they are (round ids2: an app's region written as effect-ui's was refused SC115).
+ */
+export const sameField = (a: Field | undefined, b: Field | undefined): boolean =>
+  a === b ||
+  (a !== undefined && b !== undefined && canonical(a).join("\n") === canonical(b).join("\n"));
 
 /**
  * A surface's id: `@` and a hash of its definition as written. Token references are compared by
@@ -156,6 +156,10 @@ export const surfaceId = (
 
 /** The surfaces the style modules of a store made, by id: the first of each by its place. */
 export const surfacesOf = (of: Store): ReadonlyMap<string, Made> => of.surfaces;
+
+/** Every definition of the surfaces of a store, by id, each id's by place. */
+export const definitionsOf = (of: Store): ReadonlyArray<Made> =>
+  [...of.definitions.values()].flat();
 
 // A place `file:line:column` as its three parts, the numbers as numbers.
 const partsOf = (site: string | undefined): readonly [string, number, number] => {
@@ -192,8 +196,7 @@ export const bySite = (a: Made, b: Made): number => {
 };
 
 /** The file of the place a surface was written at. */
-export const fileOf = (made: Made): string =>
-  (made.site ?? "").replace(/:\d+:\d+$/, "").replace(/^file:\/\//, "");
+export const fileOf = (made: Made): string => pathOf((made.site ?? "").replace(/:\d+:\d+$/, ""));
 
 /**
  * The file a surface was written in, as a sentence names it: the file of its place where that is

@@ -352,15 +352,17 @@ describe("what the types cost to check", () => {
     // Round clash1: 5,049,368 measured. Motion's fields carry their conditions, hues are held to
     // their spelling, the shadow table, and the tests of each (size is no constraint now).
     // Surface ids: 5,064,002 measured. Surfaces of an optional label, and the tests of ids, of
-    // copies refused and of labels shared (size is no constraint now).
-    "of the package's sources and tests is within 5,070,000 instantiations",
+    // copies refused and of labels shared (size is no constraint now). Round ids2: 5,071,215
+    // measured, with the tests of regions written alike in two packages, of copies two at a time
+    // and of the places of a stack (size is no constraint now).
+    "of the package's sources and tests is within 5,080,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(5_070_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(5_080_000);
     },
   );
 });
@@ -522,7 +524,7 @@ describe("what the package declares", () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,068,000 bytes of declarations", () => {
+  it("is within 1,072,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -547,8 +549,10 @@ describe("what the package declares", () => {
       // `Look.Unshadowed`, `Cond.ShadowedBy` and the plugin's ordered schemes.
       // Round clash1: 1,059,107 bytes measured, with `Look.Branched`, Motion's conditions and the
       // shadow table's states. Surface ids: 1,063,716 bytes measured, with `DuplicateSurface`, a
-      // surface's id, label and module, and the manifest's surfaces by id.
-      expect(bytes).toBeLessThanOrEqual(1_068_000);
+      // surface's id, label and module, and the manifest's surfaces by id. Round ids2: 1,068,222
+      // bytes measured, with the places of a stack as files (`frames`), fields compared as
+      // written and every definition of a surface in the manifest.
+      expect(bytes).toBeLessThanOrEqual(1_072_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

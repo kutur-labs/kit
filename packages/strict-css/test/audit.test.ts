@@ -12,7 +12,7 @@ import { manifestOf } from "../src/internal/audit-manifest.ts";
 import { drawablesOf } from "../src/internal/contrast.ts";
 import { hashed } from "../src/internal/emit.ts";
 import { store } from "../src/internal/registry.ts";
-import { surfacesOf } from "../src/internal/statement.ts";
+import { definitionsOf, putSurface } from "../src/internal/statement.ts";
 import * as Look from "../src/Look.ts";
 import * as Part from "../src/Part.ts";
 import * as Recipe from "../src/Recipe.ts";
@@ -146,7 +146,7 @@ describe("the manifest of a build's statements", () => {
       // As a style module's exports are read: values the types hold opaque.
       drawables: drawablesOf("app/chip.css.ts", exported({ dimmed, track, chip }), new WeakSet()),
       store: store(),
-      surfaces: [...surfacesOf(store()).values()],
+      definitions: definitionsOf(store()),
       rename: (classes) => classes,
       naming: hashed,
       moduleName: (id) => id,
@@ -185,7 +185,7 @@ describe("the manifest of a build's statements", () => {
     const manifest = manifestOf({
       drawables: drawablesOf("app/badge.css.ts", exported({ onWhite, onGrey }), new WeakSet()),
       store: store(),
-      surfaces: [...surfacesOf(store()).values()],
+      definitions: definitionsOf(store()),
       rename: (classes) => classes,
       naming: hashed,
       moduleName: (id) => id.slice(id.lastIndexOf("/") + 1),
@@ -204,6 +204,42 @@ describe("the manifest of a build's statements", () => {
     ]);
     expect(new Set(badges.map(({ id }) => id)).size).toBe(2);
     expect([onOf("onWhite"), onOf("onGrey")]).toEqual(badges.map(({ id }) => [id]));
+  });
+
+  // A library's surface that an app writes again is one id: an audit finding on either names
+  // both, as a build's sentence does.
+  it("names a surface written alike in two packages by each definition", () => {
+    const tag = Surface.own({ label: "auditTag", fill: "#fafafa", ink: "#171717" });
+    const onTag = Look.make({ color: "#404040", on: [tag] });
+    const [made] = definitionsOf(store()).filter(({ label }) => label === "auditTag");
+
+    putSurface({
+      ...(made ?? expect.fail("The surface was not held.")),
+      label: "auditChip",
+      module: undefined,
+      stack: "Error: at\n    at /lib/node_modules/chips/chip.css.js:3:14",
+    });
+
+    const manifest = manifestOf({
+      drawables: drawablesOf("app/tag.css.ts", exported({ onTag }), new WeakSet()),
+      store: store(),
+      definitions: definitionsOf(store()),
+      rename: (classes) => classes,
+      naming: hashed,
+      moduleName: (id) => id.slice(id.lastIndexOf("/") + 1),
+      report: [],
+      stylesheet: null,
+    });
+
+    expect(manifest.surfaces.filter(({ id }) => id === made?.id)).toEqual([
+      {
+        id: made?.id,
+        label: "auditTag",
+        shown: "auditTag in audit.test.ts or auditChip in chip.css.js",
+        kind: "own",
+        scheme: null,
+      },
+    ]);
   });
 
   it("states a Surface.decor as one, with nothing to read and no probe", () => {

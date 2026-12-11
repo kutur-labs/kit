@@ -601,6 +601,101 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     expect(sheet(built.client)[1]).toContain("{background-color:#eef2ff}");
   }, 60_000);
 
+  // The page's tokens and ground in a package of their own, installed once, as an app has
+  // effect-ui's.
+  const tones = {
+    "node_modules/tones/package.json": JSON.stringify({
+      name: "tones",
+      version: "1.0.0",
+      type: "module",
+      exports: { "./tones.css": "./tones.css.js" },
+    }),
+    "node_modules/tones/tones.css.js": `import * as Surface from "@kutur-kit/strict-css/Surface";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const palette = Token.vars("tones", { bg: "#ffffff", fg: "#171717", raised: "#f4f4f5" });\nexport const ground = Surface.ground("tonesGround", { fill: palette.bg, ink: palette.fg });\nexport const page = Surface.page(ground);\n`,
+  };
+
+  // A region of the page's ground, written inline in a drawing that no module exports alone, as
+  // effect-ui writes its drawer's indent. `name` is what the region is called where it is made.
+  const region = (name: string, extra = "") =>
+    `Look.merge(Surface.make(ground, { label: "${name}", fill: palette.raised, ink: palette.fg }), Look.make({ ${extra} }))`;
+
+  // A library that draws the region, installed at the root and again under a package that
+  // depends on it, and draws it from each copy.
+  const wells = {
+    ...tones,
+    ...Object.fromEntries(
+      ["node_modules/wells", "node_modules/panels/node_modules/wells"].flatMap((at) => [
+        [
+          `${at}/package.json`,
+          JSON.stringify({
+            name: "wells",
+            version: "1.0.0",
+            type: "module",
+            exports: { "./well.css": "./well.css.js" },
+          }),
+        ],
+        [
+          `${at}/well.css.js`,
+          `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\nimport { ground, palette } from "tones/tones.css";\n\nexport const well = ${region("well", 'paddingBlock: "1rem"')};\nexport const wellText = Look.make({ color: palette.fg });\n`,
+        ],
+      ]),
+    ),
+    "node_modules/panels/package.json": JSON.stringify({
+      name: "panels",
+      version: "1.0.0",
+      type: "module",
+      exports: { "./panel.css": "./panel.css.js" },
+    }),
+    "node_modules/panels/panel.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { well } from "wells/well.css";\n\nexport const panelWell = Look.merge(well, Look.make({ marginBlock: "1rem" }));\n`,
+  };
+
+  // An app that draws the library's region from both copies, and its own drawing of it, in
+  // `file`; `panels` draws the second copy's.
+  const drawn = (app: string, file = "header.css.ts", from = ["panels", "wells"]) => ({
+    ...wells,
+    "main.ts": `import { held } from "./${file}";\n\nconsole.log(held);\n`,
+    "server.ts": `export { href } from "virtual:strict-css";\nexport { held } from "./${file}";\n`,
+    [file]: `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\nimport { page, ground, palette } from "tones/tones.css";\n${from.includes("panels") ? `import { panelWell } from "panels/panel.css";\n` : ""}import { well, wellText } from "wells/well.css";\n\n${app}\nexport const held = { page, ${from.includes("panels") ? "panelWell, " : ""}well, wellText, header };\n`,
+  });
+
+  // Round ids2: the region was held once, by its first definition, and the other's drawing was
+  // compared with it by object: an app's region written as a library's, and a library's region
+  // drawn from its second copy, were refused SC115 as painting another color.
+  it("takes a region written alike in two packages where each is drawn", async () => {
+    const root = await copied(
+      "surface-region-packages",
+      drawn(
+        `export const header = ${region("header", 'position: "sticky", insetBlockStart: "0px"')};`,
+      ),
+    );
+
+    const built = await both(root, { libraries: ["tones", "wells", "panels"], schemes: ["light"] });
+
+    expect(sheet(built.client)[1]).toContain("{position:sticky}");
+  }, 60_000);
+
+  // The same lookup that took the region drawn above must not skip a drawing that replaces its
+  // fill: the element keeps the region's theme of the ground's fill and paints another.
+  it("refuses a region whose fill is replaced, though a library writes the region alike", async () => {
+    // The app's module is named after the library's, so the library's region is the one held,
+    // and the library's region is drawn from one copy alone: nothing else is refused.
+    const root = await copied(
+      "surface-region-replaced",
+      drawn(
+        `export const header = Look.replace(${region("header")}, Surface.own({ label: "dark", fill: "#111111", ink: "#ffffff" }));`,
+        "src/header.css.ts",
+        ["wells"],
+      ),
+    );
+
+    const { message } = await refused(() =>
+      both(root, { libraries: ["tones", "wells"], schemes: ["light"] }),
+    );
+
+    expect(message).toMatch(
+      /^SC115 SurfaceMisdrawn: the surface well in node_modules\/wells\/well\.css\.js or header in src\/header\.css\.ts, drawn by src\/header\.css\.ts header: this element is the surface and paints #111 or another color in place of the surface's fill or ink\./,
+    );
+  }, 60_000);
+
   it("refuses a library's own copy, named in the library", async () => {
     const root = await copied("surface-library-copy", {
       ...installed(
@@ -612,7 +707,61 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     const { message } = await refused(() => both(root, { libraries: ["chips"] }));
 
     expect(message).toBe(
-      "SC123 DuplicateSurface: chip in chip.css.js and pill in chip.css.js are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.",
+      "SC123 DuplicateSurface: The surfaces chip in chip.css.js and pill in chip.css.js are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.",
+    );
+  }, 60_000);
+
+  // An own surface in a module, and text on it.
+  const own = (name: string) =>
+    `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const ${name} = Surface.own({ label: "${name}", fill: "#eef2ff", ink: "#171717" });\nexport const ${name}Text = Look.make({ color: "#404040", on: [${name}] });\n`;
+
+  // Two modules of the app, `a` and `b`, built from one entry.
+  const pair = (a: string, b: string) => ({
+    "main.ts": `import * as a from "./${a}";\nimport * as b from "./${b}";\n\nconsole.log(a, b);\n`,
+    "server.ts": `export { href } from "virtual:strict-css";\nexport * as a from "./${a}";\nexport * as b from "./${b}";\n`,
+  });
+
+  // A package.json that only sets the module kind of a folder is no package (round ids2: a copy
+  // beside one was taken as another package's).
+  it("refuses a copy in a folder whose package.json names no package", async () => {
+    const root = await copied("surface-nameless-package", {
+      "badge.css.ts": own("badge"),
+      "sub/tag.css.ts": own("tag"),
+      "sub/package.json": JSON.stringify({ type: "module" }),
+      ...pair("badge.css.ts", "sub/tag.css.ts"),
+    });
+
+    const { message } = await refused(() => both(root));
+
+    expect(message).toBe(
+      "SC123 DuplicateSurface: The surfaces badge in badge.css.ts and tag in sub/tag.css.ts are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.",
+    );
+  }, 60_000);
+
+  // The package's own frames are read from where it is, not from folder names: an app in a
+  // checkout named strict-css had every author frame skipped, so two places were one (round
+  // ids2), and two marks of one name at two places were one mark.
+  it("reads where an app in a folder named strict-css/src writes a surface and a mark", async () => {
+    const surfaces = await copied("surface-named-folder", {
+      "strict-css/src/x.css.ts": own("card"),
+      "strict-css/src/y.css.ts": own("card"),
+      ...pair("strict-css/src/x.css.ts", "strict-css/src/y.css.ts"),
+    });
+
+    expect((await refused(() => both(surfaces))).message).toMatch(
+      /^SC123 DuplicateSurface: The surfaces card in x\.css\.ts and card in y\.css\.ts are written alike/,
+    );
+
+    const mark = `import * as Cond from "@kutur-kit/strict-css/Cond";\n\nexport const row = Cond.mark("folderRow");\n`;
+
+    const marks = await copied("mark-named-folder", {
+      "strict-css/src/x.css.ts": mark,
+      "strict-css/src/y.css.ts": mark,
+      ...pair("strict-css/src/x.css.ts", "strict-css/src/y.css.ts"),
+    });
+
+    expect((await refused(() => both(marks))).message).toMatch(
+      /^SC004 Clash: Two contents are named the mark folderRow: the one made at \S*strict-css\/src\/x\.css\.ts:\d+:\d+ and the one made at \S*strict-css\/src\/y\.css\.ts:\d+:\d+\./,
     );
   }, 60_000);
 
@@ -631,7 +780,7 @@ describe("a surface written alike in two packages, or in a module no entry is", 
     );
   }, 60_000);
 
-  it("names a surface in a shared module an entry's module imports from the app's root", async () => {
+  it("names a surface in a shared module an entry's module imports from the style modules' folder", async () => {
     const root = await copied("surface-shared", {
       "src/shared/surfaces.css.ts": `import * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const card = Surface.own({ label: "card", fill: "#ffffff", ink: "#171717" });\n`,
       "src/features/search/styles.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nimport { card } from "../../shared/surfaces.css.ts";\n\nexport const title = Look.make({ color: "#bbbbbb", on: [card] });\n`,

@@ -72,6 +72,20 @@ Surface.own({ name: "surfacesNamed", fill: "#ffffff", ink: "#171717" });
 // @ts-expect-error -- two surfaces on one element
 Look.merge(Surface.decor({ fill: "#d4d4d4" }), Surface.clear);
 
+// A helper that passes a label on takes it as a union of literals, whose spelling the types
+// check; a string, or a generic label, is no literal to check. (Called with two labels, this one
+// makes one surface under two: the build refuses that, SC123.)
+export const tile = (label: "tileCard" | "tilePanel") =>
+  Surface.own({ label, fill: "#ffffff", ink: "#171717" });
+
+export const tileOfString = (label: string) =>
+  // @ts-expect-error -- a label is a literal the types can spell-check
+  Surface.own({ label, fill: "#ffffff", ink: "#171717" });
+
+export const tileOfGeneric = <const L extends string>(label: L) =>
+  // @ts-expect-error -- a generic label is checked only once it is a literal, which here it is not
+  Surface.own({ label, fill: "#ffffff", ink: "#171717" });
+
 // --- S4: an opacity is a literal -----------------------------------------------------------------
 
 Look.make({

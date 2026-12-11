@@ -37,7 +37,11 @@ export interface Drawable {
 export interface Input {
   readonly drawables: ReadonlyArray<Drawable>;
   readonly store: Store;
-  readonly surfaces: ReadonlyArray<Made>;
+  /**
+   * Every definition of each surface, the first of an id by its place first (`definitionsOf`): a
+   * surface written alike in two packages is one id, named by each.
+   */
+  readonly definitions: ReadonlyArray<Made>;
   /** The classes of a text as the build names them. */
   readonly rename: (classes: string) => string;
   readonly naming: Naming;
@@ -46,6 +50,25 @@ export interface Input {
   readonly report: Manifest["report"];
   readonly stylesheet: string | null;
 }
+
+// The surfaces of an input: the first definition of each id, in the order of the definitions.
+const firsts = new WeakMap<Input, ReadonlyArray<Made>>();
+
+const surfacesIn = (input: Input): ReadonlyArray<Made> => {
+  const held = firsts.get(input);
+
+  if (held !== undefined) return held;
+
+  const byId = new Map<string, Made>();
+
+  for (const made of input.definitions) if (!byId.has(made.id)) byId.set(made.id, made);
+
+  const made = [...byId.values()];
+
+  firsts.set(input, made);
+
+  return made;
+};
 
 // The slots of a row the audit reads.
 const read = new Set([
@@ -124,7 +147,9 @@ const onlyToken = (field: Field | undefined): string | undefined => {
 
 const rowOf = (input: Input, row: Row): ManifestRow => {
   const named = firstName(row, "surface");
-  const made = named === undefined ? undefined : input.surfaces.find((each) => each.id === named);
+
+  const made =
+    named === undefined ? undefined : surfacesIn(input).find((each) => each.id === named);
 
   // `Surface.page(ground)` on `<html>`: the ground whose fill and ink it paints.
   const fill = onlyToken(row.slots.get("backgroundColor")?.field);
@@ -132,14 +157,14 @@ const rowOf = (input: Input, row: Row): ManifestRow => {
 
   const page =
     named === unnamed.page
-      ? input.surfaces.find((each) => each.kind === "ground" && each.group === group)
+      ? surfacesIn(input).find((each) => each.kind === "ground" && each.group === group)
       : undefined;
 
   const surface = made?.id ?? page?.id ?? (named === unnamed.decor ? unnamed.decor : null);
   const on = row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
   const inks = row.slots.has("color") || row.slots.has("WebkitTextFillColor");
 
-  const defaults = input.surfaces.flatMap((each) => (each.kind === "own" ? [] : [each.id]));
+  const defaults = surfacesIn(input).flatMap((each) => (each.kind === "own" ? [] : [each.id]));
 
   return {
     chosen: { ...row.chosen },
@@ -204,6 +229,17 @@ const drawingOf = (input: Input, drawable: Drawable): Manifest["drawings"][numbe
 };
 
 /** The manifest of some compiled style modules. */
+// A definition as the manifest names it: its label in the file it was written in, from the app's
+// root, or its place where it has no label.
+const shownIn = (input: Input, surface: Made): string => {
+  const module = writtenIn(surface);
+  const where = module === undefined ? undefined : input.moduleName(module);
+
+  return surface.label === undefined
+    ? `at ${where ?? surface.id}`
+    : `${surface.label}${where === undefined ? "" : ` in ${where}`}`;
+};
+
 export const manifestOf = (input: Input): Manifest => ({
   version: 1,
   stylesheet: input.stylesheet,
@@ -211,23 +247,21 @@ export const manifestOf = (input: Input): Manifest => ({
   overrides: [...input.store.atoms.values()].flatMap((atom) =>
     atom.layer === "so" ? classesIn(input.rename(atom.className)) : [],
   ),
-  surfaces: input.surfaces.map((surface) => {
-    const module = writtenIn(surface);
-    const where = module === undefined ? undefined : input.moduleName(module);
-
-    return {
-      id: surface.id,
-      label: surface.label ?? null,
-      shown:
-        surface.label === undefined
-          ? `at ${where ?? surface.id}`
-          : `${surface.label}${where === undefined ? "" : ` in ${where}`}`,
-      kind: surface.kind,
-      scheme: surface.scheme ?? null,
-    };
-  }),
+  surfaces: surfacesIn(input).map((surface) => ({
+    id: surface.id,
+    label: surface.label ?? null,
+    shown: [
+      ...new Set(
+        input.definitions
+          .filter((each) => each.id === surface.id && (each === surface || each.kind !== "ground"))
+          .map((each) => shownIn(input, each)),
+      ),
+    ].join(" or "),
+    kind: surface.kind,
+    scheme: surface.scheme ?? null,
+  })),
   surfaced: input.drawables.flatMap(({ override, themes = [] }) => {
-    const names = new Set(input.surfaces.map((surface) => surface.id));
+    const names = new Set(surfacesIn(input).map((surface) => surface.id));
 
     const [named] = themes.flatMap((row) => {
       const name = firstName(row, "surface");

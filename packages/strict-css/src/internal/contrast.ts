@@ -42,11 +42,12 @@ import {
   type Owed,
   type Placed,
 } from "./errors.ts";
+import { authorFrame } from "./frames.ts";
 import { lookIn, overrideIn, stackOf } from "./look.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
 import { madeKeyframes } from "./registry.ts";
 import { both, type Scheme, type Schemes } from "./schemes.ts";
-import { authorFrame, surfacesOf, unknownName, unnamed, type Made } from "./statement.ts";
+import { sameField, surfacesOf, unknownName, unnamed, type Made } from "./statement.ts";
 import { Ref } from "./value.ts";
 
 /** A surface as the check reads it, with what a sentence names it by: its label and module. */
@@ -4813,8 +4814,8 @@ const paintsItsSurface = (row: Row, surface: Surface): boolean => {
 
   return (
     paints("backgroundColor", "fill") &&
-    row.slots.get("color")?.field === surface.ink &&
-    row.slots.get(`--${surface.group}.fill`)?.field === surface.fill
+    sameField(row.slots.get("color")?.field, surface.ink) &&
+    sameField(row.slots.get(`--${surface.group}.fill`)?.field, surface.fill)
   );
 };
 
@@ -4845,7 +4846,7 @@ const regionRedrawn = (
 
   const placeholder = fieldAt("::placeholder.color");
 
-  if (placeholder !== undefined && placeholder !== surface.placeholder) {
+  if (placeholder !== undefined && !sameField(placeholder, surface.placeholder)) {
     return drawn("::placeholder.color", ", which draws its placeholder in another color");
   }
 
@@ -4950,7 +4951,8 @@ const repainted = (app: App, element: Drawable, root: string): Draft | undefined
       surfaces.find((each) => each.id === named && each.kind === "region") ??
       surfaces.find(
         (each) =>
-          each.kind === "region" && row.slots.get(`--${each.group}.fill`)?.field === each.fill,
+          each.kind === "region" &&
+          sameField(row.slots.get(`--${each.group}.fill`)?.field, each.fill),
       );
 
     if (surface === undefined) continue;

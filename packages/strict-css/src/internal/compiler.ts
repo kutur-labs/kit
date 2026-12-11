@@ -35,6 +35,7 @@ import {
   type Refusal,
   type Thrown,
 } from "./errors.ts";
+import { isOwnPlace, pathOf } from "./frames.ts";
 import { contentId } from "./names.ts";
 import { owed } from "./owed.ts";
 import { packageDirectory } from "./package-directory.ts";
@@ -111,12 +112,6 @@ const isTagged = (cause: unknown): cause is { readonly _tag: string } =>
 export const isRefusal = (cause: unknown): cause is Refusal =>
   isTagged(cause) && Object.hasOwn(codes, cause._tag) && cause instanceof Error;
 
-// The package's own code, as source and as built: in a workspace a style module may import the
-// one while the command runs from the other.
-const root = new URL("../..", import.meta.url).pathname;
-
-const own = [`${root}src/`, `${root}dist/`, "node:", "node_modules/"];
-
 /** A place in a source file, counted from one. */
 export interface Place {
   readonly file: string;
@@ -131,9 +126,11 @@ export interface Place {
 export const placeOf = (stack: string | undefined): Place | undefined => {
   for (const line of (stack ?? "").split("\n")) {
     const found = /\(?((?:file:\/\/)?\/[^():]+):(\d+):(\d+)\)?\s*$/.exec(line);
-    const file = found?.[1]?.replace(/^file:\/\//, "");
+    const file = found?.[1] === undefined ? undefined : pathOf(found[1]);
 
-    if (file === undefined || own.some((part) => file.includes(part))) continue;
+    // This package's own code, as source and as built (in a workspace a style module may import
+    // the one while the command runs from the other), and a dependency's.
+    if (file === undefined || isOwnPlace(file) || file.includes("node_modules/")) continue;
 
     return { file, line: Number(found?.[2]), column: Number(found?.[3]) };
   }
@@ -326,9 +323,6 @@ export const compile = (
     return { store, modules };
   });
 
-// A file of a place or a module, as a path.
-const fileOfPlace = (place: string): string => place.replace(/^file:\/\//, "");
-
 // A path from `root`, where it is under it.
 const fromRoot = (file: string, root: string): string =>
   root !== "" && file.startsWith(root) ? file.slice(root.length) : file;
@@ -368,9 +362,9 @@ export const surfacesShown = (
       const line =
         placed === undefined
           ? ""
-          : fileOfPlace(placed) === file
+          : pathOf(placed) === file
             ? `:${row}`
-            : ` at ${fromRoot(fileOfPlace(placed), root)}:${row}`;
+            : ` at ${fromRoot(pathOf(placed), root)}:${row}`;
 
       out.set(
         surface,

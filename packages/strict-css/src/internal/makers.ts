@@ -4,25 +4,40 @@
 // refused once one of them was edited. A host that runs modules one inside another says which
 // one is running; with no such host nothing is noted and nothing is withdrawn.
 
-const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/running/1");
+const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/running/2");
 
 const ranSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/ran/1");
 
 interface Realm {
-  [slot]?: () => string | undefined;
+  [slot]?: Set<() => string | undefined>;
   [ranSlot]?: Set<string>;
 }
 
-// SAFETY: the slot is this package's own: it is empty or holds the function `runningBy` put.
+// SAFETY: the slots are this package's own: each is empty or holds what this module put.
 const realm = globalThis as typeof globalThis & Realm;
 
-/** Says how the running module is read. One reader for the realm: the host that runs modules. */
+/**
+ * Adds a reader of the running module: a host that runs modules says which one. The realm keeps
+ * every reader, and the module running is the one a reader says. Two copies of the plugin in one
+ * process (the package's source and its build, or an app's config loaded twice) each add their
+ * own: when the last one loaded replaced the others, a module the first ran was noted as made by
+ * no module, and was never withdrawn after an edit (round ids2: a module refused as a copy of
+ * itself until the server restarted).
+ */
 export const runningBy = (read: () => string | undefined): void => {
-  realm[slot] = read;
+  (realm[slot] ??= new Set()).add(read);
 };
 
 /** The file of the module whose body is running, where a host says. */
-export const running = (): string | undefined => realm[slot]?.();
+export const running = (): string | undefined => {
+  for (const read of realm[slot] ?? []) {
+    const file = read();
+
+    if (file !== undefined) return file;
+  }
+
+  return undefined;
+};
 
 /** Notes that a host ran a module's body: a surface written in its file is named by it. */
 export const ran = (file: string): void => {
