@@ -903,12 +903,12 @@ type Keyed<K extends Key, V> =
       : C
     : never;
 
-// A delay the build knows: a literal time. A negative one starts the run part way, at a frame
-// the build reads exactly, and refuses on text (S7); a token or a calculation starts it at a
-// moment the build does not know.
-type KnownDelay<Dl> = Dl extends `${number}s` | `${number}ms` | 0
+// A delay the build knows: a literal time, with its unit as CSS takes it. A negative one starts
+// the run part way, at a frame the build reads exactly, and refuses on text (S7); a token or a
+// calculation starts it at a moment the build does not know.
+type KnownDelay<Dl> = Dl extends `${number}s` | `${number}ms`
   ? unknown
-  : Wrong<"an animation's delay is a time literal, so the build knows the frame it starts at: no token, calculation or value by condition">;
+  : Wrong<"the option delay is a time literal, 0s or 120ms, so the build knows the frame the run starts at: no token, calculation or value by condition">;
 
 // A count the build knows: a number literal of 0 or more, or infinite.
 type KnownCount<N> = N extends "infinite"
@@ -943,14 +943,54 @@ export interface AnimateOptions {
   readonly rangeEnd?: unknown;
 }
 
+// What each option takes, as its sentence says it.
+interface OptionTakes {
+  readonly duration: "a time literal, 200ms or 1.5s, a token of a time, or Motion.calmed(time)";
+  readonly delay: "a time literal, 0s or 120ms";
+  readonly easing: 'an easing keyword, "ease-out", Css.cubicBezier, Css.steps or Css.linear, or a token of one';
+  readonly iterations: 'a number literal of 0 or more, or "infinite"';
+  readonly direction: '"normal", "reverse", "alternate" or "alternate-reverse"';
+  readonly fill: '"none", "forwards", "backwards" or "both"';
+  readonly playState: '"running" or "paused"';
+  readonly composition: '"replace", "add" or "accumulate"';
+  readonly timeline: '"auto", "none", Css.scroll() or Css.view()';
+  readonly rangeStart: '"normal", or a range of a timeline and an offset';
+  readonly rangeEnd: '"normal", or a range of a timeline and an offset';
+}
+
+// A sentence of the key an option writes, said of the option: the author wrote `delay`, not
+// `animationDelay`, and Css.list is no fix of one animation's option (round keys1).
+type Rephrased<
+  O extends keyof OptionKeys,
+  S extends string,
+> = S extends `"${OptionKeys[O]}" does not take ${infer V}: Css.list makes a value it takes`
+  ? `the option ${O} does not take ${V}: it takes ${OptionTakes[O]}`
+  : S extends `${infer A}write 1rem, 0.5rem${infer B}`
+    ? Rephrased<O, `${A}write 0.5s, 120ms${B}`>
+    : S extends `"${OptionKeys[O]}"${infer Rest}`
+      ? `the option ${O}${Rest}`
+      : S;
+
+// A field of an option, as the key it writes takes it, refused in a sentence of the option.
+type Optioned<O extends keyof OptionKeys, V> =
+  Keyed<OptionKeys[O], V> extends infer C
+    ? C extends Wrong<infer S>
+      ? V & Wrong<Rephrased<O, S>>
+      : C
+    : never;
+
 // What the options of an animation say of each: a value of its key, and a known delay and count.
 type CheckedOptions<O> = {
   readonly [K in keyof O]: K extends keyof OptionKeys
     ? K extends "delay"
-      ? Keyed<OptionKeys[K], O[K]> & KnownDelay<O[K]>
+      ? [KnownDelay<O[K]>] extends [Wrong<string>]
+        ? O[K] & KnownDelay<O[K]>
+        : Optioned<K, O[K]>
       : K extends "iterations"
-        ? Keyed<OptionKeys[K], O[K]> & KnownCount<O[K]>
-        : Keyed<OptionKeys[K], O[K]>
+        ? [KnownCount<O[K]>] extends [Wrong<string>]
+          ? O[K] & KnownCount<O[K]>
+          : Optioned<K, O[K]>
+        : Optioned<K, O[K]>
     : Wrong<`"${K & string}" is no option of an animation: duration, delay, easing, iterations, direction, fill, playState, composition, timeline, rangeStart or rangeEnd`>;
 };
 
@@ -997,7 +1037,7 @@ const isAnimation = <A>(value: A): value is A & Animation =>
 
 // A time literal, as the types take a delay.
 const knownDelay = (value: Loose): boolean =>
-  value === 0 || (Predicate.isString(value) && /^-?(?:\d+\.?\d*|\.\d+)m?s$/.test(value));
+  Predicate.isString(value) && /^-?(?:\d+\.?\d*|\.\d+)m?s$/.test(value);
 
 // A count of 0 or more, or infinite.
 const knownCount = (value: Loose): boolean =>
@@ -1042,7 +1082,10 @@ export const animate = <const A, const O extends AnimateOptions>(
 
   const fields = new Map<string, Loose>();
 
-  for (const [option, value] of Object.entries<Loose>(options)) {
+  // SAFETY: the options as given, each read again below.
+  const given_: Readonly<Record<string, Loose>> = options as never;
+
+  for (const [option, value] of Object.entries(given_)) {
     const named = optionOf(option);
     const key = named === undefined ? undefined : optionKeys[named];
 
@@ -1060,7 +1103,7 @@ export const animate = <const A, const O extends AnimateOptions>(
         where: `${where}: delay`,
         value: shown(value),
         takes:
-          "A delay is a time literal, so the build knows the frame the run starts at: a token or a calculation starts it at a moment the build does not know.",
+          "A delay is a time literal, 0s or 120ms, so the build knows the frame the run starts at: a token or a calculation starts it at a moment the build does not know.",
       });
     }
 
@@ -1228,9 +1271,13 @@ const animationsOf = (
   const where = "Motion.animations";
   const [first, ...more] = given;
 
+  // Under a condition, an empty list runs none, as `Motion.animations.none` does (round keys1:
+  // the types took `{ rest: [], [condition]: [...] }`, and the run refused it).
   const fields =
     first !== undefined && more.length === 0 && !isAnimation(first) && !Array.isArray(first)
-      ? branchedFields(where, first, (list) => animationFields(where, list))
+      ? branchedFields(where, first, (list) =>
+          Array.isArray(list) && list.length === 0 ? noneFields : animationFields(where, list),
+        )
       : animationFields(
           where,
           given.flatMap((each) => (isAnimation(each) ? [each] : notAnimations(where, each))),
@@ -1241,21 +1288,23 @@ const animationsOf = (
   );
 };
 
+// The fields of no animation.
+const noneFields: ReadonlyMap<string, Entry> = new Map(
+  Object.entries({ animationName: "none", animationDuration: "0s", ...always }),
+);
+
 const noAnimation = lookOf<Look.Look<Animations<"none">>>(
-  fromFields(
-    "Motion.animations.none",
-    { animationName: "none", animationDuration: "0s", ...always },
-    unmarked,
-    animationWrites,
-  ),
+  fromFields("Motion.animations.none", Object.fromEntries(noneFields), unmarked, animationWrites),
 );
 
 // A list of several animations holds values: a value by condition is one animation's.
-type Several<L extends ReadonlyArray<Animation>> = L["length"] extends 1
-  ? unknown
-  : true extends (L[number] extends Animation<unknown, string, infer B> ? B : never)
-    ? Wrong<"a value by condition is one animation's: a list of animations holds values, and branches as a whole, Motion.animations({ rest: [...], [condition]: [...] })">
-    : unknown;
+type Several<L extends ReadonlyArray<Animation>> = L["length"] extends 0
+  ? Wrong<"Motion.animations takes an animation or more, Motion.animate(keyframes, { duration }): Motion.animations.none runs none">
+  : L["length"] extends 1
+    ? unknown
+    : true extends (L[number] extends Animation<unknown, string, infer B> ? B : never)
+      ? Wrong<"a value by condition is one animation's: a list of animations holds values, and branches as a whole, Motion.animations({ rest: [...], [condition]: [...] })">
+      : unknown;
 
 // The keyframes of a list of animations, and the keys their options write.
 type KeyframesOf<L> = L extends Animation<infer A, string> ? A : never;
@@ -1302,12 +1351,19 @@ type Schemed<C> =
 // What lists of animations by condition say: no branch of reduced motion, whose answer is the
 // keyframes', none of forced colors, which keyframes would draw over the user's colors, and none
 // of the scheme around keyframes of a color, as a look's `animationName` says of them.
-type CheckedConditions<C> =
-  ByReduced<C> extends true
+type CheckedConditions<C> = C extends
+  | Look.Any
+  | Frames<string, string>
+  | Animation
+  | ReadonlyArray<unknown>
+  ? Wrong<"Motion.animations takes animations Motion.animate made, Motion.animations(Motion.animate(keyframes, { duration })), or lists of them by condition">
+  : ByReduced<C> extends true
     ? Wrong<"animations are not branched by Cond.reducedMotion: the answer is the keyframes', Motion.keyframes(frames, { reduced })">
     : Schemed<C> extends true
       ? Wrong<"animations are not branched by forced colors, whose keyframes draw over the user's colors, nor keyframes of a color by the scheme: animate Css.lightDark(light, dark)">
-      : unknown;
+      : C extends Conditioned<Animation>
+        ? unknown
+        : Wrong<"Motion.animations takes animations Motion.animate made, Motion.animations(Motion.animate(keyframes, { duration })), or lists of them by condition">;
 
 /**
  * What `Motion.animations` takes: a list of animations, or lists by condition, and `none`.
@@ -1316,10 +1372,10 @@ type CheckedConditions<C> =
  * @category models
  */
 export interface AnimationsOf {
-  <const L extends readonly [Animation, ...ReadonlyArray<Animation>]>(
+  <const L extends ReadonlyArray<Animation>>(
     ...animations: L & Several<L>
   ): Look.Look<Animations<KeyframesOf<L[number]>, KeysOf<L[number]>>>;
-  <const C extends Conditioned<Animation>>(
+  <const C extends object>(
     byCondition: C & CheckedConditions<C>,
   ): Look.Look<Animations<KeyframesOf<InConditioned<C>>, KeysOf<InConditioned<C>>>>;
   readonly none: Look.Look<Animations<"none">>;

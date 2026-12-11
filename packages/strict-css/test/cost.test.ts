@@ -327,14 +327,17 @@ describe("what the types cost to check", () => {
     // Every key classed: 4,410,501 measured. `Motion.animate` and `Motion.animations` with their
     // options held as the keys they write, `Focus.shown`, `TypeScale`, the class table and the
     // tests rewritten to them (test/classes.test.ts, the animation and size cases) (223,000).
-    "of the package's sources and tests is within 4,420,000 instantiations",
+    // Round keys1: 4,596,579 measured. Keyframes on an element that takes focus, `Focus.shown` of
+    // animations, the options' sentences, em, %, keywords and both fluid bounds in a branch by
+    // the window, and the tests of each (186,000).
+    "of the package's sources and tests is within 4,610,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_420_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_610_000);
     },
   );
 });
@@ -489,7 +492,9 @@ describe("what the package declares", () => {
   // the engine's auto ring, `Covered` of `Target`, `StatementKind` (4,571).
   // Every key classed: 1,020,766 measured. The class table and its types, `Motion.animate`'s
   // options, `Focus.shown` and `TypeScale` (25,800).
-  it("is within 1,025,000 bytes of declarations", () => {
+  // Round keys1: 1,029,333 measured. `Focus.ShownOf` and `ShownAnimations`, `Css.Most`, the
+  // options' sentences and `Focus`'s reason `Unseen` (4,333).
+  it("is within 1,032,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -509,7 +514,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(1_025_000);
+      expect(bytes).toBeLessThanOrEqual(1_032_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

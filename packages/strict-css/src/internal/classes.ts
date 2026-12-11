@@ -838,8 +838,8 @@ export const contexts: ReadonlyArray<Context> = [
     where: "focusable",
     keys: guardedKeys,
     classed: constructedBy(
-      "is written by Focus.shown on an element that takes focus, which the build reads in each cell of focus",
-      "On an element that takes focus (by its tag or its part), a key that hides or moves it hides or moves its ring: the build reads it in each cell of focus only as Focus.shown writes it (F3, SC122; owner's decision 1).",
+      "is written by Focus.shown on an element that takes focus, in a look or in keyframes Focus.shown(Motion.animations(...)) runs, which the build reads in each cell of focus",
+      "On an element that takes focus (by its tag or its part), a key that hides or moves it hides or moves its ring, in a look or in a frame its keyframes hold it in: the build reads it in each cell of focus only as Focus.shown writes it (F3, SC122; owner's decision 1; round keys1 P2).",
       "2.4.7, 2.4.11",
     ),
   },

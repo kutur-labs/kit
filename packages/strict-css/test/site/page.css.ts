@@ -77,7 +77,11 @@ export const quoted = Look.make({
 
 const held = Motion.keyframes({ from: { opacity: 0.5 }, to: { opacity: 0.5 } });
 
-export const dimmed = Motion.animations(Motion.animate(held, { duration: "100s" }));
+// A box held at half its opacity by its keyframes: a decor, whose text the build does not read.
+export const dimmed = Look.merge(
+  Surface.decor({ opacity: 1 }),
+  Motion.animations(Motion.animate(held, { duration: "100s" })),
+);
 
 const row = Cond.mark("row");
 

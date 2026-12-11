@@ -1735,6 +1735,7 @@ const readRing = (app: App, row: Row, verdicts: Verdicts): void => {
       "maskImage",
       "contrast",
       ...hidingKeys,
+      ...animationKeys,
     ].map(fieldAt),
   );
 
@@ -1812,7 +1813,7 @@ const readShown = (app: App, row: Row, verdicts: Verdicts): void => {
 
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
   const shownKeys = [...hidingKeys, "rotate", "clipPath", "offsetPath", "maskImage", "contrast"];
-  const fields = fieldsOf(shownKeys.map(fieldAt));
+  const fields = fieldsOf([...shownKeys, ...animationKeys].map(fieldAt));
 
   const atoms = [
     ...new Set(
@@ -1839,11 +1840,36 @@ const readShown = (app: App, row: Row, verdicts: Verdicts): void => {
       return tree === undefined ? undefined : known(() => resolved(base, tree));
     };
 
-    const hidden = ringHidden("ring", cell, say) ?? shownAway(say);
+    const frames = framesShown(app, fieldAt, cell, base);
+
+    if (isUnheld(frames)) {
+      verdicts.unseen.push({
+        row,
+        branch: cellText(cell),
+        issue: `the element takes focus and keeps the browser's ring, and its keyframes run on ${frames.unheld}, which the build does not read where it may hide or move them (WCAG 2.2 2.4.7). Run them on the document's clock, with a delay of 0s or more, or take the element out of the focus order.`,
+        field: fieldAt("animationName"),
+      });
+
+      continue;
+    }
+
+    const own = ringHidden("ring", cell, say) ?? shownAway(say);
+
+    const held = frames.flatMap((frame) => {
+      const framed = (id: string): string | undefined => frame.get(id) ?? say(id);
+      const found = ringHidden("ring", cell, framed) ?? shownAway(framed);
+
+      return found === undefined ? [] : [`${found}, in a frame its keyframes hold it in`];
+    });
+
+    const hidden = own ?? held[0];
 
     if (hidden === undefined) continue;
 
-    const at = shownKeys.find((id) => row.slots.get(id)?.shown === true && say(id) !== undefined);
+    const at =
+      own === undefined
+        ? "animationName"
+        : shownKeys.find((id) => row.slots.get(id)?.shown === true && say(id) !== undefined);
 
     verdicts.unseen.push({
       row,
@@ -1853,6 +1879,18 @@ const readShown = (app: App, row: Row, verdicts: Verdicts): void => {
     });
   }
 };
+
+// The keys of a row's animations, which choose the frames keyframes hold it in.
+const animationKeys = [
+  "animationName",
+  "animationDuration",
+  "animationDelay",
+  "animationIterationCount",
+  "animationDirection",
+  "animationFillMode",
+  "animationTimeline",
+  "animationTimingFunction",
+];
 
 // The surfaces a ring may lie on: those it names, or every one.
 const ringSurfaces = (ring: RingRead): ReadonlyArray<Surface> =>
@@ -2279,6 +2317,23 @@ const readRingCell = (ring: RingRead, cell: Cell): void => {
 
   if (ringUnseen(ring, cell, ringTree, say)) return;
 
+  const frames = framesShown(ring.app, ring.fieldAt, cell, base);
+
+  if (isUnheld(frames)) {
+    ring.verdicts.unseen.push({
+      row: ring.row,
+      branch: cellText(cell),
+      issue: `the element takes focus, and its keyframes run on ${frames.unheld}, which the build does not read where it may hide or move its focus outline in ${shownOf(ringTree)} (WCAG 2.2 2.4.7). Run them on the document's clock, with a delay of 0s or more, or take the element out of the focus order.`,
+      field: ring.fieldAt("animationName"),
+    });
+
+    return;
+  }
+
+  for (const frame of frames) {
+    if (ringUnseen(ring, cell, ringTree, (id) => frame.get(id) ?? say(id))) return;
+  }
+
   const width = lengthOf(say("outlineWidth") ?? "medium");
 
   if (width === 0) return;
@@ -2577,6 +2632,20 @@ export const pageOf = (app: App, row: Row): ReadonlyArray<string> | undefined =>
   return names.length === 0 ? undefined : names;
 };
 
+// Whether a row that sets no color and no fill changes what the text it inherits is drawn with.
+// The keys besides a color and a fill do: an element that sets one fades, filters or rescopes
+// it. So do keyframes that set a color, a fill or an opacity, in each frame they hold it in
+// (round keys1 P6: #777777 held on #767676, 1.01:1, in three engines). A placeholder whose color
+// no look sets is the engine's, which is read too.
+const changesText = (app: App, fieldAt: (id: string) => Field | undefined): boolean =>
+  ["backgroundImage", ...effects, "opacity", "colorScheme", "backgroundClip"].some(
+    (id) => fieldAt(id) !== undefined,
+  ) || framesColor(app, fieldAt("animationName"));
+
+// The color of text as a sentence names it: a row that sets none draws the color it inherits.
+const textColor = (tree: Tree | undefined): string =>
+  tree === undefined ? "the text color it inherits" : `text color ${shownOf(tree)}`;
+
 const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void => {
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
   const ink = fieldAt(`${pseudo}WebkitTextFillColor`) ?? fieldAt(`${pseudo}color`);
@@ -2589,14 +2658,9 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
   // own surface's element is read as any element is: over its fill, on what it lies on.
   if (regionOf(app, row) !== undefined && (pseudo === "" || pseudo === placeholder)) return;
 
-  // The keys besides a color and a fill that change what text is drawn with: an element that
-  // sets one and no color fades, filters or rescopes the text it inherits. A placeholder whose
-  // color no look sets is the engine's, which is read too.
-  const changes = ["backgroundImage", ...effects, "opacity", "colorScheme", "backgroundClip"].some(
-    (id) => fieldAt(id) !== undefined,
-  );
-
-  if (pseudo === "" && ink === undefined && paint === undefined && !changes) return;
+  if (pseudo === "" && ink === undefined && paint === undefined && !changesText(app, fieldAt)) {
+    return;
+  }
 
   const own = new Map(
     [...row.slots].flatMap(([id, slot]) =>
@@ -2639,6 +2703,8 @@ const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void =
           "animationIterationCount",
           "animationPlayState",
           "animationDelay",
+          "animationDuration",
+          "animationTimeline",
         ].map(fieldAt)
       : []),
   ]);
@@ -2780,7 +2846,7 @@ const stepOf = (name: string, inner: string): readonly [number, number] | undefi
 
 // The least factor `transform` draws an element's text at, where the build can read it: of its
 // two axes on the screen, the smaller, across every function.
-const transformOf = (text: string | undefined): number | undefined => {
+export const transformOf = (text: string | undefined): number | undefined => {
   if (text === undefined || text.trim() === "none") return 1;
 
   const calls = [...text.trim().matchAll(/([a-z0-9]+)\(([^()]*)\)|(\S+)/gi)];
@@ -2948,7 +3014,7 @@ const clippedInk = (asked: RowRead, cell: Cell, base: Scope): Tree | undefined |
   asked.verdicts.unknown.push({
     row: asked.row,
     branch: cellText(cell),
-    pair: `text color ${shownOf(ink ?? [])} over backgroundClip text`,
+    pair: `${textColor(ink)} over backgroundClip text`,
     unknown:
       "a translucent color over the fill clipped to the text, whose mix the build does not read",
     field: asked.fieldAt("backgroundClip"),
@@ -3051,7 +3117,9 @@ const cellOf = (asked: RowRead, cell: Cell): CellRead | undefined => {
   // Under forced colors with `auto` the user's palette is drawn: nothing of the author's.
   if (forced && !keepsColors(say(asked.fieldAt("forcedColorAdjust")) ?? "auto")) return undefined;
 
-  const stated = say(asked.fieldAt("contrast")) ?? "text";
+  // A cell of `:disabled` is of a control that takes no input, as Contrast.inactive states (S15):
+  // the program says so in its condition, and is not asked to say it again (round keys1).
+  const stated = say(asked.fieldAt("contrast")) ?? (cell.has(":disabled") ? "inactive" : "text");
 
   if (fadedIn(asked, cell, stated, say)) return undefined;
 
@@ -3107,7 +3175,7 @@ const readCell = (asked: RowRead, cell: Cell): void => {
     asked.verdicts.unknown.push({
       row: asked.row,
       branch: cellText(cell),
-      pair: `text color ${shownOf(at.inkTree ?? [])} on backgroundImage ${shownOf(image)}`,
+      pair: `${textColor(at.inkTree)} on backgroundImage ${shownOf(image)}`,
       unknown: "an image, whose colors the build does not read",
       field: asked.image,
     });
@@ -3121,10 +3189,12 @@ const readCell = (asked: RowRead, cell: Cell): void => {
     asked.verdicts.unknown.push({
       row: asked.row,
       branch: cellText(cell),
-      pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}, held by its keyframes`,
+      pair: `${textColor(at.inkTree)} on ${at.paintsShown}, held by its keyframes`,
       unknown: held.unheld,
       field: asked.fieldAt("animationName"),
-      fix: "Start it at a stop, with a delay of 0s or more, and run it for 5 seconds or less, or draw it on a Surface.decor.",
+      fix:
+        held.fix ??
+        "Start it at a stop, with a delay of 0s or more, and run it for 5 seconds or less, or draw it on a Surface.decor.",
     });
 
     return;
@@ -3174,15 +3244,21 @@ interface Held {
 /** Why the frame keyframes hold an element in is not known. */
 interface Unheld {
   readonly unheld: string;
+  /** What draws it at a stop, where it differs from the sentence of a run's timing. */
+  readonly fix?: string;
 }
 
 // The value of each key keyframes set at a progress of an iteration: the frame at it, or none
 // where no frame sets the key and the element's own holds. Between two frames the value is a
 // mix the timing function shapes, which the build does not read.
-const frameAt = (made: Keyframes, progress: number): Map<string, Tree> | Unheld => {
+const frameAt = (
+  made: Keyframes,
+  progress: number,
+  keys: ReadonlyMap<string, string> = framed,
+): Map<string, Tree> | Unheld => {
   const out = new Map<string, Tree>();
 
-  for (const [property, key] of framed) {
+  for (const [property, key] of keys) {
     // Of two declarations of a key, and of two frames at one offset, the later is drawn.
     const offsets = made.stops.flatMap((stop) => {
       const value = stop.declarations
@@ -3209,7 +3285,7 @@ const frameAt = (made: Keyframes, progress: number): Map<string, Tree> | Unheld 
   return out;
 };
 
-const isUnheld = <A>(found: ReadonlyArray<A> | Unheld): found is Unheld =>
+export const isUnheld = <A>(found: ReadonlyArray<A> | Unheld): found is Unheld =>
   Predicate.hasProperty(found, "unheld");
 
 // A token's value in a sum or a product is one operand: `calc(150ms * var(--motion))` is read
@@ -3234,7 +3310,8 @@ export const numeric = (scope: Scope, tree: Tree, depth = 0): string =>
 
 // A number of a list of an animation's key, by the index of the animation.
 const listed = (text: string | undefined, index: number, initial: string): string => {
-  const list = (text ?? initial).split(",").map((each) => each.trim());
+  // A comma inside a function, `cubic-bezier(0.5, -1, 0.5, 2)`, separates its arguments.
+  const list = (text ?? initial).split(/,(?![^(]*\))/).map((each) => each.trim());
 
   return list[index % list.length] ?? initial;
 };
@@ -3251,6 +3328,8 @@ interface Run {
   readonly count: string;
   readonly direction: string;
   readonly fill: string;
+  /** The timeline, as written: `auto` is the document's clock. */
+  readonly timeline: string;
 }
 
 // The progress of its keyframes a run that fills forwards ends on, from 0 to 1, or `undefined`
@@ -3281,6 +3360,18 @@ const endOf = (run: Run): number | undefined => {
 const readsFrames = (made: Keyframes): boolean =>
   made.stops.some((stop) => stop.declarations.some((each) => framed.has(each.property)));
 
+// Whether a field names, in some branch, keyframes that set a key the check reads.
+const framesColor = (app: App, field: Field | undefined): boolean =>
+  field?.branches.some((branch) =>
+    branch.value.some((piece) => {
+      if (Predicate.isString(piece) || !Ref.$is("Frames")(piece)) return false;
+
+      const made = app.store.keyframes.get(piece.id) ?? madeKeyframes(piece.id);
+
+      return made !== undefined && readsFrames(made);
+    }),
+  ) === true;
+
 /**
  * The frames one animation can leave the element in, of the keys the check reads: every stop,
  * whatever its fill mode, count and direction (round c2: two pale stops played once for an hour,
@@ -3289,8 +3380,27 @@ const readsFrames = (made: Keyframes): boolean =>
  * transient where a run lasts 5 seconds or less and starts at a stop: a delay the build cannot
  * evaluate or a negative one, and a longer or unknown duration, are not known.
  */
+// A run off the document's clock: a timeline of none is inactive, and draws the element's own
+// values; a scroll or a view timeline holds the mix between two stops for as long as the reader
+// leaves the page scrolled there (round keys1 P1: #000000 to #ffffff over #767676 held at
+// 2.86:1 half way, in three engines). `undefined` for the document's clock.
+const offClock = (run: Run): ReadonlyArray<Held> | Unheld | undefined => {
+  if (run.timeline === "auto") return undefined;
+
+  if (run.timeline === "none") return [];
+
+  return {
+    unheld: `a timeline of ${run.timeline}, which holds it between two frames for as long as the page is scrolled there`,
+    fix: "Run it on the document's clock, with no timeline, or draw it on a Surface.decor.",
+  };
+};
+
 const framesHeld = (made: Keyframes, run: Run): ReadonlyArray<Held> | Unheld => {
   if (!readsFrames(made)) return [];
+
+  const clock = offClock(run);
+
+  if (clock !== undefined) return clock;
 
   if (run.delayed === undefined || run.delayed < 0) {
     return {
@@ -3345,6 +3455,165 @@ const framesHeld = (made: Keyframes, run: Run): ReadonlyArray<Held> | Unheld => 
   return frames;
 };
 
+// The keys of keyframes that hide or move an element and its ring, by their CSS names.
+const guardedFramed = new Map([
+  ["opacity", "opacity"],
+  ["scale", "scale"],
+  ["zoom", "zoom"],
+  ["rotate", "rotate"],
+  ["translate", "translate"],
+  ["transform", "transform"],
+  ["clip-path", "clipPath"],
+  ["offset-path", "offsetPath"],
+  ["offset-distance", "offsetDistance"],
+  ["offset-anchor", "offsetAnchor"],
+  ["offset-position", "offsetPosition"],
+  ["offset-rotate", "offsetRotate"],
+]);
+
+/** The keys of keyframes that scale what an element draws, by their CSS names. */
+export const scalingFramed: ReadonlyMap<string, string> = new Map([
+  ["scale", "scale"],
+  ["zoom", "zoom"],
+  ["transform", "transform"],
+]);
+
+// Whether a timing function leaves the range of its stops: a cubic Bézier curve whose points pass
+// 0 or 1, or a linear() of a point outside them. The value between two stops is then no longer
+// between theirs.
+const overshoots = (easing: string): boolean =>
+  [...easing.matchAll(/(cubic-bezier|linear)\(([^()]*)\)/g)].some(([, name, inner = ""]) => {
+    const numbers = inner
+      .split(",")
+      .map((each) => Number.parseFloat(each.trim().split(/\s+/)[0] ?? ""));
+
+    const outputs = name === "cubic-bezier" ? [numbers[1], numbers[3]] : numbers;
+
+    return outputs.some((value) => value === undefined || !(value >= 0 && value <= 1));
+  });
+
+/**
+ * The frames one animation holds an element that takes focus in, of the keys that hide or move
+ * it (round keys1 P2: a button faded to 0, moved off the page or shrunk to 4px by keyframes it
+ * held, in Chromium, Firefox and WebKit). A run of 5 seconds or less that starts on the document's
+ * clock passes its stops in a moment, and holds its last frame where it fills forwards and its
+ * first through a delay of more than 5 seconds where it fills backwards. One that repeats without
+ * end, or runs longer, holds each stop, and the values between them where its timing function
+ * keeps to the stops' range. A scroll or a view timeline holds any frame for as long as the page
+ * is scrolled there.
+ */
+const focusHeld = (
+  made: Keyframes,
+  run: Run & { readonly easing: string },
+  keys: ReadonlyMap<string, string>,
+): ReadonlyArray<number> | Unheld => {
+  const sets = made.stops.some((stop) => stop.declarations.some((each) => keys.has(each.property)));
+
+  if (!sets || run.timeline === "none") return [];
+
+  if (run.timeline !== "auto") {
+    return { unheld: `a timeline of ${run.timeline}, which holds any of its frames` };
+  }
+
+  if (run.delayed === undefined) {
+    return { unheld: "a delay the build cannot evaluate, which may hold it at any frame" };
+  }
+
+  if (run.count === "infinite" || run.lasts === undefined || run.lasts > lasting) {
+    return everyStop(made, run);
+  }
+
+  const end = endOf(run);
+  const reversed = run.direction === "reverse" || run.direction === "alternate-reverse";
+  const start = /^(?:backwards|both)$/.test(run.fill) && run.delayed > lasting;
+
+  return [...(end === undefined ? [] : [end]), ...(start ? [reversed ? 1 : 0] : [])];
+};
+
+// A run that repeats without end, or for more than 5 seconds, holds each stop, and the values
+// between them where its timing function keeps to their range.
+const everyStop = (
+  made: Keyframes,
+  run: Run & { readonly easing: string },
+): ReadonlyArray<number> | Unheld => {
+  if (overshoots(run.easing)) {
+    return {
+      unheld: `a timing function of ${run.easing}, which draws it past its stops, played ${run.count === "infinite" ? "without end" : "for more than 5 seconds"}`,
+    };
+  }
+
+  const offsets = made.stops.flatMap((stop) => stop.stop.split(",").map((each) => offsetOf(each)));
+
+  return [...new Set([...offsets, 0, 1])];
+};
+
+/**
+ * What the keyframes of a row hold it in, in a cell, of the keys that hide or move it: each frame
+ * a value of each key it sets, which stands for the row's own. A later animation of a list sets a
+ * key over an earlier one.
+ */
+export const framesShown = (
+  app: App,
+  fieldAt: (id: string) => Field | undefined,
+  cell: Cell,
+  base: Scope,
+  keys: ReadonlyMap<string, string> = guardedFramed,
+): ReadonlyArray<ReadonlyMap<string, string>> | Unheld => {
+  const say = (id: string): string | undefined => {
+    const tree = pick(fieldAt(id), cell);
+
+    return tree === undefined ? undefined : (known(() => numeric(base, tree)) ?? "?");
+  };
+
+  const ids = (pick(fieldAt("animationName"), cell) ?? []).flatMap((piece) =>
+    !Predicate.isString(piece) && Ref.$is("Frames")(piece) ? [piece.id] : [],
+  );
+
+  let states: ReadonlyArray<ReadonlyMap<string, string>> = [new Map()];
+
+  for (const [index, id] of ids.entries()) {
+    const made = app.store.keyframes.get(id) ?? madeKeyframes(id);
+
+    if (made === undefined) continue;
+
+    const held = focusHeld(
+      made,
+      {
+        delayed: evaluate(listed(say("animationDelay"), index, "0s"), seconds),
+        lasts: evaluate(listed(say("animationDuration"), index, "0s"), seconds),
+        count: listed(say("animationIterationCount"), index, "1"),
+        direction: listed(say("animationDirection"), index, "normal"),
+        fill: listed(say("animationFillMode"), index, "none"),
+        timeline: listed(say("animationTimeline"), index, "auto"),
+        easing: listed(say("animationTimingFunction"), index, "ease"),
+      },
+      keys,
+    );
+
+    if (isUnheld(held)) return held;
+
+    const frames: Array<ReadonlyMap<string, string>> = [];
+
+    for (const progress of held) {
+      const frame = frameAt(made, progress, keys);
+
+      if (!(frame instanceof Map)) return frame;
+
+      frames.push(
+        new Map(
+          [...frame].map(([key, tree]) => [key, known(() => resolved(base, tree)) ?? "?"] as const),
+        ),
+      );
+    }
+
+    if (frames.length > 0) {
+      states = states.flatMap((state) => frames.map((frame) => new Map([...state, ...frame])));
+    }
+  }
+
+  return states.filter((state) => state.size > 0);
+};
+
 /**
  * What keyframes can leave an element in: each stop of each animation, as `framesHeld` reads it.
  * Keyframes that end on their first frame, by `alternate` and an even count, or on a frame of
@@ -3377,6 +3646,7 @@ const heldOf = (at: CellRead): ReadonlyArray<Held> | Unheld => {
             count: listed(say("animationIterationCount"), index, "1"),
             direction: listed(say("animationDirection"), index, "normal"),
             fill: listed(say("animationFillMode"), index, "none"),
+            timeline: listed(say("animationTimeline"), index, "auto"),
           });
 
     if (isUnheld(frames)) return frames;
@@ -3536,7 +3806,7 @@ const isBackdropFiltered = (at: ChoiceRead, scheme: "light" | "dark"): boolean =
   at.verdicts.unknown.push({
     row: at.row,
     branch: branchOf(at, scheme),
-    pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}, over backdropFilter ${shownOf(filter)}`,
+    pair: `${textColor(at.inkTree)} on ${at.paintsShown}, over backdropFilter ${shownOf(filter)}`,
     unknown:
       "what shows through its fill, which the filter changes and the build does not evaluate",
     field: at.fieldAt("backdropFilter"),
@@ -3559,7 +3829,7 @@ const readScheme = (at: ChoiceRead, scheme: "light" | "dark"): void => {
       at.verdicts.unknown.push({
         row: at.row,
         branch: branchOf(at, scheme),
-        pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}`,
+        pair: `${textColor(at.inkTree)} on ${at.paintsShown}`,
         unknown:
           "what lies under it under forced colors: the elements around draw the user's colors, which the build does not know",
         field: at.ink,
@@ -3622,7 +3892,7 @@ const readOver = (at: ChoiceRead, scheme: "light" | "dark", ownOpaque: boolean):
     at.verdicts.unknown.push({
       row: at.row,
       branch: branchOf(at, scheme),
-      pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}`,
+      pair: `${textColor(at.inkTree)} on ${at.paintsShown}`,
       unknown: "what lies under a positioned box with no fill of its own: this text lies over it",
       field: at.ink,
       fix: "Give it an opaque fill (Surface.own), or name what it lies on (on: [...]).",
@@ -3795,7 +4065,7 @@ const unknownsOf = (
     return {
       row: at.row,
       branch: branchOf(at, scheme),
-      pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}`,
+      pair: `${textColor(at.inkTree)} on ${at.paintsShown}`,
       unknown: `${at.opacityOf < 1 ? "an opacity below 1" : "a translucent ink"} over a fill that lets Surface.unknown show, whose worst color the build does not find`,
       field: at.ink,
       fix: "Make the element's fill opaque, or the ink opaque at an opacity of 1.",
@@ -3872,7 +4142,7 @@ const backdropsOf = (
     return {
       row: at.row,
       branch: branchOf(at, scheme),
-      pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}`,
+      pair: `${textColor(at.inkTree)} on ${at.paintsShown}`,
       unknown:
         "what lies under it: the app makes no surface for it to lie on, and the page's fill is the browser's",
       field: at.ink,
@@ -3933,7 +4203,7 @@ const backdropsOf = (
     : {
         row: at.row,
         branch: branchOf(at, scheme),
-        pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}, over the surface ${unread.name}`,
+        pair: `${textColor(at.inkTree)} on ${at.paintsShown}, over the surface ${unread.name}`,
         unknown: "a fill of the user's palette under a color of the author's",
         field: at.ink,
         fix: forcedFix,
@@ -4037,7 +4307,7 @@ const compare = (
     const unknown: Unknowns = {
       row: at.row,
       branch: `${branchOf(at, scheme)}${said}`,
-      pair: `text color ${shownOf(at.inkTree ?? [])} on ${at.paintsShown}`,
+      pair: `${textColor(at.inkTree)} on ${at.paintsShown}`,
       unknown: colorsOf.reason,
       field: at.ink,
     };
@@ -4055,7 +4325,7 @@ const compare = (
   at.verdicts.low.push({
     row: at.row,
     branch: `${branchOf(at, scheme)}${said}`,
-    pair: `${at.pseudo === "" ? "" : `${at.pseudo.slice(0, -1)} `}text color ${shownOf(at.inkTree ?? [])} (${hex(ink.low)}) on ${at.paintsShown} (${hex(fill.low)})`,
+    pair: `${at.pseudo === "" ? "" : `${at.pseudo.slice(0, -1)} `}${textColor(at.inkTree)} (${hex(ink.low)}) on ${at.paintsShown} (${hex(fill.low)})`,
     verdict: `is ${ratioText(ratio)} at worst rounding; ${at.what} needs ${at.needed}:1 (WCAG 2.2 ${at.stated === "mark" ? "1.4.11" : "1.4.3"}).`,
     field: at.paintTree !== undefined && under === undefined ? at.paint : at.ink,
     // In a scheme the app does not draw, the pair is read for a region of it: each token and

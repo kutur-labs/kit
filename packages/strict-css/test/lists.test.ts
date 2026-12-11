@@ -4,6 +4,7 @@
 // test/messages/errs.ts holds the same programs to their sentences in the types.
 import { beforeEach, describe, expect, it } from "vitest";
 
+import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Look from "../src/Look.ts";
 import * as Motion from "../src/Motion.ts";
@@ -88,6 +89,22 @@ describe("the lists of one element's animations", () => {
     ).toMatch(
       /^Motion\.animations: an object with the keys rest, @reduced-motion is not taken\. A value by condition is one animation's/,
     );
+  });
+
+  // Round keys1: the types took an empty list under a condition, and the run refused it.
+  it("runs none for an empty list under a condition, as Motion.animations.none does", () => {
+    const css = Sheet.css(
+      Motion.animations({
+        rest: [Motion.animate(fade(), { duration: "200ms" })],
+        [Cond.open]: [],
+      }),
+    );
+
+    expect(css).toMatch(/:where\(:open\)\{animation-name:none\}/);
+    expect(css).toContain("animation-duration:200ms");
+    expect(() =>
+      Motion.animations({ rest: [], [Cond.open]: [Motion.animate(fade(), { duration: "1s" })] }),
+    ).not.toThrow();
   });
 
   it("refuses keyframes in an option of another key, and a list where a key takes one value", () => {

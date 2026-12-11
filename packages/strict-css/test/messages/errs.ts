@@ -9,6 +9,7 @@ import { flow, pipe } from "effect";
 import * as UiButton from "effect/ui/kit/Button";
 
 import * as Cond from "../../src/Cond.ts";
+import * as Contrast from "../../src/Contrast.ts";
 import * as CounterStyle from "../../src/CounterStyle.ts";
 import * as Css from "../../src/Css.ts";
 import * as Drawing from "../../src/Drawing.ts";
@@ -484,7 +485,7 @@ Style.on(h, "path", card).attrs({ style: "color: red" });
 // expect: a sealed element takes no forward hook
 Style.on(h, "svg", card).forward((node) => node);
 
-// expect: "animationDuration" does not take "150": a number is written as a number (150), and a length, a time or an angle with its unit ("150px", "150ms")
+// expect: the option duration does not take "150": a number is written as a number (150), and a length, a time or an angle with its unit ("150px", "150ms")
 Motion.animate(errsRun, { duration: "150" });
 
 // expect: the share is a number from 0 to 100
@@ -963,7 +964,7 @@ Look.make({ inlineSize: ".5rem" });
 // expect: "inlineSize": " 1px" is not a number as JavaScript prints it
 Look.make({ inlineSize: " 1px" });
 
-// expect: "animationDuration": "0x10ms" is not a number as JavaScript prints it
+// expect: the option duration: "0x10ms" is not a number as JavaScript prints it: write 0.5s, 120ms
 Motion.animate(errsRun, { duration: "0x10ms" });
 
 // expect: "inlineSize" does not take "Infinitypx"
@@ -1400,6 +1401,27 @@ Look.make({ color: "var(--mine)" });
 // expect: Motion.animate runs keyframes Motion.keyframes made, or "none"
 Motion.animate("spin", { duration: "1s" });
 
+// expect: the option fill does not take "auto": it takes "none", "forwards", "backwards" or "both"
+Motion.animate(errsRun, { duration: "1s", fill: "auto" });
+
+// expect: the option delay: ".5s" is not a number as JavaScript prints it: write 0.5s, 120ms
+Motion.animate(errsRun, { duration: "1s", delay: ".5s" });
+
+// expect: a Contrast statement is no look: it is a look's field contrast, Look.make({ contrast: Contrast.nothing({ because }) })
+Look.merge(
+  Look.make({ display: "block" }),
+  Contrast.nothing({ because: "an icon with a label beside it" }),
+);
+
+// expect: Motion.animations takes animations Motion.animate made
+Motion.animations(Look.make({ opacity: 0 }));
+
+// expect: Motion.animations takes an animation or more, Motion.animate(keyframes, { duration }): Motion.animations.none runs none
+Motion.animations();
+
+// expect: Focus.shown takes opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys alone: write "insetInlineStart" in a look
+Focus.shown({ insetInlineStart: "inherit" });
+
 // expect: "borderRadius" does not take "0.5rem 0.5rem 0 0": a key takes one value. Where CSS takes several, write the longhands
 Look.make({ borderRadius: "0.5rem 0.5rem 0 0" });
 
@@ -1496,7 +1518,7 @@ Part.override(
 
 // --- Every longhand, lists and sequences --------------------------------------------------------
 
-// expect: "animationDirection" takes a list of its own values, and one of these is none
+// expect: the option direction takes a list of its own values, and one of these is none
 Motion.animate(errsRun, { duration: "1s", direction: Css.list("normal", "sideways") });
 
 // expect: "columnCount" takes no list of values
@@ -1543,7 +1565,7 @@ Look.make({ containIntrinsicBlockSize: "5%" });
 // expect: "maskSize" takes no value below 0
 Look.make({ maskSize: "-5px" });
 
-// expect: "animationDuration" takes no value below 0
+// expect: the option duration takes no value below 0
 Motion.animate(errsRun, { duration: "-1s" });
 
 // expect: "fontStretch" takes no value below 0
@@ -1750,7 +1772,7 @@ Surface.decor({
   repeat: Css.list("repeat", "space", "round"),
 });
 
-// expect: "animationDuration" takes a list of its own values, and one of these is none
+// expect: the option duration takes a list of its own values, and one of these is none
 Motion.animate(listFade, { duration: Css.list(listFade, "1s") });
 
 // expect: is not assignable to type 'CursorImage'
@@ -1976,7 +1998,7 @@ Cond.supports(
   Css.calcSize("auto", (size) => size),
 );
 
-// expect: an animation's delay is a time literal, so the build knows the frame it starts at: no token, calculation or value by condition
+// expect: the option delay is a time literal, 0s or 120ms, so the build knows the frame the run starts at: no token, calculation or value by condition
 Motion.animate(errsRun, { duration: "1s", delay: Css.times("2s", 3) });
 
 // expect: the levels of a heading are from 1 to 6, each once and in order: Cond.headingLevel(1, 3)
@@ -2122,8 +2144,18 @@ Token.theme(Token.vars("errsTypeSized", { body: errsType.body }), { body: "1rem"
 // expect: "scale" can hide or move this element, which takes focus, and its ring: write it with Focus.shown({ ... }), which the build reads in each cell of focus
 Style.on(h, "a", Look.make({ color: "#171717", scale: { rest: 1, [Cond.active]: 0.98 } }));
 
-// expect: "color" hides and moves nothing: Focus.shown takes opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys, and a look the rest
+// expect: Focus.shown takes opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys alone: write "color" in a look
 Focus.shown({ color: "#171717" });
+
+// expect: keyframes that set "opacity" can hide or move this element, which takes focus, and its ring: run them with Focus.shown(Motion.animations(...)), which the build reads in each cell of focus
+Style.on(
+  h,
+  "a",
+  Look.merge(
+    Look.make({ color: "#171717" }),
+    Motion.animations(Motion.animate(errsRun, { duration: "1s", fill: "forwards" })),
+  ),
+);
 
 // expect: "size" scales with page zoom in its default, and this theme gives it a length of the viewport or a container, or a term against zoom: a text size that reads the token may not double when the page is zoomed. Bound it by Css.fluid(min, preferred, max)
 Token.theme(Token.vars("errsAccessType", { size: "1rem" }), { size: "4vw" });

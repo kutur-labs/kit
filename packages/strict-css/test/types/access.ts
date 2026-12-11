@@ -844,6 +844,40 @@ Look.make({
 // A state of the element moves no window: a pressed size may be far from the rest.
 Look.make({ fontSize: { rest: size("1rem"), [Cond.active]: size("3rem") } });
 
+// Round keys1: sizes of em, of %, a fluid's largest bound and the size keywords were taken by the
+// types and refused by the build, or taken by both 3 times apart (medium to xxx-large).
+const branchedScale = TypeScale.make({
+  body: "1rem",
+  em: "1em",
+  emLarge: "3em",
+  share: "100%",
+  shareLarge: "300%",
+  display: Css.fluid("2rem", Css.plus("1rem", "3vw"), "4.5rem"),
+  kwMedium: "medium",
+  kwHuge: "xxx-large",
+  kwLarge: "x-large",
+});
+
+const wideWindow = Cond.minWidth("48rem");
+
+// @ts-expect-error -- em with em, 3 times apart
+Look.make({ fontSize: { rest: branchedScale.em, [wideWindow]: branchedScale.emLarge } });
+
+// @ts-expect-error -- % with %, 3 times apart
+Look.make({ fontSize: { rest: branchedScale.share, [wideWindow]: branchedScale.shareLarge } });
+
+Look.make({
+  // @ts-expect-error -- 1.5rem beside a fluid size that reaches 4.5rem
+  fontSize: { rest: size("1.5rem"), [wideWindow]: branchedScale.display },
+});
+
+// @ts-expect-error -- medium (16px) beside xxx-large (48px)
+Look.make({ fontSize: { rest: branchedScale.kwMedium, [wideWindow]: branchedScale.kwHuge } });
+
+Look.make({ fontSize: { rest: branchedScale.kwMedium, [wideWindow]: branchedScale.kwLarge } });
+
+Look.make({ fontSize: { rest: size("2rem"), [wideWindow]: branchedScale.display } });
+
 const type = Token.vars("accessType", { size: "1rem", fluid: "4vw" });
 
 // @ts-expect-error -- a theme takes a token that zooms to a size that does not

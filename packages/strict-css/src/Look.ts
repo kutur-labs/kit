@@ -1143,12 +1143,34 @@ type ByWindow<V> = V extends Leaf
     ? true
     : false;
 
-// The number of a size literal in a unit, or never.
-type AmountIn<L, U extends string> = L extends { readonly "~Size": `${infer N}${U}` }
-  ? N extends `${number}`
-    ? N
-    : never
-  : never;
+// The number of a size literal in a unit, or never: the size as written, or each bound of a
+// `Css.fluid`, and a size keyword as the CSS pixels engines draw it at, the least of Chromium's
+// table and of CSS Fonts 4's ratios for the least, and the larger for the most.
+type AmountIn<L, U extends string> =
+  | (L extends { readonly "~Size": `${infer N}${U}` } ? (N extends `${number}` ? N : never) : never)
+  | (L extends { readonly "~SizeMost": `${infer N}${U}` }
+      ? N extends `${number}`
+        ? N
+        : never
+      : never)
+  | (U extends "px"
+      ? L extends { readonly "~Size": infer K extends keyof KeywordPx }
+        ? KeywordPx[K]
+        : never
+      : never);
+
+// The sizes keywords are drawn at, in CSS pixels at a size of 16px: the least of Chromium's table
+// (9, 10, 13, 16, 18, 24, 32, 48) and of CSS Fonts 4's ratios, and the larger of the two.
+interface KeywordPx {
+  readonly "xx-small": "9" | "9.6";
+  readonly "x-small": "10" | "12";
+  readonly small: "13" | "14.23";
+  readonly medium: "16";
+  readonly large: "18" | "19.2";
+  readonly "x-large": "24";
+  readonly "xx-large": "32";
+  readonly "xxx-large": "48";
+}
 
 // Whether two sizes are more than 2.5 times apart: 2 × the larger above 5 × the smaller.
 type Apart<A extends string, B extends string> =
@@ -1164,7 +1186,9 @@ type ApartIn<N extends string> = true extends {
 /**
  * A text size branched by the window or a container whose sizes of one unit are more than 2.5
  * times apart: zoom moves the window across the condition, so zoom to 500% may not double the
- * text (WCAG 2.2 1.4.4, SC118). Sizes of two units, and a fluid's, the build reads in pixels.
+ * text (WCAG 2.2 1.4.4, SC118). Each unit is read alone: px with the size keywords, rem, pt, em
+ * and %, a `Css.fluid` by both its bounds. Sizes of two units, and a calculation, the build reads
+ * in pixels.
  */
 type ScaleBranched<V> =
   ByWindow<V> extends true
@@ -1172,6 +1196,8 @@ type ScaleBranched<V> =
         | ApartIn<AmountIn<Leaves<V>, "rem">>
         | ApartIn<AmountIn<Leaves<V>, "px">>
         | ApartIn<AmountIn<Leaves<V>, "pt">>
+        | ApartIn<AmountIn<Leaves<V>, "em">>
+        | ApartIn<AmountIn<Leaves<V>, "%">>
       ? "a text size branched by a width, a height or a density of the window, or a size of a container, draws its branches within 2.5 times of each other: zoom moves the window across the condition, so zoom to 500% may not double the text (WCAG 2.2 1.4.4)"
       : never
     : never;
@@ -1850,7 +1876,14 @@ export type Alone<L> = [L] extends [Like]
   ? Sole<FieldsOf<L>> extends Wrong<infer S>
     ? Wrong<S>
     : unknown
-  : Wrong<"this is no look: Look.make({ … }) makes one, and Look.empty is the look that sets nothing">;
+  : [L] extends [Contrast.Any]
+    ? Wrong<"a Contrast statement is no look: it is a look's field contrast, Look.make({ contrast: Contrast.nothing({ because }) })">
+    : Wrong<"this is no look: Look.make({ … }) makes one, and Look.empty is the look that sets nothing">;
+
+// A member of a list `Look.merge` takes that is a Contrast statement: the types read the list's
+// length only where each member is a look or one (round keys1: a statement in the list was said
+// to be a list of unknown length).
+type NoStatement<L> = [L] extends [Contrast.Any] ? Alone<L> : unknown;
 
 /**
  * What a look is told from any other value by: its fields are there. A combinator asks this and
@@ -1955,7 +1988,7 @@ type Lone =
  * @since 0.1.0
  * @category combinators
  */
-export const merge: <const Ls extends ReadonlyArray<Like>>(
+export const merge: <const Ls extends ReadonlyArray<Like | Contrast.Any>>(
   // A list of a length the types do not know (`...looks` of an array, a tuple with a rest or an
   // optional member) has no fields to read: it was typed as the look that sets nothing.
   ...looks: number extends Ls["length"]
@@ -1966,6 +1999,7 @@ export const merge: <const Ls extends ReadonlyArray<Like>>(
         ? readonly [
             Ls[0] & Alone<Ls[0]>,
             Ls[1] &
+              NoStatement<Ls[1]> &
               Then<
                 Disjoint<FieldsOf<Ls[0]>, FieldsOf<Ls[1]>>,
                 Then<
@@ -1983,6 +2017,7 @@ export const merge: <const Ls extends ReadonlyArray<Like>>(
             readonly [look: Wrong<Lone>]
           : {
               readonly [I in keyof Ls]: Ls[I] &
+                NoStatement<Ls[I]> &
                 Then<
                   DisjointAt<FieldsOf<Ls[I]>, Shared<Ls>>,
                   Then<LargeScaled<MergedAll<Ls>>, Even<MergedAll<Ls>, KeysOfAll<Ls>>>

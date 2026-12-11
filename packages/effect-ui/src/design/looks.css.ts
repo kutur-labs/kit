@@ -1087,7 +1087,9 @@ export const bar = {
     // effect/ui/kit writes the indicator's `width` inline: the physical name.
     Motion.transitions(Motion.move("width", moves.slow, time.out)),
   ),
+  // The indicator while it sweeps: a decor too, whose fade under reduced motion holds no text.
   sweeping: Look.merge(
+    Surface.decor({ opacity: 1 }),
     Look.make({ inlineSize: { rest: "40%", [reduced]: "100%" } }),
     Motion.animations(
       Motion.animate(sweep, {

@@ -45,13 +45,15 @@ import { compose, isComposed, kindOf, type Loose, type Single } from "./internal
 
 /**
  * A size of a type scale, a value of `fontSize`. `L` is the size as written, or the least bound
- * of a `Css.fluid`, which `Contrast.large` and a branch by the window's width read.
+ * of a `Css.fluid`, which `Contrast.large` and a branch by the window's width read; `M` the size as
+ * written, or the largest bound, which a branch by the window's width reads too.
  *
  * @since 0.1.0
  * @category models
  */
-export type Size<L extends string = string> = Css.Value<"length", never> & {
+export type Size<L extends string = string, M extends string = L> = Css.Value<"length", never> & {
   readonly "~Size": L;
+  readonly "~SizeMost": M;
 };
 
 // The units of a size: those zoom scales. An em and a percentage are of the size around, which the
@@ -99,7 +101,8 @@ type SizeOf<V> = V extends Keyword
       : Wrong<'a size of a type scale is a length of px, rem, pt, em or % written as a literal, "1rem", a size keyword, Css.fluid(min, preferred, max) of two bounds within 2.5 times, or a calculation of lengths zoom scales'>;
 
 /**
- * What `TypeScale.make` says of its sizes: each a literal of px, rem or pt, or a `Css.fluid`.
+ * What `TypeScale.make` says of its sizes: each a literal of px, rem, pt, em or % more than 0, a
+ * size keyword, a `Css.fluid` within 2.5 times, or a calculation of lengths zoom scales.
  *
  * @since 0.1.0
  * @category models
@@ -119,9 +122,11 @@ export type CheckedSizes<S> = string extends keyof S
 export type Scale<S> = {
   readonly [K in keyof S]: S[K] extends string
     ? Size<S[K]>
-    : S[K] extends Css.Least<infer L extends string>
-      ? Size<L>
-      : Size;
+    : S[K] extends Css.Least<infer L extends string> & Css.Most<infer M extends string>
+      ? Size<L, M>
+      : S[K] extends Css.Least<infer L extends string>
+        ? Size<L, never>
+        : Size<string, never>;
 };
 
 const literal = /^(?:0|[1-9]\d*)(?:\.\d*[1-9])?(?:px|rem|pt|em|%)$/;
@@ -158,8 +163,11 @@ const sizeOf = (where: string, given: Loose): Loose => {
 };
 
 /**
- * A type scale: each size by its name, a value of `fontSize`. A size is a literal of px, rem or
- * pt more than 0, or `Css.fluid(min, preferred, max)`.
+ * A type scale: each size by its name, a value of `fontSize`. A size is a literal of px, rem, pt,
+ * em or % more than 0 as JavaScript prints it, a size keyword from `xx-small` to `xxx-large`,
+ * `Css.fluid(min, preferred, max)` of two bounds within 2.5 times, or a calculation of lengths
+ * zoom scales that reads no fact of a part. `smaller` and `larger` are not taken: a step from the
+ * size around is an em, `"1.2em"`.
  *
  * @since 0.1.0
  * @category constructors

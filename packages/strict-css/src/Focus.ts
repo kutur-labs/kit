@@ -46,7 +46,7 @@ import * as Forced from "./Forced.ts";
 import { guardedKeys } from "./internal/classes.ts";
 import { InvalidValue, shown as shownValue } from "./internal/errors.ts";
 import { edgeFields, edgeOf } from "./internal/forced.ts";
-import { fromFields, fromSlots, lookOf, merged } from "./internal/look.ts";
+import { fromFields, fromSlots, lookIn, lookOf, merged } from "./internal/look.ts";
 import {
   becauseOf,
   focusSlot,
@@ -627,8 +627,43 @@ type CheckedShown<F> = {
         ? C[K]
         : C
       : never
-    : Wrong<`"${K & string}" hides and moves nothing: Focus.shown takes opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys, and a look the rest`>;
+    : Wrong<`Focus.shown takes opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys alone: write "${K & string}" in a look, where an inset or a margin is bounded where the element is drawn`>;
 };
+
+// A look `Focus.shown` takes: the keys of animations alone, as `Motion.animations` writes them.
+type CheckedAnimations<L> = [Exclude<keyof Look.FieldsOf<L>, `animation${string}`>] extends [never]
+  ? "animationName" extends keyof Look.FieldsOf<L>
+    ? unknown
+    : Wrong<"Focus.shown takes a look of Motion.animations(...), or fields of opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys">
+  : Wrong<"Focus.shown takes a look of Motion.animations(...) alone: write the other keys in a look of their own">;
+
+/**
+ * The fields of animations `Focus.shown` ran: their keyframes, which the build reads in each cell
+ * of focus, and how they run.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ShownAnimations<F> = {
+  readonly [K in keyof F]: K extends "animationName" ? Shown<F[K]> : F[K];
+};
+
+/**
+ * What `Focus.shown` takes: fields of the keys that hide or move, or a look of animations whose
+ * keyframes set them.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface ShownOf {
+  <const L extends Look.Any>(
+    animations: L & CheckedAnimations<L>,
+  ): Look.Look<ShownAnimations<Look.FieldsOf<L>>>;
+  <const F>(fields: F & CheckedShown<F>): Look.Look<{ readonly [K in keyof F]: Shown<F[K]> }>;
+}
+
+// The keys a look of animations writes.
+const isAnimationKey = (id: string): boolean => id.startsWith("animation");
 
 /**
  * What can hide or move an element that takes focus, and its ring: an opacity, a scale or a zoom,
@@ -637,19 +672,52 @@ type CheckedShown<F> = {
  * element, or the ring around it, is not seen (SC122): an opacity other than 1 outside a disabled
  * cell, a factor below 0.5, a move off the page, a clip of a ring outside the box or of the
  * browser's. An element that takes focus (by its tag or its part) is given these keys by this
- * alone, so the build knows each row that takes focus and moves.
+ * alone, so the build knows each row that takes focus and moves. A value that hides and moves
+ * nothing (an opacity or a scale of 1, `"none"`) is written by a look.
+ *
+ * Keyframes that set one of them are run by `Focus.shown(Motion.animations(...))`: the build
+ * reads the frames each run holds the element in (its last where it fills forwards, every stop
+ * where it repeats without end or runs past 5 seconds) in each cell of focus as it reads the
+ * keys.
  *
  * ```ts
  * const pressed = Focus.shown({ scale: { [Cond.active]: 0.98 } })
+ * const enters = Focus.shown(Motion.animations(Motion.animate(rise, { duration: time.fast })))
  * ```
  *
  * @since 0.1.0
  * @category constructors
  */
-export const shown = <const F>(
-  fields: F & CheckedShown<F>,
-): Look.Look<{ readonly [K in keyof F]: Shown<F[K]> }> => {
+// SAFETY: the overloads are what the function reads its argument as: a look, which it holds to
+// animations, or fields, which `fromFields` reads again.
+export const shown: ShownOf = (<const F>(fields: F & CheckedShown<F>) => {
   const where = "Focus.shown";
+  const look = Predicate.isObjectOrArray(fields) ? lookIn(fields) : undefined;
+
+  if (look !== undefined) {
+    const other = [...look.slots.keys()].find((id) => !isAnimationKey(id));
+
+    if (other !== undefined || !look.slots.has("animationName")) {
+      throw new InvalidValue({
+        where,
+        value:
+          other === undefined
+            ? "a look of no animation"
+            : `a look of the key ${JSON.stringify(other)}`,
+        takes:
+          "It takes a look of Motion.animations(...) alone, or fields of opacity, scale, zoom, rotate, translate, transform, clipPath and the offset keys.",
+      });
+    }
+
+    return lookOf(
+      fromSlots(
+        [...look.slots.values()].map((slot) =>
+          slot.id === "animationName" ? { ...slot, shown: true as const } : slot,
+        ),
+      ),
+    );
+  }
+
   // SAFETY: a look's fields, which `fromFields` reads again as the run sees them.
   const given: Readonly<Record<string, Entry>> = fields as never;
 
@@ -671,7 +739,7 @@ export const shown = <const F>(
   return lookOf(
     fromSlots([...held.slots.values()].map((slot) => ({ ...slot, shown: true as const }))),
   );
-};
+}) as ShownOf;
 
 /**
  * The facets of a look's fields: how each look of a drawing shows the focus.

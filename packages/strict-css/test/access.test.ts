@@ -257,7 +257,7 @@ describe("motion under reduced motion", () => {
     const animate = untyped(Motion.animate);
 
     expect(thrown(() => animate(fade(), { duration: "1s", delay: Css.minus("0s", "1s") }))).toBe(
-      "InvalidValue Motion.animate: delay: a value Css made is not taken. A delay is a time literal, so the build knows the frame the run starts at: a token or a calculation starts it at a moment the build does not know.",
+      "InvalidValue Motion.animate: delay: a value Css made is not taken. A delay is a time literal, 0s or 120ms, so the build knows the frame the run starts at: a token or a calculation starts it at a moment the build does not know.",
     );
     expect(
       thrown(() => animate(fade(), { duration: "1s", delay: { rest: "0s", [Cond.hover]: "1s" } })),
@@ -1071,6 +1071,41 @@ describe("text that zoom doubles", () => {
   const scaled = <const V extends Css.Value<"length", string>>(value: V) =>
     // SAFETY: a scale of one size, which `TypeScale.make` reads again when the module runs.
     TypeScale.make({ value: value as never }).value;
+
+  // Round keys1 (correct, mutate.py): neither check below failed a test when it was removed.
+  it("refuses, when the module runs, a text size no type scale made", () => {
+    const sentence =
+      "A text size is a size of a type scale, TypeScale.make(sizes), a token whose default is one, or inherit: the scale checks each size once against what zoom owes a reader (WCAG 2.2 1.4.4).";
+
+    const plain = Token.vars("accessUnscaled", { font: "1rem" });
+
+    for (const fontSize of [
+      "1rem",
+      "16px",
+      Css.fluid("1rem", Css.plus("1rem", "1vw"), "2rem"),
+      plain.font,
+    ]) {
+      expect(thrown(() => make({ fontSize }))).toMatch(/^InvalidValue Look\.make: fontSize: /);
+      expect(thrown(() => make({ fontSize }))).toContain(sentence);
+    }
+
+    expect(() => [
+      Look.make({ fontSize: size("1rem") }),
+      Look.make({ fontSize: "inherit" }),
+      Look.make({ fontSize: Token.vars("accessScaled", { font: size("1rem") }).font }),
+    ]).not.toThrow();
+  });
+
+  // A theme gives a token a value of its kind: a token keeps its value from around where no theme
+  // sets it, so a theme takes no inherit.
+  it("refuses a theme of a sized token that is no size of a scale", () => {
+    const sized = Token.vars("accessSizedTheme", { font: size("1rem") });
+
+    expect(thrown(() => untyped(Token.theme)(sized, { font: "0.875rem" }))).toMatch(
+      /^InvalidValue Token\.theme.*is a size of a type scale in its default: a theme of it is a size of a type scale too, TypeScale\.make\(sizes\)/,
+    );
+    expect(() => Token.theme(sized, { font: size("0.875rem") })).not.toThrow();
+  });
 
   // Round c3: 2rem less a pixel scales with zoom in both its terms, and doubles at 200%; a term
   // subtracted beside a length of the viewport keeps the size from it.

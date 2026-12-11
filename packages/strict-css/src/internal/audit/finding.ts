@@ -89,6 +89,16 @@ export const FocusReason = Schema.Union([
     changed: Schema.Finite,
   }),
   Schema.TaggedStruct("Covered", { reached: Schema.Finite, points: Schema.Finite }),
+  /**
+   * Focused and drawn where no one sees it or its ring: `opacity`, the product of its own and
+   * its ancestors' opacity, under 0.1; or `factor`, its drawn size over its laid out size on
+   * the smaller axis, under 0.5, as a scale, a zoom or a transform shrinks it.
+   */
+  Schema.TaggedStruct("Unseen", {
+    by: Schema.Literals(["opacity", "scale"]),
+    opacity: Schema.Finite,
+    factor: Schema.Finite,
+  }),
   /** `by`: the box whose overflow clips every part of the ring away. */
   Schema.TaggedStruct("ClippedAway", { by: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));

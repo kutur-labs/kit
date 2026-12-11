@@ -44,7 +44,7 @@ export const Page = Html.component({
         .attr("data-probe", "track")
         .children(Style.on(h, "div", meter, { props: { value: 40 } }).attr("data-probe", "bar")),
       Style.on(h, "div", quoted).attr("data-probe", "quoted"),
-      Style.on(h, "div", dimmed).attr("data-probe", "dimmed").children("dimmed"),
+      Style.on(h, "div", dimmed).attr("data-probe", "dimmed"),
       Style.on(h, "div", rowLook)
         .attr("data-probe", "row")
         .children(

@@ -21,7 +21,7 @@ import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as TypeScale from "../../src/TypeScale.ts";
-import { animated, looked, size } from "../animated.ts";
+import { animated, type Fields, looked, size } from "../animated.ts";
 import { thrown } from "../thrown.ts";
 import { classOf, untyped } from "../untyped.ts";
 import { table } from "./table.ts";
@@ -242,6 +242,28 @@ describe("text on its own fill (SC112 LowContrast)", () => {
             }),
           }),
         ).toEqual([]);
+
+        // Round keys1 (correct, shown s5): a cell of :disabled is inactive by its condition, and
+        // is not asked to state Contrast.inactive again; a cell of another state is.
+        expect(
+          yield* said({
+            "/app/page.css.ts": page,
+            "/app/o.css.ts": () => ({
+              off: Look.merge(own, Look.make({ opacity: { rest: 1, [Cond.disabled]: 0.3 } })),
+            }),
+          }),
+        ).toEqual([]);
+
+        const [pressed] = yield* said({
+          "/app/page.css.ts": page,
+          "/app/o.css.ts": () => ({
+            off: Look.merge(own, Look.make({ opacity: { rest: 1, [Cond.active]: 0.3 } })),
+          }),
+        });
+
+        expect(pressed).toMatch(
+          /^SC114 Unresolved: o\.css\.ts off, under :active: an opacity of \.3/,
+        );
       }),
   );
 
@@ -883,6 +905,7 @@ interface Animated {
   readonly animationDelay?: Loose;
   readonly animationPlayState?: string;
   readonly animationTimingFunction?: Loose;
+  readonly animationTimeline?: Loose;
 }
 
 describe("the frames keyframes draw an element in", () => {
@@ -1055,6 +1078,95 @@ describe("the frames keyframes draw an element in", () => {
       });
 
       expect(verdict(filled)).toBe(pale);
+    }),
+  );
+
+  // Round keys1 P6: a row that sets no color of its own, on a region of #767676, held at #777777
+  // by its keyframes, was drawn at 1.01:1 in Chromium, Firefox and WebKit and taken.
+  it.effect("reads keyframes of a row with no color, fill or opacity of its own", () =>
+    Effect.gen(function* () {
+      const onBand = (frames: Fields[string]) => () => {
+        const band = Surface.make(
+          Surface.ground("contrastBandGround", { fill: "#ffffff", ink: "#000000" }),
+          {
+            name: "contrastBand",
+            fill: "#767676",
+            ink: "#000000",
+          },
+        );
+
+        return {
+          band,
+          text: untyped(Look.merge)(
+            Look.make({ display: "block", on: [band] }),
+            animated({
+              animationName: frames,
+              animationDuration: "100ms",
+              animationFillMode: "forwards",
+            }),
+          ),
+        };
+      };
+
+      const [grey] = yield* said({
+        "/app/k.css.ts": onBand(Motion.keyframes({ to: { color: "#777777" } })),
+      });
+
+      expect(grey).toMatch(
+        /^SC112 LowContrast: k\.css\.ts text, light scheme, at rest, at the frame of 100% of its keyframes, on the surface contrastBand, #767676: text color #777 \(#777777\) on no fill of its own \(#767676\) is 1\.01:1/,
+      );
+
+      // Keyframes of a turn alone draw the text in the colors of what it lies on.
+      expect(
+        yield* said({
+          "/app/k.css.ts": onBand(
+            Motion.keyframes({ to: { rotate: "10deg" } }, { reduced: "none" }),
+          ),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // Round keys1 P1, P1b: #000000 to #ffffff over #767676, each stop 4.5:1 or more, on a scroll
+  // or a view timeline, measured 1.23:1 a quarter of the way and 2.86:1 half way in Chromium,
+  // Firefox and WebKit.
+  it.effect("refuses a scroll or a view timeline, which holds text between two stops", () =>
+    Effect.gen(function* () {
+      for (const timeline of [Css.scroll(), Css.view()]) {
+        const [found] = yield* said({
+          "/app/page.css.ts": page,
+          "/app/k.css.ts": () => ({
+            label: untyped(Look.merge)(
+              Surface.own({ name: "contrastScrolled", fill: "#767676", ink: "#000000" }),
+              looked({
+                animationName: Motion.keyframes({
+                  from: { color: "#000000" },
+                  to: { color: "#ffffff" },
+                }),
+                animationDuration: "1s",
+                animationTimeline: timeline,
+                animationFillMode: "both",
+              }),
+            ),
+          }),
+        });
+
+        expect(found).toMatch(
+          /^SC114 Unresolved: k\.css\.ts label, at rest: text color #000 on backgroundColor #767676, held by its keyframes reads a timeline of (?:scroll|view)\(.*\), which holds it between two frames for as long as the page is scrolled there, so the build cannot know the ratio\. Run it on the document's clock, with no timeline, or draw it on a Surface\.decor\.$/,
+        );
+      }
+
+      // Keyframes that set no key the check reads run on a scroll timeline freely.
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/k.css.ts": held({
+            animationName: Motion.keyframes({ to: { rotate: "10deg" } }, { reduced: "none" }),
+            animationDuration: "1s",
+            animationTimeline: Css.scroll(),
+          }),
+        }),
+      ).toEqual([]);
     }),
   );
 
@@ -1973,6 +2085,116 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       ]) {
         expect(yield* said_({ a: kept(shown) })).toEqual([]);
       }
+    }),
+  );
+
+  // Round keys1 P2, P2b, P2c: a button that keeps the browser's ring, faded to 0, moved off the
+  // page or shrunk to 4px by keyframes it held, focused by Tab in Chromium, Firefox and WebKit.
+  it.effect("reads the frames keyframes Focus.shown runs hold the element in", () =>
+    Effect.gen(function* () {
+      const ran = (frames: () => Fields[string], options: Fields) => () => ({
+        ...pages(),
+        control: untyped(Look.merge)(
+          Surface.own({ name: "ringsFramed", fill: "#ffffff", ink: "#171717" }),
+          Focus.shown(
+            animated({ animationName: frames(), animationDuration: "200ms", ...options }),
+          ),
+        ),
+      });
+
+      const gone = () => Motion.keyframes({ to: { opacity: 0 } });
+
+      const [faded] = yield* said_({ a: ran(gone, { animationFillMode: "forwards" }) });
+
+      expect(faded).toBe(
+        "SC122 FocusUnseen: r.css.ts control, under :focus-visible: the element takes focus and keeps the browser's ring, and is of opacity 0, in a frame its keyframes hold it in, so neither is seen (WCAG 2.2 2.4.7). Draw it where it is seen in each cell of its focus, as a value under Cond.focusVisible does, or take it out of the focus order.",
+      );
+
+      const away = () =>
+        Motion.keyframes({ to: { translate: Css.xy("-300vw", "0px") } }, { reduced: gone() });
+
+      const shrink = () => Motion.keyframes({ to: { scale: 0.05 } }, { reduced: "none" });
+      const pulse = () => Motion.keyframes({ "50%": { opacity: 0.5 } });
+
+      for (const [frames, options, found] of [
+        [away, { animationFillMode: "forwards" }, "moved off the page by translate -300vw"],
+        [shrink, { animationFillMode: "both" }, "scaled by scale .05"],
+        [pulse, { animationDuration: "2s", animationIterationCount: "infinite" }, "of opacity .5"],
+        [
+          () => Motion.keyframes({ from: { opacity: 0 } }),
+          { animationFillMode: "backwards", animationDelay: "6s" },
+          "of opacity 0",
+        ],
+        [
+          () => Motion.keyframes({ to: { scale: 0.9 } }, { reduced: "none" }),
+          {
+            animationDuration: "2s",
+            animationIterationCount: "infinite",
+            animationTimingFunction: Css.cubicBezier(0.5, -1, 0.5, 2),
+          },
+          "past its stops, played without end",
+        ],
+        [shrink, { animationTimeline: Css.scroll() }, "a timeline of scroll()"],
+      ] as const) {
+        const [said] = yield* said_({ a: ran(frames, options) });
+
+        expect(said, found).toMatch(/^SC122 FocusUnseen: r\.css\.ts control, /);
+        expect(said).toContain(found);
+      }
+
+      // Under reduced motion the answer is read in its place: a fade to 0, held.
+      const [calm] = yield* said_({ a: ran(away, { animationFillMode: "forwards" }) });
+
+      expect(calm).toContain("It fails 1 more time besides");
+
+      // An entrance that fills none, a pulse within 0.5 and 1, and one that ends where it began
+      // hold the element where it is seen.
+      for (const [frames, options] of [
+        [() => Motion.keyframes({ from: { opacity: 0, scale: 0.8 } }, { reduced: gone() }), {}],
+        [
+          () => Motion.keyframes({ from: { opacity: 0 } }),
+          { animationFillMode: "backwards", animationDelay: "100ms" },
+        ],
+        [
+          () => Motion.keyframes({ "50%": { scale: 0.9 } }, { reduced: "none" }),
+          { animationDuration: "2s", animationIterationCount: "infinite" },
+        ],
+        [
+          gone,
+          {
+            animationIterationCount: 2,
+            animationDirection: "alternate",
+            animationFillMode: "forwards",
+          },
+        ],
+      ] as const) {
+        expect(yield* said_({ a: ran(frames, options) })).toEqual([]);
+      }
+    }),
+  );
+
+  it.effect("reads the frames keyframes hold an element in whose ring Focus.ring draws", () =>
+    Effect.gen(function* () {
+      const [found] = yield* said_({
+        a: () => ({
+          ...pages(),
+          control: untyped(Look.merge)(
+            Surface.own({ name: "ringsFramedRing", fill: "#ffffff", ink: "#171717" }),
+            Focus.ring({ color: "#1d4ed8", width: "2px", gap: "2px" }),
+            Focus.shown(
+              animated({
+                animationName: Motion.keyframes({ to: { opacity: 0 } }),
+                animationDuration: "200ms",
+                animationFillMode: "forwards",
+              }),
+            ),
+          ),
+        }),
+      });
+
+      expect(found).toMatch(
+        /^SC122 FocusUnseen: r\.css\.ts control, under :focus-visible: the element takes focus and draws nothing: it is of opacity 0/,
+      );
     }),
   );
 

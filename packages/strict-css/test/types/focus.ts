@@ -11,6 +11,7 @@ import * as Style from "../../src/effect-ui/Style.ts";
 import * as Focus from "../../src/Focus.ts";
 import * as Forced from "../../src/Forced.ts";
 import * as Look from "../../src/Look.ts";
+import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
 import * as Surface from "../../src/Surface.ts";
@@ -268,7 +269,20 @@ Style.on(
 Style.on(h, "button", Look.merge(fill, Look.make({ rotate: "45deg" })));
 
 // @ts-expect-error -- and a motion path
-Style.on(h, "button", Look.merge(fill, Look.make({ offsetPath: "none" })));
+Style.on(h, "button", Look.merge(fill, Look.make({ offsetPath: Css.ray("45deg") })));
+
+// Round keys1 F18: a value that hides and moves nothing is a look's.
+Style.on(
+  h,
+  "button",
+  Look.merge(
+    fill,
+    Look.make({ opacity: 1, scale: 1, transform: "none", clipPath: "none", offsetPath: "none" }),
+  ),
+);
+
+// @ts-expect-error -- an opacity of 1 at rest is a look's, and of 0.5 when pressed is not
+Style.on(h, "button", Look.merge(fill, Look.make({ opacity: { rest: 1, [Cond.active]: 0.5 } })));
 
 Style.on(h, "button", Look.merge(fill, Focus.shown({ rotate: "45deg", offsetPath: "none" })));
 
@@ -277,6 +291,77 @@ Style.on(h, "div", Look.make({ scale: 0.5, rotate: "45deg" }));
 
 // @ts-expect-error -- Focus.shown takes what hides or moves, and a look the rest
 Focus.shown({ color: "#171717" });
+
+// Round keys1 P2, P2b, P2c: keyframes that fade a button to 0, move it off the page or shrink it
+// to 4px, held by their fill, while it keeps the browser's ring (Tab focused each, and nothing
+// was seen in Chromium, Firefox and WebKit).
+const gone = Motion.keyframes({ to: { opacity: 0 } });
+
+const away = Motion.keyframes({ to: { translate: Css.xy("-300vw", "0px") } }, { reduced: gone });
+
+const shrink = Motion.keyframes({ to: { scale: 0.05 } }, { reduced: "none" });
+
+Style.on(
+  h,
+  // @ts-expect-error -- keyframes that set opacity, run by a look
+  "button",
+  Look.merge(
+    fill,
+    Motion.animations(Motion.animate(gone, { duration: "200ms", fill: "forwards" })),
+  ),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- keyframes that move it, and fade it under reduced motion
+  "button",
+  Look.merge(fill, Motion.animations(Motion.animate(away, { duration: "200ms" }))),
+);
+
+Style.on(
+  h,
+  // @ts-expect-error -- keyframes that scale it, in a list by condition
+  "button",
+  Look.merge(
+    fill,
+    Motion.animations({
+      rest: [Motion.animate(shrink, { duration: "200ms" })],
+      [Cond.open]: [Motion.animate("none", { duration: "0s" })],
+    }),
+  ),
+);
+
+// Run by Focus.shown, the build reads the frames each holds the element in.
+Style.on(
+  h,
+  "button",
+  Look.merge(
+    fill,
+    Focus.shown(
+      Motion.animations(
+        Motion.animate(away, { duration: "200ms" }),
+        Motion.animate(gone, { duration: "200ms" }),
+      ),
+    ),
+  ),
+);
+
+// Keyframes of colors alone, and keyframes on an element that takes no focus, are a look's.
+Style.on(
+  h,
+  "button",
+  Look.merge(
+    fill,
+    Motion.animations(
+      Motion.animate(Motion.keyframes({ to: { color: "#000000" } }), { duration: "200ms" }),
+    ),
+  ),
+);
+
+Style.on(h, "div", Motion.animations(Motion.animate(gone, { duration: "200ms" })));
+
+// @ts-expect-error -- Focus.shown takes a look of animations alone
+Focus.shown(Look.merge(fill, Motion.animations(Motion.animate(gone, { duration: "200ms" }))));
 
 // Round c3 F2, F3, F4, F6, F9: a button that keeps the browser's ring, scaled to 0.001, moved
 // off the page by an inset or a translate, or fixed below the window. Tab focused each, and no

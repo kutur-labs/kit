@@ -315,7 +315,8 @@ shared(fixture, { timeout: "2 minutes" })("strict-css build", (it) => {
           "",
           `const marker = CounterStyle.make({ system: "cyclic", symbols: ["${seed}"] });`,
           `const face = FontFace.family(FontFace.make({ sources: [FontFace.local("${seed} Sans")] }));`,
-          `const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 0.${seed.length} } });`,
+          // Keyframes of a border's color: what text the row draws is read in no frame of them.
+          `const fade = Motion.keyframes({ from: { borderColor: "#000000" }, to: { borderColor: "#00000${seed.length}" } });`,
           `const turn = Token.registered("turn${seed}", { angle: "${seed.length}deg" });`,
           `const shell = Cond.mark("shell${seed}");`,
           `const slot = Cond.mark("slot${seed}");`,

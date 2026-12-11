@@ -39,7 +39,11 @@ import {
   resolved,
   rowText,
   shownOf,
+  framesShown,
+  isUnheld,
+  scalingFramed,
   tokensIn,
+  transformOf,
   type App,
   type Cell,
   type Draft,
@@ -303,6 +307,13 @@ interface Cycle {
   readonly back: ReadonlyArray<number>;
   /** Whether a cycle that follows another starts where it ended. */
   readonly alternate: boolean;
+  /**
+   * Whether a stop at 0% and one at 100% set a key: where neither does, a cycle starts and ends on
+   * the element's own values, and the jump between two cycles, or back after the last, changes
+   * nothing. A cycle counted by luminance has its jumps among its turns, and sets neither.
+   */
+  readonly starts: boolean;
+  readonly ends: boolean;
 }
 
 // The changes of one cycle, counted by the stops: each segment's changes spread over it.
@@ -348,10 +359,17 @@ const stopCycle = (made: Keyframes, timing: string, alternate: boolean): Cycle =
     }
   }
 
-  // The jump back where the next cycle starts again.
-  if (!alternate) at.push(1);
+  // Whether a stop at an offset sets a key, beside its own timing function.
+  const sets = (offset: number): boolean =>
+    made.stops.some(
+      (stop) =>
+        stop.stop.split(",").some((each) => offsetOf(each.trim()) === offset) &&
+        stop.declarations.some(
+          (declaration) => declaration.property !== "animation-timing-function",
+        ),
+    );
 
-  return { at, back, alternate };
+  return { at, back, alternate, starts: sets(0), ends: sets(100) };
 };
 
 // The luminance of a value of a key at a stop in a scheme, or `undefined` where it is not known
@@ -566,15 +584,63 @@ const evenCycle = (at: ReadonlyArray<number>, alternate: boolean): Cycle => ({
   at,
   back: at.map((share) => (share === 0 ? 0 : 1 - share)),
   alternate,
+  starts: false,
+  ends: false,
 });
 
-// The times of every change an animation makes, in seconds, up to `until`.
+// The changes of one cycle of a run, the jump back to its first frame among them.
+const cycleTimes = (
+  cycle: Cycle,
+  index: number,
+  start: number,
+  duration: number,
+  count: number,
+): ReadonlyArray<number> => {
+  const jump = index > 0 && !cycle.alternate && (cycle.starts || cycle.ends) ? [start] : [];
+
+  // A cycle played backwards meets its changes in the other order.
+  const shares = cycle.alternate && index % 2 === 1 ? cycle.back : cycle.at;
+
+  // A count that ends within a cycle stops there.
+  const end = Math.min(1, count - index);
+
+  return [...jump, ...shares.flatMap((share) => (share <= end ? [start + share * duration] : []))];
+};
+
+// When the last run of a count returns to the element's own values, where it ends on a frame a
+// stop sets: the last whole cycle ends at its 100% frame, or at its 0% where it alternates back,
+// and a part of one between two.
+const endChange = (
+  cycle: Cycle,
+  duration: number,
+  delay: number,
+  count: number,
+): number | undefined => {
+  if (!Number.isFinite(count) || count <= 0) return undefined;
+
+  const backwards = cycle.alternate && (Math.ceil(count) - 1) % 2 === 1;
+
+  const onSet = Number.isInteger(count)
+    ? backwards
+      ? cycle.starts
+      : cycle.ends
+    : cycle.starts || cycle.ends;
+
+  return onSet ? delay + count * duration : undefined;
+};
+
+// The times of every change an animation makes, in seconds, up to `until`. A cycle that repeats
+// without alternating jumps back to its first frame where a stop at 0% or 100% sets a key, and
+// the last run returns to the element's own values where its fill keeps no end and it ends on a
+// frame a stop sets (round keys1: a fade-up from 0 played once was 2 changes, its end among them,
+// where it ends on the element's own values).
 const timeline = (
   cycle: Cycle,
   duration: number,
   delay: number,
   count: number,
   until: number,
+  holdsEnd: boolean,
 ): ReadonlyArray<number> => {
   const times: Array<number> = [];
   const cycles = Math.min(count, Math.ceil((until - Math.min(delay, 0)) / duration) + 1);
@@ -584,14 +650,12 @@ const timeline = (
 
     if (start > until) break;
 
-    // A cycle played backwards meets its changes in the other order.
-    const shares = cycle.alternate && index % 2 === 1 ? cycle.back : cycle.at;
-
-    // A count that ends within a cycle stops there.
-    const end = Math.min(1, count - index);
-
-    for (const share of shares) if (share <= end) times.push(start + share * duration);
+    times.push(...cycleTimes(cycle, index, start, duration, count));
   }
+
+  const ended = holdsEnd ? undefined : endChange(cycle, duration, delay, count);
+
+  if (ended !== undefined && ended <= until) times.push(ended);
 
   // Two changes at one moment are one.
   return [
@@ -667,6 +731,7 @@ const changesOf = (
   const directions = listed("animationDirection", "normal");
   const delays = listed("animationDelay", "0s").map((each) => evaluate(each, seconds) ?? 0);
   const timings = listed("animationTimingFunction", "ease");
+  const fills = listed("animationFillMode", "none");
   const times: Array<number> = [];
   let unknownDuration: string | undefined;
   let repeats = false;
@@ -716,7 +781,18 @@ const changesOf = (
         ));
     const cycle = cycleOf(app, row, pseudo, at, made, timing, alternate, schemes);
 
-    times.push(...timeline(cycle, time, delay, total, Math.max(delay, 0) + 3));
+    const fill = fills[index % fills.length] ?? "none";
+
+    times.push(
+      ...timeline(
+        cycle,
+        time,
+        delay,
+        total,
+        Math.max(delay, 0) + 3,
+        /^(?:forwards|both)$/.test(fill),
+      ),
+    );
   });
 
   return { times, unknownDuration, field: names, repeats, staggered, scrolled };
@@ -752,6 +828,13 @@ const cycleOf = (
 /** What a row's animations change in their busiest second, where they change something. */
 interface Busiest {
   readonly most: number;
+  /**
+   * The most under reduced motion and where motion is welcome: the reader's preference is one
+   * for the whole page, so the rows added up are read in the same one (round keys1: a spinner
+   * at rest was added to fades that play under reduced motion in its place).
+   */
+  readonly calm: number;
+  readonly moving: number;
   readonly repeats: boolean;
   /** Whether a run of it that plays once changes later than it starts (`changesOf`). */
   readonly staggered: boolean;
@@ -817,6 +900,7 @@ const flashes = (app: App, row: Row): Flashed => {
     "animationTimeline",
     "animationDelay",
     "animationTimingFunction",
+    "animationFillMode",
   ];
 
   const fields = pseudos.flatMap((pseudo) =>
@@ -830,10 +914,19 @@ const flashes = (app: App, row: Row): Flashed => {
   const found: Array<Failure> = [];
   const on = row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
   const schemes = drawnUnder(app, on);
-  let busiestAt: Busiest | undefined;
+  let busiestAt: Omit<Busiest, "calm" | "moving"> | undefined;
+  let calm = 0;
+  let moving = 0;
   let anyRepeats = false;
   let anyStaggered = false;
   let allAlone = true;
+
+  // Whether the row's cells part reduced motion from motion: where they do not, each is both.
+  const byReduced = fields.some((field) =>
+    field.branches.some((branch) =>
+      branch.lits.some((literal) => literal.endsWith("@reduced-motion")),
+    ),
+  );
 
   for (const at of placesOf(app, row, fields, [], () => true)) {
     const { times, first, unknownDuration, repeats, staggered, alone } = runsAt(
@@ -856,6 +949,11 @@ const flashes = (app: App, row: Row): Flashed => {
     }
 
     const most = busiest([...times].sort((a, b) => a - b));
+    const reduced = at.cell.has("@reduced-motion");
+
+    if (!byReduced || reduced) calm = Math.max(calm, most);
+
+    if (!byReduced || !reduced) moving = Math.max(moving, most);
 
     if (most > (busiestAt?.most ?? 0)) {
       busiestAt = { most, repeats, staggered, alone, said: at.said, field: first };
@@ -880,7 +978,14 @@ const flashes = (app: App, row: Row): Flashed => {
     busiest:
       busiestAt === undefined
         ? undefined
-        : { ...busiestAt, repeats: anyRepeats, staggered: anyStaggered, alone: allAlone },
+        : {
+            ...busiestAt,
+            calm,
+            moving,
+            repeats: anyRepeats,
+            staggered: anyStaggered,
+            alone: allAlone,
+          },
   };
 };
 
@@ -899,8 +1004,14 @@ const flashesTogether = (
   const under = counted.filter(({ busiest }) => busiest.most < 8 && !busiest.alone);
   const added = under.filter(({ busiest }) => busiest.repeats || busiest.staggered);
   const others = under.filter(({ busiest }) => !busiest.repeats && !busiest.staggered);
-  const othersMost = Math.max(0, ...others.map(({ busiest }) => busiest.most));
-  const total = added.reduce((sum, { busiest }) => sum + busiest.most, othersMost);
+
+  const totalIn = (world: "calm" | "moving"): number =>
+    added.reduce(
+      (sum, { busiest }) => sum + busiest[world],
+      Math.max(0, ...others.map(({ busiest }) => busiest[world])),
+    );
+
+  const total = Math.max(totalIn("calm"), totalIn("moving"));
 
   if (added.length === 0 || total < 8) return [];
 
@@ -1268,6 +1379,20 @@ const factorIn = (text: string | undefined): number | undefined => {
     : Math.min(...factors.flatMap((factor) => (factor === undefined ? [] : [factor])));
 };
 
+// The CSS pixels a size keyword is drawn at, at a size of 16px: the least of Chromium's table and
+// of CSS Fonts 4's ratios, and the larger (round keys1: medium beside xxx-large, 16px and 48px,
+// was taken).
+const keywordPx: ReadonlyMap<string, readonly [number, number]> = new Map([
+  ["xx-small", [9, 9.6]],
+  ["x-small", [10, 12]],
+  ["small", [13, 14.23]],
+  ["medium", [16, 16]],
+  ["large", [18, 19.2]],
+  ["x-large", [24, 24]],
+  ["xx-large", [32, 32]],
+  ["xxx-large", [48, 48]],
+]);
+
 // The least and the most CSS pixels a text size is at any width, where the build reads it:
 // `Css.fluid`'s two bounds, or a size of no length of the viewport at both.
 const sizeBounds = (at: At, tree: Tree | undefined): readonly [number, number] | undefined => {
@@ -1276,6 +1401,10 @@ const sizeBounds = (at: At, tree: Tree | undefined): readonly [number, number] |
   const text = known(() => numeric(at.scope, tree));
 
   if (text === undefined) return undefined;
+
+  const keyword = keywordPx.get(text.trim());
+
+  if (keyword !== undefined) return keyword;
 
   const fluid = /^clamp\((\d*\.?\d+)(px|rem|em|pt),.*,(\d*\.?\d+)(px|rem|em|pt)\)$/.exec(text);
 
@@ -1291,31 +1420,55 @@ const sizeBounds = (at: At, tree: Tree | undefined): readonly [number, number] |
 };
 
 // The least and the most size a row draws its text at, in each cell of the conditions zoom does
-// not move and each theme: its size by its zoom and its scale, where the build reads each.
+// not move and each theme: its size by its zoom, its scale and its transform, where the build
+// reads each. A place of a factor it does not read is `unread`.
 const drawnApart = (
   app: App,
   row: Row,
   size: Field | undefined,
-  factors: ReadonlyArray<Field | undefined>,
-): ReadonlyMap<string, Drawn> => {
+  factors: ReadonlyArray<Factor>,
+  framing: ReadonlyArray<Field>,
+): Apart => {
   const drawn = new Map<string, Drawn>();
+  let unread: At | undefined;
 
-  for (const at of placesOf(app, row, fieldsOf([size, ...factors]), [], () => true)) {
+  for (const at of placesOf(
+    app,
+    row,
+    fieldsOf([size, ...factors.map((factor) => factor.field), ...framing]),
+    [],
+    () => true,
+  )) {
     const bounds = sizeBounds(at, branchIn(size, at.cell)?.value);
-    const times = factorsAt(at, factors);
+    const times = factorsAt(app, row, at, factors, framing.length > 0);
+
+    if (times === undefined) unread ??= at;
 
     if (bounds === undefined || times === undefined) continue;
 
     const kept = [...at.cell].filter((literal) => !zoomMoved(literal)).sort();
     const key = `${kept.join("&")}|${at.said.slice(cellText(at.cell).length)}`;
     const seen = drawn.get(key);
-    const here: Drawn = { least: bounds[0] * times, most: bounds[1] * times, at };
+    const here: Drawn = { least: bounds[0] * times[0], most: bounds[1] * times[1], at };
 
     drawn.set(key, seen === undefined ? here : widest(seen, here));
   }
 
-  return drawn;
+  return { drawn, unread };
 };
+
+/** The sizes a row draws its text at, by the cell zoom does not move, and a place it does not read. */
+interface Apart {
+  readonly drawn: ReadonlyMap<string, Drawn>;
+  readonly unread: At | undefined;
+}
+
+/** A key that scales what a row draws, and how a value of it is read as a factor. */
+interface Factor {
+  readonly name: string;
+  readonly field: Field | undefined;
+  readonly read: (text: string | undefined) => number | undefined;
+}
 
 /** The least and the most size of a row's text across some places, and the place of the least. */
 interface Drawn {
@@ -1330,20 +1483,45 @@ const widest = (a: Drawn, b: Drawn): Drawn => ({
   at: b.least < a.least ? b.at : a.at,
 });
 
-// The product of a row's `zoom` and `scale` in a place, or `undefined` where one is not read.
-const factorsAt = (at: At, factors: ReadonlyArray<Field | undefined>): number | undefined => {
-  let times = 1;
-
-  for (const field of factors) {
+// The least and the most product of a row's `zoom`, `scale` and `transform` in a place, or
+// `undefined` where one is not read. Where its animations are `framed`, each frame they hold it
+// in sets the keys it sets over the row's own (`framesShown`).
+const factorsAt = (
+  app: App,
+  row: Row,
+  at: At,
+  factors: ReadonlyArray<Factor>,
+  framed: boolean,
+): readonly [number, number] | undefined => {
+  const own = (field: Field | undefined): string | undefined => {
     const tree = branchIn(field, at.cell)?.value;
-    const factor = tree === undefined ? 1 : factorIn(known(() => numeric(at.scope, tree)));
 
-    if (factor === undefined) return undefined;
+    return tree === undefined ? undefined : (known(() => numeric(at.scope, tree)) ?? "?");
+  };
 
-    times *= factor;
-  }
+  const held = framed
+    ? framesShown(app, (id) => fieldIn(row, "", id), at.cell, at.scope, scalingFramed)
+    : [];
 
-  return times;
+  if (isUnheld(held)) return undefined;
+
+  const products = (held.length === 0 ? [new Map<string, string>()] : held).map((frame) => {
+    let times: number | undefined = 1;
+
+    for (const { name, field, read } of factors) {
+      const factor = read(frame.get(name) ?? own(field));
+
+      times = factor === undefined || times === undefined ? undefined : times * factor;
+    }
+
+    return times;
+  });
+
+  if (products.some((times) => times === undefined)) return undefined;
+
+  const all = products.flatMap((times) => (times === undefined ? [] : [times]));
+
+  return [Math.min(...all), Math.max(...all)];
 };
 
 /**
@@ -1356,32 +1534,70 @@ const factorsAt = (at: At, factors: ReadonlyArray<Field | undefined>): number | 
  */
 const zoomBranched = (app: App, row: Row, pseudo: string): ReadonlyArray<Failure> => {
   const size = fieldIn(row, pseudo, "fontSize");
-  const zoom = fieldIn(row, "", "zoom");
-  const scale = fieldIn(row, "", "scale");
-  const fields = fieldsOf([size, zoom, scale]);
 
-  if (!fields.some((field) => field.branches.some((branch) => branch.lits.some(zoomMoved)))) {
-    return [];
+  // Round keys1 P4: a transform of scale(0.2) in a window under 60rem drew text at 0.4 times its
+  // size at 200% zoom in Chromium, Firefox and WebKit, where the same branch of `scale` was
+  // refused.
+  const factors: ReadonlyArray<Factor> = [
+    { name: "zoom", field: fieldIn(row, "", "zoom"), read: factorIn },
+    { name: "scale", field: fieldIn(row, "", "scale"), read: factorIn },
+    { name: "transform", field: fieldIn(row, "", "transform"), read: transformOf },
+  ];
+
+  // Round keys1 P5: keyframes held at a scale of 0.2 in a window under 60rem, and none above,
+  // drew text at 0.4 times its size at 200% zoom in three engines. Animations branched by such a
+  // condition are read by the frames they hold the element in; ones that are not scale every
+  // branch alike.
+  const animations = fieldsOf(
+    [
+      "animationName",
+      "animationDuration",
+      "animationDelay",
+      "animationIterationCount",
+      "animationDirection",
+      "animationFillMode",
+      "animationTimeline",
+      "animationTimingFunction",
+    ].map((key) => fieldIn(row, "", key)),
+  );
+
+  const moving = (field: Field): boolean =>
+    field.branches.some((branch) => branch.lits.some(zoomMoved));
+
+  const framing = pseudo === "" && animations.some(moving) ? animations : [];
+  const fields = fieldsOf([size, ...factors.map((factor) => factor.field)]);
+
+  if (!fields.some(moving) && framing.length === 0) return [];
+
+  const { drawn, unread } = drawnApart(app, row, size, factors, framing);
+
+  const keys = [
+    ...(size === undefined ? [] : ['"fontSize"']),
+    ...factors.flatMap(({ name, field }) => (field === undefined ? [] : [`"${name}"`])),
+    ...(framing.length === 0 ? [] : ["the keyframes of animations"]),
+  ];
+
+  const branched = [...fields, ...framing].find(moving);
+
+  if (unread !== undefined) {
+    return [
+      {
+        row,
+        said: `${pseudo === "" ? "" : `${pseudo}, `}${unread.said}`,
+        field: branched,
+        issue: `${keys.join(" and ")} branched by a width, a height or a density of the window, or a size of a container, scale the text by a factor the build does not read, so it cannot know that zoom up to 500% brings the text to twice its size (WCAG 2.2 1.4.4). Write the factor as a number, a scale() or a translate(), or branch by a condition zoom does not move.`,
+      },
+    ];
   }
-
-  const drawn = drawnApart(app, row, size, [zoom, scale]);
 
   for (const { least, most, at } of drawn.values()) {
     if (most <= 2.5 * least + 1e-9) continue;
-
-    const keys = (
-      [
-        ["fontSize", size],
-        ["zoom", zoom],
-        ["scale", scale],
-      ] as const
-    ).flatMap(([name, field]) => (field === undefined ? [] : [`"${name}"`]));
 
     return [
       {
         row,
         said: `${pseudo === "" ? "" : `${pseudo}, `}${at.said}`,
-        field: fields.find((field) => field.branches.some((branch) => branch.lits.some(zoomMoved))),
+        field: branched,
         issue: `${keys.join(" and ")} branched by a width, a height or a density of the window, or a size of a container, draw the text from ${pixels(least)} to ${pixels(most)}, more than 2.5 times apart: zoom moves the window across the condition, so zoom up to 500% may not bring the text to twice its size (WCAG 2.2 1.4.4). Keep every branch within 2.5 times of the others, or branch by a condition zoom does not move.`,
       },
     ];
@@ -1466,6 +1682,7 @@ export const owed = (
               "animationTimeline",
               "animationDelay",
               "animationTimingFunction",
+              "animationFillMode",
               "opacity",
               ...colorKeys,
             ]),

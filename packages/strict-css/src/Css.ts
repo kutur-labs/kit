@@ -2733,21 +2733,20 @@ const readsOf = (
  * space, and holds each value to what it takes.
  *
  * ```ts
- * Look.make({ animationDirection: Css.list("normal", "reverse") })   // normal,reverse
+ * Look.make({ maskRepeat: Css.list("no-repeat", "repeat-x") })   // no-repeat,repeat-x
  * ```
  *
  * A list knows how many values it holds. The lists a browser reads side by side are held to
- * one count by the look that sets them: those of an element's animations (`animationName`
- * with `animationDuration`, `animationDelay` and the rest), of its transitions
- * (`transitionProperty`, written with `Css.props`), of its background's layers
- * (`backgroundImage`) and of its mask's (`maskImage`). One value where the others are lists is
- * the value of every one of them, as CSS reads it.
+ * one count by the look that sets them: those of an element's animations, which
+ * `Motion.animations` writes, of its transitions (`transitionProperty`, written with
+ * `Css.props`), of its background's layers (`backgroundImage`) and of its mask's (`maskImage`).
+ * One value where the others are lists is the value of every one of them, as CSS reads it.
  *
  * ```ts
  * Look.make({
- *   animationName: Css.list(fadeIn, slideUp),
- *   animationDuration: Css.list("200ms", "400ms"),
- *   animationTimingFunction: "ease-out",
+ *   maskImage: Css.list(Css.linearGradient("bottom", "#000000", "transparent"), Css.url("/edge.svg")),
+ *   maskSize: Css.list("cover", "8px"),
+ *   maskRepeat: "no-repeat",
  * })
  * ```
  *
@@ -3287,11 +3286,12 @@ export const clamp = <
   least_: A & Printed<"Css.clamp", A>,
   preferred: B & Printed<"Css.clamp", B> & Zero<"Css.clamp", A, B>,
   most: C & Printed<"Css.clamp", C> & Zero<"Css.clamp", A, C>,
-): Value<MathKind<A, A | B | C>, LeastReads<A | B | C>> & Least<A> => {
+): Value<MathKind<A, A | B | C>, LeastReads<A | B | C>> & Least<A> & Most<C> => {
   const first = taking("Css.clamp", measures, least_);
   const all = [first, fellow("Css.clamp", first, preferred), fellow("Css.clamp", first, most)];
 
-  // SAFETY: the least bound is in the type alone, where `Contrast.large` reads it.
+  // SAFETY: the bounds are in the type alone, where `Contrast.large` and a branch by the window
+  // read them.
   return value(
     mathKind(all),
     call(
@@ -3305,7 +3305,7 @@ export const clamp = <
       terms: all,
       zoom: leastZoom(all),
     },
-  ) as Value<MathKind<A, A | B | C>, LeastReads<A | B | C>> & Least<A>;
+  ) as Value<MathKind<A, A | B | C>, LeastReads<A | B | C>> & Least<A> & Most<C>;
 };
 
 /**
@@ -3317,6 +3317,17 @@ export const clamp = <
  */
 export interface Least<out L> {
   readonly "~Least": L;
+}
+
+/**
+ * The largest bound `Css.clamp` and `Css.fluid` were given, as their type holds it: a text size
+ * of one branched by the window is held within 2.5 times of the others by both its bounds.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Most<out M> {
+  readonly "~Most": M;
 }
 
 // The bounds of `Css.fluid`: a length literal of a unit page zoom scales.
@@ -3399,7 +3410,9 @@ export const fluid = <
   min: Min & SameUnit<Min, Max>,
   preferred: P & Printed<"Css.fluid", P>,
   max: Max & FluidRatio<Min, Max>,
-): Value<"length", Exclude<MathReads<P>, ZoomRead> | ZoomRead<"scaled">> & Least<Min> => {
+): Value<"length", Exclude<MathReads<P>, ZoomRead> | ZoomRead<"scaled">> &
+  Least<Min> &
+  Most<Max> => {
   const where = "Css.fluid";
   const least = Predicate.isString(min) ? fluidBound.exec(min) : null;
   const most = Predicate.isString(max) ? fluidBound.exec(max) : null;
@@ -3440,7 +3453,9 @@ export const fluid = <
     all,
     // Scaled alone: the bounds scale, and the term between them is held to within 2.5 of each.
     { held: [heldOf("calc()", "length")], terms: all, zoom: ["scaled"] },
-  ) as Value<"length", Exclude<MathReads<P>, ZoomRead> | ZoomRead<"scaled">> & Least<Min>;
+  ) as Value<"length", Exclude<MathReads<P>, ZoomRead> | ZoomRead<"scaled">> &
+    Least<Min> &
+    Most<Max>;
 };
 
 const single =

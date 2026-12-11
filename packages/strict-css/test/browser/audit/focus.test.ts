@@ -293,7 +293,7 @@ layer(audited, { buildPerTest: true })("focus", (it) => {
   );
 });
 
-const { Covered, LowContrast, Thin, Unchanged } = Audit.FocusReason.cases;
+const { Covered, LowContrast, Thin, Unchanged, Unseen } = Audit.FocusReason.cases;
 
 layer(audited, { buildPerTest: true })("focus, as measured", (it) => {
   // WebKit computes and draws no box-shadow on a button of native appearance.
@@ -334,6 +334,59 @@ layer(audited, { buildPerTest: true })("focus, as measured", (it) => {
       render(save(style));
 
       expect(yield* reasons()).toEqual([{ rule: "Focus", reason }]);
+    }),
+  );
+
+  // Round keys1 P2, P3b, P2c: a button that kept the browser's ring, at an opacity of 0, inside a
+  // box at 0, and scaled to 4px wide, was found by no rule.
+  it.effect.each([
+    { case: "at an opacity of 0", html: `<button id="save" style="opacity: 0">Save</button>` },
+    {
+      case: "inside a box at an opacity of 0",
+      html: `<div style="opacity: 0"><button id="save">Save</button></div>`,
+    },
+  ])("carries Unseen for a focused button $case", ({ html }) =>
+    Effect.gen(function* () {
+      render(`<div class="own-colors">${html}</div>`);
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([
+        { rule: "Focus", reason: Unseen.make({ by: "opacity", opacity: 0, factor: 1 }) },
+      ]);
+    }),
+  );
+
+  it.effect("carries Unseen for a focused button scaled below half its size", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors"><button id="save" style="scale: 0.05; inline-size: 80px">Save</button></div>`,
+      );
+
+      const [found] = yield* reasons({ rules: ["Focus"] });
+      const reason = found?.reason;
+
+      expect(reason?._tag).toBe("Unseen");
+      expect(reason !== undefined && "factor" in reason ? [reason.by, reason.opacity] : []).toEqual(
+        ["scale", 1],
+      );
+      expect(reason !== undefined && "factor" in reason ? reason.factor : 1).toBeCloseTo(0.05, 2);
+    }),
+  );
+
+  // A press that shrinks it a little, and a skip link shown under focus, are seen.
+  it.effect.each([
+    {
+      case: "pressed to 0.9 of its size",
+      html: `<style>#save:focus-visible { outline: 2px solid #000; }</style><button id="save" style="scale: 0.9">Save</button>`,
+    },
+    {
+      case: "at an opacity of 0 until it has focus",
+      html: `<style>#save { opacity: 0; } #save:focus-visible { opacity: 1; outline: 2px solid #000; }</style><button id="save">Save</button>`,
+    },
+  ])("passes a focused button $case", ({ html }) =>
+    Effect.gen(function* () {
+      render(`<div class="own-colors">${html}</div>`);
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
     }),
   );
 

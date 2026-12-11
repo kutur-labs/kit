@@ -43,6 +43,11 @@ const page = () => ({
 
 const app = (looks: () => object) => said({ "/app/page.css.ts": page, "/app/a.css.ts": looks });
 
+// A box that holds no text, of the page's white, whose colors and fades are counted for flashes
+// and read for no contrast: the keyframes below change the color of text to grey and red.
+const textless = (look: Look.Any): Look.Any =>
+  untyped(Look.merge)(Surface.decor({ fill: "#ffffff" }), look);
+
 describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", () => {
   // What the sentence says of an animation that can change `n` times in a second.
   const flashes = (element: string, n: number) =>
@@ -144,6 +149,51 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
     }),
   );
 
+  // Round keys1 (correct, case o): a spinner beside three items that fade up 60ms apart was refused
+  // at 8, adding the spinner's turns where motion is welcome to the fades that play under reduced
+  // motion in place of the rise, and a jump back to a frame no stop sets.
+  it.effect(
+    "adds up rows in one preference of motion, and no jump to the element's own values",
+    () =>
+      Effect.gen(function* () {
+        const staggered = () => {
+          const fade = Motion.keyframes({ from: { opacity: 0 } });
+
+          const rise = Motion.keyframes(
+            { from: { opacity: 0, translate: Css.xy(0, "0.5rem") } },
+            { reduced: fade },
+          );
+
+          const spin = Motion.keyframes({ to: { rotate: "360deg" } }, { reduced: "none" });
+
+          const options = { duration: "200ms", easing: "ease-out", fill: "backwards" } as const;
+
+          return {
+            spinner: Motion.animations(
+              Motion.animate(spin, { duration: "1s", iterations: "infinite", easing: "linear" }),
+            ),
+            first: Motion.animations(Motion.animate(rise, options)),
+            second: Motion.animations(Motion.animate(rise, { ...options, delay: "60ms" })),
+            third: Motion.animations(Motion.animate(rise, { ...options, delay: "120ms" })),
+          };
+        };
+
+        expect(yield* app(staggered)).toEqual([]);
+
+        // Four such items beside two spinners reach 8 where motion is welcome.
+        const [found] = yield* app(() => ({
+          ...staggered(),
+          spinner2: staggered().spinner,
+          fourth: staggered().third,
+          fifth: staggered().second,
+        }));
+
+        expect(found).toMatch(
+          /^SC117 Flashes: a\.css\.ts \w+, at rest: this animation .* can change \d+ times/,
+        );
+      }),
+  );
+
   // Round c2 N22: 50 runs over a scroll blinked 12 times in 300px in three engines, under
   // reduced motion too: a fling runs the timeline in well under a second.
   it.effect("counts an animation a scroll drives as played in one second", () =>
@@ -184,8 +234,10 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
       // 3 changes every 300ms: a window of one second holds 11 of them.
       expect(yield* app(() => ({ glow: looped(keys(), "300ms") }))).toEqual([flashes("glow", 11)]);
+      // Each cycle starts and ends on the element's own scale: 2 changes every 250ms, and no
+      // jump between two cycles.
       expect(yield* app(() => ({ squash: looped(scaled(), "250ms") }))).toEqual([
-        flashes("squash", 12),
+        flashes("squash", 8),
       ]);
     }),
   );
@@ -232,15 +284,17 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
       // b2: each of a list counted alone was 2 changes a cycle at 500ms, 4 a second.
       // Each turns twice a cycle: down and back.
       const list = yield* app(() => ({
-        pair: animated({
-          animationName: Css.list(
-            Motion.keyframes({ "50%": { opacity: 0.5 } }),
-            Motion.keyframes({ "50%": { opacity: 0.4 } }),
-          ),
-          animationDuration: "500ms",
-          animationDelay: Css.list("0s", "100ms"),
-          animationIterationCount: "infinite",
-        }),
+        pair: textless(
+          animated({
+            animationName: Css.list(
+              Motion.keyframes({ "50%": { opacity: 0.5 } }),
+              Motion.keyframes({ "50%": { opacity: 0.4 } }),
+            ),
+            animationDuration: "500ms",
+            animationDelay: Css.list("0s", "100ms"),
+            animationIterationCount: "infinite",
+          }),
+        ),
       }));
 
       // Each turns twice a cycle, 4 times a second, apart in time: 8 together.
@@ -253,7 +307,7 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
               Look.make({ content: Css.str("") }),
               animated({
                 animationName: Motion.keyframes(bump(), { reduced: "none" }),
-                animationDuration: "700ms",
+                animationDuration: "500ms",
                 animationDelay: "100ms",
                 animationIterationCount: "infinite",
               }),
@@ -261,17 +315,18 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
           }),
           animated({
             animationName: Motion.keyframes(bump(), { reduced: "none" }),
-            animationDuration: "700ms",
+            animationDuration: "500ms",
             animationIterationCount: "infinite",
           }),
         ),
       }));
 
-      // 3 changes every 700ms each, apart in time: 10 in one second at most together.
-      expect(both).toEqual([flashes("pair", 10)]);
+      // 2 changes every 500ms each, apart in time: 8 in one second at most together. A cycle
+      // starts and ends on the element's own value, so no jump joins two.
+      expect(both).toEqual([flashes("pair", 8)]);
 
       // Alone, either is 4 changes in a second at most.
-      expect(yield* app(() => ({ one: looped(bump(), "700ms") }))).toEqual([]);
+      expect(yield* app(() => ({ one: looped(bump(), "500ms") }))).toEqual([]);
     }),
   );
 
@@ -313,8 +368,8 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
         // At 200ms, 5 runs a second: counted by their stops, each is 10 changes or more, which
         // round c2 found the test at 400ms did not tell from the refinement.
-        expect(yield* app(() => ({ ramp: fast(ramp(), "400ms") }))).toEqual([]);
-        expect(yield* app(() => ({ shimmer: fast(shimmer()) }))).toEqual([]);
+        expect(yield* app(() => ({ ramp: textless(fast(ramp(), "400ms")) }))).toEqual([]);
+        expect(yield* app(() => ({ shimmer: textless(fast(shimmer())) }))).toEqual([]);
         expect(yield* app(() => ({ faint: fast(faint()) }))).toEqual([]);
         expect(yield* app(() => ({ edged: fast(edged()) }))).toEqual([]);
 
@@ -382,11 +437,13 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
 
       expect(
         yield* app(() => ({
-          alarm: animated({
-            animationName: red(),
-            animationDuration: "300ms",
-            animationIterationCount: "infinite",
-          }),
+          alarm: textless(
+            animated({
+              animationName: red(),
+              animationDuration: "300ms",
+              animationIterationCount: "infinite",
+            }),
+          ),
         })),
       ).toEqual([flashes("alarm", 11)]);
 
@@ -398,11 +455,11 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
         yield* app(() => ({
           caret: animated({
             animationName: Motion.keyframes(blink()),
-            animationDuration: "300ms",
+            animationDuration: "250ms",
             animationIterationCount: "infinite",
           }),
         })),
-      ).toEqual([flashes("caret", 11)]);
+      ).toEqual([flashes("caret", 8)]);
     }),
   );
 
@@ -600,6 +657,131 @@ describe("a text size zoom does not double (SC118 Unzoomable)", () => {
             },
           }),
           c: Look.make({ fontSize: { rest: size("1rem"), [Cond.print]: size("3rem") } }),
+        })),
+      ).toEqual([]);
+    }),
+  );
+});
+
+describe("a factor of the text zoom does not double (SC118), round keys1", () => {
+  const wide = Cond.minWidth("60rem");
+
+  // P4: scale(0.2) in a window under 60rem drew text at 0.4 and 1.0 times its size at 200% and
+  // 500% zoom in Chromium, Firefox and WebKit.
+  it.effect("reads a transform branched by the window, and refuses one it does not read", () =>
+    Effect.gen(function* () {
+      const [shrunk] = yield* app(() => ({
+        a: Look.make({
+          fontSize: size("1rem"),
+          transform: { rest: Css.transform({ scale: 0.2 }), [wide]: "none" },
+        }),
+      }));
+
+      expect(shrunk).toMatch(
+        /^SC118 Unzoomable: a\.css\.ts a, .*"fontSize" and "transform" branched by a width, a height or a density of the window, or a size of a container, draw the text from 3\.2px to 16px/,
+      );
+
+      const [skewed] = yield* app(() => ({
+        a: Look.make({ transform: { rest: Css.transform({ skewX: "20deg" }), [wide]: "none" } }),
+      }));
+
+      expect(skewed).toContain('"transform" branched by a width');
+      expect(skewed).toContain("scale the text by a factor the build does not read");
+
+      // A move, a turn and a scale within 2.5 times keep the text that zoom doubles.
+      expect(
+        yield* app(() => ({
+          a: Look.make({
+            transform: {
+              rest: Css.transform({ translateX: "4px" }, { rotate: "10deg" }, { scale: 0.5 }),
+              [wide]: "none",
+            },
+          }),
+        })),
+      ).toEqual([]);
+    }),
+  );
+
+  // Round keys1 (correct, branch.txt): medium beside xxx-large, 16px and 48px, was taken by the
+  // types and the build; em, % and a fluid's largest bound were refused by the build alone.
+  it.effect("reads size keywords, em, % and a fluid size's bounds", () =>
+    Effect.gen(function* () {
+      for (const [rest, wider, said] of [
+        ["medium", "xxx-large", "draw the text from 16px to 48px"],
+        ["1em", "3em", "draw the text from 16px to 48px"],
+        ["100%", "300%", "draw the text from 16px to 48px"],
+      ] as const) {
+        const [found] = yield* app(() => {
+          const scale: Readonly<Record<string, TypeScale.Size>> = untyped(TypeScale.make)({
+            rest,
+            wider,
+          });
+
+          return {
+            a: untyped(Look.make)({ fontSize: { rest: scale["rest"], [wide]: scale["wider"] } }),
+          };
+        });
+
+        expect(found, rest).toContain(said);
+      }
+
+      const [fluid] = yield* app(() => ({
+        a: untyped(Look.make)({
+          fontSize: {
+            rest: size("1.5rem"),
+            [wide]: scaled(Css.fluid("2rem", Css.plus("1rem", "3vw"), "4.5rem")),
+          },
+        }),
+      }));
+
+      expect(fluid).toContain("draw the text from 24px to 72px");
+
+      expect(
+        yield* app(() => {
+          const scale = TypeScale.make({ rest: "medium", wider: "x-large" });
+
+          return { a: Look.make({ fontSize: { rest: scale.rest, [wide]: scale.wider } }) };
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // P5: keyframes held at a scale of 0.2 under 60rem, and none above, drew text at 0.4 times its
+  // size at 200% zoom in three engines.
+  it.effect("reads the frames animations branched by the window hold the text in", () =>
+    Effect.gen(function* () {
+      const small = () => Motion.keyframes({ to: { scale: 0.2 } }, { reduced: "none" });
+
+      const branched = (fill: string) => () => ({
+        a: Look.merge(
+          Look.make({ fontSize: size("1rem") }),
+          untyped(Motion.animations)({
+            rest: [untyped(Motion.animate)(small(), { duration: "10ms", fill })],
+            [wide]: [Motion.animate("none", { duration: "0s" })],
+          }),
+        ),
+      });
+
+      const [held] = yield* app(branched("forwards"));
+
+      expect(held).toMatch(
+        /^SC118 Unzoomable: a\.css\.ts a, .*"fontSize" and the keyframes of animations branched by a width, .* draw the text from 3\.2px to 16px/,
+      );
+
+      // One that fills none passes its frames in a moment; one by no such condition scales every
+      // branch alike.
+      expect(yield* app(branched("none"))).toEqual([]);
+
+      expect(
+        yield* app(() => ({
+          a: Look.merge(
+            Look.make({ fontSize: { rest: size("1rem"), [wide]: size("1.25rem") } }),
+            animated({
+              animationName: small(),
+              animationDuration: "10ms",
+              animationFillMode: "forwards",
+            }),
+          ),
         })),
       ).toEqual([]);
     }),

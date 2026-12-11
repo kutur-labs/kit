@@ -32,6 +32,11 @@ export interface Page extends Scoped {
   readonly pageCanvas: Rgba;
   /** The visible, enabled elements in scope, less inputs that only hold a form's value. */
   readonly elements: ReadonlyArray<Element>;
+  /**
+   * The enabled elements in scope that are drawn but for their opacity, or an ancestor's: Tab
+   * still focuses them, so the Focus rule reads them with `elements`.
+   */
+  readonly faded: ReadonlyArray<Element>;
   readonly isLive: (element: Element) => boolean;
   /** Whether WCAG's exception for inactive components covers the element. */
   readonly isDisabled: (element: Element) => boolean;
@@ -457,12 +462,26 @@ export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
       ...new Set(scoped.regions.flatMap((region) => [region, ...region.querySelectorAll("*")])),
     ].filter((element) => !scoped.isExcluded(element) && isLive(element) && !isFormValue(element));
 
+    const live = new Set(elements);
+
+    const faded = [
+      ...new Set(scoped.regions.flatMap((region) => [region, ...region.querySelectorAll("*")])),
+    ].filter(
+      (element) =>
+        !live.has(element) &&
+        !scoped.isExcluded(element) &&
+        element.checkVisibility({ visibilityProperty: true }) &&
+        !isDisabled(scoped.options, element) &&
+        !isFormValue(element),
+    );
+
     return Effect.succeed({
       ...scoped,
       isStrict: (scoped.options.level ?? "strict") === "strict",
       rgba,
       pageCanvas,
       elements,
+      faded,
       isLive,
       isDisabled: (element) => isDisabled(scoped.options, element),
     });

@@ -6,11 +6,14 @@
  * // card.css.ts
  * const fade = Motion.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } })
  *
+ * // A move that plays where motion is welcome, and the fade in its place under reduced motion.
+ * const slide = Motion.keyframes({ from: { translate: Css.xy(0, "1rem") } }, { reduced: fade })
+ *
  * const hero = ViewTransition.make("hero", {
  *   navigation: "auto",
  *   group: { animationDuration: "300ms" },
  *   old: { animationName: "none" },
- *   new: { animationName: fade, animationDuration: "200ms" },
+ *   new: { animationName: slide, animationDuration: "200ms" },
  * })
  *
  * const slow = ViewTransition.makeClass("slow", { group: { animationDuration: "1s" } })
@@ -110,8 +113,8 @@ const parts = [
  * How the snapshots of a transition or a class are drawn: the properties of
  * `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-old()` and
  * `::view-transition-new()`, as a look names them. Left out, a part is drawn as the browser
- * draws it. A part is the document's, so a value by condition is by `Cond.reducedMotion` alone:
- * `animationName: { rest: slide, [Cond.reducedMotion]: "none" }`.
+ * draws it. A part is the document's, so it takes no value by a condition of an element; what it
+ * plays under reduced motion is its keyframes' answer, `Motion.keyframes(frames, { reduced })`.
  *
  * @since 0.1.0
  * @category models

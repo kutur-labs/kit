@@ -69,7 +69,7 @@ describe("an app built as one", () => {
     // The recipe's row for `lg` and `quiet`, with the caller's override after it.
     expect(
       all.find((element) => element.attributes.get("data-probe") === "large")?.classes.slice(-2),
-    ).toEqual(["OA0", "Ob0"]);
+    ).toEqual(["OA0", "Oc0"]);
   });
 
   it("writes a dynamic prop's number under the short name the stylesheet registers", async () => {
@@ -91,7 +91,7 @@ describe("an app built as one", () => {
     );
     expect(script.match(/Symbol\.for\(["`]strict-css["`]\)/g)).toHaveLength(1);
     // The contract of the toggle, for the two keys an override of this build sets.
-    expect(script).toContain(String.raw`/^(?:O(?:A|b)\d[\da-z]*(?: (?!$)|$))+$/`);
+    expect(script).toContain(String.raw`/^(?:O(?:A|c)\d[\da-z]*(?: (?!$)|$))+$/`);
     expect(script).toContain("/^data-(?:on)$/i");
     expect(script).toContain("StyleError");
     // The registry, the stylesheet's writer and the value checks are authoring code.

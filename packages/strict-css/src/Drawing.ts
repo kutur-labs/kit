@@ -33,6 +33,7 @@
  */
 
 import type * as Contrast from "./Contrast.ts";
+import type { Frames } from "./Css.ts";
 import type * as Focus from "./Focus.ts";
 import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Wide } from "./internal/properties.ts";
@@ -443,22 +444,53 @@ export type Ringed<T, R, F, P = Props<R>> = [F | R] extends [never]
   ? unknown
   : [TakesFocus<T, R>] extends [true]
     ? [Unshown<AllFields<R>>] extends [never]
-      ? [F] extends [never]
-        ? [Delegates<R, P>] extends [true]
-          ? Wrong<"this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within">
+      ? [UnshownFrames<AllFields<R>>] extends [never]
+        ? [F] extends [never]
+          ? [Delegates<R, P>] extends [true]
+            ? Wrong<"this element removes its ring for its container's: name it with focus: { within } and draw that container with Focus.within">
+            : BrowserClipped<R>
           : BrowserClipped<R>
-        : BrowserClipped<R>
-      : Wrong<`"${Unshown<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: write it with Focus.shown({ ... }), which the build reads in each cell of focus`>
+        : Wrong<`keyframes that set "${UnshownFrames<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: run them with Focus.shown(Motion.animations(...)), which the build reads in each cell of focus`>
+      : Wrong<`"${Unshown<AllFields<R>> & string}" can hide or move this element, which takes focus, and its ring: write it with Focus.shown({ ... }), which the build reads in each cell of focus, or give it a value that hides and moves nothing`>
     : unknown;
 
+// The values of a key that hide and move nothing: an opacity, a scale or a zoom of 1, and none.
+type Unmoved<K> = K extends "opacity"
+  ? 1 | "1"
+  : K extends "scale"
+    ? 1 | "1" | "none"
+    : K extends "zoom"
+      ? 1 | "1" | "normal"
+      : K extends "rotate" | "translate" | "transform" | "clipPath" | "offsetPath"
+        ? "none"
+        : never;
+
 // The keys that hide or move an element that takes focus, written in some look of its drawing by
-// no `Focus.shown`.
+// no `Focus.shown`, in a value that hides or moves it.
 type Unshown<F> = F extends unknown
   ? {
       readonly [K in Extract<keyof F, Focus.Guarded>]: F[K] extends Focus.Shown<unknown>
         ? never
-        : K;
+        : [Exclude<Look.Leaves<F[K]>, Unmoved<K>>] extends [never]
+          ? never
+          : K;
     }[Extract<keyof F, Focus.Guarded>]
+  : never;
+
+// The keys that hide or move of keyframes, and of what plays in their place under reduced motion.
+type GuardedFrames<A> =
+  A extends Frames<infer P, string>
+    ? | Extract<P, Focus.Guarded>
+      | (A extends { readonly "~Reduced": infer D } ? GuardedFrames<D> : never)
+    : never;
+
+// The keys that hide or move of keyframes some look of a drawing runs by no `Focus.shown`
+// (round keys1 P2: a button faded to 0, moved off the page or shrunk to 4px by keyframes it
+// held, which kept the browser's ring, in three engines).
+type UnshownFrames<F> = F extends { readonly animationName: infer A }
+  ? A extends Focus.Shown<unknown>
+    ? never
+    : GuardedFrames<A>
   : never;
 
 // A clip or a mask on an element that keeps the browser's ring: Firefox draws the ring inside the

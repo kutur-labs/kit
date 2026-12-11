@@ -41,6 +41,20 @@ layer(audited, { buildPerTest: true })("settling", (it) => {
     }),
   );
 
+  // Round keys1: Firefox reported an animation on a scroll timeline as running, and every run
+  // failed with NotSettled.
+  it.effect("does not wait for an animation on a scroll or a view timeline", () =>
+    Effect.gen(function* () {
+      render(`<style>
+      @keyframes ink { from { color: #000; } to { color: #222; } }
+      .scrolled { animation: ink 1s linear both; animation-timeline: scroll(); }
+      .viewed { animation: ink 1s linear both; animation-timeline: view(); }
+    </style><p class="scrolled">Scrolled</p><p class="viewed">Viewed</p>`);
+
+      expect(yield* audit({ rules: ["Motion"] })).toEqual([]);
+    }),
+  );
+
   // effect/ui/kit keeps data-starting-style on a closed panel with `hiddenUntilFound`, as the
   // look a find-in-page reveal starts from.
   it.effect("does not wait for a panel that is hidden until found", () =>

@@ -862,6 +862,43 @@ const isCovered = (page: Page, element: Element, target: Element): boolean => {
   );
 };
 
+// The least opacity a focused element is seen at with its ring, and the least factor of its size.
+const leastOpacity = 0.1;
+
+const leastFactor = 0.5;
+
+// How a focused element is drawn where no one sees it or its ring, or `undefined`: faded by its
+// own or an ancestor's opacity, or shrunk by a scale, a zoom or a transform (round keys1 P2,
+// P2c, P3b: a button at an opacity of 0, inside a box at 0, and scaled to 4px wide kept the
+// browser's ring and were taken).
+const unseenOf = (element: Focusable): Focus | undefined => {
+  const opacity = ancestry(element).reduce(
+    (product, each) => product * Number(style(each).opacity),
+    1,
+  );
+
+  const { width, height } = element.getBoundingClientRect();
+  const laidWidth = element instanceof HTMLElement ? element.offsetWidth : width;
+  const laidHeight = element instanceof HTMLElement ? element.offsetHeight : height;
+
+  // A box of a pixel or less is a visually hidden control, whose ring is drawn on the box beside.
+  const factor =
+    laidWidth <= 1 || laidHeight <= 1 ? 1 : Math.min(width / laidWidth, height / laidHeight);
+
+  if (opacity >= leastOpacity && factor >= leastFactor) return undefined;
+
+  const by = opacity < leastOpacity ? "opacity" : "scale";
+
+  return finding(
+    element,
+    ["2.4.7"],
+    FocusReason.cases.Unseen.make({ by, opacity, factor }),
+    by === "opacity"
+      ? `is drawn at an opacity of ${Math.round(opacity * 1000) / 1000} once it has keyboard focus, with its own and its ancestors', so neither it nor its ring is seen (WCAG 2.4.7). Show it under :focus-visible, or take it out of the focus order while it is hidden.`
+      : `is drawn at ${Math.round(factor * 1000) / 1000} times its size once it has keyboard focus, so it and its ring are too small to see (WCAG 2.4.7). Draw it at half its size or more under :focus-visible.`,
+  );
+};
+
 // Where a box lies, as text to compare.
 const placeOf = (element: Element): string => {
   const { left, top, width, height } = element.getBoundingClientRect();
@@ -895,7 +932,7 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
   blur();
   const autoColors = autoRingColors();
 
-  for (const element of page.elements.filter(isFocusTarget)) {
+  for (const element of [...page.elements, ...page.faded].filter(isFocusTarget)) {
     // The ring of an input clipped away over its box is clipped away with it: the box must change.
     const family = familyOf(element).filter(
       (member) => member !== element || boxOf(element) === undefined,
@@ -907,6 +944,16 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
     const isFocused = yield* focusAsKeyboard(element);
 
     if (!isFocused) continue;
+
+    const unseen = isWaived(element) ? undefined : unseenOf(element);
+
+    if (unseen !== undefined) {
+      found.push(unseen);
+      hidden.push(element);
+      blur();
+
+      continue;
+    }
 
     // A box focus moves, as a skip link brought onto the page by its offsets, changed too.
     const changed = family.filter(
