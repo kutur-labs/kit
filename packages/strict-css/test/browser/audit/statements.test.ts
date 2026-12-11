@@ -53,10 +53,16 @@ const checked = Audit.run({ rules: ["Statement", "Nesting"] }).pipe(
 
 const on = (look: Sheet.Made) => classOf(look);
 
+// A surface as the audit names it in a finding: its label and the module that made it.
+const shown = (label: string): string => `${label} in test/browser/audit/statements.css.ts`;
+
 // What the build reads text that names no on over: the ground and the regions of every style
 // module the dev server compiled, which other test files add to.
 // SAFETY: an asymmetric matcher stands where the expected list is; it matches lists alone.
-const overDefaults = expect.arrayContaining(["auditGround", "auditWell"]) as ReadonlyArray<string>;
+const overDefaults = expect.arrayContaining([
+  shown("auditGround"),
+  shown("auditWell"),
+]) as ReadonlyArray<string>;
 
 // The reason of text read over the ground and the regions, on another surface or fill, with the
 // matcher of what it was read over in place of the list.
@@ -438,7 +444,7 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
         {
           rule: "Nesting",
           at: 'span#lost "Lost"',
-          reason: unread("auditNight", null),
+          reason: unread(shown("auditNight"), null),
         },
       ]);
     }),
@@ -453,9 +459,9 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
           rule: "Nesting",
           at: 'p#claimed "Claimed"',
           reason: Audit.NestingReason.cases.Unread.make({
-            surface: "auditGround",
+            surface: shown("auditGround"),
             fill: null,
-            readOver: ["auditWell"],
+            readOver: [shown("auditWell")],
           }),
         },
       ]);
@@ -694,7 +700,7 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
         {
           rule: "Nesting",
           at: 'span#floating "Floating"',
-          reason: unread("auditNight", null),
+          reason: unread(shown("auditNight"), null),
         },
       ]);
     }),

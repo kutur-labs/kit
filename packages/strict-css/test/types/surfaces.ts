@@ -34,10 +34,10 @@ Look.make({ "::before": { content: Css.str(""), backgroundColor: "#ffffff" } });
 Motion.keyframes({ from: { backgroundColor: "#ffffff" } });
 
 // A region what lies on the page lies on; a control's own fill and label; a fill with no text.
-Surface.make(ground, { name: "surfacesRegion", fill: "#f4f4f4", ink: "#171717" });
+Surface.make(ground, { label: "surfacesRegion", fill: "#f4f4f4", ink: "#171717" });
 
 Surface.own({
-  name: "surfacesOwn",
+  label: "surfacesOwn",
   fill: { rest: "transparent", [Cond.hover]: "#eeeeee" },
   ink: "#171717",
   placeholder: "#5c5c5c",
@@ -58,8 +58,16 @@ Look.make({
 // @ts-expect-error -- a decor of a key it does not write
 Surface.decor({ color: "#171717" });
 
-// @ts-expect-error -- an own surface's name is spelt as a group's
-Surface.own({ name: "Own", fill: "#ffffff", ink: "#171717" });
+// @ts-expect-error -- an own surface's label is spelt as a group's name
+Surface.own({ label: "Own", fill: "#ffffff", ink: "#171717" });
+
+// A label is a sentence's name for the surface, and none is needed: the build gives the id.
+Surface.own({ fill: "#fafafa", ink: "#171717" });
+
+Surface.make(ground, { fill: "#f5f5f5", ink: "#171717" });
+
+// @ts-expect-error -- a surface takes no name: its id is the build's, and its label says nothing of it
+Surface.own({ name: "surfacesNamed", fill: "#ffffff", ink: "#171717" });
 
 // @ts-expect-error -- two surfaces on one element
 Look.merge(Surface.decor({ fill: "#d4d4d4" }), Surface.clear);
@@ -129,10 +137,10 @@ Css.from("#0068d6", "oklch", { l: (l) => Css.times(l, 0.9) });
 
 // Round c2: each was taken by the types and refused when the module ran.
 // @ts-expect-error -- a name with a hyphen
-Surface.own({ name: "a-b", fill: "#ffffff", ink: "#171717" });
+Surface.own({ label: "a-b", fill: "#ffffff", ink: "#171717" });
 
 // @ts-expect-error -- a name with an underscore
-Surface.own({ name: "a_b", fill: "#ffffff", ink: "#171717" });
+Surface.own({ label: "a_b", fill: "#ffffff", ink: "#171717" });
 
 // @ts-expect-error -- a decor of no field
 Surface.decor({});
@@ -141,7 +149,7 @@ Surface.decor({});
 Reveal.onHover(Look.empty, { focus: Cond.focusWithin, touch: "shown" });
 
 Surface.make(Surface.ground("surfacesThemeGround", { fill: "#ffffff", ink: "#171717" }), {
-  name: "surfacesThemed",
+  label: "surfacesThemed",
   fill: "#ffffff",
   ink: "#171717",
   // @ts-expect-error -- a theme is tokens alone
@@ -161,5 +169,5 @@ Motion.keyframes({ from: { backgroundColor: "#fef08a" } });
 
 Motion.keyframes({
   // @ts-expect-error -- a look as a frame
-  from: Surface.own({ name: "surfacesFrame", fill: "#fef08a", ink: "#171717" }),
+  from: Surface.own({ label: "surfacesFrame", fill: "#fef08a", ink: "#171717" }),
 });

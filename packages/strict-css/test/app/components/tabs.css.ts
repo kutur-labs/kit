@@ -219,7 +219,7 @@ export const tab = Recipe.make(ringed, {
         segments.item,
         focus.inside,
         Look.merge(
-          Surface.own({ name: "tabs1", fill: "transparent", ink: color.fg }),
+          Surface.own({ label: "tabs1", fill: "transparent", ink: color.fg }),
           Look.make({ flexGrow: 1 }),
         ),
       ),
@@ -257,7 +257,7 @@ export const tab = Recipe.make(ringed, {
             edge: Forced.edge({ color: "ButtonBorder", inside: true }),
           }),
           Surface.own({
-            name: "tabSegmentOn",
+            label: "tabSegmentOn",
             fill: { rest: color.control, [indicated]: "transparent" },
             ink: tone.base,
             forced: Forced.pair("highlight"),

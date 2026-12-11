@@ -264,7 +264,7 @@ export interface LocalDefault<out D> {
 export type Themable<V> = V extends { readonly [FixedTypeId]: true }
   ? Wrong<"a group made by Token.consts takes no theme: make it with Token.vars, or with Token.local for one element's own">
   : V extends { readonly [SurfaceTypeId]: string }
-    ? Wrong<"a ground takes no theme: Surface.make(ground, { name, fill, ink }) makes a surface of it, and the build checks what lies on a surface against its fill">
+    ? Wrong<"a ground takes no theme: Surface.make(ground, { fill, ink }) makes a surface of it, and the build checks what lies on a surface against its fill">
     : unknown;
 
 /**
@@ -862,7 +862,7 @@ export const theme = <V extends Group.Any, const T extends ThemeValues<V>>(
       where: `Token.theme(${groupName})`,
       value: "a ground made by Surface.ground",
       takes:
-        "A ground takes no theme: Surface.make(ground, { name, fill, ink }) makes a surface of it, and the build checks what lies on a surface against its fill.",
+        "A ground takes no theme: Surface.make(ground, { fill, ink }) makes a surface of it, and the build checks what lies on a surface against its fill.",
     });
   }
 

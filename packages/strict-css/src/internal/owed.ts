@@ -516,7 +516,7 @@ const fadedOver = (app: App, row: Row, cell: Cell): ReadonlyArray<Fade> | undefi
 
   const fill = textIn(app, row, "", "backgroundColor", cell);
   const on = row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
-  const under = app.surfaces.filter((surface) => on?.includes(surface.name) === true);
+  const under = app.surfaces.filter((surface) => on?.includes(surface.id) === true);
 
   if (fill === undefined || on === undefined || under.length !== on.length) return undefined;
 

@@ -34,7 +34,7 @@ const card = Look.make({ display: "grid" });
 
 // A button's look sets its fill and its text's color, which the engine draws where none does.
 const pressCard = Look.merge(
-  Surface.own({ name: "styleTestPress", fill: "transparent", ink: "#171717" }),
+  Surface.own({ label: "styleTestPress", fill: "transparent", ink: "#171717" }),
   Look.make({ display: "grid" }),
 );
 
@@ -42,7 +42,7 @@ const pressCard = Look.merge(
 // input.
 const fieldCard = Look.merge(
   Surface.own({
-    name: "styleTestField",
+    label: "styleTestField",
     fill: "transparent",
     ink: "#171717",
     placeholder: "#5c5c5c",

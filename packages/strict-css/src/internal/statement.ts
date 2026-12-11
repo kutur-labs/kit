@@ -13,8 +13,9 @@ import type { Tree } from "./value.ts";
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./errors.ts";
+import { contentId } from "./names.ts";
 import { shared } from "./realm.ts";
-import { store } from "./registry.ts";
+import { makes, store } from "./registry.ts";
 
 /** The key a value of `Contrast` holds its name under. */
 export const ContrastTypeId = "~strict-css/Contrast";
@@ -51,14 +52,14 @@ export type StatementId = (typeof statementIds)[number];
 export const isStatement = (id: string): id is StatementId =>
   statementIds.some((statement) => statement === id);
 
-/** The key a surface holds its name under, and the ground's group. */
+/** The key a surface holds its id under: a ground's group, or the hash of its definition. */
 export const SurfaceTypeId = "~strict-css/Surface";
 
 /** `Surface.unknown`: a surface of any opaque color. */
 export const unknownName = "~unknown";
 
 /**
- * What the statement `surface` holds of a surface that has no name: what `Surface.page`,
+ * What the statement `surface` holds of a surface that has no id: what `Surface.page`,
  * `Surface.decor`, `Surface.clear` and `Surface.textFill` make. No element lies on one by name.
  */
 export const unnamed = {
@@ -70,7 +71,13 @@ export const unnamed = {
 
 /** A surface as the build reads it. */
 export interface Made {
-  readonly name: string;
+  /**
+   * What `on` and every check key it by: a ground's group, or `@` and the hash of the definition
+   * as written (`surfaceId`), so two surfaces are one id only when they are written alike.
+   */
+  readonly id: string;
+  /** The label a sentence names it by: a ground's group, the `label` given, or none. */
+  readonly label: string | undefined;
   /** The ground's group, whose `fill` and `ink` the surface sets. */
   readonly group: string;
   /** The fill it themes its ground's `fill` with. */
@@ -91,6 +98,11 @@ export interface Made {
   readonly scheme: "light" | "dark" | undefined;
   /** Where it was made, as a stack. */
   readonly stack: string | undefined;
+  /**
+   * The module whose body made it, where the host says (the plugin's runner); else the file it
+   * was written in is read from `stack`. A sentence names it by its label there.
+   */
+  readonly module: string | undefined;
 }
 
 // The package's own frames, as source and as built, and Node's.
@@ -104,44 +116,86 @@ export const authorFrame = (stack: string | undefined): string | undefined =>
     .map((line) => /\(?((?:[a-z]+:\/\/)?[^\s()]+:\d+:\d+)\)?\s*$/.exec(line)?.[1])
     .find((place) => place !== undefined && !own.test(place));
 
-// The surfaces each store's style modules made, by name: a build reads those of its own pass.
-const surfaces = shared("surfaces/1", () => new WeakMap<Store, Map<string, Made>>());
+/**
+ * Where a surface was written: its author's frame, less a query of the file a dev server adds
+ * when it imports a module again (`?t=`), so a module run again is at the same place.
+ */
+export const siteOf = (stack: string | undefined): string | undefined =>
+  authorFrame(stack)?.replace(/\?[^:]*(?=:\d+:\d+$)/, "");
 
-/** The surfaces the style modules of a store made. */
-export const surfacesOf = (of: Store): ReadonlyMap<string, Made> =>
-  surfaces.get(of) ?? new Map<string, Made>();
+// A field as written, whatever the order its conditions were given in: each branch's literals
+// sorted, and the branches sorted.
+const canonical = (field: Field | undefined): ReadonlyArray<string> =>
+  (field?.branches ?? [])
+    .map((branch) => JSON.stringify([[...branch.lits].sort(), branch.value]))
+    .sort();
 
-/** Holds a surface made in this pass. One name made twice with other fills is refused. */
-export const putSurface = (made: Made): void => {
-  const all = surfaces.get(store()) ?? new Map<string, Made>();
-  const before = all.get(made.name);
+/**
+ * A surface's id: `@` and a hash of its definition as written. Token references are compared by
+ * the token, literals and calculations by their text: two tokens of one value today may part
+ * under a theme. The label is not in it.
+ */
+export const surfaceId = (
+  made: Pick<Made, "kind" | "group" | "fill" | "ink" | "placeholder" | "scheme" | "themes">,
+  contrast: Field | undefined,
+): string =>
+  `@${contentId(
+    JSON.stringify([
+      made.kind,
+      made.group,
+      canonical(made.fill),
+      canonical(made.ink),
+      canonical(made.placeholder),
+      made.scheme ?? null,
+      [...made.themes].map(([id, field]) => JSON.stringify([id, canonical(field)])).sort(),
+      canonical(contrast),
+    ]),
+  )}`;
 
-  surfaces.set(store(), all);
+/** A surface written as another was, at another place: refused by the compile that made it. */
+export interface Copied {
+  readonly first: Made;
+  readonly copy: Made;
+}
 
-  const same = (a: Made, b: Made): boolean =>
-    JSON.stringify([a.kind, a.group, a.fill.branches, a.ink.branches, [...a.themes], a.scheme]) ===
-    JSON.stringify([b.kind, b.group, b.fill.branches, b.ink.branches, [...b.themes], b.scheme]);
+// The copies each store's style modules made, until a compile reads them.
+const copies = shared("surface-copies/1", () => new WeakMap<Store, Array<Copied>>());
 
-  // A dev server runs an edited module again: the same call makes the surface anew.
-  if (
-    before !== undefined &&
-    !same(before, made) &&
-    authorFrame(before.stack) !== authorFrame(made.stack)
-  ) {
-    const by = { ground: "Surface.ground", region: "Surface.make", own: "Surface.own" } as const;
+/** The surfaces the style modules of a store made, by id. */
+export const surfacesOf = (of: Store): ReadonlyMap<string, Made> => of.surfaces;
 
-    throw new InvalidValue({
-      where: by[made.kind],
-      value: shown(made.name),
-      takes:
-        "A surface of this name is made already, with other colors: give each surface a name of its own.",
-    });
-  }
+/** The copies made into a store since it was last asked, which leave it. */
+export const copiesOf = (of: Store): ReadonlyArray<Copied> => {
+  const found = copies.get(of) ?? [];
 
-  all.set(made.name, made);
+  copies.delete(of);
+
+  return found;
 };
 
-/** The names of the surfaces `on` holds, or `InvalidValue` for what is none. */
+/**
+ * Holds a surface made in this pass, by its id. The same id from the same place is the surface
+ * made again, as a dev server runs a module again; from another place it is a copy, which the
+ * compile refuses (`DuplicateSurface`) and which is not held.
+ */
+export const putSurface = (made: Made): void => {
+  const all = store();
+  const before = all.surfaces.get(made.id);
+
+  if (before !== undefined && siteOf(before.stack) !== siteOf(made.stack)) {
+    const found = copies.get(all) ?? [];
+
+    copies.set(all, found);
+    found.push({ first: before, copy: made });
+
+    return;
+  }
+
+  all.surfaces.set(made.id, made);
+  makes("surfaces", made.id);
+};
+
+/** The ids of the surfaces `on` holds, or `InvalidValue` for what is none. */
 export const onOf = (where: string, given: Entry | Marked): ReadonlyArray<string> => {
   if (Predicate.hasProperty(given, SurfaceTypeId) && given[SurfaceTypeId] === unknownName) {
     return [unknownName];

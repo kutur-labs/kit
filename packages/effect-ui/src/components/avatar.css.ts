@@ -45,7 +45,7 @@ export const root = Recipe.make(parts.root, {
   base: Look.merge(
     edge.forced,
     Look.merge(
-      Surface.own({ name: "effectUiAvatar", fill: color.bgHover, ink: color.fg }),
+      Surface.own({ label: "avatar", fill: color.bgHover, ink: color.fg }),
       // The avatar after this one lies over its end: a mask cuts this one back around it, so the
       // gap between two shows whatever lies behind the group. The last is whole.
       Surface.mask({

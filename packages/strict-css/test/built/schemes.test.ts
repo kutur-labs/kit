@@ -36,7 +36,7 @@ export const ground = Surface.ground("builtGround", {
 });
 export const html = Surface.page(ground);
 export const label = Look.make({ color: ${label} });
-${chosen ? `// The app's own choice of the dark scheme, on <html>.\nexport const dark = Surface.page(ground, { scheme: "dark" });\n` : ""}${region ? `// A region of the dark scheme.\nexport const night = Surface.make(ground, { name: "builtNight", fill: "#0b1220", ink: "#e5e7eb", scheme: "dark" });\n` : ""}`;
+${chosen ? `// The app's own choice of the dark scheme, on <html>.\nexport const dark = Surface.page(ground, { scheme: "dark" });\n` : ""}${region ? `// A region of the dark scheme.\nexport const night = Surface.make(ground, { label: "builtNight", fill: "#0b1220", ink: "#e5e7eb", scheme: "dark" });\n` : ""}`;
 
 const main = (chosen: boolean, region: boolean): string =>
   `import { html, label${chosen ? ", dark" : ""}${region ? ", night" : ""} } from "./schemes.css.ts";
@@ -120,7 +120,7 @@ describe("a build of the schemes stated", () => {
     );
 
     expect(message).toMatch(
-      /^SC114 Unresolved: schemes\.css\.ts label, dark scheme, on the surface builtNight: color builtBrand\.fg reads the registered token builtBrand\.fg, which is computed where it is set/,
+      /^SC114 Unresolved: schemes\.css\.ts label, dark scheme, on the surface builtNight in schemes\.css\.ts: color builtBrand\.fg reads the registered token builtBrand\.fg, which is computed where it is set/,
     );
     await expect(built("vars-taken", ["light"], vars, false, true)).resolves.toMatch(/dist$/);
   });
@@ -130,7 +130,7 @@ describe("a build of the schemes stated", () => {
 
     expect(builds.has("light")).toBe(true);
     expect(message).toMatch(
-      /^SC112 LowContrast: schemes\.css\.ts label, dark scheme, at rest, on the surface builtGround, #000000: text color light-dark\(#171717,#333\) \(#333333\) on no fill of its own \(#000000\) is 1\.66:1/,
+      /^SC112 LowContrast: schemes\.css\.ts label, dark scheme, at rest, on the surface builtGround in schemes\.css\.ts, #000000: text color light-dark\(#171717,#333\) \(#333333\) on no fill of its own \(#000000\) is 1\.66:1/,
     );
   });
 
@@ -141,7 +141,7 @@ describe("a build of the schemes stated", () => {
 
     expect(builds.has("region")).toBe(true);
     expect(message).toMatch(
-      /^SC112 LowContrast: schemes\.css\.ts label, dark scheme, at rest, on the surface builtNight, #0b1220: text color light-dark\(#171717,#333\) \(#333333\) on no fill of its own \(#0b1220\)/,
+      /^SC112 LowContrast: schemes\.css\.ts label, dark scheme, at rest, on the surface builtNight in schemes\.css\.ts, #0b1220: text color light-dark\(#171717,#333\) \(#333333\) on no fill of its own \(#0b1220\)/,
     );
   });
 });

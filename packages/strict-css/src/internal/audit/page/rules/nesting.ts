@@ -31,14 +31,14 @@ import { alphaOf, behind } from "../paint.ts";
 import { ask, differs, isReachable, pointsIn } from "../pixels.ts";
 import { unseen } from "./unmeasured.ts";
 
-/** What an element lies on: a surface by name, or else a fill no surface paints. */
+/** What an element lies on: a surface by id, or else a fill no surface paints. */
 interface Under {
   readonly surface: string | null;
   readonly fill: string | null;
 }
 
 const surfaceOf = (drawings: Drawings, element: Element): string | undefined => {
-  const names = new Set(drawings.manifest.surfaces.map((surface) => surface.name));
+  const names = new Set(drawings.manifest.surfaces.map((surface) => surface.id));
 
   // A caller's override that paints a surface makes the element that surface.
   const overridden = drawings.manifest.surfaced.find(({ classes }) =>
@@ -317,22 +317,36 @@ const sampledText = (
   );
 };
 
-const findingOf = (element: Element, candidates: ReadonlyArray<Candidate>, under: Under) => {
+const findingOf = (
+  drawings: Drawings,
+  element: Element,
+  candidates: ReadonlyArray<Candidate>,
+  under: Under,
+) => {
   const at = describe(element);
-  const readOver = [...new Set(candidates.flatMap((candidate) => candidate.row.readOver))];
+
+  // A surface by its label and the module that made it: its id is the build's hash.
+  const shownOf = (id: string): string =>
+    drawings.manifest.surfaces.find((surface) => surface.id === id)?.shown ?? id;
+
+  const readOver = [
+    ...new Set(candidates.flatMap((candidate) => candidate.row.readOver.map(shownOf))),
+  ];
+
   const names = [...new Set(candidates.map((candidate) => candidate.drawing.name))];
+  const surface = under.surface === null ? null : shownOf(under.surface);
 
   const where =
-    under.surface === null
+    surface === null
       ? `a fill of ${under.fill ?? "a color"} no surface paints`
-      : `the surface ${under.surface}`;
+      : `the surface ${surface}`;
 
   return new Nesting({
     at,
     pseudo: null,
     wcag: ["1.4.3"],
     drawings: names,
-    reason: NestingReason.cases.Unread.make({ ...under, readOver }),
+    reason: NestingReason.cases.Unread.make({ surface, fill: under.fill, readOver }),
     message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on ${where}, and the build read its text over ${readOver.join(", ")} alone, so its contrast there was not checked (WCAG 1.4.3). Name what it lies on in on, or draw it inside a surface it is read over.`,
   });
 };
@@ -362,7 +376,7 @@ export const nesting = Effect.fn("Audit.rule.Nesting")(function* (
           ? [sampledText(page, element, candidates, under)]
           : candidates.some((candidate) => isRead(candidate, under))
             ? []
-            : [findingOf(element, candidates, under)],
+            : [findingOf(drawings, element, candidates, under)],
     );
   });
 });

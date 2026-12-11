@@ -1,5 +1,5 @@
 import { coarse, hover, reduced, squircle } from "@kutur-kit/effect-ui/conds";
-import { corner, focus, free, sizes } from "@kutur-kit/effect-ui/looks";
+import { corner, focus, free, list, segments, sizes } from "@kutur-kit/effect-ui/looks";
 import {
   color,
   font,
@@ -48,7 +48,7 @@ export const looks = {
   // translucent one, under its muted links at 3.78:1.
   header: Look.merge(
     Surface.make(ground, {
-      name: "header",
+      label: "header",
       fill: color.bg,
       ink: color.fg,
     }),
@@ -217,12 +217,8 @@ export const looks = {
       },
       cornerShape: radius.curve,
     }),
-    // Its segments draw on its fill, a field's, which is a region.
-    Surface.own({
-      name: "picker",
-      fill: color.field,
-      ink: color.fg,
-    }),
+    // Its segments draw on its fill, a well's, which the package's segments lie on.
+    segments.fill,
   ),
   swatches: Look.make({ display: "flex", flexWrap: "wrap", gap: space.x1 }),
   note: Look.merge(quiet, Look.make({ marginBlock: 0, marginInline: 0, textWrapStyle: "pretty" })),
@@ -247,18 +243,14 @@ const start = Look.make({ justifyContent: "flex-start", paddingInline: space.x2 
 // Forced colors keep neither a fill nor a text color, so there what is chosen takes the
 // system's selection colors.
 const chosen = Surface.own({
-  name: "segmentChosen",
+  label: "segmentChosen",
   fill: color.control,
   ink: color.fg,
   forced: Forced.pair("highlight"),
 });
 
-const current = Surface.own({
-  name: "current",
-  fill: color.bgHover,
-  ink: color.fg,
-  forced: Forced.pair("highlight"),
-});
+// The page shown: the package's highlighted item, drawn as a list's.
+const current = list.highlighted;
 
 // Not chosen: muted and light, so the chosen one reads as the place.
 const resting = Look.make({

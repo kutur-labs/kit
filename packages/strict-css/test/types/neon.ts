@@ -21,7 +21,7 @@ declare const h: Html.H<never>;
 
 const ground = Surface.ground("neonTypes", { fill: "#ffffff", ink: "#171717" });
 
-const own = Surface.own({ name: "neonTypesOwn", fill: "#ffffff", ink: "#171717" });
+const own = Surface.own({ label: "neonTypesOwn", fill: "#ffffff", ink: "#171717" });
 
 // --- C4: a decor holds no text ------------------------------------------------------------------
 
@@ -54,7 +54,7 @@ Look.merge(
   // @ts-expect-error -- a pseudo-element's fill on a decor's row, whose colors the build reads none of
   Look.make({
     "::after": Look.merge(
-      Surface.own({ name: "neonTypesBadge", fill: "#0058c4", ink: "#ffffff" }),
+      Surface.own({ label: "neonTypesBadge", fill: "#0058c4", ink: "#ffffff" }),
       Look.make({ content: Css.content([Css.str("New")], { alt: "New" }) }),
     ),
   }),
@@ -66,7 +66,7 @@ Look.merge(
 );
 
 Look.merge(
-  Surface.own({ name: "neonTypesClear", fill: "transparent", ink: "#171717" }),
+  Surface.own({ label: "neonTypesClear", fill: "transparent", ink: "#171717" }),
   Look.make({ display: "block" }),
 );
 
@@ -76,16 +76,16 @@ Look.merge(
 Look.make({ color: "initial" });
 
 // @ts-expect-error -- revert draws the engine's color for the element
-Surface.own({ name: "neonTypesRevert", fill: "transparent", ink: "revert" });
+Surface.own({ label: "neonTypesRevert", fill: "transparent", ink: "revert" });
 
 Look.make({ color: "inherit" });
 
 // Round gemini1: an ink of the color around a fill the surface paints is no color the build reads
 // over it (SC113); over a fill that paints nothing it is the color where the surface lies.
 // @ts-expect-error -- inherit over a fill of white
-Surface.own({ name: "neonTypesInherit", fill: "#ffffff", ink: "inherit" });
+Surface.own({ label: "neonTypesInherit", fill: "#ffffff", ink: "inherit" });
 
-Surface.own({ name: "neonTypesInput", fill: "transparent", ink: "inherit" });
+Surface.own({ label: "neonTypesInput", fill: "transparent", ink: "inherit" });
 
 Look.make({ WebkitTextFillColor: "unset" });
 
@@ -165,9 +165,9 @@ Style.on(
 );
 
 // @ts-expect-error -- a region is made of a ground
-Surface.make(own, { name: "neonTypesRegion", fill: "#ffffff", ink: "#171717" });
+Surface.make(own, { label: "neonTypesRegion", fill: "#ffffff", ink: "#171717" });
 
-Surface.make(ground, { name: "neonTypesRegion2", fill: "#ffffff", ink: "#171717" });
+Surface.make(ground, { label: "neonTypesRegion2", fill: "#ffffff", ink: "#171717" });
 
 const sized = CustomFunction.make({ size: "length" }, "length", (given) => given.size);
 
@@ -211,7 +211,7 @@ Motion.animate(flash, { duration: "1s", iterations: 2 });
 
 // --- C2: a region's element draws its text in the region's pair ---------------------------------
 
-const region = Surface.make(ground, { name: "neonTypesBand", fill: "#ffffff", ink: "#171717" });
+const region = Surface.make(ground, { label: "neonTypesBand", fill: "#ffffff", ink: "#171717" });
 
 // @ts-expect-error -- a white fill of text on a region of white drew 1.00:1
 Look.merge(region, Look.make({ WebkitTextFillColor: "#ffffff" }));

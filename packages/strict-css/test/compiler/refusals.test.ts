@@ -58,7 +58,7 @@ describe("a style module", () => {
   // fixing six took seven builds when it named the first alone.
   it("that fails the whole app's checks in two places is refused with both", async () => {
     const root = await copied("two-low", {
-      "extra.css.ts": `${surface}\nexport const one = Surface.own({ name: "refusals1", fill: "#ffffff", ink: "#777777" });\nexport const two = Surface.own({ name: "refusals2", fill: "#ffffff", ink: "#888888" });\n`,
+      "extra.css.ts": `${surface}\nexport const one = Surface.own({ label: "refusals1", fill: "#ffffff", ink: "#777777" });\nexport const two = Surface.own({ label: "refusals2", fill: "#ffffff", ink: "#888888" });\n`,
       "main.ts": `import "./view.ts";\nimport { one, two } from "./extra.css.ts";\n\ndocument.body.className = String(one) + String(two);\n`,
     });
 
@@ -79,7 +79,7 @@ describe("a style module", () => {
   // `strict-css check` prints it first; no test failed with it dropped.
   it("that fails under one theme in two places ends with the theme's line", async () => {
     const root = await copied("shared-theme", {
-      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n${surface}\nexport const ink = Token.vars("sharedInk", { text: "#171717" });\n\nexport const one = Surface.own({ name: "refusals5", fill: "#ffffff", ink: ink.text });\n\nexport const two = Surface.own({ name: "refusals6", fill: "#fafafa", ink: ink.text });\n\nexport const faint = Token.theme(ink, { text: "#aaaaaa" });\n`,
+      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n${surface}\nexport const ink = Token.vars("sharedInk", { text: "#171717" });\n\nexport const one = Surface.own({ label: "refusals5", fill: "#ffffff", ink: ink.text });\n\nexport const two = Surface.own({ label: "refusals6", fill: "#fafafa", ink: ink.text });\n\nexport const faint = Token.theme(ink, { text: "#aaaaaa" });\n`,
       "main.ts": `import "./view.ts";\nimport { faint, one, two } from "./extra.css.ts";\n\ndocument.body.className = String(one) + String(two) + String(faint);\n`,
     });
 
@@ -97,7 +97,7 @@ describe("a style module", () => {
   // Vite runs is another text, whose lines are not the source's.
   it("that fails under a theme names the theme's line in its source", async () => {
     const root = await copied("theme-line", {
-      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n${surface}\ntype Unused = { readonly a: string };\n\nconst tone = Token.vars("lineTone", { base: "#0050a8", on: "#ffffff" });\n\nexport const button = Surface.own({ name: "refusals3", fill: tone.base, ink: tone.on });\n\nexport const pale = Token.theme(tone, { base: "#9ec5f0" });\n`,
+      "extra.css.ts": `import * as Token from "@kutur-kit/strict-css/Token";\n${surface}\ntype Unused = { readonly a: string };\n\nconst tone = Token.vars("lineTone", { base: "#0050a8", on: "#ffffff" });\n\nexport const button = Surface.own({ label: "refusals3", fill: tone.base, ink: tone.on });\n\nexport const pale = Token.theme(tone, { base: "#9ec5f0" });\n`,
       "main.ts": `import "./view.ts";\nimport { button, pale } from "./extra.css.ts";\n\ndocument.body.className = String(button) + String(pale);\n`,
     });
 

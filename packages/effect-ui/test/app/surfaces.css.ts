@@ -26,8 +26,8 @@ export const raised = Look.merge(surface.raised, panel);
 /** A surface of the app's own: the fill it paints is what a focus ring's gap reads. */
 export const band = Look.merge(
   Surface.make(ground, {
-    name: "band",
-    fill: color.bgHover,
+    label: "band",
+    fill: color.bgSubtle,
     ink: color.fg,
   }),
   Look.make({ paddingBlock: space.x3, paddingInline: space.x3 }),
@@ -39,7 +39,7 @@ export const band = Look.merge(
  */
 export const night = Look.merge(
   Surface.make(ground, {
-    name: "night",
+    label: "night",
     fill: "#0b1220",
     ink: "#e5e7eb",
     scheme: "dark",

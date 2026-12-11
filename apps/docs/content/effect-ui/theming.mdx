@@ -15,7 +15,7 @@ The root component puts the recipe's classes in its `head`:
 
 ## Scheme
 
-Light and dark are not themes. Every color is a `light-dark()` pair, and `color-scheme` picks one. The plugin's option `schemes` says which schemes the app draws: `["light"]`, `["dark"]`, or both, the default. The stylesheet states them on the root, and the build checks contrast in them alone. With both, the page follows the system until the app's own choice sets `colorScheme` on `<html>`, as `html` above does. A dark sidebar in a light page is a surface of the dark scheme: `Surface.make(ground, { name, fill, ink, scheme: "dark" })`.
+Light and dark are not themes. Every color is a `light-dark()` pair, and `color-scheme` picks one. The plugin's option `schemes` says which schemes the app draws: `["light"]`, `["dark"]`, or both, the default. The stylesheet states them on the root, and the build checks contrast in them alone. With both, the page follows the system until the app's own choice sets `colorScheme` on `<html>`, as `html` above does. A dark sidebar in a light page is a surface of the dark scheme: `Surface.make(ground, { fill, ink, scheme: "dark" })`.
 
 ## Accent and colors
 

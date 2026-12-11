@@ -168,7 +168,7 @@ export const fills = {
   solid: Look.merge(
     Token.theme(layers, { edge: shadow.lift }),
     Surface.own({
-      name: "looks1",
+      label: "looks1",
       fill: { rest: tone.base, [hover]: color.toneHover },
       ink: tone.on,
       forced: Forced.pair("highlight"),
@@ -178,18 +178,18 @@ export const fills = {
     Token.theme(layers, { edge: { rest: shadow.edgeTone, [hover]: shadow.edgeToneStrong } }),
     forcedRing,
     Surface.own({
-      name: "looks2",
+      label: "looks2",
       fill: { rest: color.control, [hover]: color.toneWash },
       ink: tone.base,
     }),
   ),
   soft: Surface.own({
-    name: "looks3",
+    label: "looks3",
     fill: { rest: color.toneSoft, [hover]: color.toneSoftHover },
     ink: tone.base,
   }),
   ghost: Surface.own({
-    name: "looks4",
+    label: "looks4",
     fill: { rest: "transparent", [hover]: color.toneSoft },
     ink: tone.base,
   }),
@@ -197,13 +197,13 @@ export const fills = {
 
 /** A control held down by something else, by fill: a compound with `by: "variant"`. */
 export const held = {
-  solid: Surface.own({ name: "heldSolid", fill: color.toneHover, ink: tone.on }),
+  solid: Surface.own({ label: "heldSolid", fill: color.toneHover, ink: tone.on }),
   outline: Look.merge(
     Token.theme(layers, { edge: shadow.edgeToneStrong }),
-    Surface.own({ name: "heldOutline", fill: color.toneWash, ink: tone.base }),
+    Surface.own({ label: "heldOutline", fill: color.toneWash, ink: tone.base }),
   ),
-  soft: Surface.own({ name: "heldSoft", fill: color.toneSoftHover, ink: tone.base }),
-  ghost: Surface.own({ name: "heldGhost", fill: color.toneSoft, ink: tone.base }),
+  soft: Surface.own({ label: "heldSoft", fill: color.toneSoftHover, ink: tone.base }),
+  ghost: Surface.own({ label: "heldGhost", fill: color.toneSoft, ink: tone.base }),
 };
 
 export const surface = {
@@ -212,7 +212,7 @@ export const surface = {
     corner(radius.popup, radius.popupSmooth),
     forcedEdge,
     Look.merge(
-      Surface.own({ name: "looks5", fill: color.raised, ink: color.fg }),
+      Surface.own({ label: "looks5", fill: color.raised, ink: color.fg }),
       Look.make({
         boxSizing: "border-box",
         borderStyle: "none",
@@ -276,7 +276,7 @@ export const segments = {
     fills.outline,
     Look.merge(
       Surface.own({
-        name: "looks6",
+        label: "looks6",
         fill: color.control,
         ink: tone.base,
         forced: Forced.pair("highlight"),

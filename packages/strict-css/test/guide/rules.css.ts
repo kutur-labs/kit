@@ -75,7 +75,7 @@ const above = PositionTry.make({ positionArea: "block-start", marginBlockEnd: "4
 
 // It lies over whatever is under it where it is placed, so it paints a fill of its own.
 export const popup = Look.merge(
-  Surface.own({ name: "popup", fill: "#ffffff", ink: "#171717" }),
+  Surface.own({ label: "popup", fill: "#ffffff", ink: "#171717" }),
   Look.make({
     position: "absolute",
     positionArea: "block-end",

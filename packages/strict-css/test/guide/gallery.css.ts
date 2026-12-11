@@ -56,7 +56,7 @@ const lettered = Look.make({
  * white.
  */
 const shaded = Look.merge(
-  Surface.own({ name: "scrim", fill: Css.rgb(0, 0, 0, 0.6), ink: "#ffffff" }),
+  Surface.own({ label: "scrim", fill: Css.rgb(0, 0, 0, 0.6), ink: "#ffffff" }),
   Look.make({ on: Surface.unknown }),
 );
 

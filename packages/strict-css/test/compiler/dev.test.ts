@@ -28,8 +28,16 @@ const group = (name: string, color: string) =>
 const supported = (value: string) =>
   `import * as Cond from "@kutur-kit/strict-css/Cond";\nimport * as Css from "@kutur-kit/strict-css/Css";\nimport * as Look from "@kutur-kit/strict-css/Look";\n\nconst wide = Cond.supports("color", ${value}, { as: "devWide" });\n\nexport const box = Look.make({ color: { rest: "#000000", [wide]: "#112233" } });\n`;
 
+// A style module of one surface, and text that lies on it.
+const surfaced = (label: string, fill: string) =>
+  `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const badge = Surface.own({ label: "${label}", fill: "${fill}", ink: "#171717" });\n\nexport const note = Look.make({ color: "#404040", on: [badge] });\n`;
+
 beforeAll(async () => {
   root = await copied("dev", {
+    // Two surfaces of one label, and a copy of the first under another.
+    "badge-a.css.ts": surfaced("badge", "#ffffff"),
+    "badge-b.css.ts": surfaced("badge", "#eeeeee"),
+    "copy.css.ts": surfaced("panel", "#ffffff"),
     // There before the server starts: its watcher reports a file made later as a change of it.
     "first.css.ts": group("g7kx", "#111111"),
     "second.css.ts": group("gjax", "#222222"),
@@ -270,6 +278,39 @@ describe("what the modules of a dev server made, after an edit", () => {
     expect(Predicate.isString(client) ? client : client?.code).toContain(
       "sheets.get(id)?.remove()",
     );
+  });
+});
+
+describe("a surface's id in dev", () => {
+  it("compiles two surfaces of one label in two modules, each its own", async () => {
+    const [a, b] = await Promise.all([sent("badge-a.css.ts"), sent("badge-b.css.ts")]);
+
+    expect(a).toContain("{background-color:#fff}");
+    expect(b).toContain("{background-color:#eee}");
+  });
+
+  it("refuses a module whose surface is written as another module's, whatever its label", async () => {
+    expect(await sent("badge-a.css.ts")).toContain("export const badge");
+
+    await expect(sent("copy.css.ts")).rejects.toThrow(
+      /SC123 DuplicateSurface: panel in copy\.css\.ts draws what badge in badge-a\.css\.ts draws: the same fill, ink, states and themes, written alike\. Import that one\./,
+    );
+  });
+
+  it("takes a surface made again where it is written, after an edit moved it", async () => {
+    await edited("badge-a.css.ts", (text) =>
+      text.replace("export const badge", "// Moved down a line.\nexport const badge"),
+    );
+
+    expect(await sent("badge-a.css.ts")).toContain("{background-color:#fff}");
+
+    // The copy is still refused: what the edited module made again is still its.
+    await expect(sent("copy.css.ts")).rejects.toThrow(/SC123 DuplicateSurface: panel in/);
+
+    // Once the copy draws its own fill, it is compiled.
+    await edited("copy.css.ts", () => surfaced("panel", "#f5f5f5"));
+
+    expect(await sent("copy.css.ts")).toContain("{background-color:#f5f5f5}");
   });
 });
 

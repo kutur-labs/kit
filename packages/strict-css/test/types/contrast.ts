@@ -58,7 +58,7 @@ Look.make({ contrast: "#000000" });
 const ground = Surface.ground("typesGround", { fill: "#ffffff", ink: "#171717" });
 
 const raised = Surface.make(ground, {
-  name: "typesRaised",
+  label: "typesRaised",
   fill: "#f4f4f4",
   ink: "#171717",
 });
@@ -68,7 +68,7 @@ Look.make({ on: [ground] });
 Look.make({ on: [raised, ground], color: "#171717" });
 
 Look.merge(
-  Surface.own({ name: "contrast1", fill: Css.rgb(0, 0, 0, 0.6), ink: "#ffffff" }),
+  Surface.own({ label: "contrast1", fill: Css.rgb(0, 0, 0, 0.6), ink: "#ffffff" }),
   Look.make({ on: Surface.unknown }),
 );
 
@@ -89,40 +89,40 @@ Look.replace(Look.make({ on: [ground] }), Look.make({ on: [raised] }));
 // --- A surface's fill ----------------------------------------------------------------------------
 
 Surface.make(ground, {
-  name: "typesOpaqueHex",
+  label: "typesOpaqueHex",
   fill: "#ffffffff",
   ink: "#171717",
 });
 
 Surface.make(ground, {
-  name: "typesOpaqueRgb",
+  label: "typesOpaqueRgb",
   fill: Css.rgb(255, 255, 255, 1),
   ink: "#171717",
 });
 
 Surface.make(ground, {
-  name: "typesTransparent",
+  label: "typesTransparent",
   // @ts-expect-error -- a fill that lets what is under it show
   fill: "transparent",
   ink: "#171717",
 });
 
 Surface.make(ground, {
-  name: "typesHexAlpha",
+  label: "typesHexAlpha",
   // @ts-expect-error -- a hex color of an alpha below its last step
   fill: "#ffffff80",
   ink: "#171717",
 });
 
 Surface.make(ground, {
-  name: "typesShortAlpha",
+  label: "typesShortAlpha",
   // @ts-expect-error -- a short hex color with an alpha
   fill: "#fff8",
   ink: "#171717",
 });
 
 Surface.make(ground, {
-  name: "typesRgbAlpha",
+  label: "typesRgbAlpha",
   // @ts-expect-error -- a constructor given a literal alpha below 1
   fill: Css.rgb(255, 255, 255, 0.5),
   ink: "#171717",
@@ -136,14 +136,14 @@ Surface.ground("typesSeeThrough", { fill: "transparent", ink: "#171717" });
 const answering = Surface.ground("typesAnswering", { fill: "#ffffff", ink: "#171717" });
 
 Surface.make(answering, {
-  name: "typesPaired",
+  label: "typesPaired",
   fill: "#f4f4f4",
   ink: "#171717",
   forced: Forced.pair("highlight"),
 });
 
 Surface.make(answering, {
-  name: "typesForcedByHand",
+  label: "typesForcedByHand",
   // @ts-expect-error -- a fill under forced colors by hand
   fill: { rest: "#f4f4f4", [forced]: Css.system("Canvas") },
   ink: "#171717",
@@ -160,12 +160,12 @@ Part.override(Part.make(Part.noFacts, { tokens: [ground] }), Look.omit(surfaced,
 // --- A placeholder ---------------------------------------------------------------------------------
 
 const field = Look.merge(
-  Surface.own({ name: "contrast2", fill: "#ffffff", ink: "#171717" }),
+  Surface.own({ label: "contrast2", fill: "#ffffff", ink: "#171717" }),
   Look.make({ "::placeholder": { color: "#5c5c5c" } }),
 );
 
 // An input's own fill is set, so these are held for the placeholder alone.
-const bare = Surface.own({ name: "contrast3", fill: "#ffffff", ink: "#171717" });
+const bare = Surface.own({ label: "contrast3", fill: "#ffffff", ink: "#171717" });
 
 Style.on(h, "input", field);
 
@@ -206,7 +206,7 @@ Style.on(h, "input", Recipe.make(part, { base: bare }));
 
 // A placeholder colored in some cells alone is the engine's grey in the others.
 const wide = Look.merge(
-  Surface.own({ name: "contrast4", fill: "#ffffff", ink: "#171717" }),
+  Surface.own({ label: "contrast4", fill: "#ffffff", ink: "#171717" }),
   Look.make({ "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } } }),
 );
 
@@ -217,7 +217,7 @@ Style.on(
   h,
   "input",
   Look.merge(
-    Surface.own({ name: "contrast5", fill: "#ffffff", ink: "#171717" }),
+    Surface.own({ label: "contrast5", fill: "#ffffff", ink: "#171717" }),
     Look.make({
       "::placeholder": { color: { rest: "#5c5c5c", [Cond.minWidth("48rem")]: "#4c4c4c" } },
     }),
@@ -243,13 +243,13 @@ Style.on(h, "mark", label);
 // @ts-expect-error -- a select the engine fills
 Style.on(h, "select", label);
 
-Style.on(h, "mark", Surface.own({ name: "contrast6", fill: "transparent", ink: "#ededed" }));
+Style.on(h, "mark", Surface.own({ label: "contrast6", fill: "transparent", ink: "#ededed" }));
 
 // A fill set under a condition alone is the engine's at rest: #ffffff on Chromium's ButtonFace
 // #efefef is 1.15:1, on WebKit's #c0c0c0 1.82:1 (scratchpad/verify-b2-contrast F2). A surface's
 // fill has a value at rest.
 Surface.own({
-  name: "contrast7",
+  label: "contrast7",
   // @ts-expect-error -- a fill only while the pointer is on it
   fill: { [Cond.hover]: "#003d82" },
   ink: "#ffffff",
@@ -259,7 +259,7 @@ Style.on(
   h,
   "button",
   Surface.own({
-    name: "contrast8",
+    label: "contrast8",
     fill: { rest: "#0050a8", [Cond.hover]: "#003d82" },
     ink: "#ffffff",
   }),
@@ -291,9 +291,9 @@ Style.on(h, "a", Look.make({ color: "inherit" }));
 Style.on(h, "a", Look.make({ color: { [Cond.hover]: "#003d82" } }));
 
 // @ts-expect-error -- an input that colors no placeholder: the engine's grey
-Style.on(h, "input", Surface.own({ name: "contrastBare", fill: "#ffffff", ink: "#171717" }));
+Style.on(h, "input", Surface.own({ label: "contrastBare", fill: "#ffffff", ink: "#171717" }));
 
-const inked = Surface.own({ name: "contrast9", fill: "transparent", ink: "#171717" });
+const inked = Surface.own({ label: "contrast9", fill: "transparent", ink: "#171717" });
 
 Style.on(h, "button", inked);
 
@@ -303,19 +303,19 @@ Style.on(h, "mark", inked);
 
 Style.on(h, "a", Look.make({ color: "#0050a8" }));
 
-Style.on(h, "dialog", Surface.own({ name: "contrast10", fill: "#ffffff", ink: "#171717" }));
+Style.on(h, "dialog", Surface.own({ label: "contrast10", fill: "#ffffff", ink: "#171717" }));
 
 Style.on(
   h,
   "input",
-  Surface.own({ name: "contrast11", fill: "#ffffff", ink: "#171717", placeholder: "#5c5c5c" }),
+  Surface.own({ label: "contrast11", fill: "#ffffff", ink: "#171717", placeholder: "#5c5c5c" }),
 );
 
 Style.on(
   h,
   "textarea",
   Surface.make(ground, {
-    name: "contrast12",
+    label: "contrast12",
     fill: "#ffffff",
     ink: "#171717",
     placeholder: "#5c5c5c",
@@ -451,7 +451,7 @@ Contrast.large({ fontSize: size("1.5rem"), fontWeight: 5000 });
 const onRegion = Surface.make(
   Surface.ground("contrastOnGround", { fill: "#ffffff", ink: "#171717" }),
   {
-    name: "contrastOnRegion",
+    label: "contrastOnRegion",
     fill: "#f5f5f5",
     ink: "#171717",
   },
@@ -466,7 +466,7 @@ Look.make({ color: "#171717", on: Surface.unknown });
 
 // Round c1: the types took a contrast of rest alone on Surface.own, which the run refuses.
 Surface.own({
-  name: "contrastRestAlone",
+  label: "contrastRestAlone",
   fill: "#ffffff",
   ink: "#171717",
   // @ts-expect-error -- one value is written without branches
@@ -558,7 +558,7 @@ Look.make({ "::file-selector-button": { color: "#767676" } });
 Look.make({ "::picker(select)": { color: "#767676" } });
 
 Look.make({
-  "::file-selector-button": Surface.own({ name: "contrastFile", fill: "#ffffff", ink: "#767676" }),
+  "::file-selector-button": Surface.own({ label: "contrastFile", fill: "#ffffff", ink: "#767676" }),
 });
 
 // Round c3: what the types took and the run or the build refused.

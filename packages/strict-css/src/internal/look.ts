@@ -516,7 +516,7 @@ const highlighted = (pseudo: string): boolean =>
   ].includes(pseudo) || pseudo.startsWith("::highlight(");
 
 const highlightTakes =
-  "The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.";
+  "The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface's look, Surface.own({ fill, ink }), whose ink the build reads on its fill.";
 
 /**
  * Refuses a key a constructor writes, which the build reads exactly as it writes it. A part of a
@@ -540,7 +540,7 @@ const constructedHeld = (
       ? ""
       : ` A pseudo-element takes a surface's look as its value: "${pseudo}": ${
           highlighted(pseudo)
-            ? "Surface.own({ name, fill, ink })"
+            ? "Surface.own({ fill, ink })"
             : "Look.merge(Surface.decor({ fill }), Look.make({ content }))"
         }.`;
 

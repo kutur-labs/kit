@@ -9,7 +9,7 @@ import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { hover, rtl } from "../design/conds.css.ts";
+import { rtl } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import {
   anchored,
@@ -139,7 +139,7 @@ const dangerRules = {
   dangerHighlighted: {
     when: { danger: true, highlighted: true },
     look: Surface.own({
-      name: "effectUiDangerHighlighted",
+      label: "dangerHighlighted",
       fill: color.toneSoft,
       ink: color.toneInk,
       forced: Forced.pair("highlight"),
@@ -225,11 +225,7 @@ export const input = Recipe.make(parts.input, {
  */
 export const clear = Look.merge(
   focus.ring,
-  Surface.own({
-    name: "effectUiMenuClear",
-    fill: "transparent",
-    ink: { rest: color.fgMuted, [hover]: color.fg },
-  }),
+  field.capButton,
   Look.make({
     // It lies over the field's end cap.
     on: [surfaces.field],

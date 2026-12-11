@@ -837,7 +837,7 @@ describe("strict-css extract and check", () => {
     Effect.gen(function* () {
       const root = yield* Effect.promise(() =>
         copied("check-theme", {
-          "styles/ink.css.ts": `import * as Surface from "@kutur-kit/strict-css/Surface";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const ink = Token.vars("cliInk", { text: "#171717" });\n\nexport const a = Surface.own({ name: "cliA", fill: "#ffffff", ink: ink.text });\n\nexport const b = Surface.own({ name: "cliB", fill: "#fafafa", ink: ink.text });\n\nexport const faint = Token.theme(ink, { text: "#aaaaaa" });\n`,
+          "styles/ink.css.ts": `import * as Surface from "@kutur-kit/strict-css/Surface";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const ink = Token.vars("cliInk", { text: "#171717" });\n\nexport const a = Surface.own({ label: "cliA", fill: "#ffffff", ink: ink.text });\n\nexport const b = Surface.own({ label: "cliB", fill: "#fafafa", ink: ink.text });\n\nexport const faint = Token.theme(ink, { text: "#aaaaaa" });\n`,
         }),
       );
 

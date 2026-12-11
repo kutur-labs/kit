@@ -28,7 +28,7 @@ export const page = Surface.page(ground);
 
 /** A region of the page: what names no `on` is read over it too. */
 export const well = Surface.make(ground, {
-  name: "auditWell",
+  label: "auditWell",
   fill: palette.well,
   ink: palette.fg,
 });
@@ -40,7 +40,7 @@ const holder = Part.make(Part.noFacts, { tokens: [ground] });
 export const wellOverride = Part.override(holder, well);
 
 /** A control's dark fill: text that sets its own color is read there where its `on` names it. */
-export const night = Surface.own({ name: "auditNight", fill: palette.night, ink: palette.day });
+export const night = Surface.own({ label: "auditNight", fill: palette.night, ink: palette.day });
 
 /** Text drawn on the night fill, which names it. */
 export const onNight = Look.make({ on: [night], color: palette.day });
@@ -98,11 +98,11 @@ export const heading = Look.merge(
   Contrast.large({ fontSize: TypeScale.make({ heading: "24px" }).heading }),
 );
 
+// The page's own fill and ink, as a surface of their own: a popup's and a swatch's.
+const paper = Surface.own({ label: "auditPaper", fill: palette.bg, ink: palette.fg });
+
 /** A popup over the page as a layer, whose backdrop is unknown. */
-export const popup = Look.merge(
-  Surface.own({ name: "auditLayer", fill: palette.bg, ink: palette.fg }),
-  Look.make({ on: Surface.unknown }),
-);
+export const popup = Look.merge(paper, Look.make({ on: Surface.unknown }));
 
 /** A popup that holds focus only until it moves on. */
 export const waived = Look.merge(
@@ -112,6 +112,6 @@ export const waived = Look.merge(
 
 /** A swatch that keeps its own colors under forced colors. */
 export const swatch = Look.merge(
-  Surface.own({ name: "auditSwatch", fill: palette.bg, ink: palette.fg }),
+  paper,
   Forced.keep({ because: "a swatch shows the theme's own colors" }),
 );

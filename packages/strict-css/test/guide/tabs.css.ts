@@ -57,7 +57,7 @@ export const tab = Recipe.make(tabPart, {
     // A tab is a button, which the engine fills where no look does: its own fill, and its label's
     // color, which a state of the part, read off its facts, changes.
     Surface.own({
-      name: "tab",
+      label: "tab",
       fill: "transparent",
       ink: { rest: palette.accent, [tabFacts.states.selected]: palette.text },
     }),
@@ -93,7 +93,7 @@ export const tab = Recipe.make(tabPart, {
         line: Look.make({ textDecorationLine: "underline" }),
         // A held pill is a fill that holds the label: a surface of its own, whose ink is read on it.
         pill: Surface.own({
-          name: "tabHeld",
+          label: "tabHeld",
           fill: palette.surface,
           ink: { rest: palette.accent, [tabFacts.states.selected]: palette.text },
         }),

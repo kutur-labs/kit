@@ -276,7 +276,7 @@ export const fills = {
     Token.theme(layers, { edge: shadow.lift }),
     // Under forced colors a filled control is a selected one: HighlightText on Highlight.
     Surface.own({
-      name: "effectUiSolid",
+      label: "solid",
       fill: { rest: tone.base, [hover]: color.toneHover },
       ink: tone.on,
       forced: Forced.pair("highlight"),
@@ -286,18 +286,18 @@ export const fills = {
     Token.theme(layers, { edge: { rest: shadow.edgeTone, [hover]: shadow.edgeToneStrong } }),
     forcedRing,
     Surface.own({
-      name: "effectUiOutline",
+      label: "outline",
       fill: { rest: color.control, [hover]: color.toneWash },
       ink: label,
     }),
   ),
   soft: Surface.own({
-    name: "effectUiSoft",
+    label: "soft",
     fill: { rest: color.toneSoft, [hover]: color.toneSoftHover },
     ink: label,
   }),
   ghost: Surface.own({
-    name: "effectUiGhost",
+    label: "ghost",
     fill: { rest: "transparent", [hover]: color.toneSoft },
     ink: label,
   }),
@@ -306,17 +306,17 @@ export const fills = {
 /** A control held down by something else, by fill: a compound with `by: "variant"`. */
 export const held = {
   solid: Surface.own({
-    name: "effectUiHeldSolid",
+    label: "heldSolid",
     fill: color.toneHover,
     ink: tone.on,
     forced: Forced.pair("highlight"),
   }),
   outline: Look.merge(
     Token.theme(layers, { edge: shadow.edgeToneStrong }),
-    Surface.own({ name: "effectUiHeldOutline", fill: color.toneWash, ink: label }),
+    Surface.own({ label: "heldOutline", fill: color.toneWash, ink: label }),
   ),
-  soft: Surface.own({ name: "effectUiHeldSoft", fill: color.toneSoftHover, ink: label }),
-  ghost: Surface.own({ name: "effectUiHeldGhost", fill: color.toneSoft, ink: label }),
+  soft: Surface.own({ label: "heldSoft", fill: color.toneSoftHover, ink: label }),
+  ghost: Surface.own({ label: "heldGhost", fill: color.toneSoft, ink: label }),
 };
 
 // --- Fields ------------------------------------------------------------------------------------
@@ -340,13 +340,29 @@ const fieldText = Look.make({
 // its own color in the field names in `on`. A placeholder is as quiet as 4.5:1 allows on it:
 // where no look colors one, the engine draws its own grey, which WebKit draws at 2.35:1 on white.
 const fieldFill = Surface.own({
-  name: "effectUiField",
+  label: "field",
   fill: color.field,
   ink: color.fg,
   placeholder: color.fgMuted,
 });
 
+// A button in a field's cap: no fill of its own, and a muted mark that darkens under the pointer.
+const capFill = Surface.own({
+  label: "capButton",
+  fill: "transparent",
+  ink: { rest: color.fgMuted, [hover]: color.fg },
+});
+
+// No fill of its own and the page's text: a segment's at rest, and an input's cap button while
+// its popup shows.
+const clearInk = Surface.own({ label: "clearInk", fill: "transparent", ink: color.fg });
+
 export const field = {
+  // A cap button's surface while its popup shows: the page's text, held as under the pointer.
+  capButtonActive: clearInk,
+  // The surface of a button in a field's end cap, as an input's clear button and a frame's
+  // button draw it: one surface, imported where it is drawn.
+  capButton: capFill,
   // A field's parts one under the other, a gap apart: its label, its control, its caption. Take
   // a size with it, and the three agree on it.
   root: Look.make({ display: "grid", gap: space.gap, minInlineSize: 0 }),
@@ -426,18 +442,18 @@ export const field = {
 export const surfaces = {
   field: fieldFill,
   raised: Surface.make(ground, {
-    name: "effectUiRaised",
+    label: "raised",
     fill: color.raised,
     ink: color.fg,
   }),
   subtle: Surface.make(ground, {
-    name: "effectUiSubtle",
+    label: "subtle",
     fill: color.bgSubtle,
     ink: color.fgMuted,
   }),
   // A well under the pointer, or under files dragged over it.
   hovered: Surface.make(ground, {
-    name: "effectUiHovered",
+    label: "hovered",
     fill: color.bgHover,
     ink: color.fg,
   }),
@@ -553,7 +569,7 @@ export const listBox = Look.make({
 // Under forced colors a highlighted item is HighlightText on Highlight: what lies in it names it in
 // `on`, and inherits its text there.
 const highlightedFill = Surface.own({
-  name: "effectUiHighlighted",
+  label: "highlighted",
   fill: color.bgHover,
   ink: color.fg,
   forced: Forced.pair("highlight"),
@@ -642,7 +658,7 @@ const markBody = Look.merge(
   target,
   // Unchecked, the mark is hidden: the box draws nothing to read but its edge.
   Surface.own({
-    name: "effectUiMark",
+    label: "mark",
     fill: { rest: color.field, [hover]: color.toneSoft },
     ink: tone.on,
     contrast: Contrast.nothing({ because: "unchecked, the box draws its edge alone" }),
@@ -720,7 +736,7 @@ export const choice = {
   // While checked: filled with the tone, as a solid control is, and HighlightText on Highlight
   // under forced colors.
   on: Surface.own({
-    name: "effectUiMarkOn",
+    label: "markOn",
     fill: { rest: tone.base, [hover]: color.toneHover },
     ink: tone.on,
     contrast: Contrast.mark,
@@ -742,7 +758,7 @@ const segmentCornerSmooth = Css.max("0px", Css.minus(radius.controlSmooth, Css.t
 
 // A well's own fill: its segments, and a tab list's indicator, lie on it.
 const wellFill = Surface.own({
-  name: "effectUiWell",
+  label: "well",
   fill: color.field,
   ink: color.fg,
 });
@@ -750,6 +766,10 @@ const wellFill = Surface.own({
 export const segments = {
   /** The well's own fill, for `on` of what lies in it. */
   fill: wellFill,
+  /** A segment's surface: no fill of its own, and the page's text, on the well. */
+  clear: clearInk,
+  /** A control's fill raised in the well, as a tab list's indicator and a combobox's chip. */
+  raised: Surface.own({ label: "raisedControl", fill: color.control, ink: color.fg }),
   well: Look.merge(
     cornered(radius.control, radius.controlSmooth),
     Forced.edge({ color: "ButtonBorder", inside: true }),
@@ -781,7 +801,7 @@ export const segments = {
   off: Look.replace(
     fills.ghost,
     Surface.own({
-      name: "effectUiSegmentOff",
+      label: "segmentOff",
       fill: { rest: "transparent", [hover]: color.toneSoft },
       ink: { rest: color.fgMuted, [hover]: color.fg },
     }),
@@ -799,7 +819,7 @@ export const segments = {
         edge: Forced.edge({ color: "ButtonBorder", inside: true }),
       }),
       Surface.own({
-        name: "effectUiSegmentOn",
+        label: "segmentOn",
         fill: color.control,
         ink: tone.base,
         forced: Forced.pair("highlight"),
@@ -811,7 +831,7 @@ export const segments = {
 // What forced colors ask of a pressed control: the system's selection colors, as a highlighted
 // item takes.
 const selection = Surface.own({
-  name: "effectUiSelection",
+  label: "selection",
   fill: color.toneSoftHover,
   ink: color.toneInk,
   forced: Forced.pair("highlight"),
@@ -1130,14 +1150,7 @@ export const rule = {
 const frameButton = Look.merge(
   Look.replace(
     Look.merge(ring, control.base, tones.neutral, fills.ghost),
-    Look.merge(
-      caps.only,
-      Surface.own({
-        name: "effectUiFrameButton",
-        fill: "transparent",
-        ink: { rest: color.fgMuted, [hover]: color.fg },
-      }),
-    ),
+    Look.merge(caps.only, capFill),
   ),
   // It lies in the field's end cap.
   Look.make({ on: [fieldFill] }),
@@ -1194,7 +1207,7 @@ export const frame = {
   input: Look.merge(
     Focus.delegated,
     Surface.own({
-      name: "effectUiFrameInput",
+      label: "frameInput",
       fill: "transparent",
       ink: "inherit",
       placeholder: color.fgMuted,

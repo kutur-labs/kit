@@ -22,7 +22,7 @@ const facts = Part.facts({ states: { on: true } });
 export const toggle = Part.make(facts, { allow: ["color"], tokens: [tone, ink] });
 
 export const card = Look.merge(
-  Surface.own({ name: "page1", fill: ink.bg, ink: ink.fg }),
+  Surface.own({ label: "page1", fill: ink.bg, ink: ink.fg }),
   Look.make({
     display: "block",
     paddingInline: "32px",
@@ -43,7 +43,7 @@ export const switcher = Recipe.make(toggle, {
   base: Look.merge(
     Look.make({ fontSize: { rest: type.small, [Cond.minWidth("1px")]: type.large } }),
     Surface.own({
-      name: "siteSwitcher",
+      label: "siteSwitcher",
       fill: wash(20),
       ink: { rest: "#000001", [facts.states.on]: "#000003" },
     }),

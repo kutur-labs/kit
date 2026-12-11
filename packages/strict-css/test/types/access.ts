@@ -386,7 +386,7 @@ Forced.keep({ because: reason });
 
 // X3: a pair at rest for a fill clear at rest marks no state under forced colors (round c1).
 Surface.own({
-  name: "accessOption",
+  label: "accessOption",
   fill: { rest: "transparent", [Cond.aria("selected", "true")]: "#0068d6" },
   ink: "#171717",
   // @ts-expect-error -- every option would draw in Highlight
@@ -394,7 +394,7 @@ Surface.own({
 });
 
 Surface.own({
-  name: "accessOption",
+  label: "accessOption",
   fill: { rest: "#0068d600", [Cond.aria("selected", "true")]: "#0068d6" },
   ink: "#171717",
   // @ts-expect-error -- and a hex of an alpha below 1
@@ -403,7 +403,7 @@ Surface.own({
 
 // Round c2: and Css.alpha of 0, which the types and the run took.
 Surface.own({
-  name: "accessOption",
+  label: "accessOption",
   fill: { rest: Css.alpha("#000000", 0), [Cond.aria("selected", "true")]: "#eeeeee" },
   ink: "#171717",
   // @ts-expect-error -- Css.alpha of 0 at rest
@@ -411,7 +411,7 @@ Surface.own({
 });
 
 Surface.own({
-  name: "accessOption",
+  label: "accessOption",
   fill: { rest: "transparent", [Cond.aria("selected", "true")]: "#0068d6" },
   ink: "#171717",
   forced: {
@@ -422,14 +422,14 @@ Surface.own({
 
 // X3: text under forced colors is a surface's pair.
 Surface.own({
-  name: "accessPair",
+  label: "accessPair",
   fill: "#e6f0fb",
   ink: "#171717",
   forced: Forced.pair("highlight"),
 });
 
 Surface.own({
-  name: "accessPairs",
+  label: "accessPairs",
   fill: "#0068d6",
   ink: "#ffffff",
   forced: { rest: Forced.pair("highlight"), [Cond.disabled]: Forced.pair("inactive") },

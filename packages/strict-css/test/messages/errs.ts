@@ -908,7 +908,7 @@ Style.htmlClass(Look.make({ scrollbarGutter: "stable" }));
 // expect: <html> draws the page's ground, not another surface: draw a region inside the page, and hold the page's scheme with Surface.page(ground, { scheme })
 Style.htmlClass(
   Surface.make(Surface.ground("errsGround", { fill: "#ffffff", ink: "#171717" }), {
-    name: "errsNight",
+    label: "errsNight",
     fill: "#000000",
     ink: "#ededed",
     scheme: "dark",
@@ -1011,7 +1011,7 @@ Look.make({ colorScheme: "dark" });
 Surface.decor({ fill: "#0068d6", clip: "text" });
 
 // expect: a surface's fill has a value at rest: where no branch holds, the engine draws its own
-Surface.own({ name: "errsHovered", fill: { [hover]: "#0068d6" }, ink: "#ffffff" });
+Surface.own({ label: "errsHovered", fill: { [hover]: "#0068d6" }, ink: "#ffffff" });
 
 // expect: "backdropFilter" takes no value of the kind "shadow": Css.filter, Css.url and Css.list make the values it takes
 Look.make({ backdropFilter: Css.shadow({ color: "#000" }) });
@@ -1284,7 +1284,7 @@ Style.on(h, "div", card, { part: (element) => h.div.attr("id", "outer").children
 Style.on(
   h,
   "button",
-  Look.merge(card, Surface.own({ name: "errsPart", fill: "transparent", ink: "#171717" })),
+  Look.merge(card, Surface.own({ label: "errsPart", fill: "transparent", ink: "#171717" })),
   {
     part: (element) => UiButton.Button(h, { element: h.button.children(element) }),
   },
@@ -2215,7 +2215,7 @@ Style.on(
   h,
   "button",
   Look.merge(
-    Surface.own({ name: "errsClear", fill: "transparent", ink: "#171717" }),
+    Surface.own({ label: "errsClear", fill: "transparent", ink: "#171717" }),
     Focus.delegated,
   ),
 );
@@ -2225,7 +2225,7 @@ Style.on(
   h,
   "button",
   Look.merge(
-    Surface.own({ name: "errsClear", fill: "transparent", ink: "#171717" }),
+    Surface.own({ label: "errsClear", fill: "transparent", ink: "#171717" }),
     Focus.delegated,
   ),
   { focus: { within: Look.make({ color: "#171717" }) } },
@@ -2246,7 +2246,7 @@ Style.on(
   h,
   "button",
   Recipe.make(Part.make(Part.noFacts), {
-    base: Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#171717" }),
+    base: Surface.own({ label: "errsWhite", fill: "#ffffff", ink: "#171717" }),
     variants: {
       look: {
         delegated: Focus.delegated,
@@ -2258,7 +2258,7 @@ Style.on(
 );
 
 // expect: an input needs the surface's placeholder
-Style.on(h, "input", Surface.own({ name: "errsWhite", fill: "#ffffff", ink: "#171717" }));
+Style.on(h, "input", Surface.own({ label: "errsWhite", fill: "#ffffff", ink: "#171717" }));
 
 // Each color left to the engine is named in one sentence (scratchpad/verify-b2-author tc-1).
 // expect: the engine fills and colors an input (Field, FieldText): draw it with a Surface (Surface.own, or Surface.clear and a color); and an input needs the surface's placeholder
@@ -2293,7 +2293,7 @@ TypeScale.make({ heading: "1.50rem" });
 
 // --- Round neon: what the review found taken ----------------------------------------------------
 
-// expect: Surface.decor states that its element holds no text, and these keys color text: draw a fill that holds text with Surface.own({ name, fill, ink })
+// expect: Surface.decor states that its element holds no text, and these keys color text: draw a fill that holds text with Surface.own({ fill, ink })
 Look.merge(Surface.decor({ fill: "#eeeeee" }), Look.make({ color: "#dddddd" }));
 
 // expect: a text color of initial or revert draws the engine's own color, which the check does not read: write a color, or inherit or unset for the color around it
@@ -2316,8 +2316,8 @@ Style.on(
 Style.on(h, "div", Look.make({ color: "#eeeeee", contrast: Contrast.inactive }));
 
 // expect: Surface.make takes a ground made by Surface.ground, whose fill the region themes
-Surface.make(Surface.own({ name: "errsNeonOwn", fill: "#ffffff", ink: "#171717" }), {
-  name: "errsNeonRegion",
+Surface.make(Surface.own({ label: "errsNeonOwn", fill: "#ffffff", ink: "#171717" }), {
+  label: "errsNeonRegion",
   fill: "#ffffff",
   ink: "#171717",
 });
@@ -2345,14 +2345,14 @@ ViewTransition.make("errsNeonTwenty", {
 
 // expect: Surface.make takes a ground made by Surface.ground, whose fill the region themes
 Surface.make(Surface.decor({ fill: "#eeeeee" }), {
-  name: "errsGeminiDecor",
+  label: "errsGeminiDecor",
   fill: "#ffffff",
   ink: "#171717",
 });
 
 // expect: Surface.make takes a ground made by Surface.ground, whose fill the region themes
 Surface.make(Look.make({ display: "block" }), {
-  name: "errsGeminiLook",
+  label: "errsGeminiLook",
   fill: "#ffffff",
   ink: "#171717",
 });
@@ -2364,7 +2364,7 @@ Forced.edge({ color: "Highlight", inside: false });
 CustomFunction.call(errsSized, { size: undefined });
 
 // expect: a surface's ink is read over the fill it paints, so it is a color of its own: write a color
-Surface.own({ name: "errsGeminiInherit", fill: "#ffffff", ink: "inherit" });
+Surface.own({ label: "errsGeminiInherit", fill: "#ffffff", ink: "inherit" });
 
 // expect: Contrast.large takes a step of a type scale, TypeScale.make(sizes), of 24px or more (18.667px bold): a text size is a step of one, never a literal
 Contrast.large({ fontSize: "1.5rem" });
@@ -2378,7 +2378,7 @@ Look.merge(
 // expect: a region's element draws its text in the region's pair, and these keys draw it in other colors
 Look.merge(
   Surface.make(Surface.ground("errsGeminiGround", { fill: "#ffffff", ink: "#171717" }), {
-    name: "errsGeminiRegion",
+    label: "errsGeminiRegion",
     fill: "#ffffff",
     ink: "#171717",
   }),

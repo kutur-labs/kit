@@ -7,7 +7,6 @@ import * as Forced from "@kutur-kit/strict-css/Forced";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
-import * as Surface from "@kutur-kit/strict-css/Surface";
 import * as Token from "@kutur-kit/strict-css/Token";
 
 import { coarse, squircle } from "../design/conds.css.ts";
@@ -26,12 +25,13 @@ import {
   origin,
   positioned,
   ringed,
+  segments,
   sizes,
   surface,
   surfaces,
   themes,
 } from "../design/looks.css.ts";
-import { color, focusColor, layers, radius, shadow, size, space } from "../design/tokens.css.ts";
+import { focusColor, layers, radius, shadow, size, space } from "../design/tokens.css.ts";
 
 const parts = {
   // The frame's shadow holds its edge and its ring, and its inline padding is the caps'.
@@ -132,11 +132,7 @@ export const chips = Recipe.make(free, {
  * shadow, so there an outline inside the chip is its edge, and the ring while it has focus.
  */
 // A chip's own fill: its remove button lies on it.
-const chipFill = Surface.own({
-  name: "effectUiChip",
-  fill: color.control,
-  ink: color.fg,
-});
+const chipFill = segments.raised;
 
 export const chip = Recipe.make(ringed, {
   base: Look.merge(

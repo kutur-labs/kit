@@ -5,7 +5,7 @@ import { ground } from "@kutur-kit/effect-ui/tokens";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
 export const band = Surface.make(ground, {
-  name: "band",
+  label: "band",
   fill: "#14101f",
   ink: "#f4f2ff",
   scheme: "dark",

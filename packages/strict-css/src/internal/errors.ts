@@ -491,6 +491,23 @@ export class SchemeUndrawn extends Data.TaggedError("SchemeUndrawn")<
   }
 }
 
+/**
+ * A surface written as another is, at another place: the same fill, ink, states, themes, scheme
+ * and forced pair, whatever its label. One of the two is imported where both are drawn.
+ */
+export class DuplicateSurface extends Data.TaggedError("DuplicateSurface")<
+  Placed & {
+    /** The copy, by its label and module. */
+    readonly surface: string;
+    /** The surface made first, by its label and module. */
+    readonly first: string;
+  }
+> {
+  override get message(): string {
+    return `${this.surface} draws what ${this.first} draws: the same fill, ink, states and themes, written alike. Import that one.`;
+  }
+}
+
 /** What the build's checks of what a reader is owed say of one element: where, and what fails. */
 interface OwedFields extends Placed {
   /** The element: its module and export, and a recipe's row. */
@@ -543,6 +560,7 @@ export const codes = {
   Unzoomable: "SC118",
   SchemeUndrawn: "SC121",
   FocusUnseen: "SC122",
+  DuplicateSurface: "SC123",
 } as const;
 
 /** What a style module throws when it runs. */
@@ -569,6 +587,7 @@ export type Refusal =
   | LibraryNotListed
   | LookAsText
   | NotKept
+  | DuplicateSurface
   | Contrasted
   | Owed;
 

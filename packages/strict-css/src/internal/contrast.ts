@@ -46,14 +46,11 @@ import { lookIn, overrideIn, stackOf } from "./look.ts";
 import { drawnRows, recipeIn, type Row } from "./recipe.ts";
 import { madeKeyframes } from "./registry.ts";
 import { both, type Scheme, type Schemes } from "./schemes.ts";
-import {
-  authorFrame,
-  surfacesOf,
-  unknownName,
-  unnamed,
-  type Made as Surface,
-} from "./statement.ts";
+import { authorFrame, surfacesOf, unknownName, unnamed, type Made } from "./statement.ts";
 import { Ref } from "./value.ts";
+
+/** A surface as the check reads it, with what a sentence names it by: its label and module. */
+export type Surface = Made & { readonly shown: string };
 
 // --- What the build can draw -------------------------------------------------------------------
 
@@ -826,7 +823,7 @@ const onOf = (row: Row): ReadonlyArray<string> | undefined =>
 export const regionOf = (app: App, row: Row): Surface | undefined => {
   const named = row.slots.get("surface")?.field.branches[0]?.value[0];
 
-  return named === undefined ? undefined : app.surfaces.find((each) => each.name === named);
+  return named === undefined ? undefined : app.surfaces.find((each) => each.id === named);
 };
 
 // The groups of some tokens a theme elsewhere may set: no element's own, no page's, no ground's.
@@ -1040,7 +1037,7 @@ export const drawnUnder = (app: App, on: ReadonlyArray<string> | undefined): Sch
       app.surfaces.some(
         (surface) =>
           surface.scheme === scheme &&
-          (on === undefined || on.includes(unknownName) || on.includes(surface.name)),
+          (on === undefined || on.includes(unknownName) || on.includes(surface.id)),
       ),
   );
 
@@ -1238,7 +1235,7 @@ const apartOf = (app: App, row: Row): string | undefined => {
 
   if (surface !== undefined) {
     return surface.scheme !== undefined && apart(surface.scheme)
-      ? `${surface.scheme} scheme, the surface ${surface.name}`
+      ? `${surface.scheme} scheme, the surface ${surface.shown}`
       : undefined;
   }
 
@@ -1258,12 +1255,12 @@ const apartOf = (app: App, row: Row): string | undefined => {
     (surface) =>
       surface.scheme !== undefined &&
       apart(surface.scheme) &&
-      (on === undefined || on.includes(unknownName) || on.includes(surface.name)),
+      (on === undefined || on.includes(unknownName) || on.includes(surface.id)),
   );
 
   return region?.scheme === undefined
     ? undefined
-    : `${region.scheme} scheme, on the surface ${region.name}`;
+    : `${region.scheme} scheme, on the surface ${region.shown}`;
 };
 
 // A row drawn apart from the root's scheme that reads a registered token whose `light-dark()` is
@@ -1332,7 +1329,7 @@ export const pairedOn = (fill: Field): string | undefined => {
 
 // A surface by its name, of any kind.
 const surfaceNamed = (app: App, name: string): Surface | undefined =>
-  [...app.surfaces, ...app.owns].find((surface) => surface.name === name);
+  [...app.surfaces, ...app.owns].find((surface) => surface.id === name);
 
 interface PairRefusal {
   readonly pair: string;
@@ -1349,7 +1346,7 @@ const ownPair = (row: Row, own: Surface, fill: string): PairRefusal | undefined 
   if (color === undefined || forcedNameOf(color) === ink) return undefined;
 
   return {
-    pair: `text color ${forcedNameOf(color) ?? "of the author's, forced to CanvasText,"} on ${own.name}'s ${fill}`,
+    pair: `text color ${forcedNameOf(color) ?? "of the author's, forced to CanvasText,"} on ${fill} of the surface ${own.shown}`,
     verdict: `is no pair forced colors keep apart: the surface draws ${ink ?? "its ink"} on ${fill} (WCAG 2.2 1.4.3).`,
     field: color,
     fix: "Leave the surface's ink as it writes it, or give the surface another Forced.pair.",
@@ -1364,7 +1361,7 @@ const onPair = (row: Row, surface: Surface, fill: string): PairRefusal | undefin
 
   if (color !== undefined && colorName !== "currentColor") {
     return {
-      pair: `text color ${colorName ?? "of the author's"} on ${surface.name}'s ${fill}`,
+      pair: `text color ${colorName ?? "of the author's"} on ${fill} of the surface ${surface.shown}`,
       verdict: `is drawn in ${colorName ?? "CanvasText"} there, which is no pair forced colors keep apart (WCAG 2.2 1.4.3).`,
       field: color,
       fix: `Leave its color to inherit, or write Forced.as(color, "currentColor").`,
@@ -1384,7 +1381,7 @@ const onPair = (row: Row, surface: Surface, fill: string): PairRefusal | undefin
   if (clear) return undefined;
 
   return {
-    pair: `backgroundColor of the author's on ${surface.name}'s ${fill}`,
+    pair: `backgroundColor of the author's on ${fill} of the surface ${surface.shown}`,
     verdict: `is drawn in Canvas there under the pair's text, ${forcedNameOf(surface.ink) ?? "its ink"}, which Firefox draws white on white (WCAG 2.2 1.4.3).`,
     field: paint,
     fix: "Draw no fill of its own there, or give it a Forced.pair, or a Surface.decor fill of Forced.as.",
@@ -1945,7 +1942,7 @@ const ringSurfaces = (ring: RingRead): ReadonlyArray<Surface> =>
   ring.on === undefined
     ? ring.app.defaults
     : [...ring.app.surfaces, ...ring.app.owns].filter(
-        (surface) => ring.on?.includes(surface.name) === true,
+        (surface) => ring.on?.includes(surface.id) === true,
       );
 
 /**
@@ -2092,7 +2089,7 @@ const forcedUnders = (
       const text = fill === undefined ? undefined : known(() => resolved(base, fill));
       const name = systemOf(text ?? "") ?? "Canvas";
 
-      return [name, `on the surface ${surface.name}${surfaceState(at)}, ${name}`] as const;
+      return [name, `on the surface ${surface.shown}${surfaceState(at)}, ${name}`] as const;
     }),
   );
 };
@@ -2545,7 +2542,7 @@ const ringUnders = (
         : [
             {
               fill,
-              said: `on the surface ${surface.name}${surfaceState(cell)}, ${hex(fill.low)}`,
+              said: `on the surface ${surface.shown}${surfaceState(cell)}, ${hex(fill.low)}`,
               scope,
               ink: pick(surface.ink, cell),
             },
@@ -2728,7 +2725,7 @@ export const pageOf = (app: App, row: Row): ReadonlyArray<string> | undefined =>
   if (group === undefined || fill !== `${group}.fill` || ink !== `${group}.ink`) return undefined;
 
   const names = app.surfaces.flatMap((surface) =>
-    surface.kind === "ground" && surface.group === group ? [surface.name] : [],
+    surface.kind === "ground" && surface.group === group ? [surface.id] : [],
   );
 
   return names.length === 0 ? undefined : names;
@@ -3967,7 +3964,7 @@ const isHeldApart = (at: ChoiceRead, scheme: "light" | "dark", ownOpaque: boolea
     pair: `colorScheme ${scheme} over ${at.paintsShown}`,
     unknown: `the scheme of what lies under it: it holds the ${scheme} scheme for itself and what is inside it, while the surface under it follows the page's`,
     field: at.fieldAt("colorScheme"),
-    fix: `Make it a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "${scheme}" }), whose fill is read in it.`,
+    fix: `Make it a surface of that scheme, Surface.make(ground, { fill, ink, scheme: "${scheme}" }), whose fill is read in it.`,
   });
 
   return true;
@@ -4049,7 +4046,7 @@ const regionThemed = (at: ChoiceRead): boolean =>
   at.app.surfaces.some(
     (surface) =>
       surface.kind === "region" &&
-      (at.on === undefined || at.on.includes(surface.name)) &&
+      (at.on === undefined || at.on.includes(surface.id)) &&
       [...surface.themes.keys()].some((id) => at.read.has(id.slice(2))),
   );
 
@@ -4062,8 +4059,8 @@ const regionSaid = (at: ChoiceRead, scheme: "light" | "dark"): string => {
 
   const names = at.app.surfaces.flatMap((surface) =>
     surface.scheme === scheme &&
-    (at.on === undefined || at.on.includes(unknownName) || at.on.includes(surface.name))
-      ? [surface.name]
+    (at.on === undefined || at.on.includes(unknownName) || at.on.includes(surface.id))
+      ? [surface.shown]
       : [],
   );
 
@@ -4323,7 +4320,7 @@ const regionFills = (
       const color = fill === undefined ? "" : `${hex(fill.low)}${hex(fill.high)}`;
 
       if (fill !== undefined && opaque(fill) && !found.has(color)) {
-        found.set(color, [fill, `${region.name}${surfaceState(each)}`]);
+        found.set(color, [fill, `${region.shown}${surfaceState(each)}`]);
       }
     }
   }
@@ -4345,7 +4342,7 @@ const backdropsOf = (
     at.on === undefined
       ? at.app.defaults
       : [...at.app.surfaces, ...at.app.owns].filter(
-          (surface) => at.on?.includes(surface.name) === true,
+          (surface) => at.on?.includes(surface.id) === true,
         );
 
   if (named.length === 0) {
@@ -4387,7 +4384,7 @@ const backdropsOf = (
         // Under forced colors a surface is the user's, which an author's color is not read over.
         if (fill === undefined && at.forced) unread = surface;
 
-        const said = `, on the surface ${surface.name}${surfaceState(cell)}${its === scheme ? "" : ` in the ${its} scheme`}`;
+        const said = `, on the surface ${surface.shown}${surfaceState(cell)}${its === scheme ? "" : ` in the ${its} scheme`}`;
 
         // A region that lets what is under it show is refused by itself. A control's own fill
         // may: it is composited over each region the control may lie on.
@@ -4413,7 +4410,7 @@ const backdropsOf = (
     : {
         row: at.row,
         branch: branchOf(at, scheme),
-        pair: `${textColor(at.inkTree)} on ${at.paintsShown}, over the surface ${unread.name}`,
+        pair: `${textColor(at.inkTree)} on ${at.paintsShown}, over the surface ${unread.shown}`,
         unknown: "a fill of the user's palette under a color of the author's",
         field: at.ink,
         fix: forcedFix,
@@ -4554,7 +4551,7 @@ const forcedFills = (at: ChoiceRead, paint: string): ReadonlyArray<readonly [str
     at.on === undefined
       ? at.app.defaults
       : [...at.app.surfaces, ...at.app.owns].filter(
-          (surface) => at.on?.includes(surface.name) === true,
+          (surface) => at.on?.includes(surface.id) === true,
         );
 
   return named.flatMap((surface) =>
@@ -4565,7 +4562,7 @@ const forcedFills = (at: ChoiceRead, paint: string): ReadonlyArray<readonly [str
 
       return fill === undefined
         ? []
-        : [[fill, `, on the surface ${surface.name}${surfaceState(cell)}`] as const];
+        : [[fill, `, on the surface ${surface.shown}${surfaceState(cell)}`] as const];
     }),
   );
 };
@@ -4665,14 +4662,14 @@ const surfaceRefused = (
   );
 
   const refused = (issue: string) =>
-    draft(place, (at) => new SurfaceMisdrawn({ surface: surface.name, branch, issue, ...at }));
+    draft(place, (at) => new SurfaceMisdrawn({ surface: surface.shown, branch, issue, ...at }));
 
   if (colorsOf instanceof Unresolvable) {
     return draft(
       place,
       (at) =>
         new Unresolved({
-          element: `the surface ${surface.name}`,
+          element: `the surface ${surface.shown}`,
           branch,
           pair: `ink ${shownOf(inkTree)} on fill ${shownOf(fillTree)}`,
           unknown: colorsOf.reason,
@@ -4707,7 +4704,7 @@ const surfaceRefused = (
         place,
         (at) =>
           new Unresolved({
-            element: `the surface ${surface.name}`,
+            element: `the surface ${surface.shown}`,
             branch,
             pair: `${what} ${shownOf(tree)} on fill ${shownOf(fillTree)}`,
             unknown: color.reason,
@@ -4726,7 +4723,7 @@ const surfaceRefused = (
         place,
         (at) =>
           new LowContrast({
-            element: `the surface ${surface.name}`,
+            element: `the surface ${surface.shown}`,
             branch,
             pair: `its ${what} ${shownOf(tree)} (${hex(color)}) over its fill ${shownOf(fillTree)} (${hex(fill)})`,
             verdict: `is ${ratioText(ratio)} at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3).`,
@@ -4950,7 +4947,7 @@ const repainted = (app: App, element: Drawable, root: string): Draft | undefined
     // The region the row is, or whose fill it themes: a case that draws another surface keeps
     // the region's theme of the ground's fill, which what lies on the element reads.
     const surface =
-      surfaces.find((each) => each.name === named && each.kind === "region") ??
+      surfaces.find((each) => each.id === named && each.kind === "region") ??
       surfaces.find(
         (each) =>
           each.kind === "region" && row.slots.get(`--${each.group}.fill`)?.field === each.fill,
@@ -4962,14 +4959,14 @@ const repainted = (app: App, element: Drawable, root: string): Draft | undefined
     // the region is made, and reads nothing else of it: a key that draws the text in other colors
     // is refused there (round neon C2: white text fill, an opacity of 0.1 and a white ring on a
     // region of white were taken, and drawn at 1.00:1 to 1.26:1 in three engines).
-    const redrawn = named === surface.name ? regionRedrawn(app, row, surface) : undefined;
+    const redrawn = named === surface.id ? regionRedrawn(app, row, surface) : undefined;
 
     if (redrawn !== undefined) {
       return draft(
         placeOfField(redrawn.field),
         (at) =>
           new SurfaceMisdrawn({
-            surface: surface.name,
+            surface: surface.shown,
             branch: `drawn by ${nameOf(element, root)}${rowText(row)}`,
             issue: `this element is the surface and sets ${redrawn.key}${redrawn.why}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`,
             ...at,
@@ -4977,7 +4974,7 @@ const repainted = (app: App, element: Drawable, root: string): Draft | undefined
       );
     }
 
-    if (named === surface.name && paintsItsSurface(row, surface)) continue;
+    if (named === surface.id && paintsItsSurface(row, surface)) continue;
 
     const field = row.slots.get("backgroundColor")?.field;
 
@@ -4985,7 +4982,7 @@ const repainted = (app: App, element: Drawable, root: string): Draft | undefined
       placeOfField(field),
       (at) =>
         new SurfaceMisdrawn({
-          surface: surface.name,
+          surface: surface.shown,
           branch: `drawn by ${nameOf(element, root)}${rowText(row)}`,
           issue: `this element is the surface and paints ${shownOf(field?.branches[0]?.value ?? [])} or another color in place of the surface's fill or ink. What lies on a surface is read over the surface's fill: draw another fill with another Surface.make.`,
           ...at,
@@ -5027,7 +5024,7 @@ const pageSurfaced = (app: App, element: Drawable, root: string): Draft | undefi
       placeOfField(field),
       (at) =>
         new SurfaceMisdrawn({
-          surface: surface.name,
+          surface: surface.shown,
           branch: `drawn on <html> by ${nameOf(element, root)}${rowText(row)}`,
           issue: `<html> draws the page's ground, and what lies on the ground is read over the ground's fill in the app's schemes, while the surface there draws its own fill${scheme === undefined ? "" : ` in the ${scheme} scheme`}, which no check read. ${answer}`,
           ...at,
@@ -5046,7 +5043,7 @@ const drawnText = (app: App): string =>
 // Why a scheme outside the app's is refused, and what answers it. A surface of the scheme is
 // read in it, with what lies on it; `<html>` draws the ground, never a surface (`pageSurfaced`).
 const outside = (app: App, scheme: Scheme, page: boolean): string =>
-  `${drawnText(app)}, so the page would draw the ${scheme} scheme there, which no check of the build read. ${page ? `Remove it, or add "${scheme}" to the option schemes.` : `Remove it, make the region a surface of that scheme, Surface.make(ground, { name, fill, ink, scheme: "${scheme}" }), or add "${scheme}" to the option schemes.`}`;
+  `${drawnText(app)}, so the page would draw the ${scheme} scheme there, which no check of the build read. ${page ? `Remove it, or add "${scheme}" to the option schemes.` : `Remove it, make the region a surface of that scheme, Surface.make(ground, { fill, ink, scheme: "${scheme}" }), or add "${scheme}" to the option schemes.`}`;
 
 // A value and what it draws through: the frames of the keyframes it names, which the element
 // is drawn in while they run.
@@ -5436,7 +5433,7 @@ const restInactive = (element: Drawable, root: string): Draft | undefined => {
 // lies on the surface lies on what is under it.
 const boxlessSurface = (element: Drawable, root: string): Draft | undefined => {
   for (const row of element.rows) {
-    const named = row.slots.get("surface")?.field.branches[0]?.value[0];
+    const [named, label] = row.slots.get("surface")?.field.branches[0]?.value ?? [];
     const display = row.slots.get("display")?.field;
 
     if (
@@ -5454,7 +5451,10 @@ const boxlessSurface = (element: Drawable, root: string): Draft | undefined => {
         new Unresolved({
           element: `${nameOf(element, root)}${rowText(row)}`,
           branch: "where display is contents",
-          pair: `the fill of its surface ${named.replace(/^~/, "")}`,
+          // A surface of no id is named by what made it, one of an id by its label.
+          pair: named.startsWith("~")
+            ? `the fill of its surface ${named.slice(1)}`
+            : `the fill of its surface${Predicate.isString(label) ? ` ${label}` : ""}`,
           unknown: "a fill no box paints: display: contents draws no box",
           fix: "Draw the surface on an element that has a box, or leave display: contents out of its cells.",
           ...at,
@@ -5517,7 +5517,7 @@ const decorInked = (element: Drawable, root: string): Draft | undefined => {
           pair: "text on a Surface.decor",
           unknown:
             "a fill whose element the decor states holds no text, and of which the check reads no color",
-          fix: "Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text and its color out of the decor's element.",
+          fix: "Draw a fill that holds text with Surface.own({ fill, ink }), or leave the text and its color out of the decor's element.",
           ...at,
         }),
     );
@@ -5580,12 +5580,21 @@ const maskUnstated = (element: Drawable, root: string): Draft | undefined => {
 };
 
 /** What an app makes, read once for every check of the build. */
-export const appOf = (store: Store, drawables: ReadonlyArray<Drawable>, schemes: Schemes): App => {
+export const appOf = (
+  store: Store,
+  drawables: ReadonlyArray<Drawable>,
+  schemes: Schemes,
+  shown: ReadonlyMap<string, string> = new Map(),
+): App => {
   colors.clear();
   cellsCache.clear();
   apartCache.clear();
 
-  const made = [...surfacesOf(store).values()];
+  const made = [...surfacesOf(store).values()].map((surface) => ({
+    ...surface,
+    shown: shown.get(surface.id) ?? surface.label ?? surface.id,
+  }));
+
   const surfaces = made.filter((surface) => surface.kind !== "own");
 
   return {
@@ -5596,7 +5605,7 @@ export const appOf = (store: Store, drawables: ReadonlyArray<Drawable>, schemes:
     owns: made.filter((surface) => surface.kind === "own"),
     themes: themesOf(
       drawables,
-      new Set(surfaces.flatMap((surface) => (surface.kind === "region" ? [surface.name] : []))),
+      new Set(surfaces.flatMap((surface) => (surface.kind === "region" ? [surface.id] : []))),
     ),
     closed: new Set(
       [...store.variables.values()].flatMap((variable) =>

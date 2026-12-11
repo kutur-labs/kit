@@ -31,7 +31,7 @@ export const violet = Part.override(
 export const link = Part.override(
   contract,
   Look.merge(
-    Surface.own({ name: "link", fill: "transparent", ink: color.ring }),
+    Surface.own({ label: "link", fill: "transparent", ink: color.ring }),
     Look.make({
       minInlineSize: 0,
       minBlockSize: 0,

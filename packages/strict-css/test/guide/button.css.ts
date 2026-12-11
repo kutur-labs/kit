@@ -53,14 +53,14 @@ const control = Look.merge(
 );
 
 const solid = Surface.own({
-  name: "solid",
+  label: "solid",
   // Under the pointer, darker: toward the label it would be 3.89:1, which the build refuses.
   fill: { rest: tone.base, [hover]: Css.mix(tone.base, 85, "#000000") },
   ink: tone.on,
 });
 
 const ghost = Surface.own({
-  name: "ghost",
+  label: "ghost",
   fill: { rest: "transparent", [hover]: Css.mix(tone.base, 6, "transparent") },
   ink: tone.base,
 });

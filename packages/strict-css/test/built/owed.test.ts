@@ -103,10 +103,10 @@ const nested = (parent: Sheet.Made, child: Sheet.Made, inside = "X"): string =>
 const focusColor = "#0068d6";
 
 describe("Focus constructors under forced colors (F1, F4)", () => {
-  const plain = Surface.own({ name: "builtPlain", fill: "#ffffff", ink: "#171717" });
+  const plain = Surface.own({ label: "builtPlain", fill: "#ffffff", ink: "#171717" });
 
   const highlighted = Surface.own({
-    name: "builtHighlighted",
+    label: "builtHighlighted",
     fill: "#e6f0fb",
     ink: "#171717",
     forced: Forced.pair("highlight"),
@@ -223,7 +223,7 @@ describe("Focus constructors under forced colors (F1, F4)", () => {
     "draws a ring of two colors over a dark and a light backdrop alike in %s (C40)",
     async (engine) => {
       const haloed = Look.merge(
-        Surface.own({ name: "builtHalo", fill: "#777777", ink: "#ffffff" }),
+        Surface.own({ label: "builtHalo", fill: "#777777", ink: "#ffffff" }),
         Focus.ring({ color: "#0b0b0b", halo: "#ffffff", width: "2px", gap: "2px" }),
       );
 
@@ -266,7 +266,7 @@ describe("Forced.as and a surface's pair under forced colors (X1, X3)", () => {
     "draws a pair's text and fill in %s, and text in it that sets no color inherits the pair's",
     async (engine) => {
       const item = Surface.own({
-        name: "builtPairItem",
+        label: "builtPairItem",
         fill: "#e6f0fb",
         ink: "#171717",
         forced: Forced.pair("highlight"),

@@ -204,12 +204,12 @@ describe("a pseudo-element takes what an engine applies to it", () => {
     expect(
       thrown(() =>
         make({
-          "::selection": Surface.own({ name: "selected", fill: "#102030", ink: "#ffffff" }),
+          "::selection": Surface.own({ label: "selected", fill: "#102030", ink: "#ffffff" }),
         }),
       ),
     ).toBe("nothing");
     expect(thrown(() => make({ "::selection": { backgroundColor: "#102030" } }))).toBe(
-      'InvalidValue Look.make: ::selection: the key "backgroundColor" is not taken. It is written by a Surface: Surface.make for a region others lie on, Surface.own for a control\'s fill and label, Surface.decor for a fill that holds no text. A pseudo-element takes a surface\'s look as its value: "::selection": Surface.own({ name, fill, ink }).',
+      'InvalidValue Look.make: ::selection: the key "backgroundColor" is not taken. It is written by a Surface: Surface.make for a region others lie on, Surface.own for a control\'s fill and label, Surface.decor for a fill that holds no text. A pseudo-element takes a surface\'s look as its value: "::selection": Surface.own({ fill, ink }).',
     );
   });
 

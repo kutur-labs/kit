@@ -26,6 +26,7 @@ import {
 import { hashed, listed, render, type Naming } from "./emit.ts";
 import {
   codes,
+  DuplicateSurface,
   ModuleThrew,
   NamesMissing,
   type Contrasted,
@@ -54,6 +55,7 @@ import {
   type Rename,
 } from "./serialize.ts";
 import * as Short from "./short.ts";
+import { copiesOf, siteOf, surfacesOf, type Made } from "./statement.ts";
 
 // What a tool prints above the refusals of the whole app: the compiler alone imports the check.
 export { sharedTheme } from "./contrast.ts";
@@ -288,11 +290,16 @@ export const compile = (
     const modules = yield* within(
       store,
       Effect.gen(function* () {
+        // Copies a pass before this one made are that pass's: it failed before it read them.
+        copiesOf(store);
+
         const ran = yield* Effect.forEach(ids, (id) =>
           Effect.map(evaluator.run(id), (exported) => ({ id, exported })),
         );
 
         const seen = new WeakSet<object>();
+
+        yield* copied(evaluator, store);
 
         return yield* Effect.forEach(ran, ({ id, exported }) =>
           Effect.gen(function* () {
@@ -313,6 +320,96 @@ export const compile = (
     return { store, modules };
   });
 
+// A file of a place or a module, as a path.
+const fileOfPlace = (place: string): string => place.replace(/^file:\/\//, "");
+
+// A path from `root`, where it is under it.
+const fromRoot = (file: string, root: string): string =>
+  root !== "" && file.startsWith(root) ? file.slice(root.length) : file;
+
+/**
+ * Each surface as a sentence names it: its label in the module that made it, from `root`. One
+ * with no label, or one whose label another surface of its module has, is named with its line
+ * too, in its source, where it was written in that module.
+ */
+export const surfacesShown = (
+  surfaces: ReadonlyArray<Made>,
+  root: string,
+): Effect.Effect<ReadonlyMap<Made, string>, never, Evaluator> =>
+  Effect.gen(function* () {
+    const evaluator = yield* Evaluator;
+    const out = new Map<Made, string>();
+
+    for (const surface of surfaces) {
+      const site = siteOf(surface.stack);
+      const module = moduleOf(surface);
+      const where = module === undefined ? surface.id : fromRoot(module, root);
+
+      const shared = surfaces.some(
+        (other) =>
+          other.id !== surface.id && other.label === surface.label && moduleOf(other) === module,
+      );
+
+      if (surface.label !== undefined && !shared) {
+        out.set(surface, `${surface.label} in ${where}`);
+        continue;
+      }
+
+      // Its line in its module, or the place it was written in another file: a helper's.
+      const [, file, row] =
+        /^(.+):(\d+):\d+$/.exec((yield* placedFrame(evaluator, site)) ?? "") ?? [];
+
+      const line =
+        file === undefined
+          ? ""
+          : fileOfPlace(file) === module
+            ? `:${row}`
+            : ` at ${fromRoot(fileOfPlace(file), root)}:${row}`;
+
+      out.set(
+        surface,
+        surface.label === undefined ? `at ${where}${line}` : `${surface.label} in ${where}${line}`,
+      );
+    }
+
+    return out;
+  });
+
+// The file of the module that made a surface: the host's, or else the file it was written in.
+const moduleOf = (surface: Made): string | undefined => {
+  const module = surface.module ?? siteOf(surface.stack)?.replace(/:\d+:\d+$/, "");
+
+  return module === undefined ? undefined : fileOfPlace(module);
+};
+
+// Fails with the first surface a pass's modules wrote as another was, at another place.
+const copied = (evaluator: Evaluator["Service"], store: Store): Effect.Effect<void, Refusal> =>
+  Effect.gen(function* () {
+    const [found] = copiesOf(store);
+
+    if (found === undefined) return;
+
+    const { first, copy } = found;
+    const modules = [first, copy].flatMap((each) => moduleOf(each) ?? []);
+
+    const shown = yield* Effect.provideService(
+      surfacesShown([first, copy], commonRoot(modules)),
+      Evaluator,
+      evaluator,
+    );
+
+    const place = placeOf(`at\n    at ${siteOf(copy.stack) ?? ""}`);
+    const at = place === undefined ? undefined : yield* evaluator.placed(place);
+
+    return yield* new DuplicateSurface({
+      surface: shown.get(copy) ?? copy.id,
+      first: shown.get(first) ?? first.id,
+      file: at?.file,
+      line: at?.line,
+      column: at?.column,
+    });
+  });
+
 /**
  * What the build's checks of the whole app refuse of a pass's modules, taken together as one app
  * that draws `schemes`: contrast, the schemes, and what else a reader is owed of an element
@@ -326,7 +423,15 @@ export const appRefused = (
     const evaluator = yield* Evaluator;
     const drawables = withOverrides(compiled.modules.flatMap((module) => module.drawables));
     const root = commonRoot(compiled.modules.map((module) => module.id));
-    const made = appOf(compiled.store, drawables, schemes);
+
+    const shown = yield* surfacesShown([...surfacesOf(compiled.store).values()], root);
+
+    const made = appOf(
+      compiled.store,
+      drawables,
+      schemes,
+      new Map([...shown].map(([surface, said]) => [surface.id, said])),
+    );
 
     // Where each theme was made, as a sentence names it: in its source, as a refusal's place is.
     const themes = new Map(

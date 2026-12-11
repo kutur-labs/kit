@@ -65,7 +65,7 @@ export const label = Recipe.make(parts.popup, {
       // The engines force it there without the pair too (computed colors, round c2), but axe-core
       // reads the author's text over the forced fill and fails the gallery's audit without it.
       Surface.own({
-        name: "effectUiTooltip",
+        label: "tooltip",
         fill: palette.fg,
         ink: palette.bg,
         forced: Forced.pair("canvas"),

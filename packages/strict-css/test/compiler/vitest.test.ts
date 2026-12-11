@@ -58,7 +58,7 @@ describe("vitest with the plugin", () => {
     expect(output).toMatch(
       /✓ ok\.test\.ts > lists in Sheet\.classes\(\) every class of a compiled look, with what it declares/,
     );
-    expect(output).toContain("Tests  6 passed (6)");
+    expect(output).toContain("Tests  7 passed (7)");
   });
 
   it("fails the test file that imports a token from a style module", () => {
@@ -101,6 +101,15 @@ describe("vitest with the plugin", () => {
   it("fails the test file that loads a look the build refuses by itself", () => {
     expect(output).toMatch(
       /FAIL {2}inactive\.test\.ts \[ inactive\.test\.ts \]\nError: SC114 Unresolved: \S*inactive\.css\.ts dimmed, at rest: Contrast\.inactive/,
+    );
+  });
+
+  it("imports two surfaces of one label from two modules, and refuses a copy under another", () => {
+    expect(output).toMatch(
+      /✓ badge\.test\.ts > imports two surfaces of one label from two modules, each its own/,
+    );
+    expect(output).toMatch(
+      /FAIL {2}copy\.test\.ts \[ copy\.test\.ts \]\nError: SC123 DuplicateSurface: panel in copy\.css\.ts draws what badge in badge-a\.css\.ts draws: the same fill, ink, states and themes, written alike\. Import that one\./,
     );
   });
 

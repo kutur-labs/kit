@@ -64,7 +64,7 @@ export const accordions = {
 const branch = Look.merge(
   corner.item,
   Look.merge(
-    Surface.own({ name: "restCode", fill: color.bgSubtle, ink: color.fg }),
+    Surface.own({ label: "restCode", fill: color.bgSubtle, ink: color.fg }),
     Look.make({
       marginBlock: 0,
       marginInline: 0,

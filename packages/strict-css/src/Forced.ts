@@ -16,7 +16,7 @@
  *
  * const separator = Surface.decor({ fill: Forced.as(color.border, "GrayText") })
  * const icon = Look.make({ color: Forced.as(color.fgMuted, "currentColor") })
- * const item = Surface.make(ground, { name: "item", fill: color.bgHover, ink: color.fg, forced: Forced.pair("highlight") })
+ * const item = Surface.make(ground, { label: "item", fill: color.bgHover, ink: color.fg, forced: Forced.pair("highlight") })
  * ```
  *
  * A style module imports this module.

@@ -182,7 +182,7 @@ export const dayLook = Look.merge(
   control.target,
   Look.merge(
     Surface.own({
-      name: "effectUiDay",
+      label: "day",
       fill: {
         rest: "transparent",
         [is.selected]: tone.base,

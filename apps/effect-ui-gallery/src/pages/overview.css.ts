@@ -86,7 +86,7 @@ export const looks = {
     corner.card,
     Look.merge(
       Surface.make(ground, {
-        name: "entry",
+        label: "entry",
         fill: { rest: color.raised, [hover]: color.bgHover },
         ink: color.fg,
       }),

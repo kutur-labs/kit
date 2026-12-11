@@ -17,11 +17,11 @@
  *
  * export const ground = Surface.ground("ground", { fill: palette.bg, ink: palette.fg })
  * export const raised = Surface.make(ground, {
- *   name: "raised",
+ *   label: "raised",
  *   fill: { rest: color.raised, [Cond.forcedColors]: Css.system("Canvas") },
  *   ink: color.fg,
  * })
- * const solid = Surface.own({ name: "solid", fill: { rest: tone.base, [hover]: tone.hover }, ink: tone.on })
+ * const solid = Surface.own({ label: "solid", fill: { rest: tone.base, [hover]: tone.hover }, ink: tone.on })
  * const separator = Surface.decor({ fill: color.border })
  * const item = Look.make({ on: [raised], color: color.fg })
  * export const page = Surface.page(ground) // the class of <html>
@@ -48,11 +48,13 @@ import { inconsistent, literals } from "./internal/cond.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { drawnAs, roleOf, roles } from "./internal/forced.ts";
 import { fromFields, fromSlots, heldBy, lookOf, merged } from "./internal/look.ts";
+import { running } from "./internal/makers.ts";
 import {
   becauseOf,
   decorUnread,
   putStatement,
   putSurface,
+  surfaceId,
   SurfaceTypeId,
   unknownName,
   unnamed,
@@ -96,26 +98,27 @@ export declare namespace Ground {
 export type Kind = "page" | "region" | "own" | "decor" | "clear" | "text";
 
 /**
- * The statement a surface's look carries in its fields as `surface`: what made it, and its name.
+ * The statement a surface's look carries in its fields as `surface`: what made it, and its label.
  * It emits no CSS. `Style.on` reads it of an element the engine colors, and `Style.htmlClass` of
  * `<html>`.
  *
  * @since 0.1.0
  * @category models
  */
-export interface Brand<out K extends Kind, out N extends string> {
+export interface Brand<out K extends Kind, out L extends string> {
   readonly "~strict-css/Surface/kind": K;
-  readonly "~strict-css/Surface/name": N;
+  readonly "~strict-css/Surface/label": L;
 }
 
 /**
- * A surface that has a name: a look that paints a fill and an ink. `N` is its name, and `F` the
- * look's fields.
+ * A surface an element may lie on: a look that paints a fill and an ink, of the fields `F`, whose
+ * `surface` brand holds its label. It holds its id under the key of a surface: the hash of its
+ * definition as written, which `on` names it by.
  *
  * @since 0.1.0
  * @category models
  */
-export type Surface<N extends string, F> = Look.Look<F> & { readonly [SurfaceTypeId]: N };
+export type Surface<F> = Look.Look<F> & { readonly [SurfaceTypeId]: string };
 
 /**
  * Any surface an element may lie on by name, or a ground.
@@ -206,9 +209,12 @@ type ThemeOnly<F> = [Exclude<keyof F, `--${string}`>] extends [never]
   ? unknown
   : Wrong<"a surface's theme is Token.theme(group, values) of tokens other than the ground's">;
 
-// A name of a surface, as a group's is spelt and as the run holds it (round c2: "a-b" and "a_b"
+// A ground's name, as a group's is spelt and as the run holds it (round c2: "a-b" and "a_b"
 // were taken by the types alone).
 type Named<N extends string> = Name<N, "a surface's name">;
+
+// A surface's label, spelt as a name is: it is only what a sentence names the surface by.
+type Labelled<L extends string> = Name<L, "a surface's label">;
 
 // What `Look.make` says of the fields `R`, with the keys a constructor writes taken, at `K`.
 type Said<R, K extends keyof R, W extends string = Constructed> =
@@ -254,17 +260,22 @@ type Placeheld<P> = [P] extends [never]
   ? unknown
   : { readonly "::placeholder": { readonly color: P; readonly opacity: 1 } };
 
-const spelt = (where: string, name: string): string => {
+const spelt = (where: string, name: string, what = "name"): string => {
   if (!Predicate.isString(name) || !/^[a-z][\dA-Za-z]{0,255}$/.test(name)) {
     throw new InvalidValue({
       where,
       value: shown(name),
-      takes: "A name is at most 256 letters and digits, a lowercase letter first.",
+      takes: `A ${what} is at most 256 letters and digits, a lowercase letter first.`,
     });
   }
 
   return name;
 };
+
+// A surface's label, where one is given: spelt as a name is.
+const labelOf = (where: string, values: { readonly label?: string }): string | undefined =>
+  // A cast may hand any label: `spelt` reads it again.
+  values.label === undefined ? undefined : spelt(`${where}: label`, values.label, "label");
 
 // The keys the constructors of this module write that a look does not.
 const fills: ReadonlySet<string> = new Set<Constructed>([
@@ -298,15 +309,15 @@ const inked: ReadonlySet<string> = new Set([...fills, "color"]);
 const painted = (where: string, fields: Fields, writes: ReadonlySet<string> = inked) =>
   fromFields(where, fields, unmarked, writes);
 
-// The statement of what made a surface, by the name it holds.
-const statementOf = (name: string): Slot => ({
+// The statement of what made a surface, by its id, and its label for a sentence.
+const statementOf = (id: string, label?: string): Slot => ({
   id: "surface",
   holds: [],
   key: "",
   property: [],
   pseudo: "",
   statement: "surface",
-  field: { branches: [{ lits: [], value: [name] }], reads: [] },
+  field: { branches: [{ lits: [], value: label === undefined ? [id] : [id, label] }], reads: [] },
 });
 
 // A surface's fill and ink hold where no branch does: the engine's would be drawn there.
@@ -515,8 +526,10 @@ export const ground = <const G extends string, const F, const I>(
 
   const at = new Error("at");
 
+  // A ground's id is its group's name, which `Token.vars` holds to one content.
   putSurface({
-    name: group,
+    id: group,
+    label: group,
     group,
     fill: { branches: [{ lits: [], value: [Ref.Var({ id: `${group}.fill` })] }], reads: [] },
     ink: { branches: [{ lits: [], value: [Ref.Var({ id: `${group}.ink` })] }], reads: [] },
@@ -525,6 +538,7 @@ export const ground = <const G extends string, const F, const I>(
     placeholder: undefined,
     scheme: undefined,
     stack: at.stack,
+    module: running(),
   });
 
   // SAFETY: a ground is its group's tokens, and its name under the key of a surface.
@@ -591,7 +605,7 @@ type AsGround<V> = V extends Ground.Any ? V : never;
  */
 export const make = <
   V extends Ground.Any | Look.Any,
-  const N extends string,
+  const L extends string,
   const F,
   const I,
   const T extends Look.Any = Look.Look,
@@ -600,7 +614,7 @@ export const make = <
 >(
   ground: V & GroundOnly<V>,
   values: {
-    readonly name: N & Named<N>;
+    readonly label?: L & Labelled<L>;
     readonly fill: F & Opaque<F> & Rests<F, "fill">;
     readonly ink: I & Rests<I, "ink">;
     readonly theme?: T & ThemeOnly<Look.FieldsOf<T>>;
@@ -609,7 +623,6 @@ export const make = <
     readonly forced?: ForcedPair;
   } & Token.Theme<AsGround<V>, { readonly fill: F; readonly ink: I }>,
 ): Surface<
-  N,
   {
     readonly [K in `--${Token.Group.Name<AsGround<V>>}.fill`]: Token.Assigned<
       Token.Group.Name<AsGround<V>>,
@@ -618,12 +631,12 @@ export const make = <
   } & {
     readonly backgroundColor: AsGround<V>["fill"];
     readonly color: I;
-    readonly surface: Brand<"region", N>;
+    readonly surface: Brand<"region", L>;
   } & ([S] extends [never] ? unknown : { readonly colorScheme: S }) &
     Placeheld<P> &
     Look.FieldsOf<T>
 > => {
-  const name = spelt("Surface.make", values.name);
+  const label = labelOf("Surface.make", values);
   // SAFETY: the types hold the ground to one; `groupOf` refuses what is none.
   const grounded = ground as Ground.Any;
   const group = groupOf("Surface.make", grounded);
@@ -681,31 +694,32 @@ export const make = <
     });
   }
 
-  const held = merged("Surface.make", [
-    heldBy("Surface.make", themed),
-    paint,
-    fromSlots([...own, statementOf(name)]),
-  ]);
+  const written = merged("Surface.make", [heldBy("Surface.make", themed), paint, fromSlots(own)]);
 
   const field = (token: string) =>
-    held.slots.get(`--${groupName}.${token}`)?.field ?? { branches: [], reads: [] };
+    written.slots.get(`--${groupName}.${token}`)?.field ?? { branches: [], reads: [] };
 
-  rested("Surface.make", held.slots, [`--${groupName}.fill`, "color"]);
+  rested("Surface.make", written.slots, [`--${groupName}.fill`, "color"]);
 
-  putSurface({
-    name,
+  const definition = {
     group: groupName,
     fill: field("fill"),
-    ink: held.slots.get("color")?.field ?? { branches: [], reads: [] },
+    ink: written.slots.get("color")?.field ?? { branches: [], reads: [] },
     themes: new Map(ownThemes.map((slot) => [slot.id, slot.field])),
     kind: "region",
-    placeholder: held.slots.get("::placeholder.color")?.field,
+    placeholder: written.slots.get("::placeholder.color")?.field,
     scheme,
-    stack: new Error("at").stack,
-  });
+  } as const;
 
-  // A surface is its look, with its name under the key of a surface for `on` to read.
-  return lookOf(held, [SurfaceTypeId, name]);
+  const id = surfaceId(definition, undefined);
+
+  putSurface({ ...definition, id, label, stack: new Error("at").stack, module: running() });
+
+  // A surface is its look, with its id under the key of a surface for `on` to read.
+  return lookOf(merged("Surface.make", [written, fromSlots([statementOf(id, label)])]), [
+    SurfaceTypeId,
+    id,
+  ]);
 };
 
 /**
@@ -721,29 +735,28 @@ export const make = <
  * @category constructors
  */
 export const own = <
-  const N extends string,
+  const L extends string,
   const F,
   const I,
   const P = never,
   const C = never,
   const X extends ForcedPair = never,
 >(values: {
-  readonly name: N & Named<N>;
+  readonly label?: L & Labelled<L>;
   readonly fill: F & Fill<F> & Rests<F, "fill">;
   readonly ink: I & OwnInk<I, F> & Rests<I, "ink">;
   readonly placeholder?: P & Ink<P>;
   readonly contrast?: C & Said<{ readonly contrast: C }, "contrast">;
   readonly forced?: X & PairedAtRest<F, X>;
 }): Surface<
-  N,
   {
     readonly backgroundColor: F;
     readonly color: I;
-    readonly surface: Brand<"own", N>;
+    readonly surface: Brand<"own", L>;
   } & Placeheld<P> &
     ([C] extends [never] ? unknown : { readonly contrast: C })
 > => {
-  const name = spelt("Surface.own", values.name);
+  const label = labelOf("Surface.own", values);
 
   const forced = values.forced;
 
@@ -765,25 +778,28 @@ export const own = <
     ),
   );
 
-  const held = merged("Surface.own", [paint, fromSlots([statementOf(name)])]);
-
-  rested("Surface.own", held.slots, ["backgroundColor", "color"]);
+  rested("Surface.own", paint.slots, ["backgroundColor", "color"]);
   const none = { branches: [], reads: [] };
 
-  putSurface({
-    name,
+  const definition = {
     group: "",
-    fill: held.slots.get("backgroundColor")?.field ?? none,
-    ink: held.slots.get("color")?.field ?? none,
+    fill: paint.slots.get("backgroundColor")?.field ?? none,
+    ink: paint.slots.get("color")?.field ?? none,
     themes: new Map(),
     kind: "own",
-    placeholder: held.slots.get("::placeholder.color")?.field,
+    placeholder: paint.slots.get("::placeholder.color")?.field,
     scheme: undefined,
-    stack: new Error("at").stack,
-  });
+  } as const;
 
-  // A surface is its look, with its name under the key of a surface for `on` to read.
-  return lookOf(held, [SurfaceTypeId, name]);
+  const id = surfaceId(definition, paint.slots.get("contrast")?.field);
+
+  putSurface({ ...definition, id, label, stack: new Error("at").stack, module: running() });
+
+  // A surface is its look, with its id under the key of a surface for `on` to read.
+  return lookOf(merged("Surface.own", [paint, fromSlots([statementOf(id, label)])]), [
+    SurfaceTypeId,
+    id,
+  ]);
 };
 
 // The fields of a decor, by the longhand each writes.

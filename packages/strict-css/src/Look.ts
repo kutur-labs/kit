@@ -998,11 +998,11 @@ type CheckedProperties<E extends string, F> = [keyof F] extends [never]
               ? CheckedPropertyKey<E, F, K>
               : Wrong<`"${K & string}" ${ConstructedBy[K]}`>
             : K extends `background${string}`
-              ? Wrong<`"${K & string}" ${ConstructedBy[K]}. A pseudo-element takes a surface's look as its value: "${E}": ${E extends EngineColored ? "Surface.own({ name, fill, ink })" : "Look.merge(Surface.decor({ fill }), Look.make({ content }))"}`>
+              ? Wrong<`"${K & string}" ${ConstructedBy[K]}. A pseudo-element takes a surface's look as its value: "${E}": ${E extends EngineColored ? "Surface.own({ fill, ink })" : "Look.merge(Surface.decor({ fill }), Look.make({ content }))"}`>
               : Wrong<`"${K & string}" ${ConstructedBy[K]}`>
           : K extends "color" | "WebkitTextFillColor"
             ? E extends EngineColored
-              ? Wrong<`"${K}" of ${E} is a Surface's ink: the engine draws ${E} in colors of its own the build does not read, so give it a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill`>
+              ? Wrong<`"${K}" of ${E} is a Surface's ink: the engine draws ${E} in colors of its own the build does not read, so give it a Surface's look, Surface.own({ fill, ink }), whose ink the build reads on its fill`>
               : CheckedPropertyKey<E, F, K>
             : CheckedPropertyKey<E, F, K>;
     };
@@ -1406,7 +1406,7 @@ type PseudoSurface<E extends string, P, V> = [
       ? V
       : [Extract<keyof P, "color" | "WebkitTextFillColor">] extends [never]
         ? V
-        : Wrong<`the color of ${E} is a Surface's ink: the engine draws ${E} in colors of its own the build does not read, so give it a Surface's look, Surface.own({ name, fill, ink })`>
+        : Wrong<`the color of ${E} is a Surface's ink: the engine draws ${E} in colors of its own the build does not read, so give it a Surface's look, Surface.own({ fill, ink })`>
     : V
   : Wrong<`"${E}" takes a look of keys it applies: ${Exclude<keyof P, AppliesTo<E> | `transition${string}` | "surface" | "contrast"> & string} is none`>;
 
@@ -2176,7 +2176,7 @@ type DecorInked<M> = M extends {
   ? [InkedKeys<M>] extends [never]
     ? unknown
     : WrongKeys<
-        "Surface.decor states that its element holds no text, and these keys color text: draw a fill that holds text with Surface.own({ name, fill, ink })",
+        "Surface.decor states that its element holds no text, and these keys color text: draw a fill that holds text with Surface.own({ fill, ink })",
         InkedKeys<M>
       >
   : unknown;

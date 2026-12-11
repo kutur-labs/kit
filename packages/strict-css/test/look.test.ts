@@ -402,11 +402,11 @@ describe("a pseudo-element", () => {
 
   it("takes a highlight's color from a Surface alone (round c1 C17)", () => {
     expect(thrown(() => untyped(Look.make)({ "::selection": { color: "#ffffff" } }))).toBe(
-      'InvalidValue Look.make: ::selection: the key "color" is not taken. The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface\'s look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.',
+      'InvalidValue Look.make: ::selection: the key "color" is not taken. The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface\'s look, Surface.own({ fill, ink }), whose ink the build reads on its fill.',
     );
     expect(() =>
       Look.make({
-        "::selection": Surface.own({ name: "lookSelection", fill: "#0068d6", ink: "#ffffff" }),
+        "::selection": Surface.own({ label: "lookSelection", fill: "#0068d6", ink: "#ffffff" }),
       }),
     ).not.toThrow();
   });
@@ -418,7 +418,7 @@ describe("a pseudo-element", () => {
     "takes the color of %s from a Surface alone (round c3 K2b)",
     (pseudo) => {
       expect(thrown(() => untyped(Look.make)({ [pseudo]: { color: "#767676" } }))).toBe(
-        `InvalidValue Look.make: ${pseudo}: the key "color" is not taken. The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface's look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.`,
+        `InvalidValue Look.make: ${pseudo}: the key "color" is not taken. The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface's look, Surface.own({ fill, ink }), whose ink the build reads on its fill.`,
       );
     },
   );
@@ -429,7 +429,7 @@ describe("a pseudo-element", () => {
         Look.make({ "::file-selector-button": untyped(Look.make)({ color: "#767676" }) }),
       ),
     ).toBe(
-      'InvalidValue Look.make: ::file-selector-button: the key "color" is not taken. The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface\'s look, Surface.own({ name, fill, ink }), whose ink the build reads on its fill.',
+      'InvalidValue Look.make: ::file-selector-button: the key "color" is not taken. The engine draws the pseudo-element in colors of its own the build does not read: give it a Surface\'s look, Surface.own({ fill, ink }), whose ink the build reads on its fill.',
     );
   });
 
@@ -437,7 +437,7 @@ describe("a pseudo-element", () => {
     expect(() =>
       Look.make({
         "::file-selector-button": Surface.own({
-          name: "lookFileButton",
+          label: "lookFileButton",
           fill: "#ffffff",
           ink: "#171717",
         }),

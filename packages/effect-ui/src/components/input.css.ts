@@ -5,9 +5,7 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
-import * as Surface from "@kutur-kit/strict-css/Surface";
 
-import { hover } from "../design/conds.css.ts";
 import { disabled, field, focus, free, sizes, themes } from "../design/looks.css.ts";
 import { box, color, glyph, layers, size } from "../design/tokens.css.ts";
 import { button } from "./button.css.ts";
@@ -107,11 +105,7 @@ export const adornment = Recipe.make(free, {
 // repaint the field's end.
 const inCap = Look.merge(focus.inset, Look.make({ pointerEvents: "auto" }));
 
-const quiet = Surface.own({
-  name: "effectUiCapButton",
-  fill: "transparent",
-  ink: { rest: color.fgMuted, [hover]: color.fg },
-});
+const quiet = field.capButton;
 
 /**
  * The `style` of a ghost `Button` with `icon: "only"` that lies in an input's cap, as
@@ -121,13 +115,7 @@ const quiet = Surface.own({
  */
 export const capButton = {
   shown: Part.override(Recipe.part(button), Look.merge(inCap, quiet)),
-  active: Part.override(
-    Recipe.part(button),
-    Look.merge(
-      inCap,
-      Surface.own({ name: "effectUiCapButtonActive", fill: "transparent", ink: color.fg }),
-    ),
-  ),
+  active: Part.override(Recipe.part(button), Look.merge(inCap, field.capButtonActive)),
   hidden: Part.override(
     Recipe.part(button),
     Look.merge(inCap, quiet, Look.make({ visibility: "hidden" })),

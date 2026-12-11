@@ -22,7 +22,7 @@ declare const h: Html.H<never>;
 const focusColor = Token.vars("focusTypes", { ring: "#0068d6" });
 
 const fill = Surface.own({
-  name: "focusTypes1",
+  label: "focusTypes1",
   fill: "transparent",
   ink: "#171717",
   placeholder: "#595959",

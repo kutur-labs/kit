@@ -5,7 +5,7 @@ import * as Cond from "@kutur-kit/strict-css/Cond";
 import * as Surface from "@kutur-kit/strict-css/Surface";
 
 export const row = Surface.own({
-  name: "tableRow",
+  label: "tableRow",
   fill: { rest: "#ffffff", [Cond.nth(2, 0)]: "#f4f4f5" },
   ink: "#171717",
 });

@@ -3,6 +3,7 @@
 
 import type { Kind } from "../Css.ts";
 import type { Makers } from "./makers.ts";
+import type { Made } from "./statement.ts";
 import type { RuleKind, Tree } from "./value.ts";
 
 /** One branch of a field as a rule: where it applies, and the value there. */
@@ -137,6 +138,11 @@ export interface Store {
   readonly marks: Map<string, string>;
   /** Each key letters of a custom property, to the token it is of. */
   readonly customKeys: Map<string, string>;
+  /**
+   * The surfaces made, by id: the hash of each one's definition as written. A dev server takes an
+   * edited module's out with the module, so its surfaces are made anew.
+   */
+  readonly surfaces: Map<string, Made>;
   /**
    * The modules that made each entry a second content is refused under, by table and key. A dev
    * server takes an edited module's entries out with `withdraw`.

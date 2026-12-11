@@ -176,6 +176,36 @@ describe("the manifest of a build's statements", () => {
     ]);
   });
 
+  it("names two surfaces of one label by their ids, and each by its label and module", () => {
+    const white = Surface.own({ label: "auditBadge", fill: "#ffffff", ink: "#171717" });
+    const grey = Surface.own({ label: "auditBadge", fill: "#eeeeee", ink: "#171717" });
+    const onWhite = Look.make({ color: "#404040", on: [white] });
+    const onGrey = Look.make({ color: "#404040", on: [grey] });
+
+    const manifest = manifestOf({
+      drawables: drawablesOf("app/badge.css.ts", exported({ onWhite, onGrey }), new WeakSet()),
+      store: store(),
+      surfaces: [...surfacesOf(store()).values()],
+      rename: (classes) => classes,
+      naming: hashed,
+      moduleName: (id) => id.slice(id.lastIndexOf("/") + 1),
+      report: [],
+      stylesheet: null,
+    });
+
+    const badges = manifest.surfaces.filter(({ label }) => label === "auditBadge");
+
+    const onOf = (name: string) =>
+      manifest.drawings.find((drawing) => drawing.name === `badge.css.ts ${name}`)?.rows[0]?.on;
+
+    expect(badges.map(({ shown }) => shown)).toEqual([
+      "auditBadge in audit.test.ts",
+      "auditBadge in audit.test.ts",
+    ]);
+    expect(new Set(badges.map(({ id }) => id)).size).toBe(2);
+    expect([onOf("onWhite"), onOf("onGrey")]).toEqual(badges.map(({ id }) => [id]));
+  });
+
   it("states a Surface.decor as one, with nothing to read and no probe", () => {
     const [drawing] = made().drawings.filter(({ name }) => name === "app/chip.css.ts track");
 

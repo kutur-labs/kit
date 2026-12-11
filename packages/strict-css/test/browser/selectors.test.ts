@@ -163,7 +163,7 @@ describe("a pseudo-element of Chromium alone, or of Chromium and WebKit", () => 
       Look.make({
         color: "#102030",
         "::search-text": Surface.own({
-          name: "selectorsFound",
+          label: "selectorsFound",
           fill: "#ffffff",
           ink: "#405060",
         }),
@@ -175,7 +175,7 @@ describe("a pseudo-element of Chromium alone, or of Chromium and WebKit", () => 
       Look.make({
         color: "#102030",
         "::picker(select)": Surface.own({
-          name: "selectorsPicker",
+          label: "selectorsPicker",
           fill: "#ffffff",
           ink: "#405060",
         }),
@@ -283,7 +283,7 @@ describe("a highlight", () => {
     // A highlight's text is a Surface's ink, read on the surface's fill.
     const look = Look.make({
       [Highlight.pseudoElement(hit)]: Surface.own({
-        name: "browserHit",
+        label: "browserHit",
         fill: "#ffffff",
         ink: "#102030",
       }),

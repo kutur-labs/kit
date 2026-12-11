@@ -18,7 +18,7 @@ import { render } from "./emit.ts";
 import { lookIn } from "./look.ts";
 import { recipeIn, type Rows } from "./recipe.ts";
 import { empty } from "./registry.ts";
-import { unknownName, unnamed } from "./statement.ts";
+import { siteOf, unknownName, unnamed } from "./statement.ts";
 
 /**
  * What the manifest reads of an element the build can draw, as `contrast.ts` enumerates them:
@@ -124,7 +124,7 @@ const onlyToken = (field: Field | undefined): string | undefined => {
 
 const rowOf = (input: Input, row: Row): ManifestRow => {
   const named = firstName(row, "surface");
-  const made = named === undefined ? undefined : input.surfaces.find((each) => each.name === named);
+  const made = named === undefined ? undefined : input.surfaces.find((each) => each.id === named);
 
   // `Surface.page(ground)` on `<html>`: the ground whose fill and ink it paints.
   const fill = onlyToken(row.slots.get("backgroundColor")?.field);
@@ -135,11 +135,11 @@ const rowOf = (input: Input, row: Row): ManifestRow => {
       ? input.surfaces.find((each) => each.kind === "ground" && each.group === group)
       : undefined;
 
-  const surface = made?.name ?? page?.name ?? (named === unnamed.decor ? unnamed.decor : null);
+  const surface = made?.id ?? page?.id ?? (named === unnamed.decor ? unnamed.decor : null);
   const on = row.slots.get("on")?.field.branches[0]?.value.filter(Predicate.isString);
   const inks = row.slots.has("color") || row.slots.has("WebkitTextFillColor");
 
-  const defaults = input.surfaces.flatMap((each) => (each.kind === "own" ? [] : [each.name]));
+  const defaults = input.surfaces.flatMap((each) => (each.kind === "own" ? [] : [each.id]));
 
   return {
     chosen: { ...row.chosen },
@@ -148,7 +148,7 @@ const rowOf = (input: Input, row: Row): ManifestRow => {
     on: on ?? null,
     readOver:
       page !== undefined
-        ? [page.name]
+        ? [page.id]
         : (on ?? (isPositioned(row) && named === undefined ? [unknownName] : defaults)),
     statements: statementsOf(row, input.naming),
   };
@@ -211,13 +211,23 @@ export const manifestOf = (input: Input): Manifest => ({
   overrides: [...input.store.atoms.values()].flatMap((atom) =>
     atom.layer === "so" ? classesIn(input.rename(atom.className)) : [],
   ),
-  surfaces: input.surfaces.map((surface) => ({
-    name: surface.name,
-    kind: surface.kind,
-    scheme: surface.scheme ?? null,
-  })),
+  surfaces: input.surfaces.map((surface) => {
+    const module = surface.module ?? siteOf(surface.stack)?.replace(/:\d+:\d+$/, "");
+    const where = module === undefined ? undefined : input.moduleName(module);
+
+    return {
+      id: surface.id,
+      label: surface.label ?? null,
+      shown:
+        surface.label === undefined
+          ? `at ${where ?? surface.id}`
+          : `${surface.label}${where === undefined ? "" : ` in ${where}`}`,
+      kind: surface.kind,
+      scheme: surface.scheme ?? null,
+    };
+  }),
   surfaced: input.drawables.flatMap(({ override, themes = [] }) => {
-    const names = new Set(input.surfaces.map((surface) => surface.name));
+    const names = new Set(input.surfaces.map((surface) => surface.id));
 
     const [named] = themes.flatMap((row) => {
       const name = firstName(row, "surface");

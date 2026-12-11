@@ -416,8 +416,8 @@ Surface.ground("browserGround", { fill: "#ffffff", ink: "#171717" });
 const tinted = Css.rgb(0, 104, 214, 0.08);
 
 const near = {
-  fails: Surface.own({ name: "contrast1", fill: tinted, ink: Css.rgb(0, 0, 0, 0.53) }),
-  passes: Surface.own({ name: "contrast2", fill: tinted, ink: Css.rgb(0, 0, 0, 0.56) }),
+  fails: Surface.own({ label: "contrast1", fill: tinted, ink: Css.rgb(0, 0, 0, 0.53) }),
+  passes: Surface.own({ label: "contrast2", fill: tinted, ink: Css.rgb(0, 0, 0, 0.56) }),
 };
 
 const checked = document.createElement("style");

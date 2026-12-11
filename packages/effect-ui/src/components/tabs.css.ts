@@ -227,12 +227,7 @@ export const tab = Recipe.make(ringed, {
       // A segment is drawn as a ToggleGroup's: its ring inside it, where the next one would
       // cover one outside. Its fill and color are the compounds' below, by whether it is
       // active, and set here too: the types ask them of a case and read no compound.
-      segment: Look.merge(
-        segments.item,
-        focus.inset,
-        Look.make({ flexGrow: 1 }),
-        Surface.own({ name: "effectUiTabSegment", fill: "transparent", ink: color.fg }),
-      ),
+      segment: Look.merge(segments.item, focus.inset, Look.make({ flexGrow: 1 }), segments.clear),
       // A line tab is a ghost button with its ring around it.
       line: segments.off,
     }),
@@ -263,7 +258,7 @@ export const tab = Recipe.make(ringed, {
             edge: Forced.edge({ color: "ButtonBorder", inside: true }),
           }),
           Surface.own({
-            name: "effectUiTabSegmentOn",
+            label: "tabSegmentOn",
             fill: { rest: color.control, [indicated]: "transparent" },
             ink: tone.base,
             forced: Forced.pair("highlight"),
@@ -347,11 +342,7 @@ export const indicator = Recipe.make(parts.indicator, {
         segments.corner,
         fromLeft,
         // It slides under the active tab, whose label lies on it.
-        Surface.own({
-          name: "effectUiTabIndicator",
-          fill: color.control,
-          ink: color.fg,
-        }),
+        segments.raised,
         Look.make({
           // It lies in the list's well.
           on: [segments.fill],

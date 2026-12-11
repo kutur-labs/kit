@@ -48,12 +48,6 @@ const named = (pattern: RegExp): ReadonlyArray<string> =>
 // as these are.
 const groups = named(/(?:Token\.(?:vars|consts|local)|Surface\.ground)\(\s*"([^"]*)"/g);
 
-// Every surface a module of the package names. A surface's name is the build's too: an app's
-// surface of the same name with other colors is refused.
-const surfaces = named(
-  /Surface\.(?:make|own|decor)\((?:[^{()]|\([^()]*\))*?\{\s*name:\s*"([^"]*)"/g,
-);
-
 it("names every group it makes with the prefix effectUi", () => {
   expect(groups).toEqual(
     expect.arrayContaining([
@@ -71,16 +65,10 @@ it("names every group it makes with the prefix effectUi", () => {
   expect(groups.filter((name) => !/^effectUi[A-Z]/.test(name))).toEqual([]);
 });
 
-// range-calendar.css.ts makes the library's band: the README's own `band` is the app's.
+// range-calendar.css.ts makes the library's band. A surface's id is the build's hash of its
+// definition, so an app's own `band` of other colors is another surface: no prefix is needed.
 it("leaves an app its own surface of the word band", () => {
-  expect(said(() => Surface.make(ground, { name: "band", fill: "#000001", ink: "#ffffff" }))).toBe(
+  expect(said(() => Surface.make(ground, { label: "band", fill: "#000001", ink: "#ffffff" }))).toBe(
     "nothing",
   );
-});
-
-it("names every surface it makes with the prefix effectUi", () => {
-  expect(surfaces).toEqual(
-    expect.arrayContaining(["effectUiBand", "effectUiRaised", "effectUiField", "effectUiSolid"]),
-  );
-  expect(surfaces.filter((name) => !/^effectUi[A-Z]/.test(name))).toEqual([]);
 });

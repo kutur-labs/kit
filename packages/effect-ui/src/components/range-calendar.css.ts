@@ -39,7 +39,7 @@ const beforeEnd = Cond.and(is["in-range"], Cond.not(is["range-end"]));
 // selection's system colors and the band a faint tint of them.
 const band = Look.merge(
   Surface.own({
-    name: "effectUiBand",
+    label: "band",
     fill: {
       rest: "transparent",
       [is["in-range"]]: {

@@ -63,7 +63,7 @@ export const link = Recipe.make(ringed, {
      */
     active: Recipe.flag(
       Surface.own({
-        name: "effectUiNavActive",
+        label: "navActive",
         fill: color.toneSoft,
         ink: color.fg,
         forced: Forced.pair("highlight"),

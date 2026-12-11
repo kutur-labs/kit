@@ -115,7 +115,7 @@ const recipes = {
   // text, which a decor holds none of: the item is a surface of its own, which has a fill at rest.
   striped: Look.merge(
     Surface.own({
-      name: "drawStriped",
+      label: "drawStriped",
       fill: { rest: "#000031", [Cond.even]: "#000032" },
       ink: "#000034",
     }),
@@ -126,7 +126,7 @@ const recipes = {
   focused: Look.merge(
     // It draws an input too, whose placeholder's color the types ask of it.
     Surface.own({
-      name: "drawFocused",
+      label: "drawFocused",
       fill: "transparent",
       ink: "#000036",
       placeholder: "#000036",

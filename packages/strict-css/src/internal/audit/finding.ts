@@ -317,8 +317,9 @@ export class Statement extends Schema.TaggedClass<Statement, { readonly brand: u
 
 export const NestingReason = Schema.Union([
   /**
-   * The text lies on a surface the build did not read it over: `surface` by name, or null for a
-   * fill no surface of the build paints, whose color is `fill`.
+   * The text lies on a surface the build did not read it over: `surface` by its label and the
+   * module that made it, or null for a fill no surface of the build paints, whose color is
+   * `fill`. `readOver` names the surfaces the build read it over the same way.
    */
   Schema.TaggedStruct("Unread", {
     surface: Schema.NullOr(Schema.String),

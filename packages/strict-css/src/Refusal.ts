@@ -151,6 +151,14 @@ export {
    */
   NotKept,
   /**
+   * A surface written as another is, at another place: the same definition, whatever its
+   * label. Import that one.
+   *
+   * @since 0.1.0
+   * @category errors
+   */
+  DuplicateSurface,
+  /**
    * The code a diagnostic prints for each refusal, by tag.
    *
    * @since 0.1.0

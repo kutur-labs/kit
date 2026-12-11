@@ -1,5 +1,5 @@
 import { hover } from "@kutur-kit/effect-ui/conds";
-import { color, space, tone } from "@kutur-kit/effect-ui/tokens";
+import { focusColor, space, tone } from "@kutur-kit/effect-ui/tokens";
 // A style module: the looks of the page in settings.ts, its overrides of the drawn elements and
 // a variant of the app's own.
 import * as Css from "@kutur-kit/strict-css/Css";
@@ -53,7 +53,8 @@ export const measured = Part.override(buttonPart, Look.make({ inlineSize: "160px
 export const link = Part.override(
   buttonPart,
   Look.merge(
-    Surface.own({ name: "appLink", fill: "transparent", ink: color.ring }),
+    // The focus ring's token, where the guide's link reads the accent: two surfaces.
+    Surface.own({ label: "appLink", fill: "transparent", ink: focusColor.ring }),
     Look.make({ paddingInline: 0, textDecorationLine: { rest: "none", [hover]: "underline" } }),
   ),
 );

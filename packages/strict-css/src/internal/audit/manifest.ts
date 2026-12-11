@@ -35,13 +35,13 @@ export const ManifestRow: Schema.Struct<{
 }> = Schema.Struct({
   /** The case of each variant that decides it. A variant left out decides nothing of it. */
   chosen: Schema.Record(Schema.String, Schema.String),
-  /** The surface the element is, by name, where it is one; `~decor` for `Surface.decor`. */
+  /** The surface the element is, by id, where it is one; `~decor` for `Surface.decor`. */
   surface: Schema.NullOr(Schema.String),
   /** The row sets a text color of its own, read over `readOver`. */
   inks: Schema.Boolean,
-  /** The surfaces `on` names, where it names some: `~unknown` for `Surface.unknown`. */
+  /** The ids of the surfaces `on` names, where it names some: `~unknown` for `Surface.unknown`. */
   on: Schema.NullOr(Schema.Array(Schema.String)),
-  /** The surfaces the build read its text over: `on`, or else the ground and the regions. */
+  /** The ids of the surfaces the build read its text over: `on`, or else the ground and the regions. */
   readOver: Schema.Array(Schema.String),
   statements: Schema.Array(ManifestStatement),
 });
@@ -89,8 +89,14 @@ const Reported = Schema.Struct({
 /** An override that paints a surface: an element that holds its classes is that surface. */
 const Surfaced = Schema.Struct({ classes: Schema.Array(Schema.String), surface: Schema.String });
 
+/**
+ * A surface the build made: its id, which rows name it by, its label, and how a sentence names
+ * it (its label and the module that made it).
+ */
 const ManifestSurface = Schema.Struct({
-  name: Schema.String,
+  id: Schema.String,
+  label: Schema.NullOr(Schema.String),
+  shown: Schema.String,
   kind: Schema.Literals(["ground", "region", "own"]),
   scheme: Schema.NullOr(Schema.Literals(["light", "dark"])),
 });

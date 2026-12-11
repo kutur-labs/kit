@@ -24,7 +24,7 @@ import { dynamicName } from "./names.ts";
 import { ruleKey, treesOf } from "./store.ts";
 import { Ref } from "./value.ts";
 
-const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/3");
+const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/registry/4");
 
 interface Realm {
   [slot]?: Store;
@@ -48,6 +48,7 @@ export const empty = (): Store => ({
   listed: new Set(),
   marks: new Map(),
   customKeys: new Map(),
+  surfaces: new Map(),
   makers: new Map(),
 });
 
@@ -64,9 +65,11 @@ const owned = [
   "customKeys",
   "ruleNames",
   "rules",
+  "surfaces",
 ] as const;
 
-const makes = (table: (typeof owned)[number], key: string): void => {
+/** Notes the running module as a maker of an entry of a table it is withdrawn from. */
+export const makes = (table: (typeof owned)[number], key: string): void => {
   noted(store().makers, `${table}\0${key}`);
 };
 

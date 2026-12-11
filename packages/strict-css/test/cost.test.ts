@@ -351,14 +351,16 @@ describe("what the types cost to check", () => {
     // of the plugin's schemes, hues of angles, and the tests of each (size is no constraint now).
     // Round clash1: 5,049,368 measured. Motion's fields carry their conditions, hues are held to
     // their spelling, the shadow table, and the tests of each (size is no constraint now).
-    "of the package's sources and tests is within 5,060,000 instantiations",
+    // Surface ids: 5,064,002 measured. Surfaces of an optional label, and the tests of ids, of
+    // copies refused and of labels shared (size is no constraint now).
+    "of the package's sources and tests is within 5,070,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(5_060_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(5_070_000);
     },
   );
 });
@@ -520,7 +522,7 @@ describe("what the package declares", () => {
   // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
   // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
   // constraint now).
-  it("is within 1,062,000 bytes of declarations", () => {
+  it("is within 1,068,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -544,8 +546,9 @@ describe("what the package declares", () => {
       // sentences of the checks above. Round a11y queue: 1,054,534 bytes measured, with
       // `Look.Unshadowed`, `Cond.ShadowedBy` and the plugin's ordered schemes.
       // Round clash1: 1,059,107 bytes measured, with `Look.Branched`, Motion's conditions and the
-      // shadow table's states.
-      expect(bytes).toBeLessThanOrEqual(1_062_000);
+      // shadow table's states. Surface ids: 1,063,716 bytes measured, with `DuplicateSurface`, a
+      // surface's id, label and module, and the manifest's surfaces by id.
+      expect(bytes).toBeLessThanOrEqual(1_068_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

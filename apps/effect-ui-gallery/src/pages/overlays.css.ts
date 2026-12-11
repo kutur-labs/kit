@@ -6,7 +6,8 @@ import * as Css from "@kutur-kit/strict-css/Css";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Part from "@kutur-kit/strict-css/Part";
 import * as Recipe from "@kutur-kit/strict-css/Recipe";
-import * as Surface from "@kutur-kit/strict-css/Surface";
+
+import { mutedFill } from "../kit.css.ts";
 
 import { root as navigationRoot } from "@kutur-kit/effect-ui/navigation-menu.css";
 
@@ -49,7 +50,7 @@ export const previews = {
   card: Look.make({ display: "grid", gap: space.x3, inlineSize: "17rem" }),
   who: Look.make({ display: "flex", alignItems: "center", gap: space.x3 }),
   face: Look.merge(
-    Surface.own({ name: "avatarState", fill: color.bgHover, ink: color.fgMuted }),
+    mutedFill,
     Look.make({
       display: "grid",
       placeItems: "center",

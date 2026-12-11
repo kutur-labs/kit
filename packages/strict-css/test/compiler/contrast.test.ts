@@ -14,6 +14,7 @@ import * as Focus from "../../src/Focus.ts";
 import * as Forced from "../../src/Forced.ts";
 import { appRefused, compile, diagnose, sharedTheme } from "../../src/internal/compiler.ts";
 import { both, type Schemes } from "../../src/internal/schemes.ts";
+import { surfacesOf } from "../../src/internal/statement.ts";
 import * as Look from "../../src/Look.ts";
 import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
@@ -55,7 +56,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       const refused = yield* said({
         "/app/page.css.ts": page,
         "/app/card.css.ts": () => ({
-          card: Surface.own({ name: "contrast1", fill: "#ffffff", ink: "#777777" }),
+          card: Surface.own({ label: "contrast1", fill: "#ffffff", ink: "#777777" }),
         }),
       });
 
@@ -67,7 +68,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/card.css.ts": () => ({
-            card: Surface.own({ name: "contrast2", fill: "#ffffff", ink: "#767676" }),
+            card: Surface.own({ label: "contrast2", fill: "#ffffff", ink: "#767676" }),
           }),
         }),
       ).toEqual([]);
@@ -79,7 +80,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       const [found] = yield* refusedOf({
         "/app/page.css.ts": page,
         "/app/card.css.ts": () => ({
-          card: Surface.own({ name: "contrast3", fill: "#ffffff", ink: "#777777" }),
+          card: Surface.own({ label: "contrast3", fill: "#ffffff", ink: "#777777" }),
         }),
       });
 
@@ -96,12 +97,12 @@ describe("text on its own fill (SC112 LowContrast)", () => {
         "/app/page.css.ts": page,
         "/app/button.css.ts": () => ({
           button: Recipe.make(part, {
-            base: Surface.own({ name: "contrast4", fill: "#0068d6", ink: "#ffffff" }),
+            base: Surface.own({ label: "contrast4", fill: "#0068d6", ink: "#ffffff" }),
             variants: {
               tone: {
                 accent: Look.empty,
                 hot: Surface.own({
-                  name: "contrastHot",
+                  label: "contrastHot",
                   fill: { rest: "#0068d6", [Cond.hover]: "#3a80de" },
                   ink: "#ffffff",
                 }),
@@ -119,25 +120,21 @@ describe("text on its own fill (SC112 LowContrast)", () => {
 
   it.effect("holds a mark and large text to 3:1, and a statement says which", () =>
     Effect.gen(function* () {
-      const looks = (ink: Css.Value<"color", never>) => () => ({
-        mark: Look.merge(
-          Surface.own({ name: "contrast5", fill: "#ffffff", ink: ink }),
-          Look.make({ contrast: Contrast.mark }),
-        ),
-        large: Look.merge(
-          Surface.own({ name: "contrast6", fill: "#ffffff", ink: ink }),
-          Contrast.large({ fontSize: size("1.5rem") }),
-        ),
-        bold: Look.merge(
-          Surface.own({ name: "contrast7", fill: "#ffffff", ink: ink }),
-          Contrast.large({ fontSize: size("1.2rem"), fontWeight: 700 }),
-        ),
-        // Round gemini1: a 24px heading of 600 is large at any weight, and was refused.
-        semibold: Look.merge(
-          Surface.own({ name: "contrast7b", fill: "#ffffff", ink: ink }),
-          Contrast.large({ fontSize: size("1.5rem"), fontWeight: 600 }),
-        ),
-      });
+      // One surface, merged into each: a copy of it would be refused (SC123).
+      const looks = (ink: Css.Value<"color", never>) => () => {
+        const white = Surface.own({ label: "contrast5", fill: "#ffffff", ink: ink });
+
+        return {
+          mark: Look.merge(white, Look.make({ contrast: Contrast.mark })),
+          large: Look.merge(white, Contrast.large({ fontSize: size("1.5rem") })),
+          bold: Look.merge(white, Contrast.large({ fontSize: size("1.2rem"), fontWeight: 700 })),
+          // Round gemini1: a 24px heading of 600 is large at any weight, and was refused.
+          semibold: Look.merge(
+            white,
+            Contrast.large({ fontSize: size("1.5rem"), fontWeight: 600 }),
+          ),
+        };
+      };
 
       const refused = yield* said({
         "/app/page.css.ts": page,
@@ -160,7 +157,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
   it.effect("reads both schemes unless the look pins one", () =>
     Effect.gen(function* () {
       const both = Surface.own({
-        name: "contrast8",
+        label: "contrast8",
         fill: Css.lightDark("#ffffff", "#0a0a0a"),
         ink: Css.lightDark("#171717", "#555555"),
       });
@@ -183,7 +180,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
             return {
               ground,
               light: Surface.make(ground, {
-                name: "contrastLight",
+                label: "contrastLight",
                 fill: Css.lightDark("#ffffff", "#0a0a0a"),
                 ink: Css.lightDark("#171717", "#555555"),
                 scheme: "light",
@@ -202,7 +199,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
 
         return {
           ink,
-          text: Surface.own({ name: "contrast9", fill: "#ffffff", ink: ink.text }),
+          text: Surface.own({ label: "contrast9", fill: "#ffffff", ink: ink.text }),
           // A theme elsewhere: an element inside it draws its text in this color.
           faint: Token.theme(ink, { text: "#aaaaaa" }),
         };
@@ -226,8 +223,8 @@ describe("text on its own fill (SC112 LowContrast)", () => {
 
         return {
           ink,
-          text: Surface.own({ name: "shared1", fill: "#ffffff", ink: ink.text }),
-          more: Surface.own({ name: "shared2", fill: "#fafafa", ink: ink.text }),
+          text: Surface.own({ label: "shared1", fill: "#ffffff", ink: ink.text }),
+          more: Surface.own({ label: "shared2", fill: "#fafafa", ink: ink.text }),
           faint: Token.theme(ink, { text: "#aaaaaa" }),
         };
       };
@@ -257,7 +254,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
     "refuses an opacity between 0 and 1 in a cell that is not inactive, and takes it inactive",
     () =>
       Effect.gen(function* () {
-        const own = Surface.own({ name: "contrast10", fill: "#ffffff", ink: "#171717" });
+        const own = Surface.own({ label: "contrast10", fill: "#ffffff", ink: "#171717" });
 
         expect(
           yield* said({
@@ -314,7 +311,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
         "/app/page.css.ts": page,
         "/app/i.css.ts": () => ({
           input: Look.merge(
-            Surface.own({ name: "contrast11", fill: "#ffffff", ink: "#171717" }),
+            Surface.own({ label: "contrast11", fill: "#ffffff", ink: "#171717" }),
             Look.make({ "::placeholder": { color: "#a9a9a9" } }),
           ),
         }),
@@ -332,7 +329,7 @@ describe("text with no fill of its own (SC112 over surfaces)", () => {
     const { ground } = page();
 
     const dim = Surface.make(ground, {
-      name: "dim",
+      label: "dim",
       fill: "#e0e0e0",
       ink: "#171717",
     });
@@ -345,7 +342,7 @@ describe("text with no fill of its own (SC112 over surfaces)", () => {
   it.effect("is read over every surface the app makes, where on names none", () =>
     Effect.gen(function* () {
       expect(yield* said({ "/app/s.css.ts": app(false) })).toEqual([
-        "SC112 LowContrast: s.css.ts muted, light scheme, at rest, on the surface dim, #e0e0e0: text color #707070 (#707070) on no fill of its own (#e0e0e0) is 3.75:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface dim, #e0e0e0. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
+        "SC112 LowContrast: s.css.ts muted, light scheme, at rest, on the surface dim in s.css.ts, #e0e0e0: text color #707070 (#707070) on no fill of its own (#e0e0e0) is 3.75:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface dim in s.css.ts, #e0e0e0. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
       ]);
     }),
   );
@@ -361,7 +358,7 @@ describe("text with no fill of its own (SC112 over surfaces)", () => {
       const caption = (alpha: number) =>
         Look.merge(
           Surface.own({
-            name: "contrast12",
+            label: "contrast12",
             fill: Css.rgb(0, 0, 0, Css.number(alpha, { min: 0, max: 1 })),
             ink: "#ffffff",
           }),
@@ -395,7 +392,7 @@ describe("a row that keeps its own colors under forced colors (X2)", () => {
     swatch: Look.merge(
       Forced.keep({ because: "a swatch shows its own color" }),
       // SAFETY: two hex colors, which `Surface.own` reads again.
-      untyped(Surface.own)({ name: "contrastKept", fill, ink }),
+      untyped(Surface.own)({ label: "contrastKept", fill, ink }),
     ),
   });
 
@@ -423,7 +420,7 @@ describe("a row that keeps its own colors under forced colors (X2)", () => {
 describe("text under forced colors is a pair (X3)", () => {
   const selected = () =>
     Surface.own({
-      name: "contrastSelected",
+      label: "contrastSelected",
       fill: "#e6f0fb",
       ink: "#171717",
       forced: Forced.pair("highlight"),
@@ -439,7 +436,7 @@ describe("text under forced colors is a pair (X3)", () => {
       });
 
       expect(found).toBe(
-        "SC112 LowContrast: f.css.ts item, under forced colors: text color of the author's, forced to CanvasText, on contrastSelected's Highlight is no pair forced colors keep apart: the surface draws HighlightText on Highlight (WCAG 2.2 1.4.3). Leave the surface's ink as it writes it, or give the surface another Forced.pair.",
+        "SC112 LowContrast: f.css.ts item, under forced colors: text color of the author's, forced to CanvasText, on Highlight of the surface contrastSelected in f.css.ts is no pair forced colors keep apart: the surface draws HighlightText on Highlight (WCAG 2.2 1.4.3). Leave the surface's ink as it writes it, or give the surface another Forced.pair.",
       );
       expect(yield* said({ "/app/f.css.ts": () => ({ ...page(), item: selected() }) })).toEqual([]);
     }),
@@ -467,7 +464,7 @@ describe("text under forced colors is a pair (X3)", () => {
         });
 
         expect(text).toBe(
-          "SC112 LowContrast: f.css.ts mark, under forced colors: text color of the author's on contrastSelected's Highlight is drawn in CanvasText there, which is no pair forced colors keep apart (WCAG 2.2 1.4.3). Leave its color to inherit, or write Forced.as(color, \"currentColor\").",
+          'SC112 LowContrast: f.css.ts mark, under forced colors: text color of the author\'s on Highlight of the surface contrastSelected in f.css.ts is drawn in CanvasText there, which is no pair forced colors keep apart (WCAG 2.2 1.4.3). Leave its color to inherit, or write Forced.as(color, "currentColor").',
         );
 
         const [filled] = yield* said({
@@ -496,7 +493,7 @@ describe("a fill with no color stated on it (SC113 Unstated)", () => {
         'InvalidValue Look.make: the key "backgroundColor" is not taken. It is written by a Surface: Surface.make for a region others lie on, Surface.own for a control\'s fill and label, Surface.decor for a fill that holds no text.',
       );
       expect(
-        thrown(() => untyped(Surface.own)({ name: "contrastNoInk", fill: "#d0d0d0" })),
+        thrown(() => untyped(Surface.own)({ label: "contrastNoInk", fill: "#d0d0d0" })),
       ).toMatch(/^InvalidValue Surface\.own/);
 
       expect(
@@ -516,7 +513,7 @@ describe("a fill with no color stated on it (SC113 Unstated)", () => {
           "/app/page.css.ts": page,
           "/app/u.css.ts": () => ({
             // A type error since round gemini1; the build refuses it still, when given by a cast.
-            bar: untyped(Surface.own)({ name: "contrast15", fill: "#0b1220", ink: "inherit" }),
+            bar: untyped(Surface.own)({ label: "contrast15", fill: "#0b1220", ink: "inherit" }),
           }),
         }),
       ).toEqual([
@@ -536,13 +533,13 @@ describe("a value the build cannot know (SC114 Unresolved)", () => {
         "/app/page.css.ts": page,
         "/app/w.css.ts": () => ({
           swatch: Recipe.make(part, {
-            base: Surface.own({ name: "contrast16", fill: swatch.vars.color, ink: "#171717" }),
+            base: Surface.own({ label: "contrast16", fill: swatch.vars.color, ink: "#171717" }),
           }),
         }),
       });
 
       expect(refused[0]).toMatch(
-        /^SC114 Unresolved: w\.css\.ts swatch, light scheme, at rest, on the surface checkGround, #ffffff: text color #171717 on backgroundColor var\(--color\) reads var\(--color\), which the part writes when the page runs, so the build cannot know the ratio\./,
+        /^SC114 Unresolved: w\.css\.ts swatch, light scheme, at rest, on the surface checkGround in page\.css\.ts, #ffffff: text color #171717 on backgroundColor var\(--color\) reads var\(--color\), which the part writes when the page runs, so the build cannot know the ratio\./,
       );
     }),
   );
@@ -558,7 +555,7 @@ describe("a value the build cannot know (SC114 Unresolved)", () => {
             return {
               swatch: Recipe.make(part, {
                 base: Surface.own({
-                  name: "contrast17",
+                  label: "contrast17",
                   fill: opaque,
                   ink: Css.contrastColor(opaque),
                 }),
@@ -585,7 +582,7 @@ describe("a value the build cannot know (SC114 Unresolved)", () => {
       const refused = yield* said({
         "/app/page.css.ts": page,
         "/app/n.css.ts": () => ({
-          native: Surface.own({ name: "contrast18", fill: Css.system("Field"), ink: "#171717" }),
+          native: Surface.own({ label: "contrast18", fill: Css.system("Field"), ink: "#171717" }),
         }),
       });
 
@@ -608,7 +605,7 @@ describe("a surface (SC115 SurfaceMisdrawn, SC112 LowContrast for its ink)", () 
             ground,
             ink,
             wash: Surface.make(ground, {
-              name: "wash",
+              label: "wash",
               fill: Css.mix(ink.tint, 10, "transparent"),
               ink: "#171717",
             }),
@@ -617,7 +614,7 @@ describe("a surface (SC115 SurfaceMisdrawn, SC112 LowContrast for its ink)", () 
       });
 
       expect(refused).toEqual([
-        "SC115 SurfaceMisdrawn: the surface wash, light scheme, at rest: its fill color-mix(in oklab,checkWash.tint 10%,transparent) has an alpha of 0.1. What lies on a surface is checked over its fill alone: make the fill opaque, or make it a control's own fill with Surface.own.",
+        "SC115 SurfaceMisdrawn: the surface wash in s.css.ts, light scheme, at rest: its fill color-mix(in oklab,checkWash.tint 10%,transparent) has an alpha of 0.1. What lies on a surface is checked over its fill alone: make the fill opaque, or make it a control's own fill with Surface.own.",
       ]);
     }),
   );
@@ -631,7 +628,7 @@ describe("a surface (SC115 SurfaceMisdrawn, SC112 LowContrast for its ink)", () 
           return {
             ground,
             grey: Surface.make(ground, {
-              name: "grey",
+              label: "grey",
               fill: "#e0e0e0",
               ink: "#808080",
             }),
@@ -640,7 +637,7 @@ describe("a surface (SC115 SurfaceMisdrawn, SC112 LowContrast for its ink)", () 
       });
 
       expect(refused).toEqual([
-        "SC112 LowContrast: the surface grey, light scheme, at rest: its ink #808080 (#808080) over its fill #e0e0e0 (#e0e0e0) is 2.99:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
+        "SC112 LowContrast: the surface grey in s.css.ts, light scheme, at rest: its ink #808080 (#808080) over its fill #e0e0e0 (#e0e0e0) is 2.99:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
       ]);
     }),
   );
@@ -654,7 +651,7 @@ describe("a surface (SC115 SurfaceMisdrawn, SC112 LowContrast for its ink)", () 
           const { ground } = page();
 
           const raised = Surface.make(ground, {
-            name: "raised",
+            label: "raised",
             fill: "#f4f4f4",
             ink: "#171717",
           });
@@ -674,9 +671,206 @@ describe("a surface (SC115 SurfaceMisdrawn, SC112 LowContrast for its ink)", () 
 
       // The region's ink beside the decor is text on a decor too (round neon C4).
       expect(refused).toEqual([
-        "SC115 SurfaceMisdrawn: the surface raised, drawn by s.css.ts zone { over: true }: this element is the surface and paints #dde8f4 or another color in place of the surface's fill or ink. What lies on a surface is read over the surface's fill: draw another fill with another Surface.make.",
-        "SC114 Unresolved: s.css.ts zone { over: true }, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text and its color out of the decor's element.",
+        "SC115 SurfaceMisdrawn: the surface raised in s.css.ts, drawn by s.css.ts zone { over: true }: this element is the surface and paints #dde8f4 or another color in place of the surface's fill or ink. What lies on a surface is read over the surface's fill: draw another fill with another Surface.make.",
+        "SC114 Unresolved: s.css.ts zone { over: true }, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ fill, ink }), or leave the text and its color out of the decor's element.",
       ]);
+    }),
+  );
+});
+
+describe("a surface's id, from its definition", () => {
+  // What a pass's compile fails with, as a tool prints it.
+  const failed = (modules: Readonly<Record<string, () => object>>) =>
+    compile(Object.keys(modules)).pipe(
+      Effect.flip,
+      Effect.map((refusal) => diagnose(refusal)),
+      Effect.provide(table(modules)),
+    );
+
+  // A badge of one label in two modules, each with text that names it in `on`. #767676 reads
+  // 4.54:1 on white and 3.91:1 on #eeeeee.
+  const badge = (own: Surface.Any & Look.Any) => () => ({
+    badge: own,
+    note: Look.make({ color: "#767676", on: [own] }),
+  });
+
+  it.effect(
+    "tells two surfaces of one label in two modules apart, and names each by its module",
+    () =>
+      Effect.gen(function* () {
+        expect(
+          yield* said({
+            "/app/page.css.ts": page,
+            "/app/a.css.ts": () =>
+              badge(Surface.own({ label: "badge", fill: "#ffffff", ink: "#171717" }))(),
+            "/app/b.css.ts": () =>
+              badge(Surface.own({ label: "badge", fill: "#eeeeee", ink: "#171717" }))(),
+          }),
+        ).toEqual([
+          "SC112 LowContrast: b.css.ts note, light scheme, at rest, on the surface badge in b.css.ts, #eeeeee: text color #767676 (#767676) on no fill of its own (#eeeeee) is 3.91:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface badge in b.css.ts, #eeeeee. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
+        ]);
+      }),
+  );
+
+  it.effect("names two surfaces of one label in one module by their lines", () =>
+    Effect.gen(function* () {
+      const [found = ""] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/a.css.ts": () => {
+          const white = Surface.own({ label: "badge", fill: "#ffffff", ink: "#171717" });
+          const grey = Surface.own({ label: "badge", fill: "#eeeeee", ink: "#171717" });
+
+          return {
+            white,
+            grey,
+            note: Look.make({ color: "#767676", on: [white, grey] }),
+          };
+        },
+      });
+
+      expect(found).toMatch(
+        /^SC112 LowContrast: a\.css\.ts note, light scheme, at rest, on the surface badge in a\.css\.ts at \S+contrast\.test\.ts:\d+, #eeeeee: /,
+      );
+    }),
+  );
+
+  it.effect("refuses a surface written as another, whatever its label (SC123)", () =>
+    Effect.gen(function* () {
+      const found = yield* failed({
+        "/app/a.css.ts": () => ({
+          card: Surface.own({ label: "card", fill: "#ffffff", ink: "#171717" }),
+        }),
+        "/app/b.css.ts": () => ({
+          panel: Surface.own({ label: "panel", fill: "#ffffff", ink: "#171717" }),
+        }),
+      });
+
+      expect(`${found.code} ${found.tag}: ${found.message}`).toBe(
+        "SC123 DuplicateSurface: panel in b.css.ts draws what card in a.css.ts draws: the same fill, ink, states and themes, written alike. Import that one.",
+      );
+
+      // At the copy, in the source.
+      expect(found.file).toBe(here);
+      expect(found.line).toBeGreaterThan(0);
+    }),
+  );
+
+  it.effect(
+    "refuses a copy whose conditions are written in another order, and one of no label",
+    () =>
+      Effect.gen(function* () {
+        const found = yield* failed({
+          "/app/a.css.ts": () => ({
+            card: Surface.make(page().ground, {
+              label: "card",
+              fill: { rest: "#ffffff", [Cond.valid]: "#f4f4f4", [Cond.invalid]: "#eeeeee" },
+              ink: "#171717",
+            }),
+          }),
+          "/app/b.css.ts": () => ({
+            panel: Surface.make(page().ground, {
+              fill: { rest: "#ffffff", [Cond.invalid]: "#eeeeee", [Cond.valid]: "#f4f4f4" },
+              ink: "#171717",
+            }),
+          }),
+        });
+
+        // A surface of no label is named by its place: here a test's line, as a helper's is.
+        expect(found.message).toMatch(
+          /^at b\.css\.ts at \S+contrast\.test\.ts:\d+ draws what card in a\.css\.ts draws: /,
+        );
+      }),
+  );
+
+  it.effect("takes two surfaces that differ in a state, a theme, a scheme or a forced pair", () =>
+    Effect.gen(function* () {
+      const plain = { fill: "#ffffff", ink: "#171717" } as const;
+      const brand = () => Token.vars("idBrand", { accent: "#0068d6" });
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => ({
+            plain: Surface.make(page().ground, { label: "plain", ...plain }),
+            hovered: Surface.make(page().ground, {
+              label: "hovered",
+              fill: { rest: "#ffffff", [Cond.hover]: "#f4f4f4" },
+              ink: "#171717",
+            }),
+            themed: Surface.make(page().ground, {
+              label: "themed",
+              ...plain,
+              theme: Token.theme(brand(), { accent: "#004ea0" }),
+            }),
+            light: Surface.make(page().ground, { label: "light", ...plain, scheme: "light" }),
+            selected: Surface.own({
+              label: "selected",
+              ...plain,
+              forced: Forced.pair("highlight"),
+            }),
+            own: Surface.own({ label: "own", ...plain }),
+          }),
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  it.effect("takes two surfaces of tokens that hold one value today", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => {
+            const palette = Token.vars("idPalette", { card: "#ffffff", panel: "#ffffff" });
+
+            return {
+              palette,
+              card: Surface.own({ label: "card", fill: palette.card, ink: "#171717" }),
+              panel: Surface.own({ label: "panel", fill: palette.panel, ink: "#171717" }),
+            };
+          },
+        }),
+      ).toEqual([]);
+    }),
+  );
+
+  // A library's surface has the id its own build gave it in an app's build: a module's path,
+  // which differs between the two, is not in it.
+  it.effect("gives one definition one id in two passes, whatever its module and label", () =>
+    Effect.gen(function* () {
+      const idsOf = (module: string, label: "chip" | "pill") =>
+        Effect.map(
+          compile([module]).pipe(
+            Effect.provide(
+              table({
+                [module]: () => ({
+                  chip: Surface.own({ label, fill: "#fafafa", ink: "#171717" }),
+                }),
+              }),
+            ),
+          ),
+          (compiled) => [...surfacesOf(compiled.store).keys()],
+        );
+
+      const library = yield* idsOf("/lib/src/chip.css.ts", "chip");
+      const app = yield* idsOf("/app/node_modules/lib/src/chip.css.ts", "pill");
+
+      expect(library).toHaveLength(1);
+      expect(app).toEqual(library);
+    }),
+  );
+
+  it.effect("takes one definition made again where it is written, as a helper of two modules", () =>
+    Effect.gen(function* () {
+      const chip = () => Surface.own({ label: "chip", fill: "#ffffff", ink: "#171717" });
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/a.css.ts": () => ({ chip: chip() }),
+          "/app/b.css.ts": () => ({ chip: chip() }),
+        }),
+      ).toEqual([]);
     }),
   );
 });
@@ -710,7 +904,7 @@ describe("a theme of what a surface reads", () => {
 
       expect(refused).toHaveLength(1);
       expect(refused[0]).toMatch(
-        /^SC112 LowContrast: h\.css\.ts link, light scheme, at rest, under the theme of checkPalette made at .+, on the surface checkPaletteGround, #0a0a0a: text color checkPalette\.accent \(#0068d6\) on no fill of its own \(#0a0a0a\) is 3\.\d\d:1/,
+        /^SC112 LowContrast: h\.css\.ts link, light scheme, at rest, under the theme of checkPalette made at .+, on the surface checkPaletteGround in h\.css\.ts, #0a0a0a: text color checkPalette\.accent \(#0068d6\) on no fill of its own \(#0a0a0a\) is 3\.\d\d:1/,
       );
 
       expect(yield* said({ "/app/h.css.ts": app("#9ab8de") })).toEqual([]);
@@ -753,19 +947,12 @@ describe("what a style module refuses of a statement when it runs", () => {
         untyped(Token.theme)(Surface.ground("runThemed", { fill: "#ffffff", ink: "#171717" }), {
           fill: "#000000",
         }),
-      "InvalidValue Token.theme(runThemed): a ground made by Surface.ground is not taken. A ground takes no theme: Surface.make(ground, { name, fill, ink }) makes a surface of it, and the build checks what lies on a surface against its fill.",
+      "InvalidValue Token.theme(runThemed): a ground made by Surface.ground is not taken. A ground takes no theme: Surface.make(ground, { fill, ink }) makes a surface of it, and the build checks what lies on a surface against its fill.",
     ],
     [
-      "two surfaces of one name and other colors",
-      () => {
-        Surface.make(ground(), { name: "twice", ...answered });
-        Surface.make(ground(), {
-          name: "twice",
-          fill: "#eeeeee",
-          ink: "#171717",
-        });
-      },
-      'InvalidValue Surface.make: "twice" is not taken. A surface of this name is made already, with other colors: give each surface a name of its own.',
+      "a label not spelt as a name",
+      () => untyped(Surface.own)({ label: "a-b", fill: "#ffffff", ink: "#171717" }),
+      'InvalidValue Surface.own: label: "a-b" is not taken. A label is at most 256 letters and digits, a lowercase letter first.',
     ],
     [
       "two variants that state contrast for one row, and no compound",
@@ -792,7 +979,7 @@ describe("what a style module refuses of a statement when it runs", () => {
   });
 
   it("takes a surface's look as a look, and in an override, whose statements make no class", () => {
-    const raised = Surface.make(ground(), { name: "kept", ...answered });
+    const raised = Surface.make(ground(), { label: "kept", ...answered });
     const part = Part.make(Part.noFacts, { tokens: [ground()] });
 
     expect(Look.isLook(raised)).toBe(true);
@@ -893,7 +1080,7 @@ describe("what draws the fill elsewhere, or not at all", () => {
       });
 
       expect(found).toMatch(
-        /^SC112 LowContrast: f\.css\.ts clipped, light scheme, at rest, on the surface checkGround, #ffffff: text color #fff \(#ffffff\) on no fill of its own \(#ffffff\) is 1\.00:1/,
+        /^SC112 LowContrast: f\.css\.ts clipped, light scheme, at rest, on the surface checkGround in page\.css\.ts, #ffffff: text color #fff \(#ffffff\) on no fill of its own \(#ffffff\) is 1\.00:1/,
       );
     }),
   );
@@ -905,7 +1092,7 @@ describe("what draws the fill elsewhere, or not at all", () => {
         "/app/page.css.ts": page,
         "/app/f.css.ts": () => ({
           contents: Look.merge(
-            Surface.own({ name: "contrast20", fill: "#000000", ink: "#ffffff" }),
+            Surface.own({ label: "contrast20", fill: "#000000", ink: "#ffffff" }),
             Look.make({ display: { rest: "block", [Cond.active]: "contents" } }),
           ),
         }),
@@ -922,7 +1109,7 @@ describe("what draws the fill elsewhere, or not at all", () => {
     expect(
       thrown(() =>
         untyped(Surface.own)({
-          name: "contrastVisited",
+          label: "contrastVisited",
           fill: { rest: "transparent", [Cond.visited]: "#000000" },
           ink: "#171717",
         }),
@@ -956,7 +1143,7 @@ describe("the frames keyframes draw an element in", () => {
   const held = (fields: Animated) => () => ({
     // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
     label: untyped(Look.merge)(
-      Surface.own({ name: "contrastHeld", fill: "#ffffff", ink: "#171717" }),
+      Surface.own({ label: "contrastHeld", fill: "#ffffff", ink: "#171717" }),
       looked({ ...fields }),
     ),
   });
@@ -1045,7 +1232,7 @@ describe("the frames keyframes draw an element in", () => {
           "/app/page.css.ts": page,
           "/app/k.css.ts": () => ({
             label: untyped(Look.merge)(
-              Surface.own({ name: "contrastEnded", fill: "#767676", ink: "#000000" }),
+              Surface.own({ label: "contrastEnded", fill: "#767676", ink: "#000000" }),
               looked({
                 animationName: Motion.keyframes({
                   from: { color: "#000000" },
@@ -1133,7 +1320,7 @@ describe("the frames keyframes draw an element in", () => {
         const band = Surface.make(
           Surface.ground("contrastBandGround", { fill: "#ffffff", ink: "#000000" }),
           {
-            name: "contrastBand",
+            label: "contrastBand",
             fill: "#767676",
             ink: "#000000",
           },
@@ -1157,7 +1344,7 @@ describe("the frames keyframes draw an element in", () => {
       });
 
       expect(grey).toMatch(
-        /^SC112 LowContrast: k\.css\.ts text, light scheme, at rest, at the frame of 100% of its keyframes, on the surface contrastBand, #767676: text color #777 \(#777777\) on no fill of its own \(#767676\) is 1\.01:1/,
+        /^SC112 LowContrast: k\.css\.ts text, light scheme, at rest, at the frame of 100% of its keyframes, on the surface contrastBand in k\.css\.ts, #767676: text color #777 \(#777777\) on no fill of its own \(#767676\) is 1\.01:1/,
       );
 
       // Keyframes of a turn alone draw the text in the colors of what it lies on.
@@ -1181,7 +1368,7 @@ describe("the frames keyframes draw an element in", () => {
           "/app/page.css.ts": page,
           "/app/k.css.ts": () => ({
             label: untyped(Look.merge)(
-              Surface.own({ name: "contrastScrolled", fill: "#767676", ink: "#000000" }),
+              Surface.own({ label: "contrastScrolled", fill: "#767676", ink: "#000000" }),
               looked({
                 animationName: Motion.keyframes({
                   from: { color: "#000000" },
@@ -1414,7 +1601,7 @@ describe("an opacity and a size under a theme", () => {
       const sized = (fields: Zoomed) => () => ({
         // SAFETY: each probe below is a look's fields, which `Look.make` reads again.
         small: untyped(Look.merge)(
-          Surface.own({ name: "contrastZoomed", fill: "#ffffff", ink: "#848484" }),
+          Surface.own({ label: "contrastZoomed", fill: "#ffffff", ink: "#848484" }),
           Contrast.large({ fontSize: size("24px") }),
           ...(Object.keys(fields).length === 0 ? [] : [untyped(Look.make)(fields)]),
         ),
@@ -1482,7 +1669,7 @@ describe("the scheme an element holds", () => {
 
     expect(() =>
       Surface.make(ground, {
-        name: "nightRegion",
+        label: "nightRegion",
         fill: "#0b1220",
         ink: "#ededed",
         scheme: "dark",
@@ -1497,7 +1684,7 @@ describe("the scheme an element holds", () => {
 
         // SAFETY: an opaque hex color of a fill, which `Surface.make` reads again.
         const band: Surface.Any = untyped(Surface.make)(ground, {
-          name: "band",
+          label: "band",
           fill,
           ink: Css.lightDark("#171717", "#ededed"),
           scheme: "dark",
@@ -1516,7 +1703,7 @@ describe("the scheme an element holds", () => {
       const [found] = yield* said({ "/app/page.css.ts": region("#6b6b6b") });
 
       expect(found).toMatch(
-        /^SC112 LowContrast: page\.css\.ts muted, dark scheme, at rest, on the surface band, #6b6b6b: text color light-dark\(#5c5c5c,#a1a1a1\) \(#a1a1a1\) on no fill of its own \(#6b6b6b\) is 2\.\d\d:1/,
+        /^SC112 LowContrast: page\.css\.ts muted, dark scheme, at rest, on the surface band in page\.css\.ts, #6b6b6b: text color light-dark\(#5c5c5c,#a1a1a1\) \(#a1a1a1\) on no fill of its own \(#6b6b6b\) is 2\.\d\d:1/,
       );
     }),
   );
@@ -1534,7 +1721,7 @@ describe("the scheme an element holds", () => {
             ground,
             html: Surface.page(ground, { scheme: "light" }),
             region: Surface.make(ground, {
-              name: "region",
+              label: "region",
               fill: "#0b1220",
               ink: "#e5e7eb",
               scheme: "dark",
@@ -1549,7 +1736,7 @@ describe("the scheme an element holds", () => {
             ground,
             html: Surface.page(ground, { scheme: "dark" }),
             region: Surface.make(ground, {
-              name: "region",
+              label: "region",
               fill: "#f4f4f4",
               ink: "#171717",
               scheme: "light",
@@ -1573,8 +1760,8 @@ describe("the scheme an element holds", () => {
 
       // The ground is held to its own pair, and `<html>` on it.
       expect(yield* said({ "/app/page.css.ts": faint })).toEqual([
-        "SC112 LowContrast: the surface faintGround, light scheme, at rest: its ink faintGround.ink (#aaaaaa) over its fill faintGround.fill (#ffffff) is 2.32:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
-        "SC112 LowContrast: page.css.ts html, light scheme, at rest, on the surface faintGround, #ffffff: text color faintGround.ink (#aaaaaa) on backgroundColor faintGround.fill (#ffffff) is 2.32:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface faintGround, #ffffff. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
+        "SC112 LowContrast: the surface faintGround in page.css.ts, light scheme, at rest: its ink faintGround.ink (#aaaaaa) over its fill faintGround.fill (#ffffff) is 2.32:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
+        "SC112 LowContrast: page.css.ts html, light scheme, at rest, on the surface faintGround in page.css.ts, #ffffff: text color faintGround.ink (#aaaaaa) on backgroundColor faintGround.fill (#ffffff) is 2.32:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface faintGround in page.css.ts, #ffffff. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
       ]);
 
       // An element that paints the ground's fill under an ink of its own lies on the region,
@@ -1586,19 +1773,19 @@ describe("the scheme an element holds", () => {
           ground,
           // SAFETY: an opaque hex color of a fill, which `Surface.make` reads again.
           region: untyped(Surface.make)(ground, {
-            name: "cardRegion",
+            label: "cardRegion",
             fill: "#0b1220",
             ink: "#e5e7eb",
             scheme: "dark",
           }),
-          card: Surface.own({ name: "contrast27", fill: ground.fill, ink: "#171717" }),
+          card: Surface.own({ label: "contrast27", fill: ground.fill, ink: "#171717" }),
         };
       };
 
       const [found] = yield* said({ "/app/page.css.ts": card });
 
       expect(found).toMatch(
-        /^SC112 LowContrast: page\.css\.ts card, dark scheme, at rest, on the surface schemeGround, #0a0a0a: .* is 1\.10:1 .*on the surface cardRegion, #0b1220/,
+        /^SC112 LowContrast: page\.css\.ts card, dark scheme, at rest, on the surface schemeGround in page\.css\.ts, #0a0a0a: .* is 1\.10:1 .*on the surface cardRegion in page\.css\.ts, #0b1220/,
       );
     }),
   );
@@ -1607,7 +1794,7 @@ describe("the scheme an element holds", () => {
     const ground = Surface.ground("schemeWordGround", { fill: "#000000", ink: "#ffffff" });
 
     const dark = Surface.make(ground, {
-      name: "darkWord",
+      label: "darkWord",
       fill: "#101010",
       ink: "#ffffff",
       scheme: "dark",
@@ -1624,7 +1811,7 @@ describe("the scheme an element holds", () => {
     expect(
       thrown(() =>
         untyped(Surface.make)(ground, {
-          name: "dimWord",
+          label: "dimWord",
           fill: "#101010",
           ink: "#fff",
           scheme: "dim",
@@ -1654,7 +1841,7 @@ describe("Surface.unknown", () => {
           "/app/page.css.ts": page,
           "/app/d.css.ts": () => ({
             caption: Look.merge(
-              Surface.own({ name: "contrast34", fill: "#000000", ink: "#ffffff" }),
+              Surface.own({ label: "contrast34", fill: "#000000", ink: "#ffffff" }),
               Look.make({ on: Surface.unknown }),
             ),
           }),
@@ -1673,7 +1860,7 @@ describe("a placeholder, forced colors and a caller's override", () => {
           "/app/page.css.ts": page,
           "/app/t.css.ts": () => ({
             field: Look.merge(
-              Surface.own({ name: "contrast41", fill: "#ffffff", ink: "#171717" }),
+              Surface.own({ label: "contrast41", fill: "#ffffff", ink: "#171717" }),
               Look.make({ "::placeholder": { color: { [Cond.minWidth("48rem")]: "#5c5c5c" } } }),
             ),
           }),
@@ -1694,7 +1881,7 @@ describe("a placeholder, forced colors and a caller's override", () => {
         return {
           tone,
           button: Recipe.make(root, {
-            base: Surface.own({ name: "contrast48", fill: tone.base, ink: tone.on }),
+            base: Surface.own({ label: "contrast48", fill: tone.base, ink: tone.on }),
           }),
           // SAFETY: a hex color of the tone's base, which `Token.theme` reads again.
           pale: Part.override(root, untyped(Token.theme)(tone, { base, on: "#ffffff" })),
@@ -1718,7 +1905,7 @@ describe("large text", () => {
   // S8: large text is a statement, Contrast.large, of a size the check reads.
   const heading = (large: () => Look.Any) => () => ({
     h: untyped(Look.merge)(
-      Surface.own({ name: "contrastRow1", fill: "#ffffff", ink: "#848484" }),
+      Surface.own({ label: "contrastRow1", fill: "#ffffff", ink: "#848484" }),
       large(),
     ),
   });
@@ -1761,7 +1948,7 @@ describe("large text", () => {
         "/app/i.css.ts": () => ({
           h: Recipe.make(part, {
             base: Look.merge(
-              Surface.own({ name: "contrastBold", fill: "#ffffff", ink: "#848484" }),
+              Surface.own({ label: "contrastBold", fill: "#ffffff", ink: "#848484" }),
               Contrast.large({ fontSize: size("19px"), fontWeight: 700 }),
             ),
             variants: { plain: Recipe.flag(Look.make({ fontWeight: 400 })) },
@@ -1829,7 +2016,7 @@ describe("large text", () => {
         "/app/i.css.ts": () => ({
           h: Recipe.make(part, {
             base: Look.merge(
-              Surface.own({ name: "contrastRow2", fill: "#ffffff", ink: "#848484" }),
+              Surface.own({ label: "contrastRow2", fill: "#ffffff", ink: "#848484" }),
               Contrast.large({ fontSize: size("1.5rem") }),
             ),
             variants: { small: Recipe.flag(Look.make({ fontSize: size("1rem") })) },
@@ -1849,14 +2036,14 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
 
     return {
       ground,
-      dark: Surface.make(ground, { name: "ringsDark", fill: "#111111", ink: "#ffffff" }),
+      dark: Surface.make(ground, { label: "ringsDark", fill: "#111111", ink: "#ffffff" }),
     };
   };
 
   const control = (name: string, ring: () => Look.Any) => () => ({
     ...pages(),
     control: untyped(Look.merge)(
-      untyped(Surface.own)({ name, fill: "#ffffff", ink: "#171717" }),
+      untyped(Surface.own)({ label: name, fill: "#ffffff", ink: "#171717" }),
       ring(),
     ),
   });
@@ -1874,7 +2061,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         });
 
         expect(low).toMatch(
-          /^SC112 LowContrast: r\.css\.ts control, light scheme, under :focus-visible, on the surface ringsGround, #ffffff: focus outline color #e5e5e5 \(#e5e5e5\) over #ffffff is 1\.25:1 at worst rounding; a focus indicator needs 3:1 against what is next to it \(WCAG 2\.2 1\.4\.11\)\. .*Change the ring's color, theme it on that surface, or give it a halo 9:1 from it \(WCAG technique C40\)\.$/,
+          /^SC112 LowContrast: r\.css\.ts control, light scheme, under :focus-visible, on the surface ringsGround in r\.css\.ts, #ffffff: focus outline color #e5e5e5 \(#e5e5e5\) over #ffffff is 1\.25:1 at worst rounding; a focus indicator needs 3:1 against what is next to it \(WCAG 2\.2 1\.4\.11\)\. .*Change the ring's color, theme it on that surface, or give it a halo 9:1 from it \(WCAG technique C40\)\.$/,
         );
 
         // #0068d6 is 5.2:1 on white and 3.4:1 on #111111.
@@ -1891,7 +2078,9 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
           a: control("ringsNavy", () => Focus.ring({ color: "#0050a8", width: "2px", gap: "2px" })),
         });
 
-        expect(dark).toMatch(/on the surface ringsDark, #111111: focus outline color #0050a8/);
+        expect(dark).toMatch(
+          /on the surface ringsDark in r.css.ts, #111111: focus outline color #0050a8/,
+        );
       }),
   );
 
@@ -1900,7 +2089,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       const gapless = (fill: string) => () => ({
         ...pages(),
         control: Look.merge(
-          untyped(Surface.own)({ name: "ringsOwn", fill, ink: "#171717" }),
+          untyped(Surface.own)({ label: "ringsOwn", fill, ink: "#171717" }),
           Look.make({ on: Surface.unknown }),
           Focus.ring({ color: "#0b0b0b", halo: "#ffffff", width: "2px", gap: "0px" }),
         ),
@@ -1911,7 +2100,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       const own = () => ({
         ...pages(),
         control: Look.merge(
-          Surface.own({ name: "ringsOwnFill", fill: "#2f6fd6", ink: "#ffffff" }),
+          Surface.own({ label: "ringsOwnFill", fill: "#2f6fd6", ink: "#ffffff" }),
           Focus.ring({ color: "#1f5fc6", width: "2px", gap: "0px" }),
         ),
       });
@@ -1931,7 +2120,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
           item: Look.merge(
             // A mark with no text: the ring alone is read.
             untyped(Surface.own)({
-              name: "ringsItem",
+              label: "ringsItem",
               fill: { rest: "#ffffff", [Cond.hover]: hover },
               ink: "#171717",
               contrast: Contrast.nothing({ because: "a mark with no text" }),
@@ -1961,7 +2150,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
           ring,
           clear: Token.theme(ring, { ring: Css.mix("#0068d6", 0, "transparent") }),
           control: Look.merge(
-            Surface.own({ name: "ringsClearRow", fill: "#ffffff", ink: "#171717" }),
+            Surface.own({ label: "ringsClearRow", fill: "#ffffff", ink: "#171717" }),
             Focus.ring({ color: ring.ring, width: "2px", gap: "2px" }),
           ),
         };
@@ -1982,7 +2171,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         const onPhoto = (ring: () => Look.Any) => () => ({
           ...pages(),
           control: untyped(Look.merge)(
-            Surface.own({ name: "ringsPhoto", fill: "#ffffff", ink: "#171717" }),
+            Surface.own({ label: "ringsPhoto", fill: "#ffffff", ink: "#171717" }),
             Look.make({ on: Surface.unknown }),
             ring(),
           ),
@@ -2027,7 +2216,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
           const ground = Surface.ground("ringsForcedGround", { fill: "#ffffff", ink: "#171717" });
 
           const item = Surface.make(ground, {
-            name: "ringsHighlighted",
+            label: "ringsHighlighted",
             fill: "#eeeeee",
             ink: "#171717",
             forced: Forced.pair("highlight"),
@@ -2040,7 +2229,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
             // white in Firefox (X3).
             mark: untyped(Look.merge)(
               Surface.own({
-                name: "ringsMark",
+                label: "ringsMark",
                 fill: "#ffffff",
                 ink: "#171717",
                 forced: Forced.pair("highlight"),
@@ -2056,7 +2245,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         });
 
         expect(found).toMatch(
-          /^SC112 LowContrast: r\.css\.ts mark, under :focus-visible and @media \(forced-colors: active\), on the surface ringsHighlighted, Highlight: focus outline color CanvasText over Highlight is 1\.85:1 at worst in a palette of the user's that forced colors draw: no ring is seen \(WCAG 2\.2 2\.4\.7, 1\.4\.11\)\. Under forced colors this ring is drawn in CanvasText outside the box: draw it with Focus\.inside, in the text of the pair its element's fill is drawn in\.$/,
+          /^SC112 LowContrast: r\.css\.ts mark, under :focus-visible and @media \(forced-colors: active\), on the surface ringsHighlighted in r\.css\.ts, Highlight: focus outline color CanvasText over Highlight is 1\.85:1 at worst in a palette of the user's that forced colors draw: no ring is seen \(WCAG 2\.2 2\.4\.7, 1\.4\.11\)\. Under forced colors this ring is drawn in CanvasText outside the box: draw it with Focus\.inside, in the text of the pair its element's fill is drawn in\.$/,
         );
 
         // Inside the box the ring lies on the item's own Highlight: in its pair's text it is seen,
@@ -2084,7 +2273,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       const clipped = (ring: () => Look.Any) => () => ({
         ...pages(),
         control: untyped(Look.merge)(
-          Surface.own({ name: "ringsClipped", fill: "#ffffff", ink: "#171717" }),
+          Surface.own({ label: "ringsClipped", fill: "#ffffff", ink: "#171717" }),
           Look.make({ clipPath: Css.inset("0px") }),
           ring(),
         ),
@@ -2112,7 +2301,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         a: () => ({
           ...pages(),
           control: untyped(Look.merge)(
-            Surface.own({ name: "ringsMasked", fill: "#ffffff", ink: "#171717" }),
+            Surface.own({ label: "ringsMasked", fill: "#ffffff", ink: "#171717" }),
             Surface.mask({
               because: "a probe of a ring a mask cuts",
               image: Css.linearGradient("right", "#000000", "transparent"),
@@ -2135,7 +2324,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       const kept = (shown: () => Look.Any) => () => ({
         ...pages(),
         control: untyped(Look.merge)(
-          Surface.own({ name: "ringsKept", fill: "#ffffff", ink: "#171717" }),
+          Surface.own({ label: "ringsKept", fill: "#ffffff", ink: "#171717" }),
           shown(),
         ),
       });
@@ -2181,7 +2370,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       const ran = (frames: () => Fields[string], options: Fields) => () => ({
         ...pages(),
         control: untyped(Look.merge)(
-          Surface.own({ name: "ringsFramed", fill: "#ffffff", ink: "#171717" }),
+          Surface.own({ label: "ringsFramed", fill: "#ffffff", ink: "#171717" }),
           Focus.shown(
             animated({ animationName: frames(), animationDuration: "200ms", ...options }),
           ),
@@ -2297,7 +2486,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         a: () => ({
           ...pages(),
           control: untyped(Look.merge)(
-            Surface.own({ name: "ringsFramedRing", fill: "#ffffff", ink: "#171717" }),
+            Surface.own({ label: "ringsFramedRing", fill: "#ffffff", ink: "#171717" }),
             Focus.ring({ color: "#1d4ed8", width: "2px", gap: "2px" }),
             Focus.shown(
               animated({
@@ -2323,7 +2512,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       const button = (faded: 0 | 1) => () => ({
         ...pages(),
         control: Recipe.make(part, {
-          base: Surface.own({ name: "ringsRecipe", fill: "#ffffff", ink: "#171717" }),
+          base: Surface.own({ label: "ringsRecipe", fill: "#ffffff", ink: "#171717" }),
           variants: {
             state: {
               // SAFETY: a look of one opacity, which the recipe reads as a case.
@@ -2355,7 +2544,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
             ...pages(),
             control: Recipe.make(part, {
               base: Look.merge(
-                Surface.own({ name: "ringsRecipeRun", fill: "#ffffff", ink: "#171717" }),
+                Surface.own({ label: "ringsRecipeRun", fill: "#ffffff", ink: "#171717" }),
                 Focus.shown(
                   Motion.animations(
                     untyped(Motion.animate)(
@@ -2381,7 +2570,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
       const faded = (look: () => Look.Any) => () => ({
         ...pages(),
         control: untyped(Look.merge)(
-          Surface.own({ name: "ringsFaded", fill: "#ffffff", ink: "#171717" }),
+          Surface.own({ label: "ringsFaded", fill: "#ffffff", ink: "#171717" }),
           Focus.ring({ color: "#0068d6", width: "2px", gap: "2px" }),
           look(),
         ),
@@ -2472,7 +2661,7 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
         a: () => ({
           ...pages(),
           control: Look.merge(
-            Surface.own({ name: "ringsEmpty", fill: "#ffffff", ink: "#171717" }),
+            Surface.own({ label: "ringsEmpty", fill: "#ffffff", ink: "#171717" }),
             Focus.inside({ color: "#0068d6", width: "2px" }),
             Look.make({ inlineSize: "0px", blockSize: "0px", overflow: "hidden" }),
           ),
@@ -2536,13 +2725,13 @@ describe("a ring of focus a Focus constructor draws (F2, F3, F4, F6)", () => {
           ground,
           focus,
           band: Surface.make(ground, {
-            name: "ringsBand",
+            label: "ringsBand",
             fill: "#0050a8",
             ink: "#ffffff",
             theme: untyped(Token.theme)(focus, { ring: light }),
           }),
           control: Look.merge(
-            Surface.own({ name: "ringsThemed", fill: "#ffffff", ink: "#171717" }),
+            Surface.own({ label: "ringsThemed", fill: "#ffffff", ink: "#171717" }),
             Focus.ring({ color: focus.ring, width: "2px", gap: "2px" }),
           ),
         };
@@ -2617,7 +2806,7 @@ describe("a box's shadow that reaches past it (round c3 P1, P2)", () => {
         expect(
           yield* with_(() =>
             Look.merge(
-              Surface.own({ name: "shadowsPopup", fill: "#ffffff", ink: "#171717" }),
+              Surface.own({ label: "shadowsPopup", fill: "#ffffff", ink: "#171717" }),
               Look.make({
                 position: "fixed",
                 on: Surface.unknown,
@@ -2646,7 +2835,7 @@ describe("a surface's own state", () => {
     });
 
     const card = Surface.make(ground, {
-      name: "stateCard",
+      label: "stateCard",
       fill: { rest: "#ffffff", [Cond.hover]: "#e0e0e0" },
       ink: "#171717",
     });
@@ -2667,7 +2856,7 @@ describe("a surface's own state", () => {
       const [found] = yield* said({ "/app/page.css.ts": cardPage("#767676") });
 
       expect(found).toMatch(
-        /^SC112 LowContrast: page\.css\.ts caption, light scheme, at rest, on the surface stateCard under its own :hover, #e0e0e0: text color #767676 \(#767676\) on no fill of its own \(#e0e0e0\) is 3\.44:1/,
+        /^SC112 LowContrast: page\.css\.ts caption, light scheme, at rest, on the surface stateCard in page\.css\.ts under its own :hover, #e0e0e0: text color #767676 \(#767676\) on no fill of its own \(#e0e0e0\) is 3\.44:1/,
       );
 
       // #595959 is 5.30:1 on #e0e0e0. The caption under the pointer is #333 on #e0e0e0 alone:
@@ -2686,7 +2875,7 @@ describe("round b3's minor readings", () => {
       Effect.gen(function* () {
         const box = (ink: "CanvasText" | "HighlightText") => () => ({
           box: Surface.own({
-            name: "contrast85",
+            label: "contrast85",
             fill: Css.system("Canvas"),
             ink: Css.system(ink),
           }),
@@ -2713,7 +2902,7 @@ describe("round b3's minor readings", () => {
     Effect.gen(function* () {
       const frosted = (filter: Css.Value<"filter", never>) => () => ({
         header: Look.merge(
-          Surface.own({ name: "contrast99", fill: Css.rgb(255, 255, 255, 0.9), ink: "#171717" }),
+          Surface.own({ label: "contrast99", fill: Css.rgb(255, 255, 255, 0.9), ink: "#171717" }),
           // SAFETY: a filter of a blur, which `Look.make` reads again.
           untyped(Look.make)({ backdropFilter: filter }),
         ),
@@ -2754,7 +2943,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
       expect(yield* said({ "/app/page.css.ts": labelled }, ["light"])).toEqual([]);
 
       expect(yield* said({ "/app/page.css.ts": labelled }, ["light", "dark"])).toEqual([
-        "SC112 LowContrast: page.css.ts label, dark scheme, at rest, on the surface drawnGround, #000000: text color light-dark(#171717,#333) (#333333) on no fill of its own (#000000) is 1.66:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
+        "SC112 LowContrast: page.css.ts label, dark scheme, at rest, on the surface drawnGround in page.css.ts, #000000: text color light-dark(#171717,#333) (#333333) on no fill of its own (#000000) is 1.66:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
       ]);
     }),
   );
@@ -2770,7 +2959,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
       expect(yield* said({ "/app/page.css.ts": darkOnly }, ["light", "dark"])).toEqual([
         expect.stringMatching(
-          /^SC112 LowContrast: page\.css\.ts label, light scheme, at rest, on the surface drawnGround, #ffffff: text color light-dark\(#ccc,#ededed\) \(#cccccc\) on no fill of its own \(#ffffff\) is 1\.6\d:1/,
+          /^SC112 LowContrast: page\.css\.ts label, light scheme, at rest, on the surface drawnGround in page\.css\.ts, #ffffff: text color light-dark\(#ccc,#ededed\) \(#cccccc\) on no fill of its own \(#ffffff\) is 1\.6\d:1/,
         ),
       ]);
     }),
@@ -2809,7 +2998,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         ...made,
         label: label(),
         night: Surface.make(made.ground, {
-          name: "night",
+          label: "night",
           fill: "#0b1220",
           ink: "#e5e7eb",
           scheme: "dark",
@@ -2829,7 +3018,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
         expect(yield* said({ "/app/page.css.ts": fails }, ["light"])).toEqual([
           expect.stringMatching(
-            /^SC112 LowContrast: page\.css\.ts label, dark scheme, at rest, on the surface night, #0b1220: text color light-dark\(#171717,#333\) \(#333333\) on no fill of its own \(#0b1220\) is 1\.\d+:1/,
+            /^SC112 LowContrast: page\.css\.ts label, dark scheme, at rest, on the surface night in page\.css\.ts, #0b1220: text color light-dark\(#171717,#333\) \(#333333\) on no fill of its own \(#0b1220\) is 1\.\d+:1/,
           ),
         ]);
       }),
@@ -2841,14 +3030,14 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
       Effect.gen(function* () {
         const filled = region(() =>
           Surface.own({
-            name: "contrast115",
+            label: "contrast115",
             fill: Css.lightDark("#ffffff", "#000000"),
             ink: Css.lightDark("#171717", "#333333"),
           }),
         );
 
         expect(yield* said({ "/app/page.css.ts": filled }, ["light"])).toEqual([
-          "SC112 LowContrast: page.css.ts label, dark scheme, at rest, where it lies on the surface night: text color light-dark(#171717,#333) (#333333) on backgroundColor light-dark(#fff,#000) (#000000) is 1.66:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, give its dark half with Css.lightDark, theme it on the surface with Surface.make's theme, or say what the color draws with contrast.",
+          "SC112 LowContrast: page.css.ts label, dark scheme, at rest, where it lies on the surface night in page.css.ts: text color light-dark(#171717,#333) (#333333) on backgroundColor light-dark(#fff,#000) (#000000) is 1.66:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change a color, give its dark half with Css.lightDark, theme it on the surface with Surface.make's theme, or say what the color draws with contrast.",
         ]);
 
         // In an app of both the dark scheme is the app's own, and the sentence is the usual one.
@@ -2893,7 +3082,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
             ...made,
             label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
             night: Surface.make(made.ground, {
-              name: "night",
+              label: "night",
               fill: "#0b1220",
               ink: "#333333",
               scheme: "dark",
@@ -2902,7 +3091,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         };
 
         expect(yield* said({ "/app/page.css.ts": ink }, ["light"])).toEqual([
-          "SC112 LowContrast: the surface night, dark scheme, at rest: its ink #333 (#333333) over its fill #0b1220 (#0b1220) is 1.48:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
+          "SC112 LowContrast: the surface night in page.css.ts, dark scheme, at rest: its ink #333 (#333333) over its fill #0b1220 (#0b1220) is 1.48:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
         ]);
 
         // A ring of #1f2937 is 3:1 and more on the page's white, and 1.2:1 on the region.
@@ -2943,7 +3132,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
           });
 
         expect(yield* said({ "/app/page.css.ts": reading("registered") }, ["light"])).toEqual([
-          "SC114 Unresolved: page.css.ts label, dark scheme, on the surface night: color regionRegistered.fg reads the registered token regionRegistered.fg, which is computed where it is set and inherited as computed: its Css.lightDark is resolved in the scheme of the root, or of the element a theme of it is on, which need not be this one, so the build cannot know the ratio. Make its group with Token.vars, whose Css.lightDark follows the element that draws it, or give it one color.",
+          "SC114 Unresolved: page.css.ts label, dark scheme, on the surface night in page.css.ts: color regionRegistered.fg reads the registered token regionRegistered.fg, which is computed where it is set and inherited as computed: its Css.lightDark is resolved in the scheme of the root, or of the element a theme of it is on, which need not be this one, so the build cannot know the ratio. Make its group with Token.vars, whose Css.lightDark follows the element that draws it, or give it one color.",
         ]);
 
         // The same in an app of both: the root may be light while the region is dark.
@@ -2951,7 +3140,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
           yield* said({ "/app/page.css.ts": reading("registered") }, ["light", "dark"]),
         ).toEqual([
           expect.stringMatching(
-            /^SC114 Unresolved: page\.css\.ts label, dark scheme, on the surface night: /,
+            /^SC114 Unresolved: page\.css\.ts label, dark scheme, on the surface night in page\.css\.ts: /,
           ),
         ]);
 
@@ -2973,7 +3162,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
             label: Look.make({ color: Css.lightDark("#171717", "#ededed") }),
             // S3: a scheme of its own is a region's.
             card: Surface.make(made.ground, {
-              name: "heldCard",
+              label: "heldCard",
               fill: "#000000",
               ink: brand.fg,
               scheme: "dark",
@@ -2983,7 +3172,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
         expect(yield* said({ "/app/page.css.ts": held }, ["light", "dark"])).toEqual([
           expect.stringMatching(
-            /^SC114 Unresolved: page\.css\.ts card, dark scheme, the surface heldCard: .* reads the registered token heldBrand\.fg, /,
+            /^SC114 Unresolved: page\.css\.ts card, dark scheme, the surface heldCard in page\.css\.ts: .* reads the registered token heldBrand\.fg, /,
           ),
         ]);
 
@@ -3006,7 +3195,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
         expect(yield* said({ "/app/page.css.ts": through }, ["light"])).toEqual([
           expect.stringMatching(
-            /^SC114 Unresolved: page\.css\.ts label, dark scheme, on the surface night: color throughBrand\.fg reads the registered token throughBrand\.fg, /,
+            /^SC114 Unresolved: page\.css\.ts label, dark scheme, on the surface night in page\.css\.ts: color throughBrand\.fg reads the registered token throughBrand\.fg, /,
           ),
         ]);
 
@@ -3031,10 +3220,10 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         // Its default of #171717 is read on the region too, 1.04:1.
         expect(yield* said({ "/app/page.css.ts": themed("elsewhere") }, ["light"])).toEqual([
           expect.stringMatching(
-            /^SC114 Unresolved: page\.css\.ts label, dark scheme, on the surface night: color elsewhereBrand\.fg reads the registered token elsewhereBrand\.fg, /,
+            /^SC114 Unresolved: page\.css\.ts label, dark scheme, on the surface night in page\.css\.ts: color elsewhereBrand\.fg reads the registered token elsewhereBrand\.fg, /,
           ),
           expect.stringMatching(
-            /^SC112 LowContrast: page\.css\.ts label, dark scheme, at rest, on the surface night, #0b1220: text color elsewhereBrand\.fg \(#171717\)/,
+            /^SC112 LowContrast: page\.css\.ts label, dark scheme, at rest, on the surface night in page\.css\.ts, #0b1220: text color elsewhereBrand\.fg \(#171717\)/,
           ),
         ]);
         expect(yield* said({ "/app/page.css.ts": themed("own") }, ["light"])).toEqual([]);
@@ -3051,7 +3240,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
             ...made,
             label: Look.make({ color: Css.lightDark(ink, "#ededed") }),
             day: Surface.make(made.ground, {
-              name: "day",
+              label: "day",
               fill: "#f8fafc",
               ink: "#0f172a",
               scheme: "light",
@@ -3063,7 +3252,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
         expect(yield* said({ "/app/page.css.ts": day("#cccccc") }, ["dark"])).toEqual([
           expect.stringMatching(
-            /^SC112 LowContrast: page\.css\.ts label, light scheme, at rest, on the surface day, #f8fafc: /,
+            /^SC112 LowContrast: page\.css\.ts label, light scheme, at rest, on the surface day in page\.css\.ts, #f8fafc: /,
           ),
         ]);
       }),
@@ -3094,7 +3283,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
             },
           }),
           night: Surface.make(made.ground, {
-            name: "night",
+            label: "night",
             fill: "#0b1220",
             ink: "#e5e7eb",
             scheme: "dark",
@@ -3122,9 +3311,9 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
 
         const night =
           scheme === undefined
-            ? Surface.make(made.ground, { name: "htmlNight", fill: "#000000", ink: "#ededed" })
+            ? Surface.make(made.ground, { label: "htmlNight", fill: "#000000", ink: "#ededed" })
             : Surface.make(made.ground, {
-                name: "htmlNight",
+                label: "htmlNight",
                 fill: "#000000",
                 ink: "#ededed",
                 scheme,
@@ -3144,20 +3333,20 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
       };
 
       expect(yield* said({ "/app/page.css.ts": surfaced("dark") }, ["light"])).toEqual([
-        `SC115 SurfaceMisdrawn: the surface htmlNight, drawn on <html> by page.css.ts html { scheme: "dark" }: <html> draws the page's ground, and what lies on the ground is read over the ground's fill in the app's schemes, while the surface there draws its own fill in the dark scheme, which no check read. Draw the surface on a region inside the page; the page itself draws the dark scheme once the option schemes holds "dark" (the option schemes is ["light"]).`,
+        `SC115 SurfaceMisdrawn: the surface htmlNight in page.css.ts, drawn on <html> by page.css.ts html { scheme: "dark" }: <html> draws the page's ground, and what lies on the ground is read over the ground's fill in the app's schemes, while the surface there draws its own fill in the dark scheme, which no check read. Draw the surface on a region inside the page; the page itself draws the dark scheme once the option schemes holds "dark" (the option schemes is ["light"]).`,
       ]);
 
       // Of both schemes, the label's dark half is read over the ground and refused on its own.
       expect(yield* said({ "/app/page.css.ts": surfaced("dark") }, ["light", "dark"])).toEqual([
         expect.stringMatching(
-          /^SC115 SurfaceMisdrawn: the surface htmlNight, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ Draw the surface on a region inside the page, and hold the page's dark scheme with a case of colorScheme: "dark"\.$/,
+          /^SC115 SurfaceMisdrawn: the surface htmlNight in page\.css\.ts, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ Draw the surface on a region inside the page, and hold the page's dark scheme with a case of colorScheme: "dark"\.$/,
         ),
         expect.stringMatching(/^SC112 LowContrast: page\.css\.ts label, dark scheme, /),
       ]);
 
       expect(yield* said({ "/app/page.css.ts": surfaced(undefined) }, ["light"])).toEqual([
         expect.stringMatching(
-          /^SC115 SurfaceMisdrawn: the surface htmlNight, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ its own fill, which no check read\. Draw the surface on a region inside the page\.$/,
+          /^SC115 SurfaceMisdrawn: the surface htmlNight in page\.css\.ts, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ its own fill, which no check read\. Draw the surface on a region inside the page\.$/,
         ),
       ]);
     }),
@@ -3284,8 +3473,14 @@ describe("surfaces made by construction", () => {
     Effect.gen(function* () {
       const app = (on: boolean) => () => {
         const { ground } = page();
-        const raised = Surface.make(ground, { name: "ownRaised", fill: "#f4f4f4", ink: "#171717" });
-        const chip = Surface.own({ name: "ownChip", fill: "#9a9a9a", ink: "#000000" });
+
+        const raised = Surface.make(ground, {
+          label: "ownRaised",
+          fill: "#f4f4f4",
+          ink: "#171717",
+        });
+
+        const chip = Surface.own({ label: "ownChip", fill: "#9a9a9a", ink: "#000000" });
 
         const muted = on
           ? Look.make({ on: [chip], color: "#5c5c5c" })
@@ -3297,7 +3492,7 @@ describe("surfaces made by construction", () => {
       // #5c5c5c on the page and on the raised region holds; on the chip's grey it is 2.04:1.
       expect(yield* said({ "/app/page.css.ts": app(false) })).toEqual([]);
       expect((yield* said({ "/app/page.css.ts": app(true) }))[0]).toMatch(
-        /^SC112 LowContrast: page\.css\.ts muted, light scheme, at rest, on the surface ownChip, #9a9a9a: text color #5c5c5c/,
+        /^SC112 LowContrast: page\.css\.ts muted, light scheme, at rest, on the surface ownChip in page\.css\.ts, #9a9a9a: text color #5c5c5c/,
       );
     }),
   );
@@ -3311,9 +3506,9 @@ describe("surfaces made by construction", () => {
 
         return {
           ground,
-          dark: Surface.make(ground, { name: "ownDark", fill: "#404040", ink: "#ffffff" }),
+          dark: Surface.make(ground, { label: "ownDark", fill: "#404040", ink: "#ffffff" }),
           ghost: Surface.own({
-            name: "ownGhost",
+            label: "ownGhost",
             fill: Css.rgb(255, 255, 255, 0.2),
             ink: "#171717",
           }),
@@ -3321,7 +3516,7 @@ describe("surfaces made by construction", () => {
       };
 
       expect((yield* said({ "/app/page.css.ts": app }))[0]).toMatch(
-        /^SC112 LowContrast: page\.css\.ts ghost, light scheme, at rest, on the surface ownDark, #404040: text color #171717 \(#171717\) on backgroundColor rgb\(255 255 255\/\.2\) \(#666666\) is 3\.12:1/,
+        /^SC112 LowContrast: page\.css\.ts ghost, light scheme, at rest, on the surface ownDark in page\.css\.ts, #404040: text color #171717 \(#171717\) on backgroundColor rgb\(255 255 255\/\.2\) \(#666666\) is 3\.12:1/,
       );
     }),
   );
@@ -3338,7 +3533,7 @@ describe("surfaces made by construction", () => {
             bare: Look.make({ position: "absolute", color: "#171717" }),
             on: Look.make({ position: "absolute", color: "#171717", on: [ground] }),
             own: Look.merge(
-              Surface.own({ name: "ownBadge", fill: "#ffffff", ink: "#171717" }),
+              Surface.own({ label: "ownBadge", fill: "#ffffff", ink: "#171717" }),
               Look.make({ position: "absolute" }),
             ),
           }[fields],
@@ -3360,7 +3555,8 @@ describe("surfaces made by construction", () => {
       const app =
         (box: "bare" | "on" | "onGround" | "onUnknown" | "own" | "ringed" | "ringedOn") => () => {
           const { ground } = page();
-          const banner = Surface.own({ name: "posBanner", fill: "#111111", ink: "#ffffff" });
+          const banner = Surface.own({ label: "posBanner", fill: "#111111", ink: "#ffffff" });
+          const white = Surface.own({ label: "posBox", fill: "#ffffff", ink: "#171717" });
 
           return {
             ground,
@@ -3372,17 +3568,14 @@ describe("surfaces made by construction", () => {
               on: Look.make({ position: "absolute", on: [banner] }),
               onGround: Look.make({ position: "absolute", on: [ground] }),
               onUnknown: Look.make({ position: "absolute", on: Surface.unknown }),
-              own: Look.merge(
-                Surface.own({ name: "posBox", fill: "#ffffff", ink: "#171717" }),
-                Look.make({ position: "absolute" }),
-              ),
+              own: Look.merge(white, Look.make({ position: "absolute" })),
               ringed: Look.merge(
-                Surface.own({ name: "posButton", fill: "#ffffff", ink: "#171717" }),
+                white,
                 Focus.ring({ color: "#171717", width: "2px", gap: "2px" }),
                 Look.make({ position: "absolute" }),
               ),
               ringedOn: Look.merge(
-                Surface.own({ name: "posButton", fill: "#ffffff", ink: "#171717" }),
+                white,
                 Focus.ring({ color: "#171717", width: "2px", gap: "2px" }),
                 Look.make({ position: "absolute", on: [ground] }),
               ),
@@ -3436,7 +3629,7 @@ describe("surfaces made by construction", () => {
       for (const pseudo of ["::before", "::first-letter", "::marker"] as const) {
         expect((yield* said({ "/app/page.css.ts": app(pseudo, "#eeeeee") }))[0]).toMatch(
           new RegExp(
-            `^SC112 LowContrast: page\\.css\\.ts note, light scheme, at rest, on the surface \\w+, #ffffff: ${pseudo.replaceAll(":", "\\:")} text color #eee`,
+            `^SC112 LowContrast: page\\.css\\.ts note, light scheme, at rest, on the surface \\w+ in \\w+\\.css\\.ts, #ffffff: ${pseudo.replaceAll(":", "\\:")} text color #eee`,
           ),
         );
         expect(yield* said({ "/app/page.css.ts": app(pseudo, "#595959") })).toEqual([]);
@@ -3455,14 +3648,14 @@ describe("surfaces made by construction", () => {
         return {
           ground,
           chip: Recipe.make(part, {
-            base: Surface.own({ name: "overChip", fill: "#ffffff", ink: "#171717" }),
+            base: Surface.own({ label: "overChip", fill: "#ffffff", ink: "#171717" }),
           }),
           pale: Part.override(part, untyped(Look.make)({ color })),
         };
       };
 
       expect((yield* said({ "/app/page.css.ts": app("#eeeeee") }))[0]).toMatch(
-        /^SC112 LowContrast: page\.css\.ts pale, light scheme, at rest, on the surface checkGround, #ffffff: text color #eee/,
+        /^SC112 LowContrast: page\.css\.ts pale, light scheme, at rest, on the surface checkGround in page\.css\.ts, #ffffff: text color #eee/,
       );
       expect(yield* said({ "/app/page.css.ts": app("#595959") })).toEqual([]);
     }),
@@ -3511,7 +3704,7 @@ describe("what a statement says, held where the row says otherwise", () => {
   it.effect("refuses text on a decor, in a merge and in a recipe's case, and takes a decor", () =>
     Effect.gen(function* () {
       const sentence = (element: string) =>
-        `SC114 Unresolved: d.css.ts ${element}, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text and its color out of the decor's element.`;
+        `SC114 Unresolved: d.css.ts ${element}, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ fill, ink }), or leave the text and its color out of the decor's element.`;
 
       // C4: #dddddd on a decor of #eeeeee drew 1.17:1.
       expect(
@@ -3581,7 +3774,7 @@ describe("what a statement says, held where the row says otherwise", () => {
         }),
       ).toEqual([
         expect.stringMatching(
-          /^SC112 LowContrast: q\.css\.ts quoted, light scheme, at rest, on the surface checkGround, #ffffff: text color #ddd /,
+          /^SC112 LowContrast: q\.css\.ts quoted, light scheme, at rest, on the surface checkGround in page\.css\.ts, #ffffff: text color #ddd /,
         ),
       ]);
 
@@ -3604,7 +3797,7 @@ describe("what a statement says, held where the row says otherwise", () => {
     Effect.gen(function* () {
       const rows = (even: "#262626" | "#f4f4f5", name: "tableDark" | "tableLight") => () => ({
         row: untyped(Surface.own)({
-          name,
+          label: name,
           fill: { rest: "#ffffff", [Cond.nth(2, 0)]: even },
           ink: "#171717",
         }),
@@ -3636,7 +3829,7 @@ describe("what a statement says, held where the row says otherwise", () => {
         untyped(Look.merge)(Surface.decor({ fill: "#eeeeee" }), untyped(Look.make)(fields));
 
       const sentence = (where: string) =>
-        `SC114 Unresolved: d.css.ts badge, ${where}: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text and its color out of the decor's element.`;
+        `SC114 Unresolved: d.css.ts badge, ${where}: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ fill, ink }), or leave the text and its color out of the decor's element.`;
 
       const sale = () => Css.content([Css.str("Sale")], { alt: "Sale" });
 
@@ -3672,7 +3865,7 @@ describe("what a statement says, held where the row says otherwise", () => {
         yield* refused(
           on({
             "::after": Look.merge(
-              Surface.own({ name: "decorBadge", fill: "#0058c4", ink: "#ffffff" }),
+              Surface.own({ label: "decorBadge", fill: "#0058c4", ink: "#ffffff" }),
               Look.make({ content: sale() }),
             ),
           }),
@@ -3718,13 +3911,13 @@ describe("what a statement says, held where the row says otherwise", () => {
       // were taken, and drew 1.00:1 to 1.26:1.
       const region = (look: () => Look.Any) => () => ({
         region: untyped(Look.merge)(
-          Surface.make(page().ground, { name: "neonRegion", fill: "#ffffff", ink: "#111111" }),
+          Surface.make(page().ground, { label: "neonRegion", fill: "#ffffff", ink: "#111111" }),
           look(),
         ),
       });
 
       const redrawn = (key: string) =>
-        `SC115 SurfaceMisdrawn: the surface neonRegion, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
+        `SC115 SurfaceMisdrawn: the surface neonRegion in r.css.ts, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
 
       expect(
         yield* said({
@@ -3746,7 +3939,7 @@ describe("what a statement says, held where the row says otherwise", () => {
       });
 
       expect(ring).toMatch(
-        /^SC112 LowContrast: r\.css\.ts region, light scheme, under :focus-visible, on the surface checkGround, #ffffff: focus outline color #fff/,
+        /^SC112 LowContrast: r\.css\.ts region, light scheme, under :focus-visible, on the surface checkGround in r\.css\.ts, #ffffff: focus outline color #fff/,
       );
 
       expect(
@@ -3765,18 +3958,18 @@ describe("what a statement says, held where the row says otherwise", () => {
           return {
             brand,
             region: Surface.make(page().ground, {
-              name: "neonThemed",
+              label: "neonThemed",
               fill: "#ffffff",
               ink: "#111111",
               theme: Token.theme(brand, { fg: "#ffffff", bg: "#ffffff" }),
             }),
-            child: Surface.own({ name: "neonChild", fill: brand.bg, ink: brand.fg }),
+            child: Surface.own({ label: "neonChild", fill: brand.bg, ink: brand.fg }),
           };
         },
       });
 
       expect(themed).toMatch(
-        /^SC112 LowContrast: r\.css\.ts child, light scheme, at rest, on the surface neonThemed, #ffffff: text color neonBrand\.fg \(#ffffff\) on backgroundColor neonBrand\.bg \(#ffffff\) is 1\.00:1/,
+        /^SC112 LowContrast: r\.css\.ts child, light scheme, at rest, on the surface neonThemed in r\.css\.ts, #ffffff: text color neonBrand\.fg \(#ffffff\) on backgroundColor neonBrand\.bg \(#ffffff\) is 1\.00:1/,
       );
     }),
   );
@@ -3787,7 +3980,7 @@ describe("what a statement says, held where the row says otherwise", () => {
       Effect.gen(function* () {
         const region = (look: () => Look.Any) => () => ({
           region: untyped(Look.merge)(
-            Surface.make(page().ground, { name: "neonKeys", fill: "#ffffff", ink: "#111111" }),
+            Surface.make(page().ground, { label: "neonKeys", fill: "#ffffff", ink: "#111111" }),
             look(),
           ),
         });
@@ -3796,7 +3989,7 @@ describe("what a statement says, held where the row says otherwise", () => {
           said({ "/app/page.css.ts": page, "/app/r.css.ts": region(look) });
 
         const redrawn = (key: string) =>
-          `SC115 SurfaceMisdrawn: the surface neonKeys, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
+          `SC115 SurfaceMisdrawn: the surface neonKeys in r.css.ts, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
 
         // Each was dropped from the check by a mutation no test caught (round gemini1 mutate.txt).
         expect(
@@ -3859,7 +4052,7 @@ describe("what a statement says, held where the row says otherwise", () => {
       const region =
         (frames: Readonly<Record<string, { readonly opacity: number }>>, fill: string) => () => ({
           region: Look.merge(
-            Surface.make(page().ground, { name: "neonFaded", fill: "#ffffff", ink: "#111111" }),
+            Surface.make(page().ground, { label: "neonFaded", fill: "#ffffff", ink: "#111111" }),
             Motion.animations(
               untyped(Motion.animate)(untyped(Motion.keyframes)(frames), {
                 duration: "200ms",
@@ -3879,7 +4072,7 @@ describe("what a statement says, held where the row says otherwise", () => {
       const [held] = yield* refused({ from: { opacity: 1 }, to: { opacity: 0.12 } }, "forwards");
 
       expect(held).toMatch(
-        /^SC115 SurfaceMisdrawn: the surface neonFaded, drawn by r\.css\.ts region: this element is the surface and sets animationName to keyframes that hold it at opacity \.12/,
+        /^SC115 SurfaceMisdrawn: the surface neonFaded in r\.css\.ts, drawn by r\.css\.ts region: this element is the surface and sets animationName to keyframes that hold it at opacity \.12/,
       );
 
       // A popup that fades in ends at its own opacity, and one that leaves at none.

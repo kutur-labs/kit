@@ -102,7 +102,7 @@ Style.on(h, "button", wide, { props: { variant: "solid" } });
 const sized = Recipe.make(ringed, {
   base: Look.merge(
     control.base,
-    Surface.own({ name: "compositionSized", fill: "transparent", ink: "#171717" }),
+    Surface.own({ label: "compositionSized", fill: "transparent", ink: "#171717" }),
   ),
   variants: { size: sizes, tone: Recipe.withDefault(tones, "neutral") },
 });
@@ -350,7 +350,7 @@ Style.htmlClass(Surface.page(headGround));
 const htmlGround = Surface.ground("compositionGround", { fill: "#ffffff", ink: "#171717" });
 
 const htmlNight = Surface.make(htmlGround, {
-  name: "compositionNight",
+  label: "compositionNight",
   fill: "#000000",
   ink: "#ededed",
   scheme: "dark",

@@ -621,7 +621,7 @@ describe("colors under forced colors", () => {
 
   it("writes a surface's pair under forced colors, by condition too", () => {
     const pair = Surface.own({
-      name: "accessRunPair",
+      label: "accessRunPair",
       fill: { rest: "#0068d6", [Cond.hover]: "#0050a8" },
       ink: "#ffffff",
       forced: { rest: Forced.pair("highlight"), [Cond.disabled]: Forced.pair("inactive") },
@@ -651,7 +651,7 @@ describe("colors under forced colors", () => {
       expect(
         thrown(() =>
           own({
-            name: "accessRunOption",
+            label: "accessRunOption",
             fill: { rest, [highlighted]: "#0068d6" },
             ink: "#171717",
             forced: Forced.pair("highlight"),
@@ -664,7 +664,7 @@ describe("colors under forced colors", () => {
 
     expect(() =>
       Surface.own({
-        name: "accessRunOption",
+        label: "accessRunOption",
         fill: { rest: "transparent", [highlighted]: "#0068d6" },
         ink: "#171717",
         forced: { rest: Forced.pair("canvas"), [highlighted]: Forced.pair("highlight") },
@@ -1349,7 +1349,7 @@ describe("round neon, when a style module runs", () => {
       );
       expect(
         thrown(() =>
-          untyped(Surface.own)({ name: "accessNeonInk", fill: "transparent", ink: word }),
+          untyped(Surface.own)({ label: "accessNeonInk", fill: "transparent", ink: word }),
         ),
       ).toMatch(/^InvalidValue Surface\.own: color: ".+" is not taken\. A text color of initial/);
     }

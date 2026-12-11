@@ -11,7 +11,7 @@
  * import * as Contrast from "@kutur-kit/strict-css/Contrast"
  *
  * const box = Surface.own({
- *   name: "box",
+ *   label: "box",
  *   fill: { rest: color.field, [checked]: tone.base },
  *   ink: tone.on,
  *   contrast: { rest: Contrast.nothing({ because: "the box shows its mark alone" }), [checked]: Contrast.mark },

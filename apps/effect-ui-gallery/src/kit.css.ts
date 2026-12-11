@@ -101,8 +101,11 @@ const canvas = Look.make({
 });
 
 // Inset by 4px, so its corner is the card's less that: the two are concentric.
+/** A muted fill and ink, of a code block here and an avatar's initials in the overlays' page. */
+export const mutedFill = Surface.own({ label: "muted", fill: color.bgHover, ink: color.fgMuted });
+
 const code = Look.merge(
-  Surface.own({ name: "kitCode", fill: color.bgHover, ink: color.fgMuted }),
+  mutedFill,
   Look.make({
     display: "block",
     marginBlockStart: 0,
