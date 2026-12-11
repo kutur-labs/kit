@@ -141,7 +141,7 @@ layer(audited, { buildPerTest: true })("reflow, as measured", (it) => {
 
       expect(
         (yield* Audit.run())
-          .filter(Audit.is(["Reflow"]))
+          .filter(Audit.Finding.guards.Reflow)
           .map(({ viewport, side, reach, reason }) => ({ viewport, side, reach, reason })),
       ).toEqual([
         { viewport: width, side: "right", reach: 2000 - width, reason: Scrolls.make({}) },

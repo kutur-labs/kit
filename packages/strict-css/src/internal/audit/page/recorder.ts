@@ -1,6 +1,8 @@
 // The motion recorder: logs the CSS transitions and animations that start while it runs and last
 // longer than a frame, which the Motion rule reads. By the time a run reads one it has ended, and
-// getAnimations() no longer lists it. `element.animate()` and smooth scrolling go unlogged.
+// getAnimations() no longer lists it. `element.animate()` fires no event to log: the Motion rule
+// reads those still running when a run starts, and one that ended before goes unseen, as smooth
+// scrolling does.
 //
 // It is acquired with a host's layer and released with its scope. `document.open()`, which
 // Playwright's `setContent` runs, erases the window's listeners; a MutationObserver on the
@@ -42,7 +44,7 @@ const kebab = (key: string) => key.replaceAll(/[A-Z]/g, (letter) => `-${letter.t
 // takes the element's own value there. A transition always changes its property, since equal
 // values start none, even where its keyframes read the same: Chromium writes a
 // grid-template-rows of 0fr and of 1fr both as the 0px it starts at.
-const changes = (effect: KeyframeEffect, isTransition: boolean) => {
+export const changes = (effect: KeyframeEffect, isTransition: boolean) => {
   const keyframes = effect.getKeyframes();
   const keys = [...new Set(keyframes.flatMap((keyframe) => Object.keys(keyframe)))];
 
@@ -61,7 +63,7 @@ const changes = (effect: KeyframeEffect, isTransition: boolean) => {
 
 // A frame or less shows no movement, which is what the common reduced-motion reset of 0.01ms
 // durations relies on.
-const frame = 16;
+export const frame = 16;
 
 const isRunning = (
   animation: Animation,

@@ -2,7 +2,9 @@
 // manifest, and which branch of each of its statements holds now. `Style.on` gives an element
 // exactly the classes its drawing and its override come to, so an element drawn through the
 // binding matches its drawing exactly; an element drawn by hand with classes of the build that
-// no drawing holds together is unidentified.
+// no drawing holds together is unidentified. A class the build did not make, which a renderer
+// may add beside a drawing's (`Drawing.make`), is left out: the element is found by the build's
+// classes it holds.
 //
 // Which branch holds is read with the page's own cascade: a probe rule a branch, written as the
 // stylesheet writes the branch with the element's classes, sets a custom property to the
@@ -22,7 +24,7 @@ export interface Candidate {
 export interface Drawings {
   /** The drawings that may have drawn an element, or `undefined` for an element not the build's. */
   readonly of: (element: Element) => ReadonlyArray<Candidate> | undefined;
-  /** Elements whose classes are all the build's, and which no drawing draws. */
+  /** Elements that hold classes of the build which no drawing draws together. */
   readonly unidentified: ReadonlyArray<readonly [Element, ReadonlyArray<string>]>;
   readonly manifest: Manifest;
 }
@@ -192,10 +194,11 @@ export const drawingsOf = (
   const unidentified: Array<readonly [Element, ReadonlyArray<string>]> = [];
 
   for (const element of elements) {
-    const classes = [...element.classList].filter((each) => !overrides.has(each)).sort();
+    const classes = [...element.classList]
+      .filter((each) => !overrides.has(each) && byClass.has(each))
+      .sort();
 
-    // An element with a class the build did not make is not the build's to check.
-    if (classes.length === 0 || !classes.every((each) => byClass.has(each))) continue;
+    if (classes.length === 0) continue;
     const matched = matchedOf(classes);
 
     if (matched.length === 0) unidentified.push([element, classes]);

@@ -346,7 +346,7 @@ describe("the audit, from the packed package", () => {
         'import { Effect, Layer } from "effect";',
         'import { expect } from "vitest";',
         "",
-        "const audited = Layer.mergeAll(Audit.layerVitest, Audit.layerStatementsServer());",
+        "const audited = Layer.mergeAll(Audit.layerVitest(), Audit.layerStatementsServer());",
         "",
         'layer(audited, { buildPerTest: true })("a faint checkbox", (it) => {',
         '  it.effect("is found", () =>',

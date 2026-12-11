@@ -76,9 +76,8 @@ const statements = fileURLToPath(
 // The audit's host for a page, from the package's preset, with the build's statements.
 const auditing = (page: Page) =>
   Layer.mergeAll(
-    Audit.layerPlaywright(page),
+    Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset] }),
     Audit.layerStatementsFile(statements),
-    Audit.layerDefaults(EffectUiAudit.preset),
   ).pipe(Layer.provide(NodeServices.layer));
 
 // What axe-core finds under `root`, as findings beside the audit's.

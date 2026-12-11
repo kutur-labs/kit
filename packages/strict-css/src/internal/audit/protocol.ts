@@ -20,16 +20,24 @@ export const StatementsRead: Schema.toTaggedUnion<"_tag", readonly [typeof Read,
 
 export type StatementsRead = typeof StatementsRead.Type;
 
+// The selectors of the call's own options, each of which must match: those of `Defaults` serve
+// every page, and a page without what one names is no mistake.
+const Own: Schema.Struct<{
+  readonly exclude: Schema.NullOr<Schema.String>;
+  readonly checkedByEye: Schema.$Array<Schema.String>;
+}> = Schema.Struct({
+  exclude: Schema.NullOr(Schema.String),
+  checkedByEye: Schema.Array(Schema.String),
+});
+
 export const Request: Schema.Struct<{
   readonly options: typeof OptionsSchema;
   readonly statements: typeof StatementsRead;
-  readonly ownExclude: Schema.NullOr<Schema.String>;
+  readonly own: typeof Own;
 }> = Schema.Struct({
   options: OptionsSchema,
   statements: StatementsRead,
-  // The call's own `exclude`, which must match: one of `Defaults` serves every page, and a page
-  // without what it names is no mistake.
-  ownExclude: Schema.NullOr(Schema.String),
+  own: Own,
 });
 
 export type Request = typeof Request.Type;

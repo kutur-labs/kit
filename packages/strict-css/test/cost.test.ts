@@ -306,17 +306,19 @@ describe("what the types cost to check", () => {
     // classes and their reasons, the manifest's schemas, `Audit.Statements` and its layers, the
     // build's writer of the manifest, and their tests (test/browser/audit/statements.test.ts and
     // flashes.test.ts, test/built/audit-statements.test.ts, test/audit.test.ts) (43,500).
-    // Round 1 of the audit's verification: 4,171,132 measured. `InvalidOption` and the checks of
+    // Round 1 of the audit's verification: 4,171,219 measured. `InvalidOption` and the checks of
     // the options, `AuditedPage` in `AuditFailed`, `checkedByEye`, the reasons `ClippedAway` and
-    // `ImageMark`, `Inline`'s list of properties, and the tests of each (13,500).
-    "of the package's sources and tests is within 4,175,000 instantiations",
+    // `ImageMark`, `Inline`'s list of properties, and the tests of each (13,600).
+    // Round 2: 4,175,213 measured. The reasons `Red`, `Filtered` and `Scripted`, `MatchesNothing`
+    // and the call's own selectors in the request, the host's `defaults`, and their tests (4,000).
+    "of the package's sources and tests is within 4,178,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_175_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_178_000);
     },
   );
 });
@@ -449,12 +451,17 @@ describe("what the package declares", () => {
   // and their reasons, the manifest's schemas (each annotated, so a declaration names the
   // schemas it is made of and does not print them again), `Audit.Statements` and its three
   // layers, and the build's writer of the manifest (19,450).
-  // Round 1 of the audit's verification: 972,893 measured, of which `Audit` is 12,939 and
+  // Round 1 of the audit's verification: 972,684 measured, of which `Audit` is 12,730 and
   // src/internal/audit 61,882. Four reasons of `AuditError` (`InvalidOption`,
-  // `ExcludeMatchesNothing`, `NothingRendered`, `ForcedColorsUnemulated`), `AuditedPage` in
-  // `AuditFailed` and the protocol, `checkedByEye`, `ClippedAway`, `ImageMark` and the page's
-  // selector reader (7,920).
-  it("is within 975,000 bytes of declarations", () => {
+  // `ExcludeMatchesNothing`, now `MatchesNothing`, `NothingRendered`, `ForcedColorsUnemulated`),
+  // `AuditedPage` in `AuditFailed` and the protocol, `checkedByEye`, `ClippedAway`, `ImageMark`
+  // and the page's selector reader (7,708).
+  // Round 2: 975,818 measured, of which `Audit` is 11,115 (`layerDefaults` and `is` gone, the
+  // host's `defaults` added) and src/internal/audit 65,566: the reasons `Red`, `Filtered` and
+  // `Scripted`, `MatchesNothing`, the request's own selectors, and the page's checks of disabled
+  // elements and of what a box shows; and the build's checks of an element by itself, which dev
+  // runs (3,134).
+  it("is within 977,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -474,7 +481,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(975_000);
+      expect(bytes).toBeLessThanOrEqual(977_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

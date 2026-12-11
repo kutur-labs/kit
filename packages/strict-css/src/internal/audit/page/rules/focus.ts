@@ -56,26 +56,32 @@ export const isFocusTarget = (element: Element): element is Focusable =>
     (element.hasAttribute("tabindex") &&
       (element.tabIndex >= 0 || widgetRoles.has(element.getAttribute("role") ?? ""))));
 
-// The siblings after an element that shows no box of its own, and what they hold, which
-// `:focus-visible + .box` and `:focus-visible ~ .box` reach: a custom checkbox draws its ring on
-// the box beside its visually hidden input. A shown element draws its own ring, and reading every
-// sibling of each item of a long list would cost a run its time.
-const following = (element: Element): ReadonlyArray<Element> => {
+// Whether an element shows no box of its own: a pixel or less, or clipped away, as a visually
+// hidden input is.
+const isBoxless = (element: Element) => {
   const { width, height } = element.getBoundingClientRect();
 
-  if (width > 1 && height > 1 && style(element).clipPath === "none") return [];
-  const found: Array<Element> = [];
-
-  for (let sibling = element.nextElementSibling; sibling !== null;) {
-    found.push(sibling, ...sibling.querySelectorAll("*"));
-    sibling = sibling.nextElementSibling;
-  }
-
-  return found;
+  return width <= 1 || height <= 1 || style(element).clipPath !== "none";
 };
 
-// What focusing an element may repaint: its ancestors, what it holds, the siblings after it and
-// what they hold, its labels with what they hold, and its active descendant.
+// What an element that shows no box of its own may draw its ring on: the nearest box around it
+// that shows, and all it holds. A custom checkbox draws its ring on the box beside its visually
+// hidden input, after it (`:focus-visible + .box`) or before it (`.field:has(:focus-visible)
+// .box`). A shown element draws its own ring, and reading every sibling of each item of a long
+// list would cost a run its time.
+const around = (element: Element): ReadonlyArray<Element> => {
+  if (!isBoxless(element)) return [];
+
+  const holder = ancestry(element)
+    .slice(1)
+    .find((ancestor) => !isBoxless(ancestor));
+
+  return holder === undefined ? [] : [holder, ...holder.querySelectorAll("*")];
+};
+
+// What focusing an element may repaint: its ancestors, what it holds, the box around it and all
+// that box holds where it shows no box of its own, its labels with what they hold, and its
+// active descendant.
 const familyOf = (element: Element) => {
   const id = element.getAttribute("aria-activedescendant");
   const activeDescendant = id === null ? null : document.getElementById(id);
@@ -85,7 +91,7 @@ const familyOf = (element: Element) => {
     ...new Set([
       ...ancestry(element),
       ...element.querySelectorAll("*"),
-      ...following(element),
+      ...around(element),
       ...labels.flatMap((label) => [label, ...label.querySelectorAll("*")]),
       ...(activeDescendant === null ? [] : [activeDescendant]),
     ]),
@@ -155,6 +161,24 @@ const isWithin = (box: Edges, outer: Edges) =>
   box.right <= outer.right &&
   box.bottom <= outer.bottom;
 
+// How far past its padding box a box clips what it holds: its overflow-clip-margin, where it
+// clips by `overflow: clip` on an axis or by paint containment, and 0 where it scrolls or
+// hides. An engine without the property clips at the padding box.
+const clipMarginOf = (clipper: Element): number => {
+  const { overflowX, overflowY, contain } = style(clipper);
+  const margin = style(clipper).getPropertyValue("overflow-clip-margin");
+
+  const isClip =
+    ((overflowX === "clip" || overflowX === "visible") &&
+      (overflowY === "clip" || overflowY === "visible") &&
+      (overflowX === "clip" || overflowY === "clip")) ||
+    (overflowX === "visible" &&
+      overflowY === "visible" &&
+      /\b(?:paint|strict|content)\b/.test(contain));
+
+  return isClip ? Math.max(0, Number.parseFloat(/-?[\d.]+px/.exec(margin)?.[0] ?? "0")) : 0;
+};
+
 // The box that clips away every part of an outline drawn outside a member's border box, by its
 // offset and width, while some of the border box shows. Where none of the box shows, focus
 // scrolls it into view, so nothing is judged; an outline at a negative offset shows wherever the
@@ -176,12 +200,16 @@ const clipperOfRing = (member: Element, pseudo: Pseudo): Element | undefined => 
     const left = rect.left + clipper.clientLeft;
     const top = rect.top + clipper.clientTop;
 
-    const padding = {
-      left,
-      top,
-      right: left + clipper.clientWidth,
-      bottom: top + clipper.clientHeight,
-    };
+    // `overflow: clip` and paint containment draw past the padding box by their clip margin.
+    const padding = grown(
+      {
+        left,
+        top,
+        right: left + clipper.clientWidth,
+        bottom: top + clipper.clientHeight,
+      },
+      clipMarginOf(clipper),
+    );
 
     clip = meet(clip, padding);
     shownBox = meet(shownBox, padding);
@@ -392,17 +420,34 @@ const checkRing = (
   ];
 };
 
-// Once in view, as a browser scrolls a focused element, a sticky header must not cover it.
-const checkCovered = (page: Page, element: Element): ReadonlyArray<Found> => {
+// Where people see a focused element: what is seen in its place, or, for one that shows no box
+// of its own and has nothing seen in its place, the box its focus changed, which draws its ring.
+// `undefined` where focus changed no box that shows.
+const shownAt = (
+  page: Page,
+  element: Element,
+  changed: ReadonlyArray<Element>,
+): Element | undefined => {
   const target = seen(page, element);
+
+  if (target !== element || !isBoxless(element)) return target;
+  const boxes = changed.filter((member) => !isBoxless(member));
+
+  return boxes.find((member) => !member.contains(element)) ?? boxes[0];
+};
+
+// Once in view, as a browser scrolls a focused element, a sticky header must not cover it.
+const checkCovered = (page: Page, element: Element, target: Element): ReadonlyArray<Found> => {
   target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   const { left, top, width, height } = target.getBoundingClientRect();
   const fractions = [1 / 6, 1 / 2, 5 / 6];
 
   const isReached = fractions.some((x) =>
-    fractions.some((y) =>
-      reaches(page, element, document.elementFromPoint(left + width * x, top + height * y)),
-    ),
+    fractions.some((y) => {
+      const hit = document.elementFromPoint(left + width * x, top + height * y);
+
+      return reaches(page, element, hit) || (hit !== null && target.contains(hit));
+    }),
   );
 
   return isReached
@@ -452,7 +497,9 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
       found.push(unchanged(element));
     }
 
-    found.push(...checkCovered(page, element));
+    const target = shownAt(page, element, changed);
+
+    found.push(...(target === undefined ? [] : checkCovered(page, element, target)));
     blur();
   }
 

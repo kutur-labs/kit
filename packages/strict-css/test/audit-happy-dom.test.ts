@@ -14,7 +14,7 @@ it.effect("refuses a document that lays out no boxes", () =>
     const error = yield* Effect.flip(
       Audit.run().pipe(
         Effect.provide(
-          Layer.mergeAll(Audit.layerVitest, Audit.layerStatementsNone({ because: "no page" })),
+          Layer.mergeAll(Audit.layerVitest(), Audit.layerStatementsNone({ because: "no page" })),
         ),
       ),
     );

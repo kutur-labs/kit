@@ -5,7 +5,7 @@ import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import * as Audit from "../../../src/Audit.ts";
-import { afterFrames, audit, audited, element, render } from "./fixture.ts";
+import { afterFrames, audit, audited, element, render, unread } from "./fixture.ts";
 
 layer(audited, { buildPerTest: true })("settling", (it) => {
   const faint = `<div class="own-colors"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8"></button></div>`;
@@ -325,42 +325,108 @@ layer(audited, { buildPerTest: true })("options the audit cannot use", (it) => {
           option: "rules",
           value: '["Unmeasured"]',
           expected:
-            "a list of rule names: Edge, Focus, Target, Reflow, Clipped, Motion, State, Inline, Statement, Nesting, Flashes. Unmeasured findings come of Edge and Focus",
+            "a list of rule names: Edge, Focus, Target, Reflow, Clipped, Motion, State, Inline, Statement, Nesting, Flashes. Unmeasured findings come of Edge, Focus, Nesting and Flashes",
         }),
       );
     }),
   );
 
-  it.effect("fails with ExcludeMatchesNothing for a selector of the call's exclude", () =>
+  it.effect("fails with MatchesNothing for a selector of the call's exclude", () =>
     Effect.gen(function* () {
       render(`<p id="cut">Text</p>`);
 
       expect(yield* reasonOf({ exclude: "#cut, #cutt" })).toEqual(
-        Audit.AuditErrorReason.cases.ExcludeMatchesNothing.make({ exclude: "#cutt" }),
+        Audit.AuditErrorReason.cases.MatchesNothing.make({ option: "exclude", selector: "#cutt" }),
       );
       expect(yield* audit({ exclude: "#cut" })).toEqual([]);
     }),
   );
 
+  it.effect("fails with MatchesNothing for a key of the call's checkedByEye", () =>
+    Effect.gen(function* () {
+      render(`<p id="hero">Text</p>`);
+
+      expect(yield* reasonOf({ checkedByEye: { "#hreo": ["edge"] } })).toEqual(
+        Audit.AuditErrorReason.cases.MatchesNothing.make({
+          option: "checkedByEye",
+          selector: "#hreo",
+        }),
+      );
+      expect(yield* audit({ checkedByEye: { "#hero": ["edge"] } })).toEqual([]);
+    }),
+  );
+
   it.effect.each([
-    { page: "an empty root", html: `<div id="app"></div>` },
+    { page: "an empty root", html: `<div id="app"></div>`, options: { root: "#app" } },
     {
       page: "a root whose content does not display",
       html: `<div id="app"><p style="display: none">Text</p></div>`,
+      options: { root: "#app" },
     },
-  ])("fails with NothingRendered for $page", ({ html }) =>
+    {
+      page: "a root whose content is all excluded",
+      html: `<div id="app"><div id="content"><button>Save</button> Text</div></div>`,
+      options: { root: "#app", exclude: "#content" },
+    },
+  ])("fails with NothingRendered for $page", ({ html, options }) =>
     Effect.gen(function* () {
       render(html);
 
-      expect(yield* reasonOf({ root: "#app" })).toEqual(
+      expect(yield* reasonOf(options)).toEqual(
         Audit.AuditErrorReason.cases.NothingRendered.make({ root: "#app" }),
       );
+    }),
+  );
+
+  it.effect("fails with NothingRendered for a body that holds no element", () =>
+    Effect.gen(function* () {
+      // The body as a test that forgot to mount leaves it: what the runner put there is set
+      // aside for the run, and put back.
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const held = document.createDocumentFragment();
+          held.append(...document.body.childNodes);
+
+          return held;
+        }),
+        (held) =>
+          Effect.sync(() => {
+            document.body.append(held);
+          }),
+      );
+
+      expect(yield* reasonOf({})).toEqual(
+        Audit.AuditErrorReason.cases.NothingRendered.make({ root: "body" }),
+      );
+    }),
+  );
+
+  it.effect("passes an app drawn in a shadow root as a fixed layer", () =>
+    Effect.gen(function* () {
+      const shadow = render(`<div id="app"></div>`)
+        .querySelector("#app")
+        ?.attachShadow({ mode: "open" });
+
+      if (shadow !== undefined) {
+        // oxlint-disable-next-line kit/no-unsafe-html -- mounts the static HTML test fixture
+        shadow.innerHTML = `<div style="position: fixed; inset: 0"><p>Shadow</p></div>`;
+      }
+
+      expect(yield* audit({ root: "#app" })).toEqual([]);
+    }),
+  );
+
+  it.effect("passes a root that is a field, which draws itself", () =>
+    Effect.gen(function* () {
+      render(`<input id="field" aria-label="Name" style="height: 44px">`);
+
+      expect(yield* audit({ root: "#field" })).toEqual([]);
     }),
   );
 });
 
 // Defaults whose exclude names what this page lacks: one preset serves every page.
-layer(Layer.mergeAll(audited, Audit.layerDefaults({ exclude: "#payment-frame" })), {
+layer(Layer.mergeAll(Audit.layerVitest({ defaults: [{ exclude: "#payment-frame" }] }), unread), {
   buildPerTest: true,
 })("an exclude of Defaults", (it) => {
   it.effect("may match nothing", () =>

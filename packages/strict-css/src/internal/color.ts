@@ -118,7 +118,7 @@ const oklabToLms = inverse(lmsToOklab);
 
 const signed = (c: number, f: (x: number) => number): number => Math.sign(c) * f(Math.abs(c));
 
-const srgbLinear = (c: number): number =>
+export const srgbLinear = (c: number): number =>
   signed(c, (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
 
 const srgbGamma = (c: number): number =>

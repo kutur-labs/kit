@@ -11,7 +11,7 @@ import { afterAll, beforeAll, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import * as Audit from "../../src/Audit.ts";
-import { audited, PageNotServed } from "../guide/audit/playwright.ts";
+import { audited, BrowserFailed, PageNotServed } from "../guide/audit/playwright.ts";
 import { serving } from "./pages.ts";
 
 const html = (body: string) =>
@@ -89,6 +89,27 @@ it.effect(
       );
 
       expect(failed).toEqual(new PageNotServed({ url: `${origin}/missing.html`, status: 404 }));
+      // What a CI log shows of it.
+      expect(failed.message).toBe(
+        `${origin}/missing.html answered 404, so there is no page to audit.`,
+      );
+    }),
+  120_000,
+);
+
+it.effect(
+  "fails with BrowserFailed where the browser cannot open the page, with its message",
+  () =>
+    Effect.gen(function* () {
+      // Port 1, which the browser refuses to open.
+      const failed = yield* Effect.flip(
+        audited("http://127.0.0.1:1/", path.join(directory, "statements.json")),
+      );
+
+      expect(failed).toBeInstanceOf(BrowserFailed);
+      expect(failed.message).toMatch(
+        /^The browser failed: page\.goto: net::ERR_\w+ at http:\/\/127\.0\.0\.1:1\//,
+      );
     }),
   120_000,
 );

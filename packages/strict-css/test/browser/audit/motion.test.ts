@@ -38,6 +38,37 @@ layer(audited, { buildPerTest: true })("motion", (it) => {
     }),
   );
 
+  // A script's animation fires no event the recorder logs: the rule reads it while it runs.
+  it.effect.runIf(reducedMotion)(
+    "reports a script's animation that moves, and not one that fades",
+    () =>
+      Effect.gen(function* () {
+        render(`<div id="slide">Slide</div><div id="fade">Fade</div>`);
+        element("#slide").animate([{ translate: "0px" }, { translate: "200px" }], {
+          duration: 1000,
+          iterations: Number.POSITIVE_INFINITY,
+        });
+        element("#fade").animate([{ opacity: 1 }, { opacity: 0.5 }], {
+          duration: 1000,
+          iterations: Number.POSITIVE_INFINITY,
+        });
+
+        const found = (yield* Audit.run({ rules: ["Motion"] })).flatMap((finding) =>
+          Audit.Finding.guards.Motion(finding)
+            ? [{ at: finding.at, property: finding.property, reason: finding.reason }]
+            : [],
+        );
+
+        expect(found).toEqual([
+          {
+            at: 'div#slide "Slide"',
+            property: "translate",
+            reason: Audit.MotionReason.cases.Scripted.make({}),
+          },
+        ]);
+      }),
+  );
+
   // Each test builds the layer, and with it a recorder and a log of its own.
   it.effect.runIf(reducedMotion)("moves a panel and runs no audit", () =>
     Effect.gen(function* () {

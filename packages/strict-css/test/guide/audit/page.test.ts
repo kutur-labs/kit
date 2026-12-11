@@ -21,7 +21,7 @@ const container = Effect.acquireRelease(
 
 // The host, and the statements the plugin serves: what the page's style modules state, read
 // on each run.
-const audited = Layer.mergeAll(Audit.layerVitest, Audit.layerStatementsServer());
+const audited = Layer.mergeAll(Audit.layerVitest(), Audit.layerStatementsServer());
 
 // Each test builds the layer, and with it a recorder of motion, before it draws.
 layer(audited, { buildPerTest: true })("the page", (it) => {

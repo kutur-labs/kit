@@ -221,7 +221,9 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
     }),
   );
 
-  it.effect("refuses a page with nothing rendered, as a 404 answers", () =>
+  // about:blank is in quirks mode, where Chromium and WebKit stretch the empty body over the
+  // window: a box with an area, and still nothing rendered.
+  it.effect("refuses a page with nothing rendered, as a 404 answers, and about:blank", () =>
     Effect.gen(function* () {
       const page = yield* opened();
 
@@ -230,11 +232,14 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         const empty = yield* Effect.flip(Audit.run());
         yield* goto(page, "/missing");
         const missing = yield* Effect.flip(Audit.run());
+        yield* Effect.promise(() => page.goto("about:blank"));
+        const blank = yield* Effect.flip(Audit.run());
 
-        return [empty.reason, missing.reason];
+        return [empty.reason, missing.reason, blank.reason];
       }).pipe(Effect.provide(hosted(page)));
 
       expect(reasons).toEqual([
+        Audit.AuditErrorReason.cases.NothingRendered.make({ root: "body" }),
         Audit.AuditErrorReason.cases.NothingRendered.make({ root: "body" }),
         Audit.AuditErrorReason.cases.NothingRendered.make({ root: "body" }),
       ]);

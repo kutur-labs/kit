@@ -3,6 +3,8 @@
 
 import type { Rgba } from "./color.ts";
 
+import { srgbLinear } from "./color.ts";
+
 // WCAG 2.2's general flash: a change of relative luminance of 10% of the most, where the darker
 // state is below 0.80. A shimmer of #ffffff and #f0f0f0 (0.871 to 1.000) is none.
 const step = 0.1;
@@ -57,6 +59,16 @@ export const turnsOf = (
 
 /** A color of WCAG's red flash: red at least 80% of the sum of its channels. */
 export const isRed = ([r, g, b]: Rgba): boolean => r + g + b > 0 && r / (r + g + b) >= 0.8;
+
+/**
+ * How red a color is as WCAG's red flash measures it, scaled so that the change of 20 that makes
+ * a red transition is the 10% step a general flash counts: `(R - G - B) × 320` of its linear
+ * channels, where the color is a saturated red, and 0 otherwise.
+ */
+export const redness = (color: Rgba): number =>
+  isRed(color)
+    ? ((srgbLinear(color[0]) - srgbLinear(color[1]) - srgbLinear(color[2])) * 320) / 200
+    : 0;
 
 /** More than three flashes, a flash being two opposing changes: 8 changes in one second. */
 export const tooMany = 8;

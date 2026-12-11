@@ -46,7 +46,7 @@ export const unknown = Audit.run({ rules: ["Unknown"] });
 // A tag narrows a finding to its class, and its reason to the reasons of that rule.
 declare const findings: ReadonlyArray<Audit.Finding>;
 
-export const targets: ReadonlyArray<Audit.Target> = findings.filter(Audit.is(["Target"]));
+export const targets: ReadonlyArray<Audit.Target> = findings.filter(Audit.Finding.guards.Target);
 
 export const reached: ReadonlyArray<number> = findings.flatMap((found) =>
   Audit.Finding.guards.Target(found) ? [found.reached] : [],
@@ -56,7 +56,7 @@ export const crowders: ReadonlyArray<string> = targets.flatMap(({ reason }) =>
   Audit.TargetReason.guards.Crowded(reason) ? [reason.crowder] : [],
 );
 
-export const edges: ReadonlyArray<Audit.Edge> = findings.filter(Audit.is(["Edge"]));
+export const edges: ReadonlyArray<Audit.Edge> = findings.filter(Audit.Finding.isAnyOf(["Edge"]));
 
 // @ts-expect-error -- an edge has no `reached`
 export type Unreached = Audit.Edge["reached"];
@@ -82,14 +82,25 @@ export const extended: ReadonlyArray<Audit.Variation> = [
   },
 ];
 
-// Defaults: presets and an app's own in one layer, in order.
-export const defaults: Layer.Layer<never> = Audit.layerDefaults(
-  { hairline: "input" },
-  { exclude: "#payment-frame" },
-);
+// Defaults: a preset and an app's own, in order, given to the one host of a scope.
+export const defaults: Layer.Layer<Audit.Host, Audit.AuditError> = Audit.layerPlaywright(page, {
+  defaults: [{ hairline: "input" }, { exclude: "#payment-frame" }],
+});
+
+export const vitestDefaults: Layer.Layer<Audit.Host, Audit.AuditError> = Audit.layerVitest({
+  defaults: [{ hairline: "input" }],
+});
+
+// No layer of Defaults stands beside a host, where a second would drop the first; and a filter by
+// tag has the union's own spellings, `isAnyOf` and `guards`, and no other.
+export const noLayerDefaults: "layerDefaults" extends keyof typeof Audit ? never : true = true;
+
+export const noIs: "is" extends keyof typeof Audit ? never : true = true;
 
 // What a person checked by eye is one of what Unmeasured names.
-export const byEye = Audit.run({ checkedByEye: { "#hero": ["edge", "focus outline"] } });
+export const byEye = Audit.run({
+  checkedByEye: { "#hero": ["edge", "focus outline", "text", "flashes"] },
+});
 
 // @ts-expect-error -- `fill` is nothing Unmeasured leaves to a person
 export const notUnmeasured = Audit.run({ checkedByEye: { "#hero": ["fill"] } });
@@ -103,5 +114,5 @@ declare const failed: Audit.AuditFailed;
 export const url: string = failed.page.url;
 
 export const unmeasuredToo: ReadonlyArray<Audit.Edge | Audit.Unmeasured> = findings.filter(
-  Audit.is(["Edge", "Unmeasured"]),
+  Audit.Finding.isAnyOf(["Edge", "Unmeasured"]),
 );

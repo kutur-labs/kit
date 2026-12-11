@@ -1,6 +1,6 @@
 // A Vitest config with the plugin: a test imports the compiled style modules, and what a build
-// refuses fails the test file that loads the module. Without the plugin the same tests run with
-// the style modules as they are written.
+// refuses of a module or of a look by itself fails the test file that loads the module. Without
+// the plugin the same tests run with the style modules as they are written.
 import { strictCss } from "@kutur-kit/strict-css/vite";
 import { defineConfig } from "vitest/config";
 

@@ -6,9 +6,9 @@ import type { Options } from "./internal/audit/options.ts";
  * targets, reflow, clipped text, movement under reduced motion, state under forced colors, and
  * class declarations a style attribute shadows.
  *
- * A test provides a host, `Audit.layerVitest` in Vitest browser mode or
- * `Audit.layerPlaywright(page)` from Node, and runs `Audit.run` for the findings as data or
- * `Audit.check` to fail with them. The checks are an Effect program that runs in the page and
+ * A test provides a host, `Audit.layerVitest()` in Vitest browser mode or
+ * `Audit.layerPlaywright(page)` from Node, each with the options every run starts from, and runs
+ * `Audit.run` for the findings as data or `Audit.check` to fail with them. The checks are an Effect program that runs in the page and
  * answers in JSON, which the host decodes into the finding classes below.
  *
  * Test code only: no view imports this module, and nothing of it reaches an app's bundle.
@@ -37,8 +37,9 @@ import {
 } from "./internal/audit/protocol.ts";
 
 /**
- * The finding classes, one per rule, and their union `Finding`, a schema whose `guards`,
- * `isAnyOf` and `match` take the tags.
+ * The finding classes, one per rule, and their union `Finding`: a tagged union of Schema, so
+ * `Finding.guards.Target` refines to one tag, `Finding.isAnyOf(["Edge", "Unmeasured"])` to
+ * several, and `Finding.match` takes one case a tag.
  *
  * @since 0.1.0
  * @category findings
@@ -132,15 +133,6 @@ export type {
   Name as VariationName,
   Variation,
 } from "./internal/audit/variation.ts";
-
-/**
- * A refinement by tag: `findings.filter(Audit.is(["Target"]))`. `Audit.Finding.guards` holds
- * one guard per tag.
- *
- * @since 0.1.0
- * @category findings
- */
-export const is = Finding.isAnyOf;
 
 /**
  * The findings of a run that found any. Findings are no failure of the audit, so this is an
@@ -288,7 +280,8 @@ export const layerStatementsNone = (options: {
   });
 
 /**
- * The options every run in a layer's scope starts from, such as a library's preset. Default: none.
+ * The options every run starts from, which a host layer provides from its `defaults`. Default:
+ * none. A program may replace them for one effect with `Effect.provideService`.
  *
  * @since 0.1.0
  * @category options
@@ -298,20 +291,23 @@ export const Defaults = Context.Reference<Options>("@kutur-kit/strict-css/Audit/
 });
 
 /**
- * Provides `Defaults`: the options given, merged in order over the `Defaults` the layer is built
- * in, so a layer provided to another adds to it:
- * `Audit.layerDefaults(EffectUiAudit.preset, { exclude: "#wide" })`. Two layers side by side in
- * one `Layer.mergeAll` each read the outer `Defaults`, and the later one's wins: give every
- * preset to one `layerDefaults`.
+ * What a host layer takes beside its page. `defaults` are the options every run in its scope
+ * starts from, merged in order, such as a library's preset and then an app's own:
+ * `{ defaults: [EffectUiAudit.preset, { exclude: "#payment-frame" }] }`. One host serves a scope,
+ * so its defaults are given in one place.
  *
  * @since 0.1.0
- * @category options
+ * @category host
  */
-export const layerDefaults = (...options: ReadonlyArray<Options>): Layer.Layer<never> =>
-  Layer.effect(
-    Defaults,
-    Effect.map(Defaults, (outer) => options.reduce(merge, outer)),
-  );
+export interface HostOptions {
+  readonly defaults?: ReadonlyArray<Options>;
+}
+
+const withDefaults = (
+  host: Layer.Layer<Host, AuditError>,
+  options: HostOptions | undefined,
+): Layer.Layer<Host, AuditError> =>
+  Layer.merge(host, Layer.succeed(Defaults)((options?.defaults ?? []).reduce<Options>(merge, {})));
 
 /**
  * The page as a test sees it. Public so a program's requirements can be named; its only
@@ -352,17 +348,7 @@ const probe = Effect.suspend(() => {
     : Effect.fail(unsupported(`a document that lays a 10px box out ${width}px wide`));
 });
 
-/**
- * Vitest browser mode: the program runs in the test's own page, imported through Vite as any
- * module, and shares the test's copy of effect. The motion recorder starts when the layer is
- * built and stops when its scope closes, so build it before the test renders: with
- * `layer(Audit.layerVitest, { buildPerTest: true })` each test has a recorder of its own. Fails
- * with `UnsupportedHost` outside a browser.
- *
- * @since 0.1.0
- * @category host
- */
-export const layerVitest: Layer.Layer<Host, AuditError> = Layer.effect(
+const vitestHost: Layer.Layer<Host, AuditError> = Layer.effect(
   Host,
   Effect.gen(function* () {
     yield* probe;
@@ -383,6 +369,19 @@ export const layerVitest: Layer.Layer<Host, AuditError> = Layer.effect(
     });
   }),
 );
+
+/**
+ * Vitest browser mode: the program runs in the test's own page, imported through Vite as any
+ * module, and shares the test's copy of effect. The motion recorder starts when the layer is
+ * built and stops when its scope closes, so build it before the test renders: with
+ * `layer(Audit.layerVitest(), { buildPerTest: true })` each test has a recorder of its own.
+ * Fails with `UnsupportedHost` outside a browser.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export const layerVitest = (options?: HostOptions): Layer.Layer<Host, AuditError> =>
+  withDefaults(vitestHost, options);
 
 /**
  * What `layerPlaywright` calls on a page: a page of `playwright` or `playwright-core` 1.65 or
@@ -417,16 +416,7 @@ const undecoded = (error: Schema.SchemaError) =>
 // neither resolves nor bundles the script there. Node resolves it from this package.
 const pageScript = "#audit-page";
 
-/**
- * Playwright, driven from Node: the program is the package's bundled script, injected into
- * every document of the page by an init script and into the open one at once. Build the layer
- * before the first navigation, so the recorder runs before the app renders. Expressions go into
- * the page as text, which a Content-Security-Policy without 'unsafe-eval' still lets through.
- *
- * @since 0.1.0
- * @category host
- */
-export const layerPlaywright = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
+const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
   Layer.effect(
     Host,
     Effect.gen(function* () {
@@ -492,6 +482,20 @@ export const layerPlaywright = (page: PlaywrightPage): Layer.Layer<Host, AuditEr
     }),
   );
 
+/**
+ * Playwright, driven from Node: the program is the package's bundled script, injected into
+ * every document of the page by an init script and into the open one at once. Build the layer
+ * before the first navigation, so the recorder runs before the app renders. Expressions go into
+ * the page as text, which a Content-Security-Policy without 'unsafe-eval' still lets through.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export const layerPlaywright = (
+  page: PlaywrightPage,
+  options?: HostOptions,
+): Layer.Layer<Host, AuditError> => withDefaults(playwrightHost(page), options);
+
 const encodeRequest = Schema.encodeSync(RequestJson);
 
 // What each option takes, for `InvalidOption`.
@@ -499,7 +503,7 @@ const expected = {
   root: "a selector",
   exclude: "a selector",
   level: '"strict" or "AA"',
-  rules: `a list of rule names: ${RuleName.literals.join(", ")}. Unmeasured findings come of Edge and Focus`,
+  rules: `a list of rule names: ${RuleName.literals.join(", ")}. Unmeasured findings come of Edge, Focus, Nesting and Flashes`,
   hairline: "a selector",
   settling: "a list of attribute names, such as data-entering, with no brackets",
   states: "a list of attribute names, such as data-active, with no brackets",
@@ -541,7 +545,14 @@ const measured = Effect.fn("Audit.measured")(function* (options: Options) {
   const statements = yield* (yield* Statements).read;
 
   const answer = yield* host.run(
-    encodeRequest({ options: merged, statements, ownExclude: options.exclude ?? null }),
+    encodeRequest({
+      options: merged,
+      statements,
+      own: {
+        exclude: options.exclude ?? null,
+        checkedByEye: Object.keys(options.checkedByEye ?? {}),
+      },
+    }),
   );
 
   const response = yield* decodeResponse(answer).pipe(Effect.mapError(undecoded));
@@ -561,7 +572,9 @@ const measured = Effect.fn("Audit.measured")(function* (options: Options) {
 
 /**
  * The findings of one run of the page as it is now, `[]` where there are none. The options
- * merge over `Defaults`. Fails with `AuditError` where the page cannot be measured.
+ * merge over `Defaults`. Fails with `AuditError` where the page cannot be measured, and where a
+ * selector of the call's own `exclude` or `checkedByEye` matches nothing (`MatchesNothing`):
+ * those of `Defaults` serve every page and may match nothing.
  *
  * @since 0.1.0
  * @category running

@@ -98,6 +98,12 @@ describe("vitest with the plugin", () => {
     expect(second.output).toContain("Tests  1 passed (1)");
   }, 120_000);
 
+  it("fails the test file that loads a look the build refuses by itself", () => {
+    expect(output).toMatch(
+      /FAIL {2}inactive\.test\.ts \[ inactive\.test\.ts \]\nError: SC114 Unresolved: \S*inactive\.css\.ts dimmed, at rest: Contrast\.inactive/,
+    );
+  });
+
   it("fails the test file that loads a style module with a mixed export", () => {
     expect(output).toMatch(
       /FAIL {2}mixed\.test\.ts \[ mixed\.test\.ts \]\nError: SC102 MixedExport: \S+mixed\.css\.ts: the export theme holds a look at theme\.look/,

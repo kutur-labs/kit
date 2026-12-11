@@ -14,7 +14,15 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { appOf, check, drawablesOf, withOverrides, type Drawable } from "./contrast.ts";
+import {
+  appOf,
+  check,
+  drawablesOf,
+  elementRefusals,
+  withOverrides,
+  type Drawable,
+  type Draft,
+} from "./contrast.ts";
 import { hashed, listed, render, type Naming } from "./emit.ts";
 import {
   codes,
@@ -330,16 +338,37 @@ export const appRefused = (
     );
 
     const app = { ...made, themes };
-    const found = [...check(app, drawables, root), ...owed(app, drawables, root)];
 
-    return yield* Effect.forEach(found, ({ place, make }) =>
-      place.file === undefined || place.line === undefined || place.column === undefined
-        ? Effect.succeed(make(place))
-        : Effect.map(
-            evaluator.placed({ file: place.file, line: place.line, column: place.column }),
-            make,
-          ),
-    );
+    return yield* placedAll(evaluator, [
+      ...check(app, drawables, root),
+      ...owed(app, drawables, root),
+    ]);
+  });
+
+// Each refusal at its place in the source.
+const placedAll = (evaluator: Evaluator["Service"], found: ReadonlyArray<Draft>) =>
+  Effect.forEach(found, ({ place, make }) =>
+    place.file === undefined || place.line === undefined || place.column === undefined
+      ? Effect.succeed(make(place))
+      : Effect.map(
+          evaluator.placed({ file: place.file, line: place.line, column: place.column }),
+          make,
+        ),
+  );
+
+/**
+ * Fails with the first refusal of the build's checks that read an element by itself
+ * (`elementRefusals`): what `vite dev` and Vitest with the plugin refuse as a module compiles,
+ * where the checks of the whole app, which read every module together, do not run.
+ */
+export const elementsHeld = (compiled: Compiled): Effect.Effect<void, Refusal, Evaluator> =>
+  Effect.gen(function* () {
+    const evaluator = yield* Evaluator;
+    const drawables = compiled.modules.flatMap((module) => module.drawables);
+    const root = commonRoot(compiled.modules.map((module) => module.id));
+    const [first] = yield* placedAll(evaluator, elementRefusals(drawables, root));
+
+    return yield* first === undefined ? Effect.void : Effect.fail(first);
   });
 
 // A frame of a stack, `file:line:column`, in its source.

@@ -35,14 +35,20 @@ export const InvalidOption = Schema.TaggedStruct("InvalidOption", {
 /** The `root` option matches no element. */
 export const RootNotFound = Schema.TaggedStruct("RootNotFound", { root: Schema.String });
 
-/** A selector of the run's own `exclude` matches no element in scope or around it. */
-export const ExcludeMatchesNothing = Schema.TaggedStruct("ExcludeMatchesNothing", {
-  exclude: Schema.String,
+/**
+ * A selector the call gave in its own options matches no element in scope or around it: one of
+ * `exclude`, or a key of `checkedByEye`, which would leave an element unchecked or a finding
+ * raised.
+ */
+export const MatchesNothing = Schema.TaggedStruct("MatchesNothing", {
+  option: Schema.Literals(["exclude", "checkedByEye"]),
+  selector: Schema.String,
 });
 
 /**
- * No element in scope has a box with an area, and no text shows: an app that failed to mount, a
- * route that answered nothing, or a test that drew nothing.
+ * No element in scope that a run checks has a box with an area, and no text shows: an app that
+ * failed to mount, a route that answered nothing, a test that drew nothing, or an `exclude` that
+ * leaves out all there is.
  */
 export const NothingRendered = Schema.TaggedStruct("NothingRendered", { root: Schema.String });
 
@@ -104,7 +110,7 @@ export const AuditErrorReason = Schema.Union([
   ResultUndecoded,
   InvalidOption,
   RootNotFound,
-  ExcludeMatchesNothing,
+  MatchesNothing,
   NothingRendered,
   ForcedColorsUnemulated,
   NotSettled,
@@ -129,8 +135,8 @@ const sentence = (reason: AuditErrorReason): string =>
     ResultUndecoded: ({ issue }) => `The page's answer did not decode: ${issue}`,
     InvalidOption: ({ option, value, expected }) =>
       `The option ${option} is ${value}, where the audit expects ${expected}.`,
-    ExcludeMatchesNothing: ({ exclude }) =>
-      `The exclude selector "${exclude}" matches no element in scope or around it, so it excludes nothing. Correct the selector, or leave it out on this page.`,
+    MatchesNothing: ({ option, selector }) =>
+      `The ${option} selector "${selector}" matches no element in scope or around it, so it ${option === "exclude" ? "excludes" : "marks as checked by eye"} nothing. Correct the selector, or leave it out on this page.`,
     NothingRendered: ({ root }) =>
       `Nothing is rendered in "${root}": no element in it has a box with an area, and no text shows. Check that the page loaded and the app mounted before the run.`,
     ForcedColorsUnemulated: ({ engine }) =>

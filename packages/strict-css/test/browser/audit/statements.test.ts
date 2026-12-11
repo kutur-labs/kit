@@ -15,7 +15,6 @@ import { forcedColors, render } from "./fixture.ts";
 import {
   box,
   check,
-  dimmed,
   disabledDim,
   heading,
   hugeDim,
@@ -33,7 +32,7 @@ import {
   wideDim,
 } from "./statements.css.ts";
 
-const served = Layer.mergeAll(Audit.layerVitest, Audit.layerStatementsServer());
+const served = Layer.mergeAll(Audit.layerVitest(), Audit.layerStatementsServer());
 
 // A finding as rule, element, the statement where it is one, and what was measured.
 const shownOf = (finding: Audit.Finding) =>
@@ -78,7 +77,7 @@ layer(served, { buildPerTest: true })("statements", (it) => {
       grounded(`
         <div class="${on(track)}" style="height: 4px"></div>
         <span class="${on(box)}" style="display: inline-block; width: 16px; height: 16px"></span>
-        <button class="${on(dimmed)}" disabled>Dimmed and disabled</button>
+        <button class="${on(wideDim)}" disabled>Inactive and disabled</button>
         <button class="${on(disabledDim)}">Enabled, drawn as text</button>
         <button class="${on(disabledDim)}" disabled>Disabled</button>
         <button class="${on(hugeDim)}">Inactive only in a window 100000px wide</button>
@@ -132,23 +131,35 @@ layer(served, { buildPerTest: true })("statements", (it) => {
   it.effect("reports Contrast.inactive on an enabled control, by the branch that holds now", () =>
     Effect.gen(function* () {
       grounded(`
-        <button id="dimmed" class="${on(dimmed)}">Dimmed</button>
         <button id="wide" class="${on(wideDim)}">Wide</button>
+        <button id="later" class="${on(disabledDim)}">Inactive only when disabled</button>
       `);
 
       expect(yield* checked).toEqual([
-        {
-          rule: "Statement",
-          at: 'button#dimmed "Dimmed"',
-          statement: "Contrast.inactive",
-          reason: Audit.StatementReason.cases.NotDisabled.make({}),
-        },
         {
           rule: "Statement",
           at: 'button#wide "Wide"',
           statement: "Contrast.inactive",
           reason: Audit.StatementReason.cases.NotDisabled.make({}),
         },
+      ]);
+    }),
+  );
+
+  // A `disabled` attribute or aria-disabled disables nothing on a box with no role: the button
+  // inside stays enabled, focusable and clickable. A group's aria-disabled holds of what it holds.
+  it.effect("reports Contrast.inactive inside a box that only claims to be disabled", () =>
+    Effect.gen(function* () {
+      grounded(`
+        <div aria-disabled="true"><button id="aria" class="${on(wideDim)}">Aria</button></div>
+        <div disabled><button id="attribute" class="${on(wideDim)}">Attribute</button></div>
+        <div role="group" aria-disabled="true"><button class="${on(wideDim)}">In a group</button></div>
+        <fieldset disabled><button class="${on(wideDim)}">In a fieldset</button></fieldset>
+      `);
+
+      expect((yield* checked).map(({ at }) => at)).toEqual([
+        'button#aria "Aria"',
+        'button#attribute "Attribute"',
       ]);
     }),
   );
@@ -176,6 +187,28 @@ layer(served, { buildPerTest: true })("statements", (it) => {
     }),
   );
 
+  it.effect("reports Contrast.large text that a child draws smaller in the heading's color", () =>
+    Effect.gen(function* () {
+      grounded(
+        `<h2 id="title" class="${on(heading)}"><span style="font-size: 12px">Small title</span></h2>`,
+      );
+
+      expect(yield* checked).toEqual([
+        {
+          rule: "Statement",
+          at: 'h2#title "Small title"',
+          statement: "Contrast.large",
+          reason: Audit.StatementReason.cases.DrawnSmaller.make({
+            fontSize: 12,
+            scale: 1,
+            drawn: 12,
+            required: 18.667,
+          }),
+        },
+      ]);
+    }),
+  );
+
   it.effect("reports on: Surface.unknown on an element in the flow", () =>
     Effect.gen(function* () {
       grounded(`<div id="popup" class="${on(popup)}">Menu</div>`);
@@ -188,6 +221,50 @@ layer(served, { buildPerTest: true })("statements", (it) => {
           reason: Audit.StatementReason.cases.NotLayered.make({ position: "static" }),
         },
       ]);
+    }),
+  );
+
+  // An app's root out of the flow, `position: absolute; inset: 0`, holds all the page draws: a
+  // box in it lies over nothing but it.
+  it.effect("reports on: Surface.unknown inside an app's root out of the flow", () =>
+    Effect.gen(function* () {
+      // The page as such an app draws it: what the runner put in the body is set aside.
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const held = document.createDocumentFragment();
+          held.append(...document.body.childNodes);
+
+          return held;
+        }),
+        (held) =>
+          Effect.sync(() => {
+            document.body.append(held);
+          }),
+      );
+
+      grounded(
+        `<div style="position: absolute; inset: 0"><div id="popup" class="${on(popup)}">Menu</div></div>`,
+      );
+
+      expect(yield* checked).toEqual([
+        {
+          rule: "Statement",
+          at: 'div#popup "Menu"',
+          statement: "Surface.unknown",
+          reason: Audit.StatementReason.cases.NotLayered.make({ position: "static" }),
+        },
+      ]);
+    }),
+  );
+
+  it.effect("passes on: Surface.unknown on a header stuck over what scrolls under it", () =>
+    Effect.gen(function* () {
+      grounded(`
+        <div id="header" class="${on(popup)}" style="position: sticky; inset-block-start: 0">Header</div>
+        <p class="${on(inked)}">Content</p>
+      `);
+
+      expect(yield* checked).toEqual([]);
     }),
   );
 
@@ -208,12 +285,60 @@ layer(served, { buildPerTest: true })("statements", (it) => {
     }),
   );
 
-  it.effect("leaves out an element with a class the build did not make", () =>
-    Effect.gen(function* () {
-      grounded(`<div class="${on(track)} chosen-by-hand">50%</div>`);
+  // A renderer may add a class of its own beside a drawing's, as `Drawing.make` lets one do.
+  it.effect(
+    "holds an element to its drawing by the build's classes, beside a class of its own",
+    () =>
+      Effect.gen(function* () {
+        grounded(`<div id="track" class="${on(track)} chosen-by-hand">50%</div>`);
 
-      expect(yield* checked).toEqual([]);
-    }),
+        expect(yield* checked).toEqual([
+          {
+            rule: "Statement",
+            at: 'div#track "50%"',
+            statement: "Surface.decor",
+            reason: Audit.StatementReason.cases.TextFound.make({ text: "50%", color: "#171717" }),
+          },
+        ]);
+      }),
+  );
+
+  // Text a ::after writes by a counter, a select's chosen option and a child's text in a color
+  // of its own show as any text does, and no look of the build checked them; text at a font
+  // size of 0 shows nothing.
+  it.effect(
+    "finds text a counter writes, a select shows or a child colors, and none at size 0",
+    () =>
+      Effect.gen(function* () {
+        grounded(`
+        <style>#counted::after { content: counter(item) }</style>
+        <div id="counted" class="${on(track)}" style="counter-reset: item 3; height: 24px"></div>
+        <span id="plan" aria-label="Plan" class="${on(box)}" style="display: inline-block"><select aria-label="Plan" style="color: #000"><option>Monthly</option></select></span>
+        <span id="mark" aria-label="Done" class="${on(check)}"><span style="color: #000">Done</span></span>
+        <div class="${on(track)}" style="height: 4px; font-size: 0">50%</div>
+      `);
+
+        expect((yield* checked).map(({ at, reason }) => ({ at, reason }))).toEqual([
+          {
+            at: "div#counted",
+            reason: Audit.StatementReason.cases.TextFound.make({
+              text: "counter(item)",
+              color: "#171717",
+            }),
+          },
+          {
+            at: 'span#plan "Plan"',
+            reason: Audit.StatementReason.cases.TextFound.make({
+              text: "Monthly",
+              color: "#000000",
+            }),
+          },
+          {
+            at: 'span#mark "Done"',
+            reason: Audit.StatementReason.cases.TextFound.make({ text: "Done", color: "#000000" }),
+          },
+        ]);
+      }),
   );
 
   it.effect("raises no Unchanged for a drawing that states Focus.waived", () =>
@@ -247,7 +372,7 @@ layer(served, { buildPerTest: true })("statements under forced colors", (it) => 
     Effect.gen(function* () {
       grounded(`
         <div id="kept" class="${on(swatch)}">Accent</div>
-        <div id="faint" class="${on(swatch)}" style="color: #eeeeee">Faint</div>
+        <div id="faint" class="${on(swatch)}"><span style="color: #eeeeee">Faint</span></div>
       `);
 
       expect(yield* checked).toEqual([
@@ -322,6 +447,26 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
           rule: "Nesting",
           at: 'p#dark "Dark"',
           reason: unread(null, "#000000"),
+        },
+      ]);
+    }),
+  );
+
+  // A scrim of 80% black over the white ground shows as #333333; a gradient's pixels no computed
+  // style gives.
+  it.effect("reports text on a translucent fill, and leaves text on a gradient unmeasured", () =>
+    Effect.gen(function* () {
+      grounded(`
+        <div style="background: rgba(0, 0, 0, 0.8)"><p id="scrim" class="${on(inked)}">Scrim</p></div>
+        <div id="gradient" style="background-image: linear-gradient(#000, #000)"><p id="graded" class="${on(inked)}">Graded</p></div>
+      `);
+
+      expect(yield* checked).toEqual([
+        { rule: "Nesting", at: 'p#scrim "Scrim"', reason: unread(null, "#333333") },
+        {
+          rule: "Unmeasured",
+          at: 'p#graded "Graded"',
+          reason: Audit.UnmeasuredReason.cases.OverImage.make({}),
         },
       ]);
     }),

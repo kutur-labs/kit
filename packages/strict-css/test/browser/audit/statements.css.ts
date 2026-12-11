@@ -63,9 +63,6 @@ export const box = Look.make({
 /** A check: its colors draw a mark. */
 export const check = Look.make({ color: palette.fg, cursor: "help", contrast: Contrast.mark });
 
-/** A control that states it is inactive whatever its state. */
-export const dimmed = Look.make({ opacity: 0.5, contrast: Contrast.inactive });
-
 /** Inactive where it is disabled, text otherwise. */
 export const disabledDim = Look.make({
   color: palette.fg,

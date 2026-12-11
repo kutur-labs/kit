@@ -15,6 +15,7 @@ import {
   forcedColors,
   reducedMotion,
   render,
+  unread,
 } from "./fixture.ts";
 
 const faint = `<div class="own-colors"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8; background: #fff"></button></div>`;
@@ -56,7 +57,8 @@ layer(audited, { buildPerTest: true })("findings", (it) => {
             'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
         }),
       );
-      expect(findings.filter(Audit.is(["Target"]))).toEqual([]);
+      expect(findings.filter(Audit.Finding.guards.Target)).toEqual([]);
+      expect(findings.filter(Audit.Finding.isAnyOf(["Edge", "Target"]))).toEqual([edge]);
     }),
   );
 
@@ -123,7 +125,7 @@ layer(audited, { buildPerTest: true })("findings", (it) => {
 });
 
 // A field that rests at a hairline on a fill of its own, as a preset names it.
-layer(Layer.mergeAll(audited, Audit.layerDefaults({ hairline: "input" })), {
+layer(Layer.mergeAll(Audit.layerVitest({ defaults: [{ hairline: "input" }] }), unread), {
   buildPerTest: true,
 })("Defaults", (it) => {
   // Forced colors drop a field's fill, so there `hairline` asks for a 3:1 edge.
@@ -138,8 +140,8 @@ layer(Layer.mergeAll(audited, Audit.layerDefaults({ hairline: "input" })), {
   );
 });
 
-// A preset, and an app's own defaults that exclude a faint checkbox: both hold however the
-// layers compose, beside a layer of each alone.
+// A preset, and an app's own defaults that exclude a faint checkbox: both hold when the host is
+// given both, beside a host given each alone.
 const preset: Audit.Options = { hairline: "input" };
 
 const own: Audit.Options = { exclude: "#outside" };
@@ -148,60 +150,48 @@ const both = `${field}<div id="outside">${faint}</div>`;
 
 const atOf = Effect.map(audit({ rules: ["Edge"] }), (findings) => findings.map(({ at }) => at));
 
-layer(Layer.mergeAll(audited, Audit.layerDefaults(preset, own)), { buildPerTest: true })(
-  "Defaults given together",
-  (it) => {
-    it.effect.runIf(!forcedColors)("hold the preset and the app's own", () =>
-      Effect.gen(function* () {
-        render(both);
+const hosted = (defaults: ReadonlyArray<Audit.Options>) =>
+  Layer.mergeAll(Audit.layerVitest({ defaults }), unread);
 
-        expect(yield* atOf).toEqual([]);
-      }),
-    );
-  },
-);
-
-layer(
-  Layer.mergeAll(
-    audited,
-    Audit.layerDefaults(own).pipe(Layer.provide(Audit.layerDefaults(preset))),
-  ),
-  { buildPerTest: true },
-)("Defaults provided to Defaults", (it) => {
-  it.effect.runIf(!forcedColors)("hold the outer and the inner", () =>
+layer(hosted([preset, own]), { buildPerTest: true })("Defaults given together", (it) => {
+  it.effect.runIf(!forcedColors)("hold the preset and the app's own", () =>
     Effect.gen(function* () {
       render(both);
 
       expect(yield* atOf).toEqual([]);
     }),
   );
+
+  it.effect.runIf(!forcedColors)("are replaced for one effect by Effect.provideService", () =>
+    Effect.gen(function* () {
+      render(both);
+
+      expect(yield* atOf.pipe(Effect.provideService(Audit.Defaults, own))).toEqual([
+        'input#name "Name"',
+      ]);
+    }),
+  );
 });
 
-layer(Layer.mergeAll(audited, Audit.layerDefaults(preset)), { buildPerTest: true })(
-  "the preset alone",
-  (it) => {
-    it.effect.runIf(!forcedColors)("leaves the checkbox the app excludes", () =>
-      Effect.gen(function* () {
-        render(both);
+layer(hosted([preset]), { buildPerTest: true })("the preset alone", (it) => {
+  it.effect.runIf(!forcedColors)("leaves the checkbox the app excludes", () =>
+    Effect.gen(function* () {
+      render(both);
 
-        expect(yield* atOf).toEqual(['button#terms "Terms"']);
-      }),
-    );
-  },
-);
+      expect(yield* atOf).toEqual(['button#terms "Terms"']);
+    }),
+  );
+});
 
-layer(Layer.mergeAll(audited, Audit.layerDefaults(own)), { buildPerTest: true })(
-  "the app's own alone",
-  (it) => {
-    it.effect.runIf(!forcedColors)("leaves the field the preset names", () =>
-      Effect.gen(function* () {
-        render(both);
+layer(hosted([own]), { buildPerTest: true })("the app's own alone", (it) => {
+  it.effect.runIf(!forcedColors)("leaves the field the preset names", () =>
+    Effect.gen(function* () {
+      render(both);
 
-        expect(yield* atOf).toEqual(['input#name "Name"']);
-      }),
-    );
-  },
-);
+      expect(yield* atOf).toEqual(['input#name "Name"']);
+    }),
+  );
+});
 
 layer(audited, { buildPerTest: true })("without Defaults", (it) => {
   it.effect("the same field is held to a 3:1 edge", () =>
@@ -293,7 +283,7 @@ describe.runIf(reducedMotion)("the motion recorder", () => {
       const host = yield* Layer.buildWithScope(audited, outer);
 
       // A second layer, as a nested scope: its close leaves the outer one's recorder running.
-      yield* Effect.scoped(Layer.buildWithScope(Audit.layerVitest, yield* Effect.scope));
+      yield* Effect.scoped(Layer.buildWithScope(Audit.layerVitest(), yield* Effect.scope));
       yield* scaleIn;
       const findings = yield* audit().pipe(Effect.provideContext(host));
       yield* Scope.close(outer, Exit.void);

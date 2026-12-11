@@ -1,17 +1,20 @@
 // What lies on what. The build reads the text of each row over the surfaces it may lie on: those
 // its `on` names, or else the ground and the regions. The page shows where it lies: under the
-// nearest box that paints a surface or an opaque fill, and, for a box out of the flow, under
-// what is drawn beneath it. Text that sets its own color on a surface the build did not read it
-// over is a finding: a false `on`, text inside a `Surface.own` it does not name, a positioned box
-// over another surface than it names, or text on a fill no surface paints.
+// nearest box that paints a surface or a fill, a translucent one as it shows over what is behind
+// it, and, for a box out of the flow, under what is drawn beneath it. Text that sets its own
+// color on a surface the build did not read it over is a finding: a false `on`, text inside a
+// `Surface.own` it does not name, a positioned box over another surface than it names, or text on
+// a fill no surface paints. Text on a background image or gradient is `Unmeasured`.
 
 import type { Page } from "../dom.ts";
 import type { Candidate, Drawings } from "../drawings.ts";
 
 import * as Effect from "effect/Effect";
 
-import { Nesting, NestingReason } from "../../finding.ts";
+import { Nesting, NestingReason, type Unmeasured } from "../../finding.ts";
 import { describe, Dom, hex, style } from "../dom.ts";
+import { behind } from "../paint.ts";
+import { unmeasured } from "./unmeasured.ts";
 
 /** What an element lies on: a surface by name, or else a fill no surface paints. */
 interface Under {
@@ -60,21 +63,29 @@ const parentOf = (element: Element): Element | null =>
   element.parentElement ??
   (element.parentNode instanceof ShadowRoot ? element.parentNode.host : null);
 
-const own = (page: Page, drawings: Drawings, element: Element): Under | undefined => {
+// What an element paints for text to lie on: a surface, a fill, a translucent one as it shows
+// over what is behind it, or the element whose background image makes it unknown; `undefined`
+// where it paints nothing.
+const own = (page: Page, drawings: Drawings, element: Element): Under | Element | undefined => {
   const surface = surfaceOf(drawings, element);
 
   if (surface !== undefined) return { surface, fill: null };
+  const { backgroundColor, backgroundImage } = style(element);
 
-  return isOpaque(page, element)
-    ? { surface: null, fill: hex(page.rgba(style(element).backgroundColor)) }
-    : undefined;
+  if (backgroundImage !== "none") return element;
+  const fill = page.rgba(backgroundColor);
+
+  if (fill[3] === 0) return undefined;
+  const shown = fill[3] === 1 ? fill : behind(page, element);
+
+  return shown instanceof Element ? shown : { surface: null, fill: hex(shown) };
 };
 
 const points = [0.1, 0.5, 0.9].flatMap((x) => [0.1, 0.5, 0.9].map((y) => [x, y] as const));
 
 // What a box out of the flow is drawn over: at 9 points across it, the first element under it,
 // its own subtree left out, that paints a surface or an opaque fill.
-const beneath = (page: Page, drawings: Drawings, box: Element): ReadonlyArray<Under> => {
+const beneath = (page: Page, drawings: Drawings, box: Element): ReadonlyArray<Under | Element> => {
   const { left, top, width, height } = box.getBoundingClientRect();
 
   const found = points.flatMap(([x, y]) => {
@@ -86,12 +97,23 @@ const beneath = (page: Page, drawings: Drawings, box: Element): ReadonlyArray<Un
     return first === undefined ? [] : [first];
   });
 
-  return [...new Map(found.map((under) => [`${under.surface}|${under.fill}`, under])).values()];
+  return [
+    ...new Map(
+      found.map((under) => [
+        under instanceof Element ? under : `${under.surface}|${under.fill}`,
+        under,
+      ]),
+    ).values(),
+  ];
 };
 
 // What an element's text lies on: the nearest box around it that paints, or what lies beneath
 // the nearest box out of the flow that does not.
-const underOf = (page: Page, drawings: Drawings, element: Element): ReadonlyArray<Under> => {
+const underOf = (
+  page: Page,
+  drawings: Drawings,
+  element: Element,
+): ReadonlyArray<Under | Element> => {
   if (isLayered(element)) return beneath(page, drawings, element);
   const next = parentOf(element);
 
@@ -161,10 +183,12 @@ export const nesting = Effect.fn("Audit.rule.Nesting")(function* (
       return [];
     }
 
-    return underOf(page, drawings, element).flatMap((under) =>
-      candidates.some((candidate) => isRead(candidate, under))
-        ? []
-        : [findingOf(element, candidates, under)],
+    return underOf(page, drawings, element).flatMap((under): ReadonlyArray<Nesting | Unmeasured> =>
+      under instanceof Element
+        ? unmeasured(page, element, "text", under)
+        : candidates.some((candidate) => isRead(candidate, under))
+          ? []
+          : [findingOf(element, candidates, under)],
     );
   });
 });

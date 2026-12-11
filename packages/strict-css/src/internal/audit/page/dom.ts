@@ -33,6 +33,8 @@ export interface Page extends Scoped {
   /** The visible, enabled elements in scope, less inputs that only hold a form's value. */
   readonly elements: ReadonlyArray<Element>;
   readonly isLive: (element: Element) => boolean;
+  /** Whether WCAG's exception for inactive components covers the element. */
+  readonly isDisabled: (element: Element) => boolean;
 }
 
 export class Dom extends Context.Service<Dom, Page>()("@kutur-kit/strict-css/Audit/page/Dom") {}
@@ -57,6 +59,33 @@ export const describe = (element: Element): string => {
     .slice(0, 40);
 
   return `${tag}${key}${name === "" ? "" : ` "${name}"`}`;
+};
+
+/**
+ * A selector that finds the element again: its id, or the path to it from the nearest ancestor
+ * with one, or from the body, by each step's tag and place among its siblings.
+ */
+export const selectorOf = (element: Element): string => {
+  if (element.id !== "") return `#${CSS.escape(element.id)}`;
+  const parent = element.parentElement;
+  const tag = element.tagName.toLowerCase();
+
+  if (parent === null || element === document.body) return tag;
+  const place = [...parent.children].indexOf(element) + 1;
+
+  return `${selectorOf(parent)} > ${tag}:nth-child(${place})`;
+};
+
+/**
+ * An element as `describe` gives it where that names it alone, by an id, a role or text, or
+ * else with the selector that finds it, as `span at #app > div:nth-child(2) > span:nth-child(1)`.
+ */
+export const located = (element: Element): string => {
+  const described = describe(element);
+
+  return described === element.tagName.toLowerCase()
+    ? `${described} at ${selectorOf(element)}`
+    : described;
 };
 
 export const hex = (color: Rgba): string => hexOf(color);
@@ -154,29 +183,47 @@ const unparsed = (options: Options): AuditError | undefined => {
     : invalid(option, JSON.stringify(value), "a selector this browser parses");
 };
 
-// Whether anything in the regions has a box with an area, or shows text. A region's own box
-// counts where it holds no element, as a field or an icon does: a container's box with nothing
-// in it is no page.
-const isRendered = (regions: ReadonlyArray<Element>) =>
-  regions.some(
-    (region) =>
-      (region instanceof HTMLElement && region.innerText.trim() !== "") ||
-      [region, ...region.querySelectorAll("*")].some((element) => {
-        const { width, height } = element.getBoundingClientRect();
+// An element and every element under it, through open shadow roots: an app may draw all it has
+// in one, out of the flow, so that its host's box has no area.
+const flatTree = (element: Element): ReadonlyArray<Element> => [
+  element,
+  ...[...element.children, ...(element.shadowRoot?.children ?? [])].flatMap(flatTree),
+];
 
-        return (
-          (element !== region || region.childElementCount === 0) &&
-          width > 0 &&
-          height > 0 &&
-          element.checkVisibility({ visibilityProperty: true })
-        );
-      }),
+// What draws itself with no element inside: a field, a picture, a frame.
+const drawsItself =
+  "input, textarea, select, button, img, svg, canvas, video, iframe, object, embed, progress, meter";
+
+const showsText = (element: Element) =>
+  [...element.childNodes].some(
+    (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
+  );
+
+// Whether anything the run checks has a box with an area, or shows text: an element under a
+// region, or a region that draws itself and holds no element. A container's box with nothing in
+// it is no page, and neither is a body with no element, whose box an engine may stretch over the
+// window; what `exclude` leaves out is not checked, so it renders nothing the run reads.
+const isRendered = (scoped: Scoped) =>
+  scoped.regions.some((region) =>
+    flatTree(region).some((element) => {
+      const { width, height } = element.getBoundingClientRect();
+
+      return (
+        !scoped.isExcluded(element) &&
+        element.checkVisibility({ visibilityProperty: true }) &&
+        (showsText(element) ||
+          (width > 0 &&
+            height > 0 &&
+            (element !== region ||
+              (region.childElementCount === 0 && region.matches(drawsItself)))))
+      );
+    }),
   );
 
 /** Fails with `NothingRendered` where nothing in scope has a box, once the page settled. */
 export const rendered = (scoped: Scoped): Effect.Effect<void, AuditError> =>
   Effect.suspend(() =>
-    isRendered(scoped.regions)
+    isRendered(scoped)
       ? Effect.void
       : Effect.fail(
           new AuditError({
@@ -187,15 +234,20 @@ export const rendered = (scoped: Scoped): Effect.Effect<void, AuditError> =>
         ),
   );
 
+/** The selectors of a call's own options, each of which must match. */
+export interface Own {
+  readonly exclude: string | null;
+  readonly checkedByEye: ReadonlyArray<string>;
+}
+
+const noneOwn: Own = { exclude: null, checkedByEye: [] };
+
 /**
  * The scope of a run. Fails with `InvalidOption` where a selector does not parse, `RootNotFound`
- * where `root` matches nothing, and `ExcludeMatchesNothing` where a selector of `ownExclude`, the call's own, matches nothing in
- * scope or around it.
+ * where `root` matches nothing, and `MatchesNothing` where a selector of the call's own `exclude`
+ * or `checkedByEye` matches nothing in scope or around it.
  */
-export const scope = (
-  options: Options,
-  ownExclude: string | null = null,
-): Effect.Effect<Scoped, AuditError> =>
+export const scope = (options: Options, own: Own = noneOwn): Effect.Effect<Scoped, AuditError> =>
   Effect.suspend(() => {
     const refused = unparsed(options);
 
@@ -212,17 +264,22 @@ export const scope = (
     const { exclude } = options;
     const regions = [...withPanels(new Set(roots), roots)];
 
-    const unmatched = complexSelectors(ownExclude ?? "").find(
-      (selector) =>
-        !regions.some(
-          (region) => region.closest(selector) !== null || region.querySelector(selector) !== null,
-        ),
-    );
+    const matches = (selector: string) =>
+      regions.some(
+        (region) => region.closest(selector) !== null || region.querySelector(selector) !== null,
+      );
+
+    const unmatched = [
+      ...complexSelectors(own.exclude ?? "").map((selector) => ["exclude", selector] as const),
+      ...own.checkedByEye.map((selector) => ["checkedByEye", selector] as const),
+    ].find(([, selector]) => !matches(selector));
 
     if (unmatched !== undefined) {
+      const [option, selector] = unmatched;
+
       return Effect.fail(
         new AuditError({
-          reason: AuditErrorReason.cases.ExcludeMatchesNothing.make({ exclude: unmatched }),
+          reason: AuditErrorReason.cases.MatchesNothing.make({ option, selector }),
         }),
       );
     }
@@ -271,6 +328,57 @@ const isFormValue = (element: Element) => {
   );
 };
 
+// The roles whose aria-disabled holds of what they hold too: ARIA 1.2 lets it disable an element
+// "and all focusable descendants" where the role supports it, and a generic box supports none.
+const disablesWithin = [
+  "application",
+  "button",
+  "combobox",
+  "grid",
+  "gridcell",
+  "group",
+  "link",
+  "listbox",
+  "menu",
+  "menubar",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "radiogroup",
+  "row",
+  "rowgroup",
+  "tab",
+  "tablist",
+  "toolbar",
+  "tree",
+  "treegrid",
+  "treeitem",
+]
+  .map((role) => `[role="${role}"]`)
+  .join(", ");
+
+// Elements whose implicit role supports aria-disabled.
+const supportsDisabled = `${disablesWithin}, button, fieldset, a[href], input, select, textarea, summary, option, optgroup, details`;
+
+// The form controls `:disabled` speaks for, whose state is their own.
+const formControl = "button, input, select, textarea, fieldset, optgroup, option";
+
+/**
+ * What WCAG's exception for inactive components covers: a control the platform disables, by its
+ * own `disabled` or a disabled fieldset's, and what such a control holds; an element whose role
+ * supports aria-disabled="true", and what it holds; an inert subtree, which takes no input; and
+ * what the `disabled` option names. A `disabled` attribute or aria-disabled on a generic box
+ * disables nothing: a control inside it stays enabled.
+ */
+export const isDisabled = (options: Options, element: Element): boolean =>
+  (element.matches(formControl)
+    ? element.matches(":disabled")
+    : element.closest(":disabled") !== null) ||
+  element.closest(`[aria-disabled="true"]:is(${supportsDisabled})`) !== null ||
+  element.closest("[inert]") !== null ||
+  (options.disabled !== undefined && element.closest(options.disabled) !== null);
+
 /** The page a run measures: fails with `NoCanvas` where colors cannot be read. */
 export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
   Effect.suspend(() => {
@@ -316,15 +424,9 @@ export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
       );
     }
 
-    // What WCAG's exception for inactive components covers: disabled, and inert, which takes no
-    // input.
-    const disabled = ["[disabled]", '[aria-disabled="true"]', "[inert]", scoped.options.disabled]
-      .filter((selector) => selector !== undefined)
-      .join(", ");
-
     const isLive = (element: Element) =>
       element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-      element.closest(disabled) === null;
+      !isDisabled(scoped.options, element);
 
     const elements = [
       ...new Set(scoped.regions.flatMap((region) => [region, ...region.querySelectorAll("*")])),
@@ -337,5 +439,6 @@ export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
       pageCanvas,
       elements,
       isLive,
+      isDisabled: (element) => isDisabled(scoped.options, element),
     });
   });

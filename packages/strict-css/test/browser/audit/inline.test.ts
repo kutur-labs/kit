@@ -30,7 +30,7 @@ const drawn = (looks: ReadonlyArray<Look.Free>, style: string, dir: "ltr" | "rtl
 const found = (options: Audit.Options = {}) =>
   Audit.run({ root: "#probe", rules: ["Inline"], ...options }).pipe(
     Effect.map((findings) =>
-      findings.filter(Audit.is(["Inline"])).flatMap(({ properties }) => properties),
+      findings.filter(Audit.Finding.guards.Inline).flatMap(({ properties }) => properties),
     ),
   );
 
@@ -122,7 +122,7 @@ layer(audited, { buildPerTest: true })("Inline", (it) => {
   const shadowed = Audit.run({ root: "#probe", rules: ["Inline"] }).pipe(
     Effect.map((findings) =>
       findings
-        .filter(Audit.is(["Inline"]))
+        .filter(Audit.Finding.guards.Inline)
         .map(({ at, rule, declared, properties }) => ({ at, rule, declared, properties })),
     ),
   );

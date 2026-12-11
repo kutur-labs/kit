@@ -127,9 +127,12 @@ export class Clipped extends Schema.TaggedClass<Clipped, { readonly brand: uniqu
 ) {}
 
 export const MotionReason = Schema.Union([
+  // A CSS transition or animation the recorder logged.
   Schema.TaggedStruct("Recorded", {}),
   // Declared on `::details-content`, which no engine logs.
   Schema.TaggedStruct("DetailsContent", {}),
+  // A Web Animation a script started, `element.animate()`, still running when the run read it.
+  Schema.TaggedStruct("Scripted", {}),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 /** WCAG 2.3.3 at the strict level: movement under reduced motion. */
@@ -184,21 +187,31 @@ export const UnmeasuredReason = Schema.Union([
   Schema.TaggedStruct("OverImage", {}),
   // A mark drawn as an image: an <img>, a mask or a background image.
   Schema.TaggedStruct("ImageMark", {}),
+  // What a box shows changes `changes` times in one second through a filter.
+  Schema.TaggedStruct("Filtered", { changes: Schema.Finite }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 /** What an `Unmeasured` finding left to a person. */
-export const UnmeasuredWhat = Schema.Literals(["edge", "mark", "focus ring", "focus outline"]);
+export const UnmeasuredWhat = Schema.Literals([
+  "edge",
+  "mark",
+  "focus ring",
+  "focus outline",
+  "text",
+  "flashes",
+]);
 
 /**
- * An edge, mark or focus ring over a background image or gradient, or a mark drawn as an image,
- * which computed styles cannot measure.
+ * What computed styles cannot measure: an edge, mark, focus ring or text over a background image
+ * or gradient, a mark drawn as an image, or boxes that change many times a second through a
+ * filter or an image.
  */
 export class Unmeasured extends Schema.TaggedClass<Unmeasured, { readonly brand: unique symbol }>()(
   "Unmeasured",
   {
     ...base,
     what: UnmeasuredWhat,
-    /** The element whose image lies behind it, or draws the mark. */
+    /** The element whose image lies behind it, draws the mark, or holds the filter. */
     backdrop: Schema.String,
     reason: UnmeasuredReason,
   },
@@ -226,8 +239,9 @@ export const StatementReason = Schema.Union([
     fill: Hex,
   }),
   /**
-   * The element's classes are all the build's, and no look or recipe of the build draws them
+   * The classes of the build the element holds, which no look or recipe of the build draws
    * together: the statements were read from another build, or a class was written by hand.
+   * Classes the build did not make are left out.
    */
   Schema.TaggedStruct("Unidentified", { classes: Schema.Array(Schema.String) }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
@@ -278,17 +292,21 @@ export const Field = Schema.Struct({
   height: Schema.Finite,
 });
 
+const flashFields = {
+  changes: Schema.Finite,
+  area: Schema.Finite,
+  field: Field,
+  elements: Schema.Array(Schema.String),
+};
+
 export const FlashesReason = Schema.Union([
   /**
    * Boxes that change together in one field of 341×256 CSS px (WCAG's 10° of view at
-   * 1024×768): `changes` in one second, over `area` CSS px² of it.
+   * 1024×768): `changes` of luminance in one second, over `area` CSS px² of it.
    */
-  Schema.TaggedStruct("General", {
-    changes: Schema.Finite,
-    area: Schema.Finite,
-    field: Field,
-    elements: Schema.Array(Schema.String),
-  }),
+  Schema.TaggedStruct("General", flashFields),
+  /** As `General`, by changes that involve a saturated red: WCAG's red flash. */
+  Schema.TaggedStruct("Red", flashFields),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 /** WCAG 2.3.1: more than three flashes in one second, summed over the boxes on screen together. */
@@ -319,8 +337,8 @@ export const Finding = Schema.Union([
 export type Finding = typeof Finding.Type;
 
 /**
- * The rules a run can be limited to. Each finds what its tag names; Edge and Focus also give
- * `Unmeasured` where they cannot measure, so Unmeasured is no rule of its own.
+ * The rules a run can be limited to. Each finds what its tag names; Edge, Focus, Nesting and
+ * Flashes also give `Unmeasured` where they cannot measure, so Unmeasured is no rule of its own.
  */
 export const RuleName = Schema.Literals([
   "Edge",

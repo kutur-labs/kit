@@ -4779,6 +4779,18 @@ export const appOf = (store: Store, drawables: ReadonlyArray<Drawable>, schemes:
 };
 
 /**
+ * What the check refuses of each element by itself, with no other module read: `vite dev` and
+ * Vitest with the plugin run these as each style module compiles, and the build with the rest.
+ */
+export const elementRefusals = (
+  drawables: ReadonlyArray<Drawable>,
+  root = "",
+): ReadonlyArray<Draft> => [
+  ...drawables.flatMap((element) => restInactive(element, root) ?? []),
+  ...drawables.flatMap((element) => boxlessSurface(element, root) ?? []),
+];
+
+/**
  * What the check refuses of an app: its elements, `drawables`, and what its style modules made,
  * read as `app`. Each element is one refusal of a code at most, which names the first pair that
  * fails and counts the rest. `root` is cut off the start of a module's path in a sentence.
@@ -4792,8 +4804,7 @@ export const check = (
   ...app.surfaces.flatMap((surface) => readSurface(app, surface) ?? []),
   ...drawables.flatMap((element) => repainted(element, app.surfaces, root) ?? []),
   ...drawables.flatMap((element) => pageSurfaced(app, element, root) ?? []),
-  ...drawables.flatMap((element) => restInactive(element, root) ?? []),
-  ...drawables.flatMap((element) => boxlessSurface(element, root) ?? []),
+  ...elementRefusals(drawables, root),
   ...schemeRefusals(app, drawables, root),
   ...drawables.flatMap((element) => refusedOf(app, element, root)),
 ];

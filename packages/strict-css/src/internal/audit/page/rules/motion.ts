@@ -1,5 +1,6 @@
 // WCAG 2.3.3, at the strict level under reduced motion: what moved since the last run of this
-// scope, as the recorder logged it, and transitions declared on `::details-content`.
+// scope, as the recorder logged it, transitions declared on `::details-content`, and the Web
+// Animations a script started that still run.
 
 import type { Moved } from "../recorder.ts";
 
@@ -7,6 +8,7 @@ import * as Effect from "effect/Effect";
 
 import { Motion, MotionReason } from "../../finding.ts";
 import { describe, Dom, style } from "../dom.ts";
+import { changes, frame } from "../recorder.ts";
 
 // Fades and color changes move nothing.
 const isMoving = (property: string) =>
@@ -96,11 +98,74 @@ const detailsMotion = (isInScope: (element: Element) => boolean) =>
       })
     : [];
 
+// The Web Animations a script started, `element.animate()`, running in scope and longer than a
+// frame: no event tells the recorder of them. CSS animations and transitions are the recorder's.
+const scripted = (page: {
+  readonly regions: ReadonlyArray<Element>;
+  readonly isInScope: (element: Element) => boolean;
+}) =>
+  page.regions
+    .flatMap((region) => region.getAnimations({ subtree: true }))
+    .flatMap((animation) => {
+      const { effect } = animation;
+
+      if (
+        animation instanceof CSSAnimation ||
+        animation instanceof CSSTransition ||
+        animation.playState !== "running" ||
+        !(effect instanceof KeyframeEffect) ||
+        effect.target === null ||
+        !page.isInScope(effect.target) ||
+        Number(effect.getComputedTiming().duration) <= frame
+      ) {
+        return [];
+      }
+
+      const { target, pseudoElement } = effect;
+      const duration = Number(effect.getComputedTiming().duration);
+
+      return changes(effect, false).map((change) => ({
+        target,
+        pseudo: pseudoElement ?? "",
+        duration,
+        ...change,
+      }));
+    });
+
+// A finding for each script's animation that moves, once an element, pseudo-element and
+// property.
+const scriptedMotion = (
+  page: Parameters<typeof scripted>[0],
+  reported: Set<string>,
+): ReadonlyArray<Motion> =>
+  scripted(page).flatMap(({ target, pseudo, property, from, to, duration }) => {
+    const at = describe(target);
+
+    if (!isMovement(property, from, to) || reported.has(`${at}${pseudo} ${property}`)) return [];
+    reported.add(`${at}${pseudo} ${property}`);
+
+    return [
+      new Motion({
+        at,
+        pseudo: pseudo === "" ? null : pseudo,
+        wcag: ["2.3.3"],
+        property,
+        from,
+        to,
+        duration,
+        reason: MotionReason.cases.Scripted.make({}),
+        message: `${at}${pseudo} moves (${property} ${from} → ${to}, ${duration}ms), animated by a script, ${advice}`,
+      }),
+    ];
+  });
+
 export const motion = Effect.fn("Audit.rule.Motion")(function* (moved: ReadonlyArray<Moved>) {
   const page = yield* Dom;
   const reported = new Set<string>();
   const found: Array<Motion> = [];
   const wcag = ["2.3.3"];
+
+  found.push(...scriptedMotion(page, reported));
 
   for (const { details, property, duration } of detailsMotion(page.isInScope)) {
     const at = describe(details);

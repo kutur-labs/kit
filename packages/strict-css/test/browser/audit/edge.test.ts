@@ -457,6 +457,33 @@ layer(audited, { buildPerTest: true })("edge, of widgets drawn with a role", (it
     }),
   );
 
+  // A listbox shows its options' text, which tells it apart, as a native select's list does;
+  // its edge is no part of what identifies it (WCAG 1.4.11).
+  it.effect("passes a listbox of a faint edge, which its options identify", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors"><div role="listbox" tabindex="0" aria-label="Fruit" style="border: 1px solid #eee; width: 200px"><div role="option" aria-selected="true" style="min-height: 44px">Apple</div><div role="option" aria-selected="false" style="min-height: 44px">Pear</div></div></div>`,
+      );
+
+      expect(yield* atOf).toEqual([]);
+    }),
+  );
+
+  // aria-disabled disables nothing on a box with no role, nor does a `disabled` attribute.
+  it.effect.each([
+    { wrapper: '<div aria-disabled="true">', disabled: false },
+    { wrapper: "<div disabled>", disabled: false },
+    { wrapper: '<div role="group" aria-disabled="true">', disabled: true },
+  ])("measures a field inside $wrapper unless that disables it", ({ wrapper, disabled }) =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors">${wrapper}<input id="name" aria-label="Name" style="border: 1px solid #eee; background: #fff; color: #000; height: 44px"></div></div>`,
+      );
+
+      expect(yield* atOf).toEqual(disabled ? [] : [{ rule: "Edge", at: 'input#name "Name"' }]);
+    }),
+  );
+
   const icon = (mark: string) =>
     `<div class="own-colors"><button id="close" aria-label="Close" style="width: 44px; height: 44px; border: 0; background: transparent; padding: 14px">${mark}</button></div>`;
 

@@ -12,8 +12,8 @@ import type * as Audit from "@kutur-kit/strict-css/Audit";
 export const hairline = "input, textarea, [data-combobox-group]";
 
 /**
- * The options of `@kutur-kit/strict-css/Audit` for a page this package draws. Give a scope them
- * with your own after them, in one layer: `Audit.layerDefaults(preset, own)`.
+ * The options of `@kutur-kit/strict-css/Audit` for a page this package draws. Give a host them
+ * with your own after them: `Audit.layerVitest({ defaults: [preset, own] })`.
  *
  * - `hairline`: the package's fields.
  * - `settling`: effect/ui/kit marks a popup or a panel with `data-starting-style` for its first

@@ -391,6 +391,27 @@ layer(audited, { buildPerTest: true })("focus, beside and around the element", (
     }),
   );
 
+  // With no label around them, the box after the input is found as a member of the box around
+  // the input; so is a box before it, which `:has()` rings.
+  it.effect.each([
+    {
+      case: "after it, with no label around them",
+      html: `<style>#remember:focus-visible { outline: none; } #remember:focus-visible + .box { outline: 2px solid #000; outline-offset: 2px; }</style><div class="own-colors" style="display: inline-flex; gap: 8px; align-items: center; min-height: 44px"><input type="checkbox" class="visually-hidden" id="remember" aria-label="Remember me"><span class="box" style="display: block; width: 24px; height: 24px; border: 2px solid #000"></span><span>Remember me</span></div>`,
+    },
+    {
+      case: "before it, by :has()",
+      html: `<style>#remember:focus-visible { outline: none; } .field:has(#remember:focus-visible) .box { outline: 2px solid #000; outline-offset: 2px; }</style><div class="own-colors field" style="display: inline-flex; gap: 8px; align-items: center; min-height: 44px"><span class="box" style="display: block; width: 24px; height: 24px; border: 2px solid #000"></span><input type="checkbox" class="visually-hidden" id="remember" aria-label="Remember me"><span>Remember me</span></div>`,
+    },
+  ])(
+    "passes a hidden input whose ring is drawn on a box $case, and finds it uncovered",
+    ({ html }) =>
+      Effect.gen(function* () {
+        render(html);
+
+        expect(yield* audit({ rules: ["Focus"] })).toEqual([]);
+      }),
+  );
+
   it.effect("reports a hidden input whose sibling does not change", () =>
     Effect.gen(function* () {
       render(custom(""));
@@ -413,6 +434,26 @@ layer(audited, { buildPerTest: true })("focus, beside and around the element", (
           reason: Audit.FocusReason.cases.ClippedAway.make({ by: 'div#frame "X"' }),
         },
       ]);
+    }),
+  );
+
+  // `overflow: clip` paints past its box by its clip margin, where the engine supports it.
+  it.effect("passes an outline inside the clip margin of overflow: clip, where it shows", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors" id="frame" style="overflow: clip; overflow-clip-margin: 8px; width: 44px; height: 44px; margin: 20px"><button style="width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div>`,
+      );
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual(
+        CSS.supports("overflow-clip-margin: 8px")
+          ? []
+          : [
+              {
+                rule: "Focus",
+                reason: Audit.FocusReason.cases.ClippedAway.make({ by: 'div#frame "X"' }),
+              },
+            ],
+      );
     }),
   );
 

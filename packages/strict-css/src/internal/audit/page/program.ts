@@ -95,10 +95,10 @@ const waivedBy =
   };
 
 export const program = Effect.fn("Audit.page")(function* (
-  { options, statements, ownExclude }: Request,
+  { options, statements, own }: Request,
   recorder: Recorder | undefined,
 ) {
-  const scoped = yield* scope(options, ownExclude);
+  const scoped = yield* scope(options, own);
 
   const manifest = StatementsRead.match(statements, {
     Read: (read) => read.manifest,

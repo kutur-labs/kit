@@ -49,9 +49,8 @@ import { container, eventually, media, pairFillOf, unringed } from "./page.ts";
 // starts from the package's preset, and holds the page to what the components' looks state, as
 // the plugin serves it.
 const host = Layer.mergeAll(
-  Audit.layerVitest,
+  Audit.layerVitest({ defaults: [EffectUiAudit.preset] }),
   Audit.layerStatementsServer(),
-  Audit.layerDefaults(EffectUiAudit.preset),
 );
 
 // `root` keeps the audit to a modal surface, which covers the page behind it.
@@ -667,7 +666,7 @@ layer(host, options)("overlays", (it) => {
       yield* passes("[data-dialog-portal]");
       // Audited whole, the controls behind the modal are out of reach on purpose: no target there
       // is reported.
-      expect((yield* Audit.run()).filter(Audit.is(["Target"]))).toEqual([]);
+      expect((yield* Audit.run()).filter(Audit.Finding.guards.Target)).toEqual([]);
       yield* Effect.promise(() => userEvent.keyboard("{Escape}"));
       yield* eventually(() => root.querySelector("[data-dialog-portal]"), null);
     }),

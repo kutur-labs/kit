@@ -42,6 +42,7 @@ import {
   compile,
   appRefused,
   diagnose,
+  elementsHeld,
   Evaluator,
   isRefusal,
   listedOf,
@@ -690,6 +691,10 @@ export const strictCss = (given: Options = {}): Plugin => {
       const result = await run(
         Effect.gen(function* () {
           const compiled = yield* compile([file], { store: devStore });
+
+          // What the build refuses of an element by itself; the checks of the whole app read
+          // every module together, and run in the build and `strict-css check`.
+          yield* elementsHeld(compiled);
           const [first] = compiled.modules;
 
           const module = yield* first === undefined

@@ -12,7 +12,7 @@ export const unread = Audit.layerStatementsNone({
 });
 
 /** The Vitest host, with no statements. */
-export const audited = Layer.mergeAll(Audit.layerVitest, unread);
+export const audited = Layer.mergeAll(Audit.layerVitest(), unread);
 
 export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
