@@ -128,11 +128,25 @@ export type Part =
   // What it holds and its pseudo-elements: its own box, fill and border show.
   | "inside"
   // Its text, and the text of what it holds that takes its color.
-  | "text";
+  | "text"
+  // Its text's color alone: a text-shadow, as a halo, still shows.
+  | "ink"
+  // Its outline, and its shadow back to the one it draws at rest (`Hide.shadow`): what focus
+  // drew around its box, a halo with the outline, is gone, and its box, its shadow at rest and
+  // what lies under them show.
+  | "outline";
+
+/** A part of an element hidden for a screenshot. */
+export interface Hide {
+  readonly element: Element;
+  readonly part: Part;
+  /** For `outline`: the element's box-shadow at rest, which shows in its place. */
+  readonly shadow?: string;
+}
 
 /** One screenshot of a question: the page with a part hidden, or an element focused. */
 export interface Shot {
-  readonly hide?: { readonly element: Element; readonly part: Part };
+  readonly hide?: Hide;
   /** `heard`: the app hears the focus event and renders it, two frames, before the shot. */
   readonly focus?: { readonly element: HTMLElement | SVGElement; readonly heard: boolean };
   /** Reads the page as the shot has it, before the screenshot, for the judge. */
@@ -189,7 +203,9 @@ const held = (target: Element, keyframe: Keyframe, pseudoElement?: string): Anim
 
 const hidden = { opacity: "0" };
 
-const hide = (element: Element, part: Part): ReadonlyArray<Animation> => {
+// An outline is held away by its style, not its color: forced colors replace an outline's color,
+// a transparent one too, and leave its style as it is.
+const hide = ({ element, part, shadow }: Hide): ReadonlyArray<Animation> => {
   switch (part) {
     case "all":
       return [held(element, hidden)];
@@ -205,6 +221,17 @@ const hide = (element: Element, part: Part): ReadonlyArray<Animation> => {
           textShadow: "none",
           textDecorationColor: "transparent",
         }),
+      ];
+    case "ink":
+      return [held(element, { color: "transparent", textDecorationColor: "transparent" })];
+    case "outline":
+      return [
+        held(
+          element,
+          shadow === undefined
+            ? { outlineStyle: "none" }
+            : { outlineStyle: "none", boxShadow: shadow },
+        ),
       ];
   }
 };
@@ -229,7 +256,7 @@ const shoot = (
 
   const set = Effect.sync(() => {
     blur();
-    const animations = shot.hide === undefined ? [] : hide(shot.hide.element, shot.hide.part);
+    const animations = shot.hide === undefined ? [] : hide(shot.hide);
 
     if (heard) hear(true);
     shot.focus?.element.focus({ preventScroll: true, focusVisible: true });
@@ -275,10 +302,13 @@ export const answer = Effect.fn("Audit.pixels")(function* (asks: ReadonlyArray<A
       const { hear } = yield* Still.hold;
       const found: Array<ReadonlyArray<Finding>> = [];
 
+      // Centred, so what an element draws past its box, an outline, a shadow or a halo, lies
+      // in the viewport with it: scrolled in to the nearest edge, a field far down the page
+      // would leave its ring's outer side outside the screenshot.
       for (const question of asks) {
         question.element.scrollIntoView({
-          block: "nearest",
-          inline: "nearest",
+          block: "center",
+          inline: "center",
           behavior: "instant",
         });
 
@@ -355,6 +385,156 @@ export const outline = (
   }
 
   return points;
+};
+
+/** The viewport less its scrollbars, as a box in CSS px. */
+export const viewportBox = (): Box => ({
+  left: 0,
+  top: 0,
+  right: document.documentElement.clientWidth,
+  bottom: document.documentElement.clientHeight,
+});
+
+/** The part two boxes share, which may be empty. */
+export const meet = (first: Box, second: Box): Box => ({
+  left: Math.max(first.left, second.left),
+  top: Math.max(first.top, second.top),
+  right: Math.min(first.right, second.right),
+  bottom: Math.min(first.bottom, second.bottom),
+});
+
+/** A box grown on every side by `by` CSS px, or shrunk where it is negative. */
+export const grown = (box: Box, by: number): Box => ({
+  left: box.left - by,
+  top: box.top - by,
+  right: box.right + by,
+  bottom: box.bottom + by,
+});
+
+/** The radii of a box's four corners, each `[horizontal, vertical]` in CSS px. */
+export interface Corners {
+  readonly topLeft: readonly [number, number];
+  readonly topRight: readonly [number, number];
+  readonly bottomRight: readonly [number, number];
+  readonly bottomLeft: readonly [number, number];
+}
+
+type Radii = readonly [number, number];
+
+const eachCorner = (radii: Corners, by: (corner: Radii) => Radii): Corners => ({
+  topLeft: by(radii.topLeft),
+  topRight: by(radii.topRight),
+  bottomRight: by(radii.bottomRight),
+  bottomLeft: by(radii.bottomLeft),
+});
+
+/**
+ * The radii of an element's corners as the engine draws them: each corner's two axes, a
+ * percentage of the width on the horizontal axis and of the height on the vertical, all scaled
+ * down together where two on one side would overlap (CSS Backgrounds 3, 5.5).
+ */
+export const cornersOf = (element: Element, width: number, height: number): Corners => {
+  const computed = getComputedStyle(element);
+
+  const length = (value: string, of: number) =>
+    Math.max(0, (Number.parseFloat(value) || 0) * (value.endsWith("%") ? of / 100 : 1));
+
+  const radiiOf = (radius: string): Radii => {
+    const [first = "0", second = first] = radius.split(" ");
+
+    return [length(first, width), length(second, height)];
+  };
+
+  const raw: Corners = {
+    topLeft: radiiOf(computed.borderTopLeftRadius),
+    topRight: radiiOf(computed.borderTopRightRadius),
+    bottomRight: radiiOf(computed.borderBottomRightRadius),
+    bottomLeft: radiiOf(computed.borderBottomLeftRadius),
+  };
+
+  const fits = (side: number, first: number, second: number) =>
+    first + second > side ? side / (first + second) : 1;
+
+  const scale = Math.min(
+    fits(width, raw.topLeft[0], raw.topRight[0]),
+    fits(width, raw.bottomLeft[0], raw.bottomRight[0]),
+    fits(height, raw.topLeft[1], raw.bottomLeft[1]),
+    fits(height, raw.topRight[1], raw.bottomRight[1]),
+  );
+
+  return eachCorner(raw, ([x, y]) => [x * scale, y * scale]);
+};
+
+// How far an elliptic corner of radii `[rx, ry]` cuts into a row `depth` CSS px in from the edge
+// it rounds.
+const cut = ([rx, ry]: Radii, depth: number) =>
+  rx <= 0 || ry <= 0 || depth >= ry ? 0 : rx * (1 - Math.sqrt(1 - ((ry - depth) / ry) ** 2));
+
+// The area of a box with rounded corners that lies inside `clip`, in CSS px², summed over rows a
+// quarter of a CSS px tall.
+const roundedArea = (box: Box, radii: Corners, clip: Box): number => {
+  const top = Math.max(box.top, clip.top);
+  const bottom = Math.min(box.bottom, clip.bottom);
+  let area = 0;
+
+  for (let from = top; from < bottom; from += 0.25) {
+    const height = Math.min(0.25, bottom - from);
+    const y = from + height / 2;
+    const down = y - box.top;
+    const up = box.bottom - y;
+    const left = box.left + Math.max(cut(radii.topLeft, down), cut(radii.bottomLeft, up));
+    const right = box.right - Math.max(cut(radii.topRight, down), cut(radii.bottomRight, up));
+    area += Math.max(0, Math.min(right, clip.right) - Math.max(left, clip.left)) * height;
+  }
+
+  return area;
+};
+
+/**
+ * The area of a perimeter of a box `thickness` CSS px thick, inside it and following its four
+ * corners, of the part that lies in `clip`: WCAG 2.4.13's measure of the least area a focus
+ * indicator covers, where the screenshot shows it.
+ */
+export const perimeterArea = (box: Box, radii: Corners, thickness: number, clip: Box): number => {
+  const inner = grown(box, -thickness);
+
+  const innerRadii = eachCorner(radii, ([x, y]) => [
+    Math.max(0, x - thickness),
+    Math.max(0, y - thickness),
+  ]);
+
+  return Math.round(
+    roundedArea(box, radii, clip) -
+      (inner.right > inner.left && inner.bottom > inner.top
+        ? roundedArea(inner, innerRadii, clip)
+        : 0),
+  );
+};
+
+/**
+ * Whether people may see the element where it lies once scrolled into view: at one of 9 points
+ * across the part of its box in the viewport, the page hits it, what holds it in its place, or
+ * its label. Where none does, another box covers it or a box clipping its overflow hides it.
+ */
+export const isReachable = (
+  element: Element,
+  reaches: (hit: Element | null) => boolean,
+): boolean => {
+  const shown = meet(element.getBoundingClientRect(), viewportBox());
+
+  if (shown.right <= shown.left || shown.bottom <= shown.top) return false;
+  const fractions = [1 / 6, 1 / 2, 5 / 6];
+
+  return fractions.some((x) =>
+    fractions.some((y) =>
+      reaches(
+        document.elementFromPoint(
+          shown.left + (shown.right - shown.left) * x,
+          shown.top + (shown.bottom - shown.top) * y,
+        ),
+      ),
+    ),
+  );
 };
 
 /** The contrast of two screenshots at each point both show, with the point. */

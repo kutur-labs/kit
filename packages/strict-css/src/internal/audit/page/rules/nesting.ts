@@ -5,16 +5,28 @@
 // color on a surface the build did not read it over is a finding: a false `on`, text inside a
 // `Surface.own` it does not name, a positioned box over another surface than it names, or text on
 // a fill no surface paints. Text on a background image or gradient is read in pixels: its ink
-// over what lies behind its glyphs.
+// over what lies behind its glyphs, or, where a filter or a blend changes its ink, its glyphs.
 
 import type { Page, Rgba } from "../dom.ts";
 import type { Candidate, Drawings } from "../drawings.ts";
-import type { Ask } from "../pixels.ts";
+import type { Ask, Image } from "../pixels.ts";
 
 import * as Effect from "effect/Effect";
 
 import { Nesting, NestingReason, type Unmeasured } from "../../finding.ts";
-import { describe, Dom, faded, hex, over, ratio, shown, style } from "../dom.ts";
+import {
+  ancestry,
+  backdropName,
+  describe,
+  Dom,
+  faded,
+  hex,
+  over,
+  ratio,
+  shown,
+  style,
+  toward,
+} from "../dom.ts";
 import { alphaOf, behind } from "../paint.ts";
 import { ask, differs, pointsIn } from "../pixels.ts";
 import { unseen } from "./unmeasured.ts";
@@ -147,46 +159,97 @@ const hasText = (drawings: Drawings, element: Element): boolean =>
       hasText(drawings, child),
   );
 
+// Whether what the text's glyphs show is not its computed color: a filter or a blend on it or
+// around it changes the color, and -webkit-text-fill-color paints over it.
+const isInkUnknown = (element: Element): boolean => {
+  const computed = style(element);
+  const fillColor = computed.getPropertyValue("-webkit-text-fill-color");
+
+  return (
+    (fillColor !== "" && fillColor !== computed.color) ||
+    ancestry(element).some((current) => {
+      const { filter, mixBlendMode } = style(current);
+
+      return filter !== "none" || mixBlendMode !== "normal";
+    })
+  );
+};
+
+interface Read {
+  readonly contrast: number;
+  readonly ink: Rgba;
+  readonly backdrop: Rgba;
+}
+
+/**
+ * The glyphs of an element's text, where the two screenshots differ, against what lies behind
+ * each: `ink` over it at its least, or, where the ink is unknown (`undefined`), the drawn pixel
+ * at its most.
+ */
+const glyphsOf = (
+  element: Element,
+  drawn: Image,
+  bare: Image,
+  ink: Rgba | undefined,
+): Read | undefined => {
+  let read: Read | undefined;
+
+  for (const [x, y] of pointsIn(element.getBoundingClientRect())) {
+    const first = drawn.at(x, y);
+    const second = bare.at(x, y);
+
+    if (first === undefined || second === undefined || !differs(first, second)) continue;
+    const shownInk = ink === undefined ? first : over(ink, second);
+    const contrast = ratio(shownInk, second);
+
+    const isFurther =
+      ink === undefined
+        ? contrast > (read?.contrast ?? 0)
+        : contrast < (read?.contrast ?? Infinity);
+
+    if (isFurther) read = { contrast, ink: shownInk, backdrop: second };
+  }
+
+  return read;
+};
+
 /**
  * Text on an image, in pixels: the page as it is, and with the element's text hidden. Its
- * glyphs are where the two differ; at each, its ink over what lies behind it there must read
- * 4.5:1, or 3:1 where the text is large.
+ * glyphs are where the two differ. Where its computed color is what the glyphs show, that ink,
+ * over what lies behind each glyph pixel, must read 4.5:1, or 3:1 where the text is large, at
+ * its least; a text-shadow stays in the second shot, so a halo is what lies behind the glyphs.
+ * Where a filter, a blend or a fill color changes what the glyphs show, the glyph pixel that
+ * stands furthest from what lies behind it must: a smoothed glyph's other pixels read less.
  */
 const sampledText = (
   page: Page,
   element: Element,
   candidates: ReadonlyArray<Candidate>,
   under: Element,
-): Ask =>
-  ask(element, (shoot) =>
+): Ask => {
+  const isDrawn = isInkUnknown(element);
+  const hasShadow = style(element).textShadow !== "none";
+
+  return ask(element, (shoot) =>
     Effect.map(
-      Effect.all([shoot({}), shoot({ hide: { element, part: "text" } })]),
+      Effect.all([
+        shoot({}),
+        shoot({ hide: { element, part: hasShadow && !isDrawn ? "ink" : "text" } }),
+      ]),
       ([drawn, bare]) => {
         const computed = style(element);
         const ink = faded(page.rgba(computed.color), alphaOf(element));
-        let least: { readonly contrast: number; readonly backdrop: Rgba } | undefined;
+        const read = glyphsOf(element, drawn, bare, isDrawn ? undefined : ink);
 
-        for (const [x, y] of pointsIn(element.getBoundingClientRect())) {
-          const first = drawn.at(x, y);
-          const second = bare.at(x, y);
-
-          if (first === undefined || second === undefined || !differs(first, second)) continue;
-          const contrast = ratio(over(ink, second), second);
-
-          if (least === undefined || contrast < least.contrast)
-            least = { contrast, backdrop: second };
-        }
-
-        if (least === undefined) return unseen(page, element, "text", under);
+        if (read === undefined) return unseen(page, element, "text", under);
         const size = Number.parseFloat(computed.fontSize);
         const bold = Number.parseFloat(computed.fontWeight) >= 700;
         const required = size >= 24 || (bold && size >= 18.667) ? 3 : 4.5;
 
-        if (least.contrast >= required) return [];
+        if (read.contrast >= required) return [];
         const at = describe(element);
-        const by = describe(under);
+        const by = under === element ? at : backdropName(under);
         const names = [...new Set(candidates.map((candidate) => candidate.drawing.name))];
-        const shownInk = hex(over(ink, least.backdrop));
 
         return [
           new Nesting({
@@ -195,18 +258,19 @@ const sampledText = (
             wcag: ["1.4.3"],
             drawings: names,
             reason: NestingReason.cases.Sampled.make({
-              contrast: least.contrast,
+              contrast: read.contrast,
               required,
-              ink: shownInk,
-              backdrop: hex(least.backdrop),
+              ink: hex(read.ink),
+              backdrop: hex(read.backdrop),
               over: by,
             }),
-            message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on the image, gradient or translucent paint of ${by === at ? "its own box" : by}, where it reads ${shown(least.contrast)} at its least, read in pixels (${shownInk} on ${hex(least.backdrop)}): text needs ${required}:1 (WCAG 1.4.3). Lay it on a surface, or darken what lies behind it.`,
+            message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on the image, gradient or translucent paint of ${by === at ? "its own box" : by}, where it reads ${shown(read.contrast)} ${isDrawn ? "at its most, as its glyphs show through a filter, a blend or a fill color" : "at its least"}, read in pixels (${hex(read.ink)} on ${hex(read.backdrop)}): text needs ${required}:1 (WCAG 1.4.3). Lay it on a surface, or ${toward(read.ink)} what lies behind it.`,
           }),
         ];
       },
     ),
   );
+};
 
 const findingOf = (element: Element, candidates: ReadonlyArray<Candidate>, under: Under) => {
   const at = describe(element);

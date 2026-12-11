@@ -79,8 +79,11 @@ export const keyPrefix = "@kutur-kit/strict-css/audit@";
 
 /** What the page's registry offers a host. */
 export interface Registry {
-  /** One more holder of the motion recorder; the first starts it. */
-  readonly acquire: () => void;
+  /**
+   * One more holder of the motion recorder; the first starts it. Gives the holders there are
+   * now: a host that is not the first refuses to serve the page.
+   */
+  readonly acquire: () => number;
   /** One holder fewer; the last stops the recorder. */
   readonly release: () => void;
   /**

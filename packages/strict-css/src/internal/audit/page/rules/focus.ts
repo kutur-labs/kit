@@ -4,9 +4,9 @@
 // gradient or a translucent layer, is read in pixels before and after focus.
 
 import type { Unmeasured } from "../../finding.ts";
-import type { Page } from "../dom.ts";
+import type { Page, Rgba } from "../dom.ts";
 import type { Pseudo } from "../paint.ts";
-import type { Ask, Box } from "../pixels.ts";
+import type { Ask, Box, Image } from "../pixels.ts";
 
 import * as Effect from "effect/Effect";
 
@@ -14,6 +14,7 @@ import { AuditError, AuditErrorReason } from "../../error.ts";
 import { Focus, FocusReason } from "../../finding.ts";
 import {
   ancestry,
+  backdropName,
   describe,
   Dom,
   faded,
@@ -23,6 +24,7 @@ import {
   ratio,
   shown,
   style,
+  towardAtStart,
 } from "../dom.ts";
 import {
   alphaOf,
@@ -37,7 +39,15 @@ import {
   shadowOf,
   shadowRings,
 } from "../paint.ts";
-import { ask, differs, pointsIn } from "../pixels.ts";
+import {
+  ask,
+  cornersOf,
+  differs,
+  isReachable,
+  perimeterArea,
+  pointsIn,
+  viewportBox,
+} from "../pixels.ts";
 import { blur } from "../still.ts";
 import { unseen } from "./unmeasured.ts";
 
@@ -265,6 +275,8 @@ interface Look {
   readonly paint: string;
   readonly rings: ReadonlyArray<string>;
   readonly shadows: ReadonlyArray<string>;
+  /** Its box's own box-shadow, as computed. */
+  readonly shadow: string;
 }
 
 const looksBefore = (page: Page, family: ReadonlyArray<Element>) =>
@@ -275,45 +287,77 @@ const looksBefore = (page: Page, family: ReadonlyArray<Element>) =>
         paint: paintOf(page, member),
         rings: pseudos.map((pseudo) => ringOf(page, member, pseudo)),
         shadows: pseudos.map((pseudo) => shadowOf(member, pseudo)),
+        shadow: style(member).boxShadow,
       },
     ]),
   );
 
-// The area of a box with corners of `radius`, in CSS px².
-const roundedArea = (width: number, height: number, radius: number) =>
-  width <= 0 || height <= 0
-    ? 0
-    : width * height - (4 - Math.PI) * Math.min(radius, width / 2, height / 2) ** 2;
-
-// The radius of an element's first corner in CSS px: a percentage is of the shorter side.
-const radiusOf = (element: Element, width: number, height: number): number => {
-  const radius = style(element).borderTopLeftRadius.split(" ")[0] ?? "0";
-  const value = Number.parseFloat(radius) || 0;
-
-  return radius.endsWith("%") ? (value / 100) * Math.min(width, height) : value;
-};
+const meetsViewport = (box: Box): Box => meet(box, viewportBox());
 
 /**
- * The area of a perimeter of an element `thickness` CSS px thick, inside its box and following
- * its corners: WCAG 2.4.13's measure of the least area a focus indicator covers.
+ * What a focus change must cover by 3:1, of the part of the box in `clip`, which the screenshot
+ * shows: at the strict level the area of a 2px perimeter of it, following its four corners
+ * (WCAG 2.4.13); at AA a 1px line as long as its shorter side. WCAG 2.2 AA asks the change for
+ * 3:1 (1.4.11) and to be visible (2.4.7) with no area: the line is the audit's own floor for a
+ * change people see, which an underline or a bar along one side meets.
  */
-const perimeter = (element: Element, box: Box, thickness: number) => {
-  const width = Math.round(box.right - box.left);
-  const height = Math.round(box.bottom - box.top);
-  const radius = radiusOf(element, width, height);
+const requiredOf = (page: Page, member: Element, box: Box, clip: Box) => {
+  if (!page.isStrict) {
+    const shownPart = meet(box, clip);
 
-  return Math.round(
-    roundedArea(width, height, radius) -
-      roundedArea(width - 2 * thickness, height - 2 * thickness, Math.max(0, radius - thickness)),
-  );
+    return Math.max(
+      0,
+      Math.floor(Math.min(shownPart.right - shownPart.left, shownPart.bottom - shownPart.top)),
+    );
+  }
+
+  const radii = cornersOf(member, box.right - box.left, box.bottom - box.top);
+
+  return perimeterArea(box, radii, 2, clip);
 };
 
-const meetsViewport = (box: Box): Box => ({
-  left: Math.max(0, box.left),
-  top: Math.max(0, box.top),
-  right: Math.min(document.documentElement.clientWidth, box.right),
-  bottom: Math.min(document.documentElement.clientHeight, box.bottom),
-});
+const asked = (page: Page) =>
+  page.isStrict ? "the area of a 2px perimeter of it" : "a 1px line as long as its shorter side";
+
+// What a change covers in pixels, between two screenshots at the given points.
+interface Tally {
+  /** The CSS px² that change at all. */
+  readonly changed: number;
+  /** The CSS px² that change by 3:1 or more. */
+  readonly area: number;
+  /** The largest change of one pixel. */
+  readonly most: number;
+  /** What lay at the point that changed least, before: which way its change must go. */
+  readonly weakest: Rgba | undefined;
+}
+
+/** The pixels that change between `first` and `second`. */
+const tally = (
+  points: ReadonlyArray<readonly [number, number]>,
+  first: Image,
+  second: Image,
+): Tally => {
+  let changed = 0;
+  let area = 0;
+  let most = 1;
+  let weakest: { readonly contrast: number; readonly color: Rgba } | undefined;
+
+  for (const [x, y] of points) {
+    const before = first.at(x, y);
+    const after = second.at(x, y);
+
+    if (before === undefined || after === undefined || !differs(before, after)) continue;
+    const contrast = ratio(before, after);
+    changed += 1;
+    most = Math.max(most, contrast);
+
+    if (contrast >= 3) area += 1;
+
+    if (weakest === undefined || contrast < weakest.contrast) weakest = { contrast, color: before };
+  }
+
+  return { changed, area, most, weakest: weakest?.color };
+};
 
 // Where focus may draw: the box people see, and each box its focus changed short of the page
 // itself, grown by what a ring may reach past them.
@@ -338,10 +382,9 @@ const reachOf = (target: Element, changed: ReadonlyArray<Element>): Box =>
 
 /**
  * What focus changes, in pixels: the page with nothing focused, and with the element focused as
- * by keyboard. The pixels whose color changes by 3:1 or more must cover the area of a perimeter
- * of the box people see, 2px thick at the strict level (WCAG 2.4.13) and 1px at AA, where 1.4.11
- * asks the indicator for 3:1 with no area. `under` is what made the colors unknown, or the
- * element where only the kind of change did.
+ * by keyboard. The pixels whose color changes by 3:1 or more must cover what `requiredOf` asks
+ * of the part of the box people see that lies in the viewport. `under` is what made the colors
+ * unknown, or the element where only the kind of change did.
  */
 const sampledFocus = (
   page: Page,
@@ -362,27 +405,17 @@ const sampledFocus = (
         return unseen(page, element, "focus", under);
       }
 
-      let changedArea = 0;
-      let area = 0;
-      let most = 1;
-
-      for (const [x, y] of pointsIn(reachOf(target, changed))) {
-        const first = before.at(x, y);
-        const second = after.at(x, y);
-
-        if (first === undefined || second === undefined || !differs(first, second)) continue;
-        const contrast = ratio(first, second);
-        changedArea += 1;
-        most = Math.max(most, contrast);
-
-        if (contrast >= 3) area += 1;
-      }
+      const {
+        changed: changedArea,
+        area,
+        most,
+      } = tally(pointsIn(reachOf(target, changed)), before, after);
 
       if (changedArea === 0) return isWaived(element) ? [] : [unchanged(element)];
-      const thickness = page.isStrict ? 2 : 1;
-      const required = perimeter(target, box, thickness);
+      const required = requiredOf(page, target, box, viewportBox());
 
       if (area >= required) return [];
+      const over = under === element ? "" : ` over ${backdropName(under)}`;
 
       return [
         finding(
@@ -394,7 +427,7 @@ const sampledFocus = (
             contrast: most,
             changed: changedArea,
           }),
-          `changes ${changedArea} CSS px² under keyboard focus, read in pixels${under === element ? "" : ` over ${describe(under)}`}, and ${area} of them by 3:1 or more, where the area of a ${thickness}px perimeter of it, ${required} CSS px², is asked (WCAG ${page.isStrict ? "2.4.13, 1.4.11" : "1.4.11"}). Its largest change is ${shown(most)}. Give :focus-visible an outline of ${thickness === 2 ? "2px" : "1px"} or more at 3:1.`,
+          `changes ${changedArea} CSS px² under keyboard focus, read in pixels${over}: ${area} of them change by 3:1 or more, where ${asked(page)}, ${required} CSS px², is asked (WCAG ${page.isStrict ? "2.4.13, 1.4.11" : "1.4.11"}). Its largest change is ${shown(most)}. Give :focus-visible an outline of ${page.isStrict ? "2px" : "1px"} or more at 3:1.`,
         ),
       ];
     }),
@@ -403,13 +436,15 @@ const sampledFocus = (
 
 /**
  * An outline drawn outside its box, over what computed styles give no color for, in pixels: the
- * page with the element focused, and the same with the box that draws the outline hidden, which
- * shows what lies under the outline and its gap in that layout. A halo in the gap counts with
- * the outline. Focus may move what is around the element,
- * as a stack of toasts that spreads while focus is in it does, so the outline is read against
- * what lies under it while it shows, not against the page with nothing focused. The outline's
- * pixels that read 3:1 or more there must cover the area of a perimeter of the box, 2px thick at
- * the strict level and 1px at AA.
+ * page with the element focused, and the same with its outline taken away and its shadow put
+ * back to the one it draws at rest (`shadow`), which shows what lies under what focus drew
+ * around the box, in that layout. A halo focus draws in the outline's gap counts with the
+ * outline; a ring the box's shadow draws at rest does not. Focus may move what is around the
+ * element, as a stack of toasts that spreads while focus is in it does, so the outline is read
+ * against what lies under it while it shows, not against the page with nothing focused. The
+ * pixels that read 3:1 or more there must cover what `requiredOf` asks, of the box's part whose
+ * outline the viewport shows. `thin`: the Thin finding already reports the outline, so only an
+ * outline nobody sees is reported beside it.
  */
 const sampledOutline = (
   page: Page,
@@ -417,60 +452,59 @@ const sampledOutline = (
   member: Element,
   heard: boolean,
   under: Element,
+  thin: boolean,
+  shadow: string,
 ): Ask => {
   let box: Box = { left: 0, top: 0, right: 0, bottom: 0 };
-  let reach = { offset: 0, width: 0 };
+  let reach = 0;
 
   const read = () => {
     const { outlineOffset, outlineWidth } = style(member);
     box = member.getBoundingClientRect();
-    reach = { offset: Number.parseFloat(outlineOffset), width: Number.parseFloat(outlineWidth) };
+    reach = Math.max(0, Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth));
   };
 
   return ask(member, (shoot) =>
     Effect.map(
       Effect.all([
         shoot({ focus: { element, heard }, read }),
-        shoot({ focus: { element, heard }, hide: { element: member, part: "all" } }),
+        shoot({
+          focus: { element, heard },
+          hide: { element: member, part: "outline", shadow },
+        }),
       ]),
       ([ringed, bare]) => {
-        let changedArea = 0;
-        let area = 0;
-        let most = 1;
+        const points = pointsIn(meetsViewport(grown(box, reach))).filter(
+          ([x, y]) => !(x > box.left && x < box.right && y > box.top && y < box.bottom),
+        );
 
-        for (const [x, y] of pointsIn(meetsViewport(grown(box, reach.offset + reach.width)))) {
-          if (x > box.left && x < box.right && y > box.top && y < box.bottom) continue;
-          const first = ringed.at(x, y);
-          const second = bare.at(x, y);
+        const { changed: changedArea, area, most, weakest } = tally(points, bare, ringed);
 
-          if (first === undefined || second === undefined || !differs(first, second)) continue;
-          const contrast = ratio(first, second);
-          changedArea += 1;
-          most = Math.max(most, contrast);
+        const isSeen = isReachable(
+          member,
+          (hit) => reaches(page, element, hit) || (hit !== null && member.contains(hit)),
+        );
 
-          if (contrast >= 3) area += 1;
-        }
+        if (changedArea === 0 && !isSeen) return unseen(page, element, "focus", under);
+        // The part of the box whose outline the viewport shows whole.
+        const required = requiredOf(page, member, box, grown(viewportBox(), -reach));
 
-        if (changedArea === 0) return unseen(page, element, "focus", under);
-        const thickness = page.isStrict ? 2 : 1;
+        if (area >= required || (thin && changedArea > 0)) return [];
+        const advice = weakest === undefined ? "Darken" : towardAtStart(weakest);
 
-        const required = perimeter(member, box, thickness);
-
-        return area >= required
-          ? []
-          : [
-              finding(
-                element,
-                page.isStrict ? ["2.4.13", "1.4.11"] : ["1.4.11"],
-                FocusReason.cases.SmallChange.make({
-                  area,
-                  required,
-                  contrast: most,
-                  changed: changedArea,
-                }),
-                `shows a focus outline over ${describe(under)} whose ${changedArea} CSS px², read in pixels, stand apart from what lies under them by 3:1 or more over ${area}, where the area of a ${thickness}px perimeter of it, ${required} CSS px², is asked (WCAG ${page.isStrict ? "2.4.13, 1.4.11" : "1.4.11"}). Its largest contrast is ${shown(most)}. Darken the outline, or give it a halo, a band of a color 9:1 from it, so it stands apart from every backdrop.`,
-              ),
-            ];
+        return [
+          finding(
+            element,
+            page.isStrict ? ["2.4.13", "1.4.11"] : ["1.4.11"],
+            FocusReason.cases.SmallChange.make({
+              area,
+              required,
+              contrast: most,
+              changed: changedArea,
+            }),
+            `shows a focus outline over ${backdropName(under)}: ${area} of the ${changedArea} CSS px² it draws, read in pixels, stand apart from what lies under them by 3:1, where ${asked(page)}, ${required} CSS px², is asked (WCAG ${page.isStrict ? "2.4.13, 1.4.11" : "1.4.11"}). Its largest contrast is ${shown(most)}. ${advice} the outline, or give it a halo, a band of a color 9:1 from it, so it stands apart from every backdrop.`,
+          ),
+        ];
       },
     ),
   );
@@ -517,7 +551,7 @@ const checkShadow = (
             ring: hex(best.ring),
             surface: hex(best.surface),
           }),
-          `shows a focus ring of ${shown(best.contrast)} against what is behind it (${hex(best.ring)} on ${hex(best.surface)}). A focus indicator needs 3:1 to be seen (WCAG 1.4.11). Darken the ring, and draw it with an outline: a box-shadow vanishes under forced colors.`,
+          `shows a focus ring of ${shown(best.contrast)} against what is behind it (${hex(best.ring)} on ${hex(best.surface)}). A focus indicator needs 3:1 to be seen (WCAG 1.4.11). ${towardAtStart(best.surface)} the ring, and draw it with an outline: a box-shadow vanishes under forced colors.`,
         ),
       ]
     : [];
@@ -599,7 +633,16 @@ const checkRing = (
   if (surface instanceof Element) {
     return [
       pseudo === undefined && !isInside
-        ? sampledOutline(page, element, member, heard, surface)
+        ? sampledOutline(
+            page,
+            element,
+            member,
+            heard,
+            surface,
+            thin.length > 0,
+            // The family's every member was read before focus.
+            before.get(member)?.shadow ?? "none",
+          )
         : sampledFocus(page, element, changed, heard, surface, isWaived),
       ...thin,
     ];
@@ -621,7 +664,7 @@ const checkRing = (
               ring: hex(ring),
               surface: hex(surface),
             }),
-            `shows a focus outline of ${shown(contrast)} against what is behind it (${hex(ring)} on ${hex(surface)}). A focus indicator needs 3:1 to be seen (WCAG 1.4.11). Darken the outline, or offset it onto a surface it contrasts with.`,
+            `shows a focus outline of ${shown(contrast)} against what is behind it (${hex(ring)} on ${hex(surface)}). A focus indicator needs 3:1 to be seen (WCAG 1.4.11). ${towardAtStart(surface)} the outline, or offset it onto a surface it contrasts with.`,
           ),
         ]
       : []),
@@ -646,30 +689,22 @@ const shownAt = (
 };
 
 // Once in view, as a browser scrolls a focused element, a sticky header must not cover it.
-const checkCovered = (page: Page, element: Element, target: Element): ReadonlyArray<Found> => {
+const isCovered = (page: Page, element: Element, target: Element): boolean => {
   target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-  const { left, top, width, height } = target.getBoundingClientRect();
-  const fractions = [1 / 6, 1 / 2, 5 / 6];
 
-  const isReached = fractions.some((x) =>
-    fractions.some((y) => {
-      const hit = document.elementFromPoint(left + width * x, top + height * y);
-
-      return reaches(page, element, hit) || (hit !== null && target.contains(hit));
-    }),
+  return !isReachable(
+    target,
+    (hit) => reaches(page, element, hit) || (hit !== null && target.contains(hit)),
   );
-
-  return isReached
-    ? []
-    : [
-        finding(
-          element,
-          ["2.4.11"],
-          FocusReason.cases.Covered.make({ reached: 0, points: 9 }),
-          "is covered once it has keyboard focus and is scrolled into view: none of 9 points across it reaches it, so keyboard users cannot see where they are (WCAG 2.4.11). Give sticky headers and footers matching scroll-padding, or move what covers it.",
-        ),
-      ];
 };
+
+const covered = (element: Element) =>
+  finding(
+    element,
+    ["2.4.11"],
+    FocusReason.cases.Covered.make({ reached: 0, points: 9 }),
+    "is covered once it has keyboard focus and is scrolled into view: none of 9 points across it reaches it, so keyboard users cannot see where they are (WCAG 2.4.11). Give sticky headers and footers matching scroll-padding, or move what covers it.",
+  );
 
 /**
  * The first pass, in the still phase: each focus target focused as by keyboard, what changed
@@ -682,6 +717,9 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
   const page = yield* Dom;
   const found: Array<Found> = [];
   const waiting: Array<Focusable> = [];
+  // What a covered element's focus shows: pixels read there see the box that covers it, so the
+  // Covered finding is its one finding of what people cannot see.
+  const hidden: Array<Element> = [];
 
   blur();
 
@@ -708,11 +746,15 @@ export const still = Effect.fn("Audit.rule.Focus")(function* (
 
     const target = shownAt(page, element, changed);
 
-    found.push(...(target === undefined ? [] : checkCovered(page, element, target)));
+    if (target !== undefined && isCovered(page, element, target)) {
+      found.push(covered(element));
+      hidden.push(element, target);
+    }
+
     blur();
   }
 
-  return { found, waiting };
+  return { found, waiting, covered: hidden };
 });
 
 /** The second pass: the focus events reach the app, and two frames let it render them. */

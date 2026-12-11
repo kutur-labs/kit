@@ -886,7 +886,7 @@ export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) 
 
 ### Testing
 
-`@kutur-kit/strict-css/Audit` checks a drawn page in a browser for what the build does not read yet: control edges, keyboard focus, pointer targets, reflow, clipped text, movement under reduced motion, states under forced colors and class declarations an inline style shadows. Its section of the strict-css README lists each rule, its findings and its options. `/audit` gives it this package's pages: `preset`, the options a run starts from, and `hairline`, which `preset` holds. axe-core checks the rest: text contrast, names, roles and ARIA.
+`@kutur-kit/strict-css/Audit` checks a drawn page in a browser for what the build does not read yet: control edges, keyboard focus, pointer targets, reflow, clipped text, movement under reduced motion, states under forced colors, class declarations an inline style shadows, what the looks' statements claim, what text lies on, and flashes summed across elements. Where computed styles give no color, over an image, a gradient or a translucent layer, it reads the page's pixels. Its section of the strict-css README lists each rule, its findings and its options. `/audit` gives it this package's pages: `preset`, the options a run starts from, and `hairline`, which `preset` holds. axe-core checks the rest: text contrast, names, roles and ARIA.
 
 | `preset`           | Names                                                                                                                                                             |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -896,7 +896,7 @@ export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) 
 | `disabled`         | `[data-disabled]`, a part effect/ui/kit marks disabled, which no rule checks                                                                                      |
 | `inline.sometimes` | What effect/ui/kit writes inline in some states only: the size of a list over its trigger, a tooltip positioner's padding and a filtered menu item's `display`    |
 
-A host gets the preset in its `defaults`, before your own options: `Audit.layerVitest(page, { defaults: [EffectUiAudit.preset, own] })`, or `Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset, own] })`. Options every page shares go there, where a selector may match nothing on a page; a page's own go to its call, `Audit.check({ root })`, where each selector must match.
+A host gets the preset in its `defaults`, before your own options: `Audit.layerVitest(page, { defaults: [EffectUiAudit.preset, own] })`, or `Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset, own] })`. Options every page shares go there, where a selector may match nothing on a page; a page's own go to its call, `Audit.check({ root })`, where each selector must match. One host serves a page: a second host layer, as strict-css's example merged beside this one gives, fails with `SecondHost`, and `Effect.provideService(Audit.Defaults, options)` replaces the preset with the rest.
 
 With `@vitest/browser-playwright`, make each of `Audit.variations` a browser instance: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer asks for 44px targets.
 
@@ -913,8 +913,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [effectUi()],
-  // Bundled before the first test, so Vite does not find the audit's page program while a test
-  // runs and reload the page under it.
+  // Bundled before the first test, so Vite does not find the audit's page program, loaded when a
+  // host layer is built, while a test runs and reload the page under it. effectUi() names what
+  // the package's components and a compiled style module import.
   optimizeDeps: { include: ["@kutur-kit/strict-css/Audit"] },
   test: {
     include: ["test/browser/**/*.test.ts"],

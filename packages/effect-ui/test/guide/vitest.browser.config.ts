@@ -8,8 +8,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [effectUi()],
-  // Bundled before the first test, so Vite does not find the audit's page program while a test
-  // runs and reload the page under it.
+  // Bundled before the first test, so Vite does not find the audit's page program, loaded when a
+  // host layer is built, while a test runs and reload the page under it. effectUi() names what
+  // the package's components and a compiled style module import.
   optimizeDeps: { include: ["@kutur-kit/strict-css/Audit"] },
   test: {
     include: ["test/browser/**/*.test.ts"],

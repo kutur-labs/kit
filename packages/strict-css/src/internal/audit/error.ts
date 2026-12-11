@@ -9,6 +9,12 @@ export const HostFailed = Schema.TaggedStruct("HostFailed", {
   cause: Schema.Defect(),
 });
 
+/**
+ * A second host layer was built for a page another one already serves: one host serves a page,
+ * and its `defaults` are the options of every run there. Two merged would keep one's defaults.
+ */
+export const SecondHost = Schema.TaggedStruct("SecondHost", { host: Schema.String });
+
 /** The page holds no audit program: the layer was not built for this page or document. */
 export const NotInstalled = Schema.TaggedStruct("NotInstalled", { host: Schema.String });
 
@@ -114,6 +120,7 @@ export const StatementsStale = Schema.TaggedStruct("StatementsStale", {
 
 export const AuditErrorReason = Schema.Union([
   HostFailed,
+  SecondHost,
   NotInstalled,
   ScriptMismatch,
   ResultUndecoded,
@@ -134,10 +141,18 @@ export const AuditErrorReason = Schema.Union([
 
 export type AuditErrorReason = typeof AuditErrorReason.Type;
 
+// A host as people name it.
+const hostName = (host: string) => (host === "playwright" ? "Playwright" : "Vitest");
+
+// A cause's message, which may end a sentence of its own, inside one of ours.
+const clause = (issue: string) => issue.trim().replace(/\.+$/, "");
+
 const sentence = (reason: AuditErrorReason): string =>
   AuditErrorReason.match(reason, {
     HostFailed: ({ host, cause }) =>
-      `The ${host} host failed while it drove the page: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `The ${hostName(host)} host failed while it drove the page: ${cause instanceof Error ? cause.message : String(cause)}`,
+    SecondHost: ({ host }) =>
+      `A second ${hostName(host)} host layer was built for a page another host layer already serves. One host serves a page: build one layer, and give it every option all runs share in one list, defaults: [preset, own].`,
     NotInstalled: ({ host }) =>
       `The page holds no audit program. Build Audit.layer${host === "playwright" ? "Playwright" : "Vitest"} for this page before the run, and keep its scope open while the page is audited.`,
     ScriptMismatch: ({ host, page }) =>
@@ -167,9 +182,9 @@ const sentence = (reason: AuditErrorReason): string =>
       `${at} took focus without matching :focus-visible, so the audit cannot see its keyboard focus style. Run the audit in an engine that supports focus({ focusVisible: true }).`,
     NoCanvas: () => "The audit reads colors through a 2D canvas, which this page cannot create.",
     PixelsFailed: ({ host, issue }) =>
-      `The page could not read its pixels through the ${host} host: ${issue}. The audit reads them where computed styles give no color, as over an image or a gradient, and to see what focus changes.`,
+      `The page could not read its pixels through the ${hostName(host)} host: ${clause(issue)}. The audit reads them where computed styles give no color, as over an image or a gradient, and to see what focus changes.`,
     StatementsUnreadable: ({ from, issue }) =>
-      `The build's statements could not be read from ${from}: ${issue}. In Vitest put the plugin of @kutur-kit/strict-css/vite in the config and use Audit.layerStatementsServer(); after a build use Audit.layerStatementsFile with the build's .vite/strict-css-statements.json; where the app has no style modules, provide Audit.layerStatementsNone({ because }).`,
+      `The build's statements could not be read from ${from}: ${clause(issue)}. In Vitest put the plugin of @kutur-kit/strict-css/vite in the config and use Audit.layerStatementsServer(); after a build use Audit.layerStatementsFile with the build's .vite/strict-css-statements.json; where the app has no style modules, provide Audit.layerStatementsNone({ because }).`,
     StatementsStale: ({ manifest, page }) =>
       `The statements were read from the build of ${manifest}, and the page links ${page.join(", ")}: read the statements of the build the page is served from.`,
     UnsupportedHost: ({ found }) =>

@@ -40,7 +40,14 @@ const tabs = `<div role="tablist"><button role="tab" id="overview" aria-selected
 // scrolls it into view and reads the screenshot.
 const halves = `<div style="height: 1600px"></div><div id="backdrop" style="background: linear-gradient(to right, #000 50%, #fff 50%); padding: 20px; width: 400px; forced-color-adjust: none"><input id="name" aria-label="Name" style="box-sizing: border-box; width: 300px; height: 48px; border: 4px solid #333333; background: transparent; outline: none; border-radius: 0"></div><div style="height: 1600px"></div>`;
 
+// Focus rings read in pixels that pass: a field's white ring on black 2400px down a page that
+// goes on below it, a focusable region taller than the viewport, and an inset ring of an oval
+// button, each over a gradient. Centred for its screenshot, each ring shows whole, and the area
+// asked follows the part the viewport shows and each corner's two radii.
+const rings = `<style>:focus-visible { outline: 2px solid #000; outline-offset: 2px; } #far:focus-visible { outline-color: #fff; } #oval:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #000; }</style><div style="forced-color-adjust: none"><div style="padding: 20px; background: linear-gradient(#fff, #fff)"><pre id="code" tabindex="0" style="margin: 0; height: 1500px; background: #fff">code</pre><button id="oval" style="width: 200px; height: 44px; border: 0; border-radius: 50%; background: linear-gradient(#fff, #fff)">Go</button></div><div style="height: 2400px"></div><div style="padding: 20px; background: linear-gradient(#000, #000)"><input id="far" aria-label="Name" style="display: block; box-sizing: border-box; width: 200px; height: 40px; border: 2px solid #fff; border-radius: 0; background: #000"></div><div style="height: 2400px"></div></div>`;
+
 const pages = new Map([
+  ["/rings", { body: rings, csp: undefined }],
   ["/halves", { body: halves, csp: undefined }],
   ["/halves-strict", { body: halves, csp: "script-src 'self'" }],
   ["/faint", { body: faint, csp: undefined }],
@@ -334,6 +341,44 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         ]);
         expect(scrolled).toBe(0);
       }),
+  );
+
+  it.effect.each(["light", "dark"] as const)(
+    "passes focus rings read whole in pixels, far down, taller than the viewport and oval, in %s",
+    (variation) =>
+      Effect.gen(function* () {
+        const page = yield* opened(variation);
+
+        const findings = yield* Effect.gen(function* () {
+          yield* goto(page, "/rings");
+
+          return yield* Audit.run({ rules: ["Focus"] });
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(tagsOf(findings)).toEqual([]);
+      }),
+  );
+
+  it.effect("refuses a second host for a page one serves, and serves it once that one closed", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+      const scope = yield* Scope.make();
+      yield* Layer.buildWithScope(Audit.layerPlaywright(page), scope);
+      yield* goto(page, "/faint");
+
+      const second = yield* Effect.scoped(
+        Layer.build(Audit.layerPlaywright(page, { defaults: [{ level: "AA" }] })),
+      ).pipe(Effect.flip);
+
+      yield* Scope.close(scope, Exit.void);
+
+      const findings = yield* Audit.run().pipe(Effect.provide(hosted(page)));
+
+      expect(second.reason).toEqual(
+        Audit.AuditErrorReason.cases.SecondHost.make({ host: "playwright" }),
+      );
+      expect(tagsOf(findings)).toEqual([{ rule: "Edge", at: 'button#terms "Terms"' }]);
+    }),
   );
 
   it.effect("runs under a Content-Security-Policy without 'unsafe-eval'", () =>

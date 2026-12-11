@@ -11,6 +11,7 @@ import type { Drawings } from "./drawings.ts";
 import type { Recorder } from "./recorder.ts";
 
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
 import { StatementsRead } from "../protocol.ts";
@@ -34,6 +35,8 @@ import * as Still from "./still.ts";
 type Found = Finding | Pixels.Ask;
 
 const none: ReadonlyArray<Found> = [];
+
+const noElements: ReadonlyArray<Element> = [];
 
 // Under reduced motion at the strict level, why what moved cannot be known, if it cannot.
 const unrecorded = (
@@ -158,7 +161,7 @@ export const program = Effect.fn("Audit.page")(function* (
 
         const first = isRun("Focus")
           ? yield* Focus.still(waivedBy(drawn))
-          : { found: none, waiting: [] };
+          : { found: none, waiting: [], covered: noElements };
 
         return {
           drawings: drawn,
@@ -184,9 +187,17 @@ export const program = Effect.fn("Audit.page")(function* (
     const asks = found.filter(Pixels.isAsk);
     const read = yield* Pixels.answer(asks);
 
-    // Each question's findings where it was asked, so findings keep the rules' order.
+    // Each question's findings where it was asked, so findings keep the rules' order. Of an
+    // element Focus found covered, pixels see what covers it: Covered says so once, and no
+    // Unmeasured finding asks for a check by eye beside it.
+    const isCovered = (ask: Pixels.Ask) => focus.covered.includes(ask.element);
+
     return found.flatMap((each) =>
-      Pixels.isAsk(each) ? (read[asks.indexOf(each)] ?? []) : [each],
+      Pixels.isAsk(each)
+        ? (read[asks.indexOf(each)] ?? []).filter(
+            (finding) => !(isCovered(each) && Predicate.isTagged(finding, "Unmeasured")),
+          )
+        : [each],
     );
   }).pipe(Effect.provideService(Dom, page));
 });

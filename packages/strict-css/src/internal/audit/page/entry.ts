@@ -59,12 +59,14 @@ export const install = (): Registry => {
       if (state.held !== undefined) {
         state.held.count += 1;
 
-        return;
+        return state.held.count;
       }
 
       const scope = Scope.makeUnsafe();
       const recorder = Effect.runSync(Scope.provide(scope)(Recorder.make));
       state.held = { scope, recorder, count: 1 };
+
+      return 1;
     },
     release: () => {
       const { held } = state;

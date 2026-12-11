@@ -81,6 +81,23 @@ import { asIs } from "./internal/serialize.ts";
 import { statementsOf, surfacesOf } from "./internal/statement.ts";
 import { walk } from "./internal/walk.ts";
 
+// Whether this package runs from a node_modules directory, as an app installs it, rather than
+// linked as source.
+const isInstalled = fileURLToPath(import.meta.url)
+  .split(path.sep)
+  .includes("node_modules");
+
+// A style module as the audit's manifest names it: from the app's root, so the name holds no
+// directory of the machine that built it, or, for a package's module, by the package and its
+// path inside it, as `@kutur-kit/effect-ui/dist/design/looks.css.js`, not by a path through
+// node_modules.
+const auditModuleName = (root: string, id: string): string => {
+  const marker = "/node_modules/";
+  const at = id.lastIndexOf(marker);
+
+  return at === -1 ? path.relative(root, id) : id.slice(at + marker.length);
+};
+
 /**
  * How a build names classes.
  *
@@ -1146,10 +1163,16 @@ export const strictCss = (given: Options = {}): Plugin => {
       ];
 
       // A library's style modules are served by this plugin, so the library is bundled and
-      // transformed, never loaded as it was published.
+      // transformed, never loaded as it was published. A compiled style module imports
+      // `Drawing`: where this package is installed, Vite would find it only as a page loads a
+      // style module, pre-bundle it then and reload the page, which Vitest on a cold cache takes
+      // for a failure of the test. Linked, as in a workspace, it is served as source.
       return {
         resolve: { noExternal: [...libraryNames] },
-        optimizeDeps: { exclude: [...libraryNames] },
+        optimizeDeps: {
+          exclude: [...libraryNames],
+          include: isInstalled ? ["@kutur-kit/strict-css/Drawing"] : [],
+        },
       };
     },
 
@@ -1212,7 +1235,7 @@ export const strictCss = (given: Options = {}): Plugin => {
               surfaces: [...surfacesOf(devStore).values()],
               rename: (classes) => classes,
               naming: hashed,
-              moduleName: (id) => path.relative(resolved().root, id),
+              moduleName: (id) => auditModuleName(resolved().root, id),
               report: statementsOf(devStore).map(({ by, because }) => ({ by, because, at: null })),
               stylesheet: null,
             }),
@@ -1469,8 +1492,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
           surfaces: [...surfacesOf(compiled.store).values()],
           rename: assembled.rename.classes,
           naming: assembled.naming,
-          // From the root, so the file names no directory of the machine that built it.
-          moduleName: (id) => path.relative(resolved().root, id),
+          moduleName: (id) => auditModuleName(resolved().root, id),
           report: statements.map(({ by, because, at }) => ({
             by,
             because,

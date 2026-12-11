@@ -49,6 +49,11 @@ export const EdgeReason = Schema.Union([
     backdrop: Hex,
     over: Schema.String,
   }),
+  /**
+   * A button without text whose mark draws no pixel, as an icon whose image did not load or is
+   * empty: hiding what it holds changes nothing where people see the button.
+   */
+  Schema.TaggedStruct("NoMark", {}),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 /** WCAG 1.4.11: what tells a control apart from what is behind it. */
@@ -72,8 +77,9 @@ export const FocusReason = Schema.Union([
   /**
    * Read in pixels, before and after focus, where computed styles cannot judge the change: one
    * with neither an outline nor a ring, or a ring over an image, a gradient or a translucent
-   * layer. `area`: the CSS px² whose color changes by 3:1 or more; `required`: the area of a
-   * perimeter of the element, 2px thick at the strict level and 1px at AA; `contrast`: the
+   * layer. `area`: the CSS px² whose color changes by 3:1 or more; `required`: at the strict
+   * level the area of a 2px perimeter of the element, following its corners, and at AA a 1px
+   * line as long as its shorter side, each of the part the viewport shows; `contrast`: the
    * largest change of one pixel; `changed`: the CSS px² that change at all.
    */
   Schema.TaggedStruct("SmallChange", {

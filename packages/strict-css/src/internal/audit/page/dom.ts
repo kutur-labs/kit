@@ -88,6 +88,28 @@ export const located = (element: Element): string => {
     : described;
 };
 
+/**
+ * A box a finding names as what lies behind an element: its tag with its id, or with the
+ * selector that finds it. Not by its text, which is the text of all it holds, the element's own
+ * among it.
+ */
+export const backdropName = (element: Element): string =>
+  element.id === ""
+    ? `${element.tagName.toLowerCase()} at ${selectorOf(element)}`
+    : `${element.tagName.toLowerCase()}#${element.id}`;
+
+/**
+ * Which way to move a color so it stands apart from `fixed`: toward black where `fixed` stands
+ * further from black than from white, else toward white. A border dark on a dark backdrop is
+ * lightened, not darkened.
+ */
+export const toward = (fixed: Rgba): "darken" | "lighten" =>
+  ratioOf(fixed, [0, 0, 0, 1]) >= ratioOf(fixed, [1, 1, 1, 1]) ? "darken" : "lighten";
+
+/** `toward`, with a capital, to open a sentence. */
+export const towardAtStart = (fixed: Rgba): "Darken" | "Lighten" =>
+  toward(fixed) === "darken" ? "Darken" : "Lighten";
+
 export const hex = (color: Rgba): string => hexOf(color);
 
 /** WCAG 2.2's contrast ratio of two colors, each taken as opaque. */

@@ -286,7 +286,8 @@ export const layerStatementsNone = (options: {
 
 /**
  * The options every run starts from, which a host layer provides from its `defaults`. Default:
- * none. A program may replace them for one effect with `Effect.provideService`.
+ * none. `Effect.provideService(Audit.Defaults, options)` replaces them whole for one effect, a
+ * preset among them; to add options to one run, pass them to the run, which merges them over.
  *
  * @since 0.1.0
  * @category options
@@ -298,8 +299,9 @@ export const Defaults = Context.Reference<Options>("@kutur-kit/strict-css/Audit/
 /**
  * What a host layer takes beside its page. `defaults` are the options every run in its scope
  * starts from, merged in order, such as a library's preset and then an app's own:
- * `{ defaults: [EffectUiAudit.preset, { exclude: "#payment-frame" }] }`. One host serves a scope,
- * so its defaults are given in one place.
+ * `{ defaults: [EffectUiAudit.preset, { exclude: "#payment-frame" }] }`. One host serves a page,
+ * so its defaults are given in one place: a second host layer built while one serves the page
+ * fails with `SecondHost`.
  *
  * @since 0.1.0
  * @category host
@@ -332,6 +334,10 @@ export class Host extends Context.Service<
 
 const hostFailed = (host: string) => (cause: unknown) =>
   new AuditError({ reason: AuditErrorReason.cases.HostFailed.make({ host, cause }) });
+
+// One host serves a page: a second would replace the first's defaults where both are merged.
+const second = (host: string) =>
+  new AuditError({ reason: AuditErrorReason.cases.SecondHost.make({ host }) });
 
 const unsupported = (found: string) =>
   new AuditError({ reason: AuditErrorReason.cases.UnsupportedHost.make({ found }) });
@@ -406,9 +412,11 @@ const vitestHost = (page: VitestPage): Layer.Layer<Host, AuditError> =>
       const { registry } = yield* Effect.promise(() => import("./internal/audit/page/entry.ts"));
       const installed = registry();
 
-      yield* Effect.acquireRelease(Effect.sync(installed.acquire), () =>
+      const holders = yield* Effect.acquireRelease(Effect.sync(installed.acquire), () =>
         Effect.sync(installed.release),
       );
+
+      yield* holders > 1 ? Effect.fail(second("vitest")) : Effect.void;
 
       const pixels = { host: "vitest", capture: vitestCapture(page) };
 
@@ -549,13 +557,24 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
         (disposable) => Effect.promise(() => disposable.dispose()).pipe(Effect.ignore),
       );
 
-      yield* Effect.acquireRelease(
-        Effect.tryPromise({ try: () => page.evaluate<undefined>(acquire), catch: failed }),
+      // The script first, then the holder, whose count is the expression's value.
+      yield* Effect.tryPromise({
+        try: () => page.evaluate<undefined>(`${source}\n;undefined;`),
+        catch: failed,
+      });
+
+      const holders = yield* Effect.acquireRelease(
+        Effect.tryPromise({
+          try: () => page.evaluate<number | undefined>(`${registry}?.acquire()`),
+          catch: failed,
+        }),
         () =>
           Effect.tryPromise(() => page.evaluate<undefined>(`${registry}?.release()`)).pipe(
             Effect.ignore,
           ),
       );
+
+      yield* holders !== undefined && holders > 1 ? Effect.fail(second("playwright")) : Effect.void;
 
       const capture = async (rect: Rect) =>
         base64(await page.screenshot({ clip: rect, scale: "css", animations: "disabled" }));
@@ -613,13 +632,13 @@ const expected = {
   root: "a selector",
   exclude: "a selector",
   level: '"strict" or "AA"',
-  rules: `a list of rule names: ${RuleName.literals.join(", ")}. Unmeasured findings come of Edge, Focus, Nesting and Flashes`,
+  rules: `one or more rule names: ${RuleName.literals.join(", ")}. Unmeasured findings come of Edge, Focus, Nesting and Flashes`,
   hairline: "a selector",
   settling: "a list of attribute names, such as data-entering, with no brackets",
   states: "a list of attribute names, such as data-active, with no brackets",
   disabled: "a selector",
-  inline: "{ sometimes: { [selector]: property names } }",
-  checkedByEye: '{ [selector]: a list of "edge", "mark", "focus", "text" or "flashes" }',
+  inline: "{ sometimes: { [selector]: one or more property names } }",
+  checkedByEye: '{ [selector]: one or more of "edge", "mark", "focus", "text" and "flashes" }',
 } satisfies Record<keyof typeof OptionsSchema.fields, string>;
 
 const isOption = (key: string): key is keyof typeof expected => Object.hasOwn(expected, key);

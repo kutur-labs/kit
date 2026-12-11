@@ -7,10 +7,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [strictCss()],
-  // Bundled before the first test, so Vite finds none of them while a test runs and reloads the
-  // page under it: the audit's page program, loaded when a host layer is built, and the module
+  // Bundled before the first test, so Vite does not find the audit's page program, loaded when a
+  // host layer is built, while a test runs and reload the page under it. The plugin names what
   // a compiled style module imports.
-  optimizeDeps: { include: ["@kutur-kit/strict-css/Audit", "@kutur-kit/strict-css/Drawing"] },
+  optimizeDeps: { include: ["@kutur-kit/strict-css/Audit"] },
   test: {
     include: ["**/*.test.ts"],
     browser: {

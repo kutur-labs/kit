@@ -19,7 +19,7 @@ Naming a control stays the app's job: an icon button takes `aria-label`, a field
 
 ## The audit
 
-`@kutur-kit/strict-css/Audit` checks a drawn page in a browser: control edges, keyboard focus, pointer targets, reflow, clipped text, movement under reduced motion, states under forced colors and class declarations an inline style shadows. Each finding is a class of its rule, with its element, what was measured and what to change. It runs under Vitest's browser mode or from Playwright.
+`@kutur-kit/strict-css/Audit` checks a drawn page in a browser: control edges, keyboard focus, pointer targets, reflow, clipped text, movement under reduced motion, states under forced colors, class declarations an inline style shadows, what the looks' statements claim, what text lies on, and flashes across elements, reading pixels where computed styles give no color. Each finding is a class of its rule, with its element, what was measured and what to change. It runs under Vitest's browser mode or from Playwright.
 
 `@kutur-kit/effect-ui/audit` exports `preset`, the options a run on this package's pages starts from: its fields, the attributes effect/ui/kit marks an entering popup, a state and a disabled part with, and what it writes inline in some states only. `Audit.variations` holds one browser context per axis.
 

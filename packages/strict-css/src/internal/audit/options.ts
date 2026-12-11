@@ -4,7 +4,8 @@ import * as Schema from "effect/Schema";
 
 import { RuleName, UnmeasuredWhat } from "./finding.ts";
 
-const Selectors = Schema.Array(Schema.String);
+// A list that names nothing does nothing: `rules: []` would run no rule and pass every page.
+const Properties = Schema.NonEmptyArray(Schema.String);
 
 /** An attribute's name, as `data-entering`: no brackets, no value. */
 export const attributeName = /^[A-Za-z_][\w.:-]*$/;
@@ -15,17 +16,17 @@ export const OptionsSchema = Schema.Struct({
   root: Schema.optional(Schema.String),
   exclude: Schema.optional(Schema.String),
   level: Schema.optional(Schema.Literals(["strict", "AA"])),
-  rules: Schema.optional(Schema.Array(RuleName)),
+  rules: Schema.optional(Schema.NonEmptyArray(RuleName)),
   hairline: Schema.optional(Schema.String),
   settling: Schema.optional(Attributes),
   states: Schema.optional(Attributes),
   disabled: Schema.optional(Schema.String),
   inline: Schema.optional(
     Schema.Struct({
-      sometimes: Schema.optional(Schema.Record(Schema.String, Selectors)),
+      sometimes: Schema.optional(Schema.Record(Schema.String, Properties)),
     }),
   ),
-  checkedByEye: Schema.optional(Schema.Record(Schema.String, Schema.Array(UnmeasuredWhat))),
+  checkedByEye: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyArray(UnmeasuredWhat))),
 });
 
 /**
@@ -39,8 +40,10 @@ export const OptionsSchema = Schema.Struct({
  * - `level`: `"strict"` (default) asks for 24px targets with no spacing exception and 44px under
  *   a coarse pointer, 2px focus outlines, a focus change read in pixels over a 2px perimeter's
  *   area by 3:1, and no movement under reduced motion (WCAG 2.5.8, 2.5.5, 2.4.13, 2.3.3). `"AA"`
- *   checks WCAG 2.2 AA alone.
- * - `rules`: the rules to run, by the tag of what each finds. Default: all.
+ *   checks WCAG 2.2 AA alone. There a focus change read in pixels must reach 3:1 over a 1px line
+ *   as long as the box's shorter side: WCAG 2.2 AA sets no area, and this is the audit's own
+ *   floor for a change people see.
+ * - `rules`: the rules to run, by the tag of what each finds, one or more. Default: all.
  * - `hairline`: selector of text fields that rest at a faint edge on a fill of their own. Outside
  *   forced colors the Edge rule asks such a field for a fill of 1.05:1 against what is behind it.
  *   It may name a box that frames an input drawn without a box of its own: every rule then
@@ -50,14 +53,16 @@ export const OptionsSchema = Schema.Struct({
  * - `states`: attributes that carry a state, beside `aria-checked`, `aria-selected`,
  *   `aria-pressed` and `aria-current`. Under forced colors the State rule holds each to a look of
  *   its own.
- * - `disabled`: selector of elements a state marks disabled, beside `[disabled]` and
- *   `[aria-disabled="true"]`. No rule checks them.
+ * - `disabled`: selector of elements a state marks disabled, beside a form control's
+ *   `:disabled` and `aria-disabled="true"` on an element whose role supports it, with what each
+ *   holds. On a box with no role, `disabled` and `aria-disabled` disable nothing. No rule checks
+ *   them.
  * - `inline.sometimes`: properties a class may declare on the elements a selector matches,
  *   although their style attribute declares them now, because it does so in some states only:
- *   `{ "[role=listbox]": ["max-block-size"] }`. Named as the class declares them.
+ *   `{ "[role=listbox]": ["max-block-size"] }`, one or more. Named as the class declares them.
  * - `checkedByEye`: what a person checked by eye where the audit cannot measure, by selector:
- *   `{ "#hero .cta": ["edge"] }`, of `edge`, `mark`, `focus`, `text` and `flashes`. No
- *   `Unmeasured` finding is raised for it.
+ *   `{ "#hero .cta": ["edge"] }`, one or more of `edge`, `mark`, `focus`, `text` and `flashes`.
+ *   No `Unmeasured` finding is raised for it.
  *
  * Selectors are checked before measuring, and `settling` and `states` are attribute names: a
  * value the audit cannot use fails the run with `InvalidOption`.
@@ -73,18 +78,31 @@ const united = (
 ): ReadonlyArray<string> | undefined =>
   first === undefined ? second : second === undefined ? first : [...new Set([...first, ...second])];
 
+type NonEmpty<A> = readonly [A, ...ReadonlyArray<A>];
+
+// Two lists united, in order, the first's first item first.
+const both = <A>(first: NonEmpty<A>, second: ReadonlyArray<A>): NonEmpty<A> => [
+  first[0],
+  ...[...new Set([...first, ...second])].slice(1),
+];
+
 // Two records of lists by selector, their lists united.
 const bySelector = <A extends string>(
-  a: Readonly<Record<string, ReadonlyArray<A>>> | undefined,
-  b: Readonly<Record<string, ReadonlyArray<A>>> | undefined,
-): Readonly<Record<string, ReadonlyArray<A>>> | undefined =>
+  a: Readonly<Record<string, NonEmpty<A>>> | undefined,
+  b: Readonly<Record<string, NonEmpty<A>>> | undefined,
+): Readonly<Record<string, NonEmpty<A>>> | undefined =>
   a === undefined || b === undefined
     ? (a ?? b)
     : Object.fromEntries(
-        [...new Set([...Object.keys(a), ...Object.keys(b)])].map((selector) => [
-          selector,
-          [...new Set([...(a[selector] ?? []), ...(b[selector] ?? [])])],
-        ]),
+        [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((selector) => {
+          const [first, second] = [a[selector], b[selector]];
+
+          return first === undefined
+            ? second === undefined
+              ? []
+              : [[selector, second]]
+            : [[selector, both(first, second ?? [])]];
+        }),
       );
 
 /**

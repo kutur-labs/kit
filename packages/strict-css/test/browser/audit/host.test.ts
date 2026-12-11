@@ -278,18 +278,80 @@ describe.runIf(reducedMotion)("the motion recorder", () => {
     }),
   );
 
-  it.effect("is shared by two layers in one page, and runs while either holds it", () =>
+  it.effect("keeps running for the host that serves the page when a second host is refused", () =>
     Effect.gen(function* () {
       const outer = yield* Scope.make();
       const host = yield* Layer.buildWithScope(audited, outer);
 
-      // A second layer, as a nested scope: its close leaves the outer one's recorder running.
-      yield* Effect.scoped(Layer.buildWithScope(Audit.layerVitest(page), yield* Effect.scope));
+      // A second layer, as a nested scope: refused, and its close leaves the first's recorder
+      // running.
+      const second = yield* Effect.scoped(
+        Layer.buildWithScope(Audit.layerVitest(page), yield* Effect.scope),
+      ).pipe(Effect.flip);
+
       yield* scaleIn;
       const findings = yield* audit().pipe(Effect.provideContext(host));
       yield* Scope.close(outer, Exit.void);
 
+      expect(second.reason).toEqual(
+        Audit.AuditErrorReason.cases.SecondHost.make({ host: "vitest" }),
+      );
       expect(findings.map(({ rule }) => rule)).toEqual(["Motion"]);
+    }),
+  );
+});
+
+// Two hosts merged, as two READMEs' examples pasted together give: the second would replace
+// the first's defaults, a preset among them, so it is refused.
+describe("two hosts for one page", () => {
+  it.effect(
+    "fail with SecondHost, merged or nested, and a host serves again once the first closed",
+    () =>
+      Effect.gen(function* () {
+        const merged = Layer.mergeAll(
+          Audit.layerVitest(page, { defaults: [{ exclude: "#a" }] }),
+          Audit.layerVitest(page, { defaults: [{ exclude: "#b" }] }),
+          unread,
+        );
+
+        const refused = yield* Effect.scoped(Layer.build(merged)).pipe(Effect.flip);
+
+        expect(refused.reason).toEqual(
+          Audit.AuditErrorReason.cases.SecondHost.make({ host: "vitest" }),
+        );
+        expect(refused.message).toBe(
+          "A second Vitest host layer was built for a page another host layer already serves. One host serves a page: build one layer, and give it every option all runs share in one list, defaults: [preset, own].",
+        );
+
+        // The refused pair released what it held: one host serves the page now.
+        render(faint);
+        const findings = yield* audit({ rules: ["Edge"] }).pipe(Effect.provide(audited));
+
+        expect(findings.map(({ rule }) => rule)).toEqual(["Edge"]);
+      }),
+  );
+});
+
+// A host whose screenshots answer bytes that are no image: the run fails, and says so in one
+// sentence of its own.
+describe("screenshots", () => {
+  it.effect("fail a run that needs pixels with PixelsFailed when the image does not decode", () =>
+    Effect.gen(function* () {
+      render(
+        `<div style="background: linear-gradient(#000, #000); padding: 20px; forced-color-adjust: none"><input id="name" aria-label="Name" style="height: 44px; border: 4px solid #333"></div>`,
+      );
+
+      const garbage: Audit.VitestPage = { screenshot: () => Promise.resolve(btoa("no image")) };
+
+      const error = yield* Audit.run({ rules: ["Edge"] }).pipe(
+        Effect.provide(Layer.mergeAll(Audit.layerVitest(garbage), unread)),
+        Effect.flip,
+      );
+
+      expect(Audit.AuditErrorReason.guards.PixelsFailed(error.reason)).toBe(true);
+      expect(error.message).toMatch(
+        /^The page could not read its pixels through the Vitest host: [^\n]*[^.]\. The audit reads them where computed styles give no color, as over an image or a gradient, and to see what focus changes\.$/,
+      );
     }),
   );
 });

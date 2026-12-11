@@ -475,11 +475,106 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
             required: 4.5,
             ink: "#171717",
             backdrop: "#000000",
-            over: 'div#gradient "Graded"',
+            over: "div#gradient",
           }),
         },
       ]);
     }),
+  );
+
+  // The ink, #171717, in a halo of white text-shadows on a black gradient: each glyph stands
+  // 18:1 from the halo under it, the technique Understanding 1.4.3 gives for text over images.
+  // Without the halo the glyphs lie on black, 1.17:1, and the advice is to lighten what lies
+  // behind them: no darker black is there.
+  const halo = "0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 4px #fff";
+
+  it.effect("passes dark text in a light halo on a dark gradient, and reports it without one", () =>
+    Effect.gen(function* () {
+      const haloed = grounded(
+        `<div id="dark" style="background-image: linear-gradient(#000, #000); padding: 16px"><p id="haloed" class="${on(inked)}" style="font-size: 20px; text-shadow: ${halo}">Haloed words</p></div>`,
+      );
+
+      expect(yield* checked).toEqual([]);
+
+      haloed.remove();
+      grounded(
+        `<div id="dark" style="background-image: linear-gradient(#000, #000); padding: 16px"><p id="bare" class="${on(inked)}" style="font-size: 20px">Bare words</p></div>`,
+      );
+
+      const findings = yield* Audit.run({ rules: ["Nesting"] });
+
+      expect(findings.map(({ reason }) => reason)).toEqual([
+        Audit.NestingReason.cases.Sampled.make({
+          contrast: ratio([0x17 / 255, 0x17 / 255, 0x17 / 255, 1], [0, 0, 0, 1]),
+          required: 4.5,
+          ink: "#171717",
+          backdrop: "#000000",
+          over: "div#dark",
+        }),
+      ]);
+      expect(findings[0]?.message).toMatch(
+        /Lay it on a surface, or lighten what lies behind it\.$/,
+      );
+    }),
+  );
+
+  // filter: opacity(0.1) shows the ink at a tenth, about #e8e8e8, 1.2:1 on white: the glyphs
+  // are read as drawn, not as their computed color says.
+  it.effect("reports text a filter fades on a gradient by its glyphs, and passes it unfaded", () =>
+    Effect.gen(function* () {
+      const faded = grounded(
+        `<div id="light" style="background-image: linear-gradient(#fff, #fff); padding: 16px"><p id="faded" class="${on(inked)}" style="font-size: 20px; filter: opacity(0.1)">Faded words</p></div>`,
+      );
+
+      const findings = yield* Audit.run({ rules: ["Nesting"] });
+      const [found] = findings;
+
+      const sampled =
+        found !== undefined &&
+        Audit.Finding.guards.Nesting(found) &&
+        Audit.NestingReason.guards.Sampled(found.reason)
+          ? found.reason
+          : undefined;
+
+      expect(findings).toHaveLength(1);
+      expect({ backdrop: sampled?.backdrop, over: sampled?.over }).toEqual({
+        backdrop: "#ffffff",
+        over: "div#light",
+      });
+      expect(sampled?.contrast).toBeLessThan(1.4);
+      expect(found?.message).toMatch(
+        /at its most, as its glyphs show through a filter, a blend or a fill color.*or darken what lies behind it\.$/,
+      );
+
+      faded.remove();
+      grounded(
+        `<div id="light" style="background-image: linear-gradient(#fff, #fff); padding: 16px"><p class="${on(inked)}" style="font-size: 20px; filter: opacity(1)">Plain words</p></div>`,
+      );
+
+      expect(yield* checked).toEqual([]);
+    }),
+  );
+
+  // An opaque box laid over the text: hiding the text changes no pixel where it lies.
+  it.effect(
+    "leaves text an opaque box covers on a gradient unmeasured, unless checked by eye",
+    () =>
+      Effect.gen(function* () {
+        grounded(
+          `<div id="dark" style="position: relative; background-image: linear-gradient(#000, #000); padding: 16px"><p id="hidden" class="${on(inked)}">Hidden words</p><div style="position: absolute; inset: 0; background: #fff"></div></div>`,
+        );
+
+        expect(yield* checked).toEqual([
+          {
+            rule: "Unmeasured",
+            at: 'p#hidden "Hidden words"',
+            reason: Audit.UnmeasuredReason.cases.Unseen.make({}),
+          },
+        ]);
+        expect(
+          yield* Audit.run({ rules: ["Nesting"], checkedByEye: { "#hidden": ["text"] } }),
+        ).toEqual([]);
+      }),
   );
 
   it.effect("reads a box out of the flow over what is drawn beneath it", () =>

@@ -4,7 +4,7 @@
 import type { Page } from "../dom.ts";
 
 import { Unmeasured, UnmeasuredReason } from "../../finding.ts";
-import { describe, located, selectorOf } from "../dom.ts";
+import { backdropName, describe, located, selectorOf } from "../dom.ts";
 
 type What = Unmeasured["what"];
 
@@ -42,7 +42,7 @@ export const unseen = (
 ): ReadonlyArray<Unmeasured> => {
   if (isChecked(page, element, what)) return [];
   const at = describe(element);
-  const backdrop = describe(over);
+  const backdrop = over === element ? at : backdropName(over);
   const wcag = asked[what][1];
 
   return [

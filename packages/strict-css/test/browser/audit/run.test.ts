@@ -276,7 +276,7 @@ layer(audited, { buildPerTest: true })("options the audit cannot use", (it) => {
     { option: "hairline", options: { hairline: "input[" }, value: '"input["' },
     {
       option: "inline.sometimes",
-      options: { inline: { sometimes: { "[role=": ["display"] } } },
+      options: { inline: { sometimes: { "[role=": ["display"] as const } } },
       value: '"[role="',
     },
   ])(
@@ -325,8 +325,37 @@ layer(audited, { buildPerTest: true })("options the audit cannot use", (it) => {
           option: "rules",
           value: '["Unmeasured"]',
           expected:
-            "a list of rule names: Edge, Focus, Target, Reflow, Clipped, Motion, State, Inline, Statement, Nesting, Flashes. Unmeasured findings come of Edge, Focus, Nesting and Flashes",
+            "one or more rule names: Edge, Focus, Target, Reflow, Clipped, Motion, State, Inline, Statement, Nesting, Flashes. Unmeasured findings come of Edge, Focus, Nesting and Flashes",
         }),
+      );
+    }),
+  );
+
+  // A page with two undersized buttons: an empty list of rules would run none and pass it.
+  it.effect.each([
+    {
+      option: "rules",
+      value: "[]",
+      expected:
+        "one or more rule names: Edge, Focus, Target, Reflow, Clipped, Motion, State, Inline, Statement, Nesting, Flashes. Unmeasured findings come of Edge, Focus, Nesting and Flashes",
+      set: (options: Audit.Options) => Reflect.set(options, "rules", []),
+    },
+    {
+      option: "checkedByEye",
+      value: '{"#a":[]}',
+      expected: '{ [selector]: one or more of "edge", "mark", "focus", "text" and "flashes" }',
+      set: (options: Audit.Options) => Reflect.set(options, "checkedByEye", { "#a": [] }),
+    },
+  ])("fails with InvalidOption for an empty list of $option", ({ option, value, expected, set }) =>
+    Effect.gen(function* () {
+      render(
+        `<button id="a" style="min-width: 0; min-height: 0; width: 12px; height: 12px"></button><button style="min-width: 0; min-height: 0; width: 12px; height: 12px"></button>`,
+      );
+      const options: Audit.Options = {};
+      set(options);
+
+      expect(yield* reasonOf(options)).toEqual(
+        Audit.AuditErrorReason.cases.InvalidOption.make({ option, value, expected }),
       );
     }),
   );

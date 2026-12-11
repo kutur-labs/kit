@@ -127,6 +127,23 @@ export const notUnmeasured = Audit.run({ checkedByEye: { "#hero": ["fill"] } });
 // @ts-expect-error -- `Unmeasured` is a tag of findings, and no rule a run is limited to
 export const unmeasuredRule = Audit.run({ rules: ["Unmeasured"] });
 
+// A list that names nothing would check nothing: one rule, one thing checked by eye, one property.
+export const oneRule = Audit.run({ rules: ["Edge"] });
+
+// @ts-expect-error -- no rule runs, and every page would pass
+export const noRules = Audit.run({ rules: [] });
+
+// @ts-expect-error -- nothing is recorded as checked by eye
+export const nothingByEye = Audit.run({ checkedByEye: { "#hero": [] } });
+
+// @ts-expect-error -- no property is let through
+export const noProperties = Audit.run({ inline: { sometimes: { "[role=listbox]": [] } } });
+
+// One host serves a page: a second is refused with this reason.
+export const secondHost: Audit.AuditErrorReason = Audit.AuditErrorReason.cases.SecondHost.make({
+  host: "vitest",
+});
+
 // AuditFailed carries the page it was measured on.
 declare const failed: Audit.AuditFailed;
 

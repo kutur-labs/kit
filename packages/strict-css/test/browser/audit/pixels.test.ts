@@ -10,13 +10,23 @@ import { expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
 import { ratio } from "../../../src/internal/color.ts";
-import { audit, audited, element, reasons, render } from "./fixture.ts";
+import { audit, audited, element, forcedColors, reasons, render } from "./fixture.ts";
 
 const gray = (byte: number) => [byte / 255, byte / 255, byte / 255, 1] as const;
 
 const { Sampled } = Audit.EdgeReason.cases;
 
-const { SmallChange, Unchanged } = Audit.FocusReason.cases;
+const { SmallChange, Thin, Unchanged } = Audit.FocusReason.cases;
+
+const { Unseen } = Audit.UnmeasuredReason.cases;
+
+// A page of `html` over a white gradient, which computed styles give no color for.
+const graded = (html: string, css = "") =>
+  `<style>${css}</style><div id="graded" class="own-colors" style="background: linear-gradient(#fff, #fff); padding: 20px">${html}</div>`;
+
+const tagsOf = (
+  found: ReadonlyArray<{ readonly rule: string; readonly reason: { readonly _tag: string } }>,
+) => found.map(({ rule, reason }) => `${rule}/${reason._tag}`);
 
 // A field of a 4px border over a backdrop black on its left half and white on its right, far
 // down a page that scrolls, so the run scrolls it into view to read it.
@@ -267,9 +277,9 @@ layer(audited, { buildPerTest: true })("pixels, of focus", (it) => {
       });
 
       expect(yield* reasons({ rules: ["Focus"] })).toEqual([{ rule: "Focus", reason: faint }]);
-      // AA asks for a 1px perimeter of it, 100 × 44 less 98 × 42.
+      // AA asks for a 1px line as long as its shorter side, 44px.
       expect(yield* reasons({ rules: ["Focus"], level: "AA" })).toEqual([
-        { rule: "Focus", reason: { ...faint, required: 284 } },
+        { rule: "Focus", reason: { ...faint, required: 44 } },
       ]);
 
       page.remove();
@@ -336,5 +346,459 @@ layer(audited, { buildPerTest: true })("pixels, of focus", (it) => {
 
         expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
       }),
+  );
+});
+
+layer(audited, { buildPerTest: true })("pixels, of an edge's bands and extent", (it) => {
+  // A field of a 4px #333333 border, 260 × 40, over white crossed by a black stripe `width` px
+  // wide: the stripe covers the top and the bottom of every band, away from the corners. Each
+  // band runs about 590 points; #333333 reads 12.6:1 on white and 1.66:1 on black.
+  const striped = (width: number) =>
+    `<div id="backdrop" class="own-colors" style="width: 260px; padding: 20px; background: linear-gradient(to right, #fff 120px, #000 120px, #000 ${120 + width}px, #fff ${120 + width}px)"><input id="name" aria-label="Name" style="display: block; box-sizing: border-box; width: 260px; height: 40px; border: 4px solid #333; border-radius: 0; background: transparent; outline: none"></div>`;
+
+  it.effect(
+    "pass an edge whose band reads low over 4% of it, and report one that reads low over 22%",
+    () =>
+      Effect.gen(function* () {
+        // 2 × 12 of about 590 points: nine in ten reach 12.6:1.
+        const narrow = render(striped(12));
+
+        expect(yield* reasons({ rules: ["Edge"] })).toEqual([]);
+
+        narrow.remove();
+        // 2 × 65 points: more than a tenth reads 1.66:1.
+        render(striped(65));
+
+        expect(yield* reasons({ rules: ["Edge"] })).toEqual([
+          {
+            rule: "Edge",
+            reason: Sampled.make({
+              contrast: ratio(gray(0x33), gray(0)),
+              required: 3,
+              edge: "#333333",
+              backdrop: "#000000",
+              over: "div#backdrop",
+            }),
+          },
+        ]);
+      }),
+  );
+
+  // A field with no border, drawn at rest by a ring of its shadow, or by an outline, outside its
+  // box: the bands start outside them.
+  it.effect.each([
+    { by: "a shadow's ring", style: (color: string) => `box-shadow: 0 0 0 3px ${color}` },
+    {
+      by: "an outline",
+      style: (color: string) => `outline: 2px solid ${color}; outline-offset: 2px`,
+    },
+  ])("pass a field drawn at rest by $by outside its box, and report a faint one", ({ style }) =>
+    Effect.gen(function* () {
+      const field = (color: string) =>
+        graded(
+          `<input id="name" aria-label="Name" style="display: block; box-sizing: border-box; width: 200px; height: 40px; border: 0; border-radius: 0; background: transparent; ${style(color)}">`,
+          "#name:focus-visible { outline: 2px solid #000; }",
+        );
+
+      const dark = render(field("#000"));
+
+      expect(yield* reasons({ rules: ["Edge"] })).toEqual([]);
+
+      dark.remove();
+      render(field("#eee"));
+
+      expect(yield* reasons({ rules: ["Edge"] })).toEqual([
+        {
+          rule: "Edge",
+          reason: Sampled.make({
+            contrast: ratio(gray(0xee), gray(0xff)),
+            required: 3,
+            edge: "#eeeeee",
+            backdrop: "#ffffff",
+            over: "div#graded",
+          }),
+        },
+      ]);
+    }),
+  );
+
+  // A hairline field over a gradient: a faint border on a fill of its own, read in pixels.
+  // Outside forced colors its fill band is its edge at 1.05:1; under them the exception is off.
+  const hairlined = (fill: string) =>
+    graded(
+      `<input id="name" aria-label="Name" style="display: block; box-sizing: border-box; width: 200px; height: 40px; border: 1px solid #e5e5e5; border-radius: 0; background: ${fill}; outline: none">`,
+    );
+
+  it.effect(
+    "pass a hairline field read in pixels by its fill, and report one whose fill is faint",
+    () =>
+      Effect.gen(function* () {
+        const filled = render(hairlined("#f2f2f2"));
+
+        expect(tagsOf(yield* reasons({ rules: ["Edge"], hairline: "#name" }))).toEqual(
+          forcedColors ? ["Edge/Sampled"] : [],
+        );
+
+        filled.remove();
+        render(hairlined("#fcfcfc"));
+
+        expect(tagsOf(yield* reasons({ rules: ["Edge"], hairline: "#name" }))).toEqual([
+          "Edge/Sampled",
+        ]);
+      }),
+  );
+
+  // A field whose own opacity, filter or border image changes how its black border shows, on the
+  // white page: pixels show it.
+  it.effect.each([
+    { by: "its own opacity", style: "opacity: 0.12" },
+    { by: "its own filter", style: "filter: opacity(0.12)" },
+    { by: "a border image", style: "border-image: linear-gradient(#eee, #eee) 1" },
+    { by: "a blend that turns it white", style: "mix-blend-mode: lighten" },
+  ])("report a field faded by $by, read in pixels over its own paint", ({ style }) =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors" style="padding: 20px"><input id="name" aria-label="Name" style="display: block; box-sizing: border-box; width: 200px; height: 40px; border: 2px solid #000; border-radius: 0; background: #fff; outline: none; ${style}"></div>`,
+      );
+
+      const found = yield* Audit.run({ rules: ["Edge"] });
+
+      expect(found.map(({ _tag, reason }) => `${_tag}/${reason._tag}`)).toEqual(["Edge/Sampled"]);
+      expect(found[0]?.message).toContain("read in pixels over its own paint");
+    }),
+  );
+
+  // mix-blend-mode: difference turns the white fill black over the white page, and the black
+  // border white: the field shows as a black box, 21:1 against the page.
+  it.effect("pass a field a blend shows as a black box on the white page", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors" style="padding: 20px"><input id="name" aria-label="Name" style="display: block; box-sizing: border-box; width: 200px; height: 40px; border: 2px solid #000; border-radius: 0; background: #fff; outline: none; mix-blend-mode: difference"></div>`,
+      );
+
+      expect(yield* reasons({ rules: ["Edge"] })).toEqual([]);
+    }),
+  );
+
+  it.effect("advise to lighten a dark border on a dark backdrop", () =>
+    Effect.gen(function* () {
+      render(halves("#333333"));
+
+      const [found] = yield* Audit.run({ rules: ["Edge"] });
+
+      expect(found?.message).toMatch(/\. Lighten its border, or give it a fill/);
+    }),
+  );
+});
+
+layer(audited, { buildPerTest: true })("pixels, of a mark's pixels", (it) => {
+  // A button on its own white gradient whose 16 × 16 icon is a black band `black` px tall over
+  // a #dddddd one: the mark is read where a quarter of its pixels reach.
+  const banded = (black: number) =>
+    `<div class="own-colors"><button id="close" aria-label="Close" style="width: 44px; height: 44px; padding: 0; border: 0; background: linear-gradient(#fff, #fff)"><svg viewBox="0 0 16 16" width="16" height="16" style="display: block; margin: auto"><rect x="0" y="0" width="16" height="${black}" fill="#000"/><rect x="0" y="${black}" width="16" height="${16 - black}" fill="#ddd"/></svg></button></div>`;
+
+  it.effect("pass a mark black over 31% of it, and report one black over 12%", () =>
+    Effect.gen(function* () {
+      const third = render(banded(5));
+
+      expect(yield* reasons({ rules: ["Edge"] })).toEqual([]);
+
+      third.remove();
+      render(banded(2));
+
+      expect(yield* reasons({ rules: ["Edge"] })).toEqual([
+        {
+          rule: "Edge",
+          reason: Sampled.make({
+            contrast: ratio(gray(0xdd), gray(0xff)),
+            required: 3,
+            edge: "#dddddd",
+            backdrop: "#ffffff",
+            over: 'button#close "Close"',
+          }),
+        },
+      ]);
+    }),
+  );
+
+  const icon = (body: string) =>
+    `<div class="own-colors" style="padding: 20px"><button id="close" aria-label="Close" style="width: 44px; height: 44px; border: 0; background: #fff"><svg width="20" height="20" aria-hidden="true">${body}</svg></button></div>`;
+
+  const square = `data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#000"/></svg>',
+  )}`;
+
+  const gradient = (from: string, to: string) =>
+    `<defs><linearGradient id="fade"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="20" height="20" fill="url(#fade)"/>`;
+
+  it.effect.each([
+    { mark: "an SVG image", body: `<image href="${square}" width="20" height="20"/>` },
+    { mark: "a gradient fill", body: gradient("#000", "#222") },
+  ])("pass a dark mark drawn as $mark, read in pixels", ({ body }) =>
+    Effect.gen(function* () {
+      render(icon(body));
+
+      expect(yield* reasons({ rules: ["Edge"] })).toEqual([]);
+    }),
+  );
+
+  it.effect("report a light mark drawn with a gradient fill", () =>
+    Effect.gen(function* () {
+      render(icon(gradient("#f4f4f4", "#f4f4f4")));
+
+      expect(yield* reasons({ rules: ["Edge"] })).toEqual([
+        {
+          rule: "Edge",
+          reason: Sampled.make({
+            contrast: ratio(gray(0xf4), gray(0xff)),
+            required: 3,
+            edge: "#f4f4f4",
+            backdrop: "#ffffff",
+            over: "rect at #close > svg:nth-child(1) > rect:nth-child(2)",
+          }),
+        },
+      ]);
+    }),
+  );
+
+  // An icon whose image draws nothing, as one whose URL broke: the button shows no mark, whether
+  // its border is faint or it has none. The border is not taken for the mark.
+  const empty = `url('data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>',
+  )}')`;
+
+  it.effect.each(["0", "2px solid #eeeeee"])(
+    "report a mark that draws nothing, border $0",
+    (border) =>
+      Effect.gen(function* () {
+        render(
+          `<div class="own-colors" style="padding: 20px"><button id="done" aria-label="Done" style="width: 120px; height: 44px; appearance: none; border: ${border}; background: #fff; padding: 0"><span style="display: block; margin: auto; width: 24px; height: 24px; background: #000; mask: ${empty} center / contain no-repeat"></span></button></div>`,
+        );
+
+        expect(yield* audit({ rules: ["Edge"] })).toEqual([
+          {
+            rule: "Edge",
+            at: 'button#done "Done"',
+            message:
+              'button#done "Done" draws no mark: hiding what it holds changes no pixel where it shows, so a button without text shows nothing that names it (WCAG 1.4.11). Check that its icon loads and paints.',
+          },
+        ]);
+      }),
+  );
+});
+
+layer(audited, { buildPerTest: true })("pixels, of a focus ring's area", (it) => {
+  // A field 200 × 40 with a 2px #ffffff border on a black gradient, 2400px down a page that goes
+  // on below it, focused with the fixture's 2px outline at 2px in `color`: centred, its whole
+  // ring is in the screenshot.
+  const far = (color: string) =>
+    `<style>#name:focus-visible { outline-color: ${color}; }</style><div class="own-colors"><div style="height: 2400px"></div><div id="dark" style="padding: 20px; background: linear-gradient(#000, #000)"><input id="name" aria-label="Name" style="display: block; box-sizing: border-box; width: 200px; height: 40px; border: 2px solid #fff; border-radius: 0; background: #000"></div><div style="height: 2400px"></div></div>`;
+
+  it.effect("pass a ring far down the page, and report a faint one there by its whole ring", () =>
+    Effect.gen(function* () {
+      const white = render(far("#fff"));
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+
+      white.remove();
+      render(far("#333"));
+
+      // The ring, 208 × 48 less 204 × 44, reads 1.66:1 on black; a 2px perimeter of the field is
+      // 200 × 40 less 196 × 36.
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([
+        {
+          rule: "Focus",
+          reason: SmallChange.make({
+            area: 0,
+            required: 200 * 40 - 196 * 36,
+            contrast: ratio(gray(0x33), gray(0)),
+            changed: 208 * 48 - 204 * 44,
+          }),
+        },
+      ]);
+    }),
+  );
+
+  // A focusable code block taller than the viewport, with the fixture's outline on a white
+  // gradient: the area asked is of the part the screenshot shows.
+  const tall = (color: string) =>
+    graded(
+      `<pre id="code" tabindex="0" style="margin: 0; height: 1500px; overflow: auto; background: #fff">code</pre>`,
+      `#code:focus-visible { outline-color: ${color}; }`,
+    );
+
+  it.effect.each(["strict", "AA"] as const)(
+    "pass a ring of a region taller than the viewport at %s, and report a faint one",
+    (level) =>
+      Effect.gen(function* () {
+        const dark = render(tall("#000"));
+
+        expect(yield* reasons({ rules: ["Focus"], level })).toEqual([]);
+
+        dark.remove();
+        render(tall("#eee"));
+
+        expect(tagsOf(yield* reasons({ rules: ["Focus"], level }))).toEqual(["Focus/SmallChange"]);
+      }),
+  );
+
+  // A 200 × 44 button over a white gradient whose focus draws a 2px inset ring of its shadow,
+  // rounded as an oval, or on its right side alone: the ring covers a 2px perimeter that follows
+  // each corner's two radii.
+  const inset = (radius: string, color: string) =>
+    graded(
+      `<button id="go" style="width: 200px; height: 44px; border: 0; border-radius: ${radius}; background: linear-gradient(#fff, #fff)">Go</button>`,
+      `#go:focus-visible { outline: none; box-shadow: inset 0 0 0 2px ${color}; }`,
+    );
+
+  it.effect.each(["50%", "0 22px 22px 0", "8px"])(
+    "pass an inset ring of a box rounded %s, and report a faint one",
+    (radius) =>
+      Effect.gen(function* () {
+        const dark = render(inset(radius, "#000"));
+
+        expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+
+        dark.remove();
+        render(inset(radius, "#eee"));
+
+        expect(tagsOf(yield* reasons({ rules: ["Focus"] }))).toEqual(["Focus/SmallChange"]);
+      }),
+  );
+
+  // A link underlined on focus: WCAG 2.2 AA asks for a change people see by 3:1, with no area.
+  const underlined = (color: string) =>
+    `<style>#report { color: #000; text-decoration: none; } #report:focus-visible { outline: none; text-decoration: underline 2px ${color}; }</style><p class="own-colors" style="background: linear-gradient(#fff, #fff)"><a id="report" href="#report">Read the whole report</a></p>`;
+
+  it.effect("pass a link underlined in black on focus at AA, and report a faint underline", () =>
+    Effect.gen(function* () {
+      const dark = render(underlined("#000"));
+
+      expect(yield* reasons({ rules: ["Focus"], level: "AA" })).toEqual([]);
+
+      dark.remove();
+      render(underlined("#eee"));
+
+      expect(tagsOf(yield* reasons({ rules: ["Focus"], level: "AA" }))).toEqual([
+        "Focus/SmallChange",
+      ]);
+    }),
+  );
+
+  // A button that rests in a 3px black ring of its shadow and shows focus by an outline 4px out:
+  // the ring it draws at rest is no part of the outline.
+  const resting = (color: string) =>
+    graded(
+      `<button id="go" style="background: #fff; border: 0; box-shadow: 0 0 0 3px #000">Go</button>`,
+      `#go:focus-visible { outline: 2px solid ${color}; outline-offset: 4px; }`,
+    );
+
+  it.effect("report a faint outline beside a ring drawn at rest, and pass a dark one", () =>
+    Effect.gen(function* () {
+      const faint = render(resting("#eee"));
+
+      expect(tagsOf(yield* reasons({ rules: ["Focus"] }))).toEqual(["Focus/SmallChange"]);
+
+      faint.remove();
+      render(resting("#000"));
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+    }),
+  );
+
+  // A black outline 2px out on a black gradient, with a white halo its shadow draws in the gap on
+  // focus (technique C40): the halo stands apart from the backdrop where the outline does not.
+  const haloed = (halo: string) =>
+    `<style>#go:focus-visible { outline: 2px solid #000; outline-offset: 2px; box-shadow: 0 0 0 2px ${halo}; }</style><div class="own-colors" style="padding: 20px; background: linear-gradient(#000, #000)"><button id="go" style="width: 100px; height: 44px; border: 2px solid #fff; border-radius: 0; background: #000; color: #fff">Go</button></div>`;
+
+  it.effect(
+    "pass a dark outline with a light halo on a dark backdrop, and report it without one",
+    () =>
+      Effect.gen(function* () {
+        const lit = render(haloed("#fff"));
+
+        expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+
+        lit.remove();
+        render(haloed("#000"));
+
+        expect(tagsOf(yield* reasons({ rules: ["Focus"] }))).toEqual(["Focus/SmallChange"]);
+      }),
+  );
+
+  // A 120 × 44 button rounded 8px, focused by a 1px black outline 1px out, on a light gradient.
+  const thin = graded(
+    `<button id="go" style="width: 120px; height: 44px; appearance: none; border: 2px solid #000; border-radius: 8px; background: #fff; color: #000">Go</button>`,
+    "#go:focus-visible { outline: 1px solid #000; outline-offset: 1px; }",
+  );
+
+  it.effect("report a whole 1px outline as Thin alone at the strict level, and pass it at AA", () =>
+    Effect.gen(function* () {
+      render(thin);
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([
+        { rule: "Focus", reason: Thin.make({ width: 1, required: 2 }) },
+      ]);
+      expect(yield* reasons({ rules: ["Focus"], level: "AA" })).toEqual([]);
+    }),
+  );
+
+  // A ring of a shadow over a gradient, read as a change of focus.
+  const shadowed = (color: string) =>
+    graded(
+      `<button id="go" style="background: #fff; border: 0">Go</button>`,
+      `#go:focus-visible { outline: none; box-shadow: 0 0 0 3px ${color}; }`,
+    );
+
+  it.effect("report a faint ring of a shadow over a gradient, and pass a black one", () =>
+    Effect.gen(function* () {
+      const faint = render(shadowed("#eee"));
+
+      expect(tagsOf(yield* reasons({ rules: ["Focus"] }))).toEqual(["Focus/SmallChange"]);
+
+      faint.remove();
+      render(shadowed("#000"));
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([]);
+    }),
+  );
+
+  // A change of the red channel alone, by 31 of 255: a change, too faint to see.
+  it.effect("count a change of one channel as a change", () =>
+    Effect.gen(function* () {
+      render(
+        `<style>#save { width: 100px; height: 44px; border: 2px solid #000; background: #fff; } #save:focus-visible { outline: none; background: #e0ffff; }</style><div class="own-colors"><button id="save" aria-label="Save"></button></div>`,
+      );
+
+      expect(tagsOf(yield* reasons({ rules: ["Focus"] }))).toEqual(["Focus/SmallChange"]);
+    }),
+  );
+
+  // A field covered by an opaque box: Covered says so, and no Unmeasured asks for a check by eye
+  // beside it. No pointer reaches it either.
+  it.effect("report a covered field as Covered, with no Unmeasured, of every rule", () =>
+    Effect.gen(function* () {
+      render(
+        `<div id="backdrop" style="position: relative; background: linear-gradient(#000, #000); padding: 20px; forced-color-adjust: none"><input id="name" aria-label="Name" style="height: 44px; border: 4px solid #333"><div style="position: absolute; inset: 0; background: #fff"></div></div>`,
+      );
+
+      expect(tagsOf(yield* reasons())).toEqual(["Focus/Covered", "Target/Undersized"]);
+    }),
+  );
+
+  // A button far down the page with an outline over a gradient, and a box fixed across the
+  // middle of the viewport: scrolled to the viewport's edge, as focus scrolls it, nothing
+  // covers it, and centred for its screenshot, the fixed box does.
+  it.effect("leave an outline a fixed box hides where it is read unmeasured, unless checked", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors"><div style="height: 2400px"></div><div style="padding: 20px; background: linear-gradient(#fff, #fff)"><button id="go" style="width: 100px; height: 44px">Go</button></div><div style="height: 2400px"></div><div style="position: fixed; left: 0; right: 0; top: 30%; height: 40%; background: #fff"></div></div>`,
+      );
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([
+        { rule: "Unmeasured", reason: Unseen.make({}) },
+      ]);
+      expect(yield* reasons({ rules: ["Focus"], checkedByEye: { "#go": ["focus"] } })).toEqual([]);
+    }),
   );
 });

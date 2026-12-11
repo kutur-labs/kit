@@ -247,6 +247,22 @@ beforeAll(async () => {
     path.join(app, "usage/playwright.ts"),
   );
 
+  // The README's Vitest config and its welcome test, with the guide's page it draws, run below.
+  await mkdir(path.join(app, "test/browser"), { recursive: true });
+  await mkdir(path.join(app, "test/guide"), { recursive: true });
+  await cp(
+    path.join(packageRoot, "test/guide/vitest.browser.config.ts"),
+    path.join(app, "vitest.browser.config.ts"),
+  );
+  await cp(
+    path.join(packageRoot, "test/browser/welcome.test.ts"),
+    path.join(app, "test/browser/welcome.test.ts"),
+  );
+
+  for (const file of ["welcome.ts", "welcome.css.ts", "page.ts"]) {
+    await cp(path.join(packageRoot, "test/guide", file), path.join(app, "test/guide", file));
+  }
+
   // Every module the package exports, so the app's typecheck compiles each one's declarations
   // and what they import: a declaration that does not resolve fails there.
   const { publishConfig } = Schema.decodeSync(Manifest)(
@@ -295,7 +311,12 @@ beforeAll(async () => {
       },
       devDependencies: {
         ...pinned(catalogs.tooling, ["tsrs", "vite", "@types/node"]),
-        ...pinned(catalogs.testing, ["playwright"]),
+        ...pinned(catalogs.testing, [
+          "playwright",
+          "vitest",
+          "@vitest/browser-playwright",
+          "@effect/vitest",
+        ]),
       },
     }),
   );
@@ -472,6 +493,23 @@ describe("the packed package, installed outside the workspace", () => {
     expect(ran.output).toBe(
       'passed\nAuditFailed ORIGIN/faint.html (light, fine pointer, 1280px wide):\nbutton#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.\n',
     );
+  });
+
+  // The README's Vitest config and welcome test, on an empty cache of Vite's pre-bundling: a
+  // module the page finds only as it loads, pre-bundled then, reloads the page under the test,
+  // which then fails. The plugins name what the components and compiled style modules import.
+  it("runs the README's Vitest example on an empty cache, with no reload", async () => {
+    await rm(path.join(app, "node_modules/.vite"), { recursive: true, force: true });
+
+    const ran = await run(
+      "pnpm",
+      ["exec", "vitest", "run", "--config", "vitest.browser.config.ts"],
+      app,
+    );
+
+    expect(ran.code, ran.output + ran.errors).toBe(0);
+    expect(ran.output + ran.errors).not.toMatch(/optimized dependencies changed|reloading/);
+    expect(ran.output).toMatch(/Tests {2}7 passed \(7\)/);
   });
 
   it("draws a Button with no plugin, from the compiled modules and the package's stylesheet", async () => {

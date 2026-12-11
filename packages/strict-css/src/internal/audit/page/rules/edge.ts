@@ -9,9 +9,20 @@ import type { Ask } from "../pixels.ts";
 import * as Effect from "effect/Effect";
 
 import { Edge, EdgeReason } from "../../finding.ts";
-import { describe, Dom, faded, hex, over, ratio, shown, style } from "../dom.ts";
-import { alphaOf, backdrop, holderOf, isDashShown, seen, shadowRings } from "../paint.ts";
-import { ask, contrasts, differs, outline, pointsIn } from "../pixels.ts";
+import {
+  backdropName,
+  describe,
+  Dom,
+  faded,
+  hex,
+  over,
+  ratio,
+  shown,
+  style,
+  towardAtStart,
+} from "../dom.ts";
+import { alphaOf, backdrop, holderOf, isDashShown, reaches, seen, shadowRings } from "../paint.ts";
+import { ask, contrasts, differs, isReachable, outline, pointsIn } from "../pixels.ts";
 import { unseen } from "./unmeasured.ts";
 
 type Part = "border" | "outline" | "shadow" | "fill" | "mark";
@@ -133,13 +144,6 @@ const reachedBy = (
 ) =>
   [...read].sort((first, second) => first.contrast - second.contrast)[Math.floor(read.length / 10)];
 
-const grownBy = (box: DOMRect, by: number) => ({
-  left: box.left - by,
-  top: box.top - by,
-  right: box.right + by,
-  bottom: box.bottom + by,
-});
-
 /**
  * A control's edge in pixels: the page as it is, and with the control hidden, which shows what
  * lies behind it. Each band one CSS px wide along its outline, from outside its outline and
@@ -157,11 +161,9 @@ const sampledEdge = (page: Page, element: Element, under: Element): Ask =>
         const border = Math.ceil(borderOf(element));
         const radius = radiusOf(element);
 
-        if (
-          !contrasts(pointsIn(grownBy(box, extent)), drawn, bare).some(({ first, second }) =>
-            differs(first, second),
-          )
-        ) {
+        // Where people see it, an edge that changes no pixel is an edge of 1:1; where another
+        // box covers it or a box clipping its overflow hides it, pixels show nothing of it.
+        if (!isReachable(element, (hit) => reaches(page, element, hit))) {
           return unseen(page, element, "edge", under);
         }
 
@@ -198,7 +200,7 @@ const sampledEdge = (page: Page, element: Element, under: Element): Ask =>
         }
 
         const at = describe(element);
-        const by = describe(under);
+        const by = under === element ? at : backdropName(under);
 
         return [
           new Edge({
@@ -213,21 +215,36 @@ const sampledEdge = (page: Page, element: Element, under: Element): Ask =>
               backdrop: hex(best.second),
               over: by,
             }),
-            message: `${at} has an edge of ${shown(best.contrast)} against what is behind it, read in pixels over ${by === at ? "its own image or gradient" : by} (${hex(best.first)} on ${hex(best.second)} where it reads least). A control's edge needs 3:1 so people can find it along all of it (WCAG 1.4.11). Darken its border, or give it a fill that stands apart from every part of what lies behind it.`,
+            message: `${at} has an edge of ${shown(best.contrast)} against what is behind it, read in pixels over ${by === at ? "its own paint" : by} (${hex(best.first)} on ${hex(best.second)} where it reads least). A control's edge needs 3:1 so people can find it along all of it (WCAG 1.4.11). ${towardAtStart(best.second)} its border, or give it a fill that stands apart from every part of what lies behind it.`,
           }),
         ];
       },
     ),
   );
 
+const noMark = (button: Element): Edge => {
+  const at = describe(button);
+
+  return new Edge({
+    at,
+    pseudo: null,
+    wcag,
+    part: "mark",
+    reason: EdgeReason.cases.NoMark.make({}),
+    message: `${at} draws no mark: hiding what it holds changes no pixel where it shows, so a button without text shows nothing that names it (WCAG 1.4.11). Check that its icon loads and paints.`,
+  });
+};
+
 /**
  * A button's mark in pixels: the page as it is, with what the button holds and its
  * pseudo-elements hidden, which shows its own fill, and with the whole button hidden. The mark
- * is what changes between the first two, or, where nothing it holds draws, the button between
- * the first and the last, as an icon drawn as the button's own background image. Its contrast
- * is the one a quarter of its pixels reach: a stroke's smoothed edges read lower than its core.
+ * is what changes between the first two, or, where the button draws it itself (`isOwn`), as an
+ * icon drawn as its own background image, the button between the first and the last. A mark
+ * that changes no pixel where the button shows is no mark, and its border is not one. Its
+ * contrast is the one a quarter of its pixels reach: a stroke's smoothed edges read lower than
+ * its core.
  */
-const sampledMark = (page: Page, button: Element, under: Element): Ask =>
+const sampledMark = (page: Page, button: Element, under: Element, isOwn: boolean): Ask =>
   ask(button, (shoot) =>
     Effect.map(
       Effect.all([
@@ -242,9 +259,15 @@ const sampledMark = (page: Page, button: Element, under: Element): Ask =>
           differs(first, second);
 
         const inside = contrasts(points, drawn, fill).filter(isMarked);
-        const read = inside.length > 0 ? inside : contrasts(points, drawn, bare).filter(isMarked);
 
-        if (read.length === 0) return unseen(page, button, "mark", under);
+        const read =
+          inside.length > 0 || !isOwn ? inside : contrasts(points, drawn, bare).filter(isMarked);
+
+        if (read.length === 0) {
+          return isReachable(button, (hit) => reaches(page, button, hit))
+            ? [noMark(button)]
+            : unseen(page, button, "mark", under);
+        }
 
         const mark = [...read].sort((first, second) => second.contrast - first.contrast)[
           Math.floor(read.length / 4)
@@ -252,7 +275,7 @@ const sampledMark = (page: Page, button: Element, under: Element): Ask =>
 
         if (mark === undefined || mark.contrast >= 3) return [];
         const at = describe(button);
-        const by = describe(under);
+        const by = under === button ? at : backdropName(under);
 
         return [
           new Edge({
@@ -267,7 +290,7 @@ const sampledMark = (page: Page, button: Element, under: Element): Ask =>
               backdrop: hex(mark.second),
               over: by,
             }),
-            message: `${at} draws its mark at ${shown(mark.contrast)} against what is behind it, read in pixels over ${by === at ? "its own image" : by} (${hex(mark.first)} on ${hex(mark.second)}, which a quarter of its pixels reach). A button without text is known by its mark, which needs 3:1 (WCAG 1.4.11). Darken the mark.`,
+            message: `${at} draws its mark at ${shown(mark.contrast)} against what is behind it, read in pixels over ${by === at ? "its own image" : by} (${hex(mark.first)} on ${hex(mark.second)}, which a quarter of its pixels reach). A button without text is known by its mark, which needs 3:1 (WCAG 1.4.11). ${towardAtStart(mark.second)} the mark.`,
           }),
         ];
       },
@@ -283,8 +306,19 @@ const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasure
   if (element === control && isNative(control)) return [];
   const computed = style(element);
 
-  // A fill of its own image or gradient: its colors are not in the computed style.
-  if (computed.backgroundImage !== "none") return [sampledEdge(page, element, element)];
+  // A fill of its own image or gradient, or a border image, whose colors are not in the
+  // computed style; or an opacity, filter or blend of its own, which changes how its colors
+  // show: pixels show them.
+  if (
+    computed.backgroundImage !== "none" ||
+    computed.borderImageSource !== "none" ||
+    Number.parseFloat(computed.opacity) < 1 ||
+    computed.filter !== "none" ||
+    computed.mixBlendMode !== "normal"
+  ) {
+    return [sampledEdge(page, element, element)];
+  }
+
   const surface = backdrop(page, holderOf(element));
 
   if (surface instanceof Element) return [sampledEdge(page, element, surface)];
@@ -344,7 +378,7 @@ const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasure
           surface: hex(surface),
           by,
         }),
-        message: `${at} has an edge of ${shown(contrast)} against what is behind it (${hex(edge)} on ${hex(surface)}). A control's edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.${hairline === undefined && element.matches("input, textarea, select") ? " A field that rests at a faint edge with a fill of its own is named by the hairline option." : ""}`,
+        message: `${at} has an edge of ${shown(contrast)} against what is behind it (${hex(edge)} on ${hex(surface)}). A control's edge needs 3:1 so people can find it (WCAG 1.4.11). ${towardAtStart(surface)} its border, or its fill where it has no border.${hairline === undefined && element.matches("input, textarea, select") ? " A field that rests at a faint edge with a fill of its own is named by the hairline option." : ""}`,
       }),
     ];
   }
@@ -366,7 +400,7 @@ const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasure
             fill: hex(filled),
             surface: hex(surface),
           }),
-          message: `${at} has an edge of ${shown(contrast)} and a fill of ${shown(fillRatio)} against what is behind it (${hex(filled)} on ${hex(surface)}). It matches hairline, which lets a field rest at a faint edge only while a fill of its own, at least ${fillContrast}:1, marks it (WCAG 1.4.11). Darken its fill, or its border to 3:1.`,
+          message: `${at} has an edge of ${shown(contrast)} and a fill of ${shown(fillRatio)} against what is behind it (${hex(filled)} on ${hex(surface)}). It matches hairline, which lets a field rest at a faint edge only while a fill of its own, at least ${fillContrast}:1, marks it (WCAG 1.4.11). ${towardAtStart(surface)} its fill, or its border to 3:1.`,
         }),
       ]
     : [];
@@ -409,6 +443,17 @@ const boxColors = (page: Page, button: Element): ReadonlyArray<Rgba> =>
       return [...(fill[3] > 0 ? [faded(fill, alpha)] : []), ...text];
     });
 
+// An SVG part that draws as an image: an <image>, a <foreignObject>, or a shape filled or
+// stroked by a paint server, a gradient or a pattern, whose colors computed styles do not give.
+const drawsSvgImage = (part: SVGElement) => {
+  if (["image", "foreignObject"].includes(part.tagName)) return true;
+  const { fill, stroke } = style(part);
+
+  return (
+    part instanceof SVGGraphicsElement && (fill.startsWith("url(") || stroke.startsWith("url("))
+  );
+};
+
 // A button without text is known by its mark alone, which shows nothing when nothing paints.
 const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured | Ask> => {
   const { width, height } = button.getBoundingClientRect();
@@ -416,13 +461,15 @@ const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured
   // Text names it, and a button clipped to a pixel is for screen readers alone.
   if ((button.textContent ?? "").trim() !== "" || width <= 1 || height <= 1) return [];
 
-  const image = [button, ...button.querySelectorAll("*")].find(
-    (part) =>
-      !(part instanceof SVGElement) &&
-      (drawsImage(part) || drawsImage(part, "::before") || drawsImage(part, "::after")),
+  const image = [button, ...button.querySelectorAll("*")].find((part) =>
+    part instanceof SVGElement
+      ? drawsSvgImage(part)
+      : drawsImage(part) || drawsImage(part, "::before") || drawsImage(part, "::after"),
   );
 
-  if (image !== undefined) return [sampledMark(page, button, image)];
+  if (image !== undefined) {
+    return [sampledMark(page, button, image, image === button && drawsImage(button))];
+  }
 
   const marks = [...markColors(page, button), ...boxColors(page, button)];
 
@@ -430,7 +477,7 @@ const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured
   if (marks.length === 0 && button.querySelector("svg") === null) return checkEdge(page, button);
   const surface = backdrop(page, button);
 
-  if (surface instanceof Element) return [sampledMark(page, button, surface)];
+  if (surface instanceof Element) return [sampledMark(page, button, surface, false)];
 
   const { edge: drawn, contrast } = strongest(
     marks.map((color) => ({ color, by: "mark" as const })),
@@ -453,7 +500,7 @@ const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured
         surface: hex(surface),
         by: "mark",
       }),
-      message: `${at} draws its mark at ${shown(contrast)} against what is behind it (${hex(drawn)} on ${hex(surface)}). A button without text is known by its mark, which needs 3:1 (WCAG 1.4.11). Darken the mark.`,
+      message: `${at} draws its mark at ${shown(contrast)} against what is behind it (${hex(drawn)} on ${hex(surface)}). A button without text is known by its mark, which needs 3:1 (WCAG 1.4.11). ${towardAtStart(surface)} the mark.`,
     }),
   ];
 };
