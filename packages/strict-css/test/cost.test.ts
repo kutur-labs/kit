@@ -302,14 +302,21 @@ describe("what the types cost to check", () => {
     // reasons and errors are Schema classes and tagged unions, and the tests that build them
     // with their constructors: test/browser/audit, test/built/audit-*, test/types/audit.ts and
     // the README's examples in test/guide/audit (67,300).
-    "of the package's sources and tests is within 4,120,000 instantiations",
+    // The audit's statements: 4,157,585 measured. The `Statement`, `Nesting` and `Flashes`
+    // classes and their reasons, the manifest's schemas, `Audit.Statements` and its layers, the
+    // build's writer of the manifest, and their tests (test/browser/audit/statements.test.ts and
+    // flashes.test.ts, test/built/audit-statements.test.ts, test/audit.test.ts) (43,500).
+    // Round 1 of the audit's verification: 4,171,132 measured. `InvalidOption` and the checks of
+    // the options, `AuditedPage` in `AuditFailed`, `checkedByEye`, the reasons `ClippedAway` and
+    // `ImageMark`, `Inline`'s list of properties, and the tests of each (13,500).
+    "of the package's sources and tests is within 4,175,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_120_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_175_000);
     },
   );
 });
@@ -434,11 +441,20 @@ describe("what the package declares", () => {
   // shadow's `Near`, `Motion.Options`, `Contrast.nothing`'s reason, the engine's colored
   // pseudo-elements, and the build's `FocusUnseen` (SC122), shadow reach, zoom by a condition,
   // the end of a run that fills forwards and the fade over a named surface.
-  // The audit: 945,520 measured. The module `Audit` (8,700) and src/internal/audit: the finding
+  // The audit: 945,520 measured. The module `Audit` (8,440) and src/internal/audit: the finding
   // classes, their reasons and the error's, whose Schema types are printed in full, the options'
-  // schema, the protocol, the variations and the page program's modules (41,350). Only a test
+  // schema, the protocol, the variations and the page program's modules (41,610). Only a test
   // that imports `Audit` reads them.
-  it("is within 946,000 bytes of declarations", () => {
+  // The audit's statements: 964,976 measured. The `Statement`, `Nesting` and `Flashes` classes
+  // and their reasons, the manifest's schemas (each annotated, so a declaration names the
+  // schemas it is made of and does not print them again), `Audit.Statements` and its three
+  // layers, and the build's writer of the manifest (19,450).
+  // Round 1 of the audit's verification: 972,893 measured, of which `Audit` is 12,939 and
+  // src/internal/audit 61,882. Four reasons of `AuditError` (`InvalidOption`,
+  // `ExcludeMatchesNothing`, `NothingRendered`, `ForcedColorsUnemulated`), `AuditedPage` in
+  // `AuditFailed` and the protocol, `checkedByEye`, `ClippedAway`, `ImageMark` and the page's
+  // selector reader (7,920).
+  it("is within 975,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -458,7 +474,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(946_000);
+      expect(bytes).toBeLessThanOrEqual(975_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import type { Effect, FileSystem, Layer } from "effect";
 // The audit's public types: a Playwright page fits the host's structural page, `run` requires a
 // Host, a tag narrows a finding, and the options and variations refuse names they do not know.
 // Each refused program is under a `@ts-expect-error`, beside one that compiles.
@@ -15,15 +15,27 @@ export const host = Audit.layerPlaywright(page);
 // @ts-expect-error -- a page that cannot add an init script is no host
 Audit.layerPlaywright({ evaluate: page.evaluate.bind(page) });
 
-// A run needs a host, and the program names it.
+// A run needs a host and the build's statements, and the program names both.
 export const program: Effect.Effect<
   ReadonlyArray<Audit.Finding>,
   Audit.AuditError,
-  Audit.Host
+  Audit.Host | Audit.Statements
 > = Audit.run();
 
-export const checked: Effect.Effect<void, Audit.AuditFailed | Audit.AuditError, Audit.Host> =
-  Audit.check({ level: "AA" });
+export const checked: Effect.Effect<
+  void,
+  Audit.AuditFailed | Audit.AuditError,
+  Audit.Host | Audit.Statements
+> = Audit.check({ level: "AA" });
+
+// @ts-expect-error -- a program that provides no statements leaves them required
+// @effect-diagnostics-next-line missingEffectContext:off -- tsgo repeats the type error this test expects
+export const unstated: Effect.Effect<void, Audit.AuditFailed | Audit.AuditError, Audit.Host> =
+  Audit.check();
+
+// The statements read from a build's file need a file system, which a Node program provides.
+export const fromFile: Layer.Layer<Audit.Statements, never, FileSystem.FileSystem> =
+  Audit.layerStatementsFile("dist/.vite/strict-css-statements.json");
 
 // @ts-expect-error -- `kit` is no level
 export const kit = Audit.run({ level: "kit" });
@@ -69,3 +81,27 @@ export const extended: ReadonlyArray<Audit.Variation> = [
     context: { ...Audit.variation("light").context, viewport: { width: 1920, height: 1080 } },
   },
 ];
+
+// Defaults: presets and an app's own in one layer, in order.
+export const defaults: Layer.Layer<never> = Audit.layerDefaults(
+  { hairline: "input" },
+  { exclude: "#payment-frame" },
+);
+
+// What a person checked by eye is one of what Unmeasured names.
+export const byEye = Audit.run({ checkedByEye: { "#hero": ["edge", "focus outline"] } });
+
+// @ts-expect-error -- `fill` is nothing Unmeasured leaves to a person
+export const notUnmeasured = Audit.run({ checkedByEye: { "#hero": ["fill"] } });
+
+// @ts-expect-error -- `Unmeasured` is a tag of findings, and no rule a run is limited to
+export const unmeasuredRule = Audit.run({ rules: ["Unmeasured"] });
+
+// AuditFailed carries the page it was measured on.
+declare const failed: Audit.AuditFailed;
+
+export const url: string = failed.page.url;
+
+export const unmeasuredToo: ReadonlyArray<Audit.Edge | Audit.Unmeasured> = findings.filter(
+  Audit.is(["Edge", "Unmeasured"]),
+);

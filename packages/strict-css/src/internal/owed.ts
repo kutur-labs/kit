@@ -47,6 +47,7 @@ import {
   type Scope,
 } from "./contrast.ts";
 import { Flashes, Unzoomable } from "./errors.ts";
+import { bright, isRed, turnsOf } from "./flash.ts";
 import { madeKeyframes } from "./registry.ts";
 import { noFlashOf } from "./statement.ts";
 import { ruleKey, treesOf } from "./store.ts";
@@ -247,57 +248,6 @@ const ends = new Map([
 ]);
 
 const offsetOf = (stop: string): number => ends.get(stop) ?? Number.parseFloat(stop);
-
-// WCAG 2.2's general flash: a change of relative luminance of 10% of the most, where the darker
-// state is below 0.80. A shimmer of #ffffff and #f0f0f0 (0.871 to 1.000) is none.
-const step = 0.1;
-
-const bright = 0.8;
-
-// How many times a series turns in a cycle: a run of one direction is one change, and a turn of
-// less than `step` is none, nor one whose lower end is at `floor` or above. A slow ramp of greys
-// turns once a cycle; hues of one lightness never.
-const turnsOf = (
-  lights: ReadonlyArray<number>,
-  alternate: boolean,
-  floor = Number.POSITIVE_INFINITY,
-): number => {
-  const series = alternate ? lights : [...lights, ...lights.slice(0, 1)];
-  let count = 0;
-  let direction = 0;
-  let extreme = series[0] ?? 0;
-
-  for (const light of series.slice(1)) {
-    const turned = turnOf(light, extreme, direction);
-
-    // A turn is counted where the lower of its two ends is below `floor`.
-    if (turned !== direction && Math.min(light, extreme) < floor) count += 1;
-
-    // The furthest point of the current run, which a turn is measured back from.
-    if (turned !== 0 && (turned !== direction || (light - extreme) * turned > 0)) {
-      extreme = light;
-    }
-
-    direction = turned;
-  }
-
-  return count;
-};
-
-// The direction of a run after one more value: on, where it goes further; the other way, where
-// it comes back by `step` or more; as it was otherwise.
-const turnOf = (light: number, extreme: number, direction: number): number => {
-  if ((direction > 0 && light > extreme) || (direction < 0 && light < extreme)) return direction;
-
-  if (direction <= 0 && light - extreme >= step) return 1;
-
-  if (direction >= 0 && extreme - light >= step) return -1;
-
-  return direction;
-};
-
-// A color of WCAG's red flash: red at least 80% of the sum of its channels.
-const isRed = ([r, g, b]: Rgba): boolean => r + g + b > 0 && r / (r + g + b) >= 0.8;
 
 // How many changes one segment of a timing function makes: steps hold n values, a `linear()`
 // turns where its points do, and a curve that leaves [0, 1] overshoots and comes back.

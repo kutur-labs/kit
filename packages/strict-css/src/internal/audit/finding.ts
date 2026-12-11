@@ -60,6 +60,8 @@ export const FocusReason = Schema.Union([
   // A change with neither an outline nor a ring, which computed styles cannot judge.
   Schema.TaggedStruct("Unjudged", {}),
   Schema.TaggedStruct("Covered", { reached: Schema.Finite, points: Schema.Finite }),
+  /** `by`: the box whose overflow clips every part of the ring away. */
+  Schema.TaggedStruct("ClippedAway", { by: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 /** WCAG 2.4.7, 1.4.11, 2.4.11 and at the strict level 2.4.13: keyboard focus. */
@@ -167,29 +169,134 @@ export class Inline extends Schema.TaggedClass<Inline, { readonly brand: unique 
   "Inline",
   {
     ...base,
-    /** The property as the class declares it. */
-    property: Schema.String,
+    /** The properties the class declares that the style attribute's declaration shadows. */
+    properties: Schema.Array(Schema.String),
     /** The class rule's selector. */
     rule: Schema.String,
-    /** The property as the style attribute declares it. */
+    /** The property as the style attribute's author wrote it, a shorthand where one was. */
     declared: Schema.String,
     reason: InlineReason,
   },
 ) {}
 
-export const UnmeasuredReason = Schema.Union([Schema.TaggedStruct("OverImage", {})]).pipe(
-  Schema.toTaggedUnion("_tag"),
-);
+export const UnmeasuredReason = Schema.Union([
+  // Over a background image or gradient, of an element behind or of its own.
+  Schema.TaggedStruct("OverImage", {}),
+  // A mark drawn as an image: an <img>, a mask or a background image.
+  Schema.TaggedStruct("ImageMark", {}),
+]).pipe(Schema.toTaggedUnion("_tag"));
 
-/** An edge, mark or focus ring over a background image or gradient, which styles cannot measure. */
+/** What an `Unmeasured` finding left to a person. */
+export const UnmeasuredWhat = Schema.Literals(["edge", "mark", "focus ring", "focus outline"]);
+
+/**
+ * An edge, mark or focus ring over a background image or gradient, or a mark drawn as an image,
+ * which computed styles cannot measure.
+ */
 export class Unmeasured extends Schema.TaggedClass<Unmeasured, { readonly brand: unique symbol }>()(
   "Unmeasured",
   {
     ...base,
-    what: Schema.Literals(["edge", "mark", "focus ring", "focus outline"]),
-    /** The element whose background image lies behind it. */
+    what: UnmeasuredWhat,
+    /** The element whose image lies behind it, or draws the mark. */
     backdrop: Schema.String,
     reason: UnmeasuredReason,
+  },
+) {}
+
+export const StatementReason = Schema.Union([
+  /** Text in an element whose drawing states it draws none, with the text's color. */
+  Schema.TaggedStruct("TextFound", { text: Schema.String, color: Hex }),
+  /** `Contrast.inactive` holds of an element that is enabled. */
+  Schema.TaggedStruct("NotDisabled", {}),
+  /** `Contrast.large` holds of text drawn below the large size, in CSS px. */
+  Schema.TaggedStruct("DrawnSmaller", {
+    fontSize: Schema.Finite,
+    scale: Schema.Finite,
+    drawn: Schema.Finite,
+    required: Schema.Finite,
+  }),
+  /** `on: Surface.unknown` on an element that lies in the flow, with its `position`. */
+  Schema.TaggedStruct("NotLayered", { position: Schema.String }),
+  /** `Forced.keep` under forced colors: the kept text reads below its ratio over the kept fill. */
+  Schema.TaggedStruct("KeptLow", {
+    contrast: Schema.Finite,
+    required: Schema.Finite,
+    ink: Hex,
+    fill: Hex,
+  }),
+  /**
+   * The element's classes are all the build's, and no look or recipe of the build draws them
+   * together: the statements were read from another build, or a class was written by hand.
+   */
+  Schema.TaggedStruct("Unidentified", { classes: Schema.Array(Schema.String) }),
+]).pipe(Schema.toTaggedUnion("_tag"));
+
+/**
+ * What the build took on the author's word and the page contradicts: a statement of the look or
+ * recipe that drew the element, read from the build's manifest by the element's classes.
+ */
+export class Statement extends Schema.TaggedClass<Statement, { readonly brand: unique symbol }>()(
+  "Statement",
+  {
+    ...base,
+    /** The statement, as written: `Surface.decor`, `Contrast.nothing`. */
+    statement: Schema.String,
+    /** The looks and recipes that draw the element's classes, as `src/card.css.ts card`. */
+    drawings: Schema.Array(Schema.String),
+    reason: StatementReason,
+  },
+) {}
+
+export const NestingReason = Schema.Union([
+  /**
+   * The text lies on a surface the build did not read it over: `surface` by name, or null for a
+   * fill no surface of the build paints, whose color is `fill`.
+   */
+  Schema.TaggedStruct("Unread", {
+    surface: Schema.NullOr(Schema.String),
+    fill: Schema.NullOr(Hex),
+    readOver: Schema.Array(Schema.String),
+  }),
+]).pipe(Schema.toTaggedUnion("_tag"));
+
+/** WCAG 1.4.3: text that sets its own color, on a surface the build did not read it over. */
+export class Nesting extends Schema.TaggedClass<Nesting, { readonly brand: unique symbol }>()(
+  "Nesting",
+  {
+    ...base,
+    drawings: Schema.Array(Schema.String),
+    reason: NestingReason,
+  },
+) {}
+
+/** A region of the screen, in CSS px from the viewport's corner. */
+export const Field = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
+});
+
+export const FlashesReason = Schema.Union([
+  /**
+   * Boxes that change together in one field of 341×256 CSS px (WCAG's 10° of view at
+   * 1024×768): `changes` in one second, over `area` CSS px² of it.
+   */
+  Schema.TaggedStruct("General", {
+    changes: Schema.Finite,
+    area: Schema.Finite,
+    field: Field,
+    elements: Schema.Array(Schema.String),
+  }),
+]).pipe(Schema.toTaggedUnion("_tag"));
+
+/** WCAG 2.3.1: more than three flashes in one second, summed over the boxes on screen together. */
+export class Flashes extends Schema.TaggedClass<Flashes, { readonly brand: unique symbol }>()(
+  "Flashes",
+  {
+    ...base,
+    reason: FlashesReason,
   },
 ) {}
 
@@ -204,11 +311,17 @@ export const Finding = Schema.Union([
   State,
   Inline,
   Unmeasured,
+  Statement,
+  Nesting,
+  Flashes,
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 export type Finding = typeof Finding.Type;
 
-/** The rules a run can be limited to, by the tag of what each finds. Unmeasured comes of Edge and Focus. */
+/**
+ * The rules a run can be limited to. Each finds what its tag names; Edge and Focus also give
+ * `Unmeasured` where they cannot measure, so Unmeasured is no rule of its own.
+ */
 export const RuleName = Schema.Literals([
   "Edge",
   "Focus",
@@ -218,6 +331,9 @@ export const RuleName = Schema.Literals([
   "Motion",
   "State",
   "Inline",
+  "Statement",
+  "Nesting",
+  "Flashes",
 ]);
 
 export type RuleName = typeof RuleName.Type;

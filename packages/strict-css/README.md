@@ -13,7 +13,7 @@ A style module, a file named `*.css.ts`, makes looks and recipes. What it export
 - Effect 4.2.0 or a later 4.x release: Effect UI ships in it as `effect/ui`. This release is tested with effect 4.2.0. Every export of `effect/ui` is marked unstable. The binding reads four fields of its element builder, typed by effect, so a release that renames one fails this package's typecheck. It also relies on effect/ui keeping the `forward` hooks a builder holds first, in the order they were set: this package's tests fail if a release changes that.
 - A browser with cascade layers, `:where()`, `:has()`, `@property`, `color-mix()` and `light-dark()`, which browsers released since mid-2024 have. `Cond.minInlineSize` and the other queries of a mark need container queries, `Cond.scope` needs `@scope`, and `Cond.starting` needs `@starting-style`.
 - TypeScript 5.4 or later, with `strict`: the types use `const` type parameters and `NoInfer`. This release is checked with tsrs 0.25.0 (TypeScript 7.1 beta) and with TypeScript 5.9.3, which refuse the same statements on the same lines. The examples import their own files with the `.ts` extension, which TypeScript takes under `allowImportingTsExtensions`.
-- For the audit, Vitest browser mode, or Playwright 1.65 or later driven from Node.
+- For the audit, Vitest browser mode with the plugin, or Playwright 1.65 or later driven from Node with `@effect/platform-node` to read the build's statements.
 - For the plugin, Vite 8.3.6 or a later 8.x release. For the `strict-css` command, `@effect/platform-node` and Node 22.15 or later. Both are optional peers: the other modules need neither.
 
 ```sh
@@ -24,40 +24,40 @@ pnpm add @kutur-kit/strict-css@alpha 'effect@^4.2.0'
 
 Import each module as a namespace from its own path. There is no root export.
 
-| Module                                   | Imported by              | Holds                                                                                         |
-| ---------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
-| `@kutur-kit/strict-css/Look`             | style modules            | `make`, `empty`, `merge`, `replace`, `omit`, `keyframes`, `isLook`                            |
-| `@kutur-kit/strict-css/Cond`             | style modules            | the conditions, `and`, `not`, and marks                                                       |
-| `@kutur-kit/strict-css/Css`              | style modules            | composed values: `mix`, `lightDark`, `times`, `shadow`, `filter` and others                   |
-| `@kutur-kit/strict-css/Token`            | style modules            | `vars`, `registered`, `local`, `consts`, `theme`, `dynamic`                                   |
-| `@kutur-kit/strict-css/Part`             | style modules            | `facts`, `noFacts`, `make`, `override`, `narrow`, `isPart`, `takesFocus`                      |
-| `@kutur-kit/strict-css/Recipe`           | style modules            | `make`, `flag`, `optional`, `withDefault`, `literals`, `like`, `part`, `isRecipe`             |
-| `@kutur-kit/strict-css/Surface`          | style modules            | `ground`, `page`, `make`, `own`, `decor`, `clear`, `textFill`, `unknown`, `isSurface`         |
-| `@kutur-kit/strict-css/Contrast`         | style modules            | `text`, `mark`, `nothing`, `inactive`, `large`: what an element's colors draw                 |
-| `@kutur-kit/strict-css/Focus`            | style modules            | `ring`, `inside`, `within`, `delegated`, `waived`: every outline that shows focus             |
-| `@kutur-kit/strict-css/Forced`           | style modules            | `as`, `pair`, `edge`, `keep`: what forced colors draw                                         |
-| `@kutur-kit/strict-css/Motion`           | style modules            | `keyframes`, `transitions`, `fade`, `move`, `calmed`, `smoothScroll`, `noFlash`               |
-| `@kutur-kit/strict-css/Reveal`           | style modules            | `onHover`: an element hidden until the pointer or the focus is on it                          |
-| `@kutur-kit/strict-css/FontFace`         | style modules            | `make`, `source`, `local`, `family`: the faces of a font family                               |
-| `@kutur-kit/strict-css/FontPalette`      | style modules            | `make`: a palette of a family's color font                                                    |
-| `@kutur-kit/strict-css/FontFeatures`     | style modules            | `make`, `alternates`: a family's alternates by name, and the value turning them on            |
-| `@kutur-kit/strict-css/CustomFunction`   | style modules            | `make`, `call`: a custom function of typed parameters, and a call of it                       |
-| `@kutur-kit/strict-css/CounterStyle`     | style modules            | `make`: a counter style                                                                       |
-| `@kutur-kit/strict-css/PositionTry`      | style modules            | `make`: a fallback of an anchored element's position                                          |
-| `@kutur-kit/strict-css/Page`             | style modules            | `make`: a printed page, its margins and its margin boxes                                      |
-| `@kutur-kit/strict-css/ViewTransition`   | style modules            | `make`: a view transition's name and its pseudo-elements; `pseudoElement`                     |
-| `@kutur-kit/strict-css/Highlight`        | style modules            | `make`, `pseudoElement`: a custom highlight's name and the key that draws it                  |
-| `@kutur-kit/strict-css/ShadowPart`       | style modules            | `make`, `pseudoElement`: a part of a shadow tree and the key that draws it                    |
-| `@kutur-kit/strict-css/effect-ui/Style`  | effect/ui views          | `on`, `htmlClass`, `bodyClass`                                                                |
-| `@kutur-kit/strict-css/effect-ui/Render` | servers, an app's entry  | `strict`, `styleErrors`, `log`, `layer`                                                       |
-| `@kutur-kit/strict-css/Override`         | views                    | `compose`                                                                                     |
-| `@kutur-kit/strict-css/StyleError`       | code that catches one    | `StyleError`, `isStyleError`, `fail`                                                          |
-| `@kutur-kit/strict-css/Drawing`          | a binding for a renderer | `make`, `matches`, and the types a binding's signature is made of                             |
-| `@kutur-kit/strict-css/Sheet`            | servers, scripts, tests  | `css`, `classes`                                                                              |
-| `@kutur-kit/strict-css/Audit`            | tests                    | `run`, `check`, `layerVitest`, `layerPlaywright`, `layerDefaults`, `variations`, the findings |
-| `@kutur-kit/strict-css/Refusal`          | code that catches one    | the errors a style module throws and a build refuses with                                     |
-| `@kutur-kit/strict-css/vite`             | the Vite config          | `strictCss`, `refusalOf`                                                                      |
-| `@kutur-kit/strict-css/client`           | an app's type roots      | the types of `virtual:strict-css`                                                             |
+| Module                                   | Imported by              | Holds                                                                                                                                                                |
+| ---------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@kutur-kit/strict-css/Look`             | style modules            | `make`, `empty`, `merge`, `replace`, `omit`, `keyframes`, `isLook`                                                                                                   |
+| `@kutur-kit/strict-css/Cond`             | style modules            | the conditions, `and`, `not`, and marks                                                                                                                              |
+| `@kutur-kit/strict-css/Css`              | style modules            | composed values: `mix`, `lightDark`, `times`, `shadow`, `filter` and others                                                                                          |
+| `@kutur-kit/strict-css/Token`            | style modules            | `vars`, `registered`, `local`, `consts`, `theme`, `dynamic`                                                                                                          |
+| `@kutur-kit/strict-css/Part`             | style modules            | `facts`, `noFacts`, `make`, `override`, `narrow`, `isPart`, `takesFocus`                                                                                             |
+| `@kutur-kit/strict-css/Recipe`           | style modules            | `make`, `flag`, `optional`, `withDefault`, `literals`, `like`, `part`, `isRecipe`                                                                                    |
+| `@kutur-kit/strict-css/Surface`          | style modules            | `ground`, `page`, `make`, `own`, `decor`, `clear`, `textFill`, `unknown`, `isSurface`                                                                                |
+| `@kutur-kit/strict-css/Contrast`         | style modules            | `text`, `mark`, `nothing`, `inactive`, `large`: what an element's colors draw                                                                                        |
+| `@kutur-kit/strict-css/Focus`            | style modules            | `ring`, `inside`, `within`, `delegated`, `waived`: every outline that shows focus                                                                                    |
+| `@kutur-kit/strict-css/Forced`           | style modules            | `as`, `pair`, `edge`, `keep`: what forced colors draw                                                                                                                |
+| `@kutur-kit/strict-css/Motion`           | style modules            | `keyframes`, `transitions`, `fade`, `move`, `calmed`, `smoothScroll`, `noFlash`                                                                                      |
+| `@kutur-kit/strict-css/Reveal`           | style modules            | `onHover`: an element hidden until the pointer or the focus is on it                                                                                                 |
+| `@kutur-kit/strict-css/FontFace`         | style modules            | `make`, `source`, `local`, `family`: the faces of a font family                                                                                                      |
+| `@kutur-kit/strict-css/FontPalette`      | style modules            | `make`: a palette of a family's color font                                                                                                                           |
+| `@kutur-kit/strict-css/FontFeatures`     | style modules            | `make`, `alternates`: a family's alternates by name, and the value turning them on                                                                                   |
+| `@kutur-kit/strict-css/CustomFunction`   | style modules            | `make`, `call`: a custom function of typed parameters, and a call of it                                                                                              |
+| `@kutur-kit/strict-css/CounterStyle`     | style modules            | `make`: a counter style                                                                                                                                              |
+| `@kutur-kit/strict-css/PositionTry`      | style modules            | `make`: a fallback of an anchored element's position                                                                                                                 |
+| `@kutur-kit/strict-css/Page`             | style modules            | `make`: a printed page, its margins and its margin boxes                                                                                                             |
+| `@kutur-kit/strict-css/ViewTransition`   | style modules            | `make`: a view transition's name and its pseudo-elements; `pseudoElement`                                                                                            |
+| `@kutur-kit/strict-css/Highlight`        | style modules            | `make`, `pseudoElement`: a custom highlight's name and the key that draws it                                                                                         |
+| `@kutur-kit/strict-css/ShadowPart`       | style modules            | `make`, `pseudoElement`: a part of a shadow tree and the key that draws it                                                                                           |
+| `@kutur-kit/strict-css/effect-ui/Style`  | effect/ui views          | `on`, `htmlClass`, `bodyClass`                                                                                                                                       |
+| `@kutur-kit/strict-css/effect-ui/Render` | servers, an app's entry  | `strict`, `styleErrors`, `log`, `layer`                                                                                                                              |
+| `@kutur-kit/strict-css/Override`         | views                    | `compose`                                                                                                                                                            |
+| `@kutur-kit/strict-css/StyleError`       | code that catches one    | `StyleError`, `isStyleError`, `fail`                                                                                                                                 |
+| `@kutur-kit/strict-css/Drawing`          | a binding for a renderer | `make`, `matches`, and the types a binding's signature is made of                                                                                                    |
+| `@kutur-kit/strict-css/Sheet`            | servers, scripts, tests  | `css`, `classes`                                                                                                                                                     |
+| `@kutur-kit/strict-css/Audit`            | tests                    | `run`, `check`, `layerVitest`, `layerPlaywright`, `layerStatementsServer`, `layerStatementsFile`, `layerStatementsNone`, `layerDefaults`, `variations`, the findings |
+| `@kutur-kit/strict-css/Refusal`          | code that catches one    | the errors a style module throws and a build refuses with                                                                                                            |
+| `@kutur-kit/strict-css/vite`             | the Vite config          | `strictCss`, `refusalOf`                                                                                                                                             |
+| `@kutur-kit/strict-css/client`           | an app's type roots      | the types of `virtual:strict-css`                                                                                                                                    |
 
 A view imports the recipes and looks a style module exports, and `Style`. The two modules under `effect-ui` are the only ones that import effect/ui: every other module is the core, and a test of this package reads the import graph to hold that. `Recipe` also has the types a view reads: `Recipe.Props`, `Recipe.Options`, `Recipe.Override` and `Recipe.Drawn`.
 
@@ -1243,7 +1243,7 @@ Each of the three prints a refusal as one line with its place (`check` one for e
 
 ## The audit
 
-`@kutur-kit/strict-css/Audit` checks a page in a browser for what the build does not read yet and what needs layout, focus and animation to see. It is test code: no other module of the package imports it, and nothing of it reaches an app's bundle. axe-core keeps text contrast, names, roles and ARIA.
+`@kutur-kit/strict-css/Audit` checks a page in a browser for what the build does not read yet and what needs layout, focus and animation to see, and holds the page to what the build took on the author's word. It is test code: no other module of the package imports it, and nothing of it reaches an app's bundle. axe-core keeps text contrast, names, roles and ARIA.
 
 A test provides a host as a layer and runs `Audit.run` for the findings, or `Audit.check`, which fails with them. The checks are an Effect program that runs in the page and answers in JSON, which the host decodes into the classes below. Vitest browser mode imports the program as a module; Playwright is given it as one script, Effect included, which the package build writes.
 
@@ -1285,7 +1285,7 @@ export default defineConfig({
 // The guide's page drawn in Vitest browser mode, and the audit run on it.
 import { layer } from "@effect/vitest";
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { Effect, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { BrowserHost, Html } from "effect/ui/html";
 import { expect } from "vitest";
 
@@ -1303,8 +1303,12 @@ const container = Effect.acquireRelease(
   (element) => Effect.sync(() => element.remove()),
 );
 
+// The host, and the statements the plugin serves: what the page's style modules state, read
+// on each run.
+const audited = Layer.mergeAll(Audit.layerVitest, Audit.layerStatementsServer());
+
 // Each test builds the layer, and with it a recorder of motion, before it draws.
-layer(Audit.layerVitest, { buildPerTest: true, excludeTestServices: true })("the page", (it) => {
+layer(audited, { buildPerTest: true })("the page", (it) => {
   it.effect("passes the audit", () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Page, {}, yield* container);
@@ -1317,9 +1321,7 @@ layer(Audit.layerVitest, { buildPerTest: true, excludeTestServices: true })("the
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Page, {}, yield* container);
 
-      const findings = yield* Audit.run({ level: "AA", rules: ["Target"] });
-
-      expect(findings.filter(Audit.is(["Target"]))).toEqual([]);
+      expect(yield* Audit.run({ level: "AA", rules: ["Target"] })).toEqual([]);
     }),
   );
 });
@@ -1329,85 +1331,149 @@ layer(Audit.layerVitest, { buildPerTest: true, excludeTestServices: true })("the
 
 ```ts
 // The audit from Node: Chromium opens the page at `url` once per variation, and the run fails
-// with the findings of the first variation that has any.
+// with the findings of the first variation that has any, or with why the page did not open.
+// `statements` is the build's `.vite/strict-css-statements.json`, which the audit holds the
+// page to.
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { Effect } from "effect";
+import { Data, Effect, Layer } from "effect";
 import { chromium } from "playwright";
 
-export const audited = (url: string) =>
+/** The browser did not launch, open a page or navigate. */
+export class BrowserFailed extends Data.TaggedError("BrowserFailed")<{
+  readonly cause: unknown;
+}> {}
+
+/** The server answered the page with no document, or with an error status. */
+export class PageNotServed extends Data.TaggedError("PageNotServed")<{
+  readonly url: string;
+  readonly status: number | null;
+}> {}
+
+const failed = (cause: unknown) => new BrowserFailed({ cause });
+
+export const audited = (url: string, statements: string) =>
   Effect.gen(function* () {
     const browser = yield* Effect.acquireRelease(
-      Effect.promise(() => chromium.launch()),
+      Effect.tryPromise({ try: () => chromium.launch(), catch: failed }),
       (launched) => Effect.promise(() => launched.close()),
     );
 
     for (const { context } of Audit.variations) {
       const page = yield* Effect.acquireRelease(
-        Effect.promise(() => browser.newPage(context)),
+        Effect.tryPromise({ try: () => browser.newPage(context), catch: failed }),
         (opened) => Effect.promise(() => opened.close()),
       );
 
       // Built before the first navigation: the motion recorder is an init script, which runs in
-      // every document the page opens.
+      // every document the page opens. Every page of the app may hold a payment frame, which no
+      // rule checks; an `exclude` of Defaults may match nothing.
       yield* Effect.gen(function* () {
-        yield* Effect.promise(() => page.goto(url));
-        yield* Audit.check({ exclude: "#payment-frame" });
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+        yield* Effect.tryPromise({ try: () => page.goto(url), catch: failed }).pipe(
+          Effect.filterOrFail(
+            (response) => response?.ok() === true,
+            (response) => new PageNotServed({ url, status: response?.status() ?? null }),
+          ),
+        );
+
+        yield* Audit.check();
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Audit.layerPlaywright(page),
+            Audit.layerStatementsFile(statements),
+            Audit.layerDefaults({ exclude: "#payment-frame" }),
+          ),
+        ),
+      );
     }
-  }).pipe(Effect.scoped);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 ```
 
-In Playwright Test each variation is a project, `projects: Audit.variations.map(({ name, context }) => ({ name, use: context }))`, and a test provides `Audit.layerPlaywright(page)` with the fixture's `page`. A test of [effect-playwright](https://github.com/Jobflow-io/effect-playwright) gives the layer the page its `Page` service holds: `page.use(async (raw) => raw)`.
+`AuditFailed` names the page's URL and what the browser emulated (scheme, reduced motion, forced colors, pointer and width) on its first line, so a failure in CI is reproduced in one step. A page the server answers with an error, or one with nothing rendered in scope, is no pass: the example fails with `PageNotServed`, and the audit with `NothingRendered`.
 
-| Layer                          | Host                                                                                                                                                                                   |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Audit.layerVitest`            | Vitest browser mode: the test's own page. Fails with `UnsupportedHost` in Node, happy-dom and jsdom, whose boxes measure 0×0.                                                          |
-| `Audit.layerPlaywright(page)`  | a page of `playwright` or `playwright-core` 1.65 or later, driven from Node: an init script puts the program in every document, and the layer puts it in the open one. Not in a frame. |
-| `Audit.layerDefaults(options)` | the options every run in its scope starts from. Two such layers do not merge: the inner one replaces the outer. Merge presets with `Audit.merge` first.                                |
+In Playwright Test each variation is a project, `projects: Audit.variations.map(({ name, context }) => ({ name, use: context }))`, and a test provides `Audit.layerPlaywright(page)` with the fixture's `page`. WebKit emulates no forced colors (see the engines below), so give the two forced-colors variations to Chromium or Firefox projects alone. A test of [effect-playwright](https://github.com/Jobflow-io/effect-playwright) gives the layer the page its `Page` service holds: `page.use(async (raw) => raw)`.
+
+| Layer                             | Host                                                                                                                                                                                                                                                                                           |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Audit.layerVitest`               | Vitest browser mode: the test's own page. Fails with `UnsupportedHost` in Node, and in a DOM such as happy-dom, whose boxes measure 0×0.                                                                                                                                                       |
+| `Audit.layerPlaywright(page)`     | a page of `playwright` or `playwright-core` 1.65 or later, driven from Node: an init script puts the program in every document, and the layer puts it in the open one. Not in a frame.                                                                                                         |
+| `Audit.layerDefaults(...options)` | the options every run in its scope starts from: those given, merged in order over the `Defaults` it is built in, so one layer provided to another adds to it. Two side by side in one `Layer.mergeAll` each read the outer `Defaults`, and the later one wins: give every preset to one layer. |
 
 Each host layer starts a recorder of CSS transitions and animations when it is built and stops it when its scope closes. It follows a navigation and `page.setContent`. Build the layer before the app draws: before the first `goto` in Playwright, and per test in Vitest with `buildPerTest`, so a test's log holds its own motion alone. Under reduced motion at the strict level, a run fails with `MotionUnrecorded` where an element in scope was drawn before the recorder started (`startedLate`), where no recorder runs (`notRunning`), or where the document was replaced under it (`documentReplaced`).
 
-| Option             | Default | Does                                                                                                                                                                                    |
-| ------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `root`             | `body`  | the elements checked, with the panels their `aria-controls` and `aria-owns` name                                                                                                        |
-| `exclude`          | none    | subtrees no rule checks; they still cover what lies under them                                                                                                                          |
-| `level`            | strict  | `"strict"`: 24px targets with no spacing exception, 44px under a coarse pointer, 2px focus outlines, a focus change it can judge, no movement under reduced motion. `"AA"`: WCAG 2.2 AA |
-| `rules`            | all     | the rules to run, by tag                                                                                                                                                                |
-| `hairline`         | none    | text fields that rest at a faint edge on a fill of their own: outside forced colors, Edge asks such a field's fill for 1.05:1                                                           |
-| `settling`         | none    | attributes that mark an element entering or leaving; a run waits until none is on the page, or fails with `NotSettled` after 5s                                                         |
-| `states`           | none    | state attributes State holds under forced colors, beside `aria-checked`, `aria-selected`, `aria-pressed` and `aria-current`                                                             |
-| `disabled`         | none    | elements a state marks disabled, beside `[disabled]` and `[aria-disabled="true"]`; no rule checks them                                                                                  |
-| `inline.sometimes` | none    | properties a class may set although the element's style attribute sets them now, by selector                                                                                            |
+| Option             | Default | Does                                                                                                                                                                                                              |
+| ------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `root`             | `body`  | the elements checked, with the panels their `aria-controls` and `aria-owns` name                                                                                                                                  |
+| `exclude`          | none    | subtrees no rule checks; they still cover what lies under them. Each selector of a call's own `exclude` must match an element, or the run fails with `ExcludeMatchesNothing`; one of `Defaults` may match nothing |
+| `level`            | strict  | `"strict"`: 24px targets with no spacing exception, 44px under a coarse pointer, 2px focus outlines, a focus change it can judge, no movement under reduced motion. `"AA"`: WCAG 2.2 AA                           |
+| `rules`            | all     | the rules to run, by name. Edge and Focus also give `Unmeasured` findings, which no rule of its own gives                                                                                                         |
+| `hairline`         | none    | text fields that rest at a faint edge on a fill of their own: outside forced colors, Edge asks such a field's fill for 1.05:1                                                                                     |
+| `settling`         | none    | attribute names, as `data-entering`, that mark an element entering or leaving; a run waits until none is on the page, or fails with `NotSettled` after 5s                                                         |
+| `states`           | none    | attribute names of states State holds under forced colors, beside `aria-checked`, `aria-selected`, `aria-pressed` and `aria-current`                                                                              |
+| `disabled`         | none    | elements a state marks disabled, beside `[disabled]` and `[aria-disabled="true"]`; no rule checks them                                                                                                            |
+| `inline.sometimes` | none    | properties a class may set although the element's style attribute sets them now, by selector                                                                                                                      |
+| `checkedByEye`     | none    | what a person checked by eye where the audit cannot measure, by selector: `{ "#hero .cta": ["edge"] }`. No `Unmeasured` finding is raised for it                                                                  |
 
-A call's options merge over `Audit.Defaults`: `root`, `level` and `rules` the call's, `exclude`, `hairline` and `disabled` joined, `settling`, `states` and `inline.sometimes` united.
+A call's options merge over `Audit.Defaults`: `root`, `level` and `rules` the call's, `exclude`, `hairline` and `disabled` joined, `settling`, `states`, `inline.sometimes` and `checkedByEye` united. Options are checked before the page is measured: a selector the browser does not parse, a selector where `settling` or `states` takes an attribute name, and a value the types would refuse, given by a cast or from data, fail the run with `InvalidOption`, which names the option.
 
-A library can give its pages' options as a preset, as `@kutur-kit/effect-ui/audit` does, which an app merges its own into: `Audit.layerDefaults(Audit.merge(preset, own))`.
+A library can give its pages' options as a preset, as `@kutur-kit/effect-ui/audit` does, which an app gives one layer with its own: `Audit.layerDefaults(preset, own)`.
 
-Every finding has `at` (the element, as `button#save "Save"`), `pseudo`, `message`, `wcag` and a `reason` with what was measured. `Audit.Finding` is the union as a schema: `Audit.Finding.guards.Target`, `Audit.is(["Target"])` and `Audit.Finding.match` take the tags.
+Every finding has `at` (the element, as `button#save "Save"`), `pseudo`, `message`, `wcag` and a `reason` with what was measured. `Audit.is(["Target", "Unmeasured"])` keeps the findings of those tags; `Audit.Finding` is the union as a schema, whose `match` takes the tags.
 
-| Finding      | WCAG                                 | Reports                                                                                                             | Reasons                                                   |
-| ------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `Edge`       | 1.4.11                               | a control's edge, or a button's mark, below 3:1 against what is behind it                                           | `LowContrast`, `FaintFill`                                |
-| `Focus`      | 2.4.7, 1.4.11, 2.4.11, strict 2.4.13 | no change under keyboard focus, a ring below 3:1, an outline under 2px, a change it cannot judge, a covered element | `Unchanged`, `LowContrast`, `Thin`, `Unjudged`, `Covered` |
-| `Target`     | 2.5.8, strict 2.5.5                  | a target smaller than 24px, or 44px under a coarse pointer; at AA, one a 24px circle around meets another           | `Undersized`, `Crowded`                                   |
-| `Reflow`     | 1.4.10                               | a box that makes the page scroll sideways, or that reaches past the viewport in a fixed box                         | `Scrolls`, `FixedPastEdge`                                |
-| `Clipped`    | 1.4.10, 1.4.12                       | text a box cuts off or ends in an ellipsis, as drawn or once 1.4.12's spacing applies                               | `Cut`, `Ellipsis`, `CutWhenSpaced`                        |
-| `Motion`     | strict 2.3.3                         | movement under reduced motion, and a transition declared on `::details-content`                                     | `Recorded`, `DetailsContent`                              |
-| `State`      | 1.4.1, 1.4.11                        | under forced colors, an element in a state that paints as a peer in another                                         | `PaintsAlike`                                             |
-| `Inline`     | none                                 | a class declaration the element's style attribute shadows, read in the element's direction                          | `Shadowed`                                                |
-| `Unmeasured` | 1.4.11                               | an edge, mark or focus ring over a background image or gradient: check it by eye                                    | `OverImage`                                               |
+| Finding      | WCAG                                 | Reports                                                                                                                                                     | Reasons                                                                             |
+| ------------ | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `Edge`       | 1.4.11                               | a control's edge, or a button's mark, below 3:1 against what is behind it                                                                                   | `LowContrast`, `FaintFill`                                                          |
+| `Focus`      | 2.4.7, 1.4.11, 2.4.11, strict 2.4.13 | no change under keyboard focus, a ring below 3:1, an outline under 2px, a change it cannot judge, a covered element, an outline a clipping box hides wholly | `Unchanged`, `LowContrast`, `Thin`, `Unjudged`, `Covered`, `ClippedAway`            |
+| `Target`     | 2.5.8, strict 2.5.5                  | a target smaller than 24px, or 44px under a coarse pointer; at AA, one a 24px circle around meets another                                                   | `Undersized`, `Crowded`                                                             |
+| `Reflow`     | 1.4.10                               | a box that makes the page scroll sideways, or that reaches past the viewport in a fixed box                                                                 | `Scrolls`, `FixedPastEdge`                                                          |
+| `Clipped`    | 1.4.10, 1.4.12                       | text a box cuts off or ends in an ellipsis, as drawn or once 1.4.12's spacing applies                                                                       | `Cut`, `Ellipsis`, `CutWhenSpaced`                                                  |
+| `Motion`     | strict 2.3.3                         | movement under reduced motion, and a transition declared on `::details-content`                                                                             | `Recorded`, `DetailsContent`                                                        |
+| `State`      | 1.4.1, 1.4.11                        | under forced colors, an element in a state that paints as a peer in another                                                                                 | `PaintsAlike`                                                                       |
+| `Inline`     | none                                 | class declarations a declaration of the element's style attribute shadows, one finding a declaration as written, read in the element's direction            | `Shadowed`                                                                          |
+| `Unmeasured` | 1.4.11                               | an edge, mark or focus ring over a background image or gradient, or a mark drawn as an image: check it by eye, and record it in `checkedByEye`              | `OverImage`, `ImageMark`                                                            |
+| `Statement`  | 1.4.3, 1.4.11                        | a statement of the build the page contradicts, or an element of the build's classes no drawing draws                                                        | `TextFound`, `NotDisabled`, `DrawnSmaller`, `NotLayered`, `KeptLow`, `Unidentified` |
+| `Nesting`    | 1.4.3                                | text that sets its own color on a surface or fill the build did not read it over                                                                            | `Unread`                                                                            |
+| `Flashes`    | 2.3.1                                | boxes that flash more than three times a second together over more than a quarter of a field                                                                | `General`                                                                           |
 
-A run that cannot measure fails with `AuditError`, whose `reason` says why: `RootNotFound`, `NotSettled`, `MotionUnrecorded`, `FocusVisibleUnsupported`, `NoCanvas`, `UnsupportedHost`, `NotInstalled` (the document holds no program), `ScriptMismatch` (it holds another build's), `ResultUndecoded` and `HostFailed`.
+A run that cannot measure fails with `AuditError`, whose `reason` says why: `InvalidOption`, `RootNotFound`, `ExcludeMatchesNothing`, `NothingRendered` (nothing in scope has a box or shows text once the page settled), `ForcedColorsUnemulated` (the page matches `forced-colors: active` and its colors are not replaced), `NotSettled`, `MotionUnrecorded`, `FocusVisibleUnsupported`, `NoCanvas`, `UnsupportedHost`, `NotInstalled` (the document holds no program), `ScriptMismatch` (it holds another build's), `ResultUndecoded`, `HostFailed`, `StatementsUnreadable` (no plugin serves them, no file is at the path, or the file is of another version) and `StatementsStale` (the page links the stylesheet of another build than the statements').
 
 `Audit.variations` are seven browser contexts: `light`, `dark`, `reduced-motion`, `forced-colors-light`, `forced-colors-dark`, `narrow` (320×640, 400% of 1280px) and `touch` (320×640 with a coarse pointer). `Audit.variation(name)` gives one. Each has a `name` and a `context` that Playwright's `newPage` and a Vitest instance's `contextOptions` take.
 
 Each rule is tested on a page that fails it and on one that passes, in these engines:
 
-| Engine   | Vitest host                                                                                            | Playwright host                                                            |
-| -------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| Chromium | every rule, in the seven variations                                                                    | findings, motion through navigation and `setContent`, a strict CSP, frames |
-| Firefox  | every rule but State and Motion, in light (the tests emulate no forced colors or reduced motion there) | the same as Chromium                                                       |
-| WebKit   | every rule but State and Motion, in light                                                              | the same as Chromium                                                       |
+| Engine   | Vitest host                                                        | Playwright host                                                                                                                                                       |
+| -------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chromium | every rule, in the seven variations                                | findings, motion through navigation and `setContent`, a strict CSP, frames, State under forced colors; statements from a build's file, a stale file and a missing one |
+| Firefox  | every rule, in light, under reduced motion and under forced colors | the same as Chromium                                                                                                                                                  |
+| WebKit   | every rule but State, in light and under reduced motion            | the same as Chromium, but under forced colors, where a run fails with `ForcedColorsUnemulated`: WebKit matches the media query and paints the author's colors         |
+
+### The build's statements
+
+Some things the build takes on the author's word: what an element lies on, that a decor holds no text, that a control is disabled. The plugin writes them, by the classes an element drawn with each look and recipe holds, to `.vite/strict-css-statements.json` of the client's output, and in dev and Vitest serves those of every style module compiled so far at `/@strict-css/statements.json`. No chunk, page or stylesheet names the file, so it costs the app nothing. A run reads them through `Audit.Statements` and checks the page against them: `run` and `check` require it, beside the host.
+
+| Layer                                    | Statements                                                                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `Audit.layerStatementsServer(origin?)`   | what the plugin serves, read on each run: the page's own origin in Vitest, or a dev server's address from Node              |
+| `Audit.layerStatementsFile(path)`        | a build's `.vite/strict-css-statements.json`, read on each run; needs a `FileSystem`, such as `NodeServices.layer`'s        |
+| `Audit.layerStatementsNone({ because })` | none, for a page no style module draws. The reason is in the message of every `AuditFailed`, so a reader sees what was left |
+
+An element is found by its classes, less a caller's override's: `Style.on` gives it exactly the classes its look or recipe comes to. Which branch of a statement holds now is read with the page's own cascade, a rule of each branch written as the stylesheet writes it. Where two looks draw the same classes and state different things, a finding is raised only where every one of them states it.
+
+| Statement                                     | A `Statement` finding where                                                                                             | Reason         |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `Surface.decor`                               | text is shown in it: a text node, a string `::before` or `::after` writes, or an input's value or placeholder           | `TextFound`    |
+| `Contrast.nothing`, `Contrast.mark`           | text is shown in its color: its own, or a descendant's that sets no color of its own                                    | `TextFound`    |
+| `Contrast.inactive`, in the branch that holds | it is enabled: it and every element around it are not `disabled`, `aria-disabled`, `inert` or `disabled` of the options | `NotDisabled`  |
+| `Contrast.large`                              | its text is drawn below 24px, or 18.667px at 700, by its computed size and the scale of its box                         | `DrawnSmaller` |
+| `on: Surface.unknown`                         | neither it nor a box it lies in is `absolute`, `fixed` or in the top layer                                              | `NotLayered`   |
+| `Forced.keep`, under forced colors            | its text reads below 4.5:1, or 3:1 large, over the fill behind it                                                       | `KeptLow`      |
+| `Focus.waived`                                | never: the Focus rule raises no `Unchanged` for an element every drawing of which states it                             |                |
+| none                                          | its classes are all the build's, and no look or recipe draws them together                                              | `Unidentified` |
+
+`Nesting` reads what lies on what. An element whose drawing sets its own text color, with no opaque fill of its own, lies on the nearest box around it that paints a surface (by its drawing, or a caller's override that paints one) or an opaque fill; a box out of the flow lies on what is drawn beneath it, at 9 points across it. Text on a surface the build did not read it over (its `on`, or else the ground and the regions) is a finding: a false `on`, text in a `Surface.own` it does not name, or text on a fill no surface paints.
+
+`Flashes` runs whatever the statements: every animation still running in scope after the page settles, CSS or Web Animations, is paused and sought through one second in 60 steps, and each animated box's fill over what is behind it, through its opacity, is read at each step. Boxes that change together are averaged by area in each field of 341×256 CSS px (WCAG's 10° of view at 1024×768); 8 changes in the second (more than three flashes, as the build counts them) over more than a quarter of a field is a finding. Each animation is put back as it was.
 
 ## What is refused
 
@@ -1646,7 +1712,7 @@ The same pass reads each element for what else is owed of it, where the build al
 SC117 Flashes: a.css.ts jumping, at rest: this animation can change 10 times in a second (more than 3 flashes, WCAG 2.2 2.3.1): slow it, or state flashes: Motion.noFlash({ because }) in the options of Motion.keyframes.
 ```
 
-A part of a view transition is the document's, so its value by condition is by `Cond.reducedMotion` or `Cond.not(Cond.reducedMotion)` alone, written as a media query around the part's rule; its `animationName` is `Motion.keyframes` where its keyframes move. Under reduced motion the stylesheet stops every group of a view transition, `@media (prefers-reduced-motion:reduce){::view-transition-group(*){animation-name:none}}`, written where an element names its snapshot: the browser moves and sizes a group by its own animation, which no engine stops there, and a group of `match-element` or `auto` has no rule an author could answer it in. A group's own rule after it says more, and the snapshots still cross-fade. A part whose facts say `focusable: true` is one its element takes focus by (a `tabindex` the part writes): `Part.takesFocus(facts)` reads it, for a test that holds it against the part. The build lists each statement it took in place of a check, `Focus.waived`, `Forced.keep` and `Motion.noFlash`, with its reason and its place, in `.vite/strict-css-statements.json` of the client's output and in what `strict-css check` prints. `test/built/owed.test.ts` draws what each constructor writes in Chromium, Firefox and WebKit, with forced colors or reduced motion emulated: a ring outside the box is `CanvasText` under forced colors on a highlighted element too, and one inside the box the pair's text; an edge of `Forced.edge` is drawn at rest and the ring in its place under focus; a container's ring is drawn while focus is inside it; a ring of two colors is seen over black and white; `Forced.as` draws its name; text with no color inside a pair draws the pair's; `Forced.keep` keeps a fill; a move stops under reduced motion and a fade does not; `Motion.keyframes` plays its answer; `Motion.smoothScroll` scrolls at once there; a named group and a `match-element` one stop; a reveal is hidden until the pointer or the focus is on its mark, and shown where the device cannot hover; an animation at 200ms turns more than 6 times a second; and `Css.fluid("1rem", Css.plus("1rem", "4vw"), "2.5rem")` reaches twice its size by zoom in a window 320, 1280 and 5120 pixels wide.
+A part of a view transition is the document's, so its value by condition is by `Cond.reducedMotion` or `Cond.not(Cond.reducedMotion)` alone, written as a media query around the part's rule; its `animationName` is `Motion.keyframes` where its keyframes move. Under reduced motion the stylesheet stops every group of a view transition, `@media (prefers-reduced-motion:reduce){::view-transition-group(*){animation-name:none}}`, written where an element names its snapshot: the browser moves and sizes a group by its own animation, which no engine stops there, and a group of `match-element` or `auto` has no rule an author could answer it in. A group's own rule after it says more, and the snapshots still cross-fade. A part whose facts say `focusable: true` is one its element takes focus by (a `tabindex` the part writes): `Part.takesFocus(facts)` reads it, for a test that holds it against the part. The build lists each statement it took in place of a check, `Focus.waived`, `Forced.keep` and `Motion.noFlash`, with its reason and its place, in the report of `.vite/strict-css-statements.json` of the client's output and in what `strict-css check` prints; the file also holds what each look and recipe states, by its classes, which the audit reads. `test/built/owed.test.ts` draws what each constructor writes in Chromium, Firefox and WebKit, with forced colors or reduced motion emulated: a ring outside the box is `CanvasText` under forced colors on a highlighted element too, and one inside the box the pair's text; an edge of `Forced.edge` is drawn at rest and the ring in its place under focus; a container's ring is drawn while focus is inside it; a ring of two colors is seen over black and white; `Forced.as` draws its name; text with no color inside a pair draws the pair's; `Forced.keep` keeps a fill; a move stops under reduced motion and a fade does not; `Motion.keyframes` plays its answer; `Motion.smoothScroll` scrolls at once there; a named group and a `match-element` one stop; a reveal is hidden until the pointer or the focus is on its mark, and shown where the device cannot hover; an animation at 200ms turns more than 6 times a second; and `Css.fluid("1rem", Css.plus("1rem", "4vw"), "2.5rem")` reaches twice its size by zoom in a window 320, 1280 and 5120 pixels wide.
 
 ### What CSS has beside its properties
 
@@ -1836,7 +1902,7 @@ The types are exact, and the compiler pays for it. The four components of `test/
 - **A query of a container is not held to the marked element's `containerType`.** `Cond.minBlockSize` of a mark whose look sets `containerType: "inline-size"`, or a scroll state of one that is no scroll-state container, never holds, and nothing refuses it: the mark and the look that sets its type are two values the types do not join.
 - **Some failures a reader meets are not refused.** WebKit draws no forced colors: emulated, it matches `(forced-colors: active)` and draws every author color, keyframes' among them, as written, so what is refused under forced colors is what Chromium and Firefox draw. Firefox's emulated palette draws `HighlightText` on `Highlight` at 2.94:1: that is the user's palette, trusted by name. The evaluator reads a grey of `oklch` as Firefox and WebKit do: Chromium takes the hue of `rgb(118 118 119)` as missing in an `oklch` mix and paints `#a65b56` where the interval is `#975c8a..#985d8b`, and the evaluator also reads a channel `none` of a color mixed in another space, as `lch` in `oklch`, as 0, where the engines carry it over. Firefox alone paints a few mixes apart from the evaluator and the two other engines: a relative color of a grey of sRGB in a space with a hue (`hsl(from #808080 h s l)`), and `hsl(200 120% 50%)`. The contrast of keyframes is read at every stop, and between two stops only where a run lasts 5 seconds or less: the mix the timing function draws between them is transient, and not read.
 - **The check of contrast reads what the build knows of an element, and not where a page puts it.** A `zoom`, a `scale` or a `transform` an ancestor sets is not read. An element that sets no color and paints nothing is read where its color is set, and text is read over every region the app makes unless `on` names some: the nesting of elements is the page's. `<html>` is known by `Style.htmlClass` and by a recipe whose case is the page's look. Two themes of one group, one set inside the other, are read one at a time and not as one. Each pair is held at the worst rounding to 8 bits of each composite, which can cost up to about 0.17 of a ratio where alphas are stacked: `rgb(0 0 0 / .545)` on `rgb(0 104 214 / .08)` over white is refused at 4.41:1, and every engine draws it at 4.52:1. `vite dev` and Vitest compile a module at a time and run no check: a build refuses what dev drew.
-- **Some statements are the author's own claims about the page, which a CSS-only build cannot see, and a false one passes.** The build takes each as written: `on: [...]`, which says what an element lies on, and of a positioned box with no fill, that it lies inside what it names, so what lies in it is held by that surface's statement; `Contrast.large`, that no ancestor scales the text down (a `scale` of 0.5 on a parent draws a 24px heading 15px tall); `Surface.own`, that nothing inside it sets its own color unless it names the surface in `on`; `Surface.decor`, that no text lies in it or on it; `Surface.unknown` as `on`, that the backdrop is unknown and opaque, and that the element lies over the page as a layer, as a popup does, so its shadow past 0.5rem is the page's stacking; `Contrast.nothing({ because })`, that an element draws no text a reader reads; `Contrast.inactive` under a condition or in a variant's case, that the prop or the state says the element is disabled; `Contrast.mark`, that the colors draw a mark and no text; `focus: { within }` with `Focus.delegated`, that the container named draws the element's focus; `Focus.waived({ because })`, that the element owes no indicator; `Forced.keep({ because })`, that a row keeps its own colors under forced colors for a reason; `Motion.noFlash({ because })`, that keyframes make no general or red flash; and `Reveal.onHover`'s `focus`, that the focus named is inside the element it reveals. A surface whose pair under forced colors is drawn on another than `Canvas` is out of the default `on`: a row inside one that does not name it is not read there. The build lists `Focus.waived`, `Forced.keep`, `Motion.noFlash` and `Contrast.nothing` with their reasons and the line each is on (`.vite/strict-css-statements.json`); the others carry no reason and are not listed. `@kutur-kit/effect-ui`'s gallery audit reads the page's colors in a browser, and does not hold each statement to them.
+- **Some statements are the author's own claims about the page, which a CSS-only build cannot see, and a false one passes.** The build takes each as written: `on: [...]`, which says what an element lies on, and of a positioned box with no fill, that it lies inside what it names, so what lies in it is held by that surface's statement; `Contrast.large`, that no ancestor scales the text down (a `scale` of 0.5 on a parent draws a 24px heading 15px tall); `Surface.own`, that nothing inside it sets its own color unless it names the surface in `on`; `Surface.decor`, that no text lies in it or on it; `Surface.unknown` as `on`, that the backdrop is unknown and opaque, and that the element lies over the page as a layer, as a popup does, so its shadow past 0.5rem is the page's stacking; `Contrast.nothing({ because })`, that an element draws no text a reader reads; `Contrast.inactive` under a condition or in a variant's case, that the prop or the state says the element is disabled; `Contrast.mark`, that the colors draw a mark and no text; `focus: { within }` with `Focus.delegated`, that the container named draws the element's focus; `Focus.waived({ because })`, that the element owes no indicator; `Forced.keep({ because })`, that a row keeps its own colors under forced colors for a reason; `Motion.noFlash({ because })`, that keyframes make no general or red flash; and `Reveal.onHover`'s `focus`, that the focus named is inside the element it reveals. A surface whose pair under forced colors is drawn on another than `Canvas` is out of the default `on`: a row inside one that does not name it is not read there. The build lists `Focus.waived`, `Forced.keep`, `Motion.noFlash` and `Contrast.nothing` with their reasons and the line each is on (the report in `.vite/strict-css-statements.json`); the others carry no reason and are not listed. The audit holds most of them to a page a test draws (see The audit, The build's statements).
 - **A region is opaque, and lies on no other.** An own surface's fill that lets what is under it show is composited over each region and the ground. A region whose fill lets what is under it show is refused (`SC115`): a region declares nothing it lies on, so a translucent one would be read over every region at once, which no page draws. A field's wash or a tint is a control's own fill (`Surface.own`), which what lies in it names in `on`.
 - **An app with no ground, or with two, is refused where a backdrop is read, and not by itself.** `Style.htmlClass` takes a drawing that holds `Surface.page`; a second ground in another module is read as one more surface.
 - **A translucent surface over an unknown backdrop is refused, though its own text could be read.** A positioned box with a fill that lets what is under it show, on `Surface.unknown`, is `SC114`: what lies in it and names it is read over its fill, and the build composes no fill along a declared `on`. A sticky header takes an opaque fill.
@@ -1905,8 +1971,13 @@ The types are exact, and the compiler pays for it. The four components of `test/
 - **`Cond.dark` follows the user's setting**, not an element's `colorScheme`. In a region of `scheme: "dark"` on a light page, `Css.lightDark` draws its dark color and `Cond.dark` does not hold. So a color under `Cond.dark` or `Cond.not(Cond.dark)` is refused, in a look, a token's default, a theme and `Css.when`, and so are a sequence of colors (`scrollbarColor`) and keyframes that set a color there, and its sentence names `Css.lightDark`; a value of another kind under it (an opacity, a shadow's length) still follows the system alone. In an app of one scheme (the option `schemes`) a branch on it of any key is refused (`SC121`): the page is drawn in that scheme whatever the setting says. In an app of both, a choice of the app's own on `<html>` draws a scheme the setting does not say either; the build cannot tell which branch is meant, so a value of another kind there is the author's to keep in step.
 - **A build stops at the first refused style module**, at the place of the call that threw: Vite ends a build at the first error a plugin throws. `strict-css check` and `strict-css extract` report one refusal for each style module. A module stops at its first throw, as any JavaScript does, so its next refusal is reported when the first is fixed. The types report each refusal of a literal at its own line; the run refuses what they could not read.
 - **A look that reads a state or a custom property of a part is drawn by a recipe only**, on a part with that fact. Given to `Style.on` by itself it is a type error and `Uncompiled`.
-- **The audit does not read what the build took on the author's word yet**: `on`, `Contrast.nothing`, `Contrast.mark`, `Contrast.inactive`, `Surface.decor` and positioned boxes are listed in the build's report and not checked in the page. Nor does it sum flashes across elements on screen together.
+- **The build does not read the page yet**: what lies on what, where boxes are on screen, and what a view or a script does at run time. The audit checks the statements and the nesting in a page as a test draws it, and only there: a state the test does not draw is not checked. Of the statements, `Focus.delegated` with `focus: { within }`, `Reveal.onHover`'s `focus`, `Contrast.text` and `Motion.noFlash` (whose keyframes Flashes counts like any others) are not held to the page. Text painted on a `Surface.decor` from outside it is not found, nor a `Surface.unknown` box's backdrop.
+- **The audit finds an element by its classes.** An element drawn by hand with the build's classes is checked as the drawing it matches; one with a class the build did not make is not checked. Two looks of the same classes that state different things are held to what both state. In dev the statements are those of every style module compiled so far, so what the build reads text over includes the surfaces of modules other tests compiled.
+- **Flashes reads fills.** A box is read by its background color over what is behind it, through its opacity: an animated image, a gradient, a change of text color alone and a transition a script restarts between runs are not counted, and a red flash is counted as any other change of luminance.
 - **The audit reads the top document**: a frame's content is not checked, and the Playwright host puts its program in no frame.
 - **What moved is logged from CSS transitions and animations.** `element.animate()`, smooth scrolling and animated images go unlogged. Motion is checked only under `prefers-reduced-motion: reduce`, and State only under forced colors, so each needs a variation that emulates it.
 - **An edge, mark or ring over a background image or gradient is not measured**: the audit reports it as `Unmeasured`, and a person checks it.
-- **Inline reads class rules**: a style attribute that shadows a rule of an element or attribute selector is not reported.
+- **Inline reads class rules**: of a selector list, only the selectors whose subject names a class are read, so a style attribute that shadows a rule of an element or attribute selector is not reported.
+- **State compares peers.** An element in a state is held to a look its peers of the same role in another state do not share; one with no such peer, as a lone switch drawn by its fill alone, is not checked under forced colors.
+- **Content a clipping box hides wholly is hidden on purpose** to Clipped and Reflow, as a collapsed panel, a closed drawer or a carousel's other slides are: a control moved wholly past the edge of a box with `overflow-x: hidden` is not reported.
+- **Focus reads the siblings after an element only where the element shows no box of its own**, as a visually hidden input beside the box that draws its ring.

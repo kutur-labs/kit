@@ -5,6 +5,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
 import { variations } from "./src/internal/audit/variation.ts";
+import { strictCss } from "./src/Vite.ts";
 
 const browser = { enabled: true, headless: true, screenshotFailures: false } as const;
 
@@ -35,7 +36,12 @@ const imported = [
 // default answers.
 //
 // The audit's tests run once per variation in Chromium, as the README tells apps to run their
-// own, and once in Firefox and in WebKit, as a person with a mouse on a light page has them.
+// own, and in Firefox and in WebKit as a person with a mouse on a light page has them, and under
+// reduced motion. Firefox also runs them under forced colors; WebKit matches the media query
+// when it is emulated but paints the author's colors, and the audit refuses it there
+// (test/built/audit-host.test.ts).
+// They run with the plugin, as an app's do: it compiles their style modules and serves the
+// statements the audit checks.
 export default defineConfig({
   optimizeDeps: { include: imported },
   test: {
@@ -61,6 +67,7 @@ export default defineConfig({
         },
       },
       {
+        plugins: [strictCss()],
         test: {
           name: "audit",
           include: ["test/browser/audit/**/*.test.ts", "test/guide/audit/*.test.ts"],
@@ -75,6 +82,16 @@ export default defineConfig({
               })),
               { browser: "firefox", name: "audit-firefox", provider: playwright() },
               { browser: "webkit", name: "audit-webkit", provider: playwright() },
+              ...(["firefox", "webkit"] as const).map((engine) => ({
+                browser: engine,
+                name: `audit-${engine}-reduced-motion`,
+                provider: playwright({ contextOptions: { reducedMotion: "reduce" } }),
+              })),
+              {
+                browser: "firefox",
+                name: "audit-firefox-forced-colors",
+                provider: playwright({ contextOptions: { forcedColors: "active" } }),
+              },
             ],
           },
         },

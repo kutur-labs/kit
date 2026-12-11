@@ -291,15 +291,18 @@ describe("the audit", () => {
   });
 
   // The page's program is bundled whole into the script a page is given: of the package's other
-  // modules it takes the color math alone, which the build's check of contrast shares.
-  it("runs a page program that imports nothing of the package but the audit's and color.ts", () => {
+  // modules it takes the color math and what a flash is, which the build's checks share.
+  it("runs a page program that imports nothing of the package but the audit's, color.ts and flash.ts", () => {
     const page = sources.filter((file) => file.startsWith("src/internal/audit/page/"));
 
     const outside = page.flatMap((file) =>
       (graph.get(file) ?? []).flatMap((specifier) => {
         const next = resolved(file, specifier);
 
-        return next === undefined || isAudit(next) || next === "src/internal/color.ts"
+        return next === undefined ||
+          isAudit(next) ||
+          next === "src/internal/color.ts" ||
+          next === "src/internal/flash.ts"
           ? []
           : [`${file} -> ${next}`];
       }),

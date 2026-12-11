@@ -5,9 +5,9 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
-import { audit, element, render } from "./fixture.ts";
+import { audit, audited, element, render } from "./fixture.ts";
 
-layer(Audit.layerVitest, { buildPerTest: true })("reflow", (it) => {
+layer(audited, { buildPerTest: true })("reflow", (it) => {
   it.effect("passes wide content in an inline scroller", () =>
     Effect.gen(function* () {
       render(`<div style="overflow-x: auto"><div style="width: 2000px">Prices</div></div>`);
@@ -81,7 +81,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("reflow", (it) => {
   );
 });
 
-layer(Audit.layerVitest, { buildPerTest: true })("reflow, fixed boxes", (it) => {
+layer(audited, { buildPerTest: true })("reflow, fixed boxes", (it) => {
   it.effect(
     "passes a fixed box within the viewport, one wholly outside it, as a closed drawer, and one that scrolls what it holds",
     () =>
@@ -131,7 +131,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("reflow, fixed boxes", (it) => 
 
 const { FixedPastEdge, Scrolls } = Audit.ReflowReason.cases;
 
-layer(Audit.layerVitest, { buildPerTest: true })("reflow, as measured", (it) => {
+layer(audited, { buildPerTest: true })("reflow, as measured", (it) => {
   it.effect("carries the viewport, the side and the reach", () =>
     Effect.gen(function* () {
       render(

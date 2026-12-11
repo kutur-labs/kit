@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import { Edge, EdgeReason } from "../../finding.ts";
 import { describe, Dom, faded, hex, over, ratio, shown, style } from "../dom.ts";
 import { alphaOf, behind, holderOf, isDashShown, seen, shadowRings } from "../paint.ts";
-import { unmeasured } from "./unmeasured.ts";
+import { imageMark, unmeasured } from "./unmeasured.ts";
 
 type Part = "border" | "outline" | "shadow" | "fill" | "mark";
 
@@ -75,9 +75,11 @@ const isNative = (element: Element) =>
     'input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"]',
   ) && style(element).appearance !== "none";
 
+// A control whose edge tells it apart: a field, a box people tick or a slider, native or drawn
+// with a role.
 const isControl = (element: Element) =>
   element.matches(
-    '[role="checkbox"], [role="switch"], [role="radio"], [role="slider"], input:not([type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea',
+    '[role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [role="textbox"], [role="searchbox"], [role="combobox"], [role="spinbutton"], input:not([type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea',
   );
 
 // Forced colors replace a field's fill with the background, so there its edge must carry it.
@@ -94,11 +96,13 @@ const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasure
   const element = seen(page, control);
 
   if (element === control && isNative(control)) return [];
+  const computed = style(element);
+
+  // A fill of its own image or gradient: its colors are not in the computed style.
+  if (computed.backgroundImage !== "none") return unmeasured(page, element, "edge", element);
   const surface = behind(page, holderOf(element));
 
-  if (surface instanceof Element) return [unmeasured(element, "edge", surface)];
-
-  const computed = style(element);
+  if (surface instanceof Element) return unmeasured(page, element, "edge", surface);
 
   const borders = ["top", "right", "bottom", "left"].flatMap((side) =>
     Number.parseFloat(computed.getPropertyValue(`border-${side}-width`)) > 0
@@ -183,15 +187,73 @@ const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasure
     : [];
 };
 
-// A button without text is known by its mark alone, which shows nothing when no shape paints.
+// An element that draws an image: an image element, or a mask or background image.
+const drawsImage = (element: Element, pseudo?: string) => {
+  const { backgroundImage, maskImage } = style(element, pseudo);
+
+  return (
+    (pseudo === undefined && element.matches("img, picture, canvas, video, object, embed")) ||
+    backgroundImage !== "none" ||
+    (maskImage !== "" && maskImage !== "none")
+  );
+};
+
+// What draws a button's mark besides SVG shapes: the fills of the boxes inside it and of its
+// pseudo-elements, and the color of a string a pseudo-element writes, as an icon font's glyph.
+const boxColors = (page: Page, button: Element): ReadonlyArray<Rgba> =>
+  [button, ...button.querySelectorAll("*")]
+    .filter((part) => !(part instanceof SVGElement))
+    .flatMap((part) => [
+      ...(part === button ? [] : [{ part, pseudo: undefined }]),
+      { part, pseudo: "::before" },
+      { part, pseudo: "::after" },
+    ])
+    .flatMap(({ part, pseudo }) => {
+      const computed = style(part, pseudo);
+
+      if (pseudo !== undefined && ["none", "normal"].includes(computed.content)) return [];
+
+      const alpha = alphaOf(part);
+      const fill = page.rgba(computed.backgroundColor);
+
+      const text =
+        pseudo !== undefined && /^(?:"[^"]|'[^'])/.test(computed.content)
+          ? [faded(page.rgba(computed.color), alpha)]
+          : [];
+
+      return [...(fill[3] > 0 ? [faded(fill, alpha)] : []), ...text];
+    });
+
+// A button without text is known by its mark alone, which shows nothing when nothing paints.
 const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured> => {
-  if (button.querySelector("svg") === null || (button.textContent ?? "").trim() !== "") return [];
+  const { width, height } = button.getBoundingClientRect();
+
+  // Text names it, and a button clipped to a pixel is for screen readers alone.
+  if ((button.textContent ?? "").trim() !== "" || width <= 1 || height <= 1) return [];
+
+  const image = [button, ...button.querySelectorAll("*")].find(
+    (part) =>
+      !(part instanceof SVGElement) &&
+      (drawsImage(part) || drawsImage(part, "::before") || drawsImage(part, "::after")),
+  );
+
+  if (image !== undefined) {
+    // The button's own fill image is its backdrop: what lies on it is the mark.
+    return image === button && !drawsImage(button, "::before") && !drawsImage(button, "::after")
+      ? unmeasured(page, button, "mark", button)
+      : imageMark(page, button, image);
+  }
+
+  const marks = [...markColors(page, button), ...boxColors(page, button)];
+
+  // Nothing inside draws: the button is its own mark, as a swatch is, and its edge shows it.
+  if (marks.length === 0 && button.querySelector("svg") === null) return checkEdge(page, button);
   const surface = behind(page, button);
 
-  if (surface instanceof Element) return [unmeasured(button, "mark", surface)];
+  if (surface instanceof Element) return unmeasured(page, button, "mark", surface);
 
   const { edge: drawn, contrast } = strongest(
-    markColors(page, button).map((color) => ({ color, by: "mark" as const })),
+    marks.map((color) => ({ color, by: "mark" as const })),
     surface,
   );
 

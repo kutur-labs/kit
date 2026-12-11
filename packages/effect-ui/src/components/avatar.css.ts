@@ -87,13 +87,15 @@ export const image = Recipe.make(free, {
   base: Look.make({ display: "block", inlineSize: "100%", blockSize: "100%", objectFit: "cover" }),
 });
 
-/** Initials or an icon, centred, at the size of the text of the controls beside it. */
+/**
+ * Initials or an icon, centred, at the size of the text of the controls beside it, in the ink of
+ * the avatar's own surface, which the build reads over its fill.
+ */
 export const fallback = Recipe.make(free, {
   base: Look.make({
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    color: color.fg,
     fontSize: box.font,
     fontWeight: font.medium,
     lineHeight: box.line,

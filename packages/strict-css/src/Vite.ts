@@ -34,6 +34,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { parseSync } from "vite";
 
+import { manifestOf as auditManifestOf } from "./internal/audit-manifest.ts";
 import { holdTo } from "./internal/baseline.ts";
 import { styleModule } from "./internal/cli.ts";
 import {
@@ -76,7 +77,7 @@ import { decodeManifest, manifestName, sourceOf } from "./internal/manifest.ts";
 import { empty, withdraw } from "./internal/registry.ts";
 import { rootScheme, schemesOf } from "./internal/schemes.ts";
 import { asIs } from "./internal/serialize.ts";
-import { statementsOf } from "./internal/statement.ts";
+import { statementsOf, surfacesOf } from "./internal/statement.ts";
 import { walk } from "./internal/walk.ts";
 
 /**
@@ -227,6 +228,9 @@ const virtual = "virtual:strict-css";
 const devClient = "virtual:strict-css/dev";
 
 const sheetPath = "@strict-css/sheet.css";
+
+// Where dev serves the audit's manifest of the modules compiled so far.
+const statementsPath = "@strict-css/statements.json";
 
 // The authoring modules, by file: an import that resolves to one is an authoring import however
 // it is spelled, and whichever copy of the package it is in.
@@ -1180,6 +1184,36 @@ export const strictCss = (given: Options = {}): Plugin => {
         response.setHeader("Cache-Control", "no-store");
         response.end([rootSheet, ...[...settled.values()].map((module) => module.css)].join("\n"));
       });
+
+      // The audit's manifest of every module compiled so far, with hashed names as dev draws
+      // them: `Audit.layerStatementsServer` reads it on each run, so a module compiled after the
+      // test started is in it. A build serves none: its manifest is a file of its output.
+      server.middlewares.use((request, response, next) => {
+        if (cleaned(request.url ?? "") !== `${resolved().base}${statementsPath}`) {
+          next();
+
+          return;
+        }
+
+        const modules = [...settled.values()].map(({ module }) => module);
+
+        response.setHeader("Content-Type", "application/json");
+        response.setHeader("Cache-Control", "no-store");
+        response.end(
+          JSON.stringify(
+            auditManifestOf({
+              drawables: modules.flatMap((module) => module.drawables),
+              store: devStore,
+              surfaces: [...surfacesOf(devStore).values()],
+              rename: (classes) => classes,
+              naming: hashed,
+              moduleName: (id) => path.relative(resolved().root, id),
+              report: statementsOf(devStore).map(({ by, because }) => ({ by, because, at: null })),
+              stylesheet: null,
+            }),
+          ),
+        );
+      });
     },
 
     async buildStart() {
@@ -1397,7 +1431,7 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
       async handler(_, bundle) {
         if (inner || built === undefined) return;
 
-        const { assembled, compiled, fileName, statements } = await built;
+        const { assembled, compiled, fileName, href, statements } = await built;
 
         if (fileName === undefined) return;
 
@@ -1419,25 +1453,35 @@ __strictCss(${JSON.stringify(path.relative(resolved().root, file))}, ${JSON.stri
           });
         }
 
-        // The statements an author made in place of a check the build could not make: the
-        // build's report lists each, with its reason and where it was made.
-        if (statements.length > 0)
+        // What the style modules state for the build's checks, by the classes an element drawn
+        // with each look and recipe holds, and the report of the statements an author made in
+        // place of a check, each with its reason and where it was made: the audit
+        // (`@kutur-kit/strict-css/Audit`) checks a page against it. An asset under `.vite/`, which
+        // no chunk, page or stylesheet names, so it costs the app nothing.
+        const manifest = auditManifestOf({
+          drawables: compiled.modules.flatMap((module) => module.drawables),
+          store: assembled.store,
+          surfaces: [...surfacesOf(compiled.store).values()],
+          rename: assembled.rename.classes,
+          naming: assembled.naming,
+          // From the root, so the file names no directory of the machine that built it.
+          moduleName: (id) => path.relative(resolved().root, id),
+          report: statements.map(({ by, because, at }) => ({
+            by,
+            because,
+            at:
+              at === undefined
+                ? null
+                : `${path.relative(resolved().root, at.file)}:${at.line}:${at.column}`,
+          })),
+          stylesheet: href,
+        });
+
+        if (manifest.drawings.length > 0 || manifest.report.length > 0)
           this.emitFile({
             type: "asset",
             fileName: ".vite/strict-css-statements.json",
-            source: `${JSON.stringify(
-              statements.map(({ by, because, at }) => ({
-                by,
-                because,
-                // From the root, so the report names no directory of the machine that built it.
-                at:
-                  at === undefined
-                    ? null
-                    : `${path.relative(resolved().root, at.file)}:${at.line}:${at.column}`,
-              })),
-              null,
-              2,
-            )}\n`,
+            source: `${JSON.stringify(manifest)}\n`,
           });
 
         const mapped = resolved().build.sourcemap !== false;

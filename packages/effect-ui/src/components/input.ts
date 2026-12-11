@@ -52,8 +52,11 @@ export const InputFrame = <Msg, R = never, Inner = never>(
   } = {},
 ) => {
   const { size, leading, trailing, style, disabled = false } = options;
+  const box = Style.on(h, "span", frame, { props: { size }, override: style });
 
-  return Style.on(h, "span", frame, { props: { size }, override: style }).children(
+  // A disabled input's box is marked as effect/ui/kit marks a disabled part: the adornments it
+  // dims, as inactive, are parts of a control that takes no input.
+  return (disabled ? box.attr("data-disabled", "") : box).children(
     leading !== undefined &&
       Style.on(h, "span", adornment, { props: { side: "leading", dimmed: disabled } }).children(
         leading,

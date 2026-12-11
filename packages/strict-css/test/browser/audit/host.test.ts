@@ -7,7 +7,15 @@ import { describe, expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
 import { channel } from "../../../src/internal/audit/page/recorder.ts";
-import { afterFrames, audit, element, forcedColors, reducedMotion, render } from "./fixture.ts";
+import {
+  afterFrames,
+  audit,
+  audited,
+  element,
+  forcedColors,
+  reducedMotion,
+  render,
+} from "./fixture.ts";
 
 const faint = `<div class="own-colors"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8; background: #fff"></button></div>`;
 
@@ -22,7 +30,7 @@ const scaleIn = Effect.gen(function* () {
   yield* Effect.promise(() => afterFrames(2));
 });
 
-layer(Audit.layerVitest, { buildPerTest: true })("findings", (it) => {
+layer(audited, { buildPerTest: true })("findings", (it) => {
   it.effect("are instances of their classes, with the measures beside the message", () =>
     Effect.gen(function* () {
       render(faint);
@@ -59,8 +67,36 @@ layer(Audit.layerVitest, { buildPerTest: true })("findings", (it) => {
       const failed = yield* Effect.flip(Audit.check());
 
       expect(failed).toBeInstanceOf(Audit.AuditFailed);
-      expect(failed).toEqual(new Audit.AuditFailed({ findings: found }));
-      expect(failed.message).toBe(found.map(({ message }) => message).join("\n"));
+      const because = "the seeded pages draw with no style module of a build";
+
+      // Where the page was and what the browser emulated, read in the page.
+      const page = {
+        url: location.href,
+        scheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+        reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+        forcedColors: matchMedia("(forced-colors: active)").matches,
+        pointer: matchMedia("(pointer: coarse)").matches ? "coarse" : "fine",
+        width: document.documentElement.clientWidth,
+      } as const;
+
+      expect(failed).toEqual(new Audit.AuditFailed({ findings: found, unchecked: because, page }));
+
+      // The page, every message, and what was left unchecked, so a reader sees it.
+      const emulated = [
+        page.scheme,
+        ...(page.reducedMotion ? ["reduced motion"] : []),
+        ...(page.forcedColors ? ["forced colors"] : []),
+        `${page.pointer} pointer`,
+        `${page.width}px wide`,
+      ].join(", ");
+
+      expect(failed.message).toBe(
+        [
+          `${location.href} (${emulated}):`,
+          ...found.map(({ message }) => message),
+          `The build's statements were not checked: ${because}`,
+        ].join("\n"),
+      );
     }),
   );
 
@@ -87,7 +123,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("findings", (it) => {
 });
 
 // A field that rests at a hairline on a fill of its own, as a preset names it.
-layer(Layer.mergeAll(Audit.layerVitest, Audit.layerDefaults({ hairline: "input" })), {
+layer(Layer.mergeAll(audited, Audit.layerDefaults({ hairline: "input" })), {
   buildPerTest: true,
 })("Defaults", (it) => {
   // Forced colors drop a field's fill, so there `hairline` asks for a 3:1 edge.
@@ -102,7 +138,72 @@ layer(Layer.mergeAll(Audit.layerVitest, Audit.layerDefaults({ hairline: "input" 
   );
 });
 
-layer(Audit.layerVitest, { buildPerTest: true })("without Defaults", (it) => {
+// A preset, and an app's own defaults that exclude a faint checkbox: both hold however the
+// layers compose, beside a layer of each alone.
+const preset: Audit.Options = { hairline: "input" };
+
+const own: Audit.Options = { exclude: "#outside" };
+
+const both = `${field}<div id="outside">${faint}</div>`;
+
+const atOf = Effect.map(audit({ rules: ["Edge"] }), (findings) => findings.map(({ at }) => at));
+
+layer(Layer.mergeAll(audited, Audit.layerDefaults(preset, own)), { buildPerTest: true })(
+  "Defaults given together",
+  (it) => {
+    it.effect.runIf(!forcedColors)("hold the preset and the app's own", () =>
+      Effect.gen(function* () {
+        render(both);
+
+        expect(yield* atOf).toEqual([]);
+      }),
+    );
+  },
+);
+
+layer(
+  Layer.mergeAll(
+    audited,
+    Audit.layerDefaults(own).pipe(Layer.provide(Audit.layerDefaults(preset))),
+  ),
+  { buildPerTest: true },
+)("Defaults provided to Defaults", (it) => {
+  it.effect.runIf(!forcedColors)("hold the outer and the inner", () =>
+    Effect.gen(function* () {
+      render(both);
+
+      expect(yield* atOf).toEqual([]);
+    }),
+  );
+});
+
+layer(Layer.mergeAll(audited, Audit.layerDefaults(preset)), { buildPerTest: true })(
+  "the preset alone",
+  (it) => {
+    it.effect.runIf(!forcedColors)("leaves the checkbox the app excludes", () =>
+      Effect.gen(function* () {
+        render(both);
+
+        expect(yield* atOf).toEqual(['button#terms "Terms"']);
+      }),
+    );
+  },
+);
+
+layer(Layer.mergeAll(audited, Audit.layerDefaults(own)), { buildPerTest: true })(
+  "the app's own alone",
+  (it) => {
+    it.effect.runIf(!forcedColors)("leaves the field the preset names", () =>
+      Effect.gen(function* () {
+        render(both);
+
+        expect(yield* atOf).toEqual(['input#name "Name"']);
+      }),
+    );
+  },
+);
+
+layer(audited, { buildPerTest: true })("without Defaults", (it) => {
   it.effect("the same field is held to a 3:1 edge", () =>
     Effect.gen(function* () {
       render(field);
@@ -119,7 +220,7 @@ describe.runIf(reducedMotion)("the motion recorder", () => {
     Effect.gen(function* () {
       yield* scaleIn;
 
-      const error = yield* Effect.flip(Audit.run().pipe(Effect.provide(Audit.layerVitest)));
+      const error = yield* Effect.flip(Audit.run().pipe(Effect.provide(audited)));
 
       expect(error.reason).toEqual(
         // The first element in scope drawn before the recorder: the fixture around the panel.
@@ -137,7 +238,7 @@ describe.runIf(reducedMotion)("the motion recorder", () => {
         yield* scaleIn;
 
         return yield* audit();
-      }).pipe(Effect.provide(Audit.layerVitest));
+      }).pipe(Effect.provide(audited));
 
       expect(findings.map(({ rule, at }) => ({ rule, at }))).toEqual([
         { rule: "Motion", at: 'div#panel "Panel"' },
@@ -148,7 +249,7 @@ describe.runIf(reducedMotion)("the motion recorder", () => {
   it.effect("fails a run after the layer's scope closed with notRunning", () =>
     Effect.gen(function* () {
       const scope = yield* Scope.make();
-      const host = yield* Layer.buildWithScope(Audit.layerVitest, scope);
+      const host = yield* Layer.buildWithScope(audited, scope);
       yield* Scope.close(scope, Exit.void);
       render(faint);
 
@@ -178,7 +279,7 @@ describe.runIf(reducedMotion)("the motion recorder", () => {
       );
       render(faint);
 
-      const error = yield* Effect.flip(Audit.run().pipe(Effect.provide(Audit.layerVitest)));
+      const error = yield* Effect.flip(Audit.run().pipe(Effect.provide(audited)));
 
       expect(error.reason).toEqual(
         Audit.AuditErrorReason.cases.MotionUnrecorded.make({ by: "documentReplaced", at: null }),
@@ -189,7 +290,7 @@ describe.runIf(reducedMotion)("the motion recorder", () => {
   it.effect("is shared by two layers in one page, and runs while either holds it", () =>
     Effect.gen(function* () {
       const outer = yield* Scope.make();
-      const host = yield* Layer.buildWithScope(Audit.layerVitest, outer);
+      const host = yield* Layer.buildWithScope(audited, outer);
 
       // A second layer, as a nested scope: its close leaves the outer one's recorder running.
       yield* Effect.scoped(Layer.buildWithScope(Audit.layerVitest, yield* Effect.scope));

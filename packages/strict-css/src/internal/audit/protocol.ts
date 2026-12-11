@@ -5,18 +5,61 @@ import * as Schema from "effect/Schema";
 
 import { AuditErrorReason } from "./error.ts";
 import { Finding } from "./finding.ts";
+import { Manifest } from "./manifest.ts";
 import { OptionsSchema } from "./options.ts";
 
-export const Request = Schema.Struct({ options: OptionsSchema });
+/** The build's statements as a run has them: read, or left unread for a reason. */
+const Read = Schema.TaggedStruct("Read", { manifest: Manifest });
 
-export const Response = Schema.Union([
-  Schema.TaggedStruct("Measured", { findings: Schema.Array(Finding) }),
-  Schema.TaggedStruct("Refused", { reason: AuditErrorReason }),
-]).pipe(Schema.toTaggedUnion("_tag"));
+const Unread = Schema.TaggedStruct("Unread", { because: Schema.String });
 
-export const RequestJson = Schema.fromJsonString(Request);
+// Annotated, as each schema below is, so the declarations name the schemas they are made of
+// instead of writing each out again.
+export const StatementsRead: Schema.toTaggedUnion<"_tag", readonly [typeof Read, typeof Unread]> =
+  Schema.Union([Read, Unread]).pipe(Schema.toTaggedUnion("_tag"));
 
-export const ResponseJson = Schema.fromJsonString(Response);
+export type StatementsRead = typeof StatementsRead.Type;
+
+export const Request: Schema.Struct<{
+  readonly options: typeof OptionsSchema;
+  readonly statements: typeof StatementsRead;
+  readonly ownExclude: Schema.NullOr<Schema.String>;
+}> = Schema.Struct({
+  options: OptionsSchema,
+  statements: StatementsRead,
+  // The call's own `exclude`, which must match: one of `Defaults` serves every page, and a page
+  // without what it names is no mistake.
+  ownExclude: Schema.NullOr(Schema.String),
+});
+
+export type Request = typeof Request.Type;
+
+/** The page a run measured: where it was, and what the browser emulated. */
+export const AuditedPage = Schema.Struct({
+  url: Schema.String,
+  scheme: Schema.Literals(["light", "dark"]),
+  reducedMotion: Schema.Boolean,
+  forcedColors: Schema.Boolean,
+  pointer: Schema.Literals(["fine", "coarse", "none"]),
+  /** The viewport's width in CSS px. */
+  width: Schema.Finite,
+});
+
+export interface AuditedPage extends Schema.Schema.Type<typeof AuditedPage> {}
+
+const Measured = Schema.TaggedStruct("Measured", {
+  findings: Schema.Array(Finding),
+  page: AuditedPage,
+});
+
+const Refused = Schema.TaggedStruct("Refused", { reason: AuditErrorReason });
+
+export const Response: Schema.toTaggedUnion<"_tag", readonly [typeof Measured, typeof Refused]> =
+  Schema.Union([Measured, Refused]).pipe(Schema.toTaggedUnion("_tag"));
+
+export const RequestJson: Schema.fromJsonString<typeof Request> = Schema.fromJsonString(Request);
+
+export const ResponseJson: Schema.fromJsonString<typeof Response> = Schema.fromJsonString(Response);
 
 /**
  * The page's program under `globalThis[Symbol.for(key)]`, one per build of the package: a page

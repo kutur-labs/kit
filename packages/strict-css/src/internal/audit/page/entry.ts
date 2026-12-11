@@ -12,6 +12,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
 import { RequestJson, Response, ResponseJson } from "../protocol.ts";
+import { audited } from "./dom.ts";
 import { program } from "./program.ts";
 import * as Recorder from "./recorder.ts";
 
@@ -43,8 +44,8 @@ export const install = (): Registry => {
             reason: AuditErrorReason.cases.ResultUndecoded.make({ issue: error.message }),
           }),
       ),
-      Effect.flatMap(({ options }) => program(options, state.held?.recorder)),
-      Effect.map((findings) => encode(Response.cases.Measured.make({ findings }))),
+      Effect.flatMap((decoded) => program(decoded, state.held?.recorder)),
+      Effect.map((findings) => encode(Response.cases.Measured.make({ findings, page: audited() }))),
       Effect.catchTag("AuditError", (error) =>
         Effect.succeed(encode(Response.cases.Refused.make({ reason: error.reason }))),
       ),

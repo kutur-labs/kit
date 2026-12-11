@@ -1,7 +1,7 @@
 // The guide's page drawn in Vitest browser mode, and the audit run on it.
 import { layer } from "@effect/vitest";
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { Effect, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { BrowserHost, Html } from "effect/ui/html";
 import { expect } from "vitest";
 
@@ -19,8 +19,12 @@ const container = Effect.acquireRelease(
   (element) => Effect.sync(() => element.remove()),
 );
 
+// The host, and the statements the plugin serves: what the page's style modules state, read
+// on each run.
+const audited = Layer.mergeAll(Audit.layerVitest, Audit.layerStatementsServer());
+
 // Each test builds the layer, and with it a recorder of motion, before it draws.
-layer(Audit.layerVitest, { buildPerTest: true, excludeTestServices: true })("the page", (it) => {
+layer(audited, { buildPerTest: true })("the page", (it) => {
   it.effect("passes the audit", () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Page, {}, yield* container);
@@ -33,9 +37,7 @@ layer(Audit.layerVitest, { buildPerTest: true, excludeTestServices: true })("the
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Page, {}, yield* container);
 
-      const findings = yield* Audit.run({ level: "AA", rules: ["Target"] });
-
-      expect(findings.filter(Audit.is(["Target"]))).toEqual([]);
+      expect(yield* Audit.run({ level: "AA", rules: ["Target"] })).toEqual([]);
     }),
   );
 });

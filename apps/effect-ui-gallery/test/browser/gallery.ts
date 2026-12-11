@@ -2,8 +2,10 @@
 // file, the audit with axe-core beside it and reads of computed styles. A component's own checks
 // go in test/browser/<page>.test.ts.
 import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import AxeBuilder from "@axe-core/playwright";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
 import * as Audit from "@kutur-kit/strict-css/Audit";
 import { Effect, Layer } from "effect";
@@ -57,17 +59,27 @@ export type AuditedPage = GalleryPage &
     /**
      * What the audit of @kutur-kit/strict-css, from the package's preset, and then axe-core find
      * under `root`, once animations settle: control edges, keyboard focus, targets, reflow,
-     * clipped text, motion, forced-color states and class declarations an inline style shadows,
-     * then text contrast, names, roles and ARIA.
+     * clipped text, motion, forced-color states, class declarations an inline style shadows,
+     * what the build's statements say of each element, what lies on what and flashes, then text
+     * contrast, names, roles and ARIA.
      */
     findings: (
       checked: Checked,
     ) => Effect.Effect<ReadonlyArray<Audit.Finding | AxeFinding>, Audit.AuditError>;
   }>;
 
-// The audit's host for a page, from the package's preset.
+// What the build's style modules state, which the audit holds each page to.
+const statements = fileURLToPath(
+  new URL("../../dist/client/.vite/strict-css-statements.json", import.meta.url),
+);
+
+// The audit's host for a page, from the package's preset, with the build's statements.
 const auditing = (page: Page) =>
-  Layer.mergeAll(Audit.layerPlaywright(page), Audit.layerDefaults(EffectUiAudit.preset));
+  Layer.mergeAll(
+    Audit.layerPlaywright(page),
+    Audit.layerStatementsFile(statements),
+    Audit.layerDefaults(EffectUiAudit.preset),
+  ).pipe(Layer.provide(NodeServices.layer));
 
 // What axe-core finds under `root`, as findings beside the audit's.
 const axeFindings = async (page: Page, { root, exclude }: Checked) => {

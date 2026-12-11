@@ -896,7 +896,7 @@ export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) 
 | `disabled`         | `[data-disabled]`, a part effect/ui/kit marks disabled, which no rule checks                                                                                      |
 | `inline.sometimes` | What effect/ui/kit writes inline in some states only: the size of a list over its trigger, a tooltip positioner's padding and a filtered menu item's `display`    |
 
-A scope gets the preset from `Audit.layerDefaults`. Two such layers do not merge, the inner one replacing the outer, so merge your own options in first: `Audit.layerDefaults(Audit.merge(preset, own))`.
+A scope gets the preset from `Audit.layerDefaults`, which takes your own options beside it, `Audit.layerDefaults(EffectUiAudit.preset, own)`, and merges them over any `Defaults` it is provided. Two `layerDefaults` side by side in one `Layer.mergeAll` do not merge: the later one wins.
 
 With `@vitest/browser-playwright`, make each of `Audit.variations` a browser instance: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer asks for 44px targets.
 
@@ -932,7 +932,7 @@ export default defineConfig({
 });
 ```
 
-A test builds the audit's host before it draws, so the host's recorder sees what moves, and `Audit.check` fails with the findings, each a class of its rule with what was measured. `Audit.run` gives them as data.
+A test builds the audit's host before it draws, so the host's recorder sees what moves, and `Audit.check` fails with the findings, each a class of its rule with what was measured. `Audit.run` gives them as data. The run also holds the page to what the package's looks state, as the plugin serves them (`Audit.layerStatementsServer()`); from Node it reads the build's `.vite/strict-css-statements.json` (`Audit.layerStatementsFile`).
 
 <!-- demo: packages/effect-ui/test/browser/welcome.test.ts -->
 
@@ -959,10 +959,15 @@ const container = Effect.acquireRelease(
 
 // The audit in the test's page, from the package's preset: its fields, the attributes
 // effect/ui/kit marks an entry or a state with, and what it writes inline in some states only.
-const audited = Layer.mergeAll(Audit.layerVitest, Audit.layerDefaults(EffectUiAudit.preset));
+// The page is held to what its looks state, as the plugin serves it.
+const audited = Layer.mergeAll(
+  Audit.layerVitest,
+  Audit.layerStatementsServer(),
+  Audit.layerDefaults(EffectUiAudit.preset),
+);
 
 // Each test builds the layer, and with it a recorder of motion, before it draws.
-layer(audited, { buildPerTest: true, excludeTestServices: true })("the welcome page", (it) => {
+layer(audited, { buildPerTest: true })("the welcome page", (it) => {
   it.effect("saves a name, and passes the audit", () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Welcome, {}, yield* container);
@@ -979,43 +984,69 @@ layer(audited, { buildPerTest: true, excludeTestServices: true })("the welcome p
 });
 ```
 
-From Playwright, `Audit.layerPlaywright(page)` puts the audit in every document the page opens. Build it before the first navigation. In Playwright Test, each variation is a project: `projects: Audit.variations.map(({ name, context }) => ({ name, use: context }))`.
+From Playwright, `Audit.layerPlaywright(page)` puts the audit in every document the page opens. Build it before the first navigation. In Playwright Test, each variation is a project: `projects: Audit.variations.map(({ name, context }) => ({ name, use: context }))`; WebKit emulates no forced colors, so the forced-colors variations belong to Chromium or Firefox. `AuditFailed` names the page and the variation's media on its first line, and the example fails with `PageNotServed` where the server answers an error.
 
 <!-- demo: packages/effect-ui/test/guide/playwright.ts -->
 
 ```ts
 // The audit from Node, with the package's preset: Chromium opens the page at `url` once per
-// variation, and the run fails with the findings of the first variation that has any.
+// variation, and the run fails with the findings of the first variation that has any, or with
+// why the page did not open. The statements are the build's
+// `.vite/strict-css-statements.json`, which the page is held to.
 
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as EffectUiAudit from "@kutur-kit/effect-ui/audit";
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { Effect, Layer } from "effect";
+import { Data, Effect, Layer } from "effect";
 import { chromium, type Page } from "playwright";
+
+/** The browser did not launch, open a page or navigate. */
+export class BrowserFailed extends Data.TaggedError("BrowserFailed")<{
+  readonly cause: unknown;
+}> {}
+
+/** The server answered the page with no document, or with an error status. */
+export class PageNotServed extends Data.TaggedError("PageNotServed")<{
+  readonly url: string;
+  readonly status: number | null;
+}> {}
+
+const failed = (cause: unknown) => new BrowserFailed({ cause });
 
 // Built before the first navigation: the motion recorder is an init script, which runs in every
 // document the page opens.
-const auditing = (page: Page) =>
-  Layer.mergeAll(Audit.layerPlaywright(page), Audit.layerDefaults(EffectUiAudit.preset));
+const auditing = (page: Page, statements: string) =>
+  Layer.mergeAll(
+    Audit.layerPlaywright(page),
+    Audit.layerStatementsFile(statements),
+    Audit.layerDefaults(EffectUiAudit.preset),
+  );
 
-export const audited = (url: string, options: Audit.Options = {}) =>
+export const audited = (url: string, statements: string, options: Audit.Options = {}) =>
   Effect.gen(function* () {
     const browser = yield* Effect.acquireRelease(
-      Effect.promise(() => chromium.launch()),
+      Effect.tryPromise({ try: () => chromium.launch(), catch: failed }),
       (launched) => Effect.promise(() => launched.close()),
     );
 
     for (const { context } of Audit.variations) {
       const page = yield* Effect.acquireRelease(
-        Effect.promise(() => browser.newPage(context)),
+        Effect.tryPromise({ try: () => browser.newPage(context), catch: failed }),
         (opened) => Effect.promise(() => opened.close()),
       );
 
       yield* Effect.gen(function* () {
-        yield* Effect.promise(() => page.goto(url));
+        yield* Effect.tryPromise({ try: () => page.goto(url), catch: failed }).pipe(
+          Effect.filterOrFail(
+            (response) => response?.ok() === true,
+            (response) => new PageNotServed({ url, status: response?.status() ?? null }),
+          ),
+        );
+
         yield* Audit.check(options);
-      }).pipe(Effect.provide(auditing(page)));
+      }).pipe(Effect.provide(auditing(page, statements)));
     }
-  }).pipe(Effect.scoped);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 ```
 
 Audit each state a page has: open a dialog or a list, then run the audit with `root` set to it. A modal surface covers the page behind it, so the audit keeps to the root.
@@ -1026,7 +1057,7 @@ The `/effect-ui` preset of `@kutur-kit/oxc` reports what the types cannot see in
 
 ## Limitations
 
-- **The build takes the package's statements about the page as written.** A field's icon, its clear button and a chip's remove button say with `on` that they lie on the field's or the chip's own fill; a dialog's and a drawer's viewport, a popover's backdrop and a drawer's swipe area, each fixed with no fill, that they lie on the page; a list's mark that it lies on a raised surface or a highlighted item; a decor that no text lies on it; `Contrast.nothing({ because })` and `Contrast.inactive` what a control's colors draw; a popup's and a dialog's raised surface, with `on: Surface.unknown`, that it lies over the page as a layer, so its far shadow covers what is beside it as the page stacks it; a frame's input with `Focus.delegated` and `focus: { within }` that the frame around it draws its ring. strict-css's build does not read the page yet, so a false statement passes it. The audit of `@kutur-kit/strict-css/Audit` measures the drawn page.
+- **The build takes the package's statements about the page as written.** A field's icon, its clear button and a chip's remove button say with `on` that they lie on the field's or the chip's own fill; a dialog's and a drawer's viewport, a popover's backdrop and a drawer's swipe area, each fixed with no fill, that they lie on the page; a list's mark that it lies on a raised surface or a highlighted item; a decor that no text lies on it; `Contrast.nothing({ because })` and `Contrast.inactive` what a control's colors draw; a popup's and a dialog's raised surface, with `on: Surface.unknown`, that it lies over the page as a layer, so its far shadow covers what is beside it as the page stacks it; a frame's input with `Focus.delegated` and `focus: { within }` that the frame around it draws its ring. strict-css's build does not read the page yet, so a false statement passes it. The audit of `@kutur-kit/strict-css/Audit` holds the drawn page to them, with the statements the plugin serves or the build writes; `Focus.delegated`'s `focus: { within }` it does not hold yet. The components' audit and the gallery's run it in every variation.
 - **A popup that holds the focus only until it moves to its first control keeps the browser's ring.** The package's popups write no outline, so a popup focused by a script after a key press shows the browser's own ring for a moment, where it showed none before.
 - **Under forced colors a selected or highlighted item is `HighlightText` on `Highlight`, a danger fill among them.** A solid fill of the danger tone draws the selection's colors there, as every solid fill does: the tone is a variant the pair does not read. Its ring inside it is `HighlightText`.
 - **A link takes the text's color.** `PreviewCardLink` is drawn in `color.fg`: the build reads the link's color where the engine would draw LinkText, and a color inherited from the text around it is no color it can read.

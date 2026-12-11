@@ -4,10 +4,10 @@ import { Effect } from "effect";
 import { describe, expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
-import { audit, forcedColors, render } from "./fixture.ts";
+import { audit, audited, forcedColors, render } from "./fixture.ts";
 
 describe.runIf(forcedColors)("under forced colors", () => {
-  layer(Audit.layerVitest, { buildPerTest: true })("state", (it) => {
+  layer(audited, { buildPerTest: true })("state", (it) => {
     const tabs = (selected: string) =>
       `<style>[role="tab"] { border: 0; background: #fff; color: #000; } [aria-selected="true"] { ${selected} }</style>
     <div role="tablist"><button role="tab" id="overview" aria-selected="false">Overview</button><button role="tab" id="notes" aria-selected="true">Notes</button></div>`;
@@ -103,7 +103,7 @@ describe.runIf(forcedColors)("under forced colors", () => {
 });
 
 describe.runIf(forcedColors)("under forced colors, as measured", () => {
-  layer(Audit.layerVitest, { buildPerTest: true })("state", (it) => {
+  layer(audited, { buildPerTest: true })("state", (it) => {
     it.effect("carries the state and the peer that paints the same", () =>
       Effect.gen(function* () {
         render(

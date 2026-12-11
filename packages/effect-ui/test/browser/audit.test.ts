@@ -46,8 +46,13 @@ import { Visit } from "../app/visit.ts";
 import { container, eventually, media, pairFillOf, unringed } from "./page.ts";
 
 // Each test builds the host, and with it a recorder of motion, before it draws. Every run
-// starts from the package's preset.
-const host = Layer.mergeAll(Audit.layerVitest, Audit.layerDefaults(EffectUiAudit.preset));
+// starts from the package's preset, and holds the page to what the components' looks state, as
+// the plugin serves it.
+const host = Layer.mergeAll(
+  Audit.layerVitest,
+  Audit.layerStatementsServer(),
+  Audit.layerDefaults(EffectUiAudit.preset),
+);
 
 // `root` keeps the audit to a modal surface, which covers the page behind it.
 const passes = (root?: string) => Audit.check({ root });
@@ -64,8 +69,11 @@ const shown = (popup: () => Element | null | undefined) =>
 
 // A block's test, then the library's focus ring on every tab stop of the page it left.
 const auditedIn =
-  (it: Vitest.MethodsNonLive<Audit.Host>) =>
-  <E>(name: string, test: () => Effect.Effect<void, E, Scope.Scope | Audit.Host>) =>
+  (it: Vitest.MethodsNonLive<Audit.Host | Audit.Statements>) =>
+  <E>(
+    name: string,
+    test: () => Effect.Effect<void, E, Scope.Scope | Audit.Host | Audit.Statements>,
+  ) =>
     it.effect(name, () =>
       Effect.gen(function* () {
         yield* test();
@@ -86,7 +94,7 @@ layer(host, options)("the preset", (it) => {
       const input = page.getByRole("textbox", { name: "Email" }).element();
 
       const core = yield* Audit.run({ rules: ["Edge"] }).pipe(
-        Effect.provide(Audit.layerDefaults({})),
+        Effect.provideService(Audit.Defaults, {}),
       );
 
       expect(core.map(({ _tag, at, reason }) => `${_tag} ${reason._tag} ${at}`)).toEqual([
@@ -94,6 +102,73 @@ layer(host, options)("the preset", (it) => {
       ]);
       expect(yield* Audit.run({ rules: ["Edge"] })).toEqual([]);
     }),
+  );
+});
+
+// Each field of the preset beside the core alone, on what effect/ui/kit writes: a test fails
+// when the preset loses the field.
+layer(host, options)("the preset's fields", (it) => {
+  const coreAlone = Effect.provideService(Audit.Defaults, {});
+
+  // Parts drawn by hand, as effect/ui/kit marks them.
+  const drawn = (html: string) =>
+    Effect.map(container(), (root) => {
+      // oxlint-disable-next-line kit/no-unsafe-html -- mounts the static HTML test fixture
+      root.innerHTML = html;
+
+      return root;
+    });
+
+  // A checkbox of a faint edge, in a box that keeps its colors under forced colors too.
+  const faint = (attributes: string) =>
+    `<div style="background: #fff; forced-color-adjust: none; padding: 8px"><div role="checkbox" aria-checked="false" aria-label="Terms" tabindex="0" ${attributes} style="width: 44px; height: 44px; border: 2px solid #eee"></div></div>`;
+
+  it.effect("settling: the preset waits for a part that leaves, which the core measures", () =>
+    Effect.gen(function* () {
+      const root = yield* drawn(faint("data-ending-style"));
+      const part = root.querySelector("[role=checkbox]");
+
+      // The part leaves after five frames, as a closing popup does.
+      const leave = () => part?.remove();
+
+      const frames = (count: number): void => {
+        requestAnimationFrame(() => (count === 0 ? leave() : frames(count - 1)));
+      };
+
+      const core = yield* Audit.run({ rules: ["Edge"] }).pipe(coreAlone);
+
+      expect(core.map(({ _tag }) => _tag)).toEqual(["Edge"]);
+      frames(5);
+      root.append(Object.assign(document.createElement("p"), { textContent: "Saved" }));
+      expect(yield* Audit.run({ rules: ["Edge"] })).toEqual([]);
+    }),
+  );
+
+  it.effect("disabled: the preset leaves a part effect/ui/kit marks disabled", () =>
+    Effect.gen(function* () {
+      yield* drawn(faint("data-disabled"));
+
+      expect(
+        (yield* Audit.run({ rules: ["Edge"] }).pipe(coreAlone)).map(({ _tag }) => _tag),
+      ).toEqual(["Edge"]);
+      expect(yield* Audit.run({ rules: ["Edge"] })).toEqual([]);
+    }),
+  );
+
+  // Today's date and another, which differ by their fill alone, which forced colors replace.
+  it.effect.runIf(media.forcedColors)(
+    "states: the preset holds data-today to a look of its own under forced colors",
+    () =>
+      Effect.gen(function* () {
+        yield* drawn(
+          `<div role="grid"><div role="row"><button role="gridcell" data-today style="border: 0; background: #000; color: #fff">11</button><button role="gridcell" style="border: 0; background: #fff; color: #000">12</button></div></div>`,
+        );
+
+        expect(yield* Audit.run({ rules: ["State"] }).pipe(coreAlone)).toEqual([]);
+        expect(
+          (yield* Audit.run({ rules: ["State"] })).map(({ _tag, at }) => `${_tag} ${at}`),
+        ).toEqual(['State button[role=gridcell] "11"']);
+      }),
   );
 });
 

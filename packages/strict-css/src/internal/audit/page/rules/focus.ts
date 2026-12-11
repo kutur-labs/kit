@@ -56,6 +56,26 @@ export const isFocusTarget = (element: Element): element is Focusable =>
     (element.hasAttribute("tabindex") &&
       (element.tabIndex >= 0 || widgetRoles.has(element.getAttribute("role") ?? ""))));
 
+// The siblings after an element that shows no box of its own, and what they hold, which
+// `:focus-visible + .box` and `:focus-visible ~ .box` reach: a custom checkbox draws its ring on
+// the box beside its visually hidden input. A shown element draws its own ring, and reading every
+// sibling of each item of a long list would cost a run its time.
+const following = (element: Element): ReadonlyArray<Element> => {
+  const { width, height } = element.getBoundingClientRect();
+
+  if (width > 1 && height > 1 && style(element).clipPath === "none") return [];
+  const found: Array<Element> = [];
+
+  for (let sibling = element.nextElementSibling; sibling !== null;) {
+    found.push(sibling, ...sibling.querySelectorAll("*"));
+    sibling = sibling.nextElementSibling;
+  }
+
+  return found;
+};
+
+// What focusing an element may repaint: its ancestors, what it holds, the siblings after it and
+// what they hold, its labels with what they hold, and its active descendant.
 const familyOf = (element: Element) => {
   const id = element.getAttribute("aria-activedescendant");
   const activeDescendant = id === null ? null : document.getElementById(id);
@@ -65,10 +85,113 @@ const familyOf = (element: Element) => {
     ...new Set([
       ...ancestry(element),
       ...element.querySelectorAll("*"),
-      ...labels,
+      ...following(element),
+      ...labels.flatMap((label) => [label, ...label.querySelectorAll("*")]),
       ...(activeDescendant === null ? [] : [activeDescendant]),
     ]),
   ];
+};
+
+// The boxes that clip what a member draws outside its border box, nearest first: an ancestor
+// whose overflow is not visible, or that contains its paint, where it is or holds the member's
+// containing block. A box positioned absolutely escapes the overflow of a static ancestor.
+const clippersOf = (member: Element): ReadonlyArray<Element> => {
+  const found: Array<Element> = [];
+  let position = style(member).position;
+
+  for (const ancestor of ancestry(member).slice(1)) {
+    const computed = style(ancestor);
+    const { overflowX, overflowY, contain, clipPath, transform } = computed;
+
+    const isContaining =
+      position === "fixed"
+        ? transform !== "none"
+        : position !== "absolute" || computed.position !== "static" || transform !== "none";
+
+    if (!isContaining) continue;
+
+    if (
+      overflowX !== "visible" ||
+      overflowY !== "visible" ||
+      /\b(?:paint|strict|content)\b/.test(contain) ||
+      clipPath !== "none"
+    ) {
+      found.push(ancestor);
+    }
+
+    position = computed.position;
+  }
+
+  return found;
+};
+
+// A rectangle as its four edges, and where two meet.
+interface Edges {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+const grown = (box: Edges, by: number): Edges => ({
+  left: box.left - by,
+  top: box.top - by,
+  right: box.right + by,
+  bottom: box.bottom + by,
+});
+
+const meet = (first: Edges, second: Edges): Edges => ({
+  left: Math.max(first.left, second.left),
+  top: Math.max(first.top, second.top),
+  right: Math.min(first.right, second.right),
+  bottom: Math.min(first.bottom, second.bottom),
+});
+
+const isEmpty = (box: Edges) => box.right <= box.left || box.bottom <= box.top;
+
+const isWithin = (box: Edges, outer: Edges) =>
+  box.left >= outer.left &&
+  box.top >= outer.top &&
+  box.right <= outer.right &&
+  box.bottom <= outer.bottom;
+
+// The box that clips away every part of an outline drawn outside a member's border box, by its
+// offset and width, while some of the border box shows. Where none of the box shows, focus
+// scrolls it into view, so nothing is judged; an outline at a negative offset shows wherever the
+// box does.
+const clipperOfRing = (member: Element, pseudo: Pseudo): Element | undefined => {
+  if (pseudo !== undefined) return undefined;
+  const { outlineOffset, outlineWidth } = style(member);
+  const offset = Number.parseFloat(outlineOffset);
+
+  if (offset < 0) return undefined;
+  const box = member.getBoundingClientRect();
+  const inner = grown(box, offset);
+  const outer = grown(box, offset + Number.parseFloat(outlineWidth));
+  let clip: Edges = outer;
+  let shownBox: Edges = box;
+
+  for (const clipper of clippersOf(member)) {
+    const rect = clipper.getBoundingClientRect();
+    const left = rect.left + clipper.clientLeft;
+    const top = rect.top + clipper.clientTop;
+
+    const padding = {
+      left,
+      top,
+      right: left + clipper.clientWidth,
+      bottom: top + clipper.clientHeight,
+    };
+
+    clip = meet(clip, padding);
+    shownBox = meet(shownBox, padding);
+
+    if (isEmpty(shownBox)) return undefined;
+
+    if (isEmpty(clip) || isWithin(clip, inner)) return clipper;
+  }
+
+  return undefined;
 };
 
 // A script's focus matches :focus-visible only after keyboard input, unless it asks to.
@@ -142,7 +265,7 @@ const checkShadow = (
 
   const image = measured.find((layer) => layer instanceof Element);
 
-  if (image !== undefined) return [unmeasured(element, "focus ring", image)];
+  if (image !== undefined) return unmeasured(page, element, "focus ring", image);
 
   const best = measured
     .flatMap((layer) => (layer instanceof Element ? [] : [layer]))
@@ -212,13 +335,28 @@ const checkRing = (
   const { member, pseudo } = ringed;
   const { outlineColor, outlineOffset, outlineStyle, outlineWidth } = style(member, pseudo);
 
+  const clipper = clipperOfRing(member, pseudo);
+
+  if (clipper !== undefined) {
+    const by = describe(clipper);
+
+    return [
+      finding(
+        element,
+        ["2.4.7"],
+        FocusReason.cases.ClippedAway.make({ by }),
+        `draws its focus outline wholly outside what ${by} shows, which clips its overflow, so keyboard users see no focus (WCAG 2.4.7). Draw the outline inside the box with a negative outline-offset, or let the box show its overflow.`,
+      ),
+    ];
+  }
+
   // Chromium draws outline-style: auto in two colors, one of which contrasts.
   if (outlineStyle === "auto") return [];
   // A pseudo-element's ring is measured against its element's surfaces.
   const isInside = Number.parseFloat(outlineOffset) < 0;
   const surface = behind(page, isInside ? member : holderOf(member));
 
-  if (surface instanceof Element) return [unmeasured(element, "focus outline", surface)];
+  if (surface instanceof Element) return unmeasured(page, element, "focus outline", surface);
 
   const ring = over(faded(page.rgba(outlineColor), alphaOf(member, pseudo)), surface);
   const contrast = ratio(ring, surface);
@@ -284,7 +422,9 @@ const checkCovered = (page: Page, element: Element): ReadonlyArray<Found> => {
  * read at once, and the element blurred. A composite widget whose app marks the active
  * descendant once it hears the focus event is left for `throughApp`.
  */
-export const still = Effect.fn("Audit.rule.Focus")(function* () {
+export const still = Effect.fn("Audit.rule.Focus")(function* (
+  isWaived: (element: Element) => boolean,
+) {
   const page = yield* Dom;
   const found: Array<Found> = [];
   const waiting: Array<Focusable> = [];
@@ -308,7 +448,7 @@ export const still = Effect.fn("Audit.rule.Focus")(function* () {
       found.push(...checkRing(page, element, changed, before));
     } else if (element.hasAttribute("aria-activedescendant")) {
       waiting.push(element);
-    } else {
+    } else if (!isWaived(element)) {
       found.push(unchanged(element));
     }
 
@@ -322,6 +462,7 @@ export const still = Effect.fn("Audit.rule.Focus")(function* () {
 /** The second pass: the focus events reach the app, and two frames let it render them. */
 export const throughApp = Effect.fn("Audit.rule.Focus.throughApp")(function* (
   waiting: ReadonlyArray<Focusable>,
+  isWaived: (element: Element) => boolean,
 ) {
   const page = yield* Dom;
   const found: Array<Found> = [];
@@ -337,7 +478,11 @@ export const throughApp = Effect.fn("Audit.rule.Focus.throughApp")(function* (
     );
 
     found.push(
-      ...(changed.length === 0 ? [unchanged(element)] : checkRing(page, element, changed, before)),
+      ...(changed.length > 0
+        ? checkRing(page, element, changed, before)
+        : isWaived(element)
+          ? []
+          : [unchanged(element)]),
     );
     blur();
     yield* nextFrame;

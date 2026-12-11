@@ -1,13 +1,13 @@
 // A run as a whole: settling, scope, and what a run leaves behind.
 import { layer } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { expect } from "vitest";
 import { page } from "vitest/browser";
 
 import * as Audit from "../../../src/Audit.ts";
-import { afterFrames, audit, element, render } from "./fixture.ts";
+import { afterFrames, audit, audited, element, render } from "./fixture.ts";
 
-layer(Audit.layerVitest, { buildPerTest: true })("settling", (it) => {
+layer(audited, { buildPerTest: true })("settling", (it) => {
   const faint = `<div class="own-colors"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8"></button></div>`;
 
   it.effect("waits until no element carries data-starting-style or data-ending-style", () =>
@@ -45,7 +45,9 @@ layer(Audit.layerVitest, { buildPerTest: true })("settling", (it) => {
   // look a find-in-page reveal starts from.
   it.effect("does not wait for a panel that is hidden until found", () =>
     Effect.gen(function* () {
-      render(`<div id="answer" hidden="until-found" data-starting-style>${faint}</div>`);
+      render(
+        `<p>Question</p><div id="answer" hidden="until-found" data-starting-style>${faint}</div>`,
+      );
 
       expect(yield* audit({ settling: ["data-starting-style", "data-ending-style"] })).toEqual([]);
     }),
@@ -88,7 +90,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("settling", (it) => {
   );
 });
 
-layer(Audit.layerVitest, { buildPerTest: true })("scope", (it) => {
+layer(audited, { buildPerTest: true })("scope", (it) => {
   const faint = (id: string) =>
     `<div class="own-colors"><button role="checkbox" aria-checked="false" id="${id}" aria-label="${id}" style="border: 2px solid #c8c8c8; background: #fff"></button></div>`;
 
@@ -172,7 +174,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("scope", (it) => {
   );
 });
 
-layer(Audit.layerVitest, { buildPerTest: true })("what a run leaves behind", (it) => {
+layer(audited, { buildPerTest: true })("what a run leaves behind", (it) => {
   it.effect("keeps focus events from the page and restores focus, scroll and stylesheets", () =>
     Effect.gen(function* () {
       render(`
@@ -203,7 +205,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("what a run leaves behind", (it
   );
 });
 
-layer(Audit.layerVitest, { buildPerTest: true })("the still phase", (it) => {
+layer(audited, { buildPerTest: true })("the still phase", (it) => {
   // A frame callback that notes a button focused when it runs.
   const watchFrames = () => {
     const seen: Array<string> = [];
@@ -260,6 +262,112 @@ layer(Audit.layerVitest, { buildPerTest: true })("the still phase", (it) => {
       element("#held").blur();
 
       expect(frames.seen).toContain("held");
+    }),
+  );
+});
+
+layer(audited, { buildPerTest: true })("options the audit cannot use", (it) => {
+  const reasonOf = (options: Audit.Options) =>
+    Effect.map(Effect.flip(Audit.run(options)), (error) => error.reason);
+
+  it.effect.each([
+    { option: "root", options: { root: "##seeded" }, value: '"##seeded"' },
+    { option: "exclude", options: { exclude: "##cut" }, value: '"##cut"' },
+    { option: "hairline", options: { hairline: "input[" }, value: '"input["' },
+    {
+      option: "inline.sometimes",
+      options: { inline: { sometimes: { "[role=": ["display"] } } },
+      value: '"[role="',
+    },
+  ])(
+    "fails with InvalidOption for a selector of $option that does not parse",
+    ({ option, options, value }) =>
+      Effect.gen(function* () {
+        render("<p>Text</p>");
+
+        expect(yield* reasonOf(options)).toEqual(
+          Audit.AuditErrorReason.cases.InvalidOption.make({
+            option,
+            value,
+            expected: "a selector this browser parses",
+          }),
+        );
+      }),
+  );
+
+  it.effect("fails with InvalidOption for a selector where settling takes an attribute name", () =>
+    Effect.gen(function* () {
+      render("<p>Text</p>");
+      const error = yield* Effect.flip(Audit.run({ settling: ["[data-entering]"] }));
+
+      expect(error.reason).toEqual(
+        Audit.AuditErrorReason.cases.InvalidOption.make({
+          option: "settling",
+          value: '["[data-entering]"]',
+          expected: "a list of attribute names, such as data-entering, with no brackets",
+        }),
+      );
+      expect(error.message).toBe(
+        'The option settling is ["[data-entering]"], where the audit expects a list of attribute names, such as data-entering, with no brackets.',
+      );
+    }),
+  );
+
+  it.effect("fails with InvalidOption, not a defect, for a rule the types refuse", () =>
+    Effect.gen(function* () {
+      render("<p>Text</p>");
+      // Options read from data, which the types cannot see.
+      const options: Audit.Options = {};
+      Reflect.set(options, "rules", ["Unmeasured"]);
+
+      expect(yield* reasonOf(options)).toEqual(
+        Audit.AuditErrorReason.cases.InvalidOption.make({
+          option: "rules",
+          value: '["Unmeasured"]',
+          expected:
+            "a list of rule names: Edge, Focus, Target, Reflow, Clipped, Motion, State, Inline, Statement, Nesting, Flashes. Unmeasured findings come of Edge and Focus",
+        }),
+      );
+    }),
+  );
+
+  it.effect("fails with ExcludeMatchesNothing for a selector of the call's exclude", () =>
+    Effect.gen(function* () {
+      render(`<p id="cut">Text</p>`);
+
+      expect(yield* reasonOf({ exclude: "#cut, #cutt" })).toEqual(
+        Audit.AuditErrorReason.cases.ExcludeMatchesNothing.make({ exclude: "#cutt" }),
+      );
+      expect(yield* audit({ exclude: "#cut" })).toEqual([]);
+    }),
+  );
+
+  it.effect.each([
+    { page: "an empty root", html: `<div id="app"></div>` },
+    {
+      page: "a root whose content does not display",
+      html: `<div id="app"><p style="display: none">Text</p></div>`,
+    },
+  ])("fails with NothingRendered for $page", ({ html }) =>
+    Effect.gen(function* () {
+      render(html);
+
+      expect(yield* reasonOf({ root: "#app" })).toEqual(
+        Audit.AuditErrorReason.cases.NothingRendered.make({ root: "#app" }),
+      );
+    }),
+  );
+});
+
+// Defaults whose exclude names what this page lacks: one preset serves every page.
+layer(Layer.mergeAll(audited, Audit.layerDefaults({ exclude: "#payment-frame" })), {
+  buildPerTest: true,
+})("an exclude of Defaults", (it) => {
+  it.effect("may match nothing", () =>
+    Effect.gen(function* () {
+      render("<p>Text</p>");
+
+      expect(yield* audit()).toEqual([]);
     }),
   );
 });

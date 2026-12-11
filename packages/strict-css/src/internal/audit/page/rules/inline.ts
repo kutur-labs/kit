@@ -1,8 +1,8 @@
 // The class declarations that can never apply because the element's `style` attribute declares
 // the same property: an inline declaration beats every class. A renderer that places and sizes
 // some parts inline, as effect/ui/kit does, leaves such a declaration dead in a look. Custom
-// properties, `!important` declarations, rules for a pseudo-element and rules that name no class
-// are left out.
+// properties, `!important` declarations, rules for a pseudo-element and the selectors of a list
+// whose subject names no class, such as `button` or `a[href$=".pdf"]`, are left out.
 //
 // A logical property and its physical twin count as one, read in the element's direction and a
 // horizontal writing mode. A rule under a pointer or focus state counts as if the state were on,
@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 
 import { Inline, InlineReason } from "../../finding.ts";
 import { describe, Dom } from "../dom.ts";
+import { complexSelectors, namesClass, subjectOf } from "../selector.ts";
 
 const rulesOf = (): ReadonlyArray<CSSStyleRule> => {
   const rules: Array<CSSStyleRule> = [];
@@ -43,14 +44,61 @@ const resting = (selector: string) =>
     .replaceAll(/:not\(\)/g, "")
     .replaceAll(/:(?:where|is)\(\)/g, "");
 
-const names = (element: Element, selector: string) => {
-  if (selector.includes("::") || !selector.includes(".")) return false;
+// Whether a selector of the list that names a class in its subject matches the element.
+const names = (element: Element, selector: string) =>
+  !selector.includes("::") &&
+  complexSelectors(selector).some((complex) => {
+    if (!namesClass(subjectOf(complex))) return false;
 
-  try {
-    return element.matches(resting(selector));
-  } catch {
-    return false;
+    try {
+      return element.matches(resting(complex));
+    } catch {
+      return false;
+    }
+  });
+
+// The declarations of a style attribute as its author wrote them, each with the longhands it
+// sets: `padding: 8px` is one, which sets four. A later declaration of a longhand wins.
+const authored = (element: HTMLElement | SVGElement): ReadonlyMap<string, string> => {
+  const scratch = document.createElement("div").style;
+  const text = element.getAttribute("style") ?? "";
+  const longhands = new Map<string, string>();
+  let start = 0;
+  let depth = 0;
+  let quote: string | undefined;
+
+  const declaration = (end: number) => {
+    const written = text.slice(start, end);
+    const colon = written.indexOf(":");
+    const name = written.slice(0, colon).trim().toLowerCase();
+
+    if (colon < 0 || name === "" || name.startsWith("--")) return;
+    scratch.cssText = written;
+
+    for (const longhand of scratch) longhands.set(longhand, name);
+  };
+
+  // By UTF-16 unit, as `slice` counts: every delimiter is one.
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+
+    if (quote !== undefined) {
+      if (character === quote && text[index - 1] !== "\\") quote = undefined;
+    } else if (character === '"' || character === "'") {
+      quote = character;
+    } else if (character === "(") {
+      depth += 1;
+    } else if (character === ")") {
+      depth = Math.max(0, depth - 1);
+    } else if (character === ";" && depth === 0) {
+      declaration(index);
+      start = index + 1;
+    }
   }
+
+  declaration(text.length);
+
+  return longhands;
 };
 
 // The logical property a physical one sets in this element, or the property itself.
@@ -102,10 +150,14 @@ export const inline = Effect.fn("Audit.rule.Inline")(function* () {
 
   return styled.flatMap((element) => {
     const twin = twinOf(element);
+    const wrote = authored(element);
 
+    // Each longhand the attribute sets, by its logical name, with the declaration that set it.
     const declared = new Map(
       [...element.style].flatMap((property) =>
-        property.startsWith("--") ? [] : [[twin(property), property] as const],
+        property.startsWith("--")
+          ? []
+          : [[twin(property), wrote.get(property) ?? property] as const],
       ),
     );
 
@@ -115,8 +167,13 @@ export const inline = Effect.fn("Audit.rule.Inline")(function* () {
       ),
     );
 
-    const found = new Map<string, Inline>();
-    const at = describe(element);
+    // One finding for each class rule and declaration of the attribute that shadows it.
+    const shadowed = new Map<
+      string,
+      { rule: string; written: string; properties: Array<string> }
+    >();
+
+    const seen = new Set<string>();
 
     for (const rule of rules) {
       if (!names(element, rule.selectorText)) continue;
@@ -127,28 +184,34 @@ export const inline = Effect.fn("Audit.rule.Inline")(function* () {
         if (
           written === undefined ||
           allowed.has(property) ||
-          found.has(property) ||
+          seen.has(property) ||
           rule.style.getPropertyPriority(property) === "important"
         ) {
           continue;
         }
 
-        found.set(
-          property,
-          new Inline({
-            at,
-            pseudo: null,
-            wcag: [],
-            property,
-            rule: rule.selectorText,
-            declared: written,
-            reason: InlineReason.cases.Shadowed.make({}),
-            message: `${at} takes ${property} from a class (${rule.selectorText}), and its style attribute declares ${written}, which beats every class, so the class never applies. Take the property out of the element's look and exclude it from its style option, or list it in inline.sometimes when the attribute declares it in some states only.`,
-          }),
-        );
+        seen.add(property);
+        const key = `${rule.selectorText}\n${written}`;
+        const group = shadowed.get(key) ?? { rule: rule.selectorText, written, properties: [] };
+        group.properties.push(property);
+        shadowed.set(key, group);
       }
     }
 
-    return [...found.values()];
+    const at = describe(element);
+
+    return [...shadowed.values()].map(
+      ({ rule, written, properties }) =>
+        new Inline({
+          at,
+          pseudo: null,
+          wcag: [],
+          properties,
+          rule,
+          declared: written,
+          reason: InlineReason.cases.Shadowed.make({}),
+          message: `${at} takes ${properties.join(", ")} from a class (${rule}), and its style attribute declares ${written}, which beats every class, so the class never applies. Take the ${properties.length === 1 ? "property" : "properties"} out of the element's look and exclude ${properties.length === 1 ? "it" : "them"} from its style option, or list ${properties.length === 1 ? "it" : "them"} in inline.sometimes when the attribute declares ${written} in some states only.`,
+        }),
+    );
   });
 });

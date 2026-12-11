@@ -450,21 +450,27 @@ describe("the packed package, installed outside the workspace", () => {
         'import { Effect } from "effect";',
         'import { audited } from "./usage/playwright.ts";',
         "",
-        'const [origin = ""] = process.argv.slice(2);',
-        "await Effect.runPromise(audited(origin));",
+        'const [origin = "", statements = ""] = process.argv.slice(2);',
+        "await Effect.runPromise(audited(origin, statements));",
         'console.log("passed");',
-        "const failed = await Effect.runPromise(Effect.flip(audited(`${origin}faint.html`)));",
-        "console.log(failed._tag, failed.message);",
+        "const failed = await Effect.runPromise(Effect.flip(audited(`${origin}faint.html`, statements)));",
+        "// The first line names the page, whose port changes.",
+        'console.log(failed._tag, failed.message.replace(origin, "ORIGIN/"));',
         "",
       ].join("\n"),
     );
 
     const server = await serving("preview", site);
-    const ran = await run("node", ["audit.ts", server.url], app);
+
+    const ran = await run(
+      "node",
+      ["audit.ts", server.url, path.join(site, "dist/.vite/strict-css-statements.json")],
+      app,
+    );
 
     expect(ran.code, ran.output + ran.errors + server.output()).toBe(0);
     expect(ran.output).toBe(
-      'passed\nAuditFailed button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.\n',
+      'passed\nAuditFailed ORIGIN/faint.html (light, fine pointer, 1280px wide):\nbutton#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.\n',
     );
   });
 

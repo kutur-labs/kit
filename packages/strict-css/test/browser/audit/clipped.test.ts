@@ -5,9 +5,9 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
-import { audit, element, reasons, render } from "./fixture.ts";
+import { audit, audited, element, reasons, render } from "./fixture.ts";
 
-layer(Audit.layerVitest, { buildPerTest: true })("clipped", (it) => {
+layer(audited, { buildPerTest: true })("clipped", (it) => {
   it.effect("passes text that fits, text hidden on purpose and boxes that escape a clip", () =>
     Effect.gen(function* () {
       render(`
@@ -95,7 +95,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("clipped", (it) => {
 
 const { Cut, CutWhenSpaced, Ellipsis } = Audit.ClippedReason.cases;
 
-layer(Audit.layerVitest, { buildPerTest: true })("clipped, as measured", (it) => {
+layer(audited, { buildPerTest: true })("clipped, as measured", (it) => {
   it.effect("carries the box that cuts the text, or the ellipsis", () =>
     Effect.gen(function* () {
       render(`
@@ -109,6 +109,38 @@ layer(Audit.layerVitest, { buildPerTest: true })("clipped, as measured", (it) =>
         { rule: "Clipped", reason: Ellipsis.make({}) },
         { rule: "Clipped", reason: CutWhenSpaced.make({ by: 'div#badge "New"' }) },
       ]);
+    }),
+  );
+});
+
+layer(audited, { buildPerTest: true })("clipped, by containment and clip paths", (it) => {
+  it.effect.each([
+    { by: "contain: paint", style: "contain: paint; width: 100px; height: 24px" },
+    { by: "clip-path: inset(0)", style: "clip-path: inset(0); width: 100px" },
+  ])("reports text that $by cuts off", ({ style }) =>
+    Effect.gen(function* () {
+      render(
+        `<div id="box" style="${style}"><span id="label" style="white-space: nowrap">A long label that runs on past its box</span></div>`,
+      );
+
+      expect(yield* reasons({ rules: ["Clipped"] })).toEqual([
+        {
+          rule: "Clipped",
+          reason: Audit.ClippedReason.cases.Cut.make({
+            by: 'div#box "A long label that runs on past its box"',
+          }),
+        },
+      ]);
+    }),
+  );
+
+  it.effect("passes text a box containing its paint holds whole", () =>
+    Effect.gen(function* () {
+      render(
+        `<div style="contain: paint; width: 400px">A short label</div><div style="clip-path: inset(0); width: 400px">Another</div>`,
+      );
+
+      expect(yield* audit({ rules: ["Clipped"] })).toEqual([]);
     }),
   );
 });

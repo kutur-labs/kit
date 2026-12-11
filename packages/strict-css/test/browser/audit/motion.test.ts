@@ -2,12 +2,13 @@
 // layer's recorder logged it, and a transition declared on ::details-content.
 import { layer } from "@effect/vitest";
 import { Effect } from "effect";
-import { expect } from "vitest";
+import { describe, expect } from "vitest";
+import { server } from "vitest/browser";
 
 import * as Audit from "../../../src/Audit.ts";
-import { afterFrames, audit, element, reducedMotion, render } from "./fixture.ts";
+import { afterFrames, audit, audited, element, reducedMotion, render } from "./fixture.ts";
 
-layer(Audit.layerVitest, { buildPerTest: true })("motion", (it) => {
+layer(audited, { buildPerTest: true })("motion", (it) => {
   // A panel that scales into place, as a menu opens.
   const scaleIn = () => {
     render(`<div id="panel" style="transition: scale 150ms; scale: 0.96">Panel</div>`);
@@ -48,6 +49,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("motion", (it) => {
 
   it.effect.runIf(reducedMotion)("does not report the motion of an earlier test", () =>
     Effect.gen(function* () {
+      render("<p>Still</p>");
       yield* Effect.promise(() => afterFrames(2));
 
       expect(yield* audit()).toEqual([]);
@@ -85,6 +87,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("motion", (it) => {
     }),
   );
 
+  // Firefox and WebKit read the ends as written.
   it.effect.runIf(reducedMotion)(
     "reports a panel that grows by grid-template-rows, which Chromium reads as 0px at both ends",
     () =>
@@ -100,8 +103,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("motion", (it) => {
           {
             rule: "Motion",
             at: 'div#panel "Body"',
-            message:
-              'div#panel "Body" moved (grid-template-rows, 200ms) under prefers-reduced-motion: reduce, which can make people sick (WCAG 2.3.3). Hold the value or use 0s under that query; opacity fades may stay.',
+            message: `div#panel "Body" moved (grid-template-rows${server.browser === "chromium" ? "" : " 0fr → 1fr"}, 200ms) under prefers-reduced-motion: reduce, which can make people sick (WCAG 2.3.3). Hold the value or use 0s under that query; opacity fades may stay.`,
           },
         ]);
       }),
@@ -209,4 +211,75 @@ layer(Audit.layerVitest, { buildPerTest: true })("motion", (it) => {
       expect(yield* audit()).toEqual([]);
     }),
   );
+});
+
+describe.runIf(reducedMotion)("under reduced motion", () => {
+  layer(audited, { buildPerTest: true })("motion, of shadows and filters", (it) => {
+    // A box whose `property` goes from `from` to `to` over 300ms.
+    const changed = (property: string, from: string, to: string) => {
+      render(
+        `<div id="glow" style="transition: ${property} 300ms; ${property}: ${from}">Glow</div>`,
+      );
+      const glow = element("#glow");
+      glow.getBoundingClientRect();
+      glow.style.setProperty(property, to);
+    };
+
+    const moved = Effect.map(audit({ rules: ["Motion"] }), (findings) =>
+      findings.map(({ rule, at }) => ({ rule, at })),
+    );
+
+    // WCAG 2.3.3's motion animation leaves out changes of color and blurring.
+    it.effect.each([
+      {
+        change: "a shadow's color",
+        property: "box-shadow",
+        from: "0 0 0 2px #fff",
+        to: "0 0 0 2px #00f",
+      },
+      { change: "a shadow's blur", property: "box-shadow", from: "0 0 0 #000", to: "0 0 8px #000" },
+      { change: "a blur", property: "filter", from: "blur(0px)", to: "blur(4px)" },
+      {
+        change: "a text shadow's color",
+        property: "text-shadow",
+        from: "1px 1px #fff",
+        to: "1px 1px #000",
+      },
+    ])("passes $change", ({ property, from, to }) =>
+      Effect.gen(function* () {
+        changed(property, from, to);
+        yield* Effect.promise(() => afterFrames(3));
+
+        expect(yield* moved).toEqual([]);
+      }),
+    );
+
+    it.effect.each([
+      {
+        change: "a shadow's offset",
+        property: "box-shadow",
+        from: "0 0 0 #000",
+        to: "0 8px 0 #000",
+      },
+      {
+        change: "a shadow's spread",
+        property: "box-shadow",
+        from: "0 0 0 0 #000",
+        to: "0 0 0 6px #000",
+      },
+      {
+        change: "a drop shadow's offset",
+        property: "filter",
+        from: "drop-shadow(0px 0px 0px #000)",
+        to: "drop-shadow(0px 8px 0px #000)",
+      },
+    ])("reports $change", ({ property, from, to }) =>
+      Effect.gen(function* () {
+        changed(property, from, to);
+        yield* Effect.promise(() => afterFrames(3));
+
+        expect(yield* moved).toEqual([{ rule: "Motion", at: 'div#glow "Glow"' }]);
+      }),
+    );
+  });
 });

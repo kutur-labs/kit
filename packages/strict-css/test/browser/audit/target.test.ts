@@ -5,9 +5,9 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
-import { audit, isCoarse, reasons, render } from "./fixture.ts";
+import { audit, audited, isCoarse, reasons, render } from "./fixture.ts";
 
-layer(Audit.layerVitest, { buildPerTest: true })("target", (it) => {
+layer(audited, { buildPerTest: true })("target", (it) => {
   const sized = (px: number) =>
     `<style>#add { width: ${px}px; height: ${px}px; min-width: 0; min-height: 0; margin: 24px; padding: 0; border: 0; }</style>`;
 
@@ -191,7 +191,8 @@ layer(Audit.layerVitest, { buildPerTest: true })("target", (it) => {
     }),
   );
 
-  // Buttons of these sizes in a row, `gap` apart.
+  // Buttons of these sizes in a row, `gap` apart. They have a dark border, which marks them under
+  // forced colors too: the Edge rule measures a button with nothing inside by its own edge.
   const row = (gap: number, first: number, second: number) =>
     `<div style="display: flex; align-items: center; gap: ${gap}px; margin: 24px">${[
       ["first", "First", first],
@@ -199,7 +200,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("target", (it) => {
     ]
       .map(
         ([id, label, px]) =>
-          `<button id="${id}" aria-label="${label}" style="width: ${px}px; height: ${px}px; min-width: 0; min-height: 0; padding: 0; border: 0"></button>`,
+          `<button id="${id}" aria-label="${label}" style="width: ${px}px; height: ${px}px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"></button>`,
       )
       .join("")}</div>`;
 
@@ -236,7 +237,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("target", (it) => {
 
   // A 16px dialog close button whose circle meets a 16px page button, 2px to its right.
   const tiny = (id: string, label: string, left: number) =>
-    `<button id="${id}" aria-label="${label}" style="position: fixed; top: 0; left: ${left}px; width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 0"></button>`;
+    `<button id="${id}" aria-label="${label}" style="position: fixed; top: 0; left: ${left}px; width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"></button>`;
 
   it.effect(
     "passes at AA a dialog target whose circle meets only a page target behind its modal backdrop",
@@ -277,7 +278,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("target", (it) => {
   );
 });
 
-layer(Audit.layerVitest, { buildPerTest: true })("target, as measured", (it) => {
+layer(audited, { buildPerTest: true })("target, as measured", (it) => {
   it.effect("carries the pointer, the size asked for and the points reached", () =>
     Effect.gen(function* () {
       render(
@@ -311,7 +312,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("target, as measured", (it) => 
   it.effect("names the target a crowded one's circle meets", () =>
     Effect.gen(function* () {
       render(
-        `<div style="display: flex; align-items: center; gap: 6px; margin: 24px"><button id="first" aria-label="First" style="width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 0"></button><button id="second" aria-label="Second" style="width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 0"></button></div>`,
+        `<div style="display: flex; align-items: center; gap: 6px; margin: 24px"><button id="first" aria-label="First" style="width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"></button><button id="second" aria-label="Second" style="width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #000"></button></div>`,
       );
 
       expect(yield* reasons({ level: "AA", root: "#first" })).toEqual([
@@ -320,6 +321,41 @@ layer(Audit.layerVitest, { buildPerTest: true })("target, as measured", (it) => 
           reason: Audit.TargetReason.cases.Crowded.make({ crowder: 'button#second "Second"' }),
         },
       ]);
+    }),
+  );
+});
+
+layer(audited, { buildPerTest: true })("target, as Focus counts targets", (it) => {
+  it.effect("reports a roving item at tabindex -1 as it does the one at 0", () =>
+    Effect.gen(function* () {
+      render(
+        `<div role="tree" aria-label="Files" style="font-size: 10px; line-height: 12px"><div role="treeitem" tabindex="0" id="alpha" style="height: 12px">Alpha</div><div role="treeitem" tabindex="-1" id="beta" style="height: 12px">Beta</div></div>`,
+      );
+
+      expect((yield* audit({ rules: ["Target"] })).map(({ rule, at }) => ({ rule, at }))).toEqual([
+        { rule: "Target", at: 'div#alpha "Alpha"' },
+        { rule: "Target", at: 'div#beta "Beta"' },
+      ]);
+    }),
+  );
+
+  it.effect("reports a small box of a positive tabindex", () =>
+    Effect.gen(function* () {
+      render(
+        `<div tabindex="1" id="dot" aria-label="Dot" style="width: 10px; height: 10px; background: #000"></div>`,
+      );
+
+      expect((yield* audit({ rules: ["Target"] })).map(({ rule, at }) => ({ rule, at }))).toEqual([
+        { rule: "Target", at: 'div#dot "Dot"' },
+      ]);
+    }),
+  );
+
+  it.effect("leaves out a box of tabindex -1 with no widget role, which a script focuses", () =>
+    Effect.gen(function* () {
+      render(`<main tabindex="-1" style="height: 10px"><p>Text</p></main>`);
+
+      expect(yield* audit({ rules: ["Target"] })).toEqual([]);
     }),
   );
 });

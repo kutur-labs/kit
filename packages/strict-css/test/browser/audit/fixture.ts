@@ -1,10 +1,18 @@
 // The audit's seeded pages: a page that passes every rule, which each case breaks in one place.
 // Cases that measure colors set forced-color-adjust: none, so they read the same under forced
 // colors; the Motion and State rules apply under reduced motion and forced colors alone.
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { onTestFinished } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
+
+/** The seeded pages are drawn by hand, with no style module of a build: no statements to read. */
+export const unread = Audit.layerStatementsNone({
+  because: "the seeded pages draw with no style module of a build",
+});
+
+/** The Vitest host, with no statements. */
+export const audited = Layer.mergeAll(Audit.layerVitest, unread);
 
 export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 

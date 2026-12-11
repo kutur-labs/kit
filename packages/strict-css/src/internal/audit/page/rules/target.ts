@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import { Target, TargetReason } from "../../finding.ts";
 import { ancestry, describe, Dom, style } from "../dom.ts";
 import { reaches, seen } from "../paint.ts";
+import { isFocusTarget } from "./focus.ts";
 
 // 2.5.8 exempts a link in a sentence: one whose lines show text outside every link. Its lines
 // are those of the nearest block around it, read through inline boxes such as <strong> or a
@@ -19,14 +20,19 @@ import { reaches, seen } from "../paint.ts";
 // heading or beside a button, is no sentence.
 const isInline = (element: Element) => style(element).display.startsWith("inline");
 
-const targetSelector =
-  'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [tabindex="0"]';
+// What a pointer may aim at: what Focus treats as a focus target (a tabindex of 0 or more, and
+// the widget roles at -1 that a roving tabindex leaves), and the widget roles a script may make
+// clickable with no tabindex. A grid's cell is a target where it takes focus.
+const pointerOnly =
+  '[role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="treeitem"]';
+
+const isTarget = (element: Element) => isFocusTarget(element) || element.matches(pointerOnly);
 
 const showsText = (node: Node): boolean =>
   node instanceof Text
     ? node.data.trim() !== ""
     : node instanceof Element &&
-      !node.matches(targetSelector) &&
+      !isTarget(node) &&
       isInline(node) &&
       [...node.childNodes].some(showsText);
 
@@ -119,7 +125,7 @@ export const target = Effect.fn("Audit.rule.Target")(function* () {
 
   const targets = [...document.body.querySelectorAll("*")].filter(
     (element) =>
-      element.matches(targetSelector) &&
+      isTarget(element) &&
       !isLinkInText(element) &&
       !isForScreenReaders(page, element) &&
       page.isLive(element),

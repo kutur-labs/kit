@@ -33,7 +33,7 @@ axe-core checks the rest: names, roles, ARIA and text contrast.
 
 <!-- demo: packages/effect-ui/test/browser/welcome.test.ts -->
 
-The layer is built for each test before it draws, so its recorder sees what moves. Merge your own options into the preset with `Audit.merge`: two `Audit.layerDefaults` do not merge, and the inner one wins.
+The layer is built for each test before it draws, so its recorder sees what moves. Give your own options to the same layer, `Audit.layerDefaults(EffectUiAudit.preset, own)`: two `Audit.layerDefaults` side by side in one `Layer.mergeAll` do not merge, and the later one wins.
 
 Audit each state a page has: open a dialog or a list, then run the audit with `root` set to it. A modal surface covers the page behind it, so the audit keeps to the root.
 

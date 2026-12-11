@@ -1,27 +1,58 @@
 // The audit from Node: Chromium opens the page at `url` once per variation, and the run fails
-// with the findings of the first variation that has any.
+// with the findings of the first variation that has any, or with why the page did not open.
+// `statements` is the build's `.vite/strict-css-statements.json`, which the audit holds the
+// page to.
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Audit from "@kutur-kit/strict-css/Audit";
-import { Effect } from "effect";
+import { Data, Effect, Layer } from "effect";
 import { chromium } from "playwright";
 
-export const audited = (url: string) =>
+/** The browser did not launch, open a page or navigate. */
+export class BrowserFailed extends Data.TaggedError("BrowserFailed")<{
+  readonly cause: unknown;
+}> {}
+
+/** The server answered the page with no document, or with an error status. */
+export class PageNotServed extends Data.TaggedError("PageNotServed")<{
+  readonly url: string;
+  readonly status: number | null;
+}> {}
+
+const failed = (cause: unknown) => new BrowserFailed({ cause });
+
+export const audited = (url: string, statements: string) =>
   Effect.gen(function* () {
     const browser = yield* Effect.acquireRelease(
-      Effect.promise(() => chromium.launch()),
+      Effect.tryPromise({ try: () => chromium.launch(), catch: failed }),
       (launched) => Effect.promise(() => launched.close()),
     );
 
     for (const { context } of Audit.variations) {
       const page = yield* Effect.acquireRelease(
-        Effect.promise(() => browser.newPage(context)),
+        Effect.tryPromise({ try: () => browser.newPage(context), catch: failed }),
         (opened) => Effect.promise(() => opened.close()),
       );
 
       // Built before the first navigation: the motion recorder is an init script, which runs in
-      // every document the page opens.
+      // every document the page opens. Every page of the app may hold a payment frame, which no
+      // rule checks; an `exclude` of Defaults may match nothing.
       yield* Effect.gen(function* () {
-        yield* Effect.promise(() => page.goto(url));
-        yield* Audit.check({ exclude: "#payment-frame" });
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+        yield* Effect.tryPromise({ try: () => page.goto(url), catch: failed }).pipe(
+          Effect.filterOrFail(
+            (response) => response?.ok() === true,
+            (response) => new PageNotServed({ url, status: response?.status() ?? null }),
+          ),
+        );
+
+        yield* Audit.check();
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Audit.layerPlaywright(page),
+            Audit.layerStatementsFile(statements),
+            Audit.layerDefaults({ exclude: "#payment-frame" }),
+          ),
+        ),
+      );
     }
-  }).pipe(Effect.scoped);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));

@@ -8,12 +8,18 @@ import { describe, expect, it } from "vitest";
 
 const root = new URL("../../", import.meta.url);
 
-// The report as the plugin writes it: a list of what each statement says and where it is.
-const report = Schema.decodeSync(
-  Schema.fromJsonString(
-    Schema.Array(Schema.Struct({ by: Schema.String, because: Schema.String, at: Schema.String })),
-  ),
-);
+// The report as the plugin writes it in the audit's manifest: a list of what each statement
+// says and where it is. The manifest's other fields are the audit's.
+const report = (json: string) =>
+  Schema.decodeSync(
+    Schema.fromJsonString(
+      Schema.Struct({
+        report: Schema.Array(
+          Schema.Struct({ by: Schema.String, because: Schema.String, at: Schema.String }),
+        ),
+      }),
+    ),
+  )(json).report;
 
 // The report, in the client build's output.
 const reportOf = () => {

@@ -6,9 +6,10 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 import { build, createBuilder } from "vite";
 
+import * as Audit from "../../src/Audit.ts";
 import * as Sheet from "../../src/Sheet.ts";
 import { strictCss } from "../../src/Vite.ts";
 import { fresh } from "../fresh.ts";
@@ -353,7 +354,10 @@ describe("a build with hashed names", () => {
       ).replace(":where(:root){", ":where(:root){color-scheme:light dark;"),
     );
     expect(css).toContain("{padding-inline:32px}");
-    expect([...output.keys()].filter((name) => name.endsWith(".json"))).toEqual([]);
+    // No names file with hashed names: the one file of JSON is the audit's manifest.
+    expect([...output.keys()].filter((name) => name.endsWith(".json"))).toEqual([
+      ".vite/strict-css-statements.json",
+    ]);
   });
 });
 
@@ -524,12 +528,22 @@ export const unringed = Look.merge(
     // The place of the call, as the command's stack gives it: the function called.
     const column = (lines[line - 1] ?? "").indexOf("waived(") + 1;
 
-    expect(JSON.parse(built.client.get(".vite/strict-css-statements.json") ?? "[]")).toEqual([
+    const manifest = Schema.decodeSync(Schema.fromJsonString(Audit.Manifest))(
+      built.client.get(".vite/strict-css-statements.json") ?? "",
+    );
+
+    expect(manifest.report).toEqual([
       {
         by: "Focus.waived",
         because: "the report test states it",
         at: `page.css.ts:${line}:${column}`,
       },
     ]);
+    // The audit's manifest names the look, and its statement.
+    expect(
+      manifest.drawings
+        .filter(({ name }) => name === "page.css.ts unringed")
+        .map(({ rows }) => rows.map(({ statements }) => statements)),
+    ).toEqual([[[{ kind: "focus", branches: ["waived"], probe: null }]]]);
   }, 60_000);
 });

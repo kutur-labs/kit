@@ -318,10 +318,12 @@ describe("the audit, from the packed package", () => {
         'await new Promise((done) => server.listen(0, "127.0.0.1", done));',
         "const address = server.address();",
         'const origin = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}`;',
-        "await Effect.runPromise(audited(`${origin}/`));",
+        'const statements = "dist/.vite/strict-css-statements.json";',
+        "await Effect.runPromise(audited(`${origin}/`, statements));",
         'console.log("passed");',
-        "const failed = await Effect.runPromise(Effect.flip(audited(`${origin}/faint.html`)));",
-        "console.log(failed._tag, failed.message);",
+        "const failed = await Effect.runPromise(Effect.flip(audited(`${origin}/faint.html`, statements)));",
+        "// The first line names the page, whose port changes.",
+        'console.log(failed._tag, failed.message.replace(origin, "ORIGIN"));',
         "server.close();",
         "",
       ].join("\n"),
@@ -331,7 +333,7 @@ describe("the audit, from the packed package", () => {
 
     expect(ran.code, ran.output).toBe(0);
     expect(ran.output).toBe(
-      'passed\nAuditFailed button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.\n',
+      'passed\nAuditFailed ORIGIN/faint.html (light, fine pointer, 1280px wide):\nbutton#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.\n',
     );
   });
 
@@ -341,10 +343,12 @@ describe("the audit, from the packed package", () => {
       [
         'import { layer } from "@effect/vitest";',
         'import * as Audit from "@kutur-kit/strict-css/Audit";',
-        'import { Effect } from "effect";',
+        'import { Effect, Layer } from "effect";',
         'import { expect } from "vitest";',
         "",
-        'layer(Audit.layerVitest, { buildPerTest: true })("a faint checkbox", (it) => {',
+        "const audited = Layer.mergeAll(Audit.layerVitest, Audit.layerStatementsServer());",
+        "",
+        'layer(audited, { buildPerTest: true })("a faint checkbox", (it) => {',
         '  it.effect("is found", () =>',
         "    Effect.gen(function* () {",
         `      document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<div id="faint">${faint}</div>`)});`,

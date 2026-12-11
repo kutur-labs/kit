@@ -11,7 +11,7 @@ import { afterAll, beforeAll, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import * as Audit from "../../src/Audit.ts";
-import { audited } from "../guide/audit/playwright.ts";
+import { audited, PageNotServed } from "../guide/audit/playwright.ts";
 import { serving } from "./pages.ts";
 
 const html = (body: string) =>
@@ -35,6 +35,19 @@ beforeAll(async () => {
       `<button role="checkbox" aria-checked="false" aria-label="Terms" id="terms" style="border: 2px solid #c8c8c8; background: #fff; forced-color-adjust: none"></button>`,
     ),
   );
+  // The statements of a build that draws nothing: these pages are drawn by hand.
+  await writeFile(
+    path.join(directory, "statements.json"),
+    JSON.stringify({
+      version: 1,
+      stylesheet: null,
+      report: [],
+      overrides: [],
+      surfaced: [],
+      surfaces: [],
+      drawings: [],
+    }),
+  );
   ({ origin, server } = await serving(directory));
 });
 
@@ -43,18 +56,39 @@ afterAll(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-it.effect("passes a page in every variation", () => audited(`${origin}/passing.html`), 120_000);
+it.effect(
+  "passes a page in every variation",
+  () => audited(`${origin}/passing.html`, path.join(directory, "statements.json")),
+  120_000,
+);
 
 it.effect(
   "fails with the findings of a page whose checkbox edge is faint",
   () =>
     Effect.gen(function* () {
-      const failed = yield* Effect.flip(audited(`${origin}/faint.html`));
+      const failed = yield* Effect.flip(
+        audited(`${origin}/faint.html`, path.join(directory, "statements.json")),
+      );
 
       expect(failed).toBeInstanceOf(Audit.AuditFailed);
+      // The first variation, light, names itself.
       expect(failed.message).toBe(
-        'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
+        `${origin}/faint.html (light, fine pointer, 1280px wide):\n` +
+          'button#terms "Terms" has an edge of 1.67:1 against what is behind it (#c8c8c8 on #ffffff). A control\'s edge needs 3:1 so people can find it (WCAG 1.4.11). Darken its border, or its fill where it has no border.',
       );
+    }),
+  120_000,
+);
+
+it.effect(
+  "fails with PageNotServed where the server answers 404",
+  () =>
+    Effect.gen(function* () {
+      const failed = yield* Effect.flip(
+        audited(`${origin}/missing.html`, path.join(directory, "statements.json")),
+      );
+
+      expect(failed).toEqual(new PageNotServed({ url: `${origin}/missing.html`, status: 404 }));
     }),
   120_000,
 );

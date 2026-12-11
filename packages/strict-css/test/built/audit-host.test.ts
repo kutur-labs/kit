@@ -13,6 +13,13 @@ import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } 
 import * as Audit from "../../src/Audit.ts";
 import { keyPrefix } from "../../src/internal/audit/protocol.ts";
 
+// The pages here are drawn by hand, with no style module of a build: no statements to read.
+const hosted = (page: Audit.PlaywrightPage) =>
+  Layer.mergeAll(
+    Audit.layerPlaywright(page),
+    Audit.layerStatementsNone({ because: "the pages are drawn by hand" }),
+  );
+
 const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>;
 
 const faint = `<div style="background: #fff; forced-color-adjust: none"><button role="checkbox" aria-checked="false" id="terms" aria-label="Terms" style="border: 2px solid #c8c8c8; background: #fff; width: 44px; height: 44px"></button></div>`;
@@ -23,8 +30,13 @@ const moving = `<div id="panel" style="transition: scale 200ms; scale: 0.9">Pane
 // Once the panel has moved and come to rest.
 const moved = `document.body.dataset.moved !== undefined && document.getAnimations().length === 0`;
 
+// Two tabs that differ by their fill alone, which forced colors replace.
+const tabs = `<div role="tablist"><button role="tab" id="overview" aria-selected="false" style="border: 0; background: #fff; color: #000">Overview</button><button role="tab" id="notes" aria-selected="true" style="border: 0; background: #000; color: #fff">Notes</button></div>`;
+
 const pages = new Map([
   ["/faint", { body: faint, csp: undefined }],
+  ["/tabs", { body: tabs, csp: undefined }],
+  ["/empty", { body: "", csp: undefined }],
   ["/moving", { body: moving, csp: undefined }],
   ["/strict", { body: faint, csp: "script-src 'self'" }],
   ["/framed", { body: `${faint}<iframe src="/faint"></iframe>`, csp: undefined }],
@@ -118,7 +130,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* goto(page, "/faint");
 
         return yield* Audit.run();
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+      }).pipe(Effect.provide(hosted(page)));
 
       expect(findings).toEqual([
         new Audit.Edge({
@@ -140,6 +152,95 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
     }),
   );
 
+  // WebKit matches (forced-colors: active) when it is emulated, and paints and computes the
+  // author's colors still: State would compare those, and find nothing.
+  it.effect.each(["forced-colors-light", "forced-colors-dark"] as const)(
+    "reads forced colors in %s, or refuses an engine that does not replace them",
+    (variation) =>
+      Effect.gen(function* () {
+        const page = yield* opened(variation);
+
+        const ran = yield* Effect.gen(function* () {
+          yield* goto(page, "/tabs");
+
+          return yield* Audit.run({ rules: ["State"] });
+        }).pipe(
+          Effect.provide(hosted(page)),
+          Effect.map((findings) => ({ findings })),
+          Effect.catchTag("AuditError", ({ reason }) => Effect.succeed({ reason })),
+        );
+
+        expect(ran).toEqual(
+          engine === "webkit"
+            ? {
+                reason: Audit.AuditErrorReason.cases.ForcedColorsUnemulated.make({
+                  engine: "WebKit",
+                }),
+              }
+            : {
+                findings: [
+                  new Audit.State({
+                    at: 'button#notes "Notes"',
+                    pseudo: null,
+                    wcag: ["1.4.1", "1.4.11"],
+                    state: 'aria-selected="true"',
+                    twin: 'button#overview "Overview"',
+                    reason: Audit.StateReason.cases.PaintsAlike.make({}),
+                    message:
+                      'button#notes "Notes" (aria-selected="true") paints the same as button#overview "Overview" under forced colors, so its state disappears when the system replaces colors (WCAG 1.4.1, 1.4.11). Draw the state in a system color, such as Highlight, or with a border or mark.',
+                  }),
+                ],
+              },
+        );
+      }),
+  );
+
+  it.effect("names the page and what was emulated in AuditFailed", () =>
+    Effect.gen(function* () {
+      const page = yield* opened("narrow");
+
+      const failed = yield* Effect.gen(function* () {
+        yield* goto(page, "/faint");
+
+        return yield* Effect.flip(Audit.check());
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(failed).toBeInstanceOf(Audit.AuditFailed);
+
+      expect(failed instanceof Audit.AuditFailed ? failed.page : undefined).toEqual({
+        url: `${origin}/faint`,
+        scheme: "light",
+        reducedMotion: false,
+        forcedColors: false,
+        pointer: "fine",
+        width: 320,
+      });
+      expect(failed.message.split("\n")[0]).toBe(
+        `${origin}/faint (light, fine pointer, 320px wide):`,
+      );
+    }),
+  );
+
+  it.effect("refuses a page with nothing rendered, as a 404 answers", () =>
+    Effect.gen(function* () {
+      const page = yield* opened();
+
+      const reasons = yield* Effect.gen(function* () {
+        yield* goto(page, "/empty");
+        const empty = yield* Effect.flip(Audit.run());
+        yield* goto(page, "/missing");
+        const missing = yield* Effect.flip(Audit.run());
+
+        return [empty.reason, missing.reason];
+      }).pipe(Effect.provide(hosted(page)));
+
+      expect(reasons).toEqual([
+        Audit.AuditErrorReason.cases.NothingRendered.make({ root: "body" }),
+        Audit.AuditErrorReason.cases.NothingRendered.make({ root: "body" }),
+      ]);
+    }),
+  );
+
   it.effect("records motion in a document opened after the layer, and in one after that", () =>
     Effect.gen(function* () {
       const page = yield* opened("reduced-motion");
@@ -151,7 +252,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* Effect.promise(() => page.waitForFunction(moved));
 
         return { first, second: yield* Audit.run() };
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+      }).pipe(Effect.provide(hosted(page)));
 
       expect({ first: tagsOf(found.first), second: tagsOf(found.second) }).toEqual({
         first: [{ rule: "Edge", at: 'button#terms "Terms"' }],
@@ -170,7 +271,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* Effect.promise(() => page.waitForFunction(moved));
 
         return yield* Audit.run();
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+      }).pipe(Effect.provide(hosted(page)));
 
       expect(tagsOf(findings)).toEqual([{ rule: "Motion", at: 'div#panel "Panel"' }]);
     }),
@@ -181,9 +282,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
       const page = yield* opened("reduced-motion");
       yield* goto(page, "/faint");
 
-      const error = yield* Effect.flip(
-        Audit.run().pipe(Effect.provide(Audit.layerPlaywright(page))),
-      );
+      const error = yield* Effect.flip(Audit.run().pipe(Effect.provide(hosted(page))));
 
       expect(error.reason).toEqual(
         Audit.AuditErrorReason.cases.MotionUnrecorded.make({ by: "startedLate", at: "div" }),
@@ -199,7 +298,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* goto(page, "/strict");
 
         return yield* Audit.run();
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+      }).pipe(Effect.provide(hosted(page)));
 
       expect(tagsOf(findings)).toEqual([{ rule: "Edge", at: 'button#terms "Terms"' }]);
     }),
@@ -222,7 +321,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
             ),
           ),
         };
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+      }).pipe(Effect.provide(hosted(page)));
 
       expect(found.frames).toBe(1);
       expect(found.top).toHaveLength(1);
@@ -265,7 +364,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         const other = yield* Effect.flip(Audit.run());
 
         return { key, missing: missing.reason, other: other.reason };
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+      }).pipe(Effect.provide(hosted(page)));
 
       expect(refused).toEqual({
         key: refused.key,
@@ -288,7 +387,7 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         yield* Effect.promise(() => page.close());
 
         return yield* Effect.flip(Audit.run());
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+      }).pipe(Effect.provide(hosted(page)));
 
       expect(Audit.AuditErrorReason.guards.HostFailed(error.reason)).toBe(true);
       expect(Audit.AuditErrorReason.guards.HostFailed(error.reason) && error.reason.host).toBe(

@@ -2,9 +2,14 @@
 // encodes cannot differ.
 import * as Schema from "effect/Schema";
 
-import { RuleName } from "./finding.ts";
+import { RuleName, UnmeasuredWhat } from "./finding.ts";
 
 const Selectors = Schema.Array(Schema.String);
+
+/** An attribute's name, as `data-entering`: no brackets, no value. */
+export const attributeName = /^[A-Za-z_][\w.:-]*$/;
+
+const Attributes = Schema.Array(Schema.String.pipe(Schema.check(Schema.isPattern(attributeName))));
 
 export const OptionsSchema = Schema.Struct({
   root: Schema.optional(Schema.String),
@@ -12,14 +17,15 @@ export const OptionsSchema = Schema.Struct({
   level: Schema.optional(Schema.Literals(["strict", "AA"])),
   rules: Schema.optional(Schema.Array(RuleName)),
   hairline: Schema.optional(Schema.String),
-  settling: Schema.optional(Selectors),
-  states: Schema.optional(Selectors),
+  settling: Schema.optional(Attributes),
+  states: Schema.optional(Attributes),
   disabled: Schema.optional(Schema.String),
   inline: Schema.optional(
     Schema.Struct({
       sometimes: Schema.optional(Schema.Record(Schema.String, Selectors)),
     }),
   ),
+  checkedByEye: Schema.optional(Schema.Record(Schema.String, Schema.Array(UnmeasuredWhat))),
 });
 
 /**
@@ -48,6 +54,11 @@ export const OptionsSchema = Schema.Struct({
  * - `inline.sometimes`: properties a class may declare on the elements a selector matches,
  *   although their style attribute declares them now, because it does so in some states only:
  *   `{ "[role=listbox]": ["max-block-size"] }`. Named as the class declares them.
+ * - `checkedByEye`: what a person checked by eye where the audit cannot measure, by selector:
+ *   `{ "#hero .cta": ["edge"] }`. No `Unmeasured` finding is raised for it.
+ *
+ * Selectors are checked before measuring, and `settling` and `states` are attribute names: a
+ * value the audit cannot use fails the run with `InvalidOption`.
  */
 export interface Options extends Schema.Schema.Type<typeof OptionsSchema> {}
 
@@ -60,29 +71,27 @@ const united = (
 ): ReadonlyArray<string> | undefined =>
   first === undefined ? second : second === undefined ? first : [...new Set([...first, ...second])];
 
-const sometimesOf = (
-  first: Options["inline"],
-  second: Options["inline"],
-): Readonly<Record<string, ReadonlyArray<string>>> | undefined => {
-  const [a, b] = [first?.sometimes, second?.sometimes];
-
-  if (a === undefined || b === undefined) return a ?? b;
-
-  return Object.fromEntries(
-    [...new Set([...Object.keys(a), ...Object.keys(b)])].map((selector) => [
-      selector,
-      united(a[selector], b[selector]) ?? [],
-    ]),
-  );
-};
+// Two records of lists by selector, their lists united.
+const bySelector = <A extends string>(
+  a: Readonly<Record<string, ReadonlyArray<A>>> | undefined,
+  b: Readonly<Record<string, ReadonlyArray<A>>> | undefined,
+): Readonly<Record<string, ReadonlyArray<A>>> | undefined =>
+  a === undefined || b === undefined
+    ? (a ?? b)
+    : Object.fromEntries(
+        [...new Set([...Object.keys(a), ...Object.keys(b)])].map((selector) => [
+          selector,
+          [...new Set([...(a[selector] ?? []), ...(b[selector] ?? [])])],
+        ]),
+      );
 
 /**
  * Two options as one: `root`, `level` and `rules` the second one's where it has them; `exclude`,
  * `hairline` and `disabled` joined with ", "; `settling` and `states` united; `inline.sometimes`
- * by selector, its lists united. A key neither has stays undefined.
+ * and `checkedByEye` by selector, their lists united. A key neither has stays undefined.
  */
 export const merge = (first: Options, second: Options): Options => {
-  const sometimes = sometimesOf(first.inline, second.inline);
+  const sometimes = bySelector(first.inline?.sometimes, second.inline?.sometimes);
 
   return {
     root: second.root ?? first.root,
@@ -94,5 +103,6 @@ export const merge = (first: Options, second: Options): Options => {
     states: united(first.states, second.states),
     disabled: joined(first.disabled, second.disabled),
     inline: sometimes === undefined ? undefined : { sometimes },
+    checkedByEye: bySelector(first.checkedByEye, second.checkedByEye),
   };
 };

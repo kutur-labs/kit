@@ -10,8 +10,9 @@
         "includeSuggestionsInTsc": false,
         // Every export of effect/ui is `@stability unstable`, and the components draw
         // effect/ui/kit. A release that changes a part fails the typecheck on the line that uses
-        // it.
-        "allowedUnstableApis": ["@effect/vitest", "effect/ui"],
+        // it. The README's Playwright example reads the build's statements for the audit with
+        // @effect/platform-node's file system.
+        "allowedUnstableApis": ["@effect/vitest", "effect/ui", "@effect/platform-node"],
         "overrides": [
           {
             "include": ["src/**/*.ts"],

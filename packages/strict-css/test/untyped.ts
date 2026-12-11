@@ -1,5 +1,6 @@
 // A function of the package as JavaScript calls it. The types refuse the programs a runtime
 // refusal is tested with, so each is called through this.
+import type { Holder } from "../src/internal/serialize.ts";
 import type * as Sheet from "../src/Sheet.ts";
 
 import { Predicate } from "effect";
@@ -20,3 +21,21 @@ export const classOf = (made: Sheet.Made): string => {
 
   return Array.isArray(held) && Predicate.isString(held[0]) ? held[0] : "";
 };
+
+/** A style module's exports, as the build reads them. */
+export const exported = (values: Readonly<Record<string, Sheet.Made>>): Holder =>
+  // SAFETY: the build reads what a module exports as data; looks and recipes are opaque to it.
+  values as never;
+
+/** A compiled recipe of one table a variant: its base, and each table's rows by case. */
+export const tablesOf = (
+  recipe: Sheet.Made,
+): readonly [
+  base: string,
+  allowed: unknown,
+  defaults: unknown,
+  tables: ReadonlyArray<readonly [ReadonlyArray<string>, Readonly<Record<string, string>>]>,
+] =>
+  // SAFETY: a recipe is opaque in the types; the tests that read it make recipes of one
+  // variant a table, whose rows are its cases.
+  recipe as never;

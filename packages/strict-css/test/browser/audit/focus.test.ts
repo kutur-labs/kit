@@ -5,9 +5,9 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
-import { audit, element, reasons, render } from "./fixture.ts";
+import { audit, audited, element, reasons, render } from "./fixture.ts";
 
-layer(Audit.layerVitest, { buildPerTest: true })("focus", (it) => {
+layer(audited, { buildPerTest: true })("focus", (it) => {
   it.effect("passes a 2px outline that reaches 3:1", () =>
     Effect.gen(function* () {
       render(`<div class="own-colors"><button>Save</button></div>`);
@@ -128,7 +128,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("focus", (it) => {
           rule: "Unmeasured",
           at: 'button#save "Save"',
           message:
-            'button#save "Save" cannot be measured: its focus outline lies over the background image or gradient of div#backdrop "Save", so the audit cannot measure the backdrop (WCAG 1.4.11). Check that the focus outline reaches 3:1 against every part of the image, then exclude the element or drop this finding.',
+            'button#save "Save" cannot be measured: its focus outline lies over the background image or gradient of div#backdrop "Save", which the audit does not read (WCAG 1.4.11). Check by eye that the focus outline reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#save": ["focus outline"] }.',
         },
       ]);
     }),
@@ -318,7 +318,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("focus", (it) => {
 
 const { Covered, LowContrast, Thin, Unchanged, Unjudged } = Audit.FocusReason.cases;
 
-layer(Audit.layerVitest, { buildPerTest: true })("focus, as measured", (it) => {
+layer(audited, { buildPerTest: true })("focus, as measured", (it) => {
   // WebKit computes and draws no box-shadow on a button of native appearance.
   const save = (style: string) =>
     `<style>#save { appearance: none; } #save:focus-visible { ${style} }</style><div class="own-colors"><button id="save">Save</button></div>`;
@@ -374,6 +374,55 @@ layer(Audit.layerVitest, { buildPerTest: true })("focus, as measured", (it) => {
       expect(yield* reasons({ level: "AA" })).toEqual([
         { rule: "Focus", reason: Covered.make({ reached: 0, points: 9 }) },
       ]);
+    }),
+  );
+});
+
+layer(audited, { buildPerTest: true })("focus, beside and around the element", (it) => {
+  // A custom checkbox: the input is visually hidden, and the box beside it draws the ring.
+  const custom = (ring: string) =>
+    `<style>#remember:focus-visible { outline: none; } #remember:focus-visible + .box { ${ring} }</style><label class="own-colors" style="display: inline-flex; gap: 8px; align-items: center; min-height: 44px; padding-inline-end: 8px"><input type="checkbox" class="visually-hidden" id="remember"><span class="box" style="display: block; width: 24px; height: 24px; border: 2px solid #000"></span>Remember me</label>`;
+
+  it.effect("passes a hidden input whose sibling draws the ring", () =>
+    Effect.gen(function* () {
+      render(custom("outline: 2px solid #000; outline-offset: 2px;"));
+
+      expect(yield* audit({ rules: ["Focus"] })).toEqual([]);
+    }),
+  );
+
+  it.effect("reports a hidden input whose sibling does not change", () =>
+    Effect.gen(function* () {
+      render(custom(""));
+
+      expect((yield* audit({ rules: ["Focus"] })).map(({ rule, at }) => ({ rule, at }))).toEqual([
+        { rule: "Focus", at: "input#remember" },
+      ]);
+    }),
+  );
+
+  it.effect("reports an outline that a box clipping its overflow hides wholly", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors" id="frame" style="overflow: hidden; width: 44px; height: 44px"><button id="close" style="width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div>`,
+      );
+
+      expect(yield* reasons({ rules: ["Focus"] })).toEqual([
+        {
+          rule: "Focus",
+          reason: Audit.FocusReason.cases.ClippedAway.make({ by: 'div#frame "X"' }),
+        },
+      ]);
+    }),
+  );
+
+  it.effect("passes an outline the clipping box leaves room for, or draws inside the box", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors" style="overflow: hidden; width: 52px; height: 52px; padding: 4px"><button style="width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0">X</button></div><div class="own-colors" style="overflow: hidden; width: 44px; height: 44px"><button id="inside" style="width: 44px; height: 44px; border: 2px solid #000; background: #fff; color: #000; padding: 0; outline-offset: -4px">Y</button></div>`,
+      );
+
+      expect(yield* audit({ rules: ["Focus"] })).toEqual([]);
     }),
   );
 });

@@ -21,8 +21,38 @@ export const ScriptMismatch = Schema.TaggedStruct("ScriptMismatch", {
 /** The page's answer did not decode. */
 export const ResultUndecoded = Schema.TaggedStruct("ResultUndecoded", { issue: Schema.String });
 
+/**
+ * An option the audit cannot use: a selector that does not parse, an attribute name that is a
+ * selector, or a value its schema refuses. `option` is its path, such as `settling` or
+ * `inline.sometimes`.
+ */
+export const InvalidOption = Schema.TaggedStruct("InvalidOption", {
+  option: Schema.String,
+  value: Schema.String,
+  expected: Schema.String,
+});
+
 /** The `root` option matches no element. */
 export const RootNotFound = Schema.TaggedStruct("RootNotFound", { root: Schema.String });
+
+/** A selector of the run's own `exclude` matches no element in scope or around it. */
+export const ExcludeMatchesNothing = Schema.TaggedStruct("ExcludeMatchesNothing", {
+  exclude: Schema.String,
+});
+
+/**
+ * No element in scope has a box with an area, and no text shows: an app that failed to mount, a
+ * route that answered nothing, or a test that drew nothing.
+ */
+export const NothingRendered = Schema.TaggedStruct("NothingRendered", { root: Schema.String });
+
+/**
+ * The page matches `(forced-colors: active)`, but the engine does not replace its colors, as
+ * WebKit's emulation does not: the rules that read forced colors would read the author's.
+ */
+export const ForcedColorsUnemulated = Schema.TaggedStruct("ForcedColorsUnemulated", {
+  engine: Schema.String,
+});
 
 /** Something still animated, or carried a `settling` attribute, after 5 seconds. */
 export const NotSettled = Schema.TaggedStruct("NotSettled", {
@@ -52,17 +82,38 @@ export const NoCanvas = Schema.TaggedStruct("NoCanvas", {});
 /** The Vitest layer runs where no browser lays out boxes, such as happy-dom, jsdom or Node. */
 export const UnsupportedHost = Schema.TaggedStruct("UnsupportedHost", { found: Schema.String });
 
+/**
+ * The build's statements could not be read: no file at the path, no plugin serving them in dev,
+ * or a manifest that did not decode.
+ */
+export const StatementsUnreadable = Schema.TaggedStruct("StatementsUnreadable", {
+  from: Schema.String,
+  issue: Schema.String,
+});
+
+/** The page links a stylesheet of another build than the one whose statements were read. */
+export const StatementsStale = Schema.TaggedStruct("StatementsStale", {
+  manifest: Schema.String,
+  page: Schema.Array(Schema.String),
+});
+
 export const AuditErrorReason = Schema.Union([
   HostFailed,
   NotInstalled,
   ScriptMismatch,
   ResultUndecoded,
+  InvalidOption,
   RootNotFound,
+  ExcludeMatchesNothing,
+  NothingRendered,
+  ForcedColorsUnemulated,
   NotSettled,
   MotionUnrecorded,
   FocusVisibleUnsupported,
   NoCanvas,
   UnsupportedHost,
+  StatementsUnreadable,
+  StatementsStale,
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 export type AuditErrorReason = typeof AuditErrorReason.Type;
@@ -76,6 +127,14 @@ const sentence = (reason: AuditErrorReason): string =>
     ScriptMismatch: ({ host, page }) =>
       `The page holds the audit program of another build of @kutur-kit/strict-css (${page.join(", ")}) than the host's (${host}). Install one copy of the package.`,
     ResultUndecoded: ({ issue }) => `The page's answer did not decode: ${issue}`,
+    InvalidOption: ({ option, value, expected }) =>
+      `The option ${option} is ${value}, where the audit expects ${expected}.`,
+    ExcludeMatchesNothing: ({ exclude }) =>
+      `The exclude selector "${exclude}" matches no element in scope or around it, so it excludes nothing. Correct the selector, or leave it out on this page.`,
+    NothingRendered: ({ root }) =>
+      `Nothing is rendered in "${root}": no element in it has a box with an area, and no text shows. Check that the page loaded and the app mounted before the run.`,
+    ForcedColorsUnemulated: ({ engine }) =>
+      `The page matches (forced-colors: active), but ${engine} does not replace its colors, so the audit would read the author's colors as forced ones. Run the forced-colors variations in Chromium or Firefox.`,
     RootNotFound: ({ root }) =>
       `No element matches the root "${root}". Pass the selector of an element on the page, or leave root out to check the whole body.`,
     NotSettled: ({ at, by, attribute }) =>
@@ -91,6 +150,10 @@ const sentence = (reason: AuditErrorReason): string =>
     FocusVisibleUnsupported: ({ at }) =>
       `${at} took focus without matching :focus-visible, so the audit cannot see its keyboard focus style. Run the audit in an engine that supports focus({ focusVisible: true }).`,
     NoCanvas: () => "The audit reads colors through a 2D canvas, which this page cannot create.",
+    StatementsUnreadable: ({ from, issue }) =>
+      `The build's statements could not be read from ${from}: ${issue}. In Vitest put the plugin of @kutur-kit/strict-css/vite in the config and use Audit.layerStatementsServer(); after a build use Audit.layerStatementsFile with the build's .vite/strict-css-statements.json; where the app has no style modules, provide Audit.layerStatementsNone({ because }).`,
+    StatementsStale: ({ manifest, page }) =>
+      `The statements were read from the build of ${manifest}, and the page links ${page.join(", ")}: read the statements of the build the page is served from.`,
     UnsupportedHost: ({ found }) =>
       `The audit needs a browser that lays out boxes, and found ${found}. Run it in Vitest browser mode or through Playwright.`,
   });

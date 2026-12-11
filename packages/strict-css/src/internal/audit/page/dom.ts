@@ -2,12 +2,14 @@
 // canvas, and the elements every rule checks. A rule reads it as the `Dom` service.
 
 import type { Options } from "../options.ts";
+import type { AuditedPage } from "../protocol.ts";
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { hex as hexOf, ratio as ratioOf } from "../../color.ts";
 import { AuditError, AuditErrorReason } from "../error.ts";
+import { complexSelectors, parses } from "./selector.ts";
 
 /** A color as `[r, g, b, alpha]`, each from 0 to 1, as the canvas painted it. */
 export type Rgba = readonly [number, number, number, number];
@@ -109,9 +111,95 @@ const withPanels = (
   return panels.length === 0 ? found : withPanels(new Set([...found, ...panels]), panels);
 };
 
-/** The scope of a run: fails with `RootNotFound` where `root` matches nothing. */
-export const scope = (options: Options): Effect.Effect<Scoped, AuditError> =>
+/** Where the page is, and what the browser emulates, for a failure a reader reproduces. */
+export const audited = (): AuditedPage => ({
+  url: location.href,
+  scheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+  forcedColors: matchMedia("(forced-colors: active)").matches,
+  pointer: matchMedia("(pointer: coarse)").matches
+    ? "coarse"
+    : matchMedia("(pointer: fine)").matches
+      ? "fine"
+      : "none",
+  width: document.documentElement.clientWidth,
+});
+
+const invalid = (option: string, value: string, expected: string) =>
+  new AuditError({
+    reason: AuditErrorReason.cases.InvalidOption.make({ option, value, expected }),
+  });
+
+// The options this engine cannot parse as selectors, the first one.
+const unparsed = (options: Options): AuditError | undefined => {
+  const selectors: ReadonlyArray<readonly [string, string | undefined]> = [
+    ["root", options.root],
+    ["exclude", options.exclude],
+    ["hairline", options.hairline],
+    ["disabled", options.disabled],
+    ...Object.keys(options.inline?.sometimes ?? {}).map(
+      (selector) => ["inline.sometimes", selector] as const,
+    ),
+    ...Object.keys(options.checkedByEye ?? {}).map(
+      (selector) => ["checkedByEye", selector] as const,
+    ),
+  ];
+
+  const [option, value] = selectors.find(
+    ([, selector]) => selector !== undefined && !parses(selector),
+  ) ?? ["", undefined];
+
+  return value === undefined
+    ? undefined
+    : invalid(option, JSON.stringify(value), "a selector this browser parses");
+};
+
+// Whether anything in the regions has a box with an area, or shows text. A region's own box
+// counts where it holds no element, as a field or an icon does: a container's box with nothing
+// in it is no page.
+const isRendered = (regions: ReadonlyArray<Element>) =>
+  regions.some(
+    (region) =>
+      (region instanceof HTMLElement && region.innerText.trim() !== "") ||
+      [region, ...region.querySelectorAll("*")].some((element) => {
+        const { width, height } = element.getBoundingClientRect();
+
+        return (
+          (element !== region || region.childElementCount === 0) &&
+          width > 0 &&
+          height > 0 &&
+          element.checkVisibility({ visibilityProperty: true })
+        );
+      }),
+  );
+
+/** Fails with `NothingRendered` where nothing in scope has a box, once the page settled. */
+export const rendered = (scoped: Scoped): Effect.Effect<void, AuditError> =>
+  Effect.suspend(() =>
+    isRendered(scoped.regions)
+      ? Effect.void
+      : Effect.fail(
+          new AuditError({
+            reason: AuditErrorReason.cases.NothingRendered.make({
+              root: scoped.options.root ?? "body",
+            }),
+          }),
+        ),
+  );
+
+/**
+ * The scope of a run. Fails with `InvalidOption` where a selector does not parse, `RootNotFound`
+ * where `root` matches nothing, and `ExcludeMatchesNothing` where a selector of `ownExclude`, the call's own, matches nothing in
+ * scope or around it.
+ */
+export const scope = (
+  options: Options,
+  ownExclude: string | null = null,
+): Effect.Effect<Scoped, AuditError> =>
   Effect.suspend(() => {
+    const refused = unparsed(options);
+
+    if (refused !== undefined) return Effect.fail(refused);
     const root = options.root ?? "body";
     const roots = [...document.querySelectorAll(root)];
 
@@ -123,6 +211,21 @@ export const scope = (options: Options): Effect.Effect<Scoped, AuditError> =>
 
     const { exclude } = options;
     const regions = [...withPanels(new Set(roots), roots)];
+
+    const unmatched = complexSelectors(ownExclude ?? "").find(
+      (selector) =>
+        !regions.some(
+          (region) => region.closest(selector) !== null || region.querySelector(selector) !== null,
+        ),
+    );
+
+    if (unmatched !== undefined) {
+      return Effect.fail(
+        new AuditError({
+          reason: AuditErrorReason.cases.ExcludeMatchesNothing.make({ exclude: unmatched }),
+        }),
+      );
+    }
 
     const isExcluded = (element: Element) =>
       exclude !== undefined && element.closest(exclude) !== null;
@@ -140,6 +243,19 @@ export const scope = (options: Options): Effect.Effect<Scoped, AuditError> =>
         ),
     });
   });
+
+// The engine, as the user agent names it.
+const engineOf = () => {
+  const agent = navigator.userAgent;
+
+  return agent.includes("Firefox/")
+    ? "Firefox"
+    : agent.includes("Chrome/")
+      ? "Chromium"
+      : agent.includes("AppleWebKit/")
+        ? "WebKit"
+        : agent;
+};
 
 // An input clipped to a pixel that is out of the tab order and hidden from screen readers holds
 // a form's value and nothing else: nobody sees it, tabs to it or hears of it.
@@ -181,13 +297,31 @@ export const measure = (scoped: Scoped): Effect.Effect<Page, AuditError> =>
     const probe = document.body.appendChild(document.createElement("div"));
     probe.style.backgroundColor = "Canvas";
     const pageCanvas = rgba(style(probe).backgroundColor);
+
+    // Under forced colors an author's background is replaced. WebKit matches the media query
+    // when it is emulated, and paints and computes the author's colors still.
+    probe.style.cssText = "background-color: rgb(1, 2, 3); forced-color-adjust: auto";
+
+    const isUnforced =
+      matchMedia("(forced-colors: active)").matches &&
+      style(probe).backgroundColor === "rgb(1, 2, 3)";
+
     probe.remove();
 
-    const disabled = ["[disabled]", '[aria-disabled="true"]', scoped.options.disabled]
+    if (isUnforced) {
+      return Effect.fail(
+        new AuditError({
+          reason: AuditErrorReason.cases.ForcedColorsUnemulated.make({ engine: engineOf() }),
+        }),
+      );
+    }
+
+    // What WCAG's exception for inactive components covers: disabled, and inert, which takes no
+    // input.
+    const disabled = ["[disabled]", '[aria-disabled="true"]', "[inert]", scoped.options.disabled]
       .filter((selector) => selector !== undefined)
       .join(", ");
 
-    // What WCAG checks: visible, enabled elements.
     const isLive = (element: Element) =>
       element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
       element.closest(disabled) === null;

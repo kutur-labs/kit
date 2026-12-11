@@ -3,7 +3,7 @@
 // would pass there, so the layer refuses it.
 
 import { expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 
 import * as Audit from "../src/Audit.ts";
 
@@ -11,7 +11,13 @@ it.effect("refuses a document that lays out no boxes", () =>
   Effect.gen(function* () {
     expect("document" in globalThis).toBe(true);
 
-    const error = yield* Effect.flip(Audit.run().pipe(Effect.provide(Audit.layerVitest)));
+    const error = yield* Effect.flip(
+      Audit.run().pipe(
+        Effect.provide(
+          Layer.mergeAll(Audit.layerVitest, Audit.layerStatementsNone({ because: "no page" })),
+        ),
+      ),
+    );
 
     expect(error.reason).toEqual(
       Audit.AuditErrorReason.cases.UnsupportedHost.make({

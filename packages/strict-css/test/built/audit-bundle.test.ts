@@ -9,10 +9,17 @@ import path from "node:path";
 import { Script } from "node:vm";
 
 import { afterAll, describe, expect, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { chromium } from "playwright";
 
 import * as Audit from "../../src/Audit.ts";
+
+// The pages here are drawn by hand, with no style module of a build: no statements to read.
+const hosted = (page: Audit.PlaywrightPage) =>
+  Layer.mergeAll(
+    Audit.layerPlaywright(page),
+    Audit.layerStatementsNone({ because: "the pages are drawn by hand" }),
+  );
 
 const root = path.join(import.meta.dirname, "../..");
 
@@ -72,7 +79,7 @@ describe("the audit's page script", () => {
         );
 
         return yield* Audit.run();
-      }).pipe(Effect.provide(Audit.layerPlaywright(page)));
+      }).pipe(Effect.provide(hosted(page)));
 
       expect(findings.map(({ at }) => at)).toEqual(['button#terms "Terms"']);
       expect(requested).toEqual([]);

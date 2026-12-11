@@ -3,21 +3,28 @@
 // at rest run in one task; Focus's second pass then lets the app hear focus and render.
 
 import type { Finding, RuleName } from "../finding.ts";
-import type { Options } from "../options.ts";
+import type { Manifest } from "../manifest.ts";
+import type { Request } from "../protocol.ts";
 import type { Page } from "./dom.ts";
+import type { Drawings } from "./drawings.ts";
 import type { Recorder } from "./recorder.ts";
 
 import * as Effect from "effect/Effect";
 
 import { AuditError, AuditErrorReason } from "../error.ts";
-import { describe, Dom, measure, scope } from "./dom.ts";
+import { StatementsRead } from "../protocol.ts";
+import { ancestry, describe, Dom, measure, rendered, scope } from "./dom.ts";
+import { drawingsOf } from "./drawings.ts";
 import { clipped } from "./rules/clipped.ts";
 import { edge } from "./rules/edge.ts";
+import { flashes } from "./rules/flashes.ts";
 import * as Focus from "./rules/focus.ts";
 import { inline } from "./rules/inline.ts";
 import { motion } from "./rules/motion.ts";
+import { nesting } from "./rules/nesting.ts";
 import { reflow } from "./rules/reflow.ts";
 import { state } from "./rules/state.ts";
+import { statement } from "./rules/statement.ts";
 import { target } from "./rules/target.ts";
 import { settle } from "./settle.ts";
 import * as Still from "./still.ts";
@@ -46,13 +53,62 @@ const unrecorded = (
   return reason === undefined ? Effect.void : Effect.fail(new AuditError({ reason }));
 };
 
+// The build's stylesheet, as a page links it: a page that links one of another build than the
+// manifest's was served by another build.
+const builtSheet = /\/strict-[\da-f]{8}\.css$/;
+
+const stale = (manifest: Manifest): Effect.Effect<void, AuditError> => {
+  const { stylesheet } = manifest;
+
+  if (stylesheet === null) return Effect.void;
+
+  const linked = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].flatMap(
+    (link) => {
+      const { pathname } = new URL(link.href, location.href);
+
+      return builtSheet.test(pathname) ? [pathname] : [];
+    },
+  );
+
+  return linked.length === 0 || linked.includes(new URL(stylesheet, location.href).pathname)
+    ? Effect.void
+    : Effect.fail(
+        new AuditError({
+          reason: AuditErrorReason.cases.StatementsStale.make({
+            manifest: stylesheet,
+            page: linked,
+          }),
+        }),
+      );
+};
+
+// Whether an element's drawing waives its focus indicator: every drawing it may be states
+// `Focus.waived`, and the build's report lists the reason.
+const waivedBy =
+  (drawings: Drawings | undefined) =>
+  (element: Element): boolean => {
+    const candidates = drawings?.of(element) ?? [];
+
+    return (
+      candidates.length > 0 && candidates.every((candidate) => candidate.holds.focus === "waived")
+    );
+  };
+
 export const program = Effect.fn("Audit.page")(function* (
-  options: Options,
+  { options, statements, ownExclude }: Request,
   recorder: Recorder | undefined,
 ) {
-  const scoped = yield* scope(options);
+  const scoped = yield* scope(options, ownExclude);
+
+  const manifest = StatementsRead.match(statements, {
+    Read: (read) => read.manifest,
+    Unread: () => undefined,
+  });
+
+  yield* manifest === undefined ? Effect.void : stale(manifest);
 
   yield* settle(scoped);
+  yield* rendered(scoped);
 
   // What moved in scope since the last run of it. What moved outside it stays for a run of its
   // own.
@@ -75,12 +131,33 @@ export const program = Effect.fn("Audit.page")(function* (
   return yield* Effect.gen(function* () {
     const restoreFocus = Still.focusRestorer();
     const moving = checksMotion ? yield* run("Motion", motion(moved)) : none;
+    const flashing = yield* run("Flashes", flashes());
 
-    const { focus, measured } = yield* Still.measure(
+    // Shown elements in scope, disabled ones too: a statement may hold of a disabled control.
+    const shown = page.regions
+      .flatMap((region) => [region, ...region.querySelectorAll("*")])
+      .filter((element) => !page.isExcluded(element) && element.checkVisibility());
+
+    const { focus, measured, drawings } = yield* Still.measure(
       Effect.gen(function* () {
-        const first = isRun("Focus") ? yield* Focus.still() : { found: none, waiting: [] };
+        const drawn =
+          manifest === undefined
+            ? undefined
+            : // The boxes around the scope too: what the scope's text lies on may be one.
+              drawingsOf(
+                manifest,
+                [...new Set([...page.regions.flatMap(ancestry), ...shown])],
+                (sheet) => {
+                  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+                },
+              );
+
+        const first = isRun("Focus")
+          ? yield* Focus.still(waivedBy(drawn))
+          : { found: none, waiting: [] };
 
         return {
+          drawings: drawn,
           focus: first,
           measured: [
             ...(yield* run("Target", target())),
@@ -89,15 +166,17 @@ export const program = Effect.fn("Audit.page")(function* (
             ...(yield* run("Clipped", clipped())),
             ...(yield* run("State", state())),
             ...(yield* run("Inline", inline())),
+            ...(drawn === undefined ? none : yield* run("Statement", statement(drawn, shown))),
+            ...(drawn === undefined ? none : yield* run("Nesting", nesting(drawn, shown))),
           ],
         };
       }),
     );
 
-    const throughApp = yield* Focus.throughApp(focus.waiting);
+    const throughApp = yield* Focus.throughApp(focus.waiting, waivedBy(drawings));
 
     if (focus.waiting.length > 0) restoreFocus();
 
-    return [...moving, ...focus.found, ...measured, ...throughApp];
+    return [...moving, ...flashing, ...focus.found, ...measured, ...throughApp];
   }).pipe(Effect.provideService(Dom, page));
 });

@@ -19,6 +19,13 @@ const clips = (value: string) => value === "hidden" || value === "clip";
 
 const scrolls = (value: string) => value === "auto" || value === "scroll";
 
+/** Whether a box clips what it holds on both axes without its overflow: by containing its paint, or by a clip path. */
+export const clipsPaint = (element: Element): boolean => {
+  const { contain, clipPath } = style(element);
+
+  return /\b(?:paint|strict|content)\b/.test(contain) || clipPath !== "none";
+};
+
 // Whether an ancestor is, or contains, the containing block of a box positioned as `position`,
 // so that its overflow clips the box.
 const contains = (ancestor: Element, position: string) => {
@@ -39,7 +46,7 @@ const clippersOf = (element: Element): ReadonlyArray<Element> => {
     const { overflowX, overflowY, position: own } = style(current);
 
     if (current === element || contains(current, position)) {
-      if (clips(overflowX) || clips(overflowY)) found.push(current);
+      if (clips(overflowX) || clips(overflowY) || clipsPaint(current)) found.push(current);
 
       if (scrolls(overflowX) || scrolls(overflowY)) break;
       position = own;
@@ -59,6 +66,7 @@ const isTiny = (element: Element) => {
 // collapsed panel's, is hidden on purpose.
 const cuts = (clipper: Element, boxes: ReadonlyArray<Box>) => {
   const { overflowX, overflowY } = style(clipper);
+  const [inline, block] = clipsPaint(clipper) ? [true, true] : [clips(overflowX), clips(overflowY)];
   const rect = clipper.getBoundingClientRect();
   const left = rect.left + clipper.clientLeft;
   const top = rect.top + clipper.clientTop;
@@ -71,8 +79,8 @@ const cuts = (clipper: Element, boxes: ReadonlyArray<Box>) => {
 
   const isCut = boxes.some(
     (box) =>
-      (clips(overflowX) && (box.left < left - 1 || box.right > right + 1)) ||
-      (clips(overflowY) && (box.top < top - 1 || box.bottom > bottom + 1)),
+      (inline && (box.left < left - 1 || box.right > right + 1)) ||
+      (block && (box.top < top - 1 || box.bottom > bottom + 1)),
   );
 
   return isVisible && isCut;

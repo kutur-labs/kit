@@ -12,7 +12,8 @@
         // builder, so a release that changes one fails the typecheck on the line that reads it.
         // The command line is built on effect/cli, which takes its files, paths and process
         // from effect's platform modules: unstable too, and used by src/internal/cli.ts and
-        // src/bin.ts alone. A test reads what the command line printed from effect/testing.
+        // src/bin.ts alone. A test reads what the command line printed from effect/testing. The
+        // audit reads a build's statements through effect/FileSystem (Audit.layerStatementsFile).
         "allowedUnstableApis": [
           "@effect/vitest",
           "effect/ui",

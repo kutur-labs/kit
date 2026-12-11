@@ -1,10 +1,23 @@
-// The audit's parts that need no browser: how options merge, the variations as data, and the
-// Vitest layer refusing a host that lays out no boxes.
+// The audit's parts that need no browser: how options merge, the variations as data, the
+// manifest a build writes of its statements, and the Vitest layer refusing a host that lays out
+// no boxes.
 
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 
 import * as Audit from "../src/Audit.ts";
+import * as Cond from "../src/Cond.ts";
+import * as Contrast from "../src/Contrast.ts";
+import { manifestOf } from "../src/internal/audit-manifest.ts";
+import { drawablesOf } from "../src/internal/contrast.ts";
+import { hashed } from "../src/internal/emit.ts";
+import { store } from "../src/internal/registry.ts";
+import { surfacesOf } from "../src/internal/statement.ts";
+import * as Look from "../src/Look.ts";
+import * as Part from "../src/Part.ts";
+import * as Recipe from "../src/Recipe.ts";
+import * as Surface from "../src/Surface.ts";
+import { classOf, exported, tablesOf } from "./untyped.ts";
 
 describe("merge", () => {
   it("takes root, level and rules from the second where it has them", () => {
@@ -84,11 +97,109 @@ describe("variations", () => {
 describe("layerVitest", () => {
   it.effect("refuses Node, which has no document", () =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(Audit.run().pipe(Effect.provide(Audit.layerVitest)));
+      const error = yield* Effect.flip(
+        Audit.run().pipe(
+          Effect.provide(
+            Layer.mergeAll(Audit.layerVitest, Audit.layerStatementsNone({ because: "no page" })),
+          ),
+        ),
+      );
 
       expect(error.reason).toEqual(
         Audit.AuditErrorReason.cases.UnsupportedHost.make({ found: "no document" }),
       );
     }),
   );
+});
+
+describe("the manifest of a build's statements", () => {
+  // Made in this realm, as the build makes them: what the manifest names is what a page holds.
+  const dimmed = Look.make({
+    color: "#171717",
+    contrast: { rest: Contrast.text, [Cond.disabled]: Contrast.inactive },
+  });
+
+  const track = Surface.decor({ fill: "#d4d4d4" });
+  const part = Part.make(Part.noFacts, { allow: [] });
+
+  const chip = Recipe.make(part, {
+    base: Look.make({ color: "#171717" }),
+    variants: {
+      quiet: Recipe.flag(Look.make({ opacity: 0.5 })),
+      shown: {
+        mark: Look.make({ contrast: Contrast.mark }),
+        text: Look.make({ contrast: Contrast.text }),
+      },
+    },
+  });
+
+  const made = () =>
+    manifestOf({
+      // As a style module's exports are read: values the types hold opaque.
+      drawables: drawablesOf("app/chip.css.ts", exported({ dimmed, track, chip }), new WeakSet()),
+      store: store(),
+      surfaces: [...surfacesOf(store()).values()],
+      rename: (classes) => classes,
+      naming: hashed,
+      moduleName: (id) => id,
+      report: [],
+      stylesheet: null,
+    });
+
+  it("names a look by its classes, with each statement and a probe of its branches", () => {
+    const [drawing] = made().drawings.filter(({ name }) => name === "app/chip.css.ts dimmed");
+
+    expect(drawing?.base).toEqual(classOf(dimmed).split(" "));
+    expect(drawing?.rows).toEqual([
+      {
+        chosen: {},
+        surface: null,
+        inks: true,
+        on: null,
+        readOver: [],
+        statements: [
+          {
+            kind: "contrast",
+            branches: ["text", "inactive"],
+            probe: "@layer sc{.kkprobe{--kkprobe:0}.kkprobe:where(:disabled){--kkprobe:1}}",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("states a Surface.decor as one, with nothing to read and no probe", () => {
+    const [drawing] = made().drawings.filter(({ name }) => name === "app/chip.css.ts track");
+
+    expect(drawing?.rows.map(({ surface, statements }) => ({ surface, statements }))).toEqual([
+      { surface: "~decor", statements: [{ kind: "contrast", branches: ["nothing"], probe: null }] },
+    ]);
+  });
+
+  it("names a recipe's tables by case, and its rows by the cases that decide them", () => {
+    const [drawing] = made().drawings.filter(({ name }) => name === "app/chip.css.ts chip");
+    const [base, , , tables] = tablesOf(chip);
+
+    expect(drawing?.base).toEqual(base.split(" "));
+    expect(drawing?.tables).toEqual(
+      tables.map(([variants, rows]) => ({
+        variants,
+        rows: Object.entries(rows).map(([value, classes]) => ({
+          cases: [value],
+          classes: classes.split(" ").filter((each) => each !== ""),
+        })),
+      })),
+    );
+    // The variant `shown` draws no class: the page cannot tell its cases apart, and holds an
+    // element to what both state.
+    expect(
+      drawing?.rows.map(({ chosen, statements }) => ({
+        chosen,
+        statements: statements.map(({ branches }) => branches),
+      })),
+    ).toEqual([
+      { chosen: { shown: "mark" }, statements: [["mark"]] },
+      { chosen: { shown: "text" }, statements: [["text"]] },
+    ]);
+  });
 });

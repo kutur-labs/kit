@@ -72,6 +72,10 @@ export interface Drawable {
   readonly themes?: ReadonlyArray<Row>;
   /** What it draws whatever its props: a look's slots, or a recipe's base. */
   readonly base?: ReadonlyMap<string, Slot> | undefined;
+  /** The look or recipe itself, whose classes the audit's manifest names. */
+  readonly value?: object | undefined;
+  /** A caller's override: its classes, which the audit's manifest names. */
+  readonly override?: string | undefined;
 }
 
 // The keys the check reads, besides the tokens a row themes and the placeholder's own.
@@ -142,7 +146,7 @@ const drawableOf = (module: string, path: string, value: Holder | ReadonlyArray<
     const rows = [{ chosen: {}, slots: held.slots }];
 
     return held.reads.length === 0
-      ? { module, path, rows, rowsOf: () => rows, base: held.slots }
+      ? { module, path, rows, rowsOf: () => rows, base: held.slots, value }
       : null;
   }
 
@@ -156,6 +160,7 @@ const drawableOf = (module: string, path: string, value: Holder | ReadonlyArray<
         rows: drawnRows(drawn, wanted),
         rowsOf: (keep: (id: string) => boolean) => drawnRows(drawn, keep),
         base: drawn.rules.find((rule) => rule.axes.length === 0)?.drawn({})?.slots,
+        value,
       };
 };
 
@@ -202,6 +207,7 @@ export const drawablesOf = (
         rows: [],
         rowsOf: () => [],
         themes: [{ chosen: {}, slots }],
+        override: value,
       });
 
       return;
@@ -2462,7 +2468,7 @@ const onlyToken = (field: Field | undefined): string | undefined => {
 // it: its fill and its ink are the ground's two tokens. `<html>` lies on no other surface. Read
 // on one, the ground's fill there is that surface's and the ink the ground's, which no element
 // draws: a light page read on a dark region was 1.04:1 (scratchpad/verify-b2-author p1).
-const pageOf = (app: App, row: Row): ReadonlyArray<string> | undefined => {
+export const pageOf = (app: App, row: Row): ReadonlyArray<string> | undefined => {
   const fill = onlyToken(row.slots.get("backgroundColor")?.field);
   const ink = onlyToken(row.slots.get("color")?.field);
   const group = fill === undefined ? undefined : groupOf(fill);

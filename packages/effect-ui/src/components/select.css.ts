@@ -21,6 +21,7 @@ import {
   ringed,
   sizes,
   surface,
+  surfaces,
   themes,
 } from "../design/looks.css.ts";
 import { color, time } from "../design/tokens.css.ts";
@@ -62,10 +63,13 @@ export const trigger = Recipe.make(ringed, {
   },
 });
 
-// A long label ends in an ellipsis rather than pushing the chevron out.
+// A long label ends in an ellipsis rather than pushing the chevron out. The placeholder's own
+// quieter color lies on the trigger's field fill, which it names.
 export const value = Recipe.make(free, {
   base: Look.make({ flexGrow: 1, minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis" }),
-  variants: { placeholder: Recipe.flag(Look.make({ color: color.fgMuted })) },
+  variants: {
+    placeholder: Recipe.flag(Look.make({ on: [surfaces.field], color: color.fgMuted })),
+  },
 });
 
 export const icon = Recipe.make(free, {

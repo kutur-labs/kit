@@ -20,10 +20,15 @@ const container = Effect.acquireRelease(
 
 // The audit in the test's page, from the package's preset: its fields, the attributes
 // effect/ui/kit marks an entry or a state with, and what it writes inline in some states only.
-const audited = Layer.mergeAll(Audit.layerVitest, Audit.layerDefaults(EffectUiAudit.preset));
+// The page is held to what its looks state, as the plugin serves it.
+const audited = Layer.mergeAll(
+  Audit.layerVitest,
+  Audit.layerStatementsServer(),
+  Audit.layerDefaults(EffectUiAudit.preset),
+);
 
 // Each test builds the layer, and with it a recorder of motion, before it draws.
-layer(audited, { buildPerTest: true, excludeTestServices: true })("the welcome page", (it) => {
+layer(audited, { buildPerTest: true })("the welcome page", (it) => {
   it.effect("saves a name, and passes the audit", () =>
     Effect.gen(function* () {
       yield* BrowserHost.mountEffect(Welcome, {}, yield* container);

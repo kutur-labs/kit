@@ -5,9 +5,9 @@ import { Effect } from "effect";
 import { describe, expect } from "vitest";
 
 import * as Audit from "../../../src/Audit.ts";
-import { audit, forcedColors, reasons, render } from "./fixture.ts";
+import { audit, audited, forcedColors, reasons, render } from "./fixture.ts";
 
-layer(Audit.layerVitest, { buildPerTest: true })("edge", (it) => {
+layer(audited, { buildPerTest: true })("edge", (it) => {
   it.effect("passes a checkbox whose border reaches 3:1", () =>
     Effect.gen(function* () {
       render(
@@ -288,13 +288,13 @@ layer(Audit.layerVitest, { buildPerTest: true })("edge", (it) => {
           rule: "Unmeasured",
           at: 'input#name "Name"',
           message:
-            'input#name "Name" cannot be measured: its focus outline lies over the background image or gradient of div#backdrop, so the audit cannot measure the backdrop (WCAG 1.4.11). Check that the focus outline reaches 3:1 against every part of the image, then exclude the element or drop this finding.',
+            'input#name "Name" cannot be measured: its focus outline lies over the background image or gradient of div#backdrop, which the audit does not read (WCAG 1.4.11). Check by eye that the focus outline reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#name": ["focus outline"] }.',
         },
         {
           rule: "Unmeasured",
           at: 'input#name "Name"',
           message:
-            'input#name "Name" cannot be measured: its edge lies over the background image or gradient of div#backdrop, so the audit cannot measure the backdrop (WCAG 1.4.11). Check that the edge reaches 3:1 against every part of the image, then exclude the element or drop this finding.',
+            'input#name "Name" cannot be measured: its edge lies over the background image or gradient of div#backdrop, which the audit does not read (WCAG 1.4.11). Check by eye that the edge reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#name": ["edge"] }.',
         },
       ]);
     }),
@@ -351,7 +351,7 @@ layer(Audit.layerVitest, { buildPerTest: true })("edge", (it) => {
 
 const { FaintFill, LowContrast } = Audit.EdgeReason.cases;
 
-layer(Audit.layerVitest, { buildPerTest: true })("edge, as measured", (it) => {
+layer(audited, { buildPerTest: true })("edge, as measured", (it) => {
   it.effect.runIf(!forcedColors)(
     "carries the contrast, the colors and the part that drew the edge",
     () =>
@@ -412,9 +412,133 @@ layer(Audit.layerVitest, { buildPerTest: true })("edge, as measured", (it) => {
           backdrop: "div#backdrop",
           reason: Audit.UnmeasuredReason.cases.OverImage.make({}),
           message:
-            'input#name "Name" cannot be measured: its edge lies over the background image or gradient of div#backdrop, so the audit cannot measure the backdrop (WCAG 1.4.11). Check that the edge reaches 3:1 against every part of the image, then exclude the element or drop this finding.',
+            'input#name "Name" cannot be measured: its edge lies over the background image or gradient of div#backdrop, which the audit does not read (WCAG 1.4.11). Check by eye that the edge reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#name": ["edge"] }.',
         }),
       ]);
+    }),
+  );
+});
+
+layer(audited, { buildPerTest: true })("edge, of widgets drawn with a role", (it) => {
+  const atOf = Effect.map(audit({ rules: ["Edge"] }), (findings) =>
+    findings.map(({ rule, at }) => ({ rule, at })),
+  );
+
+  it.effect.each([
+    {
+      widget: "a text box",
+      html: `<div role="textbox" contenteditable="true" id="note" aria-label="Note" style="border: 1px solid BORDER; min-height: 44px; width: 200px"></div>`,
+      at: 'div#note "Note"',
+    },
+    {
+      widget: "a combobox",
+      html: `<div role="combobox" tabindex="0" aria-expanded="false" id="fruit" aria-label="Fruit" style="border: 1px solid BORDER; height: 44px; width: 200px"></div>`,
+      at: 'div#fruit "Fruit"',
+    },
+    {
+      widget: "a spin button",
+      html: `<div role="spinbutton" tabindex="0" aria-valuenow="1" id="count" aria-label="Count" style="border: 1px solid BORDER; height: 44px; width: 80px"></div>`,
+      at: 'div#count "Count"',
+    },
+  ])("measures $widget as it does a field", ({ html, at }) =>
+    Effect.gen(function* () {
+      render(`<div class="own-colors">${html.replace("BORDER", "#eee")}</div>`);
+      expect(yield* atOf).toEqual([{ rule: "Edge", at }]);
+    }),
+  );
+
+  it.effect("passes the same widgets at a 3:1 edge", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors"><div role="textbox" contenteditable="true" aria-label="Note" style="border: 1px solid #767676; min-height: 44px; width: 200px"></div><div role="combobox" tabindex="0" aria-expanded="false" aria-label="Fruit" style="border: 1px solid #767676; height: 44px; width: 200px"></div><div role="spinbutton" tabindex="0" aria-valuenow="1" aria-label="Count" style="border: 1px solid #767676; height: 44px; width: 80px"></div></div>`,
+      );
+
+      expect(yield* atOf).toEqual([]);
+    }),
+  );
+
+  const icon = (mark: string) =>
+    `<div class="own-colors"><button id="close" aria-label="Close" style="width: 44px; height: 44px; border: 0; background: transparent; padding: 14px">${mark}</button></div>`;
+
+  it.effect("measures a mark drawn by a box inside a button without text", () =>
+    Effect.gen(function* () {
+      render(
+        icon(`<span style="display: block; width: 16px; height: 16px; background: #eee"></span>`),
+      );
+      expect(yield* atOf).toEqual([{ rule: "Edge", at: 'button#close "Close"' }]);
+    }),
+  );
+
+  it.effect("passes a mark drawn by a dark box, or by a glyph ::before writes", () =>
+    Effect.gen(function* () {
+      render(
+        icon(`<span style="display: block; width: 16px; height: 16px; background: #000"></span>`),
+      );
+      render(
+        `<style>#glyph::before { content: "×"; color: #000; }</style><div class="own-colors"><button id="glyph" aria-label="Dismiss" style="width: 44px; height: 44px; border: 0; background: transparent"></button></div>`,
+      );
+      expect(yield* atOf).toEqual([]);
+    }),
+  );
+
+  it.effect(
+    "reports a mark drawn as an image as one it cannot measure, unless checked by eye",
+    () =>
+      Effect.gen(function* () {
+        render(
+          icon(
+            `<span id="mask" style="display: block; width: 16px; height: 16px; background: #000; mask-image: linear-gradient(#000, transparent)"></span>`,
+          ),
+        );
+
+        expect(yield* reasons({ rules: ["Edge"] })).toEqual([
+          { rule: "Unmeasured", reason: Audit.UnmeasuredReason.cases.ImageMark.make({}) },
+        ]);
+        expect(yield* audit({ rules: ["Edge"], checkedByEye: { "#close": ["mark"] } })).toEqual([]);
+        // A check of another part leaves the mark's finding.
+        expect(
+          (yield* audit({ rules: ["Edge"], checkedByEye: { "#close": ["edge"] } })).length,
+        ).toBe(1);
+      }),
+  );
+
+  it.effect("reports a field filled by its own gradient as one it cannot measure", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors"><input id="name" aria-label="Name" style="height: 44px; border: 0; background: linear-gradient(#000, #000); color: #fff"></div>`,
+      );
+
+      expect(yield* audit({ rules: ["Edge"] })).toEqual([
+        {
+          rule: "Unmeasured",
+          at: 'input#name "Name"',
+          message:
+            'input#name "Name" cannot be measured: its edge lies over the background image or gradient of its own box, which the audit does not read (WCAG 1.4.11). Check by eye that the edge reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#name": ["edge"] }.',
+        },
+      ]);
+    }),
+  );
+
+  it.effect("passes a faint field in an inert subtree, which takes no input", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors" inert><input aria-label="Name" style="height: 44px; border: 1px solid #eee"></div>`,
+      );
+
+      expect(yield* audit()).toEqual([]);
+    }),
+  );
+
+  it.effect("passes a faint control the disabled option marks, and reports it without", () =>
+    Effect.gen(function* () {
+      render(
+        `<div class="own-colors"><div role="checkbox" aria-checked="false" id="terms" aria-label="Terms" tabindex="0" data-disabled style="width: 44px; height: 44px; border: 2px solid #eee"></div></div>`,
+      );
+
+      expect((yield* audit({ rules: ["Edge"] })).map(({ at }) => at)).toEqual([
+        'div#terms "Terms"',
+      ]);
+      expect(yield* audit({ rules: ["Edge"], disabled: "[data-disabled]" })).toEqual([]);
     }),
   );
 });

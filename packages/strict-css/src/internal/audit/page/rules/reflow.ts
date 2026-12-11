@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import { Reflow, ReflowReason } from "../../finding.ts";
 import { ancestry, describe, Dom, style } from "../dom.ts";
 import { textBoxes } from "../paint.ts";
+import { clipsPaint } from "./clipped.ts";
 
 const wcag = ["1.4.10"];
 
@@ -21,7 +22,7 @@ const scrolling = (page: Page, scroller: Element, viewport: number): ReadonlyArr
       const { overflowX, position } = style(current);
       const isBox = current !== element && current !== scroller && current !== document.body;
 
-      return position === "fixed" || (isBox && overflowX !== "visible");
+      return position === "fixed" || (isBox && (overflowX !== "visible" || clipsPaint(current)));
     });
 
   // An element's box and its own text, which runs past the box where a word is longer than the
