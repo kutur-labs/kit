@@ -35,7 +35,7 @@ import {
   FocusUnseen,
   LowContrast,
   SchemeUndrawn,
-  SurfaceNotOpaque,
+  SurfaceMisdrawn,
   Unresolved,
   Unstated,
   type Contrasted,
@@ -954,6 +954,42 @@ const themesRead = (
   });
 };
 
+// How a branch names a theme it is read under; `sharedTheme` reads it back.
+const themeSaid = (group: string, at: string | undefined): string =>
+  `, under the theme of ${group} made at ${at ?? "an unknown place"}`;
+
+const themeIn = /under the theme of ([\w-]+) made at (\S+:\d+:\d+|an unknown place)/g;
+
+/**
+ * A line that names the theme most of some refusals fail under, where two or more do: one color
+ * a theme sets reaches every element that reads its token, and the build refuses each element
+ * apart (round a11y examples: one refused color of a brand was 129 refusals and named no theme).
+ * `undefined` where no theme is in two refusals.
+ */
+export const sharedTheme = (refusals: ReadonlyArray<object>): string | undefined => {
+  const counts = new Map<string, number>();
+
+  for (const refusal of refusals) {
+    const branch =
+      Predicate.hasProperty(refusal, "branch") && Predicate.isString(refusal.branch)
+        ? refusal.branch
+        : "";
+
+    // A theme once a refusal, though a branch may name it beside another group's.
+    for (const theme of new Set(
+      [...branch.matchAll(themeIn)].map(([, group, at]) => `${group} made at ${at}`),
+    )) {
+      counts.set(theme, (counts.get(theme) ?? 0) + 1);
+    }
+  }
+
+  const [most] = [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
+
+  return most === undefined || most[1] < 2
+    ? undefined
+    : `${most[1]} of the ${refusals.length} refusals fail under the theme of ${most[0]}: each reads a color that theme sets, so look at its colors first.`;
+};
+
 export const choicesOf = (
   app: App,
   groups: ReadonlyArray<string>,
@@ -968,12 +1004,7 @@ export const choicesOf = (
         // The default of every token of the group.
         choice,
         ...themes.flatMap(([fields, theme]) =>
-          withTheme(
-            choice,
-            fields,
-            cell,
-            `, under the theme of ${group} made at ${theme.at ?? "an unknown place"}`,
-          ),
+          withTheme(choice, fields, cell, themeSaid(group, theme.at)),
         ),
       ]);
     },
@@ -4270,7 +4301,7 @@ const unknownsOf = (
 
 // What lies under a control's own fill that lets it show: each region's fill and the ground's,
 // in the page's literals of the cell and each of the region's own states. A region is opaque
-// (`SurfaceNotOpaque` refuses one that is not), and one of another scheme is read in it alone.
+// (`SurfaceMisdrawn` refuses one that is not), and one of another scheme is read in it alone.
 const regionFills = (
   at: Pick<ChoiceRead, "app" | "surfaceScope">,
   cell: Cell,
@@ -4634,7 +4665,7 @@ const surfaceRefused = (
   );
 
   const refused = (issue: string) =>
-    draft(place, (at) => new SurfaceNotOpaque({ surface: surface.name, branch, issue, ...at }));
+    draft(place, (at) => new SurfaceMisdrawn({ surface: surface.name, branch, issue, ...at }));
 
   if (colorsOf instanceof Unresolvable) {
     return draft(
@@ -4688,9 +4719,20 @@ const surfaceRefused = (
 
     const ratio = worst(over(painted(color), under), under);
 
+    // An ink that does not read on the surface's fill is low contrast, as text is: the fill is
+    // opaque here (round a11y examples: a ground's ink below 4.5:1 was called not opaque).
     if (ratio < 4.5) {
-      return refused(
-        `its ${what} ${shownOf(tree)} (${hex(color)}) is ${ratioText(ratio)} over its fill ${shownOf(fillTree)} (${hex(fill)}) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ${what} or the fill.`,
+      return draft(
+        place,
+        (at) =>
+          new LowContrast({
+            element: `the surface ${surface.name}`,
+            branch,
+            pair: `its ${what} ${shownOf(tree)} (${hex(color)}) over its fill ${shownOf(fillTree)} (${hex(fill)})`,
+            verdict: `is ${ratioText(ratio)} at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3).`,
+            fix: `Change the ${what} or the fill.`,
+            ...at,
+          }),
       );
     }
   }
@@ -4926,7 +4968,7 @@ const repainted = (app: App, element: Drawable, root: string): Draft | undefined
       return draft(
         placeOfField(redrawn.field),
         (at) =>
-          new SurfaceNotOpaque({
+          new SurfaceMisdrawn({
             surface: surface.name,
             branch: `drawn by ${nameOf(element, root)}${rowText(row)}`,
             issue: `this element is the surface and sets ${redrawn.key}${redrawn.why}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`,
@@ -4942,7 +4984,7 @@ const repainted = (app: App, element: Drawable, root: string): Draft | undefined
     return draft(
       placeOfField(field),
       (at) =>
-        new SurfaceNotOpaque({
+        new SurfaceMisdrawn({
           surface: surface.name,
           branch: `drawn by ${nameOf(element, root)}${rowText(row)}`,
           issue: `this element is the surface and paints ${shownOf(field?.branches[0]?.value ?? [])} or another color in place of the surface's fill or ink. What lies on a surface is read over the surface's fill: draw another fill with another Surface.make.`,
@@ -4984,7 +5026,7 @@ const pageSurfaced = (app: App, element: Drawable, root: string): Draft | undefi
     return draft(
       placeOfField(field),
       (at) =>
-        new SurfaceNotOpaque({
+        new SurfaceMisdrawn({
           surface: surface.name,
           branch: `drawn on <html> by ${nameOf(element, root)}${rowText(row)}`,
           issue: `<html> draws the page's ground, and what lies on the ground is read over the ground's fill in the app's schemes, while the surface there draws its own fill${scheme === undefined ? "" : ` in the ${scheme} scheme`}, which no check read. ${answer}`,

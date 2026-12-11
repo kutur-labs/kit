@@ -24,6 +24,7 @@ import {
   diagnose,
   isRefusal,
   printed,
+  sharedTheme,
   type Compiled,
   type Evaluator,
 } from "./compiler.ts";
@@ -35,6 +36,9 @@ import { authorFrame, statementsOf } from "./statement.ts";
 
 /** A style module by its file name. */
 export const styleModule = /\.css\.[cm]?[jt]s$/;
+
+// "1 style module", "2 style modules".
+const modulesText = (count: number): string => `${count} style module${count === 1 ? "" : "s"}`;
 
 // Every style module under some files and directories, sorted, as absolute paths. A directory
 // named node_modules and a directory behind a link are not entered: a package's own modules are
@@ -73,20 +77,24 @@ const found = (
 
     yield* Effect.forEach(
       paths,
-      (given) => {
-        const whole = path.resolve(given);
-
-        return Effect.flatMap(
-          // A path that is not there is the author's to read as a sentence, not as a stack.
-          Effect.mapError(fs.stat(whole), () => new PathRefused({ path: given, issue: "missing" })),
-          (info) =>
-            info.type === "Directory"
+      (given) =>
+        // A path that is not there is the author's to read as a sentence, not as a stack.
+        Effect.mapError(
+          Effect.flatMap(fs.realPath(path.resolve(given)), (whole) =>
+            Effect.map(fs.stat(whole), (info) => [whole, info.type] as const),
+          ),
+          () => new PathRefused({ path: given, issue: "missing" }),
+        ).pipe(
+          // The real path, as the run reports a module by: `/tmp` on macOS is `/private/tmp`, and
+          // a module's place and its name in a sentence were one in each (round a11y examples).
+          Effect.flatMap(([whole, type]) =>
+            type === "Directory"
               ? below(whole)
               : Effect.sync(() => {
                   out.add(whole);
                 }),
-        );
-      },
+          ),
+        ),
       { discard: true },
     );
 
@@ -215,7 +223,7 @@ const build = Command.make(
       );
 
       yield* Console.log(
-        `strict-css: compiled ${compiled.modules.length} style modules in ${directory}; wrote ${sheetName} (${assembled.css.length} bytes) and ${manifestName}`,
+        `strict-css: compiled ${modulesText(compiled.modules.length)} in ${directory}; wrote ${sheetName} (${assembled.css.length} bytes) and ${manifestName}`,
       );
     }),
 ).pipe(
@@ -249,7 +257,7 @@ const extract = Command.make(
       yield* Effect.orDie(fs.makeDirectory(path.dirname(given.out), { recursive: true }));
       yield* Effect.orDie(fs.writeFileString(given.out, css));
       yield* Console.log(
-        `strict-css: wrote ${given.out} (${css.length} bytes) from ${compiled.modules.length} style modules`,
+        `strict-css: wrote ${given.out} (${css.length} bytes) from ${modulesText(compiled.modules.length)}`,
       );
     }),
 ).pipe(Command.withDescription("Write the stylesheet of some style modules, with hashed names"));
@@ -278,15 +286,22 @@ const check = Command.make("check", { paths, engines, schemes }, (given) =>
 
     for (const refusal of unread) refused.add(line(diagnose(refusal)));
 
+    // One color of a theme is refused at every element that reads it: a line first names it.
+    const shared = sharedTheme(unread);
+
     return yield* refused.size > 0
       ? Effect.andThen(
-          Effect.forEach(refused, (each) => Console.error(each), { discard: true }),
+          Effect.forEach(
+            [...(shared === undefined ? [] : [`strict-css: ${shared}`]), ...refused],
+            (each) => Console.error(each),
+            { discard: true },
+          ),
           failed,
         )
       : Effect.andThen(
           assemble({ store, modules }, { names: "hash" }, given.schemes),
           Effect.andThen(
-            Console.log(`strict-css: ${ids.length} style modules, nothing refused`),
+            Console.log(`strict-css: ${modulesText(ids.length)}, nothing refused`),
             // The statements an author made in place of a check: the report lists each.
             Effect.forEach(
               statementsOf(store),

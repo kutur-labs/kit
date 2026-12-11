@@ -3008,10 +3008,34 @@ export const ratio = <const W extends number, const H extends number>(
 
 type Hue = number | In["angle"];
 
-// A hue a number is written in [0, 360): the engines read one outside it alike, but the
-// evaluator of the check of contrast need take no other.
-const hueOf = (where: string, hue: Hue): Read =>
-  taking(where, ["number", "angle"], Predicate.isNumber(hue) ? ((hue % 360) + 360) % 360 : hue);
+// The degrees of an angle written as a literal: `-120deg`, `0.5turn`, `1rad`, `100grad`.
+const degreesIn = new Map([
+  ["deg", 1],
+  ["grad", 0.9],
+  ["rad", 180 / Math.PI],
+  ["turn", 360],
+]);
+
+// A hue a number or an angle literal is written in degrees in [0, 360): the engines read one
+// outside it alike, but the evaluator of the check of contrast need take no other (round a11y
+// examples: an angle was written as given, `-120deg`, where a number was turned). A hue a token
+// or a calculation gives is written as it is, and turned where the check reads it.
+const hueOf = (where: string, hue: Hue): Read => {
+  const turned = (degrees: number): number => ((degrees % 360) + 360) % 360;
+
+  if (Predicate.isNumber(hue)) return taking(where, ["number", "angle"], turned(hue));
+
+  const angle = Predicate.isString(hue)
+    ? /^(-?\d*\.?\d+(?:e[+-]?\d+)?)(deg|grad|rad|turn)$/.exec(hue)
+    : null;
+
+  const per = angle === null ? undefined : degreesIn.get(angle[2] ?? "");
+
+  // Rounded to six decimals, so a hue of radians writes no digits of the float's error.
+  return angle === null || per === undefined
+    ? taking(where, ["number", "angle"], hue)
+    : taking(where, ["number", "angle"], turned(Number((Number(angle[1]) * per).toFixed(6))));
+};
 
 // What a channel of a color function is held to: a hue, or a number in a range.
 const channelRanges = {
@@ -3052,13 +3076,24 @@ const colored =
     second: S & Held<Cs[1], S>,
     third: T & Held<Cs[2], T>,
     alpha?: A,
-  ): Value<"color", ReadsOf<A>> & Alpha<A> => {
+  ): Value<"color", ReadsOf<A | F | T>> & Alpha<A> => {
     const given: ReadonlyArray<number | Hue> = [first, second, third];
+
+    // A hue a token or a calculation gives is a part of the color, so what it reads is the
+    // color's to read too; a calculation stands as `calc()` among the channels (round a11y
+    // examples: `Css.hsl(Css.times("90deg", 5), …)` wrote `hsl(90deg*5 …)`, which no engine reads).
+    const hues: Array<Read> = [];
 
     const channels = given.map((channel, index) => {
       const tag = held[index] ?? "any";
 
-      if (tag === "hue") return hueOf(where, channel).tree;
+      if (tag === "hue") {
+        const hue = hueOf(where, channel);
+
+        hues.push(hue);
+
+        return wholeOf(hue);
+      }
 
       if (!Predicate.isNumber(channel)) {
         throw new InvalidValue({
@@ -3076,11 +3111,11 @@ const colored =
 
     const made =
       a === undefined
-        ? value<"color", ReadsOf<A>>("color", call(name, channels, " "))
-        : value<"color", ReadsOf<A>>(
+        ? value<"color", ReadsOf<A | F | T>>("color", call(name, channels, " "), hues)
+        : value<"color", ReadsOf<A | F | T>>(
             "color",
-            [`${name}(`, ...joined(channels, " "), "/", ...a.tree, ")"],
-            [a],
+            [`${name}(`, ...joined(channels, " "), "/", ...wholeOf(a), ")"],
+            [...hues, a],
           );
 
     // SAFETY: the alpha is a phantom of the type: a check of what hides an element reads the

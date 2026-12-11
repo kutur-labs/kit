@@ -55,6 +55,9 @@ import {
 } from "./serialize.ts";
 import * as Short from "./short.ts";
 
+// What a tool prints above the refusals of the whole app: the compiler alone imports the check.
+export { sharedTheme } from "./contrast.ts";
+
 /** Runs a style module, as the host does: Vite's module runner, Node's `import()`, a table. */
 export class Evaluator extends Context.Service<
   Evaluator,

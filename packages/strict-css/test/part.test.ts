@@ -1,8 +1,9 @@
 // Contracts and overrides: what `Part.override` compiles to, what a contract's expression lets
 // through at runtime, and what `Part` refuses when a style module runs.
-import { pipe } from "effect";
+import { pipe, Predicate } from "effect";
 import { describe, expect, it } from "vitest";
 
+import * as Cond from "../src/Cond.ts";
 import * as Css from "../src/Css.ts";
 import * as Style from "../src/effect-ui/Style.ts";
 import * as Look from "../src/Look.ts";
@@ -312,5 +313,120 @@ describe("Part.make and Part.facts refuse", () => {
     expect(thrown(() => of({ writes: ["paddingInline"] }))).toBe(
       'InvalidValue Part.facts: "paddingInline" is not taken. A part writes longhands: the keys a look sets, groups left out.',
     );
+  });
+});
+
+// A part's state named like a condition of Cond (test/types/shadowed.ts refuses the same in the
+// types): what a look behind a cast meets when the style module runs.
+describe("a part's state that shadows a condition", () => {
+  const stepperFacts = Part.facts({ states: { disabled: true } });
+  const stepper = Part.make(stepperFacts);
+  const make = untyped(Recipe.make);
+
+  // A browser draws only a color on a visited link, so a look reads :visited by its color.
+  const reading = (cond: string) =>
+    cond === Cond.visited
+      ? untyped(Look.make)({ color: { rest: "#000000", [cond]: "#000001" } })
+      : untyped(Look.make)({ cursor: { rest: "pointer", [cond]: "default" } });
+
+  it("refuses a recipe's look that reads the built-in condition, with the part's state named", () => {
+    expect(thrown(() => make(stepper, { base: reading(Cond.disabled) }))).toBe(
+      'InvalidValue Recipe.make: base: a look that reads :disabled is not taken. This part marks "disabled" itself as facts.states.disabled (data-disabled), which also holds of a focusable disabled element (aria-disabled), where :disabled never does: read that. A condition of Cond is what CSS knows of any element; a state is what this part writes.',
+    );
+  });
+
+  it("refuses the opposite condition, a negation, a conjunction and a pseudo-element's branch", () => {
+    for (const look of [
+      reading(Cond.enabled),
+      reading(Cond.not(Cond.disabled)),
+      reading(Cond.and(Cond.hover, Cond.disabled)),
+      untyped(Look.make)({
+        "::before": { cursor: { rest: "pointer", [Cond.disabled]: "default" } },
+      }),
+    ]) {
+      expect(said(() => make(stepper, { base: look }))).toContain(
+        'This part marks "disabled" itself as facts.states.disabled (data-disabled)',
+      );
+    }
+  });
+
+  it("refuses an override that reads it", () => {
+    expect(said(() => override(stepper, reading(Cond.disabled)))).toContain(
+      'This part marks "disabled" itself as facts.states.disabled (data-disabled)',
+    );
+  });
+
+  it("takes the part's state, another condition, a scroll button's own state and a part without the state", () => {
+    expect(thrown(() => make(stepper, { base: reading(stepperFacts.states.disabled) }))).toBe(
+      "nothing",
+    );
+    expect(thrown(() => make(stepper, { base: reading(Cond.hover) }))).toBe("nothing");
+    expect(
+      thrown(() =>
+        make(stepper, {
+          base: untyped(Look.make)({
+            "::scroll-button(inline-end)": {
+              cursor: { rest: "pointer", [Cond.disabled]: "default" },
+            },
+          }),
+        }),
+      ),
+    ).toBe("nothing");
+    expect(
+      thrown(() =>
+        make(Part.make(Part.facts({ states: { selected: true } })), {
+          base: reading(Cond.disabled),
+        }),
+      ),
+    ).toBe("nothing");
+    expect(thrown(() => override(stepper, reading(stepperFacts.states.disabled)))).toBe("nothing");
+  });
+
+  // Every pseudo-class Cond has, fixed or made by a function: a part's state of its name
+  // shadows it. A new condition of a new form is held here to the rule the types share.
+  const exported: ReadonlyArray<unknown> = Object.values(Cond);
+
+  const pseudoClasses: ReadonlyArray<string> = [
+    ...exported
+      .filter(Predicate.isString)
+      .filter((value) => value.startsWith(":") || value === "[hidden]"),
+    Cond.headingLevel(2),
+    Cond.lang("en"),
+    Cond.nth(3, 1),
+    Cond.activeViewTransitionType("slide"),
+  ];
+
+  // A pseudo-class that reads another element, or a state an author defines.
+  const others = new Set<string>([Cond.focusVisibleWithin, Cond.state("busy")]);
+
+  // A state of a cue or a scroll marker is the pseudo-element's own: refused elsewhere.
+  const owned = new Set<string>([
+    Cond.future,
+    Cond.past,
+    Cond.current,
+    Cond.targetCurrent,
+    Cond.targetBefore,
+    Cond.targetAfter,
+  ]);
+
+  it.each(pseudoClasses.filter((cond) => !others.has(cond) && !owned.has(cond)))(
+    "a state named like %s shadows it",
+    (cond) => {
+      const name = cond === "[hidden]" ? "hidden" : (/^:([a-z-]+)/.exec(cond)?.[1] ?? "");
+      const part = Part.make(untyped(Part.facts)({ states: { [name]: true } }));
+
+      expect(said(() => make(part, { base: reading(cond) }))).toContain(
+        `This part marks "${name}" itself as`,
+      );
+    },
+  );
+
+  it("leaves :has and :state to the element and the author they read", () => {
+    for (const cond of others) {
+      const name = /^:([a-z-]+)/.exec(cond)?.[1] ?? "";
+      const part = Part.make(untyped(Part.facts)({ states: { [name]: true } }));
+
+      expect(thrown(() => make(part, { base: reading(cond) }))).toBe("nothing");
+    }
   });
 });

@@ -198,3 +198,29 @@ describe("a sum of two terms", () => {
     ).toContain("calc(1rem + (4vw + 1px))");
   });
 });
+
+// Round a11y examples: a hue was turned into [0, 360) where it was a number, and an angle was
+// written as given. Engines read a hue outside the range alike; the check reads one inside it.
+describe("a hue", () => {
+  it.each([
+    ["a number below 0", Css.hsl(-120, 50, 50), "hsl(240 50% 50%)"],
+    ["a number past 360", Css.hsl(480, 50, 50), "hsl(120 50% 50%)"],
+    ["degrees below 0", Css.hsl("-120deg", 50, 50), "hsl(240 50% 50%)"],
+    ["turns", Css.oklch(0.5, 0.1, "1.25turn"), "oklch(.5 .1 90)"],
+    ["gradians", Css.lch(50, 30, "-100grad"), "lch(50 30 270)"],
+    ["radians", Css.hwb("3.141592653589793rad", 10, 10), "hwb(180 10% 10%)"],
+  ])("written as %s is turned into degrees in [0, 360)", (_, color, written) => {
+    expect(declarations(Look.make({ color })).get("color")).toBe(written);
+  });
+
+  // A calculation stood bare among the channels, `hsl(90deg*5 50% 50%)`, which no engine reads.
+  it("given by a calculation is written as calc(), as an alpha is", () => {
+    const turn = Css.hsl(Css.times("90deg", 5), 50, 50);
+    const faded = Css.rgb(0, 0, 0, Css.times(0.25, 2));
+
+    expect(declarations(Look.make({ color: turn })).get("color")).toBe(
+      "hsl(calc(90deg*5) 50% 50%)",
+    );
+    expect(declarations(Look.make({ color: faded })).get("color")).toBe("rgb(0 0 0/calc(.25*2))");
+  });
+});

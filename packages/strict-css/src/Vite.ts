@@ -19,6 +19,7 @@
  */
 
 import type { Listed } from "./internal/store.ts";
+import type { Wrong } from "./internal/wrong.ts";
 import type { HtmlTagDescriptor, Plugin, ResolvedConfig } from "vite";
 
 import { createHash } from "node:crypto";
@@ -50,6 +51,7 @@ import {
   placeOf,
   printed,
   readNames,
+  sharedTheme,
   sheetMap,
   sheetOf,
   stale,
@@ -130,6 +132,16 @@ export interface Names {
  */
 export type Schemes = readonly ["light"] | readonly ["dark"] | readonly ["light", "dark"];
 
+// The schemes as written, held to one spelling of each choice with a sentence: of
+// `["dark", "light"]` the compiler said only that it was not one of three lists.
+type Ordered<S> = S extends Schemes
+  ? unknown
+  : S extends readonly ["dark", "light"]
+    ? Wrong<'both schemes are written in the order color-scheme writes them: ["light", "dark"], as the command\'s --schemes light,dark. The order is not a preference: the system\'s setting, or a colorScheme on <html>, says which is drawn'>
+    : S extends readonly []
+      ? Wrong<'schemes names at least one scheme: ["light"], ["dark"] or ["light", "dark"]. Leave it out for both'>
+      : Wrong<'schemes names each scheme once: ["light"], ["dark"] or ["light", "dark"]'>;
+
 /**
  * @since 0.1.0
  * @category models
@@ -209,7 +221,12 @@ const isOption = (name: string): name is keyof Options => Object.hasOwn(optionTy
 
 // An option that is not what the plugin reads is refused where the plugin is made, by name: a
 // list of expressions for `authoring` was a `TypeError` of the first module Vite transformed.
-const checkedOptions = (options: Options): Options => {
+// The options as `strictCss` is given them: its schemes are held to an order where it is called.
+type GivenOptions = Omit<Options, "schemes"> & {
+  readonly schemes?: ReadonlyArray<"light" | "dark">;
+};
+
+const checkedOptions = (options: GivenOptions): Options => {
   for (const [name, given] of Object.entries(options)) {
     if (!isOption(name)) {
       throw new TypeError(
@@ -226,7 +243,9 @@ const checkedOptions = (options: Options): Options => {
     }
   }
 
-  return options;
+  // SAFETY: each option was held to its schema above, the schemes to the three lists the plugin
+  // reads, and an option of no name refused.
+  return options as Options;
 };
 
 // A build of several environments resolves its config once for each, and a config file makes a
@@ -526,7 +545,11 @@ const lineOf = (file: string, source: string): number | undefined => {
  * @since 0.1.0
  * @category plugins
  */
-export const strictCss = (given: Options = {}): Plugin => {
+export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Schemes>(
+  given: Omit<Options, "schemes"> & {
+    readonly schemes?: S & Ordered<S>;
+  } = {},
+): Plugin => {
   const options = checkedOptions(given);
   const include = options.include ?? styleModule;
   const authoring = options.authoring ?? /\.(?:test|spec)\.[cm]?[jt]sx?$/;
@@ -580,10 +603,12 @@ export const strictCss = (given: Options = {}): Plugin => {
     // Where an import is refused: the importer's line, when its source says.
     const line = diagnostic.line ?? (Predicate.hasProperty(refusal, "line") ? refusal.line : 0);
     const others = besides.map((each) => printedLine(diagnose(each)));
+    // One color of a theme is refused at every element that reads it: a line names the theme.
+    const shared = sharedTheme([refusal, ...besides]);
 
     besides = [];
 
-    const text = `${printedLine({ ...diagnostic, file: undefined })}${others.length === 0 ? "" : `\n\nThe whole app's checks refuse ${others.length} more:\n${others.join("\n")}`}`;
+    const text = `${printedLine({ ...diagnostic, file: undefined })}${others.length === 0 ? "" : `\n\nThe whole app's checks refuse ${others.length} more:\n${others.join("\n")}`}${shared === undefined ? "" : `\n\n${shared}`}`;
 
     const error = Object.assign(new Error(text), {
       code: diagnostic.code,

@@ -14,6 +14,7 @@ import type { Contract } from "./part.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { shadowIn, shadowSentence } from "./cond.ts";
 import { given, givenIn, writtenBy } from "./dynamic.ts";
 import { Ambiguous, Exposed, InvalidValue, shown, TooManyRows } from "./errors.ts";
 import { classesOf, evenly, heldBy, sided } from "./look.ts";
@@ -367,6 +368,18 @@ const fits = (
       where,
       value: `a look that reads ${lacking.join(", ")}`,
       takes: "This part does not have these facts.",
+    });
+  }
+
+  // The types refuse this where the recipe is written (`Look.Unshadowed`); a look or a part
+  // behind a cast meets it here, as the style module runs in the build.
+  const shadow = shadowIn(contract.facts.states, held.slots.values());
+
+  if (shadow !== undefined) {
+    throw new InvalidValue({
+      where,
+      value: `a look that reads ${shadow.literals.join(", ")}`,
+      takes: shadowSentence(shadow.state),
     });
   }
 };

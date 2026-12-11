@@ -30,6 +30,7 @@ import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as TypeScale from "../../src/TypeScale.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
+import { strictCss } from "../../src/Vite.ts";
 import { button } from "../app/components/button.css.ts";
 import { Button } from "../app/components/button.ts";
 import { panel } from "../app/components/popover.css.ts";
@@ -2385,3 +2386,61 @@ Look.merge(
 
 // expect: Surface.mask takes at least one field of a mask beside because
 Surface.mask({ because: "a probe of a mask that cuts nothing" });
+
+// expect: this part marks "disabled" itself as facts.states.disabled (data-disabled), which also holds of a focusable disabled element (aria-disabled), where :disabled never does: read that
+Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+  base: Look.make({ cursor: { rest: "pointer", [Cond.disabled]: "not-allowed" } }),
+});
+
+// expect: this part marks "disabled" itself as facts.states.disabled (data-disabled)
+Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+  base: Look.empty,
+  variants: {
+    tone: { plain: Look.make({ cursor: { rest: "default", [Cond.enabled]: "pointer" } }) },
+  },
+});
+
+// expect: this part marks "disabled" itself as facts.states.disabled (data-disabled)
+Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+  base: Look.empty,
+  variants: {
+    held: Recipe.flag(
+      Look.make({ cursor: { rest: "pointer", [Cond.not(Cond.disabled)]: "default" } }),
+    ),
+  },
+});
+
+// expect: this part marks "disabled" itself as facts.states.disabled (data-disabled)
+Part.override(
+  Part.make(Part.facts({ states: { disabled: true } })),
+  Look.make({ cursor: { rest: "pointer", [Cond.disabled]: "not-allowed" } }),
+);
+
+// expect: this part marks "disabled" itself as facts.states.disabled (data-disabled)
+Recipe.make(Part.make(Part.facts({ states: { disabled: true } })), {
+  base: Look.make({ "::before": { cursor: { rest: "pointer", [Cond.disabled]: "not-allowed" } } }),
+});
+
+// expect: this part marks "read-only" itself as facts.states["read-only"] (data-read-only), which holds where the part makes the value read only (aria-readonly), where :read-only holds of every element that cannot be edited, a div among them: read that
+Recipe.make(Part.make(Part.facts({ states: { "read-only": true } })), {
+  base: Look.make({ cursor: { rest: "text", [Cond.readOnly]: "default" } }),
+});
+
+// expect: this part marks "open" itself as facts.states.open (data-open), which also holds of a disclosure the part opens, where :open holds of details, dialog and select only: read that
+Recipe.make(Part.make(Part.facts({ states: { open: ["true", "false"] } })), {
+  base: Look.make({ rotate: { rest: "0deg", [Cond.open]: "90deg" } }),
+});
+
+// expect: this part marks "checked" itself as facts.states.checked (data-checked), which also holds of an element that is no input (aria-checked), where :checked never does: read that. A condition of Cond is what CSS knows of any element; a state is what this part writes
+Recipe.make(Part.make(Part.facts({ states: { checked: true } })), {
+  base: Look.make({ cursor: { rest: "pointer", [Cond.and(Cond.hover, Cond.checked)]: "default" } }),
+});
+
+// expect: both schemes are written in the order color-scheme writes them: ["light", "dark"], as the command's --schemes light,dark
+strictCss({ schemes: ["dark", "light"] });
+
+// expect: schemes names each scheme once
+strictCss({ schemes: ["light", "light"] });
+
+// expect: schemes names at least one scheme
+strictCss({ schemes: [] });

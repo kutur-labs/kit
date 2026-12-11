@@ -189,8 +189,10 @@ describe("what the types cost to check", () => {
     // transition's delay is read where one is given (`Delayed`): both kept the budgets.
     { name: "looks", budget: 51_800 },
     // Round neon: recipe 101,584 measured. A recipe's base is asked whether it states
-    // Contrast.inactive at rest (`Look.InactiveAtRest`).
-    { name: "recipe", budget: 101_700 },
+    // Contrast.inactive at rest (`Look.InactiveAtRest`). Round a11y queue: 102,144 measured, as
+    // each look of a part with states is asked whether it reads a condition a state shadows
+    // (`Look.Unshadowed`); raised for it (size is no constraint now).
+    { name: "recipe", budget: 102_300 },
     // Every key classed (keys/SPEC.md): app 636,501 measured. `Style.on` of an element that
     // takes focus asks each look of its drawing whether a key that hides or moves it is
     // `Focus.shown`'s (`Drawing.Unshown`), `fontSize` is a size of a type scale with its branches
@@ -342,14 +344,16 @@ describe("what the types cost to check", () => {
     // Round gemini1: 4,961,370 measured. Text a decor's pseudo-elements draw, a region's fade
     // by condition and statement, a reveal's hidden value, Contrast.large's weights, the
     // sentences of a mask, an edge and a call, and the tests of each (size is no constraint now).
-    "of the package's sources and tests is within 4,975,000 instantiations",
+    // Round a11y queue: 5,011,445 measured. A part's state that shadows a condition, the order
+    // of the plugin's schemes, hues of angles, and the tests of each (size is no constraint now).
+    "of the package's sources and tests is within 5,020,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_975_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(5_020_000);
     },
   );
 });
@@ -532,8 +536,9 @@ describe("what the package declares", () => {
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
       // Round neon: 1,041,728 bytes measured, with Surface.mask, Forced.EdgeColor and the
-      // sentences of the checks above.
-      expect(bytes).toBeLessThanOrEqual(1_052_000);
+      // sentences of the checks above. Round a11y queue: 1,054,534 bytes measured, with
+      // `Look.Unshadowed`, `Cond.ShadowedBy` and the plugin's ordered schemes.
+      expect(bytes).toBeLessThanOrEqual(1_056_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

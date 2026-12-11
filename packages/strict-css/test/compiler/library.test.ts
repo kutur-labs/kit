@@ -3,7 +3,7 @@
 // modules in its own pass, so the library's classes are named, checked and written with its own.
 
 import { execFile } from "node:child_process";
-import { cp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,6 +20,9 @@ import { both, cleared, copied, refused, sheet, type App } from "./app.ts";
 import { consumer, library, tinted } from "./library.ts";
 
 afterAll(cleared);
+
+// A path as a pattern that matches it alone.
+const escaped = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const cli = (...given: ReadonlyArray<string>) =>
   Command.runWith(command, { version: "0.0.0" })(given).pipe(
@@ -792,6 +795,67 @@ describe("strict-css extract and check", () => {
     }),
   );
 
+  // Round a11y examples: a directory given by a link (`/tmp` on macOS is `/private/tmp`) printed
+  // a refusal's place by the real path and the element by the path given, and "1 style modules".
+  it.effect("check names a module by its real path, in its place and in its sentence", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(() =>
+        copied("check-real", {
+          "styles/a.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const faint = Look.make({ color: "#eeeeee" });\n`,
+          "styles/sub/b.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nexport const fainter = Look.make({ color: "#efefef" });\n`,
+        }),
+      );
+
+      const linked = `${root}-link`;
+
+      yield* Effect.promise(() => symlink(root, linked));
+
+      const before = process.exitCode;
+
+      yield* reported(cli("check", path.join(linked, "styles"), path.join(root, "page.css.ts")));
+
+      process.exitCode = before;
+
+      const printed = yield* TestConsole.errorLines;
+      const real = yield* Effect.promise(() => realpath(root));
+
+      expect(printed).toHaveLength(2);
+      expect(printed[0]).toMatch(
+        new RegExp(
+          `^${escaped(path.join(real, "styles/a.css.ts"))}:3:\\d+ SC112 LowContrast: styles/a\\.css\\.ts faint, `,
+        ),
+      );
+      expect(printed[1]).toMatch(
+        new RegExp(
+          `^${escaped(path.join(real, "styles/sub/b.css.ts"))}:3:\\d+ SC112 LowContrast: styles/sub/b\\.css\\.ts fainter, `,
+        ),
+      );
+    }),
+  );
+
+  it.effect("check names first the theme its refusals fail under", () =>
+    Effect.gen(function* () {
+      const root = yield* Effect.promise(() =>
+        copied("check-theme", {
+          "styles/ink.css.ts": `import * as Surface from "@kutur-kit/strict-css/Surface";\nimport * as Token from "@kutur-kit/strict-css/Token";\n\nexport const ink = Token.vars("cliInk", { text: "#171717" });\n\nexport const a = Surface.own({ name: "cliA", fill: "#ffffff", ink: ink.text });\n\nexport const b = Surface.own({ name: "cliB", fill: "#fafafa", ink: ink.text });\n\nexport const faint = Token.theme(ink, { text: "#aaaaaa" });\n`,
+        }),
+      );
+
+      const before = process.exitCode;
+
+      yield* reported(cli("check", path.join(root, "styles"), path.join(root, "page.css.ts")));
+
+      process.exitCode = before;
+
+      const printed = yield* TestConsole.errorLines;
+
+      expect(printed).toHaveLength(3);
+      expect(printed[0]).toMatch(
+        /^strict-css: 2 of the 2 refusals fail under the theme of cliInk made at .+ink\.css\.ts:10:\d+: each reads a color that theme sets, so look at its colors first\.$/,
+      );
+    }),
+  );
+
   it.effect(
     "check enters no node_modules and no linked directory, so a link back to the start ends",
     () =>
@@ -810,7 +874,7 @@ describe("strict-css extract and check", () => {
         yield* cli("check", path.join(root, "styles"));
 
         expect(yield* TestConsole.logLines).toContain(
-          "strict-css: 1 style modules, nothing refused",
+          "strict-css: 1 style module, nothing refused",
         );
       }),
   );

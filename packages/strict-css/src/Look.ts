@@ -47,6 +47,7 @@ import type {
   Value,
   ZoomRead,
 } from "./Css.ts";
+import type { shadowNotes } from "./internal/cond.ts";
 import type {
   Checked as CheckedNumber,
   CompareNumber,
@@ -1905,6 +1906,76 @@ export type Facts<F> = {
         ? never
         : FieldFacts<F[K]>;
 }[keyof F];
+
+// --- A part's state that shadows a condition ------------------------------------------------------
+
+// The states a pseudo-element has of its own, which a branch under it reads of it and not of the
+// element it is drawn from (`ownStates` in internal/cond.ts).
+type OwnOf<E> = E extends `::scroll-button(${string})`
+  ? ":disabled" | ":enabled"
+  : E extends "::scroll-marker"
+    ? ":target-current" | ":target-before" | ":target-after"
+    : E extends "::cue"
+      ? ":past" | ":future" | ":current"
+      : never;
+
+type LiteralsIn<V> = V extends Assigned<string, infer W> ? LiteralsIn<W> : Cond.Literals<Conds<V>>;
+
+// The literals of the conditions a look's fields read of the element it is drawn on, and of the
+// element a pseudo-element of it is drawn from.
+type ReadLiterals<F> = {
+  readonly [K in keyof F]: K extends Pseudo
+    ? Exclude<
+        { readonly [P in keyof F[K]]: LiteralsIn<F[K][P]> }[keyof F[K]],
+        OwnOf<K> | `!${OwnOf<K>}`
+      >
+    : K extends "mark" | "on" | "surface"
+      ? never
+      : LiteralsIn<F[K]>;
+}[keyof F];
+
+// The names of the states among a part's facts: `side=top` is the state `side`.
+type StateNames<S> = S extends `--${string}` | `~${string}`
+  ? never
+  : S extends `${infer N}=${string}`
+    ? N
+    : S;
+
+type Access<N extends string> = N extends `${string}-${string}`
+  ? `facts.states["${N}"]`
+  : `facts.states.${N}`;
+
+type Note<N> = N extends keyof typeof shadowNotes ? (typeof shadowNotes)[N] : "";
+
+// The literals `L` that a state of the part named `N` shadows.
+type ShadowedOf<L, N> = L extends unknown ? (N extends Cond.ShadowedBy<L> ? L : never) : never;
+
+type Shadow<L, N extends string> = N extends unknown
+  ? [ShadowedOf<L, N>] extends [never]
+    ? never
+    : WrongKeys<
+        `this part marks "${N}" itself as ${Access<N>} (data-${N})${Note<N>}: read that. A condition of Cond is what CSS knows of any element; a state is what this part writes`,
+        ShadowedOf<L, N>
+      >
+  : never;
+
+/**
+ * `unknown` for a look drawn on a part with the facts `S`, and a sentence where it reads a
+ * condition of `Cond` that a state of the part shadows: a part that marks `disabled` makes
+ * `Cond.disabled` (and `Cond.enabled`, its opposite) a type error on its element, as the part's
+ * state is what holds there. `Recipe.make` and `Part.override` ask it.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type Unshadowed<F, S extends string> = [StateNames<S>] extends [never]
+  ? // Most parts have no state: the look's conditions are then not read.
+    unknown
+  : ReadLiterals<F> extends infer L
+    ? [Extract<StateNames<S>, Cond.ShadowedBy<L>>] extends [never]
+      ? unknown
+      : Shadow<L, Extract<StateNames<S>, Cond.ShadowedBy<L>>>
+    : never;
 
 /**
  * What two looks must not share to be drawn at once: a longhand, one token, one property of a

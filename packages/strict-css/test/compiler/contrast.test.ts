@@ -12,7 +12,7 @@ import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as Focus from "../../src/Focus.ts";
 import * as Forced from "../../src/Forced.ts";
-import { appRefused, compile, diagnose } from "../../src/internal/compiler.ts";
+import { appRefused, compile, diagnose, sharedTheme } from "../../src/internal/compiler.ts";
 import { both, type Schemes } from "../../src/internal/schemes.ts";
 import * as Look from "../../src/Look.ts";
 import * as Motion from "../../src/Motion.ts";
@@ -213,6 +213,40 @@ describe("text on its own fill (SC112 LowContrast)", () => {
       expect(refused).toHaveLength(1);
       expect(refused[0]).toMatch(
         /^SC112 LowContrast: t\.css\.ts text, light scheme, at rest, under the theme of checkInk made at .+contrast\.test\.ts:\d+:\d+: text color checkInk\.text \(#aaaaaa\) on backgroundColor #fff \(#ffffff\) is 2\.32:1/,
+      );
+    }),
+  );
+
+  // Round a11y examples: one color of a brand was refused at each of 129 elements that read it,
+  // and no line said the brand was where they started.
+  it.effect("names the theme most refusals fail under, where two or more do", () =>
+    Effect.gen(function* () {
+      const app = () => {
+        const ink = Token.vars("checkShared", { text: "#171717" });
+
+        return {
+          ink,
+          text: Surface.own({ name: "shared1", fill: "#ffffff", ink: ink.text }),
+          more: Surface.own({ name: "shared2", fill: "#fafafa", ink: ink.text }),
+          faint: Token.theme(ink, { text: "#aaaaaa" }),
+        };
+      };
+
+      const found = yield* Effect.gen(function* () {
+        const modules = { "/app/page.css.ts": page, "/app/t.css.ts": app };
+        const compiled = yield* compile(Object.keys(modules));
+
+        return yield* appRefused(compiled, both);
+      }).pipe(Effect.provide(table({ "/app/page.css.ts": page, "/app/t.css.ts": app })));
+
+      expect(found).toHaveLength(2);
+      expect(sharedTheme(found)).toMatch(
+        /^2 of the 2 refusals fail under the theme of checkShared made at .+contrast\.test\.ts:\d+:\d+: each reads a color that theme sets, so look at its colors first\.$/,
+      );
+      // One refusal under a theme is its own line already, and one under none names none.
+      expect(sharedTheme(found.slice(0, 1))).toBeUndefined();
+      expect(sharedTheme([{ branch: "light scheme, at rest" }, { branch: "dark scheme" }])).toBe(
+        undefined,
       );
     }),
   );
@@ -562,7 +596,7 @@ describe("a value the build cannot know (SC114 Unresolved)", () => {
   );
 });
 
-describe("a surface (SC115 SurfaceNotOpaque)", () => {
+describe("a surface (SC115 SurfaceMisdrawn, SC112 LowContrast for its ink)", () => {
   it.effect("is refused where its fill lets what is under it show", () =>
     Effect.gen(function* () {
       const refused = yield* said({
@@ -583,7 +617,7 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
       });
 
       expect(refused).toEqual([
-        "SC115 SurfaceNotOpaque: the surface wash, light scheme, at rest: its fill color-mix(in oklab,checkWash.tint 10%,transparent) has an alpha of 0.1. What lies on a surface is checked over its fill alone: make the fill opaque, or make it a control's own fill with Surface.own.",
+        "SC115 SurfaceMisdrawn: the surface wash, light scheme, at rest: its fill color-mix(in oklab,checkWash.tint 10%,transparent) has an alpha of 0.1. What lies on a surface is checked over its fill alone: make the fill opaque, or make it a control's own fill with Surface.own.",
       ]);
     }),
   );
@@ -606,7 +640,7 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
       });
 
       expect(refused).toEqual([
-        "SC115 SurfaceNotOpaque: the surface grey, light scheme, at rest: its ink #808080 (#808080) is 2.99:1 over its fill #e0e0e0 (#e0e0e0) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
+        "SC112 LowContrast: the surface grey, light scheme, at rest: its ink #808080 (#808080) over its fill #e0e0e0 (#e0e0e0) is 2.99:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
       ]);
     }),
   );
@@ -640,7 +674,7 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
 
       // The region's ink beside the decor is text on a decor too (round neon C4).
       expect(refused).toEqual([
-        "SC115 SurfaceNotOpaque: the surface raised, drawn by s.css.ts zone { over: true }: this element is the surface and paints #dde8f4 or another color in place of the surface's fill or ink. What lies on a surface is read over the surface's fill: draw another fill with another Surface.make.",
+        "SC115 SurfaceMisdrawn: the surface raised, drawn by s.css.ts zone { over: true }: this element is the surface and paints #dde8f4 or another color in place of the surface's fill or ink. What lies on a surface is read over the surface's fill: draw another fill with another Surface.make.",
         "SC114 Unresolved: s.css.ts zone { over: true }, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text and its color out of the decor's element.",
       ]);
     }),
@@ -1539,7 +1573,7 @@ describe("the scheme an element holds", () => {
 
       // The ground is held to its own pair, and `<html>` on it.
       expect(yield* said({ "/app/page.css.ts": faint })).toEqual([
-        "SC115 SurfaceNotOpaque: the surface faintGround, light scheme, at rest: its ink faintGround.ink (#aaaaaa) is 2.32:1 over its fill faintGround.fill (#ffffff) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
+        "SC112 LowContrast: the surface faintGround, light scheme, at rest: its ink faintGround.ink (#aaaaaa) over its fill faintGround.fill (#ffffff) is 2.32:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
         "SC112 LowContrast: page.css.ts html, light scheme, at rest, on the surface faintGround, #ffffff: text color faintGround.ink (#aaaaaa) on backgroundColor faintGround.fill (#ffffff) is 2.32:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest, on the surface faintGround, #ffffff. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
       ]);
 
@@ -2868,7 +2902,7 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
         };
 
         expect(yield* said({ "/app/page.css.ts": ink }, ["light"])).toEqual([
-          "SC115 SurfaceNotOpaque: the surface night, dark scheme, at rest: its ink #333 (#333333) is 1.48:1 over its fill #0b1220 (#0b1220) at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
+          "SC112 LowContrast: the surface night, dark scheme, at rest: its ink #333 (#333333) over its fill #0b1220 (#0b1220) is 1.48:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). Change the ink or the fill.",
         ]);
 
         // A ring of #1f2937 is 3:1 and more on the page's white, and 1.2:1 on the region.
@@ -3110,20 +3144,20 @@ describe("the schemes the app draws (SC121 SchemeUndrawn)", () => {
       };
 
       expect(yield* said({ "/app/page.css.ts": surfaced("dark") }, ["light"])).toEqual([
-        `SC115 SurfaceNotOpaque: the surface htmlNight, drawn on <html> by page.css.ts html { scheme: "dark" }: <html> draws the page's ground, and what lies on the ground is read over the ground's fill in the app's schemes, while the surface there draws its own fill in the dark scheme, which no check read. Draw the surface on a region inside the page; the page itself draws the dark scheme once the option schemes holds "dark" (the option schemes is ["light"]).`,
+        `SC115 SurfaceMisdrawn: the surface htmlNight, drawn on <html> by page.css.ts html { scheme: "dark" }: <html> draws the page's ground, and what lies on the ground is read over the ground's fill in the app's schemes, while the surface there draws its own fill in the dark scheme, which no check read. Draw the surface on a region inside the page; the page itself draws the dark scheme once the option schemes holds "dark" (the option schemes is ["light"]).`,
       ]);
 
       // Of both schemes, the label's dark half is read over the ground and refused on its own.
       expect(yield* said({ "/app/page.css.ts": surfaced("dark") }, ["light", "dark"])).toEqual([
         expect.stringMatching(
-          /^SC115 SurfaceNotOpaque: the surface htmlNight, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ Draw the surface on a region inside the page, and hold the page's dark scheme with a case of colorScheme: "dark"\.$/,
+          /^SC115 SurfaceMisdrawn: the surface htmlNight, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ Draw the surface on a region inside the page, and hold the page's dark scheme with a case of colorScheme: "dark"\.$/,
         ),
         expect.stringMatching(/^SC112 LowContrast: page\.css\.ts label, dark scheme, /),
       ]);
 
       expect(yield* said({ "/app/page.css.ts": surfaced(undefined) }, ["light"])).toEqual([
         expect.stringMatching(
-          /^SC115 SurfaceNotOpaque: the surface htmlNight, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ its own fill, which no check read\. Draw the surface on a region inside the page\.$/,
+          /^SC115 SurfaceMisdrawn: the surface htmlNight, drawn on <html> by page\.css\.ts html \{ scheme: "dark" \}: .+ its own fill, which no check read\. Draw the surface on a region inside the page\.$/,
         ),
       ]);
     }),
@@ -3690,7 +3724,7 @@ describe("what a statement says, held where the row says otherwise", () => {
       });
 
       const redrawn = (key: string) =>
-        `SC115 SurfaceNotOpaque: the surface neonRegion, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
+        `SC115 SurfaceMisdrawn: the surface neonRegion, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
 
       expect(
         yield* said({
@@ -3762,7 +3796,7 @@ describe("what a statement says, held where the row says otherwise", () => {
           said({ "/app/page.css.ts": page, "/app/r.css.ts": region(look) });
 
         const redrawn = (key: string) =>
-          `SC115 SurfaceNotOpaque: the surface neonKeys, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
+          `SC115 SurfaceMisdrawn: the surface neonKeys, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
 
         // Each was dropped from the check by a mutation no test caught (round gemini1 mutate.txt).
         expect(
@@ -3845,7 +3879,7 @@ describe("what a statement says, held where the row says otherwise", () => {
       const [held] = yield* refused({ from: { opacity: 1 }, to: { opacity: 0.12 } }, "forwards");
 
       expect(held).toMatch(
-        /^SC115 SurfaceNotOpaque: the surface neonFaded, drawn by r\.css\.ts region: this element is the surface and sets animationName to keyframes that hold it at opacity \.12/,
+        /^SC115 SurfaceMisdrawn: the surface neonFaded, drawn by r\.css\.ts region: this element is the surface and sets animationName to keyframes that hold it at opacity \.12/,
       );
 
       // A popup that fades in ends at its own opacity, and one that leaves at none.

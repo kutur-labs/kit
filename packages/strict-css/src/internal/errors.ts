@@ -455,12 +455,17 @@ export class Unresolved extends Data.TaggedError("Unresolved")<
   }
 }
 
-/** A surface whose fill lets what lies under it show, or whose ink does not read on it. */
-export class SurfaceNotOpaque extends Data.TaggedError("SurfaceNotOpaque")<
+/**
+ * A surface drawn otherwise than the build reads it, so what lies on it is not read over the fill
+ * it lies on: a fill that lets what is under it show, an element that is the surface and paints
+ * another fill or draws its text in other colors, or a surface as a case of `<html>`. An ink
+ * below 4.5:1 over the surface's fill is `LowContrast`.
+ */
+export class SurfaceMisdrawn extends Data.TaggedError("SurfaceMisdrawn")<
   Placed & {
     readonly surface: string;
     readonly branch: string;
-    /** What is wrong: the fill's alpha, or the ink's ratio over it. */
+    /** What is wrong, and what answers it. */
     readonly issue: string;
   }
 > {
@@ -533,7 +538,7 @@ export const codes = {
   LowContrast: "SC112",
   Unstated: "SC113",
   Unresolved: "SC114",
-  SurfaceNotOpaque: "SC115",
+  SurfaceMisdrawn: "SC115",
   Flashes: "SC117",
   Unzoomable: "SC118",
   SchemeUndrawn: "SC121",
@@ -572,7 +577,7 @@ export type Contrasted =
   | LowContrast
   | Unstated
   | Unresolved
-  | SurfaceNotOpaque
+  | SurfaceMisdrawn
   | SchemeUndrawn
   | FocusUnseen;
 

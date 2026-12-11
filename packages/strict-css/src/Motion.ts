@@ -131,7 +131,11 @@ export const keyframes = <
   ...options: [MovingOf<AnimatedBy<F>>] extends [never]
     ? [options?: { readonly reduced?: D & Quiet<D>; readonly flashes?: NoFlash<B> }]
     : [options: { readonly reduced: D & Quiet<D>; readonly flashes?: NoFlash<B> }]
-): Keyframes<AnimatedBy<F>, Look.FrameReads<F>, D> => {
+  // `Exclude`: of frames the types refuse (`translate: "100% 0"`), the stops are inferred as the
+  // bound's, each optional, and what they read as `undefined`. Keyframes of that type were then
+  // refused a second time where an animation ran them, as no keyframes Motion.keyframes made
+  // (round a11y examples): the refusal is the frame's alone.
+): Keyframes<AnimatedBy<F>, Exclude<Look.FrameReads<F>, undefined>, D> => {
   // SAFETY: the options' type is a choice by the frames; each member is read again below.
   const given = (options[0] ?? {}) as { readonly reduced?: Loose; readonly flashes?: Loose };
   const because = given.flashes === undefined ? undefined : flashesHeld(given.flashes);

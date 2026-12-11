@@ -180,7 +180,9 @@ type FitsPart<F, S extends string, W extends PropName, G extends Grant> = [
   Extract<Look.Keys<F>, W>,
 ] extends [never]
   ? [Exclude<Look.Facts<F>, S>] extends [never]
-    ? Shut<F, G>
+    ? Shut<F, G> extends Wrong<string>
+      ? Shut<F, G>
+      : Look.Unshadowed<F, S>
     : [Exclude<Look.Facts<F>, S | `~dynamic:${string}`>] extends [never]
       ? WrongKeys<
           "these dynamic properties are read and not listed under `dynamic`",

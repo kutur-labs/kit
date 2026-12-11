@@ -1315,3 +1315,104 @@ export const inconsistent = (lits: ReadonlyArray<string>): string | undefined =>
 export const known = (literal: string): void => {
   one(literal);
 };
+
+// --- A part's state that shadows a condition ------------------------------------------------------
+
+/**
+ * What a part's state of a pseudo-class's name says that the pseudo-class does not, where the
+ * two differ in a way an author meets: each note follows the part's attribute in a refusal.
+ */
+export const shadowNotes = {
+  disabled:
+    ", which also holds of a focusable disabled element (aria-disabled), where :disabled never does",
+  enabled:
+    ", which follows the part's own disabled state (aria-disabled too), where :enabled reads form controls only",
+  checked:
+    ", which also holds of an element that is no input (aria-checked), where :checked never does",
+  indeterminate:
+    ", which also holds of an element that is no input (aria-checked=mixed), where :indeterminate never does",
+  required:
+    ", which also holds of an element that is no form control (aria-required), where :required never does",
+  optional:
+    ", which follows the part's own required state (aria-required too), where :optional reads form controls only",
+  "read-only":
+    ", which holds where the part makes the value read only (aria-readonly), where :read-only holds of every element that cannot be edited, a div among them",
+  invalid:
+    ", which also holds of an element that is no form control (aria-invalid), where :invalid never does",
+  valid:
+    ", which follows the part's own invalid state (aria-invalid too), where :valid reads form controls only",
+  open: ", which also holds of a disclosure the part opens, where :open holds of details, dialog and select only",
+} as const satisfies Readonly<Record<string, string>>;
+
+// A pseudo-class that reads another element, or a state an author defines: no part's state of
+// its name shadows it.
+const unshadowed: ReadonlyArray<string> = ["has", "state"];
+
+const pseudoNameOf = (literal: string): string | undefined => {
+  if (literal === "[hidden]") return "hidden";
+
+  const name = /^:([a-z]+(?:-[a-z]+)*)/.exec(literal)?.[1];
+
+  return name === undefined || unshadowed.includes(name) ? undefined : name;
+};
+
+/**
+ * The names of a part's states that would shadow a literal: the name of its pseudo-class, and of
+ * the one opposed to it (`disabled` shadows `:enabled` too), negated or not.
+ */
+export const shadowedBy = (literal: string): ReadonlyArray<string> => {
+  const own = literal.replace(/^!/, "");
+
+  const opposite = opposed.flatMap(([one, other]) =>
+    one === own ? [other] : other === own ? [one] : [],
+  );
+
+  return [...new Set([own, ...opposite].flatMap((each) => pseudoNameOf(each) ?? []))];
+};
+
+/** How a condition that reads a part's state is spelt where a look is written. */
+export const stateAccess = (state: string): string =>
+  /^[a-z][\da-z]*$/.test(state) ? `facts.states.${state}` : `facts.states["${state}"]`;
+
+/** The sentence of a refusal of a condition a part's state shadows, after its literals. */
+export const shadowSentence = (state: string): string => {
+  const note = new Map(Object.entries(shadowNotes)).get(state) ?? "";
+
+  return `This part marks "${state}" itself as ${stateAccess(state)} (data-${state})${note}: read that. A condition of Cond is what CSS knows of any element; a state is what this part writes.`;
+};
+
+/**
+ * The first state of a part some branches read through a condition of the same name, with the
+ * literals that read it, or `undefined`. A state a pseudo-element has of its own (`:disabled`
+ * under `::scroll-button(…)`) is the pseudo-element's, and no part's.
+ */
+export const shadowIn = (
+  states: ReadonlyArray<string>,
+  fields: Iterable<{
+    readonly pseudo: string;
+    readonly field: { readonly branches: ReadonlyArray<{ readonly lits: ReadonlyArray<string> }> };
+  }>,
+): { readonly state: string; readonly literals: ReadonlyArray<string> } | undefined => {
+  if (states.length === 0) return undefined;
+
+  const found = new Map<string, Set<string>>();
+
+  // Each literal a branch reads of the element, with the part's states that shadow it.
+  const read = [...fields].flatMap(({ pseudo, field }) =>
+    field.branches
+      .flatMap((branch) => branch.lits)
+      .filter((literal) => !(ownStates[pseudo] ?? []).includes(literal.replace(/^!/, "")))
+      .map(
+        (literal) =>
+          [literal, shadowedBy(literal).filter((state) => states.includes(state))] as const,
+      ),
+  );
+
+  for (const [literal, shadowing] of read) {
+    for (const state of shadowing) found.set(state, (found.get(state) ?? new Set()).add(literal));
+  }
+
+  const [first] = found;
+
+  return first === undefined ? undefined : { state: first[0], literals: [...first[1]].sort() };
+};

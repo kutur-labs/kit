@@ -25,6 +25,7 @@ import type { Group, IsConstant } from "./Token.ts";
 
 import * as Predicate from "effect/Predicate";
 
+import { shadowIn, shadowSentence } from "./internal/cond.ts";
 import { givenIn } from "./internal/dynamic.ts";
 import { InvalidValue, shown } from "./internal/errors.ts";
 import { heldBy, isOverride as madeHere, overrideOf } from "./internal/look.ts";
@@ -592,7 +593,7 @@ type Held<F, S extends string, A extends string> =
     : [Exclude<Look.Keys<F>, A>] extends [never]
       ? [Extract<Look.Facts<F>, `~dynamic:${string}`>] extends [never]
         ? [Exclude<Look.Facts<F>, S>] extends [never]
-          ? unknown
+          ? Look.Unshadowed<F, S>
           : WrongKeys<"this part does not have these facts", Exclude<Look.Facts<F>, S>>
         : Wrong<"an override reads no dynamic property: its number is the recipe's to give">
       : WrongKeys<"this contract refuses these keys", Exclude<Look.Keys<F>, A>>;
@@ -701,6 +702,16 @@ const made = (part: Any, look: Look.Any | undefined): Override<string, string> =
       where: "Part.override",
       value: `a look that reads ${lacking.join(", ")}`,
       takes: "This part does not have these facts.",
+    });
+  }
+
+  const shadow = shadowIn(contract.facts.states, slots);
+
+  if (shadow !== undefined) {
+    throw new InvalidValue({
+      where: "Part.override",
+      value: `a look that reads ${shadow.literals.join(", ")}`,
+      takes: shadowSentence(shadow.state),
     });
   }
 

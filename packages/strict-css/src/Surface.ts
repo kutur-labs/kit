@@ -583,7 +583,8 @@ type AsGround<V> = V extends Ground.Any ? V : never;
  * an input drawn with it.
  *
  * Its fill is opaque: a literal that is not is a type error, and a composed one is refused by the
- * build (`SurfaceNotOpaque`), as is an ink below 4.5:1 over the fill.
+ * build (`SurfaceMisdrawn`). An ink below 4.5:1 over the fill is refused as low contrast
+ * (`LowContrast`).
  *
  * @since 0.1.0
  * @category constructors

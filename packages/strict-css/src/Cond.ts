@@ -433,6 +433,30 @@ type Opposite<L> = L extends unknown
   ? Extract<Pair, readonly [L, unknown]>[1] | Extract<Pair, readonly [unknown, L]>[0]
   : never;
 
+// The name of a literal's pseudo-class, which a part's state of that name would shadow: none for
+// one that reads another element (`:has`) or a state an author defines (`:state`).
+type PseudoName<L> = L extends "[hidden]"
+  ? "hidden"
+  : L extends `:${"has" | "state"}(${string}`
+    ? never
+    : L extends `:${infer N}(${string}`
+      ? N
+      : L extends `:${infer N}`
+        ? N
+        : never;
+
+/**
+ * The names of a part's states that shadow a literal: the name of its pseudo-class and of the
+ * one opposed to it, negated or not. `ShadowedBy<":enabled">` is `"enabled" | "disabled"`. The
+ * run reads the same tables (`shadowedBy` in internal/cond.ts).
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type ShadowedBy<L> = L extends `!${infer X}`
+  ? PseudoName<X | Opposite<X>>
+  : PseudoName<L | Opposite<L>>;
+
 // What never holds where a literal does: its negation, the negation of what it implies, and
 // the other of the two halves of a list.
 type Without<L> = Negate<L | Above<L>> | Opposite<L | Above<L>>;
