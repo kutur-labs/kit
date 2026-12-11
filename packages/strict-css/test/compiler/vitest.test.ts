@@ -109,7 +109,7 @@ describe("vitest with the plugin", () => {
       /✓ badge\.test\.ts > imports two surfaces of one label from two modules, each its own/,
     );
     expect(output).toMatch(
-      /FAIL {2}copy\.test\.ts \[ copy\.test\.ts \]\nError: SC123 DuplicateSurface: panel in copy\.css\.ts draws what badge in badge-a\.css\.ts draws: the same fill, ink, states and themes, written alike\. Import that one\./,
+      /FAIL {2}copy\.test\.ts \[ copy\.test\.ts \]\nError: SC123 DuplicateSurface: badge in badge-a\.css\.ts and panel in copy\.css\.ts are written alike: the same fill, ink, states and themes\. Keep one, and import it where the other is drawn\./,
     );
   });
 

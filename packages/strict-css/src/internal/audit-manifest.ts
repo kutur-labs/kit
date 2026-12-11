@@ -18,7 +18,7 @@ import { render } from "./emit.ts";
 import { lookIn } from "./look.ts";
 import { recipeIn, type Rows } from "./recipe.ts";
 import { empty } from "./registry.ts";
-import { siteOf, unknownName, unnamed } from "./statement.ts";
+import { unknownName, unnamed, writtenIn } from "./statement.ts";
 
 /**
  * What the manifest reads of an element the build can draw, as `contrast.ts` enumerates them:
@@ -212,7 +212,7 @@ export const manifestOf = (input: Input): Manifest => ({
     atom.layer === "so" ? classesIn(input.rename(atom.className)) : [],
   ),
   surfaces: input.surfaces.map((surface) => {
-    const module = surface.module ?? siteOf(surface.stack)?.replace(/:\d+:\d+$/, "");
+    const module = writtenIn(surface);
     const where = module === undefined ? undefined : input.moduleName(module);
 
     return {

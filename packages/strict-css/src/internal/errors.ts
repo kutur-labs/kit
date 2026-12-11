@@ -492,19 +492,24 @@ export class SchemeUndrawn extends Data.TaggedError("SchemeUndrawn")<
 }
 
 /**
- * A surface written as another is, at another place: the same fill, ink, states, themes, scheme
- * and forced pair, whatever its label. One of the two is imported where both are drawn.
+ * A surface written as another is, whatever its label: the same fill, ink, states, themes, scheme
+ * and forced pair at two places of one package, or at one place under two labels (a helper's, a
+ * loop's). One of the two is imported where both are drawn.
  */
 export class DuplicateSurface extends Data.TaggedError("DuplicateSurface")<
   Placed & {
-    /** The copy, by its label and module. */
+    /** The one written later, by its label and file: where the refusal is placed. */
     readonly surface: string;
-    /** The surface made first, by its label and module. */
+    /** The one written first, by its label and file. */
     readonly first: string;
+    /** The one place both were made at, under two labels, as `file:line`. */
+    readonly at?: string | undefined;
   }
 > {
   override get message(): string {
-    return `${this.surface} draws what ${this.first} draws: the same fill, ink, states and themes, written alike. Import that one.`;
+    return this.at === undefined
+      ? `${this.first} and ${this.surface} are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.`
+      : `${this.first} and ${this.surface} are one surface, made at ${this.at} under two labels. Make it once, under one label, and import it where the other is drawn.`;
   }
 }
 

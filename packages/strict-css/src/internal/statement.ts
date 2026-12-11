@@ -13,9 +13,10 @@ import type { Tree } from "./value.ts";
 import * as Predicate from "effect/Predicate";
 
 import { InvalidValue, shown } from "./errors.ts";
+import { hasRun } from "./makers.ts";
 import { contentId } from "./names.ts";
 import { shared } from "./realm.ts";
-import { makes, store } from "./registry.ts";
+import { store } from "./registry.ts";
 
 /** The key a value of `Contrast` holds its name under. */
 export const ContrastTypeId = "~strict-css/Contrast";
@@ -98,6 +99,8 @@ export interface Made {
   readonly scheme: "light" | "dark" | undefined;
   /** Where it was made, as a stack. */
   readonly stack: string | undefined;
+  /** Where it was written: its author's frame of `stack` (`siteOf`). */
+  readonly site: string | undefined;
   /**
    * The module whose body made it, where the host says (the plugin's runner); else the file it
    * was written in is read from `stack`. A sentence names it by its label there.
@@ -123,12 +126,11 @@ export const authorFrame = (stack: string | undefined): string | undefined =>
 export const siteOf = (stack: string | undefined): string | undefined =>
   authorFrame(stack)?.replace(/\?[^:]*(?=:\d+:\d+$)/, "");
 
-// A field as written, whatever the order its conditions were given in: each branch's literals
-// sorted, and the branches sorted.
+// A field as written. The constructors hold a field's branches, and each branch's literals, in one
+// order whatever the order they were given in (`fieldOf` in branches.ts): test/compiler/
+// contrast.test.ts "refuses a copy whose conditions are written in another order" holds it.
 const canonical = (field: Field | undefined): ReadonlyArray<string> =>
-  (field?.branches ?? [])
-    .map((branch) => JSON.stringify([[...branch.lits].sort(), branch.value]))
-    .sort();
+  (field?.branches ?? []).map((branch) => JSON.stringify([branch.lits, branch.value]));
 
 /**
  * A surface's id: `@` and a hash of its definition as written. Token references are compared by
@@ -152,47 +154,122 @@ export const surfaceId = (
     ]),
   )}`;
 
-/** A surface written as another was, at another place: refused by the compile that made it. */
-export interface Copied {
-  readonly first: Made;
-  readonly copy: Made;
-}
-
-// The copies each store's style modules made, until a compile reads them.
-const copies = shared("surface-copies/1", () => new WeakMap<Store, Array<Copied>>());
-
-/** The surfaces the style modules of a store made, by id. */
+/** The surfaces the style modules of a store made, by id: the first of each by its place. */
 export const surfacesOf = (of: Store): ReadonlyMap<string, Made> => of.surfaces;
 
-/** The copies made into a store since it was last asked, which leave it. */
-export const copiesOf = (of: Store): ReadonlyArray<Copied> => {
-  const found = copies.get(of) ?? [];
+// A place `file:line:column` as its three parts, the numbers as numbers.
+const partsOf = (site: string | undefined): readonly [string, number, number] => {
+  const found = /^(.*):(\d+):(\d+)$/.exec(site ?? "");
 
-  copies.delete(of);
-
-  return found;
+  return found === null ? [site ?? "", 0, 0] : [found[1] ?? "", Number(found[2]), Number(found[3])];
 };
 
 /**
- * Holds a surface made in this pass, by its id. The same id from the same place is the surface
- * made again, as a dev server runs a module again; from another place it is a copy, which the
- * compile refuses (`DuplicateSurface`) and which is not held.
+ * Orders surfaces by where they were written: file, then line, then column, then label and
+ * module. Whichever host runs the modules, in whatever order, the same one comes first.
  */
-export const putSurface = (made: Made): void => {
+export const bySite = (a: Made, b: Made): number => {
+  const [fileA, lineA, columnA] = partsOf(a.site);
+  const [fileB, lineB, columnB] = partsOf(b.site);
+
+  if (fileA !== fileB) return fileA < fileB ? -1 : 1;
+
+  if (lineA !== lineB || columnA !== columnB) return lineA - lineB || columnA - columnB;
+
+  // One place under two labels, as a helper makes: by the label, then the module.
+  const [labelA, labelB] = [a.label ?? "", b.label ?? ""];
+  const [moduleA, moduleB] = [a.module ?? "", b.module ?? ""];
+
+  return labelA === labelB
+    ? moduleA === moduleB
+      ? 0
+      : moduleA < moduleB
+        ? -1
+        : 1
+    : labelA < labelB
+      ? -1
+      : 1;
+};
+
+/** The file of the place a surface was written at. */
+export const fileOf = (made: Made): string =>
+  (made.site ?? "").replace(/:\d+:\d+$/, "").replace(/^file:\/\//, "");
+
+/**
+ * The file a surface was written in, as a sentence names it: the file of its place where that is
+ * a module a host ran (a helper's module, or the style module itself), else the module whose body
+ * made it (the test table's host runs functions written in a test file), else the place's file.
+ */
+export const writtenIn = (made: Made): string | undefined => {
+  const file = made.site === undefined ? undefined : fileOf(made);
+
+  return file !== undefined && hasRun(file) ? file : (made.module ?? file);
+};
+
+/**
+ * Holds a surface made in this pass, under its id, beside every other definition of the id. The
+ * same id from the same place, under the same label and by the same module, is the surface made
+ * again, as a dev server runs a module again, and takes its place. Any other is kept beside it
+ * for the compile to refuse as a copy (`DuplicateSurface`), and leaves with the module that made
+ * it (`withdraw`), so a dev server that compiles a module twice refuses it twice.
+ */
+export const putSurface = (given: Omit<Made, "site">): void => {
   const all = store();
-  const before = all.surfaces.get(made.id);
+  const made: Made = { ...given, site: siteOf(given.stack) };
 
-  if (before !== undefined && siteOf(before.stack) !== siteOf(made.stack)) {
-    const found = copies.get(all) ?? [];
+  const others = (all.definitions.get(made.id) ?? []).filter(
+    (each) => each.site !== made.site || each.label !== made.label || each.module !== made.module,
+  );
 
-    copies.set(all, found);
-    found.push({ first: before, copy: made });
+  const definitions = [...others, made].sort(bySite);
 
-    return;
-  }
+  all.definitions.set(made.id, definitions);
+  all.surfaces.set(made.id, definitions[0] ?? made);
+};
 
-  all.surfaces.set(made.id, made);
-  makes("surfaces", made.id);
+/** A surface written as another is: at another place of one package, or at one under two labels. */
+export interface Copied {
+  readonly first: Made;
+  readonly copy: Made;
+  /** Whether the two were made at one place, under two labels: a helper's, or a loop's. */
+  readonly labels: boolean;
+}
+
+/**
+ * The copies among the surfaces of a store, by where the copy was written: the same definition at
+ * two places of one package (`packageOf` a file: a library's own copies are its own, and an app
+ * cannot import what a library does not export), or at one place under two labels. Only pairs
+ * one of which `reaches` are given: a dev server's pass asks of the modules it compiled.
+ */
+export const copiesOf = (
+  of: Store,
+  packageOf: (file: string) => string | undefined,
+  reaches: (made: Made) => boolean,
+): ReadonlyArray<Copied> => {
+  // Of two definitions of one id, the later by place: a copy, or none.
+  const copied = (first: Made, copy: Made): ReadonlyArray<Copied> => {
+    if (!reaches(first) && !reaches(copy)) return [];
+
+    if (first.site === copy.site) {
+      return first.label === copy.label ? [] : [{ first, copy, labels: true }];
+    }
+
+    return packageOf(fileOf(first)) === packageOf(fileOf(copy))
+      ? [{ first, copy, labels: false }]
+      : [];
+  };
+
+  return (
+    [...of.definitions.values()]
+      // A ground is a token group: one name of one content, which `Token.vars` holds.
+      .filter((definitions) => definitions.every((made) => made.kind !== "ground"))
+      .flatMap((definitions) =>
+        definitions.flatMap((copy, index) =>
+          definitions.slice(0, index).flatMap((first) => copied(first, copy)),
+        ),
+      )
+      .sort((a, b) => bySite(a.copy, b.copy) || bySite(a.first, b.first))
+  );
 };
 
 /** The ids of the surfaces `on` holds, or `InvalidValue` for what is none. */

@@ -38,6 +38,9 @@ beforeAll(async () => {
     "badge-a.css.ts": surfaced("badge", "#ffffff"),
     "badge-b.css.ts": surfaced("badge", "#eeeeee"),
     "copy.css.ts": surfaced("panel", "#ffffff"),
+    // Two surfaces apart, until an edit makes the second a copy of the first.
+    "late.css.ts": surfaced("late", "#fafafa"),
+    "later.css.ts": surfaced("later", "#f0f0f0"),
     // There before the server starts: its watcher reports a file made later as a change of it.
     "first.css.ts": group("g7kx", "#111111"),
     "second.css.ts": group("gjax", "#222222"),
@@ -292,8 +295,27 @@ describe("a surface's id in dev", () => {
   it("refuses a module whose surface is written as another module's, whatever its label", async () => {
     expect(await sent("badge-a.css.ts")).toContain("export const badge");
 
-    await expect(sent("copy.css.ts")).rejects.toThrow(
-      /SC123 DuplicateSurface: panel in copy\.css\.ts draws what badge in badge-a\.css\.ts draws: the same fill, ink, states and themes, written alike\. Import that one\./,
+    const refused =
+      /SC123 DuplicateSurface: badge in badge-a\.css\.ts and panel in copy\.css\.ts are written alike: the same fill, ink, states and themes\. Keep one, and import it where the other is drawn\./;
+
+    await expect(sent("copy.css.ts")).rejects.toThrow(refused);
+
+    // Asked for again with no edit: the server's runner keeps the module it ran, and does not
+    // run it again, so the copy is refused from what the store holds.
+    await expect(sent("copy.css.ts")).rejects.toThrow(refused);
+    await expect(sent("copy.css.ts")).rejects.toThrow(refused);
+  });
+
+  it("refuses a copy made while the module it copies waits to run again after an edit", async () => {
+    expect(await sent("late.css.ts")).toContain("{background-color:#fafafa}");
+    expect(await sent("later.css.ts")).toContain("{background-color:#f0f0f0}");
+
+    // An edit takes late.css.ts's surface out of the store; no page asks for it again.
+    await edited("late.css.ts", (text) => `// Edited.\n${text}`);
+    await edited("later.css.ts", () => surfaced("later", "#fafafa"));
+
+    await expect(sent("later.css.ts")).rejects.toThrow(
+      /SC123 DuplicateSurface: late in late\.css\.ts and later in later\.css\.ts are written alike/,
     );
   });
 
@@ -302,15 +324,19 @@ describe("a surface's id in dev", () => {
       text.replace("export const badge", "// Moved down a line.\nexport const badge"),
     );
 
-    expect(await sent("badge-a.css.ts")).toContain("{background-color:#fff}");
+    // Either module of the pair is refused while the copy stands, as a build refuses the app;
+    // the edited module is named once, not as a copy of its earlier self.
+    const refused =
+      /^SC123 DuplicateSurface: badge in badge-a\.css\.ts and panel in copy\.css\.ts are written alike/m;
 
-    // The copy is still refused: what the edited module made again is still its.
-    await expect(sent("copy.css.ts")).rejects.toThrow(/SC123 DuplicateSurface: panel in/);
+    await expect(sent("badge-a.css.ts")).rejects.toThrow(refused);
+    await expect(sent("copy.css.ts")).rejects.toThrow(refused);
 
-    // Once the copy draws its own fill, it is compiled.
+    // Once the copy draws its own fill, both are compiled.
     await edited("copy.css.ts", () => surfaced("panel", "#f5f5f5"));
 
     expect(await sent("copy.css.ts")).toContain("{background-color:#f5f5f5}");
+    expect(await sent("badge-a.css.ts")).toContain("{background-color:#fff}");
   });
 });
 

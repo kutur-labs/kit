@@ -139,10 +139,16 @@ export interface Store {
   /** Each key letters of a custom property, to the token it is of. */
   readonly customKeys: Map<string, string>;
   /**
-   * The surfaces made, by id: the hash of each one's definition as written. A dev server takes an
-   * edited module's out with the module, so its surfaces are made anew.
+   * The surfaces made, by id: the hash of each one's definition as written, to the first of its
+   * definitions by place.
    */
   readonly surfaces: Map<string, Made>;
+  /**
+   * Every definition of each surface id, in the order of their places: one per place, label and
+   * module. More than one is a copy unless a package boundary parts them. A dev server takes an
+   * edited module's out with the module, so its surfaces are made anew.
+   */
+  readonly definitions: Map<string, ReadonlyArray<Made>>;
   /**
    * The modules that made each entry a second content is refused under, by table and key. A dev
    * server takes an edited module's entries out with `withdraw`.

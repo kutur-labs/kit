@@ -6,8 +6,11 @@
 
 const slot: unique symbol = Symbol.for("@kutur-kit/strict-css/running/1");
 
+const ranSlot: unique symbol = Symbol.for("@kutur-kit/strict-css/ran/1");
+
 interface Realm {
   [slot]?: () => string | undefined;
+  [ranSlot]?: Set<string>;
 }
 
 // SAFETY: the slot is this package's own: it is empty or holds the function `runningBy` put.
@@ -20,6 +23,14 @@ export const runningBy = (read: () => string | undefined): void => {
 
 /** The file of the module whose body is running, where a host says. */
 export const running = (): string | undefined => realm[slot]?.();
+
+/** Notes that a host ran a module's body: a surface written in its file is named by it. */
+export const ran = (file: string): void => {
+  (realm[ranSlot] ??= new Set()).add(file);
+};
+
+/** Whether a host ran the module of a file. A test's table runs functions, and no file. */
+export const hasRun = (file: string): boolean => realm[ranSlot]?.has(file) ?? false;
 
 /** The modules that made each entry of a table, by the entry's key. */
 export type Makers = Map<string, Set<string>>;

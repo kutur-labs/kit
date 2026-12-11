@@ -174,6 +174,13 @@ const isPlain = (value: Holder): boolean => {
   return (prototype === Object.prototype || prototype === null) && authored(value) === undefined;
 };
 
+// The tag of a module's namespace object: Node's, and the one Vite's runner gives its own.
+const isNamespaceTag = (value: Holder | ReadonlyArray<Exported>, key: symbol): boolean =>
+  key === Symbol.toStringTag &&
+  Reflect.getPrototypeOf(value) === null &&
+  Predicate.hasProperty(value, Symbol.toStringTag) &&
+  value[Symbol.toStringTag] === "Module";
+
 const compiled = (node: Node, what: string, path: string): Found => ({
   node,
   compiled: `${what} at ${path}`,
@@ -275,8 +282,9 @@ const walk = (
   if (!isList(value) && !isPlain(value)) return buildTime(value, path);
 
   // A key that is a symbol is no key a literal of text can write, and one left out would be
-  // data lost without a word.
-  if (Object.getOwnPropertySymbols(value).length > 0) {
+  // data lost without a word. A module's namespace (`export * as tokens`) has one, its tag
+  // `Module`, which says what the object is and holds no data.
+  if (Object.getOwnPropertySymbols(value).some((key) => !isNamespaceTag(value, key))) {
     return refuse("it has a key that is a symbol");
   }
 

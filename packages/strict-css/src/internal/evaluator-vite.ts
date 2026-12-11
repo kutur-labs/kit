@@ -35,7 +35,7 @@ import {
 
 import { Evaluator, placeOf, thrown, type Library, type Place } from "./compiler.ts";
 import { NotKept, type Refusal } from "./errors.ts";
-import { runningBy } from "./makers.ts";
+import { ran, runningBy } from "./makers.ts";
 import { exportsOf, isHolder } from "./serialize.ts";
 
 /** The plugin that marks the server style modules run in. */
@@ -80,6 +80,8 @@ class Attributing extends ESModulesEvaluator {
 
       return;
     }
+
+    ran(file);
 
     await bodies.run(file, async () => {
       this.unfinished.add(file);

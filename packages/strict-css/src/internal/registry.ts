@@ -49,6 +49,7 @@ export const empty = (): Store => ({
   marks: new Map(),
   customKeys: new Map(),
   surfaces: new Map(),
+  definitions: new Map(),
   makers: new Map(),
 });
 
@@ -65,7 +66,6 @@ const owned = [
   "customKeys",
   "ruleNames",
   "rules",
-  "surfaces",
 ] as const;
 
 /** Notes the running module as a maker of an entry of a table it is withdrawn from. */
@@ -83,6 +83,26 @@ export const withdraw = (store: Store, modules: ReadonlySet<string>): void => {
     const table = owned.find((name) => name === entry.slice(0, at));
 
     if (table !== undefined) store[table].delete(entry.slice(at + 1));
+  }
+
+  // A surface's definitions each name the module that made it, kept in the order of their
+  // places: the first left is the one held.
+  for (const [id, definitions] of store.definitions) {
+    const left = definitions.filter(
+      (made) => made.module === undefined || !modules.has(made.module),
+    );
+
+    const [first] = left;
+
+    if (left.length === definitions.length) continue;
+
+    if (first === undefined) {
+      store.definitions.delete(id);
+      store.surfaces.delete(id);
+    } else {
+      store.definitions.set(id, left);
+      store.surfaces.set(id, first);
+    }
   }
 };
 

@@ -547,3 +547,102 @@ export const unringed = Look.merge(
     ).toEqual([[[{ kind: "focus", branches: ["waived"], probe: null }]]]);
   }, 60_000);
 });
+
+describe("a surface written alike in two packages, or in a module no entry is", () => {
+  // A library as it was written, which makes a surface and text on it.
+  const chips = (extra = "") => ({
+    "package.json": JSON.stringify({
+      name: "chips",
+      version: "1.0.0",
+      type: "module",
+      exports: { "./chip.css": "./chip.css.js" },
+    }),
+    "chip.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const chip = Surface.own({ label: "chip", fill: "#eef2ff", ink: "#171717" });\nexport const chipText = Look.make({ color: "#404040", on: [chip] });\n${extra}`,
+  });
+
+  const installed = (extra = "") =>
+    Object.fromEntries(
+      Object.entries(chips(extra)).map(([file, text]) => [`node_modules/chips/${file}`, text]),
+    );
+
+  // An app that imports the library's text, and writes the library's surface as its own.
+  const app = {
+    "main.ts": `import { held } from "./tag.css.ts";\n\nconsole.log(held);\n`,
+    "server.ts": `export { href } from "virtual:strict-css";\nexport { held } from "./tag.css.ts";\n`,
+    "tag.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\nimport * as Surface from "@kutur-kit/strict-css/Surface";\nimport { chipText } from "chips/chip.css";\n\nexport const tag = Surface.own({ label: "tag", fill: "#eef2ff", ink: "#171717" });\nexport const tagText = Look.make({ color: "#404040", on: [tag] });\nexport const held = { chipText, tag, tagText };\n`,
+  };
+
+  it("takes an app's surface written as a library's, and a library a package manager installs twice", async () => {
+    const root = await copied("surface-packages", {
+      ...installed(),
+      // npm nests a second copy of the library under the package that depends on it.
+      ...Object.fromEntries(
+        Object.entries(chips()).map(([file, text]) => [
+          `node_modules/widgets/node_modules/chips/${file}`,
+          text,
+        ]),
+      ),
+      "node_modules/widgets/package.json": JSON.stringify({
+        name: "widgets",
+        version: "1.0.0",
+        type: "module",
+        exports: { "./panel.css": "./panel.css.js" },
+      }),
+      "node_modules/widgets/panel.css.js": `import * as Look from "@kutur-kit/strict-css/Look";\nimport { chipText } from "chips/chip.css";\n\nexport const panelChip = Look.merge(chipText, Look.make({ marginBlock: "1rem" }));\n`,
+      ...app,
+      "tag.css.ts": app["tag.css.ts"].replace(
+        "export const held = { chipText, tag, tagText };",
+        `import { panelChip } from "widgets/panel.css";\n\nexport const held = { chipText, panelChip, tag, tagText };`,
+      ),
+    });
+
+    const built = await both(root, { libraries: ["chips", "widgets"] });
+
+    expect(sheet(built.client)[1]).toContain("{background-color:#eef2ff}");
+  }, 60_000);
+
+  it("refuses a library's own copy, named in the library", async () => {
+    const root = await copied("surface-library-copy", {
+      ...installed(
+        `export const pill = Surface.own({ label: "pill", fill: "#eef2ff", ink: "#171717" });\n`,
+      ),
+      ...app,
+    });
+
+    const { message } = await refused(() => both(root, { libraries: ["chips"] }));
+
+    expect(message).toBe(
+      "SC123 DuplicateSurface: chip in chip.css.js and pill in chip.css.js are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.",
+    );
+  }, 60_000);
+
+  it("names a surface a helper makes by the file the helper is written in", async () => {
+    const root = await copied("surface-helper", {
+      "src/shared/tone.ts": `import * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const chip = () => Surface.own({ label: "chip", fill: "#ffffff", ink: "#171717" });\n`,
+      "src/features/profile/styles.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nimport { chip } from "../../shared/tone.ts";\n\nexport const own = chip();\nexport const name = Look.make({ color: "#bbbbbb", on: [own] });\n`,
+      "main.ts": `import { name } from "./src/features/profile/styles.css.ts";\n\nconsole.log(name);\n`,
+      "server.ts": `export { href } from "virtual:strict-css";\nexport { name } from "./src/features/profile/styles.css.ts";\n`,
+    });
+
+    const { message } = await refused(() => both(root, { schemes: ["light"] }));
+
+    expect(message).toMatch(
+      /^SC112 LowContrast: features\/profile\/styles\.css\.ts name, light scheme, at rest, on the surface chip in shared\/tone\.ts, #ffffff: /,
+    );
+  }, 60_000);
+
+  it("names a surface in a shared module an entry's module imports from the app's root", async () => {
+    const root = await copied("surface-shared", {
+      "src/shared/surfaces.css.ts": `import * as Surface from "@kutur-kit/strict-css/Surface";\n\nexport const card = Surface.own({ label: "card", fill: "#ffffff", ink: "#171717" });\n`,
+      "src/features/search/styles.css.ts": `import * as Look from "@kutur-kit/strict-css/Look";\n\nimport { card } from "../../shared/surfaces.css.ts";\n\nexport const title = Look.make({ color: "#bbbbbb", on: [card] });\n`,
+      "main.ts": `import { title } from "./src/features/search/styles.css.ts";\n\nconsole.log(title);\n`,
+      "server.ts": `export { href } from "virtual:strict-css";\nexport { title } from "./src/features/search/styles.css.ts";\n`,
+    });
+
+    const { message } = await refused(() => both(root, { schemes: ["light"] }));
+
+    expect(message).toMatch(
+      /^SC112 LowContrast: features\/search\/styles\.css\.ts title, light scheme, at rest, on the surface card in shared\/surfaces\.css\.ts, #ffffff: /,
+    );
+  }, 60_000);
+});

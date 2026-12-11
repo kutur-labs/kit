@@ -28,6 +28,7 @@ import * as Sheet from "../../src/Sheet.ts";
 import * as Token from "../../src/Token.ts";
 import { classOf } from "../untyped.ts";
 import { pointed } from "./app.ts";
+import * as member from "./barrel-member.css.ts";
 import { evaluated } from "./evaluated.ts";
 import { table } from "./table.ts";
 
@@ -410,6 +411,23 @@ const lineOf = (marker: string): number =>
   readFileSync(here, "utf8")
     .split("\n")
     .findIndex((text) => text.includes(marker)) + 1;
+
+describe("a module's namespace", () => {
+  // A barrel's `export * as member` holds the module's namespace, whose one symbol key is its
+  // tag "Module": that is no data, and the namespace is kept as an object of its members.
+  it.effect("keeps an export that is a module's namespace", () =>
+    Effect.gen(function* () {
+      const compiled = yield* compile(["barrel"]).pipe(
+        Effect.provide(table({ barrel: () => ({ member }) })),
+      );
+
+      const { rename } = yield* assemble(compiled, hashed, both);
+      const module = yield* evaluated((yield* printed(yield* only(compiled), { rename })).code);
+
+      expect(module["member"]).toEqual({ quiet: [like(/^cu\d\w{5}$/)], space: "1rem" });
+    }),
+  );
+});
 
 describe("a pass that is refused", () => {
   const refusedBy = (run: () => object) =>

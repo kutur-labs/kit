@@ -584,6 +584,9 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
   const affected = new Map<string, ReadonlyArray<string>>();
   const dev = new Map<string, Promise<DevModule>>();
   const settled = new Map<string, DevModule>();
+  // The style modules an edit withdrew from the store that have not run since: the next module
+  // compiled runs them first, so a copy made in between meets their surfaces.
+  const pending = new Set<string>();
 
   const resolved = (): ResolvedConfig => {
     if (config === undefined) throw new Error("strict-css: the plugin ran before Vite's config.");
@@ -740,7 +743,21 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
       const result = await run(
         Effect.gen(function* () {
-          const compiled = yield* compile([file], { store: devStore });
+          const host = yield* Host;
+          const waiting = [...pending].filter((each) => each !== file);
+
+          pending.clear();
+
+          // What they refuse is theirs, refused where each is asked for: here they run for the
+          // surfaces they make, and refuse nothing.
+          for (const each of waiting) {
+            yield* Effect.result(compile([each], { store: devStore, reach: () => new Set() }));
+          }
+
+          const compiled = yield* compile([file], {
+            store: devStore,
+            reach: () => new Set(host.files(file)),
+          });
 
           // What the build refuses of an element by itself; the checks of the whole app read
           // every module together, and run in the build and `strict-css check`.
@@ -752,7 +769,6 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
             : Effect.succeed(first);
 
           const text = yield* printed(module, { rename: asIs });
-          const host = yield* Host;
 
           return {
             module,
@@ -1332,6 +1348,8 @@ export const strictCss = <const S extends ReadonlyArray<"light" | "dark"> = Sche
 
       withdraw(devStore, again);
       withdrawSupports(again);
+
+      for (const each of again) if (isStyle(each)) pending.add(each);
     },
 
     // An edit of a file a style module imports updates that style module in the page: its rules

@@ -12,9 +12,10 @@ import * as Css from "../../src/Css.ts";
 import * as CustomFunction from "../../src/CustomFunction.ts";
 import * as Focus from "../../src/Focus.ts";
 import * as Forced from "../../src/Forced.ts";
-import { appRefused, compile, diagnose, sharedTheme } from "../../src/internal/compiler.ts";
+import { appRefused, compile, diagnose, sharedTheme, within } from "../../src/internal/compiler.ts";
+import { empty } from "../../src/internal/registry.ts";
 import { both, type Schemes } from "../../src/internal/schemes.ts";
-import { surfacesOf } from "../../src/internal/statement.ts";
+import { putSurface, surfacesOf } from "../../src/internal/statement.ts";
 import * as Look from "../../src/Look.ts";
 import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
@@ -746,10 +747,10 @@ describe("a surface's id, from its definition", () => {
       });
 
       expect(`${found.code} ${found.tag}: ${found.message}`).toBe(
-        "SC123 DuplicateSurface: panel in b.css.ts draws what card in a.css.ts draws: the same fill, ink, states and themes, written alike. Import that one.",
+        "SC123 DuplicateSurface: card in a.css.ts and panel in b.css.ts are written alike: the same fill, ink, states and themes. Keep one, and import it where the other is drawn.",
       );
 
-      // At the copy, in the source.
+      // At the one written later, in the source.
       expect(found.file).toBe(here);
       expect(found.line).toBeGreaterThan(0);
     }),
@@ -775,9 +776,29 @@ describe("a surface's id, from its definition", () => {
           }),
         });
 
+        // A branch of two literals, joined in the other order.
+        const joined = yield* failed({
+          "/app/a.css.ts": () => ({
+            card: Surface.own({
+              label: "card",
+              fill: { rest: "#ffffff", [Cond.and(Cond.hover, Cond.focusVisible)]: "#eeeeee" },
+              ink: "#171717",
+            }),
+          }),
+          "/app/b.css.ts": () => ({
+            panel: Surface.own({
+              label: "panel",
+              fill: { rest: "#ffffff", [Cond.and(Cond.focusVisible, Cond.hover)]: "#eeeeee" },
+              ink: "#171717",
+            }),
+          }),
+        });
+
+        expect(joined.tag).toBe("DuplicateSurface");
+
         // A surface of no label is named by its place: here a test's line, as a helper's is.
         expect(found.message).toMatch(
-          /^at b\.css\.ts at \S+contrast\.test\.ts:\d+ draws what card in a\.css\.ts draws: /,
+          /^card in a\.css\.ts and at b\.css\.ts at \S+contrast\.test\.ts:\d+ are written alike: /,
         );
       }),
   );
@@ -857,6 +878,89 @@ describe("a surface's id, from its definition", () => {
 
       expect(library).toHaveLength(1);
       expect(app).toEqual(library);
+    }),
+  );
+
+  it.effect("refuses one place that makes a surface under two labels: a helper's, a loop's", () =>
+    Effect.gen(function* () {
+      const card = (label: "card" | "panel" | "tile") =>
+        Surface.own({ label, fill: "#ffffff", ink: "#171717" });
+
+      const helper = yield* failed({
+        "/app/a.css.ts": () => ({ card: card("card") }),
+        "/app/b.css.ts": () => ({ panel: card("panel") }),
+      });
+
+      expect(`${helper.code} ${helper.tag}: ${helper.message}`).toMatch(
+        /^SC123 DuplicateSurface: card in a\.css\.ts and panel in b\.css\.ts are one surface, made at \S*contrast\.test\.ts:\d+ under two labels\. Make it once, under one label, and import it where the other is drawn\.$/,
+      );
+      expect(helper.file).toBe(here);
+
+      const loop = yield* failed({
+        "/app/a.css.ts": () =>
+          Object.fromEntries(
+            (["tile", "card", "panel"] as const).map((label) => [label, card(label)]),
+          ),
+      });
+
+      // By label, whatever order the loop made them in.
+      expect(loop.message).toMatch(/^card in a\.css\.ts and panel in a\.css\.ts are one surface/);
+    }),
+  );
+
+  it.effect(
+    "takes surfaces that differ only in a placeholder, a contrast, a kind or a ground",
+    () =>
+      Effect.gen(function* () {
+        const plain = { fill: "#ffffff", ink: "#171717" } as const;
+
+        expect(
+          yield* said({
+            "/app/page.css.ts": page,
+            "/app/a.css.ts": () => {
+              const other = Surface.ground("idOtherGround", plain);
+
+              return {
+                other,
+                own: Surface.own({ label: "own", ...plain }),
+                held: Surface.own({ label: "held", ...plain, placeholder: "#5c5c5c" }),
+                marked: Surface.own({ label: "marked", ...plain, contrast: Contrast.mark }),
+                region: Surface.make(page().ground, { label: "region", ...plain }),
+                elsewhere: Surface.make(other, { label: "elsewhere", ...plain }),
+              };
+            },
+          }),
+        ).toEqual([]);
+      }),
+  );
+
+  // A dev server imports a module again under a query of its file (`?t=`), which is in the place
+  // its stack gives.
+  it.effect("holds a module run again under a query of its file as one surface", () =>
+    Effect.gen(function* () {
+      const store = empty();
+
+      const sites = yield* within(
+        store,
+        Effect.sync(() => {
+          Surface.own({ fill: "#ffffff", ink: "#171717" });
+
+          const [made] = [...store.definitions.values()].flat();
+
+          for (const query of ["", "?t=1702", "?v=4f2a"]) {
+            if (made !== undefined) {
+              putSurface({ ...made, stack: `Error: at\n    at /app/a.css.ts${query}:4:9` });
+            }
+          }
+
+          return [...store.definitions.values()].flat().map((each) => each.site);
+        }),
+      );
+
+      expect(sites).toEqual([
+        expect.stringMatching(/contrast\.test\.ts:\d+:\d+$/),
+        "/app/a.css.ts:4:9",
+      ]);
     }),
   );
 
@@ -3938,8 +4042,9 @@ describe("what a statement says, held where the row says otherwise", () => {
         "/app/r.css.ts": region(() => Focus.ring({ color: "#ffffff", width: "2px", gap: "2px" })),
       });
 
+      // The ground both modules make at one place is named by the first module in path order.
       expect(ring).toMatch(
-        /^SC112 LowContrast: r\.css\.ts region, light scheme, under :focus-visible, on the surface checkGround in r\.css\.ts, #ffffff: focus outline color #fff/,
+        /^SC112 LowContrast: r\.css\.ts region, light scheme, under :focus-visible, on the surface checkGround in page\.css\.ts, #ffffff: focus outline color #fff/,
       );
 
       expect(
