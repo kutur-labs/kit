@@ -223,6 +223,30 @@ type Rests<V, What extends string> =
 // What a color of text takes, and a fill.
 type Ink<V> = Said<{ readonly color: V }, "color">;
 
+// A surface's ink is read over its fill: a keyword of the color around it or of the engine's is
+// none the build reads there (round gemini1: the types offered inherit and unset, which the build
+// refused, SC113). A fill that paints nothing in any cell draws the color around it where it lies,
+// which the build reads (an input inside a field's frame).
+type OwnInk<V, F> = [Exclude<Look.Leaves<F>, "transparent">] extends [never]
+  ? Ink<V>
+  : PaintedInk<V>;
+
+type PaintedInk<V> = [
+  Extract<
+    Look.Leaves<V>,
+    | "inherit"
+    | "unset"
+    | "initial"
+    | "revert"
+    | "revert-layer"
+    | "revert-rule"
+    | "currentColor"
+    | "currentcolor"
+  >,
+] extends [never]
+  ? Ink<V>
+  : Wrong<'a surface\'s ink is read over the fill it paints, so it is a color of its own: write a color, as hex ("#0068d6") or made by Css.rgb, Css.oklch, Css.mix and Css.lightDark'>;
+
 type Fill<V> = Said<{ readonly backgroundColor: V }, "backgroundColor">;
 
 // What a placeholder adds to a surface's fields: its color, at full opacity.
@@ -565,7 +589,7 @@ type AsGround<V> = V extends Ground.Any ? V : never;
  * @category constructors
  */
 export const make = <
-  V extends Ground.Any | Any,
+  V extends Ground.Any | Look.Any,
   const N extends string,
   const F,
   const I,
@@ -600,8 +624,9 @@ export const make = <
 > => {
   const name = spelt("Surface.make", values.name);
   // SAFETY: the types hold the ground to one; `groupOf` refuses what is none.
-  const group = groupOf("Surface.make", ground as Ground.Any);
-  const groupName = ground[SurfaceTypeId];
+  const grounded = ground as Ground.Any;
+  const group = groupOf("Surface.make", grounded);
+  const groupName = grounded[SurfaceTypeId];
 
   // Under forced colors the pair's fill and text, where the surface has one.
   const forced = values.forced;
@@ -704,7 +729,7 @@ export const own = <
 >(values: {
   readonly name: N & Named<N>;
   readonly fill: F & Fill<F> & Rests<F, "fill">;
-  readonly ink: I & Ink<I> & Rests<I, "ink">;
+  readonly ink: I & OwnInk<I, F> & Rests<I, "ink">;
   readonly placeholder?: P & Ink<P>;
   readonly contrast?: C & Said<{ readonly contrast: C }, "contrast">;
   readonly forced?: X & PairedAtRest<F, X>;
@@ -1002,6 +1027,12 @@ type AsMask<F> = {
   readonly [K in keyof F as K extends keyof MaskKeys ? MaskKeys[K] : never]: F[K];
 };
 
+// A mask of no field states a mask that cuts nothing (round gemini1: the types took it, and the
+// module's run refused it).
+type Masking<F> = [Extract<Exclude<keyof F, "because">, keyof MaskKeys>] extends [never]
+  ? Wrong<"Surface.mask takes at least one field of a mask beside because: image, clip, composite, mode, origin, position, repeat, size or a border's">
+  : unknown;
+
 type MaskChecked<F> =
   Look.Checked<AsMask<F>, MaskKeys[keyof MaskKeys]> extends infer C
     ? {
@@ -1040,7 +1071,7 @@ export const mask = <
   // fields are optional, and say that of each.
   const F,
 >(
-  values: { readonly because: B & Forced.Because<B> } & F & MaskChecked<F>,
+  values: { readonly because: B & Forced.Because<B> } & F & MaskChecked<F> & Masking<F>,
 ): Look.Look<AsMask<F>> => {
   if (!Predicate.isObject(values)) {
     throw new InvalidValue({

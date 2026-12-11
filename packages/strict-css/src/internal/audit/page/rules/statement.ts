@@ -46,22 +46,24 @@ const generatedText = (content: string): string => {
     : content;
 };
 
-// The text an element shows of its own: its text nodes, what its ::before and ::after write, an
-// input's value or placeholder, and a select's chosen option. Text at a font size of 0 shows
-// nothing.
-const ownText = (element: Element): ReadonlyArray<string> => {
+// The text an element shows of its own, each with the pseudo-element that colors it: its text
+// nodes, whose first line `::first-line` colors, what its ::before and ::after write, an input's
+// value or placeholder, and a select's chosen option. Text at a font size of 0 shows nothing.
+const ownText = (
+  element: Element,
+): ReadonlyArray<{ readonly text: string; readonly pseudo: string | undefined }> => {
   if (Number.parseFloat(style(element).fontSize) === 0) return [];
 
   const nodes = [...element.childNodes].flatMap((node) =>
     node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== ""
-      ? [(node.textContent ?? "").trim()]
+      ? [{ text: (node.textContent ?? "").trim(), pseudo: "::first-line" }]
       : [],
   );
 
   const generated = pseudos.slice(1).flatMap((pseudo) => {
     const text = generatedText(style(element, pseudo).content);
 
-    return text === "" ? [] : [text];
+    return text === "" ? [] : [{ text, pseudo }];
   });
 
   const field =
@@ -74,13 +76,14 @@ const ownText = (element: Element): ReadonlyArray<string> => {
           )
         : [];
 
-  return [...nodes, ...generated, ...field];
+  return [...nodes, ...generated, ...field.map((text) => ({ text, pseudo: undefined }))];
 };
 
-/** Text shown, and the element whose box draws it. */
+/** Text shown, the element whose box draws it, and the pseudo-element that colors it. */
 interface Held {
   readonly text: string;
   readonly holder: Element;
+  readonly pseudo: string | undefined;
 }
 
 // The text shown in an element and in what it holds, each with its holder, down to children
@@ -91,7 +94,7 @@ const textIn = (drawings: Drawings, element: Element): ReadonlyArray<Held> => {
   if (!isShown(element)) return [];
 
   return [
-    ...ownText(element).map((text) => ({ text, holder: element })),
+    ...ownText(element).map(({ text, pseudo }) => ({ text, holder: element, pseudo })),
     ...[...element.children].flatMap((child) =>
       (drawings.of(child) ?? []).some((candidate) => candidate.row.inks)
         ? []
@@ -150,12 +153,11 @@ interface Kind {
     | undefined;
 }
 
-const textFound = (
-  page: Page,
-  found: { readonly text: string; readonly holder: Element },
-  what: string,
-) => {
-  const color = page.rgba(style(found.holder).color);
+// The text's color is the pseudo-element's that draws it (round gemini1: text a decor's ::before
+// or ::first-line drew in #dddddd was named in the element's #111111).
+const textFound = (page: Page, found: Held, what: string) => {
+  // An engine that keeps no style of the pseudo-element gives its color as empty.
+  const color = page.rgba(style(found.holder, found.pseudo).color || style(found.holder).color);
 
   return {
     reason: StatementReason.cases.TextFound.make({

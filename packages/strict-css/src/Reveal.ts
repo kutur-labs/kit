@@ -86,16 +86,18 @@ type Hidden<L> = [keyof L] extends [never]
  * @since 0.1.0
  * @category models
  */
-export type Revealed<L> = { readonly [K in keyof L]: Written };
+export type Revealed<L> = { readonly [K in keyof L]: Written<L[K]> };
 
 /**
- * A field as a reveal writes it: the build reads it, and no type does.
+ * A field as a reveal writes it: the build reads it, and a type reads only the value it hides
+ * by, `H` (a region takes a reveal that hides by an opacity of 0).
  *
  * @since 0.1.0
  * @category models
  */
-export interface Written {
+export interface Written<out H = unknown> {
   readonly "~strict-css/Reveal/written": true;
+  readonly "~strict-css/Reveal/hides": (hidden: never) => H;
 }
 
 const unmarked = (): never => {

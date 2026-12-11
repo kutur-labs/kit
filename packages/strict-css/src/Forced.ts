@@ -186,6 +186,12 @@ export type EdgeColor =
   | "VisitedText"
   | "ActiveText";
 
+// A color an edge takes, or the sentence of why another is not (round gemini1: the types said
+// only that "Highlight" was not an `EdgeColor`).
+type EdgeOf<C> = C extends EdgeColor
+  ? unknown
+  : Wrong<"an edge lies on an author's fill, which forced colors draw as Canvas, Field or ButtonFace: it takes a system color 3:1 from each in every palette, CanvasText, ButtonBorder, ButtonText, FieldText, GrayText, LinkText, VisitedText or ActiveText (Firefox draws Highlight 2.94:1 on Canvas)">;
+
 /**
  * The system colors an edge is drawn in, as `EdgeColor` names them.
  *
@@ -234,8 +240,8 @@ const outlineWrites: ReadonlySet<string> = new Set([
  * @since 0.1.0
  * @category constructors
  */
-export const edge = <const C extends EdgeColor>(values: {
-  readonly color: C;
+export const edge = <const C extends string>(values: {
+  readonly color: C & EdgeOf<C>;
   readonly inside: boolean;
 }): Look.Look<{
   readonly outlineStyle: { readonly "@forced-colors": { readonly "!:focus-visible": "solid" } };

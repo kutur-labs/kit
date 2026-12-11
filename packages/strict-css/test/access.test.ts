@@ -9,7 +9,7 @@ import * as CustomFunction from "../src/CustomFunction.ts";
 import * as Focus from "../src/Focus.ts";
 import * as Forced from "../src/Forced.ts";
 import { over, painted, worst } from "../src/internal/color.ts";
-import { forcedPalettes } from "../src/internal/contrast.ts";
+import { forcedPalettes, leastForced } from "../src/internal/contrast.ts";
 import { store } from "../src/internal/registry.ts";
 import { statementsOf } from "../src/internal/statement.ts";
 import { forcedSystemColors, framed } from "../src/internal/value.ts";
@@ -1428,6 +1428,18 @@ describe("round neon, when a style module runs", () => {
       }),
     ).not.toThrow();
 
+    // Round gemini1: the stated keyframes above answered for the same frames made with no
+    // statement, here and on any element.
+    expect(
+      thrown(() =>
+        untyped(ViewTransition.make)("accessNeonTwin", {
+          old: { animationName: untyped(Motion.keyframes)(stops), animationDuration: "1s" },
+        }),
+      ),
+    ).toMatch(
+      /^InvalidValue ViewTransition\.make: old\.animationName: keyframes that change 8 times/,
+    );
+
     expect(() =>
       ViewTransition.make("accessNeonOnce", {
         new: { animationName: flash, animationDuration: "100ms", animationIterationCount: 1 },
@@ -1456,5 +1468,13 @@ describe("an edge under forced colors", () => {
     expect(thrown(() => untyped(Forced.edge)({ color: "Highlight", inside: false }))).toMatch(
       /^InvalidValue Forced\.edge: color: "Highlight" is not taken\. An edge lies on an author's fill/,
     );
+  });
+
+  // Round gemini1: reading Chromium's palettes alone failed no test, as no ring a constructor
+  // draws is below 3:1 in Firefox's alone. The reader is held here: Canvas over Highlight is
+  // 8.7:1 and more in Chromium's two, and 2.94:1 in Firefox's.
+  it("reads a ring over another pair's fill in Firefox's palette, and a pair's own in Chromium's", () => {
+    expect(leastForced("Canvas", "Highlight")).toBeCloseTo(2.94, 2);
+    expect(leastForced("HighlightText", "Highlight")).toBeGreaterThan(8);
   });
 });

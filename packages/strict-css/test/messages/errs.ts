@@ -2338,3 +2338,50 @@ const errsFlash = Motion.keyframes({
 ViewTransition.make("errsNeonTwenty", {
   new: { animationName: errsFlash, animationDuration: "100ms", animationIterationCount: 20 },
 });
+
+// --- Round gemini1: what the verification of the neon fixes found ------------------------------
+
+// expect: Surface.make takes a ground made by Surface.ground, whose fill the region themes
+Surface.make(Surface.decor({ fill: "#eeeeee" }), {
+  name: "errsGeminiDecor",
+  fill: "#ffffff",
+  ink: "#171717",
+});
+
+// expect: Surface.make takes a ground made by Surface.ground, whose fill the region themes
+Surface.make(Look.make({ display: "block" }), {
+  name: "errsGeminiLook",
+  fill: "#ffffff",
+  ink: "#171717",
+});
+
+// expect: an edge lies on an author's fill, which forced colors draw as Canvas, Field or ButtonFace: it takes a system color 3:1 from each in every palette
+Forced.edge({ color: "Highlight", inside: false });
+
+// expect: an argument has no value: give size a value of its parameter's kind, or leave out a parameter of a default
+CustomFunction.call(errsSized, { size: undefined });
+
+// expect: a surface's ink is read over the fill it paints, so it is a color of its own: write a color
+Surface.own({ name: "errsGeminiInherit", fill: "#ffffff", ink: "inherit" });
+
+// expect: Contrast.large takes a step of a type scale, TypeScale.make(sizes), of 24px or more (18.667px bold): a text size is a step of one, never a literal
+Contrast.large({ fontSize: "1.5rem" });
+
+// expect: Surface.decor states that its element holds no text, and these keys color text
+Look.merge(
+  Surface.decor({ fill: "#eeeeee" }),
+  Look.make({ "::first-line": Look.make({ color: "#dddddd" }) }),
+);
+
+// expect: a region's element draws its text in the region's pair, and these keys draw it in other colors
+Look.merge(
+  Surface.make(Surface.ground("errsGeminiGround", { fill: "#ffffff", ink: "#171717" }), {
+    name: "errsGeminiRegion",
+    fill: "#ffffff",
+    ink: "#171717",
+  }),
+  Look.make({ opacity: { rest: 1, [Cond.checked]: 0.5 } }),
+);
+
+// expect: Surface.mask takes at least one field of a mask beside because
+Surface.mask({ because: "a probe of a mask that cuts nothing" });

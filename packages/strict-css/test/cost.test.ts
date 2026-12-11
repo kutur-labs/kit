@@ -339,14 +339,17 @@ describe("what the types cost to check", () => {
     // Round neon: 4,914,973 measured. A decor merged with text (`DecorInked`), a visited color
     // over a translucent one, Contrast.inactive at rest, Surface.mask, a call's arguments by
     // kind, and the tests of each (88,000; size is no constraint now).
-    "of the package's sources and tests is within 4,930,000 instantiations",
+    // Round gemini1: 4,961,370 measured. Text a decor's pseudo-elements draw, a region's fade
+    // by condition and statement, a reveal's hidden value, Contrast.large's weights, the
+    // sentences of a mask, an edge and a call, and the tests of each (size is no constraint now).
+    "of the package's sources and tests is within 4,975,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_930_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_975_000);
     },
   );
 });
@@ -505,7 +508,10 @@ describe("what the package declares", () => {
   // options' sentences and `Focus`'s reason `Unseen` (4,333).
   // Round keys2: 1,033,883 measured. `Focus.ShownOf` as one signature, the sentences of the
   // window's em, turn and factors, and `Unmoved`'s zero forms (4,550).
-  it("is within 1,047,000 bytes of declarations", () => {
+  // Round gemini1: 1,047,353 measured. `Css.Glyphs`, `Contrast.LargeFields`, `Reveal.Written`'s
+  // hidden value and the sentences of a mask, an edge, a call and a surface's ink (size is no
+  // constraint now).
+  it("is within 1,052,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -527,7 +533,7 @@ describe("what the package declares", () => {
       expect(bytes).toBeGreaterThan(0);
       // Round neon: 1,041,728 bytes measured, with Surface.mask, Forced.EdgeColor and the
       // sentences of the checks above.
-      expect(bytes).toBeLessThanOrEqual(1_047_000);
+      expect(bytes).toBeLessThanOrEqual(1_052_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

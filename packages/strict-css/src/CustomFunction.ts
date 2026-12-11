@@ -202,13 +202,24 @@ type DefaultsUsed<P, A> = {
 
 type Unknown<A, P> = {
   readonly [N in keyof A]: N extends keyof P
-    ? P[N] extends Typed | Defaulted
-      ? A[N] extends In[ParameterKind<P[N]>]
-        ? unknown
-        : Wrong<`"${N & string}" is a parameter of the kind ${ParameterKind<P[N]>}: give it a value of that kind`>
-      : unknown
+    ? undefined extends A[N]
+      ? unknown
+      : P[N] extends Typed | Defaulted
+        ? A[N] extends In[ParameterKind<P[N]>]
+          ? unknown
+          : Wrong<`"${N & string}" is a parameter of the kind ${ParameterKind<P[N]>}: give it a value of that kind`>
+        : unknown
     : Wrong<`"${N & string}" is no parameter`>;
 };
+
+// An argument of `undefined`, named on the arguments: a sentence on the value itself would be
+// `undefined` and an object at once, which is `never` (round gemini1: "Type 'undefined' is not
+// assignable to type 'never'").
+type Undefined<A> = [
+  { readonly [N in keyof A]: undefined extends A[N] ? N : never }[keyof A],
+] extends [never]
+  ? unknown
+  : Wrong<`an argument has no value: give ${{ readonly [N in keyof A]: undefined extends A[N] ? N : never }[keyof A] & string} a value of its parameter's kind, or leave out a parameter of a default`>;
 
 // The parameters of no default a call leaves out, named in one sentence.
 type Given<A, P> = [
@@ -404,7 +415,7 @@ export const call = <
   const A extends { readonly [N in keyof A]: unknown },
 >(
   fn: CustomFunction<P, K, R, V>,
-  args: A & Unknown<A, P> & Given<A, P> & PrintedIn<"CustomFunction.call", A>,
+  args: A & Undefined<A> & Unknown<A, P> & Given<A, P> & PrintedIn<"CustomFunction.call", A>,
 ): Value<
   K,
   | R

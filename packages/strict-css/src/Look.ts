@@ -30,6 +30,7 @@ import type {
   Asks,
   Count,
   Frames,
+  Glyphs,
   In,
   Kind,
   Fixed,
@@ -81,6 +82,7 @@ import type {
   Visitable,
 } from "./internal/table.ts";
 import type { IsUnion, Wrong, WrongKeys } from "./internal/wrong.ts";
+import type * as Reveal from "./Reveal.ts";
 import type * as Surface from "./Surface.ts";
 import type { Assigned, Var } from "./Token.ts";
 
@@ -2073,26 +2075,56 @@ export type InactiveAtRest<F> = F extends { readonly contrast: infer C }
 
 // A decor merged with a color of text: the decor states that its element holds no text, so the
 // build reads none of its colors (round neon C4: #dddddd text on a decor of #eeeeee was taken and
-// drew 1.17:1 in Chromium, Firefox and WebKit). A fill that holds text is a surface's own.
+// drew 1.17:1 in Chromium, Firefox and WebKit). Text a pseudo-element draws, or colors, is text on
+// the decor too, whatever its own fill: the build reads no color of a decor's row (round gemini1
+// D1, D3: the same pair drawn by ::first-line and by ::before). A fill that holds text is a
+// surface's own.
 type DecorInked<M> = M extends {
   readonly surface: Surface.Brand<"decor", string>;
 }
-  ? [Extract<keyof M, InkKey>] extends [never]
+  ? [InkedKeys<M>] extends [never]
     ? unknown
     : WrongKeys<
         "Surface.decor states that its element holds no text, and these keys color text: draw a fill that holds text with Surface.own({ name, fill, ink })",
-        Extract<keyof M, InkKey>
+        InkedKeys<M>
       >
   : unknown;
+
+// The keys that color an element's own text or draw it, and the pseudo-elements that do on it.
+type InkedKeys<M> =
+  | Extract<keyof M, InkKey>
+  | (M extends { readonly content: infer C } ? DrawsGlyphs<C, "content"> : never)
+  | { readonly [E in Extract<keyof M, Pseudo>]: PseudoInked<E, M[E]> }[Extract<keyof M, Pseudo>];
+
+type PseudoInked<E, F> = [Extract<keyof F, "color" | "WebkitTextFillColor">] extends [never]
+  ? F extends { readonly content: infer C }
+    ? DrawsGlyphs<C, E>
+    : never
+  : E;
+
+// `K` where content draws glyphs in some branch: text of `Css.str`, or `Css.content` of text, an
+// attribute's text, a counter or a quotation mark.
+type DrawsGlyphs<C, K> = [Glyphed<Leaves<C>>] extends [never] ? never : K;
+
+type Glyphed<L> = L extends Glyphs
+  ? true
+  : L extends { readonly "~Text": infer T extends string }
+    ? T extends ""
+      ? never
+      : true
+    : never;
 
 // The keys that color an element's own text.
 type InkKey = "color" | "WebkitTextFillColor" | "::placeholder";
 
-// A region merged with a key that draws its text in other colors than its pair (an opacity of 0
-// draws none, and 1 the pair): the build holds
+// A region merged with a key that draws its text in other colors than its pair: the build holds
 // the pair to 4.5:1 where the region is made, and reads nothing else of its element (round neon
 // C2: a white fill of text and an opacity of 0.1 on a region were taken, drawn at 1.00:1 and
-// 1.26:1).
+// 1.26:1). An opacity of 0 draws none, and 1 the pair; between them it is taken under
+// `Cond.disabled` or where the look states `Contrast.inactive`, as any element's fade is, and a
+// reveal hides by one of 0. A filter, a backdrop filter and a blend of a look draw shadows and
+// blurs alone, which change no color of the text (round gemini1 R1 to R5 were refused here and
+// taken by the build).
 type RegionRedrawn<M> = M extends {
   readonly surface: Surface.Brand<"region", string>;
 }
@@ -2105,12 +2137,60 @@ type RegionRedrawn<M> = M extends {
   : unknown;
 
 type RedrawnKeys<M> =
-  | Extract<keyof M, "WebkitTextFillColor" | "filter" | "backdropFilter" | "mixBlendMode">
+  | Extract<keyof M, "WebkitTextFillColor">
   | (M extends { readonly opacity: infer O }
-      ? [Exclude<Leaves<O>, 0 | 1>] extends [never]
-        ? never
-        : "opacity"
+      ? O extends Reveal.Written<infer H>
+        ? H extends 0 | 1 | "0" | "1"
+          ? never
+          : "opacity"
+        : [Faded<O, InactiveAt<M extends { readonly contrast: infer C } ? C : never>>] extends [
+              never,
+            ]
+          ? never
+          : "opacity"
       : never);
+
+// `true` where an opacity has a branch between 0 and 1 outside a disabled cell: one of
+// `:disabled`, or one the look states `Contrast.inactive` in (`Inactive`, its paths).
+type Faded<O, Inactive extends string> = "" extends Inactive
+  ? never
+  : O extends Leaf
+    ? O extends 0 | 1
+      ? never
+      : true
+    : Flat<O> extends infer B
+      ? B extends Branch<infer P, infer W>
+        ? W extends 0 | 1
+          ? never
+          : Disabling<P> extends true
+            ? never
+            : P extends Inactive
+              ? never
+              : true
+        : true
+      : never;
+
+// Whether a path holds under `:disabled`, not under its negation.
+type Disabling<P> = P extends `${infer Before}:disabled${string}`
+  ? Before extends `${string}!`
+    ? false
+    : true
+  : false;
+
+// The paths of a `contrast` that state `Contrast.inactive`, `""` for its rest.
+type InactiveAt<C, P extends string = ""> =
+  C extends Contrast.Contrast<infer S>
+    ? S extends "inactive"
+      ? P
+      : never
+    : C extends object
+      ? {
+          readonly [K in Extract<keyof C, string>]: InactiveAt<
+            C[K],
+            K extends "rest" ? P : Join<P, K>
+          >;
+        }[Extract<keyof C, string>]
+      : never;
 
 // A turn the build reads as unknown beside large text: one about an axis (`Css.turned`), which may
 // draw the text shorter, as a turn in depth does (round c3: the types took it, the build refused).

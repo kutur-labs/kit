@@ -31,7 +31,6 @@ import type { CompareNumber, Plain } from "./internal/decimal.ts";
 import type { Single } from "./internal/value.ts";
 import type { Wrong } from "./internal/wrong.ts";
 import type * as Look from "./Look.ts";
-import type * as TypeScale from "./TypeScale.ts";
 
 import * as Predicate from "effect/Predicate";
 
@@ -163,12 +162,12 @@ export type Sized<S, W> = S extends { readonly "~Size": infer L extends string }
   ? string extends L
     ? SizedRead<S, W>
     : SizedRead<L, W>
-  : Wrong<"Contrast.large takes a size of a type scale, TypeScale.make(sizes): a text size is one">;
+  : Wrong<"Contrast.large takes a step of a type scale, TypeScale.make(sizes), of 24px or more (18.667px bold): a text size is a step of one, never a literal">;
 
 type SizedRead<S, W> = [Look.UnzoomedField<S>] extends [never]
-  ? LargeSize<S, [W] extends [never] ? false : true> extends true
+  ? LargeSize<S, Bold<W>> extends true
     ? unknown
-    : Wrong<"Contrast.large needs a text size of at least 24px, or 18.667px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 18.667px, 1.1667rem or 14pt at a fontWeight of 700 or more, x-large, or Css.fluid of such a least bound">
+    : Wrong<"Contrast.large needs a text size of at least 24px at any weight, or 18.667px at a fontWeight of 700 or more, that the check can read: a step of a type scale of 24px, 1.5rem or 18pt (18.667px, 1.1667rem or 14pt bold), x-large, or Css.fluid of such a least bound">
   : // A length of the viewport outside Css.fluid may not double under zoom (S10): the text size
     // refuses it, so the statement does too (round c3: the types took Css.clamp of 4vw).
     Wrong<"Contrast.large takes a size that zoom doubles: a length of the viewport or a container is bounded by Css.fluid(min, preferred, max)">;
@@ -210,43 +209,43 @@ const largeOf = (size: Single, bold: boolean): boolean => {
 const largeStatement = made("large");
 
 /**
- * Large text: 3:1 against its fill (WCAG 2.2 1.4.3). A look that sets the text's size, and its
- * weight where it is bold, and states that the text is large. The build reads the size again in
+ * Large text: 3:1 against its fill (WCAG 2.2 1.4.3). A look that sets the text's size, a step of a
+ * type scale, and its weight where it gives one, and states that the text is large: 24px or more
+ * at any weight, or 18.667px or more at a weight of 700 or more. The build reads the size again in
  * each cell of the element, with other looks, overrides and themes, and refuses the statement
  * where the text is drawn smaller, or by a zoom, a scale, a transform or a turn it cannot read
  * (SC114). That no ancestor scales the text down is the author's statement: the build does not
  * see one.
  *
  * ```ts
+ * const text = TypeScale.make({ lg: "1.25rem", xl: "1.5rem" })
  * const heading = Look.merge(Contrast.large({ fontSize: text.xl }), Look.make({ color: color.fgSubtle }))
+ * const semibold = Contrast.large({ fontSize: text.xl, fontWeight: 600 })
  * const bold = Contrast.large({ fontSize: text.lg, fontWeight: 700 })
  * ```
  *
  * @since 0.1.0
  * @category statements
  */
-export const large = <
-  const S extends TypeScale.Size,
-  const W extends 700 | 800 | 900 = never,
->(sized: {
+export const large = <const S, const W extends number = never>(sized: {
   readonly fontSize: S & Sized<S, W>;
-  readonly fontWeight?: W;
-}): Look.Look<{
-  readonly fontSize: S;
-  readonly fontWeight: W;
-  readonly contrast: Contrast<"large">;
-}> => {
+  readonly fontWeight?: W & Weight<W>;
+}): Look.Look<LargeFields<S, W>> => {
   const where = "Contrast.large";
   const weight: unknown = sized.fontWeight;
-  const bold = weight !== undefined;
 
-  if (bold && !(weight === 700 || weight === 800 || weight === 900)) {
+  if (
+    weight !== undefined &&
+    !(Predicate.isNumber(weight) && Number.isInteger(weight) && weight >= 1 && weight <= 1000)
+  ) {
     throw new InvalidValue({
       where: `${where}: fontWeight`,
       value: shown(weight),
-      takes: "It takes 700, 800 or 900, or is left out.",
+      takes: "It takes a weight from 1 to 1000, or is left out.",
     });
   }
+
+  const bold = Predicate.isNumber(weight) && weight >= 700;
 
   // SAFETY: a value of a key, which `fromFields` reads again below.
   const size = sized.fontSize as Single;
@@ -256,17 +255,45 @@ export const large = <
       where: `${where}: fontSize`,
       value: shown(size),
       takes:
-        "Contrast.large needs a text size of at least 24px, or 18.667px and bold, that the check can read: a px, pt or rem literal of 24px, 1.5rem or 18pt, or 18.667px, 1.1667rem or 14pt at a fontWeight of 700 or more, x-large, or Css.fluid of such a least bound.",
+        "Contrast.large needs a text size of at least 24px at any weight, or 18.667px at a fontWeight of 700 or more, that the check can read: a step of a type scale of 24px, 1.5rem or 18pt (18.667px, 1.1667rem or 14pt bold), x-large, or Css.fluid of such a least bound.",
     });
   }
 
-  const fields = bold
-    ? { fontSize: size, fontWeight: weight, contrast: largeStatement }
-    : { fontSize: size, contrast: largeStatement };
+  const fields =
+    weight === undefined
+      ? { fontSize: size, contrast: largeStatement }
+      : { fontSize: size, fontWeight: weight, contrast: largeStatement };
 
   // SAFETY: the fields are a size, a weight and the statement, as the types hold them.
   return lookOf(fromFields(where, fields as never, unmarked)) as never;
 };
+
+/**
+ * The fields of `Contrast.large`: the size, the weight where it is given, and the statement.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export type LargeFields<S, W> = [W] extends [never]
+  ? { readonly fontSize: S; readonly contrast: Contrast<"large"> }
+  : { readonly fontSize: S; readonly fontWeight: W; readonly contrast: Contrast<"large"> };
+
+// A weight as `fontWeight` takes it.
+type Weight<W> =
+  Look.Checked<{ readonly fontWeight: W }, "fontWeight"> extends infer C
+    ? "fontWeight" extends keyof C
+      ? C["fontWeight"]
+      : C
+    : never;
+
+// Whether a weight is bold: 700 or more.
+type Bold<W> = [W] extends [never]
+  ? false
+  : W extends number
+    ? CompareNumber<`${W}`, "700"> extends -1
+      ? false
+      : true
+    : false;
 
 const unmarked = (): never => {
   throw new InvalidValue({

@@ -437,6 +437,15 @@ Contrast.large({ fontSize: size("18px"), fontWeight: 700 });
 // @ts-expect-error -- a weight below bold
 Contrast.large({ fontSize: size("1.2rem"), fontWeight: 600 });
 
+// Round gemini1: 24px is large at any weight, and a look of no weight sets none, so a weight of
+// its own merges with it.
+Contrast.large({ fontSize: size("1.5rem"), fontWeight: 600 });
+
+Look.merge(Contrast.large({ fontSize: size("1.5rem") }), Look.make({ fontWeight: 600 }));
+
+// @ts-expect-error -- no weight a font has
+Contrast.large({ fontSize: size("1.5rem"), fontWeight: 5000 });
+
 // Round c3: every other `on` is a list, so a list of Surface.unknown alone is taken, by the run
 // too; beside a surface it says two things.
 const onRegion = Surface.make(

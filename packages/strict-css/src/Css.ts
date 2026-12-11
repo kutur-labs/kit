@@ -5047,6 +5047,31 @@ const spoken = (part: Read): boolean => {
   );
 };
 
+/**
+ * Generated content that draws glyphs: text, the text of an attribute, a counter or a quotation
+ * mark. A `Surface.decor` holds none, in it or on it.
+ *
+ * @since 0.1.0
+ * @category models
+ */
+export interface Glyphs {
+  readonly "~strict-css/Css/glyphs": true;
+}
+
+// `Glyphs` where a piece of content draws glyphs, and `unknown` where none does: an image, a
+// resource, empty text and a quotation mark left out draw none.
+type GlyphsOf<P> = [Glyphed<P>] extends [never] ? unknown : Glyphs;
+
+type Glyphed<P> = P extends { readonly "~Text": infer T extends string }
+  ? T extends ""
+    ? never
+    : true
+  : P extends Value<"image" | "url", string>
+    ? never
+    : P extends "no-open-quote" | "no-close-quote"
+      ? never
+      : true;
+
 // What `Css.content` is told where a piece is read and no text is given in its place.
 type Alt<P, O> = [Spoken<P>] extends [never]
   ? unknown
@@ -5075,7 +5100,7 @@ export const content = <
 >(
   parts: Ps & Alt<Ps[number], O>,
   options?: O,
-): Value<"content", ReadsOf<Ps[number]>> => {
+): Value<"content", ReadsOf<Ps[number]>> & GlyphsOf<Ps[number]> => {
   const all = parts.map((part) =>
     read("Css.content", { kinds: ["string", "image", "url"], words: contentWords }, part),
   );
@@ -5099,6 +5124,7 @@ export const content = <
     });
   }
 
+  // SAFETY: `Glyphs` is in the value's type alone, as `Str`'s text is, where a decor reads it.
   return value(
     "content",
     [
@@ -5109,7 +5135,7 @@ export const content = <
       ...(options?.alt === undefined ? [] : [`/${quoted(options.alt)}`]),
     ],
     all,
-  );
+  ) as Value<"content", ReadsOf<Ps[number]>> & GlyphsOf<Ps[number]>;
 };
 
 /**

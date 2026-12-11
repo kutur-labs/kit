@@ -132,7 +132,10 @@ export const keyframes = <
     ? [options?: { readonly reduced?: D & Quiet<D>; readonly flashes?: NoFlash<B> }]
     : [options: { readonly reduced: D & Quiet<D>; readonly flashes?: NoFlash<B> }]
 ): Keyframes<AnimatedBy<F>, Look.FrameReads<F>, D> => {
-  const id = framesOf(keyframesOf("Motion.keyframes", frames));
+  // SAFETY: the options' type is a choice by the frames; each member is read again below.
+  const given = (options[0] ?? {}) as { readonly reduced?: Loose; readonly flashes?: Loose };
+  const because = given.flashes === undefined ? undefined : flashesHeld(given.flashes);
+  const id = framesOf(keyframesOf("Motion.keyframes", frames, because));
   const made = id === undefined ? undefined : madeKeyframes(id);
 
   if (id === undefined || made === undefined) {
@@ -143,12 +146,12 @@ export const keyframes = <
     });
   }
 
-  // SAFETY: the options' type is a choice by the frames; each member is read again below.
-  const given = (options[0] ?? {}) as { readonly reduced?: Loose; readonly flashes?: Loose };
-
   calmHeld(made.animates, given.reduced);
 
-  if (given.flashes !== undefined) flashesHeld(id, given.flashes);
+  if (because !== undefined) {
+    putNoFlash(id, because);
+    putStatement({ by: "Motion.noFlash", because, stack: new Error("at").stack });
+  }
 
   const value = framed(id);
 
@@ -196,8 +199,9 @@ const calmHeld = (animates: ReadonlyArray<string>, given: Loose): void => {
   });
 };
 
-// A statement that keyframes make no flash: kept for the count of flashes and for the report.
-const flashesHeld = (id: string, flashes: Loose): void => {
+// A statement that keyframes make no flash, as its reason: kept for the count of flashes, for
+// the report and in the keyframes' name.
+const flashesHeld = (flashes: Loose): string => {
   const because = Predicate.hasProperty(flashes, "~strict-css/Motion/noFlash")
     ? flashes["~strict-css/Motion/noFlash"]
     : undefined;
@@ -210,8 +214,7 @@ const flashesHeld = (id: string, flashes: Loose): void => {
     });
   }
 
-  putNoFlash(id, because);
-  putStatement({ by: "Motion.noFlash", because, stack: new Error("at").stack });
+  return because;
 };
 
 // --- Durations ----------------------------------------------------------------------------------

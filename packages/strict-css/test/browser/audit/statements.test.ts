@@ -106,6 +106,28 @@ layer(served, { buildPerTest: true })("statements", (it) => {
     }),
   );
 
+  // Round gemini1: the text a decor's ::before and ::first-line drew in #dddddd was named in the
+  // element's #171717. The build refuses both in a look; a page's own stylesheet may still.
+  it.effect("names the color of the pseudo-element that draws a decor's text", () =>
+    Effect.gen(function* () {
+      grounded(`
+        <style>
+          #sale::before { content: "Sale"; color: #dddddd }
+          #line::first-line { color: #dddddd }
+        </style>
+        <div id="sale" class="${on(track)}"></div>
+        <div id="line" class="${on(track)}">50%</div>
+      `);
+
+      const found = yield* checked;
+
+      expect(found.map((each) => ("reason" in each ? each.reason : undefined))).toEqual([
+        Audit.StatementReason.cases.TextFound.make({ text: "Sale", color: "#dddddd" }),
+        Audit.StatementReason.cases.TextFound.make({ text: "50%", color: "#dddddd" }),
+      ]);
+    }),
+  );
+
   it.effect("reports text whose colors state Contrast.nothing or Contrast.mark", () =>
     Effect.gen(function* () {
       grounded(`

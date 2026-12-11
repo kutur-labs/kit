@@ -18,6 +18,7 @@ import * as Look from "../../src/Look.ts";
 import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Reveal from "../../src/Reveal.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as Token from "../../src/Token.ts";
 import * as TypeScale from "../../src/TypeScale.ts";
@@ -131,6 +132,11 @@ describe("text on its own fill (SC112 LowContrast)", () => {
           Surface.own({ name: "contrast7", fill: "#ffffff", ink: ink }),
           Contrast.large({ fontSize: size("1.2rem"), fontWeight: 700 }),
         ),
+        // Round gemini1: a 24px heading of 600 is large at any weight, and was refused.
+        semibold: Look.merge(
+          Surface.own({ name: "contrast7b", fill: "#ffffff", ink: ink }),
+          Contrast.large({ fontSize: size("1.5rem"), fontWeight: 600 }),
+        ),
       });
 
       const refused = yield* said({
@@ -142,6 +148,7 @@ describe("text on its own fill (SC112 LowContrast)", () => {
         "SC112 LowContrast: m.css.ts mark, light scheme, at rest: text color rgb(149 149 149) (#959595) on backgroundColor #fff (#ffffff) is 2.99:1 at worst rounding; a mark needs 3:1",
         "SC112 LowContrast: m.css.ts large, light scheme, at rest: text color rgb(149 149 149) (#959595) on backgroundColor #fff (#ffffff) is 2.99:1 at worst rounding; large text needs 3:1",
         "SC112 LowContrast: m.css.ts bold, light scheme, at rest: text color rgb(149 149 149) (#959595) on backgroundColor #fff (#ffffff) is 2.99:1 at worst rounding; large text needs 3:1",
+        "SC112 LowContrast: m.css.ts semibold, light scheme, at rest: text color rgb(149 149 149) (#959595) on backgroundColor #fff (#ffffff) is 2.99:1 at worst rounding; large text needs 3:1",
       ]);
 
       expect(
@@ -474,7 +481,8 @@ describe("a fill with no color stated on it (SC113 Unstated)", () => {
         yield* said({
           "/app/page.css.ts": page,
           "/app/u.css.ts": () => ({
-            bar: Surface.own({ name: "contrast15", fill: "#0b1220", ink: "inherit" }),
+            // A type error since round gemini1; the build refuses it still, when given by a cast.
+            bar: untyped(Surface.own)({ name: "contrast15", fill: "#0b1220", ink: "inherit" }),
           }),
         }),
       ).toEqual([
@@ -633,7 +641,7 @@ describe("a surface (SC115 SurfaceNotOpaque)", () => {
       // The region's ink beside the decor is text on a decor too (round neon C4).
       expect(refused).toEqual([
         "SC115 SurfaceNotOpaque: the surface raised, drawn by s.css.ts zone { over: true }: this element is the surface and paints #dde8f4 or another color in place of the surface's fill or ink. What lies on a surface is read over the surface's fill: draw another fill with another Surface.make.",
-        "SC114 Unresolved: s.css.ts zone { over: true }, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text's color out of the decor's element.",
+        "SC114 Unresolved: s.css.ts zone { over: true }, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text and its color out of the decor's element.",
       ]);
     }),
   );
@@ -1753,6 +1761,12 @@ describe("large text", () => {
     expect(thrown(() => large({ fontSize: size("1.4rem") }))).toMatch(
       /^InvalidValue Contrast\.large/,
     );
+    expect(thrown(() => large({ fontSize: size("1.2rem"), fontWeight: 600 }))).toMatch(
+      /^InvalidValue Contrast\.large: fontSize/,
+    );
+    expect(thrown(() => large({ fontSize: size("1.5rem"), fontWeight: 5000 }))).toBe(
+      "InvalidValue Contrast.large: fontWeight: 5000 is not taken. It takes a weight from 1 to 1000, or is left out.",
+    );
     // Round c2: the types refuse a size JavaScript prints another way, and the run did too: a
     // type scale holds every size to it now.
     expect(thrown(() => size("1.50rem"))).toMatch(
@@ -1768,9 +1782,8 @@ describe("large text", () => {
     expect(thrown(() => large({ fontSize: TypeScale.make({ s: "large" }).s }))).toMatch(
       /^InvalidValue Contrast\.large/,
     );
-    expect(thrown(() => large({ fontSize: size("2rem"), fontWeight: 600 }))).toMatch(
-      /^InvalidValue Contrast\.large: fontWeight: 600 is not taken/,
-    );
+    // Round gemini1: 24px and more is large at any weight.
+    expect(() => large({ fontSize: size("2rem"), fontWeight: 600 })).not.toThrow();
   });
 
   it.effect("refuses the statement where another look draws the text smaller", () =>
@@ -3464,7 +3477,7 @@ describe("what a statement says, held where the row says otherwise", () => {
   it.effect("refuses text on a decor, in a merge and in a recipe's case, and takes a decor", () =>
     Effect.gen(function* () {
       const sentence = (element: string) =>
-        `SC114 Unresolved: d.css.ts ${element}, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text's color out of the decor's element.`;
+        `SC114 Unresolved: d.css.ts ${element}, where it sets color: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text and its color out of the decor's element.`;
 
       // C4: #dddddd on a decor of #eeeeee drew 1.17:1.
       expect(
@@ -3502,6 +3515,169 @@ describe("what a statement says, held where the row says otherwise", () => {
     }),
   );
 
+  it.effect("reads a pseudo-element's inherited color as its element's", () =>
+    Effect.gen(function* () {
+      const quote = () => Css.content([Css.str("\u201c")], { alt: "" });
+
+      // Round gemini1: each was refused with a sentence of ::placeholder, which they have none of.
+      for (const color of ["inherit", "unset", "currentColor"]) {
+        expect(
+          yield* said({
+            "/app/page.css.ts": page,
+            "/app/q.css.ts": () => ({
+              quoted: untyped(Look.make)({
+                color: "#171717",
+                "::before": { content: quote(), color },
+                "::marker": { color },
+              }),
+            }),
+          }),
+        ).toEqual([]);
+      }
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/q.css.ts": () => ({
+            quoted: untyped(Look.make)({
+              color: "#dddddd",
+              "::before": { content: quote(), color: "inherit" },
+            }),
+          }),
+        }),
+      ).toEqual([
+        expect.stringMatching(
+          /^SC112 LowContrast: q\.css\.ts quoted, light scheme, at rest, on the surface checkGround, #ffffff: text color #ddd /,
+        ),
+      ]);
+
+      expect(
+        yield* said({
+          "/app/page.css.ts": page,
+          "/app/q.css.ts": () => ({
+            quoted: untyped(Look.make)({
+              "::before": { content: quote(), color: { rest: "#171717", [Cond.hover]: "inherit" } },
+            }),
+          }),
+        }),
+      ).toEqual([
+        "SC114 Unresolved: q.css.ts quoted, light scheme, under :hover: ::before text on no fill of its own reads a color it takes from around its element, which the build does not know: neither sets one that holds here, so the build cannot know the ratio. Give ::before or its element a color that holds in every cell.",
+      ]);
+    }),
+  );
+
+  it.effect("reads a table's rows of a fill of their own over each branch", () =>
+    Effect.gen(function* () {
+      const rows = (even: "#262626" | "#f4f4f5", name: "tableDark" | "tableLight") => () => ({
+        row: untyped(Surface.own)({
+          name,
+          fill: { rest: "#ffffff", [Cond.nth(2, 0)]: even },
+          ink: "#171717",
+        }),
+      });
+
+      // Round gemini1: the README drew the rows as a decor, which took #171717 cells on an
+      // even row of #262626, 1.18:1.
+      const [dark] = yield* said({
+        "/app/page.css.ts": page,
+        "/app/t.css.ts": rows("#262626", "tableDark"),
+      });
+
+      expect(dark).toMatch(
+        /^SC112 LowContrast: t\.css\.ts row, light scheme, under :nth-child\(2n\+0\): text color #171717 \(#171717\) on backgroundColor #262626 \(#262626\) is 1\.18:1/,
+      );
+
+      expect(
+        yield* said({ "/app/page.css.ts": page, "/app/t.css.ts": rows("#f4f4f5", "tableLight") }),
+      ).toEqual([]);
+    }),
+  );
+
+  it.effect("refuses text a pseudo-element draws on a decor, and on a decor it draws", () =>
+    Effect.gen(function* () {
+      const refused = (look: () => Look.Any) =>
+        said({ "/app/page.css.ts": page, "/app/d.css.ts": () => ({ badge: look() }) });
+
+      const on = (fields: Fields) => () =>
+        untyped(Look.merge)(Surface.decor({ fill: "#eeeeee" }), untyped(Look.make)(fields));
+
+      const sentence = (where: string) =>
+        `SC114 Unresolved: d.css.ts badge, ${where}: text on a Surface.decor reads a fill whose element the decor states holds no text, and of which the check reads no color, so the build cannot know the ratio. Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text and its color out of the decor's element.`;
+
+      const sale = () => Css.content([Css.str("Sale")], { alt: "Sale" });
+
+      // Round gemini1 D1 and D3: #dddddd on a decor of #eeeeee drew 1.17:1 in Chromium, Firefox
+      // and WebKit, by ::first-line and by ::before.
+      expect(yield* refused(on({ "::first-line": { color: "#dddddd" } }))).toEqual([
+        sentence("where it sets ::first-line.color"),
+      ]);
+
+      expect(yield* refused(on({ "::before": { content: sale(), color: "#dddddd" } }))).toEqual([
+        sentence("where it sets ::before.color"),
+      ]);
+
+      expect(yield* refused(on({ "::first-letter": { WebkitTextFillColor: "#dddddd" } }))).toEqual([
+        sentence("where it sets ::first-letter.WebkitTextFillColor"),
+      ]);
+
+      expect(yield* refused(on({ WebkitTextFillColor: "#dddddd" }))).toEqual([
+        sentence("where it sets WebkitTextFillColor"),
+      ]);
+
+      expect(yield* refused(on({ "::placeholder": { color: "#dddddd" } }))).toEqual([
+        sentence("where it sets ::placeholder.color"),
+      ]);
+
+      // Generated text in the color around the decor, which the check reads over another fill.
+      expect(yield* refused(on({ "::after": { content: sale() } }))).toEqual([
+        sentence("where ::after.content draws text"),
+      ]);
+
+      // A pseudo-element's own fill on a decor's row too: the build reads no color of the row.
+      expect(
+        yield* refused(
+          on({
+            "::after": Look.merge(
+              Surface.own({ name: "decorBadge", fill: "#0058c4", ink: "#ffffff" }),
+              Look.make({ content: sale() }),
+            ),
+          }),
+        ),
+      ).toEqual([sentence("where it sets ::after.color")]);
+
+      // A decor a pseudo-element draws is a fill of its own there, which the types refuse text
+      // on, and the build reads the pseudo-element's text over.
+      expect(
+        yield* refused(() =>
+          Look.make({
+            "::after": untyped(Look.merge)(
+              Surface.decor({ fill: "#eeeeee" }),
+              untyped(Look.make)({ content: sale(), color: "#dddddd" }),
+            ),
+          }),
+        ),
+      ).toEqual([
+        "SC112 LowContrast: d.css.ts badge, light scheme, at rest: ::after text color #ddd (#dddddd) on its element's backgroundColor #eee (#eeeeee) is 1.17:1 at worst rounding; text needs 4.5:1 (WCAG 2.2 1.4.3). It fails 1 more time besides: the element, dark scheme, at rest. Change a color, name what it lies on with on: [...] where it lies on fewer surfaces, or say what the color draws with contrast.",
+      ]);
+
+      // Content of no text, and a pseudo-element's fill of its own, are taken.
+      expect(yield* refused(on({ "::after": { content: Css.str(""), display: "block" } }))).toEqual(
+        [],
+      );
+
+      expect(
+        yield* refused(() =>
+          Look.make({
+            "::after": Look.merge(
+              Surface.decor({ fill: "#0058c4" }),
+              Look.make({ content: Css.str("") }),
+            ),
+          }),
+        ),
+      ).toEqual([]);
+    }),
+  );
+
   it.effect("reads what a region's element writes beside the region, and its theme", () =>
     Effect.gen(function* () {
       // C2: a fill of text in white, an opacity of 0.1 and a white ring on a region of white
@@ -3514,21 +3690,21 @@ describe("what a statement says, held where the row says otherwise", () => {
       });
 
       const redrawn = (key: string) =>
-        `SC115 SurfaceNotOpaque: the surface neonRegion, drawn by r.css.ts region: this element is the surface and sets ${key}, which draws its text in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
+        `SC115 SurfaceNotOpaque: the surface neonRegion, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
 
       expect(
         yield* said({
           "/app/page.css.ts": page,
           "/app/r.css.ts": region(() => untyped(Look.make)({ WebkitTextFillColor: "#ffffff" })),
         }),
-      ).toEqual([redrawn("WebkitTextFillColor")]);
+      ).toEqual([redrawn("WebkitTextFillColor, which draws its text in another color")]);
 
       expect(
         yield* said({
           "/app/page.css.ts": page,
           "/app/r.css.ts": region(() => untyped(Look.make)({ opacity: 0.1 })),
         }),
-      ).toEqual([redrawn("opacity")]);
+      ).toEqual([redrawn("opacity of .1, which fades its text")]);
 
       const [ring] = yield* said({
         "/app/page.css.ts": page,
@@ -3568,6 +3744,115 @@ describe("what a statement says, held where the row says otherwise", () => {
       expect(themed).toMatch(
         /^SC112 LowContrast: r\.css\.ts child, light scheme, at rest, on the surface neonThemed, #ffffff: text color neonBrand\.fg \(#ffffff\) on backgroundColor neonBrand\.bg \(#ffffff\) is 1\.00:1/,
       );
+    }),
+  );
+
+  it.effect(
+    "refuses each key of a region's element that redraws its text, and takes the rest",
+    () =>
+      Effect.gen(function* () {
+        const region = (look: () => Look.Any) => () => ({
+          region: untyped(Look.merge)(
+            Surface.make(page().ground, { name: "neonKeys", fill: "#ffffff", ink: "#111111" }),
+            look(),
+          ),
+        });
+
+        const refused = (look: () => Look.Any) =>
+          said({ "/app/page.css.ts": page, "/app/r.css.ts": region(look) });
+
+        const redrawn = (key: string) =>
+          `SC115 SurfaceNotOpaque: the surface neonKeys, drawn by r.css.ts region: this element is the surface and sets ${key}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`;
+
+        // Each was dropped from the check by a mutation no test caught (round gemini1 mutate.txt).
+        expect(
+          yield* refused(() => untyped(Look.make)({ "::placeholder": { color: "#ffffff" } })),
+        ).toEqual([redrawn("::placeholder.color, which draws its placeholder in another color")]);
+
+        expect(
+          yield* refused(() =>
+            Motion.animations(
+              Motion.animate(
+                Motion.keyframes({ from: { color: "#111111" }, to: { color: "#eeeeee" } }),
+                { duration: "200ms" },
+              ),
+            ),
+          ),
+        ).toEqual([redrawn("animationName to keyframes that recolor its text")]);
+
+        expect(
+          yield* refused(() => Look.make({ opacity: { rest: 1, [Cond.checked]: 0.5 } })),
+        ).toEqual([redrawn("opacity of .5 under :checked, which fades its text")]);
+
+        // A shadow, a backdrop's blur, a blend of normal, a fade of a disabled cell and a reveal
+        // draw the pair or nothing (round gemini1 R1 to R5 were refused).
+        const host = Cond.mark("neonKeysHost");
+
+        for (const look of [
+          () =>
+            Look.make({
+              filter: Css.filter({ dropShadow: { y: "2px", blur: "4px", color: "#00000033" } }),
+            }),
+          () => Look.make({ backdropFilter: Css.filter({ blur: "8px" }) }),
+          () => Look.make({ mixBlendMode: "normal" }),
+          () => Look.make({ opacity: { rest: 1, [Cond.disabled]: 0.5 } }),
+          () =>
+            Reveal.onHover(Look.make({ opacity: 0 }), {
+              focus: Cond.within(host, Cond.focusWithin),
+              touch: "shown",
+            }),
+        ]) {
+          expect(yield* refused(look)).toEqual([]);
+        }
+
+        // What recolors is a decor's alone, so no row of a region holds it.
+        expect(thrown(() => untyped(Look.make)({ filter: Css.filter({ saturate: 0.2 }) }))).toMatch(
+          /a look's filter is Css\.filter\(\{ dropShadow \}\)/,
+        );
+
+        expect(
+          thrown(() => untyped(Look.make)({ backdropFilter: Css.filter({ saturate: 1.8 }) })),
+        ).toMatch(/A backdrop filter of a look takes blur and dropShadow alone/);
+
+        expect(thrown(() => untyped(Look.make)({ mixBlendMode: "difference" }))).toMatch(
+          /a look's mixBlendMode is "normal"/,
+        );
+      }),
+  );
+
+  it.effect("reads where a region's keyframes of opacity hold it", () =>
+    Effect.gen(function* () {
+      const region =
+        (frames: Readonly<Record<string, { readonly opacity: number }>>, fill: string) => () => ({
+          region: Look.merge(
+            Surface.make(page().ground, { name: "neonFaded", fill: "#ffffff", ink: "#111111" }),
+            Motion.animations(
+              untyped(Motion.animate)(untyped(Motion.keyframes)(frames), {
+                duration: "200ms",
+                fill,
+              }),
+            ),
+          ),
+        });
+
+      const refused = (
+        frames: Readonly<Record<string, { readonly opacity: number }>>,
+        fill: string,
+      ) => said({ "/app/page.css.ts": page, "/app/r.css.ts": region(frames, fill) });
+
+      // Round gemini1 R3: held at 0.12 by its fill, the region's text drew 1.30:1 in Chromium,
+      // Firefox and WebKit, and 1.33:1 in Firefox under forced colors.
+      const [held] = yield* refused({ from: { opacity: 1 }, to: { opacity: 0.12 } }, "forwards");
+
+      expect(held).toMatch(
+        /^SC115 SurfaceNotOpaque: the surface neonFaded, drawn by r\.css\.ts region: this element is the surface and sets animationName to keyframes that hold it at opacity \.12/,
+      );
+
+      // A popup that fades in ends at its own opacity, and one that leaves at none.
+      expect(yield* refused({ from: { opacity: 0 }, to: { opacity: 1 } }, "both")).toEqual([]);
+      expect(yield* refused({ from: { opacity: 1 }, to: { opacity: 0 } }, "forwards")).toEqual([]);
+      // A run that fills none passes its frames in a moment.
+      expect(yield* refused({ from: { opacity: 1 }, to: { opacity: 0.12 } }, "none")).toEqual([]);
     }),
   );
 

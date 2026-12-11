@@ -15,9 +15,10 @@ import { framesOf, read, wholeOf, type Loose, type Single } from "./value.ts";
 
 /**
  * The keyframes of a record of stops, in the registry: the value `animationName` names. `where`
- * names the constructor in a refusal.
+ * names the constructor in a refusal, and `noFlash` is the reason `Motion.noFlash` states of
+ * them, which names them too.
  */
-export const keyframesOf = (where: string, frames: Loose): object => {
+export const keyframesOf = (where: string, frames: Loose, noFlash?: string): object => {
   if (!Predicate.isObject(frames) || Array.isArray(frames) || framesOf(frames) !== undefined) {
     throw new InvalidValue({
       where,
@@ -149,8 +150,11 @@ export const keyframesOf = (where: string, frames: Loose): object => {
     };
   });
 
+  // Keyframes stated with `Motion.noFlash` are named by the statement too: the same frames made
+  // with no statement are other keyframes, which the statement does not answer for (round
+  // gemini1: a blink of 10 a second was taken beside a stated twin that no element ran).
   const encoding = JSON.stringify(stops);
-  const id = contentId(encoding);
+  const id = contentId(noFlash === undefined ? encoding : `${encoding}\nnoFlash:${noFlash}`);
   const held = store().keyframes.get(id);
 
   if (held !== undefined && JSON.stringify(held.stops) !== encoding) {

@@ -13,6 +13,7 @@ import * as Look from "../../src/Look.ts";
 import * as Motion from "../../src/Motion.ts";
 import * as Part from "../../src/Part.ts";
 import * as Recipe from "../../src/Recipe.ts";
+import * as Reveal from "../../src/Reveal.ts";
 import * as Surface from "../../src/Surface.ts";
 import * as ViewTransition from "../../src/ViewTransition.ts";
 
@@ -35,6 +36,35 @@ Look.merge(
 
 Look.merge(Surface.decor({ fill: "#eeeeee" }), Look.make({ display: "block" }));
 
+// Round gemini1 D1 and D3: the same pair drawn by ::first-line and by ::before.
+Look.merge(
+  Surface.decor({ fill: "#eeeeee" }),
+  // @ts-expect-error -- a pseudo-element's text color is text on the decor
+  Look.make({ "::first-line": Look.make({ color: "#dddddd" }) }),
+);
+
+Look.merge(
+  Surface.decor({ fill: "#eeeeee" }),
+  // @ts-expect-error -- generated text in the color around the decor
+  Look.make({ "::before": { content: Css.content([Css.str("Sale")], { alt: "Sale" }) } }),
+);
+
+Look.merge(
+  Surface.decor({ fill: "#eeeeee" }),
+  // @ts-expect-error -- a pseudo-element's fill on a decor's row, whose colors the build reads none of
+  Look.make({
+    "::after": Look.merge(
+      Surface.own({ name: "neonTypesBadge", fill: "#0058c4", ink: "#ffffff" }),
+      Look.make({ content: Css.content([Css.str("New")], { alt: "New" }) }),
+    ),
+  }),
+);
+
+Look.merge(
+  Surface.decor({ fill: "#eeeeee" }),
+  Look.make({ "::after": { content: Css.str(""), display: "block" } }),
+);
+
 Look.merge(
   Surface.own({ name: "neonTypesClear", fill: "transparent", ink: "#171717" }),
   Look.make({ display: "block" }),
@@ -49,6 +79,13 @@ Look.make({ color: "initial" });
 Surface.own({ name: "neonTypesRevert", fill: "transparent", ink: "revert" });
 
 Look.make({ color: "inherit" });
+
+// Round gemini1: an ink of the color around a fill the surface paints is no color the build reads
+// over it (SC113); over a fill that paints nothing it is the color where the surface lies.
+// @ts-expect-error -- inherit over a fill of white
+Surface.own({ name: "neonTypesInherit", fill: "#ffffff", ink: "inherit" });
+
+Surface.own({ name: "neonTypesInput", fill: "transparent", ink: "inherit" });
 
 Look.make({ WebkitTextFillColor: "unset" });
 
@@ -68,6 +105,9 @@ Surface.mask({
 
 // @ts-expect-error -- no field of a mask
 Surface.mask({ because: "a probe of a field", fill: "#000000" });
+
+// @ts-expect-error -- round gemini1: a mask of no field, which the run refused and the types took
+Surface.mask({ because: "a probe of a mask that cuts nothing" });
 
 // A frame changes a mask: the element that runs it holds Surface.mask, which the build asks.
 Motion.keyframes(
@@ -180,3 +220,38 @@ Look.merge(region, Look.make({ WebkitTextFillColor: "#ffffff" }));
 Look.merge(region, Look.make({ opacity: 0.1 }));
 
 Look.merge(region, Look.make({ opacity: 1, display: "block" }));
+
+// @ts-expect-error -- faded where it is not disabled
+Look.merge(region, Look.make({ opacity: { rest: 1, [Cond.checked]: 0.5 } }));
+
+Look.merge(
+  region,
+  // @ts-expect-error -- a reveal that hides it at 0.3 shows its text faded
+  Reveal.onHover(Look.make({ opacity: 0.3 }), { focus: Cond.focusWithin, touch: "shown" }),
+);
+
+// Round gemini1 R1 to R5: each draws the region's pair or nothing, and was refused.
+Look.merge(
+  region,
+  Reveal.onHover(Look.make({ opacity: 0 }), { focus: Cond.focusWithin, touch: "shown" }),
+);
+
+Look.merge(
+  region,
+  Look.make({ filter: Css.filter({ dropShadow: { y: "2px", blur: "4px", color: "#00000033" } }) }),
+);
+
+Look.merge(
+  region,
+  Look.make({ backdropFilter: Css.filter({ blur: "8px" }), mixBlendMode: "normal" }),
+);
+
+Look.merge(region, Look.make({ opacity: { rest: 1, [Cond.disabled]: 0.5 } }));
+
+Look.merge(
+  region,
+  Look.make({
+    opacity: { rest: 1, [Cond.checked]: 0.5 },
+    contrast: { rest: Contrast.text, [Cond.checked]: Contrast.inactive },
+  }),
+);

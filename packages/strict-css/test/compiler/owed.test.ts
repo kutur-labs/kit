@@ -513,6 +513,31 @@ describe("an animation that flashes, counted by its stops (SC117 Flashes, M5)", 
     }),
   );
 
+  it.effect("holds keyframes stated with Motion.noFlash apart from the same frames unstated", () =>
+    Effect.gen(function* () {
+      const spokes = () => ({ to: { rotate: "45deg" } }) as const;
+
+      const spinner = (options: Fields) =>
+        animated({
+          animationName: untyped(Motion.keyframes)(spokes(), { reduced: "none", ...options }),
+          animationDuration: "100ms",
+          animationTimingFunction: Css.steps(8, "jump-end"),
+          animationIterationCount: "infinite",
+        });
+
+      // Round gemini1: a stated twin that no element runs answered for this blinker.
+      expect(
+        yield* app(() => ({
+          stated: Motion.keyframes(spokes(), {
+            reduced: "none",
+            flashes: Motion.noFlash({ because: "eight equal spokes turn" }),
+          }),
+          spinner: spinner({}),
+        })),
+      ).toEqual([flashes("spinner", 90)]);
+    }),
+  );
+
   it.effect(
     "refuses a repeating animation whose duration the build cannot evaluate, and takes one a scroll drives",
     () =>

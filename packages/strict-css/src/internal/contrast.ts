@@ -2022,8 +2022,12 @@ const systemPainted = (
     : painted([found[0] / 255, found[1] / 255, found[2] / 255, found[3]]);
 };
 
-// The least ratio of a ring of a system color over another in the palettes, or `undefined`.
-const leastForced = (color: string, under: string): number | undefined => {
+/**
+ * The least ratio of a ring of a system color over another in the palettes, or `undefined`. No
+ * ring a `Focus` constructor draws falls below 3:1 in Firefox's palette alone today; a ring of
+ * `Canvas` over `Highlight` would (2.94:1), which test/access.test.ts holds the reader to.
+ */
+export const leastForced = (color: string, under: string): number | undefined => {
   const ratios = palettesOf(color, under).flatMap((palette) => {
     const top = systemPainted(palette, color);
     const below = systemPainted(palette, under);
@@ -2713,9 +2717,30 @@ const changesText = (app: App, fieldAt: (id: string) => Field | undefined): bool
 const textColor = (tree: Tree | undefined): string =>
   tree === undefined ? "the text color it inherits" : `text color ${shownOf(tree)}`;
 
+// The color a row's text, or a pseudo-element's, is drawn in. A pseudo-element's color of
+// inherit, unset or currentColor is its element's (round gemini1: a ::before and a ::marker of
+// inherit were refused with a sentence of ::placeholder). A placeholder's is the engine's own grey
+// wherever it states none.
+const inkOf = (fieldAt: (id: string) => Field | undefined, pseudo: string): Field | undefined => {
+  const own = fieldAt(`${pseudo}WebkitTextFillColor`) ?? fieldAt(`${pseudo}color`);
+
+  const inherits =
+    pseudo !== "" &&
+    pseudo !== placeholder &&
+    own !== undefined &&
+    own.branches.every(
+      (branch) =>
+        branch.value.length === 1 &&
+        Predicate.isString(branch.value[0]) &&
+        /^(?:inherit|unset|currentcolor)$/i.test(branch.value[0]),
+    );
+
+  return inherits ? (fieldAt("WebkitTextFillColor") ?? fieldAt("color")) : own;
+};
+
 const readRow = (app: App, row: Row, pseudo: string, verdicts: Verdicts): void => {
   const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
-  const ink = fieldAt(`${pseudo}WebkitTextFillColor`) ?? fieldAt(`${pseudo}color`);
+  const ink = inkOf(fieldAt, pseudo);
 
   // A pseudo-element draws its text over its own fill, a Surface's, or else over its element's.
   const paint =
@@ -4074,6 +4099,20 @@ const isOwnOpaque = (at: ChoiceRead, scheme: "light" | "dark"): boolean => {
 // A cell that draws text it did not say the color of: over a fill or an image it paints, of a
 // placeholder the engine colors, or faded by its opacity, which is read with each surface's ink.
 const readUnstated = (at: ChoiceRead, scheme: "light" | "dark"): void => {
+  if (at.pseudo !== "" && at.pseudo !== placeholder) {
+    at.verdicts.unknown.push({
+      row: at.row,
+      branch: branchOf(at, scheme),
+      pair: `${at.pseudo.slice(0, -1)} text on ${at.paintsShown}`,
+      unknown:
+        "a color it takes from around its element, which the build does not know: neither sets one that holds here",
+      field: at.fieldAt(`${at.pseudo}color`) ?? at.paint,
+      fix: `Give ${at.pseudo.slice(0, -1)} or its element a color that holds in every cell.`,
+    });
+
+    return;
+  }
+
   if (at.pseudo !== "") {
     at.verdicts.unknown.push({
       row: at.row,
@@ -4740,68 +4779,125 @@ const paintsItsSurface = (row: Row, surface: Surface): boolean => {
   );
 };
 
-// The keys of a region's own row that draw its text in other colors than the region's pair: a
-// fill of text, an opacity below 1, a filter or a blend, a placeholder of its own, keyframes that
-// set a color of text, a filter or a blend. A ring is read as any element's. Keyframes of an
-// opacity or a move are taken: a popup fades and grows in as it opens.
+// What of a region's own row draws its text in other colors than the region's pair, as the key
+// and a sentence of why: a fill of text, a placeholder of its own, an opacity between 0 and 1
+// outside a disabled cell (its own, or one its keyframes hold it at), and keyframes that set a
+// color of text. A ring is read as any element's. A popup that fades or grows in as it opens is
+// taken: its keyframes end at its own opacity (round gemini1 R3: a region its keyframes held at
+// 0.12 drew 1.30:1 in Chromium, Firefox and WebKit). A filter, a backdrop filter and a blend that
+// recolor are a decor's alone, in a look and in a frame (`Look.make`, `Motion.keyframes`): what
+// a region's row may write of them draws shadows and blurs, which change no color of its text.
 const regionRedrawn = (
+  app: App,
   row: Row,
   surface: Surface,
-): { readonly key: string; readonly field: Field } | undefined => {
-  for (const key of [
-    "WebkitTextFillColor",
-    "opacity",
-    "filter",
-    "backdropFilter",
-    "mixBlendMode",
-    "animationName",
-    "::placeholder.color",
-  ]) {
-    const field = row.slots.get(key)?.field;
+): { readonly key: string; readonly field: Field; readonly why: string } | undefined => {
+  const fieldAt = (id: string): Field | undefined => row.slots.get(id)?.field;
 
-    if (key === "animationName") {
-      const recolors = (field?.branches ?? []).some((branch) =>
-        branch.value.some(
-          (piece) =>
-            !Predicate.isString(piece) &&
-            Ref.$is("Frames")(piece) &&
-            (madeKeyframes(piece.id)?.animates ?? []).some((name) =>
-              ["color", "WebkitTextFillColor", "filter", "backdropFilter", "mixBlendMode"].includes(
-                name,
-              ),
-            ),
+  const drawn = (key: string, why: string) => {
+    const field = fieldAt(key);
+
+    return field === undefined ? undefined : { key, field, why };
+  };
+
+  if (fieldAt("WebkitTextFillColor") !== undefined) {
+    return drawn("WebkitTextFillColor", ", which draws its text in another color");
+  }
+
+  const placeholder = fieldAt("::placeholder.color");
+
+  if (placeholder !== undefined && placeholder !== surface.placeholder) {
+    return drawn("::placeholder.color", ", which draws its placeholder in another color");
+  }
+
+  const recolors = (fieldAt("animationName")?.branches ?? []).some((branch) =>
+    branch.value.some(
+      (piece) =>
+        !Predicate.isString(piece) &&
+        Ref.$is("Frames")(piece) &&
+        (madeKeyframes(piece.id)?.animates ?? []).some((name) =>
+          ["color", "WebkitTextFillColor"].includes(name),
         ),
+    ),
+  );
+
+  if (recolors) {
+    return drawn("animationName", " to keyframes that recolor its text");
+  }
+
+  return regionFaded(app, fieldAt, drawn);
+};
+
+// What fades a region's text in a cell outside a disabled one: an opacity of 1 draws the pair, and
+// one of 0 draws nothing, as a dialog that leaves. Between them it is taken in a cell of
+// `:disabled` or of Contrast.inactive, as any element's fade is.
+const regionFaded = <A>(
+  app: App,
+  fieldAt: (id: string) => Field | undefined,
+  drawn: (key: string, why: string) => A | undefined,
+): A | undefined => {
+  const fields = fieldsOf(["opacity", "contrast", ...animationKeys].map(fieldAt));
+
+  const atoms = [
+    ...new Set(fields.flatMap((field) => field.branches.flatMap((branch) => branch.lits))),
+  ]
+    .map(atomOf)
+    .sort();
+
+  for (const cell of cellsOf([...new Set(atoms)])) {
+    const base: Scope = { store: app.store, cell, own: new Map(), env: () => undefined };
+
+    const say = (id: string): string | undefined => {
+      const tree = pick(fieldAt(id), cell);
+
+      return tree === undefined ? undefined : known(() => resolved(base, tree));
+    };
+
+    if (cell.has(":disabled") || say("contrast") === "inactive") continue;
+
+    const faded = (text: string | undefined): boolean => {
+      const amount = text === undefined ? 1 : known(() => opacityOf(text));
+
+      return amount === undefined || (amount > 0 && amount < 1);
+    };
+
+    const own = say("opacity");
+
+    if (faded(own)) {
+      return drawn(
+        "opacity",
+        ` of ${own ?? ""}${cell.size === 0 ? "" : ` ${cellText(cell)}`}, which fades its text`,
       );
-
-      if (field !== undefined && recolors) return { key, field };
-
-      continue;
     }
 
-    if (field === undefined) continue;
+    const frames = framesShown(app, fieldAt, cell, base, opacityFramed);
 
-    // The region's own placeholder, and an opacity of 1, draw its pair; one of 0 draws nothing,
-    // as a dialog that leaves.
-    if (key === "::placeholder.color" && field === surface.placeholder) continue;
+    if (isUnheld(frames)) {
+      return drawn("animationName", ` to keyframes of opacity played with ${frames.unheld}`);
+    }
 
-    const drawsNothing = field.branches.every((branch) =>
-      branch.value.every((piece) => key === "opacity" && (piece === "1" || piece === "0")),
-    );
+    const held = frames.find((frame) => faded(frame.get("opacity")));
 
-    if (!drawsNothing) return { key, field };
+    if (held !== undefined) {
+      return drawn(
+        "animationName",
+        ` to keyframes that hold it at opacity ${held.get("opacity") ?? ""}${cell.size === 0 ? "" : ` ${cellText(cell)}`}, which fades its text`,
+      );
+    }
   }
 
   return undefined;
 };
 
+// The key of keyframes that fades a region, by its CSS name.
+const opacityFramed: ReadonlyMap<string, string> = new Map([["opacity", "opacity"]]);
+
 export const nameOf = (element: Drawable, root: string): string =>
   `${element.module.startsWith(root) ? element.module.slice(root.length) : element.module} ${element.path}`;
 
-const repainted = (
-  element: Drawable,
-  surfaces: ReadonlyArray<Surface>,
-  root: string,
-): Draft | undefined => {
+const repainted = (app: App, element: Drawable, root: string): Draft | undefined => {
+  const { surfaces } = app;
+
   for (const row of element.rows) {
     // A caller's override is read for what it draws (S12), not for where a surface is drawn:
     // the element it is passed to is not known.
@@ -4824,7 +4920,7 @@ const repainted = (
     // the region is made, and reads nothing else of it: a key that draws the text in other colors
     // is refused there (round neon C2: white text fill, an opacity of 0.1 and a white ring on a
     // region of white were taken, and drawn at 1.00:1 to 1.26:1 in three engines).
-    const redrawn = named === surface.name ? regionRedrawn(row, surface) : undefined;
+    const redrawn = named === surface.name ? regionRedrawn(app, row, surface) : undefined;
 
     if (redrawn !== undefined) {
       return draft(
@@ -4833,7 +4929,7 @@ const repainted = (
           new SurfaceNotOpaque({
             surface: surface.name,
             branch: `drawn by ${nameOf(element, root)}${rowText(row)}`,
-            issue: `this element is the surface and sets ${redrawn.key}, which draws its text in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`,
+            issue: `this element is the surface and sets ${redrawn.key}${redrawn.why}: its text is drawn in other colors than the surface's pair, held to 4.5:1 where it is made. Draw the text in an element on the region, or give it a surface of its own with Surface.own.`,
             ...at,
           }),
       );
@@ -5330,35 +5426,71 @@ const boxlessSurface = (element: Drawable, root: string): Draft | undefined => {
 // A decor states that its element holds no text, so the check reads none of its colors: a color
 // of text in a row of one is refused, whichever look of the row writes it, a recipe's case or
 // a merge (round neon C4: #dddddd on a decor of #eeeeee drew 1.17:1 in Chromium, Firefox and
-// WebKit). Text on a fill is a surface's own, whose ink is read over it.
+// WebKit), and so is a color of text of a pseudo-element on it, and generated text, whatever the
+// pseudo-element's own fill (round gemini1 D1, D3: the same pair drawn by ::first-line and by
+// ::before). Text on a fill is a surface's own, whose ink is read over it. A decor a
+// pseudo-element draws is a fill of its own there, over which its text is read.
 const decorInked = (element: Drawable, root: string): Draft | undefined => {
   for (const row of element.rows) {
-    if (!isDecor(row)) continue;
-
-    const key = ["color", "WebkitTextFillColor", "::placeholder.color"].find((id) =>
-      row.slots.has(id),
+    // A color is named before the text it draws.
+    const ids = [...row.slots.keys()].sort(
+      (a, b) => Number(a.endsWith("content")) - Number(b.endsWith("content")),
     );
 
-    if (key === undefined) continue;
+    const found = ids.find((id) => {
+      const parts = id.split(".");
+      const key = parts.at(-1) ?? "";
+      const pseudos = parts.slice(0, -1);
 
-    const field = row.slots.get(key)?.field;
+      if (
+        !["color", "WebkitTextFillColor", "content"].includes(key) ||
+        !pseudos.every((each) => each.startsWith("::"))
+      ) {
+        return false;
+      }
+
+      // A pseudo-element's surface is no slot of its own: its fill is read as a fill.
+      const drawnOn = row.slots.get("surface")?.field.branches[0]?.value[0];
+
+      if (drawnOn !== unnamed.decor) return false;
+
+      return (
+        key !== "content" ||
+        (row.slots.get(id)?.field.branches ?? []).some((branch) => texted(branch.value))
+      );
+    });
+
+    if (found === undefined) continue;
+
+    const field = row.slots.get(found)?.field;
 
     return draft(
       placeOfField(field),
       (at) =>
         new Unresolved({
           element: `${nameOf(element, root)}${rowText(row)}`,
-          branch: `where it sets ${key}`,
+          branch: found.endsWith("content")
+            ? `where ${found} draws text`
+            : `where it sets ${found}`,
           pair: "text on a Surface.decor",
           unknown:
             "a fill whose element the decor states holds no text, and of which the check reads no color",
-          fix: "Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text's color out of the decor's element.",
+          fix: "Draw a fill that holds text with Surface.own({ name, fill, ink }), or leave the text and its color out of the decor's element.",
           ...at,
         }),
     );
   }
 
   return undefined;
+};
+
+// Whether generated content draws text: a string that is not empty, an attribute's text, a
+// counter or a quotation mark. What follows `/` is what a screen reader reads in its place.
+const texted = (tree: Tree): boolean => {
+  const text = tree.map((piece) => (Predicate.isString(piece) ? piece : "x")).join("");
+  const drawn = text.replace(/\/\s*"(?:[^"\\]|\\.)*"\s*$/, "");
+
+  return /"(?:[^"\\]|\\.)+"|\b(?:attr|counters?)\(|\b(?:open|close)-quote\b/.test(drawn);
 };
 
 // Keyframes that change a mask run on an element whose look holds Surface.mask: a frame takes the
@@ -5460,7 +5592,7 @@ export const check = (
 ): ReadonlyArray<Draft> => [
   // Each surface's fill is opaque and its ink reads on it.
   ...app.surfaces.flatMap((surface) => readSurface(app, surface) ?? []),
-  ...drawables.flatMap((element) => repainted(element, app.surfaces, root) ?? []),
+  ...drawables.flatMap((element) => repainted(app, element, root) ?? []),
   ...drawables.flatMap((element) => pageSurfaced(app, element, root) ?? []),
   ...elementRefusals(drawables, root),
   ...schemeRefusals(app, drawables, root),

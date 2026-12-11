@@ -111,9 +111,14 @@ const recipes = {
     variants: { lit: Recipe.flag(Token.theme(own, { fill: "#000011" })) },
   }),
   themed: Recipe.make(themed, { base: Surface.decor({ fill: open.fill }) }),
-  // The two halves of a list never hold together, and a list's marker is drawn by its item.
+  // The second half of a list over the first, and a list's marker, drawn by its item. A marker is
+  // text, which a decor holds none of: the item is a surface of its own, which has a fill at rest.
   striped: Look.merge(
-    Surface.decor({ fill: { [Cond.odd]: "#000031", [Cond.even]: "#000032" } }),
+    Surface.own({
+      name: "drawStriped",
+      fill: { rest: "#000031", [Cond.even]: "#000032" },
+      ink: "#000034",
+    }),
     Look.make({ "::marker": { color: "#000033" } }),
   ),
   // A ring says more than the focus, and the focus more than the focus within: written here
@@ -451,7 +456,7 @@ it.live(
     }),
 );
 
-it.live("draws the two halves of a list apart, and a list's marker", () =>
+it.live("draws the even items of a list apart, and a list's marker", () =>
   Effect.gen(function* () {
     const sample = yield* samples;
 
