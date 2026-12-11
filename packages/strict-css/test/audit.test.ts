@@ -94,13 +94,21 @@ describe("variations", () => {
   });
 });
 
+// No page takes a screenshot here: the host is refused before it would ask for one.
+const noScreenshots: Audit.VitestPage = {
+  screenshot: () => Promise.reject(new Error("no browser to take a screenshot in")),
+};
+
 describe("layerVitest", () => {
   it.effect("refuses Node, which has no document", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(
         Audit.run().pipe(
           Effect.provide(
-            Layer.mergeAll(Audit.layerVitest(), Audit.layerStatementsNone({ because: "no page" })),
+            Layer.mergeAll(
+              Audit.layerVitest(noScreenshots),
+              Audit.layerStatementsNone({ because: "no page" }),
+            ),
           ),
         ),
       );

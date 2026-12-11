@@ -1,5 +1,6 @@
-// The Edge rule (WCAG 1.4.11): control edges, hairline fields, rings, marks, and an edge over an
-// image, which it reports as Unmeasured.
+// The Edge rule (WCAG 1.4.11): control edges, hairline fields, rings and marks, from computed
+// styles. What it reads in pixels, over an image, a gradient or a translucent layer, is in
+// pixels.test.ts.
 import { layer } from "@effect/vitest";
 import { Effect } from "effect";
 import { describe, expect } from "vitest";
@@ -276,30 +277,6 @@ layer(audited, { buildPerTest: true })("edge", (it) => {
       }),
   );
 
-  it.effect("reports a control over a gradient as one it cannot measure", () =>
-    Effect.gen(function* () {
-      render(
-        `<div id="backdrop" style="forced-color-adjust: none; background: linear-gradient(#111, #222); padding: 20px"><input id="name" aria-label="Name" style="height: 44px; border: 1px solid #333; background: transparent; color: #fff"></div>`,
-      );
-
-      // Its focus outline lies over the gradient too.
-      expect(yield* audit()).toEqual([
-        {
-          rule: "Unmeasured",
-          at: 'input#name "Name"',
-          message:
-            'input#name "Name" cannot be measured: its focus outline lies over the background image or gradient of div#backdrop, which the audit does not read (WCAG 1.4.11). Check by eye that the focus outline reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#name": ["focus outline"] }.',
-        },
-        {
-          rule: "Unmeasured",
-          at: 'input#name "Name"',
-          message:
-            'input#name "Name" cannot be measured: its edge lies over the background image or gradient of div#backdrop, which the audit does not read (WCAG 1.4.11). Check by eye that the edge reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#name": ["edge"] }.',
-        },
-      ]);
-    }),
-  );
-
   // A button without text whose mark `path` draws.
   const iconButton = (path: string) =>
     `<div class="own-colors"><button id="close" aria-label="Close" style="border: 0; background: #fff"><svg viewBox="0 0 16 16" width="16" height="16">${path}</svg></button></div>`;
@@ -396,27 +373,6 @@ layer(audited, { buildPerTest: true })("edge, as measured", (it) => {
         ]);
       }),
   );
-
-  it.effect("names what lies over an image and the element that draws it", () =>
-    Effect.gen(function* () {
-      render(
-        `<div id="backdrop" style="forced-color-adjust: none; background: linear-gradient(#111, #222); padding: 20px"><input id="name" aria-label="Name" style="height: 44px; border: 1px solid #333; background: transparent; color: #fff"></div>`,
-      );
-
-      expect(yield* Audit.run({ rules: ["Edge"] })).toEqual([
-        new Audit.Unmeasured({
-          at: 'input#name "Name"',
-          pseudo: null,
-          wcag: ["1.4.11"],
-          what: "edge",
-          backdrop: "div#backdrop",
-          reason: Audit.UnmeasuredReason.cases.OverImage.make({}),
-          message:
-            'input#name "Name" cannot be measured: its edge lies over the background image or gradient of div#backdrop, which the audit does not read (WCAG 1.4.11). Check by eye that the edge reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#name": ["edge"] }.',
-        }),
-      ]);
-    }),
-  );
 });
 
 layer(audited, { buildPerTest: true })("edge, of widgets drawn with a role", (it) => {
@@ -505,44 +461,6 @@ layer(audited, { buildPerTest: true })("edge, of widgets drawn with a role", (it
         `<style>#glyph::before { content: "×"; color: #000; }</style><div class="own-colors"><button id="glyph" aria-label="Dismiss" style="width: 44px; height: 44px; border: 0; background: transparent"></button></div>`,
       );
       expect(yield* atOf).toEqual([]);
-    }),
-  );
-
-  it.effect(
-    "reports a mark drawn as an image as one it cannot measure, unless checked by eye",
-    () =>
-      Effect.gen(function* () {
-        render(
-          icon(
-            `<span id="mask" style="display: block; width: 16px; height: 16px; background: #000; mask-image: linear-gradient(#000, transparent)"></span>`,
-          ),
-        );
-
-        expect(yield* reasons({ rules: ["Edge"] })).toEqual([
-          { rule: "Unmeasured", reason: Audit.UnmeasuredReason.cases.ImageMark.make({}) },
-        ]);
-        expect(yield* audit({ rules: ["Edge"], checkedByEye: { "#close": ["mark"] } })).toEqual([]);
-        // A check of another part leaves the mark's finding.
-        expect(
-          (yield* audit({ rules: ["Edge"], checkedByEye: { "#close": ["edge"] } })).length,
-        ).toBe(1);
-      }),
-  );
-
-  it.effect("reports a field filled by its own gradient as one it cannot measure", () =>
-    Effect.gen(function* () {
-      render(
-        `<div class="own-colors"><input id="name" aria-label="Name" style="height: 44px; border: 0; background: linear-gradient(#000, #000); color: #fff"></div>`,
-      );
-
-      expect(yield* audit({ rules: ["Edge"] })).toEqual([
-        {
-          rule: "Unmeasured",
-          at: 'input#name "Name"',
-          message:
-            'input#name "Name" cannot be measured: its edge lies over the background image or gradient of its own box, which the audit does not read (WCAG 1.4.11). Check by eye that the edge reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#name": ["edge"] }.',
-        },
-      ]);
     }),
   );
 

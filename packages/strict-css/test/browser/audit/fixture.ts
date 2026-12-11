@@ -3,6 +3,7 @@
 // colors; the Motion and State rules apply under reduced motion and forced colors alone.
 import { Effect, Layer } from "effect";
 import { onTestFinished } from "vitest";
+import { page } from "vitest/browser";
 
 import * as Audit from "../../../src/Audit.ts";
 
@@ -12,7 +13,7 @@ export const unread = Audit.layerStatementsNone({
 });
 
 /** The Vitest host, with no statements. */
-export const audited = Layer.mergeAll(Audit.layerVitest(), unread);
+export const audited = Layer.mergeAll(Audit.layerVitest(page), unread);
 
 export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 

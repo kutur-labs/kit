@@ -252,7 +252,8 @@ const kinds: ReadonlyArray<Kind> = [
       const [low] = textIn(drawings, element).flatMap(({ holder }) => {
         const backdrop = behind(page, holder);
 
-        // Over an image the fill is unknown, and the Edge rule's Unmeasured says so.
+        // Over an image the fill is unknown to computed styles: the Nesting rule reads text that
+        // sets its own color there in pixels.
         if (backdrop instanceof Element) return [];
         const ink = page.rgba(style(holder).color);
         const contrast = ratio(ink, backdrop);

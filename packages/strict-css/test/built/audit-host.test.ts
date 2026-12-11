@@ -2,7 +2,8 @@
 // (dist/audit-page.js, which `test:browser` builds first) goes into each document the page opens:
 // by navigation, by `setContent`, under a Content-Security-Policy without 'unsafe-eval', and not
 // into a frame. The layer's scope takes it out again, and a page without it, or with another
-// build's, is refused by name.
+// build's, is refused by name. The program reads the page's pixels through a screenshot that
+// Node takes while the run waits on it in the page.
 
 import { createServer, type Server } from "node:http";
 
@@ -12,6 +13,7 @@ import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } 
 
 import * as Audit from "../../src/Audit.ts";
 import { keyPrefix } from "../../src/internal/audit/protocol.ts";
+import { ratio } from "../../src/internal/color.ts";
 
 // The pages here are drawn by hand, with no style module of a build: no statements to read.
 const hosted = (page: Audit.PlaywrightPage) =>
@@ -33,7 +35,14 @@ const moved = `document.body.dataset.moved !== undefined && document.getAnimatio
 // Two tabs that differ by their fill alone, which forced colors replace.
 const tabs = `<div role="tablist"><button role="tab" id="overview" aria-selected="false" style="border: 0; background: #fff; color: #000">Overview</button><button role="tab" id="notes" aria-selected="true" style="border: 0; background: #000; color: #fff">Notes</button></div>`;
 
+// A field whose 4px #333333 border lies over a backdrop black on its left half and white on its
+// right, far down a page that scrolls: computed styles give no color behind it, so the run
+// scrolls it into view and reads the screenshot.
+const halves = `<div style="height: 1600px"></div><div id="backdrop" style="background: linear-gradient(to right, #000 50%, #fff 50%); padding: 20px; width: 400px; forced-color-adjust: none"><input id="name" aria-label="Name" style="box-sizing: border-box; width: 300px; height: 48px; border: 4px solid #333333; background: transparent; outline: none; border-radius: 0"></div><div style="height: 1600px"></div>`;
+
 const pages = new Map([
+  ["/halves", { body: halves, csp: undefined }],
+  ["/halves-strict", { body: halves, csp: "script-src 'self'" }],
   ["/faint", { body: faint, csp: undefined }],
   ["/tabs", { body: tabs, csp: undefined }],
   ["/empty", { body: "", csp: undefined }],
@@ -293,6 +302,38 @@ describe.each(["chromium", "firefox", "webkit"] as const)("%s", (engine) => {
         Audit.AuditErrorReason.cases.MotionUnrecorded.make({ by: "startedLate", at: "div" }),
       );
     }),
+  );
+
+  // The screenshot is taken through a callback of the run's evaluate, while the run waits for
+  // it in the page: in each engine it returns, and the crop is the viewport where the page was
+  // scrolled to.
+  it.effect.each(["/halves", "/halves-strict"])(
+    "reads the seeded colors in a screenshot taken during the run, at %s",
+    (path) =>
+      Effect.gen(function* () {
+        const page = yield* opened();
+
+        const { findings, scrolled } = yield* Effect.gen(function* () {
+          yield* goto(page, path);
+          const read = yield* Audit.run({ rules: ["Edge"] });
+
+          return {
+            findings: read,
+            scrolled: yield* Effect.promise(() => page.evaluate<number>("scrollY")),
+          };
+        }).pipe(Effect.provide(hosted(page)));
+
+        expect(findings.map(({ reason }) => reason)).toEqual([
+          Audit.EdgeReason.cases.Sampled.make({
+            contrast: ratio([0x33 / 255, 0x33 / 255, 0x33 / 255, 1], [0, 0, 0, 1]),
+            required: 3,
+            edge: "#333333",
+            backdrop: "#000000",
+            over: "div#backdrop",
+          }),
+        ]);
+        expect(scrolled).toBe(0);
+      }),
   );
 
   it.effect("runs under a Content-Security-Policy without 'unsafe-eval'", () =>

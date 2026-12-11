@@ -13,6 +13,7 @@ import * as Semaphore from "effect/Semaphore";
 import { AuditError, AuditErrorReason } from "../error.ts";
 import { RequestJson, Response, ResponseJson } from "../protocol.ts";
 import { audited } from "./dom.ts";
+import * as Pixels from "./pixels.ts";
 import { program } from "./program.ts";
 import * as Recorder from "./recorder.ts";
 
@@ -36,7 +37,7 @@ export const install = (): Registry => {
   // Two runs at once would adopt each other's sheets and move each other's focus.
   const one = Semaphore.makeUnsafe(1);
 
-  const once = (request: string) =>
+  const once = (request: string, pixels: Pixels.Pixels["Service"]) =>
     decodeRequest(request).pipe(
       Effect.mapError(
         (error) =>
@@ -44,7 +45,9 @@ export const install = (): Registry => {
             reason: AuditErrorReason.cases.ResultUndecoded.make({ issue: error.message }),
           }),
       ),
-      Effect.flatMap((decoded) => program(decoded, state.held?.recorder)),
+      Effect.flatMap((decoded) =>
+        program(decoded, state.held?.recorder).pipe(Effect.provideService(Pixels.Pixels, pixels)),
+      ),
       Effect.map((findings) => encode(Response.cases.Measured.make({ findings, page: audited() }))),
       Effect.catchTag("AuditError", (error) =>
         Effect.succeed(encode(Response.cases.Refused.make({ reason: error.reason }))),
@@ -73,8 +76,11 @@ export const install = (): Registry => {
       state.held = undefined;
       Effect.runSync(Scope.close(held.scope, Exit.void));
     },
-    run: (request, signal) =>
-      Effect.runPromise(one.withPermits(1)(once(request)), signal === undefined ? {} : { signal }),
+    run: (request, { host, capture }, signal) =>
+      Effect.runPromise(
+        one.withPermits(1)(once(request, Pixels.make(host, capture))),
+        signal === undefined ? {} : { signal },
+      ),
   };
 };
 

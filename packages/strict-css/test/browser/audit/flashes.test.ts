@@ -143,7 +143,7 @@ layer(audited, { buildPerTest: true })("flashes", (it) => {
         {
           rule: "Unmeasured",
           at: "div#graded",
-          reason: Audit.UnmeasuredReason.cases.OverImage.make({}),
+          reason: Audit.UnmeasuredReason.cases.OverImage.make({ changes: 10 }),
         },
       ]);
       expect(

@@ -7,6 +7,11 @@ import { Effect, Layer } from "effect";
 
 import * as Audit from "../src/Audit.ts";
 
+// No page takes a screenshot here: the host is refused before it would ask for one.
+const noScreenshots: Audit.VitestPage = {
+  screenshot: () => Promise.reject(new Error("no browser to take a screenshot in")),
+};
+
 it.effect("refuses a document that lays out no boxes", () =>
   Effect.gen(function* () {
     expect("document" in globalThis).toBe(true);
@@ -14,7 +19,10 @@ it.effect("refuses a document that lays out no boxes", () =>
     const error = yield* Effect.flip(
       Audit.run().pipe(
         Effect.provide(
-          Layer.mergeAll(Audit.layerVitest(), Audit.layerStatementsNone({ because: "no page" })),
+          Layer.mergeAll(
+            Audit.layerVitest(noScreenshots),
+            Audit.layerStatementsNone({ because: "no page" }),
+          ),
         ),
       ),
     );

@@ -33,7 +33,7 @@ axe-core checks the rest: names, roles, ARIA and text contrast.
 
 <!-- demo: packages/effect-ui/test/browser/welcome.test.ts -->
 
-The layer is built for each test before it draws, so its recorder sees what moves. Give your own options to the host after the preset, `Audit.layerVitest({ defaults: [EffectUiAudit.preset, own] })`: options every page shares go there, where a selector may match nothing, and a page's own go to its call, where each must match.
+The layer is built for each test before it draws, so its recorder sees what moves. Give your own options to the host after the preset, `Audit.layerVitest(page, { defaults: [EffectUiAudit.preset, own] })`: options every page shares go there, where a selector may match nothing, and a page's own go to its call, where each must match.
 
 Audit each state a page has: open a dialog or a list, then run the audit with `root` set to it. A modal surface covers the page behind it, so the audit keeps to the root.
 

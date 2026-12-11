@@ -1,19 +1,37 @@
 import type { Effect, FileSystem, Layer } from "effect";
-// The audit's public types: a Playwright page fits the host's structural page, `run` requires a
-// Host, a tag narrows a finding, and the options and variations refuse names they do not know.
-// Each refused program is under a `@ts-expect-error`, beside one that compiles.
+// The audit's public types: a Playwright page and Vitest's page fit the hosts' structural pages,
+// `run` requires a Host, a tag narrows a finding, and the options and variations refuse names
+// they do not know. Each refused program is under a `@ts-expect-error`, beside one that compiles.
 import type { Page } from "playwright";
+import type { BrowserPage } from "vitest/browser";
 
 import * as Audit from "../../src/Audit.ts";
 
 declare const page: Page;
+
+declare const vitestPage: BrowserPage;
 
 // playwright 1.65's Page is what the host calls, and so is the page an effect-playwright `Page`
 // holds, which is the same class.
 export const host = Audit.layerPlaywright(page);
 
 // @ts-expect-error -- a page that cannot add an init script is no host
-Audit.layerPlaywright({ evaluate: page.evaluate.bind(page) });
+Audit.layerPlaywright({
+  evaluate: page.evaluate.bind(page),
+  screenshot: page.screenshot.bind(page),
+});
+
+// @ts-expect-error -- a page that cannot take a screenshot gives the audit no pixels
+Audit.layerPlaywright({
+  evaluate: page.evaluate.bind(page),
+  addInitScript: page.addInitScript.bind(page),
+});
+
+// Vitest's page, from `vitest/browser`, is what its host calls.
+export const vitestHost = Audit.layerVitest(vitestPage);
+
+// @ts-expect-error -- the Vitest host takes the page that takes its screenshots
+Audit.layerVitest({ defaults: [] });
 
 // A run needs a host and the build's statements, and the program names both.
 export const program: Effect.Effect<
@@ -87,9 +105,10 @@ export const defaults: Layer.Layer<Audit.Host, Audit.AuditError> = Audit.layerPl
   defaults: [{ hairline: "input" }, { exclude: "#payment-frame" }],
 });
 
-export const vitestDefaults: Layer.Layer<Audit.Host, Audit.AuditError> = Audit.layerVitest({
-  defaults: [{ hairline: "input" }],
-});
+export const vitestDefaults: Layer.Layer<Audit.Host, Audit.AuditError> = Audit.layerVitest(
+  vitestPage,
+  { defaults: [{ hairline: "input" }] },
+);
 
 // No layer of Defaults stands beside a host, where a second would drop the first; and a filter by
 // tag has the union's own spellings, `isAnyOf` and `guards`, and no other.
@@ -99,7 +118,7 @@ export const noIs: "is" extends keyof typeof Audit ? never : true = true;
 
 // What a person checked by eye is one of what Unmeasured names.
 export const byEye = Audit.run({
-  checkedByEye: { "#hero": ["edge", "focus outline", "text", "flashes"] },
+  checkedByEye: { "#hero": ["edge", "mark", "focus", "text", "flashes"] },
 });
 
 // @ts-expect-error -- `fill` is nothing Unmeasured leaves to a person

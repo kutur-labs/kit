@@ -49,7 +49,7 @@ import { container, eventually, media, pairFillOf, unringed } from "./page.ts";
 // starts from the package's preset, and holds the page to what the components' looks state, as
 // the plugin serves it.
 const host = Layer.mergeAll(
-  Audit.layerVitest({ defaults: [EffectUiAudit.preset] }),
+  Audit.layerVitest(page, { defaults: [EffectUiAudit.preset] }),
   Audit.layerStatementsServer(),
 );
 

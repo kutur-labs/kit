@@ -4,6 +4,7 @@
 import { it, layer } from "@effect/vitest";
 import { Effect, Exit, Layer, Scope } from "effect";
 import { describe, expect } from "vitest";
+import { page } from "vitest/browser";
 
 import * as Audit from "../../../src/Audit.ts";
 import { channel } from "../../../src/internal/audit/page/recorder.ts";
@@ -125,7 +126,7 @@ layer(audited, { buildPerTest: true })("findings", (it) => {
 });
 
 // A field that rests at a hairline on a fill of its own, as a preset names it.
-layer(Layer.mergeAll(Audit.layerVitest({ defaults: [{ hairline: "input" }] }), unread), {
+layer(Layer.mergeAll(Audit.layerVitest(page, { defaults: [{ hairline: "input" }] }), unread), {
   buildPerTest: true,
 })("Defaults", (it) => {
   // Forced colors drop a field's fill, so there `hairline` asks for a 3:1 edge.
@@ -151,7 +152,7 @@ const both = `${field}<div id="outside">${faint}</div>`;
 const atOf = Effect.map(audit({ rules: ["Edge"] }), (findings) => findings.map(({ at }) => at));
 
 const hosted = (defaults: ReadonlyArray<Audit.Options>) =>
-  Layer.mergeAll(Audit.layerVitest({ defaults }), unread);
+  Layer.mergeAll(Audit.layerVitest(page, { defaults }), unread);
 
 layer(hosted([preset, own]), { buildPerTest: true })("Defaults given together", (it) => {
   it.effect.runIf(!forcedColors)("hold the preset and the app's own", () =>
@@ -283,7 +284,7 @@ describe.runIf(reducedMotion)("the motion recorder", () => {
       const host = yield* Layer.buildWithScope(audited, outer);
 
       // A second layer, as a nested scope: its close leaves the outer one's recorder running.
-      yield* Effect.scoped(Layer.buildWithScope(Audit.layerVitest(), yield* Effect.scope));
+      yield* Effect.scoped(Layer.buildWithScope(Audit.layerVitest(page), yield* Effect.scope));
       yield* scaleIn;
       const findings = yield* audit().pipe(Effect.provideContext(host));
       yield* Scope.close(outer, Exit.void);

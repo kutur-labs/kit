@@ -292,10 +292,13 @@ export const unringed = Effect.gen(function* () {
 
       // An invalid field's ring is the danger color, which forced colors have none of, and so is
       // that of each radio of an invalid group.
+      // A toast lies over whatever the page shows, so its ring is the text color, with a halo.
       const ink =
         element.closest('[aria-invalid="true"]') !== null && !media.forcedColors
           ? "danger"
-          : "ring";
+          : element.matches('[aria-live] > [role="dialog"]')
+            ? "fg"
+            : "ring";
 
       // A visually hidden input, as a slider's, shows its focus on the box it is clipped over.
       const shown =

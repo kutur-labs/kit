@@ -2,6 +2,7 @@
 // notices in the corner at the end of the page's last line, the newest in front. At rest they
 // lie stacked behind it, each a step smaller; spread, they stand in a column.
 import * as Css from "@kutur-kit/strict-css/Css";
+import * as Focus from "@kutur-kit/strict-css/Focus";
 import * as Look from "@kutur-kit/strict-css/Look";
 import * as Motion from "@kutur-kit/strict-css/Motion";
 import * as Part from "@kutur-kit/strict-css/Part";
@@ -11,7 +12,7 @@ import * as Token from "@kutur-kit/strict-css/Token";
 import { reduced } from "../design/conds.css.ts";
 import * as Facts from "../design/facts.css.ts";
 import { edge, focus, popup, ringed, surface, themes } from "../design/looks.css.ts";
-import { font, layers, palette, shadow, space, time, type } from "../design/tokens.css.ts";
+import { color, font, layers, palette, shadow, space, time, type } from "../design/tokens.css.ts";
 
 const parts = {
   // The region's shadow holds its focus ring.
@@ -75,6 +76,9 @@ export const viewport = Recipe.make(parts.viewport, {
 
 /**
  * One toast: a raised surface, as a popup's, whose shadow is the edge under its focus ring.
+ * The stack lies over whatever the page shows there, text too, so the ring is drawn in the text
+ * color with a halo of the toast's own fill between it and the box: it stands apart from any
+ * backdrop, where the accent's ring crossed a line of text at under 3:1.
  * Every toast lies on the viewport's bottom edge, the front one over the others. Stacked, each
  * behind it is moved up by a step, shrunk by one and as tall as the front one; spread, each is
  * moved up by the toasts in front of it and keeps its own height. A box over the gap above it
@@ -89,7 +93,14 @@ export const root = Recipe.make(parts.root, {
       "outlineColor",
       "boxShadow",
     ]),
-    edge.focusable,
+    Focus.ring({
+      color: color.fg,
+      width: "2px",
+      gap: "2px",
+      halo: color.raised,
+      under: layers.edge,
+      edge: edge.forced,
+    }),
     Token.theme(layers, { edge: shadow.popup }),
     fading(time.slow),
     Look.make({
@@ -105,7 +116,6 @@ export const root = Recipe.make(parts.root, {
       overflow: "clip",
       // A focus ring inside a toast is not cut at its edge.
       overflowClipMargin: space.x1,
-      boxShadow: layers.edge,
       transformOrigin: Css.xy("50%", "100%"),
       translate: Css.xy(0, lifted),
       scale: Css.minus(1, Css.times(stacked.toastIndex, 0.05)),

@@ -38,6 +38,41 @@ export const behind = (page: Page, element: Element): Rgba | Element => {
   return layers.reduceRight((below, layer) => over(layer, below), page.pageCanvas);
 };
 
+// A box out of the flow, drawn over what lies beneath it rather than over its ancestors.
+const isLayered = (element: Element, position: string) =>
+  position === "absolute" ||
+  position === "fixed" ||
+  element.matches(":popover-open, :modal, dialog[open]");
+
+/**
+ * What `behind` gives, or the element that leaves the colors behind it unknown to computed
+ * styles, whose pixels show them: one with a background image or gradient; one that filters,
+ * blends with or blurs what it is drawn over; one partly transparent; or a translucent box out
+ * of the flow, which lies over something other than its ancestors.
+ */
+export const backdrop = (page: Page, element: Element): Rgba | Element => {
+  for (const current of ancestry(element)) {
+    const computed = style(current);
+    const { backgroundColor, position, opacity, filter, mixBlendMode } = computed;
+    const backdropFilter = computed.getPropertyValue("backdrop-filter");
+    const fill = page.rgba(backgroundColor);
+
+    if (
+      Number.parseFloat(opacity) < 1 ||
+      filter !== "none" ||
+      mixBlendMode !== "normal" ||
+      (backdropFilter !== "" && backdropFilter !== "none") ||
+      (fill[3] < 1 && isLayered(current, position))
+    ) {
+      return current;
+    }
+
+    if (fill[3] === 1) break;
+  }
+
+  return behind(page, element);
+};
+
 /**
  * The nearest ancestor whose box holds all of an element's. A control that overflows its parent,
  * such as a round slider thumb on a thin track, shows mostly what lies behind that parent.

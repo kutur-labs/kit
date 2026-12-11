@@ -1,6 +1,7 @@
 // One run in the page: the rules in order, by phase. The page settles first; Motion reads what
 // the recorder logged before the still phase adopts its sheet; the rules that measure the page
-// at rest run in one task; Focus's second pass then lets the app hear focus and render.
+// at rest run in one task; Focus's second pass then lets the app hear focus and render; last,
+// what the rules left for pixels is read in screenshots.
 
 import type { Finding, RuleName } from "../finding.ts";
 import type { Manifest } from "../manifest.ts";
@@ -15,6 +16,7 @@ import { AuditError, AuditErrorReason } from "../error.ts";
 import { StatementsRead } from "../protocol.ts";
 import { ancestry, describe, Dom, measure, rendered, scope } from "./dom.ts";
 import { drawingsOf } from "./drawings.ts";
+import * as Pixels from "./pixels.ts";
 import { clipped } from "./rules/clipped.ts";
 import { edge } from "./rules/edge.ts";
 import { flashes } from "./rules/flashes.ts";
@@ -29,7 +31,9 @@ import { target } from "./rules/target.ts";
 import { settle } from "./settle.ts";
 import * as Still from "./still.ts";
 
-const none: ReadonlyArray<Finding> = [];
+type Found = Finding | Pixels.Ask;
+
+const none: ReadonlyArray<Found> = [];
 
 // Under reduced motion at the strict level, why what moved cannot be known, if it cannot.
 const unrecorded = (
@@ -122,10 +126,10 @@ export const program = Effect.fn("Audit.page")(function* (
 
   yield* checksMotion && isRun("Motion") ? unrecorded(page, recorder) : Effect.void;
 
-  const run = <A extends ReadonlyArray<Finding>, R>(
+  const run = <A extends ReadonlyArray<Found>, R>(
     rule: RuleName,
     effect: Effect.Effect<A, AuditError, R>,
-  ): Effect.Effect<ReadonlyArray<Finding>, AuditError, R> =>
+  ): Effect.Effect<ReadonlyArray<Found>, AuditError, R> =>
     isRun(rule) ? effect : Effect.succeed(none);
 
   return yield* Effect.gen(function* () {
@@ -176,7 +180,13 @@ export const program = Effect.fn("Audit.page")(function* (
     const throughApp = yield* Focus.throughApp(focus.waiting, waivedBy(drawings));
 
     if (focus.waiting.length > 0) restoreFocus();
+    const found = [...moving, ...flashing, ...focus.found, ...measured, ...throughApp];
+    const asks = found.filter(Pixels.isAsk);
+    const read = yield* Pixels.answer(asks);
 
-    return [...moving, ...flashing, ...focus.found, ...measured, ...throughApp];
+    // Each question's findings where it was asked, so findings keep the rules' order.
+    return found.flatMap((each) =>
+      Pixels.isAsk(each) ? (read[asks.indexOf(each)] ?? []) : [each],
+    );
   }).pipe(Effect.provideService(Dom, page));
 });

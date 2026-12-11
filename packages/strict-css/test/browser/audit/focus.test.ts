@@ -1,5 +1,7 @@
 // The Focus rule (WCAG 2.4.7, 1.4.11, 2.4.11, 2.4.13): no change, faint or thin outlines and
 // rings, rings on pseudo-elements, a covered element, and an active descendant the app marks.
+// What it reads in pixels, a change with no ring or a ring over a gradient, is in
+// pixels.test.ts beside these.
 import { layer } from "@effect/vitest";
 import { Effect } from "effect";
 import { expect } from "vitest";
@@ -97,41 +99,18 @@ layer(audited, { buildPerTest: true })("focus", (it) => {
     }),
   );
 
+  // Read in pixels: #fefefe on #ffffff changes no channel by more than a step.
   it.effect(
-    "reports a focus style without an outline or ring at the strict level, which cannot judge it, and passes it at AA",
+    "reports a focus change of fill too faint to show in pixels as unchanged, at both levels",
     () =>
       Effect.gen(function* () {
         render(
           `<style>#save { background: #fff; } #save:focus-visible { outline: none; background: #fefefe; }</style><div class="own-colors"><button id="save">Save</button></div>`,
         );
 
-        expect(yield* audit()).toEqual([
-          {
-            rule: "Focus",
-            at: 'button#save "Save"',
-            message:
-              'button#save "Save" changes under keyboard focus, but with neither an outline nor a box-shadow ring, so the audit cannot tell whether the change shows: a faint shift in background or color leaves keyboard users lost (WCAG 2.4.7, 1.4.11). Give :focus-visible an outline of 3:1.',
-          },
-        ]);
-        expect(yield* audit({ level: "AA" })).toEqual([]);
+        expect(yield* audit()).toEqual([unchanged]);
+        expect(yield* audit({ level: "AA" })).toEqual([unchanged]);
       }),
-  );
-
-  it.effect("reports a focus outline over a gradient as one it cannot measure", () =>
-    Effect.gen(function* () {
-      render(
-        `<style>#save { background: #222; color: #fff; border: 1px solid #fff; }</style><div id="backdrop" style="forced-color-adjust: none; background: linear-gradient(#111, #1a1a1a); padding: 30px"><button id="save">Save</button></div>`,
-      );
-
-      expect(yield* audit({ level: "AA" })).toEqual([
-        {
-          rule: "Unmeasured",
-          at: 'button#save "Save"',
-          message:
-            'button#save "Save" cannot be measured: its focus outline lies over the background image or gradient of div#backdrop "Save", which the audit does not read (WCAG 1.4.11). Check by eye that the focus outline reaches 3:1 against every part of it, then record that in the option checkedByEye: { "#save": ["focus outline"] }.',
-        },
-      ]);
-    }),
   );
 
   // A ring that ::after draws 4px around the button: `focused` styles it under keyboard focus,
@@ -203,21 +182,19 @@ layer(audited, { buildPerTest: true })("focus", (it) => {
       }),
   );
 
+  // Read in pixels: the fill changes by 1.16:1, which covers no area by 3:1.
   it.effect(
-    "reports at the strict level a focus change of background beside a hidden ::after outline, which is no ring",
+    "reports a faint focus change of fill beside a hidden ::after outline, which is no ring",
     () =>
       Effect.gen(function* () {
         render(
-          `<style>#save:focus-visible { background: #eee; }</style>${ringAfter("outline: 2px solid #000; display: none")}`,
+          `<style>#save { background: #fff; } #save:focus-visible { background: #eee; }</style>${ringAfter("outline: 2px solid #000; display: none")}`,
         );
 
-        expect(yield* audit()).toEqual([
-          {
-            rule: "Focus",
-            at: 'button#save "Save"',
-            message:
-              'button#save "Save" changes under keyboard focus, but with neither an outline nor a box-shadow ring, so the audit cannot tell whether the change shows: a faint shift in background or color leaves keyboard users lost (WCAG 2.4.7, 1.4.11). Give :focus-visible an outline of 3:1.',
-          },
+        const findings = yield* Audit.run();
+
+        expect(findings.map(({ _tag: rule, reason }) => ({ rule, reason: reason._tag }))).toEqual([
+          { rule: "Focus", reason: "SmallChange" },
         ]);
       }),
   );
@@ -316,7 +293,7 @@ layer(audited, { buildPerTest: true })("focus", (it) => {
   );
 });
 
-const { Covered, LowContrast, Thin, Unchanged, Unjudged } = Audit.FocusReason.cases;
+const { Covered, LowContrast, Thin, Unchanged } = Audit.FocusReason.cases;
 
 layer(audited, { buildPerTest: true })("focus, as measured", (it) => {
   // WebKit computes and draws no box-shadow on a button of native appearance.
@@ -351,11 +328,6 @@ layer(audited, { buildPerTest: true })("focus, as measured", (it) => {
       case: "a thin outline",
       style: "outline-width: 1px",
       reason: Thin.make({ width: 1, required: 2 }),
-    },
-    {
-      case: "a change it cannot judge",
-      style: "outline: none; background: #fefefe",
-      reason: Unjudged.make({}),
     },
   ])("carries $case as its reason", ({ style, reason }) =>
     Effect.gen(function* () {

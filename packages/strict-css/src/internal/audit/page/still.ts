@@ -57,7 +57,16 @@ export const focusRestorer = (): (() => void) => {
   };
 };
 
-const enter: Effect.Effect<Sheets, never, Scope.Scope> = Effect.acquireRelease(
+interface Held extends Sheets {
+  readonly scrolled: ReadonlyArray<{
+    readonly element: Element;
+    readonly left: number;
+    readonly top: number;
+  }>;
+  readonly restoreFocus: () => void;
+}
+
+const enter: Effect.Effect<Held, never, Scope.Scope> = Effect.acquireRelease(
   Effect.sync(() => {
     const still = new CSSStyleSheet();
     still.replaceSync("*, ::before, ::after { transition: none !important; }");
@@ -90,6 +99,22 @@ const enter: Effect.Effect<Sheets, never, Scope.Scope> = Effect.acquireRelease(
       for (const type of focusEvents) window.removeEventListener(type, hideFocusEvent, true);
     }),
 );
+
+/**
+ * The page held as the still phase holds it, for a phase that waits, as one that reads pixels
+ * does: transitions off, focus events kept from the app, and scroll, focus and the adopted
+ * sheets restored when the scope closes. `hear` lets focus events reach the app while it is on,
+ * for a widget that marks its active descendant once it hears focus.
+ */
+export const hold: Effect.Effect<{ readonly hear: (on: boolean) => void }, never, Scope.Scope> =
+  Effect.map(enter, () => ({
+    hear: (on: boolean) => {
+      for (const type of focusEvents) {
+        if (on) window.removeEventListener(type, hideFocusEvent, true);
+        else window.addEventListener(type, hideFocusEvent, true);
+      }
+    },
+  }));
 
 /** Runs a phase of rules in one task, with the page held still. */
 export const measure = <A>(

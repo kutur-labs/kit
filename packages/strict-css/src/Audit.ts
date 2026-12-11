@@ -1,4 +1,6 @@
 import type { Options } from "./internal/audit/options.ts";
+import type { Capture } from "./internal/audit/page/pixels.ts";
+import type { Registry } from "./internal/audit/protocol.ts";
 
 /**
  * The accessibility audit of a page in a browser: what needs layout, focus and animations, which
@@ -6,10 +8,13 @@ import type { Options } from "./internal/audit/options.ts";
  * targets, reflow, clipped text, movement under reduced motion, state under forced colors, and
  * class declarations a style attribute shadows.
  *
- * A test provides a host, `Audit.layerVitest()` in Vitest browser mode or
+ * A test provides a host, `Audit.layerVitest(page)` in Vitest browser mode or
  * `Audit.layerPlaywright(page)` from Node, each with the options every run starts from, and runs
- * `Audit.run` for the findings as data or `Audit.check` to fail with them. The checks are an Effect program that runs in the page and
- * answers in JSON, which the host decodes into the finding classes below.
+ * `Audit.run` for the findings as data or `Audit.check` to fail with them. The checks are an
+ * Effect program that runs in the page and answers in JSON, which the host decodes into the
+ * finding classes below. Where computed styles give no color, over an image, a gradient or a
+ * translucent layer, and to see what focus changes, the program reads the page's pixels through
+ * the host's screenshots.
  *
  * Test code only: no view imports this module, and nothing of it reaches an app's bundle.
  *
@@ -348,40 +353,91 @@ const probe = Effect.suspend(() => {
     : Effect.fail(unsupported(`a document that lays a 10px box out ${width}px wide`));
 });
 
-const vitestHost: Layer.Layer<Host, AuditError> = Layer.effect(
-  Host,
-  Effect.gen(function* () {
-    yield* probe;
-    const { registry } = yield* Effect.promise(() => import("./internal/audit/page/entry.ts"));
-    const installed = registry();
+/** A rectangle of the viewport in CSS px, which a host's screenshot covers. */
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 
-    yield* Effect.acquireRelease(Effect.sync(installed.acquire), () =>
-      Effect.sync(installed.release),
-    );
+/**
+ * What `layerVitest` calls on Vitest's `page`, from `vitest/browser`, with the Playwright
+ * provider: a screenshot of an element, at CSS scale, not saved.
+ *
+ * @since 0.1.0
+ * @category host
+ */
+export interface VitestPage {
+  readonly screenshot: (options: {
+    readonly element: Element;
+    readonly save: false;
+    readonly scale: "css";
+    readonly animations: "disabled";
+  }) => Promise<string>;
+}
 
-    return Host.of({
-      name: "vitest",
-      run: (request) =>
-        Effect.tryPromise({
-          try: (signal) => installed.run(request, signal),
-          catch: hostFailed("vitest"),
-        }),
-    });
-  }),
-);
+// Vitest screenshots an element of the test's page: a box laid over the rectangle, transparent
+// and out of the flow, so the image is what the page shows there.
+const vitestCapture =
+  (page: VitestPage) =>
+  async (rect: Rect): Promise<string> => {
+    const overlay = document.createElement("div");
+    overlay.style.cssText = `all: initial; position: fixed; left: ${rect.x}px; top: ${rect.y}px; width: ${rect.width}px; height: ${rect.height}px; pointer-events: none; z-index: 2147483647`;
+    document.documentElement.append(overlay);
+
+    try {
+      return await page.screenshot({
+        element: overlay,
+        save: false,
+        scale: "css",
+        animations: "disabled",
+      });
+    } finally {
+      overlay.remove();
+    }
+  };
+
+const vitestHost = (page: VitestPage): Layer.Layer<Host, AuditError> =>
+  Layer.effect(
+    Host,
+    Effect.gen(function* () {
+      yield* probe;
+      const { registry } = yield* Effect.promise(() => import("./internal/audit/page/entry.ts"));
+      const installed = registry();
+
+      yield* Effect.acquireRelease(Effect.sync(installed.acquire), () =>
+        Effect.sync(installed.release),
+      );
+
+      const pixels = { host: "vitest", capture: vitestCapture(page) };
+
+      return Host.of({
+        name: "vitest",
+        run: (request) =>
+          Effect.tryPromise({
+            try: (signal) => installed.run(request, pixels, signal),
+            catch: hostFailed("vitest"),
+          }),
+      });
+    }),
+  );
 
 /**
  * Vitest browser mode: the program runs in the test's own page, imported through Vite as any
- * module, and shares the test's copy of effect. The motion recorder starts when the layer is
- * built and stops when its scope closes, so build it before the test renders: with
- * `layer(Audit.layerVitest(), { buildPerTest: true })` each test has a recorder of its own.
+ * module, and shares the test's copy of effect. `page` is Vitest's, from `vitest/browser`,
+ * whose screenshots give the program the page's pixels. The motion recorder starts when the
+ * layer is built and stops when its scope closes, so build it before the test renders: with
+ * `layer(Audit.layerVitest(page), { buildPerTest: true })` each test has a recorder of its own.
  * Fails with `UnsupportedHost` outside a browser.
  *
  * @since 0.1.0
  * @category host
  */
-export const layerVitest = (options?: HostOptions): Layer.Layer<Host, AuditError> =>
-  withDefaults(vitestHost, options);
+export const layerVitest = (
+  page: VitestPage,
+  options?: HostOptions,
+): Layer.Layer<Host, AuditError> => withDefaults(vitestHost(page), options);
 
 /**
  * What `layerPlaywright` calls on a page: a page of `playwright` or `playwright-core` 1.65 or
@@ -392,7 +448,19 @@ export const layerVitest = (options?: HostOptions): Layer.Layer<Host, AuditError
  */
 export interface PlaywrightPage {
   readonly addInitScript: (script: { readonly content: string }) => Promise<Disposable>;
-  readonly evaluate: <R>(expression: string) => Promise<R>;
+  readonly evaluate: {
+    <R>(expression: string): Promise<R>;
+    <R, Arg>(
+      pageFunction: (arg: Arg) => R | Promise<R>,
+      arg: Arg,
+      options: { readonly exposeFunctions: true },
+    ): Promise<R>;
+  };
+  readonly screenshot: (options: {
+    readonly clip: Rect;
+    readonly scale: "css";
+    readonly animations: "disabled";
+  }) => Promise<Uint8Array>;
 }
 
 /**
@@ -411,6 +479,48 @@ const PageAnswer = Schema.Union([Schema.String, Schema.Array(Schema.String)]);
 
 const undecoded = (error: Schema.SchemaError) =>
   new AuditError({ reason: AuditErrorReason.cases.ResultUndecoded.make({ issue: error.message }) });
+
+// Bytes as base64, in Node as in a browser.
+const base64 = (bytes: Uint8Array): string => {
+  let binary = "";
+
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+
+  return btoa(binary);
+};
+
+// One run in the page: the registry's answer, or, where the document holds no program of this
+// build, the versions of those it holds. Playwright sends the function as text, so it uses
+// nothing from around it; `capture` calls back to Node for a screenshot. The registry is under a
+// symbol of the build's version, which `bundle.ts` defines as a property of the window.
+const runInPage = ({
+  key,
+  prefix,
+  request,
+  capture,
+}: {
+  readonly key: string;
+  readonly prefix: string;
+  readonly request: string;
+  readonly capture: Capture;
+}): Promise<string | ReadonlyArray<string>> => {
+  // SAFETY: bundle.ts defines the registry of this build under its symbol, and nothing else does.
+  const registry = Object.getOwnPropertyDescriptor(globalThis, Symbol.for(key))?.value as
+    | Registry
+    | undefined;
+
+  return registry === undefined
+    ? Promise.resolve(
+        Object.getOwnPropertySymbols(globalThis).flatMap((symbol) =>
+          symbol.description?.startsWith(prefix) === true
+            ? [symbol.description.slice(prefix.length)]
+            : [],
+        ),
+      )
+    : registry.run(request, { host: "playwright", capture });
+};
 
 // A specifier made at run time, so Vite, which transforms this module for Vitest's page too,
 // neither resolves nor bundles the script there. Node resolves it from this package.
@@ -447,21 +557,19 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
           ),
       );
 
-      // A run's answer, or, where the document holds no program of this build, the versions of
-      // those it holds.
-      const asked = (request: string) => `(() => {
-  const registry = ${registry};
-  if (registry !== undefined) return registry.run(${JSON.stringify(request)});
-  const prefix = ${JSON.stringify(keyPrefix)};
-  return Object.getOwnPropertySymbols(globalThis).flatMap((symbol) =>
-    symbol.description?.startsWith(prefix) ? [symbol.description.slice(prefix.length)] : []);
-})()`;
+      const capture = async (rect: Rect) =>
+        base64(await page.screenshot({ clip: rect, scale: "css", animations: "disabled" }));
 
       return Host.of({
         name: "playwright",
         run: (request) =>
           Effect.tryPromise({
-            try: () => page.evaluate<typeof PageAnswer.Encoded>(asked(request)),
+            try: () =>
+              page.evaluate(
+                runInPage,
+                { key: `${keyPrefix}${version}`, prefix: keyPrefix, request, capture },
+                { exposeFunctions: true },
+              ),
             catch: failed,
           }).pipe(
             Effect.flatMap((answer) =>
@@ -487,6 +595,8 @@ const playwrightHost = (page: PlaywrightPage): Layer.Layer<Host, AuditError> =>
  * every document of the page by an init script and into the open one at once. Build the layer
  * before the first navigation, so the recorder runs before the app renders. Expressions go into
  * the page as text, which a Content-Security-Policy without 'unsafe-eval' still lets through.
+ * The program reads the page's pixels through `page.screenshot`, called back from the page for
+ * the run.
  *
  * @since 0.1.0
  * @category host
@@ -509,7 +619,7 @@ const expected = {
   states: "a list of attribute names, such as data-active, with no brackets",
   disabled: "a selector",
   inline: "{ sometimes: { [selector]: property names } }",
-  checkedByEye: '{ [selector]: a list of "edge", "mark", "focus ring" or "focus outline" }',
+  checkedByEye: '{ [selector]: a list of "edge", "mark", "focus", "text" or "flashes" }',
 } satisfies Record<keyof typeof OptionsSchema.fields, string>;
 
 const isOption = (key: string): key is keyof typeof expected => Object.hasOwn(expected, key);

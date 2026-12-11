@@ -22,7 +22,7 @@ const container = Effect.acquireRelease(
 // effect/ui/kit marks an entry or a state with, and what it writes inline in some states only.
 // The page is held to what its looks state, as the plugin serves it.
 const audited = Layer.mergeAll(
-  Audit.layerVitest({ defaults: [EffectUiAudit.preset] }),
+  Audit.layerVitest(page, { defaults: [EffectUiAudit.preset] }),
   Audit.layerStatementsServer(),
 );
 

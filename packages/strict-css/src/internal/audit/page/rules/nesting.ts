@@ -4,17 +4,20 @@
 // it, and, for a box out of the flow, under what is drawn beneath it. Text that sets its own
 // color on a surface the build did not read it over is a finding: a false `on`, text inside a
 // `Surface.own` it does not name, a positioned box over another surface than it names, or text on
-// a fill no surface paints. Text on a background image or gradient is `Unmeasured`.
+// a fill no surface paints. Text on a background image or gradient is read in pixels: its ink
+// over what lies behind its glyphs.
 
-import type { Page } from "../dom.ts";
+import type { Page, Rgba } from "../dom.ts";
 import type { Candidate, Drawings } from "../drawings.ts";
+import type { Ask } from "../pixels.ts";
 
 import * as Effect from "effect/Effect";
 
 import { Nesting, NestingReason, type Unmeasured } from "../../finding.ts";
-import { describe, Dom, hex, style } from "../dom.ts";
-import { behind } from "../paint.ts";
-import { unmeasured } from "./unmeasured.ts";
+import { describe, Dom, faded, hex, over, ratio, shown, style } from "../dom.ts";
+import { alphaOf, behind } from "../paint.ts";
+import { ask, differs, pointsIn } from "../pixels.ts";
+import { unseen } from "./unmeasured.ts";
 
 /** What an element lies on: a surface by name, or else a fill no surface paints. */
 interface Under {
@@ -144,6 +147,67 @@ const hasText = (drawings: Drawings, element: Element): boolean =>
       hasText(drawings, child),
   );
 
+/**
+ * Text on an image, in pixels: the page as it is, and with the element's text hidden. Its
+ * glyphs are where the two differ; at each, its ink over what lies behind it there must read
+ * 4.5:1, or 3:1 where the text is large.
+ */
+const sampledText = (
+  page: Page,
+  element: Element,
+  candidates: ReadonlyArray<Candidate>,
+  under: Element,
+): Ask =>
+  ask(element, (shoot) =>
+    Effect.map(
+      Effect.all([shoot({}), shoot({ hide: { element, part: "text" } })]),
+      ([drawn, bare]) => {
+        const computed = style(element);
+        const ink = faded(page.rgba(computed.color), alphaOf(element));
+        let least: { readonly contrast: number; readonly backdrop: Rgba } | undefined;
+
+        for (const [x, y] of pointsIn(element.getBoundingClientRect())) {
+          const first = drawn.at(x, y);
+          const second = bare.at(x, y);
+
+          if (first === undefined || second === undefined || !differs(first, second)) continue;
+          const contrast = ratio(over(ink, second), second);
+
+          if (least === undefined || contrast < least.contrast)
+            least = { contrast, backdrop: second };
+        }
+
+        if (least === undefined) return unseen(page, element, "text", under);
+        const size = Number.parseFloat(computed.fontSize);
+        const bold = Number.parseFloat(computed.fontWeight) >= 700;
+        const required = size >= 24 || (bold && size >= 18.667) ? 3 : 4.5;
+
+        if (least.contrast >= required) return [];
+        const at = describe(element);
+        const by = describe(under);
+        const names = [...new Set(candidates.map((candidate) => candidate.drawing.name))];
+        const shownInk = hex(over(ink, least.backdrop));
+
+        return [
+          new Nesting({
+            at,
+            pseudo: null,
+            wcag: ["1.4.3"],
+            drawings: names,
+            reason: NestingReason.cases.Sampled.make({
+              contrast: least.contrast,
+              required,
+              ink: shownInk,
+              backdrop: hex(least.backdrop),
+              over: by,
+            }),
+            message: `${at}, drawn with ${names.join(" or ")}, sets its own text color and lies on the image, gradient or translucent paint of ${by === at ? "its own box" : by}, where it reads ${shown(least.contrast)} at its least, read in pixels (${shownInk} on ${hex(least.backdrop)}): text needs ${required}:1 (WCAG 1.4.3). Lay it on a surface, or darken what lies behind it.`,
+          }),
+        ];
+      },
+    ),
+  );
+
 const findingOf = (element: Element, candidates: ReadonlyArray<Candidate>, under: Under) => {
   const at = describe(element);
   const readOver = [...new Set(candidates.flatMap((candidate) => candidate.row.readOver))];
@@ -183,12 +247,13 @@ export const nesting = Effect.fn("Audit.rule.Nesting")(function* (
       return [];
     }
 
-    return underOf(page, drawings, element).flatMap((under): ReadonlyArray<Nesting | Unmeasured> =>
-      under instanceof Element
-        ? unmeasured(page, element, "text", under)
-        : candidates.some((candidate) => isRead(candidate, under))
-          ? []
-          : [findingOf(element, candidates, under)],
+    return underOf(page, drawings, element).flatMap(
+      (under): ReadonlyArray<Nesting | Unmeasured | Ask> =>
+        under instanceof Element
+          ? [sampledText(page, element, candidates, under)]
+          : candidates.some((candidate) => isRead(candidate, under))
+            ? []
+            : [findingOf(element, candidates, under)],
     );
   });
 });

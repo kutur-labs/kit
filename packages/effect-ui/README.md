@@ -681,7 +681,7 @@ export const Footer = <Msg>(
   );
 ```
 
-A contract refuses what the element needs for itself. A control's `box-shadow` holds its edge, so no override sets `boxShadow`: the edge at rest is the token `layers.edge`, and the focus ring is an outline of `Focus.ring` whose color is the token `focusColor.ring`. What effect/ui/kit writes in an element's inline style, as a positioner's place, is refused too, since the inline style would win. A number the page computes is no override's: a recipe of the app's own lists it as a dynamic prop.
+A contract refuses what the element needs for itself. A control's `box-shadow` holds its edge, so no override sets `boxShadow`: the edge at rest is the token `layers.edge`, and the focus ring is an outline of `Focus.ring` whose color is the token `focusColor.ring`. A toast, whose stack lies over whatever the page shows, draws its ring in the text color with a halo of its own fill, so the ring stands apart from page text under it. What effect/ui/kit writes in an element's inline style, as a positioner's place, is refused too, since the inline style would win. A number the page computes is no override's: a recipe of the app's own lists it as a dynamic prop.
 
 ### An element of your own
 
@@ -896,7 +896,7 @@ export const Filters = <Msg, R>(h: Html.H<Msg>, controls: View.Content<Msg, R>) 
 | `disabled`         | `[data-disabled]`, a part effect/ui/kit marks disabled, which no rule checks                                                                                      |
 | `inline.sometimes` | What effect/ui/kit writes inline in some states only: the size of a list over its trigger, a tooltip positioner's padding and a filtered menu item's `display`    |
 
-A host gets the preset in its `defaults`, before your own options: `Audit.layerVitest({ defaults: [EffectUiAudit.preset, own] })`, or `Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset, own] })`. Options every page shares go there, where a selector may match nothing on a page; a page's own go to its call, `Audit.check({ root })`, where each selector must match.
+A host gets the preset in its `defaults`, before your own options: `Audit.layerVitest(page, { defaults: [EffectUiAudit.preset, own] })`, or `Audit.layerPlaywright(page, { defaults: [EffectUiAudit.preset, own] })`. Options every page shares go there, where a selector may match nothing on a page; a page's own go to its call, `Audit.check({ root })`, where each selector must match.
 
 With `@vitest/browser-playwright`, make each of `Audit.variations` a browser instance: light, dark, reduced motion, forced colors in each scheme, 320px wide and touch, a 320px phone whose coarse pointer asks for 44px targets.
 
@@ -961,7 +961,7 @@ const container = Effect.acquireRelease(
 // effect/ui/kit marks an entry or a state with, and what it writes inline in some states only.
 // The page is held to what its looks state, as the plugin serves it.
 const audited = Layer.mergeAll(
-  Audit.layerVitest({ defaults: [EffectUiAudit.preset] }),
+  Audit.layerVitest(page, { defaults: [EffectUiAudit.preset] }),
   Audit.layerStatementsServer(),
 );
 

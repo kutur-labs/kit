@@ -7,6 +7,7 @@ import type * as Sheet from "../../../src/Sheet.ts";
 import { layer } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { expect } from "vitest";
+import { page as vitestPage } from "vitest/browser";
 
 import * as Audit from "../../../src/Audit.ts";
 import { ratio } from "../../../src/internal/color.ts";
@@ -32,7 +33,7 @@ import {
   wideDim,
 } from "./statements.css.ts";
 
-const served = Layer.mergeAll(Audit.layerVitest(), Audit.layerStatementsServer());
+const served = Layer.mergeAll(Audit.layerVitest(vitestPage), Audit.layerStatementsServer());
 
 // A finding as rule, element, the statement where it is one, and what was measured.
 const shownOf = (finding: Audit.Finding) =>
@@ -454,19 +455,28 @@ layer(served, { buildPerTest: true })("nesting", (it) => {
 
   // A scrim of 80% black over the white ground shows as #333333; a gradient's pixels no computed
   // style gives.
-  it.effect("reports text on a translucent fill, and leaves text on a gradient unmeasured", () =>
+  // The ink, #171717, reads 1.16:1 on the black gradient, read in pixels behind its glyphs, and
+  // 17.9:1 on the white one.
+  it.effect("reports text on a translucent fill, and text that reads low on a gradient", () =>
     Effect.gen(function* () {
       grounded(`
         <div style="background: rgba(0, 0, 0, 0.8)"><p id="scrim" class="${on(inked)}">Scrim</p></div>
         <div id="gradient" style="background-image: linear-gradient(#000, #000)"><p id="graded" class="${on(inked)}">Graded</p></div>
+        <div id="light" style="background-image: linear-gradient(#fff, #fff)"><p class="${on(inked)}">Light</p></div>
       `);
 
       expect(yield* checked).toEqual([
         { rule: "Nesting", at: 'p#scrim "Scrim"', reason: unread(null, "#333333") },
         {
-          rule: "Unmeasured",
+          rule: "Nesting",
           at: 'p#graded "Graded"',
-          reason: Audit.UnmeasuredReason.cases.OverImage.make({}),
+          reason: Audit.NestingReason.cases.Sampled.make({
+            contrast: ratio([0x17 / 255, 0x17 / 255, 0x17 / 255, 1], [0, 0, 0, 1]),
+            required: 4.5,
+            ink: "#171717",
+            backdrop: "#000000",
+            over: 'div#gradient "Graded"',
+          }),
         },
       ]);
     }),

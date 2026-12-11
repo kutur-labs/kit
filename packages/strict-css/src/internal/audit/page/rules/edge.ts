@@ -1,15 +1,18 @@
 // WCAG 1.4.11: what identifies a control, and the mark of a button without text, against what
-// is behind it.
+// is behind it. Where computed styles give no color for what is behind, over an image, a
+// gradient or a translucent layer, or for the mark, drawn as an image, it is read in pixels.
 
 import type { Unmeasured } from "../../finding.ts";
 import type { Page, Rgba } from "../dom.ts";
+import type { Ask } from "../pixels.ts";
 
 import * as Effect from "effect/Effect";
 
 import { Edge, EdgeReason } from "../../finding.ts";
 import { describe, Dom, faded, hex, over, ratio, shown, style } from "../dom.ts";
-import { alphaOf, behind, holderOf, isDashShown, seen, shadowRings } from "../paint.ts";
-import { imageMark, unmeasured } from "./unmeasured.ts";
+import { alphaOf, backdrop, holderOf, isDashShown, seen, shadowRings } from "../paint.ts";
+import { ask, contrasts, differs, outline, pointsIn } from "../pixels.ts";
+import { unseen } from "./unmeasured.ts";
 
 type Part = "border" | "outline" | "shadow" | "fill" | "mark";
 
@@ -89,20 +92,202 @@ const fillContrast = 1.05;
 
 const wcag = ["1.4.11"];
 
+// A border radius in CSS px, of the first corner: a percentage is of the shorter side.
+const radiusOf = (element: Element): number => {
+  const radius = style(element).borderTopLeftRadius.split(" ")[0] ?? "0";
+  const { width, height } = element.getBoundingClientRect();
+  const value = Number.parseFloat(radius);
+
+  return radius.endsWith("%") ? (value / 100) * Math.min(width, height) : value || 0;
+};
+
+// How far past its border box an element draws at rest: its outline, and its shadows' spread.
+const extentOf = (element: Element): number => {
+  const { outlineStyle, outlineWidth, outlineOffset, boxShadow } = style(element);
+
+  const outlined = ["none", "hidden"].includes(outlineStyle)
+    ? 0
+    : Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth);
+
+  const shadows = [...boxShadow.matchAll(/-?[\d.]+px/g)].map(([length]) =>
+    Math.abs(Number.parseFloat(length)),
+  );
+
+  return Math.ceil(Math.max(0, outlined, ...shadows));
+};
+
+const borderOf = (element: Element): number => {
+  const computed = style(element);
+
+  return Math.max(
+    ...["top", "right", "bottom", "left"].map((side) =>
+      Number.parseFloat(computed.getPropertyValue(`border-${side}-width`)),
+    ),
+  );
+};
+
+// The contrast nine in ten of a band's points reach: a band's least point may be one pixel the
+// engine smooths at a rounded corner.
+const reachedBy = (
+  read: ReadonlyArray<{ readonly contrast: number; readonly first: Rgba; readonly second: Rgba }>,
+) =>
+  [...read].sort((first, second) => first.contrast - second.contrast)[Math.floor(read.length / 10)];
+
+const grownBy = (box: DOMRect, by: number) => ({
+  left: box.left - by,
+  top: box.top - by,
+  right: box.right + by,
+  bottom: box.bottom + by,
+});
+
+/**
+ * A control's edge in pixels: the page as it is, and with the control hidden, which shows what
+ * lies behind it. Each band one CSS px wide along its outline, from outside its outline and
+ * shadows to just inside its border, is read against what lies behind at the same points; the
+ * edge is the band whose contrast nine in ten of its points reach is highest. A hairline field
+ * passes on the band inside its border, its fill, at 1.05:1.
+ */
+const sampledEdge = (page: Page, element: Element, under: Element): Ask =>
+  ask(element, (shoot) =>
+    Effect.map(
+      Effect.all([shoot({}), shoot({ hide: { element, part: "all" } })]),
+      ([drawn, bare]) => {
+        const box = element.getBoundingClientRect();
+        const extent = extentOf(element);
+        const border = Math.ceil(borderOf(element));
+        const radius = radiusOf(element);
+
+        if (
+          !contrasts(pointsIn(grownBy(box, extent)), drawn, bare).some(({ first, second }) =>
+            differs(first, second),
+          )
+        ) {
+          return unseen(page, element, "edge", under);
+        }
+
+        const bands = Array.from(
+          { length: extent + border + 3 },
+          (_, index) => index - extent,
+        ).flatMap((depth) => {
+          const read = reachedBy(contrasts(outline(box, radius, depth), drawn, bare));
+
+          return read === undefined ? [] : [{ ...read, depth }];
+        });
+
+        const best = bands.reduce<(typeof bands)[number] | undefined>(
+          (first, second) =>
+            first === undefined || second.contrast > first.contrast ? second : first,
+          undefined,
+        );
+
+        if (best === undefined) return unseen(page, element, "edge", under);
+
+        if (best.contrast >= 3) return [];
+        const { hairline } = page.options;
+
+        const fill = bands.find(({ depth }) => depth === border + 1);
+
+        if (
+          hairline !== undefined &&
+          element.matches(hairline) &&
+          !matchMedia("(forced-colors: active)").matches &&
+          fill !== undefined &&
+          fill.contrast >= fillContrast
+        ) {
+          return [];
+        }
+
+        const at = describe(element);
+        const by = describe(under);
+
+        return [
+          new Edge({
+            at,
+            pseudo: null,
+            wcag,
+            part: "control",
+            reason: EdgeReason.cases.Sampled.make({
+              contrast: best.contrast,
+              required: 3,
+              edge: hex(best.first),
+              backdrop: hex(best.second),
+              over: by,
+            }),
+            message: `${at} has an edge of ${shown(best.contrast)} against what is behind it, read in pixels over ${by === at ? "its own image or gradient" : by} (${hex(best.first)} on ${hex(best.second)} where it reads least). A control's edge needs 3:1 so people can find it along all of it (WCAG 1.4.11). Darken its border, or give it a fill that stands apart from every part of what lies behind it.`,
+          }),
+        ];
+      },
+    ),
+  );
+
+/**
+ * A button's mark in pixels: the page as it is, with what the button holds and its
+ * pseudo-elements hidden, which shows its own fill, and with the whole button hidden. The mark
+ * is what changes between the first two, or, where nothing it holds draws, the button between
+ * the first and the last, as an icon drawn as the button's own background image. Its contrast
+ * is the one a quarter of its pixels reach: a stroke's smoothed edges read lower than its core.
+ */
+const sampledMark = (page: Page, button: Element, under: Element): Ask =>
+  ask(button, (shoot) =>
+    Effect.map(
+      Effect.all([
+        shoot({}),
+        shoot({ hide: { element: button, part: "inside" } }),
+        shoot({ hide: { element: button, part: "all" } }),
+      ]),
+      ([drawn, fill, bare]) => {
+        const points = pointsIn(button.getBoundingClientRect());
+
+        const isMarked = ({ first, second }: { readonly first: Rgba; readonly second: Rgba }) =>
+          differs(first, second);
+
+        const inside = contrasts(points, drawn, fill).filter(isMarked);
+        const read = inside.length > 0 ? inside : contrasts(points, drawn, bare).filter(isMarked);
+
+        if (read.length === 0) return unseen(page, button, "mark", under);
+
+        const mark = [...read].sort((first, second) => second.contrast - first.contrast)[
+          Math.floor(read.length / 4)
+        ];
+
+        if (mark === undefined || mark.contrast >= 3) return [];
+        const at = describe(button);
+        const by = describe(under);
+
+        return [
+          new Edge({
+            at,
+            pseudo: null,
+            wcag,
+            part: "mark",
+            reason: EdgeReason.cases.Sampled.make({
+              contrast: mark.contrast,
+              required: 3,
+              edge: hex(mark.first),
+              backdrop: hex(mark.second),
+              over: by,
+            }),
+            message: `${at} draws its mark at ${shown(mark.contrast)} against what is behind it, read in pixels over ${by === at ? "its own image" : by} (${hex(mark.first)} on ${hex(mark.second)}, which a quarter of its pixels reach). A button without text is known by its mark, which needs 3:1 (WCAG 1.4.11). Darken the mark.`,
+          }),
+        ];
+      },
+    ),
+  );
+
 // A control is told apart by its most contrasting part: a border side, an outline it has at
 // rest, a ring of its shadow, its fill, or its mark while shown. A checked box may fill dark
 // inside a border the color of the page.
-const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasured> => {
+const checkEdge = (page: Page, control: Element): ReadonlyArray<Edge | Unmeasured | Ask> => {
   const element = seen(page, control);
 
   if (element === control && isNative(control)) return [];
   const computed = style(element);
 
   // A fill of its own image or gradient: its colors are not in the computed style.
-  if (computed.backgroundImage !== "none") return unmeasured(page, element, "edge", element);
-  const surface = behind(page, holderOf(element));
+  if (computed.backgroundImage !== "none") return [sampledEdge(page, element, element)];
+  const surface = backdrop(page, holderOf(element));
 
-  if (surface instanceof Element) return unmeasured(page, element, "edge", surface);
+  if (surface instanceof Element) return [sampledEdge(page, element, surface)];
 
   const borders = ["top", "right", "bottom", "left"].flatMap((side) =>
     Number.parseFloat(computed.getPropertyValue(`border-${side}-width`)) > 0
@@ -225,7 +410,7 @@ const boxColors = (page: Page, button: Element): ReadonlyArray<Rgba> =>
     });
 
 // A button without text is known by its mark alone, which shows nothing when nothing paints.
-const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured> => {
+const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured | Ask> => {
   const { width, height } = button.getBoundingClientRect();
 
   // Text names it, and a button clipped to a pixel is for screen readers alone.
@@ -237,20 +422,15 @@ const checkMark = (page: Page, button: Element): ReadonlyArray<Edge | Unmeasured
       (drawsImage(part) || drawsImage(part, "::before") || drawsImage(part, "::after")),
   );
 
-  if (image !== undefined) {
-    // The button's own fill image is its backdrop: what lies on it is the mark.
-    return image === button && !drawsImage(button, "::before") && !drawsImage(button, "::after")
-      ? unmeasured(page, button, "mark", button)
-      : imageMark(page, button, image);
-  }
+  if (image !== undefined) return [sampledMark(page, button, image)];
 
   const marks = [...markColors(page, button), ...boxColors(page, button)];
 
   // Nothing inside draws: the button is its own mark, as a swatch is, and its edge shows it.
   if (marks.length === 0 && button.querySelector("svg") === null) return checkEdge(page, button);
-  const surface = behind(page, button);
+  const surface = backdrop(page, button);
 
-  if (surface instanceof Element) return unmeasured(page, button, "mark", surface);
+  if (surface instanceof Element) return [sampledMark(page, button, surface)];
 
   const { edge: drawn, contrast } = strongest(
     marks.map((color) => ({ color, by: "mark" as const })),

@@ -37,6 +37,18 @@ export const EdgeReason = Schema.Union([
     fill: Hex,
     surface: Hex,
   }),
+  /**
+   * Read in pixels, where computed styles give no color for what is behind: over an image, a
+   * gradient or a translucent layer, or a mark drawn as an image. `edge` and `backdrop` are the
+   * pixels where the contrast was read; `over` the element that made the colors unknown.
+   */
+  Schema.TaggedStruct("Sampled", {
+    contrast: Schema.Finite,
+    required: Schema.Finite,
+    edge: Hex,
+    backdrop: Hex,
+    over: Schema.String,
+  }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 /** WCAG 1.4.11: what tells a control apart from what is behind it. */
@@ -57,8 +69,19 @@ export const FocusReason = Schema.Union([
     surface: Hex,
   }),
   Schema.TaggedStruct("Thin", { width: Schema.Finite, required: Schema.Finite }),
-  // A change with neither an outline nor a ring, which computed styles cannot judge.
-  Schema.TaggedStruct("Unjudged", {}),
+  /**
+   * Read in pixels, before and after focus, where computed styles cannot judge the change: one
+   * with neither an outline nor a ring, or a ring over an image, a gradient or a translucent
+   * layer. `area`: the CSS px² whose color changes by 3:1 or more; `required`: the area of a
+   * perimeter of the element, 2px thick at the strict level and 1px at AA; `contrast`: the
+   * largest change of one pixel; `changed`: the CSS px² that change at all.
+   */
+  Schema.TaggedStruct("SmallChange", {
+    area: Schema.Finite,
+    required: Schema.Finite,
+    contrast: Schema.Finite,
+    changed: Schema.Finite,
+  }),
   Schema.TaggedStruct("Covered", { reached: Schema.Finite, points: Schema.Finite }),
   /** `by`: the box whose overflow clips every part of the ring away. */
   Schema.TaggedStruct("ClippedAway", { by: Schema.String }),
@@ -183,35 +206,29 @@ export class Inline extends Schema.TaggedClass<Inline, { readonly brand: unique 
 ) {}
 
 export const UnmeasuredReason = Schema.Union([
-  // Over a background image or gradient, of an element behind or of its own.
-  Schema.TaggedStruct("OverImage", {}),
-  // A mark drawn as an image: an <img>, a mask or a background image.
-  Schema.TaggedStruct("ImageMark", {}),
+  // What a box shows changes `changes` times in one second through a background image or
+  // gradient.
+  Schema.TaggedStruct("OverImage", { changes: Schema.Finite }),
   // What a box shows changes `changes` times in one second through a filter.
   Schema.TaggedStruct("Filtered", { changes: Schema.Finite }),
+  // Read in pixels, the element shows nothing on screen: hiding it, or focusing it, changes no
+  // pixel where it lies, as where a box covers it or a box clipping its overflow hides it.
+  Schema.TaggedStruct("Unseen", {}),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
 /** What an `Unmeasured` finding left to a person. */
-export const UnmeasuredWhat = Schema.Literals([
-  "edge",
-  "mark",
-  "focus ring",
-  "focus outline",
-  "text",
-  "flashes",
-]);
+export const UnmeasuredWhat = Schema.Literals(["edge", "mark", "focus", "text", "flashes"]);
 
 /**
- * What computed styles cannot measure: an edge, mark, focus ring or text over a background image
- * or gradient, a mark drawn as an image, or boxes that change many times a second through a
- * filter or an image.
+ * What the audit cannot measure: boxes that change many times a second through a filter or an
+ * image, and an edge, mark, focus change or text that the pixels it reads do not show.
  */
 export class Unmeasured extends Schema.TaggedClass<Unmeasured, { readonly brand: unique symbol }>()(
   "Unmeasured",
   {
     ...base,
     what: UnmeasuredWhat,
-    /** The element whose image lies behind it, draws the mark, or holds the filter. */
+    /** The element whose image or filter changes, or that is not seen. */
     backdrop: Schema.String,
     reason: UnmeasuredReason,
   },
@@ -272,9 +289,24 @@ export const NestingReason = Schema.Union([
     fill: Schema.NullOr(Hex),
     readOver: Schema.Array(Schema.String),
   }),
+  /**
+   * The text lies on an image, a gradient or a translucent layer, which `over` draws, and reads
+   * below `required` there, read in pixels: `ink` over `backdrop`, the pixel behind its glyphs
+   * where it reads least.
+   */
+  Schema.TaggedStruct("Sampled", {
+    contrast: Schema.Finite,
+    required: Schema.Finite,
+    ink: Hex,
+    backdrop: Hex,
+    over: Schema.String,
+  }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 
-/** WCAG 1.4.3: text that sets its own color, on a surface the build did not read it over. */
+/**
+ * WCAG 1.4.3: text that sets its own color, on a surface the build did not read it over, or on
+ * an image it reads low over.
+ */
 export class Nesting extends Schema.TaggedClass<Nesting, { readonly brand: unique symbol }>()(
   "Nesting",
   {

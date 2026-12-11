@@ -1,6 +1,8 @@
 // What a host and the page say to each other: a JSON request in, a JSON response out. Text both
 // ways keeps one encoding for a page in the test's own realm and one across Playwright's process
 // boundary, so the Vitest tests decode what the Playwright tests do.
+import type { Capture } from "./page/pixels.ts";
+
 import * as Schema from "effect/Schema";
 
 import { AuditErrorReason } from "./error.ts";
@@ -81,6 +83,13 @@ export interface Registry {
   readonly acquire: () => void;
   /** One holder fewer; the last stops the recorder. */
   readonly release: () => void;
-  /** One run: a request as JSON in, a response as JSON out. Never rejects. */
-  readonly run: (request: string, signal?: AbortSignal) => Promise<string>;
+  /**
+   * One run: a request as JSON in, a response as JSON out. Never rejects. `host` names the host,
+   * whose `capture` gives the page a screenshot of a rectangle of its viewport.
+   */
+  readonly run: (
+    request: string,
+    pixels: { readonly host: string; readonly capture: Capture },
+    signal?: AbortSignal,
+  ) => Promise<string>;
 }

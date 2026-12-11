@@ -311,14 +311,17 @@ describe("what the types cost to check", () => {
     // `ImageMark`, `Inline`'s list of properties, and the tests of each (13,600).
     // Round 2: 4,175,213 measured. The reasons `Red`, `Filtered` and `Scripted`, `MatchesNothing`
     // and the call's own selectors in the request, the host's `defaults`, and their tests (4,000).
-    "of the package's sources and tests is within 4,178,000 instantiations",
+    // Pixels: 4,180,893 measured. The page's screenshots and the questions of Edge, Focus and
+    // Nesting that read them, the reasons `Sampled`, `SmallChange` and `Unseen`, `PixelsFailed`,
+    // the hosts' pages, and their tests (5,700).
+    "of the package's sources and tests is within 4,183,000 instantiations",
     { timeout: 60_000 },
     () => {
       const counted = count("tsconfig.json");
 
       expect(counted.errors).toEqual([]);
       expect(counted.instantiations).toBeGreaterThan(floor.instantiations);
-      expect(counted.instantiations).toBeLessThanOrEqual(4_178_000);
+      expect(counted.instantiations).toBeLessThanOrEqual(4_183_000);
     },
   );
 });
@@ -461,7 +464,10 @@ describe("what the package declares", () => {
   // `Scripted`, `MatchesNothing`, the request's own selectors, and the page's checks of disabled
   // elements and of what a box shows; and the build's checks of an element by itself, which dev
   // runs (3,134).
-  it("is within 977,000 bytes of declarations", () => {
+  // Pixels: 984,938 measured, of which `Audit` is 12,552 (`VitestPage`, the pages' screenshots)
+  // and src/internal/audit 74,343: the page's pixels, its questions and their judges in Edge,
+  // Focus and Nesting, the reasons `Sampled`, `SmallChange` and `Unseen`, and `PixelsFailed`.
+  it("is within 986,000 bytes of declarations", () => {
     const out = mkdtempSync(path.join(tmpdir(), "strict-css-declared-"));
 
     try {
@@ -481,7 +487,7 @@ describe("what the package declares", () => {
 
       expect(output.split("\n").filter((line) => line.includes("error TS"))).toEqual([]);
       expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThanOrEqual(977_000);
+      expect(bytes).toBeLessThanOrEqual(986_000);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

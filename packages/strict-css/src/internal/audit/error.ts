@@ -85,6 +85,15 @@ export const FocusVisibleUnsupported = Schema.TaggedStruct("FocusVisibleUnsuppor
 /** The page cannot make the 2D canvas colors are read through. */
 export const NoCanvas = Schema.TaggedStruct("NoCanvas", {});
 
+/**
+ * The page could not read its own pixels: the host's screenshot failed, or its image did not
+ * decode. The rules read pixels where computed styles cannot give a color, as over an image.
+ */
+export const PixelsFailed = Schema.TaggedStruct("PixelsFailed", {
+  host: Schema.String,
+  issue: Schema.String,
+});
+
 /** The Vitest layer runs where no browser lays out boxes, such as happy-dom, jsdom or Node. */
 export const UnsupportedHost = Schema.TaggedStruct("UnsupportedHost", { found: Schema.String });
 
@@ -117,6 +126,7 @@ export const AuditErrorReason = Schema.Union([
   MotionUnrecorded,
   FocusVisibleUnsupported,
   NoCanvas,
+  PixelsFailed,
   UnsupportedHost,
   StatementsUnreadable,
   StatementsStale,
@@ -156,6 +166,8 @@ const sentence = (reason: AuditErrorReason): string =>
     FocusVisibleUnsupported: ({ at }) =>
       `${at} took focus without matching :focus-visible, so the audit cannot see its keyboard focus style. Run the audit in an engine that supports focus({ focusVisible: true }).`,
     NoCanvas: () => "The audit reads colors through a 2D canvas, which this page cannot create.",
+    PixelsFailed: ({ host, issue }) =>
+      `The page could not read its pixels through the ${host} host: ${issue}. The audit reads them where computed styles give no color, as over an image or a gradient, and to see what focus changes.`,
     StatementsUnreadable: ({ from, issue }) =>
       `The build's statements could not be read from ${from}: ${issue}. In Vitest put the plugin of @kutur-kit/strict-css/vite in the config and use Audit.layerStatementsServer(); after a build use Audit.layerStatementsFile with the build's .vite/strict-css-statements.json; where the app has no style modules, provide Audit.layerStatementsNone({ because }).`,
     StatementsStale: ({ manifest, page }) =>

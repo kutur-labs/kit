@@ -37,8 +37,9 @@ export const OptionsSchema = Schema.Struct({
  * - `exclude`: subtrees no rule checks, such as a payment frame. They still cover what lies under
  *   them.
  * - `level`: `"strict"` (default) asks for 24px targets with no spacing exception and 44px under
- *   a coarse pointer, 2px focus outlines, a judgeable focus change and no movement under reduced
- *   motion (WCAG 2.5.8, 2.5.5, 2.4.13, 2.3.3). `"AA"` checks WCAG 2.2 AA alone.
+ *   a coarse pointer, 2px focus outlines, a focus change read in pixels over a 2px perimeter's
+ *   area by 3:1, and no movement under reduced motion (WCAG 2.5.8, 2.5.5, 2.4.13, 2.3.3). `"AA"`
+ *   checks WCAG 2.2 AA alone.
  * - `rules`: the rules to run, by the tag of what each finds. Default: all.
  * - `hairline`: selector of text fields that rest at a faint edge on a fill of their own. Outside
  *   forced colors the Edge rule asks such a field for a fill of 1.05:1 against what is behind it.
@@ -55,7 +56,8 @@ export const OptionsSchema = Schema.Struct({
  *   although their style attribute declares them now, because it does so in some states only:
  *   `{ "[role=listbox]": ["max-block-size"] }`. Named as the class declares them.
  * - `checkedByEye`: what a person checked by eye where the audit cannot measure, by selector:
- *   `{ "#hero .cta": ["edge"] }`. No `Unmeasured` finding is raised for it.
+ *   `{ "#hero .cta": ["edge"] }`, of `edge`, `mark`, `focus`, `text` and `flashes`. No
+ *   `Unmeasured` finding is raised for it.
  *
  * Selectors are checked before measuring, and `settling` and `states` are attribute names: a
  * value the audit cannot use fails the run with `InvalidOption`.

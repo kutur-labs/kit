@@ -4,6 +4,7 @@ import * as Audit from "@kutur-kit/strict-css/Audit";
 import { Effect, Layer, Schema } from "effect";
 import { BrowserHost, Html } from "effect/ui/html";
 import { expect } from "vitest";
+import { page } from "vitest/browser";
 
 import { view } from "../page.ts";
 
@@ -19,9 +20,9 @@ const container = Effect.acquireRelease(
   (element) => Effect.sync(() => element.remove()),
 );
 
-// The host, and the statements the plugin serves: what the page's style modules state, read
-// on each run.
-const audited = Layer.mergeAll(Audit.layerVitest(), Audit.layerStatementsServer());
+// The host, which reads the page's pixels through Vitest's screenshots, and the statements the
+// plugin serves: what the page's style modules state, read on each run.
+const audited = Layer.mergeAll(Audit.layerVitest(page), Audit.layerStatementsServer());
 
 // Each test builds the layer, and with it a recorder of motion, before it draws.
 layer(audited, { buildPerTest: true })("the page", (it) => {

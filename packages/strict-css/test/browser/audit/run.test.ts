@@ -426,9 +426,12 @@ layer(audited, { buildPerTest: true })("options the audit cannot use", (it) => {
 });
 
 // Defaults whose exclude names what this page lacks: one preset serves every page.
-layer(Layer.mergeAll(Audit.layerVitest({ defaults: [{ exclude: "#payment-frame" }] }), unread), {
-  buildPerTest: true,
-})("an exclude of Defaults", (it) => {
+layer(
+  Layer.mergeAll(Audit.layerVitest(page, { defaults: [{ exclude: "#payment-frame" }] }), unread),
+  {
+    buildPerTest: true,
+  },
+)("an exclude of Defaults", (it) => {
   it.effect("may match nothing", () =>
     Effect.gen(function* () {
       render("<p>Text</p>");

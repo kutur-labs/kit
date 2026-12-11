@@ -89,9 +89,11 @@ const names = ["cssBytes", "cssGzip", "jsBytes", "jsGzip", "classBytes", "htmlGz
 // tooltip's pair stays: the engines draw the label in the page's pair without it, but axe-core
 // reads the author's text over the forced fill, and the forced-colors-dark audit of /tooltip
 // fails without it.
+// The audit's pixels: 59,358 / 10,718 of CSS. A toast's ring is drawn in the text color with a
+// halo of its fill, so it stands apart from the page text the stack lies over.
 const held = {
-  cssBytes: 59_200,
-  cssGzip: 10_700,
+  cssBytes: 59_500,
+  cssGzip: 10_800,
   jsBytes: 941_600,
   jsGzip: 314_600,
   classBytes: 805_000,
